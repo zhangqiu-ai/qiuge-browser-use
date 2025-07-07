@@ -1,0 +1,4 @@
+#!/bin/sh
+
+pnpm run ts:check
+npx lint-staged --config .husky/lintstagedrc.cjs

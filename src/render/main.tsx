@@ -1,0 +1,25 @@
+// 导入开源组件
+import ReactDOM from "react-dom/client";
+import { HashRouter } from "react-router-dom";
+import { I18nextProvider } from "react-i18next";
+import { App as AntApp } from "antd";
+import "./index.css";
+import "antd/dist/reset.css";
+import "./styles/layout.css"; // Import layout CSS
+
+// 导入自定义组件
+import App from "./App";
+import { i18n } from "@/render/i18n";
+import { AuthGuard } from "@/render/components";
+
+ReactDOM.createRoot(document.getElementById("root")!).render(
+  <I18nextProvider i18n={i18n}>
+    <HashRouter>
+      <AntApp>
+        <AuthGuard>
+          <App />
+        </AuthGuard>
+      </AntApp>
+    </HashRouter>
+  </I18nextProvider>,
+);

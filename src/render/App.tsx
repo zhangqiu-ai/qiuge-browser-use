@@ -1,0 +1,129 @@
+// 导入开源组件
+import { useEffect } from "react";
+import { useTranslation } from "react-i18next";
+import { ConfigProvider, theme } from "antd";
+import { useRoutes, Navigate, useLocation } from "react-router-dom";
+
+// 导入自定义组件
+import {
+  MainLayout,
+  LoadingScreen,
+  ErrorScreen,
+  SystemStatus,
+} from "@/render/components";
+import { useInitApp, useInitSettings } from "@/render/hooks";
+import { useAuthStore, useSettingsStore } from "@/render/stores";
+import { routes, getRouteObjects } from "@/render/router";
+import config from "@/config";
+
+const App = () => {
+  const { i18n } = useTranslation();
+
+  // Use settings from the settings store
+  const isDarkMode = useSettingsStore((state) => state.isDarkMode);
+  const language = useSettingsStore((state) => state.language);
+
+  // 初始化设置
+  const { isLoading: isLoadingSettings, error: settingsError } =
+    useInitSettings();
+
+  const isLoggedIn = useAuthStore((state) => state.isLoggedIn);
+  const location = useLocation();
+  const requireAuth = config.appConfig.requireAuth;
+
+  // 构建路由元素，根据 requireAuth 配置处理路由重定向
+  const element = useRoutes([
+    ...getRouteObjects(routes),
+    {
+      path: "/",
+      element: requireAuth ? (
+        isLoggedIn ? (
+          <Navigate to={config.routeKeys.dashboard.path} replace />
+        ) : (
+          <Navigate to={config.routeKeys.auth.path} replace />
+        )
+      ) : (
+        <Navigate to={config.routeKeys.dashboard.path} replace />
+      ),
+    },
+    {
+      path: "*",
+      element: <Navigate to={config.routeKeys.dashboard.path} replace />,
+    },
+  ]);
+  const {
+    isInitialized,
+    isLoading: isLoadingApp,
+    error: appError,
+    status,
+  } = useInitApp();
+
+  useEffect(() => {
+    // 监听语言变化
+    i18n.changeLanguage(language);
+  }, [language, i18n]);
+
+  // 合并错误和加载状态
+  const error = appError || settingsError;
+  const isLoading = isLoadingApp || isLoadingSettings || !isInitialized;
+
+  // 如果是加载或错误状态，返回全屏组件
+  if (error)
+    return (
+      <ConfigProvider
+        theme={{
+          algorithm: isDarkMode ? theme.darkAlgorithm : theme.defaultAlgorithm,
+        }}
+      >
+        <div className="w-screen h-screen">
+          <ErrorScreen error={new Error("初始化失败")} />
+        </div>
+      </ConfigProvider>
+    );
+
+  if (isLoading)
+    return (
+      <ConfigProvider
+        theme={{
+          algorithm: isDarkMode ? theme.darkAlgorithm : theme.defaultAlgorithm,
+        }}
+      >
+        <div className="w-screen h-screen">
+          <LoadingScreen status={status} />
+        </div>
+      </ConfigProvider>
+    );
+
+  // 检查当前路径是否为认证页面
+  const isAuthPage = location.pathname === config.routeKeys.auth.path;
+
+  // 只在requireAuth为true时显示SystemStatus组件
+  const statusComponent = requireAuth ? <SystemStatus /> : null;
+
+  // 如果是认证页面，直接渲染路由内容，不使用MainLayout
+  if (isAuthPage)
+    return (
+      <ConfigProvider
+        theme={{
+          algorithm: isDarkMode ? theme.darkAlgorithm : theme.defaultAlgorithm,
+        }}
+      >
+        {element}
+      </ConfigProvider>
+    );
+
+  // 对已认证的路由使用MainLayout
+  return (
+    <ConfigProvider
+      theme={{
+        algorithm: isDarkMode ? theme.darkAlgorithm : theme.defaultAlgorithm,
+      }}
+    >
+      <MainLayout isDarkMode={isDarkMode} SystemStatus={statusComponent}>
+        {element}
+      </MainLayout>
+    </ConfigProvider>
+  );
+};
+
+export default App;

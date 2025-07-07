@@ -1,0 +1,46 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "useDefineForClassFields": true,
+    "lib": ["ES2020", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "skipLibCheck": true,
+
+    /* Bundler mode */
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "jsx": "react-jsx",
+
+    /* Linting */
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+
+    /* Path alias */
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["src/*"],
+      "@/config": ["./src/config"],
+      "@/main": ["src/main"],
+      "@/common": ["src/render/common"],
+      "@/utils": ["src/render/common/utils"],
+      "@/stores": ["src/render/stores"],
+      "@/hooks": ["src/render/hooks"],
+      "@/types": ["src/render/types"],
+      "@/components": ["src/render/components"],
+      "@/pages": ["src/render/pages"],
+      "@/router": ["src/render/router"],
+      "@/i18n": ["src/render/i18n"],
+      "@/api": ["src/render/api"],
+      "@/assets": ["src/render/assets"],
+      "@/db": ["src/render/db"],
+      "@/ipc": ["src/render/ipc"]
+    }
+  },
+  "include": ["src", "electron"],
+  "references": [{ "path": "./tsconfig.node.json" }]
+}

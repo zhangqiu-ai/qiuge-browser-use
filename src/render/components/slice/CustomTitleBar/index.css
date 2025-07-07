@@ -1,0 +1,93 @@
+.title-bar {
+  -webkit-user-select: none;
+  -webkit-app-region: drag;
+}
+
+.title-bar button,
+.title-bar a,
+.title-bar .ant-dropdown-trigger,
+.title-bar [role="button"],
+.title-bar .interactive {
+  -webkit-app-region: no-drag;
+}
+
+/* Improve divider visibility */
+.title-bar .ant-divider-vertical {
+  border-color: rgba(0, 0, 0, 0.15);
+  border-width: 1px;
+}
+
+.title-bar.dark .ant-divider-vertical {
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+/* Make avatar area more clickable */
+.ant-dropdown-trigger {
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 4px;
+}
+
+.ant-dropdown-trigger:hover {
+  background-color: rgba(0, 0, 0, 0.05);
+}
+
+.dark .ant-dropdown-trigger:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+/* Improve dropdown menu styling */
+.ant-dropdown {
+  z-index: 10000 !important;
+}
+
+.ant-dropdown-menu {
+  padding: 4px 0;
+}
+
+.ant-dropdown-menu-item {
+  padding: 8px 12px;
+}
+
+.title-bar h1 {
+  font-size: 15px;
+  font-weight: 500;
+  margin: 0;
+  padding: 0;
+}
+
+.title-bar .app-icon {
+  font-size: 18px;
+  margin-right: 10px;
+}
+
+/* Fix for any layout gaps */
+.ant-pro-layout .ant-pro-sider-logo {
+  height: 48px;
+  line-height: 48px;
+  padding: 0 16px;
+}
+
+.ant-pro-sider .ant-menu {
+  padding-top: 0 !important;
+}
+
+/* Fade animation for title bar buttons */
+.title-bar button:hover {
+  transition: background-color 0.2s ease-in-out;
+}
+
+/* Fix for click-through issues */
+.title-bar * {
+  z-index: 9999;
+}
+
+/* Ensure proper stacking context */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}

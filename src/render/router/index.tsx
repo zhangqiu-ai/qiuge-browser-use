@@ -1,0 +1,99 @@
+// 导入开源组件
+import { RouteObject } from "react-router-dom";
+import { ReactNode } from "react";
+import {
+  DashboardOutlined,
+  LoginOutlined,
+  SettingOutlined,
+  UserOutlined,
+  ScheduleOutlined,
+} from "@ant-design/icons";
+
+// 导入自定义组件
+import { Dashboard, Auth, Settings, Profile, BackendCronTask } from "@/render/pages";
+import config from "@/config";
+
+export interface AppRoute {
+  path: string;
+  key: string;
+  name: string;
+  icon?: ReactNode;
+  element?: ReactNode;
+  children?: AppRoute[];
+  hideInMenu?: boolean;
+  // Add a flag to mark routes that should only be accessible when authenticated
+  requiresAuth?: boolean;
+}
+
+export const routes: AppRoute[] = [
+  {
+    path: config.routeKeys.dashboard.path,
+    key: config.routeKeys.dashboard.key,
+    name: config.routeKeys.dashboard.name,
+    icon: <DashboardOutlined />,
+    element: <Dashboard />,
+    hideInMenu: false,
+  },
+  {
+    path: config.routeKeys.auth.path,
+    key: config.routeKeys.auth.key,
+    name: config.routeKeys.auth.name,
+    icon: <LoginOutlined />,
+    element: <Auth />,
+    hideInMenu: true,
+  },
+  {
+    path: config.routeKeys.settings.path,
+    key: config.routeKeys.settings.key,
+    name: config.routeKeys.settings.name,
+    icon: <SettingOutlined />,
+    element: <Settings />,
+    hideInMenu: false,
+  },
+  {
+    path: config.routeKeys.profile.path,
+    key: config.routeKeys.profile.key,
+    name: config.routeKeys.profile.name,
+    icon: <UserOutlined />,
+    element: <Profile />,
+    hideInMenu: true,
+    requiresAuth: true, // Profile should only be accessible when authenticated
+  },
+  {
+    path: config.routeKeys.backendCronTask.path,
+    key: config.routeKeys.backendCronTask.key,
+    name: config.routeKeys.backendCronTask.name,
+    icon: <ScheduleOutlined />,
+    element: <BackendCronTask />,
+    hideInMenu: false,
+  },
+];
+
+// Function to filter routes based on authentication requirements
+export const getFilteredRoutes = (routes: AppRoute[]): AppRoute[] => {
+  // If authentication is not required, filter out routes that specifically require auth
+  if (!config.appConfig.requireAuth) {
+    return routes.filter((route) => !route.requiresAuth);
+  }
+
+  // If authentication is required, return all routes
+  return routes;
+};
+
+export const getRouteObjects = (routes: AppRoute[]): RouteObject[] => {
+  // Filter routes based on authentication requirements
+  const filteredRoutes = getFilteredRoutes(routes);
+
+  return filteredRoutes.map((route) => {
+    const routeObject: RouteObject = {
+      path: route.path,
+      element: route.element,
+    };
+
+    if (route.children) {
+      routeObject.children = getRouteObjects(route.children);
+    }
+
+    return routeObject;
+  });
+};

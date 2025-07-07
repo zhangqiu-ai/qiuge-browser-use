@@ -1,0 +1,126 @@
+{
+  "name": "my-app",
+  "private": true,
+  "version": "0.0.3",
+  "type": "module",
+  "description": "Electron Desktop Application",
+  "author": {
+    "name": "zhangqiu",
+    "email": "zhangqiu@example.com"
+  },
+  "scripts": {
+    "clean": "pnpm dlx rimraf node_modules/.vite dist dist-electron",
+    "dev": "pnpm clean && vite",
+    "build": "tsc && vite build",
+    "electron:build": "pnpm build && electron-builder",
+    "electron:dev": "vite --mode=development",
+    "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
+    "preview": "vite preview",
+    "prepare": "husky install",
+    "ts:check": "tsc --noEmit",
+    "lint:lint-staged": "lint-staged"
+  },
+  "build": {
+    "productName": "my-electron",
+    "appId": "com.zhangqiu.my-electron",
+    "asar": true,
+    "directories": {
+      "output": "dist_electron",
+      "buildResources": "electron/resources"
+    },
+    "publish": {
+      "provider": "generic",
+      "url": "http://47.116.21.233:9000/my-electron-setup"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "src/icon.ico",
+      "src/icon.png"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "src/icon.ico",
+      "artifactName": "${productName}-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "${productName}",
+      "installerIcon": "src/icon.ico",
+      "uninstallerIcon": "src/icon.ico"
+    }
+  },
+  "dependencies": {
+    "@ant-design/icons": "^5.5.2",
+    "@ant-design/pro-components": "^2.8.2",
+    "@ant-design/pro-layout": "^7.21.2",
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
+    "antd": "^5.22.7",
+    "auto-launch": "^5.0.6",
+    "axios": "^1.7.9",
+    "croner": "^9.0.0",
+    "dayjs": "^1.11.13",
+    "electron-log": "^5.4.0",
+    "electron-store": "^10.0.1",
+    "electron-updater": "^6.6.2",
+    "electron-win-state": "^1.1.22",
+    "i18next": "^24.2.0",
+    "i18next-browser-languagedetector": "^8.0.2",
+    "idb": "^8.0.1",
+    "immer": "^10.1.1",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "react-i18next": "^15.2.0",
+    "react-router-dom": "^7.1.1",
+    "uuid": "^11.0.3",
+    "zustand": "^5.0.2"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^19.6.1",
+    "@commitlint/config-conventional": "^19.6.0",
+    "@commitlint/types": "^19.5.0",
+    "@tailwindcss/postcss": "^4.0.14",
+    "@types/auto-launch": "^5.0.5",
+    "@types/react": "^18.2.64",
+    "@types/react-dom": "^18.2.21",
+    "@types/uuid": "^10.0.0",
+    "@typescript-eslint/eslint-plugin": "^7.1.1",
+    "@typescript-eslint/parser": "^7.1.1",
+    "@vitejs/plugin-react": "^4.5.0",
+    "app-builder-lib": "^26.0.12",
+    "autoprefixer": "^10.4.21",
+    "electron": "^30.0.1",
+    "electron-builder": "^26.0.12",
+    "electron-devtools-installer": "4.0.0",
+    "eslint": "^8.57.1",
+    "eslint-plugin-react-hooks": "^4.6.0",
+    "eslint-plugin-react-refresh": "^0.4.5",
+    "husky": "^9.1.7",
+    "lint-staged": "^15.3.0",
+    "postcss": "^8.5.3",
+    "prettier": "^3.4.2",
+    "stylelint": "^16.16.0",
+    "stylelint-config-standard": "^37.0.0",
+    "tailwindcss": "^3.4.17",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.2.2",
+    "vite": "^5.1.6",
+    "vite-plugin-electron": "^0.28.6",
+    "vite-plugin-electron-renderer": "^0.14.5"
+  },
+  "main": "dist-electron/main.js"
+}

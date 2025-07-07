@@ -1,0 +1,235 @@
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+import { message } from "antd";
+import { authApi } from "@/render/api";
+import {
+  UserInfo,
+  UserLoginRequest,
+  ResetPasswordRequest,
+  SignupRequest,
+} from "@/render/api/slice/auth/types";
+import { idbManager } from "@/render/db";
+import { myAxios } from "@/render/common/utils";
+import config from "@/config";
+
+interface AuthState {
+  isLoggedIn: boolean;
+  userInfo: UserInfo | null;
+  token: string | null;
+  verificationToken: string | null;
+
+  // Login related actions
+  login: (credentials: UserLoginRequest) => Promise<boolean>;
+  logout: () => Promise<void>;
+
+  // Registration related actions
+  requestRegisterCode: (email: string) => Promise<string | null>;
+  register: (data: SignupRequest) => Promise<boolean>;
+
+  // Password reset related actions
+  requestResetCode: (email: string) => Promise<string | null>;
+  resetPassword: (data: ResetPasswordRequest) => Promise<boolean>;
+
+  // User info related actions
+  getUserInfo: () => Promise<void>;
+}
+
+export const useAuthStore = create<AuthState>()(
+  persist(
+    (set, get) => ({
+      // If auth is not required, default isLoggedIn to true for better UX
+      isLoggedIn: !config.appConfig.requireAuth,
+      userInfo: null,
+      token: null,
+      verificationToken: null,
+
+      login: async (credentials) => {
+        // Skip login if auth is not required
+        if (!config.appConfig.requireAuth) {
+          set({ isLoggedIn: true });
+          return true;
+        }
+
+        try {
+          const response = await authApi.login(credentials);
+
+          if (response && response.access_token) {
+            // Set token in axios headers for future requests
+            myAxios.defaults.headers.common["Authorization"] =
+              `Bearer ${response.access_token}`;
+
+            set({
+              isLoggedIn: true,
+              token: response.access_token,
+              userInfo: null, // Will be loaded with getUserInfo
+            });
+
+            // Store token in IndexedDB for persistence
+            await idbManager.putData(
+              "settings",
+              "auth_token",
+              response.access_token,
+            );
+
+            // Get user info after successful login
+            await get().getUserInfo();
+            return true;
+          }
+
+          message.error("登录失败");
+          return false;
+        } catch (error) {
+          console.error("Login error:", error);
+          message.error("登录失败，请检查用户名和密码");
+          return false;
+        }
+      },
+
+      logout: async () => {
+        // If auth is not required, do nothing
+        if (!config.appConfig.requireAuth) {
+          return;
+        }
+
+        try {
+          await authApi.logout();
+
+          // Remove Authorization header
+          delete myAxios.defaults.headers.common["Authorization"];
+
+          // Clear auth data
+          set({
+            isLoggedIn: false,
+            userInfo: null,
+            token: null,
+            verificationToken: null,
+          });
+
+          // Remove token from IndexedDB
+          await idbManager.deleteData("settings", "auth_token");
+
+          message.success("已退出登录");
+        } catch (error) {
+          console.error("Logout error:", error);
+          message.error("退出登录失败");
+
+          // Force logout even if API call fails
+          delete myAxios.defaults.headers.common["Authorization"];
+          set({
+            isLoggedIn: false,
+            userInfo: null,
+            token: null,
+            verificationToken: null,
+          });
+          await idbManager.deleteData("settings", "auth_token");
+        }
+      },
+
+      requestRegisterCode: async (email) => {
+        try {
+          const response = await authApi.getRegisterCodeApi({ email });
+
+          if (response && response.data.verification_token) {
+            set({ verificationToken: response.data.verification_token });
+            message.success("验证码已发送到您的邮箱");
+            return response.data.verification_token;
+          }
+
+          message.error("发送验证码失败");
+          return null;
+        } catch (error) {
+          console.error("Request register code error:", error);
+          message.error("发送验证码失败，请稍后重试");
+          return null;
+        }
+      },
+
+      register: async (data) => {
+        try {
+          const response = await authApi.signupApi(data);
+
+          if (response && response.id) {
+            message.success("注册成功，请登录");
+            return true;
+          }
+
+          message.error("注册失败");
+          return false;
+        } catch (error) {
+          console.error("Register error:", error);
+          message.error("注册失败，请稍后重试");
+          return false;
+        }
+      },
+
+      requestResetCode: async (email) => {
+        try {
+          const response = await authApi.getResetPasswordCodeApi({ email });
+
+          if (response && response.data.verification_token) {
+            set({ verificationToken: response.data.verification_token });
+            message.success("重置密码验证码已发送到您的邮箱");
+            return response.data.verification_token;
+          }
+
+          message.error("发送验证码失败");
+          return null;
+        } catch (error) {
+          console.error("Request reset code error:", error);
+          message.error("发送验证码失败，请稍后重试");
+          return null;
+        }
+      },
+
+      resetPassword: async (data) => {
+        try {
+          const response = await authApi.resetPasswordApi(data);
+
+          if (response && response.message) {
+            message.success("密码重置成功，请使用新密码登录");
+            return true;
+          }
+
+          message.error("密码重置失败");
+          return false;
+        } catch (error) {
+          console.error("Reset password error:", error);
+          message.error("密码重置失败，请稍后重试");
+          return false;
+        }
+      },
+
+      getUserInfo: async () => {
+        try {
+          // Skip user info fetching if auth is not required
+          if (!config.appConfig.requireAuth) {
+            return;
+          }
+
+          const response = await authApi.getUserInfoApi();
+
+          if (response) {
+            set({
+              userInfo: response,
+              isLoggedIn: true, // Ensure user is marked as logged in when we get their info
+            });
+          }
+        } catch (error) {
+          console.error("Get user info error:", error);
+          message.error("获取用户信息失败");
+
+          // If getting user info fails, user might not be authenticated
+          set({ isLoggedIn: false });
+        }
+      },
+    }),
+    {
+      name: "auth-storage",
+      partialize: (state) => ({
+        isLoggedIn: state.isLoggedIn,
+        token: state.token,
+        userInfo: state.userInfo,
+      }),
+    },
+  ),
+);

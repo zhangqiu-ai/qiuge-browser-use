@@ -1,0 +1,126 @@
+// 登录请求类型
+export interface UserLoginRequest {
+  username: string;
+  password: string;
+}
+
+// 用户类型
+export interface UserLoginResponse {
+  username: string;
+  password: string;
+  role: string;
+  roleId: string;
+  access_token: string;
+  user_id: string;
+}
+
+// 用户信息
+export interface UserInfo {
+  email: string;
+  is_active: boolean;
+  is_superuser: boolean;
+  nickname: string;
+  id: string;
+  username: string;
+  phoneNumber: string;
+  avatar: string;
+  roleList: string[];
+  wxid: string;
+}
+
+// 更新用户信息
+export interface UpdateUserInfo {
+  email?: string;
+  is_active?: boolean;
+  is_superuser?: boolean;
+  full_name?: string;
+  nickname?: string;
+  wxid?: string;
+  avatar?: string;
+  password?: string;
+}
+
+// 头像响应
+export interface AvatarResponse {
+  data: Blob | ArrayBuffer | string;
+  headers: {
+    "content-type": string;
+  };
+}
+
+// 注册验证码
+export interface RegisterCodeRequest {
+  email: string;
+}
+
+// 注册验证码响应
+export interface RegisterCodeResponse {
+  message: string;
+  data: {
+    verification_token: string;
+  };
+}
+
+// 注册请求
+export interface SignupRequest {
+  user_in: {
+    email: string;
+    password: string;
+    username: string;
+  };
+  verification: {
+    email: string;
+    code: string;
+    verification_token: string;
+  };
+}
+
+// 注册用户信息响应
+export interface SignupUserInfoResponse {
+  id: string;
+  email: string;
+  is_active: boolean;
+  is_superuser: boolean;
+  username: string;
+  wxid: string;
+
+  has_avatar: boolean;
+  nickname: string;
+}
+
+// Reset password code request
+export interface ResetPasswordCodeRequest {
+  email: string;
+}
+
+// Reset password request
+export interface ResetPasswordRequest {
+  email: string;
+  code: string;
+  verification_token: string;
+  new_password: string;
+}
+
+// Reset password response
+export interface ResetPasswordResponse {
+  message: string;
+  data: {
+    verification_token: string;
+  };
+}
+
+export interface AvatarUpdateData {
+  base64_image: string;
+}
+
+// 更改密码请求
+export interface ChangePasswordRequest {
+  old_password: string;
+  new_password: string;
+}
+
+// 更改密码响应
+export interface ChangePasswordResponse {
+  message: string;
+  success: boolean;
+}
