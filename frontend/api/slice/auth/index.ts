@@ -1,0 +1,133 @@
+import { myAxios } from "../../../common/utils";
+import config from "../../../../config";
+
+import type {
+  UserInfo,
+  UpdateUserInfo,
+  RegisterCodeRequest,
+  RegisterCodeResponse,
+  SignupRequest,
+  SignupUserInfoResponse,
+  ResetPasswordRequest,
+  ResetPasswordResponse,
+  ResetPasswordCodeRequest,
+  UserLoginRequest,
+  UserLoginResponse,
+  AvatarUpdateData,
+} from "./types";
+
+export const authApi = {
+  // 登录
+  login: async (data: UserLoginRequest) => {
+    const formData = new FormData();
+    formData.append("username", data.username);
+    formData.append("password", data.password);
+
+    const response = await myAxios.post<UserLoginResponse>(
+      config.apiPaths.auth.login,
+      formData,
+    );
+    return response.data;
+  },
+
+  // 登出
+  logout: async () => {
+    const response = await myAxios.post(config.apiPaths.auth.logout);
+    return response.data;
+  },
+
+  // 获取用户信息
+  getUserInfoApi: async () => {
+    const response = await myAxios.get<UserInfo>(
+      config.apiPaths.auth.getUserInfo,
+    );
+    return response.data;
+  },
+
+  // 更新用户信息
+  updateUserInfoApi: async (data: UpdateUserInfo) => {
+    const response = await myAxios.put<UserInfo>(
+      config.apiPaths.auth.updateUserInfo,
+      data,
+    );
+    return response.data;
+  },
+
+  // 获取头像
+  getAvatarApi: async () => {
+    const response = await myAxios.get(config.apiPaths.auth.getAvatar, {
+      responseType: "arraybuffer",
+      headers: {
+        Accept: "image/*",
+      },
+    });
+
+    if (!response.data) {
+      throw new Error("No avatar data received");
+    }
+
+    const blob = new Blob([response.data], {
+      type: response.headers?.["content-type"] || "image/png",
+    });
+    return URL.createObjectURL(blob);
+  },
+
+  // 更新头像
+  updateAvatarApi: async (data: File | AvatarUpdateData) => {
+    const formData = new FormData();
+
+    if (data instanceof File) {
+      formData.append("file", data);
+    } else {
+      // FastAPI expects the data in a specific format
+      const avatarData = new Blob([JSON.stringify(data)], {
+        type: "application/json",
+      });
+      formData.append("avatar_data", avatarData);
+    }
+
+    return myAxios.post(config.apiPaths.auth.updateAvatar, formData, {
+      headers: {
+        "Content-Type": "multipart/form-data",
+      },
+    });
+  },
+
+  // 注册验证码
+  getRegisterCodeApi: async (data: RegisterCodeRequest) => {
+    console.log("getRegisterCodeApi", data);
+    const response = await myAxios.post<RegisterCodeResponse>(
+      config.apiPaths.auth.getRegisterCode,
+      data,
+    );
+    return response.data;
+  },
+
+  // 注册
+  signupApi: async (data: SignupRequest) => {
+    console.log("signupApi", data);
+    const response = await myAxios.post<SignupUserInfoResponse>(
+      config.apiPaths.auth.signup,
+      data,
+    );
+    return response.data;
+  },
+
+  // 请求重置密码验证码
+  getResetPasswordCodeApi: async (data: ResetPasswordCodeRequest) => {
+    const response = await myAxios.post<ResetPasswordResponse>(
+      config.apiPaths.auth.getResetPasswordCode,
+      data,
+    );
+    return response.data;
+  },
+
+  // 重置密码
+  resetPasswordApi: async (data: ResetPasswordRequest) => {
+    const response = await myAxios.post<ResetPasswordResponse>(
+      config.apiPaths.auth.resetPassword,
+      data,
+    );
+    return response.data;
+  },
+};

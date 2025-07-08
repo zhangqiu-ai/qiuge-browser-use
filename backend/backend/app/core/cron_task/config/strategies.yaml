@@ -1,0 +1,6 @@
+strategies:
+  BACKUP_DB_CHECK:
+    id: "BACKUP_DB_CHECK"
+    name: "检查数据库备份"
+    description: "检查数据库备份"
+    enabled: true

@@ -23,24 +23,24 @@
     /* Path alias */
     "baseUrl": ".",
     "paths": {
-      "@/*": ["src/*"],
-      "@/config": ["./src/config"],
-      "@/main": ["src/main"],
-      "@/common": ["src/render/common"],
-      "@/utils": ["src/render/common/utils"],
-      "@/stores": ["src/render/stores"],
-      "@/hooks": ["src/render/hooks"],
-      "@/types": ["src/render/types"],
-      "@/components": ["src/render/components"],
-      "@/pages": ["src/render/pages"],
-      "@/router": ["src/render/router"],
-      "@/i18n": ["src/render/i18n"],
-      "@/api": ["src/render/api"],
-      "@/assets": ["src/render/assets"],
-      "@/db": ["src/render/db"],
-      "@/ipc": ["src/render/ipc"]
+      "@/*": ["*"],
+      "@/config": ["./config"],
+      "@/electron": ["electron"],
+      "@/common": ["frontend/common"],
+      "@/utils": ["frontend/common/utils"],
+      "@/stores": ["frontend/stores"],
+      "@/hooks": ["frontend/hooks"],
+      "@/types": ["frontend/types"],
+      "@/components": ["frontend/components"],
+      "@/pages": ["frontend/pages"],
+      "@/router": ["frontend/router"],
+      "@/i18n": ["frontend/i18n"],
+      "@/api": ["frontend/api"],
+      "@/assets": ["frontend/assets"],
+      "@/db": ["frontend/db"],
+      "@/ipc": ["frontend/ipc"]
     }
   },
-  "include": ["src", "electron"],
+  "include": ["frontend", "electron"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

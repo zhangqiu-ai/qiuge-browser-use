@@ -1,0 +1,132 @@
+from enum import Enum
+from typing import List, Dict
+
+
+class RoleType(str, Enum):
+    """预定义的角色类型"""
+
+    SUPERADMIN = "superadmin"
+    ADMIN = "admin"
+    USER = "user"
+    GUEST = "guest"
+
+
+class PermissionScope(str, Enum):
+    """权限作用域"""
+
+    SYSTEM = "system"  # 系统级权限
+    USER = "user"  # 用户相关
+    DATA = "data"  # 数据相关
+    NOTIFICATION = "notification"  # 通知相关
+
+
+class Permission(str, Enum):
+    """系统权限定义"""
+
+    # 系统权限
+    MANAGE_SYSTEM = "system:manage"
+    VIEW_SYSTEM = "system:view"
+
+    # 用户管理权限
+    MANAGE_USERS = "users:manage"
+    VIEW_USERS = "users:view"
+    MANAGE_ROLES = "roles:manage"
+    VIEW_ROLES = "roles:view"
+
+    # 数据权限
+    MANAGE_DATA = "data:manage"
+    VIEW_DATA = "data:view"
+    EXPORT_DATA = "data:export"
+
+    # 通知权限
+    MANAGE_NOTIFICATIONS = "notifications:manage"
+    VIEW_NOTIFICATIONS = "notifications:view"
+    SEND_NOTIFICATIONS = "notifications:send"
+
+    # Scheduler任务权限
+    MANAGE_TASKS = "tasks:manage"
+    VIEW_TASKS = "tasks:view"
+    EXECUTE_TASKS = "tasks:execute"
+
+
+# 默认角色权限配置
+
+DEFAULT_ROLE_PERMISSIONS: Dict[RoleType, List[Permission]] = {
+    RoleType.SUPERADMIN: [
+        # 系统权限
+        Permission.MANAGE_SYSTEM,
+        Permission.VIEW_SYSTEM,
+        # 用户管理权限
+        Permission.MANAGE_USERS,
+        Permission.VIEW_USERS,
+        Permission.MANAGE_ROLES,
+        Permission.VIEW_ROLES,
+        # 数据权限
+        Permission.MANAGE_DATA,
+        Permission.VIEW_DATA,
+        Permission.EXPORT_DATA,
+        # 通知权限
+        Permission.MANAGE_NOTIFICATIONS,
+        Permission.VIEW_NOTIFICATIONS,
+        Permission.SEND_NOTIFICATIONS,
+        # Scheduler任务权限
+        Permission.MANAGE_TASKS,
+        Permission.VIEW_TASKS,
+        Permission.EXECUTE_TASKS,
+    ],
+    RoleType.ADMIN: [
+        # 系统权限
+        Permission.VIEW_SYSTEM,
+        # 用户管理权限
+        Permission.VIEW_USERS,
+        Permission.VIEW_ROLES,
+        # 数据权限
+        Permission.VIEW_DATA,
+        Permission.EXPORT_DATA,
+        # 通知权限
+        Permission.VIEW_NOTIFICATIONS,
+        Permission.SEND_NOTIFICATIONS,
+        # Scheduler任务权限
+        Permission.MANAGE_TASKS,
+        Permission.VIEW_TASKS,
+        Permission.EXECUTE_TASKS,
+    ],
+    RoleType.USER: [
+        # 用户相关
+        Permission.VIEW_USERS,
+        # 数据权限
+        Permission.VIEW_DATA,
+        # 通知权限
+        Permission.VIEW_NOTIFICATIONS,
+        # Scheduler任务权限
+        Permission.VIEW_TASKS,
+    ],
+    RoleType.GUEST: [
+        Permission.VIEW_USERS,
+        Permission.VIEW_DATA,
+    ],
+}
+
+# 权限描述
+PERMISSION_DESCRIPTIONS: Dict[Permission, str] = {
+    # 系统权限
+    Permission.MANAGE_SYSTEM: "管理系统配置和设置",
+    Permission.VIEW_SYSTEM: "查看系统信息",
+    # 用户管理权限
+    Permission.MANAGE_USERS: "管理用户（创建、更新、删除）",
+    Permission.VIEW_USERS: "查看用户信息",
+    Permission.MANAGE_ROLES: "管理角色和权限",
+    Permission.VIEW_ROLES: "查看角色和权限信息",
+    # 数据权限
+    Permission.MANAGE_DATA: "管理系统数据",
+    Permission.VIEW_DATA: "查看数据",
+    Permission.EXPORT_DATA: "导出数据",
+    # 通知权限
+    Permission.MANAGE_NOTIFICATIONS: "管理通知设置",
+    Permission.VIEW_NOTIFICATIONS: "查看通知",
+    Permission.SEND_NOTIFICATIONS: "发送通知",
+    # Scheduler任务权限
+    Permission.MANAGE_TASKS: "管理调度任务",
+    Permission.VIEW_TASKS: "查看调度任务",
+    Permission.EXECUTE_TASKS: "执行调度任务",
+}

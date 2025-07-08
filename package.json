@@ -1,7 +1,7 @@
 {
   "name": "my-app",
   "private": true,
-  "version": "0.0.3",
+  "version": "0.0.1",
   "type": "module",
   "description": "Electron Desktop Application",
   "author": {
@@ -9,10 +9,10 @@
     "email": "zhangqiu@example.com"
   },
   "scripts": {
-    "clean": "pnpm dlx rimraf node_modules/.vite dist dist-electron",
-    "dev": "pnpm clean && vite",
-    "build": "tsc && vite build",
-    "electron:build": "pnpm build && electron-builder",
+    "clean": "npx rimraf node_modules/.vite dist dist-electron",
+    "dev": "npm run clean && vite",
+    "build": "npm run ts:check && vite build",
+    "electron:build": "npm run build && electron-builder",
     "electron:dev": "vite --mode=development",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview",
@@ -35,8 +35,8 @@
     "files": [
       "dist/**/*",
       "dist-electron/**/*",
-      "src/icon.ico",
-      "src/icon.png"
+      "icon.ico",
+      "icon.png"
     ],
     "win": {
       "target": [
@@ -47,7 +47,7 @@
           ]
         }
       ],
-      "icon": "src/icon.ico",
+      "icon": "icon.ico",
       "artifactName": "${productName}-Setup-${version}.${ext}"
     },
     "nsis": {
@@ -58,13 +58,13 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "${productName}",
-      "installerIcon": "src/icon.ico",
-      "uninstallerIcon": "src/icon.ico"
+      "installerIcon": "icon.ico",
+      "uninstallerIcon": "icon.ico"
     }
   },
   "dependencies": {
-    "@ant-design/icons": "^5.5.2",
-    "@ant-design/pro-components": "^2.8.2",
+    "@ant-design/icons": "^5.6.1",
+    "@ant-design/pro-components": "^2.8.9",
     "@ant-design/pro-layout": "^7.21.2",
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
