@@ -78,11 +78,11 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 
 ## 后端开发
 
-后端文档：[src/README.md](./src/README.md)。
+后端文档：[src/README.md](./backend/README.md)。
 
 ## 前端开发
 
-前端文档：[frontend/README.md](./src/README.md)。
+前端文档：[frontend/README.md](./frontend/README.md)。
 
 ## 部署
 

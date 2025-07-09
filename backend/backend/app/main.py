@@ -1,3 +1,4 @@
+import redis.asyncio as redis
 import sentry_sdk
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
@@ -7,7 +8,8 @@ from contextlib import asynccontextmanager
 from app.api.main import api_router
 from app.core.config import settings
 from app.my_logger import log
-from app.core.cron_task import scheduler
+from app.core.redis.redis import init_redis, close_redis
+from app.app_types import CustomFastAPI
 
 
 def custom_generate_unique_id(route: APIRoute) -> str:
@@ -19,35 +21,35 @@ if settings.SENTRY_DSN and settings.ENVIRONMENT != "local":
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: CustomFastAPI):
     """Lifespan context manager for FastAPI app"""
     try:
-        # Start scheduler
-        await scheduler.start()
-        log.success("APScheduler started successfully")
-
-        # 判断环境
-        if settings.ENVIRONMENT == "local":
-            msg = "Electron 桌面应用在 <本地开发环境> 启动成功"
-        else:
-            msg = "Electron 桌面应用在 <生产环境> 启动成功"
-
-        log.info(msg)
-
+        # 初始化Redis
+        try:
+            app.state.redis = await init_redis()
+            log.success("Redis initialized successfully")
+        except Exception as e:
+            log.error(f"Failed to initialize Redis: {str(e)}")
+            raise
+        
         yield
 
     finally:
-        # Ensure scheduler is properly shutdown
-        if scheduler and scheduler.scheduler.running:
-            scheduler.shutdown(wait=False)
-            log.success("APScheduler shutdown successfully")
+        try:
+            # 关闭 Redis
+            await close_redis()
+            log.success("Redis shutdown successfully")
+        except Exception as e:
+            log.error(f"Error during shutdown: {str(e)}")
 
 
-app = FastAPI(
+app = CustomFastAPI(
     title=settings.PROJECT_NAME,
     openapi_url=f"{settings.API_V1_STR}/openapi.json",
     generate_unique_id_function=custom_generate_unique_id,
     lifespan=lifespan,
+    description="Trading System API",
+    version="1.0.0"
 )
 
 # Set all CORS enabled origins

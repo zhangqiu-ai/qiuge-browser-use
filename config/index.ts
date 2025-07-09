@@ -1,6 +1,6 @@
 const config = {
   appConfig: {
-    requireAuth: false,
+    requireAuth: true,
   },
   dbKeys: {
     mainDB: "mainDB",

@@ -124,6 +124,20 @@ class Settings(BaseSettings):
     LOG_ROTATION: str = "500 MB"
     LOG_RETENTION: str = "10 days"
     LOG_COMPRESSION: str = "zip"
+    
+    # Redis settings
+    REDIS_SERVER: str = "localhost"
+    REDIS_PORT: int = 6379
+    REDIS_PASSWORD: str
+    REDIS_DB: int = 0    
+
+    @computed_field
+    @property
+    def REDIS_URL(self) -> str:
+        """构建 Redis URL"""
+        auth = f":{self.REDIS_PASSWORD}@" if self.REDIS_PASSWORD else ""
+        return f"redis://{auth}{self.REDIS_SERVER}:{self.REDIS_PORT}/{self.REDIS_DB}"
+    
 
     def _check_default_secret(self, var_name: str, value: str | None) -> None:
         if value == "changethis":

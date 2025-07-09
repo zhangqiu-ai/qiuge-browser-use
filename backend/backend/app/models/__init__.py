@@ -28,6 +28,22 @@ from .cron_task import (
     CronTasksPublic,
 )
 
+from .customer.customer import (
+    Customer,
+    CustomerCreate,
+    CustomerUpdate,
+    CustomerPublic,
+    CustomersPublic,
+)
+
+from .supplier.supplier import (
+    Supplier,
+    SupplierCreate,
+    SupplierUpdate,
+    SupplierPublic,
+    SuppliersPublic,
+)
+
 from .role.role import (
     Role,
     RoleBase,
@@ -73,6 +89,18 @@ __all__ = [
     "CronTaskBase",
     "CronTaskPublic",
     "CronTasksPublic",
+    # Customer models
+    "Customer",
+    "CustomerCreate",
+    "CustomerUpdate",
+    "CustomerPublic",
+    "CustomersPublic",
+    # Supplier models
+    "Supplier",
+    "SupplierCreate",
+    "SupplierUpdate",
+    "SupplierPublic",
+    "SuppliersPublic",
     # Base model
     "Base",
     # Role models

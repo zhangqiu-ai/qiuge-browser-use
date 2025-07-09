@@ -92,6 +92,17 @@ services:
     ports:
       - "1080:1080"
       - "1025:1025"
+  redis:
+    restart: "no"
+    ports:
+      - "6379:6379"
+    command: redis-server --requirepass ${REDIS_PASSWORD}
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      interval: 5s
+      timeout: 3s
+      retries: 3
 
 networks:
   traefik-public:
