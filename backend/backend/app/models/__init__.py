@@ -20,6 +20,7 @@ from .item import (
 )
 from .auth import Token, TokenPayload, NewPassword
 from .common import Message
+from .common import FieldTemplate, FieldTemplatesPublic
 
 from .cron_task import (
     CronTask,
@@ -42,6 +43,24 @@ from .supplier.supplier import (
     SupplierUpdate,
     SupplierPublic,
     SuppliersPublic,
+    SupplierFieldTemplate,
+    SupplierFieldTemplatesPublic,
+)
+
+from .steel.steel import (
+    Steel,
+    SteelCreate,
+    SteelUpdate,
+    SteelPublic,
+    SteelsPublic,
+)
+
+from .plastic.plastic import (
+    Plastic,
+    PlasticCreate,
+    PlasticUpdate,
+    PlasticPublic,
+    PlasticsPublic,
 )
 
 from .role.role import (
@@ -84,6 +103,8 @@ __all__ = [
     "NewPassword",
     # Common models
     "Message",
+    "FieldTemplate",
+    "FieldTemplatesPublic",
     # CronTask models
     "CronTask",
     "CronTaskBase",
@@ -101,6 +122,20 @@ __all__ = [
     "SupplierUpdate",
     "SupplierPublic",
     "SuppliersPublic",
+    "SupplierFieldTemplate",
+    "SupplierFieldTemplatesPublic",
+    # Steel models
+    "Steel",
+    "SteelCreate",
+    "SteelUpdate",
+    "SteelPublic",
+    "SteelsPublic",
+    # Plastic models
+    "Plastic",
+    "PlasticCreate",
+    "PlasticUpdate",
+    "PlasticPublic",
+    "PlasticsPublic",
     # Base model
     "Base",
     # Role models
