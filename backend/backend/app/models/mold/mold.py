@@ -70,7 +70,6 @@ class MoldBase(MoldTechnicalRequirementBase):
     mold_number: str = Field(index=True, max_length=50)  # 模具编号
     mold_name: str = Field(max_length=255)  # 模具名称
     mold_year: int = Field(default=2025)  # 模具年份
-    mold_type: str = Field(max_length=20)  # 模具类型
 
     # 重要日期
     project_start_date: Optional[datetime] | None = Field(default=None)  # 立项日期
@@ -170,7 +169,7 @@ class Mold(MoldBase, table=True):
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     customer_id: uuid.UUID = Field(foreign_key="customer.id")  # 客户ID
-    customer: Optional["Customer"] = Relationship(back_populates="molds")  # 客户
+    customer: "Customer" = Relationship(back_populates="molds")  # 客户
 
     quotation_id: Optional[uuid.UUID] = Field(
         default=None, foreign_key="quotation.id"

@@ -131,7 +131,7 @@ class Product(ProductBase, table=True):
     
     # 客户关联
     customer_id: uuid.UUID = Field(foreign_key="customer.id")  # 客户ID
-    customer: Optional["Customer"] = Relationship(back_populates="products")  # 客户
+    customer: "Customer" = Relationship(back_populates="products")  # 客户
     
     # 报价单关联
     quotation_id: Optional[uuid.UUID] = Field(

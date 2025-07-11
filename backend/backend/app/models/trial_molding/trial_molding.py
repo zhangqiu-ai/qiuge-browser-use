@@ -8,6 +8,7 @@ from datetime import datetime
 if TYPE_CHECKING:
     from ..quotation.quotation import Quotation
     from ..mold.mold import Mold
+    from ..project.project import Project
 
 from ..common import FieldTemplate, FieldTemplatesPublic
 from app.utils.utils import cn_now
@@ -81,6 +82,8 @@ class TrialMoldingUpdate(SQLModel):
     
     # 关联ID更新
     mold_id: Optional[uuid.UUID] | None = None
+    project_id: Optional[uuid.UUID] | None = None
+    quotation_id: Optional[uuid.UUID] | None = None
 
 
 # Database model
@@ -88,16 +91,22 @@ class TrialMolding(TrialMoldingBase, table=True):
     __tablename__ = "trial_molding"
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    
+    # 项目关联
+    project_id: uuid.UUID = Field(foreign_key="project.id") # 项目ID
+    project: "Project" = Relationship(back_populates="trial_moldings") # 项目
+
     quotation_id: uuid.UUID = Field(foreign_key="quotation.id")  # 关联的报价单ID
-    quotation: Optional["Quotation"] = Relationship(back_populates="trial_moldings")
+    quotation: "Quotation" = Relationship()
     
     mold_id: uuid.UUID = Field(foreign_key="mold.id")  # 关联的模具ID
-    mold: Optional["Mold"] = Relationship(back_populates="trial_moldings")  # 模具
+    mold: "Mold" = Relationship(back_populates="trial_moldings")  # 模具
 
 
 # Properties to return via API
 class TrialMoldingPublic(TrialMoldingBase):
     id: uuid.UUID
+    project_id: uuid.UUID
     quotation_id: uuid.UUID
     mold_id: uuid.UUID
 

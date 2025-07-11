@@ -8,6 +8,7 @@ from datetime import datetime
 if TYPE_CHECKING:
     from ..customer.customer import Customer
     from ..mold.mold import Mold
+    from ..project.project import Project
 
 from ..common import FieldTemplate, FieldTemplatesPublic, MoldTechnicalRequirementBase
 from app.utils.utils import cn_now
@@ -106,10 +107,13 @@ class Quotation(QuotationBase, table=True):
     customer_id: uuid.UUID = Field(foreign_key="customer.id")  # 客户ID，用于数据库关联
 
     # 通过 relationship 自动关联客户信息，不需要手动填写
-    customer: Optional["Customer"] = Relationship(back_populates="quotations")
+    customer: "Customer" = Relationship(back_populates="quotations")
 
     # 关联的模具列表
     molds: List["Mold"] = Relationship(back_populates="quotation")
+    
+    # 关联的项目列表
+    projects: List["Project"] = Relationship(back_populates="quotation")
 
 
 # Properties to return via API

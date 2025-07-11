@@ -9,6 +9,7 @@ if TYPE_CHECKING:
     from ..mold.mold import Mold
     from ..quotation.quotation import Quotation
     from ..product.product import Product
+    from ..project.project import Project
 
 from app.utils.utils import cn_now
 from ..common import FieldTemplate, FieldTemplatesPublic
@@ -54,6 +55,7 @@ class Customer(CustomerBase, table=True):
     molds: List["Mold"] = Relationship(back_populates="customer")  # 客户的模具列表
     quotations: List["Quotation"] = Relationship(back_populates="customer")  # 客户的报价单列表
     products: List["Product"] = Relationship(back_populates="customer")  # 客户的产品列表
+    projects: List["Project"] = Relationship(back_populates="customer")  # 客户的项目列表
 
 
 # Properties to return via API, hiding sensitive data
