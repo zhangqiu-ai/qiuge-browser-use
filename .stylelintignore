@@ -6,5 +6,6 @@ node_modules/**
 dist/**
 build/**
 src/assets/**
-backend/backend/app/utils/email-templates/build/
-backend/backend/app/email-templates/build/ 
+server/backend/app/utils/email-templates/build/
+server/backend/app/email-templates/build/
+**/email-templates/**/*.html 

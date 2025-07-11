@@ -9,6 +9,7 @@ if TYPE_CHECKING:
     from ..customer.customer import Customer
     from ..mold.mold import Mold
     from ..project.project import Project
+    from ..product.product import Product
 
 from ..common import FieldTemplate, FieldTemplatesPublic, MoldTechnicalRequirementBase
 from app.utils.utils import cn_now
@@ -114,6 +115,9 @@ class Quotation(QuotationBase, table=True):
     
     # 关联的项目列表
     projects: List["Project"] = Relationship(back_populates="quotation")
+
+    # 关联的产品列表
+    products: List["Product"] = Relationship(back_populates="quotation")
 
 
 # Properties to return via API

@@ -19,7 +19,7 @@ class PositionTypeBase(SQLModel):
     is_system: bool = Field(default=False)  # 是否系统预设
     is_active: bool = Field(default=True)  # 是否激活
     sort_order: int = Field(default=0)  # 排序号
-    parent_id: Optional[uuid.UUID] = None  # 父级ID，用于构建层级关系
+    parent_id: Optional[uuid.UUID] = Field(default=None, foreign_key="position_type.id")  # 父级ID，用于构建层级关系
     
     # 动态属性
     attributes: Dict[str, Any] = Field(
@@ -55,7 +55,10 @@ class PositionType(PositionTypeBase, table=True):
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     parent: Optional["PositionType"] = Relationship(
         back_populates="children",
-        sa_relationship_kwargs={"remote_side": "PositionType.id"}
+        sa_relationship_kwargs={
+            "remote_side": "PositionType.id",
+            "primaryjoin": "PositionType.id == PositionType.parent_id"
+        }
     )
     children: List["PositionType"] = Relationship(back_populates="parent")
     positions: List["Position"] = Relationship(back_populates="type")
