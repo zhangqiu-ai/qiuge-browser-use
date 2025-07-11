@@ -19,7 +19,6 @@ from ..common import (
     FieldTemplate,
     FieldTemplatesPublic,
     MoldTechnicalRequirementBase,
-    MoldType,
 )
 from app.utils.utils import cn_now
 

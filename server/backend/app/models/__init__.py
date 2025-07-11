@@ -143,6 +143,36 @@ from .mold_modification.mold_modification import (
     MoldModificationFieldTemplatesPublic,
 )
 
+from .project.project import (
+    Project,
+    ProjectBase,
+    ProjectCreate,
+    ProjectUpdate,
+    ProjectPublic,
+    ProjectsPublic,
+    ProjectStatus,
+    ProjectType,
+)
+
+from .position.position import (
+    Position,
+    PositionBase,
+    PositionCreate,
+    PositionUpdate,
+    PositionPublic,
+    PositionsPublic,
+    PositionType,
+)
+
+from .position.position_type import (
+    PositionType,
+    PositionTypeBase,
+    PositionTypeCreate,
+    PositionTypeUpdate,
+    PositionTypePublic,
+    PositionTypesPublic,
+)
+
 
 # 导入 SQLAlchemy 的 Base 或 SQLModel
 from sqlalchemy.ext.declarative import declarative_base
@@ -277,4 +307,28 @@ __all__ = [
     "ModificationStatus",
     "MoldModificationFieldTemplate",
     "MoldModificationFieldTemplatesPublic",
+    # Project models
+    "Project",
+    "ProjectBase",
+    "ProjectCreate",
+    "ProjectUpdate",
+    "ProjectPublic",
+    "ProjectsPublic",
+    "ProjectStatus",
+    "ProjectType",
+    # Position models
+    "Position",
+    "PositionBase",
+    "PositionCreate",
+    "PositionUpdate",
+    "PositionPublic",
+    "PositionsPublic",
+    "PositionType",
+    # Position Type models
+    "PositionType",
+    "PositionTypeBase",
+    "PositionTypeCreate",
+    "PositionTypeUpdate",
+    "PositionTypePublic",
+    "PositionTypesPublic",
 ]

@@ -62,8 +62,8 @@ class PositionBase(SQLModel):
     name: str = Field(index=True, max_length=100)  # 职务名称
     department: str | None = Field(default=None, max_length=100)  # 所属部门
     description: str | None = Field(default=None)  # 职务描述
-    responsibilities: List[str] = Field(default=[])  # 职责列表
-    requirements: List[str] = Field(default=[])  # 要求列表
+    responsibilities: List[str] = Field(default=[], sa_type=JSON)  # 职责列表
+    requirements: List[str] = Field(default=[], sa_type=JSON)  # 要求列表
     
     is_active: bool = Field(default=True)  # 是否激活
     notes: Optional[str] | None = Field(default=None)  # 备注
