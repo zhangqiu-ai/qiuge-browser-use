@@ -7,6 +7,7 @@ from datetime import datetime
 
 if TYPE_CHECKING:
     from ..customer.customer import Customer
+    from ..mold.mold import Mold
 
 from ..common import FieldTemplate, FieldTemplatesPublic
 from app.utils.utils import cn_now
@@ -88,6 +89,9 @@ class Quotation(QuotationBase, table=True):
 
     # 通过 relationship 自动关联客户信息，不需要手动填写
     customer: Optional["Customer"] = Relationship(back_populates="quotations")
+    
+    # 关联的模具列表
+    molds: List["Mold"] = Relationship(back_populates="quotation")
 
 
 # Properties to return via API

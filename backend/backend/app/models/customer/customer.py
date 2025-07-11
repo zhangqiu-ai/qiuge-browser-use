@@ -1,9 +1,12 @@
 import uuid
-from sqlmodel import Field, SQLModel
-from typing import Optional, List, Dict, Any
+from sqlmodel import Field, SQLModel, Relationship
+from typing import Optional, List, Dict, Any, TYPE_CHECKING
 from pydantic import EmailStr
 from sqlalchemy import JSON
 from datetime import datetime
+
+if TYPE_CHECKING:
+    from ..mold.mold import Mold
 
 from app.utils.utils import cn_now
 from ..common import FieldTemplate, FieldTemplatesPublic
@@ -46,6 +49,7 @@ class Customer(CustomerBase, table=True):
     __tablename__ = "customer"
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    molds: List["Mold"] = Relationship(back_populates="customer")  # 客户的模具列表
 
 
 # Properties to return via API, hiding sensitive data

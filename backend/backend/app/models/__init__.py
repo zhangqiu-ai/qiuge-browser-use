@@ -1,4 +1,5 @@
 # 导入 SQLAlchemy 模型
+from .auth import Token, TokenPayload, NewPassword
 from .user import (
     User,
     UserBase,
@@ -18,7 +19,6 @@ from .item import (
     ItemPublic,
     ItemsPublic,
 )
-from .auth import Token, TokenPayload, NewPassword
 from .common import Message
 from .common import FieldTemplate, FieldTemplatesPublic
 
@@ -63,6 +63,16 @@ from .plastic.plastic import (
     PlasticsPublic,
 )
 
+from .trial_molding.trial_molding import (
+    TrialMolding,
+    TrialMoldingCreate,
+    TrialMoldingUpdate,
+    TrialMoldingPublic,
+    TrialMoldingsPublic,
+    TrialMoldingFieldTemplate,
+    TrialMoldingFieldTemplatesPublic,
+)
+
 from .role.role import (
     Role,
     RoleBase,
@@ -70,6 +80,70 @@ from .role.role import (
     RoleUpdate,
     RoleRead,
 )
+
+from .quotation.quotation import (
+    Quotation,
+    QuotationBase,
+    QuotationCreate,
+    QuotationUpdate,
+    QuotationPublic,
+    QuotationsPublic,
+    QuotationStatus,
+    QuotationFieldTemplate,
+    QuotationFieldTemplatesPublic,
+)
+
+from .mold.mold import (
+    Mold,
+    MoldBase,
+    MoldCreate,
+    MoldUpdate,
+    MoldPublic,
+    MoldsPublic,
+    MoldStatus,
+    MoldType,
+    MoldFieldTemplate,
+    MoldFieldTemplatesPublic,
+)
+
+from .mold_development.mold_development import (
+    MoldDevelopment,
+    MoldDevelopmentBase,
+    MoldDevelopmentCreate,
+    MoldDevelopmentUpdate,
+    MoldDevelopmentPublic,
+    MoldDevelopmentsPublic,
+    DevelopmentStage,
+    DevelopmentStatus,
+    MoldDevelopmentFieldTemplate,
+    MoldDevelopmentFieldTemplatesPublic,
+)
+
+from .product.product import (
+    Product,
+    ProductBase,
+    ProductCreate,
+    ProductUpdate,
+    ProductPublic,
+    ProductsPublic,
+    ProductStatus,
+    ProductFieldTemplate,
+    ProductFieldTemplatesPublic,
+)
+
+from .mold_modification.mold_modification import (
+    MoldModification,
+    MoldModificationBase,
+    MoldModificationCreate,
+    MoldModificationUpdate,
+    MoldModificationPublic,
+    MoldModificationsPublic,
+    ModificationReasonType,
+    ModificationStatus,
+    MoldModificationFieldTemplate,
+    MoldModificationFieldTemplatesPublic,
+)
+
 
 # 导入 SQLAlchemy 的 Base 或 SQLModel
 from sqlalchemy.ext.declarative import declarative_base
@@ -136,6 +210,14 @@ __all__ = [
     "PlasticUpdate",
     "PlasticPublic",
     "PlasticsPublic",
+    # Trial Molding models
+    "TrialMolding",
+    "TrialMoldingCreate",
+    "TrialMoldingUpdate",
+    "TrialMoldingPublic",
+    "TrialMoldingsPublic",
+    "TrialMoldingFieldTemplate",
+    "TrialMoldingFieldTemplatesPublic",
     # Base model
     "Base",
     # Role models
@@ -144,4 +226,57 @@ __all__ = [
     "RoleCreate",
     "RoleUpdate",
     "RoleRead",
+    # Quotation models
+    "Quotation",
+    "QuotationBase",
+    "QuotationCreate",
+    "QuotationUpdate",
+    "QuotationPublic",
+    "QuotationsPublic",
+    "QuotationStatus",
+    "QuotationFieldTemplate",
+    "QuotationFieldTemplatesPublic",
+    # Mold models
+    "Mold",
+    "MoldBase",
+    "MoldCreate",
+    "MoldUpdate",
+    "MoldPublic",
+    "MoldsPublic",
+    "MoldStatus",
+    "MoldType",
+    "MoldFieldTemplate",
+    "MoldFieldTemplatesPublic",
+    # Mold Development models
+    "MoldDevelopment",
+    "MoldDevelopmentBase",
+    "MoldDevelopmentCreate",
+    "MoldDevelopmentUpdate",
+    "MoldDevelopmentPublic",
+    "MoldDevelopmentsPublic",
+    "DevelopmentStage",
+    "DevelopmentStatus",
+    "MoldDevelopmentFieldTemplate",
+    "MoldDevelopmentFieldTemplatesPublic",
+    # Product models
+    "Product",
+    "ProductBase",
+    "ProductCreate",
+    "ProductUpdate",
+    "ProductPublic",
+    "ProductsPublic",
+    "ProductStatus",
+    "ProductFieldTemplate",
+    "ProductFieldTemplatesPublic",
+    # Mold Modification models
+    "MoldModification",
+    "MoldModificationBase",
+    "MoldModificationCreate",
+    "MoldModificationUpdate",
+    "MoldModificationPublic",
+    "MoldModificationsPublic",
+    "ModificationReasonType",
+    "ModificationStatus",
+    "MoldModificationFieldTemplate",
+    "MoldModificationFieldTemplatesPublic",
 ]

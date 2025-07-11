@@ -4,10 +4,12 @@ from sqlmodel import Field, Relationship, SQLModel, LargeBinary
 from sqlalchemy import JSON
 from .item import Item
 from typing import List, Optional, TYPE_CHECKING
+from datetime import datetime
 
 if TYPE_CHECKING:
     from .cron_task import CronTask
     from .role.role import Role
+    from .position.position import UserPosition
 
 
 # Shared properties
@@ -19,6 +21,7 @@ class UserBase(SQLModel):
     nickname: str | None = Field(default=None, max_length=64)
     wxid: str | None = Field(default=None, max_length=64, index=True)
     avatar: bytes | None = Field(default=None, sa_type=LargeBinary)  # Binary image data
+    employee_id: str | None = Field(default=None, max_length=50)  # 工号
 
 
 # Properties to receive via API on creation
@@ -40,6 +43,7 @@ class UserUpdate(UserBase):
         default=None, max_length=255
     )  # URL to user's avatar image
     nickname: str | None = Field(default=None, max_length=64)
+    employee_id: str | None = Field(default=None, max_length=50)
 
 
 class UserUpdateMe(SQLModel):
@@ -49,6 +53,7 @@ class UserUpdateMe(SQLModel):
         default=None, max_length=255
     )  # URL to user's avatar image
     nickname: str | None = Field(default=None, max_length=64)
+    employee_id: str | None = Field(default=None, max_length=50)
 
 
 class UpdatePassword(SQLModel):
@@ -74,6 +79,9 @@ class User(UserBase, table=True):
     cron_tasks: List["CronTask"] = Relationship(
         back_populates="owner", cascade_delete=True
     )
+    
+    # 职务关联
+    positions: List["UserPosition"] = Relationship(back_populates="user")
 
 
 # Properties to return via API
@@ -81,6 +89,17 @@ class RolePublic(SQLModel):
     id: uuid.UUID
     name: str
     description: Optional[str] = None
+
+
+class PositionPublic(SQLModel):
+    id: uuid.UUID
+    name: str
+    type: str
+    level: str
+    department: Optional[str] = None
+    is_primary: bool
+    start_date: datetime
+    end_date: Optional[datetime] = None
 
 
 class UserPublic(SQLModel):
@@ -96,9 +115,11 @@ class UserPublic(SQLModel):
         default=False
     )  # Instead of binary data, just indicate if avatar exists
     nickname: str | None = None
+    employee_id: str | None = None
     role_id: Optional[uuid.UUID] = None
     role: Optional[RolePublic] = None
     permissions: List[str] = Field(default=[], description="用户权限列表")
+    positions: List[PositionPublic] = Field(default=[], description="用户职务列表")
 
 
 class UsersPublic(SQLModel):
