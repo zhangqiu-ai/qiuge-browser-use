@@ -101,7 +101,6 @@ from .mold.mold import (
     MoldPublic,
     MoldsPublic,
     MoldStatus,
-    MoldType,
     MoldFieldTemplate,
     MoldFieldTemplatesPublic,
 )
@@ -244,7 +243,6 @@ __all__ = [
     "MoldPublic",
     "MoldsPublic",
     "MoldStatus",
-    "MoldType",
     "MoldFieldTemplate",
     "MoldFieldTemplatesPublic",
     # Mold Development models

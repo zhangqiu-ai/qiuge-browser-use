@@ -9,7 +9,7 @@ if TYPE_CHECKING:
     from ..customer.customer import Customer
     from ..mold.mold import Mold
 
-from ..common import FieldTemplate, FieldTemplatesPublic
+from ..common import FieldTemplate, FieldTemplatesPublic, MoldTechnicalRequirementBase
 from app.utils.utils import cn_now
 
 
@@ -25,7 +25,7 @@ class QuotationStatus:
 
 
 # 报价单基类
-class QuotationBase(SQLModel):
+class QuotationBase(MoldTechnicalRequirementBase):
     quotation_number: str = Field(index=True, max_length=50)  # 报价单编号
     title: str = Field(max_length=255)  # 报价单标题
     status: str = Field(default=QuotationStatus.DRAFT, max_length=50)  # 状态
@@ -79,6 +79,24 @@ class QuotationUpdate(SQLModel):
     items: Optional[List[Dict[str, Any]]] | None = None
     attributes: Optional[Dict[str, Any]] | None = None
 
+    # Technical specs
+    requirement_level: Optional[str] | None = Field(
+        default=None, max_length=20, description="模具要求等级"
+    )
+    mold_life_shots: Optional[int] | None = Field(
+        default=None, description="模具设计寿命（模次）"
+    )
+    runner_type: Optional[str] | None = Field(
+        default=None, max_length=50, description="流道类型"
+    )
+    gate_type: Optional[str] | None = Field(
+        default=None, max_length=50, description="浇口类型"
+    )
+    gate_count: Optional[int] | None = Field(default=None, description="进胶点数量")
+    hot_runner_type: Optional[str] | None = Field(
+        default=None, max_length=50, description="热流道类型"
+    )
+
 
 # Database model
 class Quotation(QuotationBase, table=True):
@@ -89,7 +107,7 @@ class Quotation(QuotationBase, table=True):
 
     # 通过 relationship 自动关联客户信息，不需要手动填写
     customer: Optional["Customer"] = Relationship(back_populates="quotations")
-    
+
     # 关联的模具列表
     molds: List["Mold"] = Relationship(back_populates="quotation")
 
