@@ -48,11 +48,11 @@ class UserPosition(SQLModel, table=True):
     start_date: datetime = Field(default_factory=cn_now)  # 任职开始日期
     end_date: Optional[datetime] | None = None  # 任职结束日期
     notes: Optional[str] | None = Field(default=None)  # 备注
-    
+
     # 关联
     user: "User" = Relationship(back_populates="positions")
     position: "Position" = Relationship(back_populates="users")
-    
+
     created_at: datetime = Field(default_factory=cn_now)  # 创建时间
     updated_at: datetime = Field(default_factory=cn_now)  # 更新时间
 
@@ -64,19 +64,14 @@ class PositionBase(SQLModel):
     description: str | None = Field(default=None)  # 职务描述
     responsibilities: List[str] = Field(default=[], sa_type=JSON)  # 职责列表
     requirements: List[str] = Field(default=[], sa_type=JSON)  # 要求列表
-    
+
     is_active: bool = Field(default=True)  # 是否激活
     notes: Optional[str] | None = Field(default=None)  # 备注
-    
+
     # 动态属性字段
     attributes: Dict[str, Any] | None = Field(
-        default={},
-        sa_type=JSON,
-        description="存储动态添加的自定义字段"
+        default={}, sa_type=JSON, description="存储动态添加的自定义字段"
     )
-    
-    created_at: datetime = Field(default_factory=cn_now)  # 创建时间
-    updated_at: datetime = Field(default_factory=cn_now)  # 更新时间
 
 
 # Properties to receive via API on creation
@@ -104,7 +99,12 @@ class Position(PositionBase, table=True):
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     type_id: uuid.UUID = Field(foreign_key="position_type.id")  # 职务类型ID
     type: "PositionType" = Relationship(back_populates="positions")  # 职务类型
-    users: List["UserPosition"] = Relationship(back_populates="position")  # 关联的用户列表
+    users: List["UserPosition"] = Relationship(
+        back_populates="position"
+    )  # 关联的用户列表
+
+    created_at: datetime = Field(default_factory=cn_now)  # 创建时间
+    updated_at: datetime = Field(default_factory=cn_now)  # 更新时间
 
 
 # Properties to return via API
@@ -115,4 +115,4 @@ class PositionPublic(PositionBase):
 
 class PositionsPublic(SQLModel):
     data: List[PositionPublic]
-    count: int 
+    count: int

@@ -37,7 +37,7 @@ class ProjectBase(SQLModel):
     project_type: str = Field(max_length=50)
     status: str = Field(default=ProjectStatus.PLANNING, max_length=50)
     description: Optional[str] = None
-    
+
     planned_start_date: Optional[datetime] = None
     planned_end_date: Optional[datetime] = None
     actual_start_date: Optional[datetime] = None
@@ -46,9 +46,6 @@ class ProjectBase(SQLModel):
     attributes: Dict[str, Any] = Field(
         default={}, sa_type=JSON, description="存储动态添加的自定义字段"
     )
-    
-    created_at: datetime = Field(default_factory=cn_now)
-    updated_at: datetime = Field(default_factory=cn_now)
 
 
 # Properties to receive on creation
@@ -77,20 +74,25 @@ class Project(ProjectBase, table=True):
     __tablename__ = "project"
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
-    
+
     customer_id: uuid.UUID = Field(foreign_key="customer.id")
     customer: "Customer" = Relationship(back_populates="projects")
-    
+
     manager_id: Optional[uuid.UUID] = Field(default=None, foreign_key="user.id")
     manager: Optional["User"] = Relationship()
-    
+
     quotation_id: Optional[uuid.UUID] = Field(default=None, foreign_key="quotation.id")
     quotation: Optional["Quotation"] = Relationship(back_populates="projects")
-    
+
     # Relationships to other parts of the project lifecycle
     mold_developments: List["MoldDevelopment"] = Relationship(back_populates="project")
-    mold_modifications: List["MoldModification"] = Relationship(back_populates="project")
+    mold_modifications: List["MoldModification"] = Relationship(
+        back_populates="project"
+    )
     trial_moldings: List["TrialMolding"] = Relationship(back_populates="project")
+
+    created_at: datetime = Field(default_factory=cn_now)
+    updated_at: datetime = Field(default_factory=cn_now)
 
 
 # Properties to return via API
@@ -103,4 +105,4 @@ class ProjectPublic(ProjectBase):
 
 class ProjectsPublic(SQLModel):
     data: List[ProjectPublic]
-    count: int 
+    count: int

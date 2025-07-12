@@ -60,9 +60,6 @@ class QuotationBase(MoldTechnicalRequirementBase):
         default={}, sa_type=JSON, description="存储动态添加的自定义字段"
     )
 
-    created_at: datetime = Field(default_factory=cn_now)  # 创建时间
-    updated_at: datetime = Field(default_factory=cn_now)  # 更新时间
-
 
 # Properties to receive via API on creation
 class QuotationCreate(QuotationBase):
@@ -112,12 +109,15 @@ class Quotation(QuotationBase, table=True):
 
     # 关联的模具列表
     molds: List["Mold"] = Relationship(back_populates="quotation")
-    
+
     # 关联的项目列表
     projects: List["Project"] = Relationship(back_populates="quotation")
 
     # 关联的产品列表
     products: List["Product"] = Relationship(back_populates="quotation")
+
+    created_at: datetime = Field(default_factory=cn_now)  # 创建时间
+    updated_at: datetime = Field(default_factory=cn_now)  # 更新时间
 
 
 # Properties to return via API

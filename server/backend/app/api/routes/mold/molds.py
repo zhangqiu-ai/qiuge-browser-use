@@ -1,0 +1,269 @@
+import uuid
+from typing import Any, Optional, List
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlmodel import col, delete, func, select, and_, or_
+from sqlmodel.ext.asyncio.session import AsyncSession
+from datetime import datetime
+
+from app.api import deps
+from app.models.mold.mold import (
+    Mold,
+    MoldCreate,
+    MoldUpdate,
+    MoldPublic,
+    MoldsPublic,
+    MoldStatus,
+    MoldRequirementLevel,
+    RunnerType,
+    GateType,
+    HotRunnerType,
+)
+from app.models import User
+from app.my_logger import log
+
+router = APIRouter(prefix="/molds", tags=["molds"])
+
+
+@router.get("/", response_model=MoldsPublic)
+async def read_molds(
+    session: AsyncSession = Depends(deps.get_session),
+    current_user: User = Depends(deps.get_current_user),
+    skip: int = 0,
+    limit: int = 100,
+    search: Optional[str] = None,
+    status: Optional[str] = None,
+    customer_id: Optional[uuid.UUID] = None,
+    start_date: Optional[datetime] = None,
+    end_date: Optional[datetime] = None,
+    requirement_level: Optional[str] = None,
+    is_active: bool = True,
+) -> Any:
+    """
+    获取模具列表。
+    支持多条件搜索和过滤：
+    - 文本搜索（模具编号、名称）
+    - 状态过滤
+    - 客户过滤
+    - 日期范围过滤
+    - 要求等级过滤
+    """
+    # 构建基础查询
+    query = select(Mold).where(col(Mold.is_active) == is_active)
+    count_query = select(func.count()).select_from(Mold).where(col(Mold.is_active) == is_active)
+
+    # 添加过滤条件
+    filters = []
+    
+    if search:
+        search_filter = or_(
+            col(Mold.mold_number).contains(search),
+            col(Mold.mold_name).contains(search)
+        )
+        filters.append(search_filter)
+
+    if status:
+        filters.append(col(Mold.status) == status)
+
+    if customer_id:
+        filters.append(col(Mold.customer_id) == customer_id)
+
+    if start_date:
+        filters.append(col(Mold.created_at) >= start_date)
+
+    if end_date:
+        filters.append(col(Mold.created_at) <= end_date)
+
+    if requirement_level:
+        filters.append(col(Mold.requirement_level) == requirement_level)
+
+    if filters:
+        filter_condition = and_(*filters)
+        query = query.where(filter_condition)
+        count_query = count_query.where(filter_condition)
+
+    # 获取总数
+    total = (await session.exec(count_query)).one()
+
+    # 获取分页数据
+    query = query.offset(skip).limit(limit)
+    molds = (await session.exec(query)).all()
+
+    return MoldsPublic(data=molds, count=total)
+
+
+@router.post("/", response_model=MoldPublic)
+async def create_mold(
+    *,
+    mold_in: MoldCreate,
+    current_user: User = Depends(deps.get_current_user),
+    session: AsyncSession = Depends(deps.get_session),
+) -> Any:
+    """
+    创建新模具。
+    """
+    # 检查模具编号是否已存在
+    statement = select(Mold).where(col(Mold.mold_number) == mold_in.mold_number)
+    existing_mold = (await session.exec(statement)).first()
+    if existing_mold:
+        raise HTTPException(
+            status_code=400,
+            detail="Mold with this number already exists",
+        )
+
+    # 创建新模具
+    mold = Mold.from_orm(mold_in)
+    session.add(mold)
+    await session.commit()
+    await session.refresh(mold)
+
+    return mold
+
+
+@router.get("/{mold_id}", response_model=MoldPublic)
+async def read_mold(
+    mold_id: uuid.UUID,
+    current_user: User = Depends(deps.get_current_user),
+    session: AsyncSession = Depends(deps.get_session),
+) -> Any:
+    """
+    根据ID获取模具详情。
+    """
+    mold = await session.get(Mold, mold_id)
+    if not mold:
+        raise HTTPException(status_code=404, detail="Mold not found")
+    return mold
+
+
+@router.put("/{mold_id}", response_model=MoldPublic)
+async def update_mold(
+    *,
+    mold_id: uuid.UUID,
+    mold_in: MoldUpdate,
+    current_user: User = Depends(deps.get_current_user),
+    session: AsyncSession = Depends(deps.get_session),
+) -> Any:
+    """
+    更新模具信息。
+    """
+    mold = await session.get(Mold, mold_id)
+    if not mold:
+        raise HTTPException(status_code=404, detail="Mold not found")
+
+    # 如果更新了模具编号，检查是否与其他模具冲突
+    if mold_in.mold_number and mold_in.mold_number != mold.mold_number:
+        statement = select(Mold).where(
+            and_(
+                col(Mold.mold_number) == mold_in.mold_number,
+                col(Mold.id) != mold_id
+            )
+        )
+        existing_mold = (await session.exec(statement)).first()
+        if existing_mold:
+            raise HTTPException(
+                status_code=400,
+                detail="Mold with this number already exists",
+            )
+
+    # 更新模具信息
+    mold_data = mold_in.model_dump(exclude_unset=True)
+    for field, value in mold_data.items():
+        setattr(mold, field, value)
+
+    # 更新更新时间
+    mold.updated_at = datetime.now()
+
+    session.add(mold)
+    await session.commit()
+    await session.refresh(mold)
+
+    return mold
+
+
+@router.delete("/{mold_id}")
+async def delete_mold(
+    *,
+    mold_id: uuid.UUID,
+    current_user: User = Depends(deps.get_current_user),
+    session: AsyncSession = Depends(deps.get_session),
+) -> Any:
+    """
+    删除模具（软删除）。
+    """
+    mold = await session.get(Mold, mold_id)
+    if not mold:
+        raise HTTPException(status_code=404, detail="Mold not found")
+
+    # 软删除：将 is_active 设置为 False
+    mold.is_active = False
+    mold.updated_at = datetime.now()
+    
+    session.add(mold)
+    await session.commit()
+
+    return {"message": "Mold deleted successfully"}
+
+
+@router.get("/enums/status", response_model=List[str])
+async def get_mold_statuses() -> Any:
+    """
+    获取所有可用的模具状态。
+    """
+    return [
+        MoldStatus.PLANNING,
+        MoldStatus.IN_PROGRESS,
+        MoldStatus.COMPLETED,
+        MoldStatus.DELIVERED,
+        MoldStatus.SCRAPPED,
+    ]
+
+
+@router.get("/enums/requirement-levels", response_model=List[str])
+async def get_requirement_levels() -> Any:
+    """
+    获取所有可用的模具要求等级。
+    """
+    return [
+        MoldRequirementLevel.HIGH,
+        MoldRequirementLevel.MEDIUM,
+        MoldRequirementLevel.LOW,
+    ]
+
+
+@router.get("/enums/runner-types", response_model=List[str])
+async def get_runner_types() -> Any:
+    """
+    获取所有可用的流道类型。
+    """
+    return [
+        RunnerType.COLD_RUNNER,
+        RunnerType.HOT_RUNNER,
+    ]
+
+
+@router.get("/enums/gate-types", response_model=List[str])
+async def get_gate_types() -> Any:
+    """
+    获取所有可用的浇口类型。
+    """
+    return [
+        GateType.SPRUE_GATE,
+        GateType.PIN_POINT_GATE,
+        GateType.SUBMARINE_GATE,
+        GateType.EDGE_GATE,
+        GateType.FAN_GATE,
+        GateType.OTHER,
+    ]
+
+
+@router.get("/enums/hot-runner-types", response_model=List[str])
+async def get_hot_runner_types() -> Any:
+    """
+    获取所有可用的热流道类型。
+    """
+    return [
+        HotRunnerType.VALVE,
+        HotRunnerType.SEQUENCE,
+        HotRunnerType.PIN_POINT,
+        HotRunnerType.OPEN,
+        HotRunnerType.OTHER,
+    ] 

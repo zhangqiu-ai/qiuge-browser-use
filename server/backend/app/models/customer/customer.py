@@ -32,9 +32,6 @@ class CustomerBase(SQLModel):
         default={}, sa_type=JSON, description="存储动态添加的自定义字段"
     )
 
-    created_at: datetime = Field(default_factory=cn_now)  # 创建时间
-    updated_at: datetime = Field(default_factory=cn_now)  # 更新时间
-
 
 # Properties to receive via API on creation
 class CustomerCreate(CustomerBase):
@@ -56,6 +53,9 @@ class Customer(CustomerBase, table=True):
     quotations: List["Quotation"] = Relationship(back_populates="customer")  # 客户的报价单列表
     products: List["Product"] = Relationship(back_populates="customer")  # 客户的产品列表
     projects: List["Project"] = Relationship(back_populates="customer")  # 客户的项目列表
+
+    created_at: datetime = Field(default_factory=cn_now)  # 创建时间
+    updated_at: datetime = Field(default_factory=cn_now)  # 更新时间
 
 
 # Properties to return via API, hiding sensitive data

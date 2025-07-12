@@ -69,6 +69,10 @@ class MoldBase(MoldTechnicalRequirementBase):
     mold_number: str = Field(index=True, max_length=50)  # 模具编号
     mold_name: str = Field(max_length=255)  # 模具名称
     mold_year: int = Field(default=2025)  # 模具年份
+    mold_type: Optional[str] | None = Field(default=None, max_length=20)  # 模具类型
+    requirement_level: Optional[str] | None = Field(
+        default=None, max_length=20
+    )  # 模具要求等级
 
     # 重要日期
     project_start_date: Optional[datetime] | None = Field(default=None)  # 立项日期
@@ -82,6 +86,11 @@ class MoldBase(MoldTechnicalRequirementBase):
     cavity_number: str | None = Field(default=None)  # 模腔数
     mold_size: str | None = Field(default=None, max_length=100)  # 模具尺寸
     mold_material: str | None = Field(default=None, max_length=100)  # 模具材质
+    mold_life_shots: Optional[int] | None = Field(default=None)  # 模具寿命
+    runner_type: Optional[str] | None = Field(default=None, max_length=50)  # 流道类型
+    gate_type: Optional[str] | None = Field(default=None, max_length=50)  # 浇口类型
+    gate_count: Optional[int] | None = Field(default=None)  # 浇口数量
+    hot_runner_type: Optional[str] | None = Field(default=None, max_length=50)  # 热流道类型
 
     # 状态信息
     status: str = Field(default=MoldStatus.PLANNING, max_length=20)  # 模具状态
@@ -111,9 +120,6 @@ class MoldBase(MoldTechnicalRequirementBase):
         default={}, sa_type=JSON, description="存储动态添加的自定义字段"
     )
 
-    created_at: datetime = Field(default_factory=cn_now)  # 创建时间
-    updated_at: datetime = Field(default_factory=cn_now)  # 更新时间
-
 
 # Properties to receive via API on creation
 class MoldCreate(MoldBase):
@@ -134,9 +140,9 @@ class MoldUpdate(SQLModel):
     cavity_number: Optional[str] | None = None
     mold_size: Optional[str] | None = Field(default=None, max_length=100)
     mold_material: Optional[str] | None = Field(default=None, max_length=100)
-    mold_life_shots: Optional[int] | None = None
+    mold_life_shots: Optional[int] | None = None    # 模具寿命
     runner_type: Optional[str] | None = Field(default=None, max_length=50)
-    gate_type: Optional[str] | None = Field(default=None, max_length=50)
+    gate_type: Optional[str] | None = Field(default=None, max_length=50)    # 浇口类型
     gate_count: Optional[int] | None = None
     hot_runner_type: Optional[str] | None = Field(default=None, max_length=50)
 
@@ -203,6 +209,10 @@ class Mold(MoldBase, table=True):
     modifications: List["MoldModification"] = Relationship(
         back_populates="mold"
     )  # 改模记录
+
+
+    created_at: datetime = Field(default_factory=cn_now)  # 创建时间
+    updated_at: datetime = Field(default_factory=cn_now)  # 更新时间
 
 
 # Properties to return via API

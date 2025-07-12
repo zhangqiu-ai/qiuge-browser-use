@@ -38,9 +38,6 @@ class PlasticBase(SQLModel):
     notes: Optional[str] | None = Field(default=None)  # 备注
     is_active: bool = Field(default=True)
 
-    created_at: datetime = Field(default_factory=cn_now)  # 创建时间
-    updated_at: datetime = Field(default_factory=cn_now)  # 更新时间
-
     # 动态属性字段
     attributes: Dict[str, Any] | None = Field(
         default={},
@@ -82,6 +79,9 @@ class Plastic(PlasticBase, table=True):
     supplier: Optional["Supplier"] | None = Relationship(
         back_populates="plastics"
     )  # 供应商
+
+    created_at: datetime = Field(default_factory=cn_now)  # 创建时间
+    updated_at: datetime = Field(default_factory=cn_now)  # 更新时间
 
 
 # Properties to return via API
