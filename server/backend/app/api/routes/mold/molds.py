@@ -101,6 +101,15 @@ async def create_mold(
     """
     创建新模具。
     """
+    # 检查客户是否存在
+    from app.models.customer.customer import Customer
+    customer = await session.get(Customer, mold_in.customer_id)
+    if not customer:
+        raise HTTPException(
+            status_code=404,
+            detail="Customer not found",
+        )
+
     # 检查模具编号是否已存在
     statement = select(Mold).where(col(Mold.mold_number) == mold_in.mold_number)
     existing_mold = (await session.exec(statement)).first()
@@ -109,6 +118,36 @@ async def create_mold(
             status_code=400,
             detail="Mold with this number already exists",
         )
+
+    # 如果指定了报价单ID，检查报价单是否存在
+    if mold_in.quotation_id:
+        from app.models.quotation.quotation import Quotation
+        quotation = await session.get(Quotation, mold_in.quotation_id)
+        if not quotation:
+            raise HTTPException(
+                status_code=404,
+                detail="Quotation not found",
+            )
+
+    # 如果指定了钢材ID，检查钢材是否存在
+    if mold_in.steel_id:
+        from app.models.steel.steel import Steel
+        steel = await session.get(Steel, mold_in.steel_id)
+        if not steel:
+            raise HTTPException(
+                status_code=404,
+                detail="Steel not found",
+            )
+
+    # 如果指定了塑料ID，检查塑料是否存在
+    if mold_in.plastic_id:
+        from app.models.plastic.plastic import Plastic
+        plastic = await session.get(Plastic, mold_in.plastic_id)
+        if not plastic:
+            raise HTTPException(
+                status_code=404,
+                detail="Plastic not found",
+            )
 
     # 创建新模具
     mold = Mold.from_orm(mold_in)

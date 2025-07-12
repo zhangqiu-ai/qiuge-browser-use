@@ -18,6 +18,7 @@ class PermissionScope(str, Enum):
     USER = "user"  # 用户相关
     DATA = "data"  # 数据相关
     NOTIFICATION = "notification"  # 通知相关
+    MOLD = "mold"  # 模具相关
 
 
 class Permission(str, Enum):
@@ -48,9 +49,14 @@ class Permission(str, Enum):
     VIEW_TASKS = "tasks:view"
     EXECUTE_TASKS = "tasks:execute"
 
+    # 模具开发权限
+    MOLD_DEVELOPMENT_CREATE = "mold:development:create"
+    MOLD_DEVELOPMENT_READ = "mold:development:read"
+    MOLD_DEVELOPMENT_UPDATE = "mold:development:update"
+    MOLD_DEVELOPMENT_DELETE = "mold:development:delete"
+
 
 # 默认角色权限配置
-
 DEFAULT_ROLE_PERMISSIONS: Dict[RoleType, List[Permission]] = {
     RoleType.SUPERADMIN: [
         # 系统权限
@@ -73,6 +79,11 @@ DEFAULT_ROLE_PERMISSIONS: Dict[RoleType, List[Permission]] = {
         Permission.MANAGE_TASKS,
         Permission.VIEW_TASKS,
         Permission.EXECUTE_TASKS,
+        # 模具开发权限
+        Permission.MOLD_DEVELOPMENT_CREATE,
+        Permission.MOLD_DEVELOPMENT_READ,
+        Permission.MOLD_DEVELOPMENT_UPDATE,
+        Permission.MOLD_DEVELOPMENT_DELETE,
     ],
     RoleType.ADMIN: [
         # 系统权限
@@ -90,6 +101,10 @@ DEFAULT_ROLE_PERMISSIONS: Dict[RoleType, List[Permission]] = {
         Permission.MANAGE_TASKS,
         Permission.VIEW_TASKS,
         Permission.EXECUTE_TASKS,
+        # 模具开发权限
+        Permission.MOLD_DEVELOPMENT_CREATE,
+        Permission.MOLD_DEVELOPMENT_READ,
+        Permission.MOLD_DEVELOPMENT_UPDATE,
     ],
     RoleType.USER: [
         # 用户相关
@@ -100,10 +115,13 @@ DEFAULT_ROLE_PERMISSIONS: Dict[RoleType, List[Permission]] = {
         Permission.VIEW_NOTIFICATIONS,
         # Scheduler任务权限
         Permission.VIEW_TASKS,
+        # 模具开发权限
+        Permission.MOLD_DEVELOPMENT_READ,
     ],
     RoleType.GUEST: [
         Permission.VIEW_USERS,
         Permission.VIEW_DATA,
+        Permission.MOLD_DEVELOPMENT_READ,
     ],
 }
 
@@ -129,4 +147,9 @@ PERMISSION_DESCRIPTIONS: Dict[Permission, str] = {
     Permission.MANAGE_TASKS: "管理调度任务",
     Permission.VIEW_TASKS: "查看调度任务",
     Permission.EXECUTE_TASKS: "执行调度任务",
+    # 模具开发权限
+    Permission.MOLD_DEVELOPMENT_CREATE: "创建模具开发记录",
+    Permission.MOLD_DEVELOPMENT_READ: "查看模具开发记录",
+    Permission.MOLD_DEVELOPMENT_UPDATE: "更新模具开发记录",
+    Permission.MOLD_DEVELOPMENT_DELETE: "删除模具开发记录",
 }

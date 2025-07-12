@@ -74,6 +74,12 @@ class MoldBase(MoldTechnicalRequirementBase):
         default=None, max_length=20
     )  # 模具要求等级
 
+    # 关联ID
+    customer_id: uuid.UUID  # 客户ID
+    quotation_id: Optional[uuid.UUID] | None = Field(default=None)  # 报价单ID
+    steel_id: Optional[uuid.UUID] | None = Field(default=None)  # 钢材ID
+    plastic_id: Optional[uuid.UUID] | None = Field(default=None)  # 塑料ID
+
     # 重要日期
     project_start_date: Optional[datetime] | None = Field(default=None)  # 立项日期
     planned_delivery_date: Optional[datetime] | None = Field(
