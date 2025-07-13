@@ -3,17 +3,20 @@
   "private": true,
   "version": "0.0.1",
   "type": "module",
-  "description": "Electron Desktop Application",
+  "description": "mold management system",
   "author": {
     "name": "zhangqiu",
     "email": "zhangqiu@example.com"
   },
   "scripts": {
     "clean": "npx rimraf node_modules/.vite dist dist-electron",
-    "dev": "npm run clean && vite",
+    "dev": "vite",
     "build": "npm run ts:check && vite build",
     "electron:build": "npm run build && electron-builder",
-    "electron:dev": "vite --mode=development",
+    "electron:dev": "vite --mode=electron",
+    "react:dev": "vite --port 5173 --mode=web",
+    "electron:start": "npm run build && electron .",
+    "electron:watch": "vite --mode=electron --watch",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview",
     "prepare": "husky install",
@@ -21,8 +24,8 @@
     "lint:lint-staged": "lint-staged"
   },
   "build": {
-    "productName": "my-electron",
-    "appId": "com.zhangqiu.my-electron",
+    "productName": "mold-management-system",
+    "appId": "com.zhangqiu.mold-management-system",
     "asar": true,
     "directories": {
       "output": "dist_electron",
@@ -30,7 +33,7 @@
     },
     "publish": {
       "provider": "generic",
-      "url": "http://47.116.21.233:9000/my-electron-setup"
+      "url": "http://47.116.21.233:9000/mold-management-system-setup"
     },
     "files": [
       "dist/**/*",

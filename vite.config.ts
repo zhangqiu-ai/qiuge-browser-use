@@ -4,40 +4,44 @@ import electron from "vite-plugin-electron/simple";
 import react from "@vitejs/plugin-react";
 
 // https://vitejs.dev/config/
-export default defineConfig({
-  base: "./",
-  plugins: [
-    react(),
-    electron({
-      main: {
-        // Shortcut of `build.lib.entry`.
-        entry: "electron/main.ts",
-        vite: {
-          resolve: {
-            alias: {
-              "@": path.resolve(__dirname, "./frontend"),
+export default defineConfig(({ mode }) => {
+  const isWeb = mode === "web";
+
+  const baseConfig = {
+    base: "./",
+    plugins: [react()],
+    resolve: {
+      alias: {
+        "@": path.resolve(__dirname, "./frontend"),
+      },
+    },
+  };
+
+  // 默认包含 electron，除非明确指定 web 模式
+  if (!isWeb) {
+    return {
+      ...baseConfig,
+      plugins: [
+        ...baseConfig.plugins,
+        electron({
+          main: {
+            entry: "electron/main.ts",
+            vite: {
+              resolve: {
+                alias: {
+                  "@": path.resolve(__dirname, "./frontend"),
+                },
+              },
             },
           },
-        },
-      },
-      preload: {
-        // Shortcut of `build.rollupOptions.input`.
-        // Preload scripts may contain Web assets, so use the `build.rollupOptions.input` instead `build.lib.entry`.
-        input: path.join(__dirname, "electron/preload/index.ts"),
-      },
-      // Ployfill the Electron and Node.js API for Renderer process.
-      // If you want use Node.js in Renderer process, the `nodeIntegration` needs to be enabled in the Main process.
-      // See 👉 https://github.com/electron-vite/vite-plugin-electron-renderer
-      renderer:
-        process.env.NODE_ENV === "test"
-          ? // https://github.com/electron-vite/vite-plugin-electron-renderer/issues/78#issuecomment-2053600808
-            undefined
-          : {},
-    }),
-  ],
-  resolve: {
-    alias: {
-      "@": path.resolve(__dirname, "./frontend"),
-    },
-  },
+          preload: {
+            input: path.join(__dirname, "electron/preload/index.ts"),
+          },
+          renderer: process.env.NODE_ENV === "test" ? undefined : {},
+        }),
+      ],
+    };
+  }
+
+  return baseConfig;
 });

@@ -52,7 +52,7 @@ React
 
 Dependencies
 
-- use pnpm to install dependencies not npm or yarn
+- use npm to install dependencies not pnpm or yarn
 
 UI Library
 
