@@ -43,7 +43,7 @@ export interface UpdateMoldRequest extends Partial<CreateMoldRequest> {
 export interface MoldQuery {
   page?: number;
   size?: number;
-  keyword?: string;
+  q?: string;
   customer_id?: string;
   product_id?: string;
   status?: string;

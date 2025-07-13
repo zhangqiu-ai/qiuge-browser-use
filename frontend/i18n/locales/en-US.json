@@ -2,6 +2,7 @@
   "title": "Element Desktop APP",
   "menu": {
     "dashboard": "Dashboard",
+    "molds": "Molds",
     "settings": "Settings",
     "backendCronTask": "Backend Cron Task",
     "profile": "Profile",

@@ -7,11 +7,13 @@ import {
   SettingOutlined,
   UserOutlined,
   ScheduleOutlined,
+  ToolOutlined,
 } from "@ant-design/icons";
 
 // 导入自定义组件
 import { Dashboard, Auth, Settings, Profile, BackendCronTask } from "../pages";
 import config from "../../config";
+import { Molds } from "../pages/Molds";
 
 export interface AppRoute {
   path: string;
@@ -32,6 +34,14 @@ export const routes: AppRoute[] = [
     name: config.routeKeys.dashboard.name,
     icon: <DashboardOutlined />,
     element: <Dashboard />,
+    hideInMenu: false,
+  },
+  {
+    path: config.routeKeys.molds.path,
+    key: config.routeKeys.molds.key,
+    name: config.routeKeys.molds.name,
+    icon: <ToolOutlined />,
+    element: <Molds />,
     hideInMenu: false,
   },
   {
@@ -65,7 +75,7 @@ export const routes: AppRoute[] = [
     name: config.routeKeys.backendCronTask.name,
     icon: <ScheduleOutlined />,
     element: <BackendCronTask />,
-    hideInMenu: false,
+    hideInMenu: true,
   },
 ];
 
