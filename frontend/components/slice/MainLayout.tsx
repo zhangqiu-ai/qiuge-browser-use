@@ -10,7 +10,7 @@ import {
 
 import { routes } from "../../router";
 import { processRoutes } from "../../common/utils/slice/routeUtils";
-import { useAuthStore } from "../../stores";
+import { useAuthStore, useGlobalStore } from "../../stores";
 import { useMemo, useState, useEffect } from "react";
 import { authApi } from "../../api";
 import config from "../../../config";
@@ -32,7 +32,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
   const location = useLocation();
   const navigate = useNavigate();
   const requireAuth = config.appConfig.requireAuth;
-  // const { minimize, toggleMaximize, close, isMaximized } = rendererIpc;
+  const isElectronEnv = useGlobalStore((state) => state.runtimeEnv.isElectron);
 
   const isLoggedIn = useAuthStore((state) => state.isLoggedIn);
   const userInfo = useAuthStore((state) => state.userInfo);
@@ -91,7 +91,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
       <>
         <Dropdown
           trigger={["click"]}
-          placement="topCenter"
+          placement="top"
           overlayStyle={{ minWidth: "150px" }}
           menu={{
             items: [
@@ -161,10 +161,16 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
         isDarkMode={isDarkMode}
         systemStatus={SystemStatus}
         userAction={renderUserAction()}
-        onMinimize={rendererIpc.minimizeWindow}
-        onMaximize={rendererIpc.maximizeWindow}
-        onClose={rendererIpc.closeWindow}
-        isMaximized={rendererIpc.isMaximized}
+        onElectronMinimize={
+          isElectronEnv ? rendererIpc.minimizeWindow : undefined
+        }
+        onElectronMaximize={
+          isElectronEnv ? rendererIpc.maximizeWindow : undefined
+        }
+        onElectronClose={isElectronEnv ? rendererIpc.closeWindow : undefined}
+        isElectronMaximized={
+          isElectronEnv ? rendererIpc.isMaximized : undefined
+        }
       />
 
       <ProLayout
@@ -176,7 +182,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
         headerRender={false}
         defaultCollapsed={true}
         style={{
-          height: "calc(100vh - 48px)",
+          height: isElectronEnv ? "calc(100vh - 48px)" : "100vh",
           ...(isDarkMode ? { background: "#141414" } : {}),
         }}
         token={

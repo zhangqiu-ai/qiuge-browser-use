@@ -8,6 +8,7 @@ import {
   BlockOutlined,
   AppstoreOutlined,
 } from "@ant-design/icons";
+import { useGlobalStore } from "../../../stores";
 import "./index.css";
 
 interface CustomTitleBarProps {
@@ -15,10 +16,10 @@ interface CustomTitleBarProps {
   isDarkMode: boolean;
   systemStatus?: React.ReactNode;
   userAction?: React.ReactNode;
-  onMinimize: () => void;
-  onMaximize: () => void;
-  onClose: () => void;
-  isMaximized: () => Promise<boolean>;
+  onElectronMinimize?: () => void;
+  onElectronMaximize?: () => void;
+  onElectronClose?: () => void;
+  isElectronMaximized?: () => Promise<boolean>;
 }
 
 export const CustomTitleBar: FC<CustomTitleBarProps> = ({
@@ -26,18 +27,22 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
   isDarkMode,
   systemStatus,
   userAction,
-  onMinimize,
-  onMaximize,
-  onClose,
-  isMaximized,
+  onElectronMinimize,
+  onElectronMaximize,
+  onElectronClose,
+  isElectronMaximized,
 }) => {
   const { t } = useTranslation();
   const [maximized, setMaximized] = useState(false);
+  const isElectronEnv = useGlobalStore((state) => state.runtimeEnv.isElectron);
 
+  // 只在Electron环境中检查窗口状态
   useEffect(() => {
+    if (!isElectronEnv || !isElectronMaximized) return;
+
     const checkMaximized = async () => {
       try {
-        const isMax = await isMaximized();
+        const isMax = await isElectronMaximized();
         setMaximized(isMax);
       } catch (error) {
         console.error("Error checking maximized state:", error);
@@ -48,7 +53,7 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
 
     window.addEventListener("resize", () => checkMaximized());
     return () => window.removeEventListener("resize", () => checkMaximized());
-  }, [isMaximized]);
+  }, [isElectronMaximized, isElectronEnv]);
 
   const themeStyles = {
     titleBar: {
@@ -59,7 +64,7 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
       display: "flex",
       alignItems: "center",
       justifyContent: "space-between",
-      WebkitAppRegion: "drag" as const,
+      WebkitAppRegion: isElectronEnv ? ("drag" as const) : undefined,
       padding: "0 16px 0 12px",
       boxShadow: isDarkMode
         ? "0 2px 8px rgba(0, 0, 0, 0.5)"
@@ -73,7 +78,7 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
       transition: "all 0.3s",
     } as CSSProperties,
     windowControls: {
-      WebkitAppRegion: "no-drag" as const,
+      WebkitAppRegion: isElectronEnv ? ("no-drag" as const) : undefined,
       display: "flex",
     } as CSSProperties,
     controlButton: {
@@ -82,7 +87,7 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
       display: "flex",
       alignItems: "center",
       justifyContent: "center",
-      WebkitAppRegion: "no-drag" as const,
+      WebkitAppRegion: isElectronEnv ? ("no-drag" as const) : undefined,
       background: "transparent",
       border: "none",
       outline: "none",
@@ -94,7 +99,7 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
   return (
     <div
       style={themeStyles.titleBar}
-      onDoubleClick={onMaximize}
+      onDoubleClick={isElectronEnv ? onElectronMaximize : undefined}
       className={`title-bar ${isDarkMode ? "dark" : ""}`}
     >
       <div className="flex items-center">
@@ -128,34 +133,40 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
           />
         )}
 
-        <div style={themeStyles.windowControls}>
-          <button
-            style={themeStyles.controlButton}
-            onClick={onMinimize}
-            className="hover:bg-gray-200 dark:hover:bg-gray-800"
-            title={t("minimize")}
-          >
-            <MinusOutlined />
-          </button>
+        {/* 仅在Electron环境下显示窗口控制按钮 */}
+        {isElectronEnv &&
+          onElectronMinimize &&
+          onElectronMaximize &&
+          onElectronClose && (
+            <div style={themeStyles.windowControls}>
+              <button
+                style={themeStyles.controlButton}
+                onClick={onElectronMinimize}
+                className="hover:bg-gray-200 dark:hover:bg-gray-800"
+                title={t("minimize")}
+              >
+                <MinusOutlined />
+              </button>
 
-          <button
-            style={themeStyles.controlButton}
-            onClick={onMaximize}
-            className="hover:bg-gray-200 dark:hover:bg-gray-800"
-            title={maximized ? t("restore") : t("maximize")}
-          >
-            {maximized ? <BorderOutlined /> : <BlockOutlined />}
-          </button>
+              <button
+                style={themeStyles.controlButton}
+                onClick={onElectronMaximize}
+                className="hover:bg-gray-200 dark:hover:bg-gray-800"
+                title={maximized ? t("restore") : t("maximize")}
+              >
+                {maximized ? <BorderOutlined /> : <BlockOutlined />}
+              </button>
 
-          <button
-            style={themeStyles.controlButton}
-            onClick={onClose}
-            className="hover:bg-red-500 hover:text-white"
-            title={t("close")}
-          >
-            <CloseOutlined />
-          </button>
-        </div>
+              <button
+                style={themeStyles.controlButton}
+                onClick={onElectronClose}
+                className="hover:bg-red-500 hover:text-white"
+                title={t("close")}
+              >
+                <CloseOutlined />
+              </button>
+            </div>
+          )}
       </div>
     </div>
   );

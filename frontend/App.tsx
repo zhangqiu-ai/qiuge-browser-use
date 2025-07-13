@@ -12,7 +12,7 @@ import {
   SystemStatus,
 } from "./components";
 import { useInitApp, useInitSettings } from "./hooks";
-import { useAuthStore, useSettingsStore } from "./stores";
+import { useAuthStore, useSettingsStore, useGlobalStore } from "./stores";
 import { routes, getRouteObjects } from "./router";
 import config from "../config";
 
@@ -22,6 +22,12 @@ const App = () => {
   // Use settings from the settings store
   const isDarkMode = useSettingsStore((state) => state.isDarkMode);
   const language = useSettingsStore((state) => state.language);
+
+  // 初始化运行环境
+  const initRuntimeEnv = useGlobalStore((state) => state.initRuntimeEnv);
+  useEffect(() => {
+    initRuntimeEnv();
+  }, [initRuntimeEnv]);
 
   // 初始化设置
   const { isLoading: isLoadingSettings, error: settingsError } =
