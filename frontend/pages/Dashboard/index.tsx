@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, memo } from "react";
 import {
   Card,
   Row,
@@ -64,7 +64,7 @@ interface DashboardData {
   recentQuotations: Quotation[];
 }
 
-export const Dashboard = () => {
+export const Dashboard = memo(() => {
   const { t } = useTranslation();
   const [isLoading, setIsLoading] = useState(true);
   const [dashboardData, setDashboardData] = useState<DashboardData>({
@@ -450,4 +450,4 @@ export const Dashboard = () => {
       </Card>
     </div>
   );
-};
+});

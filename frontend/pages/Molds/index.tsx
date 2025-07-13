@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, memo } from "react";
 import {
   Table,
   Spin,
@@ -18,7 +18,7 @@ import { Mold } from "../../api/slice/mold/types";
 
 const { Option } = Select;
 
-export const Molds = () => {
+export const Molds = memo(() => {
   const { molds, count, isLoading, error, fetchMolds } = useMoldsStore();
   const [isDrawerVisible, setIsDrawerVisible] = useState(false);
   const [editingMold, setEditingMold] = useState<Mold | null>(null);
@@ -189,4 +189,4 @@ export const Molds = () => {
       </Drawer>
     </div>
   );
-};
+});
