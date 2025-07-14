@@ -126,13 +126,16 @@ export const Dashboard = memo(() => {
           projects: {
             total: projectsRes.count,
             ongoing: projectsRes.data.filter(
-              (p: Project) => p.project_status === "ongoing",
+              (p: Project) => p.status === "in_progress",
             ).length,
             completed: projectsRes.data.filter(
-              (p: Project) => p.project_status === "completed",
+              (p: Project) => p.status === "completed",
             ).length,
             delayed: projectsRes.data.filter(
-              (p: Project) => p.project_status === "delayed",
+              (p: Project) =>
+                p.planned_end_date &&
+                new Date(p.planned_end_date) < new Date() &&
+                p.status !== "completed",
             ).length,
           },
           customers: {
@@ -169,9 +172,11 @@ export const Dashboard = memo(() => {
       in_use: { color: "success", text: "使用中" },
       maintenance: { color: "warning", text: "维护中" },
       retired: { color: "default", text: "已报废" },
-      ongoing: { color: "processing", text: "进行中" },
+      planning: { color: "blue", text: "计划中" },
+      in_progress: { color: "processing", text: "进行中" },
       completed: { color: "success", text: "已完成" },
-      delayed: { color: "error", text: "已延期" },
+      on_hold: { color: "warning", text: "已暂停" },
+      cancelled: { color: "default", text: "已取消" },
       pending: { color: "warning", text: "待审核" },
       approved: { color: "success", text: "已批准" },
     };
@@ -263,14 +268,13 @@ export const Dashboard = memo(() => {
               <List.Item.Meta
                 title={
                   <Space>
-                    {item.name} {getStatusTag(item.project_status)}
+                    {item.name} {getStatusTag(item.status)}
                   </Space>
                 }
                 description={
                   <Space direction="vertical">
-                    <Text type="secondary">开始日期: {item.start_date}</Text>
                     <Text type="secondary">
-                      项目经理: {item.project_manager}
+                      计划开始: {item.planned_start_date}
                     </Text>
                   </Space>
                 }
