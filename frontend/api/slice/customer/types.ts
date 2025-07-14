@@ -2,22 +2,20 @@ import { BaseResponse } from "../types";
 
 export interface Customer extends BaseResponse {
   name: string;
-  code: string;
-  contact_person: string;
-  contact_phone: string;
+  contact_name: string;
+  phone: string;
   address: string;
   email: string;
-  remark: string;
+  notes: string;
 }
 
 export interface CreateCustomerRequest {
   name: string;
-  code: string;
-  contact_person?: string;
-  contact_phone?: string;
+  contact_name?: string;
+  phone?: string;
   address?: string;
   email?: string;
-  remark?: string;
+  notes?: string;
 }
 
 export interface UpdateCustomerRequest extends Partial<CreateCustomerRequest> {

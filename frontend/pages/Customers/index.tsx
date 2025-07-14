@@ -96,9 +96,9 @@ export const Customers = memo(() => {
       key: "name",
     },
     {
-      title: "Contact Person",
-      dataIndex: "contact_person",
-      key: "contact_person",
+      title: "Contact Name",
+      dataIndex: "contact_name",
+      key: "contact_name",
     },
     {
       title: "Email",
@@ -185,13 +185,13 @@ export const Customers = memo(() => {
             </Col>
             <Col span={12}>
               <Form.Item
-                name="contact_person"
-                label="Contact Person"
+                name="contact_name"
+                label="Contact Name"
                 rules={[
-                  { required: true, message: "Please enter contact person" },
+                  { required: true, message: "Please enter contact name" },
                 ]}
               >
-                <Input placeholder="Please enter contact person" />
+                <Input placeholder="Please enter contact name" />
               </Form.Item>
             </Col>
           </Row>
@@ -215,6 +215,13 @@ export const Customers = memo(() => {
             <Col span={24}>
               <Form.Item name="address" label="Address">
                 <Input.TextArea rows={4} placeholder="Please enter address" />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Row gutter={16}>
+            <Col span={24}>
+              <Form.Item name="notes" label="Notes">
+                <Input.TextArea rows={4} placeholder="Please enter notes" />
               </Form.Item>
             </Col>
           </Row>

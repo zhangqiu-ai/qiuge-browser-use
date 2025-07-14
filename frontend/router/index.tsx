@@ -8,6 +8,8 @@ import {
   UserOutlined,
   ScheduleOutlined,
   ToolOutlined,
+  CodeSandboxOutlined,
+  TeamOutlined,
 } from "@ant-design/icons";
 
 // 导入自定义组件
@@ -15,6 +17,7 @@ import { Dashboard, Auth, Settings, Profile, BackendCronTask } from "../pages";
 import config from "../../config";
 import { Molds } from "../pages/Molds";
 import { Customers } from "../pages/Customers";
+import { Plastics } from "../pages/Plastics";
 
 export interface AppRoute {
   path: string;
@@ -38,19 +41,27 @@ export const routes: AppRoute[] = [
     hideInMenu: false,
   },
   {
-    path: config.routeKeys.customers.path,
-    key: config.routeKeys.customers.key,
-    name: config.routeKeys.customers.name,
-    icon: <UserOutlined />,
-    element: <Customers />,
-    hideInMenu: false,
-  },
-  {
     path: config.routeKeys.molds.path,
     key: config.routeKeys.molds.key,
     name: config.routeKeys.molds.name,
     icon: <ToolOutlined />,
     element: <Molds />,
+    hideInMenu: false,
+  },
+  {
+    path: config.routeKeys.plastics.path,
+    key: config.routeKeys.plastics.key,
+    name: config.routeKeys.plastics.name,
+    icon: <CodeSandboxOutlined />,
+    element: <Plastics />,
+    hideInMenu: false,
+  },
+  {
+    path: config.routeKeys.customers.path,
+    key: config.routeKeys.customers.key,
+    name: config.routeKeys.customers.name,
+    icon: <TeamOutlined />,
+    element: <Customers />,
     hideInMenu: false,
   },
   {

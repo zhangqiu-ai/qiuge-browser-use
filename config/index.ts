@@ -28,6 +28,11 @@ const config = {
       key: "molds",
       name: "menu.molds",
     },
+    plastics: {
+      path: "/plastics",
+      key: "plastics",
+      name: "menu.plastics",
+    },
     settings: {
       path: "/settings",
       key: "settings",
