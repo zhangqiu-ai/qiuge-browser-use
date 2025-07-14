@@ -26,7 +26,7 @@ export const SystemStatus: React.FC = () => {
   return (
     <div className="flex items-center gap-2">
       <Tag color={isStartBackendService ? "green" : "red"}>
-        {isStartBackendService ? "正常" : "异常"}
+        {isStartBackendService ? "Running" : "Stopped"}
       </Tag>
     </div>
   );

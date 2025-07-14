@@ -11,25 +11,41 @@ import {
   Select,
   Row,
   Col,
+  Modal,
 } from "antd";
 import type { TableProps } from "antd";
 import { useMoldsStore } from "../../stores/slice/useMoldsStore";
+import { useCustomerStore } from "../../stores/slice/useCustomerStore";
 import { Mold } from "../../api/slice/mold/types";
 
 const { Option } = Select;
+const { confirm } = Modal;
 
 export const Molds = memo(() => {
-  const { molds, count, isLoading, error, fetchMolds } = useMoldsStore();
+  const {
+    molds,
+    count,
+    isLoading,
+    error,
+    fetchMolds,
+    createMold,
+    updateMold,
+    deleteMold,
+    queryParams,
+  } = useMoldsStore();
+  const { customers, fetchCustomers } = useCustomerStore();
   const [isDrawerVisible, setIsDrawerVisible] = useState(false);
   const [editingMold, setEditingMold] = useState<Mold | null>(null);
   const [form] = Form.useForm();
 
   useEffect(() => {
-    fetchMolds({ page: 1, size: 10 });
-  }, [fetchMolds]);
+    fetchMolds(queryParams);
+    fetchCustomers();
+  }, [fetchMolds, fetchCustomers, queryParams]);
 
   const handleTableChange = (pagination: any) => {
     fetchMolds({
+      ...queryParams,
       page: pagination.current,
       size: pagination.pageSize,
     });
@@ -51,10 +67,31 @@ export const Molds = memo(() => {
     form.resetFields();
   };
 
-  const onFinish = (values: any) => {
-    console.log("Form values: ", values);
-    // Here you would call the store action to create or update a mold
-    onDrawerClose();
+  const onFinish = async (values: any) => {
+    try {
+      if (editingMold) {
+        await updateMold({ ...values, id: editingMold.id });
+      } else {
+        await createMold(values);
+      }
+      onDrawerClose();
+    } catch (e) {
+      // Error is already handled and displayed by the store
+    }
+  };
+
+  const handleDelete = (id: string) => {
+    confirm({
+      title: "Are you sure you want to delete this mold?",
+      content: "This action cannot be undone.",
+      onOk: async () => {
+        try {
+          await deleteMold(id);
+        } catch (e) {
+          // Error is already handled and displayed by the store
+        }
+      },
+    });
   };
 
   const columns: TableProps<Mold>["columns"] = [
@@ -86,11 +123,7 @@ export const Molds = memo(() => {
           <Button type="link" onClick={() => showDrawer(record)}>
             Edit
           </Button>
-          <Button
-            type="link"
-            danger
-            onClick={() => console.log("Delete", record.id)}
-          >
+          <Button type="link" danger onClick={() => handleDelete(record.id)}>
             Delete
           </Button>
         </Space>
@@ -117,6 +150,8 @@ export const Molds = memo(() => {
           dataSource={molds}
           rowKey="id"
           pagination={{
+            current: queryParams.page,
+            pageSize: queryParams.size,
             total: count,
             showSizeChanger: true,
           }}
@@ -144,6 +179,23 @@ export const Molds = memo(() => {
           <Row gutter={16}>
             <Col span={12}>
               <Form.Item
+                name="customer_id"
+                label="Customer"
+                rules={[
+                  { required: true, message: "Please select a customer" },
+                ]}
+              >
+                <Select placeholder="Please select a customer">
+                  {customers.map((customer) => (
+                    <Option key={customer.id} value={customer.id}>
+                      {customer.name}
+                    </Option>
+                  ))}
+                </Select>
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item
                 name="mold_name"
                 label="Mold Name"
                 rules={[{ required: true, message: "Please enter mold name" }]}
@@ -151,6 +203,8 @@ export const Molds = memo(() => {
                 <Input placeholder="Please enter mold name" />
               </Form.Item>
             </Col>
+          </Row>
+          <Row gutter={16}>
             <Col span={12}>
               <Form.Item
                 name="mold_number"
@@ -162,8 +216,6 @@ export const Molds = memo(() => {
                 <Input placeholder="Please enter mold number" />
               </Form.Item>
             </Col>
-          </Row>
-          <Row gutter={16}>
             <Col span={12}>
               <Form.Item
                 name="status"
@@ -179,9 +231,40 @@ export const Molds = memo(() => {
                 </Select>
               </Form.Item>
             </Col>
+          </Row>
+          <Row gutter={16}>
             <Col span={12}>
               <Form.Item name="location" label="Location">
                 <Input placeholder="Please enter location" />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item name="mold_type" label="Mold Type">
+                <Input placeholder="e.g., Injection Mold" />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item name="cavity_number" label="Cavity Number">
+                <Input type="number" placeholder="e.g., 4" />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item name="mold_material" label="Mold Material">
+                <Input placeholder="e.g., P20, H13" />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item name="mold_size" label="Mold Size">
+                <Input placeholder="e.g., 500x300x400 mm" />
+              </Form.Item>
+            </Col>
+            <Col span={24}>
+              <Form.Item name="notes" label="Notes">
+                <Input.TextArea rows={4} placeholder="Additional notes" />
               </Form.Item>
             </Col>
           </Row>
