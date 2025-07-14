@@ -14,6 +14,7 @@ import {
 import { Dashboard, Auth, Settings, Profile, BackendCronTask } from "../pages";
 import config from "../../config";
 import { Molds } from "../pages/Molds";
+import { Customers } from "../pages/Customers";
 
 export interface AppRoute {
   path: string;
@@ -34,6 +35,14 @@ export const routes: AppRoute[] = [
     name: config.routeKeys.dashboard.name,
     icon: <DashboardOutlined />,
     element: <Dashboard />,
+    hideInMenu: false,
+  },
+  {
+    path: config.routeKeys.customers.path,
+    key: config.routeKeys.customers.key,
+    name: config.routeKeys.customers.name,
+    icon: <UserOutlined />,
+    element: <Customers />,
     hideInMenu: false,
   },
   {

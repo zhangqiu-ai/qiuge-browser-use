@@ -3,6 +3,7 @@
   "menu": {
     "dashboard": "仪表盘",
     "molds": "模具",
+    "customers": "客户",
     "settings": "设置",
     "backendCronTask": "后台定时任务",
     "profile": "个人资料",

@@ -18,6 +18,11 @@ const config = {
       key: "dashboard",
       name: "menu.dashboard",
     },
+    customers: {
+      path: "/customers",
+      key: "customers",
+      name: "menu.customers",
+    },
     molds: {
       path: "/molds",
       key: "molds",

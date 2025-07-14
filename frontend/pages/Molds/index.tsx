@@ -40,7 +40,7 @@ export const Molds = memo(() => {
 
   useEffect(() => {
     fetchMolds(queryParams);
-    fetchCustomers();
+    fetchCustomers({ page: 1, size: 999 });
   }, [fetchMolds, fetchCustomers, queryParams]);
 
   const handleTableChange = (pagination: any) => {

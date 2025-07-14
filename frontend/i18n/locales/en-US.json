@@ -3,6 +3,7 @@
   "menu": {
     "dashboard": "Dashboard",
     "molds": "Molds",
+    "customers": "Customers",
     "settings": "Settings",
     "backendCronTask": "Backend Cron Task",
     "profile": "Profile",
