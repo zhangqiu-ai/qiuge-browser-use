@@ -2,7 +2,7 @@ import uuid
 from sqlmodel import Field, SQLModel, Relationship
 from typing import Optional, List, Dict, Any, TYPE_CHECKING
 from datetime import datetime
-from sqlalchemy import JSON
+from sqlalchemy import JSON, TIMESTAMP
 
 if TYPE_CHECKING:
     from ..customer.customer import Customer
@@ -38,10 +38,18 @@ class ProjectBase(SQLModel):
     status: str = Field(default=ProjectStatus.PLANNING, max_length=50)
     description: Optional[str] = None
 
-    planned_start_date: Optional[datetime] = None
-    planned_end_date: Optional[datetime] = None
-    actual_start_date: Optional[datetime] = None
-    actual_end_date: Optional[datetime] = None
+    planned_start_date: Optional[datetime] = Field(
+        default=None, sa_type=TIMESTAMP(timezone=True)
+    )
+    planned_end_date: Optional[datetime] = Field(
+        default=None, sa_type=TIMESTAMP(timezone=True)
+    )
+    actual_start_date: Optional[datetime] = Field(
+        default=None, sa_type=TIMESTAMP(timezone=True)
+    )
+    actual_end_date: Optional[datetime] = Field(
+        default=None, sa_type=TIMESTAMP(timezone=True)
+    )
 
     attributes: Dict[str, Any] = Field(
         default={}, sa_type=JSON, description="存储动态添加的自定义字段"
@@ -91,8 +99,12 @@ class Project(ProjectBase, table=True):
     )
     trial_moldings: List["TrialMolding"] = Relationship(back_populates="project")
 
-    created_at: datetime = Field(default_factory=cn_now)
-    updated_at: datetime = Field(default_factory=cn_now)
+    created_at: datetime = Field(
+        default_factory=cn_now, sa_type=TIMESTAMP(timezone=True)
+    )
+    updated_at: datetime = Field(
+        default_factory=cn_now, sa_type=TIMESTAMP(timezone=True)
+    )
 
 
 # Properties to return via API

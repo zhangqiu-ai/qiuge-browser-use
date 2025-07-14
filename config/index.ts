@@ -33,6 +33,11 @@ const config = {
       key: "plastics",
       name: "menu.plastics",
     },
+    projects: {
+      path: "/projects",
+      key: "projects",
+      name: "menu.projects",
+    },
     settings: {
       path: "/settings",
       key: "settings",
@@ -142,6 +147,8 @@ const config = {
       create: "/api/v1/projects",
       update: "/api/v1/projects/{id}",
       delete: "/api/v1/projects/{id}",
+      getStatuses: "/api/v1/projects/statuses",
+      getTypes: "/api/v1/projects/types",
     },
     quotation: {
       getAll: "/api/v1/quotations",

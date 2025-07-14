@@ -10,6 +10,7 @@ import {
   ToolOutlined,
   CodeSandboxOutlined,
   TeamOutlined,
+  ProjectOutlined,
 } from "@ant-design/icons";
 
 // 导入自定义组件
@@ -18,6 +19,7 @@ import config from "../../config";
 import { Molds } from "../pages/Molds";
 import { Customers } from "../pages/Customers";
 import { Plastics } from "../pages/Plastics";
+import { Projects } from "../pages/Projects";
 
 export interface AppRoute {
   path: string;
@@ -54,6 +56,14 @@ export const routes: AppRoute[] = [
     name: config.routeKeys.plastics.name,
     icon: <CodeSandboxOutlined />,
     element: <Plastics />,
+    hideInMenu: false,
+  },
+  {
+    path: config.routeKeys.projects.path,
+    key: config.routeKeys.projects.key,
+    name: config.routeKeys.projects.name,
+    icon: <ProjectOutlined />,
+    element: <Projects />,
     hideInMenu: false,
   },
   {

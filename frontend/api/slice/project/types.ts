@@ -1,58 +1,51 @@
 import { BaseResponse } from "../types";
 
 export interface Project extends BaseResponse {
+  project_number: string;
   name: string;
-  code: string;
-  customer_id: string;
-  product_id: string;
   project_type: string;
-  project_status: string;
-  start_date: string;
-  expected_end_date: string;
-  actual_end_date: string | null;
-  project_manager: string;
-  team_members: string[];
-  budget: number;
-  actual_cost: number;
-  technical_requirements: string;
-  quality_standards: string;
-  milestones: string[];
-  risks: string[];
-  remark: string;
+  status: string;
+  description?: string;
+  planned_start_date?: string;
+  planned_end_date?: string;
+  actual_start_date?: string;
+  actual_end_date?: string;
+  attributes?: Record<string, any>;
+  customer_id: string;
+  manager_id?: string;
+  quotation_id?: string;
 }
 
 export interface CreateProjectRequest {
+  project_number: string;
   name: string;
-  code: string;
-  customer_id: string;
-  product_id: string;
   project_type: string;
-  project_status: string;
-  start_date: string;
-  expected_end_date: string;
-  project_manager: string;
-  team_members: string[];
-  budget: number;
-  technical_requirements: string;
-  quality_standards: string;
-  milestones?: string[];
-  risks?: string[];
-  remark?: string;
+  customer_id: string;
+  status?: string;
+  description?: string;
+  planned_start_date?: string;
+  planned_end_date?: string;
+  manager_id?: string;
+  quotation_id?: string;
+  attributes?: Record<string, any>;
 }
 
-export interface UpdateProjectRequest extends Partial<CreateProjectRequest> {
+export interface UpdateProjectRequest
+  extends Partial<
+    Omit<CreateProjectRequest, "project_number" | "customer_id">
+  > {
   id: string;
 }
 
 export interface ProjectQuery {
   page?: number;
   size?: number;
-  keyword?: string;
-  customer_id?: string;
-  product_id?: string;
+  project_number?: string;
+  name?: string;
   project_type?: string;
-  project_status?: string;
-  project_manager?: string;
+  status?: string;
+  customer_id?: string;
+  manager_id?: string;
   start_date?: string;
   end_date?: string;
 }
