@@ -1,44 +1,58 @@
 import { myAxios } from "../../../common/utils";
 import { ApiResponse, CountResponse } from "../types";
-import { Product, ProductQuery } from "./types";
+import {
+  CreateProductRequest,
+  Product,
+  ProductQuery,
+  UpdateProductRequest,
+} from "./types";
 import config from "../../../../config";
 
 const { product: productApi } = config.apiPaths;
 
 export const productService = {
-  getProducts: async (
-    params: ProductQuery,
-  ): Promise<CountResponse<Product>> => {
+  getProducts: async (params: ProductQuery) => {
+    const { page, size, ...rest } = params;
+    const skip = page && size ? (page - 1) * size : 0;
     const response = await myAxios.get<CountResponse<Product>>(
       productApi.getAll,
-      { params },
+      {
+        params: { ...rest, skip, limit: size },
+      },
     );
     return response.data;
   },
 
   getProduct: async (id: string) => {
     const url = productApi.getOne.replace("{id}", id);
-    const response = await myAxios.get<ApiResponse<Product>>(url);
-    return response.data;
+    const data = await myAxios.get<ApiResponse<Product>>(url);
+    return data.data;
   },
 
-  createProduct: async (data: Partial<Product>) => {
-    const response = await myAxios.post<ApiResponse<Product>>(
+  createProduct: async (data: CreateProductRequest) => {
+    const res = await myAxios.post<ApiResponse<Product>>(
       productApi.create,
       data,
     );
-    return response.data;
+    return res.data;
   },
 
-  updateProduct: async (id: string, data: Partial<Product>) => {
-    const url = productApi.update.replace("{id}", id);
-    const response = await myAxios.put<ApiResponse<Product>>(url, data);
-    return response.data;
+  updateProduct: async (data: UpdateProductRequest) => {
+    const url = productApi.update.replace("{id}", data.id);
+    const res = await myAxios.put<ApiResponse<Product>>(url, data);
+    return res.data;
   },
 
   deleteProduct: async (id: string) => {
     const url = productApi.delete.replace("{id}", id);
-    const response = await myAxios.delete<ApiResponse<null>>(url);
+    const res = await myAxios.delete<ApiResponse<null>>(url);
+    return res.data;
+  },
+
+  getProductStatuses: async () => {
+    const response = await myAxios.get<Record<string, string>>(
+      productApi.getStatuses,
+    );
     return response.data;
   },
 };

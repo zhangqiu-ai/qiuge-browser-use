@@ -38,6 +38,11 @@ const config = {
       key: "projects",
       name: "menu.projects",
     },
+    products: {
+      path: "/products",
+      key: "products",
+      name: "menu.products",
+    },
     settings: {
       path: "/settings",
       key: "settings",
@@ -140,6 +145,7 @@ const config = {
       create: "/api/v1/products",
       update: "/api/v1/products/{id}",
       delete: "/api/v1/products/{id}",
+      getStatuses: "/api/v1/products/statuses",
     },
     project: {
       getAll: "/api/v1/projects",

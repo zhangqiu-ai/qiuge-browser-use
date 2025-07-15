@@ -81,11 +81,12 @@ class ProductBase(SQLModel):
 
 # Properties to receive via API on creation
 class ProductCreate(ProductBase):
-    pass
+    customer_id: uuid.UUID
 
 
 # Properties to receive via API on update
 class ProductUpdate(SQLModel):
+    product_number: Optional[str] | None = Field(default=None, max_length=50)
     product_name: Optional[str] | None = Field(default=None, max_length=255)
     product_type: Optional[str] | None = Field(default=None, max_length=50)
     specifications: Optional[Dict[str, Any]] | None = None

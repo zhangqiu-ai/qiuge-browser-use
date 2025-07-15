@@ -1,35 +1,51 @@
 import { BaseResponse } from "../types";
 
 export interface Product extends BaseResponse {
-  name: string;
-  code: string;
-  customer_id: string;
-  category: string;
-  specifications: string;
-  material_requirements: string;
-  quality_standards: string;
-  packaging_requirements: string;
-  unit_price: number;
-  annual_demand: number;
+  product_number: string;
+  product_name: string;
+  product_type: string;
+  specifications: Record<string, any>;
+  technical_parameters: Record<string, any>;
+  packaging_info: Record<string, any>;
+  quality_requirements?: string;
+  production_cycle?: number;
+  min_order_quantity?: number;
+  annual_demand?: number;
+  unit_cost?: number;
+  target_price?: number;
+  design_files: Record<string, any>[];
   status: string;
-  technical_drawings: string[];
-  remark: string;
+  is_active: boolean;
+  notes?: string;
+  attributes?: Record<string, any>;
+  customer_id: string;
+  quotation_id?: string;
+  mold_id?: string;
+  plastic_id?: string;
 }
 
 export interface CreateProductRequest {
-  name: string;
-  code: string;
+  product_number: string;
+  product_name: string;
+  product_type: string;
+  specifications?: Record<string, any>;
+  technical_parameters?: Record<string, any>;
+  packaging_info?: Record<string, any>;
+  quality_requirements?: string;
+  production_cycle?: number;
+  min_order_quantity?: number;
+  annual_demand?: number;
+  unit_cost?: number;
+  target_price?: number;
+  design_files?: Record<string, any>[];
+  status?: string;
+  is_active?: boolean;
+  notes?: string;
+  attributes?: Record<string, any>;
   customer_id: string;
-  category: string;
-  specifications: string;
-  material_requirements: string;
-  quality_standards: string;
-  packaging_requirements: string;
-  unit_price: number;
-  annual_demand: number;
-  status: string;
-  technical_drawings?: string[];
-  remark?: string;
+  quotation_id?: string;
+  mold_id?: string;
+  plastic_id?: string;
 }
 
 export interface UpdateProductRequest extends Partial<CreateProductRequest> {
@@ -39,8 +55,13 @@ export interface UpdateProductRequest extends Partial<CreateProductRequest> {
 export interface ProductQuery {
   page?: number;
   size?: number;
-  keyword?: string;
+  product_number?: string;
+  product_name?: string;
+  product_type?: string;
   customer_id?: string;
-  category?: string;
+  quotation_id?: string;
+  mold_id?: string;
+  plastic_id?: string;
   status?: string;
+  is_active?: boolean;
 }
