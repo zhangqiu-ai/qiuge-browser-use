@@ -1,34 +1,32 @@
 import { BaseResponse } from "../types";
 
 export interface MoldDevelopment extends BaseResponse {
+  stage: string;
+  status: string;
+  planned_start_date?: string;
+  planned_end_date?: string;
+  actual_start_date?: string;
+  actual_end_date?: string;
+  progress: number;
+  delay_days: number;
+  issues: Record<string, any>[];
+  attachments: Record<string, any>[];
+  notes?: string;
+  attributes?: Record<string, any>;
   mold_id: string;
   project_id: string;
-  development_type: string;
-  development_status: string;
-  expected_completion_date: string;
-  actual_completion_date: string | null;
-  responsible_person: string;
-  development_cost: number;
-  technical_requirements: string;
-  design_drawings: string[];
-  test_reports: string[];
-  quality_standards: string;
-  remark: string;
+  assigned_to_id?: string;
 }
 
 export interface CreateMoldDevelopmentRequest {
+  stage: string;
   mold_id: string;
   project_id: string;
-  development_type: string;
-  development_status: string;
-  expected_completion_date: string;
-  responsible_person: string;
-  development_cost: number;
-  technical_requirements: string;
-  design_drawings?: string[];
-  test_reports?: string[];
-  quality_standards: string;
-  remark?: string;
+  status?: string;
+  planned_start_date?: string;
+  planned_end_date?: string;
+  assigned_to_id?: string;
+  notes?: string;
 }
 
 export interface UpdateMoldDevelopmentRequest
@@ -39,12 +37,11 @@ export interface UpdateMoldDevelopmentRequest
 export interface MoldDevelopmentQuery {
   page?: number;
   size?: number;
-  keyword?: string;
   mold_id?: string;
   project_id?: string;
-  development_type?: string;
-  development_status?: string;
-  responsible_person?: string;
+  stage?: string;
+  status?: string;
+  assigned_to_id?: string;
   start_date?: string;
   end_date?: string;
 }

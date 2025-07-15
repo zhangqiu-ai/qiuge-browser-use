@@ -213,31 +213,22 @@ export const Dashboard = memo(() => {
               <List.Item.Meta
                 title={
                   <Space>
-                    {item.mold_id} {getStatusTag(item.development_status)}
+                    {item.mold_id} {getStatusTag(item.status)}
                   </Space>
                 }
                 description={
                   <Space direction="vertical">
                     <Text type="secondary">
-                      预计完成: {item.expected_completion_date}
+                      预计完成: {item.planned_end_date}
                     </Text>
                     <Text type="secondary">
-                      负责人: {item.responsible_person}
+                      负责人: {item.assigned_to_id || "N/A"}
                     </Text>
                   </Space>
                 }
               />
               <div style={{ width: 180 }}>
-                <Progress
-                  percent={
-                    item.development_status === "completed"
-                      ? 100
-                      : item.development_status === "in_progress"
-                        ? 50
-                        : 0
-                  }
-                  size="small"
-                />
+                <Progress percent={item.progress} size="small" />
               </div>
             </List.Item>
           )}

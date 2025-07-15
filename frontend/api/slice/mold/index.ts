@@ -10,6 +10,7 @@ export const moldService = {
     const response = await myAxios.get<CountResponse<Mold>>(moldApi.getMolds, {
       params,
     });
+    console.log(response.data);
     return response.data;
   },
 

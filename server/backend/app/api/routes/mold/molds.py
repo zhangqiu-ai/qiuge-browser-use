@@ -49,15 +49,16 @@ async def read_molds(
     """
     # 构建基础查询
     query = select(Mold).where(col(Mold.is_active) == is_active)
-    count_query = select(func.count()).select_from(Mold).where(col(Mold.is_active) == is_active)
+    count_query = (
+        select(func.count()).select_from(Mold).where(col(Mold.is_active) == is_active)
+    )
 
     # 添加过滤条件
     filters = []
-    
+
     if search:
         search_filter = or_(
-            col(Mold.mold_number).contains(search),
-            col(Mold.mold_name).contains(search)
+            col(Mold.mold_number).contains(search), col(Mold.mold_name).contains(search)
         )
         filters.append(search_filter)
 
@@ -103,6 +104,7 @@ async def create_mold(
     """
     # 检查客户是否存在
     from app.models.customer.customer import Customer
+
     customer = await session.get(Customer, mold_in.customer_id)
     if not customer:
         raise HTTPException(
@@ -122,6 +124,7 @@ async def create_mold(
     # 如果指定了报价单ID，检查报价单是否存在
     if mold_in.quotation_id:
         from app.models.quotation.quotation import Quotation
+
         quotation = await session.get(Quotation, mold_in.quotation_id)
         if not quotation:
             raise HTTPException(
@@ -132,6 +135,7 @@ async def create_mold(
     # 如果指定了钢材ID，检查钢材是否存在
     if mold_in.steel_id:
         from app.models.steel.steel import Steel
+
         steel = await session.get(Steel, mold_in.steel_id)
         if not steel:
             raise HTTPException(
@@ -142,6 +146,7 @@ async def create_mold(
     # 如果指定了塑料ID，检查塑料是否存在
     if mold_in.plastic_id:
         from app.models.plastic.plastic import Plastic
+
         plastic = await session.get(Plastic, mold_in.plastic_id)
         if not plastic:
             raise HTTPException(
@@ -191,10 +196,7 @@ async def update_mold(
     # 如果更新了模具编号，检查是否与其他模具冲突
     if mold_in.mold_number and mold_in.mold_number != mold.mold_number:
         statement = select(Mold).where(
-            and_(
-                col(Mold.mold_number) == mold_in.mold_number,
-                col(Mold.id) != mold_id
-            )
+            and_(col(Mold.mold_number) == mold_in.mold_number, col(Mold.id) != mold_id)
         )
         existing_mold = (await session.exec(statement)).first()
         if existing_mold:
@@ -235,7 +237,7 @@ async def delete_mold(
     # 软删除：将 is_active 设置为 False
     mold.is_active = False
     mold.updated_at = datetime.now()
-    
+
     session.add(mold)
     await session.commit()
 
@@ -305,4 +307,4 @@ async def get_hot_runner_types() -> Any:
         HotRunnerType.PIN_POINT,
         HotRunnerType.OPEN,
         HotRunnerType.OTHER,
-    ] 
+    ]

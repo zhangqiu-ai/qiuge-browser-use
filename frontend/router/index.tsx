@@ -12,6 +12,7 @@ import {
   TeamOutlined,
   ProjectOutlined,
   AppstoreOutlined,
+  BuildOutlined,
 } from "@ant-design/icons";
 
 // 导入自定义组件
@@ -22,6 +23,7 @@ import { Customers } from "../pages/Customers";
 import { Plastics } from "../pages/Plastics";
 import { Projects } from "../pages/Projects";
 import { Products } from "../pages/Products";
+import { MoldDevelopments } from "../pages/MoldDevelopments";
 
 export interface AppRoute {
   path: string;
@@ -74,6 +76,14 @@ export const routes: AppRoute[] = [
     name: config.routeKeys.products.name,
     icon: <AppstoreOutlined />,
     element: <Products />,
+    hideInMenu: false,
+  },
+  {
+    path: config.routeKeys.moldDevelopments.path,
+    key: config.routeKeys.moldDevelopments.key,
+    name: config.routeKeys.moldDevelopments.name,
+    icon: <BuildOutlined />,
+    element: <MoldDevelopments />,
     hideInMenu: false,
   },
   {

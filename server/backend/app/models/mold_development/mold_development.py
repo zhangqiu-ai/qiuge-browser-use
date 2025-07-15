@@ -2,7 +2,7 @@ import uuid
 from sqlmodel import Field, SQLModel, Relationship
 from typing import Optional, List, Dict, Any, TYPE_CHECKING
 from datetime import datetime
-from sqlalchemy import JSON
+from sqlalchemy import JSON, TIMESTAMP
 
 if TYPE_CHECKING:
     from ..mold.mold import Mold
@@ -41,15 +41,23 @@ class DevelopmentStatus:
 # 开发进度基类
 class MoldDevelopmentBase(SQLModel):
     stage: str = Field(max_length=50)  # 开发阶段
-    status: str = Field(default=DevelopmentStatus.NOT_STARTED)  # 状态
+    status: str = Field(default=DevelopmentStatus.NOT_STARTED, max_length=50)  # 状态
 
     # 计划日期
-    planned_start_date: datetime | None = None  # 计划开始日期
-    planned_end_date: datetime | None = None  # 计划结束日期
+    planned_start_date: Optional[datetime] = Field(
+        default=None, sa_type=TIMESTAMP(timezone=True)
+    )
+    planned_end_date: Optional[datetime] = Field(
+        default=None, sa_type=TIMESTAMP(timezone=True)
+    )
 
     # 实际日期
-    actual_start_date: datetime | None = None  # 实际开始日期
-    actual_end_date: datetime | None = None  # 实际结束日期
+    actual_start_date: Optional[datetime] = Field(
+        default=None, sa_type=TIMESTAMP(timezone=True)
+    )
+    actual_end_date: Optional[datetime] = Field(
+        default=None, sa_type=TIMESTAMP(timezone=True)
+    )
 
     # 进度信息
     progress: int = Field(default=0)  # 进度百分比
@@ -77,7 +85,9 @@ class MoldDevelopmentBase(SQLModel):
 
 # Properties to receive via API on creation
 class MoldDevelopmentCreate(MoldDevelopmentBase):
-    pass
+    mold_id: uuid.UUID
+    project_id: uuid.UUID
+    assigned_to_id: Optional[uuid.UUID] = None
 
 
 # Properties to receive via API on update
@@ -126,8 +136,12 @@ class MoldDevelopment(MoldDevelopmentBase, table=True):
         back_populates="development"
     )  # 改模记录
 
-    created_at: datetime = Field(default_factory=cn_now)  # 创建时间
-    updated_at: datetime = Field(default_factory=cn_now)  # 更新时间
+    created_at: datetime = Field(
+        default_factory=cn_now, sa_type=TIMESTAMP(timezone=True)
+    )  # 创建时间
+    updated_at: datetime = Field(
+        default_factory=cn_now, sa_type=TIMESTAMP(timezone=True)
+    )  # 更新时间
 
 
 # Properties to return via API
