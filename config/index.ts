@@ -48,6 +48,11 @@ const config = {
       key: "mold-developments",
       name: "menu.mold-developments",
     },
+    moldModifications: {
+      path: "/mold-modifications",
+      key: "mold-modifications",
+      name: "menu.mold-modifications",
+    },
     settings: {
       path: "/settings",
       key: "settings",

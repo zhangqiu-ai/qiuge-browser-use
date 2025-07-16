@@ -2,7 +2,7 @@ import uuid
 from sqlmodel import Field, SQLModel, Relationship
 from typing import Optional, List, Dict, Any, TYPE_CHECKING
 from decimal import Decimal
-from sqlalchemy import JSON, Numeric
+from sqlalchemy import JSON, Numeric, TIMESTAMP
 from datetime import datetime
 
 if TYPE_CHECKING:
@@ -81,10 +81,10 @@ class MoldModificationBase(SQLModel):
     )
 
     # 时间信息
-    planned_start_date: datetime | None = None  # 计划开始日期
-    planned_end_date: datetime | None = None  # 计划完成日期
-    actual_start_date: datetime | None = None  # 实际开始日期
-    actual_end_date: datetime | None = None  # 实际结束日期
+    planned_start_date: Optional[datetime] = Field(default=None, sa_type=TIMESTAMP(timezone=True))
+    planned_end_date: Optional[datetime] = Field(default=None, sa_type=TIMESTAMP(timezone=True))
+    actual_start_date: Optional[datetime] = Field(default=None, sa_type=TIMESTAMP(timezone=True))
+    actual_end_date: Optional[datetime] = Field(default=None, sa_type=TIMESTAMP(timezone=True))
 
     # 成本信息
     estimated_cost: Optional[Decimal] | None = Field(
@@ -119,7 +119,9 @@ class MoldModificationBase(SQLModel):
 
 # Properties to receive via API on creation
 class MoldModificationCreate(MoldModificationBase):
-    pass
+    mold_id: uuid.UUID
+    project_id: uuid.UUID
+    development_id: Optional[uuid.UUID] = None
 
 
 # Properties to receive via API on update
@@ -188,8 +190,8 @@ class MoldModification(MoldModificationBase, table=True):
         back_populates="modifications"
     )  # 开发进度
 
-    created_at: datetime = Field(default_factory=cn_now)  # 创建时间
-    updated_at: datetime = Field(default_factory=cn_now)  # 更新时间
+    created_at: datetime = Field(default_factory=cn_now, sa_type=TIMESTAMP(timezone=True))  # 创建时间
+    updated_at: datetime = Field(default_factory=cn_now, sa_type=TIMESTAMP(timezone=True))  # 更新时间
 
 
 # Properties to return via API
@@ -208,7 +210,7 @@ class MoldModificationPublic(MoldModificationBase):
     mold_id: uuid.UUID
     project_id: uuid.UUID
     development_id: Optional[uuid.UUID] = None
-    assignees: List[AssigneePublic] = []
+    assignees: List[AssigneePublic] = Field(default_factory=list)
 
 
 class MoldModificationsPublic(SQLModel):

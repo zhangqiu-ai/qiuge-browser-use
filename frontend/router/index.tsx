@@ -24,6 +24,7 @@ import { Plastics } from "../pages/Plastics";
 import { Projects } from "../pages/Projects";
 import { Products } from "../pages/Products";
 import { MoldDevelopments } from "../pages/MoldDevelopments";
+import { MoldModifications } from "../pages/MoldModifications";
 
 export interface AppRoute {
   path: string;
@@ -84,6 +85,14 @@ export const routes: AppRoute[] = [
     name: config.routeKeys.moldDevelopments.name,
     icon: <BuildOutlined />,
     element: <MoldDevelopments />,
+    hideInMenu: false,
+  },
+  {
+    path: config.routeKeys.moldModifications.path,
+    key: config.routeKeys.moldModifications.key,
+    name: config.routeKeys.moldModifications.name,
+    icon: <ToolOutlined />,
+    element: <MoldModifications />,
     hideInMenu: false,
   },
   {

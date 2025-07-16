@@ -21,7 +21,8 @@ from app.models.mold_modification.mold_modification import (
     AssigneeUpdate,
     ModificationStatus,
     ModificationReasonType,
-    ModificationRoleType
+    ModificationRoleType,
+    MoldModificationAssignee
 )
 from app.utils.utils import cn_now
 
@@ -70,7 +71,12 @@ async def create_mold_modification(
         session.add(modification)
         await session.commit()
         await session.refresh(modification)
-        return modification
+        
+        # 创建返回对象
+        return MoldModificationPublic(
+            **modification.dict(),
+            assignees=[]
+        )
     except Exception as e:
         await session.rollback()
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -91,7 +97,15 @@ async def get_mold_modifications(
     current_user: User = Depends(get_current_user_with_permissions([Permission.MOLD_DEVELOPMENT_READ])),
 ):
     """获取模具改模记录列表"""
-    query = select(MoldModification)
+    # 使用 joinedload 预加载关联数据
+    from sqlalchemy.orm import selectinload
+    query = select(MoldModification).options(
+        selectinload(MoldModification.assignees).selectinload(MoldModificationAssignee.user),
+        selectinload(MoldModification.assignees).selectinload(MoldModificationAssignee.position),
+        selectinload(MoldModification.mold),
+        selectinload(MoldModification.project),
+        selectinload(MoldModification.development),
+    )
     
     # 应用过滤条件
     if mold_id:
@@ -109,11 +123,22 @@ async def get_mold_modifications(
     if end_date:
         query = query.where(MoldModification.created_at <= end_date)
 
-    result = await session.exec(query)
-    total = len(result.all())
+    # 先获取总数
+    count_result = await session.exec(query)
+    total = len(count_result.all())
     
+    # 获取分页数据
     result = await session.exec(query.offset(skip).limit(limit))
     modifications = result.all()
+    
+    # 手动加载关联数据
+    for modification in modifications:
+        # 预加载 assignees 关系
+        assignees_query = select(MoldModificationAssignee).where(
+            MoldModificationAssignee.modification_id == modification.id
+        )
+        assignees_result = await session.exec(assignees_query)
+        modification.assignees = assignees_result.all()
     
     return MoldModificationsPublic(data=modifications, count=total)
 
@@ -141,7 +166,18 @@ async def update_mold_modification(
     current_user: User = Depends(get_current_user_with_permissions([Permission.MOLD_DEVELOPMENT_UPDATE])),
 ):
     """更新模具改模记录"""
-    modification = await session.get(MoldModification, modification_id)
+    # 使用 joinedload 预加载关联数据
+    from sqlalchemy.orm import selectinload
+    query = select(MoldModification).where(MoldModification.id == modification_id).options(
+        selectinload(MoldModification.assignees).selectinload(MoldModificationAssignee.user),
+        selectinload(MoldModification.assignees).selectinload(MoldModificationAssignee.position),
+        selectinload(MoldModification.mold),
+        selectinload(MoldModification.project),
+        selectinload(MoldModification.development),
+    )
+    result = await session.exec(query)
+    modification = result.first()
+    
     if not modification:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, 
@@ -157,6 +193,14 @@ async def update_mold_modification(
         session.add(modification)
         await session.commit()
         await session.refresh(modification)
+        
+        # 手动加载关联数据
+        assignees_query = select(MoldModificationAssignee).where(
+            MoldModificationAssignee.modification_id == modification.id
+        )
+        assignees_result = await session.exec(assignees_query)
+        modification.assignees = assignees_result.all()
+        
         return modification
     except Exception as e:
         await session.rollback()
