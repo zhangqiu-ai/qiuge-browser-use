@@ -1,53 +1,68 @@
 import { BaseResponse } from "../types";
+import { Customer } from "../customer/types";
+import { Mold } from "../mold/types";
+import { Project } from "../project/types";
+import { Product } from "../product/types";
+
+export interface QuotationItem {
+  material_type: string;
+  material_id: string;
+  quantity: number;
+  unit: string;
+  unit_price: number;
+  total_price: number;
+  description?: string;
+}
 
 export interface Quotation extends BaseResponse {
-  code: string;
-  customer_id: string;
-  product_id: string;
-  quotation_date: string;
-  valid_until: string;
+  quotation_number: string;
+  title: string;
   status: string;
-  total_amount: number;
   currency: string;
-  payment_terms: string;
-  delivery_terms: string;
-  mold_cost: number;
-  unit_price: number;
-  annual_quantity: number;
-  material_cost: number;
-  processing_cost: number;
-  packaging_cost: number;
-  other_costs: number;
-  profit_margin: number;
-  technical_requirements: string;
-  quality_standards: string;
-  packaging_requirements: string;
-  remark: string;
+  quotation_type?: string;
+  plastic_type?: string;
+  steel_type?: string;
+  total: number;
+  notes?: string;
+  terms_and_conditions?: string;
+  items: QuotationItem[];
+  attributes?: Record<string, any>;
+  customer_id: string;
+  customer?: Customer;
+  molds?: Mold[];
+  projects?: Project[];
+  products?: Product[];
+  // 模具技术参数
+  mold_type?: string;
+  requirement_level?: string;
+  mold_life_shots?: number;
+  runner_type?: string;
+  gate_type?: string;
+  gate_count?: number;
+  hot_runner_type?: string;
 }
 
 export interface CreateQuotationRequest {
-  code: string;
   customer_id: string;
-  product_id: string;
-  quotation_date: string;
-  valid_until: string;
-  status: string;
-  total_amount: number;
-  currency: string;
-  payment_terms: string;
-  delivery_terms: string;
-  mold_cost: number;
-  unit_price: number;
-  annual_quantity: number;
-  material_cost: number;
-  processing_cost: number;
-  packaging_cost: number;
-  other_costs: number;
-  profit_margin: number;
-  technical_requirements: string;
-  quality_standards: string;
-  packaging_requirements: string;
-  remark?: string;
+  title: string;
+  quotation_number?: string;
+  status?: string;
+  currency?: string;
+  quotation_type?: string;
+  plastic_type?: string;
+  steel_type?: string;
+  total: number;
+  notes?: string;
+  terms_and_conditions?: string;
+  items?: QuotationItem[];
+  attributes?: Record<string, any>;
+  mold_type?: string;
+  requirement_level?: string;
+  mold_life_shots?: number;
+  runner_type?: string;
+  gate_type?: string;
+  gate_count?: number;
+  hot_runner_type?: string;
 }
 
 export interface UpdateQuotationRequest
@@ -60,7 +75,6 @@ export interface QuotationQuery {
   size?: number;
   keyword?: string;
   customer_id?: string;
-  product_id?: string;
   status?: string;
   start_date?: string;
   end_date?: string;

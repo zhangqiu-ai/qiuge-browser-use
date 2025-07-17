@@ -68,6 +68,11 @@ const config = {
       key: "backendCronTask",
       name: "menu.backendCronTask",
     },
+    quotations: {
+      path: "/quotations",
+      key: "quotations",
+      name: "menu.quotations",
+    },
     update: {
       path: "/update",
       key: "update",
@@ -113,6 +118,16 @@ const config = {
       createMold: "/api/v1/molds/",
       updateMold: "/api/v1/molds/{id}",
       deleteMold: "/api/v1/molds/{id}",
+    },
+    quotation: {
+      getAll: "/api/v1/quotations",
+      getOne: "/api/v1/quotations/{id}",
+      create: "/api/v1/quotations",
+      update: "/api/v1/quotations/{id}",
+      delete: "/api/v1/quotations/{id}",
+      approve: "/api/v1/quotations/{id}/approve",
+      reject: "/api/v1/quotations/{id}/reject",
+      accept: "/api/v1/quotations/{id}/accept",
     },
     moldDevelopment: {
       getAll: "/api/v1/mold-developments/",
@@ -167,13 +182,6 @@ const config = {
       delete: "/api/v1/projects/{id}",
       getStatuses: "/api/v1/projects/statuses",
       getTypes: "/api/v1/projects/types",
-    },
-    quotation: {
-      getAll: "/api/v1/quotations/",
-      getOne: "/api/v1/quotations/{id}",
-      create: "/api/v1/quotations/",
-      update: "/api/v1/quotations/{id}",
-      delete: "/api/v1/quotations/{id}",
     },
     role: {
       getAll: "/api/v1/roles/",

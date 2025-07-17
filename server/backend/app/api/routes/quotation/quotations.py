@@ -3,6 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlmodel import select
 from datetime import datetime
+from sqlalchemy import func
 
 from app.api.deps import (
     AsyncSessionDep,
@@ -17,7 +18,7 @@ from app.models.quotation.quotation import (
     QuotationUpdate,
     QuotationPublic,
     QuotationsPublic,
-    QuotationStatus
+    QuotationStatus,
 )
 from app.utils.utils import cn_now
 
@@ -44,11 +45,29 @@ async def create_quotation(
 ):
     """创建报价单"""
     try:
-        quotation = Quotation(**quotation_in.dict())
+        from sqlalchemy.orm import selectinload
+
+        # 创建报价单实例
+        quotation = Quotation.from_orm(quotation_in)
         session.add(quotation)
         await session.commit()
         await session.refresh(quotation)
-        return quotation
+
+        # 重新加载报价单，并预加载客户信息
+        result = await session.exec(
+            select(Quotation)
+            .where(Quotation.id == quotation.id)
+            .options(selectinload(Quotation.customer))
+        )
+        created_quotation = result.one_or_none()
+
+        if not created_quotation:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Failed to create quotation",
+            )
+        
+        return created_quotation
     except Exception as e:
         await session.rollback()
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
@@ -59,46 +78,35 @@ async def get_quotations(
     session: AsyncSessionDep,
     skip: int = 0,
     limit: int = 100,
-    quotation_number: Optional[str] = None,
-    title: Optional[str] = None,
-    status: Optional[str] = None,
+    keyword: Optional[str] = None,
     customer_id: Optional[UUID] = None,
-    quotation_type: Optional[str] = None,
-    plastic_type: Optional[str] = None,
-    steel_type: Optional[str] = None,
+    status: Optional[str] = None,
     start_date: Optional[datetime] = None,
     end_date: Optional[datetime] = None,
-    current_user: User = Depends(get_current_user_with_permissions([Permission.VIEW_DATA])),
+    current_user: User = Depends(get_current_user_with_permissions([Permission.MOLD_QUOTATION_READ])),
 ):
     """获取报价单列表"""
-    query = select(Quotation)
-    
-    # 应用过滤条件
-    if quotation_number:
-        query = query.where(Quotation.quotation_number == quotation_number)
-    if title:
-        query = query.where(Quotation.title.contains(title))
-    if status:
-        query = query.where(Quotation.status == status)
+    from sqlalchemy.orm import selectinload
+
+    query = select(Quotation).options(selectinload(Quotation.customer))
+
+    if keyword:
+        query = query.where(Quotation.title.ilike(f"%{keyword}%"))
     if customer_id:
         query = query.where(Quotation.customer_id == customer_id)
-    if quotation_type:
-        query = query.where(Quotation.quotation_type == quotation_type)
-    if plastic_type:
-        query = query.where(Quotation.plastic_type == plastic_type)
-    if steel_type:
-        query = query.where(Quotation.steel_type == steel_type)
+    if status:
+        query = query.where(Quotation.status == status)
     if start_date:
         query = query.where(Quotation.created_at >= start_date)
     if end_date:
         query = query.where(Quotation.created_at <= end_date)
 
-    result = await session.exec(query)
-    total = len(result.all())
-    
+    count_result = await session.exec(select(func.count(Quotation.id)).select_from(query.subquery()))
+    total = count_result.one()
+
     result = await session.exec(query.offset(skip).limit(limit))
     quotations = result.all()
-    
+
     return QuotationsPublic(data=quotations, count=total)
 
 @router.get("/{quotation_id}", response_model=QuotationPublic)
@@ -122,25 +130,37 @@ async def update_quotation(
     session: AsyncSessionDep,
     quotation_id: UUID,
     quotation_in: QuotationUpdate,
-    current_user: User = Depends(get_current_user_with_permissions([Permission.MANAGE_DATA])),
+    current_user: User = Depends(get_current_user_with_permissions([Permission.MOLD_QUOTATION_UPDATE])),
 ):
     """更新报价单"""
-    quotation = await session.get(Quotation, quotation_id)
+    from sqlalchemy.orm import selectinload
+
+    result = await session.exec(
+        select(Quotation)
+        .where(Quotation.id == quotation_id)
+        .options(selectinload(Quotation.customer))
+    )
+    quotation = result.one_or_none()
+
     if not quotation:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, 
-            detail="Quotation not found"
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Quotation not found",
         )
-    
+
     try:
         update_data = quotation_in.dict(exclude_unset=True)
         for field, value in update_data.items():
             setattr(quotation, field, value)
-        
+
         quotation.updated_at = cn_now()
         session.add(quotation)
         await session.commit()
         await session.refresh(quotation)
+        
+        # 重新加载 customer 关系，以确保在 refresh 后仍然可用
+        await session.refresh(quotation, attribute_names=["customer"])
+
         return quotation
     except Exception as e:
         await session.rollback()

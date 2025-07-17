@@ -1,44 +1,77 @@
-import { myAxios } from "../../../common/utils";
-import { ApiResponse, CountResponse } from "../types";
-import { Quotation, QuotationQuery } from "./types";
+import { myAxios } from "../../../common/utils/slice/myAxios";
 import config from "../../../../config";
+import type {
+  Quotation,
+  QuotationQuery,
+  CreateQuotationRequest,
+  UpdateQuotationRequest,
+} from "./types";
+import type { ApiResponse, CountResponse } from "../types";
 
-const { quotation: quotationApi } = config.apiPaths;
+const { apiPaths } = config;
 
 export const quotationService = {
   getQuotations: async (
     params: QuotationQuery,
   ): Promise<CountResponse<Quotation>> => {
-    const response = await myAxios.get<CountResponse<Quotation>>(
-      quotationApi.getAll,
-      { params },
+    const response = await myAxios.get(apiPaths.quotation.getAll, { params });
+    return response.data;
+  },
+
+  getQuotation: async (id: string): Promise<ApiResponse<Quotation>> => {
+    const response = await myAxios.get(
+      apiPaths.quotation.getOne.replace("{id}", id),
     );
     return response.data;
   },
 
-  getQuotation: async (id: string) => {
-    const url = quotationApi.getOne.replace("{id}", id);
-    const response = await myAxios.get<ApiResponse<Quotation>>(url);
+  createQuotation: async (
+    data: CreateQuotationRequest,
+  ): Promise<ApiResponse<Quotation>> => {
+    const response = await myAxios.post(apiPaths.quotation.create, data);
     return response.data;
   },
 
-  createQuotation: async (data: Partial<Quotation>) => {
-    const response = await myAxios.post<ApiResponse<Quotation>>(
-      quotationApi.create,
+  updateQuotation: async (
+    id: string,
+    data: UpdateQuotationRequest,
+  ): Promise<ApiResponse<Quotation>> => {
+    const response = await myAxios.put(
+      apiPaths.quotation.update.replace("{id}", id),
       data,
     );
     return response.data;
   },
 
-  updateQuotation: async (id: string, data: Partial<Quotation>) => {
-    const url = quotationApi.update.replace("{id}", id);
-    const response = await myAxios.put<ApiResponse<Quotation>>(url, data);
+  deleteQuotation: async (id: string): Promise<ApiResponse<void>> => {
+    const response = await myAxios.delete(
+      apiPaths.quotation.delete.replace("{id}", id),
+    );
     return response.data;
   },
 
-  deleteQuotation: async (id: string) => {
-    const url = quotationApi.delete.replace("{id}", id);
-    const response = await myAxios.delete<ApiResponse<null>>(url);
+  approveQuotation: async (id: string): Promise<ApiResponse<Quotation>> => {
+    const response = await myAxios.post(
+      apiPaths.quotation.approve.replace("{id}", id),
+    );
+    return response.data;
+  },
+
+  rejectQuotation: async (
+    id: string,
+    reason: string,
+  ): Promise<ApiResponse<Quotation>> => {
+    const response = await myAxios.post(
+      apiPaths.quotation.reject.replace("{id}", id),
+      { reason },
+    );
+    return response.data;
+  },
+
+  acceptQuotation: async (id: string): Promise<ApiResponse<Quotation>> => {
+    const response = await myAxios.post(
+      apiPaths.quotation.accept.replace("{id}", id),
+    );
     return response.data;
   },
 };

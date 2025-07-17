@@ -25,6 +25,7 @@ import { Projects } from "../pages/Projects";
 import { Products } from "../pages/Products";
 import { MoldDevelopments } from "../pages/MoldDevelopments";
 import { MoldModifications } from "../pages/MoldModifications";
+import { Quotations } from "../pages/Quotations";
 
 export interface AppRoute {
   path: string;
@@ -135,6 +136,14 @@ export const routes: AppRoute[] = [
     icon: <ScheduleOutlined />,
     element: <BackendCronTask />,
     hideInMenu: true,
+  },
+  {
+    path: config.routeKeys.quotations.path,
+    key: config.routeKeys.quotations.key,
+    name: config.routeKeys.quotations.name,
+    icon: <CodeSandboxOutlined />,
+    element: <Quotations />,
+    hideInMenu: false,
   },
 ];
 

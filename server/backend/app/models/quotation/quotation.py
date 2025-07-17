@@ -13,6 +13,7 @@ if TYPE_CHECKING:
 
 from ..common import FieldTemplate, FieldTemplatesPublic, MoldTechnicalRequirementBase
 from app.utils.utils import cn_now
+from ..customer.customer import CustomerPublic
 
 
 # 报价单状态
@@ -63,7 +64,7 @@ class QuotationBase(MoldTechnicalRequirementBase):
 
 # Properties to receive via API on creation
 class QuotationCreate(QuotationBase):
-    pass
+    customer_id: uuid.UUID
 
 
 # Properties to receive via API on update
@@ -124,6 +125,7 @@ class Quotation(QuotationBase, table=True):
 class QuotationPublic(QuotationBase):
     id: uuid.UUID
     customer_id: uuid.UUID
+    customer: Optional[CustomerPublic] = None
 
 
 class QuotationsPublic(SQLModel):

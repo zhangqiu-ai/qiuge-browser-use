@@ -299,16 +299,17 @@ export const Dashboard = memo(() => {
               <List.Item.Meta
                 title={
                   <Space>
-                    报价单号: {item.code} {getStatusTag(item.status)}
+                    报价单号: {item.quotation_number}{" "}
+                    {getStatusTag(item.status)}
                   </Space>
                 }
                 description={
                   <Space direction="vertical">
                     <Text type="secondary">
-                      报价日期: {item.quotation_date}
+                      报价日期: {new Date(item.created_at).toLocaleDateString()}
                     </Text>
                     <Text type="secondary">
-                      总金额: {item.total_amount} {item.currency}
+                      总金额: {item.total} {item.currency}
                     </Text>
                   </Space>
                 }

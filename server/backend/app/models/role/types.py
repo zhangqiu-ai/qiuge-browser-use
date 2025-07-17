@@ -55,6 +55,12 @@ class Permission(str, Enum):
     MOLD_DEVELOPMENT_UPDATE = "mold:development:update"
     MOLD_DEVELOPMENT_DELETE = "mold:development:delete"
 
+    # 报价单权限
+    MOLD_QUOTATION_CREATE = "mold:quotation:create"
+    MOLD_QUOTATION_READ = "mold:quotation:read"
+    MOLD_QUOTATION_UPDATE = "mold:quotation:update"
+    MOLD_QUOTATION_DELETE = "mold:quotation:delete"
+
 
 # 默认角色权限配置
 DEFAULT_ROLE_PERMISSIONS: Dict[RoleType, List[Permission]] = {
@@ -84,6 +90,11 @@ DEFAULT_ROLE_PERMISSIONS: Dict[RoleType, List[Permission]] = {
         Permission.MOLD_DEVELOPMENT_READ,
         Permission.MOLD_DEVELOPMENT_UPDATE,
         Permission.MOLD_DEVELOPMENT_DELETE,
+        # 报价单权限
+        Permission.MOLD_QUOTATION_CREATE,
+        Permission.MOLD_QUOTATION_READ,
+        Permission.MOLD_QUOTATION_UPDATE,
+        Permission.MOLD_QUOTATION_DELETE,
     ],
     RoleType.ADMIN: [
         # 系统权限
