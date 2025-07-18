@@ -73,6 +73,11 @@ const config = {
       key: "quotations",
       name: "menu.quotations",
     },
+    roles: {
+      path: "/roles",
+      key: "roles",
+      name: "menu.roles",
+    },
     update: {
       path: "/update",
       key: "update",
@@ -189,6 +194,7 @@ const config = {
       create: "/api/v1/roles/",
       update: "/api/v1/roles/{id}",
       delete: "/api/v1/roles/{id}",
+      getPermissions: "/api/v1/roles/permissions/list",
     },
     user: {
       getAll: "/api/v1/users/",

@@ -13,6 +13,7 @@ import {
   ProjectOutlined,
   AppstoreOutlined,
   BuildOutlined,
+  VerifiedOutlined,
 } from "@ant-design/icons";
 
 // 导入自定义组件
@@ -26,6 +27,7 @@ import { Products } from "../pages/Products";
 import { MoldDevelopments } from "../pages/MoldDevelopments";
 import { MoldModifications } from "../pages/MoldModifications";
 import { Quotations } from "../pages/Quotations";
+import { Roles } from "../pages/Roles";
 
 export interface AppRoute {
   path: string;
@@ -143,6 +145,14 @@ export const routes: AppRoute[] = [
     name: config.routeKeys.quotations.name,
     icon: <CodeSandboxOutlined />,
     element: <Quotations />,
+    hideInMenu: false,
+  },
+  {
+    path: config.routeKeys.roles.path,
+    key: config.routeKeys.roles.key,
+    name: config.routeKeys.roles.name,
+    icon: <VerifiedOutlined />,
+    element: <Roles />,
     hideInMenu: false,
   },
 ];

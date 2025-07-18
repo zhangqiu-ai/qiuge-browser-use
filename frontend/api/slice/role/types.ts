@@ -1,25 +1,29 @@
-import { BaseResponse } from "../types";
-
-export interface Role extends BaseResponse {
-  name: string;
-  code: string;
-  description: string;
-  permissions: string[];
-  status: string;
-  remark: string;
-}
-
-export interface CreateRoleRequest {
-  name: string;
-  code: string;
-  description: string;
-  permissions: string[];
-  status: string;
-  remark?: string;
-}
-
-export interface UpdateRoleRequest extends Partial<CreateRoleRequest> {
+export interface Role {
   id: string;
+  name: string;
+  description: string;
+  permissions: string[];
+  created_at: string;
+  updated_at: string;
+  user_count: number;
+}
+
+export interface RoleCreate {
+  name: string;
+  description?: string;
+  permissions?: string[];
+}
+
+export interface RoleUpdate {
+  name?: string;
+  description?: string;
+  permissions?: string[];
+}
+
+export interface Permission {
+  name: string;
+  value: string;
+  description: string;
 }
 
 export interface RoleQuery {
