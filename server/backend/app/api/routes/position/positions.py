@@ -18,7 +18,6 @@ from app.models.position.position import (
     PositionPublic,
     PositionsPublic,
     UserPosition,
-    PositionType,
     PositionLevel
 )
 from app.utils.utils import cn_now
@@ -28,14 +27,7 @@ router = APIRouter(
     tags=["positions"]
 )
 
-@router.get("/types", response_model=dict)
-def get_position_types():
-    """获取所有职务类型"""
-    return {
-        type_name: type_value
-        for type_name, type_value in vars(PositionType).items()
-        if not type_name.startswith("_")
-    }
+
 
 @router.get("/levels", response_model=dict)
 def get_position_levels():

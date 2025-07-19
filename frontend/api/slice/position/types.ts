@@ -2,37 +2,35 @@ import { BaseResponse } from "../types";
 
 export interface Position extends BaseResponse {
   name: string;
-  code: string;
   type_id: string;
-  department: string;
-  responsibilities: string;
-  requirements: string;
-  salary_range: string;
-  status: string;
-  remark: string;
+  department?: string;
+  description?: string;
+  responsibilities: string[];
+  requirements: string[];
+  is_active: boolean;
+  notes?: string;
+  attributes?: Record<string, any>;
 }
 
-export interface CreatePositionRequest {
+export interface PositionCreate {
   name: string;
-  code: string;
   type_id: string;
-  department: string;
-  responsibilities: string;
-  requirements: string;
-  salary_range: string;
-  status: string;
-  remark?: string;
+  department?: string;
+  description?: string;
+  responsibilities?: string[];
+  requirements?: string[];
+  is_active?: boolean;
+  notes?: string;
+  attributes?: Record<string, any>;
 }
 
-export interface UpdatePositionRequest extends Partial<CreatePositionRequest> {
-  id: string;
-}
+export interface PositionUpdate extends Partial<PositionCreate> {}
 
 export interface PositionQuery {
-  page?: number;
-  size?: number;
-  keyword?: string;
-  type_id?: string;
+  skip?: number;
+  limit?: number;
+  name?: string;
   department?: string;
-  status?: string;
+  type_id?: string;
+  is_active?: boolean;
 }

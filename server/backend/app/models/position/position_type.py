@@ -67,7 +67,12 @@ class PositionType(PositionTypeBase, table=True):
 # Properties to return via API
 class PositionTypePublic(PositionTypeBase):
     id: uuid.UUID
-    children: List["PositionTypePublic"] = []
+
+
+# Properties to return via API with hierarchy
+class PositionTypeWithChildren(PositionTypeBase):
+    id: uuid.UUID
+    children: List["PositionTypeWithChildren"] = []
 
 
 class PositionTypesPublic(SQLModel):

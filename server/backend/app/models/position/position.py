@@ -11,20 +11,7 @@ if TYPE_CHECKING:
 from app.utils.utils import cn_now
 
 
-# 职务类型
-class PositionType:
-    DESIGNER = "designer"  # 设计师
-    TOOLMAKER = "toolmaker"  # 钳工
-    MACHINIST = "machinist"  # 机床操作员
-    TRIAL_OPERATOR = "trial_operator"  # 试模员
-    QC = "qc"  # 质检员
-    SUPERVISOR = "supervisor"  # 主管
-    PROJECT_MANAGER = "project_manager"  # 项目经理
-    SALES = "sales"  # 销售
-    PURCHASER = "purchaser"  # 采购
-    WAREHOUSE_KEEPER = "warehouse_keeper"  # 仓管
-    ACCOUNTANT = "accountant"  # 会计
-    OTHER = "other"  # 其他
+
 
 
 # 职务等级

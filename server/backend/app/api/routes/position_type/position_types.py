@@ -17,6 +17,7 @@ from app.models.position.position_type import (
     PositionTypeUpdate,
     PositionTypePublic,
     PositionTypesPublic,
+    PositionTypeWithChildren,
     DEFAULT_POSITION_TYPES
 )
 from app.utils.utils import cn_now
@@ -80,11 +81,13 @@ async def get_position_types(
     # 按排序号排序
     query = query.order_by(PositionType.sort_order)
 
-    result = await session.exec(query)
-    total = len(result.all())
+    # 先获取总数
+    count_result = await session.exec(query)
+    total = len(count_result.all())
     
-    result = await session.exec(query.offset(skip).limit(limit))
-    position_types = result.all()
+    # 再获取分页数据
+    paged_result = await session.exec(query.offset(skip).limit(limit))
+    position_types = paged_result.all()
     
     return PositionTypesPublic(data=position_types, count=total)
 
@@ -195,4 +198,60 @@ async def initialize_position_types(
         return {"message": "Position types initialized successfully"}
     except Exception as e:
         await session.rollback()
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+@router.get("/hierarchy", response_model=List[PositionTypeWithChildren])
+async def get_position_types_with_hierarchy(
+    session: AsyncSessionDep,
+    current_user: User = Depends(get_current_user_with_permissions([Permission.VIEW_ROLES])),
+):
+    """获取带有层级关系的职务类型"""
+    try:
+        # 获取所有激活的顶级职务类型
+        query = select(PositionType).where(
+            PositionType.is_active == True,
+            PositionType.parent_id == None
+        ).order_by(PositionType.sort_order)
+        
+        result = await session.exec(query)
+        top_level_types = result.all()
+        
+        # 手动构建层级结构
+        async def build_hierarchy(position_type: PositionType) -> PositionTypeWithChildren:
+            # 获取子类型
+            children_query = select(PositionType).where(
+                PositionType.parent_id == position_type.id,
+                PositionType.is_active == True
+            ).order_by(PositionType.sort_order)
+            
+            children_result = await session.exec(children_query)
+            children = children_result.all()
+            
+            # 递归构建子层级
+            children_data = []
+            for child in children:
+                child_hierarchy = await build_hierarchy(child)
+                children_data.append(child_hierarchy)
+            
+            return PositionTypeWithChildren(
+                id=position_type.id,
+                code=position_type.code,
+                name=position_type.name,
+                category=position_type.category,
+                description=position_type.description,
+                is_system=position_type.is_system,
+                is_active=position_type.is_active,
+                sort_order=position_type.sort_order,
+                parent_id=position_type.parent_id,
+                attributes=position_type.attributes,
+                children=children_data
+            )
+        
+        hierarchy = []
+        for position_type in top_level_types:
+            hierarchy_item = await build_hierarchy(position_type)
+            hierarchy.append(hierarchy_item)
+        
+        return hierarchy
+    except Exception as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) 

@@ -1,44 +1,42 @@
 import { myAxios } from "../../../common/utils";
-import { ApiResponse, CountResponse } from "../types";
-import { Position, PositionQuery } from "./types";
-import config from "../../../../config";
+import { CountResponse } from "../types";
+import {
+  Position,
+  PositionQuery,
+  PositionCreate,
+  PositionUpdate,
+} from "./types";
 
-const { position: positionApi } = config.apiPaths;
+export const listPositions = async (
+  params?: PositionQuery,
+): Promise<CountResponse<Position>> => {
+  const response = await myAxios.get<CountResponse<Position>>(
+    "/api/v1/positions",
+    { params },
+  );
+  return response.data;
+};
 
-export const positionService = {
-  getPositions: async (
-    params: PositionQuery,
-  ): Promise<CountResponse<Position>> => {
-    const response = await myAxios.get<CountResponse<Position>>(
-      positionApi.getAll,
-      { params },
-    );
-    return response.data;
-  },
+export const getPosition = async (id: string): Promise<Position> => {
+  const response = await myAxios.get<Position>(`/api/v1/positions/${id}`);
+  return response.data;
+};
 
-  getPosition: async (id: string) => {
-    const url = positionApi.getOne.replace("{id}", id);
-    const response = await myAxios.get<ApiResponse<Position>>(url);
-    return response.data;
-  },
+export const createPosition = async (
+  data: PositionCreate,
+): Promise<Position> => {
+  const response = await myAxios.post<Position>("/api/v1/positions", data);
+  return response.data;
+};
 
-  createPosition: async (data: Partial<Position>) => {
-    const response = await myAxios.post<ApiResponse<Position>>(
-      positionApi.create,
-      data,
-    );
-    return response.data;
-  },
+export const updatePosition = async (
+  id: string,
+  data: PositionUpdate,
+): Promise<Position> => {
+  const response = await myAxios.put<Position>(`/api/v1/positions/${id}`, data);
+  return response.data;
+};
 
-  updatePosition: async (id: string, data: Partial<Position>) => {
-    const url = positionApi.update.replace("{id}", id);
-    const response = await myAxios.put<ApiResponse<Position>>(url, data);
-    return response.data;
-  },
-
-  deletePosition: async (id: string) => {
-    const url = positionApi.delete.replace("{id}", id);
-    const response = await myAxios.delete<ApiResponse<null>>(url);
-    return response.data;
-  },
+export const deletePosition = async (id: string): Promise<void> => {
+  await myAxios.delete(`/api/v1/positions/${id}`);
 };

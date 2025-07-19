@@ -9,3 +9,5 @@ export * from "./slice/useProjectsStore";
 export * from "./slice/useMoldsStore";
 export * from "./slice/useMoldModificationsStore";
 export * from "./slice/useMoldDevelopmentsStore";
+export * from "./slice/usePositionsStore";
+export * from "./slice/usePositionTypesStore";

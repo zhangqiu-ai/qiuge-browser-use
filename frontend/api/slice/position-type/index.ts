@@ -1,44 +1,54 @@
 import { myAxios } from "../../../common/utils";
-import { ApiResponse, CountResponse } from "../types";
-import { PositionType, PositionTypeQuery } from "./types";
-import config from "../../../../config";
+import { CountResponse } from "../types";
+import {
+  PositionType,
+  PositionTypeQuery,
+  PositionTypeCreate,
+  PositionTypeUpdate,
+} from "./types";
 
-const { positionType: positionTypeApi } = config.apiPaths;
+export const listPositionTypes = async (
+  params?: PositionTypeQuery,
+): Promise<CountResponse<PositionType>> => {
+  const response = await myAxios.get<CountResponse<PositionType>>(
+    "/api/v1/position-types",
+    { params },
+  );
+  return response.data;
+};
 
-export const positionTypeService = {
-  getPositionTypes: async (
-    params: PositionTypeQuery,
-  ): Promise<CountResponse<PositionType>> => {
-    const response = await myAxios.get<CountResponse<PositionType>>(
-      positionTypeApi.getAll,
-      { params },
-    );
-    return response.data;
-  },
+export const getPositionType = async (id: string): Promise<PositionType> => {
+  const response = await myAxios.get<PositionType>(
+    `/api/v1/position-types/${id}`,
+  );
+  return response.data;
+};
 
-  getPositionType: async (id: string) => {
-    const url = positionTypeApi.getOne.replace("{id}", id);
-    const response = await myAxios.get<ApiResponse<PositionType>>(url);
-    return response.data;
-  },
+export const createPositionType = async (
+  data: PositionTypeCreate,
+): Promise<PositionType> => {
+  const response = await myAxios.post<PositionType>(
+    "/api/v1/position-types",
+    data,
+  );
+  return response.data;
+};
 
-  createPositionType: async (data: Partial<PositionType>) => {
-    const response = await myAxios.post<ApiResponse<PositionType>>(
-      positionTypeApi.create,
-      data,
-    );
-    return response.data;
-  },
+export const updatePositionType = async (
+  id: string,
+  data: PositionTypeUpdate,
+): Promise<PositionType> => {
+  const response = await myAxios.put<PositionType>(
+    `/api/v1/position-types/${id}`,
+    data,
+  );
+  return response.data;
+};
 
-  updatePositionType: async (id: string, data: Partial<PositionType>) => {
-    const url = positionTypeApi.update.replace("{id}", id);
-    const response = await myAxios.put<ApiResponse<PositionType>>(url, data);
-    return response.data;
-  },
+export const deletePositionType = async (id: string): Promise<void> => {
+  await myAxios.delete(`/api/v1/position-types/${id}`);
+};
 
-  deletePositionType: async (id: string) => {
-    const url = positionTypeApi.delete.replace("{id}", id);
-    const response = await myAxios.delete<ApiResponse<null>>(url);
-    return response.data;
-  },
+export const initializePositionTypes = async (): Promise<void> => {
+  await myAxios.post("/api/v1/position-types/initialize");
 };

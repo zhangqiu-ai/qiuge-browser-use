@@ -78,6 +78,11 @@ const config = {
       key: "roles",
       name: "menu.roles",
     },
+    positions: {
+      path: "/positions",
+      key: "positions",
+      name: "menu.positions",
+    },
     update: {
       path: "/update",
       key: "update",

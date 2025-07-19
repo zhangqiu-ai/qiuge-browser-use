@@ -1,35 +1,38 @@
 import { BaseResponse } from "../types";
 
 export interface PositionType extends BaseResponse {
-  name: string;
   code: string;
-  description: string;
-  level: number;
-  parent_id: string | null;
-  status: string;
-  remark: string;
-}
-
-export interface CreatePositionTypeRequest {
   name: string;
-  code: string;
-  description: string;
-  level: number;
+  category: string;
+  description?: string;
+  is_system: boolean;
+  is_active: boolean;
+  sort_order: number;
   parent_id?: string;
-  status: string;
-  remark?: string;
+  attributes?: Record<string, any>;
 }
 
-export interface UpdatePositionTypeRequest
-  extends Partial<CreatePositionTypeRequest> {
-  id: string;
+export interface PositionTypeCreate {
+  code: string;
+  name: string;
+  category: string;
+  description?: string;
+  is_system?: boolean;
+  is_active?: boolean;
+  sort_order?: number;
+  parent_id?: string;
+  attributes?: Record<string, any>;
 }
+
+export interface PositionTypeUpdate extends Partial<PositionTypeCreate> {}
 
 export interface PositionTypeQuery {
-  page?: number;
-  size?: number;
-  keyword?: string;
-  level?: number;
+  skip?: number;
+  limit?: number;
+  code?: string;
+  name?: string;
+  category?: string;
+  is_system?: boolean;
+  is_active?: boolean;
   parent_id?: string;
-  status?: string;
 }
