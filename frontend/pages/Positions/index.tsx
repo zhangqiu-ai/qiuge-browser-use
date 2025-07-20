@@ -199,7 +199,7 @@ const PositionsTab = memo(() => {
           showSizeChanger: true,
           showQuickJumper: true,
           onChange: setPage,
-          onShowSizeChange: (current, size) => setPageSize(size),
+          onShowSizeChange: (size) => setPageSize(size),
         }}
       />
 
@@ -489,7 +489,7 @@ const PositionTypesTab = memo(() => {
           showSizeChanger: true,
           showQuickJumper: true,
           onChange: setPage,
-          onShowSizeChange: (current, size) => setPageSize(size),
+          onShowSizeChange: (size) => setPageSize(size),
         }}
       />
 
@@ -595,7 +595,6 @@ const PositionTypesTab = memo(() => {
 export const Positions = memo(() => {
   return (
     <div style={{ padding: 24 }}>
-      <h1>Position Management</h1>
       <Tabs defaultActiveKey="positions" type="card">
         <TabPane tab="Positions" key="positions">
           <PositionsTab />
