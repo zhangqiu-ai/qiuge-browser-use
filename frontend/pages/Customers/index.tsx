@@ -127,7 +127,7 @@ export const Customers = memo(() => {
   ];
 
   if (error) {
-    return <Alert message="Error" description={error} type="error" showIcon />;
+    return <Alert message="错误" description={error} type="error" showIcon />;
   }
 
   return (
@@ -180,7 +180,7 @@ export const Customers = memo(() => {
                   { required: true, message: "Please enter customer name" },
                 ]}
               >
-                <Input placeholder="Please enter customer name" />
+                <Input placeholder="请输入客户名称" />
               </Form.Item>
             </Col>
             <Col span={12}>
@@ -191,7 +191,7 @@ export const Customers = memo(() => {
                   { required: true, message: "Please enter contact name" },
                 ]}
               >
-                <Input placeholder="Please enter contact name" />
+                <Input placeholder="请输入联系人姓名" />
               </Form.Item>
             </Col>
           </Row>
@@ -200,28 +200,28 @@ export const Customers = memo(() => {
               <Form.Item
                 name="email"
                 label="Email"
-                rules={[{ type: "email", message: "Invalid email format" }]}
+                rules={[{ type: "email", message: "邮箱格式不正确" }]}
               >
-                <Input placeholder="Please enter email" />
+                <Input placeholder="请输入邮箱地址" />
               </Form.Item>
             </Col>
             <Col span={12}>
               <Form.Item name="phone" label="Phone">
-                <Input placeholder="Please enter phone number" />
+                <Input placeholder="请输入联系电话" />
               </Form.Item>
             </Col>
           </Row>
           <Row gutter={16}>
             <Col span={24}>
               <Form.Item name="address" label="Address">
-                <Input.TextArea rows={4} placeholder="Please enter address" />
+                <Input.TextArea rows={4} placeholder="请输入客户地址" />
               </Form.Item>
             </Col>
           </Row>
           <Row gutter={16}>
             <Col span={24}>
               <Form.Item name="notes" label="Notes">
-                <Input.TextArea rows={4} placeholder="Please enter notes" />
+                <Input.TextArea rows={4} placeholder="请输入备注信息" />
               </Form.Item>
             </Col>
           </Row>

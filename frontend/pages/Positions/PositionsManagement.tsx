@@ -100,7 +100,7 @@ export const PositionsManagement = memo(() => {
   const handleDelete = (id: string) => {
     confirm({
       title: t("positions.confirmDeletePosition"),
-      content: "This action cannot be undone.",
+      content: "此操作无法撤销。",
       okText: t("backendCronTask.yes"),
       okType: "danger",
       cancelText: t("backendCronTask.no"),
@@ -135,7 +135,7 @@ export const PositionsManagement = memo(() => {
       key: "department",
     },
     {
-      title: "Status",
+      title: "状态",
       dataIndex: "is_active",
       key: "is_active",
       render: (isActive: boolean) => (
@@ -170,7 +170,7 @@ export const PositionsManagement = memo(() => {
   ];
 
   if (error) {
-    return <Alert message="Error" description={error} type="error" showIcon />;
+    return <Alert message="错误" description={error} type="error" showIcon />;
   }
 
   return (

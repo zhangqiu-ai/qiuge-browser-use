@@ -168,19 +168,19 @@ export const Steels = memo(() => {
 
   const columns: TableProps<Steel>["columns"] = [
     {
-      title: "Material Code",
+      title: "材料编码",
       dataIndex: "material_code",
       key: "material_code",
       width: 120,
     },
     {
-      title: "Material Name",
+      title: "材料名称",
       dataIndex: "material_name",
       key: "material_name",
       width: 200,
     },
     {
-      title: "Steel Type",
+      title: "钢材类型",
       dataIndex: "steel_type",
       key: "steel_type",
       width: 120,
@@ -188,37 +188,37 @@ export const Steels = memo(() => {
         steelType ? <Tag color="blue">{steelType}</Tag> : "-",
     },
     {
-      title: "Standard",
+      title: "材质标准",
       dataIndex: "material_standard",
       key: "material_standard",
       width: 120,
     },
     {
-      title: "Density",
+      title: "密度",
       dataIndex: "density",
       key: "density",
       width: 100,
       render: (density: number) => (density ? `${density} g/cm³` : "-"),
     },
     {
-      title: "Unit Price",
+      title: "单价",
       dataIndex: "unit_price",
       key: "unit_price",
       width: 120,
       render: (price: number) => (price ? `¥${price.toFixed(2)}` : "-"),
     },
     {
-      title: "Status",
+      title: "状态",
       dataIndex: "status",
       key: "status",
       width: 100,
       render: (status: string) => {
         const statusConfig: Record<string, { color: string; text: string }> = {
-          available: { color: "green", text: "Available" },
-          reserved: { color: "orange", text: "Reserved" },
-          used: { color: "red", text: "Used" },
-          scrapped: { color: "gray", text: "Scrapped" },
-          maintenance: { color: "blue", text: "Maintenance" },
+          available: { color: "green", text: "可用" },
+          reserved: { color: "orange", text: "预留" },
+          used: { color: "red", text: "已使用" },
+          scrapped: { color: "gray", text: "报废" },
+          maintenance: { color: "blue", text: "维护中" },
         };
         const config = statusConfig[status] || {
           color: "default",
@@ -228,16 +228,16 @@ export const Steels = memo(() => {
       },
     },
     {
-      title: "Active",
+      title: "启用状态",
       dataIndex: "is_active",
       key: "is_active",
       width: 80,
       render: (isActive: boolean) => (
-        <Tag color={isActive ? "green" : "red"}>{isActive ? "Yes" : "No"}</Tag>
+        <Tag color={isActive ? "green" : "red"}>{isActive ? "是" : "否"}</Tag>
       ),
     },
     {
-      title: "Actions",
+      title: "操作",
       key: "actions",
       width: 150,
       fixed: "right",
@@ -248,7 +248,7 @@ export const Steels = memo(() => {
             icon={<EditOutlined />}
             onClick={() => showDrawer(record)}
           >
-            Edit
+            编辑
           </Button>
           <Button
             type="link"
@@ -256,7 +256,7 @@ export const Steels = memo(() => {
             icon={<DeleteOutlined />}
             onClick={() => handleDelete(record.id)}
           >
-            Delete
+            删除
           </Button>
         </Space>
       ),
@@ -264,7 +264,7 @@ export const Steels = memo(() => {
   ];
 
   if (error) {
-    return <Alert message="Error" description={error} type="error" showIcon />;
+    return <Alert message="错误" description={error} type="error" showIcon />;
   }
 
   return (
@@ -281,7 +281,7 @@ export const Steels = memo(() => {
         <Row gutter={16} align="middle">
           <Col span={6}>
             <Input
-              placeholder="Search material code or name"
+              placeholder="搜索材料编码或名称"
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
               onPressEnter={handleSearch}
@@ -289,7 +289,7 @@ export const Steels = memo(() => {
           </Col>
           <Col span={4}>
             <Select
-              placeholder="Steel Type"
+              placeholder="钢材类型"
               value={filterSteelType}
               onChange={setFilterSteelType}
               allowClear
@@ -305,7 +305,7 @@ export const Steels = memo(() => {
           </Col>
           <Col span={4}>
             <Select
-              placeholder="Status"
+              placeholder="状态"
               value={filterStatus}
               onChange={setFilterStatus}
               allowClear
@@ -322,9 +322,9 @@ export const Steels = memo(() => {
           <Col span={6}>
             <Space>
               <Button type="primary" onClick={handleSearch}>
-                Search
+                搜索
               </Button>
-              <Button onClick={handleReset}>Reset</Button>
+              <Button onClick={handleReset}>重置</Button>
             </Space>
           </Col>
           <Col span={4} style={{ textAlign: "right" }}>
@@ -333,7 +333,7 @@ export const Steels = memo(() => {
               icon={<PlusOutlined />}
               onClick={() => showDrawer(null)}
             >
-              Add Steel
+              添加钢料
             </Button>
           </Col>
         </Row>
@@ -359,7 +359,7 @@ export const Steels = memo(() => {
       />
 
       <Drawer
-        title={editingSteel ? "Edit Steel" : "Add Steel"}
+        title={editingSteel ? "编辑钢料" : "添加钢料"}
         width={600}
         onClose={onDrawerClose}
         open={isDrawerVisible}
@@ -367,9 +367,9 @@ export const Steels = memo(() => {
         getContainer={false}
         extra={
           <Space>
-            <Button onClick={onDrawerClose}>Cancel</Button>
+            <Button onClick={onDrawerClose}>取消</Button>
             <Button onClick={() => form.submit()} type="primary">
-              Submit
+              提交
             </Button>
           </Space>
         }
@@ -379,32 +379,28 @@ export const Steels = memo(() => {
             <Col span={12}>
               <Form.Item
                 name="material_code"
-                label="Material Code"
-                rules={[
-                  { required: true, message: "Please enter material code" },
-                ]}
+                label="材料编码"
+                rules={[{ required: true, message: "请输入材料编码" }]}
               >
-                <Input placeholder="Enter material code" />
+                <Input placeholder="请输入材料编码" />
               </Form.Item>
             </Col>
             <Col span={12}>
               <Form.Item
                 name="material_name"
-                label="Material Name"
-                rules={[
-                  { required: true, message: "Please enter material name" },
-                ]}
+                label="材料名称"
+                rules={[{ required: true, message: "请输入材料名称" }]}
               >
-                <Input placeholder="Enter material name" />
+                <Input placeholder="请输入材料名称" />
               </Form.Item>
             </Col>
           </Row>
 
           <Row gutter={16}>
             <Col span={12}>
-              <Form.Item name="steel_type" label="Steel Type">
+              <Form.Item name="steel_type" label="钢材类型">
                 <Select
-                  placeholder="Select or enter steel type"
+                  placeholder="选择或输入钢材类型"
                   allowClear
                   showSearch
                   mode="tags"
@@ -421,17 +417,17 @@ export const Steels = memo(() => {
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item name="material_standard" label="Material Standard">
-                <Input placeholder="Enter material standard" />
+              <Form.Item name="material_standard" label="材质标准">
+                <Input placeholder="请输入材质标准" />
               </Form.Item>
             </Col>
           </Row>
 
           <Row gutter={16}>
             <Col span={12}>
-              <Form.Item name="density" label="Density (g/cm³)">
+              <Form.Item name="density" label="密度 (g/cm³)">
                 <InputNumber
-                  placeholder="Enter density"
+                  placeholder="请输入密度"
                   style={{ width: "100%" }}
                   min={0}
                   step={0.01}
@@ -440,9 +436,9 @@ export const Steels = memo(() => {
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item name="unit_price" label="Unit Price (¥)">
+              <Form.Item name="unit_price" label="单价 (¥)">
                 <InputNumber
-                  placeholder="Enter unit price"
+                  placeholder="请输入单价"
                   style={{ width: "100%" }}
                   min={0}
                   step={0.01}
@@ -454,13 +450,13 @@ export const Steels = memo(() => {
 
           <Row gutter={16}>
             <Col span={12}>
-              <Form.Item name="surface_treatment" label="Surface Treatment">
-                <Input placeholder="Enter surface treatment" />
+              <Form.Item name="surface_treatment" label="表面处理">
+                <Input placeholder="请输入表面处理方式" />
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item name="status" label="Status" initialValue="available">
-                <Select placeholder="Select status" allowClear>
+              <Form.Item name="status" label="状态" initialValue="available">
+                <Select placeholder="请选择状态" allowClear>
                   {steelStatuses.map((status) => (
                     <Select.Option key={status.value} value={status.value}>
                       {status.label}
@@ -473,9 +469,9 @@ export const Steels = memo(() => {
 
           <Row gutter={16}>
             <Col span={12}>
-              <Form.Item name="supplier_id" label="Supplier">
+              <Form.Item name="supplier_id" label="供应商">
                 <Select
-                  placeholder="Select supplier"
+                  placeholder="请选择供应商"
                   allowClear
                   showSearch
                   loading={isLoadingSuppliers}
@@ -497,8 +493,8 @@ export const Steels = memo(() => {
 
           <Row gutter={16}>
             <Col span={24}>
-              <Form.Item name="notes" label="Notes">
-                <TextArea rows={3} placeholder="Enter notes" />
+              <Form.Item name="notes" label="备注">
+                <TextArea rows={3} placeholder="请输入备注信息" />
               </Form.Item>
             </Col>
           </Row>
@@ -507,11 +503,11 @@ export const Steels = memo(() => {
             <Col span={12}>
               <Form.Item
                 name="is_active"
-                label="Active"
+                label="启用状态"
                 valuePropName="checked"
                 initialValue={true}
               >
-                <Switch checkedChildren="Active" unCheckedChildren="Inactive" />
+                <Switch checkedChildren="启用" unCheckedChildren="停用" />
               </Form.Item>
             </Col>
           </Row>

@@ -288,7 +288,7 @@ export const Quotations = memo(() => {
   ];
 
   if (error) {
-    return <Alert message="Error" description={error} type="error" showIcon />;
+    return <Alert message="错误" description={error} type="error" showIcon />;
   }
 
   return (

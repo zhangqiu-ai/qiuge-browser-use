@@ -151,7 +151,7 @@ export const Roles = memo(() => {
   ];
 
   if (error) {
-    return <Alert message="Error" description={error} type="error" showIcon />;
+    return <Alert message="错误" description={error} type="error" showIcon />;
   }
 
   return (
@@ -194,19 +194,16 @@ export const Roles = memo(() => {
               <Form.Item
                 name="name"
                 label="Role Name"
-                rules={[{ required: true, message: "Please enter role name" }]}
+                rules={[{ required: true, message: "请输入角色名称" }]}
               >
-                <Input placeholder="Please enter role name" />
+                <Input placeholder="请输入角色名称" />
               </Form.Item>
             </Col>
           </Row>
           <Row gutter={16}>
             <Col span={24}>
               <Form.Item name="description" label="Description">
-                <Input.TextArea
-                  rows={4}
-                  placeholder="Please enter description"
-                />
+                <Input.TextArea rows={4} placeholder="请输入角色描述" />
               </Form.Item>
             </Col>
           </Row>

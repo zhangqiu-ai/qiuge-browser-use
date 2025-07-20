@@ -131,39 +131,39 @@ export const Suppliers = memo(() => {
 
   const columns: TableProps<Supplier>["columns"] = [
     {
-      title: "Name",
+      title: "供应商名称",
       dataIndex: "name",
       key: "name",
       sorter: true,
       render: (text: string) => <strong>{text}</strong>,
     },
     {
-      title: "Contact Person",
+      title: "联系人",
       dataIndex: "contact_name",
       key: "contact_name",
       render: (text: string) => text || "-",
     },
     {
-      title: "Email",
+      title: "邮箱",
       dataIndex: "email",
       key: "email",
       render: (text: string) => text || "-",
     },
     {
-      title: "Phone",
+      title: "电话",
       dataIndex: "phone",
       key: "phone",
       render: (text: string) => text || "-",
     },
     {
-      title: "Address",
+      title: "地址",
       dataIndex: "address",
       key: "address",
       render: (text: string) =>
         text ? (text.length > 50 ? `${text.substring(0, 50)}...` : text) : "-",
     },
     {
-      title: "Status",
+      title: "状态",
       dataIndex: "is_active",
       key: "is_active",
       render: (is_active: boolean) => (
@@ -171,7 +171,7 @@ export const Suppliers = memo(() => {
       ),
     },
     {
-      title: "Actions",
+      title: "操作",
       key: "action",
       render: (_, record) => (
         <Space size="middle">
@@ -181,7 +181,7 @@ export const Suppliers = memo(() => {
             icon={<EditOutlined />}
             onClick={() => handleEdit(record)}
           >
-            Edit
+            编辑
           </Button>
           <Button
             type="link"
@@ -190,7 +190,7 @@ export const Suppliers = memo(() => {
             icon={<DeleteOutlined />}
             onClick={() => handleDelete(record.id)}
           >
-            Delete
+            删除
           </Button>
         </Space>
       ),
@@ -198,7 +198,7 @@ export const Suppliers = memo(() => {
   ];
 
   if (error) {
-    return <Alert message="Error" description={error} type="error" showIcon />;
+    return <Alert message="错误" description={error} type="error" showIcon />;
   }
 
   return (
@@ -208,7 +208,7 @@ export const Suppliers = memo(() => {
         <Row gutter={16} align="middle">
           <Col flex="auto">
             <Input.Search
-              placeholder="Search supplier name or contact"
+              placeholder="搜索供应商名称或联系人"
               allowClear
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
@@ -218,13 +218,13 @@ export const Suppliers = memo(() => {
           </Col>
           <Col>
             <Space>
-              <Button onClick={handleReset}>Reset</Button>
+              <Button onClick={handleReset}>重置</Button>
               <Button
                 type="primary"
                 icon={<PlusOutlined />}
                 onClick={() => showDrawer(null)}
               >
-                Add Supplier
+                添加供应商
               </Button>
             </Space>
           </Col>
@@ -270,16 +270,16 @@ export const Suppliers = memo(() => {
 
       {/* 编辑/新增抽屉 */}
       <Drawer
-        title={editingSupplier ? "Edit Supplier" : "Add Supplier"}
+        title={editingSupplier ? "编辑供应商" : "添加供应商"}
         width={600}
         onClose={onDrawerClose}
         open={isDrawerVisible}
         getContainer={false}
         extra={
           <Space>
-            <Button onClick={onDrawerClose}>Cancel</Button>
+            <Button onClick={onDrawerClose}>取消</Button>
             <Button type="primary" onClick={() => form.submit()}>
-              Submit
+              提交
             </Button>
           </Space>
         }
@@ -294,81 +294,77 @@ export const Suppliers = memo(() => {
             <Col span={24}>
               <Form.Item
                 name="name"
-                label="Supplier Name"
-                rules={[
-                  { required: true, message: "Please enter supplier name!" },
-                ]}
+                label="供应商名称"
+                rules={[{ required: true, message: "请输入供应商名称！" }]}
               >
-                <Input placeholder="Enter supplier name" />
+                <Input placeholder="请输入供应商名称" />
               </Form.Item>
             </Col>
           </Row>
 
           <Row gutter={16}>
             <Col span={12}>
-              <Form.Item name="contact_name" label="Contact Person">
-                <Input placeholder="Enter contact person" />
+              <Form.Item name="contact_name" label="联系人">
+                <Input placeholder="请输入联系人姓名" />
               </Form.Item>
             </Col>
             <Col span={12}>
               <Form.Item
                 name="email"
-                label="Email"
-                rules={[
-                  { type: "email", message: "Please enter a valid email!" },
-                ]}
+                label="邮箱地址"
+                rules={[{ type: "email", message: "请输入有效的邮箱地址！" }]}
               >
-                <Input placeholder="Enter email address" />
+                <Input placeholder="请输入邮箱地址" />
               </Form.Item>
             </Col>
           </Row>
 
           <Row gutter={16}>
             <Col span={12}>
-              <Form.Item name="phone" label="Phone">
-                <Input placeholder="Enter phone number" />
+              <Form.Item name="phone" label="联系电话">
+                <Input placeholder="请输入联系电话" />
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item name="tax_id" label="Tax ID">
-                <Input placeholder="Enter tax ID" />
+              <Form.Item name="tax_id" label="税务登记号">
+                <Input placeholder="请输入税务登记号" />
               </Form.Item>
             </Col>
           </Row>
 
           <Row gutter={16}>
             <Col span={24}>
-              <Form.Item name="address" label="Address">
-                <TextArea rows={2} placeholder="Enter address" />
+              <Form.Item name="address" label="公司地址">
+                <TextArea rows={2} placeholder="请输入公司地址" />
               </Form.Item>
             </Col>
           </Row>
 
           <Row gutter={16}>
             <Col span={12}>
-              <Form.Item name="bank_name" label="Bank Name">
-                <Input placeholder="Enter bank name" />
+              <Form.Item name="bank_name" label="开户银行">
+                <Input placeholder="请输入开户银行名称" />
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item name="bank_account" label="Bank Account">
-                <Input placeholder="Enter bank account" />
+              <Form.Item name="bank_account" label="银行账号">
+                <Input placeholder="请输入银行账号" />
               </Form.Item>
             </Col>
           </Row>
 
           <Row gutter={16}>
             <Col span={24}>
-              <Form.Item name="payment_terms" label="Payment Terms">
-                <Input placeholder="Enter payment terms" />
+              <Form.Item name="payment_terms" label="付款条件">
+                <Input placeholder="请输入付款条件" />
               </Form.Item>
             </Col>
           </Row>
 
           <Row gutter={16}>
             <Col span={24}>
-              <Form.Item name="notes" label="Notes">
-                <TextArea rows={3} placeholder="Enter notes" />
+              <Form.Item name="notes" label="备注信息">
+                <TextArea rows={3} placeholder="请输入备注信息" />
               </Form.Item>
             </Col>
           </Row>
@@ -377,7 +373,7 @@ export const Suppliers = memo(() => {
             <Col span={24}>
               <Form.Item
                 name="is_active"
-                label="Active"
+                label="启用状态"
                 valuePropName="checked"
               >
                 <Switch />
