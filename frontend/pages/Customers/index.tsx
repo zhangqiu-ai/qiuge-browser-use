@@ -1,4 +1,4 @@
-import { useEffect, useState, memo } from "react";
+import { useEffect, useState, memo, useCallback } from "react";
 import {
   Table,
   Spin,
@@ -13,6 +13,7 @@ import {
   Modal,
 } from "antd";
 import type { TableProps } from "antd";
+import { PlusOutlined } from "@ant-design/icons";
 import { useCustomerStore } from "../../stores/slice/useCustomerStore";
 import { Customer } from "../../api/slice/customer/types";
 
@@ -33,6 +34,10 @@ export const Customers = memo(() => {
   const [isDrawerVisible, setIsDrawerVisible] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
   const [form] = Form.useForm();
+  const [searchText, setSearchText] = useState("");
+  const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(
+    null,
+  );
 
   useEffect(() => {
     fetchCustomers(queryParams);
@@ -77,8 +82,8 @@ export const Customers = memo(() => {
 
   const handleDelete = (id: string) => {
     confirm({
-      title: "Are you sure you want to delete this customer?",
-      content: "This action cannot be undone.",
+      title: "确定要删除此客户吗？",
+      content: "此操作无法撤销。",
       onOk: async () => {
         try {
           await deleteCustomer(id);
@@ -89,37 +94,65 @@ export const Customers = memo(() => {
     });
   };
 
+  const handleSearch = useCallback(() => {
+    fetchCustomers({
+      ...queryParams,
+      keyword: searchText || undefined,
+    });
+  }, [searchText, queryParams, fetchCustomers]);
+
+  const handleSearchChange = (value: string) => {
+    setSearchText(value);
+
+    // 清除之前的定时器
+    if (searchTimeout) {
+      clearTimeout(searchTimeout);
+    }
+
+    // 设置新的定时器，500ms后执行搜索
+    const timeout = setTimeout(() => {
+      handleSearch();
+    }, 500);
+
+    setSearchTimeout(timeout);
+  };
+
+  const handleReset = () => {
+    setSearchText("");
+    fetchCustomers(queryParams);
+  };
+
   const columns: TableProps<Customer>["columns"] = [
     {
-      title: "Name",
+      title: "客户名称",
       dataIndex: "name",
       key: "name",
     },
     {
-      title: "Contact Name",
+      title: "联系人",
       dataIndex: "contact_name",
       key: "contact_name",
     },
     {
-      title: "Email",
+      title: "邮箱",
       dataIndex: "email",
       key: "email",
     },
     {
-      title: "Phone",
+      title: "电话",
       dataIndex: "phone",
       key: "phone",
     },
     {
-      title: "Action",
+      title: "操作",
       key: "action",
       render: (_, record) => (
         <Space size="middle">
           <Button type="link" onClick={() => showDrawer(record)}>
-            Edit
+            编辑
           </Button>
           <Button type="link" danger onClick={() => handleDelete(record.id)}>
-            Delete
+            删除
           </Button>
         </Space>
       ),
@@ -132,13 +165,39 @@ export const Customers = memo(() => {
 
   return (
     <div style={{ padding: 24 }}>
-      <Button
-        type="primary"
-        onClick={() => showDrawer(null)}
-        style={{ marginBottom: 16 }}
+      {/* 搜索和操作区域 */}
+      <div
+        style={{
+          marginBottom: 16,
+          background: "#fafafa",
+          padding: 16,
+          borderRadius: 6,
+        }}
       >
-        Create Customer
-      </Button>
+        <Row gutter={16} align="middle">
+          <Col span={16}>
+            <Input.Search
+              placeholder="搜索客户名称或联系人"
+              allowClear
+              value={searchText}
+              onChange={(e) => handleSearchChange(e.target.value)}
+              onSearch={handleSearch}
+            />
+          </Col>
+          <Col span={8} style={{ textAlign: "right" }}>
+            <Space>
+              <Button onClick={handleReset}>重置</Button>
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={() => showDrawer(null)}
+              >
+                添加客户
+              </Button>
+            </Space>
+          </Col>
+        </Row>
+      </div>
       <Spin spinning={isLoading}>
         <Table
           columns={columns}
@@ -154,7 +213,7 @@ export const Customers = memo(() => {
         />
       </Spin>
       <Drawer
-        title={editingCustomer ? "Edit Customer" : "Create Customer"}
+        title={editingCustomer ? "编辑客户" : "添加客户"}
         width={720}
         onClose={onDrawerClose}
         open={isDrawerVisible}
@@ -163,9 +222,9 @@ export const Customers = memo(() => {
         maskClosable={false}
         extra={
           <Space>
-            <Button onClick={onDrawerClose}>Cancel</Button>
+            <Button onClick={onDrawerClose}>取消</Button>
             <Button onClick={() => form.submit()} type="primary">
-              Submit
+              提交
             </Button>
           </Space>
         }
@@ -175,10 +234,8 @@ export const Customers = memo(() => {
             <Col span={12}>
               <Form.Item
                 name="name"
-                label="Customer Name"
-                rules={[
-                  { required: true, message: "Please enter customer name" },
-                ]}
+                label="客户名称"
+                rules={[{ required: true, message: "请输入客户名称" }]}
               >
                 <Input placeholder="请输入客户名称" />
               </Form.Item>
@@ -186,10 +243,8 @@ export const Customers = memo(() => {
             <Col span={12}>
               <Form.Item
                 name="contact_name"
-                label="Contact Name"
-                rules={[
-                  { required: true, message: "Please enter contact name" },
-                ]}
+                label="联系人"
+                rules={[{ required: true, message: "请输入联系人姓名" }]}
               >
                 <Input placeholder="请输入联系人姓名" />
               </Form.Item>
@@ -199,28 +254,28 @@ export const Customers = memo(() => {
             <Col span={12}>
               <Form.Item
                 name="email"
-                label="Email"
+                label="邮箱地址"
                 rules={[{ type: "email", message: "邮箱格式不正确" }]}
               >
                 <Input placeholder="请输入邮箱地址" />
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item name="phone" label="Phone">
+              <Form.Item name="phone" label="联系电话">
                 <Input placeholder="请输入联系电话" />
               </Form.Item>
             </Col>
           </Row>
           <Row gutter={16}>
             <Col span={24}>
-              <Form.Item name="address" label="Address">
+              <Form.Item name="address" label="客户地址">
                 <Input.TextArea rows={4} placeholder="请输入客户地址" />
               </Form.Item>
             </Col>
           </Row>
           <Row gutter={16}>
             <Col span={24}>
-              <Form.Item name="notes" label="Notes">
+              <Form.Item name="notes" label="备注信息">
                 <Input.TextArea rows={4} placeholder="请输入备注信息" />
               </Form.Item>
             </Col>

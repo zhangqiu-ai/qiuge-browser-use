@@ -1,4 +1,4 @@
-import { useEffect, useState, memo } from "react";
+import { useEffect, useState, memo, useCallback } from "react";
 import {
   Table,
   Spin,
@@ -14,6 +14,7 @@ import {
   Modal,
 } from "antd";
 import type { TableProps } from "antd";
+import { PlusOutlined } from "@ant-design/icons";
 import { useMoldsStore } from "../../stores/slice/useMoldsStore";
 import { useCustomerStore } from "../../stores/slice/useCustomerStore";
 import { Mold } from "../../api/slice/mold/types";
@@ -37,6 +38,10 @@ export const Molds = memo(() => {
   const [isDrawerVisible, setIsDrawerVisible] = useState(false);
   const [editingMold, setEditingMold] = useState<Mold | null>(null);
   const [form] = Form.useForm();
+  const [searchText, setSearchText] = useState("");
+  const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(
+    null,
+  );
 
   useEffect(() => {
     fetchMolds(queryParams);
@@ -82,8 +87,8 @@ export const Molds = memo(() => {
 
   const handleDelete = (id: string) => {
     confirm({
-      title: "Are you sure you want to delete this mold?",
-      content: "This action cannot be undone.",
+      title: "确定要删除此模具吗？",
+      content: "此操作无法撤销。",
       onOk: async () => {
         try {
           await deleteMold(id);
@@ -94,37 +99,65 @@ export const Molds = memo(() => {
     });
   };
 
+  const handleSearch = useCallback(() => {
+    fetchMolds({
+      ...queryParams,
+      q: searchText || undefined,
+    });
+  }, [searchText, queryParams, fetchMolds]);
+
+  const handleSearchChange = (value: string) => {
+    setSearchText(value);
+
+    // 清除之前的定时器
+    if (searchTimeout) {
+      clearTimeout(searchTimeout);
+    }
+
+    // 设置新的定时器，500ms后执行搜索
+    const timeout = setTimeout(() => {
+      handleSearch();
+    }, 500);
+
+    setSearchTimeout(timeout);
+  };
+
+  const handleReset = () => {
+    setSearchText("");
+    fetchMolds(queryParams);
+  };
+
   const columns: TableProps<Mold>["columns"] = [
     {
-      title: "Mold Number",
+      title: "模具编号",
       dataIndex: "mold_number",
       key: "mold_number",
     },
     {
-      title: "Mold Name",
+      title: "模具名称",
       dataIndex: "mold_name",
       key: "mold_name",
     },
     {
-      title: "Status",
+      title: "状态",
       dataIndex: "status",
       key: "status",
     },
     {
-      title: "Location",
+      title: "位置",
       dataIndex: "location",
       key: "location",
     },
     {
-      title: "Action",
+      title: "操作",
       key: "action",
       render: (_, record) => (
         <Space size="middle">
           <Button type="link" onClick={() => showDrawer(record)}>
-            Edit
+            编辑
           </Button>
           <Button type="link" danger onClick={() => handleDelete(record.id)}>
-            Delete
+            删除
           </Button>
         </Space>
       ),
@@ -137,13 +170,39 @@ export const Molds = memo(() => {
 
   return (
     <div style={{ padding: 24 }}>
-      <Button
-        type="primary"
-        onClick={() => showDrawer(null)}
-        style={{ marginBottom: 16 }}
+      {/* 搜索和操作区域 */}
+      <div
+        style={{
+          marginBottom: 16,
+          background: "#fafafa",
+          padding: 16,
+          borderRadius: 6,
+        }}
       >
-        Create Mold
-      </Button>
+        <Row gutter={16} align="middle">
+          <Col span={16}>
+            <Input.Search
+              placeholder="搜索模具编号或名称"
+              allowClear
+              value={searchText}
+              onChange={(e) => handleSearchChange(e.target.value)}
+              onSearch={handleSearch}
+            />
+          </Col>
+          <Col span={8} style={{ textAlign: "right" }}>
+            <Space>
+              <Button onClick={handleReset}>重置</Button>
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={() => showDrawer(null)}
+              >
+                添加模具
+              </Button>
+            </Space>
+          </Col>
+        </Row>
+      </div>
       <Spin spinning={isLoading}>
         <Table
           columns={columns}
@@ -159,7 +218,7 @@ export const Molds = memo(() => {
         />
       </Spin>
       <Drawer
-        title={editingMold ? "Edit Mold" : "Create Mold"}
+        title={editingMold ? "编辑模具" : "添加模具"}
         width={720}
         onClose={onDrawerClose}
         open={isDrawerVisible}
@@ -168,9 +227,9 @@ export const Molds = memo(() => {
         maskClosable={false}
         extra={
           <Space>
-            <Button onClick={onDrawerClose}>Cancel</Button>
+            <Button onClick={onDrawerClose}>取消</Button>
             <Button onClick={() => form.submit()} type="primary">
-              Submit
+              提交
             </Button>
           </Space>
         }
@@ -180,12 +239,10 @@ export const Molds = memo(() => {
             <Col span={12}>
               <Form.Item
                 name="customer_id"
-                label="Customer"
-                rules={[
-                  { required: true, message: "Please select a customer" },
-                ]}
+                label="客户"
+                rules={[{ required: true, message: "请选择客户" }]}
               >
-                <Select placeholder="Please select a customer">
+                <Select placeholder="请选择客户">
                   {customers.map((customer) => (
                     <Option key={customer.id} value={customer.id}>
                       {customer.name}
@@ -197,10 +254,10 @@ export const Molds = memo(() => {
             <Col span={12}>
               <Form.Item
                 name="mold_name"
-                label="Mold Name"
-                rules={[{ required: true, message: "Please enter mold name" }]}
+                label="模具名称"
+                rules={[{ required: true, message: "请输入模具名称" }]}
               >
-                <Input placeholder="Please enter mold name" />
+                <Input placeholder="请输入模具名称" />
               </Form.Item>
             </Col>
           </Row>
@@ -208,21 +265,19 @@ export const Molds = memo(() => {
             <Col span={12}>
               <Form.Item
                 name="mold_number"
-                label="Mold Number"
-                rules={[
-                  { required: true, message: "Please enter mold number" },
-                ]}
+                label="模具编号"
+                rules={[{ required: true, message: "请输入模具编号" }]}
               >
-                <Input placeholder="Please enter mold number" />
+                <Input placeholder="请输入模具编号" />
               </Form.Item>
             </Col>
             <Col span={12}>
               <Form.Item
                 name="status"
-                label="Status"
-                rules={[{ required: true, message: "Please select a status" }]}
+                label="状态"
+                rules={[{ required: true, message: "请选择状态" }]}
               >
-                <Select placeholder="Please select a status">
+                <Select placeholder="请选择状态">
                   <Option value="planning">Planning</Option>
                   <Option value="in_progress">In Progress</Option>
                   <Option value="in_use">In Use</Option>
@@ -234,37 +289,37 @@ export const Molds = memo(() => {
           </Row>
           <Row gutter={16}>
             <Col span={12}>
-              <Form.Item name="location" label="Location">
-                <Input placeholder="Please enter location" />
+              <Form.Item name="location" label="位置">
+                <Input placeholder="请输入位置" />
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item name="mold_type" label="Mold Type">
-                <Input placeholder="e.g., Injection Mold" />
-              </Form.Item>
-            </Col>
-          </Row>
-          <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item name="cavity_number" label="Cavity Number">
-                <Input type="number" placeholder="e.g., 4" />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item name="mold_material" label="Mold Material">
-                <Input placeholder="e.g., P20, H13" />
+              <Form.Item name="mold_type" label="模具类型">
+                <Input placeholder="例如：注塑模具" />
               </Form.Item>
             </Col>
           </Row>
           <Row gutter={16}>
             <Col span={12}>
-              <Form.Item name="mold_size" label="Mold Size">
-                <Input placeholder="e.g., 500x300x400 mm" />
+              <Form.Item name="cavity_number" label="腔数">
+                <Input type="number" placeholder="例如：4" />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item name="mold_material" label="模具材料">
+                <Input placeholder="例如：P20, H13" />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item name="mold_size" label="模具尺寸">
+                <Input placeholder="例如：500x300x400 mm" />
               </Form.Item>
             </Col>
             <Col span={24}>
-              <Form.Item name="notes" label="Notes">
-                <Input.TextArea rows={4} placeholder="Additional notes" />
+              <Form.Item name="notes" label="备注">
+                <Input.TextArea rows={4} placeholder="附加说明" />
               </Form.Item>
             </Col>
           </Row>

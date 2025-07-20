@@ -1,4 +1,4 @@
-import { useEffect, useState, memo } from "react";
+import { useEffect, useState, memo, useCallback } from "react";
 import {
   Table,
   Spin,
@@ -15,6 +15,7 @@ import {
   InputNumber,
 } from "antd";
 import type { TableProps } from "antd";
+import { PlusOutlined } from "@ant-design/icons";
 import { usePlasticsStore } from "../../stores/slice/usePlasticsStore";
 import { Plastic } from "../../api/slice/plastic/types";
 
@@ -36,6 +37,10 @@ export const Plastics = memo(() => {
   const [isDrawerVisible, setIsDrawerVisible] = useState(false);
   const [editingPlastic, setEditingPlastic] = useState<Plastic | null>(null);
   const [form] = Form.useForm();
+  const [searchText, setSearchText] = useState("");
+  const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(
+    null,
+  );
 
   useEffect(() => {
     fetchPlastics(queryParams);
@@ -80,8 +85,8 @@ export const Plastics = memo(() => {
 
   const handleDelete = (id: string) => {
     confirm({
-      title: "Are you sure you want to delete this plastic?",
-      content: "This action cannot be undone.",
+      title: "确定要删除此塑料吗？",
+      content: "此操作无法撤销。",
       onOk: async () => {
         try {
           await deletePlastic(id);
@@ -92,30 +97,59 @@ export const Plastics = memo(() => {
     });
   };
 
+  const handleSearch = useCallback(() => {
+    fetchPlastics({
+      ...queryParams,
+      material_code: searchText || undefined,
+      material_name: searchText || undefined,
+    });
+  }, [searchText, queryParams, fetchPlastics]);
+
+  const handleSearchChange = (value: string) => {
+    setSearchText(value);
+
+    // 清除之前的定时器
+    if (searchTimeout) {
+      clearTimeout(searchTimeout);
+    }
+
+    // 设置新的定时器，500ms后执行搜索
+    const timeout = setTimeout(() => {
+      handleSearch();
+    }, 500);
+
+    setSearchTimeout(timeout);
+  };
+
+  const handleReset = () => {
+    setSearchText("");
+    fetchPlastics(queryParams);
+  };
+
   const columns: TableProps<Plastic>["columns"] = [
     {
-      title: "Material Code",
+      title: "材料编码",
       dataIndex: "material_code",
       key: "material_code",
     },
     {
-      title: "Material Name",
+      title: "材料名称",
       dataIndex: "material_name",
       key: "material_name",
     },
-    { title: "Plastic Type", dataIndex: "plastic_type", key: "plastic_type" },
-    { title: "Status", dataIndex: "status", key: "status" },
-    { title: "Unit Price", dataIndex: "unit_price", key: "unit_price" },
+    { title: "塑料类型", dataIndex: "plastic_type", key: "plastic_type" },
+    { title: "状态", dataIndex: "status", key: "status" },
+    { title: "单价", dataIndex: "unit_price", key: "unit_price" },
     {
-      title: "Action",
+      title: "操作",
       key: "action",
       render: (_, record) => (
         <Space size="middle">
           <Button type="link" onClick={() => showDrawer(record)}>
-            Edit
+            编辑
           </Button>
           <Button type="link" danger onClick={() => handleDelete(record.id)}>
-            Delete
+            删除
           </Button>
         </Space>
       ),
@@ -128,13 +162,39 @@ export const Plastics = memo(() => {
 
   return (
     <div style={{ padding: 24 }}>
-      <Button
-        type="primary"
-        onClick={() => showDrawer(null)}
-        style={{ marginBottom: 16 }}
+      {/* 搜索和操作区域 */}
+      <div
+        style={{
+          marginBottom: 16,
+          background: "#fafafa",
+          padding: 16,
+          borderRadius: 6,
+        }}
       >
-        Create Plastic
-      </Button>
+        <Row gutter={16} align="middle">
+          <Col span={16}>
+            <Input.Search
+              placeholder="搜索材料编码或名称"
+              allowClear
+              value={searchText}
+              onChange={(e) => handleSearchChange(e.target.value)}
+              onSearch={handleSearch}
+            />
+          </Col>
+          <Col span={8} style={{ textAlign: "right" }}>
+            <Space>
+              <Button onClick={handleReset}>重置</Button>
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={() => showDrawer(null)}
+              >
+                添加塑料
+              </Button>
+            </Space>
+          </Col>
+        </Row>
+      </div>
       <Spin spinning={isLoading}>
         <Table
           columns={columns}
@@ -150,7 +210,7 @@ export const Plastics = memo(() => {
         />
       </Spin>
       <Drawer
-        title={editingPlastic ? "Edit Plastic" : "Create Plastic"}
+        title={editingPlastic ? "编辑塑料" : "添加塑料"}
         width={720}
         onClose={onDrawerClose}
         open={isDrawerVisible}
@@ -159,9 +219,9 @@ export const Plastics = memo(() => {
         maskClosable={false}
         extra={
           <Space>
-            <Button onClick={onDrawerClose}>Cancel</Button>
+            <Button onClick={onDrawerClose}>取消</Button>
             <Button onClick={() => form.submit()} type="primary">
-              Submit
+              提交
             </Button>
           </Space>
         }
@@ -171,65 +231,61 @@ export const Plastics = memo(() => {
             <Col span={12}>
               <Form.Item
                 name="material_code"
-                label="Material Code"
-                rules={[
-                  { required: true, message: "Please enter material code" },
-                ]}
+                label="材料编码"
+                rules={[{ required: true, message: "请输入材料编码" }]}
               >
-                <Input placeholder="Please enter material code" />
+                <Input placeholder="请输入材料编码" />
               </Form.Item>
             </Col>
             <Col span={12}>
               <Form.Item
                 name="material_name"
-                label="Material Name"
-                rules={[
-                  { required: true, message: "Please enter material name" },
-                ]}
+                label="材料名称"
+                rules={[{ required: true, message: "请输入材料名称" }]}
               >
-                <Input placeholder="Please enter material name" />
+                <Input placeholder="请输入材料名称" />
               </Form.Item>
             </Col>
           </Row>
           <Row gutter={16}>
             <Col span={12}>
-              <Form.Item name="plastic_type" label="Plastic Type">
-                <Input placeholder="e.g., PP, PE, ABS" />
+              <Form.Item name="plastic_type" label="塑料类型">
+                <Input placeholder="例如：PP, PE, ABS" />
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item name="color" label="Color">
-                <Input placeholder="Please enter color" />
+              <Form.Item name="color" label="颜色">
+                <Input placeholder="请输入颜色" />
               </Form.Item>
             </Col>
           </Row>
           <Row gutter={16}>
             <Col span={12}>
-              <Form.Item name="density" label="Density">
+              <Form.Item name="density" label="密度">
                 <InputNumber
                   style={{ width: "100%" }}
-                  placeholder="e.g., 0.9"
+                  placeholder="例如：0.9"
                 />
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item name="unit_price" label="Unit Price">
+              <Form.Item name="unit_price" label="单价">
                 <InputNumber
                   style={{ width: "100%" }}
-                  placeholder="e.g., 10.5"
+                  placeholder="例如：10.5"
                 />
               </Form.Item>
             </Col>
           </Row>
           <Row gutter={16}>
             <Col span={12}>
-              <Form.Item name="material_standard" label="Material Standard">
-                <Input placeholder="Please enter material standard" />
+              <Form.Item name="material_standard" label="材料标准">
+                <Input placeholder="请输入材料标准" />
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item name="status" label="Status">
-                <Select placeholder="Please select a status">
+              <Form.Item name="status" label="状态">
+                <Select placeholder="请选择状态">
                   <Option value="available">Available</Option>
                   <Option value="reserved">Reserved</Option>
                   <Option value="scrapped">Scrapped</Option>
@@ -239,8 +295,8 @@ export const Plastics = memo(() => {
           </Row>
           <Row gutter={16}>
             <Col span={24}>
-              <Form.Item name="notes" label="Notes">
-                <Input.TextArea rows={4} placeholder="Additional notes" />
+              <Form.Item name="notes" label="备注">
+                <Input.TextArea rows={4} placeholder="附加说明" />
               </Form.Item>
             </Col>
           </Row>

@@ -1,4 +1,4 @@
-import { useEffect, useState, memo } from "react";
+import { useEffect, useState, memo, useCallback } from "react";
 import {
   Table,
   Alert,
@@ -53,6 +53,9 @@ export const Steels = memo(() => {
   const [searchText, setSearchText] = useState("");
   const [filterStatus, setFilterStatus] = useState<string | undefined>();
   const [filterSteelType, setFilterSteelType] = useState<string | undefined>();
+  const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(
+    null,
+  );
 
   useEffect(() => {
     fetchSteels();
@@ -151,12 +154,28 @@ export const Steels = memo(() => {
     });
   };
 
-  const handleSearch = () => {
+  const handleSearch = useCallback(() => {
     const params: any = {};
     if (searchText) params.search = searchText;
     if (filterStatus) params.status = filterStatus;
     if (filterSteelType) params.steel_type = filterSteelType;
     fetchSteels(params);
+  }, [searchText, filterStatus, filterSteelType, fetchSteels]);
+
+  const handleSearchChange = (value: string) => {
+    setSearchText(value);
+
+    // 清除之前的定时器
+    if (searchTimeout) {
+      clearTimeout(searchTimeout);
+    }
+
+    // 设置新的定时器，500ms后执行搜索
+    const timeout = setTimeout(() => {
+      handleSearch();
+    }, 500);
+
+    setSearchTimeout(timeout);
   };
 
   const handleReset = () => {
@@ -279,11 +298,11 @@ export const Steels = memo(() => {
         }}
       >
         <Row gutter={16} align="middle">
-          <Col span={6}>
+          <Col span={8}>
             <Input
               placeholder="搜索材料编码或名称"
               value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
+              onChange={(e) => handleSearchChange(e.target.value)}
               onPressEnter={handleSearch}
             />
           </Col>
@@ -291,7 +310,10 @@ export const Steels = memo(() => {
             <Select
               placeholder="钢材类型"
               value={filterSteelType}
-              onChange={setFilterSteelType}
+              onChange={(value) => {
+                setFilterSteelType(value);
+                setTimeout(handleSearch, 100);
+              }}
               allowClear
               loading={isLoadingTypes}
               style={{ width: "100%" }}
@@ -307,7 +329,10 @@ export const Steels = memo(() => {
             <Select
               placeholder="状态"
               value={filterStatus}
-              onChange={setFilterStatus}
+              onChange={(value) => {
+                setFilterStatus(value);
+                setTimeout(handleSearch, 100);
+              }}
               allowClear
               loading={isLoadingStatuses}
               style={{ width: "100%" }}
@@ -319,22 +344,20 @@ export const Steels = memo(() => {
               ))}
             </Select>
           </Col>
-          <Col span={6}>
+          <Col span={8} style={{ textAlign: "right" }}>
             <Space>
               <Button type="primary" onClick={handleSearch}>
                 搜索
               </Button>
               <Button onClick={handleReset}>重置</Button>
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={() => showDrawer(null)}
+              >
+                添加钢料
+              </Button>
             </Space>
-          </Col>
-          <Col span={4} style={{ textAlign: "right" }}>
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={() => showDrawer(null)}
-            >
-              添加钢料
-            </Button>
           </Col>
         </Row>
       </div>

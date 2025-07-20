@@ -1,4 +1,4 @@
-import { useEffect, useState, memo } from "react";
+import { useEffect, useState, memo, useCallback } from "react";
 import {
   Table,
   Spin,
@@ -15,6 +15,7 @@ import {
   Tag,
 } from "antd";
 import type { TableProps } from "antd";
+import { PlusOutlined } from "@ant-design/icons";
 import { useRolesStore } from "../../stores/slice/useRolesStore";
 import { Role, RoleUpdate } from "../../api/slice/role/types";
 
@@ -36,6 +37,10 @@ export const Roles = memo(() => {
   const [isDrawerVisible, setIsDrawerVisible] = useState(false);
   const [editingRole, setEditingRole] = useState<Role | null>(null);
   const [form] = Form.useForm();
+  const [searchText, setSearchText] = useState("");
+  const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(
+    null,
+  );
 
   useEffect(() => {
     fetchRoles();
@@ -82,8 +87,8 @@ export const Roles = memo(() => {
 
   const handleDelete = (id: string) => {
     confirm({
-      title: "Are you sure you want to delete this role?",
-      content: "This action cannot be undone.",
+      title: "确定要删除此角色吗？",
+      content: "此操作无法撤销。",
       onOk: async () => {
         try {
           await deleteRole(id);
@@ -94,24 +99,50 @@ export const Roles = memo(() => {
     });
   };
 
+  const handleSearch = useCallback(() => {
+    // 角色管理暂时不支持搜索参数，这里可以后续扩展
+    fetchRoles();
+  }, [fetchRoles]);
+
+  const handleSearchChange = (value: string) => {
+    setSearchText(value);
+
+    // 清除之前的定时器
+    if (searchTimeout) {
+      clearTimeout(searchTimeout);
+    }
+
+    // 设置新的定时器，500ms后执行搜索
+    const timeout = setTimeout(() => {
+      handleSearch();
+    }, 500);
+
+    setSearchTimeout(timeout);
+  };
+
+  const handleReset = () => {
+    setSearchText("");
+    fetchRoles();
+  };
+
   const columns: TableProps<Role>["columns"] = [
     {
-      title: "Name",
+      title: "角色名称",
       dataIndex: "name",
       key: "name",
     },
     {
-      title: "Description",
+      title: "描述",
       dataIndex: "description",
       key: "description",
     },
     {
-      title: "User Count",
+      title: "用户数量",
       dataIndex: "user_count",
       key: "user_count",
     },
     {
-      title: "Permissions",
+      title: "权限",
       dataIndex: "permissions",
       key: "permissions",
       render: (permissions: string[]) => (
@@ -123,7 +154,7 @@ export const Roles = memo(() => {
       ),
     },
     {
-      title: "Action",
+      title: "操作",
       key: "action",
       render: (_, record) => {
         const isBuiltIn = BUILT_IN_ROLES.includes(record.name.toLowerCase());
@@ -134,7 +165,7 @@ export const Roles = memo(() => {
               onClick={() => showDrawer(record)}
               disabled={isBuiltIn}
             >
-              Edit
+              编辑
             </Button>
             <Button
               type="link"
@@ -142,7 +173,7 @@ export const Roles = memo(() => {
               onClick={() => handleDelete(record.id)}
               disabled={isBuiltIn}
             >
-              Delete
+              删除
             </Button>
           </Space>
         );
@@ -156,13 +187,42 @@ export const Roles = memo(() => {
 
   return (
     <div style={{ padding: 24 }}>
-      <Button
-        type="primary"
-        onClick={() => showDrawer(null)}
-        style={{ marginBottom: 16 }}
+      {/* 搜索和操作区域 */}
+      <div
+        style={{
+          marginBottom: 16,
+          background: "#fafafa",
+          padding: 16,
+          borderRadius: 6,
+        }}
       >
-        Create Role
-      </Button>
+        <Row gutter={16} align="middle">
+          <Col span={16}>
+            <Input.Search
+              placeholder="搜索角色名称（功能开发中）"
+              allowClear
+              value={searchText}
+              onChange={(e) => handleSearchChange(e.target.value)}
+              onSearch={handleSearch}
+              disabled
+            />
+          </Col>
+          <Col span={8} style={{ textAlign: "right" }}>
+            <Space>
+              <Button onClick={handleReset} disabled>
+                重置
+              </Button>
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={() => showDrawer(null)}
+              >
+                添加角色
+              </Button>
+            </Space>
+          </Col>
+        </Row>
+      </div>
       <Spin spinning={isLoading}>
         <Table
           columns={columns}
@@ -172,7 +232,7 @@ export const Roles = memo(() => {
         />
       </Spin>
       <Drawer
-        title={editingRole ? "Edit Role" : "Create Role"}
+        title={editingRole ? "编辑角色" : "添加角色"}
         width={720}
         onClose={onDrawerClose}
         open={isDrawerVisible}
@@ -181,9 +241,9 @@ export const Roles = memo(() => {
         maskClosable={false}
         extra={
           <Space>
-            <Button onClick={onDrawerClose}>Cancel</Button>
+            <Button onClick={onDrawerClose}>取消</Button>
             <Button onClick={() => form.submit()} type="primary">
-              Submit
+              提交
             </Button>
           </Space>
         }
@@ -193,7 +253,7 @@ export const Roles = memo(() => {
             <Col span={12}>
               <Form.Item
                 name="name"
-                label="Role Name"
+                label="角色名称"
                 rules={[{ required: true, message: "请输入角色名称" }]}
               >
                 <Input placeholder="请输入角色名称" />
@@ -202,19 +262,19 @@ export const Roles = memo(() => {
           </Row>
           <Row gutter={16}>
             <Col span={24}>
-              <Form.Item name="description" label="Description">
+              <Form.Item name="description" label="角色描述">
                 <Input.TextArea rows={4} placeholder="请输入角色描述" />
               </Form.Item>
             </Col>
           </Row>
           <Row gutter={16}>
             <Col span={24}>
-              <Form.Item name="permissions" label="Permissions">
+              <Form.Item name="permissions" label="权限设置">
                 <Select
                   mode="multiple"
                   allowClear
                   style={{ width: "100%" }}
-                  placeholder="Please select permissions"
+                  placeholder="请选择权限"
                   options={permissions.map((p) => ({
                     label: `${p.name} (${p.description})`,
                     value: p.value,

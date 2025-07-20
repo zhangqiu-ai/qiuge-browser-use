@@ -1,4 +1,4 @@
-import { useEffect, useState, memo } from "react";
+import { useEffect, useState, memo, useCallback } from "react";
 import {
   Table,
   Alert,
@@ -12,7 +12,6 @@ import {
   Modal,
   Switch,
   Pagination,
-  Card,
   message,
 } from "antd";
 import type { TableProps } from "antd";
@@ -41,6 +40,9 @@ export const Suppliers = memo(() => {
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
   const [form] = Form.useForm();
   const [searchText, setSearchText] = useState("");
+  const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(
+    null,
+  );
 
   useEffect(() => {
     fetchSuppliers();
@@ -120,8 +122,24 @@ export const Suppliers = memo(() => {
     });
   };
 
-  const handleSearch = () => {
+  const handleSearch = useCallback(() => {
     fetchSuppliers({ search: searchText || undefined });
+  }, [searchText, fetchSuppliers]);
+
+  const handleSearchChange = (value: string) => {
+    setSearchText(value);
+
+    // 清除之前的定时器
+    if (searchTimeout) {
+      clearTimeout(searchTimeout);
+    }
+
+    // 设置新的定时器，500ms后执行搜索
+    const timeout = setTimeout(() => {
+      handleSearch();
+    }, 500);
+
+    setSearchTimeout(timeout);
   };
 
   const handleReset = () => {
@@ -204,19 +222,25 @@ export const Suppliers = memo(() => {
   return (
     <div style={{ padding: 24 }}>
       {/* 搜索和操作区域 */}
-      <Card style={{ marginBottom: 16 }}>
+      <div
+        style={{
+          marginBottom: 16,
+          background: "#fafafa",
+          padding: 16,
+          borderRadius: 6,
+        }}
+      >
         <Row gutter={16} align="middle">
-          <Col flex="auto">
+          <Col span={16}>
             <Input.Search
               placeholder="搜索供应商名称或联系人"
               allowClear
               value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
+              onChange={(e) => handleSearchChange(e.target.value)}
               onSearch={handleSearch}
-              style={{ maxWidth: 400 }}
             />
           </Col>
-          <Col>
+          <Col span={8} style={{ textAlign: "right" }}>
             <Space>
               <Button onClick={handleReset}>重置</Button>
               <Button
@@ -229,7 +253,7 @@ export const Suppliers = memo(() => {
             </Space>
           </Col>
         </Row>
-      </Card>
+      </div>
 
       {/* 数据表格 */}
       <Table

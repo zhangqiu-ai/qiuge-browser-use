@@ -1,4 +1,4 @@
-import { useEffect, useState, memo } from "react";
+import { useEffect, useState, memo, useCallback } from "react";
 import {
   Table,
   Spin,
@@ -15,6 +15,7 @@ import {
   DatePicker,
 } from "antd";
 import type { TableProps } from "antd";
+import { PlusOutlined } from "@ant-design/icons";
 import { useProjectsStore } from "../../stores/slice/useProjectsStore";
 import { useCustomerStore } from "../../stores/slice/useCustomerStore";
 import { Project } from "../../api/slice/project/types";
@@ -43,6 +44,10 @@ export const Projects = memo(() => {
   const [isDrawerVisible, setIsDrawerVisible] = useState(false);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [form] = Form.useForm();
+  const [searchText, setSearchText] = useState("");
+  const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(
+    null,
+  );
 
   useEffect(() => {
     fetchProjects(queryParams);
@@ -110,8 +115,8 @@ export const Projects = memo(() => {
 
   const handleDelete = (id: string) => {
     confirm({
-      title: "Are you sure you want to delete this project?",
-      content: "This action cannot be undone.",
+      title: "确定要删除此项目吗？",
+      content: "此操作无法撤销。",
       onOk: async () => {
         try {
           await deleteProject(id);
@@ -122,25 +127,54 @@ export const Projects = memo(() => {
     });
   };
 
+  const handleSearch = useCallback(() => {
+    fetchProjects({
+      ...queryParams,
+      project_number: searchText || undefined,
+      name: searchText || undefined,
+    });
+  }, [searchText, queryParams, fetchProjects]);
+
+  const handleSearchChange = (value: string) => {
+    setSearchText(value);
+
+    // 清除之前的定时器
+    if (searchTimeout) {
+      clearTimeout(searchTimeout);
+    }
+
+    // 设置新的定时器，500ms后执行搜索
+    const timeout = setTimeout(() => {
+      handleSearch();
+    }, 500);
+
+    setSearchTimeout(timeout);
+  };
+
+  const handleReset = () => {
+    setSearchText("");
+    fetchProjects(queryParams);
+  };
+
   const columns: TableProps<Project>["columns"] = [
     {
-      title: "Project Number",
+      title: "项目编号",
       dataIndex: "project_number",
       key: "project_number",
     },
-    { title: "Name", dataIndex: "name", key: "name" },
-    { title: "Type", dataIndex: "project_type", key: "project_type" },
-    { title: "Status", dataIndex: "status", key: "status" },
+    { title: "项目名称", dataIndex: "name", key: "name" },
+    { title: "项目类型", dataIndex: "project_type", key: "project_type" },
+    { title: "状态", dataIndex: "status", key: "status" },
     {
-      title: "Action",
+      title: "操作",
       key: "action",
       render: (_, record) => (
         <Space size="middle">
           <Button type="link" onClick={() => showDrawer(record)}>
-            Edit
+            编辑
           </Button>
           <Button type="link" danger onClick={() => handleDelete(record.id)}>
-            Delete
+            删除
           </Button>
         </Space>
       ),
@@ -153,13 +187,39 @@ export const Projects = memo(() => {
 
   return (
     <div style={{ padding: 24 }}>
-      <Button
-        type="primary"
-        onClick={() => showDrawer(null)}
-        style={{ marginBottom: 16 }}
+      {/* 搜索和操作区域 */}
+      <div
+        style={{
+          marginBottom: 16,
+          background: "#fafafa",
+          padding: 16,
+          borderRadius: 6,
+        }}
       >
-        Create Project
-      </Button>
+        <Row gutter={16} align="middle">
+          <Col span={16}>
+            <Input.Search
+              placeholder="搜索项目编号或名称"
+              allowClear
+              value={searchText}
+              onChange={(e) => handleSearchChange(e.target.value)}
+              onSearch={handleSearch}
+            />
+          </Col>
+          <Col span={8} style={{ textAlign: "right" }}>
+            <Space>
+              <Button onClick={handleReset}>重置</Button>
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={() => showDrawer(null)}
+              >
+                添加项目
+              </Button>
+            </Space>
+          </Col>
+        </Row>
+      </div>
       <Spin spinning={isLoading}>
         <Table
           columns={columns}
@@ -175,7 +235,7 @@ export const Projects = memo(() => {
         />
       </Spin>
       <Drawer
-        title={editingProject ? "Edit Project" : "Create Project"}
+        title={editingProject ? "编辑项目" : "添加项目"}
         width={720}
         onClose={onDrawerClose}
         open={isDrawerVisible}
@@ -184,9 +244,9 @@ export const Projects = memo(() => {
         maskClosable={false}
         extra={
           <Space>
-            <Button onClick={onDrawerClose}>Cancel</Button>
+            <Button onClick={onDrawerClose}>取消</Button>
             <Button onClick={() => form.submit()} type="primary">
-              Submit
+              提交
             </Button>
           </Space>
         }
@@ -196,13 +256,11 @@ export const Projects = memo(() => {
             <Col span={12}>
               <Form.Item
                 name="project_number"
-                label="Project Number"
-                rules={[
-                  { required: true, message: "Please enter project number" },
-                ]}
+                label="项目编号"
+                rules={[{ required: true, message: "请输入项目编号" }]}
               >
                 <Input
-                  placeholder="Please enter project number"
+                  placeholder="请输入项目编号"
                   disabled={!!editingProject}
                 />
               </Form.Item>
@@ -210,12 +268,10 @@ export const Projects = memo(() => {
             <Col span={12}>
               <Form.Item
                 name="name"
-                label="Project Name"
-                rules={[
-                  { required: true, message: "Please enter project name" },
-                ]}
+                label="项目名称"
+                rules={[{ required: true, message: "请输入项目名称" }]}
               >
-                <Input placeholder="Please enter project name" />
+                <Input placeholder="请输入项目名称" />
               </Form.Item>
             </Col>
           </Row>
@@ -223,15 +279,10 @@ export const Projects = memo(() => {
             <Col span={12}>
               <Form.Item
                 name="customer_id"
-                label="Customer"
-                rules={[
-                  { required: true, message: "Please select a customer" },
-                ]}
+                label="客户"
+                rules={[{ required: true, message: "请选择客户" }]}
               >
-                <Select
-                  placeholder="Please select a customer"
-                  disabled={!!editingProject}
-                >
+                <Select placeholder="请选择客户" disabled={!!editingProject}>
                   {customers.map((customer) => (
                     <Option key={customer.id} value={customer.id}>
                       {customer.name}
@@ -243,12 +294,10 @@ export const Projects = memo(() => {
             <Col span={12}>
               <Form.Item
                 name="project_type"
-                label="Project Type"
-                rules={[
-                  { required: true, message: "Please select a project type" },
-                ]}
+                label="项目类型"
+                rules={[{ required: true, message: "请选择项目类型" }]}
               >
-                <Select placeholder="Please select a project type">
+                <Select placeholder="请选择项目类型">
                   {Object.entries(projectTypes).map(([key, value]) => (
                     <Option key={key} value={value}>
                       {key}
@@ -262,10 +311,10 @@ export const Projects = memo(() => {
             <Col span={12}>
               <Form.Item
                 name="status"
-                label="Status"
-                rules={[{ required: true, message: "Please select a status" }]}
+                label="状态"
+                rules={[{ required: true, message: "请选择状态" }]}
               >
-                <Select placeholder="Please select a status">
+                <Select placeholder="请选择状态">
                   {Object.entries(projectStatuses).map(([key, value]) => (
                     <Option key={key} value={value}>
                       {key}
@@ -277,20 +326,20 @@ export const Projects = memo(() => {
           </Row>
           <Row gutter={16}>
             <Col span={12}>
-              <Form.Item name="planned_start_date" label="Planned Start Date">
+              <Form.Item name="planned_start_date" label="计划开始日期">
                 <DatePicker style={{ width: "100%" }} />
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item name="planned_end_date" label="Planned End Date">
+              <Form.Item name="planned_end_date" label="计划结束日期">
                 <DatePicker style={{ width: "100%" }} />
               </Form.Item>
             </Col>
           </Row>
           <Row gutter={16}>
             <Col span={24}>
-              <Form.Item name="description" label="Description">
-                <Input.TextArea rows={4} placeholder="Project description" />
+              <Form.Item name="description" label="项目描述">
+                <Input.TextArea rows={4} placeholder="项目描述" />
               </Form.Item>
             </Col>
           </Row>
