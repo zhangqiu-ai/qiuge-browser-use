@@ -83,6 +83,16 @@ const config = {
       key: "positions",
       name: "menu.positions",
     },
+    positionsManagement: {
+      path: "/positions/management",
+      key: "positions-management",
+      name: "menu.positions",
+    },
+    positionTypesManagement: {
+      path: "/positions/types",
+      key: "position-types-management",
+      name: "positions.positionTypes",
+    },
     update: {
       path: "/update",
       key: "update",

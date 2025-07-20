@@ -28,7 +28,8 @@ import { MoldDevelopments } from "../pages/MoldDevelopments";
 import { MoldModifications } from "../pages/MoldModifications";
 import { Quotations } from "../pages/Quotations";
 import { Roles } from "../pages/Roles";
-import { Positions } from "../pages/Positions";
+import { PositionsManagement } from "../pages/Positions/PositionsManagement";
+import { PositionTypesManagement } from "../pages/Positions/PositionTypesManagement";
 
 export interface AppRoute {
   path: string;
@@ -161,8 +162,23 @@ export const routes: AppRoute[] = [
     key: config.routeKeys.positions.key,
     name: config.routeKeys.positions.name,
     icon: <TeamOutlined />,
-    element: <Positions />,
     hideInMenu: false,
+    children: [
+      {
+        path: config.routeKeys.positionsManagement.path,
+        key: config.routeKeys.positionsManagement.key,
+        name: config.routeKeys.positionsManagement.name,
+        element: <PositionsManagement />,
+        hideInMenu: false,
+      },
+      {
+        path: config.routeKeys.positionTypesManagement.path,
+        key: config.routeKeys.positionTypesManagement.key,
+        name: config.routeKeys.positionTypesManagement.name,
+        element: <PositionTypesManagement />,
+        hideInMenu: false,
+      },
+    ],
   },
 ];
 

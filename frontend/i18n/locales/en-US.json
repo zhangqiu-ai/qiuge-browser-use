@@ -9,6 +9,8 @@
     "products": "Products",
     "mold-developments": "Mold Developments",
     "positions": "Positions",
+    "positions-management": "Positions Management",
+    "position-types-management": "Position Types Management",
     "roles": "Roles",
     "settings": "Settings",
     "backendCronTask": "Backend Cron Task",

@@ -1,3 +1,7 @@
+export { PositionsManagement } from "./PositionsManagement";
+export { PositionTypesManagement } from "./PositionTypesManagement";
+
+// 保持原有的完整Positions组件导出作为后向兼容
 import { useEffect, useState, memo } from "react";
 import {
   Tabs,

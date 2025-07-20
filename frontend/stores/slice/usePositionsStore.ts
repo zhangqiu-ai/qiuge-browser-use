@@ -51,6 +51,7 @@ export const usePositionsStore = create<PositionsState>()(
             };
 
             const response = await positionApi.listPositions(queryParams);
+            console.log("position response: ", response);
             set({
               positions: response.data,
               pagination: {
