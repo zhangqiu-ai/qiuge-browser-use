@@ -7,3 +7,5 @@ export { Molds } from "./Molds";
 // export { Positions } from "./Positions";
 export { PositionsManagement } from "./Positions/PositionsManagement";
 export { PositionTypesManagement } from "./Positions/PositionTypesManagement";
+export { Steels } from "./Steels";
+export { Suppliers } from "./Suppliers";

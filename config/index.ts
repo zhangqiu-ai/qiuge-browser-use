@@ -83,6 +83,16 @@ const config = {
       key: "positions",
       name: "menu.positions",
     },
+    steels: {
+      path: "/steels",
+      key: "steels",
+      name: "menu.steels",
+    },
+    suppliers: {
+      path: "/suppliers",
+      key: "suppliers",
+      name: "menu.suppliers",
+    },
     positionsManagement: {
       path: "/positions/management",
       key: "positions-management",

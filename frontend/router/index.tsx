@@ -30,6 +30,8 @@ import { Quotations } from "../pages/Quotations";
 import { Roles } from "../pages/Roles";
 import { PositionsManagement } from "../pages/Positions/PositionsManagement";
 import { PositionTypesManagement } from "../pages/Positions/PositionTypesManagement";
+import { Steels } from "../pages/Steels";
+import { Suppliers } from "../pages/Suppliers";
 
 export interface AppRoute {
   path: string;
@@ -155,6 +157,22 @@ export const routes: AppRoute[] = [
     name: config.routeKeys.roles.name,
     icon: <VerifiedOutlined />,
     element: <Roles />,
+    hideInMenu: false,
+  },
+  {
+    path: config.routeKeys.steels.path,
+    key: config.routeKeys.steels.key,
+    name: config.routeKeys.steels.name,
+    icon: <ToolOutlined />,
+    element: <Steels />,
+    hideInMenu: false,
+  },
+  {
+    path: config.routeKeys.suppliers.path,
+    key: config.routeKeys.suppliers.key,
+    name: config.routeKeys.suppliers.name,
+    icon: <TeamOutlined />,
+    element: <Suppliers />,
     hideInMenu: false,
   },
   {

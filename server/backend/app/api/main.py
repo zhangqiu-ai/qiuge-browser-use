@@ -16,6 +16,8 @@ from app.api.routes.position_type import position_types
 from app.api.routes.product import products
 from app.api.routes.project import projects
 from app.api.routes.quotation import quotations
+from app.api.routes.steel import steels
+from app.api.routes.supplier import suppliers
 
 from app.core.config import settings
 
@@ -45,6 +47,8 @@ api_router.include_router(positions.router)
 api_router.include_router(products.router)
 api_router.include_router(projects.router)
 api_router.include_router(quotations.router)
+api_router.include_router(steels.router)
+api_router.include_router(suppliers.router)
 
 if settings.ENVIRONMENT == "local":
     api_router.include_router(private.router)

@@ -13,7 +13,6 @@ import {
   Select,
   Tag,
   Switch,
-  Typography,
 } from "antd";
 import type { TableProps } from "antd";
 import { PlusOutlined, EditOutlined, DeleteOutlined } from "@ant-design/icons";
@@ -23,7 +22,6 @@ import { usePositionTypesStore } from "../../stores/slice/usePositionTypesStore"
 import type { Position, PositionCreate } from "../../api/slice/position/types";
 const { confirm } = Modal;
 const { TextArea } = Input;
-const { Title } = Typography;
 
 export const PositionsManagement = memo(() => {
   const { t } = useTranslation();
@@ -177,10 +175,6 @@ export const PositionsManagement = memo(() => {
 
   return (
     <div style={{ padding: 24 }}>
-      <Title level={2} style={{ marginBottom: 24 }}>
-        {t("positions.positions")}
-      </Title>
-
       <div style={{ marginBottom: 16 }}>
         <Button
           type="primary"
