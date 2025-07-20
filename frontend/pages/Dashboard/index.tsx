@@ -18,8 +18,11 @@ import {
   ProjectOutlined,
   TeamOutlined,
   DollarOutlined,
+  BuildOutlined,
+  ShopOutlined,
+  UserOutlined,
+  ExperimentOutlined,
 } from "@ant-design/icons";
-import { useTranslation } from "react-i18next";
 import {
   moldService,
   projectService,
@@ -28,13 +31,21 @@ import {
   moldDevelopmentService,
   moldModificationService,
 } from "../../api";
+import { listSteels } from "../../api/slice/steel";
+import { listSuppliers } from "../../api/slice/supplier";
+import { listPositions } from "../../api/slice/position";
+import { plasticService } from "../../api/slice/plastic";
 import type { Project } from "../../api/slice/project/types";
 import type { Quotation } from "../../api/slice/quotation/types";
 import type { MoldDevelopment } from "../../api/slice/mold-development/types";
 import type { MoldModification } from "../../api/slice/mold-modification/types";
 import type { Mold } from "../../api/slice/mold/types";
+import type { Steel } from "../../api/slice/steel/types";
+import type { Supplier } from "../../api/slice/supplier/types";
+import type { Position } from "../../api/slice/position/types";
+import type { Plastic } from "../../api/slice/plastic/types";
 
-const { Title, Text } = Typography;
+const { Text } = Typography;
 
 interface DashboardData {
   molds: {
@@ -58,24 +69,51 @@ interface DashboardData {
     pending: number;
     approved: number;
   };
+  steels: {
+    total: number;
+    available: number;
+    used: number;
+    reserved: number;
+  };
+  suppliers: {
+    total: number;
+    active: number;
+    inactive: number;
+  };
+  positions: {
+    total: number;
+    active: number;
+  };
+  plastics: {
+    total: number;
+    available: number;
+    active: number;
+  };
   recentMoldDevelopments: MoldDevelopment[];
   recentMoldModifications: MoldModification[];
   recentProjects: Project[];
   recentQuotations: Quotation[];
+  recentSteels: Steel[];
+  recentSuppliers: Supplier[];
 }
 
 export const Dashboard = memo(() => {
-  const { t } = useTranslation();
   const [isLoading, setIsLoading] = useState(true);
   const [dashboardData, setDashboardData] = useState<DashboardData>({
     molds: { total: 0, inUse: 0, maintenance: 0, retired: 0 },
     projects: { total: 0, ongoing: 0, completed: 0, delayed: 0 },
     customers: { total: 0, active: 0 },
     quotations: { total: 0, pending: 0, approved: 0 },
+    steels: { total: 0, available: 0, used: 0, reserved: 0 },
+    suppliers: { total: 0, active: 0, inactive: 0 },
+    positions: { total: 0, active: 0 },
+    plastics: { total: 0, available: 0, active: 0 },
     recentMoldDevelopments: [],
     recentMoldModifications: [],
     recentProjects: [],
     recentQuotations: [],
+    recentSteels: [],
+    recentSuppliers: [],
   });
 
   useEffect(() => {
@@ -89,6 +127,10 @@ export const Dashboard = memo(() => {
           customersRes,
           moldDevelopmentsRes,
           moldModificationsRes,
+          steelsRes,
+          suppliersRes,
+          positionsRes,
+          plasticsRes,
         ] = await Promise.all([
           moldService.getMolds({ page: 1, size: 10 }),
           projectService.getProjects({ page: 1, size: 10 }),
@@ -96,6 +138,10 @@ export const Dashboard = memo(() => {
           customerService.getCustomers({ page: 1, size: 10 }),
           moldDevelopmentService.getMoldDevelopments({ page: 1, size: 5 }),
           moldModificationService.getMoldModifications({ page: 1, size: 5 }),
+          listSteels({ skip: 0, limit: 10 }),
+          listSuppliers({ skip: 0, limit: 10 }),
+          listPositions({ skip: 0, limit: 10 }),
+          plasticService.getPlastics({ page: 1, size: 10 }),
         ]);
 
         // 验证响应数据
@@ -105,7 +151,11 @@ export const Dashboard = memo(() => {
           !quotationsRes ||
           !customersRes ||
           !moldDevelopmentsRes ||
-          !moldModificationsRes
+          !moldModificationsRes ||
+          !steelsRes ||
+          !suppliersRes ||
+          !positionsRes ||
+          !plasticsRes
         ) {
           throw new Error("Invalid response data");
         }
@@ -151,10 +201,42 @@ export const Dashboard = memo(() => {
               (q: Quotation) => q.status === "approved",
             ).length,
           },
+          steels: {
+            total: steelsRes.count,
+            available: steelsRes.data.filter(
+              (s: Steel) => s.status === "available",
+            ).length,
+            used: steelsRes.data.filter((s: Steel) => s.status === "used")
+              .length,
+            reserved: steelsRes.data.filter(
+              (s: Steel) => s.status === "reserved",
+            ).length,
+          },
+          suppliers: {
+            total: suppliersRes.count,
+            active: suppliersRes.data.filter((s: Supplier) => s.is_active)
+              .length,
+            inactive: suppliersRes.data.filter((s: Supplier) => !s.is_active)
+              .length,
+          },
+          positions: {
+            total: positionsRes.count,
+            active: positionsRes.data.filter((p: Position) => p.is_active)
+              .length,
+          },
+          plastics: {
+            total: plasticsRes.count,
+            available: plasticsRes.data.filter(
+              (p: Plastic) => p.status === "available",
+            ).length,
+            active: plasticsRes.data.filter((p: Plastic) => p.is_active).length,
+          },
           recentMoldDevelopments: moldDevelopmentsRes.data,
           recentMoldModifications: moldModificationsRes.data,
           recentProjects: projectsRes.data,
           recentQuotations: quotationsRes.data,
+          recentSteels: steelsRes.data.slice(0, 5),
+          recentSuppliers: suppliersRes.data.slice(0, 5),
         });
       } catch (error) {
         console.error("Error fetching dashboard data:", error);
@@ -179,6 +261,12 @@ export const Dashboard = memo(() => {
       cancelled: { color: "default", text: "已取消" },
       pending: { color: "warning", text: "待审核" },
       approved: { color: "success", text: "已批准" },
+      available: { color: "success", text: "可用" },
+      reserved: { color: "warning", text: "预留" },
+      used: { color: "default", text: "已使用" },
+      scrapped: { color: "error", text: "报废" },
+      active: { color: "success", text: "启用" },
+      inactive: { color: "default", text: "停用" },
     };
 
     const { color, text } = statusMap[status] || {
@@ -276,6 +364,92 @@ export const Dashboard = memo(() => {
       ),
     },
     {
+      key: "steels",
+      label: (
+        <span>
+          <BuildOutlined />
+          钢料管理
+        </span>
+      ),
+      children: (
+        <List
+          loading={isLoading}
+          dataSource={dashboardData.recentSteels}
+          renderItem={(item) => (
+            <List.Item
+              key={item.id}
+              actions={[
+                <Button key="view" type="link" size="small">
+                  查看
+                </Button>,
+              ]}
+            >
+              <List.Item.Meta
+                title={
+                  <Space>
+                    {item.material_code} - {item.material_name}
+                    {getStatusTag(item.status || "available")}
+                  </Space>
+                }
+                description={
+                  <Space direction="vertical">
+                    <Text type="secondary">
+                      钢材类型: {item.steel_type || "N/A"}
+                    </Text>
+                    <Text type="secondary">
+                      单价: {item.unit_price ? `¥${item.unit_price}` : "N/A"}
+                    </Text>
+                  </Space>
+                }
+              />
+            </List.Item>
+          )}
+        />
+      ),
+    },
+    {
+      key: "suppliers",
+      label: (
+        <span>
+          <ShopOutlined />
+          供应商
+        </span>
+      ),
+      children: (
+        <List
+          loading={isLoading}
+          dataSource={dashboardData.recentSuppliers}
+          renderItem={(item) => (
+            <List.Item
+              key={item.id}
+              actions={[
+                <Button key="view" type="link" size="small">
+                  查看
+                </Button>,
+              ]}
+            >
+              <List.Item.Meta
+                title={
+                  <Space>
+                    {item.name}
+                    {getStatusTag(item.is_active ? "active" : "inactive")}
+                  </Space>
+                }
+                description={
+                  <Space direction="vertical">
+                    <Text type="secondary">
+                      联系人: {item.contact_name || "N/A"}
+                    </Text>
+                    <Text type="secondary">电话: {item.phone || "N/A"}</Text>
+                  </Space>
+                }
+              />
+            </List.Item>
+          )}
+        />
+      ),
+    },
+    {
       key: "quotations",
       label: (
         <span>
@@ -327,10 +501,6 @@ export const Dashboard = memo(() => {
       style={{ width: "100%", height: "100%", overflow: "auto" }}
     >
       <div className="mb-6">
-        <Title level={2} className="mb-4">
-          <ToolOutlined className="mr-2" />
-          {t("模具管理系统")}
-        </Title>
         <Text type="secondary" className="text-lg">
           实时监控模具生产、开发、维护等关键数据
         </Text>
@@ -410,6 +580,80 @@ export const Dashboard = memo(() => {
         </Col>
       </Row>
 
+      {/* New Statistics Cards Row */}
+      <Row gutter={[16, 16]} className="mb-6">
+        <Col xs={24} sm={12} md={6}>
+          <Card
+            variant="outlined"
+            className="hover:shadow-md transition-shadow"
+          >
+            <Statistic
+              title="钢料库存"
+              value={dashboardData.steels.available}
+              prefix={<BuildOutlined />}
+              valueStyle={{ color: "#13c2c2" }}
+            />
+            <div className="mt-2">
+              <Text type="secondary">总数量: {dashboardData.steels.total}</Text>
+            </div>
+          </Card>
+        </Col>
+        <Col xs={24} sm={12} md={6}>
+          <Card
+            variant="outlined"
+            className="hover:shadow-md transition-shadow"
+          >
+            <Statistic
+              title="活跃供应商"
+              value={dashboardData.suppliers.active}
+              prefix={<ShopOutlined />}
+              valueStyle={{ color: "#eb2f96" }}
+            />
+            <div className="mt-2">
+              <Text type="secondary">
+                总供应商: {dashboardData.suppliers.total}
+              </Text>
+            </div>
+          </Card>
+        </Col>
+        <Col xs={24} sm={12} md={6}>
+          <Card
+            variant="outlined"
+            className="hover:shadow-md transition-shadow"
+          >
+            <Statistic
+              title="在职人员"
+              value={dashboardData.positions.active}
+              prefix={<UserOutlined />}
+              valueStyle={{ color: "#722ed1" }}
+            />
+            <div className="mt-2">
+              <Text type="secondary">
+                总职位: {dashboardData.positions.total}
+              </Text>
+            </div>
+          </Card>
+        </Col>
+        <Col xs={24} sm={12} md={6}>
+          <Card
+            variant="outlined"
+            className="hover:shadow-md transition-shadow"
+          >
+            <Statistic
+              title="塑料材料"
+              value={dashboardData.plastics.available}
+              prefix={<ExperimentOutlined />}
+              valueStyle={{ color: "#f5222d" }}
+            />
+            <div className="mt-2">
+              <Text type="secondary">
+                总数量: {dashboardData.plastics.total}
+              </Text>
+            </div>
+          </Card>
+        </Col>
+      </Row>
+
       {/* Main Content Tabs */}
       <Card variant="outlined" className="mb-6">
         <Tabs defaultActiveKey="molds" items={tabItems} />
@@ -428,6 +672,18 @@ export const Dashboard = memo(() => {
             <Button className="w-full h-20 flex flex-col justify-center items-center">
               <ProjectOutlined style={{ fontSize: 24 }} />
               <span>创建项目</span>
+            </Button>
+          </Col>
+          <Col xs={12} sm={8} md={6} lg={4}>
+            <Button className="w-full h-20 flex flex-col justify-center items-center">
+              <BuildOutlined style={{ fontSize: 24 }} />
+              <span>添加钢料</span>
+            </Button>
+          </Col>
+          <Col xs={12} sm={8} md={6} lg={4}>
+            <Button className="w-full h-20 flex flex-col justify-center items-center">
+              <ShopOutlined style={{ fontSize: 24 }} />
+              <span>新增供应商</span>
             </Button>
           </Col>
           <Col xs={12} sm={8} md={6} lg={4}>
