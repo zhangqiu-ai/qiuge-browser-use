@@ -1,4 +1,5 @@
 import uuid
+from app.models.assembly.assembly import ProductAssembly
 from sqlmodel import Field, SQLModel, Relationship
 from typing import Optional, List, Dict, Any, TYPE_CHECKING
 from decimal import Decimal
@@ -136,6 +137,16 @@ class Product(ProductBase, table=True):
         default=None, foreign_key="plastic.id"
     )  # 塑料ID
     plastic: Optional["Plastic"] = Relationship()  # 塑料
+
+    # 组装关联
+    child_assemblies: Optional[List["ProductAssembly"]] = Relationship(
+        back_populates="parent_product",
+        sa_relationship_kwargs={"foreign_keys": "[ProductAssembly.parent_product_id]"},
+    )
+    parent_assemblies: Optional[List["ProductAssembly"]] = Relationship(
+        back_populates="child_product",
+        sa_relationship_kwargs={"foreign_keys": "[ProductAssembly.child_product_id]"},
+    )
 
     created_at: datetime = Field(default_factory=cn_now)  # 创建时间
     updated_at: datetime = Field(default_factory=cn_now)  # 更新时

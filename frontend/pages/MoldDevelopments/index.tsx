@@ -208,7 +208,7 @@ export const MoldDevelopments = memo(() => {
                 <Select placeholder="Please select a mold">
                   {molds.map((mold) => (
                     <Option key={mold.id} value={mold.id}>
-                      {mold.name}
+                      {mold.mold_name} ({mold.mold_number})
                     </Option>
                   ))}
                 </Select>

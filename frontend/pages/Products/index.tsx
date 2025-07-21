@@ -68,6 +68,8 @@ export const Products = memo(() => {
     fetchPlastics,
   ]);
 
+  console.log("molds", molds);
+
   const handleTableChange = (pagination: any) => {
     fetchProducts({
       ...queryParams,
@@ -303,7 +305,7 @@ export const Products = memo(() => {
                     <Select placeholder="选择模具">
                       {molds.map((mold) => (
                         <Option key={mold.id} value={mold.id}>
-                          {mold.name} ({mold.code})
+                          {mold.mold_name} ({mold.mold_number})
                         </Option>
                       ))}
                     </Select>

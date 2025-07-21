@@ -1,8 +1,8 @@
 import { BaseResponse } from "../types";
 
 export interface Mold extends BaseResponse {
-  name: string;
-  code: string;
+  mold_name: string;
+  mold_number: string;
   customer_id: string;
   product_id: string;
   cavity_number: number;
@@ -19,8 +19,8 @@ export interface Mold extends BaseResponse {
 }
 
 export interface CreateMoldRequest {
-  name: string;
-  code: string;
+  mold_name: string;
+  mold_number: string;
   customer_id: string;
   product_id: string;
   cavity_number: number;

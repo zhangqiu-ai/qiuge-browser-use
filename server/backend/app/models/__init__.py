@@ -17,6 +17,7 @@ from .steel.steel import *
 from .supplier.supplier import *
 from .trial_molding.trial_molding import *
 from .user import *
+from .assembly.assembly import *
 
 # It's often better to explicitly list what `from ... import *` will export.
 # However, dynamically gathering these can be complex. For simplicity,
@@ -64,4 +65,6 @@ __all__ = [
     "TrialMolding", "TrialMoldingCreate", "TrialMoldingUpdate", "TrialMoldingPublic", "TrialMoldingsPublic", "TrialMoldingFieldTemplate", "TrialMoldingFieldTemplatesPublic",
     # from .user
     "User", "UserBase", "UserCreate", "UserRegister", "UserUpdate", "UserUpdateMe", "UserPublic", "UsersPublic", "UpdatePassword",
+    # from .assembly
+    "ProductAssembly", "ProductAssemblyBase", "ProductAssemblyCreate", "ProductAssemblyUpdate", "ProductAssemblyPublic", "ProductAssembliesPublic",
 ]

@@ -38,8 +38,8 @@ async def read_suppliers(
         conditions = []
         
         # 活跃状态过滤
-        if is_active is not None:
-            conditions.append(Supplier.is_active == is_active)
+        # if is_active is not None:
+        #     conditions.append(Supplier.is_active == is_active)
         
         # 文本搜索
         if search:
