@@ -238,6 +238,13 @@ const config = {
       update: "/api/v1/users/{id}",
       delete: "/api/v1/users/{id}",
     },
+    assembly: {
+      getAll: "/api/v1/assemblies/",
+      getOne: "/api/v1/assemblies/{id}",
+      create: "/api/v1/assemblies/",
+      update: "/api/v1/assemblies/{id}",
+      delete: "/api/v1/assemblies/{id}",
+    },
   },
   localStorageKeys: {
     settingsStorage: "settings-storage",

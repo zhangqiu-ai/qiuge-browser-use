@@ -18,6 +18,7 @@ from app.api.routes.project import projects
 from app.api.routes.quotation import quotations
 from app.api.routes.steel import steels
 from app.api.routes.supplier import suppliers
+from app.api.routes.assembly import assembly
 
 from app.core.config import settings
 
@@ -49,6 +50,7 @@ api_router.include_router(projects.router)
 api_router.include_router(quotations.router)
 api_router.include_router(steels.router)
 api_router.include_router(suppliers.router)
+api_router.include_router(assembly.router)
 
 if settings.ENVIRONMENT == "local":
     api_router.include_router(private.router)
