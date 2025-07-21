@@ -23,7 +23,6 @@ import { Molds } from "../pages/Molds";
 import { Customers } from "../pages/Customers";
 import { Plastics } from "../pages/Plastics";
 import { Projects } from "../pages/Projects";
-import { Products } from "../pages/Products";
 import { MoldDevelopments } from "../pages/MoldDevelopments";
 import { MoldModifications } from "../pages/MoldModifications";
 import { Quotations } from "../pages/Quotations";
@@ -32,6 +31,8 @@ import { PositionsManagement } from "../pages/Positions/PositionsManagement";
 import { PositionTypesManagement } from "../pages/Positions/PositionTypesManagement";
 import { Steels } from "../pages/Steels";
 import { Suppliers } from "../pages/Suppliers";
+import { AssemblyManagement } from "../pages/Products/AssemblyManagement";
+import { ProductManagement } from "../pages/Products/ProductManagement";
 
 export interface AppRoute {
   path: string;
@@ -83,8 +84,23 @@ export const routes: AppRoute[] = [
     key: config.routeKeys.products.key,
     name: config.routeKeys.products.name,
     icon: <AppstoreOutlined />,
-    element: <Products />,
     hideInMenu: false,
+    children: [
+      {
+        path: config.routeKeys.productManagement.path,
+        key: config.routeKeys.productManagement.key,
+        name: config.routeKeys.productManagement.name,
+        element: <ProductManagement />,
+        hideInMenu: false,
+      },
+      {
+        path: config.routeKeys.assemblyManagement.path,
+        key: config.routeKeys.assemblyManagement.key,
+        name: config.routeKeys.assemblyManagement.name,
+        element: <AssemblyManagement />,
+        hideInMenu: false,
+      },
+    ],
   },
   {
     path: config.routeKeys.moldDevelopments.path,

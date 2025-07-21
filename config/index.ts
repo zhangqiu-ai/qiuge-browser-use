@@ -43,6 +43,16 @@ const config = {
       key: "products",
       name: "menu.products",
     },
+    assemblyManagement: {
+      path: "/products/assembly-management",
+      key: "assembly-management",
+      name: "menu.assembly-management",
+    },
+    productManagement: {
+      path: "/products/product-management",
+      key: "product-management",
+      name: "menu.product-management",
+    },
     moldDevelopments: {
       path: "/mold-developments",
       key: "mold-developments",

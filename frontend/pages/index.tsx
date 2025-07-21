@@ -9,3 +9,5 @@ export { PositionsManagement } from "./Positions/PositionsManagement";
 export { PositionTypesManagement } from "./Positions/PositionTypesManagement";
 export { Steels } from "./Steels";
 export { Suppliers } from "./Suppliers";
+export { AssemblyManagement } from "./Products/AssemblyManagement";
+export { ProductManagement } from "./Products/ProductManagement";

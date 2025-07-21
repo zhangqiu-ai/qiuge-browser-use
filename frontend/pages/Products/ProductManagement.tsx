@@ -27,7 +27,7 @@ const { Option } = Select;
 const { confirm } = Modal;
 const { TabPane } = Tabs;
 
-export const Products = memo(() => {
+export const ProductManagement = memo(() => {
   const {
     products,
     count,
