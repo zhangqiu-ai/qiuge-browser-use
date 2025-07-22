@@ -54,7 +54,7 @@ export const AssemblyManagement = memo(() => {
   const [form] = Form.useForm();
   const [searchParent, setSearchParent] = useState("");
   const [searchChild, setSearchChild] = useState("");
-  const [viewMode, setViewMode] = useState<"detail" | "group">("detail");
+  const [viewMode, setViewMode] = useState<"detail" | "group">("group");
 
   useEffect(() => {
     fetchAssemblies(queryParams);
@@ -292,236 +292,215 @@ export const AssemblyManagement = memo(() => {
   }
 
   return (
-    <AntdCard
-      style={{ padding: 0, background: "#f5f7fa" }}
-      bodyStyle={{ padding: 0 }}
-    >
-      <div style={{ padding: 24 }}>
-        {/* 搜索和操作区域 */}
-        <AntdCard
-          style={{ marginBottom: 16, background: "#fafafa", borderRadius: 6 }}
-          bodyStyle={{ padding: 16 }}
-        >
-          <Row gutter={16} align="middle">
-            <Col span={8}>
-              <Tag color="blue">父产品</Tag>
-              <Select
-                showSearch
-                allowClear
-                placeholder="选择父产品"
-                value={searchParent || undefined}
-                onChange={(v) => setSearchParent(v || "")}
-                style={{ width: "100%" }}
-                optionFilterProp="children"
-              >
-                {products.map((product) => (
-                  <Option key={product.id} value={product.id}>
-                    {product.product_name}
-                  </Option>
-                ))}
-              </Select>
-            </Col>
-            <Col span={8}>
-              <Tag color="green">子产品</Tag>
-              <Select
-                showSearch
-                allowClear
-                placeholder="选择子产品"
-                value={searchChild || undefined}
-                onChange={(v) => setSearchChild(v || "")}
-                style={{ width: "100%" }}
-                optionFilterProp="children"
-              >
-                {products.map((product) => (
-                  <Option key={product.id} value={product.id}>
-                    {product.product_name}
-                  </Option>
-                ))}
-              </Select>
-            </Col>
-            <Col span={8} style={{ textAlign: "right" }}>
-              <Space>
-                <Button onClick={handleReset}>重置</Button>
-                <Button
-                  type="primary"
-                  icon={<PlusOutlined />}
-                  style={{ fontWeight: 600 }}
-                  onClick={() => showDrawer(null)}
-                >
-                  添加组装关系
-                </Button>
-                <span style={{ marginLeft: 8 }}>
-                  <Switch
-                    checkedChildren={
-                      <span>
-                        <UnorderedListOutlined /> 明细
-                      </span>
-                    }
-                    unCheckedChildren={
-                      <span>
-                        <AppstoreOutlined /> 分组
-                      </span>
-                    }
-                    checked={viewMode === "detail"}
-                    onChange={(checked) =>
-                      setViewMode(checked ? "detail" : "group")
-                    }
-                  />
-                </span>
-              </Space>
-            </Col>
-          </Row>
-          <Divider style={{ margin: "16px 0 0 0" }} />
-        </AntdCard>
-        <Spin spinning={isLoading}>
-          <Table
-            columns={viewMode === "detail" ? detailColumns : groupColumns}
-            dataSource={groupedData}
-            rowKey={viewMode === "detail" ? "id" : "parent_product_id"}
-            pagination={{
-              current: queryParams.page,
-              pageSize: queryParams.size,
-              total: count,
-              showSizeChanger: true,
-            }}
-            style={{ background: "#fff", borderRadius: 6 }}
-          />
-        </Spin>
-        <Drawer
-          title={
-            <>
-              <ToolOutlined />{" "}
-              {editingAssembly ? "编辑组装关系" : "添加组装关系"}
-            </>
-          }
-          width={600}
-          onClose={onDrawerClose}
-          open={isDrawerVisible}
-          styles={{ body: { paddingBottom: 80 } }}
-          getContainer={false}
-          maskClosable={false}
-          extra={
-            <Space>
-              <Button onClick={onDrawerClose}>取消</Button>
-              <Button onClick={() => form.submit()} type="primary">
-                提交
-              </Button>
-            </Space>
-          }
-        >
-          <Form layout="vertical" form={form} onFinish={onFinish}>
-            <Form.Item
-              name="parent_product_id"
-              label={<Tag color="blue">父产品</Tag>}
-              rules={[{ required: true, message: "请选择父产品" }]}
+    <div style={{ padding: 24 }}>
+      {/* 搜索和操作区域 */}
+      <Row gutter={16} align="middle">
+        <Col span={8}>
+          <Select
+            showSearch
+            allowClear
+            placeholder="选择父产品"
+            value={searchParent || undefined}
+            onChange={(v) => setSearchParent(v || "")}
+            style={{ width: "100%" }}
+            optionFilterProp="children"
+          >
+            {products.map((product) => (
+              <Option key={product.id} value={product.id}>
+                {product.product_name}
+              </Option>
+            ))}
+          </Select>
+        </Col>
+        <Col span={8}>
+          <Select
+            showSearch
+            allowClear
+            placeholder="选择子产品"
+            value={searchChild || undefined}
+            onChange={(v) => setSearchChild(v || "")}
+            style={{ width: "100%" }}
+            optionFilterProp="children"
+          >
+            {products.map((product) => (
+              <Option key={product.id} value={product.id}>
+                {product.product_name}
+              </Option>
+            ))}
+          </Select>
+        </Col>
+        <Col span={8} style={{ textAlign: "right" }}>
+          <Space>
+            <Button onClick={handleReset}>重置</Button>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              style={{ fontWeight: 600 }}
+              onClick={() => showDrawer(null)}
             >
-              <Select placeholder="请选择父产品">
-                {products.map((product) => (
-                  <Option key={product.id} value={product.id}>
-                    {product.product_name}
-                  </Option>
+              添加组装关系
+            </Button>
+            <span style={{ marginLeft: 8 }}>
+              <Switch
+                checkedChildren={
+                  <span>
+                    <UnorderedListOutlined /> 明细
+                  </span>
+                }
+                unCheckedChildren={
+                  <span>
+                    <AppstoreOutlined /> 分组
+                  </span>
+                }
+                checked={viewMode === "detail"}
+                onChange={(checked) =>
+                  setViewMode(checked ? "detail" : "group")
+                }
+              />
+            </span>
+          </Space>
+        </Col>
+      </Row>
+      <Divider style={{ margin: "16px 0 0 0" }} />
+      <Spin spinning={isLoading}>
+        <Table
+          columns={viewMode === "detail" ? detailColumns : groupColumns}
+          dataSource={groupedData}
+          rowKey={viewMode === "detail" ? "id" : "parent_product_id"}
+          pagination={{
+            current: queryParams.page,
+            pageSize: queryParams.size,
+            total: count,
+            showSizeChanger: true,
+          }}
+          style={{ background: "#fff", borderRadius: 6 }}
+        />
+      </Spin>
+      <Drawer
+        title={
+          <>
+            <ToolOutlined /> {editingAssembly ? "编辑组装关系" : "添加组装关系"}
+          </>
+        }
+        width={600}
+        onClose={onDrawerClose}
+        open={isDrawerVisible}
+        styles={{ body: { paddingBottom: 80 } }}
+        getContainer={false}
+        maskClosable={false}
+        extra={
+          <Space>
+            <Button onClick={onDrawerClose}>取消</Button>
+            <Button onClick={() => form.submit()} type="primary">
+              提交
+            </Button>
+          </Space>
+        }
+      >
+        <Form layout="vertical" form={form} onFinish={onFinish}>
+          <Form.Item
+            name="parent_product_id"
+            label={<Tag color="blue">父产品</Tag>}
+            rules={[{ required: true, message: "请选择父产品" }]}
+          >
+            <Select placeholder="请选择父产品">
+              {products.map((product) => (
+                <Option key={product.id} value={product.id}>
+                  {product.product_name}
+                </Option>
+              ))}
+            </Select>
+          </Form.Item>
+          <Form.List name="assemblies">
+            {(fields, { add, remove }) => (
+              <>
+                {fields.map((field) => (
+                  <Row gutter={8} key={String(field.key)} align="middle">
+                    <Col span={7}>
+                      <Form.Item
+                        {...field}
+                        name={[field.name, "child_product_id"]}
+                        rules={[{ required: true, message: "请选择子产品" }]}
+                        label={
+                          field.name === 0 ? (
+                            <Tag color="green">子产品</Tag>
+                          ) : (
+                            ""
+                          )
+                        }
+                      >
+                        <Select placeholder="请选择子产品">
+                          {products.map((product) => (
+                            <Option key={product.id} value={product.id}>
+                              {product.product_name}
+                            </Option>
+                          ))}
+                        </Select>
+                      </Form.Item>
+                    </Col>
+                    <Col span={4}>
+                      <Form.Item
+                        {...field}
+                        name={[field.name, "quantity"]}
+                        rules={[{ required: true, message: "请输入数量" }]}
+                        label={
+                          field.name === 0 ? <Tag color="green">数量</Tag> : ""
+                        }
+                      >
+                        <InputNumber min={1} style={{ width: "100%" }} />
+                      </Form.Item>
+                    </Col>
+                    <Col span={5}>
+                      <Form.Item
+                        {...field}
+                        name={[field.name, "position"]}
+                        label={
+                          field.name === 0 ? (
+                            <Tag color="purple">装配位置</Tag>
+                          ) : (
+                            ""
+                          )
+                        }
+                      >
+                        <Input placeholder="如：A1、B2" />
+                      </Form.Item>
+                    </Col>
+                    <Col span={6}>
+                      <Form.Item
+                        {...field}
+                        name={[field.name, "notes"]}
+                        label={
+                          field.name === 0 ? <Tag color="orange">备注</Tag> : ""
+                        }
+                      >
+                        <Input.TextArea rows={1} />
+                      </Form.Item>
+                    </Col>
+                    <Col span={2} style={{ textAlign: "center" }}>
+                      {fields.length > 1 && (
+                        <MinusCircleOutlined
+                          style={{ color: "red" }}
+                          onClick={() => remove(field.name)}
+                        />
+                      )}
+                    </Col>
+                  </Row>
                 ))}
-              </Select>
-            </Form.Item>
-            <Form.List name="assemblies">
-              {(fields, { add, remove }) => (
-                <>
-                  {fields.map((field) => (
-                    <Row gutter={8} key={String(field.key)} align="middle">
-                      <Col span={7}>
-                        <Form.Item
-                          {...field}
-                          name={[field.name, "child_product_id"]}
-                          rules={[{ required: true, message: "请选择子产品" }]}
-                          label={
-                            field.name === 0 ? (
-                              <Tag color="green">子产品</Tag>
-                            ) : (
-                              ""
-                            )
-                          }
-                        >
-                          <Select placeholder="请选择子产品">
-                            {products.map((product) => (
-                              <Option key={product.id} value={product.id}>
-                                {product.product_name}
-                              </Option>
-                            ))}
-                          </Select>
-                        </Form.Item>
-                      </Col>
-                      <Col span={4}>
-                        <Form.Item
-                          {...field}
-                          name={[field.name, "quantity"]}
-                          rules={[{ required: true, message: "请输入数量" }]}
-                          label={
-                            field.name === 0 ? (
-                              <Tag color="green">数量</Tag>
-                            ) : (
-                              ""
-                            )
-                          }
-                        >
-                          <InputNumber min={1} style={{ width: "100%" }} />
-                        </Form.Item>
-                      </Col>
-                      <Col span={5}>
-                        <Form.Item
-                          {...field}
-                          name={[field.name, "position"]}
-                          label={
-                            field.name === 0 ? (
-                              <Tag color="purple">装配位置</Tag>
-                            ) : (
-                              ""
-                            )
-                          }
-                        >
-                          <Input placeholder="如：A1、B2" />
-                        </Form.Item>
-                      </Col>
-                      <Col span={6}>
-                        <Form.Item
-                          {...field}
-                          name={[field.name, "notes"]}
-                          label={
-                            field.name === 0 ? (
-                              <Tag color="orange">备注</Tag>
-                            ) : (
-                              ""
-                            )
-                          }
-                        >
-                          <Input.TextArea rows={1} />
-                        </Form.Item>
-                      </Col>
-                      <Col span={2} style={{ textAlign: "center" }}>
-                        {fields.length > 1 && (
-                          <MinusCircleOutlined
-                            style={{ color: "red" }}
-                            onClick={() => remove(field.name)}
-                          />
-                        )}
-                      </Col>
-                    </Row>
-                  ))}
-                  <Form.Item>
-                    <Button
-                      type="dashed"
-                      onClick={() => add()}
-                      block
-                      icon={<PlusOutlined />}
-                    >
-                      添加子产品
-                    </Button>
-                  </Form.Item>
-                </>
-              )}
-            </Form.List>
-          </Form>
-        </Drawer>
-      </div>
-    </AntdCard>
+                <Form.Item>
+                  <Button
+                    type="dashed"
+                    onClick={() => add()}
+                    block
+                    icon={<PlusOutlined />}
+                  >
+                    添加子产品
+                  </Button>
+                </Form.Item>
+              </>
+            )}
+          </Form.List>
+        </Form>
+      </Drawer>
+    </div>
   );
 });
