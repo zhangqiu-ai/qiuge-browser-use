@@ -1,4 +1,4 @@
-import { useEffect, useState, memo } from "react";
+import { useEffect, useState, memo, useMemo } from "react";
 import {
   Table,
   Spin,
@@ -13,12 +13,25 @@ import {
   Select,
   Row,
   Col,
+  Card as AntdCard,
+  Tag,
+  Divider,
+  Switch,
 } from "antd";
 import type { TableProps } from "antd";
-import { PlusOutlined } from "@ant-design/icons";
+import {
+  AppstoreOutlined,
+  UnorderedListOutlined,
+  EditOutlined,
+  DeleteOutlined,
+  ToolOutlined,
+  PlusOutlined,
+  MinusCircleOutlined,
+} from "@ant-design/icons";
 import { useAssemblyStore } from "../../stores/slice/useAssemblyStore";
 import { useProductsStore } from "../../stores/slice/useProductsStore";
 import { Assembly } from "../../api/slice/assembly/types";
+import type { Key } from "react";
 
 const { Option } = Select;
 const { confirm } = Modal;
@@ -31,7 +44,6 @@ export const AssemblyManagement = memo(() => {
     error,
     fetchAssemblies,
     createAssembly,
-    updateAssembly,
     deleteAssembly,
     queryParams,
   } = useAssemblyStore();
@@ -42,17 +54,31 @@ export const AssemblyManagement = memo(() => {
   const [form] = Form.useForm();
   const [searchParent, setSearchParent] = useState("");
   const [searchChild, setSearchChild] = useState("");
+  const [viewMode, setViewMode] = useState<"detail" | "group">("detail");
 
   useEffect(() => {
     fetchAssemblies(queryParams);
     fetchProducts({ page: 1, size: 999 });
   }, [fetchAssemblies, fetchProducts, queryParams]);
 
-  const showDrawer = (assembly: Assembly | null) => {
-    setEditingAssembly(assembly);
-    if (assembly) {
-      form.setFieldsValue(assembly);
+  const showDrawer = (parentProductId: string | null) => {
+    if (parentProductId) {
+      // 找到该父产品下所有组装关系
+      const relatedAssemblies = assemblies.filter(
+        (a) => a.parent_product_id === parentProductId,
+      );
+      setEditingAssembly(relatedAssemblies[0] || null);
+      form.setFieldsValue({
+        parent_product_id: parentProductId,
+        assemblies: relatedAssemblies.map((item) => ({
+          child_product_id: item.child_product_id,
+          quantity: item.quantity,
+          position: item.position,
+          notes: item.notes,
+        })),
+      });
     } else {
+      setEditingAssembly(null);
       form.resetFields();
     }
     setIsDrawerVisible(true);
@@ -66,10 +92,37 @@ export const AssemblyManagement = memo(() => {
 
   const onFinish = async (values: any) => {
     try {
-      if (editingAssembly) {
-        await updateAssembly({ ...values, id: editingAssembly.id });
+      const { parent_product_id, assemblies: childAssemblies } = values;
+      if (!editingAssembly) {
+        // 新增时批量创建
+        await Promise.all(
+          childAssemblies.map((item: any) =>
+            createAssembly({
+              parent_product_id,
+              child_product_id: item.child_product_id,
+              quantity: item.quantity,
+              position: item.position,
+              notes: item.notes,
+            }),
+          ),
+        );
       } else {
-        await createAssembly(values);
+        // 编辑时：先删除该父产品下所有组装关系，再批量新增
+        const relatedAssemblies = assemblies.filter(
+          (a) => a.parent_product_id === parent_product_id,
+        );
+        await Promise.all(relatedAssemblies.map((a) => deleteAssembly(a.id)));
+        await Promise.all(
+          childAssemblies.map((item: any) =>
+            createAssembly({
+              parent_product_id,
+              child_product_id: item.child_product_id,
+              quantity: item.quantity,
+              position: item.position,
+              notes: item.notes,
+            }),
+          ),
+        );
       }
       onDrawerClose();
     } catch (e) {
@@ -97,34 +150,139 @@ export const AssemblyManagement = memo(() => {
     fetchAssemblies(queryParams);
   };
 
-  const columns: TableProps<Assembly>["columns"] = [
+  // 分组数据
+  const groupedData = useMemo(() => {
+    if (viewMode === "detail") return assemblies;
+    const map = new Map();
+    assemblies.forEach((item) => {
+      if (!map.has(item.parent_product_id)) {
+        map.set(item.parent_product_id, {
+          parent_product_id: item.parent_product_id,
+          assemblyDetails: [],
+        });
+      }
+      map.get(item.parent_product_id).assemblyDetails.push(item);
+    });
+    return Array.from(map.values());
+  }, [assemblies, viewMode]);
+
+  // 明细模式 columns
+  const detailColumns: TableProps<Assembly>["columns"] = [
     {
-      title: "父产品",
+      title: (
+        <>
+          <AppstoreOutlined /> 父产品
+        </>
+      ),
       dataIndex: "parent_product_id",
       key: "parent_product_id",
       render: (id) => products.find((p) => p.id === id)?.product_name || id,
     },
     {
-      title: "子产品",
+      title: (
+        <>
+          <UnorderedListOutlined /> 子产品
+        </>
+      ),
       dataIndex: "child_product_id",
       key: "child_product_id",
-      render: (id) => products.find((p) => p.id === id)?.product_name || id,
+      render: (id) => (
+        <Tag color="blue">
+          {products.find((p) => p.id === id)?.product_name || id}
+        </Tag>
+      ),
     },
-    { title: "数量", dataIndex: "quantity", key: "quantity" },
-    { title: "装配位置", dataIndex: "position", key: "position" },
-    { title: "备注", dataIndex: "notes", key: "notes" },
+    {
+      title: <Tag color="green">数量</Tag>,
+      dataIndex: "quantity",
+      key: "quantity",
+      render: (q) => <Tag color="green">{q}</Tag>,
+    },
+    {
+      title: <Tag color="purple">装配位置</Tag>,
+      dataIndex: "position",
+      key: "position",
+      render: (pos) => (pos ? <Tag color="purple">{pos}</Tag> : null),
+    },
+    {
+      title: <Tag color="orange">备注</Tag>,
+      dataIndex: "notes",
+      key: "notes",
+      render: (n) => (n ? <Tag color="orange">{n}</Tag> : null),
+    },
     {
       title: "操作",
       key: "action",
       render: (_, record) => (
         <Space size="middle">
-          <Button type="link" onClick={() => showDrawer(record)}>
+          <Button
+            icon={<EditOutlined />}
+            type="link"
+            onClick={() => showDrawer(record.parent_product_id)}
+          >
             编辑
           </Button>
-          <Button type="link" danger onClick={() => handleDelete(record.id)}>
+          <Button
+            icon={<DeleteOutlined />}
+            type="link"
+            danger
+            onClick={() => handleDelete(record.id)}
+          >
             删除
           </Button>
         </Space>
+      ),
+    },
+  ];
+
+  // 分组模式 columns
+  const groupColumns = [
+    {
+      title: (
+        <>
+          <AppstoreOutlined /> 父产品
+        </>
+      ),
+      dataIndex: "parent_product_id",
+      key: "parent_product_id",
+      render: (id: string) => (
+        <span
+          style={{ cursor: "pointer", fontWeight: 600, color: "#1677ff" }}
+          onClick={() => showDrawer(id)}
+          title="点击编辑该父产品的组装关系"
+        >
+          {products.find((p) => p.id === id)?.product_name || id}
+        </span>
+      ),
+    },
+    {
+      title: (
+        <>
+          <UnorderedListOutlined /> 子产品明细
+        </>
+      ),
+      dataIndex: "assemblyDetails",
+      key: "assemblyDetails",
+      render: (details: Assembly[]) => (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+          {details.map((child: Assembly) => (
+            <AntdCard
+              size="small"
+              key={child.id as Key}
+              style={{ minWidth: 220, marginBottom: 8 }}
+            >
+              <Tag color="blue" style={{ fontWeight: 600 }}>
+                {products.find((p) => p.id === child.child_product_id)
+                  ?.product_name || child.child_product_id}
+              </Tag>
+              <Tag color="green">数量: {child.quantity}</Tag>
+              {child.position && (
+                <Tag color="purple">位置: {child.position}</Tag>
+              )}
+              {child.notes && <Tag color="orange">备注: {child.notes}</Tag>}
+            </AntdCard>
+          ))}
+        </div>
       ),
     },
   ];
@@ -134,137 +292,236 @@ export const AssemblyManagement = memo(() => {
   }
 
   return (
-    <div style={{ padding: 24 }}>
-      {/* 搜索和操作区域 */}
-      <div
-        style={{
-          marginBottom: 16,
-          background: "#fafafa",
-          padding: 16,
-          borderRadius: 6,
-        }}
-      >
-        <Row gutter={16} align="middle">
-          <Col span={8}>
-            <Select
-              showSearch
-              allowClear
-              placeholder="选择父产品"
-              value={searchParent || undefined}
-              onChange={(v) => setSearchParent(v || "")}
-              style={{ width: "100%" }}
-              optionFilterProp="children"
-            >
-              {products.map((product) => (
-                <Option key={product.id} value={product.id}>
-                  {product.product_name}
-                </Option>
-              ))}
-            </Select>
-          </Col>
-          <Col span={8}>
-            <Select
-              showSearch
-              allowClear
-              placeholder="选择子产品"
-              value={searchChild || undefined}
-              onChange={(v) => setSearchChild(v || "")}
-              style={{ width: "100%" }}
-              optionFilterProp="children"
-            >
-              {products.map((product) => (
-                <Option key={product.id} value={product.id}>
-                  {product.product_name}
-                </Option>
-              ))}
-            </Select>
-          </Col>
-          <Col span={8} style={{ textAlign: "right" }}>
-            <Space>
-              <Button onClick={handleReset}>重置</Button>
-              <Button
-                type="primary"
-                icon={<PlusOutlined />}
-                onClick={() => showDrawer(null)}
+    <AntdCard
+      style={{ padding: 0, background: "#f5f7fa" }}
+      bodyStyle={{ padding: 0 }}
+    >
+      <div style={{ padding: 24 }}>
+        {/* 搜索和操作区域 */}
+        <AntdCard
+          style={{ marginBottom: 16, background: "#fafafa", borderRadius: 6 }}
+          bodyStyle={{ padding: 16 }}
+        >
+          <Row gutter={16} align="middle">
+            <Col span={8}>
+              <Tag color="blue">父产品</Tag>
+              <Select
+                showSearch
+                allowClear
+                placeholder="选择父产品"
+                value={searchParent || undefined}
+                onChange={(v) => setSearchParent(v || "")}
+                style={{ width: "100%" }}
+                optionFilterProp="children"
               >
-                添加组装关系
+                {products.map((product) => (
+                  <Option key={product.id} value={product.id}>
+                    {product.product_name}
+                  </Option>
+                ))}
+              </Select>
+            </Col>
+            <Col span={8}>
+              <Tag color="green">子产品</Tag>
+              <Select
+                showSearch
+                allowClear
+                placeholder="选择子产品"
+                value={searchChild || undefined}
+                onChange={(v) => setSearchChild(v || "")}
+                style={{ width: "100%" }}
+                optionFilterProp="children"
+              >
+                {products.map((product) => (
+                  <Option key={product.id} value={product.id}>
+                    {product.product_name}
+                  </Option>
+                ))}
+              </Select>
+            </Col>
+            <Col span={8} style={{ textAlign: "right" }}>
+              <Space>
+                <Button onClick={handleReset}>重置</Button>
+                <Button
+                  type="primary"
+                  icon={<PlusOutlined />}
+                  style={{ fontWeight: 600 }}
+                  onClick={() => showDrawer(null)}
+                >
+                  添加组装关系
+                </Button>
+                <span style={{ marginLeft: 8 }}>
+                  <Switch
+                    checkedChildren={
+                      <span>
+                        <UnorderedListOutlined /> 明细
+                      </span>
+                    }
+                    unCheckedChildren={
+                      <span>
+                        <AppstoreOutlined /> 分组
+                      </span>
+                    }
+                    checked={viewMode === "detail"}
+                    onChange={(checked) =>
+                      setViewMode(checked ? "detail" : "group")
+                    }
+                  />
+                </span>
+              </Space>
+            </Col>
+          </Row>
+          <Divider style={{ margin: "16px 0 0 0" }} />
+        </AntdCard>
+        <Spin spinning={isLoading}>
+          <Table
+            columns={viewMode === "detail" ? detailColumns : groupColumns}
+            dataSource={groupedData}
+            rowKey={viewMode === "detail" ? "id" : "parent_product_id"}
+            pagination={{
+              current: queryParams.page,
+              pageSize: queryParams.size,
+              total: count,
+              showSizeChanger: true,
+            }}
+            style={{ background: "#fff", borderRadius: 6 }}
+          />
+        </Spin>
+        <Drawer
+          title={
+            <>
+              <ToolOutlined />{" "}
+              {editingAssembly ? "编辑组装关系" : "添加组装关系"}
+            </>
+          }
+          width={600}
+          onClose={onDrawerClose}
+          open={isDrawerVisible}
+          styles={{ body: { paddingBottom: 80 } }}
+          getContainer={false}
+          maskClosable={false}
+          extra={
+            <Space>
+              <Button onClick={onDrawerClose}>取消</Button>
+              <Button onClick={() => form.submit()} type="primary">
+                提交
               </Button>
             </Space>
-          </Col>
-        </Row>
+          }
+        >
+          <Form layout="vertical" form={form} onFinish={onFinish}>
+            <Form.Item
+              name="parent_product_id"
+              label={<Tag color="blue">父产品</Tag>}
+              rules={[{ required: true, message: "请选择父产品" }]}
+            >
+              <Select placeholder="请选择父产品">
+                {products.map((product) => (
+                  <Option key={product.id} value={product.id}>
+                    {product.product_name}
+                  </Option>
+                ))}
+              </Select>
+            </Form.Item>
+            <Form.List name="assemblies">
+              {(fields, { add, remove }) => (
+                <>
+                  {fields.map((field) => (
+                    <Row gutter={8} key={String(field.key)} align="middle">
+                      <Col span={7}>
+                        <Form.Item
+                          {...field}
+                          name={[field.name, "child_product_id"]}
+                          rules={[{ required: true, message: "请选择子产品" }]}
+                          label={
+                            field.name === 0 ? (
+                              <Tag color="green">子产品</Tag>
+                            ) : (
+                              ""
+                            )
+                          }
+                        >
+                          <Select placeholder="请选择子产品">
+                            {products.map((product) => (
+                              <Option key={product.id} value={product.id}>
+                                {product.product_name}
+                              </Option>
+                            ))}
+                          </Select>
+                        </Form.Item>
+                      </Col>
+                      <Col span={4}>
+                        <Form.Item
+                          {...field}
+                          name={[field.name, "quantity"]}
+                          rules={[{ required: true, message: "请输入数量" }]}
+                          label={
+                            field.name === 0 ? (
+                              <Tag color="green">数量</Tag>
+                            ) : (
+                              ""
+                            )
+                          }
+                        >
+                          <InputNumber min={1} style={{ width: "100%" }} />
+                        </Form.Item>
+                      </Col>
+                      <Col span={5}>
+                        <Form.Item
+                          {...field}
+                          name={[field.name, "position"]}
+                          label={
+                            field.name === 0 ? (
+                              <Tag color="purple">装配位置</Tag>
+                            ) : (
+                              ""
+                            )
+                          }
+                        >
+                          <Input placeholder="如：A1、B2" />
+                        </Form.Item>
+                      </Col>
+                      <Col span={6}>
+                        <Form.Item
+                          {...field}
+                          name={[field.name, "notes"]}
+                          label={
+                            field.name === 0 ? (
+                              <Tag color="orange">备注</Tag>
+                            ) : (
+                              ""
+                            )
+                          }
+                        >
+                          <Input.TextArea rows={1} />
+                        </Form.Item>
+                      </Col>
+                      <Col span={2} style={{ textAlign: "center" }}>
+                        {fields.length > 1 && (
+                          <MinusCircleOutlined
+                            style={{ color: "red" }}
+                            onClick={() => remove(field.name)}
+                          />
+                        )}
+                      </Col>
+                    </Row>
+                  ))}
+                  <Form.Item>
+                    <Button
+                      type="dashed"
+                      onClick={() => add()}
+                      block
+                      icon={<PlusOutlined />}
+                    >
+                      添加子产品
+                    </Button>
+                  </Form.Item>
+                </>
+              )}
+            </Form.List>
+          </Form>
+        </Drawer>
       </div>
-      <Spin spinning={isLoading}>
-        <Table
-          columns={columns}
-          dataSource={assemblies}
-          rowKey="id"
-          pagination={{
-            current: queryParams.page,
-            pageSize: queryParams.size,
-            total: count,
-            showSizeChanger: true,
-          }}
-        />
-      </Spin>
-      <Drawer
-        title={editingAssembly ? "编辑组装关系" : "添加组装关系"}
-        width={520}
-        onClose={onDrawerClose}
-        open={isDrawerVisible}
-        styles={{ body: { paddingBottom: 80 } }}
-        getContainer={false}
-        maskClosable={false}
-        extra={
-          <Space>
-            <Button onClick={onDrawerClose}>取消</Button>
-            <Button onClick={() => form.submit()} type="primary">
-              提交
-            </Button>
-          </Space>
-        }
-      >
-        <Form layout="vertical" form={form} onFinish={onFinish}>
-          <Form.Item
-            name="parent_product_id"
-            label="父产品"
-            rules={[{ required: true, message: "请选择父产品" }]}
-          >
-            <Select placeholder="请选择父产品">
-              {products.map((product) => (
-                <Option key={product.id} value={product.id}>
-                  {product.product_name}
-                </Option>
-              ))}
-            </Select>
-          </Form.Item>
-          <Form.Item
-            name="child_product_id"
-            label="子产品"
-            rules={[{ required: true, message: "请选择子产品" }]}
-          >
-            <Select placeholder="请选择子产品">
-              {products.map((product) => (
-                <Option key={product.id} value={product.id}>
-                  {product.product_name}
-                </Option>
-              ))}
-            </Select>
-          </Form.Item>
-          <Form.Item
-            name="quantity"
-            label="组装数量"
-            rules={[{ required: true, message: "请输入组装数量" }]}
-          >
-            <InputNumber min={1} style={{ width: "100%" }} />
-          </Form.Item>
-          <Form.Item name="position" label="装配位置">
-            <Input placeholder="如：A1、B2" />
-          </Form.Item>
-          <Form.Item name="notes" label="备注">
-            <Input.TextArea rows={2} />
-          </Form.Item>
-        </Form>
-      </Drawer>
-    </div>
+    </AntdCard>
   );
 });
