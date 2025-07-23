@@ -70,6 +70,7 @@ export const AssemblyManagement = memo(() => {
       setEditingAssembly(relatedAssemblies[0] || null);
       form.setFieldsValue({
         parent_product_id: parentProductId,
+        assembly_name: relatedAssemblies[0]?.assembly_name || "",
         assemblies: relatedAssemblies.map((item) => ({
           child_product_id: item.child_product_id,
           quantity: item.quantity,
@@ -92,7 +93,11 @@ export const AssemblyManagement = memo(() => {
 
   const onFinish = async (values: any) => {
     try {
-      const { parent_product_id, assemblies: childAssemblies } = values;
+      const {
+        parent_product_id,
+        assembly_name,
+        assemblies: childAssemblies,
+      } = values;
       if (!editingAssembly) {
         // 新增时批量创建
         await Promise.all(
@@ -100,6 +105,7 @@ export const AssemblyManagement = memo(() => {
             createAssembly({
               parent_product_id,
               child_product_id: item.child_product_id,
+              assembly_name: assembly_name,
               quantity: item.quantity,
               position: item.position,
               notes: item.notes,
@@ -117,6 +123,7 @@ export const AssemblyManagement = memo(() => {
             createAssembly({
               parent_product_id,
               child_product_id: item.child_product_id,
+              assembly_name: assembly_name,
               quantity: item.quantity,
               position: item.position,
               notes: item.notes,
@@ -193,6 +200,17 @@ export const AssemblyManagement = memo(() => {
       ),
     },
     {
+      title: <Tag color="cyan">组装名称</Tag>,
+      dataIndex: "assembly_name",
+      key: "assembly_name",
+      render: (name) =>
+        name ? (
+          <Tag color="cyan">{name}</Tag>
+        ) : (
+          <span style={{ color: "#999" }}>未命名</span>
+        ),
+    },
+    {
       title: <Tag color="green">数量</Tag>,
       dataIndex: "quantity",
       key: "quantity",
@@ -246,13 +264,28 @@ export const AssemblyManagement = memo(() => {
       dataIndex: "parent_product_id",
       key: "parent_product_id",
       render: (id: string) => (
-        <span
-          style={{ cursor: "pointer", fontWeight: 600, color: "#1677ff" }}
-          onClick={() => showDrawer(id)}
-          title="点击编辑该父产品的组装关系"
-        >
-          {products.find((p) => p.id === id)?.product_name || id}
-        </span>
+        <div>
+          <span
+            style={{ cursor: "pointer", fontWeight: 600, color: "#1677ff" }}
+            onClick={() => showDrawer(id)}
+            title="点击编辑该父产品的组装关系"
+          >
+            {products.find((p) => p.id === id)?.product_name || id}
+          </span>
+          {/* 显示该父产品下第一个组装关系的组装名称 */}
+          {(() => {
+            const firstAssembly = assemblies.find(
+              (a) => a.parent_product_id === id,
+            );
+            return firstAssembly?.assembly_name ? (
+              <div style={{ marginTop: 4 }}>
+                <Tag color="cyan" style={{ fontSize: "12px" }}>
+                  组装名称: {firstAssembly.assembly_name}
+                </Tag>
+              </div>
+            ) : null;
+          })()}
+        </div>
       ),
     },
     {
@@ -411,12 +444,18 @@ export const AssemblyManagement = memo(() => {
               ))}
             </Select>
           </Form.Item>
+          <Form.Item
+            name="assembly_name"
+            label={<Tag color="cyan">组装名称</Tag>}
+          >
+            <Input placeholder="如：主装配、子装配" />
+          </Form.Item>
           <Form.List name="assemblies">
             {(fields, { add, remove }) => (
               <>
                 {fields.map((field) => (
                   <Row gutter={8} key={String(field.key)} align="middle">
-                    <Col span={7}>
+                    <Col span={8}>
                       <Form.Item
                         {...field}
                         name={[field.name, "child_product_id"]}
@@ -465,7 +504,7 @@ export const AssemblyManagement = memo(() => {
                         <Input placeholder="如：A1、B2" />
                       </Form.Item>
                     </Col>
-                    <Col span={6}>
+                    <Col span={5}>
                       <Form.Item
                         {...field}
                         name={[field.name, "notes"]}

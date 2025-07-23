@@ -8,6 +8,7 @@ export interface Assembly {
   is_active: boolean;
   is_deleted: boolean;
   attributes?: Record<string, any>;
+  assembly_name?: string;
   created_at: string;
   updated_at: string;
 }
@@ -21,6 +22,7 @@ export interface CreateAssemblyRequest {
   is_active?: boolean;
   is_deleted?: boolean;
   attributes?: Record<string, any>;
+  assembly_name?: string;
 }
 
 export interface UpdateAssemblyRequest extends Partial<CreateAssemblyRequest> {
