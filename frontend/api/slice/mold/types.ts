@@ -16,6 +16,7 @@ export interface Mold extends BaseResponse {
   ejector_number: number;
   status: string;
   remark: string;
+  image_data?: string;
 }
 
 export interface CreateMoldRequest {
@@ -34,6 +35,7 @@ export interface CreateMoldRequest {
   ejector_number: number;
   status: string;
   remark?: string;
+  image_data?: string;
 }
 
 export interface UpdateMoldRequest extends Partial<CreateMoldRequest> {

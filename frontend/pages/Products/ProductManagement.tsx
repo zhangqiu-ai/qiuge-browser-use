@@ -14,9 +14,15 @@ import {
   Modal,
   InputNumber,
   Tabs,
+  Upload,
+  Image,
 } from "antd";
 import type { TableProps } from "antd";
-import { PlusOutlined } from "@ant-design/icons";
+import {
+  PlusOutlined,
+  UploadOutlined,
+  DeleteOutlined,
+} from "@ant-design/icons";
 import { useProductsStore } from "../../stores/slice/useProductsStore";
 import { useCustomerStore } from "../../stores/slice/useCustomerStore";
 import { useMoldsStore } from "../../stores/slice/useMoldsStore";
@@ -52,6 +58,7 @@ export const ProductManagement = memo(() => {
   const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(
     null,
   );
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
 
   useEffect(() => {
     fetchProducts(queryParams);
@@ -82,8 +89,15 @@ export const ProductManagement = memo(() => {
     setEditingProduct(product);
     if (product) {
       form.setFieldsValue(product);
+      // 设置图片预览
+      if (product.image_data) {
+        setImageUrl(`data:image/jpeg;base64,${product.image_data}`);
+      } else {
+        setImageUrl(null);
+      }
     } else {
       form.resetFields();
+      setImageUrl(null);
     }
     setIsDrawerVisible(true);
   };
@@ -92,19 +106,50 @@ export const ProductManagement = memo(() => {
     setIsDrawerVisible(false);
     setEditingProduct(null);
     form.resetFields();
+    setImageUrl(null);
   };
 
   const onFinish = async (values: any) => {
     try {
+      // 处理图片数据
+      let imageData = null;
+      if (imageUrl && imageUrl.startsWith("data:")) {
+        // 从 base64 数据 URL 中提取 base64 字符串
+        imageData = imageUrl.split(",")[1];
+      }
+
+      const submitData = {
+        ...values,
+        image_data: imageData,
+      };
+
       if (editingProduct) {
-        await updateProduct({ ...values, id: editingProduct.id });
+        await updateProduct({ ...submitData, id: editingProduct.id });
       } else {
-        await createProduct(values);
+        await createProduct(submitData);
       }
       onDrawerClose();
     } catch (e) {
       // Error is already handled by the store
     }
+  };
+
+  // 处理图片上传
+  const handleImageUpload = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const result = e.target?.result as string;
+      setImageUrl(result);
+      form.setFieldsValue({ image_data: result.split(",")[1] });
+    };
+    reader.readAsDataURL(file);
+    return false; // 阻止默认上传行为
+  };
+
+  // 删除图片
+  const handleRemoveImage = () => {
+    setImageUrl(null);
+    form.setFieldsValue({ image_data: null });
   };
 
   const handleDelete = (id: string) => {
@@ -159,6 +204,22 @@ export const ProductManagement = memo(() => {
     { title: "产品名称", dataIndex: "product_name", key: "product_name" },
     { title: "产品类型", dataIndex: "product_type", key: "product_type" },
     { title: "状态", dataIndex: "status", key: "status" },
+    {
+      title: "产品图片",
+      key: "image",
+      render: (_, record) =>
+        record.image_data ? (
+          <Image
+            width={50}
+            height={50}
+            src={`data:image/jpeg;base64,${record.image_data}`}
+            style={{ objectFit: "cover", borderRadius: 4 }}
+            fallback="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMIAAADDCAYAAADQvc6UAAABRWlDQ1BJQ0MgUHJvZmlsZQAAKJFjYGASSSwoyGFhYGDIzSspCnJ3UoiIjFJgf8LAwSDCIMogwMCcmFxc4BgQ4ANUwgCjUcG3awyMIPqyLsis7PPOq3QdDFcvjV3jOD1boQVTPQrgSkktTgbSf4A4LbmgqISBgTEFyFYuLykAsTuAbJEioKOA7DkgdjqEvQHEToKwj4DVhAQ5A9k3gGyB5IxEoBmML4BsnSQk8XQkNtReEOBxcfXxUQg1Mjc0dyHgXNJBSWpFCYh2zi+oLMpMzyhRcASGUqqCZ16yno6CkYGRAQMDKMwhqj/fAIcloxgHQqxAjIHBEugw5sUIsSQpBobtQPdLciLEVJYzMPBHMDBsayhILEqEO4DxG0txmrERhM29nYGBddr//5/DGRjYNRkY/l7////39v///y4Dmn+LgeHANwDrkl1AuO+pmgAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAwqADAAQAAAABAAAAwwAAAAD9b/HnAAAHlklEQVR4Ae3dP3Ik1RnG4W+FgYxN"
+          />
+        ) : (
+          <span style={{ color: "#999" }}>无图片</span>
+        ),
+    },
     {
       title: "操作",
       key: "action",
@@ -333,6 +394,41 @@ export const ProductManagement = memo(() => {
                         </Option>
                       ))}
                     </Select>
+                  </Form.Item>
+                </Col>
+                <Col span={12}>
+                  <Form.Item name="image_data" label="产品图片">
+                    <div
+                      style={{ display: "flex", alignItems: "center", gap: 8 }}
+                    >
+                      {imageUrl ? (
+                        <>
+                          <Image
+                            width={80}
+                            height={80}
+                            src={imageUrl}
+                            style={{ objectFit: "cover", borderRadius: 4 }}
+                            fallback="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMIAAADDCAYAAADQvc6UAAABRWlDQ1BJQ0MgUHJvZmlsZQAAKJFjYGASSSwoyGFhYGDIzSspCnJ3UoiIjFJgf8LAwSDCIMogwMCcmFxc4BgQ4ANUwgCjUcG3awyMIPqyLsis7PPOq3QdDFcvjV3jOD1boQVTPQrgSkktTgbSf4A4LbmgqISBgTEFyFYuLykAsTuAbJEioKOA7DkgdjqEvQHEToKwj4DVhAQ5A9k3gGyB5IxEoBmML4BsnSQk8XQkNtReEOBxcfXxUQg1Mjc0dyHgXNJBSWpFCYh2zi+oLMpMzyhRcASGUqqCZ16yno6CkYGRAQMDKMwhqj/fAIcloxgHQqxAjIHBEugw5sUIsSQpBobtQPdLciLEVJYzMPBHMDBsayhILEqEO4DxG0txmrERhM29nYGBddr//5/DGRjYNRkY/l7////39v///y4Dmn+LgeHANwDrkl1AuO+pmgAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAwqADAAQAAAABAAAAwwAAAAD9b/HnAAAHlklEQVR4Ae3dP3Ik1RnG4W+FgYxN"
+                          />
+                          <Button
+                            type="text"
+                            icon={<DeleteOutlined />}
+                            onClick={handleRemoveImage}
+                            danger
+                          >
+                            删除
+                          </Button>
+                        </>
+                      ) : (
+                        <Upload
+                          beforeUpload={handleImageUpload}
+                          showUploadList={false}
+                          accept="image/*"
+                        >
+                          <Button icon={<UploadOutlined />}>上传图片</Button>
+                        </Upload>
+                      )}
+                    </div>
                   </Form.Item>
                 </Col>
               </Row>

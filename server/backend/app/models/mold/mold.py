@@ -1,5 +1,5 @@
 import uuid
-from sqlmodel import Field, SQLModel, Relationship
+from sqlmodel import Field, SQLModel, Relationship, LargeBinary
 from typing import Optional, List, Dict, Any, TYPE_CHECKING
 from decimal import Decimal
 from sqlalchemy import JSON, Numeric
@@ -103,6 +103,8 @@ class MoldBase(MoldTechnicalRequirementBase):
     location: str | None = Field(default=None, max_length=100)  # 模具存放位置
     maintenance_cycle: int | None = Field(default=None)  # 维护周期(天)
     last_maintenance_date: Optional[datetime] | None = None  # 上次维护日期
+    
+    image_data: bytes | None = Field(default=None, sa_type=LargeBinary)
 
     # 技术参数
     technical_requirements: str | None = Field(default=None)  # 技术要求
@@ -166,6 +168,7 @@ class MoldUpdate(SQLModel):
     notes: Optional[str] = None
     is_active: Optional[bool] = None
     attributes: Optional[dict] = None
+    image_data: Optional[bytes] = None
 
 
 # Database model

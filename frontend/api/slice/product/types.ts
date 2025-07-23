@@ -22,6 +22,7 @@ export interface Product extends BaseResponse {
   quotation_id?: string;
   mold_id?: string;
   plastic_id?: string;
+  image_data?: string;
 }
 
 export interface CreateProductRequest {
@@ -46,6 +47,7 @@ export interface CreateProductRequest {
   quotation_id?: string;
   mold_id?: string;
   plastic_id?: string;
+  image_data?: string;
 }
 
 export interface UpdateProductRequest extends Partial<CreateProductRequest> {

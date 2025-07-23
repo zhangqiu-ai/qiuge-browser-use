@@ -11,6 +11,9 @@ if TYPE_CHECKING:
 
 # 组装关系基类
 class ProductAssemblyBase(SQLModel):
+    assembly_name: Optional[str] = Field(
+        default=None, max_length=100, description="组装名称"
+    )
     parent_product_id: Optional[uuid.UUID] = Field(
         foreign_key="product.id", description="父产品ID"
     )
@@ -36,6 +39,7 @@ class ProductAssemblyCreate(ProductAssemblyBase):
 
 # 更新用
 class ProductAssemblyUpdate(SQLModel):
+    assembly_name: Optional[str] = None
     quantity: Optional[int] = None
     position: Optional[str] = None
     notes: Optional[str] = None

@@ -1,6 +1,6 @@
 import uuid
 from app.models.assembly.assembly import ProductAssembly
-from sqlmodel import Field, SQLModel, Relationship
+from sqlmodel import Field, SQLModel, Relationship, LargeBinary
 from typing import Optional, List, Dict, Any, TYPE_CHECKING
 from decimal import Decimal
 from sqlalchemy import JSON, Numeric
@@ -30,6 +30,7 @@ class ProductBase(SQLModel):
     product_number: str = Field(index=True, max_length=50)  # 产品编号
     product_name: str = Field(max_length=255)  # 产品名称
     product_type: str = Field(max_length=50)  # 产品类型
+    image_data: bytes | None = Field(default=None, sa_type=LargeBinary)
 
     # 产品规格
     specifications: Dict[str, Any] = Field(
@@ -90,6 +91,7 @@ class ProductUpdate(SQLModel):
     product_number: Optional[str] | None = Field(default=None, max_length=50)
     product_name: Optional[str] | None = Field(default=None, max_length=255)
     product_type: Optional[str] | None = Field(default=None, max_length=50)
+    image_data: bytes | None = Field(default=None, sa_type=LargeBinary)
     specifications: Optional[Dict[str, Any]] | None = None
     technical_parameters: Optional[Dict[str, Any]] | None = None
     packaging_info: Optional[Dict[str, Any]] | None = None
