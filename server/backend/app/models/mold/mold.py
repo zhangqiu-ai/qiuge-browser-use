@@ -154,7 +154,7 @@ class MoldUpdate(SQLModel):
     planned_delivery_date: Optional[datetime] = None
     actual_delivery_date: Optional[datetime] = None
     mold_transfer_date: Optional[datetime] = None
-    cavity_number: Optional[int] = None
+    cavity_number: Optional[str] = None
     mold_size: Optional[str] = None
     mold_material: Optional[str] = None
     status: Optional[str] = None

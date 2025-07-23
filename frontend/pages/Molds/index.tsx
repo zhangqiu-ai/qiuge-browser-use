@@ -12,9 +12,15 @@ import {
   Row,
   Col,
   Modal,
+  Upload,
+  Image,
 } from "antd";
 import type { TableProps } from "antd";
-import { PlusOutlined } from "@ant-design/icons";
+import {
+  PlusOutlined,
+  UploadOutlined,
+  DeleteOutlined,
+} from "@ant-design/icons";
 import { useMoldsStore } from "../../stores/slice/useMoldsStore";
 import { useCustomerStore } from "../../stores/slice/useCustomerStore";
 import { Mold } from "../../api/slice/mold/types";
@@ -42,6 +48,7 @@ export const Molds = memo(() => {
   const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(
     null,
   );
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
 
   useEffect(() => {
     fetchMolds(queryParams);
@@ -60,8 +67,15 @@ export const Molds = memo(() => {
     setEditingMold(mold);
     if (mold) {
       form.setFieldsValue(mold);
+      // 设置图片预览
+      if (mold.image_data) {
+        setImageUrl(`data:image/jpeg;base64,${mold.image_data}`);
+      } else {
+        setImageUrl(null);
+      }
     } else {
       form.resetFields();
+      setImageUrl(null);
     }
     setIsDrawerVisible(true);
   };
@@ -70,19 +84,50 @@ export const Molds = memo(() => {
     setIsDrawerVisible(false);
     setEditingMold(null);
     form.resetFields();
+    setImageUrl(null);
   };
 
   const onFinish = async (values: any) => {
     try {
+      // 处理图片数据
+      let imageData = null;
+      if (imageUrl && imageUrl.startsWith("data:")) {
+        // 从 base64 数据 URL 中提取 base64 字符串
+        imageData = imageUrl.split(",")[1];
+      }
+
+      const submitData = {
+        ...values,
+        image_data: imageData,
+      };
+
       if (editingMold) {
-        await updateMold({ ...values, id: editingMold.id });
+        await updateMold({ ...submitData, id: editingMold.id });
       } else {
-        await createMold(values);
+        await createMold(submitData);
       }
       onDrawerClose();
     } catch (e) {
       // Error is already handled and displayed by the store
     }
+  };
+
+  // 处理图片上传
+  const handleImageUpload = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const result = e.target?.result as string;
+      setImageUrl(result);
+      form.setFieldsValue({ image_data: result.split(",")[1] });
+    };
+    reader.readAsDataURL(file);
+    return false; // 阻止默认上传行为
+  };
+
+  // 删除图片
+  const handleRemoveImage = () => {
+    setImageUrl(null);
+    form.setFieldsValue({ image_data: null });
   };
 
   const handleDelete = (id: string) => {
@@ -147,6 +192,22 @@ export const Molds = memo(() => {
       title: "位置",
       dataIndex: "location",
       key: "location",
+    },
+    {
+      title: "模具图片",
+      key: "image",
+      render: (_, record) =>
+        record.image_data ? (
+          <Image
+            width={50}
+            height={50}
+            src={`data:image/jpeg;base64,${record.image_data}`}
+            style={{ objectFit: "cover", borderRadius: 4 }}
+            fallback="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMIAAADDCAYAAADQvc6UAAABRWlDQ1BJQ0MgUHJvZmlsZQAAKJFjYGASSSwoyGFhYGDIzSspCnJ3UoiIjFJgf8LAwSDCIMogwMCcmFxc4BgQ4ANUwgCjUcG3awyMIPqyLsis7PPOq3QdDFcvjV3jOD1boQVTPQrgSkktTgbSf4A4LbmgqISBgTEFyFYuLykAsTuAbJEioKOA7DkgdjqEvQHEToKwj4DVhAQ5A9k3gGyB5IxEoBmML4BsnSQk8XQkNtReEOBxcfXxUQg1Mjc0dyHgXNJBSWpFCYh2zi+oLMpMzyhRcASGUqqCZ16yno6CkYGRAQMDKMwhqj/fAIcloxgHQqxAjIHBEugw5sUIsSQpBobtQPdLciLEVJYzMPBHMDBsayhILEqEO4DxG0txmrERhM29nYGBddr//5/DGRjYNRkY/l7////39v///y4Dmn+LgeHANwDrkl1AuO+pmgAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAwqADAAQAAAABAAAAwwAAAAD9b/HnAAAHlklEQVR4Ae3dP3Ik1RnG4W+FgYxN"
+          />
+        ) : (
+          <span style={{ color: "#999" }}>无图片</span>
+        ),
     },
     {
       title: "操作",
@@ -302,7 +363,7 @@ export const Molds = memo(() => {
           <Row gutter={16}>
             <Col span={12}>
               <Form.Item name="cavity_number" label="腔数">
-                <Input type="number" placeholder="例如：4" />
+                <Input placeholder="例如：4" />
               </Form.Item>
             </Col>
             <Col span={12}>
@@ -317,6 +378,41 @@ export const Molds = memo(() => {
                 <Input placeholder="例如：500x300x400 mm" />
               </Form.Item>
             </Col>
+            <Col span={12}>
+              <Form.Item name="image_data" label="模具图片">
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  {imageUrl ? (
+                    <>
+                      <Image
+                        width={80}
+                        height={80}
+                        src={imageUrl}
+                        style={{ objectFit: "cover", borderRadius: 4 }}
+                        fallback="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMIAAADDCAYAAADQvc6UAAABRWlDQ1BJQ0MgUHJvZmlsZQAAKJFjYGASSSwoyGFhYGDIzSspCnJ3UoiIjFJgf8LAwSDCIMogwMCcmFxc4BgQ4ANUwgCjUcG3awyMIPqyLsis7PPOq3QdDFcvjV3jOD1boQVTPQrgSkktTgbSf4A4LbmgqISBgTEFyFYuLykAsTuAbJEioKOA7DkgdjqEvQHEToKwj4DVhAQ5A9k3gGyB5IxEoBmML4BsnSQk8XQkNtReEOBxcfXxUQg1Mjc0dyHgXNJBSWpFCYh2zi+oLMpMzyhRcASGUqqCZ16yno6CkYGRAQMDKMwhqj/fAIcloxgHQqxAjIHBEugw5sUIsSQpBobtQPdLciLEVJYzMPBHMDBsayhILEqEO4DxG0txmrERhM29nYGBddr//5/DGRjYNRkY/l7////39v///y4Dmn+LgeHANwDrkl1AuO+pmgAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAwqADAAQAAAABAAAAwwAAAAD9b/HnAAAHlklEQVR4Ae3dP3Ik1RnG4W+FgYxN"
+                      />
+                      <Button
+                        type="text"
+                        icon={<DeleteOutlined />}
+                        onClick={handleRemoveImage}
+                        danger
+                      >
+                        删除
+                      </Button>
+                    </>
+                  ) : (
+                    <Upload
+                      beforeUpload={handleImageUpload}
+                      showUploadList={false}
+                      accept="image/*"
+                    >
+                      <Button icon={<UploadOutlined />}>上传图片</Button>
+                    </Upload>
+                  )}
+                </div>
+              </Form.Item>
+            </Col>
+          </Row>
+          <Row gutter={16}>
             <Col span={24}>
               <Form.Item name="notes" label="备注">
                 <Input.TextArea rows={4} placeholder="附加说明" />
