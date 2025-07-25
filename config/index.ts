@@ -18,25 +18,62 @@ const config = {
       key: "dashboard",
       name: "menu.dashboard",
     },
-    customers: {
-      path: "/customers",
-      key: "customers",
+
+    partners: {
+      path: "/partners",
+      key: "partners",
+      name: "menu.partners",
+    },
+    customersManagement: {
+      path: "customers",
+      key: "customers-management",
       name: "menu.customers",
+    },
+    suppliersManagement: {
+      path: "suppliers",
+      key: "suppliers-management",
+      name: "menu.suppliers",
     },
     molds: {
       path: "/molds",
       key: "molds",
       name: "menu.molds",
     },
-    plastics: {
-      path: "/plastics",
-      key: "plastics",
-      name: "menu.plastics",
+    moldManagement: {
+      path: "/mold-management",
+      key: "mold-management",
+      name: "menu.mold-management",
     },
-    projects: {
-      path: "/projects",
-      key: "projects",
+    moldList: {
+      path: "mold-list",
+      key: "mold-list",
+      name: "menu.mold-list",
+    },
+    moldDevelopments: {
+      path: "developments",
+      key: "mold-developments",
+      name: "menu.mold-developments",
+    },
+    moldModifications: {
+      path: "modifications",
+      key: "mold-modifications",
+      name: "menu.mold-modifications",
+    },
+
+    business: {
+      path: "/business",
+      key: "business",
+      name: "menu.business",
+    },
+    projectsManagement: {
+      path: "projects",
+      key: "projects-management",
       name: "menu.projects",
+    },
+    quotationsManagement: {
+      path: "quotations",
+      key: "quotations-management",
+      name: "menu.quotations",
     },
     products: {
       path: "/products",
@@ -44,24 +81,14 @@ const config = {
       name: "menu.products",
     },
     assemblyManagement: {
-      path: "/products/assembly-management",
+      path: "assembly-management",
       key: "assembly-management",
       name: "menu.assembly-management",
     },
     productManagement: {
-      path: "/products/product-management",
+      path: "product-management",
       key: "product-management",
       name: "menu.product-management",
-    },
-    moldDevelopments: {
-      path: "/mold-developments",
-      key: "mold-developments",
-      name: "menu.mold-developments",
-    },
-    moldModifications: {
-      path: "/mold-modifications",
-      key: "mold-modifications",
-      name: "menu.mold-modifications",
     },
     settings: {
       path: "/settings",
@@ -78,40 +105,41 @@ const config = {
       key: "backendCronTask",
       name: "menu.backendCronTask",
     },
-    quotations: {
-      path: "/quotations",
-      key: "quotations",
-      name: "menu.quotations",
+
+    materials: {
+      path: "/materials",
+      key: "materials",
+      name: "menu.materials",
     },
-    roles: {
-      path: "/roles",
-      key: "roles",
-      name: "menu.roles",
-    },
-    positions: {
-      path: "/positions",
-      key: "positions",
-      name: "menu.positions",
-    },
-    steels: {
-      path: "/steels",
-      key: "steels",
+    steelsManagement: {
+      path: "steels",
+      key: "steels-management",
       name: "menu.steels",
     },
-    suppliers: {
-      path: "/suppliers",
-      key: "suppliers",
-      name: "menu.suppliers",
+    plasticsManagement: {
+      path: "plastics",
+      key: "plastics-management",
+      name: "menu.plastics",
+    },
+    admin: {
+      path: "/admin",
+      key: "admin",
+      name: "menu.admin",
+    },
+    rolesManagement: {
+      path: "roles",
+      key: "roles-management",
+      name: "menu.roles",
     },
     positionsManagement: {
-      path: "/positions/management",
+      path: "positions",
       key: "positions-management",
       name: "menu.positions",
     },
     positionTypesManagement: {
-      path: "/positions/types",
+      path: "position-types",
       key: "position-types-management",
-      name: "positions.positionTypes",
+      name: "menu.position-types-management",
     },
     update: {
       path: "/update",
