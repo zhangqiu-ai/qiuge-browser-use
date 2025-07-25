@@ -101,6 +101,9 @@ export const Molds = memo(() => {
 
   const onFinish = async (values: any) => {
     try {
+      console.log("=== 开始提交表单 ===");
+      console.log("表单数据:", values);
+
       // 处理图片数据
       let imageData = null;
       if (imageUrl && imageUrl.startsWith("data:")) {
@@ -114,33 +117,67 @@ export const Molds = memo(() => {
         image_data: imageData,
       };
 
+      console.log("提交的模具数据:", submitData);
+      console.log("选中的产品IDs:", product_ids);
+
       let createdMoldId: string | null = null;
 
       if (editingMold) {
+        console.log("编辑模式 - 更新模具");
         await updateMold({ ...submitData, id: editingMold.id });
         createdMoldId = editingMold.id;
       } else {
+        console.log("新建模式 - 创建模具");
         // 创建模具并获取返回的数据
         const newMold = await createMold(submitData);
+        console.log("创建模具返回结果:", newMold);
         if (newMold) {
           createdMoldId = newMold.id;
+          console.log("新模具ID:", createdMoldId);
         }
       }
 
       // 更新产品关联
-      if (createdMoldId && product_ids) {
+      if (createdMoldId && product_ids && product_ids.length > 0) {
+        console.log("=== 开始更新产品关联 ===");
+        console.log("模具ID:", createdMoldId);
+        console.log("产品IDs:", product_ids);
+
         // 获取当前所有产品
         const allProducts = products;
+        console.log(
+          "当前产品列表:",
+          allProducts.map((p) => ({
+            id: p.id,
+            name: p.product_name,
+            mold_id: p.mold_id,
+          })),
+        );
 
         // 更新选中的产品，设置其 mold_id 为当前模具
         const updatePromises = product_ids.map(async (productId: string) => {
           const product = allProducts.find((p) => p.id === productId);
           if (product) {
-            const { updateProduct } = useProductsStore.getState();
-            await updateProduct({
-              id: productId,
-              mold_id: createdMoldId,
-            });
+            console.log(
+              `准备更新产品: ${product.product_name} (ID: ${productId})`,
+            );
+            console.log(
+              `当前 mold_id: ${product.mold_id}, 新 mold_id: ${createdMoldId}`,
+            );
+
+            try {
+              const { updateProduct } = useProductsStore.getState();
+              const result = await updateProduct({
+                id: productId,
+                mold_id: createdMoldId,
+              });
+              console.log(`产品 ${product.product_name} 更新成功:`, result);
+            } catch (error) {
+              console.error(`产品 ${product.product_name} 更新失败:`, error);
+              throw error;
+            }
+          } else {
+            console.warn(`未找到产品 ID: ${productId}`);
           }
         });
 
@@ -154,10 +191,11 @@ export const Molds = memo(() => {
           const clearPromises = previouslyRelatedProducts
             .filter((p) => !stillRelatedProductIds.has(p.id))
             .map(async (product) => {
+              console.log(`清除产品 ${product.product_name} 的 mold_id`);
               const { updateProduct } = useProductsStore.getState();
               await updateProduct({
                 id: product.id,
-                mold_id: undefined, // 使用 undefined 而不是 null
+                mold_id: undefined,
               });
             });
 
@@ -165,10 +203,20 @@ export const Molds = memo(() => {
         } else {
           await Promise.all(updatePromises);
         }
+
+        console.log("=== 产品关联更新完成 ===");
+      } else {
+        console.log("跳过产品关联更新:", { createdMoldId, product_ids });
       }
 
+      // 重新获取模具列表以显示最新的关联关系
+      console.log("重新获取模具列表...");
+      await fetchMolds(queryParams);
+
       onDrawerClose();
+      console.log("=== 表单提交完成 ===");
     } catch (e) {
+      console.error("提交失败:", e);
       // Error is already handled and displayed by the store
     }
   };

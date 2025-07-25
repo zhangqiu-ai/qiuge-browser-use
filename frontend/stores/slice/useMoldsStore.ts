@@ -57,11 +57,16 @@ export const useMoldsStore = create<MoldsState & MoldsActions>((set, get) => ({
   createMold: async (data: CreateMoldRequest) => {
     set({ isLoading: true });
     try {
+      console.log("开始创建模具，数据:", data);
       const response = await moldService.createMold(data);
+      console.log("createMold API 返回:", response);
       message.success("Mold created successfully.");
-      await get().fetchMolds(get().queryParams);
-      return response.data;
+      // 移除自动刷新，让组件自己控制刷新时机
+      // await get().fetchMolds(get().queryParams);
+      console.log("返回的模具数据:", response);
+      return response; // 直接返回 response，因为后端直接返回 Mold 对象
     } catch (err: any) {
+      console.error("创建模具失败:", err);
       set({ error: err.message });
       message.error(err.message || "Failed to create mold.");
       throw err; // Re-throw to maintain Promise<Mold> type

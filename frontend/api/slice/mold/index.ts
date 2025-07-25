@@ -21,7 +21,7 @@ export const moldService = {
   },
 
   createMold: async (data: CreateMoldRequest) => {
-    const res = await myAxios.post<ApiResponse<Mold>>(moldApi.createMold, data);
+    const res = await myAxios.post<Mold>(moldApi.createMold, data);
     return res.data;
   },
 

@@ -17,7 +17,7 @@ interface ProductsState {
   productStatuses: Record<string, string>;
   fetchProducts: (params: ProductQuery) => Promise<void>;
   createProduct: (data: CreateProductRequest) => Promise<void>;
-  updateProduct: (data: UpdateProductRequest) => Promise<void>;
+  updateProduct: (data: UpdateProductRequest) => Promise<Product>;
   deleteProduct: (id: string) => Promise<void>;
   fetchProductStatuses: () => Promise<void>;
 }
@@ -58,9 +58,12 @@ export const useProductsStore = create<ProductsState>((set, get) => ({
 
   updateProduct: async (data) => {
     try {
-      await productService.updateProduct(data);
+      console.log("更新产品数据:", data);
+      const result = await productService.updateProduct(data);
+      console.log("产品更新API返回:", result);
       message.success("Product updated successfully");
       await get().fetchProducts(get().queryParams);
+      return result.data;
     } catch (error: any) {
       const errorMessage =
         error.response?.data?.detail || "Failed to update product";
