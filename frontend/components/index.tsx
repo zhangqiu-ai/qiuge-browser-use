@@ -10,3 +10,4 @@ export { ForgotPasswordForm } from "./slice/AuthComponents/ForgotPasswordForm";
 export { CustomTitleBar } from "./slice/CustomTitleBar";
 export { AuthGuard } from "./slice/AuthGuard";
 export { ProductInfoDisplay } from "./slice/ProductInfoDisplay";
+export { MoldInfoDisplay } from "./slice/MoldInfoDisplay";

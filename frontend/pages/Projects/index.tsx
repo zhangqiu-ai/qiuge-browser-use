@@ -21,7 +21,10 @@ import { useProjectsStore } from "../../stores/slice/useProjectsStore";
 import { useCustomerStore } from "../../stores/slice/useCustomerStore";
 import { useProductsStore } from "../../stores/slice/useProductsStore";
 import { useMoldsStore } from "../../stores/slice/useMoldsStore";
+import { ProductInfoDisplay, MoldInfoDisplay } from "../../components";
 import { Project } from "../../api/slice/project/types";
+import { Product } from "../../api/slice/product/types";
+import { Mold } from "../../api/slice/mold/types";
 import dayjs from "dayjs";
 
 const { Option } = Select;
@@ -53,6 +56,11 @@ export const Projects = memo(() => {
   const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(
     null,
   );
+  const [isProductInfoModalVisible, setIsProductInfoModalVisible] =
+    useState(false);
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [isMoldInfoModalVisible, setIsMoldInfoModalVisible] = useState(false);
+  const [selectedMold, setSelectedMold] = useState<Mold | null>(null);
 
   useEffect(() => {
     fetchProjects(queryParams);
@@ -165,6 +173,26 @@ export const Projects = memo(() => {
     fetchProjects(queryParams);
   };
 
+  const handleProductInfoClick = (product: Product) => {
+    setSelectedProduct(product);
+    setIsProductInfoModalVisible(true);
+  };
+
+  const handleProductInfoModalClose = () => {
+    setIsProductInfoModalVisible(false);
+    setSelectedProduct(null);
+  };
+
+  const handleMoldInfoClick = (mold: Mold) => {
+    setSelectedMold(mold);
+    setIsMoldInfoModalVisible(true);
+  };
+
+  const handleMoldInfoModalClose = () => {
+    setIsMoldInfoModalVisible(false);
+    setSelectedMold(null);
+  };
+
   const columns: TableProps<Project>["columns"] = [
     {
       title: "项目编号",
@@ -186,7 +214,12 @@ export const Projects = memo(() => {
             {record.product_ids.map((productId) => {
               const product = products.find((p) => p.id === productId);
               return product ? (
-                <Tag key={productId} color="blue">
+                <Tag
+                  key={productId}
+                  color="blue"
+                  onClick={() => handleProductInfoClick(product)}
+                  style={{ cursor: "pointer" }}
+                >
                   {product.product_name}
                 </Tag>
               ) : (
@@ -211,7 +244,12 @@ export const Projects = memo(() => {
             {record.mold_ids.map((moldId) => {
               const mold = molds.find((m) => m.id === moldId);
               return mold ? (
-                <Tag key={moldId} color="green">
+                <Tag
+                  key={moldId}
+                  color="green"
+                  onClick={() => handleMoldInfoClick(mold)}
+                  style={{ cursor: "pointer" }}
+                >
                   {mold.mold_name}
                 </Tag>
               ) : (
@@ -442,6 +480,43 @@ export const Projects = memo(() => {
           </Row>
         </Form>
       </Drawer>
+
+      {/* 产品详情 Modal */}
+      <Modal
+        title="产品详情"
+        open={isProductInfoModalVisible}
+        onCancel={handleProductInfoModalClose}
+        footer={[
+          <Button key="close" onClick={handleProductInfoModalClose}>
+            关闭
+          </Button>,
+        ]}
+        width={800}
+      >
+        {selectedProduct && (
+          <ProductInfoDisplay
+            product={selectedProduct}
+            showBackButton={false}
+          />
+        )}
+      </Modal>
+
+      {/* 模具详情 Modal */}
+      <Modal
+        title="模具详情"
+        open={isMoldInfoModalVisible}
+        onCancel={handleMoldInfoModalClose}
+        footer={[
+          <Button key="close" onClick={handleMoldInfoModalClose}>
+            关闭
+          </Button>,
+        ]}
+        width={800}
+      >
+        {selectedMold && (
+          <MoldInfoDisplay mold={selectedMold} showBackButton={false} />
+        )}
+      </Modal>
     </div>
   );
 });

@@ -27,7 +27,7 @@ import {
 import { useMoldsStore } from "../../stores/slice/useMoldsStore";
 import { useCustomerStore } from "../../stores/slice/useCustomerStore";
 import { useProductsStore } from "../../stores/slice/useProductsStore";
-import { ProductInfoDisplay } from "../../components";
+import { ProductInfoDisplay, MoldInfoDisplay } from "../../components";
 import { Mold } from "../../api/slice/mold/types";
 
 const { Option } = Select;
@@ -58,6 +58,8 @@ export const Molds = memo(() => {
   const [isProductsModalVisible, setIsProductsModalVisible] = useState(false);
   const [selectedMold, setSelectedMold] = useState<Mold | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<any>(null);
+  const [isMoldInfoModalVisible, setIsMoldInfoModalVisible] = useState(false);
+  const [currentMold, setCurrentMold] = useState<Mold | null>(null);
 
   useEffect(() => {
     fetchMolds(queryParams);
@@ -247,8 +249,15 @@ export const Molds = memo(() => {
 
   const showMoldProducts = (mold: Mold, product?: any) => {
     setSelectedMold(mold);
-    setSelectedProduct(product || null);
+    if (product) {
+      setSelectedProduct(product);
+    }
     setIsProductsModalVisible(true);
+  };
+
+  const showMoldInfo = (mold: Mold) => {
+    setCurrentMold(mold);
+    setIsMoldInfoModalVisible(true);
   };
 
   const handleDelete = (id: string) => {
@@ -360,6 +369,9 @@ export const Molds = memo(() => {
       key: "action",
       render: (_, record) => (
         <Space size="middle">
+          <Button type="link" onClick={() => showMoldInfo(record)}>
+            查看
+          </Button>
           <Button type="link" onClick={() => showDrawer(record)}>
             编辑
           </Button>
@@ -674,6 +686,21 @@ export const Molds = memo(() => {
             })()}
           </div>
         )}
+      </Modal>
+
+      {/* 显示模具详情 Modal */}
+      <Modal
+        title={currentMold?.mold_name || "模具详情"}
+        open={isMoldInfoModalVisible}
+        onCancel={() => setIsMoldInfoModalVisible(false)}
+        footer={[
+          <Button key="close" onClick={() => setIsMoldInfoModalVisible(false)}>
+            关闭
+          </Button>,
+        ]}
+        width={800}
+      >
+        {currentMold && <MoldInfoDisplay mold={currentMold} />}
       </Modal>
     </div>
   );
