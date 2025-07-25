@@ -113,13 +113,22 @@ async def create_mold(
         )
 
     # 检查模具编号是否已存在
-    statement = select(Mold).where(col(Mold.mold_number) == mold_in.mold_number)
-    existing_mold = (await session.exec(statement)).first()
-    if existing_mold:
-        raise HTTPException(
-            status_code=400,
-            detail="Mold with this number already exists",
-        )
+    try:
+        statement = select(Mold).where(col(Mold.mold_number) == mold_in.mold_number)
+        existing_mold = (await session.exec(statement)).first()
+        if existing_mold:
+            raise HTTPException(
+                status_code=400,
+                detail="Mold with this number already exists",
+            )
+    except Exception as e:
+        # 如果不是重复编号错误，重新抛出
+        if "already exists" not in str(e):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Error checking mold number: {str(e)}",
+            )
+        raise e
 
     # 如果指定了报价单ID，检查报价单是否存在
     if mold_in.quotation_id:
@@ -155,12 +164,25 @@ async def create_mold(
             )
 
     # 创建新模具
-    mold = Mold.from_orm(mold_in)
-    session.add(mold)
-    await session.commit()
-    await session.refresh(mold)
-
-    return mold
+    try:
+        mold_data = mold_in.dict()
+        # 确保必要的字段有默认值
+        if 'status' not in mold_data or not mold_data['status']:
+            mold_data['status'] = MoldStatus.PLANNING
+        if 'is_active' not in mold_data:
+            mold_data['is_active'] = True
+            
+        mold = Mold(**mold_data)
+        session.add(mold)
+        await session.commit()
+        await session.refresh(mold)
+        return mold
+    except Exception as e:
+        await session.rollback()
+        raise HTTPException(
+            status_code=400,
+            detail=f"Error creating mold: {str(e)}",
+        )
 
 
 @router.get("/{mold_id}", response_model=MoldPublic)
@@ -228,20 +250,41 @@ async def delete_mold(
     session: AsyncSession = Depends(deps.get_session),
 ) -> Any:
     """
-    删除模具（软删除）。
+    删除模具。
     """
     mold = await session.get(Mold, mold_id)
     if not mold:
-        raise HTTPException(status_code=404, detail="Mold not found")
-
-    # 软删除：将 is_active 设置为 False
-    mold.is_active = False
-    mold.updated_at = datetime.now()
-
-    session.add(mold)
-    await session.commit()
-
-    return {"message": "Mold deleted successfully"}
+        raise HTTPException(
+            status_code=404, 
+            detail="Mold not found"
+        )
+    
+    try:
+        # 级联删除：清理相关引用
+        # 1. 清理项目中的mold_ids
+        from app.models.project.project import Project
+        projects = await session.exec(select(Project).where(Project.mold_ids.is_not(None))).all()
+        for project in projects:
+            if project.mold_ids and str(mold_id) in project.mold_ids:
+                project.mold_ids = [mid for mid in project.mold_ids if mid != str(mold_id)]
+                if not project.mold_ids:  # 如果列表为空，设置为None
+                    project.mold_ids = None
+                session.add(project)
+        
+        # 2. 清理产品的mold_id引用
+        from app.models.product.product import Product
+        products = await session.exec(select(Product).where(Product.mold_id == mold_id)).all()
+        for product in products:
+            product.mold_id = None
+            session.add(product)
+        
+        # 3. 删除模具本身
+        await session.delete(mold)
+        await session.commit()
+        return {"message": "Mold deleted successfully"}
+    except Exception as e:
+        await session.rollback()
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.get("/enums/status", response_model=List[str])

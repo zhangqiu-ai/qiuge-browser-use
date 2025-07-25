@@ -161,10 +161,30 @@ async def delete_product(
         )
     
     try:
-        # 软删除
-        product.is_active = False
-        product.updated_at = cn_now()
-        session.add(product)
+        # 级联删除：清理相关引用
+        # 1. 清理项目中的product_ids
+        from app.models.project.project import Project
+        projects = await session.exec(select(Project).where(Project.product_ids.is_not(None))).all()
+        for project in projects:
+            if project.product_ids and str(product_id) in project.product_ids:
+                project.product_ids = [pid for pid in project.product_ids if pid != str(product_id)]
+                if not project.product_ids:  # 如果列表为空，设置为None
+                    project.product_ids = None
+                session.add(project)
+        
+        # 2. 清理组装关系
+        from app.models.assembly.assembly import Assembly
+        assemblies = await session.exec(
+            select(Assembly).where(
+                (Assembly.parent_product_id == product_id) | 
+                (Assembly.child_product_id == product_id)
+            )
+        ).all()
+        for assembly in assemblies:
+            await session.delete(assembly)
+        
+        # 3. 删除产品本身
+        await session.delete(product)
         await session.commit()
         return {"message": "Product deleted successfully"}
     except Exception as e:

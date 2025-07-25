@@ -173,6 +173,18 @@ export const Projects = memo(() => {
     fetchProjects(queryParams);
   };
 
+  const handleCleanupInvalidReferences = async () => {
+    try {
+      // 这里可以调用后端API来清理无效的引用
+      // 暂时先刷新数据
+      await fetchProjects(queryParams);
+      await fetchProducts({ page: 1, size: 999 });
+      await fetchMolds({ page: 1, size: 999 });
+    } catch (e) {
+      console.error("清理无效引用失败:", e);
+    }
+  };
+
   const handleProductInfoClick = (product: Product) => {
     setSelectedProduct(product);
     setIsProductInfoModalVisible(true);
@@ -209,9 +221,19 @@ export const Projects = memo(() => {
         if (!record.product_ids || record.product_ids.length === 0) {
           return <span style={{ color: "#999" }}>无关联产品</span>;
         }
+
+        // 过滤掉已删除的产品
+        const validProductIds = record.product_ids.filter((productId) =>
+          products.some((p) => p.id === productId),
+        );
+
+        if (validProductIds.length === 0) {
+          return <span style={{ color: "#999" }}>无关联产品</span>;
+        }
+
         return (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-            {record.product_ids.map((productId) => {
+            {validProductIds.map((productId) => {
               const product = products.find((p) => p.id === productId);
               return product ? (
                 <Tag
@@ -239,9 +261,19 @@ export const Projects = memo(() => {
         if (!record.mold_ids || record.mold_ids.length === 0) {
           return <span style={{ color: "#999" }}>无关联模具</span>;
         }
+
+        // 过滤掉已删除的模具
+        const validMoldIds = record.mold_ids.filter((moldId) =>
+          molds.some((m) => m.id === moldId),
+        );
+
+        if (validMoldIds.length === 0) {
+          return <span style={{ color: "#999" }}>无关联模具</span>;
+        }
+
         return (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-            {record.mold_ids.map((moldId) => {
+            {validMoldIds.map((moldId) => {
               const mold = molds.find((m) => m.id === moldId);
               return mold ? (
                 <Tag
@@ -306,6 +338,9 @@ export const Projects = memo(() => {
           <Col span={8} style={{ textAlign: "right" }}>
             <Space>
               <Button onClick={handleReset}>重置</Button>
+              <Button onClick={handleCleanupInvalidReferences} type="default">
+                清理无效引用
+              </Button>
               <Button
                 type="primary"
                 icon={<PlusOutlined />}

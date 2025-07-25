@@ -27,6 +27,8 @@ import {
 import { useMoldsStore } from "../../stores/slice/useMoldsStore";
 import { useCustomerStore } from "../../stores/slice/useCustomerStore";
 import { useProductsStore } from "../../stores/slice/useProductsStore";
+import { usePlasticsStore } from "../../stores/slice/usePlasticsStore";
+import { useSteelsStore } from "../../stores/slice/useSteelsStore";
 import { ProductInfoDisplay, MoldInfoDisplay } from "../../components";
 import { Mold } from "../../api/slice/mold/types";
 
@@ -47,6 +49,8 @@ export const Molds = memo(() => {
   } = useMoldsStore();
   const { customers, fetchCustomers } = useCustomerStore();
   const { products, fetchProducts } = useProductsStore();
+  const { plastics, fetchPlastics } = usePlasticsStore();
+  const { steels, fetchSteels } = useSteelsStore();
   const [isDrawerVisible, setIsDrawerVisible] = useState(false);
   const [editingMold, setEditingMold] = useState<Mold | null>(null);
   const [form] = Form.useForm();
@@ -65,7 +69,16 @@ export const Molds = memo(() => {
     fetchMolds(queryParams);
     fetchCustomers({ page: 1, size: 999 });
     fetchProducts({ page: 1, size: 999 });
-  }, [fetchMolds, fetchCustomers, fetchProducts, queryParams]);
+    fetchPlastics({ page: 1, size: 999 });
+    fetchSteels({ skip: 0, limit: 999 });
+  }, [
+    fetchMolds,
+    fetchCustomers,
+    fetchProducts,
+    fetchPlastics,
+    fetchSteels,
+    queryParams,
+  ]);
 
   const handleTableChange = (pagination: any) => {
     fetchMolds({
@@ -358,7 +371,7 @@ export const Molds = memo(() => {
             height={50}
             src={`data:image/jpeg;base64,${record.image_data}`}
             style={{ objectFit: "cover", borderRadius: 4 }}
-            fallback="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMIAAADDCAYAAADQvc6UAAABRWlDQ1BJQ0MgUHJvZmlsZQAAKJFjYGASSSwoyGFhYGDIzSspCnJ3UoiIjFJgf8LAwSDCIMogwMCcmFxc4BgQ4ANUwgCjUcG3awyMIPqyLsis7PPOq3QdDFcvjV3jOD1boQVTPQrgSkktTgbSf4A4LbmgqISBgTEFyFYuLykAsTuAbJEioKOA7DkgdjqEvQHEToKwj4DVhAQ5A9k3gGyB5IxEoBmML4BsnSQk8XQkNtReEOBxcfXxUQg1Mjc0dyHgXNJBSWpFCYh2zi+oLMpMzyhRcASGUqqCZ16yno6CkYGRAQMDKMwhqj/fAIcloxgHQqxAjIHBEugw5sUIsSQpBobtQPdLciLEVJYzMPBHMDBsayhILEqEO4DxG0txmrERhM29nYGBddr//5/DGRjYNRkY/l7////39v///y4Dmn+LgeHANwDrkl1AuO+pmgAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAwqADAAQAAAABAAAAwwAAAAD9b/HnAAAHlklEQVR4Ae3dP3Ik1RnG4W+FgYxN"
+            fallback="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
           />
         ) : (
           <span style={{ color: "#999" }}>无图片</span>
@@ -544,8 +557,19 @@ export const Molds = memo(() => {
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item name="mold_material" label="模具材料">
-                <Input placeholder="例如：P20, H13" />
+              <Form.Item name="steel_id" label="钢材材料">
+                <Select
+                  placeholder="请选择钢材材料"
+                  allowClear
+                  showSearch
+                  optionFilterProp="children"
+                >
+                  {steels.map((steel) => (
+                    <Option key={steel.id} value={steel.id}>
+                      {steel.material_name} ({steel.material_code})
+                    </Option>
+                  ))}
+                </Select>
               </Form.Item>
             </Col>
           </Row>
@@ -553,6 +577,29 @@ export const Molds = memo(() => {
             <Col span={12}>
               <Form.Item name="mold_size" label="模具尺寸">
                 <Input placeholder="例如：500x300x400 mm" />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item name="mold_material" label="模具材质">
+                <Input placeholder="例如：P20, H13, 718等" />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item name="plastic_id" label="塑料材料">
+                <Select
+                  placeholder="请选择塑料材料"
+                  allowClear
+                  showSearch
+                  optionFilterProp="children"
+                >
+                  {plastics.map((plastic) => (
+                    <Option key={plastic.id} value={plastic.id}>
+                      {plastic.material_name} ({plastic.material_code})
+                    </Option>
+                  ))}
+                </Select>
               </Form.Item>
             </Col>
             <Col span={12}>
@@ -565,7 +612,6 @@ export const Molds = memo(() => {
                         height={80}
                         src={imageUrl}
                         style={{ objectFit: "cover", borderRadius: 4 }}
-                        fallback="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMIAAADDCAYAAADQvc6UAAABRWlDQ1BJQ0MgUHJvZmlsZQAAKJFjYGASSSwoyGFhYGDIzSspCnJ3UoiIjFJgf8LAwSDCIMogwMCcmFxc4BgQ4ANUwgCjUcG3awyMIPqyLsis7PPOq3QdDFcvjV3jOD1boQVTPQrgSkktTgbSf4A4LbmgqISBgTEFyFYuLykAsTuAbJEioKOA7DkgdjqEvQHEToKwj4DVhAQ5A9k3gGyB5IxEoBmML4BsnSQk8XQkNtReEOBxcfXxUQg1Mjc0dyHgXNJBSWpFCYh2zi+oLMpMzyhRcASGUqqCZ16yno6CkYGRAQMDKMwhqj/fAIcloxgHQqxAjIHBEugw5sUIsSQpBobtQPdLciLEVJYzMPBHMDBsayhILEqEO4DxG0txmrERhM29nYGBddr//5/DGRjYNRkY/l7////39v///y4Dmn+LgeHANwDrkl1AuO+pmgAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAwqADAAQAAAABAAAAwwAAAAD9b/HnAAAHlklEQVR4Ae3dP3Ik1RnG4W+FgYxN"
                       />
                       <Button
                         type="text"

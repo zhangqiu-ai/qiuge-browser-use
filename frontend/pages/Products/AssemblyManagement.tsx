@@ -167,9 +167,31 @@ export const AssemblyManagement = memo(() => {
 
   // 分组数据
   const groupedData = useMemo(() => {
-    if (viewMode === "detail") return assemblies;
+    if (viewMode === "detail") {
+      // 过滤掉已删除的产品
+      return assemblies.filter((assembly) => {
+        const parentExists = products.some(
+          (p) => p.id === assembly.parent_product_id,
+        );
+        const childExists = products.some(
+          (p) => p.id === assembly.child_product_id,
+        );
+        return parentExists && childExists;
+      });
+    }
+
     const map = new Map();
     assemblies.forEach((item) => {
+      // 过滤掉已删除的产品
+      const parentExists = products.some(
+        (p) => p.id === item.parent_product_id,
+      );
+      const childExists = products.some((p) => p.id === item.child_product_id);
+
+      if (!parentExists || !childExists) {
+        return; // 跳过无效的组装关系
+      }
+
       if (!map.has(item.parent_product_id)) {
         map.set(item.parent_product_id, {
           parent_product_id: item.parent_product_id,
@@ -179,7 +201,7 @@ export const AssemblyManagement = memo(() => {
       map.get(item.parent_product_id).assemblyDetails.push(item);
     });
     return Array.from(map.values());
-  }, [assemblies, viewMode]);
+  }, [assemblies, viewMode, products]);
 
   // 明细模式 columns
   const detailColumns: TableProps<Assembly>["columns"] = [
