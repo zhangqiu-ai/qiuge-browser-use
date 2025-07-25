@@ -18,7 +18,7 @@ interface MoldsState {
 
 interface MoldsActions {
   fetchMolds: (params: MoldQuery) => Promise<void>;
-  createMold: (data: CreateMoldRequest) => Promise<void>;
+  createMold: (data: CreateMoldRequest) => Promise<Mold>;
   updateMold: (data: UpdateMoldRequest) => Promise<void>;
   deleteMold: (id: string) => Promise<void>;
   setQueryParams: (params: MoldQuery) => void;
@@ -57,12 +57,14 @@ export const useMoldsStore = create<MoldsState & MoldsActions>((set, get) => ({
   createMold: async (data: CreateMoldRequest) => {
     set({ isLoading: true });
     try {
-      await moldService.createMold(data);
+      const response = await moldService.createMold(data);
       message.success("Mold created successfully.");
       await get().fetchMolds(get().queryParams);
+      return response.data;
     } catch (err: any) {
       set({ error: err.message });
       message.error(err.message || "Failed to create mold.");
+      throw err; // Re-throw to maintain Promise<Mold> type
     } finally {
       set({ isLoading: false });
     }

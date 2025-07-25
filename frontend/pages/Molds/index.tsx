@@ -14,6 +14,7 @@ import {
   Modal,
   Upload,
   Image,
+  Tag,
 } from "antd";
 import type { TableProps } from "antd";
 import {
@@ -23,6 +24,7 @@ import {
 } from "@ant-design/icons";
 import { useMoldsStore } from "../../stores/slice/useMoldsStore";
 import { useCustomerStore } from "../../stores/slice/useCustomerStore";
+import { useProductsStore } from "../../stores/slice/useProductsStore";
 import { Mold } from "../../api/slice/mold/types";
 
 const { Option } = Select;
@@ -41,6 +43,7 @@ export const Molds = memo(() => {
     queryParams,
   } = useMoldsStore();
   const { customers, fetchCustomers } = useCustomerStore();
+  const { products, fetchProducts } = useProductsStore();
   const [isDrawerVisible, setIsDrawerVisible] = useState(false);
   const [editingMold, setEditingMold] = useState<Mold | null>(null);
   const [form] = Form.useForm();
@@ -53,7 +56,8 @@ export const Molds = memo(() => {
   useEffect(() => {
     fetchMolds(queryParams);
     fetchCustomers({ page: 1, size: 999 });
-  }, [fetchMolds, fetchCustomers, queryParams]);
+    fetchProducts({ page: 1, size: 999 });
+  }, [fetchMolds, fetchCustomers, fetchProducts, queryParams]);
 
   const handleTableChange = (pagination: any) => {
     fetchMolds({
@@ -66,7 +70,15 @@ export const Molds = memo(() => {
   const showDrawer = (mold: Mold | null) => {
     setEditingMold(mold);
     if (mold) {
-      form.setFieldsValue(mold);
+      // 查找该模具关联的产品ID列表
+      const relatedProductIds = products
+        .filter((p) => p.mold_id === mold.id)
+        .map((p) => p.id);
+
+      form.setFieldsValue({
+        ...mold,
+        product_ids: relatedProductIds,
+      });
       // 设置图片预览
       if (mold.image_data) {
         setImageUrl(`data:image/jpeg;base64,${mold.image_data}`);
@@ -96,16 +108,65 @@ export const Molds = memo(() => {
         imageData = imageUrl.split(",")[1];
       }
 
+      const { product_ids, ...moldData } = values;
       const submitData = {
-        ...values,
+        ...moldData,
         image_data: imageData,
       };
 
+      let createdMoldId: string | null = null;
+
       if (editingMold) {
         await updateMold({ ...submitData, id: editingMold.id });
+        createdMoldId = editingMold.id;
       } else {
-        await createMold(submitData);
+        // 创建模具并获取返回的数据
+        const newMold = await createMold(submitData);
+        if (newMold) {
+          createdMoldId = newMold.id;
+        }
       }
+
+      // 更新产品关联
+      if (createdMoldId && product_ids) {
+        // 获取当前所有产品
+        const allProducts = products;
+
+        // 更新选中的产品，设置其 mold_id 为当前模具
+        const updatePromises = product_ids.map(async (productId: string) => {
+          const product = allProducts.find((p) => p.id === productId);
+          if (product) {
+            const { updateProduct } = useProductsStore.getState();
+            await updateProduct({
+              id: productId,
+              mold_id: createdMoldId,
+            });
+          }
+        });
+
+        // 如果是在编辑模式下，还需要清除之前关联但现在未选中的产品的 mold_id
+        if (editingMold) {
+          const previouslyRelatedProducts = allProducts.filter(
+            (p) => p.mold_id === editingMold.id,
+          );
+          const stillRelatedProductIds = new Set(product_ids);
+
+          const clearPromises = previouslyRelatedProducts
+            .filter((p) => !stillRelatedProductIds.has(p.id))
+            .map(async (product) => {
+              const { updateProduct } = useProductsStore.getState();
+              await updateProduct({
+                id: product.id,
+                mold_id: undefined, // 使用 undefined 而不是 null
+              });
+            });
+
+          await Promise.all([...updatePromises, ...clearPromises]);
+        } else {
+          await Promise.all(updatePromises);
+        }
+      }
+
       onDrawerClose();
     } catch (e) {
       // Error is already handled and displayed by the store
@@ -192,6 +253,26 @@ export const Molds = memo(() => {
       title: "位置",
       dataIndex: "location",
       key: "location",
+    },
+    {
+      title: "关联产品",
+      key: "products",
+      render: (_, record) => {
+        // 查找该模具关联的产品
+        const relatedProducts = products.filter((p) => p.mold_id === record.id);
+        if (relatedProducts.length === 0) {
+          return <span style={{ color: "#999" }}>无关联产品</span>;
+        }
+        return (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+            {relatedProducts.map((product) => (
+              <Tag key={product.id} color="blue">
+                {product.product_name}
+              </Tag>
+            ))}
+          </div>
+        );
+      },
     },
     {
       title: "模具图片",
@@ -357,6 +438,25 @@ export const Molds = memo(() => {
             <Col span={12}>
               <Form.Item name="mold_type" label="模具类型">
                 <Input placeholder="例如：注塑模具" />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Row gutter={16}>
+            <Col span={24}>
+              <Form.Item name="product_ids" label="关联产品">
+                <Select
+                  mode="multiple"
+                  placeholder="请选择该模具生产的产品"
+                  allowClear
+                  showSearch
+                  optionFilterProp="children"
+                >
+                  {products.map((product) => (
+                    <Option key={product.id} value={product.id}>
+                      {product.product_name} ({product.product_number})
+                    </Option>
+                  ))}
+                </Select>
               </Form.Item>
             </Col>
           </Row>
