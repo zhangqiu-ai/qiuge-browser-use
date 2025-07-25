@@ -15,6 +15,8 @@ import {
   Upload,
   Image,
   Tag,
+  Divider,
+  Card,
 } from "antd";
 import type { TableProps } from "antd";
 import {
@@ -52,6 +54,9 @@ export const Molds = memo(() => {
     null,
   );
   const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [isProductsModalVisible, setIsProductsModalVisible] = useState(false);
+  const [selectedMold, setSelectedMold] = useState<Mold | null>(null);
+  const [selectedProduct, setSelectedProduct] = useState<any>(null);
 
   useEffect(() => {
     fetchMolds(queryParams);
@@ -239,6 +244,12 @@ export const Molds = memo(() => {
     form.setFieldsValue({ image_data: null });
   };
 
+  const showMoldProducts = (mold: Mold, product?: any) => {
+    setSelectedMold(mold);
+    setSelectedProduct(product || null);
+    setIsProductsModalVisible(true);
+  };
+
   const handleDelete = (id: string) => {
     confirm({
       title: "确定要删除此模具吗？",
@@ -303,7 +314,7 @@ export const Molds = memo(() => {
       key: "location",
     },
     {
-      title: "关联产品",
+      title: "产品",
       key: "products",
       render: (_, record) => {
         // 查找该模具关联的产品
@@ -314,7 +325,12 @@ export const Molds = memo(() => {
         return (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
             {relatedProducts.map((product) => (
-              <Tag key={product.id} color="blue">
+              <Tag
+                key={product.id}
+                color="blue"
+                style={{ cursor: "pointer" }}
+                onClick={() => showMoldProducts(record, product)}
+              >
                 {product.product_name}
               </Tag>
             ))}
@@ -491,7 +507,7 @@ export const Molds = memo(() => {
           </Row>
           <Row gutter={16}>
             <Col span={24}>
-              <Form.Item name="product_ids" label="关联产品">
+              <Form.Item name="product_ids" label="产品">
                 <Select
                   mode="multiple"
                   placeholder="请选择该模具生产的产品"
@@ -569,6 +585,278 @@ export const Molds = memo(() => {
           </Row>
         </Form>
       </Drawer>
+
+      {/* 显示模具关联产品的 Modal */}
+      <Modal
+        title={`${selectedMold?.mold_name} - 产品`}
+        open={isProductsModalVisible}
+        onCancel={() => setIsProductsModalVisible(false)}
+        footer={[
+          <Button key="close" onClick={() => setIsProductsModalVisible(false)}>
+            关闭
+          </Button>,
+        ]}
+        width={800}
+      >
+        {selectedMold && (
+          <div>
+            <p>
+              <strong>模具信息：</strong>
+            </p>
+            <p>名称：{selectedMold.mold_name}</p>
+            <p>编号：{selectedMold.mold_number}</p>
+            <Divider />
+            <p>
+              <strong>关联产品：</strong>
+            </p>
+            {(() => {
+              const relatedProducts = products.filter(
+                (p) => p.mold_id === selectedMold.id,
+              );
+              if (relatedProducts.length === 0) {
+                return <p style={{ color: "#999" }}>暂无关联产品</p>;
+              }
+
+              // 如果点击了特定产品，显示该产品的详细信息
+              if (selectedProduct) {
+                return (
+                  <div>
+                    <Button
+                      type="link"
+                      onClick={() => setSelectedProduct(null)}
+                      style={{ marginBottom: 16 }}
+                    >
+                      ← 返回产品列表
+                    </Button>
+                    <Card title={`产品详情 - ${selectedProduct.product_name}`}>
+                      <Row gutter={16}>
+                        <Col span={12}>
+                          <p>
+                            <strong>产品编号：</strong>
+                            {selectedProduct.product_number}
+                          </p>
+                          <p>
+                            <strong>产品名称：</strong>
+                            {selectedProduct.product_name}
+                          </p>
+                          <p>
+                            <strong>产品类型：</strong>
+                            {selectedProduct.product_type}
+                          </p>
+                          <p>
+                            <strong>状态：</strong>
+                            {selectedProduct.status}
+                          </p>
+                          <p>
+                            <strong>是否激活：</strong>
+                            {selectedProduct.is_active ? "是" : "否"}
+                          </p>
+                          <p>
+                            <strong>质量要求：</strong>
+                            {selectedProduct.quality_requirements || "无"}
+                          </p>
+                          <p>
+                            <strong>生产周期：</strong>
+                            {selectedProduct.production_cycle
+                              ? `${selectedProduct.production_cycle}天`
+                              : "未设置"}
+                          </p>
+                          <p>
+                            <strong>最小订单量：</strong>
+                            {selectedProduct.min_order_quantity || "未设置"}
+                          </p>
+                          <p>
+                            <strong>年需求量：</strong>
+                            {selectedProduct.annual_demand || "未设置"}
+                          </p>
+                        </Col>
+                        <Col span={12}>
+                          <p>
+                            <strong>单位成本：</strong>
+                            {selectedProduct.unit_cost
+                              ? `¥${selectedProduct.unit_cost}`
+                              : "未设置"}
+                          </p>
+                          <p>
+                            <strong>目标价格：</strong>
+                            {selectedProduct.target_price
+                              ? `¥${selectedProduct.target_price}`
+                              : "未设置"}
+                          </p>
+                          <p>
+                            <strong>创建时间：</strong>
+                            {new Date(
+                              selectedProduct.created_at,
+                            ).toLocaleString()}
+                          </p>
+                          <p>
+                            <strong>更新时间：</strong>
+                            {new Date(
+                              selectedProduct.updated_at,
+                            ).toLocaleString()}
+                          </p>
+                          <p>
+                            <strong>备注：</strong>
+                            {selectedProduct.notes || "无"}
+                          </p>
+                        </Col>
+                      </Row>
+
+                      {selectedProduct.image_data && (
+                        <div style={{ marginTop: 16 }}>
+                          <p>
+                            <strong>产品图片：</strong>
+                          </p>
+                          <Image
+                            width={200}
+                            height={200}
+                            src={`data:image/jpeg;base64,${selectedProduct.image_data}`}
+                            style={{ objectFit: "cover", borderRadius: 4 }}
+                          />
+                        </div>
+                      )}
+
+                      {selectedProduct.specifications &&
+                        Object.keys(selectedProduct.specifications).length >
+                          0 && (
+                          <div style={{ marginTop: 16 }}>
+                            <p>
+                              <strong>产品规格：</strong>
+                            </p>
+                            <pre
+                              style={{
+                                background: "#f5f5f5",
+                                padding: 8,
+                                borderRadius: 4,
+                              }}
+                            >
+                              {JSON.stringify(
+                                selectedProduct.specifications,
+                                null,
+                                2,
+                              )}
+                            </pre>
+                          </div>
+                        )}
+
+                      {selectedProduct.technical_parameters &&
+                        Object.keys(selectedProduct.technical_parameters)
+                          .length > 0 && (
+                          <div style={{ marginTop: 16 }}>
+                            <p>
+                              <strong>技术参数：</strong>
+                            </p>
+                            <pre
+                              style={{
+                                background: "#f5f5f5",
+                                padding: 8,
+                                borderRadius: 4,
+                              }}
+                            >
+                              {JSON.stringify(
+                                selectedProduct.technical_parameters,
+                                null,
+                                2,
+                              )}
+                            </pre>
+                          </div>
+                        )}
+
+                      {selectedProduct.packaging_info &&
+                        Object.keys(selectedProduct.packaging_info).length >
+                          0 && (
+                          <div style={{ marginTop: 16 }}>
+                            <p>
+                              <strong>包装信息：</strong>
+                            </p>
+                            <pre
+                              style={{
+                                background: "#f5f5f5",
+                                padding: 8,
+                                borderRadius: 4,
+                              }}
+                            >
+                              {JSON.stringify(
+                                selectedProduct.packaging_info,
+                                null,
+                                2,
+                              )}
+                            </pre>
+                          </div>
+                        )}
+
+                      {selectedProduct.design_files &&
+                        selectedProduct.design_files.length > 0 && (
+                          <div style={{ marginTop: 16 }}>
+                            <p>
+                              <strong>设计文件：</strong>
+                            </p>
+                            <pre
+                              style={{
+                                background: "#f5f5f5",
+                                padding: 8,
+                                borderRadius: 4,
+                              }}
+                            >
+                              {JSON.stringify(
+                                selectedProduct.design_files,
+                                null,
+                                2,
+                              )}
+                            </pre>
+                          </div>
+                        )}
+                    </Card>
+                  </div>
+                );
+              }
+
+              // 显示产品列表
+              return (
+                <div>
+                  {relatedProducts.map((product) => (
+                    <Card
+                      key={product.id}
+                      size="small"
+                      style={{ marginBottom: 8 }}
+                    >
+                      <Row gutter={16} align="middle">
+                        <Col span={16}>
+                          <p>
+                            <strong>产品名称：</strong>
+                            {product.product_name}
+                          </p>
+                          <p>
+                            <strong>产品编号：</strong>
+                            {product.product_number}
+                          </p>
+                          <p>
+                            <strong>产品类型：</strong>
+                            {product.product_type}
+                          </p>
+                          <p>
+                            <strong>状态：</strong>
+                            {product.status}
+                          </p>
+                        </Col>
+                        <Col span={8} style={{ textAlign: "right" }}>
+                          <Button
+                            type="primary"
+                            size="small"
+                            onClick={() => setSelectedProduct(product)}
+                          >
+                            查看详情
+                          </Button>
+                        </Col>
+                      </Row>
+                    </Card>
+                  ))}
+                </div>
+              );
+            })()}
+          </div>
+        )}
+      </Modal>
     </div>
   );
 });

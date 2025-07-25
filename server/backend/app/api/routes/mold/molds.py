@@ -308,3 +308,35 @@ async def get_hot_runner_types() -> Any:
         HotRunnerType.OPEN,
         HotRunnerType.OTHER,
     ]
+
+
+@router.get("/{mold_id}/products")
+async def get_mold_products(
+    mold_id: uuid.UUID,
+    current_user: User = Depends(deps.get_current_user),
+    session: AsyncSession = Depends(deps.get_session),
+) -> Any:
+    """
+    获取指定模具关联的所有产品。
+    """
+    from sqlalchemy.orm import selectinload
+    from app.models.product.product import Product
+    
+    # 检查模具是否存在
+    mold = await session.get(Mold, mold_id)
+    if not mold:
+        raise HTTPException(status_code=404, detail="Mold not found")
+    
+    # 查询该模具关联的所有产品
+    statement = select(Product).where(Product.mold_id == mold_id)
+    products = (await session.exec(statement)).all()
+    
+    return {
+        "mold": {
+            "id": mold.id,
+            "mold_name": mold.mold_name,
+            "mold_number": mold.mold_number,
+        },
+        "products": products,
+        "count": len(products)
+    }
