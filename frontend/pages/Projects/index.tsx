@@ -13,11 +13,14 @@ import {
   Col,
   Modal,
   DatePicker,
+  Tag,
 } from "antd";
 import type { TableProps } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
 import { useProjectsStore } from "../../stores/slice/useProjectsStore";
 import { useCustomerStore } from "../../stores/slice/useCustomerStore";
+import { useProductsStore } from "../../stores/slice/useProductsStore";
+import { useMoldsStore } from "../../stores/slice/useMoldsStore";
 import { Project } from "../../api/slice/project/types";
 import dayjs from "dayjs";
 
@@ -41,6 +44,8 @@ export const Projects = memo(() => {
     fetchProjectTypes,
   } = useProjectsStore();
   const { customers, fetchCustomers } = useCustomerStore();
+  const { products, fetchProducts } = useProductsStore();
+  const { molds, fetchMolds } = useMoldsStore();
   const [isDrawerVisible, setIsDrawerVisible] = useState(false);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [form] = Form.useForm();
@@ -54,12 +59,16 @@ export const Projects = memo(() => {
     fetchProjectStatuses();
     fetchProjectTypes();
     fetchCustomers({ page: 1, size: 999 });
+    fetchProducts({ page: 1, size: 999 });
+    fetchMolds({ page: 1, size: 999 });
   }, [
     fetchProjects,
     queryParams,
     fetchProjectStatuses,
     fetchProjectTypes,
     fetchCustomers,
+    fetchProducts,
+    fetchMolds,
   ]);
 
   const handleTableChange = (pagination: any) => {
@@ -165,6 +174,56 @@ export const Projects = memo(() => {
     { title: "项目名称", dataIndex: "name", key: "name" },
     { title: "项目类型", dataIndex: "project_type", key: "project_type" },
     { title: "状态", dataIndex: "status", key: "status" },
+    {
+      title: "关联产品",
+      key: "products",
+      render: (_, record) => {
+        if (!record.product_ids || record.product_ids.length === 0) {
+          return <span style={{ color: "#999" }}>无关联产品</span>;
+        }
+        return (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+            {record.product_ids.map((productId) => {
+              const product = products.find((p) => p.id === productId);
+              return product ? (
+                <Tag key={productId} color="blue">
+                  {product.product_name}
+                </Tag>
+              ) : (
+                <Tag key={productId} color="red">
+                  {productId}
+                </Tag>
+              );
+            })}
+          </div>
+        );
+      },
+    },
+    {
+      title: "关联模具",
+      key: "molds",
+      render: (_, record) => {
+        if (!record.mold_ids || record.mold_ids.length === 0) {
+          return <span style={{ color: "#999" }}>无关联模具</span>;
+        }
+        return (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+            {record.mold_ids.map((moldId) => {
+              const mold = molds.find((m) => m.id === moldId);
+              return mold ? (
+                <Tag key={moldId} color="green">
+                  {mold.mold_name}
+                </Tag>
+              ) : (
+                <Tag key={moldId} color="red">
+                  {moldId}
+                </Tag>
+              );
+            })}
+          </div>
+        );
+      },
+    },
     {
       title: "操作",
       key: "action",
@@ -318,6 +377,44 @@ export const Projects = memo(() => {
                   {Object.entries(projectStatuses).map(([key, value]) => (
                     <Option key={key} value={value}>
                       {key}
+                    </Option>
+                  ))}
+                </Select>
+              </Form.Item>
+            </Col>
+          </Row>
+          <Row gutter={16}>
+            <Col span={24}>
+              <Form.Item name="product_ids" label="关联产品">
+                <Select
+                  mode="multiple"
+                  placeholder="请选择关联的产品"
+                  allowClear
+                  showSearch
+                  optionFilterProp="children"
+                >
+                  {products.map((product) => (
+                    <Option key={product.id} value={product.id}>
+                      {product.product_name} ({product.product_number})
+                    </Option>
+                  ))}
+                </Select>
+              </Form.Item>
+            </Col>
+          </Row>
+          <Row gutter={16}>
+            <Col span={24}>
+              <Form.Item name="mold_ids" label="关联模具">
+                <Select
+                  mode="multiple"
+                  placeholder="请选择关联的模具"
+                  allowClear
+                  showSearch
+                  optionFilterProp="children"
+                >
+                  {molds.map((mold) => (
+                    <Option key={mold.id} value={mold.id}>
+                      {mold.mold_name} ({mold.mold_number})
                     </Option>
                   ))}
                 </Select>

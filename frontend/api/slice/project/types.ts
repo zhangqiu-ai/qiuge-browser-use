@@ -10,6 +10,8 @@ export interface Project extends BaseResponse {
   planned_end_date?: string;
   actual_start_date?: string;
   actual_end_date?: string;
+  product_ids?: string[] | null;
+  mold_ids?: string[] | null;
   attributes?: Record<string, any>;
   customer_id: string;
   manager_id?: string;
@@ -25,6 +27,8 @@ export interface CreateProjectRequest {
   description?: string;
   planned_start_date?: string;
   planned_end_date?: string;
+  product_ids?: string[] | null;
+  mold_ids?: string[] | null;
   manager_id?: string;
   quotation_id?: string;
   attributes?: Record<string, any>;

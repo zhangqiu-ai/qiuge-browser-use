@@ -11,6 +11,8 @@ if TYPE_CHECKING:
     from ..mold_development.mold_development import MoldDevelopment
     from ..mold_modification.mold_modification import MoldModification
     from ..trial_molding.trial_molding import TrialMolding
+    from ..product.product import Product
+    from ..mold.mold import Mold
 
 from app.utils.utils import cn_now
 
@@ -51,6 +53,16 @@ class ProjectBase(SQLModel):
         default=None, sa_type=TIMESTAMP(timezone=True)
     )
 
+    # 关联的产品ID列表
+    product_ids: Optional[List[str]] = Field(
+        default=None, sa_type=JSON, description="关联的产品ID列表"
+    )
+    
+    # 关联的模具ID列表
+    mold_ids: Optional[List[str]] = Field(
+        default=None, sa_type=JSON, description="关联的模具ID列表"
+    )
+
     attributes: Dict[str, Any] = Field(
         default={}, sa_type=JSON, description="存储动态添加的自定义字段"
     )
@@ -74,6 +86,8 @@ class ProjectUpdate(SQLModel):
     actual_start_date: Optional[datetime] = None
     actual_end_date: Optional[datetime] = None
     manager_id: Optional[uuid.UUID] = None
+    product_ids: Optional[List[str]] = None
+    mold_ids: Optional[List[str]] = None
     attributes: Optional[Dict[str, Any]] = None
 
 
