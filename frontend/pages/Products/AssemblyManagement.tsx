@@ -30,6 +30,7 @@ import {
 } from "@ant-design/icons";
 import { useAssemblyStore } from "../../stores/slice/useAssemblyStore";
 import { useProductsStore } from "../../stores/slice/useProductsStore";
+import { ProductInfoDisplay } from "../../components";
 import { Assembly } from "../../api/slice/assembly/types";
 import type { Key } from "react";
 
@@ -55,6 +56,8 @@ export const AssemblyManagement = memo(() => {
   const [searchParent, setSearchParent] = useState("");
   const [searchChild, setSearchChild] = useState("");
   const [viewMode, setViewMode] = useState<"detail" | "group">("group");
+  const [isProductModalVisible, setIsProductModalVisible] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState<any>(null);
 
   useEffect(() => {
     fetchAssemblies(queryParams);
@@ -157,6 +160,11 @@ export const AssemblyManagement = memo(() => {
     fetchAssemblies(queryParams);
   };
 
+  const showProductDetail = (product: any) => {
+    setSelectedProduct(product);
+    setIsProductModalVisible(true);
+  };
+
   // 分组数据
   const groupedData = useMemo(() => {
     if (viewMode === "detail") return assemblies;
@@ -193,11 +201,20 @@ export const AssemblyManagement = memo(() => {
       ),
       dataIndex: "child_product_id",
       key: "child_product_id",
-      render: (id) => (
-        <Tag color="blue">
-          {products.find((p) => p.id === id)?.product_name || id}
-        </Tag>
-      ),
+      render: (id) => {
+        const product = products.find((p) => p.id === id);
+        return product ? (
+          <Tag
+            color="blue"
+            style={{ cursor: "pointer" }}
+            onClick={() => showProductDetail(product)}
+          >
+            {product.product_name}
+          </Tag>
+        ) : (
+          <Tag color="blue">{id}</Tag>
+        );
+      },
     },
     {
       title: <Tag color="cyan">组装名称</Tag>,
@@ -304,10 +321,24 @@ export const AssemblyManagement = memo(() => {
               key={child.id as Key}
               style={{ minWidth: 220, marginBottom: 8 }}
             >
-              <Tag color="blue" style={{ fontWeight: 600 }}>
-                {products.find((p) => p.id === child.child_product_id)
-                  ?.product_name || child.child_product_id}
-              </Tag>
+              {(() => {
+                const product = products.find(
+                  (p) => p.id === child.child_product_id,
+                );
+                return product ? (
+                  <Tag
+                    color="blue"
+                    style={{ fontWeight: 600, cursor: "pointer" }}
+                    onClick={() => showProductDetail(product)}
+                  >
+                    {product.product_name}
+                  </Tag>
+                ) : (
+                  <Tag color="blue" style={{ fontWeight: 600 }}>
+                    {child.child_product_id}
+                  </Tag>
+                );
+              })()}
               <Tag color="green">数量: {child.quantity}</Tag>
               {child.position && (
                 <Tag color="purple">位置: {child.position}</Tag>
@@ -540,6 +571,26 @@ export const AssemblyManagement = memo(() => {
           </Form.List>
         </Form>
       </Drawer>
+
+      {/* 产品详情 Modal */}
+      <Modal
+        title="产品详情"
+        open={isProductModalVisible}
+        onCancel={() => setIsProductModalVisible(false)}
+        footer={[
+          <Button key="close" onClick={() => setIsProductModalVisible(false)}>
+            关闭
+          </Button>,
+        ]}
+        width={800}
+      >
+        {selectedProduct && (
+          <ProductInfoDisplay
+            product={selectedProduct}
+            showBackButton={false}
+          />
+        )}
+      </Modal>
     </div>
   );
 });

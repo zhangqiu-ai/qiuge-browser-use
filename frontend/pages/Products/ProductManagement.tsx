@@ -27,6 +27,7 @@ import { useProductsStore } from "../../stores/slice/useProductsStore";
 import { useCustomerStore } from "../../stores/slice/useCustomerStore";
 import { useMoldsStore } from "../../stores/slice/useMoldsStore";
 import { usePlasticsStore } from "../../stores/slice/usePlasticsStore";
+import { ProductInfoDisplay } from "../../components";
 import { Product } from "../../api/slice/product/types";
 
 const { Option } = Select;
@@ -59,6 +60,8 @@ export const ProductManagement = memo(() => {
     null,
   );
   const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [isProductModalVisible, setIsProductModalVisible] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
 
   useEffect(() => {
     fetchProducts(queryParams);
@@ -195,6 +198,11 @@ export const ProductManagement = memo(() => {
     fetchProducts(queryParams);
   };
 
+  const showProductDetail = (product: Product) => {
+    setSelectedProduct(product);
+    setIsProductModalVisible(true);
+  };
+
   const columns: TableProps<Product>["columns"] = [
     {
       title: "产品编号",
@@ -225,6 +233,9 @@ export const ProductManagement = memo(() => {
       key: "action",
       render: (_, record) => (
         <Space size="middle">
+          <Button type="link" onClick={() => showProductDetail(record)}>
+            查看
+          </Button>
           <Button type="link" onClick={() => showDrawer(record)}>
             编辑
           </Button>
@@ -492,6 +503,26 @@ export const ProductManagement = memo(() => {
           </Tabs>
         </Form>
       </Drawer>
+
+      {/* 产品详情 Modal */}
+      <Modal
+        title="产品详情"
+        open={isProductModalVisible}
+        onCancel={() => setIsProductModalVisible(false)}
+        footer={[
+          <Button key="close" onClick={() => setIsProductModalVisible(false)}>
+            关闭
+          </Button>,
+        ]}
+        width={800}
+      >
+        {selectedProduct && (
+          <ProductInfoDisplay
+            product={selectedProduct}
+            showBackButton={false}
+          />
+        )}
+      </Modal>
     </div>
   );
 });
