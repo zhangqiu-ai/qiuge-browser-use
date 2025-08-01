@@ -46,11 +46,13 @@ async def read_customers(
         count_query = count_query.where(search_filter)
 
     # 获取总数
-    total = (await session.exec(count_query)).one()
+    total_result = await session.exec(count_query)
+    total = total_result.one()
 
     # 获取分页数据
     query = query.offset(skip).limit(limit)
-    customers = (await session.exec(query)).all()
+    customers_result = await session.exec(query)
+    customers = customers_result.all()
 
     return CustomersPublic(data=customers, count=total)
 

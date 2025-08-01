@@ -92,11 +92,13 @@ async def get_products(
         query = query.where(Product.status == status)
     query = query.where(Product.is_active == is_active)
 
-    result = await session.exec(query)
-    total = len(result.all())
+    # 获取总数
+    count_result = await session.exec(query)
+    total = len(count_result.all())
     
-    result = await session.exec(query.offset(skip).limit(limit))
-    products = result.all()
+    # 获取分页数据
+    paginated_result = await session.exec(query.offset(skip).limit(limit))
+    products = paginated_result.all()
     
     return ProductsPublic(data=products, count=total)
 
@@ -164,7 +166,8 @@ async def delete_product(
         # 级联删除：清理相关引用
         # 1. 清理项目中的product_ids
         from app.models.project.project import Project
-        projects = await session.exec(select(Project).where(Project.product_ids.is_not(None))).all()
+        projects_result = await session.exec(select(Project).where(Project.product_ids.is_not(None)))
+        projects = projects_result.all()
         for project in projects:
             if project.product_ids and str(product_id) in project.product_ids:
                 project.product_ids = [pid for pid in project.product_ids if pid != str(product_id)]
@@ -173,13 +176,14 @@ async def delete_product(
                 session.add(project)
         
         # 2. 清理组装关系
-        from app.models.assembly.assembly import Assembly
-        assemblies = await session.exec(
-            select(Assembly).where(
-                (Assembly.parent_product_id == product_id) | 
-                (Assembly.child_product_id == product_id)
+        from app.models.assembly.assembly import ProductAssembly
+        assemblies_result = await session.exec(
+            select(ProductAssembly).where(
+                (ProductAssembly.parent_product_id == product_id) | 
+                (ProductAssembly.child_product_id == product_id)
             )
-        ).all()
+        )
+        assemblies = assemblies_result.all()
         for assembly in assemblies:
             await session.delete(assembly)
         

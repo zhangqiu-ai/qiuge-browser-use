@@ -83,11 +83,13 @@ async def read_molds(
         count_query = count_query.where(filter_condition)
 
     # 获取总数
-    total = (await session.exec(count_query)).one()
+    total_result = await session.exec(count_query)
+    total = total_result.one()
 
     # 获取分页数据
     query = query.offset(skip).limit(limit)
-    molds = (await session.exec(query)).all()
+    molds_result = await session.exec(query)
+    molds = molds_result.all()
 
     return MoldsPublic(data=molds, count=total)
 
@@ -115,7 +117,8 @@ async def create_mold(
     # 检查模具编号是否已存在
     try:
         statement = select(Mold).where(col(Mold.mold_number) == mold_in.mold_number)
-        existing_mold = (await session.exec(statement)).first()
+        existing_mold_result = await session.exec(statement)
+        existing_mold = existing_mold_result.first()
         if existing_mold:
             raise HTTPException(
                 status_code=400,
@@ -220,7 +223,8 @@ async def update_mold(
         statement = select(Mold).where(
             and_(col(Mold.mold_number) == mold_in.mold_number, col(Mold.id) != mold_id)
         )
-        existing_mold = (await session.exec(statement)).first()
+        existing_mold_result = await session.exec(statement)
+        existing_mold = existing_mold_result.first()
         if existing_mold:
             raise HTTPException(
                 status_code=400,
@@ -263,7 +267,8 @@ async def delete_mold(
         # 级联删除：清理相关引用
         # 1. 清理项目中的mold_ids
         from app.models.project.project import Project
-        projects = await session.exec(select(Project).where(Project.mold_ids.is_not(None))).all()
+        projects_result = await session.exec(select(Project).where(Project.mold_ids.is_not(None)))
+        projects = projects_result.all()
         for project in projects:
             if project.mold_ids and str(mold_id) in project.mold_ids:
                 project.mold_ids = [mid for mid in project.mold_ids if mid != str(mold_id)]
@@ -273,7 +278,8 @@ async def delete_mold(
         
         # 2. 清理产品的mold_id引用
         from app.models.product.product import Product
-        products = await session.exec(select(Product).where(Product.mold_id == mold_id)).all()
+        products_result = await session.exec(select(Product).where(Product.mold_id == mold_id))
+        products = products_result.all()
         for product in products:
             product.mold_id = None
             session.add(product)
@@ -372,7 +378,8 @@ async def get_mold_products(
     
     # 查询该模具关联的所有产品
     statement = select(Product).where(Product.mold_id == mold_id)
-    products = (await session.exec(statement)).all()
+    products_result = await session.exec(statement)
+    products = products_result.all()
     
     return {
         "mold": {

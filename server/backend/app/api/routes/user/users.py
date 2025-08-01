@@ -52,10 +52,12 @@ async def read_users(
     """
 
     count_statement = select(func.count()).select_from(User)
-    count = (await session.exec(count_statement)).one()
+    count_result = await session.exec(count_statement)
+    count = count_result.one()
 
     statement = select(User, Role).join(Role, isouter=True).offset(skip).limit(limit)
-    results = (await session.exec(statement)).all()
+    results_result = await session.exec(statement)
+    results = results_result.all()
 
     users = []
     for user, role in results:

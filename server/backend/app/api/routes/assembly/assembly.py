@@ -56,10 +56,13 @@ async def get_assemblies(
         query = query.where(ProductAssembly.child_product_id == child_product_id)
     if is_active is not None:
         query = query.where(ProductAssembly.is_active == is_active)
-    result = await session.exec(query)
-    total = len(result.all())
-    result = await session.exec(query.offset(skip).limit(limit))
-    assemblies = result.all()
+    # 获取总数
+    count_result = await session.exec(query)
+    total = len(count_result.all())
+    
+    # 获取分页数据
+    paginated_result = await session.exec(query.offset(skip).limit(limit))
+    assemblies = paginated_result.all()
     return ProductAssembliesPublic(data=assemblies, count=total)
 
 @router.get("/{assembly_id}", response_model=ProductAssemblyPublic)
