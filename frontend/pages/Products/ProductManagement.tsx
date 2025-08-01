@@ -16,6 +16,8 @@ import {
   Tabs,
   Upload,
   Image,
+  Switch,
+  message,
 } from "antd";
 import type { TableProps } from "antd";
 import {
@@ -27,12 +29,15 @@ import { useProductsStore } from "../../stores/slice/useProductsStore";
 import { useCustomerStore } from "../../stores/slice/useCustomerStore";
 import { useMoldsStore } from "../../stores/slice/useMoldsStore";
 import { usePlasticsStore } from "../../stores/slice/usePlasticsStore";
+import { useQuotationsStore } from "../../stores/slice/useQuotationsStore";
 import { ProductInfoDisplay } from "../../components";
 import { Product } from "../../api/slice/product/types";
+import { JsonFieldEditor, DesignFilesEditor } from "./components";
 
 const { Option } = Select;
 const { confirm } = Modal;
 const { TabPane } = Tabs;
+const { TextArea } = Input;
 
 export const ProductManagement = memo(() => {
   const {
@@ -51,6 +56,7 @@ export const ProductManagement = memo(() => {
   const { customers, fetchCustomers } = useCustomerStore();
   const { molds, fetchMolds } = useMoldsStore();
   const { plastics, fetchPlastics } = usePlasticsStore();
+  const { quotations, fetchQuotations } = useQuotationsStore();
 
   const [isDrawerVisible, setIsDrawerVisible] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -63,12 +69,31 @@ export const ProductManagement = memo(() => {
   const [isProductModalVisible, setIsProductModalVisible] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
 
+  // JSON 字段的状态
+  const [specifications, setSpecifications] = useState<Record<string, any>>({});
+  const [technicalParameters, setTechnicalParameters] = useState<
+    Record<string, any>
+  >({});
+  const [packagingInfo, setPackagingInfo] = useState<Record<string, any>>({});
+  const [designFiles, setDesignFiles] = useState<
+    Array<{
+      name: string;
+      type: string;
+      url: string;
+      description?: string;
+      version?: string;
+      size?: string;
+    }>
+  >([]);
+  const [attributes, setAttributes] = useState<Record<string, any>>({});
+
   useEffect(() => {
     fetchProducts(queryParams);
     fetchProductStatuses();
     fetchCustomers({ page: 1, size: 999 });
     fetchMolds({ page: 1, size: 999 });
     fetchPlastics({ page: 1, size: 999 });
+    fetchQuotations({ page: 1, size: 999 });
   }, [
     fetchProducts,
     queryParams,
@@ -76,9 +101,8 @@ export const ProductManagement = memo(() => {
     fetchCustomers,
     fetchMolds,
     fetchPlastics,
+    fetchQuotations,
   ]);
-
-  console.log("molds", molds);
 
   const handleTableChange = (pagination: any) => {
     fetchProducts({
@@ -98,9 +122,29 @@ export const ProductManagement = memo(() => {
       } else {
         setImageUrl(null);
       }
+      // 设置 JSON 字段
+      setSpecifications(product.specifications || {});
+      setTechnicalParameters(product.technical_parameters || {});
+      setPackagingInfo(product.packaging_info || {});
+      setDesignFiles(
+        product.design_files?.map((file) => ({
+          name: file.name || "",
+          type: file.type || "",
+          url: file.url || "",
+          description: file.description || "",
+          version: file.version || "",
+          size: file.size || "",
+        })) || [],
+      );
+      setAttributes(product.attributes || {});
     } else {
       form.resetFields();
       setImageUrl(null);
+      setSpecifications({});
+      setTechnicalParameters({});
+      setPackagingInfo({});
+      setDesignFiles([]);
+      setAttributes({});
     }
     setIsDrawerVisible(true);
   };
@@ -110,6 +154,11 @@ export const ProductManagement = memo(() => {
     setEditingProduct(null);
     form.resetFields();
     setImageUrl(null);
+    setSpecifications({});
+    setTechnicalParameters({});
+    setPackagingInfo({});
+    setDesignFiles([]);
+    setAttributes({});
   };
 
   const onFinish = async (values: any) => {
@@ -124,6 +173,11 @@ export const ProductManagement = memo(() => {
       const submitData = {
         ...values,
         image_data: imageData,
+        specifications,
+        technical_parameters: technicalParameters,
+        packaging_info: packagingInfo,
+        design_files: designFiles,
+        attributes,
       };
 
       if (editingProduct) {
@@ -132,8 +186,9 @@ export const ProductManagement = memo(() => {
         await createProduct(submitData);
       }
       onDrawerClose();
+      message.success(editingProduct ? "产品更新成功" : "产品创建成功");
     } catch (e) {
-      // Error is already handled by the store
+      message.error("操作失败，请重试");
     }
   };
 
@@ -162,8 +217,9 @@ export const ProductManagement = memo(() => {
       onOk: async () => {
         try {
           await deleteProduct(id);
+          message.success("产品删除成功");
         } catch (e) {
-          // Error is already handled by the store
+          message.error("删除失败，请重试");
         }
       },
     });
@@ -202,6 +258,8 @@ export const ProductManagement = memo(() => {
     setSelectedProduct(product);
     setIsProductModalVisible(true);
   };
+
+  // 使用导入的组件，不再需要本地定义
 
   const columns: TableProps<Product>["columns"] = [
     {
@@ -302,7 +360,7 @@ export const ProductManagement = memo(() => {
       </Spin>
       <Drawer
         title={editingProduct ? "编辑产品" : "添加产品"}
-        width={720}
+        width={800}
         onClose={onDrawerClose}
         open={isDrawerVisible}
         styles={{ body: { paddingBottom: 80 } }}
@@ -373,8 +431,19 @@ export const ProductManagement = memo(() => {
               </Row>
               <Row gutter={16}>
                 <Col span={12}>
+                  <Form.Item name="quotation_id" label="报价单">
+                    <Select placeholder="选择报价单" allowClear>
+                      {quotations.map((quotation) => (
+                        <Option key={quotation.id} value={quotation.id}>
+                          {quotation.quotation_number}
+                        </Option>
+                      ))}
+                    </Select>
+                  </Form.Item>
+                </Col>
+                <Col span={12}>
                   <Form.Item name="mold_id" label="模具">
-                    <Select placeholder="选择模具">
+                    <Select placeholder="选择模具" allowClear>
                       {molds.map((mold) => (
                         <Option key={mold.id} value={mold.id}>
                           {mold.mold_name} ({mold.mold_number})
@@ -383,9 +452,11 @@ export const ProductManagement = memo(() => {
                     </Select>
                   </Form.Item>
                 </Col>
+              </Row>
+              <Row gutter={16}>
                 <Col span={12}>
                   <Form.Item name="plastic_id" label="塑料材料">
-                    <Select placeholder="选择塑料材料">
+                    <Select placeholder="选择塑料材料" allowClear>
                       {plastics.map((plastic) => (
                         <Option key={plastic.id} value={plastic.id}>
                           {plastic.material_name} ({plastic.material_code})
@@ -394,8 +465,6 @@ export const ProductManagement = memo(() => {
                     </Select>
                   </Form.Item>
                 </Col>
-              </Row>
-              <Row gutter={16}>
                 <Col span={12}>
                   <Form.Item name="status" label="状态">
                     <Select placeholder="选择状态">
@@ -407,6 +476,8 @@ export const ProductManagement = memo(() => {
                     </Select>
                   </Form.Item>
                 </Col>
+              </Row>
+              <Row gutter={16}>
                 <Col span={12}>
                   <Form.Item name="image_data" label="产品图片">
                     <div
@@ -441,11 +512,20 @@ export const ProductManagement = memo(() => {
                     </div>
                   </Form.Item>
                 </Col>
+                <Col span={12}>
+                  <Form.Item
+                    name="is_active"
+                    label="是否激活"
+                    valuePropName="checked"
+                  >
+                    <Switch />
+                  </Form.Item>
+                </Col>
               </Row>
             </TabPane>
             <TabPane tab="生产与成本" key="2">
               <Row gutter={16}>
-                <Col span={12}>
+                <Col span={8}>
                   <Form.Item name="production_cycle" label="生产周期（天）">
                     <InputNumber
                       style={{ width: "100%" }}
@@ -453,7 +533,7 @@ export const ProductManagement = memo(() => {
                     />
                   </Form.Item>
                 </Col>
-                <Col span={12}>
+                <Col span={8}>
                   <Form.Item name="min_order_quantity" label="最小订单数量">
                     <InputNumber
                       style={{ width: "100%" }}
@@ -461,9 +541,7 @@ export const ProductManagement = memo(() => {
                     />
                   </Form.Item>
                 </Col>
-              </Row>
-              <Row gutter={16}>
-                <Col span={12}>
+                <Col span={8}>
                   <Form.Item name="annual_demand" label="年需求量">
                     <InputNumber
                       style={{ width: "100%" }}
@@ -471,33 +549,73 @@ export const ProductManagement = memo(() => {
                     />
                   </Form.Item>
                 </Col>
+              </Row>
+              <Row gutter={16}>
                 <Col span={12}>
                   <Form.Item name="unit_cost" label="单位成本">
                     <InputNumber
                       style={{ width: "100%" }}
                       placeholder="e.g., 12.50"
+                      precision={2}
                     />
                   </Form.Item>
                 </Col>
-              </Row>
-              <Row>
                 <Col span={12}>
                   <Form.Item name="target_price" label="目标价格">
                     <InputNumber
                       style={{ width: "100%" }}
                       placeholder="e.g., 15.00"
+                      precision={2}
                     />
                   </Form.Item>
                 </Col>
               </Row>
             </TabPane>
-            <TabPane tab="规格说明" key="3">
+            <TabPane tab="产品规格" key="3">
+              <JsonFieldEditor
+                title="产品规格"
+                value={specifications}
+                onChange={setSpecifications}
+                valueTypes={["string", "number", "boolean", "object"]}
+              />
+            </TabPane>
+            <TabPane tab="技术参数" key="4">
+              <JsonFieldEditor
+                title="技术参数"
+                value={technicalParameters}
+                onChange={setTechnicalParameters}
+                valueTypes={["string", "number", "boolean", "object"]}
+              />
+            </TabPane>
+            <TabPane tab="包装信息" key="5">
+              <JsonFieldEditor
+                title="包装信息"
+                value={packagingInfo}
+                onChange={setPackagingInfo}
+                valueTypes={["string", "number", "boolean", "object"]}
+              />
+            </TabPane>
+            <TabPane tab="设计文件" key="6">
+              <DesignFilesEditor
+                value={designFiles}
+                onChange={setDesignFiles}
+              />
+            </TabPane>
+            <TabPane tab="质量与备注" key="7">
               <Form.Item name="quality_requirements" label="质量要求">
-                <Input.TextArea rows={4} />
+                <TextArea rows={4} placeholder="请输入质量要求" />
               </Form.Item>
               <Form.Item name="notes" label="备注">
-                <Input.TextArea rows={4} />
+                <TextArea rows={4} placeholder="请输入备注信息" />
               </Form.Item>
+            </TabPane>
+            <TabPane tab="自定义属性" key="8">
+              <JsonFieldEditor
+                title="自定义属性"
+                value={attributes}
+                onChange={setAttributes}
+                placeholder='{"自定义字段1": "值1", "自定义字段2": "值2"}'
+              />
             </TabPane>
           </Tabs>
         </Form>

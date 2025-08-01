@@ -11,6 +11,7 @@ interface ProductInfoDisplayProps {
   showTechnicalParams?: boolean;
   showPackagingInfo?: boolean;
   showDesignFiles?: boolean;
+  showAttributes?: boolean;
 }
 
 export const ProductInfoDisplay: React.FC<ProductInfoDisplayProps> = ({
@@ -22,6 +23,7 @@ export const ProductInfoDisplay: React.FC<ProductInfoDisplayProps> = ({
   showTechnicalParams = true,
   showPackagingInfo = true,
   showDesignFiles = true,
+  showAttributes = true,
 }) => {
   return (
     <div>
@@ -196,6 +198,27 @@ export const ProductInfoDisplay: React.FC<ProductInfoDisplayProps> = ({
                 }}
               >
                 {JSON.stringify(product.design_files, null, 2)}
+              </pre>
+            </div>
+          )}
+
+        {showAttributes &&
+          product.attributes &&
+          Object.keys(product.attributes).length > 0 && (
+            <div style={{ marginTop: 16 }}>
+              <p>
+                <strong>自定义属性：</strong>
+              </p>
+              <pre
+                style={{
+                  background: "#f5f5f5",
+                  padding: 8,
+                  borderRadius: 4,
+                  maxHeight: 200,
+                  overflow: "auto",
+                }}
+              >
+                {JSON.stringify(product.attributes, null, 2)}
               </pre>
             </div>
           )}
