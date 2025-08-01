@@ -25,12 +25,14 @@ export const useAssemblyStore = create<AssemblyState>((set, get) => ({
   count: 0,
   isLoading: false,
   error: null,
-  queryParams: { page: 1, size: 10, is_active: true },
+  queryParams: { is_active: true },
 
   fetchAssemblies: async (params) => {
     set({ isLoading: true, error: null, queryParams: params });
     try {
       const { data, count } = await assemblyService.getAssemblies(params);
+      console.log("assembly data", data);
+      console.log("assembly count", count);
       set({ assemblies: data, count, isLoading: false });
     } catch (error: any) {
       const errorMessage =
