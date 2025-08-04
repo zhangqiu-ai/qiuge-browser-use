@@ -186,6 +186,13 @@ const config = {
       createMold: "/api/v1/molds",
       updateMold: "/api/v1/molds/{id}",
       deleteMold: "/api/v1/molds/{id}",
+      getMoldProducts: "/api/v1/molds/{id}/products",
+      // 枚举值接口
+      getStatuses: "/api/v1/molds/enums/status",
+      getRequirementLevels: "/api/v1/molds/enums/requirement-levels",
+      getRunnerTypes: "/api/v1/molds/enums/runner-types",
+      getGateTypes: "/api/v1/molds/enums/gate-types",
+      getHotRunnerTypes: "/api/v1/molds/enums/hot-runner-types",
     },
     quotation: {
       getAll: "/api/v1/quotations",

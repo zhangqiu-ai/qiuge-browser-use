@@ -36,4 +36,36 @@ export const moldService = {
     const res = await myAxios.delete<ApiResponse<null>>(url);
     return res.data;
   },
+
+  getMoldProducts: async (id: string) => {
+    const url = moldApi.getMoldProducts.replace("{id}", id);
+    const res = await myAxios.get<ApiResponse<any>>(url);
+    return res.data;
+  },
+
+  // 获取枚举值
+  getStatuses: async () => {
+    const res = await myAxios.get<string[]>(moldApi.getStatuses);
+    return res.data;
+  },
+
+  getRequirementLevels: async () => {
+    const res = await myAxios.get<string[]>(moldApi.getRequirementLevels);
+    return res.data;
+  },
+
+  getRunnerTypes: async () => {
+    const res = await myAxios.get<string[]>(moldApi.getRunnerTypes);
+    return res.data;
+  },
+
+  getGateTypes: async () => {
+    const res = await myAxios.get<string[]>(moldApi.getGateTypes);
+    return res.data;
+  },
+
+  getHotRunnerTypes: async () => {
+    const res = await myAxios.get<string[]>(moldApi.getHotRunnerTypes);
+    return res.data;
+  },
 };
