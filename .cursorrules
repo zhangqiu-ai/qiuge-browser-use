@@ -26,7 +26,7 @@ Developed on Windows systems.
 
 ### File Size & Modularity
 
-- **Maximum 400 lines per file** - Break larger files into smaller, focused modules
+- **Maximum 650 lines per file** - Break larger files into smaller, focused modules
 - Use component-based imports when files exceed the limit
 - Split large files by logical concerns (components, utilities, types)
 - Create index files to re-export related modules for clean imports
