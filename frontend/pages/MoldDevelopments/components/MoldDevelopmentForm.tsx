@@ -198,7 +198,7 @@ export const MoldDevelopmentForm = memo(
                     <Select placeholder="选择开发阶段">
                       {Object.entries(developmentStages).map(([key, value]) => (
                         <Option key={key} value={value}>
-                          {getStageText(key)}
+                          {getStageText(value)}
                         </Option>
                       ))}
                     </Select>
@@ -214,7 +214,7 @@ export const MoldDevelopmentForm = memo(
                       {Object.entries(developmentStatuses).map(
                         ([key, value]) => (
                           <Option key={key} value={value}>
-                            {getStatusText(key)}
+                            {getStatusText(value)}
                           </Option>
                         ),
                       )}

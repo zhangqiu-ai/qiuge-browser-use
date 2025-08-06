@@ -98,7 +98,7 @@ export const MoldDevelopments = memo(() => {
       ...queryParams,
       // 可以添加模具ID或项目ID的搜索参数
     });
-  }, [searchText, queryParams, fetchMoldDevelopments]);
+  }, [queryParams, fetchMoldDevelopments]);
 
   const handleSearchChange = (value: string) => {
     setSearchText(value);

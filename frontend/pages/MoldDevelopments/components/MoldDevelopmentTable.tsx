@@ -10,6 +10,7 @@ import {
   Tag,
   Modal,
   Progress,
+  Image,
 } from "antd";
 import type { TableProps } from "antd";
 import { PlusOutlined, EditOutlined, DeleteOutlined } from "@ant-design/icons";
@@ -99,11 +100,15 @@ export const MoldDevelopmentTable = memo(
       record: MoldDevelopment,
       event?: React.MouseEvent,
     ) => {
-      // 防止点击进度条等组件时触发行点击
+      // 防止点击进度条或图片等组件时触发行点击
       if (event) {
         const target = event.target as HTMLElement;
         const isProgressClick = target.closest(".ant-progress");
-        if (isProgressClick) {
+        const isImageClick =
+          target.closest(".ant-image") ||
+          target.tagName === "IMG" ||
+          target.closest("[data-image-container]");
+        if (isProgressClick || isImageClick) {
           return;
         }
       }
@@ -196,19 +201,54 @@ export const MoldDevelopmentTable = memo(
       return colorMap[stage] || "default";
     };
 
-    // 获取模具名称
-    const getMoldName = (moldId: string) => {
-      const mold = molds.find((m) => m.id === moldId);
-      return mold ? `${mold.mold_name} (${mold.mold_number})` : moldId;
-    };
-
     const columns: TableProps<MoldDevelopment>["columns"] = [
       {
-        title: "模具",
+        title: "模具编号",
         dataIndex: "mold_id",
-        key: "mold_id",
-        width: 180,
-        render: (moldId: string) => getMoldName(moldId),
+        key: "mold_number",
+        width: 120,
+        render: (moldId: string) => {
+          const mold = molds.find((m) => m.id === moldId);
+          return mold ? mold.mold_number : moldId;
+        },
+      },
+      {
+        title: "模具名称",
+        dataIndex: "mold_id",
+        key: "mold_name",
+        width: 150,
+        render: (moldId: string) => {
+          const mold = molds.find((m) => m.id === moldId);
+          return mold ? mold.mold_name : moldId;
+        },
+      },
+      {
+        title: "模具图片",
+        dataIndex: "mold_id",
+        key: "mold_image",
+        width: 80,
+        render: (moldId: string) => {
+          const mold = molds.find((m) => m.id === moldId);
+          return mold && mold.image_data ? (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              onMouseUp={(e) => e.stopPropagation()}
+              data-image-container="true"
+              style={{ display: "inline-block" }}
+            >
+              <Image
+                width={50}
+                height={50}
+                src={`data:image/jpeg;base64,${mold.image_data}`}
+                style={{ objectFit: "cover", borderRadius: 4 }}
+                fallback="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+              />
+            </div>
+          ) : (
+            <span style={{ color: "#999" }}>无图片</span>
+          );
+        },
       },
       {
         title: "开发阶段",
@@ -294,7 +334,7 @@ export const MoldDevelopmentTable = memo(
             columns={columns}
             dataSource={moldDevelopments}
             rowKey="id"
-            scroll={{ x: 1000 }}
+            scroll={{ x: 1200 }}
             pagination={{
               current: queryParams.page,
               pageSize: queryParams.size,
