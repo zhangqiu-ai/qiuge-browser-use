@@ -109,6 +109,11 @@ class MoldModificationBase(SQLModel):
     )
 
     notes: Optional[str] | None = Field(default=None)  # 备注
+    
+    # 主要负责人ID (简化字段，用于快速查询和显示)
+    assigned_to_id: Optional[uuid.UUID] | None = Field(
+        default=None, foreign_key="user.id", description="主要负责人ID"
+    )
 
     # 动态属性字段
     attributes: Dict[str, Any] | None = Field(
@@ -120,6 +125,7 @@ class MoldModificationBase(SQLModel):
 class MoldModificationCreate(MoldModificationBase):
     mold_id: uuid.UUID
     development_id: Optional[uuid.UUID] = None
+    assigned_to_id: Optional[uuid.UUID] = None
 
 
 # Properties to receive via API on update
@@ -140,6 +146,7 @@ class MoldModificationUpdate(SQLModel):
     attachments: Optional[List[Dict[str, Any]]] | None = None
     notes: Optional[str] | None = None
     attributes: Optional[Dict[str, Any]] | None = None
+    assigned_to_id: Optional[uuid.UUID] | None = None
 
     # 关联ID更新
     development_id: Optional[uuid.UUID] | None = None
@@ -170,6 +177,11 @@ class MoldModification(MoldModificationBase, table=True):
     mold_id: uuid.UUID = Field(foreign_key="mold.id")  # 模具ID
     mold: "Mold" = Relationship(back_populates="modifications")  # 模具
 
+    # 主要负责人关联
+    assigned_to: Optional["User"] = Relationship(
+        sa_relationship_kwargs={"foreign_keys": "[MoldModification.assigned_to_id]"}
+    )
+    
     # 负责人关联（多对多）
     assignees: List["MoldModificationAssignee"] = Relationship(
         back_populates="modification"
@@ -202,6 +214,7 @@ class MoldModificationPublic(MoldModificationBase):
     id: uuid.UUID
     mold_id: uuid.UUID
     development_id: Optional[uuid.UUID] = None
+    assigned_to_id: Optional[uuid.UUID] = None
     assignees: List[AssigneePublic] = Field(default_factory=list)
 
 

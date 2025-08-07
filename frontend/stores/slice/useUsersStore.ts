@@ -38,7 +38,11 @@ export const useUsersStore = create<UsersState & UsersActions>((set, get) => ({
   fetchUsers: async (params: UserQuery) => {
     set({ isLoading: true, error: null });
     try {
-      const response = await userService.getUsers(params);
+      // 使用公开接口获取用户信息，无需认证
+      const response = await userService.getPublicUsers({
+        page: params.page || 1,
+        size: params.size || 100,
+      });
       set({
         users: response.data,
         count: response.count,

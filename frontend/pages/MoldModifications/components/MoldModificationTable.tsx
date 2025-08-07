@@ -1,5 +1,6 @@
 import { useState, useCallback } from "react";
-import { Table, Tag, Menu, Image } from "antd";
+import { Table, Tag, Menu, Image, Avatar } from "antd";
+import { userService } from "../../../api/slice/user";
 import { EditOutlined, DeleteOutlined } from "@ant-design/icons";
 import type { TableProps } from "antd";
 import { MoldModification } from "../../../api";
@@ -15,6 +16,7 @@ interface MoldModificationTableProps {
   onEdit: (record: MoldModification) => void;
   onDelete: (id: string) => void;
   molds: Mold[];
+  users: any[];
 }
 
 export const MoldModificationTable = ({
@@ -27,6 +29,7 @@ export const MoldModificationTable = ({
   onEdit,
   onDelete,
   molds,
+  users,
 }: MoldModificationTableProps) => {
   const [contextMenu, setContextMenu] = useState<{
     visible: boolean;
@@ -184,7 +187,7 @@ export const MoldModificationTable = ({
       },
     },
     {
-      title: "模具图片",
+      title: <span style={{ whiteSpace: "nowrap" }}>模具图片</span>,
       dataIndex: "mold_id",
       key: "mold_image",
       width: 80,
@@ -208,6 +211,45 @@ export const MoldModificationTable = ({
           </div>
         ) : (
           <span style={{ color: "#999" }}>无图片</span>
+        );
+      },
+    },
+    {
+      title: "负责人",
+      dataIndex: "assigned_to_id",
+      key: "assigned_to",
+      width: 150,
+      render: (assignedToId: string) => {
+        if (!assignedToId) return <span style={{ color: "#999" }}>未分配</span>;
+        const user = users.find((u) => u.id === assignedToId);
+        if (!user) {
+          return <span style={{ color: "#999" }}>未找到</span>;
+        }
+
+        const displayName = user.nickname || user.username || user.full_name;
+        const avatarSrc = userService.getUserAvatarUrl(user.id);
+
+        return (
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <Avatar
+              size={32}
+              src={avatarSrc}
+              style={{ backgroundColor: "#1890ff", flexShrink: 0 }}
+              onError={() => true} // This will fall back to children when image fails to load
+            >
+              {displayName.charAt(0).toUpperCase()}
+            </Avatar>
+            <span
+              style={{
+                fontSize: "14px",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {displayName}
+            </span>
+          </div>
         );
       },
     },

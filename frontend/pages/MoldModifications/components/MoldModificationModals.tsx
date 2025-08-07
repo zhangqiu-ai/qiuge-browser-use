@@ -7,6 +7,7 @@ interface MoldModificationModalsProps {
   selectedModification: MoldModification | null;
   onCloseModificationModal: () => void;
   molds: Mold[];
+  users: any[];
 }
 
 export const MoldModificationModals = ({
@@ -14,11 +15,19 @@ export const MoldModificationModals = ({
   selectedModification,
   onCloseModificationModal,
   molds,
+  users,
 }: MoldModificationModalsProps) => {
   // 获取模具信息
   const getMoldInfo = (moldId: string): string => {
     const mold = molds.find((m) => m.id === moldId);
     return mold ? `${mold.mold_name} (${mold.mold_number})` : moldId;
+  };
+
+  // 获取负责人信息
+  const getAssignedToInfo = (assignedToId: string) => {
+    if (!assignedToId) return "未分配";
+    const user = users.find((u) => u.id === assignedToId);
+    return user ? user.nickname || user.username || user.full_name : "未找到";
   };
 
   // 改模原因类型中文映射
@@ -116,6 +125,10 @@ export const MoldModificationModals = ({
             <Tag color={getPriorityColor(selectedModification.priority)}>
               {getPriorityText(selectedModification.priority)}
             </Tag>
+          </Descriptions.Item>
+
+          <Descriptions.Item label="负责人">
+            {getAssignedToInfo(selectedModification.assigned_to_id || "")}
           </Descriptions.Item>
 
           <Descriptions.Item label="预估成本">

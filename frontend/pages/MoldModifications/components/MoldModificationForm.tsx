@@ -26,6 +26,7 @@ interface MoldModificationFormProps {
   onClose: () => void;
   onFinish: (values: any) => void;
   molds: Mold[];
+  users: any[];
   onDelete?: (id: string) => void;
 }
 
@@ -36,6 +37,7 @@ export const MoldModificationForm = ({
   onClose,
   onFinish,
   molds,
+  users,
   onDelete,
 }: MoldModificationFormProps) => {
   useEffect(() => {
@@ -60,6 +62,7 @@ export const MoldModificationForm = ({
           ? dayjs(editingRecord.actual_end_date)
           : null,
         modification_cost: editingRecord.estimated_cost,
+        assigned_to_id: editingRecord.assigned_to_id || null,
         notes: editingRecord.notes,
       };
       form.setFieldsValue(formData);
@@ -230,6 +233,25 @@ export const MoldModificationForm = ({
                 min={0}
                 precision={2}
               />
+            </Form.Item>
+          </Col>
+        </Row>
+
+        <Row gutter={16}>
+          <Col span={12}>
+            <Form.Item name="assigned_to_id" label="负责人">
+              <Select
+                placeholder="选择负责人"
+                allowClear
+                showSearch
+                optionFilterProp="children"
+              >
+                {users.map((user) => (
+                  <Option key={user.id} value={user.id}>
+                    {user.nickname || user.username || user.full_name}
+                  </Option>
+                ))}
+              </Select>
             </Form.Item>
           </Col>
         </Row>

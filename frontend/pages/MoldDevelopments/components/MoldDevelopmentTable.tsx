@@ -16,6 +16,7 @@ import {
 import type { TableProps } from "antd";
 import { PlusOutlined, EditOutlined, DeleteOutlined } from "@ant-design/icons";
 import type { MoldDevelopment } from "../../../api/slice/mold-development/types";
+import { userService } from "../../../api/slice/user";
 
 const { confirm } = Modal;
 
@@ -267,7 +268,7 @@ export const MoldDevelopmentTable = memo(
           }
 
           const displayName = user.nickname || user.username || user.full_name;
-          const avatarSrc = user.avatar;
+          const avatarSrc = userService.getUserAvatarUrl(user.id);
 
           return (
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -275,8 +276,9 @@ export const MoldDevelopmentTable = memo(
                 size={32}
                 src={avatarSrc}
                 style={{ backgroundColor: "#1890ff", flexShrink: 0 }}
+                onError={() => true}
               >
-                {!avatarSrc && displayName.charAt(0).toUpperCase()}
+                {displayName.charAt(0).toUpperCase()}
               </Avatar>
               <span
                 style={{

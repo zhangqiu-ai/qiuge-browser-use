@@ -13,6 +13,28 @@ export const userService = {
     return response.data;
   },
 
+  // 公开接口（无需认证）
+  getPublicUsers: async (params?: {
+    page?: number;
+    size?: number;
+  }): Promise<CountResponse<User>> => {
+    const { page = 1, size = 100 } = params || {};
+    const skip = (page - 1) * size;
+    const response = await myAxios.get<CountResponse<User>>(
+      userApi.getPublicUsers,
+      {
+        params: { skip, limit: size },
+      },
+    );
+    return response.data;
+  },
+
+  getPublicUser: async (id: string): Promise<User> => {
+    const url = userApi.getPublicUser.replace("{id}", id);
+    const response = await myAxios.get<User>(url);
+    return response.data;
+  },
+
   getUser: async (id: string) => {
     const url = userApi.getOne.replace("{id}", id);
     const response = await myAxios.get<ApiResponse<User>>(url);
@@ -37,5 +59,13 @@ export const userService = {
     const url = userApi.delete.replace("{id}", id);
     const response = await myAxios.delete<ApiResponse<null>>(url);
     return response.data;
+  },
+
+  // 获取用户头像URL（使用完整的API基础URL）
+  getUserAvatarUrl: (id: string): string => {
+    const url = userApi.getUserAvatar.replace("{id}", id);
+    // 获取axios实例的baseURL来构建完整URL
+    const baseURL = myAxios.defaults.baseURL || "";
+    return `${baseURL}${url}`;
   },
 };

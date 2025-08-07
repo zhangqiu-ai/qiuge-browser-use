@@ -272,6 +272,10 @@ const config = {
       create: "/api/v1/users",
       update: "/api/v1/users/{id}",
       delete: "/api/v1/users/{id}",
+      // 公开端点（无需认证）
+      getPublicUsers: "/api/v1/users/public",
+      getPublicUser: "/api/v1/users/public/{id}",
+      getUserAvatar: "/api/v1/users/{id}/avatar",
     },
     assembly: {
       getAll: "/api/v1/assemblies",

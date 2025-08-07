@@ -3,6 +3,7 @@ import { Spin, Alert, Button, Form, message, Modal, Input } from "antd";
 import { PlusOutlined, SearchOutlined } from "@ant-design/icons";
 import { useMoldModificationsStore } from "../../stores/slice/useMoldModificationsStore";
 import { useMoldsStore } from "../../stores/slice/useMoldsStore";
+import { useUsersStore } from "../../stores/slice/useUsersStore";
 import { MoldModification } from "../../api";
 import {
   MoldModificationTable,
@@ -28,6 +29,7 @@ export const MoldModifications = memo(() => {
   } = useMoldModificationsStore();
 
   const { molds, fetchMolds } = useMoldsStore();
+  const { users, fetchUsers } = useUsersStore();
 
   // State
   const [isFormVisible, setIsFormVisible] = useState(false);
@@ -47,7 +49,8 @@ export const MoldModifications = memo(() => {
   useEffect(() => {
     fetchMoldModifications(queryParams);
     fetchMolds({ page: 1, size: 999 });
-  }, [fetchMoldModifications, queryParams, fetchMolds]);
+    fetchUsers({ page: 1, size: 999 });
+  }, [fetchMoldModifications, queryParams, fetchMolds, fetchUsers]);
 
   // Handlers
   const handleTableChange = useCallback(
@@ -123,6 +126,7 @@ export const MoldModifications = memo(() => {
           status: values.status || "pending",
           priority: values.priority || 0,
           estimated_cost: values.modification_cost || null,
+          assigned_to_id: values.assigned_to_id || null,
           notes: values.notes || null,
         };
 
@@ -232,6 +236,7 @@ export const MoldModifications = memo(() => {
           onEdit={handleEdit}
           onDelete={handleDelete}
           molds={molds}
+          users={users}
         />
       </Spin>
 
@@ -242,6 +247,7 @@ export const MoldModifications = memo(() => {
         onClose={handleFormClose}
         onFinish={handleFormSubmit}
         molds={molds}
+        users={users}
         onDelete={handleDelete}
       />
 
@@ -250,6 +256,7 @@ export const MoldModifications = memo(() => {
         selectedModification={selectedModification}
         onCloseModificationModal={handleCloseModificationModal}
         molds={molds}
+        users={users}
       />
     </div>
   );

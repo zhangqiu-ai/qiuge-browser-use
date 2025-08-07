@@ -20,8 +20,10 @@ from app.models import (
     User,
     UserCreate,
     UserPublic,
+    UserPublicBasic,
     UserRegister,
     UsersPublic,
+    UsersPublicBasic,
     UserUpdate,
     Role,
 )
@@ -37,6 +39,60 @@ from app.utils.utils import (
 from app.my_logger import log
 
 router = APIRouter(prefix="/users", tags=["users"])
+
+
+@router.get("/public", response_model=UsersPublicBasic)
+async def read_users_public(
+    session: AsyncSession = Depends(deps.get_session), 
+    skip: int = 0, 
+    limit: int = 100
+) -> Any:
+    """
+    获取用户公开信息列表。不需要认证，仅返回安全的公开字段。
+    """
+    count_statement = select(func.count()).select_from(User).where(User.is_active == True)
+    count_result = await session.exec(count_statement)
+    count = count_result.one()
+
+    statement = select(User).where(User.is_active == True).offset(skip).limit(limit)
+    result = await session.exec(statement)
+    users = result.all()
+
+    public_users = []
+    for user in users:
+        public_users.append(UserPublicBasic(
+            id=user.id,
+            username=user.username,
+            nickname=user.nickname,
+            has_avatar=user.avatar is not None,
+            employee_id=user.employee_id,
+        ))
+
+    return UsersPublicBasic(data=public_users, count=count)
+
+
+@router.get("/public/{user_id}", response_model=UserPublicBasic)
+async def read_user_public(
+    user_id: uuid.UUID,
+    session: AsyncSession = Depends(deps.get_session),
+) -> Any:
+    """
+    获取指定用户的公开信息。不需要认证，仅返回安全的公开字段。
+    """
+    user = await session.get(User, user_id)
+    if not user or not user.is_active:
+        raise HTTPException(
+            status_code=404,
+            detail="User not found",
+        )
+
+    return UserPublicBasic(
+        id=user.id,
+        username=user.username,
+        nickname=user.nickname,
+        has_avatar=user.avatar is not None,
+        employee_id=user.employee_id,
+    )
 
 
 @router.get(

@@ -32,6 +32,7 @@ export interface MoldModification extends BaseResponse {
   attributes?: any;
   mold_id: string;
   development_id?: string;
+  assigned_to_id?: string;
   assignees: Assignee[];
   technical_requirements?: string;
   quality_standards?: string;
@@ -48,6 +49,7 @@ export interface CreateMoldModificationRequest {
   planned_end_date?: string;
   estimated_cost?: number;
   priority?: number;
+  assigned_to_id?: string;
   notes?: string;
 }
 

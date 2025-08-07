@@ -122,6 +122,20 @@ class UserPublic(SQLModel):
     positions: List[PositionPublic] = Field(default=[], description="用户职务列表")
 
 
+# 公开用户信息模型（仅包含安全的公开字段）
+class UserPublicBasic(SQLModel):
+    id: uuid.UUID
+    username: str | None = None
+    nickname: str | None = None
+    has_avatar: bool = Field(default=False)
+    employee_id: str | None = None
+
+
 class UsersPublic(SQLModel):
     data: list[UserPublic]
+    count: int
+
+
+class UsersPublicBasic(SQLModel):
+    data: list[UserPublicBasic]
     count: int
