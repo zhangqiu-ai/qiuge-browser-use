@@ -24,6 +24,7 @@ interface MoldDevelopmentTableProps {
   isLoading: boolean;
   queryParams: any;
   molds: any[];
+  users: any[];
   searchText: string;
   onSearchChange: (value: string) => void;
   onSearch: () => void;
@@ -42,6 +43,7 @@ export const MoldDevelopmentTable = memo(
     isLoading,
     queryParams,
     molds,
+    users,
     searchText,
     onSearchChange,
     onSearch,
@@ -294,6 +296,22 @@ export const MoldDevelopmentTable = memo(
           </span>
         ),
       },
+      {
+        title: "负责人",
+        dataIndex: "assigned_to_id",
+        key: "assigned_to",
+        width: 120,
+        render: (assignedToId: string) => {
+          if (!assignedToId)
+            return <span style={{ color: "#999" }}>未分配</span>;
+          const user = users.find((u) => u.id === assignedToId);
+          return user ? (
+            user.full_name
+          ) : (
+            <span style={{ color: "#999" }}>未找到</span>
+          );
+        },
+      },
     ];
 
     return (
@@ -334,7 +352,7 @@ export const MoldDevelopmentTable = memo(
             columns={columns}
             dataSource={moldDevelopments}
             rowKey="id"
-            scroll={{ x: 1200 }}
+            scroll={{ x: 1320 }}
             pagination={{
               current: queryParams.page,
               pageSize: queryParams.size,

@@ -26,6 +26,7 @@ interface MoldDevelopmentFormProps {
   visible: boolean;
   editingRecord: MoldDevelopment | null;
   molds: any[];
+  users: any[];
   developmentStages: Record<string, string>;
   developmentStatuses: Record<string, string>;
   onClose: () => void;
@@ -38,6 +39,7 @@ export const MoldDevelopmentForm = memo(
     visible,
     editingRecord,
     molds,
+    users,
     developmentStages,
     developmentStatuses,
     onClose,
@@ -247,8 +249,17 @@ export const MoldDevelopmentForm = memo(
               <Row gutter={16}>
                 <Col span={12}>
                   <Form.Item name="assigned_to_id" label="负责人">
-                    <Select placeholder="选择负责人" allowClear>
-                      {/* 这里需要用户数据，暂时留空 */}
+                    <Select
+                      placeholder="选择负责人"
+                      allowClear
+                      showSearch
+                      optionFilterProp="children"
+                    >
+                      {users.map((user) => (
+                        <Option key={user.id} value={user.id}>
+                          {user.full_name}
+                        </Option>
+                      ))}
                     </Select>
                   </Form.Item>
                 </Col>

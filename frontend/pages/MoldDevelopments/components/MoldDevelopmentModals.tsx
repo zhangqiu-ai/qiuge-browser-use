@@ -8,6 +8,7 @@ interface MoldDevelopmentModalsProps {
   isDevelopmentModalVisible: boolean;
   selectedDevelopment: MoldDevelopment | null;
   molds: any[];
+  users: any[];
   onDevelopmentModalClose: () => void;
 }
 
@@ -16,12 +17,20 @@ export const MoldDevelopmentModals = memo(
     isDevelopmentModalVisible,
     selectedDevelopment,
     molds,
+    users,
     onDevelopmentModalClose,
   }: MoldDevelopmentModalsProps) => {
     // 获取模具信息
     const getMoldInfo = (moldId: string) => {
       const mold = molds.find((m) => m.id === moldId);
       return mold ? `${mold.mold_name} (${mold.mold_number})` : moldId;
+    };
+
+    // 获取负责人信息
+    const getAssignedToInfo = (assignedToId: string) => {
+      if (!assignedToId) return "未分配";
+      const user = users.find((u) => u.id === assignedToId);
+      return user ? user.full_name : "未找到";
     };
 
     // 开发阶段中文映射
@@ -135,6 +144,9 @@ export const MoldDevelopmentModals = memo(
                       ? `+${selectedDevelopment.delay_days}天`
                       : "按时"}
                   </span>
+                </Descriptions.Item>
+                <Descriptions.Item label="负责人">
+                  {getAssignedToInfo(selectedDevelopment.assigned_to_id || "")}
                 </Descriptions.Item>
                 <Descriptions.Item label="计划开始日期">
                   {selectedDevelopment.planned_start_date

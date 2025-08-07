@@ -2,6 +2,7 @@ import { useEffect, useState, memo, useCallback } from "react";
 import { Alert, message } from "antd";
 import { useMoldDevelopmentsStore } from "../../stores/slice/useMoldDevelopmentsStore";
 import { useMoldsStore } from "../../stores/slice/useMoldsStore";
+import { useUsersStore } from "../../stores/slice/useUsersStore";
 import { MoldDevelopment } from "../../api/slice/mold-development/types";
 import {
   MoldDevelopmentTable,
@@ -26,6 +27,7 @@ export const MoldDevelopments = memo(() => {
     fetchDevelopmentStatuses,
   } = useMoldDevelopmentsStore();
   const { molds, fetchMolds } = useMoldsStore();
+  const { users, fetchUsers } = useUsersStore();
 
   // 表单状态
   const [isFormVisible, setIsFormVisible] = useState(false);
@@ -47,12 +49,14 @@ export const MoldDevelopments = memo(() => {
     fetchDevelopmentStages();
     fetchDevelopmentStatuses();
     fetchMolds({ page: 1, size: 999 });
+    fetchUsers({ page: 1, size: 999 });
   }, [
     fetchMoldDevelopments,
     queryParams,
     fetchDevelopmentStages,
     fetchDevelopmentStatuses,
     fetchMolds,
+    fetchUsers,
   ]);
 
   // 表格相关处理
@@ -136,6 +140,7 @@ export const MoldDevelopments = memo(() => {
         isLoading={isLoading}
         queryParams={queryParams}
         molds={molds}
+        users={users}
         searchText={searchText}
         onSearchChange={handleSearchChange}
         onSearch={handleSearch}
@@ -151,6 +156,7 @@ export const MoldDevelopments = memo(() => {
         visible={isFormVisible}
         editingRecord={editingRecord}
         molds={molds}
+        users={users}
         developmentStages={developmentStages}
         developmentStatuses={developmentStatuses}
         onClose={handleFormClose}
@@ -162,6 +168,7 @@ export const MoldDevelopments = memo(() => {
         isDevelopmentModalVisible={isDevelopmentModalVisible}
         selectedDevelopment={selectedDevelopment}
         molds={molds}
+        users={users}
         onDevelopmentModalClose={() => setIsDevelopmentModalVisible(false)}
       />
     </>
