@@ -31,7 +31,6 @@ export interface MoldModification extends BaseResponse {
   notes?: string;
   attributes?: any;
   mold_id: string;
-  project_id: string;
   development_id?: string;
   assignees: Assignee[];
   technical_requirements?: string;

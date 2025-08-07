@@ -88,7 +88,6 @@ async def get_mold_modifications(
     skip: int = 0,
     limit: int = 100,
     mold_id: Optional[UUID] = None,
-    project_id: Optional[UUID] = None,
     development_id: Optional[UUID] = None,
     status: Optional[str] = None,
     reason_type: Optional[str] = None,
@@ -103,15 +102,12 @@ async def get_mold_modifications(
         selectinload(MoldModification.assignees).selectinload(MoldModificationAssignee.user),
         selectinload(MoldModification.assignees).selectinload(MoldModificationAssignee.position),
         selectinload(MoldModification.mold),
-        selectinload(MoldModification.project),
         selectinload(MoldModification.development),
     )
     
     # 应用过滤条件
     if mold_id:
         query = query.where(MoldModification.mold_id == mold_id)
-    if project_id:
-        query = query.where(MoldModification.project_id == project_id)
     if development_id:
         query = query.where(MoldModification.development_id == development_id)
     if status:
@@ -172,7 +168,6 @@ async def update_mold_modification(
         selectinload(MoldModification.assignees).selectinload(MoldModificationAssignee.user),
         selectinload(MoldModification.assignees).selectinload(MoldModificationAssignee.position),
         selectinload(MoldModification.mold),
-        selectinload(MoldModification.project),
         selectinload(MoldModification.development),
     )
     result = await session.exec(query)
