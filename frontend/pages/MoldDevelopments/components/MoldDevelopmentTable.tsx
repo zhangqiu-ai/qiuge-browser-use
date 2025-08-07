@@ -11,6 +11,7 @@ import {
   Modal,
   Progress,
   Image,
+  Avatar,
 } from "antd";
 import type { TableProps } from "antd";
 import { PlusOutlined, EditOutlined, DeleteOutlined } from "@ant-design/icons";
@@ -253,6 +254,45 @@ export const MoldDevelopmentTable = memo(
         },
       },
       {
+        title: "负责人",
+        dataIndex: "assigned_to_id",
+        key: "assigned_to",
+        width: 150,
+        render: (assignedToId: string) => {
+          if (!assignedToId)
+            return <span style={{ color: "#999" }}>未分配</span>;
+          const user = users.find((u) => u.id === assignedToId);
+          if (!user) {
+            return <span style={{ color: "#999" }}>未找到</span>;
+          }
+
+          const displayName = user.nickname || user.username || user.full_name;
+          const avatarSrc = user.avatar;
+
+          return (
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <Avatar
+                size={32}
+                src={avatarSrc}
+                style={{ backgroundColor: "#1890ff", flexShrink: 0 }}
+              >
+                {!avatarSrc && displayName.charAt(0).toUpperCase()}
+              </Avatar>
+              <span
+                style={{
+                  fontSize: "14px",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {displayName}
+              </span>
+            </div>
+          );
+        },
+      },
+      {
         title: "开发阶段",
         dataIndex: "stage",
         key: "stage",
@@ -295,22 +335,6 @@ export const MoldDevelopmentTable = memo(
             {days > 0 ? `+${days}天` : "按时"}
           </span>
         ),
-      },
-      {
-        title: "负责人",
-        dataIndex: "assigned_to_id",
-        key: "assigned_to",
-        width: 120,
-        render: (assignedToId: string) => {
-          if (!assignedToId)
-            return <span style={{ color: "#999" }}>未分配</span>;
-          const user = users.find((u) => u.id === assignedToId);
-          return user ? (
-            user.full_name
-          ) : (
-            <span style={{ color: "#999" }}>未找到</span>
-          );
-        },
       },
     ];
 

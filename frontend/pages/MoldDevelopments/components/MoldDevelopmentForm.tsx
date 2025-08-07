@@ -257,7 +257,7 @@ export const MoldDevelopmentForm = memo(
                     >
                       {users.map((user) => (
                         <Option key={user.id} value={user.id}>
-                          {user.full_name}
+                          {user.nickname || user.username || user.full_name}
                         </Option>
                       ))}
                     </Select>

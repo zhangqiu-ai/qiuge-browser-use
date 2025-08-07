@@ -30,7 +30,7 @@ export const MoldDevelopmentModals = memo(
     const getAssignedToInfo = (assignedToId: string) => {
       if (!assignedToId) return "未分配";
       const user = users.find((u) => u.id === assignedToId);
-      return user ? user.full_name : "未找到";
+      return user ? user.nickname || user.username || user.full_name : "未找到";
     };
 
     // 开发阶段中文映射
