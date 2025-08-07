@@ -10,7 +10,6 @@ if TYPE_CHECKING:
     from ..user import User
     from ..mold_development.mold_development import MoldDevelopment
     from ..position.position import Position
-    from ..project.project import Project
 
 from ..common import FieldTemplate, FieldTemplatesPublic
 from app.utils.utils import cn_now
@@ -120,7 +119,6 @@ class MoldModificationBase(SQLModel):
 # Properties to receive via API on creation
 class MoldModificationCreate(MoldModificationBase):
     mold_id: uuid.UUID
-    project_id: uuid.UUID
     development_id: Optional[uuid.UUID] = None
 
 
@@ -145,7 +143,6 @@ class MoldModificationUpdate(SQLModel):
 
     # 关联ID更新
     development_id: Optional[uuid.UUID] | None = None
-    project_id: Optional[uuid.UUID] | None = None
 
 
 # 负责人分配请求模型
@@ -172,10 +169,6 @@ class MoldModification(MoldModificationBase, table=True):
     # 模具关联
     mold_id: uuid.UUID = Field(foreign_key="mold.id")  # 模具ID
     mold: "Mold" = Relationship(back_populates="modifications")  # 模具
-
-    # 项目关联
-    project_id: uuid.UUID = Field(foreign_key="project.id")  # 项目ID
-    project: "Project" = Relationship(back_populates="mold_modifications")  # 项目
 
     # 负责人关联（多对多）
     assignees: List["MoldModificationAssignee"] = Relationship(
@@ -208,7 +201,6 @@ class AssigneePublic(SQLModel):
 class MoldModificationPublic(MoldModificationBase):
     id: uuid.UUID
     mold_id: uuid.UUID
-    project_id: uuid.UUID
     development_id: Optional[uuid.UUID] = None
     assignees: List[AssigneePublic] = Field(default_factory=list)
 

@@ -14,7 +14,6 @@ import {
 import { DeleteOutlined } from "@ant-design/icons";
 import { MoldModification } from "../../../api";
 import { Mold } from "../../../api/slice/mold/types";
-import { Project } from "../../../api/slice/project/types";
 import dayjs from "dayjs";
 
 const { Option } = Select;
@@ -27,7 +26,6 @@ interface MoldModificationFormProps {
   onClose: () => void;
   onFinish: (values: any) => void;
   molds: Mold[];
-  projects: Project[];
   onDelete?: (id: string) => void;
 }
 
@@ -38,7 +36,6 @@ export const MoldModificationForm = ({
   onClose,
   onFinish,
   molds,
-  projects,
   onDelete,
 }: MoldModificationFormProps) => {
   useEffect(() => {
@@ -46,7 +43,6 @@ export const MoldModificationForm = ({
       const formData = {
         ...editingRecord,
         mold_id: editingRecord.mold_id,
-        project_id: editingRecord.project_id,
         reason_type: editingRecord.reason_type,
         reason_description: editingRecord.reason_description,
         status: editingRecord.status,
@@ -170,21 +166,6 @@ export const MoldModificationForm = ({
                 {molds.map((mold) => (
                   <Option key={mold.id} value={mold.id}>
                     {mold.mold_name} ({mold.mold_number})
-                  </Option>
-                ))}
-              </Select>
-            </Form.Item>
-          </Col>
-          <Col span={12}>
-            <Form.Item
-              name="project_id"
-              label="项目"
-              rules={[{ required: true, message: "请选择项目" }]}
-            >
-              <Select placeholder="请选择项目">
-                {projects.map((project) => (
-                  <Option key={project.id} value={project.id}>
-                    {project.name}
                   </Option>
                 ))}
               </Select>

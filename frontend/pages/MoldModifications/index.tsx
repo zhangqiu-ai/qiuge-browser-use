@@ -3,7 +3,6 @@ import { Spin, Alert, Button, Form, message, Modal, Input } from "antd";
 import { PlusOutlined, SearchOutlined } from "@ant-design/icons";
 import { useMoldModificationsStore } from "../../stores/slice/useMoldModificationsStore";
 import { useMoldsStore } from "../../stores/slice/useMoldsStore";
-import { useProjectsStore } from "../../stores/slice/useProjectsStore";
 import { MoldModification } from "../../api";
 import {
   MoldModificationTable,
@@ -29,7 +28,6 @@ export const MoldModifications = memo(() => {
   } = useMoldModificationsStore();
 
   const { molds, fetchMolds } = useMoldsStore();
-  const { projects, fetchProjects } = useProjectsStore();
 
   // State
   const [isFormVisible, setIsFormVisible] = useState(false);
@@ -49,8 +47,7 @@ export const MoldModifications = memo(() => {
   useEffect(() => {
     fetchMoldModifications(queryParams);
     fetchMolds({ page: 1, size: 999 });
-    fetchProjects({ page: 1, size: 999 });
-  }, [fetchMoldModifications, queryParams, fetchMolds, fetchProjects]);
+  }, [fetchMoldModifications, queryParams, fetchMolds]);
 
   // Handlers
   const handleTableChange = useCallback(
@@ -102,7 +99,6 @@ export const MoldModifications = memo(() => {
         // 确保所有必填字段都存在
         if (
           !values.mold_id ||
-          !values.project_id ||
           !values.reason_type ||
           !values.reason_description
         ) {
@@ -113,7 +109,6 @@ export const MoldModifications = memo(() => {
         const transformedValues = {
           // 必填字段
           mold_id: values.mold_id,
-          project_id: values.project_id,
           modification_number:
             values.modification_number ||
             `MOD-${Date.now().toString().slice(-6)}`, // 使用后6位作为编号
@@ -247,7 +242,6 @@ export const MoldModifications = memo(() => {
         onClose={handleFormClose}
         onFinish={handleFormSubmit}
         molds={molds}
-        projects={projects}
         onDelete={handleDelete}
       />
 

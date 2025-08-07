@@ -40,7 +40,6 @@ export interface MoldModification extends BaseResponse {
 
 export interface CreateMoldModificationRequest {
   mold_id: string;
-  project_id: string;
   development_id?: string;
   modification_number: string;
   reason_type: string;

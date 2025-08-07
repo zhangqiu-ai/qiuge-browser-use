@@ -8,7 +8,6 @@ if TYPE_CHECKING:
     from ..mold.mold import Mold
     from ..user import User
     from ..mold_modification.mold_modification import MoldModification
-    from ..project.project import Project
 
 from ..common import FieldTemplate, FieldTemplatesPublic
 from app.utils.utils import cn_now
@@ -86,7 +85,6 @@ class MoldDevelopmentBase(SQLModel):
 # Properties to receive via API on creation
 class MoldDevelopmentCreate(MoldDevelopmentBase):
     mold_id: uuid.UUID
-    project_id: uuid.UUID
     assigned_to_id: Optional[uuid.UUID] = None
 
 
@@ -108,7 +106,6 @@ class MoldDevelopmentUpdate(SQLModel):
     # 关联ID更新
     assigned_to_id: Optional[uuid.UUID] | None = None
     mold_id: Optional[uuid.UUID] | None = None
-    project_id: Optional[uuid.UUID] | None = None
 
 
 # Database model
@@ -120,10 +117,6 @@ class MoldDevelopment(MoldDevelopmentBase, table=True):
     # 模具关联
     mold_id: uuid.UUID = Field(foreign_key="mold.id")  # 模具ID
     mold: "Mold" = Relationship(back_populates="development_records")  # 模具
-
-    # 项目关联
-    project_id: uuid.UUID = Field(foreign_key="project.id")  # 项目ID
-    project: "Project" = Relationship(back_populates="mold_developments")  # 项目
 
     # 负责人关联
     assigned_to_id: Optional[uuid.UUID] = Field(
@@ -148,7 +141,6 @@ class MoldDevelopment(MoldDevelopmentBase, table=True):
 class MoldDevelopmentPublic(MoldDevelopmentBase):
     id: uuid.UUID
     mold_id: uuid.UUID
-    project_id: uuid.UUID
     assigned_to_id: Optional[uuid.UUID] = None
 
 

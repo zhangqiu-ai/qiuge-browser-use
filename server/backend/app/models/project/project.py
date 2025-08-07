@@ -8,11 +8,7 @@ if TYPE_CHECKING:
     from ..customer.customer import Customer
     from ..quotation.quotation import Quotation
     from ..user import User
-    from ..mold_development.mold_development import MoldDevelopment
-    from ..mold_modification.mold_modification import MoldModification
     from ..trial_molding.trial_molding import TrialMolding
-    from ..product.product import Product
-    from ..mold.mold import Mold
 
 from app.utils.utils import cn_now
 
@@ -107,10 +103,6 @@ class Project(ProjectBase, table=True):
     quotation: Optional["Quotation"] = Relationship(back_populates="projects")
 
     # Relationships to other parts of the project lifecycle
-    mold_developments: List["MoldDevelopment"] = Relationship(back_populates="project")
-    mold_modifications: List["MoldModification"] = Relationship(
-        back_populates="project"
-    )
     trial_moldings: List["TrialMolding"] = Relationship(back_populates="project")
 
     created_at: datetime = Field(
