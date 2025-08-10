@@ -24,6 +24,7 @@
     "quotations": "报价管理",
     "roles": "角色管理",
     "admin": "后台管理",
+    "personal-tasks": "个人任务",
     "settings": "设置",
     "backendCronTask": "后台定时任务",
     "profile": "个人资料",

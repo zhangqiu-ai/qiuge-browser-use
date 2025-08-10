@@ -49,3 +49,7 @@ export * from "./slice/role/types";
 export * from "./slice/user";
 export * from "./slice/user/types";
 export * from "./slice/types";
+
+// Personal Task
+export * from "./slice/personal-task";
+export * from "./slice/personal-task/types";

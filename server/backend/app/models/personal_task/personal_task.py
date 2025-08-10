@@ -56,7 +56,9 @@ class PersonalTaskBase(SQLModel):
     # 状态字段
     status: str = Field(default=PersonalTaskStatus.IN_PROGRESS, max_length=32)
     images: List[Dict[str, Any]] = Field(
-        default=[], sa_type=JSON, description="图片列表"
+        default=[], 
+        sa_type=JSON, 
+        description="图片列表，格式：[{name: str, base64: str, type: str, size: int, upload_time: str}]"
     )
     product_update_status: str = Field(
         max_length=32, description="是否更新产品（已更新、无需更新、待更新）"

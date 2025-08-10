@@ -45,13 +45,24 @@ async def create_personal_task(
     current_user=Depends(get_current_user_with_permissions([Permission.PERSONAL_TASK_CREATE])),
 ):
     try:
+        print(f"🔧 Backend received task data: {task_in.dict()}")
+        print(f"🖼️ Backend images data: {task_in.images}")
+        
         task = PersonalTask(**task_in.dict())
+        print(f"💾 Backend created task object: {task}")
+        print(f"🖼️ Backend task images: {task.images}")
+        
         session.add(task)
         await session.commit()
         await session.refresh(task)
+        
+        print(f"✅ Backend saved task: {task}")
+        print(f"🖼️ Backend final images: {task.images}")
+        
         return task
     except Exception as e:
         await session.rollback()
+        print(f"❌ Backend error: {e}")
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 

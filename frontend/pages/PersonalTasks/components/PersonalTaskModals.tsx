@@ -1,0 +1,251 @@
+import { memo } from "react";
+import { Modal, Descriptions, Tag, Image } from "antd";
+import dayjs from "dayjs";
+import { PersonalTask } from "../../../api/slice/personal-task/types";
+
+interface PersonalTaskModalsProps {
+  isTaskModalVisible: boolean;
+  selectedTask: PersonalTask | null;
+  onCloseTaskModal: () => void;
+  molds: any[];
+  products: any[];
+  users: any[];
+}
+
+export const PersonalTaskModals = memo(
+  ({
+    isTaskModalVisible,
+    selectedTask,
+    onCloseTaskModal,
+    molds,
+    products,
+    users,
+  }: PersonalTaskModalsProps) => {
+    if (!selectedTask) return null;
+
+    const mold = molds.find((m) => m.id === selectedTask.mold_id);
+    const product = products.find((p) => p.id === selectedTask.product_id);
+    const assignedUser = users.find(
+      (u) => u.id === selectedTask.assigned_to_id,
+    );
+    const handoverUser = users.find(
+      (u) => u.id === selectedTask.handover_user_id,
+    );
+
+    // 状态颜色映射
+    const getStatusColor = (status: string): string => {
+      const colorMap: Record<string, string> = {
+        in_progress: "blue",
+        pending: "orange",
+        paused: "red",
+        completed: "green",
+        discarded: "default",
+        other: "purple",
+      };
+      return colorMap[status] || "default";
+    };
+
+    // 状态中文映射
+    const getStatusText = (status: string): string => {
+      const statusMap: Record<string, string> = {
+        in_progress: "进行中",
+        pending: "等待中",
+        paused: "暂停中",
+        completed: "完成",
+        discarded: "废弃",
+        other: "其它",
+      };
+      return statusMap[status] || status;
+    };
+
+    // 产品更新状态中文映射
+    const getProductUpdateStatusText = (status: string): string => {
+      const statusMap: Record<string, string> = {
+        updated: "已更新",
+        not_required: "无需更新",
+        pending: "待更新",
+      };
+      return statusMap[status] || status;
+    };
+
+    // 图纸上传状态中文映射
+    const getDrawingUploadStatusText = (status: string): string => {
+      const statusMap: Record<string, string> = {
+        pending: "待上传",
+        uploaded: "已上传",
+      };
+      return statusMap[status] || status;
+    };
+
+    return (
+      <Modal
+        title="个人任务详情"
+        open={isTaskModalVisible}
+        onCancel={onCloseTaskModal}
+        footer={null}
+        width={800}
+      >
+        <Descriptions bordered column={2} size="small">
+          <Descriptions.Item label="任务内容" span={2}>
+            {selectedTask.task_content}
+          </Descriptions.Item>
+
+          <Descriptions.Item label="状态">
+            <Tag color={getStatusColor(selectedTask.status)}>
+              {getStatusText(selectedTask.status)}
+            </Tag>
+          </Descriptions.Item>
+
+          <Descriptions.Item label="是否更新产品">
+            <Tag
+              color={
+                selectedTask.product_update_status === "updated"
+                  ? "green"
+                  : "orange"
+              }
+            >
+              {getProductUpdateStatusText(selectedTask.product_update_status)}
+            </Tag>
+          </Descriptions.Item>
+
+          <Descriptions.Item label="是否上传图纸">
+            <Tag
+              color={
+                selectedTask.drawing_upload_status === "uploaded"
+                  ? "green"
+                  : "orange"
+              }
+            >
+              {getDrawingUploadStatusText(selectedTask.drawing_upload_status)}
+            </Tag>
+          </Descriptions.Item>
+
+          <Descriptions.Item label="模具">
+            {mold ? `${mold.mold_name} (${mold.mold_number})` : "未选择"}
+          </Descriptions.Item>
+
+          <Descriptions.Item label="产品">
+            {product
+              ? `${product.product_name} (${product.product_number})`
+              : "未选择"}
+          </Descriptions.Item>
+
+          <Descriptions.Item label="负责人">
+            {assignedUser?.nickname || assignedUser?.username || "未分配"}
+          </Descriptions.Item>
+
+          <Descriptions.Item label="交接人">
+            {handoverUser?.nickname || handoverUser?.username || "无"}
+          </Descriptions.Item>
+
+          <Descriptions.Item label="接手时间">
+            {dayjs(selectedTask.accepted_at).format("YYYY-MM-DD HH:mm:ss")}
+          </Descriptions.Item>
+
+          <Descriptions.Item label="要求完成时间">
+            {selectedTask.required_completion_at
+              ? dayjs(selectedTask.required_completion_at).format("YYYY-MM-DD")
+              : "未设置"}
+          </Descriptions.Item>
+
+          <Descriptions.Item label="计划完成时间">
+            {selectedTask.planned_completion_at
+              ? dayjs(selectedTask.planned_completion_at).format("YYYY-MM-DD")
+              : "未设置"}
+          </Descriptions.Item>
+
+          <Descriptions.Item label="实际完成时间">
+            {selectedTask.actual_completion_at
+              ? dayjs(selectedTask.actual_completion_at).format("YYYY-MM-DD")
+              : "未完成"}
+          </Descriptions.Item>
+
+          <Descriptions.Item label="创建时间">
+            {dayjs(selectedTask.created_at).format("YYYY-MM-DD HH:mm:ss")}
+          </Descriptions.Item>
+
+          <Descriptions.Item label="更新时间">
+            {dayjs(selectedTask.updated_at).format("YYYY-MM-DD HH:mm:ss")}
+          </Descriptions.Item>
+        </Descriptions>
+
+        {selectedTask.images && selectedTask.images.length > 0 && (
+          <div style={{ marginTop: 16 }}>
+            <h4>相关文件：</h4>
+            {selectedTask.images.some((img) => img.base64) ? (
+              // 有base64图片数据时显示图片预览
+              <Image.PreviewGroup>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  {selectedTask.images
+                    .filter((img) => img.base64)
+                    .map((img, index: number) => (
+                      <div key={index} style={{ textAlign: "center" }}>
+                        <Image
+                          width={100}
+                          height={100}
+                          src={img.base64}
+                          style={{
+                            objectFit: "cover",
+                            border: "1px solid #d9d9d9",
+                            borderRadius: 4,
+                          }}
+                          alt={img.name}
+                        />
+                        <div
+                          style={{
+                            fontSize: "12px",
+                            color: "#666",
+                            marginTop: 4,
+                            maxWidth: 100,
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {img.name}
+                        </div>
+                        <div style={{ fontSize: "10px", color: "#999" }}>
+                          {(img.size / 1024).toFixed(1)}KB
+                        </div>
+                      </div>
+                    ))}
+                </div>
+              </Image.PreviewGroup>
+            ) : (
+              // 没有base64数据时显示文件列表
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                {selectedTask.images.map((img, index: number) => (
+                  <div
+                    key={index}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      padding: "8px",
+                      border: "1px solid #d9d9d9",
+                      borderRadius: 4,
+                    }}
+                  >
+                    <span style={{ fontSize: "16px" }}>📎</span>
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: "14px", color: "#333" }}>
+                        {img.name}
+                      </div>
+                      <div style={{ fontSize: "12px", color: "#999" }}>
+                        {img.type} • {(img.size / 1024).toFixed(1)}KB
+                        {img.upload_time &&
+                          ` • ${new Date(img.upload_time).toLocaleString()}`}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
+    );
+  },
+);
+
+PersonalTaskModals.displayName = "PersonalTaskModals";

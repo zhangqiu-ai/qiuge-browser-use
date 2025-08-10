@@ -1,0 +1,318 @@
+import { useEffect, memo } from "react";
+import {
+  Drawer,
+  Form,
+  Input,
+  Select,
+  Row,
+  Col,
+  Button,
+  Space,
+  DatePicker,
+} from "antd";
+import { DeleteOutlined } from "@ant-design/icons";
+import dayjs from "dayjs";
+import { PersonalTask } from "../../../api/slice/personal-task/types";
+import { ImageListUploader } from "../../../components/ImageListUploader";
+
+const { Option } = Select;
+const { TextArea } = Input;
+
+interface PersonalTaskFormProps {
+  visible: boolean;
+  editingRecord: PersonalTask | null;
+  form: any;
+  onClose: () => void;
+  onFinish: (values: any) => void;
+  molds: any[];
+  products: any[];
+  users: any[];
+  statuses: Record<string, string>;
+  productUpdateStatuses: Record<string, string>;
+  drawingUploadStatuses: Record<string, string>;
+  onDelete?: (id: string) => void;
+}
+
+export const PersonalTaskForm = memo(
+  ({
+    visible,
+    editingRecord,
+    form,
+    onClose,
+    onFinish,
+    molds,
+    products,
+    users,
+    statuses,
+    productUpdateStatuses,
+    drawingUploadStatuses,
+    onDelete,
+  }: PersonalTaskFormProps) => {
+    useEffect(() => {
+      if (visible && editingRecord) {
+        const formData = {
+          ...editingRecord,
+          accepted_at: editingRecord.accepted_at
+            ? dayjs(editingRecord.accepted_at)
+            : null,
+          required_completion_at: editingRecord.required_completion_at
+            ? dayjs(editingRecord.required_completion_at)
+            : null,
+          planned_completion_at: editingRecord.planned_completion_at
+            ? dayjs(editingRecord.planned_completion_at)
+            : null,
+          actual_completion_at: editingRecord.actual_completion_at
+            ? dayjs(editingRecord.actual_completion_at)
+            : null,
+        };
+        form.setFieldsValue(formData);
+      } else if (visible && !editingRecord) {
+        form.resetFields();
+      }
+    }, [visible, editingRecord, form]);
+
+    // 状态中文映射
+    const getStatusText = (status: string): string => {
+      const statusMap: Record<string, string> = {
+        in_progress: "进行中",
+        pending: "等待中",
+        paused: "暂停中",
+        completed: "完成",
+        discarded: "废弃",
+        other: "其它",
+      };
+      return statusMap[status] || status;
+    };
+
+    // 产品更新状态中文映射
+    const getProductUpdateStatusText = (status: string): string => {
+      const statusMap: Record<string, string> = {
+        updated: "已更新",
+        not_required: "无需更新",
+        pending: "待更新",
+      };
+      return statusMap[status] || status;
+    };
+
+    // 图纸上传状态中文映射
+    const getDrawingUploadStatusText = (status: string): string => {
+      const statusMap: Record<string, string> = {
+        pending: "待上传",
+        uploaded: "已上传",
+      };
+      return statusMap[status] || status;
+    };
+
+    const handleDelete = () => {
+      if (editingRecord && onDelete) {
+        onDelete(editingRecord.id);
+      }
+    };
+
+    return (
+      <Drawer
+        title={editingRecord ? "编辑个人任务" : "新建个人任务"}
+        width={720}
+        onClose={onClose}
+        open={visible}
+        styles={{ body: { paddingBottom: 80 } }}
+        getContainer={false}
+        maskClosable={false}
+        extra={
+          <Space>
+            {editingRecord && onDelete && (
+              <Button danger icon={<DeleteOutlined />} onClick={handleDelete}>
+                删除
+              </Button>
+            )}
+            <Button onClick={onClose}>取消</Button>
+            <Button onClick={() => form.submit()} type="primary">
+              提交
+            </Button>
+          </Space>
+        }
+      >
+        <Form layout="vertical" form={form} onFinish={onFinish}>
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item name="mold_id" label="模具">
+                <Select
+                  placeholder="选择模具"
+                  allowClear
+                  showSearch
+                  optionFilterProp="children"
+                >
+                  {molds.map((mold) => (
+                    <Option key={mold.id} value={mold.id}>
+                      {mold.mold_name} ({mold.mold_number})
+                    </Option>
+                  ))}
+                </Select>
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item name="product_id" label="产品">
+                <Select
+                  placeholder="选择产品"
+                  allowClear
+                  showSearch
+                  optionFilterProp="children"
+                >
+                  {products.map((product) => (
+                    <Option key={product.id} value={product.id}>
+                      {product.product_name} ({product.product_number})
+                    </Option>
+                  ))}
+                </Select>
+              </Form.Item>
+            </Col>
+          </Row>
+
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item name="assigned_to_id" label="负责人">
+                <Select
+                  placeholder="选择负责人"
+                  allowClear
+                  showSearch
+                  optionFilterProp="children"
+                >
+                  {users.map((user) => (
+                    <Option key={user.id} value={user.id}>
+                      {user.nickname || user.username || user.full_name}
+                    </Option>
+                  ))}
+                </Select>
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item name="handover_user_id" label="交接人">
+                <Select
+                  placeholder="选择交接人"
+                  allowClear
+                  showSearch
+                  optionFilterProp="children"
+                >
+                  {users.map((user) => (
+                    <Option key={user.id} value={user.id}>
+                      {user.nickname || user.username || user.full_name}
+                    </Option>
+                  ))}
+                </Select>
+              </Form.Item>
+            </Col>
+          </Row>
+
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item
+                name="accepted_at"
+                label="接手时间"
+                rules={[{ required: true, message: "请选择接手时间" }]}
+              >
+                <DatePicker
+                  showTime
+                  style={{ width: "100%" }}
+                  placeholder="选择接手时间"
+                />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item name="required_completion_at" label="要求完成时间">
+                <DatePicker
+                  style={{ width: "100%" }}
+                  placeholder="选择要求完成时间"
+                />
+              </Form.Item>
+            </Col>
+          </Row>
+
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item name="planned_completion_at" label="计划完成时间">
+                <DatePicker
+                  style={{ width: "100%" }}
+                  placeholder="选择计划完成时间"
+                />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item name="actual_completion_at" label="实际完成时间">
+                <DatePicker
+                  style={{ width: "100%" }}
+                  placeholder="选择实际完成时间"
+                />
+              </Form.Item>
+            </Col>
+          </Row>
+
+          <Row gutter={16}>
+            <Col span={24}>
+              <Form.Item
+                name="task_content"
+                label="任务内容"
+                rules={[{ required: true, message: "请输入任务内容" }]}
+              >
+                <TextArea rows={4} placeholder="请详细描述任务内容" />
+              </Form.Item>
+            </Col>
+          </Row>
+
+          <Row gutter={16}>
+            <Col span={8}>
+              <Form.Item
+                name="status"
+                label="状态"
+                rules={[{ required: true, message: "请选择状态" }]}
+              >
+                <Select placeholder="选择状态">
+                  {Object.values(statuses).map((status) => (
+                    <Option key={status} value={status}>
+                      {getStatusText(status)}
+                    </Option>
+                  ))}
+                </Select>
+              </Form.Item>
+            </Col>
+            <Col span={8}>
+              <Form.Item
+                name="product_update_status"
+                label="是否更新产品"
+                rules={[{ required: true, message: "请选择是否更新产品" }]}
+              >
+                <Select placeholder="选择更新状态">
+                  {Object.values(productUpdateStatuses).map((status) => (
+                    <Option key={status} value={status}>
+                      {getProductUpdateStatusText(status)}
+                    </Option>
+                  ))}
+                </Select>
+              </Form.Item>
+            </Col>
+            <Col span={8}>
+              <Form.Item name="drawing_upload_status" label="是否上传图纸">
+                <Select placeholder="选择上传状态">
+                  {Object.values(drawingUploadStatuses).map((status) => (
+                    <Option key={status} value={status}>
+                      {getDrawingUploadStatusText(status)}
+                    </Option>
+                  ))}
+                </Select>
+              </Form.Item>
+            </Col>
+          </Row>
+
+          <Row gutter={16}>
+            <Col span={24}>
+              <Form.Item name="images" label="图片列表">
+                <ImageListUploader max={10} />
+              </Form.Item>
+            </Col>
+          </Row>
+        </Form>
+      </Drawer>
+    );
+  },
+);
+
+PersonalTaskForm.displayName = "PersonalTaskForm";

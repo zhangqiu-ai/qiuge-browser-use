@@ -31,6 +31,7 @@ import { Steels } from "../pages/Steels";
 import { Suppliers } from "../pages/Suppliers";
 import { AssemblyManagement } from "../pages/Products/AssemblyManagement";
 import { ProductManagement } from "../pages/Products/ProductManagement";
+import { PersonalTasks } from "../pages/PersonalTasks";
 
 export interface AppRoute {
   path: string;
@@ -51,6 +52,14 @@ export const routes: AppRoute[] = [
     name: config.routeKeys.dashboard.name,
     icon: <DashboardOutlined />,
     element: <Dashboard />,
+    hideInMenu: false,
+  },
+  {
+    path: config.routeKeys.personalTasks.path,
+    key: config.routeKeys.personalTasks.key,
+    name: config.routeKeys.personalTasks.name,
+    icon: <UserOutlined />,
+    element: <PersonalTasks />,
     hideInMenu: false,
   },
   {
@@ -129,7 +138,6 @@ export const routes: AppRoute[] = [
       },
     ],
   },
-
   {
     path: config.routeKeys.partners.path,
     key: config.routeKeys.partners.key,

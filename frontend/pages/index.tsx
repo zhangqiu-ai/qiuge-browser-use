@@ -11,3 +11,4 @@ export { Steels } from "./Steels";
 export { Suppliers } from "./Suppliers";
 export { AssemblyManagement } from "./Products/AssemblyManagement";
 export { ProductManagement } from "./Products/ProductManagement";
+export { PersonalTasks } from "./PersonalTasks";
