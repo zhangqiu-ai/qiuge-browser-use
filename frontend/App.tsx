@@ -13,7 +13,7 @@ import {
 } from "./components";
 import { useInitApp, useInitSettings } from "./hooks";
 import { useAuthStore, useSettingsStore, useGlobalStore } from "./stores";
-import { routes, getRouteObjects } from "./router";
+import { routes, getRouteObjects, filterRoutesByPermissions } from "./router";
 import config from "../config";
 
 const App = () => {
@@ -34,12 +34,19 @@ const App = () => {
     useInitSettings();
 
   const isLoggedIn = useAuthStore((state) => state.isLoggedIn);
+  const userInfo = useAuthStore((state) => state.userInfo);
   const location = useLocation();
   const requireAuth = config.appConfig.requireAuth;
 
+  // 基于用户权限过滤路由
+  const permissionFilteredRoutes = filterRoutesByPermissions(
+    routes,
+    userInfo?.permissions || [],
+  );
+
   // 构建路由元素，根据 requireAuth 配置处理路由重定向
   const element = useRoutes([
-    ...getRouteObjects(routes),
+    ...getRouteObjects(permissionFilteredRoutes),
     {
       path: "/",
       element: requireAuth ? (

@@ -43,6 +43,10 @@ export interface AppRoute {
   hideInMenu?: boolean;
   // Add a flag to mark routes that should only be accessible when authenticated
   requiresAuth?: boolean;
+  // 权限控制：满足其中任意权限即可显示（空或未设置表示公开）
+  requiredAnyPermissions?: string[];
+  // 权限控制：必须全部满足才可显示
+  requiredAllPermissions?: string[];
 }
 
 export const routes: AppRoute[] = [
@@ -61,6 +65,12 @@ export const routes: AppRoute[] = [
     icon: <UserOutlined />,
     element: <PersonalTasks />,
     hideInMenu: false,
+    requiredAnyPermissions: [
+      "personal_task:read",
+      "personal_task:create",
+      "personal_task:update",
+      "personal_task:delete",
+    ],
   },
   {
     path: config.routeKeys.business.path,
@@ -75,6 +85,7 @@ export const routes: AppRoute[] = [
         name: config.routeKeys.projectsManagement.name,
         element: <Projects />,
         hideInMenu: false,
+        requiredAnyPermissions: ["data:view", "data:manage"],
       },
       {
         path: config.routeKeys.quotationsManagement.path,
@@ -82,6 +93,12 @@ export const routes: AppRoute[] = [
         name: config.routeKeys.quotationsManagement.name,
         element: <Quotations />,
         hideInMenu: false,
+        requiredAnyPermissions: [
+          "mold:quotation:read",
+          "mold:quotation:create",
+          "mold:quotation:update",
+          "mold:quotation:delete",
+        ],
       },
     ],
   },
@@ -98,6 +115,7 @@ export const routes: AppRoute[] = [
         name: config.routeKeys.productManagement.name,
         element: <ProductManagement />,
         hideInMenu: false,
+        requiredAnyPermissions: ["data:view", "data:manage"],
       },
       {
         path: config.routeKeys.assemblyManagement.path,
@@ -105,6 +123,7 @@ export const routes: AppRoute[] = [
         name: config.routeKeys.assemblyManagement.name,
         element: <AssemblyManagement />,
         hideInMenu: false,
+        requiredAnyPermissions: ["data:view", "data:manage"],
       },
     ],
   },
@@ -121,6 +140,7 @@ export const routes: AppRoute[] = [
         name: config.routeKeys.moldList.name,
         element: <Molds />,
         hideInMenu: false,
+        requiredAnyPermissions: ["mold:development:read", "data:view"],
       },
       {
         path: config.routeKeys.moldDevelopments.path,
@@ -128,6 +148,12 @@ export const routes: AppRoute[] = [
         name: config.routeKeys.moldDevelopments.name,
         element: <MoldDevelopments />,
         hideInMenu: false,
+        requiredAnyPermissions: [
+          "mold:development:read",
+          "mold:development:create",
+          "mold:development:update",
+          "mold:development:delete",
+        ],
       },
       {
         path: config.routeKeys.moldModifications.path,
@@ -135,6 +161,12 @@ export const routes: AppRoute[] = [
         name: config.routeKeys.moldModifications.name,
         element: <MoldModifications />,
         hideInMenu: false,
+        requiredAnyPermissions: [
+          "mold:modification:read",
+          "mold:modification:create",
+          "mold:modification:update",
+          "mold:modification:delete",
+        ],
       },
     ],
   },
@@ -151,6 +183,7 @@ export const routes: AppRoute[] = [
         name: config.routeKeys.customersManagement.name,
         element: <Customers />,
         hideInMenu: false,
+        requiredAnyPermissions: ["data:view", "data:manage"],
       },
       {
         path: config.routeKeys.suppliersManagement.path,
@@ -158,6 +191,7 @@ export const routes: AppRoute[] = [
         name: config.routeKeys.suppliersManagement.name,
         element: <Suppliers />,
         hideInMenu: false,
+        requiredAnyPermissions: ["data:view", "data:manage"],
       },
     ],
   },
@@ -176,6 +210,7 @@ export const routes: AppRoute[] = [
     icon: <SettingOutlined />,
     element: <Settings />,
     hideInMenu: false,
+    requiresAuth: true,
   },
   {
     path: config.routeKeys.profile.path,
@@ -223,6 +258,7 @@ export const routes: AppRoute[] = [
     name: config.routeKeys.admin.name,
     icon: <SettingOutlined />,
     hideInMenu: false,
+    requiredAnyPermissions: ["roles:manage", "users:manage"],
     children: [
       {
         path: config.routeKeys.rolesManagement.path,
@@ -230,6 +266,7 @@ export const routes: AppRoute[] = [
         name: config.routeKeys.rolesManagement.name,
         element: <Roles />,
         hideInMenu: false,
+        requiredAnyPermissions: ["roles:manage"],
       },
       {
         path: config.routeKeys.positionsManagement.path,
@@ -237,6 +274,7 @@ export const routes: AppRoute[] = [
         name: config.routeKeys.positionsManagement.name,
         element: <PositionsManagement />,
         hideInMenu: false,
+        requiredAnyPermissions: ["users:manage"],
       },
       {
         path: config.routeKeys.positionTypesManagement.path,
@@ -244,6 +282,7 @@ export const routes: AppRoute[] = [
         name: config.routeKeys.positionTypesManagement.name,
         element: <PositionTypesManagement />,
         hideInMenu: false,
+        requiredAnyPermissions: ["users:manage"],
       },
     ],
   },
@@ -276,4 +315,47 @@ export const getRouteObjects = (routes: AppRoute[]): RouteObject[] => {
 
     return routeObject;
   });
+};
+
+// 根据用户权限过滤路由
+export const filterRoutesByPermissions = (
+  routes: AppRoute[],
+  userPermissions: string[],
+): AppRoute[] => {
+  const userSet = new Set(userPermissions || []);
+
+  const canAccess = (route: AppRoute): boolean => {
+    const anyPerms = route.requiredAnyPermissions || [];
+    const allPerms = route.requiredAllPermissions || [];
+
+    // 如果没有权限要求，默认可访问
+    if (anyPerms.length === 0 && allPerms.length === 0) return true;
+
+    // 任意权限命中
+    if (anyPerms.length > 0 && !anyPerms.some((p) => userSet.has(p)))
+      return false;
+    // 全部权限满足
+    if (allPerms.length > 0 && !allPerms.every((p) => userSet.has(p)))
+      return false;
+    return true;
+  };
+
+  const walk = (list: AppRoute[]): AppRoute[] => {
+    const result: AppRoute[] = [];
+    for (const route of list) {
+      if (!canAccess(route)) continue;
+      const filteredChildren = route.children
+        ? walk(route.children)
+        : undefined;
+      const hasElement = !!route.element;
+      const hasChildren = !!(filteredChildren && filteredChildren.length > 0);
+      // 仅当自身可访问，且自身有页面元素或有可访问子路由时保留
+      if (hasElement || hasChildren) {
+        result.push({ ...route, children: filteredChildren });
+      }
+    }
+    return result;
+  };
+
+  return walk(routes);
 };

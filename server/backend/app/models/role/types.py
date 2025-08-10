@@ -61,6 +61,12 @@ class Permission(str, Enum):
     MOLD_DEVELOPMENT_UPDATE = "mold:development:update"
     MOLD_DEVELOPMENT_DELETE = "mold:development:delete"
 
+    # 模具修改权限
+    MOLD_MODIFICATION_CREATE = "mold:modification:create"
+    MOLD_MODIFICATION_READ = "mold:modification:read"
+    MOLD_MODIFICATION_UPDATE = "mold:modification:update"
+    MOLD_MODIFICATION_DELETE = "mold:modification:delete"
+
     # 报价单权限
     MOLD_QUOTATION_CREATE = "mold:quotation:create"
     MOLD_QUOTATION_READ = "mold:quotation:read"
@@ -101,6 +107,11 @@ DEFAULT_ROLE_PERMISSIONS: Dict[RoleType, List[Permission]] = {
         Permission.MOLD_DEVELOPMENT_READ,
         Permission.MOLD_DEVELOPMENT_UPDATE,
         Permission.MOLD_DEVELOPMENT_DELETE,
+        # 模具修改权限
+        Permission.MOLD_MODIFICATION_CREATE,
+        Permission.MOLD_MODIFICATION_READ,
+        Permission.MOLD_MODIFICATION_UPDATE,
+        Permission.MOLD_MODIFICATION_DELETE,
         # 报价单权限
         Permission.MOLD_QUOTATION_CREATE,
         Permission.MOLD_QUOTATION_READ,
@@ -131,11 +142,17 @@ DEFAULT_ROLE_PERMISSIONS: Dict[RoleType, List[Permission]] = {
         Permission.MOLD_DEVELOPMENT_CREATE,
         Permission.MOLD_DEVELOPMENT_READ,
         Permission.MOLD_DEVELOPMENT_UPDATE,
+        # 模具修改权限
+        Permission.MOLD_MODIFICATION_CREATE,
+        Permission.MOLD_MODIFICATION_READ,
+        Permission.MOLD_MODIFICATION_UPDATE,
+        # 报价单权限
+        Permission.MOLD_QUOTATION_READ,
+        Permission.MOLD_QUOTATION_UPDATE,
+        Permission.MOLD_QUOTATION_DELETE,
     ],
     RoleType.USER: [
-        # 用户相关
-        Permission.VIEW_USERS,
-        # 数据权限
+        # 数据权限（业务数据查看）
         Permission.VIEW_DATA,
         # 通知权限
         Permission.VIEW_NOTIFICATIONS,
@@ -143,13 +160,26 @@ DEFAULT_ROLE_PERMISSIONS: Dict[RoleType, List[Permission]] = {
         Permission.VIEW_TASKS,
         # 个人任务权限
         Permission.PERSONAL_TASK_READ,
+        Permission.PERSONAL_TASK_UPDATE,
+        Permission.PERSONAL_TASK_DELETE,
+        # 报价单权限
+        Permission.MOLD_QUOTATION_READ,
+        Permission.MOLD_QUOTATION_UPDATE,
+        Permission.MOLD_QUOTATION_DELETE,
         # 模具开发权限
         Permission.MOLD_DEVELOPMENT_READ,
+        # 模具修改权限
+        Permission.MOLD_MODIFICATION_READ,
     ],
     RoleType.GUEST: [
         Permission.VIEW_USERS,
         Permission.VIEW_DATA,
+        # 报价单权限
+        Permission.MOLD_QUOTATION_READ,
+        Permission.MOLD_QUOTATION_UPDATE,
+        Permission.MOLD_QUOTATION_DELETE,
         Permission.MOLD_DEVELOPMENT_READ,
+        Permission.MOLD_MODIFICATION_READ,
     ],
 }
 
@@ -185,4 +215,9 @@ PERMISSION_DESCRIPTIONS: Dict[Permission, str] = {
     Permission.MOLD_DEVELOPMENT_READ: "查看模具开发记录",
     Permission.MOLD_DEVELOPMENT_UPDATE: "更新模具开发记录",
     Permission.MOLD_DEVELOPMENT_DELETE: "删除模具开发记录",
+    # 模具修改权限
+    Permission.MOLD_MODIFICATION_CREATE: "创建模具修改记录",
+    Permission.MOLD_MODIFICATION_READ: "查看模具修改记录",
+    Permission.MOLD_MODIFICATION_UPDATE: "更新模具修改记录",
+    Permission.MOLD_MODIFICATION_DELETE: "删除模具修改记录",
 }

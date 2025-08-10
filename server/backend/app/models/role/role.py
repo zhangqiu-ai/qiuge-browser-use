@@ -1,7 +1,8 @@
 import uuid
 from datetime import datetime
-from sqlmodel import Field, Relationship, SQLModel
+from sqlmodel import Field, Relationship, SQLModel, select
 from typing import List, Optional, TYPE_CHECKING, Set
+from sqlmodel.ext.asyncio.session import AsyncSession
 from sqlalchemy import JSON
 from app.utils.utils import cn_now
 from .types import RoleType, Permission, DEFAULT_ROLE_PERMISSIONS
@@ -99,6 +100,55 @@ class Role(RoleBase, table=True):
                     ],
                 )
                 session.add(role)
+        await session.commit()
+
+    @classmethod
+    async def sync_default_roles(cls, session: AsyncSession, strict: bool = True) -> None:
+        """
+        同步内置角色的权限到数据库。
+        - strict=True: 以 DEFAULT_ROLE_PERMISSIONS 为准，覆盖内置角色权限
+        - strict=False: 只追加新增权限，保留已有的自定义权限
+        """
+        for role_type in RoleType:
+            role = await cls.get_by_name(session, role_type)
+            if not role:
+                # 若缺失，先创建
+                role = cls(
+                    name=role_type.value,
+                    description=f"{role_type.value} role",
+                    permissions=[perm.value for perm in DEFAULT_ROLE_PERMISSIONS[role_type]],
+                )
+                session.add(role)
+                continue
+
+            default_permissions = [perm.value for perm in DEFAULT_ROLE_PERMISSIONS[role_type]]
+            if strict:
+                role.set_permissions(default_permissions)
+            else:
+                # 追加差异权限
+                existing = set(role.permissions or [])
+                for perm in default_permissions:
+                    if perm not in existing:
+                        role.permissions.append(perm)
+        await session.commit()
+
+    @classmethod
+    async def propagate_permissions_to_users(cls, session: AsyncSession, role_id: uuid.UUID) -> None:
+        """将指定角色权限同步到所有持有该角色的用户。"""
+        from app.models.user import User  # 局部导入以避免循环
+
+        role: Optional[Role] = await session.get(cls, role_id)
+        if not role:
+            return
+
+        statement = select(User).where(User.role_id == role_id)
+        result = await session.exec(statement)
+        users = result.all()
+
+        role_perms = role.permissions or []
+        for user in users:
+            user.permissions = list(role_perms)
+            session.add(user)
         await session.commit()
 
     def add_permission(self, permission: str | Permission) -> None:

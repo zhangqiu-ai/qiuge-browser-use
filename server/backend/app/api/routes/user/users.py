@@ -162,6 +162,11 @@ async def convert_to_user_public(user: User, session: AsyncSession) -> UserPubli
     if user.role_id:
         role = await session.get(Role, user.role_id)
 
+    # 合并用户权限和角色权限
+    user_permissions = set(user.permissions or [])
+    role_permissions = set(role.permissions or []) if role else set()
+    all_permissions = list(user_permissions.union(role_permissions))
+
     return UserPublic(
         id=user.id,
         email=user.email,
@@ -173,7 +178,7 @@ async def convert_to_user_public(user: User, session: AsyncSession) -> UserPubli
         nickname=user.nickname,
         role_id=user.role_id,
         role_name=role.name if role else None,
-        permissions=role.permissions if role else [],
+        permissions=all_permissions,
     )
 
 
@@ -204,6 +209,8 @@ async def create_user(
     # Create user with default role
     user = await crud.create_user(session=session, user_create=user_in)
     user.role_id = default_role.id
+    # 同步角色权限到用户权限
+    user.permissions = list(default_role.permissions or [])
     session.add(user)
     await session.commit()
     await session.refresh(user)
@@ -400,6 +407,8 @@ async def register_user(
     user_create = UserCreate.model_validate(user_in)
     user = await crud.create_user(session=session, user_create=user_create)
     user.role_id = default_role.id
+    # 同步角色权限到用户权限
+    user.permissions = list(default_role.permissions or [])
     session.add(user)
     await session.commit()
     await session.refresh(user)
@@ -508,6 +517,8 @@ async def create_user_open(
     # Create user with default role
     user = await crud.create_user(session=session, user_create=user_in)
     user.role_id = default_role.id
+    # 同步角色权限到用户权限
+    user.permissions = list(default_role.permissions or [])
     session.add(user)
     await session.commit()
     await session.refresh(user)

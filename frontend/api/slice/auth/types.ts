@@ -14,18 +14,20 @@ export interface UserLoginResponse {
   user_id: string;
 }
 
-// 用户信息
+// 用户信息（与后端 UserPublic 对齐）
 export interface UserInfo {
+  id: string;
   email: string;
   is_active: boolean;
   is_superuser: boolean;
-  nickname: string;
-  id: string;
   username: string;
-  phoneNumber: string;
-  avatar: string;
-  roleList: string[];
-  wxid: string;
+  wxid: string | null;
+  has_avatar: boolean;
+  nickname: string | null;
+  employee_id?: string | null;
+  role_id?: string | null;
+  role_name?: string | null;
+  permissions: string[];
 }
 
 // 更新用户信息

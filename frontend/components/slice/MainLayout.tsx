@@ -8,8 +8,8 @@ import {
   SettingOutlined,
 } from "@ant-design/icons";
 
-import { routes } from "../../router";
-import { processRoutes } from "../../common/utils/slice/routeUtils";
+import { routes, filterRoutesByPermissions } from "../../router";
+import { processMenuRoutes } from "../../common/utils/slice/routeUtils";
 import { useAuthStore, useGlobalStore } from "../../stores";
 import { useMemo, useState, useEffect } from "react";
 import { authApi } from "../../api";
@@ -135,7 +135,24 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
 
   // 处理分离常规菜单项和设置项
   const { mainMenuRoutes, settingsRoute } = useMemo(() => {
-    const processedRoutes = processRoutes(routes);
+    // 基于用户权限过滤菜单
+    const userPermissions = userInfo?.permissions || [];
+    console.log("MainLayout 用户权限:", userPermissions);
+    console.log("原始路由数量:", routes.length);
+    const permissionFiltered = filterRoutesByPermissions(
+      routes,
+      userPermissions,
+    );
+    console.log("权限过滤后的路由数量:", permissionFiltered.length);
+    console.log(
+      "权限过滤后的路由:",
+      permissionFiltered.map((r) => ({
+        key: r.key,
+        name: r.name,
+        requiredAnyPermissions: r.requiredAnyPermissions,
+      })),
+    );
+    const processedRoutes = processMenuRoutes(permissionFiltered);
     const settings = processedRoutes.find(
       (route) => route.key === config.routeKeys.settings.key,
     );
@@ -147,7 +164,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
       mainMenuRoutes: mainRoutes,
       settingsRoute: settings,
     };
-  }, []);
+  }, [userInfo?.permissions]);
 
   // Skip layout for Auth page
   if (location.pathname === config.routeKeys.auth.path) {

@@ -123,7 +123,7 @@ export const RegisterForm = ({ onSwitchToLogin }: RegisterFormProps) => {
             name="username"
             rules={[
               { required: true, message: "请输入用户名!" },
-              { min: 4, message: "用户名最少4个字符!" },
+              { min: 2, message: "用户名最少2个字符!" },
             ]}
           >
             <Input

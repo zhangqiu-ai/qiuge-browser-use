@@ -36,3 +36,12 @@ export const processRoutes = (routes: AppRoute[]): AppRoute[] => {
     children: route.children ? processRoutes(route.children) : undefined,
   }));
 };
+
+// 专门用于菜单构建的路由处理函数，不额外过滤权限
+export const processMenuRoutes = (routes: AppRoute[]): AppRoute[] => {
+  return routes.map((route) => ({
+    ...route,
+    name: i18next.t(route.name),
+    children: route.children ? processMenuRoutes(route.children) : undefined,
+  }));
+};
