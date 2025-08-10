@@ -49,6 +49,12 @@ class Permission(str, Enum):
     VIEW_TASKS = "tasks:view"
     EXECUTE_TASKS = "tasks:execute"
 
+    # 个人任务权限
+    PERSONAL_TASK_CREATE = "personal_task:create"
+    PERSONAL_TASK_READ = "personal_task:read"
+    PERSONAL_TASK_UPDATE = "personal_task:update"
+    PERSONAL_TASK_DELETE = "personal_task:delete"
+
     # 模具开发权限
     MOLD_DEVELOPMENT_CREATE = "mold:development:create"
     MOLD_DEVELOPMENT_READ = "mold:development:read"
@@ -85,6 +91,11 @@ DEFAULT_ROLE_PERMISSIONS: Dict[RoleType, List[Permission]] = {
         Permission.MANAGE_TASKS,
         Permission.VIEW_TASKS,
         Permission.EXECUTE_TASKS,
+        # 个人任务权限
+        Permission.PERSONAL_TASK_CREATE,
+        Permission.PERSONAL_TASK_READ,
+        Permission.PERSONAL_TASK_UPDATE,
+        Permission.PERSONAL_TASK_DELETE,
         # 模具开发权限
         Permission.MOLD_DEVELOPMENT_CREATE,
         Permission.MOLD_DEVELOPMENT_READ,
@@ -112,6 +123,10 @@ DEFAULT_ROLE_PERMISSIONS: Dict[RoleType, List[Permission]] = {
         Permission.MANAGE_TASKS,
         Permission.VIEW_TASKS,
         Permission.EXECUTE_TASKS,
+        # 个人任务权限
+        Permission.PERSONAL_TASK_CREATE,
+        Permission.PERSONAL_TASK_READ,
+        Permission.PERSONAL_TASK_UPDATE,
         # 模具开发权限
         Permission.MOLD_DEVELOPMENT_CREATE,
         Permission.MOLD_DEVELOPMENT_READ,
@@ -126,6 +141,8 @@ DEFAULT_ROLE_PERMISSIONS: Dict[RoleType, List[Permission]] = {
         Permission.VIEW_NOTIFICATIONS,
         # Scheduler任务权限
         Permission.VIEW_TASKS,
+        # 个人任务权限
+        Permission.PERSONAL_TASK_READ,
         # 模具开发权限
         Permission.MOLD_DEVELOPMENT_READ,
     ],
@@ -158,6 +175,11 @@ PERMISSION_DESCRIPTIONS: Dict[Permission, str] = {
     Permission.MANAGE_TASKS: "管理调度任务",
     Permission.VIEW_TASKS: "查看调度任务",
     Permission.EXECUTE_TASKS: "执行调度任务",
+    # 个人任务权限
+    Permission.PERSONAL_TASK_CREATE: "创建个人任务",
+    Permission.PERSONAL_TASK_READ: "查看个人任务",
+    Permission.PERSONAL_TASK_UPDATE: "更新个人任务",
+    Permission.PERSONAL_TASK_DELETE: "删除个人任务",
     # 模具开发权限
     Permission.MOLD_DEVELOPMENT_CREATE: "创建模具开发记录",
     Permission.MOLD_DEVELOPMENT_READ: "查看模具开发记录",

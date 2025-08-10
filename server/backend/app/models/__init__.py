@@ -18,6 +18,7 @@ from .supplier.supplier import *
 from .trial_molding.trial_molding import *
 from .user import *
 from .assembly.assembly import *
+from .personal_task.personal_task import *
 
 # It's often better to explicitly list what `from ... import *` will export.
 # However, dynamically gathering these can be complex. For simplicity,
@@ -67,4 +68,6 @@ __all__ = [
     "User", "UserBase", "UserCreate", "UserRegister", "UserUpdate", "UserUpdateMe", "UserPublic", "UsersPublic", "UpdatePassword",
     # from .assembly
     "ProductAssembly", "ProductAssemblyBase", "ProductAssemblyCreate", "ProductAssemblyUpdate", "ProductAssemblyPublic", "ProductAssembliesPublic",
+    # from .personal_task.personal_task
+    "PersonalTask", "PersonalTaskBase", "PersonalTaskCreate", "PersonalTaskUpdate", "PersonalTaskPublic", "PersonalTasksPublic",
 ]
