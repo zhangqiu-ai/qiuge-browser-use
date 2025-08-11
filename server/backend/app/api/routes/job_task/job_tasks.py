@@ -15,6 +15,7 @@ from app.models.job_task.job_task import (
     JobTaskStatus,
     ProductUpdateStatus,
     DrawingUploadStatus,
+    JobTaskPriority,
 )
 from app.utils.utils import cn_now
 
@@ -35,6 +36,11 @@ def get_product_update_statuses():
 @router.get("/drawing-upload-statuses", response_model=dict)
 def get_drawing_upload_statuses():
     return {k: v for k, v in vars(DrawingUploadStatus).items() if not k.startswith("_")}
+
+
+@router.get("/priorities", response_model=dict)
+def get_job_task_priorities():
+    return {k: v for k, v in vars(JobTaskPriority).items() if not k.startswith("_")}
 
 
 @router.post("", response_model=JobTaskPublic)

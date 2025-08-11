@@ -28,9 +28,11 @@ export const JobTasks = memo(() => {
     statuses,
     productUpdateStatuses,
     drawingUploadStatuses,
+    priorities,
     fetchStatuses,
     fetchProductUpdateStatuses,
     fetchDrawingUploadStatuses,
+    fetchPriorities,
   } = useJobTasksStore();
 
   const { molds, fetchMolds } = useMoldsStore();
@@ -53,6 +55,7 @@ export const JobTasks = memo(() => {
     fetchStatuses();
     fetchProductUpdateStatuses();
     fetchDrawingUploadStatuses();
+    fetchPriorities();
     fetchMolds({ page: 1, size: 999 });
     fetchProducts({ page: 1, size: 999 });
     fetchUsers({ page: 1, size: 999 });
@@ -62,6 +65,7 @@ export const JobTasks = memo(() => {
     fetchStatuses,
     fetchProductUpdateStatuses,
     fetchDrawingUploadStatuses,
+    fetchPriorities,
     fetchMolds,
     fetchProducts,
     fetchUsers,
@@ -116,6 +120,7 @@ export const JobTasks = memo(() => {
       try {
         // 确保必填字段存在
         if (
+          !values.title ||
           !values.task_content ||
           !values.accepted_at ||
           !values.status ||
@@ -130,11 +135,14 @@ export const JobTasks = memo(() => {
 
         const transformedValues = {
           // 必填字段
+          title: values.title,
           task_content: values.task_content,
           accepted_at: values.accepted_at?.toISOString(),
           status: values.status,
           product_update_status: values.product_update_status,
           // 可选字段
+          priority: values.priority || "medium",
+          notes: values.notes || null,
           mold_id: values.mold_id || null,
           product_id: values.product_id || null,
           assigned_to_id: values.assigned_to_id || null,
@@ -271,6 +279,7 @@ export const JobTasks = memo(() => {
         statuses={statuses}
         productUpdateStatuses={productUpdateStatuses}
         drawingUploadStatuses={drawingUploadStatuses}
+        priorities={priorities}
         onDelete={handleDelete}
       />
 

@@ -298,6 +298,7 @@ const config = {
       getStatuses: "/api/v1/job-tasks/statuses",
       getProductUpdateStatuses: "/api/v1/job-tasks/product-update-statuses",
       getDrawingUploadStatuses: "/api/v1/job-tasks/drawing-upload-statuses",
+      getPriorities: "/api/v1/job-tasks/priorities",
     },
   },
   localStorageKeys: {

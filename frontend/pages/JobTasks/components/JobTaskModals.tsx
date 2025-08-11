@@ -77,6 +77,28 @@ export const JobTaskModals = memo(
       return statusMap[status] || status;
     };
 
+    // 优先级中文映射
+    const getPriorityText = (priority: string): string => {
+      const priorityMap: Record<string, string> = {
+        low: "低",
+        medium: "中",
+        high: "高",
+        urgent: "紧急",
+      };
+      return priorityMap[priority] || priority;
+    };
+
+    // 优先级颜色映射
+    const getPriorityColor = (priority: string): string => {
+      const colorMap: Record<string, string> = {
+        low: "default",
+        medium: "blue",
+        high: "orange",
+        urgent: "red",
+      };
+      return colorMap[priority] || "default";
+    };
+
     return (
       <Modal
         title="个人任务详情"
@@ -86,8 +108,18 @@ export const JobTaskModals = memo(
         width={800}
       >
         <Descriptions bordered column={2} size="small">
+          <Descriptions.Item label="任务标题" span={2}>
+            {selectedTask.title}
+          </Descriptions.Item>
+
           <Descriptions.Item label="任务内容" span={2}>
             {selectedTask.task_content}
+          </Descriptions.Item>
+
+          <Descriptions.Item label="优先级">
+            <Tag color={getPriorityColor(selectedTask.priority)}>
+              {getPriorityText(selectedTask.priority)}
+            </Tag>
           </Descriptions.Item>
 
           <Descriptions.Item label="状态">
@@ -95,6 +127,12 @@ export const JobTaskModals = memo(
               {getStatusText(selectedTask.status)}
             </Tag>
           </Descriptions.Item>
+
+          {selectedTask.notes && (
+            <Descriptions.Item label="备注" span={2}>
+              {selectedTask.notes}
+            </Descriptions.Item>
+          )}
 
           <Descriptions.Item label="是否更新产品">
             <Tag

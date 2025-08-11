@@ -1,6 +1,6 @@
 import { myAxios } from "../../../common/utils";
 import { ApiResponse, CountResponse } from "../types";
-import {
+import type {
   CreateJobTaskRequest,
   JobTask,
   JobTaskQuery,
@@ -65,6 +65,13 @@ export const JobTaskService = {
   getDrawingUploadStatuses: async () => {
     const response = await myAxios.get<Record<string, string>>(
       JobTask.getDrawingUploadStatuses,
+    );
+    return response.data;
+  },
+
+  getPriorities: async () => {
+    const response = await myAxios.get<Record<string, string>>(
+      JobTask.getPriorities,
     );
     return response.data;
   },

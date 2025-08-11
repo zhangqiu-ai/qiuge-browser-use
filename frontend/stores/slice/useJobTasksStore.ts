@@ -17,6 +17,7 @@ interface JobTasksState {
   statuses: Record<string, string>;
   productUpdateStatuses: Record<string, string>;
   drawingUploadStatuses: Record<string, string>;
+  priorities: Record<string, string>;
 
   fetchJobTasks: (params: JobTaskQuery) => Promise<void>;
   createJobTask: (data: CreateJobTaskRequest) => Promise<void>;
@@ -25,6 +26,7 @@ interface JobTasksState {
   fetchStatuses: () => Promise<void>;
   fetchProductUpdateStatuses: () => Promise<void>;
   fetchDrawingUploadStatuses: () => Promise<void>;
+  fetchPriorities: () => Promise<void>;
 }
 
 export const useJobTasksStore = create<JobTasksState>((set, get) => ({
@@ -36,6 +38,7 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
   statuses: {},
   productUpdateStatuses: {},
   drawingUploadStatuses: {},
+  priorities: {},
 
   fetchJobTasks: async (params) => {
     set({ isLoading: true, error: null, queryParams: params });
@@ -117,6 +120,15 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
       set({ drawingUploadStatuses: statuses });
     } catch {
       message.error("Failed to fetch drawing upload statuses");
+    }
+  },
+
+  fetchPriorities: async () => {
+    try {
+      const priorities = await JobTaskService.getPriorities();
+      set({ priorities });
+    } catch {
+      message.error("Failed to fetch priorities");
     }
   },
 }));

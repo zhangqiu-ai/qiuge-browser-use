@@ -13,12 +13,16 @@ export interface JobTask {
   assigned_to_id?: string;
   handover_user_id?: string;
 
+  title: string;
+  task_content: string;
+  priority: string;
+  notes?: string | null;
+
   accepted_at: string;
   required_completion_at?: string | null;
   planned_completion_at?: string | null;
   actual_completion_at?: string | null;
 
-  task_content: string;
   status: string;
   images: JobTaskImage[];
   product_update_status: string;
@@ -44,12 +48,16 @@ export interface CreateJobTaskRequest {
   assigned_to_id?: string;
   handover_user_id?: string;
 
+  title: string;
+  task_content: string;
+  priority?: string;
+  notes?: string;
+
   accepted_at: string;
   required_completion_at?: string;
   planned_completion_at?: string;
   actual_completion_at?: string;
 
-  task_content: string;
   status: string;
   images?: JobTaskImage[];
   product_update_status: string;

@@ -37,7 +37,21 @@ class DrawingUploadStatus:
     UPLOADED = "uploaded"  # 已上传
 
 
+# 任务优先级
+class JobTaskPriority:
+    LOW = "low"  # 低
+    MEDIUM = "medium"  # 中
+    HIGH = "high"  # 高
+    URGENT = "urgent"  # 紧急
+
+
 class JobTaskBase(SQLModel):
+    # 基本信息
+    title: str = Field(max_length=200, description="任务标题")
+    task_content: str = Field(max_length=2000, description="任务内容")
+    priority: str = Field(default=JobTaskPriority.MEDIUM, max_length=32, description="任务优先级")
+    notes: Optional[str] = Field(default=None, max_length=5000, description="备注")
+    
     # 时间与内容
     accepted_at: datetime = Field(
         sa_type=TIMESTAMP(timezone=True), description="接手时间"
@@ -51,7 +65,6 @@ class JobTaskBase(SQLModel):
     actual_completion_at: Optional[datetime] = Field(
         default=None, sa_type=TIMESTAMP(timezone=True), description="实际完成时间"
     )
-    task_content: str = Field(max_length=2000, description="任务内容")
 
     # 状态字段
     status: str = Field(default=JobTaskStatus.IN_PROGRESS, max_length=32)
@@ -85,12 +98,17 @@ class JobTaskUpdate(SQLModel):
     assigned_to_id: Optional[uuid.UUID] = None
     handover_user_id: Optional[uuid.UUID] = None
 
+    # 基本信息
+    title: Optional[str] = None
+    task_content: Optional[str] = None
+    priority: Optional[str] = None
+    notes: Optional[str] = None
+
     # 时间与内容
     accepted_at: Optional[datetime] = None
     required_completion_at: Optional[datetime] = None
     planned_completion_at: Optional[datetime] = None
     actual_completion_at: Optional[datetime] = None
-    task_content: Optional[str] = None
 
     status: Optional[str] = None
     images: Optional[List[Dict[str, Any]]] = None

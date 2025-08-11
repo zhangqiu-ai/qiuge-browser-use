@@ -110,6 +110,28 @@ export const JobTaskTable = memo(
       return colorMap[status] || "default";
     };
 
+    // 优先级中文映射
+    const getPriorityText = (priority: string): string => {
+      const priorityMap: Record<string, string> = {
+        low: "低",
+        medium: "中",
+        high: "高",
+        urgent: "紧急",
+      };
+      return priorityMap[priority] || priority;
+    };
+
+    // 优先级颜色映射
+    const getPriorityColor = (priority: string): string => {
+      const colorMap: Record<string, string> = {
+        low: "default",
+        medium: "blue",
+        high: "orange",
+        urgent: "red",
+      };
+      return colorMap[priority] || "default";
+    };
+
     const handleRowClick = useCallback(
       (record: JobTask, event: React.MouseEvent) => {
         // 检查是否点击了特定元素，如果是则阻止行点击
@@ -168,10 +190,28 @@ export const JobTaskTable = memo(
     const columns: TableProps<JobTask>["columns"] = useMemo(
       () => [
         {
+          title: "标题",
+          dataIndex: "title",
+          key: "title",
+          width: 180,
+          ellipsis: true,
+        },
+        {
+          title: "优先级",
+          dataIndex: "priority",
+          key: "priority",
+          width: 80,
+          render: (priority: string) => (
+            <Tag color={getPriorityColor(priority)}>
+              {getPriorityText(priority)}
+            </Tag>
+          ),
+        },
+        {
           title: "任务内容",
           dataIndex: "task_content",
           key: "task_content",
-          width: 200,
+          width: 150,
           ellipsis: true,
         },
         {

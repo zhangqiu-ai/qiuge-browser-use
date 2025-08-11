@@ -30,6 +30,7 @@ interface JobTaskFormProps {
   statuses: Record<string, string>;
   productUpdateStatuses: Record<string, string>;
   drawingUploadStatuses: Record<string, string>;
+  priorities: Record<string, string>;
   onDelete?: (id: string) => void;
 }
 
@@ -46,6 +47,7 @@ export const JobTaskForm = memo(
     statuses,
     productUpdateStatuses,
     drawingUploadStatuses,
+    priorities,
     onDelete,
   }: JobTaskFormProps) => {
     useEffect(() => {
@@ -101,6 +103,17 @@ export const JobTaskForm = memo(
         uploaded: "已上传",
       };
       return statusMap[status] || status;
+    };
+
+    // 优先级中文映射
+    const getPriorityText = (priority: string): string => {
+      const priorityMap: Record<string, string> = {
+        low: "低",
+        medium: "中",
+        high: "高",
+        urgent: "紧急",
+      };
+      return priorityMap[priority] || priority;
     };
 
     const handleDelete = () => {
@@ -204,6 +217,49 @@ export const JobTaskForm = memo(
           </Row>
 
           <Row gutter={16}>
+            <Col span={24}>
+              <Form.Item
+                name="title"
+                label="任务标题"
+                rules={[{ required: true, message: "请输入任务标题" }]}
+              >
+                <Input placeholder="请输入任务标题" />
+              </Form.Item>
+            </Col>
+          </Row>
+
+          <Row gutter={16}>
+            <Col span={18}>
+              <Form.Item
+                name="task_content"
+                label="任务内容"
+                rules={[{ required: true, message: "请输入任务内容" }]}
+              >
+                <TextArea rows={4} placeholder="请详细描述任务内容" />
+              </Form.Item>
+            </Col>
+            <Col span={6}>
+              <Form.Item name="priority" label="优先级">
+                <Select placeholder="选择优先级" defaultValue="medium">
+                  {Object.values(priorities).map((priority) => (
+                    <Option key={priority} value={priority}>
+                      {getPriorityText(priority)}
+                    </Option>
+                  ))}
+                </Select>
+              </Form.Item>
+            </Col>
+          </Row>
+
+          <Row gutter={16}>
+            <Col span={24}>
+              <Form.Item name="notes" label="备注">
+                <TextArea rows={3} placeholder="可选择添加备注信息" />
+              </Form.Item>
+            </Col>
+          </Row>
+
+          <Row gutter={16}>
             <Col span={12}>
               <Form.Item
                 name="accepted_at"
@@ -242,18 +298,6 @@ export const JobTaskForm = memo(
                   style={{ width: "100%" }}
                   placeholder="选择实际完成时间"
                 />
-              </Form.Item>
-            </Col>
-          </Row>
-
-          <Row gutter={16}>
-            <Col span={24}>
-              <Form.Item
-                name="task_content"
-                label="任务内容"
-                rules={[{ required: true, message: "请输入任务内容" }]}
-              >
-                <TextArea rows={4} placeholder="请详细描述任务内容" />
               </Form.Item>
             </Col>
           </Row>
