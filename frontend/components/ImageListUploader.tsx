@@ -1,11 +1,11 @@
 import { useState, useEffect, memo } from "react";
 import { Upload, Modal } from "antd";
 import type { UploadFile, UploadProps } from "antd/es/upload/interface";
-import { PersonalTaskImage } from "../api/slice/personal-task/types";
+import { JobTaskImage } from "../api/slice/job-task/types";
 
 interface ImageListUploaderProps {
-  value?: PersonalTaskImage[];
-  onChange?: (value: PersonalTaskImage[]) => void;
+  value?: JobTaskImage[];
+  onChange?: (value: JobTaskImage[]) => void;
   max?: number;
 }
 
@@ -92,7 +92,7 @@ const ImageListUploaderComponent = ({
               type: f.type || "image/jpeg",
               size: f.size || 0,
               upload_time: new Date().toISOString(),
-            } as PersonalTaskImage;
+            } as JobTaskImage;
           }),
         );
         const updated = [...currentImages, ...converted];

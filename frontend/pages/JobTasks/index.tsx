@@ -1,31 +1,29 @@
 import { useEffect, useState, useCallback, memo } from "react";
 import { Spin, Alert, Button, Form, message, Modal, Input } from "antd";
 import { PlusOutlined, SearchOutlined } from "@ant-design/icons";
-import { usePersonalTasksStore } from "../../stores/slice/usePersonalTasksStore";
-import { useMoldsStore } from "../../stores/slice/useMoldsStore";
-import { useProductsStore } from "../../stores/slice/useProductsStore";
-import { useUsersStore } from "../../stores/slice/useUsersStore";
-import { PersonalTask } from "../../api/slice/personal-task/types";
 import {
-  PersonalTaskTable,
-  PersonalTaskForm,
-  PersonalTaskModals,
-} from "./components";
+  useJobTasksStore,
+  useMoldsStore,
+  useProductsStore,
+  useUsersStore,
+} from "../../stores";
+import { JobTask } from "../../api/slice/job-task/types";
+import { JobTaskTable, JobTaskForm, JobTaskModals } from "./components";
 
 const { confirm } = Modal;
 const { Search } = Input;
 
-export const PersonalTasks = memo(() => {
+export const JobTasks = memo(() => {
   // Store hooks
   const {
-    personalTasks,
+    JobTasks,
     count,
     isLoading,
     error,
-    fetchPersonalTasks,
-    createPersonalTask,
-    updatePersonalTask,
-    deletePersonalTask,
+    fetchJobTasks,
+    createJobTask,
+    updateJobTask,
+    deleteJobTask,
     queryParams,
     statuses,
     productUpdateStatuses,
@@ -33,7 +31,7 @@ export const PersonalTasks = memo(() => {
     fetchStatuses,
     fetchProductUpdateStatuses,
     fetchDrawingUploadStatuses,
-  } = usePersonalTasksStore();
+  } = useJobTasksStore();
 
   const { molds, fetchMolds } = useMoldsStore();
   const { products, fetchProducts } = useProductsStore();
@@ -41,17 +39,17 @@ export const PersonalTasks = memo(() => {
 
   // State
   const [isFormVisible, setIsFormVisible] = useState(false);
-  const [editingRecord, setEditingRecord] = useState<PersonalTask | null>(null);
+  const [editingRecord, setEditingRecord] = useState<JobTask | null>(null);
   const [searchText, setSearchText] = useState("");
   const [isTaskModalVisible, setIsTaskModalVisible] = useState(false);
-  const [selectedTask, setSelectedTask] = useState<PersonalTask | null>(null);
+  const [selectedTask, setSelectedTask] = useState<JobTask | null>(null);
 
   // Form
   const [form] = Form.useForm();
 
   // Effects
   useEffect(() => {
-    fetchPersonalTasks(queryParams);
+    fetchJobTasks(queryParams);
     fetchStatuses();
     fetchProductUpdateStatuses();
     fetchDrawingUploadStatuses();
@@ -59,7 +57,7 @@ export const PersonalTasks = memo(() => {
     fetchProducts({ page: 1, size: 999 });
     fetchUsers({ page: 1, size: 999 });
   }, [
-    fetchPersonalTasks,
+    fetchJobTasks,
     queryParams,
     fetchStatuses,
     fetchProductUpdateStatuses,
@@ -72,22 +70,22 @@ export const PersonalTasks = memo(() => {
   // Handlers
   const handleTableChange = useCallback(
     (pagination: any) => {
-      fetchPersonalTasks({
+      fetchJobTasks({
         ...queryParams,
         page: pagination.current,
         size: pagination.pageSize,
       });
     },
-    [fetchPersonalTasks, queryParams],
+    [fetchJobTasks, queryParams],
   );
 
   const handleSearch = useCallback((value: string) => {
     setSearchText(value);
     // 可以在这里添加实际的搜索逻辑
-    // fetchPersonalTasks({ ...queryParams, search: value });
+    // fetchJobTasks({ ...queryParams, search: value });
   }, []);
 
-  const handleShowTaskInfo = useCallback((record: PersonalTask) => {
+  const handleShowTaskInfo = useCallback((record: JobTask) => {
     setSelectedTask(record);
     setIsTaskModalVisible(true);
   }, []);
@@ -97,7 +95,7 @@ export const PersonalTasks = memo(() => {
     setSelectedTask(null);
   }, []);
 
-  const handleEdit = useCallback((record: PersonalTask) => {
+  const handleEdit = useCallback((record: JobTask) => {
     setEditingRecord(record);
     setIsFormVisible(true);
   }, []);
@@ -165,29 +163,29 @@ export const PersonalTasks = memo(() => {
           if (transformedValues.images !== undefined) {
             updateData.images = transformedValues.images;
           }
-          await updatePersonalTask({
+          await updateJobTask({
             ...updateData,
             id: editingRecord.id,
           });
           message.success("个人任务更新成功");
         } else {
-          await createPersonalTask(transformedValues);
+          await createJobTask(transformedValues);
           message.success("个人任务创建成功");
         }
 
         handleFormClose();
         // 刷新列表
-        await fetchPersonalTasks(queryParams);
+        await fetchJobTasks(queryParams);
       } catch (e) {
         // Error is already handled by the store
       }
     },
     [
       editingRecord,
-      createPersonalTask,
-      updatePersonalTask,
+      createJobTask,
+      updateJobTask,
       handleFormClose,
-      fetchPersonalTasks,
+      fetchJobTasks,
       queryParams,
     ],
   );
@@ -199,27 +197,21 @@ export const PersonalTasks = memo(() => {
         content: "您确定要删除这条个人任务吗？此操作无法撤销。",
         onOk: async () => {
           try {
-            await deletePersonalTask(id);
+            await deleteJobTask(id);
             message.success("个人任务删除成功");
             // 如果当前在编辑这条记录，关闭表单
             if (editingRecord && editingRecord.id === id) {
               handleFormClose();
             }
             // 刷新列表
-            await fetchPersonalTasks(queryParams);
+            await fetchJobTasks(queryParams);
           } catch (e) {
             // Error is already handled by the store
           }
         },
       });
     },
-    [
-      deletePersonalTask,
-      editingRecord,
-      handleFormClose,
-      fetchPersonalTasks,
-      queryParams,
-    ],
+    [deleteJobTask, editingRecord, handleFormClose, fetchJobTasks, queryParams],
   );
 
   if (error) {
@@ -236,10 +228,9 @@ export const PersonalTasks = memo(() => {
           marginBottom: 16,
         }}
       >
-        <h2 style={{ margin: 0 }}>个人任务管理</h2>
         <div style={{ display: "flex", gap: 16, alignItems: "center" }}>
           <Search
-            placeholder="搜索个人任务..."
+            placeholder="搜索工作任务..."
             value={searchText}
             onChange={(e) => handleSearch(e.target.value)}
             style={{ width: 300 }}
@@ -247,14 +238,14 @@ export const PersonalTasks = memo(() => {
             allowClear
           />
           <Button type="primary" icon={<PlusOutlined />} onClick={handleCreate}>
-            新建个人任务
+            新建工作任务
           </Button>
         </div>
       </div>
 
       <Spin spinning={isLoading}>
-        <PersonalTaskTable
-          personalTasks={personalTasks}
+        <JobTaskTable
+          JobTasks={JobTasks}
           count={count}
           isLoading={isLoading}
           queryParams={queryParams}
@@ -268,7 +259,7 @@ export const PersonalTasks = memo(() => {
         />
       </Spin>
 
-      <PersonalTaskForm
+      <JobTaskForm
         visible={isFormVisible}
         editingRecord={editingRecord}
         form={form}
@@ -283,7 +274,7 @@ export const PersonalTasks = memo(() => {
         onDelete={handleDelete}
       />
 
-      <PersonalTaskModals
+      <JobTaskModals
         isTaskModalVisible={isTaskModalVisible}
         selectedTask={selectedTask}
         onCloseTaskModal={handleCloseTaskModal}
@@ -295,4 +286,4 @@ export const PersonalTasks = memo(() => {
   );
 });
 
-PersonalTasks.displayName = "PersonalTasks";
+JobTasks.displayName = "JobTasks";

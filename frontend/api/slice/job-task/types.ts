@@ -1,4 +1,4 @@
-export interface PersonalTaskImage {
+export interface JobTaskImage {
   name: string;
   base64: string;
   type: string;
@@ -6,7 +6,7 @@ export interface PersonalTaskImage {
   upload_time?: string;
 }
 
-export interface PersonalTask {
+export interface JobTask {
   id: string;
   mold_id?: string;
   product_id?: string;
@@ -20,7 +20,7 @@ export interface PersonalTask {
 
   task_content: string;
   status: string;
-  images: PersonalTaskImage[];
+  images: JobTaskImage[];
   product_update_status: string;
   drawing_upload_status: string;
 
@@ -28,7 +28,7 @@ export interface PersonalTask {
   updated_at: string;
 }
 
-export interface PersonalTaskQuery {
+export interface JobTaskQuery {
   page?: number;
   size?: number;
   mold_id?: string;
@@ -38,7 +38,7 @@ export interface PersonalTaskQuery {
   status?: string;
 }
 
-export interface CreatePersonalTaskRequest {
+export interface CreateJobTaskRequest {
   mold_id?: string;
   product_id?: string;
   assigned_to_id?: string;
@@ -51,12 +51,11 @@ export interface CreatePersonalTaskRequest {
 
   task_content: string;
   status: string;
-  images?: PersonalTaskImage[];
+  images?: JobTaskImage[];
   product_update_status: string;
   drawing_upload_status?: string;
 }
 
-export interface UpdatePersonalTaskRequest
-  extends Partial<CreatePersonalTaskRequest> {
+export interface UpdateJobTaskRequest extends Partial<CreateJobTaskRequest> {
   id: string;
 }

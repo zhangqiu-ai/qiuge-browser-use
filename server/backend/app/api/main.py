@@ -19,7 +19,7 @@ from app.api.routes.quotation import quotations
 from app.api.routes.steel import steels
 from app.api.routes.supplier import suppliers
 from app.api.routes.assembly import assembly
-from app.api.routes.personal_task import personal_tasks
+from app.api.routes.job_task import job_tasks
 
 from app.core.config import settings
 
@@ -52,7 +52,7 @@ api_router.include_router(quotations.router)
 api_router.include_router(steels.router)
 api_router.include_router(suppliers.router)
 api_router.include_router(assembly.router)
-api_router.include_router(personal_tasks.router)
+api_router.include_router(job_tasks.router)
 
 if settings.ENVIRONMENT == "local":
     api_router.include_router(private.router)

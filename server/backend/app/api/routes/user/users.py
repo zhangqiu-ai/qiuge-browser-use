@@ -407,6 +407,7 @@ async def register_user(
     user_create = UserCreate.model_validate(user_in)
     user = await crud.create_user(session=session, user_create=user_create)
     user.role_id = default_role.id
+    user.nickname = user_in.username
     # 同步角色权限到用户权限
     user.permissions = list(default_role.permissions or [])
     session.add(user)

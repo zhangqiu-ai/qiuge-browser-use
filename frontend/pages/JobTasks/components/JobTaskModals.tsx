@@ -1,18 +1,18 @@
 import { memo } from "react";
 import { Modal, Descriptions, Tag, Image } from "antd";
 import dayjs from "dayjs";
-import { PersonalTask } from "../../../api/slice/personal-task/types";
+import { JobTask } from "../../../api/slice/job-task/types";
 
-interface PersonalTaskModalsProps {
+interface JobTaskModalsProps {
   isTaskModalVisible: boolean;
-  selectedTask: PersonalTask | null;
+  selectedTask: JobTask | null;
   onCloseTaskModal: () => void;
   molds: any[];
   products: any[];
   users: any[];
 }
 
-export const PersonalTaskModals = memo(
+export const JobTaskModals = memo(
   ({
     isTaskModalVisible,
     selectedTask,
@@ -20,7 +20,7 @@ export const PersonalTaskModals = memo(
     molds,
     products,
     users,
-  }: PersonalTaskModalsProps) => {
+  }: JobTaskModalsProps) => {
     if (!selectedTask) return null;
 
     const mold = molds.find((m) => m.id === selectedTask.mold_id);
@@ -248,4 +248,4 @@ export const PersonalTaskModals = memo(
   },
 );
 
-PersonalTaskModals.displayName = "PersonalTaskModals";
+JobTaskModals.displayName = "JobTaskModals";

@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 
 # 任务状态
-class PersonalTaskStatus:
+class JobTaskStatus:
     IN_PROGRESS = "in_progress"  # 进行中
     PENDING = "pending"  # 等待中
     PAUSED = "paused"  # 暂停中
@@ -37,7 +37,7 @@ class DrawingUploadStatus:
     UPLOADED = "uploaded"  # 已上传
 
 
-class PersonalTaskBase(SQLModel):
+class JobTaskBase(SQLModel):
     # 时间与内容
     accepted_at: datetime = Field(
         sa_type=TIMESTAMP(timezone=True), description="接手时间"
@@ -54,7 +54,7 @@ class PersonalTaskBase(SQLModel):
     task_content: str = Field(max_length=2000, description="任务内容")
 
     # 状态字段
-    status: str = Field(default=PersonalTaskStatus.IN_PROGRESS, max_length=32)
+    status: str = Field(default=JobTaskStatus.IN_PROGRESS, max_length=32)
     images: List[Dict[str, Any]] = Field(
         default=[], 
         sa_type=JSON, 
@@ -70,7 +70,7 @@ class PersonalTaskBase(SQLModel):
     )
 
 
-class PersonalTaskCreate(PersonalTaskBase):
+class JobTaskCreate(JobTaskBase):
     # 关联字段
     mold_id: Optional[uuid.UUID] = None
     product_id: Optional[uuid.UUID] = None
@@ -78,7 +78,7 @@ class PersonalTaskCreate(PersonalTaskBase):
     handover_user_id: Optional[uuid.UUID] = None
 
 
-class PersonalTaskUpdate(SQLModel):
+class JobTaskUpdate(SQLModel):
     # 关联字段
     mold_id: Optional[uuid.UUID] = None
     product_id: Optional[uuid.UUID] = None
@@ -98,26 +98,26 @@ class PersonalTaskUpdate(SQLModel):
     drawing_upload_status: Optional[str] = None
 
 
-class PersonalTask(PersonalTaskBase, table=True):
-    __tablename__ = "personal_task"
+class JobTask(JobTaskBase, table=True):
+    __tablename__ = "job_task"
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
 
     # 关系
     mold_id: Optional[uuid.UUID] = Field(default=None, foreign_key="mold.id")
-    mold: Optional["Mold"] = Relationship(back_populates="personal_tasks")
+    mold: Optional["Mold"] = Relationship(back_populates="job_tasks")
 
     product_id: Optional[uuid.UUID] = Field(default=None, foreign_key="product.id")
-    product: Optional["Product"] = Relationship(back_populates="personal_tasks")
+    product: Optional["Product"] = Relationship(back_populates="job_tasks")
 
     assigned_to_id: Optional[uuid.UUID] = Field(default=None, foreign_key="user.id")
     assigned_to: Optional["User"] = Relationship(
-        sa_relationship_kwargs={"foreign_keys": "[PersonalTask.assigned_to_id]"}
+        sa_relationship_kwargs={"foreign_keys": "[JobTask.assigned_to_id]"}
     )
 
     handover_user_id: Optional[uuid.UUID] = Field(default=None, foreign_key="user.id")
     handover_user: Optional["User"] = Relationship(
-        sa_relationship_kwargs={"foreign_keys": "[PersonalTask.handover_user_id]"}
+        sa_relationship_kwargs={"foreign_keys": "[JobTask.handover_user_id]"}
     )
 
     created_at: datetime = Field(
@@ -128,7 +128,7 @@ class PersonalTask(PersonalTaskBase, table=True):
     )
 
 
-class PersonalTaskPublic(PersonalTaskBase):
+class JobTaskPublic(JobTaskBase):
     id: uuid.UUID
     mold_id: Optional[uuid.UUID] = None
     product_id: Optional[uuid.UUID] = None
@@ -138,14 +138,14 @@ class PersonalTaskPublic(PersonalTaskBase):
     updated_at: datetime
 
 
-class PersonalTasksPublic(SQLModel):
-    data: List[PersonalTaskPublic]
+class JobTasksPublic(SQLModel):
+    data: List[JobTaskPublic]
     count: int
 
 
-class PersonalTaskFieldTemplate(FieldTemplate):
+class JobTaskFieldTemplate(FieldTemplate):
     pass
 
 
-class PersonalTaskFieldTemplatesPublic(FieldTemplatesPublic):
+class JobTaskFieldTemplatesPublic(FieldTemplatesPublic):
     pass

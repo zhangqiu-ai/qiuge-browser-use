@@ -31,7 +31,7 @@ import { Steels } from "../pages/Steels";
 import { Suppliers } from "../pages/Suppliers";
 import { AssemblyManagement } from "../pages/Products/AssemblyManagement";
 import { ProductManagement } from "../pages/Products/ProductManagement";
-import { PersonalTasks } from "../pages/PersonalTasks";
+import { JobTasks } from "../pages/JobTasks";
 
 export interface AppRoute {
   path: string;
@@ -59,11 +59,11 @@ export const routes: AppRoute[] = [
     hideInMenu: false,
   },
   {
-    path: config.routeKeys.personalTasks.path,
-    key: config.routeKeys.personalTasks.key,
-    name: config.routeKeys.personalTasks.name,
+    path: config.routeKeys.JobTasks.path,
+    key: config.routeKeys.JobTasks.key,
+    name: config.routeKeys.JobTasks.name,
     icon: <UserOutlined />,
-    element: <PersonalTasks />,
+    element: <JobTasks />,
     hideInMenu: false,
     requiredAnyPermissions: [
       "personal_task:read",

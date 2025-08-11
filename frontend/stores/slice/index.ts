@@ -9,4 +9,4 @@ export * from "./useCustomerStore";
 export * from "./useProjectsStore";
 export * from "./useUsersStore";
 export * from "./useMoldModificationsStore";
-export * from "./usePersonalTasksStore";
+export * from "./useJobTasksStore";

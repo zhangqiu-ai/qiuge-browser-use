@@ -1,0 +1,71 @@
+import { myAxios } from "../../../common/utils";
+import { ApiResponse, CountResponse } from "../types";
+import {
+  CreateJobTaskRequest,
+  JobTask,
+  JobTaskQuery,
+  UpdateJobTaskRequest,
+} from "./types";
+import config from "../../../../config";
+
+const { JobTask } = config.apiPaths as any;
+
+export const JobTaskService = {
+  getJobTasks: async (params: JobTaskQuery) => {
+    const { page, size, ...rest } = params;
+    const skip = page && size ? (page - 1) * size : 0;
+    const response = await myAxios.get<CountResponse<JobTask>>(JobTask.getAll, {
+      params: { ...rest, skip, limit: size },
+    });
+    return response.data;
+  },
+
+  getJobTask: async (id: string) => {
+    const url = JobTask.getOne.replace("{id}", id);
+    const data = await myAxios.get<ApiResponse<JobTask>>(url);
+    return data.data;
+  },
+
+  createJobTask: async (data: CreateJobTaskRequest) => {
+    console.log("🌐 API creating task with data:", data);
+    console.log("🖼️ API images data:", data.images);
+
+    const res = await myAxios.post<ApiResponse<JobTask>>(JobTask.create, data);
+
+    console.log("📡 API response:", res.data);
+    return res.data;
+  },
+
+  updateJobTask: async (data: UpdateJobTaskRequest) => {
+    const url = JobTask.update.replace("{id}", data.id);
+    const res = await myAxios.put<ApiResponse<JobTask>>(url, data);
+    return res.data;
+  },
+
+  deleteJobTask: async (id: string) => {
+    const url = JobTask.delete.replace("{id}", id);
+    const res = await myAxios.delete<ApiResponse<null>>(url);
+    return res.data;
+  },
+
+  getStatuses: async () => {
+    const response = await myAxios.get<Record<string, string>>(
+      JobTask.getStatuses,
+    );
+    return response.data;
+  },
+
+  getProductUpdateStatuses: async () => {
+    const response = await myAxios.get<Record<string, string>>(
+      JobTask.getProductUpdateStatuses,
+    );
+    return response.data;
+  },
+
+  getDrawingUploadStatuses: async () => {
+    const response = await myAxios.get<Record<string, string>>(
+      JobTask.getDrawingUploadStatuses,
+    );
+    return response.data;
+  },
+};

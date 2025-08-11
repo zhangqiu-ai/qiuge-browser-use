@@ -13,3 +13,6 @@ export * from "./slice/usePositionsStore";
 export * from "./slice/usePositionTypesStore";
 export * from "./slice/useSteelsStore";
 export * from "./slice/useSuppliersStore";
+export * from "./slice/useJobTasksStore";
+export * from "./slice/useProductsStore";
+export * from "./slice/useUsersStore";

@@ -59,10 +59,10 @@ const config = {
       key: "mold-modifications",
       name: "menu.mold-modifications",
     },
-    personalTasks: {
-      path: "personal-tasks",
-      key: "personal-tasks",
-      name: "menu.personal-tasks",
+    JobTasks: {
+      path: "job-tasks",
+      key: "job-tasks",
+      name: "menu.job-tasks",
     },
 
     business: {
@@ -289,17 +289,15 @@ const config = {
       update: "/api/v1/assemblies/{id}",
       delete: "/api/v1/assemblies/{id}",
     },
-    personalTask: {
-      getAll: "/api/v1/personal-tasks",
-      getOne: "/api/v1/personal-tasks/{id}",
-      create: "/api/v1/personal-tasks",
-      update: "/api/v1/personal-tasks/{id}",
-      delete: "/api/v1/personal-tasks/{id}",
-      getStatuses: "/api/v1/personal-tasks/statuses",
-      getProductUpdateStatuses:
-        "/api/v1/personal-tasks/product-update-statuses",
-      getDrawingUploadStatuses:
-        "/api/v1/personal-tasks/drawing-upload-statuses",
+    JobTask: {
+      getAll: "/api/v1/job-tasks",
+      getOne: "/api/v1/job-tasks/{id}",
+      create: "/api/v1/job-tasks",
+      update: "/api/v1/job-tasks/{id}",
+      delete: "/api/v1/job-tasks/{id}",
+      getStatuses: "/api/v1/job-tasks/statuses",
+      getProductUpdateStatuses: "/api/v1/job-tasks/product-update-statuses",
+      getDrawingUploadStatuses: "/api/v1/job-tasks/drawing-upload-statuses",
     },
   },
   localStorageKeys: {

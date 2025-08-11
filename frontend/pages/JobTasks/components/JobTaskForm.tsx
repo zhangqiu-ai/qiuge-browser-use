@@ -12,15 +12,15 @@ import {
 } from "antd";
 import { DeleteOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
-import { PersonalTask } from "../../../api/slice/personal-task/types";
+import { JobTask } from "../../../api/slice/job-task/types";
 import { ImageListUploader } from "../../../components/ImageListUploader";
 
 const { Option } = Select;
 const { TextArea } = Input;
 
-interface PersonalTaskFormProps {
+interface JobTaskFormProps {
   visible: boolean;
-  editingRecord: PersonalTask | null;
+  editingRecord: JobTask | null;
   form: any;
   onClose: () => void;
   onFinish: (values: any) => void;
@@ -33,7 +33,7 @@ interface PersonalTaskFormProps {
   onDelete?: (id: string) => void;
 }
 
-export const PersonalTaskForm = memo(
+export const JobTaskForm = memo(
   ({
     visible,
     editingRecord,
@@ -47,7 +47,7 @@ export const PersonalTaskForm = memo(
     productUpdateStatuses,
     drawingUploadStatuses,
     onDelete,
-  }: PersonalTaskFormProps) => {
+  }: JobTaskFormProps) => {
     useEffect(() => {
       if (visible && editingRecord) {
         const formData = {
@@ -315,4 +315,4 @@ export const PersonalTaskForm = memo(
   },
 );
 
-PersonalTaskForm.displayName = "PersonalTaskForm";
+JobTaskForm.displayName = "JobTaskForm";

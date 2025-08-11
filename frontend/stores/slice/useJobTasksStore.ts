@@ -1,34 +1,34 @@
 import { create } from "zustand";
 import { message } from "antd";
-import { personalTaskService } from "../../api";
+import { JobTaskService } from "../../api";
 import {
-  CreatePersonalTaskRequest,
-  PersonalTask,
-  PersonalTaskQuery,
-  UpdatePersonalTaskRequest,
-} from "../../api/slice/personal-task/types";
+  CreateJobTaskRequest,
+  JobTask,
+  JobTaskQuery,
+  UpdateJobTaskRequest,
+} from "../../api/slice/job-task/types";
 
-interface PersonalTasksState {
-  personalTasks: PersonalTask[];
+interface JobTasksState {
+  JobTasks: JobTask[];
   count: number;
   isLoading: boolean;
   error: string | null;
-  queryParams: PersonalTaskQuery;
+  queryParams: JobTaskQuery;
   statuses: Record<string, string>;
   productUpdateStatuses: Record<string, string>;
   drawingUploadStatuses: Record<string, string>;
 
-  fetchPersonalTasks: (params: PersonalTaskQuery) => Promise<void>;
-  createPersonalTask: (data: CreatePersonalTaskRequest) => Promise<void>;
-  updatePersonalTask: (data: UpdatePersonalTaskRequest) => Promise<void>;
-  deletePersonalTask: (id: string) => Promise<void>;
+  fetchJobTasks: (params: JobTaskQuery) => Promise<void>;
+  createJobTask: (data: CreateJobTaskRequest) => Promise<void>;
+  updateJobTask: (data: UpdateJobTaskRequest) => Promise<void>;
+  deleteJobTask: (id: string) => Promise<void>;
   fetchStatuses: () => Promise<void>;
   fetchProductUpdateStatuses: () => Promise<void>;
   fetchDrawingUploadStatuses: () => Promise<void>;
 }
 
-export const usePersonalTasksStore = create<PersonalTasksState>((set, get) => ({
-  personalTasks: [],
+export const useJobTasksStore = create<JobTasksState>((set, get) => ({
+  JobTasks: [],
   count: 0,
   isLoading: false,
   error: null,
@@ -37,12 +37,11 @@ export const usePersonalTasksStore = create<PersonalTasksState>((set, get) => ({
   productUpdateStatuses: {},
   drawingUploadStatuses: {},
 
-  fetchPersonalTasks: async (params) => {
+  fetchJobTasks: async (params) => {
     set({ isLoading: true, error: null, queryParams: params });
     try {
-      const { data, count } =
-        await personalTaskService.getPersonalTasks(params);
-      set({ personalTasks: data, count, isLoading: false });
+      const { data, count } = await JobTaskService.getJobTasks(params);
+      set({ JobTasks: data, count, isLoading: false });
     } catch (error: any) {
       const errorMessage =
         error?.response?.data?.detail || "Failed to fetch personal tasks";
@@ -51,14 +50,14 @@ export const usePersonalTasksStore = create<PersonalTasksState>((set, get) => ({
     }
   },
 
-  createPersonalTask: async (data) => {
+  createJobTask: async (data) => {
     try {
       console.log("🏪 Store creating task with data:", data);
       console.log("🖼️ Store images data:", data.images);
-      const result = await personalTaskService.createPersonalTask(data);
+      const result = await JobTaskService.createJobTask(data);
       console.log("✅ Store create result:", result);
       message.success("Personal task created successfully");
-      await get().fetchPersonalTasks(get().queryParams);
+      await get().fetchJobTasks(get().queryParams);
     } catch (error: any) {
       console.error("❌ Store create error:", error);
       const errorMessage =
@@ -68,11 +67,11 @@ export const usePersonalTasksStore = create<PersonalTasksState>((set, get) => ({
     }
   },
 
-  updatePersonalTask: async (data) => {
+  updateJobTask: async (data) => {
     try {
-      await personalTaskService.updatePersonalTask(data);
+      await JobTaskService.updateJobTask(data);
       message.success("Personal task updated successfully");
-      await get().fetchPersonalTasks(get().queryParams);
+      await get().fetchJobTasks(get().queryParams);
     } catch (error: any) {
       const errorMessage =
         error?.response?.data?.detail || "Failed to update personal task";
@@ -81,11 +80,11 @@ export const usePersonalTasksStore = create<PersonalTasksState>((set, get) => ({
     }
   },
 
-  deletePersonalTask: async (id) => {
+  deleteJobTask: async (id) => {
     try {
-      await personalTaskService.deletePersonalTask(id);
+      await JobTaskService.deleteJobTask(id);
       message.success("Personal task deleted successfully");
-      await get().fetchPersonalTasks(get().queryParams);
+      await get().fetchJobTasks(get().queryParams);
     } catch (error: any) {
       const errorMessage =
         error?.response?.data?.detail || "Failed to delete personal task";
@@ -96,7 +95,7 @@ export const usePersonalTasksStore = create<PersonalTasksState>((set, get) => ({
 
   fetchStatuses: async () => {
     try {
-      const statuses = await personalTaskService.getStatuses();
+      const statuses = await JobTaskService.getStatuses();
       set({ statuses });
     } catch {
       message.error("Failed to fetch personal task statuses");
@@ -105,7 +104,7 @@ export const usePersonalTasksStore = create<PersonalTasksState>((set, get) => ({
 
   fetchProductUpdateStatuses: async () => {
     try {
-      const statuses = await personalTaskService.getProductUpdateStatuses();
+      const statuses = await JobTaskService.getProductUpdateStatuses();
       set({ productUpdateStatuses: statuses });
     } catch {
       message.error("Failed to fetch product update statuses");
@@ -114,7 +113,7 @@ export const usePersonalTasksStore = create<PersonalTasksState>((set, get) => ({
 
   fetchDrawingUploadStatuses: async () => {
     try {
-      const statuses = await personalTaskService.getDrawingUploadStatuses();
+      const statuses = await JobTaskService.getDrawingUploadStatuses();
       set({ drawingUploadStatuses: statuses });
     } catch {
       message.error("Failed to fetch drawing upload statuses");

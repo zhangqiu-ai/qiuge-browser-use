@@ -51,5 +51,5 @@ export * from "./slice/user/types";
 export * from "./slice/types";
 
 // Personal Task
-export * from "./slice/personal-task";
-export * from "./slice/personal-task/types";
+export * from "./slice/job-task";
+export * from "./slice/job-task/types";

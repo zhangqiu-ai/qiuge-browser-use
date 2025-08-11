@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from ..product.product import Product
     from ..mold_development.mold_development import MoldDevelopment
     from ..mold_modification.mold_modification import MoldModification
-    from ..personal_task.personal_task import PersonalTask
+    from ..job_task.job_task import JobTask
 
 from ..common import (
     FieldTemplate,
@@ -215,7 +215,7 @@ class Mold(MoldBase, table=True):
     )  # 改模记录
 
     # 个人任务关联
-    personal_tasks: List["PersonalTask"] = Relationship(back_populates="mold")  # 个人任务列表
+    job_tasks: List["JobTask"] = Relationship(back_populates="mold")  # 个人任务列表
 
     created_at: datetime = Field(default_factory=cn_now)  # 创建时间
     updated_at: datetime = Field(default_factory=cn_now)  # 更新时间

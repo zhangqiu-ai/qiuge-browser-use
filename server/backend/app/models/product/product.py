@@ -11,7 +11,7 @@ if TYPE_CHECKING:
     from ..quotation.quotation import Quotation
     from ..mold.mold import Mold
     from ..plastic.plastic import Plastic
-    from ..personal_task.personal_task import PersonalTask
+    from ..job_task.job_task import JobTask
 
 from ..common import FieldTemplate, FieldTemplatesPublic
 from app.utils.utils import cn_now
@@ -142,7 +142,7 @@ class Product(ProductBase, table=True):
     plastic: Optional["Plastic"] = Relationship()  # 塑料
 
     # 个人任务关联
-    personal_tasks: List["PersonalTask"] = Relationship(back_populates="product")  # 个人任务列表
+    job_tasks: List["JobTask"] = Relationship(back_populates="product")  # 个人任务列表
 
     # 组装关联
     child_assemblies: Optional[List["ProductAssembly"]] = Relationship(

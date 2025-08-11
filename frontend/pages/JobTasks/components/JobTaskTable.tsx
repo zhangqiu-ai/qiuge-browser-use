@@ -4,25 +4,25 @@ import { userService } from "../../../api/slice/user";
 import { EditOutlined, DeleteOutlined } from "@ant-design/icons";
 import type { TableProps } from "antd";
 import dayjs from "dayjs";
-import { PersonalTask } from "../../../api/slice/personal-task/types";
+import { JobTask } from "../../../api/slice/job-task/types";
 
-interface PersonalTaskTableProps {
-  personalTasks: PersonalTask[];
+interface JobTaskTableProps {
+  JobTasks: JobTask[];
   count: number;
   isLoading: boolean;
   queryParams: any;
   onTableChange: (pagination: any) => void;
-  onShowTaskInfo: (record: PersonalTask) => void;
-  onEdit: (record: PersonalTask) => void;
+  onShowTaskInfo: (record: JobTask) => void;
+  onEdit: (record: JobTask) => void;
   onDelete: (id: string) => void;
   molds: any[];
   products: any[];
   users: any[];
 }
 
-export const PersonalTaskTable = memo(
+export const JobTaskTable = memo(
   ({
-    personalTasks,
+    JobTasks,
     count,
     isLoading,
     queryParams,
@@ -33,12 +33,12 @@ export const PersonalTaskTable = memo(
     molds,
     products,
     users,
-  }: PersonalTaskTableProps) => {
+  }: JobTaskTableProps) => {
     const [contextMenu, setContextMenu] = useState<{
       visible: boolean;
       x: number;
       y: number;
-      record: PersonalTask | null;
+      record: JobTask | null;
     }>({
       visible: false,
       x: 0,
@@ -111,7 +111,7 @@ export const PersonalTaskTable = memo(
     };
 
     const handleRowClick = useCallback(
-      (record: PersonalTask, event: React.MouseEvent) => {
+      (record: JobTask, event: React.MouseEvent) => {
         // 检查是否点击了特定元素，如果是则阻止行点击
         const target = event.target as HTMLElement;
 
@@ -132,7 +132,7 @@ export const PersonalTaskTable = memo(
     );
 
     const handleContextMenu = useCallback(
-      (record: PersonalTask, event: React.MouseEvent) => {
+      (record: JobTask, event: React.MouseEvent) => {
         event.preventDefault();
         setContextMenu({
           visible: true,
@@ -165,7 +165,7 @@ export const PersonalTaskTable = memo(
       setContextMenu({ visible: false, x: 0, y: 0, record: null });
     }, []);
 
-    const columns: TableProps<PersonalTask>["columns"] = useMemo(
+    const columns: TableProps<JobTask>["columns"] = useMemo(
       () => [
         {
           title: "任务内容",
@@ -330,7 +330,7 @@ export const PersonalTaskTable = memo(
           dataIndex: "images",
           key: "images",
           width: 80,
-          render: (images?: PersonalTask["images"]) => {
+          render: (images?: JobTask["images"]) => {
             if (!images || images.length === 0) {
               return <span style={{ color: "#999" }}>无图片</span>;
             }
@@ -402,7 +402,7 @@ export const PersonalTaskTable = memo(
       <>
         <Table
           columns={columns}
-          dataSource={personalTasks}
+          dataSource={JobTasks}
           rowKey="id"
           loading={isLoading}
           pagination={{
@@ -472,4 +472,4 @@ export const PersonalTaskTable = memo(
   },
 );
 
-PersonalTaskTable.displayName = "PersonalTaskTable";
+JobTaskTable.displayName = "JobTaskTable";
