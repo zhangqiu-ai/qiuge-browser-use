@@ -8,6 +8,7 @@ export interface JobTaskImage {
 
 export interface JobTask {
   id: string;
+  created_by_id?: string;
   mold_id?: string;
   product_id?: string;
   assigned_to_id?: string;
@@ -18,7 +19,7 @@ export interface JobTask {
   priority: string;
   notes?: string | null;
 
-  accepted_at: string;
+  accepted_at?: string | null;
   required_completion_at?: string | null;
   planned_completion_at?: string | null;
   actual_completion_at?: string | null;

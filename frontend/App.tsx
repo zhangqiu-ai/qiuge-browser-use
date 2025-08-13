@@ -15,6 +15,7 @@ import { useInitApp, useInitSettings } from "./hooks";
 import { useAuthStore, useSettingsStore, useGlobalStore } from "./stores";
 import { routes, getRouteObjects, filterRoutesByPermissions } from "./router";
 import config from "../config";
+import { useJobTaskSocket } from "./hooks/slice/useJobTaskSocket";
 
 const App = () => {
   const { i18n } = useTranslation();
@@ -70,6 +71,9 @@ const App = () => {
     error: appError,
     status,
   } = useInitApp();
+
+  // 初始化任务通知WS
+  useJobTaskSocket();
 
   useEffect(() => {
     // 监听语言变化

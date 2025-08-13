@@ -75,4 +75,33 @@ export const JobTaskService = {
     );
     return response.data;
   },
+
+  accept: async (id: string) => {
+    const url = JobTask.accept.replace("{id}", id);
+    const res = await myAxios.post<ApiResponse<JobTask>>(url);
+    return res.data;
+  },
+
+  complete: async (id: string) => {
+    const url = JobTask.complete.replace("{id}", id);
+    const res = await myAxios.post<ApiResponse<JobTask>>(url);
+    return res.data;
+  },
+
+  archive: async (id: string) => {
+    const url = JobTask.archive.replace("{id}", id);
+    const res = await myAxios.post<ApiResponse<JobTask>>(url);
+    return res.data;
+  },
+
+  getUnread: async () => {
+    const res = await myAxios.get<JobTask[]>(JobTask.getUnread);
+    return res.data;
+  },
+
+  markRead: async (id: string) => {
+    const url = JobTask.markRead.replace("{id}", id);
+    const res = await myAxios.post(url);
+    return res.data;
+  },
 };

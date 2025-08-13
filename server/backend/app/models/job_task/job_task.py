@@ -20,6 +20,7 @@ class JobTaskStatus:
     PENDING = "pending"  # 等待中
     PAUSED = "paused"  # 暂停中
     COMPLETED = "completed"  # 完成
+    ARCHIVED = "archived"  # 已归档
     DISCARDED = "discarded"  # 废弃
     OTHER = "other"  # 其它
 
@@ -51,10 +52,10 @@ class JobTaskBase(SQLModel):
     task_content: str = Field(max_length=2000, description="任务内容")
     priority: str = Field(default=JobTaskPriority.MEDIUM, max_length=32, description="任务优先级")
     notes: Optional[str] = Field(default=None, max_length=5000, description="备注")
-    
+
     # 时间与内容
-    accepted_at: datetime = Field(
-        sa_type=TIMESTAMP(timezone=True), description="接手时间"
+    accepted_at: Optional[datetime] = Field(
+        default=None, sa_type=TIMESTAMP(timezone=True), description="接手时间"
     )
     required_completion_at: Optional[datetime] = Field(
         default=None, sa_type=TIMESTAMP(timezone=True), description="要求完成时间"
@@ -122,6 +123,7 @@ class JobTask(JobTaskBase, table=True):
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
 
     # 关系
+    created_by_id: Optional[uuid.UUID] = Field(default=None, foreign_key="user.id")
     mold_id: Optional[uuid.UUID] = Field(default=None, foreign_key="mold.id")
     mold: Optional["Mold"] = Relationship(back_populates="job_tasks")
 

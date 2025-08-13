@@ -80,6 +80,7 @@ export const JobTaskForm = memo(
         pending: "等待中",
         paused: "暂停中",
         completed: "完成",
+        archived: "已归档",
         discarded: "废弃",
         other: "其它",
       };

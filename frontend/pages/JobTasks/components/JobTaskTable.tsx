@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo, memo } from "react";
-import { Table, Tag, Menu, Image, Avatar } from "antd";
+import { Table, Tag, Menu, Image, Avatar, Button, Space } from "antd";
 import { userService } from "../../../api/slice/user";
 import { EditOutlined, DeleteOutlined } from "@ant-design/icons";
 import type { TableProps } from "antd";
@@ -18,6 +18,10 @@ interface JobTaskTableProps {
   molds: any[];
   products: any[];
   users: any[];
+  currentUserId?: string;
+  onAccept: (id: string) => void;
+  onComplete: (id: string) => void;
+  onArchive: (id: string) => void;
 }
 
 export const JobTaskTable = memo(
@@ -33,6 +37,10 @@ export const JobTaskTable = memo(
     molds,
     products,
     users,
+    currentUserId,
+    onAccept,
+    onComplete,
+    onArchive,
   }: JobTaskTableProps) => {
     const [contextMenu, setContextMenu] = useState<{
       visible: boolean;
@@ -53,6 +61,7 @@ export const JobTaskTable = memo(
         pending: "等待中",
         paused: "暂停中",
         completed: "完成",
+        archived: "已归档",
         discarded: "废弃",
         other: "其它",
       };
@@ -66,6 +75,7 @@ export const JobTaskTable = memo(
         pending: "warning",
         paused: "error",
         completed: "success",
+        archived: "default",
         discarded: "default",
         other: "purple",
       };
@@ -143,7 +153,8 @@ export const JobTaskTable = memo(
           target.tagName === "IMG" ||
           target.closest("[data-image-container]") ||
           target.closest(".ant-progress") ||
-          target.closest(".ant-tag")
+          target.closest(".ant-tag") ||
+          target.closest(".ant-btn")
         ) {
           return;
         }
@@ -213,6 +224,56 @@ export const JobTaskTable = memo(
           key: "task_content",
           width: 150,
           ellipsis: true,
+        },
+        {
+          title: "操作",
+          key: "actions",
+          fixed: "right",
+          width: 180,
+          render: (_: any, record: JobTask) => {
+            const isAssignee =
+              currentUserId && record.assigned_to_id === currentUserId;
+            const isCreator =
+              currentUserId && record.created_by_id === currentUserId;
+            return (
+              <Space size={8}>
+                {isAssignee && record.status === "pending" && (
+                  <Button
+                    type="link"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onAccept(record.id);
+                    }}
+                  >
+                    接收
+                  </Button>
+                )}
+                {isAssignee && record.status === "in_progress" && (
+                  <Button
+                    type="link"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onComplete(record.id);
+                    }}
+                  >
+                    完成
+                  </Button>
+                )}
+                {isCreator && record.status === "completed" && (
+                  <Button
+                    type="link"
+                    danger
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onArchive(record.id);
+                    }}
+                  >
+                    归档
+                  </Button>
+                )}
+              </Space>
+            );
+          },
         },
         {
           title: "状态",
@@ -435,7 +496,7 @@ export const JobTaskTable = memo(
           },
         },
       ],
-      [molds, products, users],
+      [molds, products, users, currentUserId, onAccept, onComplete, onArchive],
     );
 
     return (

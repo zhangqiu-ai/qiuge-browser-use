@@ -7,6 +7,7 @@ import {
   useProductsStore,
   useUsersStore,
 } from "../../stores";
+import { useAuthStore } from "../../stores";
 import { JobTask } from "../../api/slice/job-task/types";
 import { JobTaskTable, JobTaskForm, JobTaskModals } from "./components";
 
@@ -38,6 +39,7 @@ export const JobTasks = memo(() => {
   const { molds, fetchMolds } = useMoldsStore();
   const { products, fetchProducts } = useProductsStore();
   const { users, fetchUsers } = useUsersStore();
+  const currentUserId = useAuthStore((s) => s.userInfo?.id);
 
   // State
   const [isFormVisible, setIsFormVisible] = useState(false);
@@ -264,6 +266,10 @@ export const JobTasks = memo(() => {
           molds={molds}
           products={products}
           users={users}
+          currentUserId={currentUserId}
+          onAccept={(id: string) => useJobTasksStore.getState().accept(id)}
+          onComplete={(id: string) => useJobTasksStore.getState().complete(id)}
+          onArchive={(id: string) => useJobTasksStore.getState().archive(id)}
         />
       </Spin>
 

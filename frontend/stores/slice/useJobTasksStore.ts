@@ -18,6 +18,7 @@ interface JobTasksState {
   productUpdateStatuses: Record<string, string>;
   drawingUploadStatuses: Record<string, string>;
   priorities: Record<string, string>;
+  unread: JobTask[];
 
   fetchJobTasks: (params: JobTaskQuery) => Promise<void>;
   createJobTask: (data: CreateJobTaskRequest) => Promise<void>;
@@ -27,6 +28,11 @@ interface JobTasksState {
   fetchProductUpdateStatuses: () => Promise<void>;
   fetchDrawingUploadStatuses: () => Promise<void>;
   fetchPriorities: () => Promise<void>;
+  fetchUnread: () => Promise<void>;
+  markRead: (id: string) => Promise<void>;
+  accept: (id: string) => Promise<void>;
+  complete: (id: string) => Promise<void>;
+  archive: (id: string) => Promise<void>;
 }
 
 export const useJobTasksStore = create<JobTasksState>((set, get) => ({
@@ -39,6 +45,7 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
   productUpdateStatuses: {},
   drawingUploadStatuses: {},
   priorities: {},
+  unread: [],
 
   fetchJobTasks: async (params) => {
     set({ isLoading: true, error: null, queryParams: params });
@@ -129,6 +136,62 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
       set({ priorities });
     } catch {
       message.error("Failed to fetch priorities");
+    }
+  },
+
+  fetchUnread: async () => {
+    try {
+      const unread = await JobTaskService.getUnread();
+      set({ unread });
+    } catch {
+      // silent
+    }
+  },
+
+  markRead: async (id) => {
+    try {
+      await JobTaskService.markRead(id);
+      set({ unread: get().unread.filter((t) => t.id !== id) });
+    } catch {
+      // Silent error handling for mark read
+    }
+  },
+
+  accept: async (id) => {
+    try {
+      await JobTaskService.accept(id);
+      message.success("已接收任务");
+      await get().fetchJobTasks(get().queryParams);
+      await get().fetchUnread();
+    } catch (error: any) {
+      const errorMessage = error?.response?.data?.detail || "接收任务失败";
+      message.error(errorMessage);
+      throw new Error(errorMessage);
+    }
+  },
+
+  complete: async (id) => {
+    try {
+      await JobTaskService.complete(id);
+      message.success("已完成任务");
+      await get().fetchJobTasks(get().queryParams);
+      await get().fetchUnread();
+    } catch (error: any) {
+      const errorMessage = error?.response?.data?.detail || "完成任务失败";
+      message.error(errorMessage);
+      throw new Error(errorMessage);
+    }
+  },
+
+  archive: async (id) => {
+    try {
+      await JobTaskService.archive(id);
+      message.success("已归档任务");
+      await get().fetchJobTasks(get().queryParams);
+    } catch (error: any) {
+      const errorMessage = error?.response?.data?.detail || "归档任务失败";
+      message.error(errorMessage);
+      throw new Error(errorMessage);
     }
   },
 }));

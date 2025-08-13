@@ -299,6 +299,11 @@ const config = {
       getProductUpdateStatuses: "/api/v1/job-tasks/product-update-statuses",
       getDrawingUploadStatuses: "/api/v1/job-tasks/drawing-upload-statuses",
       getPriorities: "/api/v1/job-tasks/priorities",
+      accept: "/api/v1/job-tasks/{id}/accept",
+      complete: "/api/v1/job-tasks/{id}/complete",
+      archive: "/api/v1/job-tasks/{id}/archive",
+      getUnread: "/api/v1/job-tasks/me/unread",
+      markRead: "/api/v1/job-tasks/{id}/mark-read",
     },
   },
   localStorageKeys: {
