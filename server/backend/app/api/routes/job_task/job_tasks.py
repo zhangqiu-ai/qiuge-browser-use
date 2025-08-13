@@ -21,6 +21,15 @@ from app.models.job_task.job_task import (
 from app.models.job_task.job_task_log import JobTaskLog, JobTaskLogCreate
 from app.models.job_task.job_task_user_state import JobTaskUserState
 from app.utils.utils import cn_now
+
+
+def is_user_related_to_task(user_id: UUID, task: JobTask) -> bool:
+    """检查用户是否与任务相关"""
+    return (
+        task.created_by_id == user_id or 
+        task.assigned_to_id == user_id or 
+        task.handover_user_id == user_id
+    )
 from app.core.redis.redis import get_redis
 from app.my_logger import log
 
@@ -146,6 +155,25 @@ async def list_job_tasks(
 ):
     query = select(JobTask)
 
+    # 权限控制：通过权限判断用户类型
+    # 如果用户没有创建或删除任务权限，说明是普通用户，只能看到相关任务
+    user_permissions = set(current_user.permissions or [])
+    is_admin = (
+        current_user.is_superuser or 
+        Permission.JOB_TASK_CREATE.value in user_permissions or 
+        Permission.JOB_TASK_DELETE.value in user_permissions
+    )
+    
+    if not is_admin:  # 普通用户
+        # 只能看到自己创建的、被分配的、或作为交接人的任务
+        user_filter = (
+            (JobTask.created_by_id == current_user.id) |
+            (JobTask.assigned_to_id == current_user.id) |
+            (JobTask.handover_user_id == current_user.id)
+        )
+        query = query.where(user_filter)
+    # 管理员可以看到所有任务，不添加额外过滤条件
+
     if mold_id:
         query = query.where(JobTask.mold_id == mold_id)
     if product_id:
@@ -178,6 +206,25 @@ async def get_job_task(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Task not found"
         )
+    
+    # 权限控制：通过权限判断用户类型
+    user_permissions = set(current_user.permissions or [])
+    is_admin = (
+        current_user.is_superuser or 
+        Permission.JOB_TASK_CREATE.value in user_permissions or 
+        Permission.JOB_TASK_DELETE.value in user_permissions
+    )
+    
+    if not is_admin:  # 普通用户
+        # 只能查看自己创建的、被分配的、或作为交接人的任务
+        if not (task.created_by_id == current_user.id or 
+                task.assigned_to_id == current_user.id or 
+                task.handover_user_id == current_user.id):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN, detail="Access denied"
+            )
+    # 管理员可以查看所有任务
+    
     return task
 
 
