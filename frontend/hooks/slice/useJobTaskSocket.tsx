@@ -47,28 +47,75 @@ export const useJobTaskSocket = () => {
         const msg: WebSocketMessage = JSON.parse(event.data);
         console.log("Received WebSocket message:", msg);
 
-        if (
-          msg.type === "JOB_TASK_ASSIGNED" ||
-          msg.type === "JOB_TASK_UPDATED"
-        ) {
+        if (msg.type === "JOB_TASK_ASSIGNED") {
           const task: JobTask = msg.payload;
 
           // Add to notification store
           addNotification({
             type: msg.type,
-            title: "新任务通知",
+            title: "新任务分配",
             description: `您有一个新任务：${task.title} - ${task.task_content}`,
             data: { taskId: task.id },
           });
 
           // Show antd notification
           notification.info({
-            message: "新任务通知",
+            message: "新任务分配",
             description: `您有一个新任务：${task.title} - ${task.task_content}`,
             duration: 0, // 不会自动关闭
             onClick: () => {
               // TODO: Navigate to task details or open modal
               console.log("Notification Clicked:", task.id);
+            },
+          });
+
+          fetchJobTasks(queryParams); // Refresh task list
+          fetchUnread(); // Refresh unread count
+        } else if (msg.type === "JOB_TASK_UPDATED") {
+          const payload = msg.payload;
+
+          // Add to notification store
+          addNotification({
+            type: msg.type,
+            title: "任务更新",
+            description: `任务 "${payload.title}" 已被 ${payload.updaterName} 更新`,
+            data: { taskId: payload.id },
+          });
+
+          // Show antd notification
+          notification.info({
+            message: "任务更新",
+            description: `任务 "${payload.title}" 已被 ${payload.updaterName} 更新`,
+            duration: 5,
+            onClick: () => {
+              // TODO: Navigate to task details or open modal
+              console.log("Notification Clicked:", payload.id);
+            },
+          });
+
+          fetchJobTasks(queryParams); // Refresh task list
+          fetchUnread(); // Refresh unread count
+        } else if (msg.type === "JOB_TASK_REASSIGNED") {
+          const payload = msg.payload;
+
+          // Add to notification store
+          addNotification({
+            type: msg.type,
+            title: "任务重新分配",
+            description:
+              payload.message || `任务 "${payload.title}" 的负责人已变更`,
+            data: { taskId: payload.id },
+          });
+
+          // Show antd notification
+          notification.warning({
+            message: "任务重新分配",
+            description:
+              payload.message || `任务 "${payload.title}" 的负责人已变更`,
+            duration: 0,
+            onClick: () => {
+              // TODO: Navigate to task details or open modal
+              console.log("Notification Clicked:", payload.id);
             },
           });
 

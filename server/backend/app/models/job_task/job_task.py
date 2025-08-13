@@ -12,6 +12,8 @@ if TYPE_CHECKING:
     from ..mold.mold import Mold
     from ..product.product import Product
     from ..user import User
+    from .job_task_log import JobTaskLog
+    from .job_task_user_state import JobTaskUserState
 
 
 # 任务状态
@@ -146,6 +148,10 @@ class JobTask(JobTaskBase, table=True):
     updated_at: datetime = Field(
         default_factory=cn_now, sa_type=TIMESTAMP(timezone=True)
     )
+
+    # 新的关系
+    logs: List["JobTaskLog"] = Relationship(back_populates="task", cascade_delete=True)
+    user_states: List["JobTaskUserState"] = Relationship(back_populates="task", cascade_delete=True)
 
 
 class JobTaskPublic(JobTaskBase):

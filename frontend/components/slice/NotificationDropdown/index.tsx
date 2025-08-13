@@ -49,6 +49,8 @@ export const NotificationDropdown = memo(
           return "📋";
         case "JOB_TASK_UPDATED":
           return "🔄";
+        case "JOB_TASK_REASSIGNED":
+          return "🔁";
         case "JOB_TASK_STATUS_UPDATE":
           return "📊";
         case "SYSTEM":
@@ -64,6 +66,8 @@ export const NotificationDropdown = memo(
           return "blue";
         case "JOB_TASK_UPDATED":
           return "orange";
+        case "JOB_TASK_REASSIGNED":
+          return "volcano";
         case "JOB_TASK_STATUS_UPDATE":
           return "green";
         case "SYSTEM":

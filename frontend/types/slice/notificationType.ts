@@ -3,6 +3,7 @@ export interface Notification {
   type:
     | "JOB_TASK_ASSIGNED"
     | "JOB_TASK_UPDATED"
+    | "JOB_TASK_REASSIGNED"
     | "JOB_TASK_STATUS_UPDATE"
     | "SYSTEM";
   title: string;

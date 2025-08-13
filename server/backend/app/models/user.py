@@ -10,6 +10,8 @@ if TYPE_CHECKING:
     from .cron_task import CronTask
     from .role.role import Role
     from .position.position import UserPosition
+    from .job_task.job_task_log import JobTaskLog
+    from .job_task.job_task_user_state import JobTaskUserState
 
 
 # Shared properties
@@ -82,6 +84,10 @@ class User(UserBase, table=True):
     
     # 职务关联
     positions: List["UserPosition"] = Relationship(back_populates="user")
+    
+    # 任务关联
+    job_task_logs: List["JobTaskLog"] = Relationship(back_populates="user")
+    job_task_user_states: List["JobTaskUserState"] = Relationship(back_populates="user")
 
 
 # Properties to return via API

@@ -22,6 +22,7 @@ from app.models.job_task.job_task_log import JobTaskLog, JobTaskLogCreate
 from app.models.job_task.job_task_user_state import JobTaskUserState
 from app.utils.utils import cn_now
 from app.core.redis.redis import get_redis
+from app.my_logger import log
 
 
 router = APIRouter(prefix="/job-tasks", tags=["job-tasks"])
@@ -71,39 +72,54 @@ async def create_job_task(
         session.add(
             JobTaskLog(
                 task_id=task.id,
-                actor_id=current_user.id,
-                action="create",
-                message=f"任务创建，指派给 {str(task.assigned_to_id)}",
+                user_id=current_user.id,
+                log_type="create",
+                content=f"任务创建，指派给 {str(task.assigned_to_id)}",
             )
         )
-        await session.commit()
-
+        
         # unread state for assignee
         if task.assigned_to_id:
             state = JobTaskUserState(
                 task_id=task.id,
                 user_id=task.assigned_to_id,
-                is_unread=True,
-                last_notified_at=cn_now(),
+                is_read=False,
+                last_viewed_at=cn_now(),
             )
             session.add(state)
-            await session.commit()
+            
+        # unread state for creator
+        creator_state = JobTaskUserState(
+            task_id=task.id,
+            user_id=current_user.id,
+            is_read=True,  # Creator has seen it
+            last_viewed_at=cn_now(),
+        )
+        session.add(creator_state)
+        
+        await session.commit()
 
         # publish to assignee via Redis channel (fire-and-forget)
         try:
             if task.assigned_to_id:
                 redis = await get_redis(request)
                 await redis.publish(
-                    f"job_tasks:user:{task.assigned_to_id}",
+                    f"job_task_notifications:{task.assigned_to_id}",
                     json.dumps({
-                        "type": "job_task_assigned",
-                        "task_id": str(task.id),
-                        "title": task.title,
-                        "priority": task.priority,
+                        "type": "JOB_TASK_ASSIGNED",
+                        "payload": {
+                            "id": str(task.id),
+                            "title": task.title,
+                            "task_content": task.task_content,
+                            "priority": task.priority,
+                            "assigned_to_id": str(task.assigned_to_id),
+                            "created_by_id": str(current_user.id),
+                        }
                     }),
                 )
-        except Exception:
+        except Exception as e:
             # do not fail the request because of push errors
+            log.error(f"Failed to publish Redis message: {e}")
             pass
 
         return task
@@ -171,6 +187,7 @@ async def update_job_task(
     task_id: UUID,
     session: AsyncSessionDep,
     task_in: JobTaskUpdate,
+    request: Request,
     current_user=Depends(
         get_current_user_with_permissions([Permission.JOB_TASK_UPDATE])
     ),
@@ -182,12 +199,127 @@ async def update_job_task(
         )
 
     try:
+        # 记录更新前的重要字段
+        old_assigned_to_id = task.assigned_to_id
+        old_handover_user_id = task.handover_user_id
+        old_title = task.title
+        old_priority = task.priority
+        old_required_completion_at = task.required_completion_at
+        
         update_data = task_in.dict(exclude_unset=True)
+        changes = []
+        
+        # 检测并记录字段变更
         for field, value in update_data.items():
-            setattr(task, field, value)
+            old_value = getattr(task, field)
+            if old_value != value:
+                if field == "assigned_to_id":
+                    changes.append(f"负责人从 {old_assigned_to_id} 更改为 {value}")
+                elif field == "handover_user_id":
+                    changes.append(f"交接人从 {old_handover_user_id} 更改为 {value}")
+                elif field == "title":
+                    changes.append(f"标题从 '{old_title}' 更改为 '{value}'")
+                elif field == "priority":
+                    changes.append(f"优先级从 {old_priority} 更改为 {value}")
+                elif field == "required_completion_at":
+                    changes.append(f"要求完成时间已更新")
+                else:
+                    changes.append(f"{field} 已更新")
+                setattr(task, field, value)
+        
+        if not changes:
+            # 没有实际更改
+            return task
+            
         task.updated_at = cn_now()
         session.add(task)
+        
+        # 记录更新日志
+        change_summary = "任务已更新: " + ", ".join(changes)
+        session.add(JobTaskLog(
+            task_id=task.id, 
+            user_id=current_user.id, 
+            log_type="update", 
+            content=change_summary
+        ))
+        
         await session.commit()
+        
+        # 发送通知给相关人员
+        try:
+            redis = await get_redis(request)
+            notification_payload = {
+                "type": "JOB_TASK_UPDATED",
+                "payload": {
+                    "id": str(task.id),
+                    "title": task.title,
+                    "task_content": task.task_content,
+                    "priority": task.priority,
+                    "updaterName": current_user.nickname or current_user.username or "用户",
+                    "changes": changes,
+                }
+            }
+            
+            # 通知当前负责人（如果不是更新者）
+            if task.assigned_to_id and task.assigned_to_id != current_user.id:
+                await redis.publish(
+                    f"job_task_notifications:{task.assigned_to_id}",
+                    json.dumps(notification_payload),
+                )
+            
+            # 通知交接人（如果存在且不是更新者和负责人）
+            if (task.handover_user_id and 
+                task.handover_user_id != current_user.id and 
+                task.handover_user_id != task.assigned_to_id):
+                await redis.publish(
+                    f"job_task_notifications:{task.handover_user_id}",
+                    json.dumps(notification_payload),
+                )
+            
+            # 通知创建者（如果不是更新者）
+            if task.created_by_id and task.created_by_id != current_user.id:
+                await redis.publish(
+                    f"job_task_notifications:{task.created_by_id}",
+                    json.dumps(notification_payload),
+                )
+                
+            # 如果负责人发生变更，需要特别通知
+            if old_assigned_to_id != task.assigned_to_id:
+                # 通知原负责人
+                if old_assigned_to_id and old_assigned_to_id != current_user.id:
+                    await redis.publish(
+                        f"job_task_notifications:{old_assigned_to_id}",
+                        json.dumps({
+                            "type": "JOB_TASK_REASSIGNED",
+                            "payload": {
+                                "id": str(task.id),
+                                "title": task.title,
+                                "message": "您已不再是此任务的负责人",
+                                "updaterName": current_user.nickname or current_user.username or "用户",
+                            }
+                        }),
+                    )
+                
+                # 通知新负责人
+                if task.assigned_to_id and task.assigned_to_id != current_user.id:
+                    await redis.publish(
+                        f"job_task_notifications:{task.assigned_to_id}",
+                        json.dumps({
+                            "type": "JOB_TASK_ASSIGNED",
+                            "payload": {
+                                "id": str(task.id),
+                                "title": task.title,
+                                "task_content": task.task_content,
+                                "priority": task.priority,
+                                "message": "您被指派为此任务的新负责人",
+                                "updaterName": current_user.nickname or current_user.username or "用户",
+                            }
+                        }),
+                    )
+        except Exception as e:
+            log.error(f"Failed to publish Redis message: {e}")
+            pass
+        
         await session.refresh(task)
         return task
     except Exception as e:
@@ -215,17 +347,29 @@ async def accept_job_task(
     task.accepted_at = cn_now()
     task.updated_at = cn_now()
     session.add(task)
-    session.add(JobTaskLog(task_id=task.id, actor_id=current_user.id, action="accept", message="已接收任务"))
+    session.add(JobTaskLog(task_id=task.id, user_id=current_user.id, log_type="accept", content="已接收任务"))
     await session.commit()
+    
+    # Publish Redis notification to creator
+    try:
+        if task.created_by_id:
+            redis = await get_redis(request)
+            await redis.publish(
+                f"job_task_notifications:{task.created_by_id}",
+                json.dumps({
+                    "type": "JOB_TASK_STATUS_UPDATE",
+                    "payload": {
+                        "taskId": str(task.id),
+                        "newStatus": "IN_PROGRESS",
+                        "oldStatus": "PENDING",
+                        "updaterName": current_user.nickname or current_user.username or "用户",
+                    }
+                }),
+            )
+    except Exception as e:
+        log.error(f"Failed to publish Redis message: {e}")
+        pass
     await session.refresh(task)
-
-    # push to creator
-    if task.created_by_id:
-        redis = await get_redis(request)
-        await redis.publish(
-            f"job_tasks:user:{task.created_by_id}",
-            json.dumps({"type": "job_task_accepted", "task_id": str(task.id), "by": str(current_user.id)}),
-        )
     return task
 
 
@@ -249,16 +393,40 @@ async def complete_job_task(
     task.actual_completion_at = cn_now()
     task.updated_at = cn_now()
     session.add(task)
-    session.add(JobTaskLog(task_id=task.id, actor_id=current_user.id, action="complete", message="标记完成"))
+    session.add(JobTaskLog(task_id=task.id, user_id=current_user.id, log_type="complete", content="标记完成"))
     await session.commit()
-    await session.refresh(task)
-
-    if task.created_by_id:
+    
+    # Publish Redis notification to creator and handover user
+    try:
         redis = await get_redis(request)
-        await redis.publish(
-            f"job_tasks:user:{task.created_by_id}",
-            json.dumps({"type": "job_task_completed", "task_id": str(task.id), "by": str(current_user.id)}),
-        )
+        notification_payload = {
+            "type": "JOB_TASK_STATUS_UPDATE",
+            "payload": {
+                "taskId": str(task.id),
+                "newStatus": "COMPLETED",
+                "oldStatus": "IN_PROGRESS",
+                "updaterName": current_user.nickname or current_user.username or "用户",
+            }
+        }
+        
+        # Notify creator
+        if task.created_by_id:
+            await redis.publish(
+                f"job_task_notifications:{task.created_by_id}",
+                json.dumps(notification_payload),
+            )
+        
+        # Notify handover user if exists
+        if task.handover_user_id and task.handover_user_id != task.created_by_id:
+            await redis.publish(
+                f"job_task_notifications:{task.handover_user_id}",
+                json.dumps(notification_payload),
+            )
+    except Exception as e:
+        log.error(f"Failed to publish Redis message: {e}")
+        pass
+        
+    await session.refresh(task)
     return task
 
 
@@ -267,6 +435,7 @@ async def archive_job_task(
     *,
     task_id: UUID,
     session: AsyncSessionDep,
+    request: Request,
     current_user=Depends(
         get_current_user_with_permissions([Permission.JOB_TASK_UPDATE])
     ),
@@ -280,8 +449,38 @@ async def archive_job_task(
     task.status = JobTaskStatus.ARCHIVED
     task.updated_at = cn_now()
     session.add(task)
-    session.add(JobTaskLog(task_id=task.id, actor_id=current_user.id, action="archive", message="已归档"))
+    session.add(JobTaskLog(task_id=task.id, user_id=current_user.id, log_type="archive", content="已归档"))
     await session.commit()
+    
+    # Publish Redis notification to assignee and handover user
+    try:
+        redis = await get_redis(request)
+        notification_payload = {
+            "type": "JOB_TASK_STATUS_UPDATE",
+            "payload": {
+                "taskId": str(task.id),
+                "newStatus": "ARCHIVED",
+                "oldStatus": "COMPLETED",
+                "updaterName": current_user.nickname or current_user.username or "用户",
+            }
+        }
+        
+        # Notify assignee (负责人)
+        if task.assigned_to_id:
+            await redis.publish(
+                f"job_task_notifications:{task.assigned_to_id}",
+                json.dumps(notification_payload),
+            )
+        
+        # Notify handover user if exists (交接人)
+        if task.handover_user_id and task.handover_user_id != task.assigned_to_id:
+            await redis.publish(
+                f"job_task_notifications:{task.handover_user_id}",
+                json.dumps(notification_payload),
+            )
+    except Exception as e:
+        log.error(f"Failed to publish Redis message: {e}")
+        pass
     await session.refresh(task)
     return task
 
@@ -346,6 +545,7 @@ async def delete_job_task(
         )
 
     try:
+        # 直接删除任务，级联删除会自动处理相关记录
         await session.delete(task)
         await session.commit()
         return {"message": "Task deleted"}
