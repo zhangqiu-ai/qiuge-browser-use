@@ -304,6 +304,7 @@ const config = {
       archive: "/api/v1/job-tasks/{id}/archive",
       getUnread: "/api/v1/job-tasks/me/unread",
       markRead: "/api/v1/job-tasks/{id}/mark-read",
+      jobTaskWs: "ws://localhost:8000/api/v1/ws/job-tasks",
     },
   },
   localStorageKeys: {

@@ -1,54 +1,146 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useCallback } from "react";
 import { message, notification } from "antd";
-import { useAuthStore } from "../../stores";
+import {
+  useAuthStore,
+  useJobTasksStore,
+  useNotificationStore,
+} from "../../stores";
 import config from "../../../config";
-import { useJobTasksStore } from "../../stores";
+import { JobTask } from "../../api/slice/job-task/types";
 
-// Very lightweight WS client using native WebSocket; backend should expose ws endpoint proxied by server
+interface WebSocketMessage {
+  type: string;
+  payload: any;
+}
+
 export const useJobTaskSocket = () => {
-  const userInfo = useAuthStore((s) => s.userInfo);
-  const fetchUnread = useJobTasksStore((s) => s.fetchUnread);
   const wsRef = useRef<WebSocket | null>(null);
+  const currentUserId = useAuthStore((state) => state.userInfo?.id);
+  const fetchJobTasks = useJobTasksStore((state) => state.fetchJobTasks);
+  const fetchUnread = useJobTasksStore((state) => state.fetchUnread);
+  const queryParams = useJobTasksStore((state) => state.queryParams);
+  const { addNotification, updateWebSocketStatus } = useNotificationStore();
+
+  const connectWebSocket = useCallback(() => {
+    if (!currentUserId) {
+      console.warn("WebSocket: User ID not available, skipping connection.");
+      return;
+    }
+
+    const wsUrl = `${config.apiPaths.JobTask.jobTaskWs}?user_id=${currentUserId}`;
+    console.log("WebSocket URL:", wsUrl);
+    wsRef.current = new WebSocket(wsUrl);
+
+    wsRef.current.onopen = () => {
+      console.log("WebSocket connected for user:", currentUserId);
+      message.success("任务通知服务已连接");
+      updateWebSocketStatus({
+        connected: true,
+        lastConnected: new Date().toISOString(),
+        reconnectAttempts: 0,
+      });
+      fetchUnread(); // Fetch unread tasks on connection
+    };
+
+    wsRef.current.onmessage = (event) => {
+      try {
+        const msg: WebSocketMessage = JSON.parse(event.data);
+        console.log("Received WebSocket message:", msg);
+
+        if (
+          msg.type === "JOB_TASK_ASSIGNED" ||
+          msg.type === "JOB_TASK_UPDATED"
+        ) {
+          const task: JobTask = msg.payload;
+
+          // Add to notification store
+          addNotification({
+            type: msg.type,
+            title: "新任务通知",
+            description: `您有一个新任务：${task.title} - ${task.task_content}`,
+            data: { taskId: task.id },
+          });
+
+          // Show antd notification
+          notification.info({
+            message: "新任务通知",
+            description: `您有一个新任务：${task.title} - ${task.task_content}`,
+            duration: 0, // 不会自动关闭
+            onClick: () => {
+              // TODO: Navigate to task details or open modal
+              console.log("Notification Clicked:", task.id);
+            },
+          });
+
+          fetchJobTasks(queryParams); // Refresh task list
+          fetchUnread(); // Refresh unread count
+        } else if (msg.type === "JOB_TASK_STATUS_UPDATE") {
+          const { taskId, newStatus, oldStatus, updaterName } = msg.payload;
+
+          // Add to notification store
+          addNotification({
+            type: msg.type,
+            title: "任务状态更新",
+            description: `${updaterName} 将任务的状态从 ${oldStatus} 更新为 ${newStatus}`,
+            data: { taskId },
+          });
+
+          // Show antd notification
+          notification.info({
+            message: "任务状态更新",
+            description: `${updaterName} 将任务的状态从 ${oldStatus} 更新为 ${newStatus}`,
+            duration: 5,
+          });
+
+          fetchJobTasks(queryParams); // Refresh task list
+          fetchUnread(); // Refresh unread count
+        }
+      } catch (e) {
+        console.error("Failed to parse WebSocket message:", e);
+      }
+    };
+
+    wsRef.current.onclose = (event) => {
+      console.log("WebSocket disconnected:", event.code, event.reason);
+      message.warning("任务通知服务已断开，尝试重连...");
+      updateWebSocketStatus({
+        connected: false,
+        lastDisconnected: new Date().toISOString(),
+      });
+      // Reconnect after a delay
+      setTimeout(() => {
+        updateWebSocketStatus({
+          reconnectAttempts:
+            (useNotificationStore.getState().wsStatus.reconnectAttempts || 0) +
+            1,
+        });
+        connectWebSocket();
+      }, 3000);
+    };
+
+    wsRef.current.onerror = (error) => {
+      console.error("WebSocket error:", error);
+      message.error("任务通知服务连接错误");
+      updateWebSocketStatus({
+        connected: false,
+        lastDisconnected: new Date().toISOString(),
+      });
+      wsRef.current?.close();
+    };
+  }, [
+    currentUserId,
+    fetchJobTasks,
+    fetchUnread,
+    queryParams,
+    addNotification,
+    updateWebSocketStatus,
+  ]);
 
   useEffect(() => {
-    if (!userInfo) return;
+    connectWebSocket();
 
-    // Assume WS URL constructed from API base
-    const base = (config as any).apiBaseUrl || window.location.origin;
-    const wsUrl =
-      base.replace(/^http/, "ws") + `/ws/job-tasks?user_id=${userInfo.id}`;
-    try {
-      const ws = new WebSocket(wsUrl);
-      wsRef.current = ws;
-      ws.onopen = () => {
-        // sync unread on connect
-        fetchUnread();
-      };
-      ws.onmessage = (evt) => {
-        try {
-          const data = JSON.parse(evt.data);
-          if (data?.type?.startsWith("job_task_")) {
-            fetchUnread();
-            notification.open({
-              message: "任务通知",
-              description: data.title || data.type,
-            });
-          }
-        } catch {
-          // ignore
-        }
-      };
-      ws.onerror = () => {
-        message.warning("任务通知连接异常");
-      };
-      ws.onclose = () => {
-        // noop
-      };
-      return () => {
-        ws.close();
-      };
-    } catch {
-      // ignore
-    }
-  }, [userInfo, fetchUnread]);
+    return () => {
+      wsRef.current?.close();
+    };
+  }, [connectWebSocket]);
 };

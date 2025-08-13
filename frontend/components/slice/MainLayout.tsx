@@ -15,6 +15,7 @@ import { useMemo, useState, useEffect } from "react";
 import { authApi } from "../../api";
 import config from "../../../config";
 import { CustomTitleBar } from "./CustomTitleBar";
+import { NotificationDropdown } from "./NotificationDropdown";
 import { rendererIpc } from "../../ipc";
 
 interface MainLayoutProps {
@@ -86,9 +87,11 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
       );
     }
 
-    // User is logged in, show user dropdown
+    // User is logged in, show user dropdown with notifications
     return (
-      <>
+      <div className="flex items-center gap-2">
+        <NotificationDropdown isDarkMode={isDarkMode} />
+
         <Dropdown
           trigger={["click"]}
           placement="top"
@@ -129,7 +132,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
             </span>
           </div>
         </Dropdown>
-      </>
+      </div>
     );
   };
 

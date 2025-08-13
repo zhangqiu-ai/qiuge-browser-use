@@ -39,12 +39,12 @@ async def close_redis() -> None:
         log.error(f"Error closing Redis connection: {str(e)}")
         raise
 
-async def get_redis(request: Request) -> Redis:
+async def get_redis(request: Request = None) -> Redis:
     """
-    Get Redis client instance from FastAPI app state
+    Get Redis client instance from FastAPI app state or global client
     
     Args:
-        request: FastAPI request object
+        request: FastAPI request object (optional)
     
     Returns:
         Redis: Redis client instance
@@ -52,7 +52,13 @@ async def get_redis(request: Request) -> Redis:
     Raises:
         RuntimeError: If Redis is not initialized
     """
-    app = cast(CustomFastAPI, request.app)
-    if not app.state.redis:
-        raise RuntimeError("Redis client not initialized")
-    return app.state.redis
+    if request:
+        app = cast(CustomFastAPI, request.app)
+        if not app.state.redis:
+            raise RuntimeError("Redis client not initialized")
+        return app.state.redis
+    else:
+        # For WebSocket or other contexts without request
+        if not _redis_client:
+            raise RuntimeError("Redis client not initialized")
+        return _redis_client
