@@ -1,8 +1,32 @@
-# MinIO Environment Variables
+# Docker Services Environment Variables
 
-以下是新增的 MinIO 部署所需的环境变量配置：
+以下是 Docker Compose 部署所需的环境变量配置，包括 MinIO 和其他服务的端口配置：
 
-## 必需的环境变量
+## 服务端口配置
+
+### 开发环境端口配置
+
+```bash
+# PostgreSQL 数据库端口 (默认: 5432)
+POSTGRES_PORT=5432
+
+# Redis 端口 (默认: 6379)
+REDIS_PORT=6379
+
+# Backend API 端口 (默认: 8000)
+BACKEND_PORT=8000
+
+# Adminer 数据库管理端口 (默认: 8080)
+ADMINER_PORT=8080
+
+# MinIO API 端口 (默认: 9000)
+MINIO_API_PORT=9000
+
+# MinIO Console 端口 (默认: 9001)
+MINIO_CONSOLE_PORT=9001
+```
+
+## MinIO 必需的环境变量
 
 ### MinIO 认证配置
 
@@ -17,6 +41,12 @@ MINIO_ROOT_PASSWORD=your_secure_minio_password
 ### MinIO 服务器配置
 
 ```bash
+# MinIO API 端口 (默认: 9000)
+MINIO_API_PORT=9000
+
+# MinIO Console 端口 (默认: 9001)
+MINIO_CONSOLE_PORT=9001
+
 # MinIO API 服务器 URL (生产环境使用 HTTPS)
 MINIO_SERVER_URL=https://minio.your-domain.com
 
@@ -38,6 +68,17 @@ MINIO_CONSOLE_SUB_DOMAIN=minio-console
 
 在 `docker-compose.override.yml` 中，开发环境使用以下默认值：
 
+### 端口默认值
+
+- `POSTGRES_PORT`: 5432
+- `REDIS_PORT`: 6379
+- `BACKEND_PORT`: 8000
+- `ADMINER_PORT`: 8080
+- `MINIO_API_PORT`: 9000
+- `MINIO_CONSOLE_PORT`: 9001
+
+### MinIO 认证默认值
+
 - `MINIO_ROOT_USER`: minioadmin
 - `MINIO_ROOT_PASSWORD`: minioadmin
 
@@ -45,10 +86,24 @@ MINIO_CONSOLE_SUB_DOMAIN=minio-console
 
 ```bash
 # .env 文件示例
+
+# 服务端口配置 (可选，使用默认值)
+POSTGRES_PORT=5432
+REDIS_PORT=6379
+BACKEND_PORT=8000
+ADMINER_PORT=8080
+MINIO_API_PORT=9000
+MINIO_CONSOLE_PORT=9001
+
+# MinIO 认证配置 (必需)
 MINIO_ROOT_USER=admin
 MINIO_ROOT_PASSWORD=SecureMinIOPassword123!
+
+# MinIO 服务配置
 MINIO_SERVER_URL=https://minio.your-domain.com
 MINIO_BROWSER_REDIRECT_URL=https://minio-console.your-domain.com
+
+# Traefik 路由配置
 MINIO_SUB_DOMAIN=minio
 MINIO_CONSOLE_SUB_DOMAIN=minio-console
 ```
@@ -57,8 +112,12 @@ MINIO_CONSOLE_SUB_DOMAIN=minio-console
 
 ### 开发环境
 
-- MinIO API: http://localhost:9000
-- MinIO Console: http://localhost:9001
+- PostgreSQL: localhost:${POSTGRES_PORT:-5432}
+- Redis: localhost:${REDIS_PORT:-6379}
+- Backend API: http://localhost:${BACKEND_PORT:-8000}
+- Adminer: http://localhost:${ADMINER_PORT:-8080}
+- MinIO API: http://localhost:${MINIO_API_PORT:-9000}
+- MinIO Console: http://localhost:${MINIO_CONSOLE_PORT:-9001}
 
 ### 生产环境 (使用 Traefik)
 

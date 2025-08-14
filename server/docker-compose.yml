@@ -58,7 +58,7 @@ services:
   minio:
     image: minio/minio:latest
     restart: always
-    command: server /data --console-address ":9001"
+    command: server /data --console-address ":${MINIO_CONSOLE_PORT:-9001}"
     volumes:
       - minio-data:/data
     networks:
@@ -68,7 +68,7 @@ services:
       - MINIO_ROOT_USER=${MINIO_ROOT_USER?Variable not set}
       - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD?Variable not set}
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      test: ["CMD", "curl", "-f", "http://localhost:${MINIO_API_PORT:-9000}/minio/health/live"]
       interval: 30s
       timeout: 20s
       retries: 3
@@ -78,8 +78,8 @@ services:
       - traefik.docker.network=traefik-public
       - traefik.constraint-label=traefik-public
       
-      # MinIO API (port 9000)
-      - traefik.http.services.${STACK_NAME?Variable not set}-minio-api.loadbalancer.server.port=9000
+      # MinIO API (port configurable)
+      - traefik.http.services.${STACK_NAME?Variable not set}-minio-api.loadbalancer.server.port=${MINIO_API_PORT:-9000}
       - traefik.http.routers.${STACK_NAME?Variable not set}-minio-api-http.rule=Host(`${MINIO_SUB_DOMAIN?Variable not set}.${DOMAIN?Variable not set}`)
       - traefik.http.routers.${STACK_NAME?Variable not set}-minio-api-http.entrypoints=http
       - traefik.http.routers.${STACK_NAME?Variable not set}-minio-api-https.rule=Host(`${MINIO_SUB_DOMAIN?Variable not set}.${DOMAIN?Variable not set}`)
@@ -88,8 +88,8 @@ services:
       - traefik.http.routers.${STACK_NAME?Variable not set}-minio-api-https.tls.certresolver=le
       - traefik.http.routers.${STACK_NAME?Variable not set}-minio-api-http.middlewares=https-redirect
       
-      # MinIO Console (port 9001)
-      - traefik.http.services.${STACK_NAME?Variable not set}-minio-console.loadbalancer.server.port=9001
+      # MinIO Console (port configurable)
+      - traefik.http.services.${STACK_NAME?Variable not set}-minio-console.loadbalancer.server.port=${MINIO_CONSOLE_PORT:-9001}
       - traefik.http.routers.${STACK_NAME?Variable not set}-minio-console-http.rule=Host(`${MINIO_CONSOLE_SUB_DOMAIN?Variable not set}.${DOMAIN?Variable not set}`)
       - traefik.http.routers.${STACK_NAME?Variable not set}-minio-console-http.entrypoints=http
       - traefik.http.routers.${STACK_NAME?Variable not set}-minio-console-https.rule=Host(`${MINIO_CONSOLE_SUB_DOMAIN?Variable not set}.${DOMAIN?Variable not set}`)
