@@ -55,6 +55,49 @@ services:
       # Enable redirection for HTTP to HTTPS
       - traefik.http.routers.${STACK_NAME?Variable not set}-redis-http.middlewares=https-redirect
 
+  minio:
+    image: minio/minio:latest
+    restart: always
+    command: server /data --console-address ":9001"
+    volumes:
+      - minio-data:/data
+    networks:
+      - traefik-public
+      - default
+    environment:
+      - MINIO_ROOT_USER=${MINIO_ROOT_USER?Variable not set}
+      - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD?Variable not set}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+      start_period: 30s
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=traefik-public
+      - traefik.constraint-label=traefik-public
+      
+      # MinIO API (port 9000)
+      - traefik.http.services.${STACK_NAME?Variable not set}-minio-api.loadbalancer.server.port=9000
+      - traefik.http.routers.${STACK_NAME?Variable not set}-minio-api-http.rule=Host(`${MINIO_SUB_DOMAIN?Variable not set}.${DOMAIN?Variable not set}`)
+      - traefik.http.routers.${STACK_NAME?Variable not set}-minio-api-http.entrypoints=http
+      - traefik.http.routers.${STACK_NAME?Variable not set}-minio-api-https.rule=Host(`${MINIO_SUB_DOMAIN?Variable not set}.${DOMAIN?Variable not set}`)
+      - traefik.http.routers.${STACK_NAME?Variable not set}-minio-api-https.entrypoints=https
+      - traefik.http.routers.${STACK_NAME?Variable not set}-minio-api-https.tls=true
+      - traefik.http.routers.${STACK_NAME?Variable not set}-minio-api-https.tls.certresolver=le
+      - traefik.http.routers.${STACK_NAME?Variable not set}-minio-api-http.middlewares=https-redirect
+      
+      # MinIO Console (port 9001)
+      - traefik.http.services.${STACK_NAME?Variable not set}-minio-console.loadbalancer.server.port=9001
+      - traefik.http.routers.${STACK_NAME?Variable not set}-minio-console-http.rule=Host(`${MINIO_CONSOLE_SUB_DOMAIN?Variable not set}.${DOMAIN?Variable not set}`)
+      - traefik.http.routers.${STACK_NAME?Variable not set}-minio-console-http.entrypoints=http
+      - traefik.http.routers.${STACK_NAME?Variable not set}-minio-console-https.rule=Host(`${MINIO_CONSOLE_SUB_DOMAIN?Variable not set}.${DOMAIN?Variable not set}`)
+      - traefik.http.routers.${STACK_NAME?Variable not set}-minio-console-https.entrypoints=https
+      - traefik.http.routers.${STACK_NAME?Variable not set}-minio-console-https.tls=true
+      - traefik.http.routers.${STACK_NAME?Variable not set}-minio-console-https.tls.certresolver=le
+      - traefik.http.routers.${STACK_NAME?Variable not set}-minio-console-http.middlewares=https-redirect
+
   adminer:
     image: adminer
     restart: always
@@ -187,6 +230,7 @@ services:
 volumes:
   redis-data:    # 添加 redis-data 卷
   app-db-data:
+  minio-data:    # MinIO 数据持久化目录
 
 networks:
   traefik-public:
