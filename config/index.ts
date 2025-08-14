@@ -146,6 +146,26 @@ const config = {
       key: "position-types-management",
       name: "menu.position-types-management",
     },
+    wechat: {
+      path: "/wechat",
+      key: "wechat",
+      name: "menu.wechat",
+    },
+    wechatChat: {
+      path: "chat",
+      key: "wechat-chat",
+      name: "menu.wechat-chat",
+    },
+    wechatContacts: {
+      path: "contacts",
+      key: "wechat-contacts",
+      name: "menu.wechat-contacts",
+    },
+    wechatFavorites: {
+      path: "favorites",
+      key: "wechat-favorites",
+      name: "menu.wechat-favorites",
+    },
     update: {
       path: "/update",
       key: "update",

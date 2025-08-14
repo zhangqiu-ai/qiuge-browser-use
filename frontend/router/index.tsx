@@ -12,10 +12,23 @@ import {
   TeamOutlined,
   ProjectOutlined,
   AppstoreOutlined,
+  WechatOutlined,
+  MessageOutlined,
+  ContactsOutlined,
+  StarOutlined,
 } from "@ant-design/icons";
 
 // 导入自定义组件
-import { Dashboard, Auth, Settings, Profile, BackendCronTask } from "../pages";
+import {
+  Dashboard,
+  Auth,
+  Settings,
+  Profile,
+  BackendCronTask,
+  WeChatChat,
+  WeChatContacts,
+  WeChatFavorites,
+} from "../pages";
 import config from "../../config";
 import { Molds } from "../pages/Molds";
 import { Customers } from "../pages/Customers";
@@ -283,6 +296,39 @@ export const routes: AppRoute[] = [
         element: <PositionTypesManagement />,
         hideInMenu: false,
         requiredAnyPermissions: ["users:manage"],
+      },
+    ],
+  },
+  {
+    path: config.routeKeys.wechat.path,
+    key: config.routeKeys.wechat.key,
+    name: config.routeKeys.wechat.name,
+    icon: <WechatOutlined />,
+    hideInMenu: false,
+    children: [
+      {
+        path: config.routeKeys.wechatChat.path,
+        key: config.routeKeys.wechatChat.key,
+        name: config.routeKeys.wechatChat.name,
+        icon: <MessageOutlined />,
+        element: <WeChatChat />,
+        hideInMenu: false,
+      },
+      {
+        path: config.routeKeys.wechatContacts.path,
+        key: config.routeKeys.wechatContacts.key,
+        name: config.routeKeys.wechatContacts.name,
+        icon: <ContactsOutlined />,
+        element: <WeChatContacts />,
+        hideInMenu: false,
+      },
+      {
+        path: config.routeKeys.wechatFavorites.path,
+        key: config.routeKeys.wechatFavorites.key,
+        name: config.routeKeys.wechatFavorites.name,
+        icon: <StarOutlined />,
+        element: <WeChatFavorites />,
+        hideInMenu: false,
       },
     ],
   },

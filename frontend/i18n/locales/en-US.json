@@ -28,6 +28,10 @@
     "settings": "Settings",
     "backendCronTask": "Backend Cron Task",
     "profile": "Profile",
+    "wechat": "WeChat",
+    "wechat-chat": "Chat",
+    "wechat-contacts": "Contacts",
+    "wechat-favorites": "Favorites",
     "logout": "Logout"
   },
   "settings": "Software Settings",

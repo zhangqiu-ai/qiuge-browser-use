@@ -12,3 +12,6 @@ export { Suppliers } from "./Suppliers";
 export { AssemblyManagement } from "./Products/AssemblyManagement";
 export { ProductManagement } from "./Products/ProductManagement";
 export { JobTasks } from "./JobTasks";
+export { WeChatChat } from "./WeChat/Chat";
+export { WeChatContacts } from "./WeChat/Contacts";
+export { WeChatFavorites } from "./WeChat/Favorites";
