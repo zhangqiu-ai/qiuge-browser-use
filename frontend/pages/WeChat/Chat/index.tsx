@@ -27,10 +27,15 @@ export const WeChatChat = memo(() => {
   // 初始化WebSocket和获取聊天列表
   useEffect(() => {
     const init = async () => {
+      console.log("🔍 WeChat Chat 初始化 - token:", token ? "存在" : "不存在");
+
       await fetchChatList();
 
       if (token) {
+        console.log("🚀 开始初始化 WebSocket...");
         await initWebSocket(token);
+      } else {
+        console.warn("⚠️ 没有 token，跳过 WebSocket 初始化");
       }
     };
 

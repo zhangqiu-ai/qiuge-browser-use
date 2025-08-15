@@ -37,8 +37,8 @@ class ConnectionManager:
         self.connections[user_id] = websocket
         logger.info(f"User {user_id} connected via WebSocket")
         
-        # 订阅Redis频道以接收消息
-        await self._subscribe_to_redis_channels(user_id)
+        # TODO: 订阅Redis频道以接收消息 (暂时禁用以避免阻塞)
+        # await self._subscribe_to_redis_channels(user_id)
         
     async def disconnect(self, user_id: str):
         """断开WebSocket连接"""

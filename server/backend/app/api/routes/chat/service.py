@@ -205,6 +205,28 @@ class ChatService:
         groups = result.scalars().unique().all()
         
         return list(groups)
+    
+    @staticmethod
+    async def get_user_groups(
+        db: AsyncSession,
+        user_id: str
+    ) -> List[ChatGroup]:
+        """获取用户加入的所有群组"""
+        from app.models.chat.chat_group import ChatGroupMember
+        
+        query = select(ChatGroup).join(
+            ChatGroupMember, ChatGroup.id == ChatGroupMember.group_id
+        ).where(
+            and_(
+                ChatGroupMember.user_id == user_id,
+                ChatGroup.is_active == True
+            )
+        )
+        
+        result = await db.execute(query)
+        groups = result.scalars().unique().all()
+        
+        return list(groups)
         
     @staticmethod
     async def get_chat_list(

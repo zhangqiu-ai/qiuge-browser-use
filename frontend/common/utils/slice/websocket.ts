@@ -29,6 +29,7 @@ export class WebSocketManager {
         this.isConnecting ||
         (this.ws && this.ws.readyState === WebSocket.CONNECTING)
       ) {
+        console.log("🔄 WebSocket 已在连接中，跳过重复连接");
         return;
       }
 
@@ -36,6 +37,7 @@ export class WebSocketManager {
 
       try {
         const wsUrl = `${this.url}?token=${encodeURIComponent(this.token)}`;
+        console.log("🔗 尝试连接 WebSocket:", wsUrl);
         this.ws = new WebSocket(wsUrl);
 
         this.ws.onopen = (event) => {
@@ -72,7 +74,13 @@ export class WebSocketManager {
         };
 
         this.ws.onerror = (event) => {
-          console.error("WebSocket连接错误:", event);
+          console.error("❌ WebSocket连接错误:", event);
+          console.error("错误详情:", {
+            url: wsUrl,
+            readyState: this.ws?.readyState,
+            protocol: this.ws?.protocol,
+            extensions: this.ws?.extensions,
+          });
           this.isConnecting = false;
           this.emit("error", event);
           reject(event);

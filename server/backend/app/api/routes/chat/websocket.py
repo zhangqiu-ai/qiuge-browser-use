@@ -1,10 +1,12 @@
 import json
 import logging
+import asyncio
 from typing import Dict, Any
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Depends, HTTPException
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import AsyncSessionDep
+from app.db.session import get_session, async_session_maker
 from app.core.websocket import connection_manager
 from app.core.security import decode_token
 from app.models import User
@@ -18,10 +20,13 @@ logger = logging.getLogger(__name__)
 async def get_user_from_token(token: str, db: AsyncSession) -> User:
     """从token获取用户信息"""
     try:
+        logger.info(f"开始解析 token: {token[:20]}...")
         payload = decode_token(token)
         user_id = payload.get("sub")
+        logger.info(f"从 token 中解析出 user_id: {user_id}")
         
         if not user_id:
+            logger.error("Token 中没有 'sub' 字段")
             raise HTTPException(status_code=401, detail="Invalid token")
         
         from sqlalchemy import select
@@ -30,74 +35,85 @@ async def get_user_from_token(token: str, db: AsyncSession) -> User:
         user = result.scalar_one_or_none()
         
         if not user:
+            logger.error(f"数据库中找不到用户: {user_id}")
             raise HTTPException(status_code=401, detail="User not found")
         
+        logger.info(f"成功找到用户: {user.email}")
         return user
         
     except Exception as e:
-        logger.error(f"Error getting user from token: {e}")
-        raise HTTPException(status_code=401, detail="Invalid token")
+        logger.error(f"Token 验证失败: {e}")
+        logger.error(f"Token 内容: {token}")
+        raise HTTPException(status_code=401, detail=f"Invalid token: {str(e)}")
 
 
 @router.websocket("/ws")
 async def websocket_endpoint(
     websocket: WebSocket,
-    db: AsyncSessionDep,
-    token: str = None
+    token: str = Query(None, description="JWT authentication token")
 ):
     """WebSocket连接端点"""
     user_id = None
     
     try:
-        # 验证token
+        # 验证token (使用临时数据库会话)
+        logger.info(f"WebSocket 连接请求，token: {'存在' if token else '缺失'}")
         if not token:
+            logger.warning("WebSocket 连接被拒绝：缺少 token")
             await websocket.close(code=4001, reason="Missing token")
             return
         
-        user = await get_user_from_token(token, db)
-        user_id = user.id
+        # 临时会话用于认证
+        async with async_session_maker() as auth_db:
+            logger.info(f"正在验证 token...")
+            user = await get_user_from_token(token, auth_db)
+            user_id = user.id
+            logger.info(f"Token 验证成功，用户ID: {user_id}")
+            
+            # 获取用户群组
+            groups = await ChatService.get_user_groups(auth_db, user_id)
         
         # 建立连接
         await connection_manager.connect(websocket, user_id)
         
-        # 加入用户的所有群组
-        groups = await ChatService.get_user_groups(db, user_id)
-        for group in groups:
-            await connection_manager.join_group(user_id, group.id)
+        # TODO: 加入用户的所有群组 (暂时禁用以简化连接流程)
+        # for group in groups:
+        #     await connection_manager.join_group(user_id, group.id)
         
         logger.info(f"WebSocket connected for user {user_id}")
         
-        # 发送连接成功消息
-        welcome_message = WebSocketMessage(
-            type="connection_established",
-            data={"user_id": user_id, "message": "WebSocket连接成功"}
-        )
-        await connection_manager.send_personal_message(user_id, welcome_message.dict())
+        # TODO: 发送连接成功消息 (暂时禁用以调试连接问题)
+        # welcome_message = WebSocketMessage(
+        #     type="connection_established", 
+        #     data={"user_id": user_id, "message": "WebSocket连接成功"}
+        # )
+        # await connection_manager.send_personal_message(user_id, welcome_message.dict())
         
-        # 监听消息
-        while True:
-            try:
-                # 接收客户端消息
-                data = await websocket.receive_text()
-                message_data = json.loads(data)
-                
-                await handle_websocket_message(user_id, message_data, db)
-                
-            except WebSocketDisconnect:
-                break
-            except json.JSONDecodeError:
-                error_message = WebSocketMessage(
-                    type="error",
-                    data={"message": "Invalid JSON format"}
-                )
-                await connection_manager.send_personal_message(user_id, error_message.dict())
-            except Exception as e:
-                logger.error(f"Error handling WebSocket message: {e}")
-                error_message = WebSocketMessage(
-                    type="error",
-                    data={"message": "消息处理失败"}
-                )
-                await connection_manager.send_personal_message(user_id, error_message.dict())
+        # 保持连接活跃，类似于JobTasks的方式
+        try:
+            while True:
+                # 使用非阻塞方式检查是否有消息
+                try:
+                    # 设置超时，避免无限阻塞
+                    data = await asyncio.wait_for(websocket.receive_text(), timeout=1.0)
+                    message_data = json.loads(data)
+                    
+                    # 为每个消息创建新的数据库会话
+                    async with async_session_maker() as message_db:
+                        await handle_websocket_message(user_id, message_data, message_db)
+                        
+                except asyncio.TimeoutError:
+                    # 超时是正常的，继续循环保持连接活跃
+                    continue
+                except json.JSONDecodeError as e:
+                    logger.warning(f"Received invalid JSON from user {user_id}: {e}")
+                    # 不尝试发送错误消息，避免无限循环
+                except Exception as e:
+                    logger.error(f"Error handling WebSocket message from user {user_id}: {e}")
+                    # 不尝试发送错误消息，避免无限循环
+                    
+        except WebSocketDisconnect:
+            logger.info(f"WebSocket disconnected normally for user {user_id}")
                 
     except Exception as e:
         logger.error(f"WebSocket connection error: {e}")
