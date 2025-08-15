@@ -1,18 +1,21 @@
 import { useState, memo } from "react";
-import { Input, List, Avatar, Typography, Badge } from "antd";
+import { Input, List, Avatar, Typography, Badge, Dropdown, Button } from "antd";
 import {
   SearchOutlined,
   UserAddOutlined,
   TeamOutlined,
   StarOutlined,
   RobotOutlined,
+  PlusOutlined,
 } from "@ant-design/icons";
 import { useContactStore } from "../../../stores";
+import { CreateGroupChatModal } from "./CreateGroupChatModal";
 
 const { Text } = Typography;
 
 export const ContactList = memo(() => {
   const [searchText, setSearchText] = useState("");
+  const [showCreateGroupModal, setShowCreateGroupModal] = useState(false);
   const { contacts } = useContactStore();
 
   // 过滤联系人
@@ -82,6 +85,22 @@ export const ContactList = memo(() => {
     },
   ];
 
+  // 新建菜单
+  const createMenu = {
+    items: [
+      {
+        key: "group-chat",
+        label: "发起群聊",
+        icon: <TeamOutlined />,
+      },
+    ],
+    onClick: (e: any) => {
+      if (e.key === "group-chat") {
+        setShowCreateGroupModal(true);
+      }
+    },
+  };
+
   return (
     <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
       {/* 标题 */}
@@ -100,18 +119,44 @@ export const ContactList = memo(() => {
       </div>
 
       {/* 搜索栏 */}
-      <div style={{ padding: "12px 16px", borderBottom: "1px solid #f0f0f0" }}>
+      <div
+        style={{
+          padding: "12px 16px",
+          borderBottom: "1px solid #f0f0f0",
+          display: "flex",
+          alignItems: "center",
+          gap: "8px",
+        }}
+      >
         <Input
           placeholder="搜索"
           prefix={<SearchOutlined style={{ color: "#999" }} />}
           value={searchText}
           onChange={(e) => setSearchText(e.target.value)}
           style={{
+            flex: 1,
             borderRadius: 4,
             backgroundColor: "#f7f7f7",
             border: "none",
           }}
         />
+        <Dropdown menu={createMenu} trigger={["click"]} placement="bottomRight">
+          <Button
+            type="text"
+            icon={<PlusOutlined />}
+            style={{
+              width: 32,
+              height: 32,
+              borderRadius: 4,
+              backgroundColor: "#f7f7f7",
+              border: "none",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              color: "#999",
+            }}
+          />
+        </Dropdown>
       </div>
 
       {/* 内容区域 */}
@@ -318,6 +363,12 @@ export const ContactList = memo(() => {
           />
         )}
       </div>
+
+      {/* 创建群聊弹窗 */}
+      <CreateGroupChatModal
+        open={showCreateGroupModal}
+        onCancel={() => setShowCreateGroupModal(false)}
+      />
     </div>
   );
 });

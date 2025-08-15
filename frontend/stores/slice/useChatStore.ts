@@ -46,6 +46,11 @@ export interface SendMessageRequest {
   fileSize?: string;
 }
 
+export interface CreateGroupChatRequest {
+  members: string[]; // 成员ID列表
+  name: string; // 群聊名称
+}
+
 interface ChatState {
   chats: Chat[];
   currentChat: Chat | null;
@@ -60,6 +65,7 @@ interface ChatState {
     chatId: string,
     messageData: SendMessageRequest,
   ) => Promise<void>;
+  createGroupChat: (groupData: CreateGroupChatRequest) => Promise<string>;
   markAsRead: (chatId: string) => Promise<void>;
   pinChat: (chatId: string) => Promise<void>;
   muteChat: (chatId: string, muted: boolean) => Promise<void>;
@@ -221,6 +227,46 @@ const mockMessages: Message[] = [
     },
     isRead: false,
   },
+  // 群聊消息示例
+  {
+    id: "group-1",
+    chatId: "1",
+    type: "text",
+    content: "群聊已创建",
+    timestamp: "2024-12-10T17:00:00Z",
+    sender: {
+      id: "system",
+      name: "系统",
+      avatar: "",
+    },
+    isRead: true,
+  },
+  {
+    id: "group-2",
+    chatId: "1",
+    type: "text",
+    content: "大家好！",
+    timestamp: "2024-12-10T17:01:00Z",
+    sender: {
+      id: "user3",
+      name: "王五",
+      avatar: "",
+    },
+    isRead: true,
+  },
+  {
+    id: "group-3",
+    chatId: "1",
+    type: "text",
+    content: "欢迎加入群聊",
+    timestamp: "2024-12-10T17:02:00Z",
+    sender: {
+      id: "current-user",
+      name: "我",
+      avatar: "",
+    },
+    isRead: true,
+  },
 ];
 
 export const useChatStore = create<ChatState>((set, get) => ({
@@ -308,6 +354,44 @@ export const useChatStore = create<ChatState>((set, get) => ({
     } catch (error) {
       console.error("Error sending message:", error);
       message.error("发送消息失败");
+      throw error;
+    }
+  },
+
+  createGroupChat: async (groupData: CreateGroupChatRequest) => {
+    try {
+      set({ isLoading: true, error: null });
+
+      // 模拟 API 调用
+      await new Promise((resolve) => setTimeout(resolve, 500));
+
+      // 创建新的群聊
+      const newGroupChat: Chat = {
+        id: Date.now().toString(),
+        name: groupData.name,
+        avatar: "",
+        lastMessage: "群聊已创建",
+        lastMessageTime: new Date().toISOString(),
+        unreadCount: 0,
+        isPinned: false,
+        muted: false,
+        type: "group",
+        members: groupData.members.map((memberId) => ({
+          id: memberId,
+          name: `用户${memberId}`,
+          avatar: "",
+        })),
+      };
+
+      // 添加到聊天列表
+      const { chats } = get();
+      set({ chats: [newGroupChat, ...chats], isLoading: false });
+
+      return newGroupChat.id;
+    } catch (error) {
+      console.error("Error creating group chat:", error);
+      set({ error: "创建群聊失败", isLoading: false });
+      message.error("创建群聊失败");
       throw error;
     }
   },

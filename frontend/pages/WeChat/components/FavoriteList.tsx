@@ -10,6 +10,7 @@ import {
   AudioOutlined,
   MoreOutlined,
   ExportOutlined,
+  EditOutlined,
 } from "@ant-design/icons";
 import { useFavoriteStore } from "../../../stores";
 
@@ -185,9 +186,24 @@ export const FavoriteList = memo(() => {
     }
   };
 
+  // 新建菜单
+  const createMenu = {
+    items: [
+      {
+        key: "note",
+        label: "新建笔记",
+        icon: <EditOutlined />,
+      },
+    ],
+    onClick: (e: any) => {
+      console.log("Create menu clicked:", e.key);
+      // 这里可以添加相应的处理逻辑
+    },
+  };
+
   return (
     <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
-      {/* 标题和操作 */}
+      {/* 标题 */}
       <div
         style={{
           padding: "16px",
@@ -200,28 +216,47 @@ export const FavoriteList = memo(() => {
         <Text strong style={{ fontSize: 18 }}>
           全部收藏
         </Text>
-        <Button
-          type="text"
-          icon={<PlusOutlined />}
-          style={{ color: "#1890ff" }}
-        >
-          新建笔记
-        </Button>
       </div>
 
       {/* 搜索栏 */}
-      <div style={{ padding: "12px 16px", borderBottom: "1px solid #f0f0f0" }}>
+      <div
+        style={{
+          padding: "12px 16px",
+          borderBottom: "1px solid #f0f0f0",
+          display: "flex",
+          alignItems: "center",
+          gap: "8px",
+        }}
+      >
         <Input
           placeholder="搜索收藏"
           prefix={<SearchOutlined style={{ color: "#999" }} />}
           value={searchText}
           onChange={(e) => setSearchText(e.target.value)}
           style={{
+            flex: 1,
             borderRadius: 4,
             backgroundColor: "#f7f7f7",
             border: "none",
           }}
         />
+        <Dropdown menu={createMenu} trigger={["click"]} placement="bottomRight">
+          <Button
+            type="text"
+            icon={<PlusOutlined />}
+            style={{
+              width: 32,
+              height: 32,
+              borderRadius: 4,
+              backgroundColor: "#f7f7f7",
+              border: "none",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              color: "#999",
+            }}
+          />
+        </Dropdown>
       </div>
 
       {/* 收藏统计 */}

@@ -1,68 +1,108 @@
-# 微信功能模块
+# WeChat 功能模块
 
-本模块完整复刻了微信桌面版的三个核心功能：聊天、通讯录和收藏。现在这三个功能作为独立的子路由页面，充分利用系统的侧边导航栏。
+## 概述
+
+本模块实现了微信桌面版的核心功能，包括聊天、通讯录、收藏三大主要功能模块。
 
 ## 功能特性
 
-### 🔥 聊天功能
+### 1. 聊天功能 (Chat)
 
-- ✅ 聊天列表展示，支持搜索
-- ✅ 实时消息显示
-- ✅ 支持文本、图片、文件等多种消息类型
-- ✅ 消息气泡样式，类似微信体验
-- ✅ 置顶聊天、消息免打扰
-- ✅ 右键菜单操作
-- ✅ 未读消息数量显示
+- **私聊对话**: 支持一对一聊天
+- **群聊功能**: 支持多人群聊
+- **消息类型**: 文本、图片、文件、音频、视频
+- **实时消息**: 支持发送和接收消息
+- **消息状态**: 已读/未读状态显示
+- **聊天管理**: 置顶、静音、删除聊天
 
-### 👥 通讯录功能
+### 2. 通讯录功能 (Contacts)
 
-- ✅ 联系人分类管理（个人、群聊、公众号、服务号、企业微信）
-- ✅ 按字母分组显示
-- ✅ 搜索联系人
-- ✅ 特殊功能项（新的朋友、群聊、标签等）
-- ✅ 联系人详情展示
+- **联系人列表**: 显示所有联系人
+- **分组管理**: 按类型分组显示
+- **搜索功能**: 快速查找联系人
+- **群聊创建**: 从通讯录发起群聊
 
-### ⭐ 收藏功能
+### 3. 收藏功能 (Favorites)
 
-- ✅ 多种收藏类型（文本、图片、链接、视频、音频、文件、笔记）
-- ✅ 标签管理
-- ✅ 搜索收藏内容
-- ✅ 收藏内容预览
-- ✅ 存储空间显示
+- **收藏列表**: 显示所有收藏内容
+- **内容类型**: 链接、图片、文本、视频、音频
+- **搜索功能**: 快速查找收藏内容
+- **笔记功能**: 创建和管理笔记
 
-## 技术架构
+## 群聊功能详解
 
-### 组件结构
+### 发起群聊
 
-```
-WeChat/
-├── Chat/
-│   └── index.tsx          # 聊天页面
-├── Contacts/
-│   └── index.tsx          # 通讯录页面
-├── Favorites/
-│   └── index.tsx          # 收藏页面
-├── components/
-│   ├── ChatList.tsx       # 聊天列表组件
-│   ├── ContactList.tsx    # 通讯录列表组件
-│   ├── FavoriteList.tsx   # 收藏列表组件
-│   ├── ChatWindow.tsx     # 聊天窗口组件
-│   └── index.ts          # 组件导出
-└── README.md             # 功能说明
-```
+1. **入口**:
+   - 聊天页面：点击搜索框旁的+号 → "发起群聊"
+   - 通讯录页面：点击搜索框旁的+号 → "发起群聊"
+
+2. **选择联系人**:
+   - 支持搜索过滤联系人
+   - 多选联系人（checkbox）
+   - 已选联系人标签显示
+   - 快速移除已选联系人
+
+3. **创建群聊**:
+   - 自动生成群聊名称
+   - 创建成功后自动进入群聊
+   - 群聊显示在聊天列表顶部
+
+### 群聊界面
+
+1. **群聊头部**:
+   - 群聊名称和成员数量
+   - 群聊操作菜单（群聊信息、群聊设置）
+
+2. **消息显示**:
+   - 显示发送者头像和姓名
+   - 消息气泡样式
+   - 时间戳显示
+   - 自动滚动到最新消息
+
+3. **消息输入**:
+   - 支持文本输入
+   - 回车发送消息
+   - 附件和表情按钮（预留）
+
+## 技术实现
 
 ### 状态管理
 
+- **Zustand**: 使用Zustand进行状态管理
+- **useChatStore**: 管理聊天相关状态
+- **useContactStore**: 管理联系人状态
+- **useFavoriteStore**: 管理收藏状态
+
+### 组件架构
+
 ```
-stores/slice/
-├── useChatStore.ts        # 聊天状态管理
-├── useContactStore.ts     # 联系人状态管理
-└── useFavoriteStore.ts    # 收藏状态管理
+WeChat/
+├── Chat/                 # 聊天页面
+│   ├── index.tsx        # 聊天主页面
+│   └── components/      # 聊天组件
+├── Contacts/            # 通讯录页面
+│   └── index.tsx        # 通讯录主页面
+├── Favorites/           # 收藏页面
+│   └── index.tsx        # 收藏主页面
+└── components/          # 共享组件
+    ├── ChatList.tsx     # 聊天列表
+    ├── ChatWindow.tsx   # 私聊窗口
+    ├── GroupChatWindow.tsx # 群聊窗口
+    ├── ContactList.tsx  # 联系人列表
+    ├── FavoriteList.tsx # 收藏列表
+    └── CreateGroupChatModal.tsx # 创建群聊弹窗
 ```
+
+### 路由结构
+
+- `/wechat/chat` - 聊天页面
+- `/wechat/contacts` - 通讯录页面
+- `/wechat/favorites` - 收藏页面
 
 ### 数据模型
 
-#### Chat (聊天)
+#### Chat 接口
 
 ```typescript
 interface Chat {
@@ -75,75 +115,66 @@ interface Chat {
   isPinned: boolean;
   muted: boolean;
   type: "private" | "group";
+  members?: ChatMember[]; // 群聊成员
 }
 ```
 
-#### Contact (联系人)
+#### Message 接口
 
 ```typescript
-interface Contact {
+interface Message {
   id: string;
-  name: string;
-  avatar?: string;
-  remark?: string;
-  wechatId?: string;
-  type: "person" | "group" | "official" | "service" | "enterprise";
-  isStarred: boolean;
-  tags: string[];
-}
-```
-
-#### FavoriteItem (收藏)
-
-```typescript
-interface FavoriteItem {
-  id: string;
-  title: string;
+  chatId: string;
+  type: "text" | "image" | "file" | "audio" | "video";
   content: string;
-  type: "text" | "image" | "link" | "video" | "audio" | "file" | "note";
-  tags: string[];
-  source: string;
-  createdAt: string;
+  imageUrl?: string;
+  fileName?: string;
+  fileSize?: string;
+  timestamp: string;
+  sender: {
+    id: string;
+    name: string;
+    avatar?: string;
+  };
+  isRead: boolean;
 }
 ```
 
-## 使用方式
+## 使用说明
 
-1. 点击左侧导航栏的"微信"菜单
-2. 展开后可以看到三个子菜单：
-   - 聊天 (`/wechat/chat`)
-   - 通讯录 (`/wechat/contacts`)
-   - 收藏 (`/wechat/favorites`)
-3. 点击对应菜单进入相应功能页面
+### 创建群聊
 
-## 样式特点
+1. 进入聊天或通讯录页面
+2. 点击搜索框旁的+号
+3. 选择"发起群聊"
+4. 在弹窗中选择联系人
+5. 点击"完成"创建群聊
+6. 自动进入群聊界面开始聊天
 
-- 🎨 完全还原微信桌面版UI设计
-- 📱 响应式布局，适配不同屏幕尺寸
-- 🌈 符合微信品牌色彩规范
-- ✨ 流畅的交互动画效果
-- 🔧 支持右键菜单操作
+### 群聊聊天
 
-## 数据说明
+1. 在聊天列表中选择群聊
+2. 在群聊界面发送消息
+3. 查看群聊成员信息
+4. 使用群聊设置功能
 
-目前使用模拟数据，包含：
+## 设计亮点
 
-- 10+ 个聊天会话
-- 14+ 个联系人（包含各种类型）
-- 10+ 个收藏项目（包含各种类型）
+1. **响应式设计**: 适配不同屏幕尺寸
+2. **微信风格**: 完全还原微信界面风格
+3. **流畅交互**: 平滑的动画和过渡效果
+4. **类型安全**: 完整的TypeScript类型定义
+5. **模块化**: 组件化设计，易于维护和扩展
+6. **国际化**: 支持中英文切换
+7. **状态管理**: 统一的状态管理方案
 
-## 扩展建议
+## 扩展功能
 
-1. **实时消息**：集成 WebSocket 实现实时消息推送
-2. **文件上传**：添加图片、文件上传功能
-3. **群聊管理**：增加群聊创建、成员管理等功能
-4. **表情包**：添加表情包选择器
-5. **语音消息**：支持录音和播放
-6. **视频通话**：集成音视频通话功能
-
-## 兼容性
-
-- ✅ Chrome 88+
-- ✅ Firefox 85+
-- ✅ Safari 14+
-- ✅ Edge 88+
+- [ ] 表情包支持
+- [ ] 语音消息
+- [ ] 视频通话
+- [ ] 文件传输
+- [ ] 群聊管理
+- [ ] 消息撤回
+- [ ] 消息转发
+- [ ] 消息搜索

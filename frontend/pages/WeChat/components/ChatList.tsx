@@ -1,7 +1,13 @@
 import { useState, memo } from "react";
-import { Input, List, Avatar, Badge, Typography, Dropdown } from "antd";
-import { SearchOutlined } from "@ant-design/icons";
+import { Input, List, Avatar, Badge, Typography, Dropdown, Button } from "antd";
+import {
+  SearchOutlined,
+  PlusOutlined,
+  TeamOutlined,
+  EditOutlined,
+} from "@ant-design/icons";
 import { useChatStore } from "../../../stores";
+import { CreateGroupChatModal } from "./CreateGroupChatModal";
 
 const { Text } = Typography;
 
@@ -13,6 +19,7 @@ interface ChatListProps {
 export const ChatList = memo<ChatListProps>(
   ({ onSelectChat, selectedChatId }) => {
     const [searchText, setSearchText] = useState("");
+    const [showCreateGroupModal, setShowCreateGroupModal] = useState(false);
     const { chats } = useChatStore();
 
     // 过滤聊天列表
@@ -66,11 +73,47 @@ export const ChatList = memo<ChatListProps>(
       },
     });
 
+    // 新建菜单
+    const createMenu = {
+      items: [
+        {
+          key: "group-chat",
+          label: "发起群聊",
+          icon: <TeamOutlined />,
+        },
+        {
+          key: "note",
+          label: "新建笔记",
+          icon: <EditOutlined />,
+        },
+      ],
+      onClick: (e: any) => {
+        if (e.key === "group-chat") {
+          setShowCreateGroupModal(true);
+        } else if (e.key === "note") {
+          console.log("新建笔记");
+          // 这里可以添加新建笔记的逻辑
+        }
+      },
+    };
+
+    // 群聊创建成功回调
+    const handleGroupChatSuccess = (groupId: string) => {
+      // 自动选择新创建的群聊
+      onSelectChat(groupId);
+    };
+
     return (
       <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
         {/* 搜索栏 */}
         <div
-          style={{ padding: "12px 16px", borderBottom: "1px solid #f0f0f0" }}
+          style={{
+            padding: "12px 16px",
+            borderBottom: "1px solid #f0f0f0",
+            display: "flex",
+            alignItems: "center",
+            gap: "8px",
+          }}
         >
           <Input
             placeholder="搜索"
@@ -78,11 +121,33 @@ export const ChatList = memo<ChatListProps>(
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
             style={{
+              flex: 1,
               borderRadius: 4,
               backgroundColor: "#f7f7f7",
               border: "none",
             }}
           />
+          <Dropdown
+            menu={createMenu}
+            trigger={["click"]}
+            placement="bottomRight"
+          >
+            <Button
+              type="text"
+              icon={<PlusOutlined />}
+              style={{
+                width: 32,
+                height: 32,
+                borderRadius: 4,
+                backgroundColor: "#f7f7f7",
+                border: "none",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                color: "#999",
+              }}
+            />
+          </Dropdown>
         </div>
 
         {/* 置顶聊天区域 */}
@@ -223,6 +288,13 @@ export const ChatList = memo<ChatListProps>(
             )}
           />
         </div>
+
+        {/* 创建群聊弹窗 */}
+        <CreateGroupChatModal
+          open={showCreateGroupModal}
+          onCancel={() => setShowCreateGroupModal(false)}
+          onSuccess={handleGroupChatSuccess}
+        />
       </div>
     );
   },
