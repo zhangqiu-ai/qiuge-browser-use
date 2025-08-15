@@ -160,7 +160,7 @@ export const ChatList = memo<ChatListProps>(
               color: "#999",
             }}
           >
-            43个置顶聊天
+            置顶聊天
           </Text>
         </div>
 

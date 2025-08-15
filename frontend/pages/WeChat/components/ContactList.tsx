@@ -1,13 +1,6 @@
-import { useState, memo } from "react";
-import { Input, List, Avatar, Typography, Badge, Dropdown, Button } from "antd";
-import {
-  SearchOutlined,
-  UserAddOutlined,
-  TeamOutlined,
-  StarOutlined,
-  RobotOutlined,
-  PlusOutlined,
-} from "@ant-design/icons";
+import { useState, useEffect, memo } from "react";
+import { Input, List, Avatar, Typography, Dropdown, Button, Spin } from "antd";
+import { SearchOutlined, TeamOutlined, PlusOutlined } from "@ant-design/icons";
 import { useContactStore } from "../../../stores";
 import { CreateGroupChatModal } from "./CreateGroupChatModal";
 
@@ -16,19 +9,29 @@ const { Text } = Typography;
 export const ContactList = memo(() => {
   const [searchText, setSearchText] = useState("");
   const [showCreateGroupModal, setShowCreateGroupModal] = useState(false);
-  const { contacts } = useContactStore();
+  const { contacts, isLoading, fetchContacts } = useContactStore();
 
-  // 过滤联系人
-  const filteredContacts = contacts.filter(
+  // 获取联系人数据
+  useEffect(() => {
+    fetchContacts();
+  }, [fetchContacts]);
+
+  // 过滤系统用户（只显示person类型）
+  const systemUsers = (contacts || []).filter(
+    (contact) => contact?.type === "person",
+  );
+
+  const filteredContacts = systemUsers.filter(
     (contact) =>
-      contact.name.toLowerCase().includes(searchText.toLowerCase()) ||
-      contact.remark?.toLowerCase().includes(searchText.toLowerCase()),
+      contact.name?.toLowerCase().includes(searchText.toLowerCase()) ||
+      contact.remark?.toLowerCase()?.includes(searchText.toLowerCase()) ||
+      contact.email?.toLowerCase()?.includes(searchText.toLowerCase()),
   );
 
   // 按首字母分组
   const groupedContacts = filteredContacts.reduce(
     (acc, contact) => {
-      const firstLetter = contact.name.charAt(0).toUpperCase();
+      const firstLetter = (contact.name || "").charAt(0).toUpperCase() || "#";
       if (!acc[firstLetter]) {
         acc[firstLetter] = [];
       }
@@ -40,50 +43,6 @@ export const ContactList = memo(() => {
 
   // 排序首字母
   const sortedLetters = Object.keys(groupedContacts).sort();
-
-  // 特殊功能项
-  const specialItems = [
-    {
-      key: "new-friends",
-      icon: <UserAddOutlined style={{ fontSize: 20, color: "#07c160" }} />,
-      title: "新的朋友",
-      count: 2,
-    },
-    {
-      key: "group-chat",
-      icon: <TeamOutlined style={{ fontSize: 20, color: "#1890ff" }} />,
-      title: "群聊",
-      count: contacts.filter((c) => c.type === "group").length,
-      subtitle: `${contacts.filter((c) => c.type === "group").length}个群聊`,
-    },
-    {
-      key: "starred",
-      icon: <StarOutlined style={{ fontSize: 20, color: "#faad14" }} />,
-      title: "标签",
-      count: 0,
-    },
-    {
-      key: "official",
-      icon: <RobotOutlined style={{ fontSize: 20, color: "#722ed1" }} />,
-      title: "公众号",
-      count: contacts.filter((c) => c.type === "official").length,
-      subtitle: `${contacts.filter((c) => c.type === "official").length}个公众号`,
-    },
-    {
-      key: "service",
-      icon: <RobotOutlined style={{ fontSize: 20, color: "#13c2c2" }} />,
-      title: "服务号",
-      count: contacts.filter((c) => c.type === "service").length,
-      subtitle: `${contacts.filter((c) => c.type === "service").length}个服务号`,
-    },
-    {
-      key: "enterprise",
-      icon: <TeamOutlined style={{ fontSize: 20, color: "#fa8c16" }} />,
-      title: "企业微信联系人",
-      count: contacts.filter((c) => c.type === "enterprise").length,
-      subtitle: `${contacts.filter((c) => c.type === "enterprise").length}个联系人`,
-    },
-  ];
 
   // 新建菜单
   const createMenu = {
@@ -114,7 +73,7 @@ export const ContactList = memo(() => {
         }}
       >
         <Text strong style={{ fontSize: 18 }}>
-          通讯录管理
+          系统联系人
         </Text>
       </div>
 
@@ -161,85 +120,22 @@ export const ContactList = memo(() => {
 
       {/* 内容区域 */}
       <div style={{ flex: 1, overflow: "auto" }}>
-        {!searchText ? (
-          <>
-            {/* 特殊功能项 */}
-            <List
-              dataSource={specialItems}
-              renderItem={(item) => (
-                <List.Item
-                  key={item.key}
-                  style={{
-                    padding: "12px 16px",
-                    cursor: "pointer",
-                    borderBottom: "1px solid #f7f7f7",
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.backgroundColor = "#f7f7f7";
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.backgroundColor = "transparent";
-                  }}
-                >
-                  <List.Item.Meta
-                    avatar={
-                      <div
-                        style={{
-                          width: 40,
-                          height: 40,
-                          borderRadius: 8,
-                          backgroundColor: "#f0f0f0",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                        }}
-                      >
-                        {item.icon}
-                      </div>
-                    }
-                    title={
-                      <div
-                        style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                        }}
-                      >
-                        <Text style={{ fontSize: 16 }}>{item.title}</Text>
-                        {item.count > 0 && (
-                          <Badge
-                            count={item.count}
-                            style={{ backgroundColor: "#ff4d4f" }}
-                          />
-                        )}
-                      </div>
-                    }
-                    description={
-                      item.subtitle && (
-                        <Text type="secondary" style={{ fontSize: 13 }}>
-                          {item.subtitle}
-                        </Text>
-                      )
-                    }
-                  />
-                </List.Item>
-              )}
-            />
+        <Spin spinning={isLoading}>
+          {/* 联系人总数 */}
+          <div
+            style={{
+              padding: "12px 16px",
+              backgroundColor: "#f7f7f7",
+              borderBottom: "1px solid #e8e8e8",
+            }}
+          >
+            <Text type="secondary" style={{ fontSize: 13 }}>
+              系统用户 {systemUsers.length} 人
+            </Text>
+          </div>
 
-            {/* 联系人总数 */}
-            <div
-              style={{
-                padding: "12px 16px",
-                backgroundColor: "#f7f7f7",
-                borderTop: "8px solid #f0f0f0",
-              }}
-            >
-              <Text type="secondary" style={{ fontSize: 13 }}>
-                联系人 {contacts.filter((c) => c.type === "person").length}
-              </Text>
-            </div>
-
-            {/* 联系人列表 */}
+          {!searchText ? (
+            /* 按字母分组显示 */
             <div>
               {sortedLetters.map((letter) => (
                 <div key={letter}>
@@ -289,20 +185,31 @@ export const ContactList = memo(() => {
                                 fontSize: 14,
                               }}
                             >
-                              {!contact.avatar && contact.name.charAt(0)}
+                              {!contact.avatar &&
+                                (contact.name || "?").charAt(0)}
                             </Avatar>
                           }
                           title={
                             <Text style={{ fontSize: 16 }}>
-                              {contact.remark || contact.name}
+                              {contact.name || "未知用户"}
                             </Text>
                           }
                           description={
-                            contact.remark && (
-                              <Text type="secondary" style={{ fontSize: 13 }}>
-                                微信号: {contact.wechatId || contact.name}
-                              </Text>
-                            )
+                            <div>
+                              {contact.email && (
+                                <Text
+                                  type="secondary"
+                                  style={{ fontSize: 13, display: "block" }}
+                                >
+                                  邮箱: {contact.email}
+                                </Text>
+                              )}
+                              {contact.signature && (
+                                <Text type="secondary" style={{ fontSize: 12 }}>
+                                  {contact.signature}
+                                </Text>
+                              )}
+                            </div>
                           }
                         />
                       </List.Item>
@@ -311,57 +218,67 @@ export const ContactList = memo(() => {
                 </div>
               ))}
             </div>
-          </>
-        ) : (
-          /* 搜索结果 */
-          <List
-            dataSource={filteredContacts}
-            renderItem={(contact) => (
-              <List.Item
-                key={contact.id}
-                style={{
-                  padding: "12px 16px",
-                  cursor: "pointer",
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = "#f7f7f7";
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = "transparent";
-                }}
-              >
-                <List.Item.Meta
-                  avatar={
-                    <Avatar
-                      size={40}
-                      src={contact.avatar}
-                      style={{
-                        backgroundColor: contact.avatar
-                          ? "transparent"
-                          : "#87d068",
-                        fontSize: 14,
-                      }}
-                    >
-                      {!contact.avatar && contact.name.charAt(0)}
-                    </Avatar>
-                  }
-                  title={
-                    <Text style={{ fontSize: 16 }}>
-                      {contact.remark || contact.name}
-                    </Text>
-                  }
-                  description={
-                    <Text type="secondary" style={{ fontSize: 13 }}>
-                      {contact.remark
-                        ? `微信号: ${contact.wechatId || contact.name}`
-                        : `微信号: ${contact.wechatId || contact.name}`}
-                    </Text>
-                  }
-                />
-              </List.Item>
-            )}
-          />
-        )}
+          ) : (
+            /* 搜索结果 */
+            <List
+              dataSource={filteredContacts}
+              renderItem={(contact) => (
+                <List.Item
+                  key={contact.id}
+                  style={{
+                    padding: "12px 16px",
+                    cursor: "pointer",
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.backgroundColor = "#f7f7f7";
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.backgroundColor = "transparent";
+                  }}
+                >
+                  <List.Item.Meta
+                    avatar={
+                      <Avatar
+                        size={40}
+                        src={contact.avatar}
+                        style={{
+                          backgroundColor: contact.avatar
+                            ? "transparent"
+                            : "#87d068",
+                          fontSize: 14,
+                        }}
+                      >
+                        {!contact.avatar && (contact.name || "?").charAt(0)}
+                      </Avatar>
+                    }
+                    title={
+                      <Text style={{ fontSize: 16 }}>
+                        {contact.name || "未知用户"}
+                      </Text>
+                    }
+                    description={
+                      <div>
+                        {contact.email && (
+                          <Text
+                            type="secondary"
+                            style={{ fontSize: 13, display: "block" }}
+                          >
+                            邮箱: {contact.email}
+                          </Text>
+                        )}
+                        {contact.signature && (
+                          <Text type="secondary" style={{ fontSize: 12 }}>
+                            {contact.signature}
+                          </Text>
+                        )}
+                      </div>
+                    }
+                  />
+                </List.Item>
+              )}
+            />
+          )}
+        </Spin>
       </div>
 
       {/* 创建群聊弹窗 */}

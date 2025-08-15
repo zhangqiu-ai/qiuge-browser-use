@@ -1,5 +1,7 @@
 import { create } from "zustand";
 import { message } from "antd";
+import { userService } from "../../api/slice/user";
+import { User } from "../../api/slice/user/types";
 
 export interface Contact {
   id: string;
@@ -45,164 +47,6 @@ interface ContactState {
   removeFromGroup: (contactId: string, groupId: string) => Promise<void>;
 }
 
-// 模拟数据
-const mockContacts: Contact[] = [
-  {
-    id: "1",
-    name: "哈喽英语",
-    avatar: "",
-    wechatId: "hello_english",
-    type: "official",
-    isStarred: false,
-    tags: ["学习", "英语"],
-    signature: "每天学点英语",
-    isBlocked: false,
-  },
-  {
-    id: "2",
-    name: "哈喽英语",
-    avatar: "",
-    wechatId: "hello_english_2",
-    type: "person",
-    isStarred: false,
-    tags: [],
-    signature: "好好学习，天天向上",
-    isBlocked: false,
-  },
-  {
-    id: "3",
-    name: "张秋",
-    avatar: "",
-    wechatId: "zhangqiu",
-    phone: "13800138000",
-    type: "person",
-    isStarred: true,
-    tags: ["朋友", "工作"],
-    signature: "生活不易，且行且珍惜",
-    isBlocked: false,
-  },
-  {
-    id: "4",
-    name: "渠县政法委五...",
-    avatar: "",
-    wechatId: "quxian_group",
-    type: "group",
-    isStarred: false,
-    tags: ["工作群"],
-    isBlocked: false,
-  },
-  {
-    id: "5",
-    name: "AI 咨询 & LLM交流群",
-    avatar: "",
-    wechatId: "ai_llm_group",
-    type: "group",
-    isStarred: false,
-    tags: ["技术", "AI"],
-    isBlocked: false,
-  },
-  {
-    id: "6",
-    name: "我们的大家族in",
-    avatar: "",
-    wechatId: "family_group",
-    type: "group",
-    isStarred: true,
-    tags: ["家庭"],
-    isBlocked: false,
-  },
-  {
-    id: "7",
-    name: "张天国",
-    avatar: "",
-    wechatId: "zhangtianguo",
-    phone: "13900139000",
-    type: "person",
-    isStarred: false,
-    tags: ["朋友"],
-    signature: "做最好的自己",
-    isBlocked: false,
-  },
-  {
-    id: "8",
-    name: "横行天下",
-    avatar: "",
-    wechatId: "hengxingtianxia",
-    type: "person",
-    isStarred: false,
-    tags: [],
-    signature: "自由自在",
-    isBlocked: false,
-  },
-  {
-    id: "9",
-    name: "三剑客",
-    avatar: "",
-    wechatId: "sanjianka_group",
-    type: "group",
-    isStarred: false,
-    tags: ["朋友群"],
-    isBlocked: false,
-  },
-  {
-    id: "10",
-    name: "吐大信成都日",
-    avatar: "",
-    wechatId: "chengdu_daily",
-    type: "official",
-    isStarred: false,
-    tags: ["新闻", "资讯"],
-    signature: "成都最新资讯",
-    isBlocked: false,
-  },
-  {
-    id: "11",
-    name: "李明",
-    avatar: "",
-    wechatId: "liming123",
-    phone: "13700137000",
-    type: "person",
-    isStarred: false,
-    tags: ["同事"],
-    signature: "努力工作，快乐生活",
-    isBlocked: false,
-  },
-  {
-    id: "12",
-    name: "王芳",
-    avatar: "",
-    wechatId: "wangfang_wf",
-    phone: "13600136000",
-    type: "person",
-    isStarred: true,
-    tags: ["朋友", "同学"],
-    signature: "岁月静好",
-    isBlocked: false,
-  },
-  {
-    id: "13",
-    name: "企业服务号",
-    avatar: "",
-    wechatId: "enterprise_service",
-    type: "enterprise",
-    isStarred: false,
-    tags: ["企业"],
-    signature: "专业企业服务",
-    isBlocked: false,
-  },
-  {
-    id: "14",
-    name: "微信支付",
-    avatar: "",
-    wechatId: "wechat_pay",
-    type: "service",
-    isStarred: false,
-    tags: ["支付"],
-    signature: "微信支付，生活更便利",
-    isBlocked: false,
-  },
-];
-
 const mockGroups: ContactGroup[] = [
   {
     id: "1",
@@ -237,10 +81,25 @@ export const useContactStore = create<ContactState>((set, get) => ({
     try {
       set({ isLoading: true, error: null });
 
-      // 模拟 API 调用
-      await new Promise((resolve) => setTimeout(resolve, 500));
+      // 获取所有系统用户作为联系人
+      const response = await userService.getPublicUsers({ page: 1, size: 999 });
 
-      set({ contacts: mockContacts, isLoading: false });
+      // 转换用户数据为联系人格式
+      const contacts: Contact[] = response.data.map((user: User) => ({
+        id: user.id,
+        name: user.nickname || user.username || user.email || "未知用户",
+        avatar: user.avatar ? userService.getUserAvatarUrl(user.id) : undefined,
+        remark: user.nickname !== user.username ? user.username : undefined,
+        wechatId: user.username || "未设置",
+        email: user.email,
+        type: "person" as const,
+        isStarred: false,
+        tags: [],
+        signature: `员工ID: ${user.employee_id || "未设置"}`,
+        isBlocked: false,
+      }));
+
+      set({ contacts, isLoading: false });
     } catch (error) {
       console.error("Error fetching contacts:", error);
       set({ error: "获取联系人失败", isLoading: false });
