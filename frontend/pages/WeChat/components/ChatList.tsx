@@ -12,7 +12,7 @@ import { CreateGroupChatModal } from "./CreateGroupChatModal";
 const { Text } = Typography;
 
 interface ChatListProps {
-  onSelectChat: (chatId: string) => void;
+  onSelectChat: (chatId: string, chatType: "private" | "group") => void;
   selectedChatId: string | null;
 }
 
@@ -100,7 +100,7 @@ export const ChatList = memo<ChatListProps>(
     // 群聊创建成功回调
     const handleGroupChatSuccess = (groupId: string) => {
       // 自动选择新创建的群聊
-      onSelectChat(groupId);
+      onSelectChat(groupId, "group");
     };
 
     return (
@@ -185,7 +185,7 @@ export const ChatList = memo<ChatListProps>(
                         ? "3px solid #1890ff"
                         : "3px solid transparent",
                   }}
-                  onClick={() => onSelectChat(chat.id)}
+                  onClick={() => onSelectChat(chat.id, chat.type)}
                   onMouseEnter={(e) => {
                     if (selectedChatId !== chat.id) {
                       e.currentTarget.style.backgroundColor = "#f7f7f7";

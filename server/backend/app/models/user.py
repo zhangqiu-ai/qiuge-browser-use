@@ -12,6 +12,8 @@ if TYPE_CHECKING:
     from .position.position import UserPosition
     from .job_task.job_task_log import JobTaskLog
     from .job_task.job_task_user_state import JobTaskUserState
+    from .chat.chat_message import ChatMessage
+    from .chat.chat_group import ChatGroup, ChatGroupMember
 
 
 # Shared properties
@@ -88,6 +90,19 @@ class User(UserBase, table=True):
     # 任务关联
     job_task_logs: List["JobTaskLog"] = Relationship(back_populates="user")
     job_task_user_states: List["JobTaskUserState"] = Relationship(back_populates="user")
+    
+    # 聊天关联
+    sent_messages: List["ChatMessage"] = Relationship(
+        back_populates="sender", 
+        sa_relationship_kwargs={"foreign_keys": "[ChatMessage.sender_id]"}
+    )
+    received_messages: List["ChatMessage"] = Relationship(
+        back_populates="receiver",
+        sa_relationship_kwargs={"foreign_keys": "[ChatMessage.receiver_id]"}
+    )
+    owned_groups: List["ChatGroup"] = Relationship(back_populates="owner")
+    # joined_groups 关系将在运行时配置以避免循环导入
+    # 参见 chat_group.py 中的相应配置
 
 
 # Properties to return via API

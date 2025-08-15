@@ -16,6 +16,7 @@ from .role.role import *
 from .steel.steel import *
 from .supplier.supplier import *
 from .trial_molding.trial_molding import *
+from .chat import *
 from .user import *
 from .assembly.assembly import *
 from .job_task.job_task import *
@@ -74,4 +75,6 @@ __all__ = [
     "JobTask", "JobTaskBase", "JobTaskCreate", "JobTaskUpdate", "JobTaskPublic", "JobTasksPublic", "JobTaskStatus", "JobTaskPriority",
     "JobTaskLog", "JobTaskLogCreate", "JobTaskLogsPublic",
     "JobTaskUserState", "JobTaskUserStatePublic",
+    # from .chat
+    "ChatMessage", "MessageType", "ChatGroup", "ChatGroupMember",
 ]

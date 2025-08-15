@@ -38,7 +38,7 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
 
   useEffect(() => {
     if (chatId) {
-      fetchMessages(chatId);
+      fetchMessages(chatId, "private");
     }
   }, [chatId, fetchMessages]);
 
@@ -54,7 +54,7 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
     if (!messageText.trim()) return;
 
     try {
-      await sendMessage(chatId, {
+      await sendMessage(chatId, "private", {
         type: "text",
         content: messageText,
       });

@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from ..user import User
     from .job_task_log import JobTaskLog
     from .job_task_user_state import JobTaskUserState
+    from ..chat.chat_message import ChatMessage
 
 
 # 任务状态
@@ -152,6 +153,7 @@ class JobTask(JobTaskBase, table=True):
     # 新的关系
     logs: List["JobTaskLog"] = Relationship(back_populates="task", cascade_delete=True)
     user_states: List["JobTaskUserState"] = Relationship(back_populates="task", cascade_delete=True)
+    chat_messages: List["ChatMessage"] = Relationship(back_populates="task")
 
 
 class JobTaskPublic(JobTaskBase):

@@ -47,7 +47,7 @@ export const GroupChatWindow = memo<GroupChatWindowProps>(({ chatId }) => {
 
   useEffect(() => {
     if (chatId) {
-      fetchMessages(chatId);
+      fetchMessages(chatId, "group");
     }
   }, [chatId, fetchMessages]);
 
@@ -57,7 +57,7 @@ export const GroupChatWindow = memo<GroupChatWindowProps>(({ chatId }) => {
 
     try {
       setIsLoading(true);
-      await sendMessage(chatId, {
+      await sendMessage(chatId, "group", {
         type: "text",
         content: inputValue.trim(),
       });

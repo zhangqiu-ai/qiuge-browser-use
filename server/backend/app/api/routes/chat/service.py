@@ -1,0 +1,441 @@
+import json
+import logging
+from typing import List, Optional, Dict, Any
+from datetime import datetime
+from uuid import UUID
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, and_, or_, desc, func
+from sqlalchemy.orm import selectinload
+
+from app.models import ChatMessage, ChatGroup, User, JobTask, MessageType
+from app.core.websocket import redis_handler
+from .schemas import (
+    MessageCreate, MessagePublic, GroupCreate, GroupPublic,
+    ChatListItem, TaskUpdateNotification, WebSocketMessage
+)
+
+logger = logging.getLogger(__name__)
+
+
+class ChatService:
+    """聊天服务"""
+    
+    @staticmethod
+    async def create_message(
+        db: AsyncSession,
+        message_data: MessageCreate,
+        sender_id: str
+    ) -> ChatMessage:
+        """创建消息"""
+        # 创建消息对象
+        message = ChatMessage(
+            sender_id=sender_id,
+            receiver_id=message_data.receiver_id,
+            group_id=message_data.group_id,
+            content=message_data.content,
+            message_type=message_data.message_type,
+            task_id=message_data.task_id,
+            read_by=[sender_id]  # 发送者默认已读
+        )
+        
+        db.add(message)
+        await db.commit()
+        await db.refresh(message)
+        
+        # 发送WebSocket通知
+        await ChatService._send_message_notification(message)
+        
+        return message
+        
+    @staticmethod
+    async def get_messages(
+        db: AsyncSession,
+        user_id: str,
+        chat_id: str,
+        chat_type: str,
+        skip: int = 0,
+        limit: int = 50
+    ) -> List[ChatMessage]:
+        """获取聊天消息"""
+        query = select(ChatMessage).options(
+            selectinload(ChatMessage.sender),
+            selectinload(ChatMessage.task)
+        )
+        
+        if chat_type == "private":
+            # 私聊消息
+            query = query.where(
+                or_(
+                    and_(ChatMessage.sender_id == user_id, ChatMessage.receiver_id == chat_id),
+                    and_(ChatMessage.sender_id == chat_id, ChatMessage.receiver_id == user_id)
+                )
+            )
+        else:
+            # 群聊消息
+            query = query.where(ChatMessage.group_id == chat_id)
+            
+        query = query.where(ChatMessage.is_deleted == False)
+        query = query.order_by(desc(ChatMessage.created_at))
+        query = query.offset(skip).limit(limit)
+        
+        result = await db.execute(query)
+        messages = result.scalars().all()
+        
+        return list(reversed(messages))  # 按时间正序返回
+        
+    @staticmethod
+    async def mark_messages_as_read(
+        db: AsyncSession,
+        message_ids: List[str],
+        user_id: str
+    ) -> int:
+        """标记消息为已读"""
+        # 查询消息
+        query = select(ChatMessage).where(
+            and_(
+                ChatMessage.id.in_(message_ids),
+                ChatMessage.is_deleted == False
+            )
+        )
+        result = await db.execute(query)
+        messages = result.scalars().all()
+        
+        updated_count = 0
+        for message in messages:
+            if user_id not in message.read_by:
+                message.read_by.append(user_id)
+                updated_count += 1
+                
+        if updated_count > 0:
+            await db.commit()
+            
+        return updated_count
+        
+    @staticmethod
+    async def recall_message(
+        db: AsyncSession,
+        message_id: str,
+        user_id: str
+    ) -> bool:
+        """撤回消息"""
+        query = select(ChatMessage).where(
+            and_(
+                ChatMessage.id == message_id,
+                ChatMessage.sender_id == user_id,
+                ChatMessage.is_deleted == False,
+                ChatMessage.is_recalled == False
+            )
+        )
+        result = await db.execute(query)
+        message = result.scalar_one_or_none()
+        
+        if not message:
+            return False
+            
+        # 检查是否在可撤回时间内（2分钟）
+        time_diff = datetime.now() - message.created_at
+        if time_diff.total_seconds() > 120:  # 2分钟
+            return False
+            
+        message.is_recalled = "true"
+        message.content = "[消息已撤回]"
+        
+        await db.commit()
+        
+        # 发送撤回通知
+        await ChatService._send_recall_notification(message)
+        
+        return True
+        
+    @staticmethod
+    async def create_group(
+        db: AsyncSession,
+        group_data: GroupCreate,
+        owner_id: str
+    ) -> ChatGroup:
+        """创建群组"""
+        # 创建群组
+        group = ChatGroup(
+            name=group_data.name,
+            description=group_data.description,
+            owner_id=owner_id
+        )
+        
+        db.add(group)
+        await db.flush()  # 获取群组ID
+        
+        # 添加群主和成员
+        all_member_ids = [owner_id] + group_data.member_ids
+        unique_member_ids = list(set(all_member_ids))  # 去重
+        
+        # 查询用户
+        query = select(User).where(User.id.in_(unique_member_ids))
+        result = await db.execute(query)
+        users = result.scalars().all()
+        
+        # 添加成员关系
+        for user in users:
+            group.members.append(user)
+            
+        await db.commit()
+        await db.refresh(group)
+        
+        # 发送群组创建通知
+        await ChatService._send_group_created_notification(group)
+        
+        return group
+        
+    @staticmethod
+    async def get_user_groups(
+        db: AsyncSession,
+        user_id: str
+    ) -> List[ChatGroup]:
+        """获取用户加入的群组"""
+        query = select(ChatGroup).options(
+            selectinload(ChatGroup.members),
+            selectinload(ChatGroup.owner)
+        ).join(ChatGroup.members).where(
+            and_(
+                User.id == user_id,
+                ChatGroup.is_active == True
+            )
+        )
+        
+        result = await db.execute(query)
+        groups = result.scalars().unique().all()
+        
+        return list(groups)
+        
+    @staticmethod
+    async def get_chat_list(
+        db: AsyncSession,
+        user_id: str
+    ) -> List[ChatListItem]:
+        """获取用户的聊天列表"""
+        chat_items = []
+        
+        # 获取私聊列表（基于最近消息）
+        private_chats_query = select(
+            ChatMessage.sender_id,
+            ChatMessage.receiver_id,
+            ChatMessage.content,
+            ChatMessage.created_at,
+            func.row_number().over(
+                partition_by=func.least(ChatMessage.sender_id, ChatMessage.receiver_id),
+                order_by=desc(ChatMessage.created_at)
+            ).label('rn')
+        ).where(
+            and_(
+                or_(ChatMessage.sender_id == user_id, ChatMessage.receiver_id == user_id),
+                ChatMessage.group_id.is_(None),
+                ChatMessage.is_deleted == False
+            )
+        ).subquery()
+        
+        private_chats = select(private_chats_query).where(private_chats_query.c.rn == 1)
+        result = await db.execute(private_chats)
+        
+        for row in result:
+            other_user_id = row.receiver_id if row.sender_id == user_id else row.sender_id
+            if other_user_id:
+                # 获取对方用户信息
+                user_query = select(User).where(User.id == other_user_id)
+                user_result = await db.execute(user_query)
+                other_user = user_result.scalar_one_or_none()
+                
+                if other_user:
+                    # 计算未读消息数
+                    unread_query = select(func.count(ChatMessage.id)).where(
+                        and_(
+                            ChatMessage.sender_id == other_user_id,
+                            ChatMessage.receiver_id == user_id,
+                            ~ChatMessage.read_by.contains([user_id]),
+                            ChatMessage.is_deleted == False
+                        )
+                    )
+                    unread_result = await db.execute(unread_query)
+                    unread_count = unread_result.scalar() or 0
+                    
+                    chat_items.append(ChatListItem(
+                        chat_id=other_user_id,
+                        chat_type="private",
+                        name=other_user.nickname or other_user.username or other_user.email,
+                        avatar=None,  # TODO: 处理头像
+                        last_message=row.content,
+                        last_message_time=row.created_at,
+                        unread_count=unread_count
+                    ))
+                    
+        # 获取群聊列表
+        groups = await ChatService.get_user_groups(db, user_id)
+        for group in groups:
+            # 获取群组最后一条消息
+            last_message_query = select(ChatMessage).where(
+                and_(
+                    ChatMessage.group_id == group.id,
+                    ChatMessage.is_deleted == False
+                )
+            ).order_by(desc(ChatMessage.created_at)).limit(1)
+            
+            last_message_result = await db.execute(last_message_query)
+            last_message = last_message_result.scalar_one_or_none()
+            
+            # 计算未读消息数
+            unread_query = select(func.count(ChatMessage.id)).where(
+                and_(
+                    ChatMessage.group_id == group.id,
+                    ~ChatMessage.read_by.contains([user_id]),
+                    ChatMessage.sender_id != user_id,
+                    ChatMessage.is_deleted == False
+                )
+            )
+            unread_result = await db.execute(unread_query)
+            unread_count = unread_result.scalar() or 0
+            
+            chat_items.append(ChatListItem(
+                chat_id=group.id,
+                chat_type="group",
+                name=group.name,
+                avatar=group.avatar,
+                last_message=last_message.content if last_message else None,
+                last_message_time=last_message.created_at if last_message else group.created_at,
+                unread_count=unread_count
+            ))
+            
+        # 按最后消息时间排序
+        chat_items.sort(key=lambda x: x.last_message_time or datetime.min, reverse=True)
+        
+        return chat_items
+        
+    @staticmethod
+    async def send_task_reference_message(
+        db: AsyncSession,
+        task_id: str,
+        sender_id: str,
+        receiver_id: Optional[str] = None,
+        group_id: Optional[str] = None,
+        content: Optional[str] = None
+    ) -> ChatMessage:
+        """发送任务引用消息"""
+        # 验证任务存在
+        task_query = select(JobTask).where(JobTask.id == task_id)
+        task_result = await db.execute(task_query)
+        task = task_result.scalar_one_or_none()
+        
+        if not task:
+            raise ValueError("Task not found")
+            
+        # 创建任务引用消息
+        message_data = MessageCreate(
+            receiver_id=receiver_id,
+            group_id=group_id,
+            content=content or f"引用了任务: {task.title}",
+            message_type=MessageType.TASK,
+            task_id=task_id
+        )
+        
+        return await ChatService.create_message(db, message_data, sender_id)
+        
+    @staticmethod
+    async def notify_task_update(
+        db: AsyncSession,
+        task_id: str,
+        old_status: str,
+        new_status: str,
+        updated_by: str
+    ):
+        """通知任务状态更新"""
+        # 查询任务
+        task_query = select(JobTask).where(JobTask.id == task_id)
+        task_result = await db.execute(task_query)
+        task = task_result.scalar_one_or_none()
+        
+        if not task:
+            return
+            
+        # 创建任务更新通知
+        notification = TaskUpdateNotification(
+            task_id=task_id,
+            old_status=old_status,
+            new_status=new_status,
+            updated_by=updated_by,
+            updated_at=datetime.now(),
+            message=f"任务 '{task.title}' 状态从 {old_status} 更新为 {new_status}"
+        )
+        
+        # 发送WebSocket通知
+        ws_message = WebSocketMessage(
+            type="task_update",
+            data=notification.dict()
+        )
+        
+        await redis_handler.publish_task_update(task_id, ws_message.dict())
+        
+    @staticmethod
+    async def _send_message_notification(message: ChatMessage):
+        """发送消息通知"""
+        ws_message = WebSocketMessage(
+            type="new_message",
+            data={
+                "id": message.id,
+                "sender_id": message.sender_id,
+                "receiver_id": message.receiver_id,
+                "group_id": message.group_id,
+                "content": message.content,
+                "message_type": message.message_type,
+                "task_id": message.task_id,
+                "created_at": message.created_at.isoformat()
+            }
+        )
+        
+        if message.receiver_id:
+            # 私聊消息
+            await redis_handler.publish_personal_message(
+                message.receiver_id, 
+                ws_message.dict()
+            )
+        elif message.group_id:
+            # 群聊消息
+            await redis_handler.publish_group_message(
+                message.group_id,
+                ws_message.dict()
+            )
+            
+    @staticmethod
+    async def _send_recall_notification(message: ChatMessage):
+        """发送撤回通知"""
+        ws_message = WebSocketMessage(
+            type="message_recalled",
+            data={
+                "id": message.id,
+                "sender_id": message.sender_id,
+                "receiver_id": message.receiver_id,
+                "group_id": message.group_id
+            }
+        )
+        
+        if message.receiver_id:
+            await redis_handler.publish_personal_message(
+                message.receiver_id,
+                ws_message.dict()
+            )
+        elif message.group_id:
+            await redis_handler.publish_group_message(
+                message.group_id,
+                ws_message.dict()
+            )
+            
+    @staticmethod
+    async def _send_group_created_notification(group: ChatGroup):
+        """发送群组创建通知"""
+        ws_message = WebSocketMessage(
+            type="group_created",
+            data={
+                "id": group.id,
+                "name": group.name,
+                "owner_id": group.owner_id,
+                "created_at": group.created_at.isoformat()
+            }
+        )
+        
+        await redis_handler.publish_group_message(group.id, ws_message.dict())

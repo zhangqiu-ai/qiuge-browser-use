@@ -21,6 +21,7 @@ from app.api.routes.supplier import suppliers
 from app.api.routes.assembly import assembly
 from app.api.routes.job_task import job_tasks
 from app.api.routes.job_task import ws as job_task_ws
+from app.api.routes import chat
 
 from app.core.config import settings
 
@@ -55,6 +56,9 @@ api_router.include_router(suppliers.router)
 api_router.include_router(assembly.router)
 api_router.include_router(job_tasks.router)
 api_router.include_router(job_task_ws.router)
+
+# Chat routes
+api_router.include_router(chat.router, prefix="/chat", tags=["聊天系统"])
 
 if settings.ENVIRONMENT == "local":
     api_router.include_router(private.router)

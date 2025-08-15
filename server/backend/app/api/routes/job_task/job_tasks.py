@@ -555,7 +555,7 @@ async def add_task_log(
 async def list_unread_tasks(
     *, session: AsyncSessionDep, current_user=Depends(get_current_user_with_permissions([Permission.JOB_TASK_READ]))
 ):
-    state_result = await session.exec(select(JobTaskUserState).where(JobTaskUserState.user_id == current_user.id, JobTaskUserState.is_unread == True))
+    state_result = await session.exec(select(JobTaskUserState).where(JobTaskUserState.user_id == current_user.id, JobTaskUserState.is_read == False))
     states = state_result.all()
     if not states:
         return []
@@ -572,7 +572,7 @@ async def mark_task_read(
     state = state_result.first()
     if not state:
         return {"message": "no state"}
-    state.is_unread = False
+    state.is_read = True
     state.updated_at = cn_now()
     session.add(state)
     await session.commit()

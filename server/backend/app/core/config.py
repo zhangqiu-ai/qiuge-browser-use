@@ -138,6 +138,13 @@ class Settings(BaseSettings):
         auth = f":{self.REDIS_PASSWORD}@" if self.REDIS_PASSWORD else ""
         return f"redis://{auth}{self.REDIS_SERVER}:{self.REDIS_PORT}/{self.REDIS_DB}"
     
+    # MinIO settings
+    MINIO_HOST: str = "localhost"
+    MINIO_PORT: int = 9000
+    MINIO_ROOT_USER: str = "minioadmin"
+    MINIO_ROOT_PASSWORD: str = "minioadmin"
+    MINIO_SECURE: bool = False  # 局域网通常不使用HTTPS
+    
 
     def _check_default_secret(self, var_name: str, value: str | None) -> None:
         if value == "changethis":

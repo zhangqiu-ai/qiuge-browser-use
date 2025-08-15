@@ -1,0 +1,559 @@
+import { create } from "zustand";
+import { message } from "antd";
+import { chatApi } from "../../api/slice/chat";
+import {
+  getWebSocketManager,
+  initWebSocketManager,
+} from "../../common/utils/slice/websocket";
+import type {
+  ChatMessage as ApiChatMessage,
+  ChatListItem as ApiChatListItem,
+  MessageCreate,
+  TaskUpdateNotification,
+  UserTypingStatus,
+} from "../../api/slice/chat/types";
+
+export interface Chat {
+  id: string;
+  name: string;
+  avatar?: string;
+  lastMessage: string;
+  lastMessageTime: string;
+  unreadCount: number;
+  isPinned: boolean;
+  muted: boolean;
+  type: "private" | "group";
+  members?: ChatMember[];
+}
+
+export interface ChatMember {
+  id: string;
+  name: string;
+  avatar?: string;
+}
+
+export interface Message {
+  id: string;
+  chatId: string;
+  type: "text" | "image" | "file" | "audio" | "video" | "task";
+  content: string;
+  imageUrl?: string;
+  fileName?: string;
+  fileSize?: string;
+  timestamp: string;
+  sender: {
+    id: string;
+    name: string;
+    avatar?: string;
+  };
+  isRead: boolean;
+  taskId?: string;
+  isRecalled?: boolean;
+}
+
+export interface SendMessageRequest {
+  type: "text" | "image" | "file" | "audio" | "video" | "task";
+  content: string;
+  imageUrl?: string;
+  fileName?: string;
+  fileSize?: string;
+  taskId?: string;
+}
+
+export interface CreateGroupChatRequest {
+  members: string[];
+  name: string;
+}
+
+interface ChatState {
+  // 状态
+  chats: Chat[];
+  currentChat: Chat | null;
+  messages: Message[];
+  chatList: ApiChatListItem[];
+  isLoading: boolean;
+  error: string | null;
+  isConnected: boolean;
+  typingUsers: Map<string, UserTypingStatus[]>;
+  onlineUsers: string[];
+
+  // WebSocket相关
+  initWebSocket: (token: string) => Promise<void>;
+  disconnectWebSocket: () => void;
+
+  // 聊天列表
+  fetchChatList: () => Promise<void>;
+  fetchChats: () => Promise<void>;
+
+  // 消息相关
+  fetchMessages: (
+    chatId: string,
+    chatType: "private" | "group",
+  ) => Promise<void>;
+  sendMessage: (
+    chatId: string,
+    chatType: "private" | "group",
+    messageData: SendMessageRequest,
+  ) => Promise<void>;
+  sendMessageViaWebSocket: (
+    chatId: string,
+    chatType: "private" | "group",
+    messageData: SendMessageRequest,
+  ) => void;
+  markAsRead: (messageIds: string[]) => Promise<void>;
+  recallMessage: (messageId: string) => Promise<void>;
+
+  // 文件上传
+  uploadFile: (file: File) => Promise<string>;
+
+  // 群组管理
+  createGroupChat: (groupData: CreateGroupChatRequest) => Promise<string>;
+
+  // 任务引用
+  sendTaskReference: (
+    taskId: string,
+    chatId: string,
+    chatType: "private" | "group",
+    content?: string,
+  ) => Promise<void>;
+
+  // 实时功能
+  setTypingStatus: (
+    chatId: string,
+    chatType: "private" | "group",
+    isTyping: boolean,
+  ) => void;
+  updateTypingUsers: (chatId: string, typingData: UserTypingStatus) => void;
+  handleIncomingMessage: (messageData: any) => void;
+  handleTaskUpdate: (taskUpdate: TaskUpdateNotification) => void;
+
+  // 聊天管理
+  pinChat: (chatId: string) => Promise<void>;
+  muteChat: (chatId: string, muted: boolean) => Promise<void>;
+  deleteChat: (chatId: string) => Promise<void>;
+  setCurrentChat: (chatId: string) => void;
+}
+
+export const useChatStore = create<ChatState>((set, get) => ({
+  // 初始状态
+  chats: [],
+  currentChat: null,
+  messages: [],
+  chatList: [],
+  isLoading: false,
+  error: null,
+  isConnected: false,
+  typingUsers: new Map(),
+  onlineUsers: [],
+
+  // WebSocket初始化
+  initWebSocket: async (token: string) => {
+    try {
+      const wsManager = initWebSocketManager(token);
+
+      // 注册消息处理器
+      wsManager.onMessage("new_message", get().handleIncomingMessage);
+      wsManager.onMessage("message_sent", (data) => {
+        console.log("消息发送成功:", data);
+      });
+      wsManager.onMessage("message_send_failed", (data) => {
+        console.error("消息发送失败:", data);
+        message.error("消息发送失败");
+      });
+      wsManager.onMessage("task_update", get().handleTaskUpdate);
+      wsManager.onMessage("user_typing", (data) => {
+        get().updateTypingUsers(data.chat_id, data);
+      });
+
+      // 注册连接事件
+      wsManager.on("open", () => set({ isConnected: true }));
+      wsManager.on("close", () => set({ isConnected: false }));
+      wsManager.on("error", () => set({ isConnected: false }));
+
+      await wsManager.connect();
+    } catch (error) {
+      console.error("WebSocket初始化失败:", error);
+      set({ error: "WebSocket连接失败" });
+    }
+  },
+
+  // 断开WebSocket连接
+  disconnectWebSocket: () => {
+    const wsManager = getWebSocketManager();
+    if (wsManager) {
+      wsManager.disconnect();
+    }
+    set({ isConnected: false });
+  },
+
+  // 获取聊天列表
+  fetchChatList: async () => {
+    try {
+      set({ isLoading: true, error: null });
+      const response = await chatApi.chatList.getChatList();
+
+      // 转换为本地格式
+      const chats = response.data.data.map((item: ApiChatListItem) => ({
+        id: item.chat_id,
+        name: item.name,
+        avatar: item.avatar,
+        lastMessage: item.last_message || "",
+        lastMessageTime: item.last_message_time || new Date().toISOString(),
+        unreadCount: item.unread_count,
+        isPinned: item.is_pinned,
+        muted: item.is_muted,
+        type: item.chat_type,
+      }));
+
+      set({
+        chatList: response.data.data,
+        chats,
+        isLoading: false,
+      });
+    } catch (error) {
+      console.error("获取聊天列表失败:", error);
+      set({ error: "获取聊天列表失败", isLoading: false });
+      message.error("获取聊天列表失败");
+    }
+  },
+
+  // 兼容旧的fetchChats方法
+  fetchChats: async () => {
+    await get().fetchChatList();
+  },
+
+  // 获取消息
+  fetchMessages: async (chatId: string, chatType: "private" | "group") => {
+    try {
+      set({ isLoading: true, error: null });
+
+      const response = await chatApi.messages.getMessages(chatId, chatType);
+
+      // 转换API消息格式为本地格式
+      const messages = response.data.data.map((msg: ApiChatMessage) => ({
+        id: msg.id,
+        chatId: chatType === "private" ? chatId : msg.group_id || "",
+        type: msg.message_type,
+        content: msg.content || "",
+        timestamp: msg.created_at,
+        sender: {
+          id: msg.sender_id,
+          name:
+            msg.sender?.nickname ||
+            msg.sender?.username ||
+            msg.sender?.email ||
+            "",
+          avatar: "",
+        },
+        isRead: msg.read_by.length > 0,
+        imageUrl: msg.file_url,
+        fileName: msg.file_name,
+        fileSize: msg.file_size?.toString(),
+        taskId: msg.task_id,
+        isRecalled: msg.is_recalled,
+      }));
+
+      set({ messages, isLoading: false });
+    } catch (error) {
+      console.error("获取消息失败:", error);
+      set({ error: "获取消息失败", isLoading: false });
+      message.error("获取消息失败");
+    }
+  },
+
+  // HTTP API发送消息
+  sendMessage: async (
+    chatId: string,
+    chatType: "private" | "group",
+    messageData: SendMessageRequest,
+  ) => {
+    try {
+      const createData: MessageCreate = {
+        content: messageData.content,
+        message_type: messageData.type,
+        task_id: messageData.taskId,
+      };
+
+      if (chatType === "private") {
+        createData.receiver_id = chatId;
+      } else {
+        createData.group_id = chatId;
+      }
+
+      const response = await chatApi.messages.create(createData);
+
+      // 添加到本地消息列表
+      const newMessage: Message = {
+        id: response.data.id,
+        chatId,
+        type: response.data.message_type,
+        content: response.data.content || "",
+        timestamp: response.data.created_at,
+        sender: {
+          id: response.data.sender_id,
+          name: "我",
+          avatar: "",
+        },
+        isRead: true,
+        imageUrl: response.data.file_url,
+        fileName: response.data.file_name,
+        fileSize: response.data.file_size?.toString(),
+        taskId: response.data.task_id,
+      };
+
+      const { messages } = get();
+      set({ messages: [...messages, newMessage] });
+
+      // 刷新聊天列表
+      await get().fetchChatList();
+    } catch (error) {
+      console.error("发送消息失败:", error);
+      message.error("发送消息失败");
+      throw error;
+    }
+  },
+
+  // WebSocket发送消息
+  sendMessageViaWebSocket: (
+    chatId: string,
+    chatType: "private" | "group",
+    messageData: SendMessageRequest,
+  ) => {
+    const wsManager = getWebSocketManager();
+    if (!wsManager || !wsManager.isConnected()) {
+      message.error("WebSocket连接未建立");
+      return;
+    }
+
+    const wsData: any = {
+      content: messageData.content,
+      message_type: messageData.type,
+      task_id: messageData.taskId,
+      local_id: Date.now().toString(),
+    };
+
+    if (chatType === "private") {
+      wsData.receiver_id = chatId;
+    } else {
+      wsData.group_id = chatId;
+    }
+
+    const success = wsManager.sendChatMessage(wsData);
+    if (!success) {
+      message.error("消息发送失败");
+    }
+  },
+
+  // 标记消息已读
+  markAsRead: async (messageIds: string[]) => {
+    try {
+      await chatApi.messages.markAsRead(messageIds);
+
+      // 同时通过WebSocket通知
+      const wsManager = getWebSocketManager();
+      if (wsManager && wsManager.isConnected()) {
+        wsManager.markMessagesAsRead(messageIds);
+      }
+    } catch (error) {
+      console.error("标记已读失败:", error);
+      message.error("标记已读失败");
+    }
+  },
+
+  // 撤回消息
+  recallMessage: async (messageId: string) => {
+    try {
+      await chatApi.messages.recall(messageId);
+
+      // 更新本地消息
+      const { messages } = get();
+      const updatedMessages = messages.map((msg) =>
+        msg.id === messageId
+          ? { ...msg, isRecalled: true, content: "[消息已撤回]" }
+          : msg,
+      );
+      set({ messages: updatedMessages });
+    } catch (error) {
+      console.error("撤回消息失败:", error);
+      message.error("撤回消息失败");
+    }
+  },
+
+  // 上传文件
+  uploadFile: async (file: File) => {
+    try {
+      const response = await chatApi.messages.uploadFile(file);
+      return response.data.file_url;
+    } catch (error) {
+      console.error("文件上传失败:", error);
+      message.error("文件上传失败");
+      throw error;
+    }
+  },
+
+  // 创建群聊
+  createGroupChat: async (groupData: CreateGroupChatRequest) => {
+    try {
+      set({ isLoading: true, error: null });
+
+      const response = await chatApi.groups.create({
+        name: groupData.name,
+        member_ids: groupData.members,
+      });
+
+      // 刷新聊天列表
+      await get().fetchChatList();
+
+      set({ isLoading: false });
+      return response.data.id;
+    } catch (error) {
+      console.error("创建群聊失败:", error);
+      set({ error: "创建群聊失败", isLoading: false });
+      message.error("创建群聊失败");
+      throw error;
+    }
+  },
+
+  // 发送任务引用
+  sendTaskReference: async (
+    taskId: string,
+    chatId: string,
+    chatType: "private" | "group",
+    content?: string,
+  ) => {
+    try {
+      const data: any = {
+        task_id: taskId,
+        content,
+      };
+
+      if (chatType === "private") {
+        data.receiver_id = chatId;
+      } else {
+        data.group_id = chatId;
+      }
+
+      await chatApi.messages.sendTaskReference(data);
+
+      // 刷新消息
+      await get().fetchMessages(chatId, chatType);
+    } catch (error) {
+      console.error("发送任务引用失败:", error);
+      message.error("发送任务引用失败");
+    }
+  },
+
+  // 设置输入状态
+  setTypingStatus: (
+    chatId: string,
+    chatType: "private" | "group",
+    isTyping: boolean,
+  ) => {
+    const wsManager = getWebSocketManager();
+    if (wsManager && wsManager.isConnected()) {
+      wsManager.sendTypingStatus(chatId, chatType, isTyping);
+    }
+  },
+
+  // 更新输入用户状态
+  updateTypingUsers: (chatId: string, typingData: UserTypingStatus) => {
+    const { typingUsers } = get();
+    const currentTyping = typingUsers.get(chatId) || [];
+
+    if (typingData.is_typing) {
+      // 添加输入用户
+      const exists = currentTyping.find(
+        (u) => u.user_id === typingData.user_id,
+      );
+      if (!exists) {
+        typingUsers.set(chatId, [...currentTyping, typingData]);
+      }
+    } else {
+      // 移除输入用户
+      typingUsers.set(
+        chatId,
+        currentTyping.filter((u) => u.user_id !== typingData.user_id),
+      );
+    }
+
+    set({ typingUsers: new Map(typingUsers) });
+  },
+
+  // 处理接收到的消息
+  handleIncomingMessage: (messageData: any) => {
+    const newMessage: Message = {
+      id: messageData.id,
+      chatId: messageData.group_id || messageData.receiver_id || "",
+      type: messageData.message_type,
+      content: messageData.content || "",
+      timestamp: messageData.created_at || new Date().toISOString(),
+      sender: {
+        id: messageData.sender_id,
+        name: "用户", // 这里可以从其他地方获取用户名
+        avatar: "",
+      },
+      isRead: false,
+      imageUrl: messageData.file_url,
+      fileName: messageData.file_name,
+      fileSize: messageData.file_size?.toString(),
+      taskId: messageData.task_id,
+    };
+
+    const { messages } = get();
+    set({ messages: [...messages, newMessage] });
+
+    // 刷新聊天列表
+    get().fetchChatList();
+  },
+
+  // 处理任务更新
+  handleTaskUpdate: (taskUpdate: TaskUpdateNotification) => {
+    console.log("任务状态更新:", taskUpdate);
+    // 这里可以添加任务状态更新的处理逻辑
+    // 比如更新相关聊天中的任务卡片状态
+  },
+
+  // 置顶聊天
+  pinChat: async (chatId: string) => {
+    try {
+      const { chats } = get();
+      const updatedChats = chats.map((chat) =>
+        chat.id === chatId ? { ...chat, isPinned: !chat.isPinned } : chat,
+      );
+      set({ chats: updatedChats });
+    } catch (error) {
+      console.error("置顶聊天失败:", error);
+    }
+  },
+
+  // 静音聊天
+  muteChat: async (chatId: string, muted: boolean) => {
+    try {
+      const { chats } = get();
+      const updatedChats = chats.map((chat) =>
+        chat.id === chatId ? { ...chat, muted } : chat,
+      );
+      set({ chats: updatedChats });
+    } catch (error) {
+      console.error("设置静音失败:", error);
+    }
+  },
+
+  // 删除聊天
+  deleteChat: async (chatId: string) => {
+    try {
+      const { chats } = get();
+      const updatedChats = chats.filter((chat) => chat.id !== chatId);
+      set({ chats: updatedChats });
+    } catch (error) {
+      console.error("删除聊天失败:", error);
+    }
+  },
+
+  // 设置当前聊天
+  setCurrentChat: (chatId: string) => {
+    const { chats } = get();
+    const chat = chats.find((c) => c.id === chatId);
+    set({ currentChat: chat || null });
+  },
+}));

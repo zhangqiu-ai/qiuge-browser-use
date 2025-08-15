@@ -4,26 +4,63 @@ import { ChatList } from "../components/ChatList";
 import { ChatWindow } from "../components/ChatWindow";
 import { GroupChatWindow } from "../components/GroupChatWindow";
 import { useChatStore } from "../../../stores";
+import { useAuthStore } from "../../../stores";
 
 const { Sider, Content } = Layout;
 
 export const WeChatChat = memo(() => {
   const [selectedChatId, setSelectedChatId] = useState<string | null>(null);
-  const { fetchChats, chats } = useChatStore();
+  const [selectedChatType, setSelectedChatType] = useState<"private" | "group">(
+    "private",
+  );
 
+  const {
+    fetchChatList,
+    chats,
+    initWebSocket,
+    disconnectWebSocket,
+    fetchMessages,
+  } = useChatStore();
+
+  const { token } = useAuthStore();
+
+  // 初始化WebSocket和获取聊天列表
   useEffect(() => {
-    fetchChats();
-  }, [fetchChats]);
+    const init = async () => {
+      await fetchChatList();
+
+      if (token) {
+        await initWebSocket(token);
+      }
+    };
+
+    init();
+
+    // 组件卸载时断开WebSocket连接
+    return () => {
+      disconnectWebSocket();
+    };
+  }, [fetchChatList, initWebSocket, disconnectWebSocket, token]);
 
   // 如果没有选中的聊天，默认选择第一个
   useEffect(() => {
     if (selectedChatId === null && chats.length > 0) {
-      setSelectedChatId(chats[0].id);
+      const firstChat = chats[0];
+      setSelectedChatId(firstChat.id);
+      setSelectedChatType(firstChat.type);
     }
   }, [selectedChatId, chats]);
 
-  const selectedChat = chats.find((chat) => chat.id === selectedChatId);
-  const isGroupChat = selectedChat?.type === "group";
+  // 处理聊天选择
+  const handleSelectChat = (chatId: string, chatType: "private" | "group") => {
+    setSelectedChatId(chatId);
+    setSelectedChatType(chatType);
+
+    // 获取消息
+    fetchMessages(chatId, chatType);
+  };
+
+  const isGroupChat = selectedChatType === "group";
 
   return (
     <Layout style={{ height: "100vh", background: "#f5f5f5" }}>
@@ -36,7 +73,7 @@ export const WeChatChat = memo(() => {
         }}
       >
         <ChatList
-          onSelectChat={setSelectedChatId}
+          onSelectChat={handleSelectChat}
           selectedChatId={selectedChatId}
         />
       </Sider>
