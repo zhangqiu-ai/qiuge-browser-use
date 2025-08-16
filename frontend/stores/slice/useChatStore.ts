@@ -109,6 +109,9 @@ interface ChatState {
   // 群组管理
   createGroupChat: (groupData: CreateGroupChatRequest) => Promise<string>;
 
+  // 私聊管理
+  createPrivateChat: (contactId: string) => Promise<string>;
+
   // 任务引用
   sendTaskReference: (
     taskId: string,
@@ -410,6 +413,62 @@ export const useChatStore = create<ChatState>((set, get) => ({
       console.error("创建群聊失败:", error);
       set({ error: "创建群聊失败", isLoading: false });
       message.error("创建群聊失败");
+      throw error;
+    }
+  },
+
+  // 创建私聊
+  createPrivateChat: async (contactId: string) => {
+    try {
+      set({ isLoading: true, error: null });
+
+      // 检查是否已存在聊天
+      const { chats } = get();
+      const existingChat = chats.find(
+        (chat) => chat.type === "private" && chat.id === contactId,
+      );
+
+      if (existingChat) {
+        set({ currentChat: existingChat, isLoading: false });
+        return contactId;
+      }
+
+      // 调用后端API创建或获取私聊会话
+      const response = await chatApi.chatList.createPrivateChat(contactId);
+      const chatItem = response.data;
+
+      // 转换为本地格式
+      const newChat: Chat = {
+        id: chatItem.chat_id,
+        name: chatItem.name,
+        avatar: chatItem.avatar,
+        lastMessage: chatItem.last_message || "",
+        lastMessageTime: chatItem.last_message_time || new Date().toISOString(),
+        unreadCount: chatItem.unread_count,
+        isPinned: chatItem.is_pinned,
+        muted: chatItem.is_muted,
+        type: chatItem.chat_type as "private" | "group",
+      };
+
+      // 添加到聊天列表（如果不存在）
+      const { chats: currentChats } = get();
+      const chatExists = currentChats.find((chat) => chat.id === newChat.id);
+
+      if (!chatExists) {
+        set({
+          chats: [...currentChats, newChat],
+          currentChat: newChat,
+          isLoading: false,
+        });
+      } else {
+        set({ currentChat: newChat, isLoading: false });
+      }
+
+      return contactId;
+    } catch (error) {
+      console.error("创建私聊失败:", error);
+      set({ error: "创建私聊失败", isLoading: false });
+      message.error("创建私聊失败");
       throw error;
     }
   },

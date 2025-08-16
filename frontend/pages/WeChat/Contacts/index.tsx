@@ -2,7 +2,11 @@ import { useEffect, memo } from "react";
 import { ContactList } from "../components/ContactList";
 import { useContactStore } from "../../../stores";
 
-export const WeChatContacts = memo(() => {
+interface WeChatContactsProps {
+  onStartChat?: (contactId: string) => void;
+}
+
+export const WeChatContacts = memo<WeChatContactsProps>(({ onStartChat }) => {
   const { fetchContacts } = useContactStore();
 
   useEffect(() => {
@@ -17,7 +21,7 @@ export const WeChatContacts = memo(() => {
         overflow: "hidden",
       }}
     >
-      <ContactList />
+      <ContactList onStartChat={onStartChat} />
     </div>
   );
 });

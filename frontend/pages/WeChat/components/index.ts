@@ -1,5 +1,6 @@
 export { ChatList } from "./ChatList";
 export { ContactList } from "./ContactList";
+export { ContactDetailSidebar } from "./ContactDetailSidebar";
 export { FavoriteList } from "./FavoriteList";
 export { ChatWindow } from "./ChatWindow";
 export { GroupChatWindow } from "./GroupChatWindow";

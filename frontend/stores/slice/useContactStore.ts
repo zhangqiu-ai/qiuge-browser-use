@@ -18,6 +18,9 @@ export interface Contact {
   signature?: string;
   lastContactTime?: string;
   isBlocked: boolean;
+  position?: string;
+  department?: string;
+  createdAt?: string;
 }
 
 export interface ContactGroup {

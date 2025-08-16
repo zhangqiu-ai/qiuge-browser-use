@@ -3,12 +3,20 @@ import { Input, List, Avatar, Typography, Dropdown, Button, Spin } from "antd";
 import { SearchOutlined, TeamOutlined, PlusOutlined } from "@ant-design/icons";
 import { useContactStore } from "../../../stores";
 import { CreateGroupChatModal } from "./CreateGroupChatModal";
+import { ContactDetailSidebar } from "./ContactDetailSidebar";
+import type { Contact } from "../../../stores/slice/useContactStore";
 
 const { Text } = Typography;
 
-export const ContactList = memo(() => {
+interface ContactListProps {
+  onStartChat?: (contactId: string) => void;
+}
+
+export const ContactList = memo<ContactListProps>(({ onStartChat }) => {
   const [searchText, setSearchText] = useState("");
   const [showCreateGroupModal, setShowCreateGroupModal] = useState(false);
+  const [selectedContact, setSelectedContact] = useState<Contact | null>(null);
+  const [showContactDetail, setShowContactDetail] = useState(false);
   const { contacts, isLoading, fetchContacts } = useContactStore();
 
   // 获取联系人数据
@@ -43,6 +51,18 @@ export const ContactList = memo(() => {
 
   // 排序首字母
   const sortedLetters = Object.keys(groupedContacts).sort();
+
+  // 处理联系人点击
+  const handleContactClick = (contact: Contact) => {
+    setSelectedContact(contact);
+    setShowContactDetail(true);
+  };
+
+  // 处理开始聊天
+  const handleStartChat = (contactId: string) => {
+    setShowContactDetail(false);
+    onStartChat?.(contactId);
+  };
 
   // 新建菜单
   const createMenu = {
@@ -166,6 +186,7 @@ export const ContactList = memo(() => {
                           cursor: "pointer",
                           borderBottom: "1px solid #f7f7f7",
                         }}
+                        onClick={() => handleContactClick(contact)}
                         onMouseEnter={(e) => {
                           e.currentTarget.style.backgroundColor = "#f7f7f7";
                         }}
@@ -229,6 +250,7 @@ export const ContactList = memo(() => {
                     padding: "12px 16px",
                     cursor: "pointer",
                   }}
+                  onClick={() => handleContactClick(contact)}
                   onMouseEnter={(e) => {
                     e.currentTarget.style.backgroundColor = "#f7f7f7";
                   }}
@@ -285,6 +307,14 @@ export const ContactList = memo(() => {
       <CreateGroupChatModal
         open={showCreateGroupModal}
         onCancel={() => setShowCreateGroupModal(false)}
+      />
+
+      {/* 联系人详情侧边栏 */}
+      <ContactDetailSidebar
+        open={showContactDetail}
+        contact={selectedContact}
+        onClose={() => setShowContactDetail(false)}
+        onStartChat={handleStartChat}
       />
     </div>
   );

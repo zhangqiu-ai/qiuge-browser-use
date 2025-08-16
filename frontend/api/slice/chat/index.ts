@@ -104,6 +104,12 @@ export const chatListApi = {
   getChatList: (): Promise<
     ApiResponse<{ data: ChatListItem[]; count: number }>
   > => myAxios.get(config.apiPaths.chat.getChatList),
+
+  // 创建私聊
+  createPrivateChat: (contactId: string): Promise<ApiResponse<ChatListItem>> =>
+    myAxios.post(config.apiPaths.chat.createPrivateChat, {
+      contact_id: contactId,
+    }),
 };
 
 // WebSocket状态API

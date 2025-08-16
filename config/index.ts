@@ -333,6 +333,7 @@ const config = {
       updateMessage: "/api/v1/chat/messages/{id}",
       deleteMessage: "/api/v1/chat/messages/{id}",
       getChatList: "/api/v1/chat/chats",
+      createPrivateChat: "/api/v1/chat/chats/private",
       getOnlineUsers: "/api/v1/chat/online-users",
       getGroupOnlineUsers: "/api/v1/chat/group/{group_id}/online-users",
       getFile: "/api/v1/chat/files/{bucket_name}/{object_name}",

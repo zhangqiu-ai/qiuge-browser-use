@@ -112,6 +112,24 @@ class ChatListItem(BaseModel):
     unread_count: int = 0
     is_pinned: bool = False
     is_muted: bool = False
+
+
+class ChatItemPublic(BaseModel):
+    """公开聊天项信息"""
+    chat_id: str
+    chat_type: str
+    name: str
+    avatar: Optional[str] = None
+    last_message: Optional[str] = None
+    last_message_time: Optional[datetime] = None
+    unread_count: int = 0
+    is_pinned: bool = False
+    is_muted: bool = False
+
+
+class PrivateChatCreate(BaseModel):
+    """创建私聊请求"""
+    contact_id: str = Field(..., description="联系人ID")
     
 
 class ChatListPublic(BaseModel):

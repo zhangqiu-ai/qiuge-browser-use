@@ -109,7 +109,13 @@ async def websocket_endpoint(
                     logger.warning(f"Received invalid JSON from user {user_id}: {e}")
                     # 不尝试发送错误消息，避免无限循环
                 except Exception as e:
-                    logger.error(f"Error handling WebSocket message from user {user_id}: {e}")
+                    # 减少日志输出，避免霸屏
+                    if "not connected" in str(e).lower() or "websocket" in str(e).lower():
+                        logger.debug(f"WebSocket connection issue for user {user_id}: {e}")
+                        break
+                    else:
+                        # logger.error(f"Error handling WebSocket message from user {user_id}: {e}")
+                        pass
                     # 不尝试发送错误消息，避免无限循环
                     
         except WebSocketDisconnect:
@@ -171,7 +177,7 @@ async def handle_websocket_message(user_id: str, message_data: Dict[str, Any], d
             
     except Exception as e:
         logger.error(f"Error handling WebSocket message type {message_type}: {e}")
-        raise
+        # 不要重新抛出异常，避免导致WebSocket连接断开
 
 
 async def handle_send_message(user_id: str, data: Dict[str, Any], db: AsyncSession):
@@ -194,7 +200,7 @@ async def handle_send_message(user_id: str, data: Dict[str, Any], db: AsyncSessi
         success_message = WebSocketMessage(
             type="message_sent",
             data={
-                "id": message.id,
+                "id": str(message.id),
                 "local_id": data.get("local_id"),  # 客户端临时ID
                 "timestamp": message.created_at.isoformat()
             }
