@@ -46,6 +46,22 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
   useEffect(() => {
     if (chatId) {
       fetchMessages(chatId, "private");
+      // 进入聊天时标记所有消息为已读并清空未读消息数
+      const markMessagesAsRead = async () => {
+        try {
+          const { messages, markAsRead, updateUnreadCount } =
+            useChatStore.getState();
+          const chatMessages = messages.filter((msg) => msg.chatId === chatId);
+          if (chatMessages.length > 0) {
+            const messageIds = chatMessages.map((msg) => msg.id);
+            await markAsRead(messageIds);
+          }
+          updateUnreadCount(chatId, 0);
+        } catch (error) {
+          console.error("标记消息已读失败:", error);
+        }
+      };
+      markMessagesAsRead();
     }
   }, [chatId, fetchMessages]);
 
@@ -69,7 +85,7 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
   const addPendingFile = async (file: File) => {
     if (file.size > 100 * 1024 * 1024) {
       message.error("文件大小不能超过 100MB");
-      return;
+      return false;
     }
 
     let fileType: "image" | "file" | "audio" | "video" = "file";
@@ -89,19 +105,36 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
     const fileId =
       Date.now().toString() + Math.random().toString(36).substr(2, 9);
 
-    const newPendingFiles = [
-      ...pendingFiles,
-      {
-        file,
-        preview: previewUrl,
-        type: fileType,
-        id: fileId,
-      },
-    ];
-    setPendingFiles(newPendingFiles);
-    pendingFilesRef.current = newPendingFiles;
+    const newPendingFile = {
+      file,
+      preview: previewUrl,
+      type: fileType,
+      id: fileId,
+    };
 
     console.log("📎 添加待发送文件:", file.name, fileType);
+    return newPendingFile;
+  };
+
+  // 批量添加文件
+  const addMultiplePendingFiles = async (files: FileList | File[]) => {
+    const newFiles: PendingFile[] = [];
+
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      const pendingFile = await addPendingFile(file);
+      if (pendingFile) {
+        newFiles.push(pendingFile);
+      }
+    }
+
+    if (newFiles.length > 0) {
+      const updatedPendingFiles = [...pendingFiles, ...newFiles];
+      setPendingFiles(updatedPendingFiles);
+      pendingFilesRef.current = updatedPendingFiles;
+    }
+
+    return newFiles.length;
   };
 
   // 移除待发送文件
@@ -324,8 +357,10 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
           const fileName = file.name || `pasted-image-${timestamp}.png`;
           const newFile = new File([file], fileName, { type: file.type });
 
-          await addPendingFile(newFile);
-          message.success("图片已添加，可以继续输入文字后发送");
+          const addedCount = await addMultiplePendingFiles([newFile]);
+          if (addedCount > 0) {
+            message.success("图片已添加，可以继续输入文字后发送");
+          }
         }
         return;
       }
@@ -353,16 +388,13 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
     const files = e.dataTransfer.files;
     if (files.length === 0) return;
 
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
-      console.log("📁 检测到拖拽文件:", file.name, file.type, file.size);
-      await addPendingFile(file);
-    }
+    console.log("📁 检测到拖拽文件:", files.length, "个文件");
+    const addedCount = await addMultiplePendingFiles(files);
 
-    if (files.length === 1) {
+    if (addedCount === 1) {
       message.success("文件已添加，可以继续输入文字后发送");
-    } else {
-      message.success(`${files.length} 个文件已添加，可以继续输入文字后发送`);
+    } else if (addedCount > 1) {
+      message.success(`${addedCount} 个文件已添加，可以继续输入文字后发送`);
     }
   };
 
@@ -377,15 +409,12 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
       const files = (event.target as HTMLInputElement).files;
       if (!files) return;
 
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        await addPendingFile(file);
-      }
+      const addedCount = await addMultiplePendingFiles(files);
 
-      if (files.length === 1) {
+      if (addedCount === 1) {
         message.success("文件已添加到预览区域");
-      } else {
-        message.success(`${files.length} 个文件已添加到预览区域`);
+      } else if (addedCount > 1) {
+        message.success(`${addedCount} 个文件已添加到预览区域`);
       }
     };
 
@@ -403,15 +432,12 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
       const files = (event.target as HTMLInputElement).files;
       if (!files) return;
 
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        await addPendingFile(file);
-      }
+      const addedCount = await addMultiplePendingFiles(files);
 
-      if (files.length === 1) {
+      if (addedCount === 1) {
         message.success("图片已添加到预览区域");
-      } else {
-        message.success(`${files.length} 张图片已添加到预览区域`);
+      } else if (addedCount > 1) {
+        message.success(`${addedCount} 张图片已添加到预览区域`);
       }
     };
 

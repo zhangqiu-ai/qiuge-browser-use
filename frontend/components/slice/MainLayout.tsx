@@ -16,6 +16,7 @@ import { authApi } from "../../api";
 import config from "../../../config";
 import { CustomTitleBar } from "./CustomTitleBar";
 import { NotificationDropdown } from "./NotificationDropdown";
+import { UnreadMessagesDropdown } from "./UnreadMessagesDropdown";
 import { rendererIpc } from "../../ipc";
 
 interface MainLayoutProps {
@@ -90,6 +91,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
     // User is logged in, show user dropdown with notifications
     return (
       <div className="flex items-center gap-2">
+        <UnreadMessagesDropdown isDarkMode={isDarkMode} />
         <NotificationDropdown isDarkMode={isDarkMode} />
 
         <Dropdown

@@ -258,7 +258,29 @@ export const ChatList = memo<ChatListProps>(
                 >
                   <List.Item.Meta
                     avatar={
-                      <Badge count={chat.unreadCount} size="small">
+                      <Badge
+                        count={chat.unreadCount}
+                        size="small"
+                        overflowCount={99}
+                        offset={[4, 4]}
+                        styles={{
+                          indicator: {
+                            backgroundColor: "#ff4d4f",
+                            color: "#fff",
+                            fontSize: "12px",
+                            fontWeight: "bold",
+                            minWidth: "16px",
+                            zIndex: 10,
+                            height: "16px",
+                            borderRadius: "8px",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            border: "1px solid #fff",
+                            boxShadow: "0 0 4px rgba(0,0,0,0.2)",
+                          },
+                        }}
+                      >
                         <Avatar
                           size={48}
                           src={chat.avatar}

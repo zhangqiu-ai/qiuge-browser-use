@@ -157,6 +157,13 @@ class ChatService:
         if updated_count > 0:
             await db.commit()
             
+            # 发送已读状态更新的WebSocket通知
+            try:
+                import asyncio
+                asyncio.create_task(ChatService._send_read_status_update(db, user_id, message_uuids))
+            except Exception as e:
+                logger.warning(f"Failed to send read status update notification: {e}")
+            
         return updated_count
         
     @staticmethod
@@ -391,8 +398,10 @@ class ChatService:
                     other_user = user_result.scalar_one_or_none()
                     
                     if other_user:
-                        # 简化未读消息数计算，暂时设为0避免PostgreSQL数组操作问题
-                        unread_count = 0
+                        # 计算未读消息数
+                        unread_count = await ChatService._calculate_unread_count(
+                            db, user_uuid, other_user_id, "private"
+                        )
                         
                         chat_item = ChatListItem(
                             chat_id=str(other_user_id),
@@ -427,8 +436,10 @@ class ChatService:
                 last_message_result = await db.execute(last_message_query)
                 last_message = last_message_result.scalar_one_or_none()
                 
-                # 简化未读消息数计算，暂时设为0避免PostgreSQL数组操作问题
-                unread_count = 0
+                # 计算群组未读消息数
+                unread_count = await ChatService._calculate_unread_count(
+                    db, user_uuid, group.id, "group"
+                )
                 
                 chat_items.append(ChatListItem(
                     chat_id=str(group.id),
@@ -445,7 +456,11 @@ class ChatService:
             
         except Exception as e:
             logger.error(f"Error getting chat list for user {user_id}: {e}")
-            # 如果查询失败，返回空列表而不是抛出异常
+            # 回滚事务并返回空列表
+            try:
+                await db.rollback()
+            except Exception as rollback_error:
+                logger.error(f"Failed to rollback transaction: {rollback_error}")
             chat_items = []
             
         logger.info(f"用户 {user_uuid} 最终聊天列表数量: {len(chat_items)}")
@@ -453,6 +468,69 @@ class ChatService:
             logger.info(f"  - {item.name} (ID: {item.chat_id}, Type: {item.chat_type})")
             
         return chat_items
+    
+    @staticmethod
+    async def _calculate_unread_count(
+        db: AsyncSession,
+        user_id: UUID,
+        chat_id: UUID,
+        chat_type: str
+    ) -> int:
+        """计算未读消息数量"""
+        try:
+            user_id_str = str(user_id)
+            
+            if chat_type == "private":
+                # 私聊：查询对方发给当前用户的未读消息
+                # 获取所有相关消息，然后在Python中过滤
+                query = select(ChatMessage).where(
+                    and_(
+                        ChatMessage.sender_id == chat_id,  # 对方发送的
+                        ChatMessage.receiver_id == user_id,  # 发给当前用户的
+                        ChatMessage.is_deleted == False
+                    )
+                )
+                
+                result = await db.execute(query)
+                messages = result.scalars().all()
+                
+                # 在Python中检查未读消息
+                unread_count = 0
+                for message in messages:
+                    # 检查read_by是否为空或者用户ID不在其中
+                    read_by_list = message.read_by if message.read_by else []
+                    if user_id_str not in read_by_list:
+                        unread_count += 1
+                        
+                logger.debug(f"私聊未读消息详情 - 用户:{user_id}, 对方:{chat_id}, 总消息:{len(messages)}, 未读:{unread_count}")
+                return unread_count
+            else:
+                # 群聊：查询群内其他人发送的未读消息
+                query = select(ChatMessage).where(
+                    and_(
+                        ChatMessage.group_id == chat_id,  # 群聊消息
+                        ChatMessage.sender_id != user_id,  # 非当前用户发送的
+                        ChatMessage.is_deleted == False
+                    )
+                )
+                
+                result = await db.execute(query)
+                messages = result.scalars().all()
+                
+                # 在Python中检查未读消息
+                unread_count = 0
+                for message in messages:
+                    # 检查read_by是否为空或者用户ID不在其中
+                    read_by_list = message.read_by if message.read_by else []
+                    if user_id_str not in read_by_list:
+                        unread_count += 1
+                        
+                logger.debug(f"群聊未读消息详情 - 用户:{user_id}, 群组:{chat_id}, 总消息:{len(messages)}, 未读:{unread_count}")
+                return unread_count
+            
+        except Exception as e:
+            logger.error(f"计算未读消息数失败: {e}")
+            return 0
         
     @staticmethod
     async def send_task_reference_message(
@@ -523,12 +601,33 @@ class ChatService:
         """发送消息通知 - 使用Redis发布"""
         import json
         
-        # 构建发送者信息 - 避免访问关系属性
+        # 动态获取发送者信息以避免关系访问问题
         sender_info = {
             "id": str(message.sender_id),
-            "name": str(message.sender.nickname) or str(message.sender.username),
+            "name": "用户",  # Default value
             "avatar": ""
         }
+
+        try:
+            from app.db.session import async_session
+            from sqlalchemy.ext.asyncio import AsyncSession
+            from sqlalchemy import select
+            
+            async with async_session() as db:
+                sender_query = select(User).where(User.id == message.sender_id)
+                sender_result = await db.execute(sender_query)
+                sender = sender_result.scalar_one_or_none()
+
+                if sender:
+                    sender_info = {
+                        "id": str(sender.id),
+                        "name": sender.nickname or sender.username or sender.email,
+                        "avatar": ""
+                    }
+                else:
+                    logger.warning(f"Sender user not found for ID: {message.sender_id}")
+        except Exception as e:
+            logger.error(f"Error fetching sender info for WebSocket notification: {e}")
         
         # 处理文件URL - 为WebSocket通知生成MinIO预签名URL
         file_url = message.file_url
@@ -604,9 +703,120 @@ class ChatService:
                 # 群聊消息 - 发送给群组中的所有成员
                 # TODO: 获取群组成员并逐一发布
                 logger.info(f"Group message notification not implemented yet for group {message.group_id}")
+            
+            # 发送未读消息数更新通知
+            await ChatService._send_unread_count_update(message, redis_client)
                 
         except Exception as e:
             logger.error(f"Failed to publish chat message notification via Redis: {e}")
+    
+    @staticmethod
+    async def _send_unread_count_update(message: ChatMessage, redis_client):
+        """发送未读消息数更新通知"""
+        import json
+        
+        try:
+            from app.db.session import async_session
+            
+            # 计算接收者的新未读消息数
+            if message.receiver_id:
+                # 私聊消息：计算接收者从发送者的未读消息数
+                async with async_session() as db:
+                    unread_count = await ChatService._calculate_unread_count(
+                        db, message.receiver_id, message.sender_id, "private"
+                    )
+                    
+                    # 发送未读消息数更新通知给接收者
+                    unread_update = {
+                        "type": "unread_count_update",
+                        "data": {
+                            "chat_id": str(message.sender_id),  # 对于接收者来说，chatId是发送者的ID
+                            "chat_type": "private",
+                            "unread_count": unread_count
+                        }
+                    }
+                    
+                    await redis_client.publish(
+                        f"chat_notifications:{message.receiver_id}",
+                        json.dumps(unread_update)
+                    )
+                    
+                    logger.info(f"Published unread count update to receiver {message.receiver_id}: {unread_count}")
+                    
+            elif message.group_id:
+                # 群聊消息：TODO - 需要获取群组成员并计算每个人的未读数
+                logger.debug(f"Group unread count update not implemented for group {message.group_id}")
+                
+        except Exception as e:
+            logger.error(f"Failed to send unread count update: {e}")
+    
+    @staticmethod
+    async def _send_read_status_update(db: AsyncSession, user_id: str, message_ids: List):
+        """发送已读状态更新通知，重新计算未读消息数"""
+        import json
+        from uuid import UUID
+        
+        try:
+            from app.core.redis.redis import get_redis
+            
+            # 获取Redis客户端
+            try:
+                redis_client = await get_redis()
+            except RuntimeError:
+                logger.warning("Redis not initialized, skipping read status update notification")
+                return
+            
+            user_uuid = UUID(user_id) if isinstance(user_id, str) else user_id
+            
+            # 查找这些消息涉及的聊天
+            query = select(ChatMessage).where(ChatMessage.id.in_(message_ids))
+            result = await db.execute(query)
+            messages = result.scalars().all()
+            
+            # 按聊天分组并重新计算未读数
+            chat_updates = {}
+            for message in messages:
+                if message.receiver_id == user_uuid and message.sender_id:
+                    # 私聊消息：为当前用户计算来自发送者的未读数
+                    chat_key = str(message.sender_id)
+                    if chat_key not in chat_updates:
+                        new_unread_count = await ChatService._calculate_unread_count(
+                            db, user_uuid, message.sender_id, "private"
+                        )
+                        chat_updates[chat_key] = {
+                            "chat_id": chat_key,
+                            "chat_type": "private",
+                            "unread_count": new_unread_count
+                        }
+                elif message.group_id:
+                    # 群聊消息：为当前用户计算群组未读数
+                    chat_key = str(message.group_id)
+                    if chat_key not in chat_updates:
+                        new_unread_count = await ChatService._calculate_unread_count(
+                            db, user_uuid, message.group_id, "group"
+                        )
+                        chat_updates[chat_key] = {
+                            "chat_id": chat_key,
+                            "chat_type": "group",
+                            "unread_count": new_unread_count
+                        }
+            
+            # 发送更新通知
+            for chat_update in chat_updates.values():
+                unread_update = {
+                    "type": "unread_count_update",
+                    "data": chat_update
+                }
+                
+                await redis_client.publish(
+                    f"chat_notifications:{user_id}",
+                    json.dumps(unread_update)
+                )
+                
+                logger.info(f"Published read status unread count update: {chat_update}")
+                
+        except Exception as e:
+            logger.error(f"Failed to send read status update: {e}")
             
     @staticmethod
     def determine_message_type_from_file(file_type: str, file_name: str) -> MessageType:

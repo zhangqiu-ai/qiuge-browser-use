@@ -183,6 +183,7 @@ interface ChatState {
     finalUrl?: string,
     realMessageId?: string,
   ) => void;
+  updateUnreadCount: (chatId: string, unreadCount: number) => void;
 }
 
 export const useChatStore = create<ChatState>((set, get) => ({
@@ -220,6 +221,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
       wsManager.onMessage("task_update", get().handleTaskUpdate);
       wsManager.onMessage("user_typing", (data) => {
         get().updateTypingUsers(data.chat_id, data);
+      });
+      wsManager.onMessage("unread_count_update", (data) => {
+        console.log("📬 收到未读消息数更新:", data);
+        get().updateUnreadCount(data.chat_id, data.unread_count);
       });
       wsManager.onMessage("connection_established", (data) => {
         console.log("🔗 WebSocket连接已建立:", data);
@@ -966,5 +971,16 @@ export const useChatStore = create<ChatState>((set, get) => ({
       return msg;
     });
     set({ messages: updatedMessages });
+  },
+
+  // 更新未读消息数
+  updateUnreadCount: (chatId: string, unreadCount: number) => {
+    const { chats } = get();
+    const updatedChats = chats.map((chat) =>
+      chat.id === chatId ? { ...chat, unreadCount } : chat,
+    );
+    set({ chats: updatedChats });
+
+    console.log(`🔔 更新聊天 ${chatId} 的未读消息数为: ${unreadCount}`);
   },
 }));

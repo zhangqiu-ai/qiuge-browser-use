@@ -8,6 +8,7 @@ export { LoginForm } from "./slice/AuthComponents/LoginForm";
 export { RegisterForm } from "./slice/AuthComponents/RegisterForm";
 export { ForgotPasswordForm } from "./slice/AuthComponents/ForgotPasswordForm";
 export { CustomTitleBar } from "./slice/CustomTitleBar";
+export { UnreadMessagesDropdown } from "./slice/UnreadMessagesDropdown";
 export { AuthGuard } from "./slice/AuthGuard";
 export { ProductInfoDisplay } from "./slice/ProductInfoDisplay";
 export { MoldInfoDisplay } from "./slice/MoldInfoDisplay";
