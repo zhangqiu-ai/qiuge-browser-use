@@ -22,6 +22,7 @@ class MessageType(str, enum.Enum):
     AUDIO = "audio"
     VIDEO = "video"
     TASK = "task"
+    REFERENCE = "reference"
 
 
 class ChatMessage(SQLModel, table=True):
@@ -44,6 +45,11 @@ class ChatMessage(SQLModel, table=True):
 
     # 任务引用
     task_id: Optional[uuid.UUID] = Field(default=None, foreign_key="job_task.id")
+
+    # 数据引用字段
+    reference_type: Optional[str] = Field(default=None, max_length=50, description="引用类型")
+    reference_id: Optional[str] = Field(default=None, max_length=50, description="引用的数据ID")
+    reference_data: Optional[dict] = Field(default=None, sa_type=JSON, description="引用时的数据快照")
 
     # 已读状态
     read_by: List[str] = Field(default_factory=list, sa_type=JSON, description="已读用户ID列表")
