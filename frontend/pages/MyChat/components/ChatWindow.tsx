@@ -1,4 +1,4 @@
-import { useState, useEffect, memo } from "react";
+import { useState, useEffect, memo, useRef } from "react";
 import { message } from "antd";
 import { useChatStore, useAuthStore } from "../../../stores";
 import type { Message } from "../../../stores/slice/useChatStore";
@@ -29,6 +29,7 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
   const [currentUserAvatarUrl, setCurrentUserAvatarUrl] = useState<string>("");
   const [isDragOver, setIsDragOver] = useState(false);
   const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
+  const pendingFilesRef = useRef<PendingFile[]>([]);
 
   const { currentChat, messages, fetchMessages } = useChatStore();
   const { userInfo, isLoggedIn } = useAuthStore();
@@ -82,28 +83,30 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
     const fileId =
       Date.now().toString() + Math.random().toString(36).substr(2, 9);
 
-    setPendingFiles((prev) => [
-      ...prev,
+    const newPendingFiles = [
+      ...pendingFiles,
       {
         file,
         preview: previewUrl,
         type: fileType,
         id: fileId,
       },
-    ]);
+    ];
+    setPendingFiles(newPendingFiles);
+    pendingFilesRef.current = newPendingFiles;
 
     console.log("📎 添加待发送文件:", file.name, fileType);
   };
 
   // 移除待发送文件
   const removePendingFile = (fileId: string) => {
-    setPendingFiles((prev) => {
-      const fileToRemove = prev.find((f) => f.id === fileId);
-      if (fileToRemove && fileToRemove.preview) {
-        URL.revokeObjectURL(fileToRemove.preview);
-      }
-      return prev.filter((f) => f.id !== fileId);
-    });
+    const fileToRemove = pendingFiles.find((f) => f.id === fileId);
+    if (fileToRemove && fileToRemove.preview) {
+      URL.revokeObjectURL(fileToRemove.preview);
+    }
+    const newPendingFiles = pendingFiles.filter((f) => f.id !== fileId);
+    setPendingFiles(newPendingFiles);
+    pendingFilesRef.current = newPendingFiles;
   };
 
   // 清空所有待发送文件
@@ -114,14 +117,20 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
       }
     });
     setPendingFiles([]);
+    pendingFilesRef.current = [];
   };
 
   // 组件卸载时清理资源
   useEffect(() => {
     return () => {
-      clearPendingFiles();
+      // 使用ref获取最新的文件列表进行清理
+      pendingFilesRef.current.forEach((file) => {
+        if (file.preview) {
+          URL.revokeObjectURL(file.preview);
+        }
+      });
     };
-  }, [clearPendingFiles]);
+  }, []); // 移除依赖，只在组件卸载时执行
 
   const handleSend = async () => {
     const hasText = messageText.trim();
