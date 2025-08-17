@@ -36,7 +36,7 @@ export interface ChatMember {
 export interface Message {
   id: string;
   chatId: string;
-  type: "text" | "image" | "file" | "audio" | "video" | "task";
+  type: "text" | "image" | "file" | "audio" | "video" | "task" | "reference";
   content: string;
   imageUrl?: string;
   fileName?: string;
@@ -54,15 +54,38 @@ export interface Message {
   uploadStatus?: "uploading" | "success" | "failed";
   uploadProgress?: number;
   localFile?: File; // 用于预览本地文件
+
+  // 数据引用字段
+  referenceType?: string; // 引用类型 (customer, mold, project, etc.)
+  referenceId?: string; // 引用的数据 ID
+  referenceSnapshot?: {
+    // 引用时的数据快照
+    modelName: string; // 模型名称 (客户, 模具, 项目, etc.)
+    title: string; // 标题/主要字段值
+    data: Record<string, any>; // 选中的字段数据
+    displayFields: string[]; // 显示的字段列表
+    timestamp: string; // 引用时间
+  };
 }
 
 export interface SendMessageRequest {
-  type: "text" | "image" | "file" | "audio" | "video" | "task";
+  type: "text" | "image" | "file" | "audio" | "video" | "task" | "reference";
   content: string;
   imageUrl?: string;
   fileName?: string;
   fileSize?: string;
   taskId?: string;
+
+  // 数据引用字段
+  referenceType?: string;
+  referenceId?: string;
+  referenceSnapshot?: {
+    modelName: string;
+    title: string;
+    data: Record<string, any>;
+    displayFields: string[];
+    timestamp: string;
+  };
 }
 
 export interface CreateGroupChatRequest {
@@ -307,6 +330,19 @@ export const useChatStore = create<ChatState>((set, get) => ({
           fileSize: msg.file_size?.toString(),
           taskId: msg.task_id,
           isRecalled: msg.is_recalled,
+
+          // 引用字段映射
+          referenceType: msg.reference_type,
+          referenceId: msg.reference_id,
+          referenceSnapshot: msg.reference_data
+            ? {
+                modelName: msg.reference_data.model_name || "",
+                title: msg.reference_data.title || "",
+                data: msg.reference_data.data || {},
+                displayFields: msg.reference_data.display_fields || [],
+                timestamp: msg.reference_data.timestamp || msg.created_at,
+              }
+            : undefined,
         };
       });
 
@@ -335,6 +371,19 @@ export const useChatStore = create<ChatState>((set, get) => ({
           ? parseInt(messageData.fileSize)
           : undefined,
         file_type: undefined, // 前端暂时不传file_type，让后端从文件推断
+
+        // 引用字段
+        reference_type: messageData.referenceType,
+        reference_id: messageData.referenceId,
+        reference_data: messageData.referenceSnapshot
+          ? {
+              model_name: messageData.referenceSnapshot.modelName,
+              title: messageData.referenceSnapshot.title,
+              data: messageData.referenceSnapshot.data,
+              display_fields: messageData.referenceSnapshot.displayFields,
+              timestamp: messageData.referenceSnapshot.timestamp,
+            }
+          : undefined,
       };
 
       if (chatType === "private") {
@@ -362,6 +411,21 @@ export const useChatStore = create<ChatState>((set, get) => ({
         fileName: response.data.file_name,
         fileSize: response.data.file_size?.toString(),
         taskId: response.data.task_id,
+
+        // 引用字段
+        referenceType: response.data.reference_type,
+        referenceId: response.data.reference_id,
+        referenceSnapshot: response.data.reference_data
+          ? {
+              modelName: response.data.reference_data.model_name || "",
+              title: response.data.reference_data.title || "",
+              data: response.data.reference_data.data || {},
+              displayFields: response.data.reference_data.display_fields || [],
+              timestamp:
+                response.data.reference_data.timestamp ||
+                response.data.created_at,
+            }
+          : undefined,
       };
 
       const { messages } = get();
@@ -720,6 +784,20 @@ export const useChatStore = create<ChatState>((set, get) => ({
       fileName: messageData.file_name,
       fileSize: messageData.file_size?.toString(),
       taskId: messageData.task_id,
+
+      // 引用字段
+      referenceType: messageData.reference_type,
+      referenceId: messageData.reference_id,
+      referenceSnapshot: messageData.reference_data
+        ? {
+            modelName: messageData.reference_data.model_name || "",
+            title: messageData.reference_data.title || "",
+            data: messageData.reference_data.data || {},
+            displayFields: messageData.reference_data.display_fields || [],
+            timestamp:
+              messageData.reference_data.timestamp || messageData.created_at,
+          }
+        : undefined,
     };
 
     // 对于私聊，确定正确的chatId

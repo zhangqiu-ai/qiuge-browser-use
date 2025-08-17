@@ -17,7 +17,8 @@ export type MessageType =
   | "file"
   | "audio"
   | "video"
-  | "task";
+  | "task"
+  | "reference";
 
 // 聊天消息接口
 export interface ChatMessage {
@@ -37,6 +38,17 @@ export interface ChatMessage {
   is_recalled: boolean;
   created_at: string;
   updated_at: string;
+
+  // 数据引用字段
+  reference_type?: string;
+  reference_id?: string;
+  reference_data?: {
+    model_name: string;
+    title: string;
+    data: Record<string, any>;
+    display_fields: string[];
+    timestamp: string;
+  };
 
   // 扩展字段
   sender?: {
@@ -66,6 +78,17 @@ export interface MessageCreate {
   file_name?: string;
   file_size?: number;
   file_type?: string;
+
+  // 数据引用字段
+  reference_type?: string;
+  reference_id?: string;
+  reference_data?: {
+    model_name: string;
+    title: string;
+    data: Record<string, any>;
+    display_fields: string[];
+    timestamp: string;
+  };
 }
 
 // 群组成员

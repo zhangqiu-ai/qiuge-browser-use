@@ -20,6 +20,11 @@ class MessageCreate(BaseModel):
     file_size: Optional[int] = None
     file_type: Optional[str] = None
     
+    # 数据引用字段
+    reference_type: Optional[str] = None
+    reference_id: Optional[str] = None
+    reference_data: Optional[Dict[str, Any]] = None
+    
     
 class MessageUpdate(BaseModel):
     """更新消息请求"""
@@ -40,6 +45,12 @@ class MessagePublic(BaseModel):
     file_size: Optional[int] = None
     file_type: Optional[str] = None
     task_id: Optional[str] = None
+    
+    # 数据引用字段
+    reference_type: Optional[str] = None
+    reference_id: Optional[str] = None
+    reference_data: Optional[Dict[str, Any]] = None
+    
     read_by: List[str] = Field(default_factory=list)
     is_deleted: bool = False
     is_recalled: bool = False

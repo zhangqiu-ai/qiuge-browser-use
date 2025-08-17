@@ -57,18 +57,26 @@ async def create_message(
             except Exception as e:
                 logger.warning(f"Failed to generate presigned URL for new message: {e}")
 
+        # 如果有引用数据，将消息类型设为 REFERENCE
+        display_message_type = message.message_type
+        if message.reference_type and message.reference_data:
+            display_message_type = "reference"
+
         return MessagePublic(
             id=str(message.id),
             sender_id=str(message.sender_id),
             receiver_id=str(message.receiver_id) if message.receiver_id else None,
             group_id=str(message.group_id) if message.group_id else None,
             content=message.content,
-            message_type=message.message_type,
+            message_type=display_message_type,
             file_url=file_url,  # 使用处理后的URL
             file_name=message.file_name,
             file_size=message.file_size,
             file_type=message.file_type,
             task_id=str(message.task_id) if message.task_id else None,
+            reference_type=message.reference_type,
+            reference_id=message.reference_id,
+            reference_data=message.reference_data,
             read_by=message.read_by or [],
             is_deleted=bool(message.is_deleted),
             is_recalled=bool(message.is_recalled),
@@ -140,6 +148,11 @@ async def get_messages(
 
             log.success(f"=====================================file_url: {file_url}")
 
+            # 如果有引用数据，将消息类型设为 REFERENCE
+            display_message_type = message.message_type
+            if message.reference_type and message.reference_data:
+                display_message_type = "reference"
+
             message_list.append(
                 MessagePublic(
                     id=str(message.id),
@@ -147,12 +160,15 @@ async def get_messages(
                     receiver_id=str(message.receiver_id) if message.receiver_id else None,
                     group_id=str(message.group_id) if message.group_id else None,
                     content=message.content,
-                    message_type=message.message_type,
+                    message_type=display_message_type,
                     file_url=file_url,  # 使用处理后的URL
                     file_name=message.file_name,
                     file_size=message.file_size,
                     file_type=message.file_type,
                     task_id=str(message.task_id) if message.task_id else None,
+                    reference_type=message.reference_type,
+                    reference_id=message.reference_id,
+                    reference_data=message.reference_data,
                     read_by=message.read_by or [],
                     is_deleted=bool(message.is_deleted),
                     is_recalled=bool(message.is_recalled),
@@ -294,6 +310,9 @@ async def send_file_message(
             file_size=message.file_size,
             file_type=message.file_type,
             task_id=str(message.task_id) if message.task_id else None,
+            reference_type=message.reference_type,
+            reference_id=message.reference_id,
+            reference_data=message.reference_data,
             read_by=message.read_by or [],
             is_deleted=bool(message.is_deleted),
             is_recalled=bool(message.is_recalled),
@@ -333,6 +352,9 @@ async def send_task_reference(
             content=message.content,
             message_type=message.message_type,
             task_id=str(message.task_id) if message.task_id else None,
+            reference_type=message.reference_type,
+            reference_id=message.reference_id,
+            reference_data=message.reference_data,
             read_by=message.read_by or [],
             is_deleted=bool(message.is_deleted),
             is_recalled=bool(message.is_recalled),

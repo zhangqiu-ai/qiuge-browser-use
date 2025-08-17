@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useState } from "react";
 import {
   Avatar,
   Typography,
@@ -24,6 +24,8 @@ import {
   previewFile,
   isPreviewableFile,
 } from "../../../../common/utils/slice/fileDownload";
+import { ReferenceCard } from "../ReferenceCard";
+import { ReferenceDetailDrawer } from "../ReferenceDetailDrawer";
 import type { Message } from "../../../../stores/slice/useChatStore";
 
 const { Text } = Typography;
@@ -44,6 +46,7 @@ export const MessageItem = memo<MessageItemProps>(
     userInfo,
     formatMessageTime,
   }) => {
+    const [showReferenceDetail, setShowReferenceDetail] = useState(false);
     // 消息右键菜单
     const getMessageMenu = (messageId: string) => ({
       items: [
@@ -436,6 +439,16 @@ export const MessageItem = memo<MessageItemProps>(
               </div>
             </div>
           );
+        case "reference":
+          return (
+            <div style={{ maxWidth: 450 }}>
+              <ReferenceCard
+                message={msg}
+                onViewDetails={() => setShowReferenceDetail(true)}
+                compact={false}
+              />
+            </div>
+          );
         default:
           return (
             <div
@@ -458,84 +471,98 @@ export const MessageItem = memo<MessageItemProps>(
     };
 
     return (
-      <Dropdown trigger={["contextMenu"]} menu={getMessageMenu(msg.id)}>
-        <div
-          style={{
-            display: "flex",
-            justifyContent: isMyMessage ? "flex-end" : "flex-start",
-            alignItems: "flex-start",
-            marginBottom: 16,
-          }}
-        >
-          {!isMyMessage && (
-            <Avatar
-              size={32}
-              src={
-                msg.sender.avatar ||
-                (msg.sender.id
-                  ? userService.getUserAvatarUrl(msg.sender.id)
-                  : undefined)
-              }
-              style={{
-                marginRight: 8,
-                backgroundColor: msg.sender.avatar ? "transparent" : "#52c41a",
-                color: "#ffffff",
-              }}
-            >
-              {!msg.sender.avatar && msg.sender.name.charAt(0)}
-            </Avatar>
-          )}
-
+      <>
+        <Dropdown trigger={["contextMenu"]} menu={getMessageMenu(msg.id)}>
           <div
             style={{
               display: "flex",
-              flexDirection: "column",
-              alignItems: isMyMessage ? "flex-end" : "flex-start",
+              justifyContent: isMyMessage ? "flex-end" : "flex-start",
+              alignItems: "flex-start",
+              marginBottom: 16,
             }}
           >
             {!isMyMessage && (
-              <Text type="secondary" style={{ fontSize: 12, marginBottom: 4 }}>
-                {msg.sender.name} {formatMessageTime(msg.timestamp)}
-              </Text>
+              <Avatar
+                size={32}
+                src={
+                  msg.sender.avatar ||
+                  (msg.sender.id
+                    ? userService.getUserAvatarUrl(msg.sender.id)
+                    : undefined)
+                }
+                style={{
+                  marginRight: 8,
+                  backgroundColor: msg.sender.avatar
+                    ? "transparent"
+                    : "#52c41a",
+                  color: "#ffffff",
+                }}
+              >
+                {!msg.sender.avatar && msg.sender.name.charAt(0)}
+              </Avatar>
             )}
 
-            <div style={{ position: "relative" }}>
-              {renderMessageContent()}
-
-              {isMyMessage && (
-                <Text
-                  type="secondary"
-                  style={{
-                    fontSize: 11,
-                    marginTop: 4,
-                    display: "block",
-                    textAlign: "right",
-                  }}
-                >
-                  {formatMessageTime(msg.timestamp)}
-                </Text>
-              )}
-            </div>
-          </div>
-
-          {isMyMessage && (
-            <Avatar
-              size={32}
-              src={currentUserAvatarUrl}
+            <div
               style={{
-                marginLeft: 8,
-                backgroundColor: currentUserAvatarUrl
-                  ? "transparent"
-                  : "#1890ff",
-                color: "#ffffff",
+                display: "flex",
+                flexDirection: "column",
+                alignItems: isMyMessage ? "flex-end" : "flex-start",
               }}
             >
-              {!currentUserAvatarUrl &&
-                (userInfo?.nickname || userInfo?.username || "我").charAt(0)}
-            </Avatar>
-          )}
-        </div>
-      </Dropdown>
+              {!isMyMessage && (
+                <Text
+                  type="secondary"
+                  style={{ fontSize: 12, marginBottom: 4 }}
+                >
+                  {msg.sender.name} {formatMessageTime(msg.timestamp)}
+                </Text>
+              )}
+
+              <div style={{ position: "relative" }}>
+                {renderMessageContent()}
+
+                {isMyMessage && (
+                  <Text
+                    type="secondary"
+                    style={{
+                      fontSize: 11,
+                      marginTop: 4,
+                      display: "block",
+                      textAlign: "right",
+                    }}
+                  >
+                    {formatMessageTime(msg.timestamp)}
+                  </Text>
+                )}
+              </div>
+            </div>
+
+            {isMyMessage && (
+              <Avatar
+                size={32}
+                src={currentUserAvatarUrl}
+                style={{
+                  marginLeft: 8,
+                  backgroundColor: currentUserAvatarUrl
+                    ? "transparent"
+                    : "#1890ff",
+                  color: "#ffffff",
+                }}
+              >
+                {!currentUserAvatarUrl &&
+                  (userInfo?.nickname || userInfo?.username || "我").charAt(0)}
+              </Avatar>
+            )}
+          </div>
+        </Dropdown>
+
+        {/* 引用详情抽屉 */}
+        <ReferenceDetailDrawer
+          visible={showReferenceDetail}
+          onClose={() => setShowReferenceDetail(false)}
+          message={msg}
+        />
+      </>
     );
   },
 );

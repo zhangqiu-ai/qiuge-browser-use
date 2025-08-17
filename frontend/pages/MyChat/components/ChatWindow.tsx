@@ -11,6 +11,7 @@ import {
   Toolbar,
   MessageInput,
 } from "./chat-window";
+import { ReferenceCardPreview } from "./ReferenceCard";
 
 interface ChatWindowProps {
   chatId: string;
@@ -29,6 +30,9 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
   const [currentUserAvatarUrl, setCurrentUserAvatarUrl] = useState<string>("");
   const [isDragOver, setIsDragOver] = useState(false);
   const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
+  const [pendingReferences, setPendingReferences] = useState<
+    Partial<Message>[]
+  >([]);
   const pendingFilesRef = useRef<PendingFile[]>([]);
 
   const { currentChat, messages, fetchMessages } = useChatStore();
@@ -120,6 +124,21 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
     pendingFilesRef.current = [];
   };
 
+  // 添加待发送引用
+  const addPendingReference = (referenceMessage: Partial<Message>) => {
+    setPendingReferences((prev) => [...prev, referenceMessage]);
+  };
+
+  // 移除待发送引用
+  const removePendingReference = (index: number) => {
+    setPendingReferences((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  // 清空所有待发送引用
+  const clearPendingReferences = () => {
+    setPendingReferences([]);
+  };
+
   // 组件卸载时清理资源
   useEffect(() => {
     return () => {
@@ -135,14 +154,17 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
   const handleSend = async () => {
     const hasText = messageText.trim();
     const hasFiles = pendingFiles.length > 0;
+    const hasReferences = pendingReferences.length > 0;
 
-    if (!hasText && !hasFiles) return;
+    if (!hasText && !hasFiles && !hasReferences) return;
 
     // 立即清空输入框，给用户立即反馈
     const textToSend = messageText.trim();
     const filesToSend = [...pendingFiles];
+    const referencesToSend = [...pendingReferences];
     setMessageText("");
     clearPendingFiles();
+    clearPendingReferences();
 
     try {
       const { sendMessage, addTemporaryMessage, updateMessageUploadStatus } =
@@ -245,6 +267,19 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
               message.error(`文件 ${pendingFile.file.name} 上传失败`);
             }
           })();
+        }
+      }
+
+      // 3. 发送引用消息
+      if (hasReferences) {
+        for (const referenceToSend of referencesToSend) {
+          await sendMessage(chatId, "private", {
+            type: "reference",
+            content: referenceToSend.content || "",
+            referenceType: referenceToSend.referenceType,
+            referenceId: referenceToSend.referenceId,
+            referenceSnapshot: referenceToSend.referenceSnapshot,
+          });
         }
       }
 
@@ -458,6 +493,25 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
           removePendingFile={removePendingFile}
         />
 
+        {/* 引用预览区域 */}
+        {pendingReferences.length > 0 && (
+          <div
+            style={{ padding: "12px 20px", borderBottom: "1px solid #f0f0f0" }}
+          >
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              {pendingReferences.map((reference, index) => (
+                <div key={index} style={{ position: "relative" }}>
+                  <ReferenceCardPreview
+                    referenceType={reference.referenceType!}
+                    referenceSnapshot={reference.referenceSnapshot!}
+                    onRemove={() => removePendingReference(index)}
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* 工具栏 */}
         <Toolbar
           handleImageButtonClick={handleImageButtonClick}
@@ -473,6 +527,8 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
           setIsComposing={setIsComposing}
           handleSend={handleSend}
           pendingFilesLength={pendingFiles.length}
+          pendingReferencesLength={pendingReferences.length}
+          onReferenceAdd={addPendingReference}
         />
       </div>
     </div>

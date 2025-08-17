@@ -36,23 +36,39 @@ class ChatService:
         task_uuid = UUID(message_data.task_id) if message_data.task_id and isinstance(message_data.task_id, str) else message_data.task_id
         
         # 创建消息对象
-        message = ChatMessage(
-            sender_id=sender_uuid,
-            receiver_id=receiver_uuid,
-            group_id=group_uuid,
-            content=message_data.content,
-            message_type=message_data.message_type,
-            task_id=task_uuid,
-            file_url=message_data.file_url,
-            file_name=message_data.file_name,
-            file_size=message_data.file_size,
-            file_type=message_data.file_type,
-            read_by=[str(sender_uuid)]  # 发送者默认已读，数组中存储字符串
-        )
-        
-        db.add(message)
-        await db.commit()
-        await db.refresh(message)
+        try:
+            # 对于引用消息，暂时使用 TEXT 类型存储，通过 reference_type 和 reference_data 来区分
+            actual_message_type = message_data.message_type
+            if actual_message_type == MessageType.REFERENCE:
+                actual_message_type = MessageType.TEXT
+            
+            message = ChatMessage(
+                sender_id=sender_uuid,
+                receiver_id=receiver_uuid,
+                group_id=group_uuid,
+                content=message_data.content,
+                message_type=actual_message_type,
+                task_id=task_uuid,
+                file_url=message_data.file_url,
+                file_name=message_data.file_name,
+                file_size=message_data.file_size,
+                file_type=message_data.file_type,
+                reference_type=message_data.reference_type,
+                reference_id=message_data.reference_id,
+                reference_data=message_data.reference_data,
+                read_by=[str(sender_uuid)]  # 发送者默认已读，数组中存储字符串
+            )
+            
+            logger.info(f"Creating message with reference_id: {message_data.reference_id}, type: {type(message_data.reference_id)}")
+            logger.info(f"Reference data: {message_data.reference_data}")
+            
+            db.add(message)
+            await db.commit()
+            await db.refresh(message)
+        except Exception as e:
+            logger.error(f"Error creating message: {e}")
+            await db.rollback()
+            raise
         
         # 在数据库事务成功后，异步发送WebSocket通知
         # 使用 asyncio.create_task 确保不阻塞主流程
@@ -547,6 +563,9 @@ class ChatService:
                 "file_size": message.file_size,
                 "file_type": message.file_type,
                 "task_id": str(message.task_id) if message.task_id else None,
+                "reference_type": message.reference_type,
+                "reference_id": message.reference_id,
+                "reference_data": message.reference_data,
                 "created_at": message.created_at.isoformat(),
                 "sender": sender_info
             }
