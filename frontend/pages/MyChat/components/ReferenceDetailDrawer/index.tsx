@@ -105,6 +105,7 @@ export const ReferenceDetailDrawer: React.FC<ReferenceDetailDrawerProps> = ({
       placement="right"
       onClose={onClose}
       open={visible}
+      getContainer={false}
       width={600}
     >
       <Space direction="vertical" style={{ width: "100%" }} size="large">

@@ -12,7 +12,7 @@ export const Favorites = memo(() => {
   return (
     <div
       style={{
-        height: "100vh",
+        height: "100%",
         background: "#ffffff",
         overflow: "hidden",
       }}

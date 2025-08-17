@@ -12,7 +12,6 @@ export { Suppliers } from "./Suppliers";
 export { AssemblyManagement } from "./Products/AssemblyManagement";
 export { ProductManagement } from "./Products/ProductManagement";
 export { JobTasks } from "./JobTasks";
-export { MyChat } from "./MyChat";
 export { Chat } from "./MyChat/Chat";
 export { Contacts } from "./MyChat/Contacts";
 export { Favorites } from "./MyChat/Favorites";

@@ -444,10 +444,12 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
     <div
       style={{
         height: "100%",
+        maxHeight: "100%",
         display: "flex",
         flexDirection: "column",
         backgroundColor: "#f7f7f7",
         position: "relative",
+        overflow: "hidden",
       }}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}

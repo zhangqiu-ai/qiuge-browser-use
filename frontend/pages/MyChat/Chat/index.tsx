@@ -71,7 +71,7 @@ export const Chat = memo(() => {
   const isGroupChat = selectedChatType === "group";
 
   return (
-    <Layout style={{ height: "100vh", background: "#f5f5f5" }}>
+    <Layout style={{ height: "100%", background: "#f5f5f5" }}>
       {/* 聊天列表 */}
       <Sider
         width={320}

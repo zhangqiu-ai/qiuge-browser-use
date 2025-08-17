@@ -21,7 +21,6 @@ import {
   MoreOutlined,
   CloseOutlined,
 } from "@ant-design/icons";
-import { useChatStore } from "../../../stores";
 import type { Contact } from "../../../stores/slice/useContactStore";
 
 const { Title, Text, Paragraph } = Typography;
@@ -36,7 +35,6 @@ interface ContactDetailSidebarProps {
 export const ContactDetailSidebar = memo<ContactDetailSidebarProps>(
   ({ open, contact, onClose, onStartChat }) => {
     const [isLoading, setIsLoading] = useState(false);
-    const { createPrivateChat } = useChatStore();
 
     // 开始聊天
     const handleStartChat = async () => {
@@ -45,18 +43,16 @@ export const ContactDetailSidebar = memo<ContactDetailSidebarProps>(
       try {
         setIsLoading(true);
 
-        console.log("开始创建聊天会话:", contact.id);
-
-        // 创建或获取私聊会话
-        const chatId = await createPrivateChat(contact.id);
-
-        console.log("聊天会话创建成功，chatId:", chatId);
+        console.log(
+          "ContactDetailSidebar: 开始创建聊天会话 contactId:",
+          contact.id,
+        );
 
         // 关闭侧边栏
         onClose();
 
-        // 通知父组件切换到聊天界面（使用正确的chatId）
-        onStartChat?.(chatId);
+        // 通知父组件切换到聊天界面（传递contactId，让父组件处理chatId的创建和跳转）
+        onStartChat?.(contact.id);
 
         message.success("已开始聊天");
       } catch (error) {
@@ -86,6 +82,7 @@ export const ContactDetailSidebar = memo<ContactDetailSidebarProps>(
         open={open}
         onClose={onClose}
         closeIcon={false}
+        getContainer={false}
         styles={{
           body: { padding: 0 },
           header: { display: "none" },
