@@ -1,5 +1,14 @@
 import { useState, memo } from "react";
-import { Input, List, Avatar, Badge, Typography, Dropdown, Button } from "antd";
+import {
+  Input,
+  List,
+  Avatar,
+  Badge,
+  Typography,
+  Dropdown,
+  Button,
+  Modal,
+} from "antd";
 import {
   SearchOutlined,
   PlusOutlined,
@@ -20,7 +29,7 @@ export const ChatList = memo<ChatListProps>(
   ({ onSelectChat, selectedChatId }) => {
     const [searchText, setSearchText] = useState("");
     const [showCreateGroupModal, setShowCreateGroupModal] = useState(false);
-    const { chats } = useChatStore();
+    const { chats, deleteChat, pinChat, muteChat } = useChatStore();
 
     // 过滤聊天列表
     const filteredChats = chats.filter((chat) =>
@@ -50,16 +59,56 @@ export const ChatList = memo<ChatListProps>(
       }
     };
 
+    // 处理删除聊天
+    const handleDeleteChat = (chat: (typeof chats)[0]) => {
+      Modal.confirm({
+        title: "删除聊天",
+        content: `确定要删除与 "${chat.name}" 的聊天记录吗？此操作不可恢复。`,
+        okText: "删除",
+        cancelText: "取消",
+        okButtonProps: { danger: true },
+        onOk: async () => {
+          try {
+            await deleteChat(chat.id, chat.type);
+            // 如果删除的是当前选中的聊天，清空选择
+            if (selectedChatId === chat.id) {
+              onSelectChat("", "private");
+            }
+          } catch (error) {
+            // 错误已在store中处理
+          }
+        },
+      });
+    };
+
+    // 处理置顶聊天
+    const handlePinChat = async (chatId: string) => {
+      try {
+        await pinChat(chatId);
+      } catch (error) {
+        // 错误已在store中处理
+      }
+    };
+
+    // 处理静音聊天
+    const handleMuteChat = async (chatId: string, chat: (typeof chats)[0]) => {
+      try {
+        await muteChat(chatId, !chat.muted);
+      } catch (error) {
+        // 错误已在store中处理
+      }
+    };
+
     // 右键菜单
-    const getContextMenu = (chatId: string) => ({
+    const getContextMenu = (chat: (typeof chats)[0]) => ({
       items: [
         {
           key: "pin",
-          label: "置顶聊天",
+          label: chat.isPinned ? "取消置顶" : "置顶聊天",
         },
         {
           key: "mute",
-          label: "消息免打扰",
+          label: chat.muted ? "取消免打扰" : "消息免打扰",
         },
         {
           key: "delete",
@@ -69,7 +118,17 @@ export const ChatList = memo<ChatListProps>(
       ],
       onClick: (e: any) => {
         e.domEvent.stopPropagation();
-        console.log("Context menu clicked:", e.key, chatId);
+        switch (e.key) {
+          case "pin":
+            handlePinChat(chat.id);
+            break;
+          case "mute":
+            handleMuteChat(chat.id, chat);
+            break;
+          case "delete":
+            handleDeleteChat(chat);
+            break;
+        }
       },
     });
 
@@ -171,7 +230,7 @@ export const ChatList = memo<ChatListProps>(
             renderItem={(chat) => (
               <Dropdown
                 trigger={["contextMenu"]}
-                menu={getContextMenu(chat.id)}
+                menu={getContextMenu(chat)}
                 key={chat.id}
               >
                 <List.Item

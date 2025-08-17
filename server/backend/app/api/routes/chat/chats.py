@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import AsyncSessionDep, get_current_user
 from app.models import User
-from .schemas import ChatListPublic, PrivateChatCreate, ChatItemPublic
+from .schemas import ChatListPublic, PrivateChatCreate, ChatItemPublic, Message
 from .service import ChatService
 
 router = APIRouter()
@@ -64,6 +64,30 @@ async def create_private_chat(
             is_muted=chat_item.is_muted,
         )
 
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.delete("/{chat_id}", response_model=Message)
+async def delete_chat(
+    chat_id: str,
+    chat_type: str,
+    db: AsyncSessionDep,
+    current_user: User = Depends(get_current_user),
+):
+    """删除聊天记录"""
+    try:
+        success = await ChatService.delete_chat(
+            db, current_user.id, chat_id, chat_type
+        )
+        
+        if not success:
+            raise HTTPException(status_code=404, detail="聊天记录不存在或无权限删除")
+        
+        return Message(message="聊天记录删除成功")
+        
     except HTTPException:
         raise
     except Exception as e:

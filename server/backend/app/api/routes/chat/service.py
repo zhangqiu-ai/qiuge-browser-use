@@ -564,3 +564,73 @@ class ChatService:
         )
         
         await redis_handler.publish_group_message(str(group.id), ws_message.dict())
+        
+    @staticmethod
+    async def delete_chat(
+        db: AsyncSession,
+        user_id: str,
+        chat_id: str,
+        chat_type: str
+    ) -> bool:
+        """删除聊天记录"""
+        from uuid import UUID
+        
+        # 确保ID是UUID类型
+        user_uuid = UUID(user_id) if isinstance(user_id, str) else user_id
+        chat_uuid = UUID(chat_id) if isinstance(chat_id, str) else chat_id
+        
+        logger.info(f"删除聊天记录: user_id={user_uuid}, chat_id={chat_uuid}, chat_type={chat_type}")
+        
+        try:
+            if chat_type == "private":
+                # 对于私聊，删除与指定用户的所有消息记录
+                query = select(ChatMessage).where(
+                    and_(
+                        or_(
+                            and_(ChatMessage.sender_id == user_uuid, ChatMessage.receiver_id == chat_uuid),
+                            and_(ChatMessage.sender_id == chat_uuid, ChatMessage.receiver_id == user_uuid)
+                        ),
+                        ChatMessage.group_id.is_(None),
+                        ChatMessage.is_deleted == False
+                    )
+                )
+                
+                result = await db.execute(query)
+                messages = result.scalars().all()
+                
+                # 软删除消息
+                for message in messages:
+                    message.is_deleted = True
+                
+                logger.info(f"标记删除了 {len(messages)} 条私聊消息")
+                
+            elif chat_type == "group":
+                # 对于群聊，可以考虑从群组中移除用户或者标记消息为删除
+                # 这里我们选择软删除该用户在群组中的所有消息
+                query = select(ChatMessage).where(
+                    and_(
+                        ChatMessage.group_id == chat_uuid,
+                        ChatMessage.sender_id == user_uuid,
+                        ChatMessage.is_deleted == False
+                    )
+                )
+                
+                result = await db.execute(query)
+                messages = result.scalars().all()
+                
+                # 软删除消息
+                for message in messages:
+                    message.is_deleted = True
+                
+                logger.info(f"标记删除了 {len(messages)} 条群聊消息")
+            else:
+                logger.warning(f"不支持的聊天类型: {chat_type}")
+                return False
+                
+            await db.commit()
+            return True
+            
+        except Exception as e:
+            logger.error(f"删除聊天记录失败: {e}")
+            await db.rollback()
+            return False

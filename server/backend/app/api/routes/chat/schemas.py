@@ -174,3 +174,8 @@ class WebSocketMessage(BaseModel):
 class MarkAsReadRequest(BaseModel):
     """标记已读请求"""
     message_ids: List[str] = Field(..., min_items=1)
+
+
+class Message(BaseModel):
+    """通用消息响应"""
+    message: str

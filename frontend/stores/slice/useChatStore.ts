@@ -133,7 +133,7 @@ interface ChatState {
   // 聊天管理
   pinChat: (chatId: string) => Promise<void>;
   muteChat: (chatId: string, muted: boolean) => Promise<void>;
-  deleteChat: (chatId: string) => Promise<void>;
+  deleteChat: (chatId: string, chatType: "private" | "group") => Promise<void>;
   setCurrentChat: (chatId: string) => void;
 }
 
@@ -614,13 +614,33 @@ export const useChatStore = create<ChatState>((set, get) => ({
   },
 
   // 删除聊天
-  deleteChat: async (chatId: string) => {
+  deleteChat: async (chatId: string, chatType: "private" | "group") => {
     try {
-      const { chats } = get();
+      set({ isLoading: true, error: null });
+
+      // 调用后端API删除聊天
+      await chatApi.chatList.deleteChat(chatId, chatType);
+
+      // 从本地状态中移除聊天
+      const { chats, currentChat } = get();
       const updatedChats = chats.filter((chat) => chat.id !== chatId);
-      set({ chats: updatedChats });
+
+      // 如果删除的是当前聊天，清空当前聊天
+      const newCurrentChat = currentChat?.id === chatId ? null : currentChat;
+
+      set({
+        chats: updatedChats,
+        currentChat: newCurrentChat,
+        messages: newCurrentChat ? get().messages : [], // 如果删除当前聊天，清空消息
+        isLoading: false,
+      });
+
+      message.success("删除聊天成功");
     } catch (error) {
       console.error("删除聊天失败:", error);
+      set({ error: "删除聊天失败", isLoading: false });
+      message.error("删除聊天失败");
+      throw error;
     }
   },
 

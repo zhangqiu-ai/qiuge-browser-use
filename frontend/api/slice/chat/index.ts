@@ -110,6 +110,18 @@ export const chatListApi = {
     myAxios.post(config.apiPaths.chat.createPrivateChat, {
       contact_id: contactId,
     }),
+
+  // 删除聊天
+  deleteChat: (
+    chatId: string,
+    chatType: "private" | "group",
+  ): Promise<ApiResponse<{ message: string }>> =>
+    myAxios.delete(
+      config.apiPaths.chat.deleteChat.replace("{chat_id}", chatId),
+      {
+        params: { chat_type: chatType },
+      },
+    ),
 };
 
 // WebSocket状态API
