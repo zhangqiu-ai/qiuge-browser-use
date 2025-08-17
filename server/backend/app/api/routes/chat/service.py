@@ -43,6 +43,10 @@ class ChatService:
             content=message_data.content,
             message_type=message_data.message_type,
             task_id=task_uuid,
+            file_url=message_data.file_url,
+            file_name=message_data.file_name,
+            file_size=message_data.file_size,
+            file_type=message_data.file_type,
             read_by=[str(sender_uuid)]  # 发送者默认已读，数组中存储字符串
         )
         
@@ -50,11 +54,13 @@ class ChatService:
         await db.commit()
         await db.refresh(message)
         
-        # 发送WebSocket通知 (临时禁用以避免错误循环)
+        # 在数据库事务成功后，异步发送WebSocket通知
+        # 使用 asyncio.create_task 确保不阻塞主流程
+        import asyncio
         try:
-            await ChatService._send_message_notification(message)
+            asyncio.create_task(ChatService._send_message_notification(message))
         except Exception as e:
-            logger.warning(f"WebSocket notification failed: {e}")
+            logger.warning(f"Failed to create WebSocket notification task: {e}")
             # 不影响消息创建，继续执行
         
         return message
@@ -516,7 +522,11 @@ class ChatService:
                 "receiver_id": str(message.receiver_id) if message.receiver_id else None,
                 "group_id": str(message.group_id) if message.group_id else None,
                 "content": message.content,
-                "message_type": message.message_type,
+                "message_type": message.message_type.value if message.message_type else "text",  # 转换枚举为字符串
+                "file_url": message.file_url,
+                "file_name": message.file_name,
+                "file_size": message.file_size,
+                "file_type": message.file_type,
                 "task_id": str(message.task_id) if message.task_id else None,
                 "created_at": message.created_at.isoformat(),
                 "sender": sender_info
@@ -525,7 +535,14 @@ class ChatService:
         
         try:
             from app.core.redis.redis import get_redis
-            redis_client = await get_redis()
+            
+            # 在没有request的上下文中使用全局Redis客户端
+            try:
+                redis_client = await get_redis()
+            except RuntimeError:
+                # 如果Redis没有初始化，跳过WebSocket通知
+                logger.warning("Redis not initialized, skipping WebSocket notification")
+                return
             
             if message.receiver_id:
                 # 私聊消息 - 通过Redis发布给接收者
@@ -547,6 +564,24 @@ class ChatService:
                 
         except Exception as e:
             logger.error(f"Failed to publish chat message notification via Redis: {e}")
+            
+    @staticmethod
+    def determine_message_type_from_file(file_type: str, file_name: str) -> MessageType:
+        """根据文件类型确定消息类型"""
+        # 图片类型
+        if file_type.startswith('image/'):
+            return MessageType.IMAGE
+        
+        # 音频类型
+        if file_type.startswith('audio/'):
+            return MessageType.AUDIO
+            
+        # 视频类型
+        if file_type.startswith('video/'):
+            return MessageType.VIDEO
+            
+        # 其他文件类型
+        return MessageType.FILE
             
     @staticmethod
     async def _send_recall_notification(message: ChatMessage):

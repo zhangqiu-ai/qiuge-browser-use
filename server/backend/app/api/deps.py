@@ -1,9 +1,9 @@
 from collections.abc import AsyncGenerator
-from typing import Annotated, List
+from typing import Annotated, List, Optional
 
 import jwt
-from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
+from fastapi import Depends, HTTPException, status, Request
+from fastapi.security import OAuth2PasswordBearer, HTTPBearer
 from jwt.exceptions import InvalidTokenError
 from pydantic import ValidationError
 from sqlmodel.ext.asyncio.session import AsyncSession
@@ -16,6 +16,12 @@ from app.models.role.types import Permission
 
 reusable_oauth2 = OAuth2PasswordBearer(
     tokenUrl=f"{settings.API_V1_STR}/login/access-token"
+)
+
+# 可选的Bearer认证（不强制要求token）
+optional_oauth2 = OAuth2PasswordBearer(
+    tokenUrl=f"{settings.API_V1_STR}/login/access-token", 
+    auto_error=False
 )
 
 async def get_session() -> AsyncGenerator[AsyncSession, None]:
@@ -47,6 +53,28 @@ async def get_current_user(
     return user
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+async def get_current_user_optional(
+    session: AsyncSessionDep,
+    token: Annotated[Optional[str], Depends(optional_oauth2)]
+) -> Optional[User]:
+    """获取当前用户（可选，不强制要求认证）"""
+    if not token:
+        return None
+    
+    try:
+        payload = jwt.decode(
+            token, settings.SECRET_KEY, algorithms=[security.ALGORITHM]
+        )
+        token_data = TokenPayload(**payload)
+    except (InvalidTokenError, ValidationError):
+        return None
+    
+    user = await session.get(User, token_data.sub)
+    if not user or not user.is_active:
+        return None
+    
+    return user
 
 async def get_current_active_user(
     current_user: CurrentUser,

@@ -14,6 +14,12 @@ class MessageCreate(BaseModel):
     message_type: MessageType = MessageType.TEXT
     task_id: Optional[str] = None
     
+    # 文件相关字段
+    file_url: Optional[str] = None
+    file_name: Optional[str] = None
+    file_size: Optional[int] = None
+    file_type: Optional[str] = None
+    
     
 class MessageUpdate(BaseModel):
     """更新消息请求"""

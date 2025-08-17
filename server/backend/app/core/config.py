@@ -145,6 +145,26 @@ class Settings(BaseSettings):
     MINIO_ROOT_PASSWORD: str = "minioadmin"
     MINIO_SECURE: bool = False  # 局域网通常不使用HTTPS
     
+    # File storage settings
+    FILE_BUCKET_NAME: str = "chat-files"
+    FILE_MAX_SIZE_MB: int = 100  # 最大文件大小（MB）
+    FILE_PRESIGNED_URL_EXPIRE_HOURS: int = 24 * 7  # 预签名URL过期时间（小时）
+    FILE_ACCESS_TOKEN_EXPIRE_HOURS: int = 24  # 文件访问令牌过期时间（小时）
+    FILE_ALLOWED_EXTENSIONS: str = "jpg,jpeg,png,gif,bmp,webp,svg,pdf,doc,docx,xls,xlsx,ppt,pptx,txt,mp3,wav,m4a,aac,flac,mp4,avi,mov,wmv,flv,webm,zip,rar,7z,tar,gz"
+    
+    @computed_field
+    @property
+    def MINIO_ENDPOINT(self) -> str:
+        """获取MinIO端点"""
+        return f"{self.MINIO_HOST}:{self.MINIO_PORT}"
+    
+    @computed_field
+    @property
+    def MINIO_URL(self) -> str:
+        """获取MinIO访问URL"""
+        protocol = "https" if self.MINIO_SECURE else "http"
+        return f"{protocol}://{self.MINIO_HOST}:{self.MINIO_PORT}"
+    
 
     def _check_default_secret(self, var_name: str, value: str | None) -> None:
         if value == "changethis":

@@ -60,6 +60,12 @@ export interface MessageCreate {
   content?: string;
   message_type?: MessageType;
   task_id?: string;
+
+  // 文件相关字段
+  file_url?: string;
+  file_name?: string;
+  file_size?: number;
+  file_type?: string;
 }
 
 // 群组成员

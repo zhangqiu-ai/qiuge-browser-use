@@ -97,7 +97,7 @@ async def chat_websocket_endpoint(
                 message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1)
                 if message and message["type"] == "message":
                     data = json.loads(message["data"])
-                    log.info(f"Received Redis chat message for user {user_id}: {data}")
+                    # log.info(f"Received Redis chat message for user {user_id}: {data}")
                     # 发送消息到客户端
                     await websocket.send_json(data)
                 
@@ -105,7 +105,7 @@ async def chat_websocket_endpoint(
                 try:
                     client_message = await asyncio.wait_for(websocket.receive_text(), timeout=0.1)
                     message_data = json.loads(client_message)
-                    log.info(f"Received client message from user {user_id}: {message_data}")
+                    # log.info(f"Received client message from user {user_id}: {message_data}")
                     
                     # 处理客户端消息
                     async with async_session_maker() as db:
@@ -128,7 +128,7 @@ async def chat_websocket_endpoint(
                 if not active_chat_connections[user_id]:
                     del active_chat_connections[user_id]
             await pubsub.unsubscribe(f"chat_notifications:{user_id}")
-            log.info(f"Chat WebSocket cleanup completed for user {user_id}")
+            # log.info(f"Chat WebSocket cleanup completed for user {user_id}")
             
     except Exception as e:
         log.error(f"Chat WebSocket connection error: {e}")
@@ -141,7 +141,7 @@ async def handle_client_message(user_id: str, message_data: Dict[str, Any], db: 
         message_type = message_data.get("type")
         data = message_data.get("data", {})
         
-        log.info(f"Handling client message: {message_type} from user {user_id}")
+        # log.info(f"Handling client message: {message_type} from user {user_id}")
         
         if message_type == "send_message":
             # 发送聊天消息
@@ -167,7 +167,7 @@ async def handle_client_message(user_id: str, message_data: Dict[str, Any], db: 
 async def handle_send_message_redis(user_id: str, data: Dict[str, Any], db: AsyncSession):
     """处理发送消息 - 简化版本，避免WebSocket中的复杂数据库操作"""
     try:
-        log.info(f"Handling send_message from user {user_id}: {data}")
+        # log.info(f"Handling send_message from user {user_id}: {data}")
         
         # 立即回复WebSocket消息发送失败，引导用户使用HTTP API
         from app.core.redis.redis import get_redis

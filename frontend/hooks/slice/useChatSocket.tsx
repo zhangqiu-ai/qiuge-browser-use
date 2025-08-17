@@ -45,14 +45,14 @@ export const useChatSocket = () => {
     wsRef.current.onmessage = (event) => {
       try {
         const msg: WebSocketMessage = JSON.parse(event.data);
-        console.log("Received Chat WebSocket message:", msg);
+        // console.log("Received Chat WebSocket message:", msg);
 
         if (msg.type === "new_message") {
           // 处理新消息
           handleIncomingMessage(msg.data);
         } else if (msg.type === "message_sent") {
           // 消息发送成功确认
-          console.log("✅ 消息发送成功:", msg.data);
+          // console.log("✅ 消息发送成功:", msg.data);
         } else if (msg.type === "message_send_failed") {
           // 消息发送失败
           console.error("❌ 消息发送失败:", msg.data);
@@ -62,7 +62,7 @@ export const useChatSocket = () => {
           console.log("🔗 聊天WebSocket连接已建立:", msg.data);
         } else if (msg.type === "pong") {
           // 心跳响应
-          console.log("💓 收到心跳响应");
+          // console.log("💓 收到心跳响应");
         }
       } catch (e) {
         console.error("Failed to parse Chat WebSocket message:", e);

@@ -106,6 +106,16 @@ interface ChatState {
 
   // 文件上传
   uploadFile: (file: File) => Promise<string>;
+  sendFileMessage: (
+    fileInfo: {
+      file_url: string;
+      file_name: string;
+      file_size: number;
+      file_type: string;
+    },
+    chatId: string,
+    chatType: "private" | "group",
+  ) => Promise<void>;
 
   // 群组管理
   createGroupChat: (groupData: CreateGroupChatRequest) => Promise<string>;
@@ -254,28 +264,37 @@ export const useChatStore = create<ChatState>((set, get) => ({
       const response = await chatApi.messages.getMessages(chatId, chatType);
 
       // 转换API消息格式为本地格式
-      const messages = response.data.data.map((msg: ApiChatMessage) => ({
-        id: msg.id,
-        chatId: chatType === "private" ? chatId : msg.group_id || "",
-        type: msg.message_type,
-        content: msg.content || "",
-        timestamp: msg.created_at,
-        sender: {
-          id: msg.sender_id,
-          name:
-            msg.sender?.nickname ||
-            msg.sender?.username ||
-            msg.sender?.email ||
-            "",
-          avatar: "",
-        },
-        isRead: msg.read_by.length > 0,
-        imageUrl: msg.file_url,
-        fileName: msg.file_name,
-        fileSize: msg.file_size?.toString(),
-        taskId: msg.task_id,
-        isRecalled: msg.is_recalled,
-      }));
+      const messages = response.data.data.map((msg: ApiChatMessage) => {
+        // 添加日志来检查文件URL
+        if (msg.file_url) {
+          console.log("📸 收到文件消息URL:", msg.file_url);
+          console.log("📸 文件名:", msg.file_name);
+          console.log("📸 文件类型:", msg.message_type);
+        }
+
+        return {
+          id: msg.id,
+          chatId: chatType === "private" ? chatId : msg.group_id || "",
+          type: msg.message_type,
+          content: msg.content || "",
+          timestamp: msg.created_at,
+          sender: {
+            id: msg.sender_id,
+            name:
+              msg.sender?.nickname ||
+              msg.sender?.username ||
+              msg.sender?.email ||
+              "",
+            avatar: "",
+          },
+          isRead: msg.read_by.length > 0,
+          imageUrl: msg.file_url, // 直接使用后端返回的URL
+          fileName: msg.file_name,
+          fileSize: msg.file_size?.toString(),
+          taskId: msg.task_id,
+          isRecalled: msg.is_recalled,
+        };
+      });
 
       set({ messages, isLoading: false });
     } catch (error) {
@@ -296,6 +315,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
         content: messageData.content,
         message_type: messageData.type,
         task_id: messageData.taskId,
+        file_url: messageData.imageUrl, // 复用imageUrl字段作为file_url
+        file_name: messageData.fileName,
+        file_size: messageData.fileSize
+          ? parseInt(messageData.fileSize)
+          : undefined,
+        file_type: undefined, // 前端暂时不传file_type，让后端从文件推断
       };
 
       if (chatType === "private") {
@@ -328,6 +353,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
       const { messages } = get();
       set({ messages: [...messages, newMessage] });
 
+      console.log(
+        "=====================================newMessage: ",
+        newMessage,
+      );
       // 刷新聊天列表
       await get().fetchChatList();
     } catch (error) {
@@ -419,6 +448,76 @@ export const useChatStore = create<ChatState>((set, get) => ({
     } catch (error) {
       console.error("文件上传失败:", error);
       message.error("文件上传失败");
+      throw error;
+    }
+  },
+
+  // 发送文件消息
+  sendFileMessage: async (
+    fileInfo: {
+      file_url: string;
+      file_name: string;
+      file_size: number;
+      file_type: string;
+    },
+    chatId: string,
+    chatType: "private" | "group",
+  ) => {
+    try {
+      // 确定消息类型
+      let messageType: "image" | "file" | "audio" | "video" = "file";
+      if (fileInfo.file_type.startsWith("image/")) {
+        messageType = "image";
+      } else if (fileInfo.file_type.startsWith("audio/")) {
+        messageType = "audio";
+      } else if (fileInfo.file_type.startsWith("video/")) {
+        messageType = "video";
+      }
+
+      // 创建消息数据 - 直接调用API而不是通过sendMessage
+      const createData: MessageCreate = {
+        receiver_id: chatType === "private" ? chatId : undefined,
+        group_id: chatType === "group" ? chatId : undefined,
+        content: `发送了${messageType === "image" ? "图片" : messageType === "audio" ? "音频" : messageType === "video" ? "视频" : "文件"}: ${fileInfo.file_name}`,
+        message_type: messageType,
+        file_url: fileInfo.file_url,
+        file_name: fileInfo.file_name,
+        file_size: fileInfo.file_size,
+        file_type: fileInfo.file_type,
+      };
+
+      // 直接调用API创建消息
+      const response = await chatApi.messages.create(createData);
+
+      // 添加到本地消息列表
+      const newMessage: Message = {
+        id: response.data.id,
+        chatId,
+        type: response.data.message_type,
+        content: response.data.content || "",
+        timestamp: response.data.created_at,
+        sender: {
+          id: response.data.sender_id,
+          name: "我",
+          avatar: "",
+        },
+        isRead: true,
+        imageUrl: response.data.file_url,
+        fileName: response.data.file_name,
+        fileSize: response.data.file_size?.toString(),
+        taskId: response.data.task_id,
+      };
+
+      const { messages } = get();
+      set({ messages: [...messages, newMessage] });
+
+      // 刷新聊天列表
+      await get().fetchChatList();
+
+      console.log("✅ 文件消息发送成功");
+    } catch (error) {
+      console.error("发送文件消息失败:", error);
+      message.error("发送文件消息失败");
       throw error;
     }
   },

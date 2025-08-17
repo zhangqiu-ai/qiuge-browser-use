@@ -348,6 +348,7 @@ const config = {
       markRead: "/api/v1/chat/messages/mark-read",
       recall: "/api/v1/chat/messages/{message_id}/recall",
       uploadFile: "/api/v1/chat/messages/upload-file",
+      sendFile: "/api/v1/chat/messages/send-file",
       sendTaskReference: "/api/v1/chat/messages/task-reference",
     },
   },

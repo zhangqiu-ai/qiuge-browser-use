@@ -20,11 +20,19 @@ import {
   MoreOutlined,
   StarOutlined,
   UserOutlined,
+  EyeOutlined,
+  DownloadOutlined,
 } from "@ant-design/icons";
 import { useChatStore, useAuthStore } from "../../../stores";
 import { userService } from "../../../api/slice/user";
 import { authApi } from "../../../api";
 import { useChatSocket } from "../../../hooks/slice/useChatSocket";
+import { QuickFileUpload } from "../../../components/FileUpload";
+import {
+  downloadFile,
+  previewFile,
+  isPreviewableFile,
+} from "../../../common/utils/slice/fileDownload";
 
 const { Text } = Typography;
 const { TextArea } = Input;
@@ -174,6 +182,24 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
     return Boolean(userInfo && senderId === userInfo.id);
   };
 
+  // 处理文件上传成功
+  const handleFileUploadSuccess = async (fileInfo: {
+    file_url: string;
+    file_name: string;
+    file_size: number;
+    file_type: string;
+  }) => {
+    try {
+      // 直接发送文件消息
+      const { sendFileMessage } = useChatStore.getState();
+      await sendFileMessage(fileInfo, chatId, "private");
+      console.log("✅ 文件消息发送成功");
+    } catch (error) {
+      console.error("发送文件消息失败:", error);
+      message.error("发送文件消息失败");
+    }
+  };
+
   // 渲染消息内容
   const renderMessageContent = (msg: any, isMyMessage: boolean) => {
     switch (msg.type) {
@@ -194,46 +220,270 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
           </div>
         );
       case "image":
+        // 添加调试日志
+        console.log("🖼️ 渲染图片消息:");
+        console.log("  - imageUrl:", msg.imageUrl);
+        console.log("  - fileName:", msg.fileName);
+        console.log("  - fileSize:", msg.fileSize);
+
         return (
           <div style={{ maxWidth: 200 }}>
             <Image
-              src={msg.imageUrl}
+              src={msg.imageUrl} // 使用imageUrl字段（实际存储file_url）
               alt="图片"
-              style={{ borderRadius: 8 }}
+              style={{ borderRadius: 8, maxWidth: 200, maxHeight: 200 }}
               preview={{
                 mask: false,
               }}
+              fallback="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMIAAADDCAYAAADQvc6UAAABRWlDQ1BJQ0MgUHJvZmlsZQAAKJFjYGASSSwoyGFhYGDIzSspCnJ3UoiIjFJgf8LAwSDCIMogwMCcmFxc4BgQ4ANUwgCjUcG3awyMIPqyLsis7PPOq3QdDFcvjV3jOD1boQVTPQrgSkktTgbSf4A4LbmgqISBgTEFyFYuLykAsTuAbJEioKOA7DkgdjqEvQHEToKwj4DVhAQ5A9k3gGyB5IxEoBmML4BsnSQk8XQkNtReEOBxcfXxUQg1Mjc0dyHgXNJBSWpFCYh2zi+oLMpMzyhRcASGUqqCZ16yno6CkYGRAQMDKMwhqj/fAIcloxgHQqxAjIHBEugw5sUIsSQpBobtQPdLciLEVJYzMPBHMDBsayhILEqEO4DxG0txmrERhM29nYGBddr//5/DGRjYNRkY/l7////39v///y4Dmn+LgeHANwDrkl1AuO+pmgAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAwqADAAQAAAABAAAAwwAAAAD9b/HnAAAHlklEQVR4Ae3dP3Ik1xkE8A9ZLohCBhKF..."
+              onError={() => {
+                console.error("❌ 图片加载失败:", msg.imageUrl);
+              }}
+              onLoad={() => {
+                console.log("✅ 图片加载成功:", msg.imageUrl);
+              }}
             />
+            {/* 显示图片文件名 */}
+            {msg.fileName && (
+              <Text
+                type="secondary"
+                style={{ fontSize: 12, display: "block", marginTop: 4 }}
+              >
+                {msg.fileName}
+              </Text>
+            )}
           </div>
         );
-      case "file":
+      case "file": {
+        const canPreview = isPreviewableFile(undefined, msg.fileName);
+
         return (
           <div
             style={{
               padding: "12px",
               borderRadius: 8,
-              backgroundColor: "#ffffff",
-              border: "1px solid #e8e8e8",
-              display: "flex",
-              alignItems: "center",
-              maxWidth: 300,
+              backgroundColor: isMyMessage ? "#95ec69" : "#ffffff",
+              border: isMyMessage ? "none" : "1px solid #e8e8e8",
+              maxWidth: 320,
             }}
           >
-            <FileOutlined
-              style={{ fontSize: 24, color: "#1890ff", marginRight: 12 }}
-            />
-            <div>
-              <Text strong style={{ fontSize: 14, display: "block" }}>
-                {msg.fileName}
-              </Text>
-              <Text type="secondary" style={{ fontSize: 12 }}>
-                {msg.fileSize}
-              </Text>
+            <div
+              style={{ display: "flex", alignItems: "center", marginBottom: 8 }}
+            >
+              <FileOutlined
+                style={{ fontSize: 24, color: "#1890ff", marginRight: 12 }}
+              />
+              <div style={{ flex: 1 }}>
+                <Text strong style={{ fontSize: 14, display: "block" }}>
+                  {msg.fileName || "未知文件"}
+                </Text>
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  {msg.fileSize
+                    ? `${(parseInt(msg.fileSize) / 1024 / 1024).toFixed(2)} MB`
+                    : ""}
+                </Text>
+              </div>
+            </div>
+
+            {/* 文件操作按钮 */}
+            <div style={{ display: "flex", gap: 8 }}>
+              {canPreview && (
+                <Button
+                  size="small"
+                  icon={<EyeOutlined />}
+                  onClick={async () => {
+                    if (msg.imageUrl) {
+                      try {
+                        await previewFile(msg.imageUrl, msg.fileName);
+                      } catch (error) {
+                        message.error("文件预览失败");
+                      }
+                    }
+                  }}
+                >
+                  预览
+                </Button>
+              )}
+              <Button
+                size="small"
+                icon={<DownloadOutlined />}
+                onClick={async () => {
+                  if (msg.imageUrl) {
+                    try {
+                      await downloadFile(msg.imageUrl, {
+                        filename: msg.fileName || "文件",
+                      });
+                    } catch (error) {
+                      message.error("文件下载失败");
+                    }
+                  }
+                }}
+              >
+                下载
+              </Button>
+            </div>
+          </div>
+        );
+      }
+      case "audio":
+        return (
+          <div
+            style={{
+              padding: "12px",
+              borderRadius: 8,
+              backgroundColor: isMyMessage ? "#95ec69" : "#ffffff",
+              border: isMyMessage ? "none" : "1px solid #e8e8e8",
+              maxWidth: 320,
+            }}
+          >
+            <div
+              style={{ display: "flex", alignItems: "center", marginBottom: 8 }}
+            >
+              <AudioOutlined
+                style={{ fontSize: 24, color: "#52c41a", marginRight: 12 }}
+              />
+              <div style={{ flex: 1 }}>
+                <Text strong style={{ fontSize: 14, display: "block" }}>
+                  {msg.fileName || "音频文件"}
+                </Text>
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  {msg.fileSize
+                    ? `${(parseInt(msg.fileSize) / 1024 / 1024).toFixed(2)} MB`
+                    : ""}
+                </Text>
+              </div>
+            </div>
+
+            {/* 音频控件 */}
+            {msg.imageUrl && (
+              <audio
+                controls
+                style={{ width: "100%", marginBottom: 8 }}
+                preload="metadata"
+              >
+                <source src={msg.imageUrl} />
+                您的浏览器不支持音频播放
+              </audio>
+            )}
+
+            {/* 下载按钮 */}
+            <div style={{ display: "flex", gap: 8 }}>
+              <Button
+                size="small"
+                icon={<DownloadOutlined />}
+                onClick={async () => {
+                  if (msg.imageUrl) {
+                    try {
+                      await downloadFile(msg.imageUrl, {
+                        filename: msg.fileName || "音频文件",
+                      });
+                    } catch (error) {
+                      message.error("文件下载失败");
+                    }
+                  }
+                }}
+              >
+                下载
+              </Button>
+            </div>
+          </div>
+        );
+      case "video":
+        return (
+          <div
+            style={{
+              padding: "12px",
+              borderRadius: 8,
+              backgroundColor: isMyMessage ? "#95ec69" : "#ffffff",
+              border: isMyMessage ? "none" : "1px solid #e8e8e8",
+              maxWidth: 360,
+            }}
+          >
+            <div
+              style={{ display: "flex", alignItems: "center", marginBottom: 8 }}
+            >
+              <VideoCameraOutlined
+                style={{ fontSize: 24, color: "#fa8c16", marginRight: 12 }}
+              />
+              <div style={{ flex: 1 }}>
+                <Text strong style={{ fontSize: 14, display: "block" }}>
+                  {msg.fileName || "视频文件"}
+                </Text>
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  {msg.fileSize
+                    ? `${(parseInt(msg.fileSize) / 1024 / 1024).toFixed(2)} MB`
+                    : ""}
+                </Text>
+              </div>
+            </div>
+
+            {/* 视频控件 */}
+            {msg.imageUrl && (
+              <video
+                controls
+                style={{ width: "100%", maxHeight: 200, marginBottom: 8 }}
+                preload="metadata"
+              >
+                <source src={msg.imageUrl} />
+                您的浏览器不支持视频播放
+              </video>
+            )}
+
+            {/* 操作按钮 */}
+            <div style={{ display: "flex", gap: 8 }}>
+              <Button
+                size="small"
+                icon={<EyeOutlined />}
+                onClick={async () => {
+                  if (msg.imageUrl) {
+                    try {
+                      await previewFile(msg.imageUrl, msg.fileName);
+                    } catch (error) {
+                      message.error("视频预览失败");
+                    }
+                  }
+                }}
+              >
+                全屏
+              </Button>
+              <Button
+                size="small"
+                icon={<DownloadOutlined />}
+                onClick={async () => {
+                  if (msg.imageUrl) {
+                    try {
+                      await downloadFile(msg.imageUrl, {
+                        filename: msg.fileName || "视频文件",
+                      });
+                    } catch (error) {
+                      message.error("文件下载失败");
+                    }
+                  }
+                }}
+              >
+                下载
+              </Button>
             </div>
           </div>
         );
       default:
-        return null;
+        return (
+          <div
+            style={{
+              padding: "8px 12px",
+              borderRadius: 8,
+              backgroundColor: isMyMessage ? "#95ec69" : "#ffffff",
+              border: isMyMessage ? "none" : "1px solid #e8e8e8",
+              maxWidth: 400,
+              wordBreak: "break-word",
+              lineHeight: "20px",
+            }}
+          >
+            <Text style={{ fontSize: 14 }}>
+              {msg.content || "未知消息类型"}
+            </Text>
+          </div>
+        );
     }
   };
 
@@ -489,15 +739,15 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
               icon={<SmileOutlined />}
               style={{ color: "#999" }}
             />
-            <Button
-              type="text"
+            <QuickFileUpload
+              onUploadSuccess={handleFileUploadSuccess}
+              accept="image/*"
               icon={<PictureOutlined />}
-              style={{ color: "#999" }}
             />
-            <Button
-              type="text"
+            <QuickFileUpload
+              onUploadSuccess={handleFileUploadSuccess}
+              accept="*"
               icon={<FileOutlined />}
-              style={{ color: "#999" }}
             />
             <Button
               type="text"

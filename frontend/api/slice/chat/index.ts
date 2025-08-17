@@ -46,6 +46,24 @@ export const chatMessageApi = {
     });
   },
 
+  // 发送文件消息
+  sendFileMessage: (
+    file: File,
+    receiverId?: string,
+    groupId?: string,
+    content?: string,
+  ): Promise<ApiResponse<ChatMessage>> => {
+    const formData = new FormData();
+    formData.append("file", file);
+    if (receiverId) formData.append("receiver_id", receiverId);
+    if (groupId) formData.append("group_id", groupId);
+    if (content) formData.append("content", content);
+
+    return myAxios.post(config.apiPaths.chat.sendFile, formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+  },
+
   // 发送任务引用消息
   sendTaskReference: (data: {
     task_id: string;
