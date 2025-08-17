@@ -31,7 +31,7 @@ export const GroupChatWindow = memo<GroupChatWindowProps>(({ chatId }) => {
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const { chats, messages, sendMessage, fetchMessages } = useChatStore();
+  const { chats, messages, fetchMessages } = useChatStore();
 
   const currentChat = chats.find((chat) => chat.id === chatId);
   const chatMessages = messages.filter((msg) => msg.chatId === chatId);
@@ -57,11 +57,14 @@ export const GroupChatWindow = memo<GroupChatWindowProps>(({ chatId }) => {
 
     try {
       setIsLoading(true);
+      // 直接使用store的sendMessage方法（HTTP API）
+      const { sendMessage } = useChatStore.getState();
       await sendMessage(chatId, "group", {
         type: "text",
         content: inputValue.trim(),
       });
       setInputValue("");
+      console.log("✅ 群聊消息通过HTTP API发送成功");
     } catch (error) {
       console.error("发送消息失败:", error);
       message.error("发送失败");

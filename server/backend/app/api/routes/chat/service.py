@@ -498,10 +498,19 @@ class ChatService:
         
     @staticmethod
     async def _send_message_notification(message: ChatMessage):
-        """发送消息通知"""
-        ws_message = WebSocketMessage(
-            type="new_message",
-            data={
+        """发送消息通知 - 使用Redis发布"""
+        import json
+        
+        # 构建发送者信息 - 避免访问关系属性
+        sender_info = {
+            "id": str(message.sender_id),
+            "name": "用户",  # 简化处理，避免数据库查询
+            "avatar": ""
+        }
+        
+        ws_message = {
+            "type": "new_message",
+            "data": {
                 "id": str(message.id),
                 "sender_id": str(message.sender_id),
                 "receiver_id": str(message.receiver_id) if message.receiver_id else None,
@@ -509,22 +518,35 @@ class ChatService:
                 "content": message.content,
                 "message_type": message.message_type,
                 "task_id": str(message.task_id) if message.task_id else None,
-                "created_at": message.created_at.isoformat()
+                "created_at": message.created_at.isoformat(),
+                "sender": sender_info
             }
-        )
+        }
         
-        if message.receiver_id:
-            # 私聊消息
-            await redis_handler.publish_personal_message(
-                str(message.receiver_id), 
-                ws_message.dict()
-            )
-        elif message.group_id:
-            # 群聊消息
-            await redis_handler.publish_group_message(
-                str(message.group_id),
-                ws_message.dict()
-            )
+        try:
+            from app.core.redis.redis import get_redis
+            redis_client = await get_redis()
+            
+            if message.receiver_id:
+                # 私聊消息 - 通过Redis发布给接收者
+                await redis_client.publish(
+                    f"chat_notifications:{message.receiver_id}",
+                    json.dumps(ws_message)
+                )
+                # 也发送给发送者，确保多设备同步
+                await redis_client.publish(
+                    f"chat_notifications:{message.sender_id}",
+                    json.dumps(ws_message)
+                )
+                logger.info(f"Published chat message via Redis to receiver {message.receiver_id} and sender {message.sender_id}")
+                
+            elif message.group_id:
+                # 群聊消息 - 发送给群组中的所有成员
+                # TODO: 获取群组成员并逐一发布
+                logger.info(f"Group message notification not implemented yet for group {message.group_id}")
+                
+        except Exception as e:
+            logger.error(f"Failed to publish chat message notification via Redis: {e}")
             
     @staticmethod
     async def _send_recall_notification(message: ChatMessage):

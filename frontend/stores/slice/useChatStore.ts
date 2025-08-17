@@ -12,6 +12,7 @@ import type {
   TaskUpdateNotification,
   UserTypingStatus,
 } from "../../api/slice/chat/types";
+import { useAuthStore } from "./useAuthStore";
 
 export interface Chat {
   id: string;
@@ -152,20 +153,34 @@ export const useChatStore = create<ChatState>((set, get) => ({
   // WebSocket初始化
   initWebSocket: async (token: string) => {
     try {
-      const wsManager = initWebSocketManager(token);
+      const { userInfo } = useAuthStore.getState();
+      if (!userInfo?.id) {
+        console.error("❌ 无法初始化WebSocket：用户信息不存在");
+        return;
+      }
+
+      const wsManager = initWebSocketManager(token, userInfo.id);
 
       // 注册消息处理器
       wsManager.onMessage("new_message", get().handleIncomingMessage);
       wsManager.onMessage("message_sent", (data) => {
-        console.log("消息发送成功:", data);
+        console.log("✅ 消息发送成功:", data);
       });
       wsManager.onMessage("message_send_failed", (data) => {
-        console.error("消息发送失败:", data);
-        message.error("消息发送失败");
+        console.error("❌ 消息发送失败:", data);
+        message.error(`消息发送失败: ${data.error}`);
       });
       wsManager.onMessage("task_update", get().handleTaskUpdate);
       wsManager.onMessage("user_typing", (data) => {
         get().updateTypingUsers(data.chat_id, data);
+      });
+      wsManager.onMessage("connection_established", (data) => {
+        console.log("🔗 WebSocket连接已建立:", data);
+        set({ isConnected: true });
+      });
+      wsManager.onMessage("error", (data) => {
+        console.error("❌ WebSocket服务器错误:", data);
+        message.error(data.message || "WebSocket连接错误");
       });
 
       // 注册连接事件
@@ -330,9 +345,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
   ) => {
     const wsManager = getWebSocketManager();
     if (!wsManager || !wsManager.isConnected()) {
-      message.error("WebSocket连接未建立");
+      console.warn("⚠️ WebSocket未连接，使用HTTP API发送消息");
+      // 降级为HTTP API发送
+      get().sendMessage(chatId, chatType, messageData);
       return;
     }
+
+    console.log("📤 通过WebSocket发送消息:", { chatId, chatType, messageData });
 
     const wsData: any = {
       content: messageData.content,
@@ -349,7 +368,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
     const success = wsManager.sendChatMessage(wsData);
     if (!success) {
-      message.error("消息发送失败");
+      console.error("❌ WebSocket发送失败，降级为HTTP API");
+      // 降级为HTTP API发送
+      get().sendMessage(chatId, chatType, messageData);
+    } else {
+      console.log("✅ WebSocket消息发送成功");
     }
   },
 
@@ -555,16 +578,23 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   // 处理接收到的消息
   handleIncomingMessage: (messageData: any) => {
+    console.log("📩 收到新消息:", messageData);
+
+    // 构建消息对象
     const newMessage: Message = {
       id: messageData.id,
-      chatId: messageData.group_id || messageData.receiver_id || "",
-      type: messageData.message_type,
+      chatId:
+        messageData.group_id ||
+        messageData.receiver_id ||
+        messageData.sender_id ||
+        "",
+      type: messageData.message_type || "text",
       content: messageData.content || "",
       timestamp: messageData.created_at || new Date().toISOString(),
       sender: {
         id: messageData.sender_id,
-        name: "用户", // 这里可以从其他地方获取用户名
-        avatar: "",
+        name: messageData.sender?.name || "用户",
+        avatar: messageData.sender?.avatar || "",
       },
       isRead: false,
       imageUrl: messageData.file_url,
@@ -573,10 +603,34 @@ export const useChatStore = create<ChatState>((set, get) => ({
       taskId: messageData.task_id,
     };
 
-    const { messages } = get();
-    set({ messages: [...messages, newMessage] });
+    // 对于私聊，确定正确的chatId
+    if (messageData.receiver_id && messageData.sender_id) {
+      const { userInfo } = useAuthStore.getState();
+      if (userInfo) {
+        // 如果当前用户是接收者，chatId是发送者ID
+        // 如果当前用户是发送者，chatId是接收者ID
+        newMessage.chatId =
+          messageData.sender_id === userInfo.id
+            ? messageData.receiver_id
+            : messageData.sender_id;
+      }
+    }
 
-    // 刷新聊天列表
+    const { messages, currentChat } = get();
+
+    // 只有当消息属于当前聊天时才添加到消息列表
+    if (currentChat && newMessage.chatId === currentChat.id) {
+      // 检查消息是否已存在，避免重复
+      const messageExists = messages.some((msg) => msg.id === newMessage.id);
+      if (!messageExists) {
+        set({ messages: [...messages, newMessage] });
+        console.log("✅ 消息已添加到当前聊天");
+      }
+    } else {
+      console.log("📝 消息不属于当前聊天，只刷新聊天列表");
+    }
+
+    // 刷新聊天列表以更新最后消息和未读数
     get().fetchChatList();
   },
 

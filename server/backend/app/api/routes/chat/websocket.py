@@ -1,20 +1,26 @@
 import json
 import logging
 import asyncio
+import uuid
 from typing import Dict, Any
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Depends, HTTPException, Query
+from uuid import UUID
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 
-from app.api.deps import AsyncSessionDep
-from app.db.session import get_session, async_session_maker
-from app.core.websocket import connection_manager
+from app.db.session import async_session_maker
 from app.core.security import decode_token
 from app.models import User
 from .schemas import WebSocketMessage
 from .service import ChatService
+from app.my_logger import log
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
+# 存储活跃的WebSocket连接 - 仿照JobTask模式
+# {user_id: {connection_id: WebSocket}}
+active_chat_connections: Dict[str, Dict[str, WebSocket]] = {}
 
 
 async def get_user_from_token(token: str, db: AsyncSession) -> User:
@@ -48,218 +54,146 @@ async def get_user_from_token(token: str, db: AsyncSession) -> User:
 
 
 @router.websocket("/ws")
-async def websocket_endpoint(
+async def chat_websocket_endpoint(
     websocket: WebSocket,
-    token: str = Query(None, description="JWT authentication token")
+    user_id: str = Query(..., description="用户ID"),
+    token: str = Query(..., description="JWT认证token")
 ):
-    """WebSocket连接端点"""
-    user_id = None
+    """聊天WebSocket连接端点 - 采用JobTask模式"""
+    await websocket.accept()
+    connection_id = str(uuid.uuid4())
     
     try:
-        # 验证token (使用临时数据库会话)
-        logger.info(f"WebSocket 连接请求，token: {'存在' if token else '缺失'}")
-        if not token:
-            logger.warning("WebSocket 连接被拒绝：缺少 token")
-            await websocket.close(code=4001, reason="Missing token")
-            return
-        
-        # 临时会话用于认证
+        # 验证token
         async with async_session_maker() as auth_db:
-            logger.info(f"正在验证 token...")
             user = await get_user_from_token(token, auth_db)
-            user_id = user.id
-            logger.info(f"Token 验证成功，用户ID: {user_id}")
-            
-            # 获取用户群组
-            groups = await ChatService.get_user_groups(auth_db, user_id)
+            if str(user.id) != user_id:
+                await websocket.close(code=4003, reason="User ID mismatch")
+                return
+                
+        # 添加连接到活跃连接字典
+        if user_id not in active_chat_connections:
+            active_chat_connections[user_id] = {}
+        active_chat_connections[user_id][connection_id] = websocket
         
-        # 建立连接
-        await connection_manager.connect(websocket, user_id)
+        log.info(f"Chat WebSocket connected: User {user_id}, Connection {connection_id}")
         
-        # TODO: 加入用户的所有群组 (暂时禁用以简化连接流程)
-        # for group in groups:
-        #     await connection_manager.join_group(user_id, group.id)
+        # 订阅用户的Redis频道
+        from app.core.redis.redis import get_redis
+        redis_client = await get_redis()
+        pubsub = redis_client.pubsub()
+        await pubsub.subscribe(f"chat_notifications:{user_id}")
+        log.info(f"Subscribed to Redis channel: chat_notifications:{user_id}")
         
-        logger.info(f"WebSocket connected for user {user_id}")
+        # 发送连接确认消息
+        await websocket.send_json({
+            "type": "connection_established",
+            "data": {"user_id": user_id, "message": "聊天WebSocket连接成功"}
+        })
         
-        # TODO: 发送连接成功消息 (暂时禁用以调试连接问题)
-        # welcome_message = WebSocketMessage(
-        #     type="connection_established", 
-        #     data={"user_id": user_id, "message": "WebSocket连接成功"}
-        # )
-        # await connection_manager.send_personal_message(user_id, welcome_message.dict())
-        
-        # 保持连接活跃，类似于JobTasks的方式
         try:
             while True:
-                # 使用非阻塞方式检查是否有消息
+                # 监听Redis消息
+                message = await pubsub.get_message(ignore_subscribe_messages=True, timeout=1)
+                if message and message["type"] == "message":
+                    data = json.loads(message["data"])
+                    log.info(f"Received Redis chat message for user {user_id}: {data}")
+                    # 发送消息到客户端
+                    await websocket.send_json(data)
+                
+                # 处理客户端发来的消息（如果有）
                 try:
-                    # 设置超时，避免无限阻塞
-                    data = await asyncio.wait_for(websocket.receive_text(), timeout=1.0)
-                    message_data = json.loads(data)
+                    client_message = await asyncio.wait_for(websocket.receive_text(), timeout=0.1)
+                    message_data = json.loads(client_message)
+                    log.info(f"Received client message from user {user_id}: {message_data}")
                     
-                    # 为每个消息创建新的数据库会话
-                    async with async_session_maker() as message_db:
-                        await handle_websocket_message(user_id, message_data, message_db)
+                    # 处理客户端消息
+                    async with async_session_maker() as db:
+                        await handle_client_message(user_id, message_data, db)
                         
                 except asyncio.TimeoutError:
-                    # 超时是正常的，继续循环保持连接活跃
+                    # 没有客户端消息，继续循环
                     continue
                 except json.JSONDecodeError as e:
-                    logger.warning(f"Received invalid JSON from user {user_id}: {e}")
-                    # 不尝试发送错误消息，避免无限循环
-                except Exception as e:
-                    # 减少日志输出，避免霸屏
-                    if "not connected" in str(e).lower() or "websocket" in str(e).lower():
-                        logger.debug(f"WebSocket connection issue for user {user_id}: {e}")
-                        break
-                    else:
-                        # logger.error(f"Error handling WebSocket message from user {user_id}: {e}")
-                        pass
-                    # 不尝试发送错误消息，避免无限循环
+                    log.warning(f"Invalid JSON from user {user_id}: {e}")
                     
         except WebSocketDisconnect:
-            logger.info(f"WebSocket disconnected normally for user {user_id}")
-                
+            log.info(f"Chat WebSocket disconnected: User {user_id}, Connection {connection_id}")
+        except Exception as e:
+            log.error(f"Chat WebSocket error for user {user_id}: {e}")
+        finally:
+            # 清理连接
+            if user_id in active_chat_connections and connection_id in active_chat_connections[user_id]:
+                del active_chat_connections[user_id][connection_id]
+                if not active_chat_connections[user_id]:
+                    del active_chat_connections[user_id]
+            await pubsub.unsubscribe(f"chat_notifications:{user_id}")
+            log.info(f"Chat WebSocket cleanup completed for user {user_id}")
+            
     except Exception as e:
-        logger.error(f"WebSocket connection error: {e}")
-        if user_id:
-            await connection_manager.disconnect(user_id)
+        log.error(f"Chat WebSocket connection error: {e}")
         await websocket.close(code=4000, reason="Connection error")
-    finally:
-        if user_id:
-            await connection_manager.disconnect(user_id)
-            logger.info(f"WebSocket disconnected for user {user_id}")
 
 
-async def handle_websocket_message(user_id: str, message_data: Dict[str, Any], db: AsyncSession):
-    """处理WebSocket消息"""
+async def handle_client_message(user_id: str, message_data: Dict[str, Any], db: AsyncSession):
+    """处理客户端发送的消息 - 仿照JobTask模式"""
     try:
         message_type = message_data.get("type")
         data = message_data.get("data", {})
         
-        if message_type == "ping":
-            # 心跳消息
-            pong_message = WebSocketMessage(
-                type="pong",
-                data={"timestamp": message_data.get("timestamp")}
-            )
-            await connection_manager.send_personal_message(user_id, pong_message.dict())
-            
-        elif message_type == "send_message":
+        log.info(f"Handling client message: {message_type} from user {user_id}")
+        
+        if message_type == "send_message":
             # 发送聊天消息
-            await handle_send_message(user_id, data, db)
-            
-        elif message_type == "join_group":
-            # 加入群组
-            group_id = data.get("group_id")
-            if group_id:
-                await connection_manager.join_group(user_id, group_id)
-                
-        elif message_type == "leave_group":
-            # 离开群组
-            group_id = data.get("group_id")
-            if group_id:
-                await connection_manager.leave_group(user_id, group_id)
-                
-        elif message_type == "mark_read":
-            # 标记消息已读
-            message_ids = data.get("message_ids", [])
-            if message_ids:
-                await ChatService.mark_messages_as_read(db, message_ids, user_id)
-                
-        elif message_type == "typing":
-            # 输入状态
-            await handle_typing_status(user_id, data)
-            
-        else:
-            logger.warning(f"Unknown message type: {message_type}")
-            
-    except Exception as e:
-        logger.error(f"Error handling WebSocket message type {message_type}: {e}")
-        # 不要重新抛出异常，避免导致WebSocket连接断开
-
-
-async def handle_send_message(user_id: str, data: Dict[str, Any], db: AsyncSession):
-    """处理发送消息"""
-    try:
-        from .schemas import MessageCreate
-        
-        message_data = MessageCreate(
-            receiver_id=data.get("receiver_id"),
-            group_id=data.get("group_id"),
-            content=data.get("content"),
-            message_type=data.get("message_type", "text"),
-            task_id=data.get("task_id")
-        )
-        
-        # 创建消息
-        message = await ChatService.create_message(db, message_data, user_id)
-        
-        # 发送成功确认
-        success_message = WebSocketMessage(
-            type="message_sent",
-            data={
-                "id": str(message.id),
-                "local_id": data.get("local_id"),  # 客户端临时ID
-                "timestamp": message.created_at.isoformat()
-            }
-        )
-        await connection_manager.send_personal_message(user_id, success_message.dict())
-        
-    except Exception as e:
-        logger.error(f"Error sending message via WebSocket: {e}")
-        # 发送失败通知
-        error_message = WebSocketMessage(
-            type="message_send_failed",
-            data={
-                "local_id": data.get("local_id"),
-                "error": str(e)
-            }
-        )
-        await connection_manager.send_personal_message(user_id, error_message.dict())
-
-
-async def handle_typing_status(user_id: str, data: Dict[str, Any]):
-    """处理输入状态"""
-    try:
-        chat_id = data.get("chat_id")
-        chat_type = data.get("chat_type")
-        is_typing = data.get("is_typing", False)
-        
-        if not chat_id or not chat_type:
-            return
-        
-        typing_message = WebSocketMessage(
-            type="user_typing",
-            data={
-                "user_id": user_id,
-                "chat_id": chat_id,
-                "chat_type": chat_type,
-                "is_typing": is_typing
-            }
-        )
-        
-        if chat_type == "private":
-            # 私聊输入状态
-            await connection_manager.send_personal_message(chat_id, typing_message.dict())
-        elif chat_type == "group":
-            # 群聊输入状态
-            await connection_manager.send_group_message(
-                chat_id, 
-                typing_message.dict(), 
-                exclude_user=user_id
+            await handle_send_message_redis(user_id, data, db)
+        elif message_type == "ping":
+            # 心跳消息 - 回复pong
+            from app.core.redis.redis import get_redis
+            redis_client = await get_redis()
+            await redis_client.publish(
+                f"chat_notifications:{user_id}",
+                json.dumps({
+                    "type": "pong",
+                    "data": {"timestamp": data.get("timestamp")}
+                })
             )
+        else:
+            log.warning(f"Unknown client message type: {message_type}")
             
     except Exception as e:
-        logger.error(f"Error handling typing status: {e}")
+        log.error(f"Error handling client message from user {user_id}: {e}")
+
+
+async def handle_send_message_redis(user_id: str, data: Dict[str, Any], db: AsyncSession):
+    """处理发送消息 - 简化版本，避免WebSocket中的复杂数据库操作"""
+    try:
+        log.info(f"Handling send_message from user {user_id}: {data}")
+        
+        # 立即回复WebSocket消息发送失败，引导用户使用HTTP API
+        from app.core.redis.redis import get_redis
+        redis_client = await get_redis()
+        
+        error_message = {
+            "type": "message_send_failed",
+            "data": {
+                "local_id": data.get("local_id"),
+                "error": "WebSocket消息发送暂不可用，请使用聊天界面发送"
+            }
+        }
+        await redis_client.publish(
+            f"chat_notifications:{user_id}",
+            json.dumps(error_message)
+        )
+        
+    except Exception as e:
+        log.error(f"Error handling send_message via WebSocket from user {user_id}: {e}")
 
 
 @router.get("/online-users")
 async def get_online_users():
     """获取在线用户列表"""
     try:
-        online_users = await connection_manager.get_online_users()
+        online_users = list(active_chat_connections.keys())
         return {"online_users": online_users, "count": len(online_users)}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -269,7 +203,7 @@ async def get_online_users():
 async def get_group_online_users(group_id: str):
     """获取群组中的在线用户"""
     try:
-        online_users = await connection_manager.get_group_online_users(group_id)
-        return {"online_users": online_users, "count": len(online_users)}
+        # TODO: 实现群组在线用户查询
+        return {"online_users": [], "count": 0}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

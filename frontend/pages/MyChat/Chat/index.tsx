@@ -5,6 +5,7 @@ import { ChatWindow } from "../components/ChatWindow";
 import { GroupChatWindow } from "../components/GroupChatWindow";
 import { useChatStore } from "../../../stores";
 import { useAuthStore } from "../../../stores";
+import { useChatSocket } from "../../../hooks/slice/useChatSocket";
 
 const { Sider, Content } = Layout;
 
@@ -14,40 +15,23 @@ export const Chat = memo(() => {
     "private",
   );
 
-  const {
-    fetchChatList,
-    chats,
-    currentChat,
-    initWebSocket,
-    disconnectWebSocket,
-    fetchMessages,
-    setCurrentChat,
-  } = useChatStore();
+  const { fetchChatList, chats, currentChat, fetchMessages, setCurrentChat } =
+    useChatStore();
 
   const { token } = useAuthStore();
 
-  // 初始化WebSocket和获取聊天列表
+  // 使用新的聊天WebSocket Hook
+  useChatSocket();
+
+  // 初始化聊天列表
   useEffect(() => {
     const init = async () => {
-      console.log("🔍 WeChat Chat 初始化 - token:", token ? "存在" : "不存在");
-
+      console.log("🔍 MyChat 初始化 - token:", token ? "存在" : "不存在");
       await fetchChatList();
-
-      if (token) {
-        console.log("🚀 开始初始化 WebSocket...");
-        await initWebSocket(token);
-      } else {
-        console.warn("⚠️ 没有 token，跳过 WebSocket 初始化");
-      }
     };
 
     init();
-
-    // 组件卸载时断开WebSocket连接
-    return () => {
-      disconnectWebSocket();
-    };
-  }, [fetchChatList, initWebSocket, disconnectWebSocket, token]);
+  }, [fetchChatList, token]);
 
   // 如果没有选中的聊天，默认选择第一个
   useEffect(() => {

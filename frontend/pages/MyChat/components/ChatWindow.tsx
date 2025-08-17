@@ -24,6 +24,7 @@ import {
 import { useChatStore, useAuthStore } from "../../../stores";
 import { userService } from "../../../api/slice/user";
 import { authApi } from "../../../api";
+import { useChatSocket } from "../../../hooks/slice/useChatSocket";
 
 const { Text } = Typography;
 const { TextArea } = Input;
@@ -37,8 +38,10 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
   const [isComposing, setIsComposing] = useState(false);
   const [currentUserAvatarUrl, setCurrentUserAvatarUrl] = useState<string>("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const { currentChat, messages, sendMessage, fetchMessages } = useChatStore();
+  const { currentChat, messages, fetchMessages } = useChatStore();
   const { userInfo, isLoggedIn } = useAuthStore();
+  // 初始化WebSocket连接（仅用于接收消息）
+  useChatSocket();
 
   useEffect(() => {
     if (chatId) {
@@ -74,12 +77,16 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
     if (!messageText.trim()) return;
 
     try {
+      // 直接使用store的sendMessage方法（HTTP API）
+      const { sendMessage } = useChatStore.getState();
       await sendMessage(chatId, "private", {
         type: "text",
-        content: messageText,
+        content: messageText.trim(),
       });
       setMessageText("");
+      console.log("✅ 消息通过HTTP API发送成功");
     } catch (error) {
+      console.error("发送失败:", error);
       message.error("发送失败");
     }
   };

@@ -9,7 +9,6 @@ export interface WebSocketMessage {
 export class WebSocketManager {
   private ws: WebSocket | null = null;
   private url: string;
-  private token: string;
   private reconnectAttempts = 0;
   private maxReconnectAttempts = 5;
   private reconnectInterval = 1000; // 1秒
@@ -17,10 +16,9 @@ export class WebSocketManager {
   private isConnecting = false;
   private messageHandlers: Map<string, (data: any) => void> = new Map();
   private eventHandlers: Map<string, (event?: any) => void> = new Map();
-
-  constructor(url: string, token: string) {
+  constructor(url: string) {
     this.url = url;
-    this.token = token;
+    // token参数保留用于API兼容性，但在当前实现中URL已包含token
   }
 
   connect(): Promise<void> {
@@ -36,9 +34,9 @@ export class WebSocketManager {
       this.isConnecting = true;
 
       try {
-        const wsUrl = `${this.url}?token=${encodeURIComponent(this.token)}`;
-        console.log("🔗 尝试连接 WebSocket:", wsUrl);
-        this.ws = new WebSocket(wsUrl);
+        // URL已经在initWebSocketManager中构建好了，直接使用
+        console.log("🔗 尝试连接 Chat WebSocket:", this.url);
+        this.ws = new WebSocket(this.url);
 
         this.ws.onopen = (event) => {
           console.log("WebSocket连接已建立");
@@ -76,7 +74,7 @@ export class WebSocketManager {
         this.ws.onerror = (event) => {
           console.error("❌ WebSocket连接错误:", event);
           console.error("错误详情:", {
-            url: wsUrl,
+            url: this.url,
             readyState: this.ws?.readyState,
             protocol: this.ws?.protocol,
             extensions: this.ws?.extensions,
@@ -276,16 +274,32 @@ export const getWebSocketManager = (): WebSocketManager | null => {
   return wsManager;
 };
 
-export const initWebSocketManager = (token: string): WebSocketManager => {
-  // 使用环境变量或默认的WebSocket地址
+export const initWebSocketManager = (
+  token: string,
+  userId: string,
+): WebSocketManager => {
+  // 构建WebSocket URL - 采用JobTask的模式
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-  const host =
-    process.env.NODE_ENV === "development"
-      ? "localhost:8000" // 开发环境
-      : window.location.host; // 生产环境
-  const wsUrl = `${protocol}//${host}/api/v1/chat/ws`;
 
-  wsManager = new WebSocketManager(wsUrl, token);
+  // 检查当前页面的端口，如果是开发环境则使用后端端口
+  let host: string;
+  if (
+    window.location.hostname === "localhost" ||
+    window.location.hostname === "127.0.0.1"
+  ) {
+    // 开发环境，指向后端端口
+    host = `${window.location.hostname}:8000`;
+  } else {
+    // 生产环境，使用当前主机
+    host = window.location.host;
+  }
+
+  // 使用查询参数方式，类似JobTask
+  const wsUrl = `${protocol}//${host}/api/v1/chat/ws?user_id=${encodeURIComponent(userId)}&token=${encodeURIComponent(token)}`;
+
+  console.log("🔗 Chat WebSocket URL:", wsUrl);
+
+  wsManager = new WebSocketManager(wsUrl);
   return wsManager;
 };
 
