@@ -1,16 +1,6 @@
 import React from "react";
+import { Card, Typography, Space, Tag, Avatar, Button } from "antd";
 import {
-  Card,
-  Typography,
-  Space,
-  Tag,
-  Avatar,
-  Button,
-  Divider,
-  Descriptions,
-} from "antd";
-import {
-  EyeOutlined,
   UserOutlined,
   ToolOutlined,
   ProjectOutlined,
@@ -130,76 +120,56 @@ export const ReferenceCard: React.FC<ReferenceCardProps> = ({
     );
   }
 
-  // 标准模式渲染
+  // 标准模式渲染 - 紧凑版本
   return (
     <Card
+      size="small"
       style={{
-        maxWidth: 400,
-        borderLeft: `4px solid ${modelConfig.color}`,
+        maxWidth: 280,
+        borderLeft: `3px solid ${modelConfig.color}`,
+        cursor: onViewDetails ? "pointer" : "default",
       }}
-      actions={
-        onViewDetails
-          ? [
-              <Button
-                key="view"
-                type="text"
-                icon={<EyeOutlined />}
-                onClick={onViewDetails}
-              >
-                查看详情
-              </Button>,
-            ]
-          : undefined
-      }
+      onClick={onViewDetails}
+      hoverable={!!onViewDetails}
     >
-      <Card.Meta
-        avatar={
-          <Avatar style={{ backgroundColor: modelConfig.color }} icon={icon} />
-        }
-        title={
-          <Space>
-            <Text strong>{title}</Text>
-            <Tag color={modelConfig.color}>{modelName}</Tag>
-          </Space>
-        }
-        description={
-          <div style={{ marginTop: 8 }}>
-            <Descriptions
-              size="small"
-              column={1}
-              labelStyle={{ width: "80px" }}
-            >
-              {displayFields.slice(0, 4).map((field) => {
-                const label = getFieldLabel(field);
-                const value = formatFieldValue(data[field]);
-                return (
-                  <Descriptions.Item
-                    key={field}
-                    label={<Text type="secondary">{label}</Text>}
-                  >
-                    <Text>{value}</Text>
-                  </Descriptions.Item>
-                );
-              })}
-            </Descriptions>
-
-            {displayFields.length > 4 && (
-              <>
-                <Divider style={{ margin: "8px 0" }} />
-                <Text type="secondary" style={{ fontSize: 12 }}>
-                  还有 {displayFields.length - 4} 个字段，点击查看详情
-                </Text>
-              </>
-            )}
-
-            <Divider style={{ margin: "8px 0" }} />
-            <Text type="secondary" style={{ fontSize: 11 }}>
-              引用时间:{" "}
-              {new Date(referenceSnapshot.timestamp).toLocaleString("zh-CN")}
+      <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
+        <Avatar
+          size={32}
+          style={{ backgroundColor: modelConfig.color }}
+          icon={icon}
+        />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ marginBottom: 6 }}>
+            <Text strong style={{ fontSize: 13, display: "block" }}>
+              {title}
             </Text>
+            <Tag
+              color={modelConfig.color}
+              style={{ fontSize: 11, margin: 0, marginTop: 2 }}
+            >
+              {modelName}
+            </Tag>
           </div>
-        }
-      />
+          <div style={{ fontSize: 11, color: "#666", lineHeight: 1.4 }}>
+            {displayFields.slice(0, 2).map((field) => {
+              const label = getFieldLabel(field);
+              const value = formatFieldValue(data[field]);
+              return (
+                <div key={field} style={{ marginBottom: 2 }}>
+                  <Text type="secondary" style={{ fontSize: 11 }}>
+                    {label}: {value}
+                  </Text>
+                </div>
+              );
+            })}
+            {displayFields.length > 2 && (
+              <Text type="secondary" style={{ fontSize: 10, color: "#999" }}>
+                +{displayFields.length - 2} 个字段
+              </Text>
+            )}
+          </div>
+        </div>
+      </div>
     </Card>
   );
 };

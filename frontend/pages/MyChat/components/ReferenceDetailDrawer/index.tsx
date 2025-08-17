@@ -6,7 +6,6 @@ import {
   Space,
   Tag,
   Avatar,
-  Divider,
   Button,
   Card,
 } from "antd";
@@ -92,8 +91,7 @@ export const ReferenceDetailDrawer: React.FC<ReferenceDetailDrawerProps> = ({
     );
   }
 
-  const { modelName, title, data, displayFields, timestamp } =
-    referenceSnapshot;
+  const { modelName, title, data } = referenceSnapshot;
   const icon = ICON_MAP[modelConfig.icon] || <UserOutlined />;
 
   return (
@@ -129,17 +127,11 @@ export const ReferenceDetailDrawer: React.FC<ReferenceDetailDrawerProps> = ({
                 </Space>
               </div>
             </Space>
-
-            <Divider style={{ margin: "16px 0" }} />
-
-            <Text type="secondary">
-              引用时间: {new Date(timestamp).toLocaleString("zh-CN")}
-            </Text>
           </Space>
         </Card>
 
-        {/* 详细数据 */}
-        <Card title="引用数据详情">
+        {/* 详细数据 - 显示所有字段 */}
+        <Card title={`${modelName}详细信息`}>
           <Descriptions
             bordered
             column={1}
@@ -149,7 +141,7 @@ export const ReferenceDetailDrawer: React.FC<ReferenceDetailDrawerProps> = ({
               fontWeight: 500,
             }}
           >
-            {displayFields.map((field) => {
+            {modelConfig.detailFields.map((field) => {
               const label = getFieldLabel(field);
               const value = data[field];
               const formattedValue = formatFieldValue(value);
@@ -195,35 +187,6 @@ export const ReferenceDetailDrawer: React.FC<ReferenceDetailDrawerProps> = ({
               查看原始数据
             </Button>
           </Space>
-        </Card>
-
-        {/* 引用信息 */}
-        <Card title="引用信息" size="small">
-          <Descriptions size="small" column={1}>
-            <Descriptions.Item label="引用类型">
-              {modelConfig.storeName}
-            </Descriptions.Item>
-            <Descriptions.Item label="数据ID">{referenceId}</Descriptions.Item>
-            <Descriptions.Item label="显示字段数">
-              {displayFields.length} 个字段
-            </Descriptions.Item>
-            <Descriptions.Item label="引用时间">
-              {new Date(timestamp).toLocaleString("zh-CN")}
-            </Descriptions.Item>
-          </Descriptions>
-
-          <Divider style={{ margin: "12px 0" }} />
-
-          <div>
-            <Text strong>显示字段列表：</Text>
-            <div style={{ marginTop: 8 }}>
-              {displayFields.map((field) => (
-                <Tag key={field} style={{ margin: "2px" }}>
-                  {getFieldLabel(field)}
-                </Tag>
-              ))}
-            </div>
-          </div>
         </Card>
       </Space>
     </Drawer>

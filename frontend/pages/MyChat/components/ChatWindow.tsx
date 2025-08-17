@@ -12,6 +12,7 @@ import {
   MessageInput,
 } from "./chat-window";
 import { ReferenceCardPreview } from "./ReferenceCard";
+import { ReferenceSelectModal } from "./ReferenceSelectModal";
 
 interface ChatWindowProps {
   chatId: string;
@@ -33,6 +34,7 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
   const [pendingReferences, setPendingReferences] = useState<
     Partial<Message>[]
   >([]);
+  const [showReferenceModal, setShowReferenceModal] = useState(false);
   const pendingFilesRef = useRef<PendingFile[]>([]);
 
   const { currentChat, messages, fetchMessages } = useChatStore();
@@ -137,6 +139,12 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
   // 清空所有待发送引用
   const clearPendingReferences = () => {
     setPendingReferences([]);
+  };
+
+  // 处理引用确认
+  const handleReferenceConfirm = (referenceMessage: Partial<Message>) => {
+    setShowReferenceModal(false);
+    addPendingReference(referenceMessage);
   };
 
   // 组件卸载时清理资源
@@ -516,6 +524,7 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
         <Toolbar
           handleImageButtonClick={handleImageButtonClick}
           handleFileButtonClick={handleFileButtonClick}
+          handleReferenceButtonClick={() => setShowReferenceModal(true)}
         />
 
         {/* 输入框 */}
@@ -528,9 +537,15 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
           handleSend={handleSend}
           pendingFilesLength={pendingFiles.length}
           pendingReferencesLength={pendingReferences.length}
-          onReferenceAdd={addPendingReference}
         />
       </div>
+
+      {/* 引用选择模态框 */}
+      <ReferenceSelectModal
+        visible={showReferenceModal}
+        onCancel={() => setShowReferenceModal(false)}
+        onConfirm={handleReferenceConfirm}
+      />
     </div>
   );
 });

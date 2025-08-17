@@ -1,8 +1,6 @@
-import { memo, useState, useRef } from "react";
+import { memo, useRef } from "react";
 import { Input, Button } from "antd";
-import { SendOutlined, LinkOutlined } from "@ant-design/icons";
-import { ReferenceSelectModal } from "../ReferenceSelectModal";
-import type { Message } from "../../../../stores/slice/useChatStore";
+import { SendOutlined } from "@ant-design/icons";
 
 const { TextArea } = Input;
 
@@ -15,7 +13,6 @@ interface MessageInputProps {
   handleSend: () => Promise<void>;
   pendingFilesLength: number;
   pendingReferencesLength: number;
-  onReferenceAdd?: (referenceMessage: Partial<Message>) => void;
 }
 
 export const MessageInput = memo<MessageInputProps>(
@@ -28,9 +25,7 @@ export const MessageInput = memo<MessageInputProps>(
     handleSend,
     pendingFilesLength,
     pendingReferencesLength,
-    onReferenceAdd,
   }) => {
-    const [showReferenceModal, setShowReferenceModal] = useState(false);
     const textAreaRef = useRef<any>(null);
 
     const hasContent =
@@ -47,17 +42,6 @@ export const MessageInput = memo<MessageInputProps>(
     // 处理键盘事件
     const handleKeyDown = (e: React.KeyboardEvent) => {
       handleKeyPress(e);
-    };
-
-    // 处理引用选择
-    const handleReferenceSelect = () => {
-      setShowReferenceModal(true);
-    };
-
-    // 处理引用确认
-    const handleReferenceConfirm = (referenceMessage: Partial<Message>) => {
-      setShowReferenceModal(false);
-      onReferenceAdd?.(referenceMessage);
     };
 
     return (
@@ -83,16 +67,6 @@ export const MessageInput = memo<MessageInputProps>(
             }}
           />
           <Button
-            icon={<LinkOutlined />}
-            onClick={handleReferenceSelect}
-            style={{
-              marginBottom: 4,
-            }}
-            title="引用数据"
-          >
-            引用
-          </Button>
-          <Button
             type="primary"
             icon={<SendOutlined />}
             onClick={handleSend}
@@ -106,13 +80,6 @@ export const MessageInput = memo<MessageInputProps>(
             发送
           </Button>
         </div>
-
-        {/* 引用选择模态框 */}
-        <ReferenceSelectModal
-          visible={showReferenceModal}
-          onCancel={() => setShowReferenceModal(false)}
-          onConfirm={handleReferenceConfirm}
-        />
       </div>
     );
   },

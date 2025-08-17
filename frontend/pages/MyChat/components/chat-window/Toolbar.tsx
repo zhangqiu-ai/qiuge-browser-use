@@ -5,15 +5,21 @@ import {
   PictureOutlined,
   FileOutlined,
   AudioOutlined,
+  LinkOutlined,
 } from "@ant-design/icons";
 
 interface ToolbarProps {
   handleImageButtonClick: () => void;
   handleFileButtonClick: () => void;
+  handleReferenceButtonClick: () => void;
 }
 
 export const Toolbar = memo<ToolbarProps>(
-  ({ handleImageButtonClick, handleFileButtonClick }) => {
+  ({
+    handleImageButtonClick,
+    handleFileButtonClick,
+    handleReferenceButtonClick,
+  }) => {
     return (
       <div
         style={{
@@ -42,6 +48,13 @@ export const Toolbar = memo<ToolbarProps>(
             onClick={handleFileButtonClick}
             style={{ color: "#999" }}
             title="选择文件（支持多选）"
+          />
+          <Button
+            type="text"
+            icon={<LinkOutlined />}
+            onClick={handleReferenceButtonClick}
+            style={{ color: "#999" }}
+            title="引用数据"
           />
           <Button
             type="text"
