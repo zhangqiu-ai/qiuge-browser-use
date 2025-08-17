@@ -27,7 +27,6 @@ import { useChatStore, useAuthStore } from "../../../stores";
 import { userService } from "../../../api/slice/user";
 import { authApi } from "../../../api";
 import { useChatSocket } from "../../../hooks/slice/useChatSocket";
-import { QuickFileUpload } from "../../../components/FileUpload";
 import {
   downloadFile,
   previewFile,
@@ -45,6 +44,15 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
   const [messageText, setMessageText] = useState("");
   const [isComposing, setIsComposing] = useState(false);
   const [currentUserAvatarUrl, setCurrentUserAvatarUrl] = useState<string>("");
+  const [isDragOver, setIsDragOver] = useState(false);
+  const [pendingFiles, setPendingFiles] = useState<
+    Array<{
+      file: File;
+      preview: string;
+      type: "image" | "file" | "audio" | "video";
+      id: string;
+    }>
+  >([]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const { currentChat, messages, fetchMessages } = useChatStore();
   const { userInfo, isLoggedIn } = useAuthStore();
@@ -60,6 +68,13 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
   useEffect(() => {
     scrollToBottom();
   }, [messages]);
+
+  // 组件卸载时清理资源
+  useEffect(() => {
+    return () => {
+      clearPendingFiles();
+    };
+  }, []);
 
   // 获取当前用户头像 - 复制自MainLayout的逻辑
   useEffect(() => {
@@ -81,18 +96,105 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   };
 
+  // 添加待发送文件
+  const addPendingFile = async (file: File) => {
+    // 检查文件大小
+    if (file.size > 100 * 1024 * 1024) {
+      message.error("文件大小不能超过 100MB");
+      return;
+    }
+
+    // 确定文件类型
+    let fileType: "image" | "file" | "audio" | "video" = "file";
+    if (file.type.startsWith("image/")) {
+      fileType = "image";
+    } else if (file.type.startsWith("audio/")) {
+      fileType = "audio";
+    } else if (file.type.startsWith("video/")) {
+      fileType = "video";
+    }
+
+    // 生成预览URL
+    let previewUrl = "";
+    if (fileType === "image") {
+      previewUrl = URL.createObjectURL(file);
+    }
+
+    const fileId =
+      Date.now().toString() + Math.random().toString(36).substr(2, 9);
+
+    setPendingFiles((prev) => [
+      ...prev,
+      {
+        file,
+        preview: previewUrl,
+        type: fileType,
+        id: fileId,
+      },
+    ]);
+
+    console.log("📎 添加待发送文件:", file.name, fileType);
+  };
+
+  // 移除待发送文件
+  const removePendingFile = (fileId: string) => {
+    setPendingFiles((prev) => {
+      const fileToRemove = prev.find((f) => f.id === fileId);
+      if (fileToRemove && fileToRemove.preview) {
+        URL.revokeObjectURL(fileToRemove.preview);
+      }
+      return prev.filter((f) => f.id !== fileId);
+    });
+  };
+
+  // 清空所有待发送文件
+  const clearPendingFiles = () => {
+    pendingFiles.forEach((file) => {
+      if (file.preview) {
+        URL.revokeObjectURL(file.preview);
+      }
+    });
+    setPendingFiles([]);
+  };
+
   const handleSend = async () => {
-    if (!messageText.trim()) return;
+    const hasText = messageText.trim();
+    const hasFiles = pendingFiles.length > 0;
+
+    if (!hasText && !hasFiles) return;
 
     try {
-      // 直接使用store的sendMessage方法（HTTP API）
-      const { sendMessage } = useChatStore.getState();
-      await sendMessage(chatId, "private", {
-        type: "text",
-        content: messageText.trim(),
-      });
+      const { sendMessage, sendFileMessage } = useChatStore.getState();
+
+      // 发送文件消息
+      if (hasFiles) {
+        for (let i = 0; i < pendingFiles.length; i++) {
+          const pendingFile = pendingFiles[i];
+
+          // 上传文件
+          const { chatApi } = await import("../../../api/slice/chat");
+          const uploadResponse = await chatApi.messages.uploadFile(
+            pendingFile.file,
+          );
+
+          // 发送文件消息
+          await sendFileMessage(uploadResponse.data, chatId, "private");
+        }
+      }
+
+      // 发送文字消息
+      if (hasText) {
+        // 如果有文字，无论是否有文件都发送文字消息
+        await sendMessage(chatId, "private", {
+          type: "text",
+          content: messageText.trim(),
+        });
+      }
+
+      // 清空输入
       setMessageText("");
-      console.log("✅ 消息通过HTTP API发送成功");
+      clearPendingFiles();
+      console.log("✅ 消息发送成功");
     } catch (error) {
       console.error("发送失败:", error);
       message.error("发送失败");
@@ -103,6 +205,76 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
     if (e.key === "Enter" && !e.shiftKey && !isComposing) {
       e.preventDefault();
       handleSend();
+    }
+  };
+
+  // 处理粘贴事件
+  const handlePaste = async (e: React.ClipboardEvent) => {
+    const clipboardData = e.clipboardData;
+    const items = clipboardData.items;
+
+    // 检查是否有图片文件
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+
+      // 如果是图片类型
+      if (item.type.indexOf("image") !== -1) {
+        e.preventDefault(); // 阻止默认粘贴行为
+
+        const file = item.getAsFile();
+        if (file) {
+          console.log("🖼️ 检测到粘贴图片:", file.name, file.type, file.size);
+
+          // 创建一个新的File对象，确保有文件名
+          const timestamp = Date.now();
+          const fileName = file.name || `pasted-image-${timestamp}.png`;
+          const newFile = new File([file], fileName, { type: file.type });
+
+          // 添加到待发送文件列表
+          await addPendingFile(newFile);
+          message.success("图片已添加，可以继续输入文字后发送");
+        }
+        return; // 处理完图片就返回，不继续处理文本
+      }
+    }
+
+    // 如果没有图片，让文本正常粘贴（不阻止默认行为）
+  };
+
+  // 处理拖拽文件
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragOver(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragOver(false);
+  };
+
+  const handleDrop = async (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragOver(false);
+
+    const files = e.dataTransfer.files;
+    if (files.length === 0) return;
+
+    // 处理所有拖拽的文件
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      console.log("📁 检测到拖拽文件:", file.name, file.type, file.size);
+
+      // 添加到待发送文件列表
+      await addPendingFile(file);
+    }
+
+    if (files.length === 1) {
+      message.success("文件已添加，可以继续输入文字后发送");
+    } else {
+      message.success(`${files.length} 个文件已添加，可以继续输入文字后发送`);
     }
   };
 
@@ -182,22 +354,56 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
     return Boolean(userInfo && senderId === userInfo.id);
   };
 
-  // 处理文件上传成功
-  const handleFileUploadSuccess = async (fileInfo: {
-    file_url: string;
-    file_name: string;
-    file_size: number;
-    file_type: string;
-  }) => {
-    try {
-      // 直接发送文件消息
-      const { sendFileMessage } = useChatStore.getState();
-      await sendFileMessage(fileInfo, chatId, "private");
-      console.log("✅ 文件消息发送成功");
-    } catch (error) {
-      console.error("发送文件消息失败:", error);
-      message.error("发送文件消息失败");
-    }
+  // 处理文件选择按钮点击
+  const handleFileButtonClick = () => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*,video/*,audio/*,application/*";
+    input.multiple = true; // 支持多选
+
+    input.onchange = async (event) => {
+      const files = (event.target as HTMLInputElement).files;
+      if (!files) return;
+
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        await addPendingFile(file);
+      }
+
+      if (files.length === 1) {
+        message.success("文件已添加到预览区域");
+      } else {
+        message.success(`${files.length} 个文件已添加到预览区域`);
+      }
+    };
+
+    input.click();
+  };
+
+  // 处理图片选择按钮点击
+  const handleImageButtonClick = () => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*";
+    input.multiple = true; // 支持多选图片
+
+    input.onchange = async (event) => {
+      const files = (event.target as HTMLInputElement).files;
+      if (!files) return;
+
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        await addPendingFile(file);
+      }
+
+      if (files.length === 1) {
+        message.success("图片已添加到预览区域");
+      } else {
+        message.success(`${files.length} 张图片已添加到预览区域`);
+      }
+    };
+
+    input.click();
   };
 
   // 渲染消息内容
@@ -511,8 +717,36 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
         display: "flex",
         flexDirection: "column",
         backgroundColor: "#f7f7f7",
+        position: "relative",
       }}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
     >
+      {/* 拖拽遮罩层 */}
+      {isDragOver && (
+        <div
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: "rgba(24, 144, 255, 0.1)",
+            border: "2px dashed #1890ff",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 1000,
+            fontSize: 18,
+            color: "#1890ff",
+            fontWeight: "bold",
+          }}
+        >
+          📸 拖拽图片到此处发送
+        </div>
+      )}
+
       {/* 顶部信息栏 */}
       <div
         style={{
@@ -724,6 +958,124 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
           borderTop: "1px solid #e8e8e8",
         }}
       >
+        {/* 文件预览区域 */}
+        {pendingFiles.length > 0 && (
+          <div
+            style={{
+              padding: "12px 20px",
+              borderBottom: "1px solid #f0f0f0",
+              backgroundColor: "#fafafa",
+            }}
+          >
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {pendingFiles.map((file) => (
+                <div
+                  key={file.id}
+                  style={{
+                    position: "relative",
+                    border: "1px solid #d9d9d9",
+                    borderRadius: 6,
+                    padding: 8,
+                    backgroundColor: "#ffffff",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    maxWidth: 200,
+                  }}
+                >
+                  {file.type === "image" && file.preview ? (
+                    <div
+                      style={{
+                        width: 40,
+                        height: 40,
+                        cursor: "pointer",
+                        borderRadius: 4,
+                        overflow: "hidden",
+                      }}
+                    >
+                      <Image
+                        src={file.preview}
+                        alt={file.file.name}
+                        width={40}
+                        height={40}
+                        style={{
+                          objectFit: "cover",
+                        }}
+                        preview={{
+                          mask: (
+                            <div
+                              style={{
+                                fontSize: 12,
+                                color: "white",
+                                textAlign: "center",
+                                background: "rgba(0,0,0,0.5)",
+                                padding: "2px",
+                                borderRadius: 2,
+                              }}
+                            >
+                              预览
+                            </div>
+                          ),
+                        }}
+                      />
+                    </div>
+                  ) : (
+                    <div
+                      style={{
+                        width: 40,
+                        height: 40,
+                        backgroundColor: "#f0f0f0",
+                        borderRadius: 4,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        fontSize: 20,
+                      }}
+                    >
+                      {file.type === "audio"
+                        ? "🎵"
+                        : file.type === "video"
+                          ? "🎬"
+                          : "📄"}
+                    </div>
+                  )}
+
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div
+                      style={{
+                        fontSize: 12,
+                        fontWeight: "500",
+                        color: "#262626",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {file.file.name}
+                    </div>
+                    <div
+                      style={{
+                        fontSize: 11,
+                        color: "#8c8c8c",
+                      }}
+                    >
+                      {(file.file.size / 1024 / 1024).toFixed(2)} MB
+                    </div>
+                  </div>
+
+                  <Button
+                    type="text"
+                    size="small"
+                    style={{ padding: 2, minWidth: "auto" }}
+                    onClick={() => removePendingFile(file.id)}
+                  >
+                    ✕
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         {/* 工具栏 */}
         <div
           style={{
@@ -739,15 +1091,19 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
               icon={<SmileOutlined />}
               style={{ color: "#999" }}
             />
-            <QuickFileUpload
-              onUploadSuccess={handleFileUploadSuccess}
-              accept="image/*"
+            <Button
+              type="text"
               icon={<PictureOutlined />}
+              onClick={handleImageButtonClick}
+              style={{ color: "#999" }}
+              title="选择图片（支持多选）"
             />
-            <QuickFileUpload
-              onUploadSuccess={handleFileUploadSuccess}
-              accept="*"
+            <Button
+              type="text"
               icon={<FileOutlined />}
+              onClick={handleFileButtonClick}
+              style={{ color: "#999" }}
+              title="选择文件（支持多选）"
             />
             <Button
               type="text"
@@ -764,9 +1120,10 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
               value={messageText}
               onChange={(e) => setMessageText(e.target.value)}
               onKeyPress={handleKeyPress}
+              onPaste={handlePaste}
               onCompositionStart={() => setIsComposing(true)}
               onCompositionEnd={() => setIsComposing(false)}
-              placeholder="按 Enter 发送消息，Shift + Enter 换行"
+              placeholder="按 Enter 发送消息，Shift + Enter 换行，Ctrl + V 粘贴图片"
               autoSize={{ minRows: 3, maxRows: 6 }}
               style={{
                 flex: 1,
@@ -780,12 +1137,18 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
               type="primary"
               icon={<SendOutlined />}
               onClick={handleSend}
-              disabled={!messageText.trim()}
+              disabled={!messageText.trim() && pendingFiles.length === 0}
               style={{
                 marginLeft: 12,
                 marginBottom: 4,
-                backgroundColor: messageText.trim() ? "#07c160" : undefined,
-                borderColor: messageText.trim() ? "#07c160" : undefined,
+                backgroundColor:
+                  messageText.trim() || pendingFiles.length > 0
+                    ? "#07c160"
+                    : undefined,
+                borderColor:
+                  messageText.trim() || pendingFiles.length > 0
+                    ? "#07c160"
+                    : undefined,
               }}
             >
               发送

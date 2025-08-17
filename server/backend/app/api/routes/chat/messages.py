@@ -39,6 +39,24 @@ async def create_message(
 
         message = await ChatService.create_message(db, message_data, current_user.id)
 
+        # 处理文件URL - 为新创建的消息生成MinIO预签名URL
+        file_url = message.file_url
+        if file_url and file_url.startswith('/api/v1/chat/files/'):
+            try:
+                # 提取bucket和object信息
+                path_parts = file_url.replace('/api/v1/chat/files/', '').split('/', 1)
+                if len(path_parts) == 2:
+                    bucket_name, object_name = path_parts
+                    # 生成MinIO预签名URL
+                    presigned_url = await FileService.get_file_url_safe(
+                        bucket_name, object_name, str(current_user.id)
+                    )
+                    if presigned_url and not presigned_url.startswith('/'):
+                        file_url = presigned_url
+                        logger.info(f"Generated MinIO presigned URL for new message")
+            except Exception as e:
+                logger.warning(f"Failed to generate presigned URL for new message: {e}")
+
         return MessagePublic(
             id=str(message.id),
             sender_id=str(message.sender_id),
@@ -46,7 +64,7 @@ async def create_message(
             group_id=str(message.group_id) if message.group_id else None,
             content=message.content,
             message_type=message.message_type,
-            file_url=message.file_url,
+            file_url=file_url,  # 使用处理后的URL
             file_name=message.file_name,
             file_size=message.file_size,
             file_type=message.file_type,
@@ -246,6 +264,24 @@ async def send_file_message(
         
         message = await ChatService.create_message(db, message_data, str(current_user.id))
 
+        # 处理文件URL - 为新创建的消息生成MinIO预签名URL
+        file_url = message.file_url
+        if file_url and file_url.startswith('/api/v1/chat/files/'):
+            try:
+                # 提取bucket和object信息
+                path_parts = file_url.replace('/api/v1/chat/files/', '').split('/', 1)
+                if len(path_parts) == 2:
+                    bucket_name, object_name = path_parts
+                    # 生成MinIO预签名URL
+                    presigned_url = await FileService.get_file_url_safe(
+                        bucket_name, object_name, str(current_user.id)
+                    )
+                    if presigned_url and not presigned_url.startswith('/'):
+                        file_url = presigned_url
+                        logger.info(f"Generated MinIO presigned URL for send-file message")
+            except Exception as e:
+                logger.warning(f"Failed to generate presigned URL for send-file message: {e}")
+
         return MessagePublic(
             id=str(message.id),
             sender_id=str(message.sender_id),
@@ -253,7 +289,7 @@ async def send_file_message(
             group_id=str(message.group_id) if message.group_id else None,
             content=message.content,
             message_type=message.message_type,
-            file_url=message.file_url,
+            file_url=file_url,  # 使用处理后的URL
             file_name=message.file_name,
             file_size=message.file_size,
             file_type=message.file_type,

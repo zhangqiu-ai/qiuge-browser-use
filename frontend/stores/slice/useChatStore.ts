@@ -462,6 +462,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     },
     chatId: string,
     chatType: "private" | "group",
+    customContent?: string,
   ) => {
     try {
       // 确定消息类型
@@ -475,10 +476,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
       }
 
       // 创建消息数据 - 直接调用API而不是通过sendMessage
+      const defaultContent = `发送了${messageType === "image" ? "图片" : messageType === "audio" ? "音频" : messageType === "video" ? "视频" : "文件"}: ${fileInfo.file_name}`;
+
       const createData: MessageCreate = {
         receiver_id: chatType === "private" ? chatId : undefined,
         group_id: chatType === "group" ? chatId : undefined,
-        content: `发送了${messageType === "image" ? "图片" : messageType === "audio" ? "音频" : messageType === "video" ? "视频" : "文件"}: ${fileInfo.file_name}`,
+        content: customContent || defaultContent,
         message_type: messageType,
         file_url: fileInfo.file_url,
         file_name: fileInfo.file_name,
@@ -490,6 +493,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       const response = await chatApi.messages.create(createData);
 
       // 添加到本地消息列表
+      // 后端现在直接返回MinIO预签名URL，无需额外处理
       const newMessage: Message = {
         id: response.data.id,
         chatId,
@@ -502,11 +506,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
           avatar: "",
         },
         isRead: true,
-        imageUrl: response.data.file_url,
+        imageUrl: response.data.file_url, // 直接使用后端返回的URL
         fileName: response.data.file_name,
         fileSize: response.data.file_size?.toString(),
         taskId: response.data.task_id,
       };
+
+      console.log("📸 新消息文件URL:", response.data.file_url);
 
       const { messages } = get();
       set({ messages: [...messages, newMessage] });
