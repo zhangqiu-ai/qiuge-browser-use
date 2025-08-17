@@ -33,7 +33,7 @@ export const useJobTaskSocket = () => {
 
     wsRef.current.onopen = () => {
       console.log("WebSocket connected for user:", currentUserId);
-      message.success("任务通知服务已连接");
+      // message.success("任务通知服务已连接");
       updateWebSocketStatus({
         connected: true,
         lastConnected: new Date().toISOString(),

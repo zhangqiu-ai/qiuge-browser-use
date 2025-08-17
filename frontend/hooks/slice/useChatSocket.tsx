@@ -39,7 +39,7 @@ export const useChatSocket = () => {
 
     wsRef.current.onopen = () => {
       console.log("Chat WebSocket connected for user:", userInfo.id);
-      message.success("聊天服务已连接");
+      // message.success("聊天服务已连接");
     };
 
     wsRef.current.onmessage = (event) => {
@@ -71,7 +71,7 @@ export const useChatSocket = () => {
 
     wsRef.current.onclose = (event) => {
       console.log("Chat WebSocket disconnected:", event.code, event.reason);
-      message.warning("聊天服务已断开，尝试重连...");
+      // message.warning("聊天服务已断开，尝试重连...");
 
       // 重连
       setTimeout(() => {

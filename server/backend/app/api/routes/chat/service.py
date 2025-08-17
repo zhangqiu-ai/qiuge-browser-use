@@ -526,7 +526,7 @@ class ChatService:
         # 构建发送者信息 - 避免访问关系属性
         sender_info = {
             "id": str(message.sender_id),
-            "name": "用户",  # 简化处理，避免数据库查询
+            "name": str(message.sender.nickname) or str(message.sender.username),
             "avatar": ""
         }
         
@@ -549,6 +549,11 @@ class ChatService:
             except Exception as e:
                 logger.warning(f"Failed to generate presigned URL for WebSocket notification: {e}")
         
+        # 如果有引用数据，将消息类型设为 REFERENCE
+        display_message_type = message.message_type.value if message.message_type else "text"
+        if message.reference_type and message.reference_data:
+            display_message_type = "reference"
+        
         ws_message = {
             "type": "new_message",
             "data": {
@@ -557,7 +562,7 @@ class ChatService:
                 "receiver_id": str(message.receiver_id) if message.receiver_id else None,
                 "group_id": str(message.group_id) if message.group_id else None,
                 "content": message.content,
-                "message_type": message.message_type.value if message.message_type else "text",  # 转换枚举为字符串
+                "message_type": display_message_type,  # 使用处理后的消息类型
                 "file_url": file_url,  # 使用处理后的MinIO预签名URL
                 "file_name": message.file_name,
                 "file_size": message.file_size,
