@@ -8,7 +8,7 @@ import { useAuthStore } from "../../../stores";
 
 const { Sider, Content } = Layout;
 
-export const WeChatChat = memo(() => {
+export const Chat = memo(() => {
   const [selectedChatId, setSelectedChatId] = useState<string | null>(null);
   const [selectedChatType, setSelectedChatType] = useState<"private" | "group">(
     "private",
@@ -17,9 +17,11 @@ export const WeChatChat = memo(() => {
   const {
     fetchChatList,
     chats,
+    currentChat,
     initWebSocket,
     disconnectWebSocket,
     fetchMessages,
+    setCurrentChat,
   } = useChatStore();
 
   const { token } = useAuthStore();
@@ -56,10 +58,27 @@ export const WeChatChat = memo(() => {
     }
   }, [selectedChatId, chats]);
 
+  // 响应当前聊天的变化（从其他组件设置的currentChat）
+  useEffect(() => {
+    if (currentChat && currentChat.id !== selectedChatId) {
+      console.log("检测到currentChat变化，更新选中的聊天:", currentChat.id);
+      setSelectedChatId(currentChat.id);
+      setSelectedChatType(currentChat.type);
+      // 获取消息
+      fetchMessages(currentChat.id, currentChat.type);
+    }
+  }, [currentChat, selectedChatId, fetchMessages]);
+
   // 处理聊天选择
   const handleSelectChat = (chatId: string, chatType: "private" | "group") => {
     setSelectedChatId(chatId);
     setSelectedChatType(chatType);
+
+    // 设置当前聊天到store中，这样ChatWindow组件就可以获取到currentChat
+    const selectedChat = chats.find((chat) => chat.id === chatId);
+    if (selectedChat) {
+      setCurrentChat(chatId);
+    }
 
     // 获取消息
     fetchMessages(chatId, chatType);

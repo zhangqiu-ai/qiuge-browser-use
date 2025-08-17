@@ -193,7 +193,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
   fetchChatList: async () => {
     try {
       set({ isLoading: true, error: null });
+      console.log("🔄 开始获取聊天列表...");
+
       const response = await chatApi.chatList.getChatList();
+      console.log("📝 后端返回的聊天列表数据:", response.data);
 
       // 转换为本地格式
       const chats = response.data.data.map((item: ApiChatListItem) => ({
@@ -207,6 +210,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
         muted: item.is_muted,
         type: item.chat_type,
       }));
+
+      console.log("✅ 转换后的聊天列表:", chats);
+      console.log(`📊 聊天列表数量: ${chats.length}`);
 
       set({
         chatList: response.data.data,
@@ -422,20 +428,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
     try {
       set({ isLoading: true, error: null });
 
-      // 检查是否已存在聊天
-      const { chats } = get();
-      const existingChat = chats.find(
-        (chat) => chat.type === "private" && chat.id === contactId,
-      );
-
-      if (existingChat) {
-        set({ currentChat: existingChat, isLoading: false });
-        return contactId;
-      }
+      console.log("正在创建与联系人的私聊:", contactId);
 
       // 调用后端API创建或获取私聊会话
       const response = await chatApi.chatList.createPrivateChat(contactId);
       const chatItem = response.data;
+
+      console.log("后端返回的聊天信息:", chatItem);
 
       // 转换为本地格式
       const newChat: Chat = {
@@ -450,21 +449,37 @@ export const useChatStore = create<ChatState>((set, get) => ({
         type: chatItem.chat_type as "private" | "group",
       };
 
-      // 添加到聊天列表（如果不存在）
+      // 检查是否已存在聊天
       const { chats: currentChats } = get();
-      const chatExists = currentChats.find((chat) => chat.id === newChat.id);
+      const existingChatIndex = currentChats.findIndex(
+        (chat) => chat.id === newChat.id,
+      );
 
-      if (!chatExists) {
+      if (existingChatIndex >= 0) {
+        // 更新现有聊天
+        const updatedChats = [...currentChats];
+        updatedChats[existingChatIndex] = newChat;
+        set({
+          chats: updatedChats,
+          currentChat: newChat,
+          isLoading: false,
+        });
+        console.log("更新了现有聊天");
+      } else {
+        // 添加新聊天
         set({
           chats: [...currentChats, newChat],
           currentChat: newChat,
           isLoading: false,
         });
-      } else {
-        set({ currentChat: newChat, isLoading: false });
+        console.log("添加了新聊天到列表");
       }
 
-      return contactId;
+      // 刷新聊天列表以确保包含新创建的聊天
+      await get().fetchChatList();
+
+      // 返回聊天ID而不是联系人ID
+      return chatItem.chat_id;
     } catch (error) {
       console.error("创建私聊失败:", error);
       set({ error: "创建私聊失败", isLoading: false });

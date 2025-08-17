@@ -206,8 +206,11 @@ export const ChatList = memo<ChatListProps>(
                           style={{
                             backgroundColor: chat.avatar
                               ? "transparent"
-                              : "#87d068",
+                              : chat.type === "group"
+                                ? "#ff7a45"
+                                : "#1890ff",
                             fontSize: 16,
+                            color: "#ffffff",
                           }}
                         >
                           {!chat.avatar && chat.name.charAt(0)}

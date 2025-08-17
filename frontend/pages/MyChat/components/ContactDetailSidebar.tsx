@@ -45,14 +45,18 @@ export const ContactDetailSidebar = memo<ContactDetailSidebarProps>(
       try {
         setIsLoading(true);
 
-        // 创建或获取私聊会话
-        await createPrivateChat(contact.id);
+        console.log("开始创建聊天会话:", contact.id);
 
-        // 通知父组件切换到聊天界面
-        onStartChat?.(contact.id);
+        // 创建或获取私聊会话
+        const chatId = await createPrivateChat(contact.id);
+
+        console.log("聊天会话创建成功，chatId:", chatId);
 
         // 关闭侧边栏
         onClose();
+
+        // 通知父组件切换到聊天界面（使用正确的chatId）
+        onStartChat?.(chatId);
 
         message.success("已开始聊天");
       } catch (error) {
@@ -119,9 +123,10 @@ export const ContactDetailSidebar = memo<ContactDetailSidebarProps>(
               size={80}
               src={contact.avatar}
               style={{
-                backgroundColor: contact.avatar ? "transparent" : "#87d068",
+                backgroundColor: contact.avatar ? "transparent" : "#1890ff",
                 fontSize: 28,
                 marginBottom: 16,
+                color: "#ffffff",
               }}
             >
               {!contact.avatar && (contact.name || "?").charAt(0)}

@@ -7,6 +7,6 @@ export { GroupChatWindow } from "./GroupChatWindow";
 export { CreateGroupChatModal } from "./CreateGroupChatModal";
 
 // WeChat 页面组件
-export { WeChatChat } from "../Chat";
-export { WeChatContacts } from "../Contacts";
-export { WeChatFavorites } from "../Favorites";
+export { Chat } from "../Chat";
+export { Contacts } from "../Contacts";
+export { Favorites } from "../Favorites";

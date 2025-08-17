@@ -146,25 +146,25 @@ const config = {
       key: "position-types-management",
       name: "menu.position-types-management",
     },
-    wechat: {
-      path: "/wechat",
-      key: "wechat",
-      name: "menu.wechat",
+    myChat: {
+      path: "/my-chat",
+      key: "my-chat",
+      name: "menu.my-chat",
     },
-    wechatChat: {
+    chat: {
       path: "chat",
-      key: "wechat-chat",
-      name: "menu.wechat-chat",
+      key: "chat",
+      name: "menu.chat",
     },
-    wechatContacts: {
+    contacts: {
       path: "contacts",
-      key: "wechat-contacts",
-      name: "menu.wechat-contacts",
+      key: "contacts",
+      name: "menu.contacts",
     },
-    wechatFavorites: {
+    favorites: {
       path: "favorites",
-      key: "wechat-favorites",
-      name: "menu.wechat-favorites",
+      key: "favorites",
+      name: "menu.favorites",
     },
     update: {
       path: "/update",

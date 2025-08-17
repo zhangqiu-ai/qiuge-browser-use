@@ -21,7 +21,9 @@ import {
   StarOutlined,
   UserOutlined,
 } from "@ant-design/icons";
-import { useChatStore } from "../../../stores";
+import { useChatStore, useAuthStore } from "../../../stores";
+import { userService } from "../../../api/slice/user";
+import { authApi } from "../../../api";
 
 const { Text } = Typography;
 const { TextArea } = Input;
@@ -33,8 +35,10 @@ interface ChatWindowProps {
 export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
   const [messageText, setMessageText] = useState("");
   const [isComposing, setIsComposing] = useState(false);
+  const [currentUserAvatarUrl, setCurrentUserAvatarUrl] = useState<string>("");
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const { currentChat, messages, sendMessage, fetchMessages } = useChatStore();
+  const { userInfo, isLoggedIn } = useAuthStore();
 
   useEffect(() => {
     if (chatId) {
@@ -45,6 +49,22 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
   useEffect(() => {
     scrollToBottom();
   }, [messages]);
+
+  // 获取当前用户头像 - 复制自MainLayout的逻辑
+  useEffect(() => {
+    const fetchCurrentUserAvatar = async () => {
+      if (isLoggedIn && userInfo) {
+        try {
+          const url = await authApi.getAvatarApi();
+          setCurrentUserAvatarUrl(url);
+        } catch (error) {
+          console.error("Failed to load current user avatar:", error);
+        }
+      }
+    };
+
+    fetchCurrentUserAvatar();
+  }, [isLoggedIn, userInfo]);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -142,8 +162,13 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
     },
   });
 
+  // 检查是否为当前用户
+  const isCurrentUser = (senderId: string): boolean => {
+    return Boolean(userInfo && senderId === userInfo.id);
+  };
+
   // 渲染消息内容
-  const renderMessageContent = (msg: any) => {
+  const renderMessageContent = (msg: any, isMyMessage: boolean) => {
     switch (msg.type) {
       case "text":
         return (
@@ -151,10 +176,8 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
             style={{
               padding: "8px 12px",
               borderRadius: 8,
-              backgroundColor:
-                msg.sender.id === "current-user" ? "#95ec69" : "#ffffff",
-              border:
-                msg.sender.id === "current-user" ? "none" : "1px solid #e8e8e8",
+              backgroundColor: isMyMessage ? "#95ec69" : "#ffffff",
+              border: isMyMessage ? "none" : "1px solid #e8e8e8",
               maxWidth: 400,
               wordBreak: "break-word",
               lineHeight: "20px",
@@ -248,7 +271,11 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
           <Avatar
             size={36}
             src={currentChat.avatar}
-            style={{ marginRight: 12 }}
+            style={{
+              marginRight: 12,
+              backgroundColor: currentChat.avatar ? "transparent" : "#1890ff",
+              color: "#ffffff",
+            }}
           >
             {!currentChat.avatar && currentChat.name.charAt(0)}
           </Avatar>
@@ -305,7 +332,7 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
             index === 0 ||
             formatMessageDate(msg.timestamp) !==
               formatMessageDate(messages[index - 1]?.timestamp);
-          const isCurrentUser = msg.sender.id === "current-user";
+          const isMyMessage = isCurrentUser(msg.sender.id);
 
           return (
             <div key={msg.id}>
@@ -337,16 +364,27 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
                 <div
                   style={{
                     display: "flex",
-                    justifyContent: isCurrentUser ? "flex-end" : "flex-start",
+                    justifyContent: isMyMessage ? "flex-end" : "flex-start",
                     alignItems: "flex-start",
                     marginBottom: 16,
                   }}
                 >
-                  {!isCurrentUser && (
+                  {!isMyMessage && (
                     <Avatar
                       size={32}
-                      src={msg.sender.avatar}
-                      style={{ marginRight: 8 }}
+                      src={
+                        msg.sender.avatar ||
+                        (msg.sender.id
+                          ? userService.getUserAvatarUrl(msg.sender.id)
+                          : undefined)
+                      }
+                      style={{
+                        marginRight: 8,
+                        backgroundColor: msg.sender.avatar
+                          ? "transparent"
+                          : "#52c41a",
+                        color: "#ffffff",
+                      }}
                     >
                       {!msg.sender.avatar && msg.sender.name.charAt(0)}
                     </Avatar>
@@ -356,11 +394,11 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
                     style={{
                       display: "flex",
                       flexDirection: "column",
-                      alignItems: isCurrentUser ? "flex-end" : "flex-start",
+                      alignItems: isMyMessage ? "flex-end" : "flex-start",
                     }}
                   >
                     {/* 发送者信息 */}
-                    {!isCurrentUser && (
+                    {!isMyMessage && (
                       <Text
                         type="secondary"
                         style={{ fontSize: 12, marginBottom: 4 }}
@@ -375,10 +413,10 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
                         position: "relative",
                       }}
                     >
-                      {renderMessageContent(msg)}
+                      {renderMessageContent(msg, isMyMessage)}
 
                       {/* 时间 (当前用户) */}
-                      {isCurrentUser && (
+                      {isMyMessage && (
                         <Text
                           type="secondary"
                           style={{
@@ -394,13 +432,24 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
                     </div>
                   </div>
 
-                  {isCurrentUser && (
+                  {isMyMessage && (
                     <Avatar
                       size={32}
-                      src={msg.sender.avatar}
-                      style={{ marginLeft: 8 }}
+                      src={currentUserAvatarUrl}
+                      style={{
+                        marginLeft: 8,
+                        backgroundColor: currentUserAvatarUrl
+                          ? "transparent"
+                          : "#1890ff",
+                        color: "#ffffff",
+                      }}
                     >
-                      {!msg.sender.avatar && msg.sender.name.charAt(0)}
+                      {!currentUserAvatarUrl &&
+                        (
+                          userInfo?.nickname ||
+                          userInfo?.username ||
+                          "我"
+                        ).charAt(0)}
                     </Avatar>
                   )}
                 </div>

@@ -2,11 +2,11 @@ import { useEffect, memo } from "react";
 import { ContactList } from "../components/ContactList";
 import { useContactStore } from "../../../stores";
 
-interface WeChatContactsProps {
+interface ContactsProps {
   onStartChat?: (contactId: string) => void;
 }
 
-export const WeChatContacts = memo<WeChatContactsProps>(({ onStartChat }) => {
+export const Contacts = memo<ContactsProps>(({ onStartChat }) => {
   const { fetchContacts } = useContactStore();
 
   useEffect(() => {

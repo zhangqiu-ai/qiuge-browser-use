@@ -255,6 +255,8 @@ class ChatService:
         user_uuid = UUID(user_id) if isinstance(user_id, str) else user_id
         contact_uuid = UUID(contact_id) if isinstance(contact_id, str) else contact_id
         
+        logger.info(f"创建私聊会话: {user_uuid} -> {contact_uuid}")
+        
         # 查找是否存在聊天记录
         query = select(ChatMessage).where(
             or_(
@@ -273,6 +275,24 @@ class ChatService:
         
         if not contact:
             raise ValueError("Contact not found")
+        
+        # 如果没有聊天记录，创建一个初始的系统消息来建立会话
+        if not last_message:
+            logger.info(f"没有找到现有聊天记录，创建初始会话消息")
+            initial_message = ChatMessage(
+                sender_id=user_uuid,
+                receiver_id=contact_uuid,
+                content="开始了聊天",
+                message_type=MessageType.TEXT,
+                read_by=[str(user_uuid)]  # 发送者默认已读
+            )
+            
+            db.add(initial_message)
+            await db.commit()
+            await db.refresh(initial_message)
+            
+            last_message = initial_message
+            logger.info(f"成功创建初始会话消息: {initial_message.id}")
         
         # 对于新建的私聊，未读消息数默认为0
         # TODO: 后续完善未读消息计算逻辑
@@ -305,29 +325,44 @@ class ChatService:
         
         try:
             # 获取私聊列表（基于最近消息）
-            private_chats_query = select(
-                ChatMessage.sender_id,
-                ChatMessage.receiver_id,
-                ChatMessage.content,
-                ChatMessage.created_at,
-                func.row_number().over(
-                    partition_by=func.least(ChatMessage.sender_id, ChatMessage.receiver_id),
-                    order_by=desc(ChatMessage.created_at)
-                ).label('rn')
-            ).where(
+            # 首先获取所有相关的消息，确保包含用户作为发送者或接收者的所有私聊消息
+            all_private_messages_query = select(ChatMessage).where(
                 and_(
                     or_(ChatMessage.sender_id == user_uuid, ChatMessage.receiver_id == user_uuid),
                     ChatMessage.group_id.is_(None),
                     ChatMessage.is_deleted == False
                 )
-            ).subquery()
+            ).order_by(desc(ChatMessage.created_at))
             
-            private_chats = select(private_chats_query).where(private_chats_query.c.rn == 1)
-            result = await db.execute(private_chats)
+            result = await db.execute(all_private_messages_query)
+            all_messages = result.scalars().all()  # 使用 scalars().all() 而不是 fetchall()
             
-            for row in result:
-                other_user_id = row.receiver_id if str(row.sender_id) == str(user_uuid) else row.sender_id
-                if other_user_id:
+            logger.info(f"用户 {user_uuid} 的所有私聊消息数量: {len(all_messages)}")
+            
+            # 使用Python逻辑来分组和获取最新消息
+            conversation_partners = {}
+            for message in all_messages:
+                # 确定对方用户ID
+                other_user_id = None
+                if message.sender_id == user_uuid and message.receiver_id:
+                    # 当前用户是发送者，对方是接收者
+                    other_user_id = message.receiver_id
+                elif message.receiver_id == user_uuid and message.sender_id:
+                    # 当前用户是接收者，对方是发送者  
+                    other_user_id = message.sender_id
+                
+                # 只保留最新的消息（因为已按时间倒序排列）
+                if other_user_id and str(other_user_id) not in conversation_partners:
+                    conversation_partners[str(other_user_id)] = message
+                    logger.info(f"添加对话伙伴: {other_user_id}, 最新消息: {message.content[:50]}...")
+            
+            logger.info(f"找到的对话伙伴数量: {len(conversation_partners)}")
+            
+            # 为每个对话伙伴创建聊天项
+            for other_user_id_str, last_message in conversation_partners.items():
+                try:
+                    other_user_id = UUID(other_user_id_str)
+                    
                     # 获取对方用户信息
                     user_query = select(User).where(User.id == other_user_id)
                     user_result = await db.execute(user_query)
@@ -337,15 +372,24 @@ class ChatService:
                         # 简化未读消息数计算，暂时设为0避免PostgreSQL数组操作问题
                         unread_count = 0
                         
-                        chat_items.append(ChatListItem(
+                        chat_item = ChatListItem(
                             chat_id=str(other_user_id),
                             chat_type="private",
                             name=other_user.nickname or other_user.username or other_user.email,
                             avatar=None,  # TODO: 处理头像
-                            last_message=row.content,
-                            last_message_time=row.created_at,
-                            unread_count=unread_count
-                        ))
+                            last_message=last_message.content,
+                            last_message_time=last_message.created_at,
+                            unread_count=unread_count,
+                            is_pinned=False,
+                            is_muted=False
+                        )
+                        
+                        chat_items.append(chat_item)
+                        logger.info(f"添加聊天项: {chat_item.name} (ID: {chat_item.chat_id})")
+                    else:
+                        logger.warning(f"找不到用户信息: {other_user_id}")
+                except Exception as e:
+                    logger.error(f"处理对话伙伴 {other_user_id_str} 时出错: {e}")
                         
             # 获取群聊列表
             groups = await ChatService.get_user_groups(db, str(user_uuid))
@@ -381,6 +425,10 @@ class ChatService:
             logger.error(f"Error getting chat list for user {user_id}: {e}")
             # 如果查询失败，返回空列表而不是抛出异常
             chat_items = []
+            
+        logger.info(f"用户 {user_uuid} 最终聊天列表数量: {len(chat_items)}")
+        for item in chat_items:
+            logger.info(f"  - {item.name} (ID: {item.chat_id}, Type: {item.chat_type})")
             
         return chat_items
         

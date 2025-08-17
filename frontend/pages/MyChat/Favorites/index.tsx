@@ -2,7 +2,7 @@ import { useEffect, memo } from "react";
 import { FavoriteList } from "../components/FavoriteList";
 import { useFavoriteStore } from "../../../stores";
 
-export const WeChatFavorites = memo(() => {
+export const Favorites = memo(() => {
   const { fetchFavorites } = useFavoriteStore();
 
   useEffect(() => {
