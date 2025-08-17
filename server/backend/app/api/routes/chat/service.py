@@ -514,6 +514,25 @@ class ChatService:
             "avatar": ""
         }
         
+        # 处理文件URL - 为WebSocket通知生成MinIO预签名URL
+        file_url = message.file_url
+        if file_url and file_url.startswith('/api/v1/chat/files/'):
+            try:
+                from .file_service import FileService
+                # 提取bucket和object信息
+                path_parts = file_url.replace('/api/v1/chat/files/', '').split('/', 1)
+                if len(path_parts) == 2:
+                    bucket_name, object_name = path_parts
+                    # 生成MinIO预签名URL
+                    presigned_url = await FileService.get_file_url_safe(
+                        bucket_name, object_name, str(message.sender_id)
+                    )
+                    if presigned_url and not presigned_url.startswith('/'):
+                        file_url = presigned_url
+                        logger.info(f"Generated MinIO presigned URL for WebSocket notification")
+            except Exception as e:
+                logger.warning(f"Failed to generate presigned URL for WebSocket notification: {e}")
+        
         ws_message = {
             "type": "new_message",
             "data": {
@@ -523,7 +542,7 @@ class ChatService:
                 "group_id": str(message.group_id) if message.group_id else None,
                 "content": message.content,
                 "message_type": message.message_type.value if message.message_type else "text",  # 转换枚举为字符串
-                "file_url": message.file_url,
+                "file_url": file_url,  # 使用处理后的MinIO预签名URL
                 "file_name": message.file_name,
                 "file_size": message.file_size,
                 "file_type": message.file_type,

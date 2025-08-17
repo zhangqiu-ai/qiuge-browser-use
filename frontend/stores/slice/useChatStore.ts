@@ -50,6 +50,10 @@ export interface Message {
   isRead: boolean;
   taskId?: string;
   isRecalled?: boolean;
+  // 上传状态相关
+  uploadStatus?: "uploading" | "success" | "failed";
+  uploadProgress?: number;
+  localFile?: File; // 用于预览本地文件
 }
 
 export interface SendMessageRequest {
@@ -146,6 +150,16 @@ interface ChatState {
   muteChat: (chatId: string, muted: boolean) => Promise<void>;
   deleteChat: (chatId: string, chatType: "private" | "group") => Promise<void>;
   setCurrentChat: (chatId: string) => void;
+
+  // 消息状态管理
+  addTemporaryMessage: (message: Message) => void;
+  updateMessageUploadStatus: (
+    messageId: string,
+    status: "uploading" | "success" | "failed",
+    progress?: number,
+    finalUrl?: string,
+    realMessageId?: string,
+  ) => void;
 }
 
 export const useChatStore = create<ChatState>((set, get) => ({
@@ -727,7 +741,32 @@ export const useChatStore = create<ChatState>((set, get) => ({
     if (currentChat && newMessage.chatId === currentChat.id) {
       // 检查消息是否已存在，避免重复
       const messageExists = messages.some((msg) => msg.id === newMessage.id);
+
       if (!messageExists) {
+        // 检查是否是自己发送的消息（如果是，可能已经有临时消息了）
+        const { userInfo } = useAuthStore.getState();
+        const isMyMessage = userInfo && messageData.sender_id === userInfo.id;
+
+        // 如果是自己发送的文件消息，检查是否已经有临时消息
+        if (isMyMessage && messageData.file_name) {
+          // 检查是否有相同文件名的临时或已转换消息
+          const hasExistingFileMessage = messages.some((msg) => {
+            return (
+              msg.fileName === messageData.file_name &&
+              msg.sender.id === userInfo.id &&
+              Math.abs(
+                new Date(msg.timestamp).getTime() -
+                  new Date(messageData.created_at || Date.now()).getTime(),
+              ) < 60000
+            ); // 1分钟内
+          });
+
+          if (hasExistingFileMessage) {
+            console.log("📝 跳过自己发送的文件消息，已有临时消息或已存在");
+            return;
+          }
+        }
+
         set({ messages: [...messages, newMessage] });
         console.log("✅ 消息已添加到当前聊天");
       }
@@ -808,5 +847,46 @@ export const useChatStore = create<ChatState>((set, get) => ({
     const { chats } = get();
     const chat = chats.find((c) => c.id === chatId);
     set({ currentChat: chat || null });
+  },
+
+  // 添加临时消息（用于立即显示正在上传的文件）
+  addTemporaryMessage: (message: Message) => {
+    const { messages } = get();
+    set({ messages: [...messages, message] });
+  },
+
+  // 更新消息上传状态
+  updateMessageUploadStatus: (
+    messageId: string,
+    status: "uploading" | "success" | "failed",
+    progress?: number,
+    finalUrl?: string,
+    realMessageId?: string,
+  ) => {
+    const { messages } = get();
+    const updatedMessages = messages.map((msg) => {
+      if (msg.id === messageId) {
+        const updatedMsg = {
+          ...msg,
+          uploadStatus: status,
+          uploadProgress: progress,
+        };
+
+        // 如果上传成功，更新最终的URL并清除本地文件引用
+        if (status === "success" && finalUrl) {
+          updatedMsg.imageUrl = finalUrl;
+          delete updatedMsg.localFile;
+
+          // 如果提供了真实消息ID，更新消息ID
+          if (realMessageId) {
+            updatedMsg.id = realMessageId;
+          }
+        }
+
+        return updatedMsg;
+      }
+      return msg;
+    });
+    set({ messages: updatedMessages });
   },
 }));

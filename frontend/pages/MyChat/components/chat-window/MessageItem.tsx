@@ -1,5 +1,14 @@
 import { memo } from "react";
-import { Avatar, Typography, Dropdown, Image, Button, message } from "antd";
+import {
+  Avatar,
+  Typography,
+  Dropdown,
+  Image,
+  Button,
+  message,
+  Progress,
+  Spin,
+} from "antd";
 import {
   StarOutlined,
   FileOutlined,
@@ -7,6 +16,7 @@ import {
   VideoCameraOutlined,
   EyeOutlined,
   DownloadOutlined,
+  ExclamationCircleOutlined,
 } from "@ant-design/icons";
 import { userService } from "../../../../api/slice/user";
 import {
@@ -80,29 +90,99 @@ export const MessageItem = memo<MessageItemProps>(
               <Text style={{ fontSize: 14 }}>{msg.content}</Text>
             </div>
           );
-        case "image":
-          console.log("🖼️ 渲染图片消息:");
-          console.log("  - imageUrl:", msg.imageUrl);
-          console.log("  - fileName:", msg.fileName);
-          console.log("  - fileSize:", msg.fileSize);
+        case "image": {
+          const imageUrl = msg.localFile
+            ? URL.createObjectURL(msg.localFile)
+            : msg.imageUrl;
 
           return (
-            <div style={{ maxWidth: 200 }}>
+            <div style={{ maxWidth: 200, position: "relative" }}>
               <Image
-                src={msg.imageUrl}
+                src={imageUrl}
                 alt="图片"
-                style={{ borderRadius: 8, maxWidth: 200, maxHeight: 200 }}
+                style={{
+                  borderRadius: 8,
+                  maxWidth: 200,
+                  maxHeight: 200,
+                  filter:
+                    msg.uploadStatus === "uploading"
+                      ? "brightness(0.7)"
+                      : "none",
+                }}
                 preview={{
                   mask: false,
                 }}
                 fallback="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMIAAADDCAYAAADQvc6UAAABRWlDQ1BJQ0MgUHJvZmlsZQAAKJFjYGASSSwoyGFhYGDIzSspCnJ3UoiIjFJgf8LAwSDCIMogwMCcmFxc4BgQ4ANUwgCjUcG3awyMIPqyLsis7PPOq3QdDFcvjV3jOD1boQVTPQrgSkktTgbSf4A4LbmgqISBgTEFyFYuLykAsTuAbJEioKOA7DkgdjqEvQHEToKwj4DVhAQ5A9k3gGyB5IxEoBmML4BsnSQk8XQkNtReEOBxcfXxUQg1Mjc0dyHgXNJBSWpFCYh2zi+oLMpMzyhRcASGUqqCZ16yno6CkYGRAQMDKMwhqj/fAIcloxgHQqxAjIHBEugw5sUIsSQpBobtQPdLciLEVJYzMPBHMDBsayhILEqEO4DxG0txmrERhM29nYGBddr//5/DGRjYNRkY/l7////39v///y4Dmn+LgeHANwDrkl1AuO+pmgAAADhlWElmTU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAwqADAAQAAAABAAAAwwAAAAD9b/HnAAAHlklEQVR4Ae3dP3Ik1xkE8A9ZLohCBhKF..."
                 onError={() => {
-                  console.error("❌ 图片加载失败:", msg.imageUrl);
+                  console.error("❌ 图片加载失败:", imageUrl);
                 }}
                 onLoad={() => {
-                  console.log("✅ 图片加载成功:", msg.imageUrl);
+                  console.log("✅ 图片加载成功:", imageUrl);
                 }}
               />
+
+              {/* 上传状态覆盖层 */}
+              {msg.uploadStatus === "uploading" && (
+                <div
+                  style={{
+                    position: "absolute",
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    backgroundColor: "rgba(0, 0, 0, 0.5)",
+                    borderRadius: 8,
+                    display: "flex",
+                    flexDirection: "column",
+                    justifyContent: "center",
+                    alignItems: "center",
+                    color: "white",
+                  }}
+                >
+                  <Spin size="large" />
+                  <Text style={{ color: "white", marginTop: 8, fontSize: 12 }}>
+                    上传中 {msg.uploadProgress || 0}%
+                  </Text>
+                  {msg.uploadProgress !== undefined && (
+                    <Progress
+                      percent={msg.uploadProgress}
+                      size="small"
+                      showInfo={false}
+                      style={{ width: "80%", marginTop: 4 }}
+                      strokeColor="white"
+                    />
+                  )}
+                </div>
+              )}
+
+              {msg.uploadStatus === "failed" && (
+                <div
+                  style={{
+                    position: "absolute",
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    backgroundColor: "rgba(255, 0, 0, 0.3)",
+                    borderRadius: 8,
+                    display: "flex",
+                    flexDirection: "column",
+                    justifyContent: "center",
+                    alignItems: "center",
+                    color: "white",
+                  }}
+                >
+                  <ExclamationCircleOutlined
+                    style={{ fontSize: 24, color: "#ff4d4f" }}
+                  />
+                  <Text
+                    style={{ color: "#ff4d4f", marginTop: 4, fontSize: 12 }}
+                  >
+                    上传失败
+                  </Text>
+                </div>
+              )}
+
               {msg.fileName && (
                 <Text
                   type="secondary"
@@ -113,6 +193,7 @@ export const MessageItem = memo<MessageItemProps>(
               )}
             </div>
           );
+        }
         case "file": {
           const canPreview = isPreviewableFile(undefined, msg.fileName);
 
@@ -124,6 +205,7 @@ export const MessageItem = memo<MessageItemProps>(
                 backgroundColor: isMyMessage ? "#95ec69" : "#ffffff",
                 border: isMyMessage ? "none" : "1px solid #e8e8e8",
                 maxWidth: 320,
+                position: "relative",
               }}
             >
               <div
@@ -145,11 +227,32 @@ export const MessageItem = memo<MessageItemProps>(
                       ? `${(parseInt(msg.fileSize) / 1024 / 1024).toFixed(2)} MB`
                       : ""}
                   </Text>
+                  {/* 上传状态指示 */}
+                  {msg.uploadStatus === "uploading" && (
+                    <Text style={{ fontSize: 11, color: "#1890ff" }}>
+                      上传中 {msg.uploadProgress || 0}%
+                    </Text>
+                  )}
+                  {msg.uploadStatus === "failed" && (
+                    <Text style={{ fontSize: 11, color: "#ff4d4f" }}>
+                      上传失败
+                    </Text>
+                  )}
                 </div>
               </div>
 
+              {/* 上传进度条 */}
+              {msg.uploadStatus === "uploading" &&
+                msg.uploadProgress !== undefined && (
+                  <Progress
+                    percent={msg.uploadProgress}
+                    size="small"
+                    style={{ marginBottom: 8 }}
+                  />
+                )}
+
               <div style={{ display: "flex", gap: 8 }}>
-                {canPreview && (
+                {canPreview && msg.uploadStatus === "success" && (
                   <Button
                     size="small"
                     icon={<EyeOutlined />}
@@ -169,6 +272,7 @@ export const MessageItem = memo<MessageItemProps>(
                 <Button
                   size="small"
                   icon={<DownloadOutlined />}
+                  disabled={msg.uploadStatus === "uploading"}
                   onClick={async () => {
                     if (msg.imageUrl) {
                       try {

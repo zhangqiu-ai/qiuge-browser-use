@@ -1,6 +1,7 @@
 import { useState, useEffect, memo } from "react";
 import { message } from "antd";
 import { useChatStore, useAuthStore } from "../../../stores";
+import type { Message } from "../../../stores/slice/useChatStore";
 import { authApi } from "../../../api";
 import { useChatSocket } from "../../../hooks/slice/useChatSocket";
 import {
@@ -40,13 +41,6 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
       fetchMessages(chatId, "private");
     }
   }, [chatId, fetchMessages]);
-
-  // 组件卸载时清理资源
-  useEffect(() => {
-    return () => {
-      clearPendingFiles();
-    };
-  }, []);
 
   // 获取当前用户头像
   useEffect(() => {
@@ -122,40 +116,130 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
     setPendingFiles([]);
   };
 
+  // 组件卸载时清理资源
+  useEffect(() => {
+    return () => {
+      clearPendingFiles();
+    };
+  }, [clearPendingFiles]);
+
   const handleSend = async () => {
     const hasText = messageText.trim();
     const hasFiles = pendingFiles.length > 0;
 
     if (!hasText && !hasFiles) return;
 
+    // 立即清空输入框，给用户立即反馈
+    const textToSend = messageText.trim();
+    const filesToSend = [...pendingFiles];
+    setMessageText("");
+    clearPendingFiles();
+
     try {
-      const { sendMessage, sendFileMessage } = useChatStore.getState();
+      const { sendMessage, addTemporaryMessage, updateMessageUploadStatus } =
+        useChatStore.getState();
 
-      // 发送文件消息
-      if (hasFiles) {
-        for (let i = 0; i < pendingFiles.length; i++) {
-          const pendingFile = pendingFiles[i];
-
-          const { chatApi } = await import("../../../api/slice/chat");
-          const uploadResponse = await chatApi.messages.uploadFile(
-            pendingFile.file,
-          );
-
-          await sendFileMessage(uploadResponse.data, chatId, "private");
-        }
-      }
-
-      // 发送文字消息
+      // 1. 立即发送文字消息（如果有）
       if (hasText) {
         await sendMessage(chatId, "private", {
           type: "text",
-          content: messageText.trim(),
+          content: textToSend,
         });
       }
 
-      setMessageText("");
-      clearPendingFiles();
-      console.log("✅ 消息发送成功");
+      // 2. 为每个文件创建临时消息并立即显示
+      if (hasFiles) {
+        for (let i = 0; i < filesToSend.length; i++) {
+          const pendingFile = filesToSend[i];
+
+          // 生成临时消息ID
+          const tempMessageId = `temp_${Date.now()}_${i}`;
+
+          // 确定消息类型
+          let messageType: "image" | "file" | "audio" | "video" = "file";
+          if (pendingFile.type === "image") messageType = "image";
+          else if (pendingFile.type === "audio") messageType = "audio";
+          else if (pendingFile.type === "video") messageType = "video";
+
+          // 创建临时消息
+          const tempMessage: Message = {
+            id: tempMessageId,
+            chatId,
+            type: messageType,
+            content: `发送${messageType === "image" ? "图片" : messageType === "audio" ? "音频" : messageType === "video" ? "视频" : "文件"}: ${pendingFile.file.name}`,
+            fileName: pendingFile.file.name,
+            fileSize: pendingFile.file.size.toString(),
+            timestamp: new Date().toISOString(),
+            sender: {
+              id: userInfo?.id || "",
+              name: "我",
+              avatar: "",
+            },
+            isRead: true,
+            uploadStatus: "uploading",
+            uploadProgress: 0,
+            localFile: pendingFile.file,
+          };
+
+          // 立即添加到消息列表
+          addTemporaryMessage(tempMessage);
+
+          // 异步上传文件
+          (async () => {
+            try {
+              // 模拟上传进度
+              const updateProgress = (progress: number) => {
+                updateMessageUploadStatus(tempMessageId, "uploading", progress);
+              };
+
+              // 模拟进度更新
+              updateProgress(10);
+              await new Promise((resolve) => setTimeout(resolve, 200));
+              updateProgress(30);
+
+              // 实际上传文件
+              const { chatApi } = await import("../../../api/slice/chat");
+              const uploadResponse = await chatApi.messages.uploadFile(
+                pendingFile.file,
+              );
+
+              updateProgress(80);
+              await new Promise((resolve) => setTimeout(resolve, 100));
+
+              // 创建实际的消息到数据库，但不添加到本地列表（因为临时消息已经在显示）
+              const messageData = {
+                receiver_id: chatId,
+                content: `发送了${messageType === "image" ? "图片" : messageType === "audio" ? "音频" : messageType === "video" ? "视频" : "文件"}: ${pendingFile.file.name}`,
+                message_type: messageType,
+                file_url: uploadResponse.data.file_url,
+                file_name: uploadResponse.data.file_name,
+                file_size: uploadResponse.data.file_size,
+                file_type: uploadResponse.data.file_type,
+              };
+
+              const response = await chatApi.messages.create(messageData);
+
+              // 更新临时消息为成功状态，使用服务器返回的URL和真实ID
+              updateProgress(100);
+              updateMessageUploadStatus(
+                tempMessageId,
+                "success",
+                100,
+                response.data.file_url,
+                response.data.id,
+              );
+
+              console.log("✅ 文件上传成功:", pendingFile.file.name);
+            } catch (error) {
+              console.error("❌ 文件上传失败:", error);
+              updateMessageUploadStatus(tempMessageId, "failed");
+              message.error(`文件 ${pendingFile.file.name} 上传失败`);
+            }
+          })();
+        }
+      }
+
+      console.log("✅ 消息发送启动成功");
     } catch (error) {
       console.error("发送失败:", error);
       message.error("发送失败");
