@@ -43,27 +43,71 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
   // 初始化WebSocket连接（仅用于接收消息）
   useChatSocket();
 
+  // 标记当前聊天的消息为已读的通用函数
+  const markCurrentChatMessagesAsRead = async () => {
+    try {
+      const { messages, markAsRead, updateUnreadCount } =
+        useChatStore.getState();
+
+      // 过滤出当前聊天的消息
+      const chatMessages = messages.filter((msg) => msg.chatId === chatId);
+
+      // 标记所有聊天消息为已读
+      // - 别人发给我的：表示我看到了
+      // - 我发给别人的：表示我在这个设备上确认已发送（多设备同步）
+      const messagesToMarkRead = chatMessages;
+
+      console.log(
+        `🔍 标记已读 - 当前聊天ID: ${chatId}, 当前用户ID: ${userInfo?.id}`,
+      );
+      console.log(`📝 找到 ${chatMessages.length} 条聊天消息`);
+      console.log(`📤 需要标记已读的消息: ${messagesToMarkRead.length} 条`);
+
+      if (messagesToMarkRead.length > 0) {
+        const messageIds = messagesToMarkRead.map((msg) => msg.id);
+        console.log(`📤 准备标记消息为已读:`, messageIds);
+        await markAsRead(messageIds);
+      }
+      updateUnreadCount(chatId, 0);
+    } catch (error) {
+      console.error("标记消息已读失败:", error);
+    }
+  };
+
   useEffect(() => {
     if (chatId) {
       fetchMessages(chatId, "private");
       // 进入聊天时标记所有消息为已读并清空未读消息数
-      const markMessagesAsRead = async () => {
-        try {
-          const { messages, markAsRead, updateUnreadCount } =
-            useChatStore.getState();
-          const chatMessages = messages.filter((msg) => msg.chatId === chatId);
-          if (chatMessages.length > 0) {
-            const messageIds = chatMessages.map((msg) => msg.id);
-            await markAsRead(messageIds);
-          }
-          updateUnreadCount(chatId, 0);
-        } catch (error) {
-          console.error("标记消息已读失败:", error);
-        }
-      };
-      markMessagesAsRead();
+      markCurrentChatMessagesAsRead();
     }
   }, [chatId, fetchMessages]);
+
+  // 监听消息变化，当收到新消息时自动标记为已读
+  useEffect(() => {
+    if (chatId && messages.length > 0) {
+      // 检查是否有属于当前聊天的新消息
+      const currentChatMessages = messages.filter(
+        (msg) => msg.chatId === chatId,
+      );
+
+      if (currentChatMessages.length > 0) {
+        // 找出别人发给我的未读消息
+        const unreadMessages = currentChatMessages.filter((msg) => {
+          return userInfo && msg.sender.id !== userInfo.id && !msg.isRead;
+        });
+
+        if (unreadMessages.length > 0) {
+          console.log(
+            `📨 检测到 ${unreadMessages.length} 条新消息，自动标记为已读`,
+          );
+          // 延迟标记，确保消息已经完全加载
+          setTimeout(() => {
+            markCurrentChatMessagesAsRead();
+          }, 100);
+        }
+      }
+    }
+  }, [messages, chatId, userInfo]);
 
   // 获取当前用户头像
   useEffect(() => {
@@ -325,6 +369,12 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
       }
 
       console.log("✅ 消息发送启动成功");
+
+      // 发送消息后，等待一下然后标记当前聊天的所有消息为已读
+      // 这样可以确保新发送的消息和收到的消息都被标记为已读
+      setTimeout(() => {
+        markCurrentChatMessagesAsRead();
+      }, 500); // 等待500ms确保消息已经添加到消息列表
     } catch (error) {
       console.error("发送失败:", error);
       message.error("发送失败");

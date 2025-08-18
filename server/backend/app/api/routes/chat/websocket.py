@@ -118,7 +118,8 @@ async def chat_websocket_endpoint(
                     log.warning(f"Invalid JSON from user {user_id}: {e}")
                     
         except WebSocketDisconnect:
-            log.info(f"Chat WebSocket disconnected: User {user_id}, Connection {connection_id}")
+            # log.info(f"Chat WebSocket disconnected: User {user_id}, Connection {connection_id}")
+            pass
         except Exception as e:
             log.error(f"Chat WebSocket error for user {user_id}: {e}")
         finally:

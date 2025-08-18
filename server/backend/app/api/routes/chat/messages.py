@@ -17,8 +17,6 @@ from .service import ChatService
 from .file_service import FileService
 from app.core.logger import log
 
-logger = logging.getLogger(__name__)
-
 router = APIRouter()
 
 
@@ -41,21 +39,20 @@ async def create_message(
 
         # 处理文件URL - 为新创建的消息生成MinIO预签名URL
         file_url = message.file_url
-        if file_url and file_url.startswith('/api/v1/chat/files/'):
+        if file_url and file_url.startswith("/api/v1/chat/files/"):
             try:
                 # 提取bucket和object信息
-                path_parts = file_url.replace('/api/v1/chat/files/', '').split('/', 1)
+                path_parts = file_url.replace("/api/v1/chat/files/", "").split("/", 1)
                 if len(path_parts) == 2:
                     bucket_name, object_name = path_parts
                     # 生成MinIO预签名URL
                     presigned_url = await FileService.get_file_url_safe(
                         bucket_name, object_name, str(current_user.id)
                     )
-                    if presigned_url and not presigned_url.startswith('/'):
+                    if presigned_url and not presigned_url.startswith("/"):
                         file_url = presigned_url
-                        logger.info(f"Generated MinIO presigned URL for new message")
             except Exception as e:
-                logger.warning(f"Failed to generate presigned URL for new message: {e}")
+                log.warning(f"Failed to generate presigned URL for new message: {e}")
 
         # 如果有引用数据，将消息类型设为 REFERENCE
         display_message_type = message.message_type
@@ -127,10 +124,12 @@ async def get_messages(
 
             # 处理文件URL - 生成MinIO预签名URL供前端直接访问
             file_url = message.file_url
-            if file_url and file_url.startswith('/api/v1/chat/files/'):
+            if file_url and file_url.startswith("/api/v1/chat/files/"):
                 try:
                     # 提取bucket和object信息
-                    path_parts = file_url.replace('/api/v1/chat/files/', '').split('/', 1)
+                    path_parts = file_url.replace("/api/v1/chat/files/", "").split(
+                        "/", 1
+                    )
                     if len(path_parts) == 2:
                         bucket_name, object_name = path_parts
                         # 直接生成MinIO预签名URL，让前端能直接访问
@@ -138,15 +137,12 @@ async def get_messages(
                             presigned_url = await FileService.get_file_url_safe(
                                 bucket_name, object_name, str(current_user.id)
                             )
-                            if presigned_url and not presigned_url.startswith('/'):
+                            if presigned_url and not presigned_url.startswith("/"):
                                 file_url = presigned_url
-                                logger.info(f"Successfully generated MinIO presigned URL for user {current_user.id}")
                         except Exception as e:
-                            logger.warning(f"Failed to generate presigned URL: {e}")
+                            log.warning(f"Failed to generate presigned URL: {e}")
                 except Exception as e:
-                    logger.warning(f"Failed to process file URL {file_url}: {e}")
-
-            log.success(f"=====================================file_url: {file_url}")
+                    log.warning(f"Failed to process file URL {file_url}: {e}")
 
             # 如果有引用数据，将消息类型设为 REFERENCE
             display_message_type = message.message_type
@@ -157,7 +153,9 @@ async def get_messages(
                 MessagePublic(
                     id=str(message.id),
                     sender_id=str(message.sender_id),
-                    receiver_id=str(message.receiver_id) if message.receiver_id else None,
+                    receiver_id=(
+                        str(message.receiver_id) if message.receiver_id else None
+                    ),
                     group_id=str(message.group_id) if message.group_id else None,
                     content=message.content,
                     message_type=display_message_type,
@@ -193,6 +191,9 @@ async def mark_messages_as_read(
 ):
     """标记消息为已读"""
     try:
+        if not request.message_ids:
+            return {"message": "没有消息需要标记为已读"}
+
         updated_count = await ChatService.mark_messages_as_read(
             db, request.message_ids, current_user.id
         )
@@ -200,7 +201,8 @@ async def mark_messages_as_read(
         return {"message": f"标记了 {updated_count} 条消息为已读"}
 
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        log.error(f"标记消息已读失败: {e}")
+        raise HTTPException(status_code=500, detail=f"标记消息已读失败: {str(e)}")
 
 
 @router.post("/{message_id}/recall")
@@ -246,7 +248,7 @@ async def send_file_message(
     receiver_id: Optional[str] = Form(None),
     group_id: Optional[str] = Form(None),
     content: Optional[str] = Form(None),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_user),
 ):
     """发送文件消息（上传文件并创建消息）"""
     try:
@@ -259,13 +261,12 @@ async def send_file_message(
 
         # 上传文件到MinIO
         file_info = await FileService.upload_chat_file(file, str(current_user.id))
-        
+
         # 根据文件类型确定消息类型
         message_type = ChatService.determine_message_type_from_file(
-            file_info["file_type"], 
-            file_info["file_name"]
+            file_info["file_type"], file_info["file_name"]
         )
-        
+
         # 创建文件消息
         message_data = MessageCreate(
             receiver_id=receiver_id,
@@ -277,26 +278,29 @@ async def send_file_message(
             file_size=file_info["file_size"],
             file_type=file_info["file_type"],
         )
-        
-        message = await ChatService.create_message(db, message_data, str(current_user.id))
+
+        message = await ChatService.create_message(
+            db, message_data, str(current_user.id)
+        )
 
         # 处理文件URL - 为新创建的消息生成MinIO预签名URL
         file_url = message.file_url
-        if file_url and file_url.startswith('/api/v1/chat/files/'):
+        if file_url and file_url.startswith("/api/v1/chat/files/"):
             try:
                 # 提取bucket和object信息
-                path_parts = file_url.replace('/api/v1/chat/files/', '').split('/', 1)
+                path_parts = file_url.replace("/api/v1/chat/files/", "").split("/", 1)
                 if len(path_parts) == 2:
                     bucket_name, object_name = path_parts
                     # 生成MinIO预签名URL
                     presigned_url = await FileService.get_file_url_safe(
                         bucket_name, object_name, str(current_user.id)
                     )
-                    if presigned_url and not presigned_url.startswith('/'):
+                    if presigned_url and not presigned_url.startswith("/"):
                         file_url = presigned_url
-                        logger.info(f"Generated MinIO presigned URL for send-file message")
             except Exception as e:
-                logger.warning(f"Failed to generate presigned URL for send-file message: {e}")
+                log.warning(
+                    f"Failed to generate presigned URL for send-file message: {e}"
+                )
 
         return MessagePublic(
             id=str(message.id),
@@ -366,6 +370,3 @@ async def send_task_reference(
         raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
-
-
-
