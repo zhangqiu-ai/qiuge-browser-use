@@ -8,12 +8,26 @@ const { Text } = Typography;
 interface MessageListProps {
   messages: Message[];
   currentUserAvatarUrl: string;
-  userInfo: any;
-  isCurrentUser: (senderId: string) => boolean;
+  chatType?: "private" | "group";
+  userInfo?: any;
+  isCurrentUser?: (senderId: string) => boolean;
 }
 
 export const MessageList = memo<MessageListProps>(
-  ({ messages, currentUserAvatarUrl, userInfo, isCurrentUser }) => {
+  ({
+    messages,
+    currentUserAvatarUrl,
+    chatType = "private",
+    userInfo,
+    isCurrentUser,
+  }) => {
+    // 默认的判断当前用户函数
+    const defaultIsCurrentUser = (senderId: string) => {
+      // 这里可以从 useAuthStore 获取当前用户信息
+      return userInfo?.id === senderId;
+    };
+
+    const checkIsCurrentUser = isCurrentUser || defaultIsCurrentUser;
     const messagesEndRef = useRef<HTMLDivElement>(null);
 
     // 格式化时间
@@ -65,7 +79,7 @@ export const MessageList = memo<MessageListProps>(
             index === 0 ||
             formatMessageDate(msg.timestamp) !==
               formatMessageDate(messages[index - 1]?.timestamp);
-          const isMyMessage = isCurrentUser(msg.sender.id);
+          const isMyMessage = checkIsCurrentUser(msg.sender.id);
 
           return (
             <div key={msg.id}>
@@ -99,6 +113,7 @@ export const MessageList = memo<MessageListProps>(
                 currentUserAvatarUrl={currentUserAvatarUrl}
                 userInfo={userInfo}
                 formatMessageTime={formatMessageTime}
+                chatType={chatType}
               />
             </div>
           );

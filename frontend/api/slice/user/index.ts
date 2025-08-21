@@ -18,15 +18,26 @@ export const userService = {
     page?: number;
     size?: number;
   }): Promise<CountResponse<User>> => {
+    console.log("📡 [userService] getPublicUsers 被调用，参数:", params);
     const { page = 1, size = 100 } = params || {};
     const skip = (page - 1) * size;
-    const response = await myAxios.get<CountResponse<User>>(
-      userApi.getPublicUsers,
-      {
-        params: { skip, limit: size },
-      },
-    );
-    return response.data;
+    console.log("📡 [userService] 计算后的参数 - skip:", skip, "limit:", size);
+    console.log("📡 [userService] API路径:", userApi.getPublicUsers);
+
+    try {
+      const response = await myAxios.get<CountResponse<User>>(
+        userApi.getPublicUsers,
+        {
+          params: { skip, limit: size },
+        },
+      );
+      console.log("📨 [userService] API响应状态:", response.status);
+      console.log("📨 [userService] API响应数据:", response.data);
+      return response.data;
+    } catch (error) {
+      console.error("❌ [userService] API请求失败:", error);
+      throw error;
+    }
   },
 
   getPublicUser: async (id: string): Promise<User> => {

@@ -36,6 +36,7 @@ interface MessageItemProps {
   currentUserAvatarUrl: string;
   userInfo: any;
   formatMessageTime: (timestamp: string) => string;
+  chatType?: "private" | "group";
 }
 
 export const MessageItem = memo<MessageItemProps>(
@@ -45,6 +46,7 @@ export const MessageItem = memo<MessageItemProps>(
     currentUserAvatarUrl,
     userInfo,
     formatMessageTime,
+    chatType = "private",
   }) => {
     const [showReferenceDetail, setShowReferenceDetail] = useState(false);
     // 消息右键菜单
@@ -509,7 +511,7 @@ export const MessageItem = memo<MessageItemProps>(
                 alignItems: isMyMessage ? "flex-end" : "flex-start",
               }}
             >
-              {!isMyMessage && (
+              {(!isMyMessage || chatType === "group") && !isMyMessage && (
                 <Text
                   type="secondary"
                   style={{ fontSize: 12, marginBottom: 4 }}

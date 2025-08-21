@@ -39,13 +39,22 @@ export const CreateGroupChatModal = memo<CreateGroupChatModalProps>(
     useEffect(() => {
       if (open) {
         // 模态框打开时获取联系人数据
-        console.log("🔄 开始获取联系人数据...");
+        console.log(
+          "🔄 [CreateGroupChatModal] 模态框打开，开始获取联系人数据...",
+        );
+        console.log(
+          "🔄 [CreateGroupChatModal] 当前contacts长度:",
+          contacts.length,
+        );
         fetchContacts()
           .then(() => {
-            console.log("✅ 联系人数据获取完成，数量:", contacts.length);
+            console.log(
+              "✅ [CreateGroupChatModal] 联系人数据获取完成，数量:",
+              contacts.length,
+            );
           })
           .catch((error) => {
-            console.error("❌ 获取联系人失败:", error);
+            console.error("❌ [CreateGroupChatModal] 获取联系人失败:", error);
           });
       } else {
         setSearchText("");

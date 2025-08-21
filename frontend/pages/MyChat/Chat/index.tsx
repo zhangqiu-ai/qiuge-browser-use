@@ -1,8 +1,7 @@
 import { useState, useEffect, memo } from "react";
 import { Layout } from "antd";
 import { ChatList } from "../components/ChatList";
-import { ChatWindow } from "../components/ChatWindow";
-import { GroupChatWindow } from "../components/GroupChatWindow";
+import { UnifiedChatWindow } from "../components/shared";
 import { useChatStore } from "../../../stores";
 import { useAuthStore } from "../../../stores";
 import { useChatSocket } from "../../../hooks/slice/useChatSocket";
@@ -68,7 +67,7 @@ export const Chat = memo(() => {
     fetchMessages(chatId, chatType);
   };
 
-  const isGroupChat = selectedChatType === "group";
+  // const isGroupChat = selectedChatType === "group"; // 统一组件后不再需要
 
   return (
     <Layout style={{ height: "100%", background: "#f5f5f5" }}>
@@ -95,11 +94,10 @@ export const Chat = memo(() => {
         }}
       >
         {selectedChatId ? (
-          isGroupChat ? (
-            <GroupChatWindow chatId={selectedChatId} />
-          ) : (
-            <ChatWindow chatId={selectedChatId} />
-          )
+          <UnifiedChatWindow
+            chatId={selectedChatId}
+            chatType={selectedChatType}
+          />
         ) : (
           <div
             style={{

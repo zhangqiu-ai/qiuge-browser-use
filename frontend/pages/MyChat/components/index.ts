@@ -4,6 +4,7 @@ export { ContactDetailSidebar } from "./ContactDetailSidebar";
 export { FavoriteList } from "./FavoriteList";
 export { ChatWindow } from "./ChatWindow";
 export { GroupChatWindow } from "./GroupChatWindow";
+export { UnifiedChatWindow } from "./shared";
 export { CreateGroupChatModal } from "./CreateGroupChatModal";
 
 // WeChat 页面组件
