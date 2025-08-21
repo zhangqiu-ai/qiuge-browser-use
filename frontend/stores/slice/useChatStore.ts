@@ -899,8 +899,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
     try {
       set({ isLoading: true, error: null });
 
+      console.log(`🗑️ 开始删除聊天: chatId=${chatId}, chatType=${chatType}`);
+
       // 调用后端API删除聊天
       await chatApi.chatList.deleteChat(chatId, chatType);
+
+      console.log("✅ 后端删除聊天成功，开始更新前端状态");
 
       // 从本地状态中移除聊天
       const { chats, currentChat } = get();
@@ -916,7 +920,15 @@ export const useChatStore = create<ChatState>((set, get) => ({
         isLoading: false,
       });
 
-      message.success("删除聊天成功");
+      console.log("✅ 前端状态更新完成");
+
+      // 重新获取聊天列表以确保数据一致性
+      setTimeout(() => {
+        console.log("🔄 重新获取聊天列表...");
+        get().fetchChatList();
+      }, 500);
+
+      message.success(chatType === "group" ? "群聊删除成功" : "聊天删除成功");
     } catch (error) {
       console.error("删除聊天失败:", error);
       set({ error: "删除聊天失败", isLoading: false });

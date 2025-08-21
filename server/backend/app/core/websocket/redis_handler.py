@@ -36,7 +36,8 @@ class RedisMessageHandler:
         while self.running:
             try:
                 # 获取Redis Pub/Sub连接
-                pubsub = get_redis().pubsub()
+                redis_client = await get_redis()
+                pubsub = redis_client.pubsub()
                 
                 # 订阅所有聊天相关频道
                 await pubsub.psubscribe("chat:*")
@@ -65,7 +66,8 @@ class RedisMessageHandler:
     async def publish_message(self, channel: str, message: Dict[str, Any]):
         """发布消息到Redis"""
         try:
-            await get_redis().publish(channel, json.dumps(message))
+            redis_client = await get_redis()
+            await redis_client.publish(channel, json.dumps(message))
         except Exception as e:
             logger.error(f"Failed to publish message to Redis channel {channel}: {e}")
             

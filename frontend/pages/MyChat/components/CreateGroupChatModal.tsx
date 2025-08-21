@@ -28,16 +28,30 @@ export const CreateGroupChatModal = memo<CreateGroupChatModalProps>(
     const [selectedContacts, setSelectedContacts] = useState<Contact[]>([]);
     const [isLoading, setIsLoading] = useState(false);
 
-    const { contacts } = useContactStore();
+    const {
+      contacts,
+      fetchContacts,
+      isLoading: contactsLoading,
+    } = useContactStore();
     const { createGroupChat } = useChatStore();
 
-    // 重置状态
+    // 重置状态并获取联系人
     useEffect(() => {
-      if (!open) {
+      if (open) {
+        // 模态框打开时获取联系人数据
+        console.log("🔄 开始获取联系人数据...");
+        fetchContacts()
+          .then(() => {
+            console.log("✅ 联系人数据获取完成，数量:", contacts.length);
+          })
+          .catch((error) => {
+            console.error("❌ 获取联系人失败:", error);
+          });
+      } else {
         setSearchText("");
         setSelectedContacts([]);
       }
-    }, [open]);
+    }, [open, fetchContacts]);
 
     // 过滤联系人（只显示个人联系人，排除群聊、公众号等）
     const filteredContacts = contacts
@@ -47,6 +61,15 @@ export const CreateGroupChatModal = memo<CreateGroupChatModalProps>(
           contact.name.toLowerCase().includes(searchText.toLowerCase()) ||
           contact.remark?.toLowerCase().includes(searchText.toLowerCase()),
       );
+
+    // 监听 contacts 数据变化
+    useEffect(() => {
+      console.log("📋 联系人数据更新:", {
+        总数: contacts.length,
+        个人联系人: contacts.filter((c) => c.type === "person").length,
+        过滤后: filteredContacts.length,
+      });
+    }, [contacts, filteredContacts]);
 
     // 处理联系人选择
     const handleContactToggle = (contact: Contact, checked: boolean) => {
@@ -200,58 +223,7 @@ export const CreateGroupChatModal = memo<CreateGroupChatModalProps>(
             </div>
 
             {/* 联系人列表 */}
-            <List
-              dataSource={filteredContacts}
-              renderItem={(contact) => {
-                const isSelected = selectedContacts.some(
-                  (c) => c.id === contact.id,
-                );
-                return (
-                  <List.Item
-                    style={{
-                      padding: "12px 24px",
-                      borderBottom: "1px solid #f7f7f7",
-                      cursor: "pointer",
-                    }}
-                    onClick={() => handleContactToggle(contact, !isSelected)}
-                  >
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        width: "100%",
-                      }}
-                    >
-                      <Checkbox
-                        checked={isSelected}
-                        onChange={(e) =>
-                          handleContactToggle(contact, e.target.checked)
-                        }
-                        style={{ marginRight: 12 }}
-                      />
-                      <Avatar
-                        size={40}
-                        src={contact.avatar}
-                        style={{
-                          backgroundColor: contact.avatar
-                            ? "transparent"
-                            : "#87d068",
-                          fontSize: 14,
-                          marginRight: 12,
-                        }}
-                      >
-                        {!contact.avatar && contact.name.charAt(0)}
-                      </Avatar>
-                      <Text style={{ fontSize: 16, flex: 1 }}>
-                        {contact.remark || contact.name}
-                      </Text>
-                    </div>
-                  </List.Item>
-                );
-              }}
-            />
-
-            {filteredContacts.length === 0 && searchText && (
+            {contactsLoading ? (
               <div
                 style={{
                   padding: "40px 24px",
@@ -259,7 +231,72 @@ export const CreateGroupChatModal = memo<CreateGroupChatModalProps>(
                   color: "#999",
                 }}
               >
-                <Text type="secondary">未找到相关联系人</Text>
+                <Text type="secondary">加载联系人中...</Text>
+              </div>
+            ) : filteredContacts.length > 0 ? (
+              <List
+                dataSource={filteredContacts}
+                renderItem={(contact) => {
+                  const isSelected = selectedContacts.some(
+                    (c) => c.id === contact.id,
+                  );
+                  return (
+                    <List.Item
+                      style={{
+                        padding: "12px 24px",
+                        borderBottom: "1px solid #f7f7f7",
+                        cursor: "pointer",
+                      }}
+                      onClick={() => handleContactToggle(contact, !isSelected)}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          width: "100%",
+                        }}
+                      >
+                        <Checkbox
+                          checked={isSelected}
+                          onChange={(e) =>
+                            handleContactToggle(contact, e.target.checked)
+                          }
+                          style={{ marginRight: 12 }}
+                        />
+                        <Avatar
+                          size={40}
+                          src={contact.avatar}
+                          style={{
+                            backgroundColor: contact.avatar
+                              ? "transparent"
+                              : "#87d068",
+                            fontSize: 14,
+                            marginRight: 12,
+                          }}
+                        >
+                          {!contact.avatar && contact.name.charAt(0)}
+                        </Avatar>
+                        <Text style={{ fontSize: 16, flex: 1 }}>
+                          {contact.remark || contact.name}
+                        </Text>
+                      </div>
+                    </List.Item>
+                  );
+                }}
+              />
+            ) : (
+              <div
+                style={{
+                  padding: "40px 24px",
+                  textAlign: "center",
+                  color: "#999",
+                }}
+              >
+                <Text type="secondary">
+                  {searchText
+                    ? "未找到相关联系人"
+                    : `暂无联系人数据 (总数: ${contacts.length})`}
+                </Text>
               </div>
             )}
           </div>

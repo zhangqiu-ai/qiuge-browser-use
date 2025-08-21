@@ -290,34 +290,77 @@ class ChatService:
         db: AsyncSession, group_data: GroupCreate, owner_id: str
     ) -> ChatGroup:
         """创建群组"""
-        # 创建群组
-        group = ChatGroup(
-            name=group_data.name, description=group_data.description, owner_id=owner_id
-        )
+        from uuid import UUID
+        from app.models.chat.chat_group import ChatGroupMember
+        
+        try:
+            # 确保owner_id是UUID类型
+            owner_uuid = UUID(owner_id) if isinstance(owner_id, str) else owner_id
+            
+            # 创建群组
+            group = ChatGroup(
+                name=group_data.name, 
+                description=group_data.description, 
+                owner_id=owner_uuid
+            )
 
-        db.add(group)
-        await db.flush()  # 获取群组ID
+            db.add(group)
+            await db.flush()  # 获取群组ID
 
-        # 添加群主和成员
-        all_member_ids = [owner_id] + group_data.member_ids
-        unique_member_ids = list(set(all_member_ids))  # 去重
+            # 添加群主和成员
+            all_member_ids = [owner_uuid] + [UUID(mid) if isinstance(mid, str) else mid for mid in group_data.member_ids]
+            unique_member_ids = list(set(all_member_ids))  # 去重
 
-        # 查询用户
-        query = select(User).where(User.id.in_(unique_member_ids))
-        result = await db.execute(query)
-        users = result.scalars().all()
+            # 查询用户是否存在
+            query = select(User).where(User.id.in_(unique_member_ids))
+            result = await db.execute(query)
+            users = result.scalars().all()
+            
+            # 检查是否所有用户都存在
+            found_user_ids = {user.id for user in users}
+            missing_users = [uid for uid in unique_member_ids if uid not in found_user_ids]
+            if missing_users:
+                raise ValueError(f"以下用户不存在: {missing_users}")
 
-        # 添加成员关系
-        for user in users:
-            group.members.append(user)
+            # 手动创建群组成员关系
+            for user in users:
+                # 确定成员角色
+                role = "owner" if user.id == owner_uuid else "member"
+                
+                # 创建群组成员记录
+                group_member = ChatGroupMember(
+                    group_id=group.id,
+                    user_id=user.id,
+                    role=role
+                )
+                db.add(group_member)
 
-        await db.commit()
-        await db.refresh(group)
+            await db.commit()
+            
+            # 重新加载群组信息，包含成员
+            await db.refresh(group)
+            
+            # 手动加载成员信息
+            from sqlalchemy.orm import selectinload
+            query = select(ChatGroup).options(
+                selectinload(ChatGroup.members)
+            ).where(ChatGroup.id == group.id)
+            result = await db.execute(query)
+            group = result.scalar_one()
 
-        # 发送群组创建通知
-        await ChatService._send_group_created_notification(group)
+            # 发送群组创建通知 - 使用异步任务避免阻塞主流程
+            try:
+                import asyncio
+                asyncio.create_task(ChatService._send_group_created_notification_safe(group))
+            except Exception as e:
+                log.warning(f"Failed to create group notification task: {e}")
 
-        return group
+            return group
+            
+        except Exception as e:
+            log.error(f"Error creating group: {e}")
+            await db.rollback()
+            raise
 
     @staticmethod
     async def get_user_groups(db: AsyncSession, user_id: str) -> List[ChatGroup]:
@@ -789,8 +832,30 @@ class ChatService:
 
             elif message.group_id:
                 # 群聊消息 - 发送给群组中的所有成员
-                # TODO: 获取群组成员并逐一发布
-                pass
+                try:
+                    from app.db.session import async_session_maker
+                    from app.models.chat.chat_group import ChatGroupMember
+                    
+                    async with async_session_maker() as db:
+                        # 获取群组所有成员
+                        query = (
+                            select(User)
+                            .join(ChatGroupMember, User.id == ChatGroupMember.user_id)
+                            .where(ChatGroupMember.group_id == message.group_id)
+                        )
+                        result = await db.execute(query)
+                        group_members = result.scalars().all()
+                        
+                        # 发送给所有群成员
+                        for member in group_members:
+                            await redis_client.publish(
+                                f"chat_notifications:{member.id}", json.dumps(ws_message)
+                            )
+                        
+                        log.info(f"Group message notification sent to {len(group_members)} members")
+                        
+                except Exception as e:
+                    log.error(f"Failed to send group message notifications: {e}")
 
             # 发送未读消息数更新通知
             await ChatService._send_unread_count_update(message, redis_client)
@@ -832,8 +897,50 @@ class ChatService:
                     )
 
             elif message.group_id:
-                # 群聊消息：TODO - 需要获取群组成员并计算每个人的未读数
-                pass
+                # 群聊消息：计算每个群成员的未读数
+                try:
+                    from app.db.session import async_session_maker
+                    from app.models.chat.chat_group import ChatGroupMember
+                    
+                    async with async_session_maker() as db:
+                        # 获取群组所有成员（除了发送者）
+                        query = (
+                            select(User)
+                            .join(ChatGroupMember, User.id == ChatGroupMember.user_id)
+                            .where(
+                                and_(
+                                    ChatGroupMember.group_id == message.group_id,
+                                    User.id != message.sender_id  # 排除发送者
+                                )
+                            )
+                        )
+                        result = await db.execute(query)
+                        group_members = result.scalars().all()
+                        
+                        # 为每个群成员计算未读数并发送通知
+                        for member in group_members:
+                            unread_count = await ChatService._calculate_unread_count(
+                                db, member.id, message.group_id, "group"
+                            )
+                            
+                            unread_update = {
+                                "type": "unread_count_update",
+                                "data": {
+                                    "chat_id": str(message.group_id),
+                                    "chat_type": "group",
+                                    "unread_count": unread_count,
+                                },
+                            }
+                            
+                            await redis_client.publish(
+                                f"chat_notifications:{member.id}",
+                                json.dumps(unread_update),
+                            )
+                        
+                        log.info(f"Group unread count updates sent to {len(group_members)} members")
+                        
+                except Exception as e:
+                    log.error(f"Failed to send group unread count updates: {e}")
 
         except Exception as e:
             log.error(f"Failed to send unread count update: {e}")
@@ -975,6 +1082,52 @@ class ChatService:
         await redis_handler.publish_group_message(str(group.id), ws_message.dict())
 
     @staticmethod
+    async def _send_group_created_notification_safe(group: ChatGroup):
+        """安全发送群组创建通知 - 不会影响主流程"""
+        try:
+            # 使用直接的 Redis 发布，避免使用 redis_handler
+            from app.core.redis.redis import get_redis
+            import json
+            
+            ws_message = {
+                "type": "group_created",
+                "data": {
+                    "id": str(group.id),
+                    "name": group.name,
+                    "owner_id": str(group.owner_id),
+                    "created_at": group.created_at.isoformat(),
+                },
+            }
+
+            # 使用新的数据库会话获取群组成员
+            from app.db.session import async_session_maker
+            from app.models.chat.chat_group import ChatGroupMember
+            
+            async with async_session_maker() as db:
+                # 获取群组所有成员
+                query = (
+                    select(User)
+                    .join(ChatGroupMember, User.id == ChatGroupMember.user_id)
+                    .where(ChatGroupMember.group_id == group.id)
+                )
+                result = await db.execute(query)
+                group_members = result.scalars().all()
+                
+                # 获取Redis客户端并发送通知
+                redis_client = await get_redis()
+                for member in group_members:
+                    await redis_client.publish(
+                        f"chat_notifications:{member.id}", 
+                        json.dumps(ws_message)
+                    )
+                
+                log.info(f"Group creation notification sent to {len(group_members)} members")
+                
+        except Exception as e:
+            log.warning(f"Failed to send group creation notification: {e}")
+            # 不抛出异常，避免影响主流程
+
+    @staticmethod
     async def delete_chat(
         db: AsyncSession, user_id: str, chat_id: str, chat_type: str
     ) -> bool:
@@ -1019,24 +1172,55 @@ class ChatService:
                 log.warning(f"标记删除了 {len(messages)} 条私聊消息")
 
             elif chat_type == "group":
-                # 对于群聊，可以考虑从群组中移除用户或者标记消息为删除
-                # 这里我们选择软删除该用户在群组中的所有消息
-                query = select(ChatMessage).where(
-                    and_(
-                        ChatMessage.group_id == chat_uuid,
-                        ChatMessage.sender_id == user_uuid,
-                        ChatMessage.is_deleted == False,
+                # 对于群聊删除，需要区分群主和普通成员
+                from app.models.chat.chat_group import ChatGroupMember
+                
+                # 查询群组信息
+                group_query = select(ChatGroup).where(ChatGroup.id == chat_uuid)
+                group_result = await db.execute(group_query)
+                group = group_result.scalar_one_or_none()
+                
+                if not group:
+                    log.warning(f"群组不存在: {chat_uuid}")
+                    return False
+                
+                # 检查用户是否是群主
+                if group.owner_id == user_uuid:
+                    # 群主删除群聊 = 解散群聊
+                    log.warning(f"群主解散群聊: {chat_uuid}")
+                    
+                    # 软删除群组
+                    group.is_active = False
+                    
+                    # 删除所有群组成员关系
+                    member_query = select(ChatGroupMember).where(ChatGroupMember.group_id == chat_uuid)
+                    member_result = await db.execute(member_query)
+                    members = member_result.scalars().all()
+                    
+                    for member in members:
+                        await db.delete(member)
+                    
+                    log.warning(f"解散群聊，移除了 {len(members)} 个成员")
+                else:
+                    # 普通成员删除群聊 = 退出群聊
+                    log.warning(f"用户退出群聊: user={user_uuid}, group={chat_uuid}")
+                    
+                    # 删除用户的群组成员关系
+                    member_query = select(ChatGroupMember).where(
+                        and_(
+                            ChatGroupMember.group_id == chat_uuid,
+                            ChatGroupMember.user_id == user_uuid
+                        )
                     )
-                )
-
-                result = await db.execute(query)
-                messages = result.scalars().all()
-
-                # 软删除消息
-                for message in messages:
-                    message.is_deleted = True
-
-                log.warning(f"标记删除了 {len(messages)} 条群聊消息")
+                    member_result = await db.execute(member_query)
+                    member = member_result.scalar_one_or_none()
+                    
+                    if member:
+                        await db.delete(member)
+                        log.warning(f"用户成功退出群聊")
+                    else:
+                        log.warning(f"用户不是群组成员")
+                        return False
             else:
                 log.warning(f"不支持的聊天类型: {chat_type}")
                 return False

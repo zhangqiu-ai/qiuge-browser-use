@@ -82,29 +82,44 @@ export const useContactStore = create<ContactState>((set, get) => ({
 
   fetchContacts: async () => {
     try {
+      console.log("🔄 [ContactStore] 开始获取联系人数据...");
       set({ isLoading: true, error: null });
 
       // 获取所有系统用户作为联系人
+      console.log("📡 [ContactStore] 调用 userService.getPublicUsers API...");
       const response = await userService.getPublicUsers({ page: 1, size: 999 });
 
+      console.log("📨 [ContactStore] API响应:", response);
+      console.log("👥 [ContactStore] 用户数据:", response.data);
+      console.log("📊 [ContactStore] 用户数量:", response.count);
+
       // 转换用户数据为联系人格式
-      const contacts: Contact[] = response.data.map((user: User) => ({
-        id: user.id,
-        name: user.nickname || user.username || user.email || "未知用户",
-        avatar: user.avatar ? userService.getUserAvatarUrl(user.id) : undefined,
-        remark: user.nickname !== user.username ? user.username : undefined,
-        wechatId: user.username || "未设置",
-        email: user.email,
-        type: "person" as const,
-        isStarred: false,
-        tags: [],
-        signature: `员工ID: ${user.employee_id || "未设置"}`,
-        isBlocked: false,
-      }));
+      const contacts: Contact[] = response.data.map((user: User) => {
+        console.log("👤 [ContactStore] 处理用户:", user);
+        return {
+          id: user.id,
+          name: user.nickname || user.username || user.email || "未知用户",
+          avatar: user.avatar
+            ? userService.getUserAvatarUrl(user.id)
+            : undefined,
+          remark: user.nickname !== user.username ? user.username : undefined,
+          wechatId: user.username || "未设置",
+          email: user.email,
+          type: "person" as const,
+          isStarred: false,
+          tags: [],
+          signature: `员工ID: ${user.employee_id || "未设置"}`,
+          isBlocked: false,
+        };
+      });
+
+      console.log("✅ [ContactStore] 转换后的联系人数据:", contacts);
+      console.log("📈 [ContactStore] 联系人数量:", contacts.length);
 
       set({ contacts, isLoading: false });
     } catch (error) {
-      console.error("Error fetching contacts:", error);
+      console.error("❌ [ContactStore] 获取联系人失败:", error);
+      console.error("❌ [ContactStore] 错误详情:", error);
       set({ error: "获取联系人失败", isLoading: false });
       message.error("获取联系人失败");
     }

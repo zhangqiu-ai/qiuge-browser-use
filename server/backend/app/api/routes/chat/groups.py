@@ -1,6 +1,7 @@
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 
 from app.api.deps import AsyncSessionDep, get_current_user
 from app.models import User
@@ -23,22 +24,33 @@ async def create_group(
     try:
         group = await ChatService.create_group(session, group_data, current_user.id)
         
+        # 手动查询成员信息，避免relationship加载问题
+        from app.models.chat.chat_group import ChatGroupMember
+        
+        members_query = (
+            select(User)
+            .join(ChatGroupMember, User.id == ChatGroupMember.user_id)
+            .where(ChatGroupMember.group_id == group.id)
+        )
+        members_result = await session.execute(members_query)
+        members = members_result.scalars().all()
+        
         # 构建成员信息
         members_info = []
-        for member in group.members:
+        for member in members:
             members_info.append({
-                "id": member.id,
+                "id": str(member.id),
                 "username": member.username,
                 "nickname": member.nickname,
                 "email": member.email
             })
         
         return GroupPublic(
-            id=group.id,
+            id=str(group.id),
             name=group.name,
             description=group.description,
             avatar=group.avatar,
-            owner_id=group.owner_id,
+            owner_id=str(group.owner_id),
             max_members=int(group.max_members),
             is_public=group.is_public,
             allow_invite=group.allow_invite,

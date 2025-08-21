@@ -1,40 +1,35 @@
-import { useState, memo, useEffect, useRef } from "react";
-import {
-  Input,
-  Button,
-  Avatar,
-  Typography,
-  Space,
-  Dropdown,
-  message,
-  Tooltip,
-} from "antd";
+import { useState, useEffect, memo, useRef } from "react";
+import { message, Input, Button, Avatar, Typography, Space } from "antd";
 import {
   SendOutlined,
-  SmileOutlined,
   PaperClipOutlined,
-  MoreOutlined,
-  UserOutlined,
+  SmileOutlined,
 } from "@ant-design/icons";
-import { useChatStore } from "../../../stores";
+import { useChatStore, useAuthStore } from "../../../stores";
 import type { Message } from "../../../stores/slice/useChatStore";
+import { useChatSocket } from "../../../hooks/slice/useChatSocket";
+import { GroupChatHeader } from "./group-chat-window";
 
-const { Text } = Typography;
 const { TextArea } = Input;
+const { Text } = Typography;
 
 interface GroupChatWindowProps {
   chatId: string;
 }
 
 export const GroupChatWindow = memo<GroupChatWindowProps>(({ chatId }) => {
-  const [inputValue, setInputValue] = useState("");
+  const [messageText, setMessageText] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const { chats, messages, fetchMessages } = useChatStore();
+  const { chats, messages, fetchMessages, sendMessage } = useChatStore();
+  const { userInfo } = useAuthStore();
 
   const currentChat = chats.find((chat) => chat.id === chatId);
   const chatMessages = messages.filter((msg) => msg.chatId === chatId);
+
+  // 初始化WebSocket连接（仅用于接收消息）
+  useChatSocket();
 
   // 自动滚动到底部
   const scrollToBottom = () => {
@@ -53,20 +48,18 @@ export const GroupChatWindow = memo<GroupChatWindowProps>(({ chatId }) => {
 
   // 发送消息
   const handleSendMessage = async () => {
-    if (!inputValue.trim()) return;
+    if (!messageText.trim()) return;
 
     try {
       setIsLoading(true);
-      // 直接使用store的sendMessage方法（HTTP API）
-      const { sendMessage } = useChatStore.getState();
       await sendMessage(chatId, "group", {
         type: "text",
-        content: inputValue.trim(),
+        content: messageText.trim(),
       });
-      setInputValue("");
-      console.log("✅ 群聊消息通过HTTP API发送成功");
+      setMessageText("");
+      console.log("✅ 群聊消息发送成功");
     } catch (error) {
-      console.error("发送消息失败:", error);
+      console.error("发送群聊消息失败:", error);
       message.error("发送失败");
     } finally {
       setIsLoading(false);
@@ -86,7 +79,15 @@ export const GroupChatWindow = memo<GroupChatWindowProps>(({ chatId }) => {
     switch (msg.type) {
       case "text":
         return (
-          <Text style={{ fontSize: 14, lineHeight: 1.5 }}>{msg.content}</Text>
+          <Text
+            style={{
+              fontSize: 14,
+              lineHeight: 1.5,
+              color: msg.sender.id === userInfo?.id ? "#fff" : "#000",
+            }}
+          >
+            {msg.content}
+          </Text>
         );
       case "image":
         return (
@@ -101,26 +102,14 @@ export const GroupChatWindow = memo<GroupChatWindowProps>(({ chatId }) => {
             }}
           />
         );
-      case "file":
-        return (
-          <div
-            style={{
-              padding: 12,
-              backgroundColor: "#f5f5f5",
-              borderRadius: 8,
-              border: "1px solid #e8e8e8",
-            }}
-          >
-            <Text strong style={{ display: "block", marginBottom: 4 }}>
-              📎 {msg.fileName}
-            </Text>
-            <Text type="secondary" style={{ fontSize: 12 }}>
-              {msg.fileSize}
-            </Text>
-          </div>
-        );
       default:
-        return <Text>{msg.content}</Text>;
+        return (
+          <Text
+            style={{ color: msg.sender.id === userInfo?.id ? "#fff" : "#000" }}
+          >
+            {msg.content}
+          </Text>
+        );
     }
   };
 
@@ -145,25 +134,6 @@ export const GroupChatWindow = memo<GroupChatWindowProps>(({ chatId }) => {
     }
   };
 
-  // 群聊操作菜单
-  const groupMenu = {
-    items: [
-      {
-        key: "group-info",
-        label: "群聊信息",
-        icon: <UserOutlined />,
-      },
-      {
-        key: "group-settings",
-        label: "群聊设置",
-        icon: <MoreOutlined />,
-      },
-    ],
-    onClick: (e: any) => {
-      console.log("Group menu clicked:", e.key);
-    },
-  };
-
   if (!currentChat) {
     return (
       <div
@@ -173,6 +143,7 @@ export const GroupChatWindow = memo<GroupChatWindowProps>(({ chatId }) => {
           alignItems: "center",
           justifyContent: "center",
           color: "#999",
+          fontSize: 16,
         }}
       >
         请选择一个群聊
@@ -183,46 +154,7 @@ export const GroupChatWindow = memo<GroupChatWindowProps>(({ chatId }) => {
   return (
     <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
       {/* 群聊头部 */}
-      <div
-        style={{
-          padding: "12px 16px",
-          borderBottom: "1px solid #f0f0f0",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          backgroundColor: "#fff",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center" }}>
-          <Avatar
-            size={40}
-            src={currentChat.avatar}
-            style={{
-              backgroundColor: currentChat.avatar ? "transparent" : "#87d068",
-              fontSize: 16,
-              marginRight: 12,
-            }}
-          >
-            {!currentChat.avatar && currentChat.name.charAt(0)}
-          </Avatar>
-          <div>
-            <Text strong style={{ fontSize: 16, display: "block" }}>
-              {currentChat.name}
-            </Text>
-            <Text type="secondary" style={{ fontSize: 12 }}>
-              {currentChat.members?.length || 0}人
-            </Text>
-          </div>
-        </div>
-
-        <Dropdown menu={groupMenu} trigger={["click"]} placement="bottomRight">
-          <Button
-            type="text"
-            icon={<MoreOutlined />}
-            style={{ width: 32, height: 32 }}
-          />
-        </Dropdown>
-      </div>
+      <GroupChatHeader currentChat={currentChat} />
 
       {/* 消息列表 */}
       <div
@@ -241,12 +173,12 @@ export const GroupChatWindow = memo<GroupChatWindowProps>(({ chatId }) => {
               marginTop: 100,
             }}
           >
-            <Text>暂无消息，开始聊天吧</Text>
+            <Text>暂无消息，开始群聊吧</Text>
           </div>
         ) : (
           <Space direction="vertical" size={16} style={{ width: "100%" }}>
             {chatMessages.map((msg) => {
-              const isOwnMessage = msg.sender.id === "current-user";
+              const isOwnMessage = msg.sender.id === userInfo?.id;
 
               return (
                 <div
@@ -258,22 +190,20 @@ export const GroupChatWindow = memo<GroupChatWindowProps>(({ chatId }) => {
                   }}
                 >
                   {!isOwnMessage && (
-                    <Tooltip title={msg.sender.name}>
-                      <Avatar
-                        size={32}
-                        src={msg.sender.avatar}
-                        style={{
-                          backgroundColor: msg.sender.avatar
-                            ? "transparent"
-                            : "#87d068",
-                          fontSize: 12,
-                          marginRight: 8,
-                          marginTop: 4,
-                        }}
-                      >
-                        {!msg.sender.avatar && msg.sender.name.charAt(0)}
-                      </Avatar>
-                    </Tooltip>
+                    <Avatar
+                      size={32}
+                      src={msg.sender.avatar}
+                      style={{
+                        backgroundColor: msg.sender.avatar
+                          ? "transparent"
+                          : "#87d068",
+                        fontSize: 12,
+                        marginRight: 8,
+                        marginTop: 4,
+                      }}
+                    >
+                      {!msg.sender.avatar && msg.sender.name.charAt(0)}
+                    </Avatar>
                   )}
 
                   <div style={{ maxWidth: "60%" }}>
@@ -318,22 +248,20 @@ export const GroupChatWindow = memo<GroupChatWindowProps>(({ chatId }) => {
                   </div>
 
                   {isOwnMessage && (
-                    <Tooltip title={msg.sender.name}>
-                      <Avatar
-                        size={32}
-                        src={msg.sender.avatar}
-                        style={{
-                          backgroundColor: msg.sender.avatar
-                            ? "transparent"
-                            : "#87d068",
-                          fontSize: 12,
-                          marginLeft: 8,
-                          marginTop: 4,
-                        }}
-                      >
-                        {!msg.sender.avatar && msg.sender.name.charAt(0)}
-                      </Avatar>
-                    </Tooltip>
+                    <Avatar
+                      size={32}
+                      src={msg.sender.avatar}
+                      style={{
+                        backgroundColor: msg.sender.avatar
+                          ? "transparent"
+                          : "#87d068",
+                        fontSize: 12,
+                        marginLeft: 8,
+                        marginTop: 4,
+                      }}
+                    >
+                      {!msg.sender.avatar && msg.sender.name.charAt(0)}
+                    </Avatar>
                   )}
                 </div>
               );
@@ -359,10 +287,10 @@ export const GroupChatWindow = memo<GroupChatWindowProps>(({ chatId }) => {
           />
 
           <TextArea
-            value={inputValue}
-            onChange={(e) => setInputValue(e.target.value)}
+            value={messageText}
+            onChange={(e) => setMessageText(e.target.value)}
             onKeyPress={handleKeyPress}
-            placeholder="输入消息..."
+            placeholder="输入群聊消息..."
             autoSize={{ minRows: 1, maxRows: 4 }}
             style={{
               flex: 1,
@@ -383,7 +311,7 @@ export const GroupChatWindow = memo<GroupChatWindowProps>(({ chatId }) => {
             icon={<SendOutlined />}
             onClick={handleSendMessage}
             loading={isLoading}
-            disabled={!inputValue.trim()}
+            disabled={!messageText.trim()}
             style={{
               width: 32,
               height: 32,
