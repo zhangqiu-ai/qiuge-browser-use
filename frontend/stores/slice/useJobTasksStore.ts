@@ -59,7 +59,7 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
 
   // 树形结构相关
   jobTasksTree: [],
-  isTreeView: false,
+  isTreeView: true,
 
   fetchJobTasks: async (params) => {
     set({ isLoading: true, error: null, queryParams: params });

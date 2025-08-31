@@ -1,6 +1,20 @@
 import { useEffect, useState, useCallback, memo } from "react";
-import { Spin, Alert, Button, Form, message, Modal, Input } from "antd";
-import { PlusOutlined, SearchOutlined } from "@ant-design/icons";
+import {
+  Spin,
+  Alert,
+  Button,
+  Form,
+  message,
+  Modal,
+  Input,
+  Segmented,
+} from "antd";
+import {
+  PlusOutlined,
+  SearchOutlined,
+  UnorderedListOutlined,
+  ApartmentOutlined,
+} from "@ant-design/icons";
 import {
   useJobTasksStore,
   useMoldsStore,
@@ -242,16 +256,25 @@ export const JobTasks = memo(() => {
   }
 
   return (
-    <div style={{ padding: 24 }}>
+    <div
+      style={{ padding: 24, backgroundColor: "#fafafa", minHeight: "100vh" }}
+    >
       <div
         style={{
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
-          marginBottom: 16,
+          marginBottom: 24,
+          padding: "20px 24px",
+          backgroundColor: "white",
+          borderRadius: "12px",
+          boxShadow: "0 2px 8px rgba(0, 0, 0, 0.05)",
+          border: "1px solid #f0f0f0",
         }}
       >
-        <div style={{ display: "flex", gap: 16, alignItems: "center" }}>
+        <div
+          style={{ display: "flex", gap: 16, alignItems: "center", flex: 1 }}
+        >
           <Search
             placeholder="搜索工作任务..."
             value={searchText}
@@ -260,45 +283,106 @@ export const JobTasks = memo(() => {
             prefix={<SearchOutlined />}
             allowClear
           />
-          <Button
-            type={isTreeView ? "default" : "primary"}
-            onClick={() => {
-              setTreeView(!isTreeView);
-              if (!isTreeView) {
+          <Segmented
+            value={isTreeView ? "tree" : "flat"}
+            options={[
+              {
+                label: (
+                  <div
+                    style={{
+                      padding: "4px 8px",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "6px",
+                    }}
+                  >
+                    <UnorderedListOutlined style={{ fontSize: "14px" }} />
+                    <span>平铺视图</span>
+                  </div>
+                ),
+                value: "flat",
+              },
+              {
+                label: (
+                  <div
+                    style={{
+                      padding: "4px 8px",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "6px",
+                    }}
+                  >
+                    <ApartmentOutlined style={{ fontSize: "14px" }} />
+                    <span>树形视图</span>
+                  </div>
+                ),
+                value: "tree",
+              },
+            ]}
+            onChange={(value) => {
+              const newTreeView = value === "tree";
+              setTreeView(newTreeView);
+              if (newTreeView) {
                 fetchJobTasksTree();
               } else {
                 fetchJobTasks(queryParams);
               }
             }}
+            style={{
+              backgroundColor: "#f5f5f5",
+              borderRadius: "8px",
+              padding: "2px",
+            }}
+          />
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={handleCreate}
+            style={{
+              borderRadius: "8px",
+              boxShadow: "0 2px 4px rgba(24, 144, 255, 0.2)",
+              fontWeight: "500",
+            }}
           >
-            {isTreeView ? "平铺视图" : "树形视图"}
-          </Button>
-          <Button type="primary" icon={<PlusOutlined />} onClick={handleCreate}>
-            新建工作任务
+            新建任务
           </Button>
         </div>
       </div>
 
-      <Spin spinning={isLoading}>
-        <JobTaskTable
-          JobTasks={isTreeView ? jobTasksTree : JobTasks}
-          count={count}
-          isLoading={isLoading}
-          queryParams={queryParams}
-          isTreeView={isTreeView}
-          onTableChange={handleTableChange}
-          onShowTaskInfo={handleShowTaskInfo}
-          onEdit={handleEdit}
-          onDelete={handleDelete}
-          molds={molds}
-          products={products}
-          users={users}
-          currentUserId={currentUserId}
-          onAccept={(id: string) => useJobTasksStore.getState().accept(id)}
-          onComplete={(id: string) => useJobTasksStore.getState().complete(id)}
-          onArchive={(id: string) => useJobTasksStore.getState().archive(id)}
-        />
-      </Spin>
+      <div
+        style={{
+          backgroundColor: "white",
+          borderRadius: "12px",
+          overflow: "hidden",
+          boxShadow: "0 2px 8px rgba(0, 0, 0, 0.05)",
+          border: "1px solid #f0f0f0",
+        }}
+      >
+        <Spin spinning={isLoading}>
+          <JobTaskTable
+            JobTasks={isTreeView ? jobTasksTree : JobTasks}
+            count={count}
+            isLoading={isLoading}
+            queryParams={queryParams}
+            isTreeView={isTreeView}
+            onTableChange={handleTableChange}
+            onShowTaskInfo={handleShowTaskInfo}
+            onEdit={handleEdit}
+            onDelete={handleDelete}
+            molds={molds}
+            products={products}
+            users={users}
+            currentUserId={currentUserId}
+            onAccept={(id: string) => useJobTasksStore.getState().accept(id)}
+            onComplete={(id: string) =>
+              useJobTasksStore.getState().complete(id)
+            }
+            onArchive={(id: string) => useJobTasksStore.getState().archive(id)}
+          />
+        </Spin>
+      </div>
 
       <JobTaskForm
         visible={isFormVisible}

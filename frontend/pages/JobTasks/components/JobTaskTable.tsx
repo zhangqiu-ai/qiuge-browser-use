@@ -1,10 +1,78 @@
 import { useState, useCallback, useMemo, memo } from "react";
 import { Table, Tag, Menu, Image, Avatar, Button, Space } from "antd";
 import { userService } from "../../../api/slice/user";
-import { EditOutlined, DeleteOutlined } from "@ant-design/icons";
+import {
+  EditOutlined,
+  DeleteOutlined,
+  DownOutlined,
+  RightOutlined,
+} from "@ant-design/icons";
 import type { TableProps } from "antd";
 import dayjs from "dayjs";
 import { JobTask } from "../../../api/slice/job-task/types";
+
+// 添加表格的全局样式
+const tableStyles = `
+  .modern-task-table .ant-table-thead > tr > th {
+    background-color: #fafafa;
+    border-bottom: 2px solid #f0f0f0;
+    font-weight: 600;
+    color: #262626;
+    padding: 16px 12px;
+  }
+  
+  .modern-task-table .ant-table-tbody > tr > td {
+    padding: 12px;
+    border-bottom: 1px solid #f5f5f5;
+  }
+  
+  .modern-task-table .ant-table-tbody > tr:last-child > td {
+    border-bottom: none;
+  }
+  
+  .modern-task-table .ant-table-tbody > tr:hover > td {
+    background-color: #f8f9fa;
+  }
+  
+  .modern-task-table {
+    border-radius: 0;
+  }
+  
+  .collapse-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    margin-right: 12px;
+    color: #666;
+    border: 1px solid transparent;
+  }
+  
+  .collapse-icon:hover {
+    background-color: #f0f0f0;
+    color: #1890ff;
+    border-color: #d9d9d9;
+  }
+  
+  .collapse-icon.collapsed {
+    transform: rotate(-90deg);
+  }
+`;
+
+// 在组件挂载时添加样式
+if (
+  typeof document !== "undefined" &&
+  !document.getElementById("modern-task-table-styles")
+) {
+  const styleElement = document.createElement("style");
+  styleElement.id = "modern-task-table-styles";
+  styleElement.textContent = tableStyles;
+  document.head.appendChild(styleElement);
+}
 
 interface JobTaskTableProps {
   JobTasks: JobTask[];
@@ -55,6 +123,54 @@ export const JobTaskTable = memo(
       y: 0,
       record: null,
     });
+
+    // 折叠状态管理
+    const [collapsedTasks, setCollapsedTasks] = useState<Set<string>>(
+      new Set(),
+    );
+
+    // 切换折叠状态
+    const toggleCollapse = useCallback((taskId: string) => {
+      setCollapsedTasks((prev) => {
+        const newSet = new Set(prev);
+        if (newSet.has(taskId)) {
+          newSet.delete(taskId);
+        } else {
+          newSet.add(taskId);
+        }
+        return newSet;
+      });
+    }, []);
+
+    // 检查任务是否被折叠
+    const isTaskCollapsed = useCallback(
+      (taskId: string) => {
+        return collapsedTasks.has(taskId);
+      },
+      [collapsedTasks],
+    );
+
+    // 检查子任务是否应该显示（递归检查父任务是否被折叠）
+    const shouldShowSubTask = useCallback(
+      (task: JobTask, allTasks: JobTask[]) => {
+        if (!isTreeView) return true;
+
+        let currentTask = task;
+        while (currentTask.parent_task_id) {
+          const parentTask = allTasks.find(
+            (t) => t.id === currentTask.parent_task_id,
+          );
+          if (!parentTask) break;
+
+          if (isTaskCollapsed(parentTask.id)) {
+            return false;
+          }
+          currentTask = parentTask;
+        }
+        return true;
+      },
+      [isTreeView, isTaskCollapsed],
+    );
 
     // 状态中文映射
     const getStatusText = (status: string): string => {
@@ -156,7 +272,8 @@ export const JobTaskTable = memo(
           target.closest("[data-image-container]") ||
           target.closest(".ant-progress") ||
           target.closest(".ant-tag") ||
-          target.closest(".ant-btn")
+          target.closest(".ant-btn") ||
+          target.closest(".collapse-icon")
         ) {
           return;
         }
@@ -231,8 +348,26 @@ export const JobTaskTable = memo(
       if (!Array.isArray(JobTasks)) {
         return [];
       }
-      return isTreeView ? flattenTreeData(JobTasks) : JobTasks;
-    }, [JobTasks, isTreeView, flattenTreeData]);
+
+      if (isTreeView) {
+        // 树形视图：显示扁平化的树形数据，保持层级信息，并应用折叠逻辑
+        const allTasks = flattenTreeData(JobTasks);
+        return allTasks.filter((task) => shouldShowSubTask(task, allTasks));
+      } else {
+        // 平铺视图：所有任务都以相同级别显示，不显示层级结构
+        const flatData = flattenTreeData(JobTasks);
+        return flatData.map((task) => ({ ...task, task_level: 0 }));
+      }
+    }, [JobTasks, isTreeView, flattenTreeData, shouldShowSubTask]);
+
+    // 检查任务是否有子任务
+    const hasSubTasks = useCallback((task: JobTask) => {
+      return (
+        task.sub_tasks &&
+        Array.isArray(task.sub_tasks) &&
+        task.sub_tasks.length > 0
+      );
+    }, []);
 
     const columns: TableProps<JobTask>["columns"] = useMemo(
       () => [
@@ -243,29 +378,147 @@ export const JobTaskTable = memo(
           width: 200,
           ellipsis: true,
           render: (title: string, record: JobTask) => {
-            const indentLevel = record.task_level || 0;
-            const indent = "  ".repeat(indentLevel);
-            const prefix = indentLevel > 0 ? "└ " : "";
+            const indentLevel = isTreeView ? record.task_level || 0 : 0;
+            const isSubTask = indentLevel > 0;
+            const hasChildren = hasSubTasks(record);
+            const isCollapsed = isTaskCollapsed(record.id);
+
+            // 树形视图的缩进和连接线
+            const getIndentElements = () => {
+              const elements = [];
+              for (let i = 0; i < indentLevel; i++) {
+                elements.push(
+                  <span
+                    key={i}
+                    style={{
+                      display: "inline-block",
+                      width: "20px",
+                      height: "20px",
+                      borderLeft:
+                        i === indentLevel - 1
+                          ? "2px solid #d9d9d9"
+                          : "2px solid transparent",
+                      borderBottom:
+                        i === indentLevel - 1 ? "2px solid #d9d9d9" : "none",
+                      marginRight: "4px",
+                      position: "relative",
+                    }}
+                  />,
+                );
+              }
+              return elements;
+            };
 
             return (
               <div style={{ display: "flex", alignItems: "center" }}>
-                {indentLevel > 0 && (
+                {isTreeView && isSubTask && (
+                  <div style={{ display: "flex", alignItems: "center" }}>
+                    {getIndentElements()}
+                    <span
+                      style={{
+                        display: "inline-block",
+                        width: "6px",
+                        height: "6px",
+                        borderRadius: "50%",
+                        backgroundColor: "#1890ff",
+                        marginRight: "8px",
+                      }}
+                    />
+                  </div>
+                )}
+
+                {/* 折叠图标 */}
+                {isTreeView && hasChildren && (
                   <span
-                    style={{
-                      color: "#999",
-                      fontFamily: "monospace",
-                      marginRight: "4px",
+                    className={`collapse-icon ${isCollapsed ? "collapsed" : ""}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleCollapse(record.id);
                     }}
+                    title={isCollapsed ? "展开子任务" : "折叠子任务"}
                   >
-                    {indent}
-                    {prefix}
+                    {isCollapsed ? <RightOutlined /> : <DownOutlined />}
                   </span>
                 )}
-                <span
-                  style={{ fontWeight: indentLevel === 0 ? "600" : "normal" }}
+
+                {/* 占位符，保持对齐 */}
+                {isTreeView && !hasChildren && (
+                  <span style={{ width: "36px", marginRight: "12px" }} />
+                )}
+
+                <div
+                  style={{ display: "flex", alignItems: "center", gap: "8px" }}
                 >
-                  {title || ""}
-                </span>
+                  {isTreeView && !isSubTask && (
+                    <span
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        width: "20px",
+                        height: "20px",
+                        borderRadius: "4px",
+                        backgroundColor: "#1890ff",
+                        color: "white",
+                        fontSize: "12px",
+                        fontWeight: "bold",
+                        marginRight: "4px",
+                      }}
+                    >
+                      M
+                    </span>
+                  )}
+                  <span
+                    style={{
+                      fontWeight: isTreeView && isSubTask ? "400" : "600",
+                      fontSize: isTreeView && isSubTask ? "13px" : "14px",
+                      color: isTreeView && isSubTask ? "#666" : "#262626",
+                    }}
+                  >
+                    {title || ""}
+                  </span>
+                  {isTreeView && !isSubTask && (
+                    <Tag
+                      color="blue"
+                      style={{
+                        fontSize: "11px",
+                        lineHeight: "16px",
+                        borderRadius: "4px",
+                        fontWeight: "500",
+                      }}
+                    >
+                      主任务
+                    </Tag>
+                  )}
+                  {isTreeView && isSubTask && (
+                    <Tag
+                      color="default"
+                      style={{
+                        fontSize: "11px",
+                        lineHeight: "16px",
+                        borderRadius: "4px",
+                        backgroundColor: "#f5f5f5",
+                        color: "#666",
+                        border: "1px solid #e8e8e8",
+                      }}
+                    >
+                      子任务
+                    </Tag>
+                  )}
+                  {isTreeView && hasChildren && (
+                    <Tag
+                      color="orange"
+                      style={{
+                        fontSize: "11px",
+                        lineHeight: "16px",
+                        borderRadius: "4px",
+                        fontWeight: "500",
+                      }}
+                    >
+                      {isCollapsed ? "已折叠" : "已展开"}
+                    </Tag>
+                  )}
+                </div>
               </div>
             );
           },
@@ -559,11 +812,67 @@ export const JobTaskTable = memo(
           },
         },
       ],
-      [molds, products, users, currentUserId, onAccept, onComplete, onArchive],
+      [
+        molds,
+        products,
+        users,
+        currentUserId,
+        onAccept,
+        onComplete,
+        onArchive,
+        isTreeView,
+        hasSubTasks,
+        isTaskCollapsed,
+        toggleCollapse,
+      ],
     );
 
     return (
       <>
+        {/* 视图模式指示器 */}
+        {displayData.length > 0 && (
+          <div
+            style={{
+              padding: "12px 16px",
+              backgroundColor: isTreeView ? "#f0f8ff" : "#f9f9f9",
+              borderBottom: "1px solid #f0f0f0",
+              display: "flex",
+              alignItems: "center",
+              gap: "8px",
+              fontSize: "13px",
+              color: "#666",
+            }}
+          >
+            <span
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                width: "20px",
+                height: "20px",
+                borderRadius: "50%",
+                backgroundColor: isTreeView ? "#1890ff" : "#52c41a",
+                color: "white",
+                fontSize: "12px",
+                fontWeight: "bold",
+              }}
+            >
+              {isTreeView ? "T" : "F"}
+            </span>
+            <span>
+              {isTreeView
+                ? `树形视图 - 显示 ${displayData.filter((d) => (d.task_level || 0) === 0).length} 个主任务和 ${displayData.filter((d) => (d.task_level || 0) > 0).length} 个子任务`
+                : `平铺视图 - 显示所有 ${displayData.length} 个任务`}
+            </span>
+            {isTreeView && (
+              <span
+                style={{ marginLeft: "auto", fontSize: "12px", color: "#999" }}
+              >
+                点击主任务前的图标可折叠/展开子任务
+              </span>
+            )}
+          </div>
+        )}
         <Table
           columns={columns}
           dataSource={displayData}
@@ -580,18 +889,59 @@ export const JobTaskTable = memo(
                   showQuickJumper: true,
                   showTotal: (total, range) =>
                     `第 ${range[0]}-${range[1]} 条，共 ${total} 条`,
+                  style: {
+                    padding: "16px 24px",
+                    backgroundColor: "#fafafa",
+                    borderTop: "1px solid #f0f0f0",
+                  },
                 }
           }
           onChange={isTreeView ? undefined : onTableChange}
-          onRow={(record) => ({
-            onClick: (event) => handleRowClick(record, event),
-            onContextMenu: (event) => handleContextMenu(record, event),
-            style: {
-              cursor: "pointer",
-              backgroundColor: record.task_level > 0 ? "#fafafa" : "white",
-            },
-          })}
+          onRow={(record) => {
+            const indentLevel = isTreeView ? record.task_level || 0 : 0;
+            const isSubTask = indentLevel > 0;
+
+            return {
+              onClick: (event) => handleRowClick(record, event),
+              onContextMenu: (event) => handleContextMenu(record, event),
+              style: {
+                cursor: "pointer",
+                backgroundColor:
+                  isTreeView && isSubTask
+                    ? "rgba(24, 144, 255, 0.02)"
+                    : "white",
+                borderLeft:
+                  isTreeView && isSubTask ? "3px solid #1890ff" : "none",
+                borderRadius: isTreeView && isSubTask ? "0 8px 8px 0" : "0",
+                transition: "all 0.2s ease",
+                position: "relative",
+              },
+              onMouseEnter: (e: any) => {
+                const target = e.currentTarget;
+                if (isTreeView && isSubTask) {
+                  target.style.backgroundColor = "rgba(24, 144, 255, 0.08)";
+                  target.style.transform = "translateX(2px)";
+                  target.style.boxShadow = "0 2px 8px rgba(24, 144, 255, 0.15)";
+                } else {
+                  target.style.backgroundColor = "#fafafa";
+                }
+              },
+              onMouseLeave: (e: any) => {
+                const target = e.currentTarget;
+                if (isTreeView && isSubTask) {
+                  target.style.backgroundColor = "rgba(24, 144, 255, 0.02)";
+                  target.style.transform = "translateX(0)";
+                  target.style.boxShadow = "none";
+                } else {
+                  target.style.backgroundColor = "white";
+                }
+              },
+            };
+          }}
           scroll={{ x: 1400 }}
+          className="modern-task-table"
+          size="middle"
+          bordered={false}
         />
 
         {contextMenu.visible && (
