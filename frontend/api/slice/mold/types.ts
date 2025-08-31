@@ -31,7 +31,7 @@ export interface Mold extends BaseResponse {
   estimated_cost?: number;
   actual_cost?: number;
   notes?: string;
-  is_active: boolean;
+  is_active?: boolean;
   attributes?: Record<string, any>;
   image_data?: string;
 }
@@ -85,5 +85,4 @@ export interface MoldQuery {
   steel_id?: string;
   plastic_id?: string;
   status?: string;
-  is_active?: boolean;
 }

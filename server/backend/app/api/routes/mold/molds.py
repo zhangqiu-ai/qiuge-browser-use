@@ -36,7 +36,6 @@ async def read_molds(
     start_date: Optional[datetime] = None,
     end_date: Optional[datetime] = None,
     requirement_level: Optional[str] = None,
-    is_active: bool = True,
 ) -> Any:
     """
     获取模具列表。
@@ -48,9 +47,9 @@ async def read_molds(
     - 要求等级过滤
     """
     # 构建基础查询
-    query = select(Mold).where(col(Mold.is_active) == is_active)
+    query = select(Mold)
     count_query = (
-        select(func.count()).select_from(Mold).where(col(Mold.is_active) == is_active)
+        select(func.count()).select_from(Mold)
     )
 
     # 添加过滤条件
@@ -172,8 +171,6 @@ async def create_mold(
         # 确保必要的字段有默认值
         if 'status' not in mold_data or not mold_data['status']:
             mold_data['status'] = MoldStatus.PLANNING
-        if 'is_active' not in mold_data:
-            mold_data['is_active'] = True
             
         mold = Mold(**mold_data)
         session.add(mold)

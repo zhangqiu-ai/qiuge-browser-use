@@ -383,7 +383,7 @@ export const JobTaskTable = memo(
             const hasChildren = hasSubTasks(record);
             const isCollapsed = isTaskCollapsed(record.id);
 
-            // 树形视图的缩进和连接线
+            // 树形视图的缩进
             const getIndentElements = () => {
               const elements = [];
               for (let i = 0; i < indentLevel; i++) {
@@ -394,14 +394,7 @@ export const JobTaskTable = memo(
                       display: "inline-block",
                       width: "20px",
                       height: "20px",
-                      borderLeft:
-                        i === indentLevel - 1
-                          ? "2px solid #d9d9d9"
-                          : "2px solid transparent",
-                      borderBottom:
-                        i === indentLevel - 1 ? "2px solid #d9d9d9" : "none",
                       marginRight: "4px",
-                      position: "relative",
                     }}
                   />,
                 );
@@ -410,10 +403,23 @@ export const JobTaskTable = memo(
             };
 
             return (
-              <div style={{ display: "flex", alignItems: "center" }}>
+              <div
+                style={{ display: "flex", alignItems: "center" }}
+                onClick={() => {
+                  console.log("🔍 Task clicked:", {
+                    id: record.id,
+                    title: record.title,
+                    task_level: record.task_level,
+                    parent_task_id: record.parent_task_id,
+                    sub_tasks: record.sub_tasks?.length || 0,
+                  });
+                }}
+              >
                 {isTreeView && isSubTask && (
                   <div style={{ display: "flex", alignItems: "center" }}>
                     {getIndentElements()}
+                    {/* 额外的缩进空间，让层级符号更准确地表示层级关系 */}
+                    <span style={{ width: "20px", display: "inline-block" }} />
                     <span
                       style={{
                         display: "inline-block",
@@ -449,25 +455,6 @@ export const JobTaskTable = memo(
                 <div
                   style={{ display: "flex", alignItems: "center", gap: "8px" }}
                 >
-                  {isTreeView && !isSubTask && (
-                    <span
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        width: "20px",
-                        height: "20px",
-                        borderRadius: "4px",
-                        backgroundColor: "#1890ff",
-                        color: "white",
-                        fontSize: "12px",
-                        fontWeight: "bold",
-                        marginRight: "4px",
-                      }}
-                    >
-                      M
-                    </span>
-                  )}
                   <span
                     style={{
                       fontWeight: isTreeView && isSubTask ? "400" : "600",
@@ -477,34 +464,6 @@ export const JobTaskTable = memo(
                   >
                     {title || ""}
                   </span>
-                  {isTreeView && !isSubTask && (
-                    <Tag
-                      color="blue"
-                      style={{
-                        fontSize: "11px",
-                        lineHeight: "16px",
-                        borderRadius: "4px",
-                        fontWeight: "500",
-                      }}
-                    >
-                      主任务
-                    </Tag>
-                  )}
-                  {isTreeView && isSubTask && (
-                    <Tag
-                      color="default"
-                      style={{
-                        fontSize: "11px",
-                        lineHeight: "16px",
-                        borderRadius: "4px",
-                        backgroundColor: "#f5f5f5",
-                        color: "#666",
-                        border: "1px solid #e8e8e8",
-                      }}
-                    >
-                      子任务
-                    </Tag>
-                  )}
                   {isTreeView && hasChildren && (
                     <Tag
                       color="orange"
@@ -540,207 +499,6 @@ export const JobTaskTable = memo(
           key: "task_content",
           width: 150,
           ellipsis: true,
-        },
-        {
-          title: "操作",
-          key: "actions",
-          fixed: "right",
-          width: 180,
-          render: (_: any, record: JobTask) => {
-            const isAssignee =
-              currentUserId && record.assigned_to_id === currentUserId;
-            const isCreator =
-              currentUserId && record.created_by_id === currentUserId;
-            return (
-              <Space size={8}>
-                {isAssignee && record.status === "pending" && (
-                  <Button
-                    type="link"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onAccept(record.id);
-                    }}
-                  >
-                    接收
-                  </Button>
-                )}
-                {isAssignee && record.status === "in_progress" && (
-                  <Button
-                    type="link"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onComplete(record.id);
-                    }}
-                  >
-                    完成
-                  </Button>
-                )}
-                {isCreator && record.status === "completed" && (
-                  <Button
-                    type="link"
-                    danger
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onArchive(record.id);
-                    }}
-                  >
-                    归档
-                  </Button>
-                )}
-              </Space>
-            );
-          },
-        },
-        {
-          title: "状态",
-          dataIndex: "status",
-          key: "status",
-          width: 100,
-          render: (status: string) => (
-            <Tag color={getStatusColor(status)}>{getStatusText(status)}</Tag>
-          ),
-        },
-        {
-          title: "模具",
-          dataIndex: "mold_id",
-          key: "mold_id",
-          width: 150,
-          render: (moldId?: string) => {
-            const mold = molds.find((m) => m.id === moldId);
-            return mold ? `${mold.mold_name} (${mold.mold_number})` : "-";
-          },
-        },
-        {
-          title: <span style={{ whiteSpace: "nowrap" }}>模具图片</span>,
-          dataIndex: "mold_id",
-          key: "mold_image",
-          width: 80,
-          render: (moldId?: string) => {
-            const mold = molds.find((m) => m.id === moldId);
-            return mold && mold.image_data ? (
-              <div
-                onClick={(e) => e.stopPropagation()}
-                onMouseDown={(e) => e.stopPropagation()}
-                onMouseUp={(e) => e.stopPropagation()}
-                data-image-container="true"
-                style={{ display: "inline-block" }}
-              >
-                <Image
-                  width={50}
-                  height={50}
-                  src={`data:image/jpeg;base64,${mold.image_data}`}
-                  style={{ objectFit: "cover", borderRadius: 4 }}
-                  fallback="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
-                />
-              </div>
-            ) : (
-              <span style={{ color: "#999" }}>无图片</span>
-            );
-          },
-        },
-        {
-          title: "产品",
-          dataIndex: "product_id",
-          key: "product_id",
-          width: 150,
-          render: (productId?: string) => {
-            const product = products.find((p) => p.id === productId);
-            return product
-              ? `${product.product_name} (${product.product_number})`
-              : "-";
-          },
-        },
-        {
-          title: "负责人",
-          dataIndex: "assigned_to_id",
-          key: "assigned_to_id",
-          width: 150,
-          render: (assignedToId?: string) => {
-            if (!assignedToId)
-              return <span style={{ color: "#999" }}>未分配</span>;
-            const user = users.find((u) => u.id === assignedToId);
-            if (!user) {
-              return <span style={{ color: "#999" }}>未找到</span>;
-            }
-
-            const displayName =
-              user.nickname || user.username || user.full_name;
-            const avatarSrc = userService.getUserAvatarUrl(user.id);
-
-            return (
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <Avatar
-                  size={32}
-                  src={avatarSrc}
-                  style={{ backgroundColor: "#1890ff", flexShrink: 0 }}
-                  onError={() => true}
-                >
-                  {displayName.charAt(0).toUpperCase()}
-                </Avatar>
-                <span
-                  style={{
-                    fontSize: "14px",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {displayName}
-                </span>
-              </div>
-            );
-          },
-        },
-        {
-          title: "交接人",
-          dataIndex: "handover_user_id",
-          key: "handover_user_id",
-          width: 100,
-          render: (handoverUserId?: string) => {
-            if (!handoverUserId)
-              return <span style={{ color: "#999" }}>无</span>;
-            const user = users.find((u) => u.id === handoverUserId);
-            return user
-              ? user.nickname || user.username || user.full_name
-              : "-";
-          },
-        },
-        {
-          title: "接手时间",
-          dataIndex: "accepted_at",
-          key: "accepted_at",
-          width: 120,
-          render: (date: string) =>
-            date ? dayjs(date).format("MM-DD HH:mm") : "-",
-        },
-        {
-          title: "要求完成",
-          dataIndex: "required_completion_at",
-          key: "required_completion_at",
-          width: 100,
-          render: (date?: string) => (date ? dayjs(date).format("MM-DD") : "-"),
-        },
-        {
-          title: "产品更新",
-          dataIndex: "product_update_status",
-          key: "product_update_status",
-          width: 100,
-          render: (status: string) => (
-            <Tag color={getProductUpdateStatusColor(status)}>
-              {getProductUpdateStatusText(status)}
-            </Tag>
-          ),
-        },
-        {
-          title: "图纸上传",
-          dataIndex: "drawing_upload_status",
-          key: "drawing_upload_status",
-          width: 100,
-          render: (status: string) => (
-            <Tag color={getDrawingUploadStatusColor(status)}>
-              {getDrawingUploadStatusText(status)}
-            </Tag>
-          ),
         },
         {
           title: <span style={{ whiteSpace: "nowrap" }}>任务图片</span>,
@@ -810,6 +568,204 @@ export const JobTaskTable = memo(
               </div>
             );
           },
+        },
+        {
+          title: "状态",
+          dataIndex: "status",
+          key: "status",
+          width: 100,
+          render: (status: string) => (
+            <Tag color={getStatusColor(status)}>{getStatusText(status)}</Tag>
+          ),
+        },
+        {
+          title: "操作",
+          key: "actions",
+          fixed: "right",
+          width: 180,
+          render: (_: any, record: JobTask) => {
+            const isAssignee =
+              currentUserId && record.assigned_to_id === currentUserId;
+            const isCreator =
+              currentUserId && record.created_by_id === currentUserId;
+            return (
+              <Space size={8}>
+                {isAssignee && record.status === "pending" && (
+                  <Button
+                    type="link"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onAccept(record.id);
+                    }}
+                  >
+                    接收
+                  </Button>
+                )}
+                {isAssignee && record.status === "in_progress" && (
+                  <Button
+                    type="link"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onComplete(record.id);
+                    }}
+                  >
+                    完成
+                  </Button>
+                )}
+                {isCreator && record.status === "completed" && (
+                  <Button
+                    type="link"
+                    danger
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onArchive(record.id);
+                    }}
+                  >
+                    归档
+                  </Button>
+                )}
+              </Space>
+            );
+          },
+        },
+        {
+          title: "模具",
+          dataIndex: "mold_id",
+          key: "mold_id",
+          width: 200,
+          render: (moldId?: string) => {
+            const mold = molds.find((m) => m.id === moldId);
+            if (!mold) return "-";
+
+            return (
+              <div
+                style={{ display: "flex", alignItems: "center", gap: "8px" }}
+              >
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div
+                    style={{
+                      fontSize: "13px",
+                      fontWeight: "500",
+                      color: "#262626",
+                    }}
+                  >
+                    {mold.mold_name}
+                  </div>
+                  <div style={{ fontSize: "12px", color: "#666" }}>
+                    {mold.mold_number}
+                  </div>
+                </div>
+                {mold.image_data && (
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onMouseUp={(e) => e.stopPropagation()}
+                    data-image-container="true"
+                    style={{ display: "inline-block", flexShrink: 0 }}
+                  >
+                    <Image
+                      width={40}
+                      height={40}
+                      src={`data:image/jpeg;base64,${mold.image_data}`}
+                      style={{ objectFit: "cover", borderRadius: 4 }}
+                      fallback="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+                    />
+                  </div>
+                )}
+              </div>
+            );
+          },
+        },
+        {
+          title: "产品",
+          dataIndex: "product_id",
+          key: "product_id",
+          width: 150,
+          render: (productId?: string) => {
+            const product = products.find((p) => p.id === productId);
+            return product
+              ? `${product.product_name} (${product.product_number})`
+              : "-";
+          },
+        },
+        {
+          title: "负责人",
+          dataIndex: "assigned_to_id",
+          key: "assigned_to_id",
+          width: 150,
+          render: (assignedToId?: string) => {
+            if (!assignedToId)
+              return <span style={{ color: "#999" }}>未分配</span>;
+            const user = users.find((u) => u.id === assignedToId);
+            if (!user) {
+              return <span style={{ color: "#999" }}>未找到</span>;
+            }
+
+            const displayName =
+              user.nickname || user.username || user.full_name;
+            const avatarSrc = userService.getUserAvatarUrl(user.id);
+
+            return (
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <Avatar
+                  size={32}
+                  src={avatarSrc}
+                  style={{ backgroundColor: "#1890ff", flexShrink: 0 }}
+                  onError={() => true}
+                >
+                  {displayName.charAt(0).toUpperCase()}
+                </Avatar>
+                <span
+                  style={{
+                    fontSize: "14px",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {displayName}
+                </span>
+              </div>
+            );
+          },
+        },
+
+        {
+          title: "接手时间",
+          dataIndex: "accepted_at",
+          key: "accepted_at",
+          width: 120,
+          render: (date: string) =>
+            date ? dayjs(date).format("MM-DD HH:mm") : "-",
+        },
+        {
+          title: "要求完成",
+          dataIndex: "required_completion_at",
+          key: "required_completion_at",
+          width: 100,
+          render: (date?: string) => (date ? dayjs(date).format("MM-DD") : "-"),
+        },
+        {
+          title: "产品更新",
+          dataIndex: "product_update_status",
+          key: "product_update_status",
+          width: 100,
+          render: (status: string) => (
+            <Tag color={getProductUpdateStatusColor(status)}>
+              {getProductUpdateStatusText(status)}
+            </Tag>
+          ),
+        },
+        {
+          title: "图纸上传",
+          dataIndex: "drawing_upload_status",
+          key: "drawing_upload_status",
+          width: 100,
+          render: (status: string) => (
+            <Tag color={getDrawingUploadStatusColor(status)}>
+              {getDrawingUploadStatusText(status)}
+            </Tag>
+          ),
         },
       ],
       [

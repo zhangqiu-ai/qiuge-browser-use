@@ -1,4 +1,4 @@
-import { useEffect, memo } from "react";
+import { useEffect, memo, useState } from "react";
 import {
   Drawer,
   Form,
@@ -52,6 +52,10 @@ export const JobTaskForm = memo(
     onDelete,
     availableParentTasks = [],
   }: JobTaskFormProps) => {
+    const [currentParentTaskId, setCurrentParentTaskId] = useState<
+      string | null
+    >(null);
+
     useEffect(() => {
       if (visible && editingRecord) {
         const formData = {
@@ -68,10 +72,28 @@ export const JobTaskForm = memo(
           actual_completion_at: editingRecord.actual_completion_at
             ? dayjs(editingRecord.actual_completion_at)
             : null,
+          parent_task_id: editingRecord.parent_task_id || null, // 确保父任务ID被正确设置
         };
+        console.log("📝 Setting form data:", formData);
+        console.log(
+          "📝 Parent task ID in editing record:",
+          editingRecord.parent_task_id,
+        );
         form.setFieldsValue(formData);
+        setCurrentParentTaskId(editingRecord.parent_task_id || null);
+        // 验证表单值是否正确设置
+        setTimeout(() => {
+          const currentValue = form.getFieldValue("parent_task_id");
+          console.log("📝 Form value after setFieldsValue:", currentValue);
+          // 强制更新 Select 组件的显示
+          if (currentValue) {
+            form.setFieldsValue({ parent_task_id: currentValue });
+          }
+        }, 100);
       } else if (visible && !editingRecord) {
         form.resetFields();
+        // 确保新建时父任务字段为null
+        form.setFieldsValue({ parent_task_id: null });
       }
     }, [visible, editingRecord, form]);
 
@@ -142,13 +164,31 @@ export const JobTaskForm = memo(
               </Button>
             )}
             <Button onClick={onClose}>取消</Button>
-            <Button onClick={() => form.submit()} type="primary">
+            <Button
+              onClick={() => {
+                console.log("🔘 Submit button clicked");
+                console.log("🔘 Current form values:", form.getFieldsValue());
+                form.submit();
+              }}
+              type="primary"
+            >
               提交
             </Button>
           </Space>
         }
       >
-        <Form layout="vertical" form={form} onFinish={onFinish}>
+        <Form
+          layout="vertical"
+          form={form}
+          onFinish={(values) => {
+            console.log("🎯 Form onFinish called with values:", values);
+            console.log(
+              "🎯 Parent task ID in onFinish:",
+              values.parent_task_id,
+            );
+            onFinish(values);
+          }}
+        >
           <Row gutter={16}>
             <Col span={12}>
               <Form.Item name="mold_id" label="模具">
@@ -227,7 +267,22 @@ export const JobTaskForm = memo(
                   allowClear
                   showSearch
                   optionFilterProp="children"
-                  disabled={!!editingRecord} // 编辑时禁用父任务修改，防止循环引用
+                  value={currentParentTaskId}
+                  // 编辑时允许修改父任务，但需要防止循环引用
+                  onChange={(value) => {
+                    console.log("🔍 Parent task selected:", value);
+                    setCurrentParentTaskId(value);
+                    // 手动更新表单值
+                    form.setFieldsValue({ parent_task_id: value });
+                    // 验证表单值是否正确设置
+                    setTimeout(() => {
+                      const currentValue = form.getFieldValue("parent_task_id");
+                      console.log(
+                        "🔍 Current form value after set:",
+                        currentValue,
+                      );
+                    }, 100);
+                  }}
                 >
                   {availableParentTasks
                     .filter(
@@ -235,11 +290,21 @@ export const JobTaskForm = memo(
                     ) // 防止选择自己作为父任务
                     .map((task) => (
                       <Option key={task.id} value={task.id}>
-                        {"  ".repeat(task.task_level)}
-                        {task.title} (层级{task.task_level})
+                        {task.task_level > 0
+                          ? "  ".repeat(task.task_level) + "└ "
+                          : ""}
+                        {task.title}
+                        {task.task_level > 0 && ` (层级${task.task_level})`}
                       </Option>
                     ))}
                 </Select>
+                {/* 调试信息：显示可用父任务数量和当前选中值 */}
+                <div
+                  style={{ fontSize: "12px", color: "#999", marginTop: "4px" }}
+                >
+                  可用父任务数量: {availableParentTasks.length} | 当前选中:{" "}
+                  {currentParentTaskId ? "有值" : "无"}
+                </div>
               </Form.Item>
             </Col>
           </Row>

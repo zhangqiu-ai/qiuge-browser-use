@@ -27,10 +27,7 @@ const ImageListUploaderComponent = ({
   const [previewImage, setPreviewImage] = useState("");
   const [fileList, setFileList] = useState<UploadFile[]>([]);
 
-  console.log("🔄 ImageListUploader props:", { value, onChange: !!onChange });
-
   useEffect(() => {
-    console.log("🔄 ImageListUploader value changed:", value);
     // 从 value 生成 fileList
     if (value && value.length > 0) {
       const list: UploadFile[] = value.map((img, idx) => ({
@@ -42,11 +39,9 @@ const ImageListUploaderComponent = ({
         type: img.type,
         size: img.size,
       }));
-      console.log("🔄 Updating fileList from value:", list);
       setFileList(list);
     } else if ((!value || value.length === 0) && fileList.length > 0) {
       // 当value为空时，清空fileList
-      console.log("🗑️ Clearing fileList");
       setFileList([]);
     }
   }, [value, value?.length, fileList.length]);
@@ -60,10 +55,6 @@ const ImageListUploaderComponent = ({
     file,
     fileList: newFileList,
   }) => {
-    console.log("📤 Image upload change:", file.name, file.status);
-    console.log("🔗 onChange available:", !!onChange);
-    console.log("📋 Current value length:", (value || []).length);
-
     // 始终更新展示用 fileList
     setFileList(newFileList);
 
@@ -96,12 +87,6 @@ const ImageListUploaderComponent = ({
           }),
         );
         const updated = [...currentImages, ...converted];
-        console.log(
-          "✅ Converted images count:",
-          converted.length,
-          "→ Updated length:",
-          updated.length,
-        );
         onChange?.(updated);
         return;
       } catch (err) {

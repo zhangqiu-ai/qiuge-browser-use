@@ -53,6 +53,7 @@ export const JobTasks = memo(() => {
     jobTasksTree,
     fetchJobTasksTree,
     setTreeView,
+    getAllTasks,
   } = useJobTasksStore();
 
   const { molds, fetchMolds } = useMoldsStore();
@@ -72,12 +73,14 @@ export const JobTasks = memo(() => {
 
   // Effects
   useEffect(() => {
-    // 根据当前视图模式获取数据
+    // 始终获取平铺数据（用于父任务选择）
+    fetchJobTasks(queryParams);
+
+    // 根据当前视图模式获取相应的显示数据
     if (isTreeView) {
       fetchJobTasksTree();
-    } else {
-      fetchJobTasks(queryParams);
     }
+
     fetchStatuses();
     fetchProductUpdateStatuses();
     fetchDrawingUploadStatuses();
@@ -128,6 +131,8 @@ export const JobTasks = memo(() => {
   }, []);
 
   const handleEdit = useCallback((record: JobTask) => {
+    console.log("📝 Editing record:", record);
+    console.log("📝 Parent task ID in editing record:", record.parent_task_id);
     setEditingRecord(record);
     setIsFormVisible(true);
   }, []);
@@ -159,6 +164,8 @@ export const JobTasks = memo(() => {
         }
 
         console.log("📝 Form submission values:", values);
+        console.log("🔍 Parent task ID from form:", values.parent_task_id);
+        console.log("🔍 Parent task ID type:", typeof values.parent_task_id);
         console.log("🖼️ Images data:", values.images);
 
         const transformedValues = {
@@ -175,7 +182,8 @@ export const JobTasks = memo(() => {
           product_id: values.product_id || null,
           assigned_to_id: values.assigned_to_id || null,
           handover_user_id: values.handover_user_id || null,
-          parent_task_id: values.parent_task_id || null, // 新增父任务字段
+          parent_task_id:
+            values.parent_task_id !== undefined ? values.parent_task_id : null, // 修复父任务字段处理
           required_completion_at:
             values.required_completion_at?.toISOString() || null,
           planned_completion_at:
@@ -189,21 +197,15 @@ export const JobTasks = memo(() => {
         console.log("🚀 Sending to backend:", transformedValues);
 
         if (editingRecord) {
-          // 更新时只发送已更改的字段
-          const updateData = {} as any;
-          for (const [key, value] of Object.entries(transformedValues)) {
-            if (value !== undefined && value !== null) {
-              updateData[key] = value;
-            }
-          }
-          // 特殊处理images字段，即使是空数组也要发送
-          if (transformedValues.images !== undefined) {
-            updateData.images = transformedValues.images;
-          }
-          await updateJobTask({
-            ...updateData,
+          // 更新时发送所有字段，包括可能为null的字段
+          const updateData = {
+            ...transformedValues,
             id: editingRecord.id,
-          });
+          };
+
+          console.log("🚀 Sending to backend:", updateData);
+
+          await updateJobTask(updateData);
           message.success("个人任务更新成功");
         } else {
           await createJobTask(transformedValues);
@@ -211,8 +213,12 @@ export const JobTasks = memo(() => {
         }
 
         handleFormClose();
-        // 刷新列表
-        await fetchJobTasks(queryParams);
+        // 根据当前视图模式刷新数据
+        if (isTreeView) {
+          await fetchJobTasksTree();
+        } else {
+          await fetchJobTasks(queryParams);
+        }
       } catch (e) {
         // Error is already handled by the store
       }
@@ -223,7 +229,9 @@ export const JobTasks = memo(() => {
       updateJobTask,
       handleFormClose,
       fetchJobTasks,
+      fetchJobTasksTree,
       queryParams,
+      isTreeView,
     ],
   );
 
@@ -240,15 +248,27 @@ export const JobTasks = memo(() => {
             if (editingRecord && editingRecord.id === id) {
               handleFormClose();
             }
-            // 刷新列表
-            await fetchJobTasks(queryParams);
+            // 根据当前视图模式刷新数据
+            if (isTreeView) {
+              await fetchJobTasksTree();
+            } else {
+              await fetchJobTasks(queryParams);
+            }
           } catch (e) {
             // Error is already handled by the store
           }
         },
       });
     },
-    [deleteJobTask, editingRecord, handleFormClose, fetchJobTasks, queryParams],
+    [
+      deleteJobTask,
+      editingRecord,
+      handleFormClose,
+      fetchJobTasks,
+      fetchJobTasksTree,
+      queryParams,
+      isTreeView,
+    ],
   );
 
   if (error) {
@@ -398,7 +418,11 @@ export const JobTasks = memo(() => {
         drawingUploadStatuses={drawingUploadStatuses}
         priorities={priorities}
         onDelete={handleDelete}
-        availableParentTasks={JobTasks} // 传入当前任务列表作为可选父任务
+        availableParentTasks={(() => {
+          const tasks = getAllTasks();
+          console.log("📋 Available parent tasks:", tasks);
+          return tasks;
+        })()} // 传入所有任务作为可选父任务，因为任何任务都可以成为父任务
       />
 
       <JobTaskModals
