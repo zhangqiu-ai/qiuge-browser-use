@@ -166,6 +166,7 @@ DEFAULT_ROLE_PERMISSIONS: Dict[RoleType, List[Permission]] = {
         Permission.JOB_TASK_CREATE,
         Permission.JOB_TASK_READ,
         Permission.JOB_TASK_UPDATE,
+        Permission.JOB_TASK_DELETE,
         # 报价单权限
         Permission.MOLD_QUOTATION_READ,
         Permission.MOLD_QUOTATION_UPDATE,

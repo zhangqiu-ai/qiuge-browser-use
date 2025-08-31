@@ -370,13 +370,9 @@ export const filterRoutesByPermissions = (
 ): AppRoute[] => {
   const userSet = new Set(userPermissions || []);
 
-  console.log("userPermissions : ", userPermissions);
-
   const canAccess = (route: AppRoute): boolean => {
     const anyPerms = route.requiredAnyPermissions || [];
     const allPerms = route.requiredAllPermissions || [];
-    console.log("anyPerms: ", anyPerms);
-    console.log("所有权限：", allPerms);
 
     // 如果没有权限要求，默认可访问
     if (anyPerms.length === 0 && allPerms.length === 0) return true;
