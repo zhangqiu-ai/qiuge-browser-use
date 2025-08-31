@@ -76,7 +76,7 @@ class Role(RoleBase, table=True):
     users: List["User"] = Relationship(back_populates="role")
 
     @classmethod
-    async def get_by_name(cls, session, name: str | RoleType) -> Optional["Role"]:
+    async def get_by_name(cls, session: AsyncSession, name: str | RoleType) -> Optional["Role"]:
         """通过角色名称获取角色"""
         from sqlmodel import select
 
@@ -87,7 +87,7 @@ class Role(RoleBase, table=True):
         return result.first()
 
     @classmethod
-    async def create_default_roles(cls, session) -> None:
+    async def create_default_roles(cls, session: AsyncSession) -> None:
         """创建默认角色"""
         for role_type in RoleType:
             role = await cls.get_by_name(session, role_type)

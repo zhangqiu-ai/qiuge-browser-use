@@ -117,10 +117,9 @@ async def read_users(
 
     users = []
     for user, role in results:
-        user_dict = user.model_dump()
-        user_dict["role_name"] = role.name if role else None
-        user_dict["permissions"] = role.permissions if role else []
-        users.append(UserPublic(**user_dict))
+        # 使用 convert_to_user_public 函数来正确合并权限
+        user_public = await convert_to_user_public(user, session)
+        users.append(user_public)
 
     return UsersPublic(data=users, count=count)
 
@@ -209,8 +208,8 @@ async def create_user(
     # Create user with default role
     user = await crud.create_user(session=session, user_create=user_in)
     user.role_id = default_role.id
-    # 同步角色权限到用户权限
-    user.permissions = list(default_role.permissions or [])
+    # 初始化空的扩展权限列表（角色权限通过关联获取）
+    user.permissions = []
     session.add(user)
     await session.commit()
     await session.refresh(user)
@@ -408,8 +407,8 @@ async def register_user(
     user = await crud.create_user(session=session, user_create=user_create)
     user.role_id = default_role.id
     user.nickname = user_in.username
-    # 同步角色权限到用户权限
-    user.permissions = list(default_role.permissions or [])
+    # 初始化空的扩展权限列表（角色权限通过关联获取）
+    user.permissions = []
     session.add(user)
     await session.commit()
     await session.refresh(user)
@@ -518,8 +517,8 @@ async def create_user_open(
     # Create user with default role
     user = await crud.create_user(session=session, user_create=user_in)
     user.role_id = default_role.id
-    # 同步角色权限到用户权限
-    user.permissions = list(default_role.permissions or [])
+    # 初始化空的扩展权限列表（角色权限通过关联获取）
+    user.permissions = []
     session.add(user)
     await session.commit()
     await session.refresh(user)

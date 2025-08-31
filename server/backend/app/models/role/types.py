@@ -49,12 +49,6 @@ class Permission(str, Enum):
     VIEW_TASKS = "tasks:view"
     EXECUTE_TASKS = "tasks:execute"
 
-    # 个人任务权限
-    PERSONAL_TASK_CREATE = "personal_task:create"
-    PERSONAL_TASK_READ = "personal_task:read"
-    PERSONAL_TASK_UPDATE = "personal_task:update"
-    PERSONAL_TASK_DELETE = "personal_task:delete"
-
     # 工作任务权限
     JOB_TASK_CREATE = "job_task:create"
     JOB_TASK_READ = "job_task:read"
@@ -126,9 +120,12 @@ DEFAULT_ROLE_PERMISSIONS: Dict[RoleType, List[Permission]] = {
     ],
     RoleType.ADMIN: [
         # 系统权限
+        Permission.MANAGE_SYSTEM,
         Permission.VIEW_SYSTEM,
         # 用户管理权限
+        Permission.MANAGE_USERS,
         Permission.VIEW_USERS,
+        Permission.MANAGE_ROLES,
         Permission.VIEW_ROLES,
         # 数据权限
         Permission.VIEW_DATA,
@@ -166,6 +163,7 @@ DEFAULT_ROLE_PERMISSIONS: Dict[RoleType, List[Permission]] = {
         # Scheduler任务权限
         Permission.VIEW_TASKS,
         # 工作任务权限
+        Permission.JOB_TASK_CREATE,
         Permission.JOB_TASK_READ,
         Permission.JOB_TASK_UPDATE,
         # 报价单权限

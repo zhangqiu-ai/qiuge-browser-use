@@ -36,36 +36,27 @@ async def lifespan(app: CustomFastAPI):
             raise
         # 同步内置角色与权限
         try:
+            from app.services.permission_sync import PermissionSyncService
             async with async_session_maker() as session:
-                await Role.create_default_roles(session)
-                # 建议严格同步，确保枚举更新后立即反映到DB
-                await Role.sync_default_roles(session, strict=True)
+                # 使用新的权限同步服务
+                stats = await PermissionSyncService.sync_all_permissions(session, strict=True)
                 
-                # 同步用户权限：将角色权限同步到有角色的用户
-                from sqlmodel import select
-                from app.models import User
-                statement = select(User).where(User.role_id.is_not(None))
-                result = await session.exec(statement)
-                users = result.all()
+                log.success(f"Permission synchronization completed:")
+                log.info(f"- Roles created: {stats['roles_created']}")
+                log.info(f"- Roles updated: {stats['roles_updated']}")
+                log.info(f"- Users updated: {stats['users_updated']}")
+                log.info(f"- Total permissions synced: {stats['permissions_synced']}")
                 
-                updated_count = 0
-                for user in users:
-                    if user.role_id:
-                        role = await session.get(Role, user.role_id)
-                        if role and role.permissions:
-                            # 合并用户权限和角色权限
-                            user_permissions = set(user.permissions or [])
-                            role_permissions = set(role.permissions or [])
-                            all_permissions = list(user_permissions.union(role_permissions))
-                            
-                            if set(user.permissions or []) != set(all_permissions):
-                                user.permissions = all_permissions
-                                session.add(user)
-                                updated_count += 1
-                
-                if updated_count > 0:
-                    await session.commit()
-                    log.info(f"Synchronized permissions for {updated_count} users")
+                # 可选：验证权限完整性
+                validation_result = await PermissionSyncService.validate_permissions(session)
+                if validation_result["invalid_permissions"] or validation_result["missing_roles"]:
+                    log.warning("Permission validation found issues:")
+                    if validation_result["invalid_permissions"]:
+                        log.warning(f"Invalid permissions: {validation_result['invalid_permissions']}")
+                    if validation_result["missing_roles"]:
+                        log.warning(f"Missing roles: {validation_result['missing_roles']}")
+                else:
+                    log.success("All permissions validated successfully")
                     
             log.success("Default roles and user permissions synchronized successfully")
         except Exception as e:

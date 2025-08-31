@@ -151,3 +151,8 @@ This is a **Mold Management ERP system** with:
 
 - Use **npm** (not pnpm or yarn) - package-lock.json is committed
 - Dependencies include Electron, React ecosystem, Ant Design, and ERP-specific utilities
+
+## Ide management
+
+- Use Cursor to manage the IDE
+- Use PowerShell to manage the IDE

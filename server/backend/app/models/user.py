@@ -76,7 +76,7 @@ class User(UserBase, table=True):
     role_id: Optional[uuid.UUID] = Field(default=None, foreign_key="role.id")
     role: Optional["Role"] = Relationship(back_populates="users")
     permissions: Optional[List[str]] = Field(
-        default=[], sa_type=JSON, description="用户权限列表"
+        default=[], sa_type=JSON, description="用户扩展权限列表（不包含角色权限）"
     )
     items: List[Item] = Relationship(back_populates="owner", cascade_delete=True)
 
@@ -103,6 +103,33 @@ class User(UserBase, table=True):
     owned_groups: List["ChatGroup"] = Relationship(back_populates="owner")
     # joined_groups 关系将在运行时配置以避免循环导入
     # 参见 chat_group.py 中的相应配置
+
+    def get_all_permissions(self) -> List[str]:
+        """获取用户的所有权限（角色权限 + 扩展权限）"""
+        all_permissions = set()
+        
+        # 添加角色权限
+        if self.role and self.role.permissions:
+            all_permissions.update(self.role.permissions)
+        
+        # 添加用户扩展权限
+        if self.permissions:
+            all_permissions.update(self.permissions)
+        
+        return list(all_permissions)
+    
+    def has_permission(self, permission: str) -> bool:
+        """检查用户是否具有指定权限（包括角色权限和扩展权限）"""
+        all_permissions = self.get_all_permissions()
+        return permission in all_permissions
+    
+    def has_any_permission(self, permissions: List[str]) -> bool:
+        """检查用户是否具有任意一个权限"""
+        return any(self.has_permission(perm) for perm in permissions)
+    
+    def has_all_permissions(self, permissions: List[str]) -> bool:
+        """检查用户是否具有所有权限"""
+        return all(self.has_permission(perm) for perm in permissions)
 
 
 # Properties to return via API
@@ -139,7 +166,7 @@ class UserPublic(SQLModel):
     employee_id: str | None = None
     role_id: Optional[uuid.UUID] = None
     role: Optional[RolePublic] = None
-    permissions: List[str] = Field(default=[], description="用户权限列表")
+    permissions: List[str] = Field(default=[], description="用户所有权限列表（角色权限+扩展权限）")
     positions: List[PositionPublic] = Field(default=[], description="用户职务列表")
 
 
