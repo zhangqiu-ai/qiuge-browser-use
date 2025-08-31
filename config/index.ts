@@ -324,6 +324,9 @@ const config = {
       archive: "/api/v1/job-tasks/{id}/archive",
       getUnread: "/api/v1/job-tasks/me/unread",
       markRead: "/api/v1/job-tasks/{id}/mark-read",
+      // 新增的层级相关API
+      getTree: "/api/v1/job-tasks/tree",
+      move: "/api/v1/job-tasks/{id}/move",
       jobTaskWs: "ws://localhost:8000/api/v1/ws/job-tasks",
     },
     chat: {

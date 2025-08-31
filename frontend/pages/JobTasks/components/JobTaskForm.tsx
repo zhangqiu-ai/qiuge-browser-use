@@ -32,6 +32,7 @@ interface JobTaskFormProps {
   drawingUploadStatuses: Record<string, string>;
   priorities: Record<string, string>;
   onDelete?: (id: string) => void;
+  availableParentTasks?: JobTask[]; // 可选的父任务列表
 }
 
 export const JobTaskForm = memo(
@@ -49,6 +50,7 @@ export const JobTaskForm = memo(
     drawingUploadStatuses,
     priorities,
     onDelete,
+    availableParentTasks = [],
   }: JobTaskFormProps) => {
     useEffect(() => {
       if (visible && editingRecord) {
@@ -212,6 +214,31 @@ export const JobTaskForm = memo(
                       {user.nickname || user.username || user.full_name}
                     </Option>
                   ))}
+                </Select>
+              </Form.Item>
+            </Col>
+          </Row>
+
+          <Row gutter={16}>
+            <Col span={24}>
+              <Form.Item name="parent_task_id" label="父任务">
+                <Select
+                  placeholder="选择父任务（可选）"
+                  allowClear
+                  showSearch
+                  optionFilterProp="children"
+                  disabled={!!editingRecord} // 编辑时禁用父任务修改，防止循环引用
+                >
+                  {availableParentTasks
+                    .filter(
+                      (task) => !editingRecord || task.id !== editingRecord.id,
+                    ) // 防止选择自己作为父任务
+                    .map((task) => (
+                      <Option key={task.id} value={task.id}>
+                        {"  ".repeat(task.task_level)}
+                        {task.title} (层级{task.task_level})
+                      </Option>
+                    ))}
                 </Select>
               </Form.Item>
             </Col>

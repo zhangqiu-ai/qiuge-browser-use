@@ -11,6 +11,7 @@ interface JobTaskTableProps {
   count: number;
   isLoading: boolean;
   queryParams: any;
+  isTreeView?: boolean; // 新增：是否为树形视图
   onTableChange: (pagination: any) => void;
   onShowTaskInfo: (record: JobTask) => void;
   onEdit: (record: JobTask) => void;
@@ -30,6 +31,7 @@ export const JobTaskTable = memo(
     count,
     isLoading,
     queryParams,
+    isTreeView = false,
     onTableChange,
     onShowTaskInfo,
     onEdit,
@@ -198,14 +200,75 @@ export const JobTaskTable = memo(
       setContextMenu({ visible: false, x: 0, y: 0, record: null });
     }, []);
 
+    // 将树形数据平铺成可展示的列表，保持层级结构
+    const flattenTreeData = useCallback((treeData: JobTask[]): JobTask[] => {
+      if (!Array.isArray(treeData)) {
+        return [];
+      }
+
+      const flattened: JobTask[] = [];
+
+      const flattenNode = (node: JobTask) => {
+        if (!node || typeof node !== "object") {
+          return;
+        }
+        flattened.push(node);
+        if (
+          node.sub_tasks &&
+          Array.isArray(node.sub_tasks) &&
+          node.sub_tasks.length > 0
+        ) {
+          node.sub_tasks.forEach(flattenNode);
+        }
+      };
+
+      treeData.forEach(flattenNode);
+      return flattened;
+    }, []);
+
+    // 获取要显示的数据
+    const displayData = useMemo(() => {
+      if (!Array.isArray(JobTasks)) {
+        return [];
+      }
+      return isTreeView ? flattenTreeData(JobTasks) : JobTasks;
+    }, [JobTasks, isTreeView, flattenTreeData]);
+
     const columns: TableProps<JobTask>["columns"] = useMemo(
       () => [
         {
           title: "标题",
           dataIndex: "title",
           key: "title",
-          width: 180,
+          width: 200,
           ellipsis: true,
+          render: (title: string, record: JobTask) => {
+            const indentLevel = record.task_level || 0;
+            const indent = "  ".repeat(indentLevel);
+            const prefix = indentLevel > 0 ? "└ " : "";
+
+            return (
+              <div style={{ display: "flex", alignItems: "center" }}>
+                {indentLevel > 0 && (
+                  <span
+                    style={{
+                      color: "#999",
+                      fontFamily: "monospace",
+                      marginRight: "4px",
+                    }}
+                  >
+                    {indent}
+                    {prefix}
+                  </span>
+                )}
+                <span
+                  style={{ fontWeight: indentLevel === 0 ? "600" : "normal" }}
+                >
+                  {title || ""}
+                </span>
+              </div>
+            );
+          },
         },
         {
           title: "优先级",
@@ -503,23 +566,30 @@ export const JobTaskTable = memo(
       <>
         <Table
           columns={columns}
-          dataSource={JobTasks}
+          dataSource={displayData}
           rowKey="id"
           loading={isLoading}
-          pagination={{
-            current: queryParams.page,
-            pageSize: queryParams.size,
-            total: count,
-            showSizeChanger: true,
-            showQuickJumper: true,
-            showTotal: (total, range) =>
-              `第 ${range[0]}-${range[1]} 条，共 ${total} 条`,
-          }}
-          onChange={onTableChange}
+          pagination={
+            isTreeView
+              ? false
+              : {
+                  current: queryParams.page,
+                  pageSize: queryParams.size,
+                  total: count,
+                  showSizeChanger: true,
+                  showQuickJumper: true,
+                  showTotal: (total, range) =>
+                    `第 ${range[0]}-${range[1]} 条，共 ${total} 条`,
+                }
+          }
+          onChange={isTreeView ? undefined : onTableChange}
           onRow={(record) => ({
             onClick: (event) => handleRowClick(record, event),
             onContextMenu: (event) => handleContextMenu(record, event),
-            style: { cursor: "pointer" },
+            style: {
+              cursor: "pointer",
+              backgroundColor: record.task_level > 0 ? "#fafafa" : "white",
+            },
           })}
           scroll={{ x: 1400 }}
         />

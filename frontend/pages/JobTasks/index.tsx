@@ -34,6 +34,11 @@ export const JobTasks = memo(() => {
     fetchProductUpdateStatuses,
     fetchDrawingUploadStatuses,
     fetchPriorities,
+    // 新增的树形相关字段
+    isTreeView,
+    jobTasksTree,
+    fetchJobTasksTree,
+    setTreeView,
   } = useJobTasksStore();
 
   const { molds, fetchMolds } = useMoldsStore();
@@ -53,7 +58,12 @@ export const JobTasks = memo(() => {
 
   // Effects
   useEffect(() => {
-    fetchJobTasks(queryParams);
+    // 根据当前视图模式获取数据
+    if (isTreeView) {
+      fetchJobTasksTree();
+    } else {
+      fetchJobTasks(queryParams);
+    }
     fetchStatuses();
     fetchProductUpdateStatuses();
     fetchDrawingUploadStatuses();
@@ -62,7 +72,9 @@ export const JobTasks = memo(() => {
     fetchProducts({ page: 1, size: 999 });
     fetchUsers({ page: 1, size: 999 });
   }, [
+    isTreeView,
     fetchJobTasks,
+    fetchJobTasksTree,
     queryParams,
     fetchStatuses,
     fetchProductUpdateStatuses,
@@ -149,6 +161,7 @@ export const JobTasks = memo(() => {
           product_id: values.product_id || null,
           assigned_to_id: values.assigned_to_id || null,
           handover_user_id: values.handover_user_id || null,
+          parent_task_id: values.parent_task_id || null, // 新增父任务字段
           required_completion_at:
             values.required_completion_at?.toISOString() || null,
           planned_completion_at:
@@ -247,6 +260,19 @@ export const JobTasks = memo(() => {
             prefix={<SearchOutlined />}
             allowClear
           />
+          <Button
+            type={isTreeView ? "default" : "primary"}
+            onClick={() => {
+              setTreeView(!isTreeView);
+              if (!isTreeView) {
+                fetchJobTasksTree();
+              } else {
+                fetchJobTasks(queryParams);
+              }
+            }}
+          >
+            {isTreeView ? "平铺视图" : "树形视图"}
+          </Button>
           <Button type="primary" icon={<PlusOutlined />} onClick={handleCreate}>
             新建工作任务
           </Button>
@@ -255,10 +281,11 @@ export const JobTasks = memo(() => {
 
       <Spin spinning={isLoading}>
         <JobTaskTable
-          JobTasks={JobTasks}
+          JobTasks={isTreeView ? jobTasksTree : JobTasks}
           count={count}
           isLoading={isLoading}
           queryParams={queryParams}
+          isTreeView={isTreeView}
           onTableChange={handleTableChange}
           onShowTaskInfo={handleShowTaskInfo}
           onEdit={handleEdit}
@@ -287,6 +314,7 @@ export const JobTasks = memo(() => {
         drawingUploadStatuses={drawingUploadStatuses}
         priorities={priorities}
         onDelete={handleDelete}
+        availableParentTasks={JobTasks} // 传入当前任务列表作为可选父任务
       />
 
       <JobTaskModals

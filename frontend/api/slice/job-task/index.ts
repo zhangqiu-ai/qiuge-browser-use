@@ -4,6 +4,8 @@ import type {
   CreateJobTaskRequest,
   JobTask,
   JobTaskQuery,
+  JobTaskMoveRequest,
+  JobTaskTreeResponse,
   UpdateJobTaskRequest,
 } from "./types";
 import config from "../../../../config";
@@ -102,6 +104,19 @@ export const JobTaskService = {
   markRead: async (id: string) => {
     const url = JobTask.markRead.replace("{id}", id);
     const res = await myAxios.post(url);
+    return res.data;
+  },
+
+  // 新增的层级相关API
+  getJobTasksTree: async () => {
+    const response = await myAxios.get<JobTaskTreeResponse>(JobTask.getTree);
+    console.log("response", response);
+    return response.data;
+  },
+
+  moveJobTask: async (id: string, moveRequest: JobTaskMoveRequest) => {
+    const url = JobTask.move.replace("{id}", id);
+    const res = await myAxios.post<ApiResponse<JobTask>>(url, moveRequest);
     return res.data;
   },
 };

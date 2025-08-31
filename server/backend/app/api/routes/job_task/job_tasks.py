@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Request
 from sqlmodel import select
 
 from app.api.deps import AsyncSessionDep, get_current_user_with_permissions
+from app.models.user import User
 from app.models.role.types import Permission
 from app.models.job_task.job_task import (
     JobTask,
@@ -13,6 +14,9 @@ from app.models.job_task.job_task import (
     JobTaskUpdate,
     JobTaskPublic,
     JobTasksPublic,
+    JobTaskTreeNode,
+    JobTaskTreePublic,
+    JobTaskMoveRequest,
     JobTaskStatus,
     ProductUpdateStatus,
     DrawingUploadStatus,
@@ -72,6 +76,38 @@ async def create_job_task(
         task = JobTask(**task_data)
         task.status = JobTaskStatus.PENDING
         task.created_by_id = current_user.id
+
+        # 处理父子任务层级
+        if task_in.parent_task_id:
+            # 检查父任务是否存在
+            parent_task = await session.get(JobTask, task_in.parent_task_id)
+            if not parent_task:
+                raise HTTPException(status_code=404, detail="Parent task not found")
+            
+            # 防止循环引用（虽然是新任务不会有子任务，但保持一致性）
+            task.task_level = parent_task.task_level + 1
+            
+            # 获取同级任务的最大order，新任务排在最后
+            result = await session.exec(
+                select(JobTask.task_order)
+                .where(JobTask.parent_task_id == task_in.parent_task_id)
+                .order_by(JobTask.task_order.desc())
+                .limit(1)
+            )
+            max_order = result.first()
+            task.task_order = (max_order + 1) if max_order is not None else 0
+        else:
+            # 顶级任务
+            task.task_level = 0
+            # 获取顶级任务的最大order
+            result = await session.exec(
+                select(JobTask.task_order)
+                .where(JobTask.parent_task_id.is_(None))
+                .order_by(JobTask.task_order.desc())
+                .limit(1)
+            )
+            max_order = result.first()
+            task.task_order = (max_order + 1) if max_order is not None else 0
 
         session.add(task)
         await session.commit()
@@ -185,12 +221,76 @@ async def list_job_tasks(
     if status:
         query = query.where(JobTask.status == status)
 
+    # 按层级排序：先按task_level，再按task_order
+    query = query.order_by(JobTask.task_level.asc(), JobTask.task_order.asc())
+    
     result_all = await session.exec(query)
     total = len(result_all.all())
 
     result = await session.exec(query.offset(skip).limit(limit))
     items = result.all()
     return JobTasksPublic(data=items, count=total)
+
+
+@router.get("/tree", response_model=JobTaskTreePublic)
+async def list_job_tasks_tree(
+    *,
+    session: AsyncSessionDep,
+    mold_id: Optional[UUID] = None,
+    product_id: Optional[UUID] = None,
+    assigned_to_id: Optional[UUID] = None,
+    handover_user_id: Optional[UUID] = None,
+    status: Optional[str] = None,
+    current_user: User = Depends(
+        get_current_user_with_permissions([Permission.JOB_TASK_READ])
+    ),
+):
+    """获取任务的树形结构"""
+    query = select(JobTask)
+
+    # 权限控制逻辑同list_job_tasks
+    user_permissions = set(current_user.permissions or [])
+    is_admin = (
+        current_user.is_superuser or 
+        Permission.JOB_TASK_CREATE.value in user_permissions or 
+        Permission.JOB_TASK_DELETE.value in user_permissions
+    )
+    
+    if not is_admin:
+        user_filter = (
+            (JobTask.created_by_id == current_user.id) |
+            (JobTask.assigned_to_id == current_user.id) |
+            (JobTask.handover_user_id == current_user.id)
+        )
+        query = query.where(user_filter)
+
+    # 应用过滤条件
+    if mold_id:
+        query = query.where(JobTask.mold_id == mold_id)
+    if product_id:
+        query = query.where(JobTask.product_id == product_id)
+    if assigned_to_id:
+        query = query.where(JobTask.assigned_to_id == assigned_to_id)
+    if handover_user_id:
+        query = query.where(JobTask.handover_user_id == handover_user_id)
+    if status:
+        query = query.where(JobTask.status == status)
+
+    # 获取所有任务并按层级排序
+    query = query.order_by(JobTask.task_level.asc(), JobTask.task_order.asc())
+    result = await session.exec(query)
+    all_tasks = result.all()
+    
+    # 构建树形结构
+    task_dict = {task.id: task for task in all_tasks}
+    root_tasks = []
+    
+    for task in all_tasks:
+        if task.parent_task_id is None:
+            # 顶级任务
+            root_tasks.append(_build_task_tree(task, task_dict))
+        
+    return JobTaskTreePublic(data=root_tasks, count=len(all_tasks))
 
 
 @router.get("/{task_id}", response_model=JobTaskPublic)
@@ -592,10 +692,154 @@ async def delete_job_task(
         )
 
     try:
+        # 检查是否有子任务，如果有则不能删除
+        result = await session.exec(select(JobTask).where(JobTask.parent_task_id == task_id))
+        if result.first():
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, 
+                detail="Cannot delete task with sub-tasks. Delete sub-tasks first."
+            )
+        
         # 直接删除任务，级联删除会自动处理相关记录
         await session.delete(task)
         await session.commit()
         return {"message": "Task deleted"}
+    except Exception as e:
+        await session.rollback()
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+def _build_task_tree(task: JobTask, task_dict: dict) -> JobTaskTreeNode:
+    """递归构建任务树"""
+    # 手动创建 JobTaskTreeNode，避免 from_orm 的问题
+    task_public = JobTaskTreeNode(
+        id=task.id,
+        created_by_id=task.created_by_id,
+        title=task.title,
+        task_content=task.task_content,
+        priority=task.priority,
+        notes=task.notes,
+        task_level=task.task_level,
+        task_order=task.task_order,
+        accepted_at=task.accepted_at,
+        required_completion_at=task.required_completion_at,
+        planned_completion_at=task.planned_completion_at,
+        actual_completion_at=task.actual_completion_at,
+        status=task.status,
+        images=task.images,
+        product_update_status=task.product_update_status,
+        drawing_upload_status=task.drawing_upload_status,
+        parent_task_id=task.parent_task_id,
+        mold_id=task.mold_id,
+        product_id=task.product_id,
+        assigned_to_id=task.assigned_to_id,
+        handover_user_id=task.handover_user_id,
+        created_at=task.created_at,
+        updated_at=task.updated_at,
+        sub_tasks=[]
+    )
+    
+    # 查找子任务
+    for task_id, potential_child in task_dict.items():
+        if potential_child.parent_task_id == task.id:
+            child_tree = _build_task_tree(potential_child, task_dict)
+            task_public.sub_tasks.append(child_tree)
+    
+    # 按task_order排序子任务
+    if task_public.sub_tasks:
+        task_public.sub_tasks.sort(key=lambda x: x.task_order)
+    
+    return task_public
+
+
+@router.post("/{task_id}/move", response_model=JobTaskPublic)
+async def move_job_task(
+    *,
+    task_id: UUID,
+    move_request: JobTaskMoveRequest,
+    session: AsyncSessionDep,
+    current_user=Depends(
+        get_current_user_with_permissions([Permission.JOB_TASK_UPDATE])
+    ),
+):
+    """移动任务到新的父任务下或调整排序"""
+    task = await session.get(JobTask, task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+
+    # 验证新父任务是否存在（如果指定了的话）
+    new_parent = None
+    if move_request.parent_task_id:
+        new_parent = await session.get(JobTask, move_request.parent_task_id)
+        if not new_parent:
+            raise HTTPException(status_code=404, detail="Parent task not found")
+        
+        # 检查是否会造成循环引用
+        if task_id == move_request.parent_task_id:
+            raise HTTPException(status_code=400, detail="Task cannot be parent of itself")
+        
+        # 检查新父任务不是当前任务的后代
+        descendant_ids = task.get_all_descendant_ids()
+        if move_request.parent_task_id in descendant_ids:
+            raise HTTPException(status_code=400, detail="Cannot move task to its descendant")
+
+    try:
+        # 更新任务的父子关系
+        old_parent_id = task.parent_task_id
+        old_level = task.task_level
+        
+        task.parent_task_id = move_request.parent_task_id
+        task.task_order = move_request.new_order
+        
+        # 更新层级
+        if move_request.parent_task_id is None:
+            task.update_task_level(0)
+        else:
+            task.update_task_level(new_parent.task_level + 1)
+
+        # 调整同级任务的排序
+        # 先处理新位置的排序调整
+        if move_request.parent_task_id != old_parent_id:
+            # 移动到不同的父任务下，需要调整两边的排序
+            # 调整新父任务下的其他任务排序
+            siblings_query = select(JobTask).where(
+                JobTask.parent_task_id == move_request.parent_task_id,
+                JobTask.id != task_id,
+                JobTask.task_order >= move_request.new_order
+            )
+            siblings_result = await session.exec(siblings_query)
+            for sibling in siblings_result.all():
+                sibling.task_order += 1
+                session.add(sibling)
+
+            # 调整原父任务下的其他任务排序（填补空隙）
+            old_siblings_query = select(JobTask).where(
+                JobTask.parent_task_id == old_parent_id,
+                JobTask.id != task_id,
+                JobTask.task_order > task.task_order
+            )
+            old_siblings_result = await session.exec(old_siblings_query)
+            for old_sibling in old_siblings_result.all():
+                old_sibling.task_order -= 1
+                session.add(old_sibling)
+        
+        session.add(task)
+        await session.commit()
+        await session.refresh(task)
+        
+        # 记录日志
+        session.add(
+            JobTaskLog(
+                task_id=task.id,
+                user_id=current_user.id,
+                log_type="move",
+                content=f"任务移动到新位置：层级{task.task_level}，排序{task.task_order}"
+            )
+        )
+        await session.commit()
+        
+        return task
+        
     except Exception as e:
         await session.rollback()
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))

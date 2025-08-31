@@ -6,6 +6,7 @@ import {
   JobTask,
   JobTaskQuery,
   UpdateJobTaskRequest,
+  JobTaskMoveRequest,
 } from "../../api/slice/job-task/types";
 
 interface JobTasksState {
@@ -20,6 +21,10 @@ interface JobTasksState {
   priorities: Record<string, string>;
   unread: JobTask[];
 
+  // 树形结构相关
+  jobTasksTree: JobTask[];
+  isTreeView: boolean;
+
   fetchJobTasks: (params: JobTaskQuery) => Promise<void>;
   createJobTask: (data: CreateJobTaskRequest) => Promise<void>;
   updateJobTask: (data: UpdateJobTaskRequest) => Promise<void>;
@@ -33,6 +38,11 @@ interface JobTasksState {
   accept: (id: string) => Promise<void>;
   complete: (id: string) => Promise<void>;
   archive: (id: string) => Promise<void>;
+
+  // 树形操作
+  fetchJobTasksTree: () => Promise<void>;
+  moveJobTask: (id: string, moveRequest: JobTaskMoveRequest) => Promise<void>;
+  setTreeView: (isTree: boolean) => void;
 }
 
 export const useJobTasksStore = create<JobTasksState>((set, get) => ({
@@ -46,6 +56,10 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
   drawingUploadStatuses: {},
   priorities: {},
   unread: [],
+
+  // 树形结构相关
+  jobTasksTree: [],
+  isTreeView: false,
 
   fetchJobTasks: async (params) => {
     set({ isLoading: true, error: null, queryParams: params });
@@ -193,5 +207,40 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
       message.error(errorMessage);
       throw new Error(errorMessage);
     }
+  },
+
+  // 树形操作实现
+  fetchJobTasksTree: async () => {
+    set({ isLoading: true, error: null });
+    try {
+      const { data, count } = await JobTaskService.getJobTasksTree();
+      set({ jobTasksTree: data, count, isLoading: false });
+    } catch (error: any) {
+      const errorMessage =
+        error?.response?.data?.detail || "Failed to fetch task tree";
+      message.error(errorMessage);
+      set({ error: errorMessage, isLoading: false });
+    }
+  },
+
+  moveJobTask: async (id, moveRequest) => {
+    try {
+      await JobTaskService.moveJobTask(id, moveRequest);
+      message.success("任务移动成功");
+      // 根据当前视图刷新数据
+      if (get().isTreeView) {
+        await get().fetchJobTasksTree();
+      } else {
+        await get().fetchJobTasks(get().queryParams);
+      }
+    } catch (error: any) {
+      const errorMessage = error?.response?.data?.detail || "任务移动失败";
+      message.error(errorMessage);
+      throw new Error(errorMessage);
+    }
+  },
+
+  setTreeView: (isTree) => {
+    set({ isTreeView: isTree });
   },
 }));

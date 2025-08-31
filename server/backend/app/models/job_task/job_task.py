@@ -55,6 +55,10 @@ class JobTaskBase(SQLModel):
     task_content: str = Field(max_length=2000, description="任务内容")
     priority: str = Field(default=JobTaskPriority.MEDIUM, max_length=32, description="任务优先级")
     notes: Optional[str] = Field(default=None, max_length=5000, description="备注")
+    
+    # 层级结构字段
+    task_level: int = Field(default=0, description="任务层级深度，0为顶级任务")
+    task_order: int = Field(default=0, description="同级任务的排序序号")
 
     # 时间与内容
     accepted_at: Optional[datetime] = Field(
@@ -93,6 +97,7 @@ class JobTaskCreate(JobTaskBase):
     product_id: Optional[uuid.UUID] = None
     assigned_to_id: Optional[uuid.UUID] = None
     handover_user_id: Optional[uuid.UUID] = None
+    parent_task_id: Optional[uuid.UUID] = None
 
 
 class JobTaskUpdate(SQLModel):
@@ -101,12 +106,15 @@ class JobTaskUpdate(SQLModel):
     product_id: Optional[uuid.UUID] = None
     assigned_to_id: Optional[uuid.UUID] = None
     handover_user_id: Optional[uuid.UUID] = None
+    parent_task_id: Optional[uuid.UUID] = None
 
     # 基本信息
     title: Optional[str] = None
     task_content: Optional[str] = None
     priority: Optional[str] = None
     notes: Optional[str] = None
+    task_level: Optional[int] = None
+    task_order: Optional[int] = None
 
     # 时间与内容
     accepted_at: Optional[datetime] = None
@@ -124,6 +132,14 @@ class JobTask(JobTaskBase, table=True):
     __tablename__ = "job_task"
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+
+    # 父子任务关系
+    parent_task_id: Optional[uuid.UUID] = Field(default=None, foreign_key="job_task.id")
+    parent_task: Optional["JobTask"] = Relationship(
+        back_populates="sub_tasks",
+        sa_relationship_kwargs={"remote_side": "JobTask.id"}
+    )
+    sub_tasks: List["JobTask"] = Relationship(back_populates="parent_task")
 
     # 关系
     created_by_id: Optional[uuid.UUID] = Field(default=None, foreign_key="user.id")
@@ -155,15 +171,90 @@ class JobTask(JobTaskBase, table=True):
     user_states: List["JobTaskUserState"] = Relationship(back_populates="task", cascade_delete=True)
     chat_messages: List["ChatMessage"] = Relationship(back_populates="task")
 
+    def get_task_tree(self) -> Dict[str, Any]:
+        """获取任务的树形结构"""
+        task_dict = {
+            "id": str(self.id),
+            "title": self.title,
+            "task_content": self.task_content,
+            "priority": self.priority,
+            "status": self.status,
+            "task_level": self.task_level,
+            "task_order": self.task_order,
+            "parent_task_id": str(self.parent_task_id) if self.parent_task_id else None,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "sub_tasks": []
+        }
+        
+        # 递归添加子任务
+        if self.sub_tasks:
+            task_dict["sub_tasks"] = [
+                sub_task.get_task_tree() for sub_task in 
+                sorted(self.sub_tasks, key=lambda x: x.task_order)
+            ]
+        
+        return task_dict
+    
+    def update_task_level(self, new_level: int):
+        """更新任务及其子任务的层级"""
+        self.task_level = new_level
+        # 递归更新子任务层级
+        for sub_task in self.sub_tasks:
+            sub_task.update_task_level(new_level + 1)
+    
+    def move_to_parent(self, new_parent_id: Optional[uuid.UUID], new_order: int = 0):
+        """移动任务到新的父任务下"""
+        self.parent_task_id = new_parent_id
+        self.task_order = new_order
+        
+        # 更新层级
+        if new_parent_id is None:
+            self.update_task_level(0)
+        else:
+            # 需要在调用方确保parent_task已加载
+            if self.parent_task:
+                self.update_task_level(self.parent_task.task_level + 1)
+    
+    def get_all_descendant_ids(self) -> List[uuid.UUID]:
+        """获取所有后代任务的ID（防止循环引用）"""
+        descendant_ids = []
+        for sub_task in self.sub_tasks:
+            descendant_ids.append(sub_task.id)
+            descendant_ids.extend(sub_task.get_all_descendant_ids())
+        return descendant_ids
+
 
 class JobTaskPublic(JobTaskBase):
     id: uuid.UUID
+    created_by_id: Optional[uuid.UUID] = None
+    parent_task_id: Optional[uuid.UUID] = None
     mold_id: Optional[uuid.UUID] = None
     product_id: Optional[uuid.UUID] = None
     assigned_to_id: Optional[uuid.UUID] = None
     handover_user_id: Optional[uuid.UUID] = None
     created_at: datetime
     updated_at: datetime
+
+
+# 专门用于树形结构的公共模型
+class JobTaskTreeNode(JobTaskPublic):
+    sub_tasks: List["JobTaskTreeNode"] = Field(default_factory=list)
+
+    model_config = {
+        "arbitrary_types_allowed": True
+    }
+
+
+# 任务移动请求模型
+class JobTaskMoveRequest(SQLModel):
+    parent_task_id: Optional[uuid.UUID] = None
+    new_order: int = 0
+
+
+# 树形结构的任务列表
+class JobTaskTreePublic(SQLModel):
+    data: List[JobTaskTreeNode]
+    count: int
 
 
 class JobTasksPublic(SQLModel):
