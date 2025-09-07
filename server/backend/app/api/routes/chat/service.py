@@ -193,13 +193,20 @@ class ChatService:
 
                 if can_mark_read:
                     if user_id_str not in message.read_by:
-                        # SQLAlchemy 数组字段更新需要特殊处理
+                        # SQLAlchemy JSON字段更新需要特殊处理
                         old_read_by = message.read_by.copy() if message.read_by else []
                         old_read_by.append(user_id_str)
+                        
+                        # 使用正确的SQLAlchemy方式更新JSON字段
+                        from sqlalchemy import update
+                        update_stmt = update(ChatMessage).where(
+                            ChatMessage.id == message.id
+                        ).values(read_by=old_read_by)
+                        
+                        await db.execute(update_stmt)
+                        
+                        # 更新内存中的对象
                         message.read_by = old_read_by
-
-                        # 手动标记为脏对象以确保 SQLAlchemy 检测到变化
-                        db.add(message)  # 确保对象在会话中
 
                         updated_count += 1
                         log.warning(
@@ -976,11 +983,27 @@ class ChatService:
                 for message in messages:
                     if message.receiver_id == user_uuid and message.sender_id:
                         # 私聊消息：为当前用户计算来自发送者的未读数
+                        # 对于接收者来说，chat_id应该是发送者的ID
                         chat_key = str(message.sender_id)
                         if chat_key not in chat_updates:
                             new_unread_count = (
                                 await ChatService._calculate_unread_count(
                                     db, user_uuid, message.sender_id, "private"
+                                )
+                            )
+                            chat_updates[chat_key] = {
+                                "chat_id": chat_key,
+                                "chat_type": "private",
+                                "unread_count": new_unread_count,
+                            }
+                    elif message.sender_id == user_uuid and message.receiver_id:
+                        # 私聊消息：为发送者计算发给接收者的未读数（多设备同步）
+                        # 对于发送者来说，chat_id应该是接收者的ID
+                        chat_key = str(message.receiver_id)
+                        if chat_key not in chat_updates:
+                            new_unread_count = (
+                                await ChatService._calculate_unread_count(
+                                    db, user_uuid, message.receiver_id, "private"
                                 )
                             )
                             chat_updates[chat_key] = {

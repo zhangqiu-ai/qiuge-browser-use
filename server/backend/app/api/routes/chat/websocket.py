@@ -147,6 +147,9 @@ async def handle_client_message(user_id: str, message_data: Dict[str, Any], db: 
         if message_type == "send_message":
             # 发送聊天消息
             await handle_send_message_redis(user_id, data, db)
+        elif message_type == "mark_read":
+            # 标记消息已读
+            await handle_mark_messages_read(user_id, data, db)
         elif message_type == "ping":
             # 心跳消息 - 回复pong
             from app.core.redis.redis import get_redis
@@ -163,6 +166,47 @@ async def handle_client_message(user_id: str, message_data: Dict[str, Any], db: 
             
     except Exception as e:
         log.error(f"Error handling client message from user {user_id}: {e}")
+
+
+async def handle_mark_messages_read(user_id: str, data: Dict[str, Any], db: AsyncSession):
+    """处理标记消息已读 - WebSocket版本"""
+    try:
+        message_ids = data.get("message_ids", [])
+        if not message_ids:
+            log.warning(f"User {user_id} sent empty message_ids for mark_read")
+            return
+        
+        log.info(f"User {user_id} marking messages as read: {message_ids}")
+        
+        # 调用ChatService标记消息为已读
+        from .service import ChatService
+        updated_count = await ChatService.mark_messages_as_read(db, message_ids, user_id)
+        
+        log.info(f"Successfully marked {updated_count} messages as read for user {user_id}")
+        
+        # 发送已读状态更新通知
+        await ChatService._send_read_status_update_safe(user_id, message_ids)
+        
+    except Exception as e:
+        log.error(f"Error handling mark_read via WebSocket from user {user_id}: {e}")
+        # 发送错误通知给客户端
+        try:
+            from app.core.redis.redis import get_redis
+            redis_client = await get_redis()
+            
+            error_message = {
+                "type": "mark_read_failed",
+                "data": {
+                    "error": "标记已读失败，请重试",
+                    "message_ids": data.get("message_ids", [])
+                }
+            }
+            await redis_client.publish(
+                f"chat_notifications:{user_id}",
+                json.dumps(error_message)
+            )
+        except Exception as notify_error:
+            log.error(f"Failed to send mark_read error notification: {notify_error}")
 
 
 async def handle_send_message_redis(user_id: str, data: Dict[str, Any], db: AsyncSession):

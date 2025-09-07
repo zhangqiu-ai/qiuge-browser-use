@@ -49,6 +49,7 @@ export const useChatSocket = () => {
 
         if (msg.type === "new_message") {
           // 处理新消息
+          console.log("开始处理新消息。。。。。。。");
           handleIncomingMessage(msg.data);
         } else if (msg.type === "message_sent") {
           // 消息发送成功确认

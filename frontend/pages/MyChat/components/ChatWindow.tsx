@@ -1,4 +1,4 @@
-import { useState, useEffect, memo, useRef } from "react";
+import { useState, useEffect, memo, useRef, useCallback } from "react";
 import { message } from "antd";
 import { useChatStore, useAuthStore } from "../../../stores";
 import type { Message } from "../../../stores/slice/useChatStore";
@@ -44,7 +44,7 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
   useChatSocket();
 
   // 标记当前聊天的消息为已读的通用函数
-  const markCurrentChatMessagesAsRead = async () => {
+  const markCurrentChatMessagesAsRead = useCallback(async () => {
     try {
       const { messages, markAsRead, updateUnreadCount } =
         useChatStore.getState();
@@ -72,19 +72,21 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
     } catch (error) {
       console.error("标记消息已读失败:", error);
     }
-  };
+  }, [chatId, userInfo]);
 
   useEffect(() => {
     if (chatId) {
       fetchMessages(chatId, "private");
+      markCurrentChatMessagesAsRead();
       // 进入聊天时标记所有消息为已读并清空未读消息数
       markCurrentChatMessagesAsRead();
     }
-  }, [chatId, fetchMessages]);
+  }, [chatId, fetchMessages, markCurrentChatMessagesAsRead, messages]);
 
   // 监听消息变化，当收到新消息时自动标记为已读
   useEffect(() => {
     if (chatId && messages.length > 0) {
+      markCurrentChatMessagesAsRead();
       // 检查是否有属于当前聊天的新消息
       const currentChatMessages = messages.filter(
         (msg) => msg.chatId === chatId,
@@ -107,7 +109,7 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
         }
       }
     }
-  }, [messages, chatId, userInfo]);
+  }, [messages, chatId, userInfo, markCurrentChatMessagesAsRead]);
 
   // 获取当前用户头像
   useEffect(() => {

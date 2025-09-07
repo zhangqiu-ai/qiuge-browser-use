@@ -60,7 +60,7 @@ export const CreateGroupChatModal = memo<CreateGroupChatModalProps>(
         setSearchText("");
         setSelectedContacts([]);
       }
-    }, [open, fetchContacts]);
+    }, [open, fetchContacts, contacts]);
 
     // 过滤联系人（只显示个人联系人，排除群聊、公众号等）
     const filteredContacts = contacts

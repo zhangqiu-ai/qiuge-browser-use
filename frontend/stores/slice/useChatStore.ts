@@ -226,6 +226,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
         console.log("📬 收到未读消息数更新:", data);
         get().updateUnreadCount(data.chat_id, data.unread_count);
       });
+      wsManager.onMessage("mark_read_failed", (data) => {
+        console.error("❌ 标记已读失败:", data);
+        message.error(`标记已读失败: ${data.error}`);
+      });
       wsManager.onMessage("connection_established", (data) => {
         console.log("🔗 WebSocket连接已建立:", data);
         set({ isConnected: true });
@@ -260,10 +264,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
   fetchChatList: async () => {
     try {
       set({ isLoading: true, error: null });
-      console.log("🔄 开始获取聊天列表...");
+      // console.log("🔄 开始获取聊天列表...");
 
       const response = await chatApi.chatList.getChatList();
-      console.log("📝 后端返回的聊天列表数据:", response.data);
+      // console.log("📝 后端返回的聊天列表数据:", response.data);
 
       // 转换为本地格式
       const chats = response.data.data.map((item: ApiChatListItem) => ({
@@ -278,8 +282,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
         type: item.chat_type,
       }));
 
-      console.log("✅ 转换后的聊天列表:", chats);
-      console.log(`📊 聊天列表数量: ${chats.length}`);
+      // console.log("✅ 转换后的聊天列表:", chats);
+      // console.log(`📊 聊天列表数量: ${chats.length}`);
 
       set({
         chatList: response.data.data,
@@ -314,6 +318,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
           console.log("📸 文件类型:", msg.message_type);
         }
 
+        const { userInfo } = useAuthStore.getState();
+        const currentUserId = userInfo?.id || "";
+
         return {
           id: msg.id,
           chatId: chatType === "private" ? chatId : msg.group_id || "",
@@ -329,7 +336,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
               "",
             avatar: "",
           },
-          isRead: msg.read_by.length > 0,
+          isRead: msg.read_by.includes(currentUserId || ""),
           imageUrl: msg.file_url, // 直接使用后端返回的URL
           fileName: msg.file_name,
           fileSize: msg.file_size?.toString(),
@@ -436,10 +443,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
       const { messages } = get();
       set({ messages: [...messages, newMessage] });
 
-      console.log(
-        "=====================================newMessage: ",
-        newMessage,
-      );
+      // console.log(
+      //   "=====================================newMessage: ",
+      //   newMessage,
+      // );
       // 刷新聊天列表
       await get().fetchChatList();
     } catch (error) {
@@ -819,6 +826,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
 
     const { messages, currentChat } = get();
+
+    console.log("新消息ID：", newMessage.id);
+    console.log("新消息所属聊天ID：", newMessage.chatId);
+    console.log("当前聊天ID：", currentChat?.id);
 
     // 只有当消息属于当前聊天时才添加到消息列表
     if (currentChat && newMessage.chatId === currentChat.id) {

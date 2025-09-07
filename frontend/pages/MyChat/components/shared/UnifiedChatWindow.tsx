@@ -1,4 +1,4 @@
-import { useState, useEffect, memo, useRef } from "react";
+import { useState, useEffect, memo, useRef, useCallback } from "react";
 import { message } from "antd";
 import { useChatStore, useAuthStore } from "../../../../stores";
 import type { Message } from "../../../../stores/slice/useChatStore";
@@ -58,23 +58,45 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
     };
 
     // 标记当前聊天的消息为已读的通用函数
-    const markCurrentChatMessagesAsRead = async () => {
+    const markCurrentChatMessagesAsRead = useCallback(async () => {
       try {
-        const { messages, markAsRead, updateUnreadCount } =
-          useChatStore.getState();
+        const { messages, markAsRead } = useChatStore.getState();
 
-        const chatMessages = messages.filter((msg) => msg.chatId === chatId);
-        const unreadMessages = chatMessages.filter((msg) => !msg.isRead);
+        console.log(
+          `🔍 开始标记已读 - 聊天ID: ${chatId}, 聊天类型: ${chatType}`,
+        );
+        console.log(`📝 总消息数: ${messages.length}`);
+        console.log(`📝 所有消息:`, messages);
+
+        // 根据聊天类型过滤消息
+        let chatMessages;
+        if (chatType === "private") {
+          // 私聊：过滤出与当前聊天ID相关的消息
+          chatMessages = messages.filter((msg) => {
+            const isCurrentChat = msg.chatId === chatId;
+            return isCurrentChat;
+          });
+        } else {
+          // 群聊：过滤出群组消息
+          chatMessages = messages.filter((msg) => msg.chatId === chatId);
+        }
+
+        // 过滤出未读消息
+        const unreadMessages = chatMessages.filter((msg) => {
+          const isUnread = !msg.isRead;
+          return isUnread;
+        });
 
         if (unreadMessages.length > 0) {
           const messageIds = unreadMessages.map((msg) => msg.id);
+
+          // 调用标记已读，让后端处理并发送未读计数更新通知
           await markAsRead(messageIds);
-          updateUnreadCount(chatId, 0);
         }
       } catch (error) {
         console.error("标记消息已读失败:", error);
       }
-    };
+    }, [chatId, chatType]);
 
     // 获取用户头像URL
     useEffect(() => {
@@ -96,8 +118,9 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
     useEffect(() => {
       if (chatId) {
         fetchMessages(chatId, chatType);
+        markCurrentChatMessagesAsRead();
       }
-    }, [chatId, chatType, fetchMessages]);
+    }, [chatId, chatType, fetchMessages, markCurrentChatMessagesAsRead]);
 
     // 当聊天ID改变时，标记消息为已读
     useEffect(() => {
@@ -108,7 +131,14 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
 
         return () => clearTimeout(timer);
       }
-    }, [chatId]);
+    }, [chatId, markCurrentChatMessagesAsRead]);
+
+    // 当聊天消息变化时，标记消息为已读
+    useEffect(() => {
+      if (messages.length > 0) {
+        markCurrentChatMessagesAsRead();
+      }
+    }, [messages, markCurrentChatMessagesAsRead]);
 
     // 处理发送消息
     const handleSendMessage = async (
@@ -139,8 +169,6 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
         if (type === "text") {
           setMessageText("");
         }
-
-        console.log(`✅ ${chatType === "group" ? "群聊" : "私聊"}消息发送成功`);
       } catch (error) {
         console.error("发送消息失败:", error);
         message.error("发送失败");
@@ -153,8 +181,6 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
         const { sendFileMessage } = useChatStore.getState();
 
         await sendFileMessage(fileInfo, chatId, chatType);
-
-        console.log(`✅ ${chatType === "group" ? "群聊" : "私聊"}文件发送成功`);
       } catch (error) {
         console.error("发送文件失败:", error);
         message.error("文件发送失败");
