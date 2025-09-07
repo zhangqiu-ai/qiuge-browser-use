@@ -24,6 +24,7 @@ import {
 import { useAuthStore } from "../../stores";
 import { JobTask } from "../../api/slice/job-task/types";
 import { JobTaskTable, JobTaskForm, JobTaskModals } from "./components";
+import { SimpleJobTaskForm } from "./components/SimpleJobTaskForm";
 
 const { confirm } = Modal;
 const { Search } = Input;
@@ -67,6 +68,7 @@ export const JobTasks = memo(() => {
   const [searchText, setSearchText] = useState("");
   const [isTaskModalVisible, setIsTaskModalVisible] = useState(false);
   const [selectedTask, setSelectedTask] = useState<JobTask | null>(null);
+  const [isSimpleMode, setIsSimpleMode] = useState(false);
 
   // Form
   const [form] = Form.useForm();
@@ -135,16 +137,19 @@ export const JobTasks = memo(() => {
     console.log("📝 Parent task ID in editing record:", record.parent_task_id);
     setEditingRecord(record);
     setIsFormVisible(true);
+    setIsSimpleMode(false); // 编辑时默认使用详细模式
   }, []);
 
   const handleCreate = useCallback(() => {
     setEditingRecord(null);
     setIsFormVisible(true);
+    setIsSimpleMode(true); // 新建时默认使用简单模式
   }, []);
 
   const handleFormClose = useCallback(() => {
     setIsFormVisible(false);
     setEditingRecord(null);
+    setIsSimpleMode(true); // 关闭时重置为简单模式
     form.resetFields();
   }, [form]);
 
@@ -404,26 +409,42 @@ export const JobTasks = memo(() => {
         </Spin>
       </div>
 
-      <JobTaskForm
-        visible={isFormVisible}
-        editingRecord={editingRecord}
-        form={form}
-        onClose={handleFormClose}
-        onFinish={handleFormSubmit}
-        molds={molds}
-        products={products}
-        users={users}
-        statuses={statuses}
-        productUpdateStatuses={productUpdateStatuses}
-        drawingUploadStatuses={drawingUploadStatuses}
-        priorities={priorities}
-        onDelete={handleDelete}
-        availableParentTasks={(() => {
-          const tasks = getAllTasks();
-          console.log("📋 Available parent tasks:", tasks);
-          return tasks;
-        })()} // 传入所有任务作为可选父任务，因为任何任务都可以成为父任务
-      />
+      {isSimpleMode ? (
+        <SimpleJobTaskForm
+          visible={isFormVisible}
+          editingRecord={editingRecord}
+          form={form}
+          onClose={handleFormClose}
+          onFinish={handleFormSubmit}
+          statuses={statuses}
+          productUpdateStatuses={productUpdateStatuses}
+          onDelete={handleDelete}
+          onSwitchToDetailed={() => setIsSimpleMode(false)}
+        />
+      ) : (
+        <JobTaskForm
+          visible={isFormVisible}
+          editingRecord={editingRecord}
+          form={form}
+          onClose={handleFormClose}
+          onFinish={handleFormSubmit}
+          molds={molds}
+          products={products}
+          users={users}
+          statuses={statuses}
+          productUpdateStatuses={productUpdateStatuses}
+          drawingUploadStatuses={drawingUploadStatuses}
+          priorities={priorities}
+          onDelete={handleDelete}
+          availableParentTasks={(() => {
+            const tasks = getAllTasks();
+            console.log("📋 Available parent tasks:", tasks);
+            return tasks;
+          })()} // 传入所有任务作为可选父任务，因为任何任务都可以成为父任务
+          isSimpleMode={isSimpleMode}
+          onModeChange={setIsSimpleMode}
+        />
+      )}
 
       <JobTaskModals
         isTaskModalVisible={isTaskModalVisible}

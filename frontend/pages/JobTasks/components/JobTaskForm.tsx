@@ -9,8 +9,13 @@ import {
   Button,
   Space,
   DatePicker,
+  Switch,
 } from "antd";
-import { DeleteOutlined } from "@ant-design/icons";
+import {
+  DeleteOutlined,
+  AppstoreOutlined,
+  FileTextOutlined,
+} from "@ant-design/icons";
 import dayjs from "dayjs";
 import { JobTask } from "../../../api/slice/job-task/types";
 import { ImageListUploader } from "../../../components/ImageListUploader";
@@ -33,6 +38,8 @@ interface JobTaskFormProps {
   priorities: Record<string, string>;
   onDelete?: (id: string) => void;
   availableParentTasks?: JobTask[]; // 可选的父任务列表
+  isSimpleMode?: boolean; // 是否为简单模式
+  onModeChange?: (isSimple: boolean) => void; // 模式切换回调
 }
 
 export const JobTaskForm = memo(
@@ -51,6 +58,8 @@ export const JobTaskForm = memo(
     priorities,
     onDelete,
     availableParentTasks = [],
+    isSimpleMode = true,
+    onModeChange,
   }: JobTaskFormProps) => {
     const [currentParentTaskId, setCurrentParentTaskId] = useState<
       string | null
@@ -149,8 +158,23 @@ export const JobTaskForm = memo(
 
     return (
       <Drawer
-        title={editingRecord ? "编辑个人任务" : "新建个人任务"}
-        width={720}
+        title={
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <span>{editingRecord ? "编辑任务" : "新建任务"}</span>
+            {!editingRecord && onModeChange && (
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <Switch
+                  checked={isSimpleMode}
+                  onChange={onModeChange}
+                  checkedChildren={<AppstoreOutlined />}
+                  unCheckedChildren={<FileTextOutlined />}
+                  size="small"
+                />
+              </div>
+            )}
+          </div>
+        }
+        width={isSimpleMode ? 480 : 720}
         onClose={onClose}
         open={visible}
         styles={{ body: { paddingBottom: 80 } }}
@@ -189,125 +213,135 @@ export const JobTaskForm = memo(
             onFinish(values);
           }}
         >
-          <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item name="mold_id" label="模具">
-                <Select
-                  placeholder="选择模具"
-                  allowClear
-                  showSearch
-                  optionFilterProp="children"
-                >
-                  {molds.map((mold) => (
-                    <Option key={mold.id} value={mold.id}>
-                      {mold.mold_name} ({mold.mold_number})
-                    </Option>
-                  ))}
-                </Select>
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item name="product_id" label="产品">
-                <Select
-                  placeholder="选择产品"
-                  allowClear
-                  showSearch
-                  optionFilterProp="children"
-                >
-                  {products.map((product) => (
-                    <Option key={product.id} value={product.id}>
-                      {product.product_name} ({product.product_number})
-                    </Option>
-                  ))}
-                </Select>
-              </Form.Item>
-            </Col>
-          </Row>
+          {!isSimpleMode && (
+            <>
+              <Row gutter={16}>
+                <Col span={12}>
+                  <Form.Item name="mold_id" label="模具">
+                    <Select
+                      placeholder="选择模具"
+                      allowClear
+                      showSearch
+                      optionFilterProp="children"
+                    >
+                      {molds.map((mold) => (
+                        <Option key={mold.id} value={mold.id}>
+                          {mold.mold_name} ({mold.mold_number})
+                        </Option>
+                      ))}
+                    </Select>
+                  </Form.Item>
+                </Col>
+                <Col span={12}>
+                  <Form.Item name="product_id" label="产品">
+                    <Select
+                      placeholder="选择产品"
+                      allowClear
+                      showSearch
+                      optionFilterProp="children"
+                    >
+                      {products.map((product) => (
+                        <Option key={product.id} value={product.id}>
+                          {product.product_name} ({product.product_number})
+                        </Option>
+                      ))}
+                    </Select>
+                  </Form.Item>
+                </Col>
+              </Row>
 
-          <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item name="assigned_to_id" label="负责人">
-                <Select
-                  placeholder="选择负责人"
-                  allowClear
-                  showSearch
-                  optionFilterProp="children"
-                >
-                  {users.map((user) => (
-                    <Option key={user.id} value={user.id}>
-                      {user.nickname || user.username || user.full_name}
-                    </Option>
-                  ))}
-                </Select>
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item name="handover_user_id" label="交接人">
-                <Select
-                  placeholder="选择交接人"
-                  allowClear
-                  showSearch
-                  optionFilterProp="children"
-                >
-                  {users.map((user) => (
-                    <Option key={user.id} value={user.id}>
-                      {user.nickname || user.username || user.full_name}
-                    </Option>
-                  ))}
-                </Select>
-              </Form.Item>
-            </Col>
-          </Row>
+              <Row gutter={16}>
+                <Col span={12}>
+                  <Form.Item name="assigned_to_id" label="负责人">
+                    <Select
+                      placeholder="选择负责人"
+                      allowClear
+                      showSearch
+                      optionFilterProp="children"
+                    >
+                      {users.map((user) => (
+                        <Option key={user.id} value={user.id}>
+                          {user.nickname || user.username || user.full_name}
+                        </Option>
+                      ))}
+                    </Select>
+                  </Form.Item>
+                </Col>
+                <Col span={12}>
+                  <Form.Item name="handover_user_id" label="交接人">
+                    <Select
+                      placeholder="选择交接人"
+                      allowClear
+                      showSearch
+                      optionFilterProp="children"
+                    >
+                      {users.map((user) => (
+                        <Option key={user.id} value={user.id}>
+                          {user.nickname || user.username || user.full_name}
+                        </Option>
+                      ))}
+                    </Select>
+                  </Form.Item>
+                </Col>
+              </Row>
 
-          <Row gutter={16}>
-            <Col span={24}>
-              <Form.Item name="parent_task_id" label="父任务">
-                <Select
-                  placeholder="选择父任务（可选）"
-                  allowClear
-                  showSearch
-                  optionFilterProp="children"
-                  value={currentParentTaskId}
-                  // 编辑时允许修改父任务，但需要防止循环引用
-                  onChange={(value) => {
-                    console.log("🔍 Parent task selected:", value);
-                    setCurrentParentTaskId(value);
-                    // 手动更新表单值
-                    form.setFieldsValue({ parent_task_id: value });
-                    // 验证表单值是否正确设置
-                    setTimeout(() => {
-                      const currentValue = form.getFieldValue("parent_task_id");
-                      console.log(
-                        "🔍 Current form value after set:",
-                        currentValue,
-                      );
-                    }, 100);
-                  }}
-                >
-                  {availableParentTasks
-                    .filter(
-                      (task) => !editingRecord || task.id !== editingRecord.id,
-                    ) // 防止选择自己作为父任务
-                    .map((task) => (
-                      <Option key={task.id} value={task.id}>
-                        {task.task_level > 0
-                          ? "  ".repeat(task.task_level) + "└ "
-                          : ""}
-                        {task.title}
-                        {task.task_level > 0 && ` (层级${task.task_level})`}
-                      </Option>
-                    ))}
-                </Select>
-                {/* 调试信息：显示可用父任务数量和当前选中值 */}
-                <div
-                  style={{ fontSize: "12px", color: "#999", marginTop: "4px" }}
-                >
-                  可用父任务数量: {availableParentTasks.length} | 当前选中:{" "}
-                  {currentParentTaskId ? "有值" : "无"}
-                </div>
-              </Form.Item>
-            </Col>
-          </Row>
+              <Row gutter={16}>
+                <Col span={24}>
+                  <Form.Item name="parent_task_id" label="父任务">
+                    <Select
+                      placeholder="选择父任务（可选）"
+                      allowClear
+                      showSearch
+                      optionFilterProp="children"
+                      value={currentParentTaskId}
+                      // 编辑时允许修改父任务，但需要防止循环引用
+                      onChange={(value) => {
+                        console.log("🔍 Parent task selected:", value);
+                        setCurrentParentTaskId(value);
+                        // 手动更新表单值
+                        form.setFieldsValue({ parent_task_id: value });
+                        // 验证表单值是否正确设置
+                        setTimeout(() => {
+                          const currentValue =
+                            form.getFieldValue("parent_task_id");
+                          console.log(
+                            "🔍 Current form value after set:",
+                            currentValue,
+                          );
+                        }, 100);
+                      }}
+                    >
+                      {availableParentTasks
+                        .filter(
+                          (task) =>
+                            !editingRecord || task.id !== editingRecord.id,
+                        ) // 防止选择自己作为父任务
+                        .map((task) => (
+                          <Option key={task.id} value={task.id}>
+                            {task.task_level > 0
+                              ? "  ".repeat(task.task_level) + "└ "
+                              : ""}
+                            {task.title}
+                            {task.task_level > 0 && ` (层级${task.task_level})`}
+                          </Option>
+                        ))}
+                    </Select>
+                    {/* 调试信息：显示可用父任务数量和当前选中值 */}
+                    <div
+                      style={{
+                        fontSize: "12px",
+                        color: "#999",
+                        marginTop: "4px",
+                      }}
+                    >
+                      可用父任务数量: {availableParentTasks.length} | 当前选中:{" "}
+                      {currentParentTaskId ? "有值" : "无"}
+                    </div>
+                  </Form.Item>
+                </Col>
+              </Row>
+            </>
+          )}
 
           <Row gutter={16}>
             <Col span={24}>
@@ -322,7 +356,7 @@ export const JobTaskForm = memo(
           </Row>
 
           <Row gutter={16}>
-            <Col span={18}>
+            <Col span={isSimpleMode ? 24 : 18}>
               <Form.Item
                 name="task_content"
                 label="任务内容"
@@ -331,26 +365,30 @@ export const JobTaskForm = memo(
                 <TextArea rows={4} placeholder="请详细描述任务内容" />
               </Form.Item>
             </Col>
-            <Col span={6}>
-              <Form.Item name="priority" label="优先级">
-                <Select placeholder="选择优先级" defaultValue="medium">
-                  {Object.values(priorities).map((priority) => (
-                    <Option key={priority} value={priority}>
-                      {getPriorityText(priority)}
-                    </Option>
-                  ))}
-                </Select>
-              </Form.Item>
-            </Col>
+            {!isSimpleMode && (
+              <Col span={6}>
+                <Form.Item name="priority" label="优先级">
+                  <Select placeholder="选择优先级" defaultValue="medium">
+                    {Object.values(priorities).map((priority) => (
+                      <Option key={priority} value={priority}>
+                        {getPriorityText(priority)}
+                      </Option>
+                    ))}
+                  </Select>
+                </Form.Item>
+              </Col>
+            )}
           </Row>
 
-          <Row gutter={16}>
-            <Col span={24}>
-              <Form.Item name="notes" label="备注">
-                <TextArea rows={3} placeholder="可选择添加备注信息" />
-              </Form.Item>
-            </Col>
-          </Row>
+          {!isSimpleMode && (
+            <Row gutter={16}>
+              <Col span={24}>
+                <Form.Item name="notes" label="备注">
+                  <TextArea rows={3} placeholder="可选择添加备注信息" />
+                </Form.Item>
+              </Col>
+            </Row>
+          )}
 
           <Row gutter={16}>
             <Col span={12}>
@@ -366,37 +404,41 @@ export const JobTaskForm = memo(
                 />
               </Form.Item>
             </Col>
-            <Col span={12}>
-              <Form.Item name="required_completion_at" label="要求完成时间">
-                <DatePicker
-                  style={{ width: "100%" }}
-                  placeholder="选择要求完成时间"
-                />
-              </Form.Item>
-            </Col>
+            {!isSimpleMode && (
+              <Col span={12}>
+                <Form.Item name="required_completion_at" label="要求完成时间">
+                  <DatePicker
+                    style={{ width: "100%" }}
+                    placeholder="选择要求完成时间"
+                  />
+                </Form.Item>
+              </Col>
+            )}
           </Row>
 
-          <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item name="planned_completion_at" label="计划完成时间">
-                <DatePicker
-                  style={{ width: "100%" }}
-                  placeholder="选择计划完成时间"
-                />
-              </Form.Item>
-            </Col>
-            <Col span={12}>
-              <Form.Item name="actual_completion_at" label="实际完成时间">
-                <DatePicker
-                  style={{ width: "100%" }}
-                  placeholder="选择实际完成时间"
-                />
-              </Form.Item>
-            </Col>
-          </Row>
+          {!isSimpleMode && (
+            <Row gutter={16}>
+              <Col span={12}>
+                <Form.Item name="planned_completion_at" label="计划完成时间">
+                  <DatePicker
+                    style={{ width: "100%" }}
+                    placeholder="选择计划完成时间"
+                  />
+                </Form.Item>
+              </Col>
+              <Col span={12}>
+                <Form.Item name="actual_completion_at" label="实际完成时间">
+                  <DatePicker
+                    style={{ width: "100%" }}
+                    placeholder="选择实际完成时间"
+                  />
+                </Form.Item>
+              </Col>
+            </Row>
+          )}
 
           <Row gutter={16}>
-            <Col span={8}>
+            <Col span={isSimpleMode ? 12 : 8}>
               <Form.Item
                 name="status"
                 label="状态"
@@ -411,7 +453,7 @@ export const JobTaskForm = memo(
                 </Select>
               </Form.Item>
             </Col>
-            <Col span={8}>
+            <Col span={isSimpleMode ? 12 : 8}>
               <Form.Item
                 name="product_update_status"
                 label="是否更新产品"
@@ -426,26 +468,30 @@ export const JobTaskForm = memo(
                 </Select>
               </Form.Item>
             </Col>
-            <Col span={8}>
-              <Form.Item name="drawing_upload_status" label="是否上传图纸">
-                <Select placeholder="选择上传状态">
-                  {Object.values(drawingUploadStatuses).map((status) => (
-                    <Option key={status} value={status}>
-                      {getDrawingUploadStatusText(status)}
-                    </Option>
-                  ))}
-                </Select>
-              </Form.Item>
-            </Col>
+            {!isSimpleMode && (
+              <Col span={8}>
+                <Form.Item name="drawing_upload_status" label="是否上传图纸">
+                  <Select placeholder="选择上传状态">
+                    {Object.values(drawingUploadStatuses).map((status) => (
+                      <Option key={status} value={status}>
+                        {getDrawingUploadStatusText(status)}
+                      </Option>
+                    ))}
+                  </Select>
+                </Form.Item>
+              </Col>
+            )}
           </Row>
 
-          <Row gutter={16}>
-            <Col span={24}>
-              <Form.Item name="images" label="图片列表">
-                <ImageListUploader max={10} />
-              </Form.Item>
-            </Col>
-          </Row>
+          {!isSimpleMode && (
+            <Row gutter={16}>
+              <Col span={24}>
+                <Form.Item name="images" label="图片列表">
+                  <ImageListUploader max={10} />
+                </Form.Item>
+              </Col>
+            </Row>
+          )}
         </Form>
       </Drawer>
     );
