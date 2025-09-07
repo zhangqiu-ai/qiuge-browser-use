@@ -785,50 +785,6 @@ export const JobTaskTable = memo(
 
     return (
       <>
-        {/* 视图模式指示器 */}
-        {displayData.length > 0 && (
-          <div
-            style={{
-              padding: "12px 16px",
-              backgroundColor: isTreeView ? "#f0f8ff" : "#f9f9f9",
-              borderBottom: "1px solid #f0f0f0",
-              display: "flex",
-              alignItems: "center",
-              gap: "8px",
-              fontSize: "13px",
-              color: "#666",
-            }}
-          >
-            <span
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                width: "20px",
-                height: "20px",
-                borderRadius: "50%",
-                backgroundColor: isTreeView ? "#1890ff" : "#52c41a",
-                color: "white",
-                fontSize: "12px",
-                fontWeight: "bold",
-              }}
-            >
-              {isTreeView ? "T" : "F"}
-            </span>
-            <span>
-              {isTreeView
-                ? `树形视图 - 显示 ${displayData.filter((d) => (d.task_level || 0) === 0).length} 个主任务和 ${displayData.filter((d) => (d.task_level || 0) > 0).length} 个子任务`
-                : `平铺视图 - 显示所有 ${displayData.length} 个任务`}
-            </span>
-            {isTreeView && (
-              <span
-                style={{ marginLeft: "auto", fontSize: "12px", color: "#999" }}
-              >
-                点击主任务前的图标可折叠/展开子任务
-              </span>
-            )}
-          </div>
-        )}
         <Table
           columns={columns}
           dataSource={displayData}

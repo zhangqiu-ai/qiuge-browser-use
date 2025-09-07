@@ -1,5 +1,5 @@
-import { useState, useEffect, memo } from "react";
-import { Upload, Modal } from "antd";
+import { useState, useEffect, memo, useRef, useCallback } from "react";
+import { Upload, Modal, message } from "antd";
 import type { UploadFile, UploadProps } from "antd/es/upload/interface";
 import { JobTaskImage } from "../api/slice/job-task/types";
 
@@ -26,6 +26,7 @@ const ImageListUploaderComponent = ({
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewImage, setPreviewImage] = useState("");
   const [fileList, setFileList] = useState<UploadFile[]>([]);
+  const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     // 从 value 生成 fileList
@@ -50,6 +51,64 @@ const ImageListUploaderComponent = ({
     setPreviewImage((file.url || file.thumbUrl) as string);
     setPreviewOpen(true);
   };
+
+  // 处理粘贴事件
+  const handlePaste = useCallback(
+    async (event: ClipboardEvent) => {
+      const items = event.clipboardData?.items;
+      if (!items) return;
+
+      // 检查是否已达到最大数量
+      if (fileList.length >= max) {
+        message.warning(`最多只能上传 ${max} 张图片`);
+        return;
+      }
+
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (item.type.startsWith("image/")) {
+          event.preventDefault();
+
+          const file = item.getAsFile();
+          if (!file) continue;
+
+          try {
+            // 转换为base64
+            const base64 = await fileToBase64(file);
+            const newImage: JobTaskImage = {
+              name: `粘贴图片_${Date.now()}.${file.type.split("/")[1] || "png"}`,
+              base64,
+              type: file.type,
+              size: file.size,
+              upload_time: new Date().toISOString(),
+            };
+
+            // 添加到现有图片列表
+            const currentImages = Array.isArray(value) ? value : [];
+            const updated = [...currentImages, newImage];
+            onChange?.(updated);
+
+            message.success("图片粘贴成功");
+          } catch (error) {
+            console.error("粘贴图片失败:", error);
+            message.error("图片粘贴失败");
+          }
+        }
+      }
+    },
+    [fileList.length, max, value, onChange],
+  );
+
+  // 添加粘贴事件监听
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    container.addEventListener("paste", handlePaste);
+    return () => {
+      container.removeEventListener("paste", handlePaste);
+    };
+  }, [handlePaste]);
 
   const handleChange: UploadProps["onChange"] = async ({
     file,
@@ -110,7 +169,7 @@ const ImageListUploaderComponent = ({
   };
 
   return (
-    <>
+    <div ref={containerRef} style={{ position: "relative" }}>
       <Upload
         listType="picture-card"
         fileList={fileList}
@@ -121,7 +180,14 @@ const ImageListUploaderComponent = ({
         beforeUpload={() => false}
         accept="image/*"
       >
-        {fileList.length >= max ? null : "+ 上传"}
+        {fileList.length >= max ? null : (
+          <div style={{ textAlign: "center" }}>
+            <div>+ 上传</div>
+            <div style={{ fontSize: "12px", color: "#999", marginTop: "4px" }}>
+              或按 Ctrl+V 粘贴
+            </div>
+          </div>
+        )}
       </Upload>
       <Modal
         open={previewOpen}
@@ -130,7 +196,7 @@ const ImageListUploaderComponent = ({
       >
         <img alt="preview" style={{ width: "100%" }} src={previewImage} />
       </Modal>
-    </>
+    </div>
   );
 };
 
