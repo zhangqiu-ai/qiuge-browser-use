@@ -14,6 +14,7 @@ import {
   SearchOutlined,
   UnorderedListOutlined,
   ApartmentOutlined,
+  SettingOutlined,
 } from "@ant-design/icons";
 import {
   useJobTasksStore,
@@ -23,8 +24,18 @@ import {
 } from "../../stores";
 import { useAuthStore } from "../../stores";
 import { JobTask } from "../../api/slice/job-task/types";
-import { JobTaskTable, JobTaskForm, JobTaskModals } from "./components";
+import {
+  JobTaskTable,
+  JobTaskForm,
+  JobTaskModals,
+  JobTaskSettings,
+} from "./components";
 import { SimpleJobTaskForm } from "./components/SimpleJobTaskForm";
+import { userSettingApi } from "../../api/slice/user-setting";
+import {
+  JobTaskTableColumnsConfig,
+  DEFAULT_JOB_TASK_TABLE_COLUMNS,
+} from "../../api/slice/user-setting/types";
 
 const { confirm } = Modal;
 const { Search } = Input;
@@ -62,6 +73,22 @@ export const JobTasks = memo(() => {
   const { users, fetchUsers } = useUsersStore();
   const currentUserId = useAuthStore((s) => s.userInfo?.id);
 
+  // 获取表格列配置
+  const [columnsConfig, setColumnsConfig] = useState<JobTaskTableColumnsConfig>(
+    DEFAULT_JOB_TASK_TABLE_COLUMNS,
+  );
+
+  // 重新加载列配置的函数
+  const reloadColumnsConfig = useCallback(async () => {
+    try {
+      const config = await userSettingApi.getJobTaskTableColumns();
+      setColumnsConfig(config);
+    } catch (error) {
+      console.error("Failed to load columns config:", error);
+      setColumnsConfig(DEFAULT_JOB_TASK_TABLE_COLUMNS);
+    }
+  }, []);
+
   // State
   const [isFormVisible, setIsFormVisible] = useState(false);
   const [editingRecord, setEditingRecord] = useState<JobTask | null>(null);
@@ -69,6 +96,7 @@ export const JobTasks = memo(() => {
   const [isTaskModalVisible, setIsTaskModalVisible] = useState(false);
   const [selectedTask, setSelectedTask] = useState<JobTask | null>(null);
   const [isSimpleMode, setIsSimpleMode] = useState(false);
+  const [isSettingsVisible, setIsSettingsVisible] = useState(false);
 
   // Form
   const [form] = Form.useForm();
@@ -90,6 +118,9 @@ export const JobTasks = memo(() => {
     fetchMolds({ page: 1, size: 999 });
     fetchProducts({ page: 1, size: 999 });
     fetchUsers({ page: 1, size: 999 });
+
+    // 加载表格列配置
+    reloadColumnsConfig();
   }, [
     isTreeView,
     fetchJobTasks,
@@ -102,6 +133,7 @@ export const JobTasks = memo(() => {
     fetchMolds,
     fetchProducts,
     fetchUsers,
+    reloadColumnsConfig,
   ]);
 
   // Handlers
@@ -362,6 +394,16 @@ export const JobTasks = memo(() => {
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <Button
+            icon={<SettingOutlined />}
+            onClick={() => setIsSettingsVisible(true)}
+            style={{
+              borderRadius: "8px",
+              fontWeight: "500",
+            }}
+          >
+            设置
+          </Button>
+          <Button
             type="primary"
             icon={<PlusOutlined />}
             onClick={handleCreate}
@@ -392,6 +434,7 @@ export const JobTasks = memo(() => {
             isLoading={isLoading}
             queryParams={queryParams}
             isTreeView={isTreeView}
+            columnsConfig={columnsConfig}
             onTableChange={handleTableChange}
             onShowTaskInfo={handleShowTaskInfo}
             onEdit={handleEdit}
@@ -453,6 +496,12 @@ export const JobTasks = memo(() => {
         molds={molds}
         products={products}
         users={users}
+      />
+
+      <JobTaskSettings
+        visible={isSettingsVisible}
+        onClose={() => setIsSettingsVisible(false)}
+        onSettingsSaved={reloadColumnsConfig}
       />
     </div>
   );

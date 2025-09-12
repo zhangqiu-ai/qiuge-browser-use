@@ -48,6 +48,8 @@ export * from "./slice/role/types";
 // User
 export * from "./slice/user";
 export * from "./slice/user/types";
+export * from "./slice/user-setting";
+export * from "./slice/user-setting/types";
 export * from "./slice/types";
 
 // Personal Task

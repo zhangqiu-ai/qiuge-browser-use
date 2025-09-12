@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from .job_task.job_task_user_state import JobTaskUserState
     from .chat.chat_message import ChatMessage
     from .chat.chat_group import ChatGroup, ChatGroupMember
+    from .user_setting import UserSetting
 
 
 # Shared properties
@@ -103,6 +104,9 @@ class User(UserBase, table=True):
     owned_groups: List["ChatGroup"] = Relationship(back_populates="owner")
     # joined_groups 关系将在运行时配置以避免循环导入
     # 参见 chat_group.py 中的相应配置
+    
+    # 用户设置关联
+    user_settings: List["UserSetting"] = Relationship(back_populates="user", cascade_delete=True)
 
     def get_all_permissions(self) -> List[str]:
         """获取用户的所有权限（角色权限 + 扩展权限）"""

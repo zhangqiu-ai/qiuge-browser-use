@@ -18,6 +18,7 @@ from .supplier.supplier import *
 from .trial_molding.trial_molding import *
 from .chat import *
 from .user import *
+from .user_setting import *
 from .assembly.assembly import *
 from .job_task.job_task import *
 from .job_task.job_task_log import *
@@ -69,6 +70,8 @@ __all__ = [
     "TrialMolding", "TrialMoldingCreate", "TrialMoldingUpdate", "TrialMoldingPublic", "TrialMoldingsPublic", "TrialMoldingFieldTemplate", "TrialMoldingFieldTemplatesPublic",
     # from .user
     "User", "UserBase", "UserCreate", "UserRegister", "UserUpdate", "UserUpdateMe", "UserPublic", "UsersPublic", "UpdatePassword",
+    # from .user_setting
+    "UserSetting", "UserSettingBase", "UserSettingCreate", "UserSettingUpdate", "UserSettingPublic", "UserSettingsPublic", "UserSettingKeys", "DEFAULT_JOB_TASK_TABLE_COLUMNS",
     # from .assembly
     "ProductAssembly", "ProductAssemblyBase", "ProductAssemblyCreate", "ProductAssemblyUpdate", "ProductAssemblyPublic", "ProductAssembliesPublic",
     # from .job_task.job_task & related

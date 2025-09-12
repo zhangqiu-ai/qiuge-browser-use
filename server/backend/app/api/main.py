@@ -1,7 +1,7 @@
 from fastapi import APIRouter
 
 from app.api.routes.auth import items, login, private
-from app.api.routes.user import users
+from app.api.routes.user import users, user_settings
 from app.api.routes.role import roles
 from app.api.routes.system import system
 from app.api.routes.utils import utils
@@ -33,6 +33,7 @@ api_router.include_router(items.router)
 
 # User routes
 api_router.include_router(users.router)
+api_router.include_router(user_settings.router)
 api_router.include_router(roles.router)
 
 # System routes

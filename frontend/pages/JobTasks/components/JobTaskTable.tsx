@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, memo } from "react";
+import React, { useState, useCallback, useMemo, memo } from "react";
 import { Table, Tag, Menu, Image, Avatar, Button, Space } from "antd";
 import { userService } from "../../../api/slice/user";
 import {
@@ -10,6 +10,11 @@ import {
 import type { TableProps } from "antd";
 import dayjs from "dayjs";
 import { JobTask } from "../../../api/slice/job-task/types";
+import {
+  JobTaskTableColumnsConfig,
+  DEFAULT_JOB_TASK_TABLE_COLUMNS,
+} from "../../../api/slice/user-setting/types";
+// 暂时移除复杂的表格列拖拽功能，专注于设置页面的拖拽
 
 // 添加表格的全局样式
 const tableStyles = `
@@ -74,12 +79,15 @@ if (
   document.head.appendChild(styleElement);
 }
 
+// 移除拖拽功能，使用简单的列标题
+
 interface JobTaskTableProps {
   JobTasks: JobTask[];
   count: number;
   isLoading: boolean;
   queryParams: any;
   isTreeView?: boolean; // 新增：是否为树形视图
+  columnsConfig?: JobTaskTableColumnsConfig; // 新增：列配置
   onTableChange: (pagination: any) => void;
   onShowTaskInfo: (record: JobTask) => void;
   onEdit: (record: JobTask) => void;
@@ -91,6 +99,7 @@ interface JobTaskTableProps {
   onAccept: (id: string) => void;
   onComplete: (id: string) => void;
   onArchive: (id: string) => void;
+  // 移除复杂的列拖拽功能，专注于设置页面的拖拽
 }
 
 export const JobTaskTable = memo(
@@ -100,6 +109,7 @@ export const JobTaskTable = memo(
     isLoading,
     queryParams,
     isTreeView = false,
+    columnsConfig = DEFAULT_JOB_TASK_TABLE_COLUMNS,
     onTableChange,
     onShowTaskInfo,
     onEdit,
@@ -369,8 +379,11 @@ export const JobTaskTable = memo(
       );
     }, []);
 
-    const columns: TableProps<JobTask>["columns"] = useMemo(
-      () => [
+    // 移除复杂的列拖拽处理，专注于设置页面的拖拽功能
+
+    // 根据配置过滤和排序列
+    const columns: TableProps<JobTask>["columns"] = useMemo(() => {
+      const allColumns = [
         {
           title: "标题",
           dataIndex: "title",
@@ -501,7 +514,7 @@ export const JobTaskTable = memo(
           ellipsis: true,
         },
         {
-          title: <span style={{ whiteSpace: "nowrap" }}>任务图片</span>,
+          title: "任务图片",
           dataIndex: "images",
           key: "images",
           width: 80,
@@ -581,7 +594,7 @@ export const JobTaskTable = memo(
         {
           title: "操作",
           key: "actions",
-          fixed: "right",
+          fixed: "right" as const,
           width: 180,
           render: (_: any, record: JobTask) => {
             const isAssignee =
@@ -767,21 +780,33 @@ export const JobTaskTable = memo(
             </Tag>
           ),
         },
-      ],
-      [
-        molds,
-        products,
-        users,
-        currentUserId,
-        onAccept,
-        onComplete,
-        onArchive,
-        isTreeView,
-        hasSubTasks,
-        isTaskCollapsed,
-        toggleCollapse,
-      ],
-    );
+      ];
+
+      // 根据配置过滤和排序列
+      return allColumns
+        .filter((column) => {
+          const config = columnsConfig[column.key as string];
+          return config?.visible !== false; // 默认显示，除非明确设置为false
+        })
+        .sort((a, b) => {
+          const orderA = columnsConfig[a.key as string]?.order || 999;
+          const orderB = columnsConfig[b.key as string]?.order || 999;
+          return orderA - orderB;
+        });
+    }, [
+      molds,
+      products,
+      users,
+      currentUserId,
+      onAccept,
+      onComplete,
+      onArchive,
+      isTreeView,
+      hasSubTasks,
+      isTaskCollapsed,
+      toggleCollapse,
+      columnsConfig,
+    ]);
 
     return (
       <>
