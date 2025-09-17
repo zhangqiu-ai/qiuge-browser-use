@@ -7,6 +7,8 @@ import {
   DownOutlined,
   RightOutlined,
 } from "@ant-design/icons";
+import { ColumnFilterDropdown } from "./ColumnFilterDropdown";
+import { ResizableColumnHeader } from "./ResizableColumnHeader";
 import type { TableProps } from "antd";
 import dayjs from "dayjs";
 import { JobTask } from "../../../api/slice/job-task/types";
@@ -14,7 +16,20 @@ import {
   JobTaskTableColumnsConfig,
   DEFAULT_JOB_TASK_TABLE_COLUMNS,
 } from "../../../api/slice/user-setting/types";
+import { userSettingApi } from "../../../api/slice/user-setting";
 // 暂时移除复杂的表格列拖拽功能，专注于设置页面的拖拽
+
+// 防抖函数
+const debounce = <T extends (...args: any[]) => any>(
+  func: T,
+  delay: number,
+) => {
+  let timeoutId: NodeJS.Timeout;
+  return (...args: Parameters<T>) => {
+    clearTimeout(timeoutId);
+    timeoutId = setTimeout(() => func(...args), delay);
+  };
+};
 
 // 添加表格的全局样式
 const tableStyles = `
@@ -79,7 +94,7 @@ if (
   document.head.appendChild(styleElement);
 }
 
-// 移除拖拽功能，使用简单的列标题
+// 移除旧的SortableColumnHeader，使用新的ColumnFilterDropdown和ResizableColumnHeader
 
 interface JobTaskTableProps {
   JobTasks: JobTask[];
@@ -88,6 +103,7 @@ interface JobTaskTableProps {
   queryParams: any;
   isTreeView?: boolean; // 新增：是否为树形视图
   columnsConfig?: JobTaskTableColumnsConfig; // 新增：列配置
+  onColumnsConfigChange?: (config: JobTaskTableColumnsConfig) => void; // 新增：列配置变化回调
   onTableChange: (pagination: any) => void;
   onShowTaskInfo: (record: JobTask) => void;
   onEdit: (record: JobTask) => void;
@@ -99,6 +115,7 @@ interface JobTaskTableProps {
   onAccept: (id: string) => void;
   onComplete: (id: string) => void;
   onArchive: (id: string) => void;
+  onSortChange?: (column: string, direction: "asc" | "desc" | null) => void;
   // 移除复杂的列拖拽功能，专注于设置页面的拖拽
 }
 
@@ -110,6 +127,7 @@ export const JobTaskTable = memo(
     queryParams,
     isTreeView = false,
     columnsConfig = DEFAULT_JOB_TASK_TABLE_COLUMNS,
+    onColumnsConfigChange,
     onTableChange,
     onShowTaskInfo,
     onEdit,
@@ -121,6 +139,7 @@ export const JobTaskTable = memo(
     onAccept,
     onComplete,
     onArchive,
+    onSortChange,
   }: JobTaskTableProps) => {
     const [contextMenu, setContextMenu] = useState<{
       visible: boolean;
@@ -133,6 +152,29 @@ export const JobTaskTable = memo(
       y: 0,
       record: null,
     });
+
+    // 排序状态
+    const [sortConfig, setSortConfig] = useState<{
+      column: string | null;
+      direction: "asc" | "desc" | null;
+    }>({
+      column: null,
+      direction: null,
+    });
+
+    // 筛选状态
+    const [filters, setFilters] = useState<Record<string, any[]>>({});
+
+    // 稳定化filter数组引用，避免无限循环
+    const stableFilters = useMemo(
+      () => ({
+        title: filters.title || [],
+        priority: filters.priority || [],
+        task_content: filters.task_content || [],
+        status: filters.status || [],
+      }),
+      [filters.title, filters.priority, filters.task_content, filters.status],
+    );
 
     // 折叠状态管理
     const [collapsedTasks, setCollapsedTasks] = useState<Set<string>>(
@@ -353,22 +395,47 @@ export const JobTaskTable = memo(
       return flattened;
     }, []);
 
+    // 应用筛选逻辑
+    const filteredData = useMemo(() => {
+      if (!Array.isArray(JobTasks)) {
+        return [];
+      }
+
+      let filtered = JobTasks;
+
+      // 应用列筛选
+      Object.entries(filters).forEach(([columnKey, filterValues]) => {
+        if (filterValues && filterValues.length > 0) {
+          filtered = filtered.filter((item) => {
+            const value = (item as any)[columnKey];
+            const stringValue =
+              value === null || value === undefined ? "(空白)" : String(value);
+            return (
+              filterValues.includes(stringValue) || filterValues.includes(value)
+            );
+          });
+        }
+      });
+
+      return filtered;
+    }, [JobTasks, filters]);
+
     // 获取要显示的数据
     const displayData = useMemo(() => {
-      if (!Array.isArray(JobTasks)) {
+      if (!Array.isArray(filteredData)) {
         return [];
       }
 
       if (isTreeView) {
         // 树形视图：显示扁平化的树形数据，保持层级信息，并应用折叠逻辑
-        const allTasks = flattenTreeData(JobTasks);
+        const allTasks = flattenTreeData(filteredData);
         return allTasks.filter((task) => shouldShowSubTask(task, allTasks));
       } else {
         // 平铺视图：所有任务都以相同级别显示，不显示层级结构
-        const flatData = flattenTreeData(JobTasks);
+        const flatData = flattenTreeData(filteredData);
         return flatData.map((task) => ({ ...task, task_level: 0 }));
       }
-    }, [JobTasks, isTreeView, flattenTreeData, shouldShowSubTask]);
+    }, [filteredData, isTreeView, flattenTreeData, shouldShowSubTask]);
 
     // 检查任务是否有子任务
     const hasSubTasks = useCallback((task: JobTask) => {
@@ -379,16 +446,123 @@ export const JobTaskTable = memo(
       );
     }, []);
 
-    // 移除复杂的列拖拽处理，专注于设置页面的拖拽功能
+    // 处理列排序
+    const handleSort = useCallback(
+      (columnKey: string, direction: "asc" | "desc" | null) => {
+        setSortConfig({
+          column: direction ? columnKey : null,
+          direction,
+        });
+
+        if (onSortChange) {
+          onSortChange(columnKey, direction);
+        }
+      },
+      [onSortChange],
+    );
+
+    // 处理列筛选
+    const handleFilter = useCallback((columnKey: string, values: any[]) => {
+      setFilters((prev) => ({
+        ...prev,
+        [columnKey]: values,
+      }));
+    }, []);
+
+    // 清除筛选
+    const handleClearFilter = useCallback((columnKey: string) => {
+      setFilters((prev) => {
+        const newFilters = { ...prev };
+        delete newFilters[columnKey];
+        return newFilters;
+      });
+    }, []);
+
+    // 处理列宽度变化 - 使用防抖优化性能
+    const handleColumnWidthChange = useCallback(
+      (columnKey: string, width: number) => {
+        // 立即更新本地配置以提供流畅的视觉反馈
+        const newConfig = {
+          ...columnsConfig,
+          [columnKey]: {
+            ...columnsConfig[columnKey],
+            width,
+          },
+        };
+
+        // 立即更新UI
+        if (onColumnsConfigChange) {
+          onColumnsConfigChange(newConfig);
+        }
+      },
+      [columnsConfig, onColumnsConfigChange],
+    );
+
+    // 防抖保存到后端
+    const debouncedSaveWidth = useMemo(
+      () =>
+        debounce(async (columnKey: string, width: number) => {
+          try {
+            const newConfig = {
+              ...columnsConfig,
+              [columnKey]: {
+                ...columnsConfig[columnKey],
+                width,
+              },
+            };
+            await userSettingApi.updateJobTaskTableColumns(newConfig);
+          } catch (error) {
+            console.error("Failed to save column width:", error);
+          }
+        }, 500), // 500ms防抖
+      [columnsConfig],
+    );
+
+    // 包装函数，同时处理即时更新和防抖保存
+    const handleColumnWidthChangeWithDebounce = useCallback(
+      (columnKey: string, width: number) => {
+        handleColumnWidthChange(columnKey, width);
+        debouncedSaveWidth(columnKey, width);
+      },
+      [handleColumnWidthChange, debouncedSaveWidth],
+    );
 
     // 根据配置过滤和排序列
     const columns: TableProps<JobTask>["columns"] = useMemo(() => {
       const allColumns = [
         {
-          title: "标题",
+          title: (
+            <ResizableColumnHeader
+              title={
+                <ColumnFilterDropdown
+                  column={{
+                    title: "标题",
+                    dataIndex: "title",
+                    key: "title",
+                    filterable: columnsConfig.title?.filterable,
+                    sortable: columnsConfig.title?.sortable,
+                  }}
+                  data={JobTasks}
+                  onFilter={handleFilter}
+                  onSort={handleSort}
+                  onClearFilter={handleClearFilter}
+                  currentFilter={stableFilters.title}
+                  currentSort={sortConfig}
+                >
+                  <span>标题</span>
+                </ColumnFilterDropdown>
+              }
+              width={columnsConfig.title?.width || 20}
+              minWidth={columnsConfig.title?.minWidth || 20}
+              maxWidth={columnsConfig.title?.maxWidth || 400}
+              onWidthChange={(width) =>
+                handleColumnWidthChangeWithDebounce("title", width)
+              }
+            />
+          ),
           dataIndex: "title",
           key: "title",
-          width: 200,
+          width: columnsConfig.title?.width || 20,
           ellipsis: true,
           render: (title: string, record: JobTask) => {
             const indentLevel = isTreeView ? record.task_level || 0 : 0;
@@ -496,10 +670,38 @@ export const JobTaskTable = memo(
           },
         },
         {
-          title: "优先级",
+          title: (
+            <ResizableColumnHeader
+              title={
+                <ColumnFilterDropdown
+                  column={{
+                    title: "优先级",
+                    dataIndex: "priority",
+                    key: "priority",
+                    filterable: columnsConfig.priority?.filterable,
+                    sortable: columnsConfig.priority?.sortable,
+                  }}
+                  data={JobTasks}
+                  onFilter={handleFilter}
+                  onSort={handleSort}
+                  onClearFilter={handleClearFilter}
+                  currentFilter={stableFilters.priority}
+                  currentSort={sortConfig}
+                >
+                  <span>优先级</span>
+                </ColumnFilterDropdown>
+              }
+              width={columnsConfig.priority?.width || 20}
+              minWidth={columnsConfig.priority?.minWidth || 20}
+              maxWidth={columnsConfig.priority?.maxWidth || 200}
+              onWidthChange={(width) =>
+                handleColumnWidthChangeWithDebounce("priority", width)
+              }
+            />
+          ),
           dataIndex: "priority",
           key: "priority",
-          width: 80,
+          width: columnsConfig.priority?.width || 20,
           render: (priority: string) => (
             <Tag color={getPriorityColor(priority)}>
               {getPriorityText(priority)}
@@ -507,17 +709,55 @@ export const JobTaskTable = memo(
           ),
         },
         {
-          title: "任务内容",
+          title: (
+            <ResizableColumnHeader
+              title={
+                <ColumnFilterDropdown
+                  column={{
+                    title: "任务内容",
+                    dataIndex: "task_content",
+                    key: "task_content",
+                    filterable: columnsConfig.task_content?.filterable,
+                    sortable: columnsConfig.task_content?.sortable,
+                  }}
+                  data={JobTasks}
+                  onFilter={handleFilter}
+                  onSort={handleSort}
+                  onClearFilter={handleClearFilter}
+                  currentFilter={stableFilters.task_content}
+                  currentSort={sortConfig}
+                >
+                  <span>任务内容</span>
+                </ColumnFilterDropdown>
+              }
+              width={columnsConfig.task_content?.width || 20}
+              minWidth={columnsConfig.task_content?.minWidth || 20}
+              maxWidth={columnsConfig.task_content?.maxWidth || 300}
+              onWidthChange={(width) =>
+                handleColumnWidthChangeWithDebounce("task_content", width)
+              }
+            />
+          ),
           dataIndex: "task_content",
           key: "task_content",
-          width: 150,
+          width: columnsConfig.task_content?.width || 20,
           ellipsis: true,
         },
         {
-          title: "任务图片",
+          title: (
+            <ResizableColumnHeader
+              title="任务图片"
+              width={columnsConfig.images?.width || 20}
+              minWidth={columnsConfig.images?.minWidth || 20}
+              maxWidth={columnsConfig.images?.maxWidth || 150}
+              onWidthChange={(width) =>
+                handleColumnWidthChangeWithDebounce("images", width)
+              }
+            />
+          ),
           dataIndex: "images",
           key: "images",
-          width: 80,
+          width: columnsConfig.images?.width || 20,
           render: (images?: JobTask["images"]) => {
             if (!images || images.length === 0) {
               return <span style={{ color: "#999" }}>无图片</span>;
@@ -583,19 +823,57 @@ export const JobTaskTable = memo(
           },
         },
         {
-          title: "状态",
+          title: (
+            <ResizableColumnHeader
+              title={
+                <ColumnFilterDropdown
+                  column={{
+                    title: "状态",
+                    dataIndex: "status",
+                    key: "status",
+                    filterable: columnsConfig.status?.filterable,
+                    sortable: columnsConfig.status?.sortable,
+                  }}
+                  data={JobTasks}
+                  onFilter={handleFilter}
+                  onSort={handleSort}
+                  onClearFilter={handleClearFilter}
+                  currentFilter={stableFilters.status}
+                  currentSort={sortConfig}
+                >
+                  <span>状态</span>
+                </ColumnFilterDropdown>
+              }
+              width={columnsConfig.status?.width || 20}
+              minWidth={columnsConfig.status?.minWidth || 20}
+              maxWidth={columnsConfig.status?.maxWidth || 150}
+              onWidthChange={(width) =>
+                handleColumnWidthChangeWithDebounce("status", width)
+              }
+            />
+          ),
           dataIndex: "status",
           key: "status",
-          width: 100,
+          width: columnsConfig.status?.width || 20,
           render: (status: string) => (
             <Tag color={getStatusColor(status)}>{getStatusText(status)}</Tag>
           ),
         },
         {
-          title: "操作",
+          title: (
+            <ResizableColumnHeader
+              title="操作"
+              width={columnsConfig.actions?.width || 20}
+              minWidth={columnsConfig.actions?.minWidth}
+              maxWidth={columnsConfig.actions?.maxWidth}
+              onWidthChange={(width) =>
+                handleColumnWidthChangeWithDebounce("actions", width)
+              }
+            />
+          ),
           key: "actions",
           fixed: "right" as const,
-          width: 180,
+          width: columnsConfig.actions?.width,
           render: (_: any, record: JobTask) => {
             const isAssignee =
               currentUserId && record.assigned_to_id === currentUserId;
@@ -642,10 +920,20 @@ export const JobTaskTable = memo(
           },
         },
         {
-          title: "模具",
+          title: (
+            <ResizableColumnHeader
+              title="模具"
+              width={columnsConfig.mold_id?.width || 20}
+              minWidth={columnsConfig.mold_id?.minWidth || 20}
+              maxWidth={columnsConfig.mold_id?.maxWidth || 350}
+              onWidthChange={(width) =>
+                handleColumnWidthChangeWithDebounce("mold_id", width)
+              }
+            />
+          ),
           dataIndex: "mold_id",
           key: "mold_id",
-          width: 200,
+          width: columnsConfig.mold_id?.width || 20,
           render: (moldId?: string) => {
             const mold = molds.find((m) => m.id === moldId);
             if (!mold) return "-";
@@ -690,10 +978,20 @@ export const JobTaskTable = memo(
           },
         },
         {
-          title: "产品",
+          title: (
+            <ResizableColumnHeader
+              title="产品"
+              width={columnsConfig.product_id?.width || 20}
+              minWidth={columnsConfig.product_id?.minWidth || 20}
+              maxWidth={columnsConfig.product_id?.maxWidth || 250}
+              onWidthChange={(width) =>
+                handleColumnWidthChangeWithDebounce("product_id", width)
+              }
+            />
+          ),
           dataIndex: "product_id",
           key: "product_id",
-          width: 150,
+          width: columnsConfig.product_id?.width || 20,
           render: (productId?: string) => {
             const product = products.find((p) => p.id === productId);
             return product
@@ -702,10 +1000,20 @@ export const JobTaskTable = memo(
           },
         },
         {
-          title: "负责人",
+          title: (
+            <ResizableColumnHeader
+              title="负责人"
+              width={columnsConfig.assigned_to_id?.width || 20}
+              minWidth={columnsConfig.assigned_to_id?.minWidth || 20}
+              maxWidth={columnsConfig.assigned_to_id?.maxWidth || 200}
+              onWidthChange={(width) =>
+                handleColumnWidthChangeWithDebounce("assigned_to_id", width)
+              }
+            />
+          ),
           dataIndex: "assigned_to_id",
           key: "assigned_to_id",
-          width: 150,
+          width: columnsConfig.assigned_to_id?.width || 20,
           render: (assignedToId?: string) => {
             if (!assignedToId)
               return <span style={{ color: "#999" }}>未分配</span>;
@@ -744,25 +1052,61 @@ export const JobTaskTable = memo(
         },
 
         {
-          title: "接手时间",
+          title: (
+            <ResizableColumnHeader
+              title="接手时间"
+              width={columnsConfig.accepted_at?.width || 20}
+              minWidth={columnsConfig.accepted_at?.minWidth || 20}
+              maxWidth={columnsConfig.accepted_at?.maxWidth || 180}
+              onWidthChange={(width) =>
+                handleColumnWidthChangeWithDebounce("accepted_at", width)
+              }
+            />
+          ),
           dataIndex: "accepted_at",
           key: "accepted_at",
-          width: 120,
+          width: columnsConfig.accepted_at?.width || 20,
           render: (date: string) =>
             date ? dayjs(date).format("MM-DD HH:mm") : "-",
         },
         {
-          title: "要求完成",
+          title: (
+            <ResizableColumnHeader
+              title="要求完成"
+              width={columnsConfig.required_completion_at?.width || 20}
+              minWidth={columnsConfig.required_completion_at?.minWidth || 20}
+              maxWidth={columnsConfig.required_completion_at?.maxWidth || 150}
+              onWidthChange={(width) =>
+                handleColumnWidthChangeWithDebounce(
+                  "required_completion_at",
+                  width,
+                )
+              }
+            />
+          ),
           dataIndex: "required_completion_at",
           key: "required_completion_at",
-          width: 100,
+          width: columnsConfig.required_completion_at?.width || 20,
           render: (date?: string) => (date ? dayjs(date).format("MM-DD") : "-"),
         },
         {
-          title: "产品更新",
+          title: (
+            <ResizableColumnHeader
+              title="产品更新"
+              width={columnsConfig.product_update_status?.width || 20}
+              minWidth={columnsConfig.product_update_status?.minWidth || 20}
+              maxWidth={columnsConfig.product_update_status?.maxWidth || 150}
+              onWidthChange={(width) =>
+                handleColumnWidthChangeWithDebounce(
+                  "product_update_status",
+                  width,
+                )
+              }
+            />
+          ),
           dataIndex: "product_update_status",
           key: "product_update_status",
-          width: 100,
+          width: columnsConfig.product_update_status?.width || 20,
           render: (status: string) => (
             <Tag color={getProductUpdateStatusColor(status)}>
               {getProductUpdateStatusText(status)}
@@ -770,10 +1114,23 @@ export const JobTaskTable = memo(
           ),
         },
         {
-          title: "图纸上传",
+          title: (
+            <ResizableColumnHeader
+              title="图纸上传"
+              width={columnsConfig.drawing_upload_status?.width || 20}
+              minWidth={columnsConfig.drawing_upload_status?.minWidth || 20}
+              maxWidth={columnsConfig.drawing_upload_status?.maxWidth || 150}
+              onWidthChange={(width) =>
+                handleColumnWidthChangeWithDebounce(
+                  "drawing_upload_status",
+                  width,
+                )
+              }
+            />
+          ),
           dataIndex: "drawing_upload_status",
           key: "drawing_upload_status",
-          width: 100,
+          width: columnsConfig.drawing_upload_status?.width || 20,
           render: (status: string) => (
             <Tag color={getDrawingUploadStatusColor(status)}>
               {getDrawingUploadStatusText(status)}
@@ -806,6 +1163,13 @@ export const JobTaskTable = memo(
       isTaskCollapsed,
       toggleCollapse,
       columnsConfig,
+      sortConfig,
+      stableFilters,
+      handleSort,
+      handleFilter,
+      handleClearFilter,
+      handleColumnWidthChangeWithDebounce,
+      JobTasks,
     ]);
 
     return (

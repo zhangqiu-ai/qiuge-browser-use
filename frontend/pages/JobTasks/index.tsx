@@ -435,6 +435,7 @@ export const JobTasks = memo(() => {
             queryParams={queryParams}
             isTreeView={isTreeView}
             columnsConfig={columnsConfig}
+            onColumnsConfigChange={setColumnsConfig}
             onTableChange={handleTableChange}
             onShowTaskInfo={handleShowTaskInfo}
             onEdit={handleEdit}

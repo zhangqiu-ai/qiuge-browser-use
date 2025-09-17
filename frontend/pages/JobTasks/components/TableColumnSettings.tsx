@@ -9,6 +9,7 @@ import {
   Card,
   Row,
   Col,
+  InputNumber,
 } from "antd";
 import {
   SettingOutlined,
@@ -70,12 +71,16 @@ const SortableColumnItem = memo(
     column,
     isVisible,
     order,
+    width,
     onVisibilityChange,
+    onWidthChange,
   }: {
     column: { key: string; label: string; required: boolean };
     isVisible: boolean;
     order: number;
+    width: number;
     onVisibilityChange: (key: string, visible: boolean) => void;
+    onWidthChange: (key: string, width: number) => void;
   }) => {
     const {
       attributes,
@@ -141,6 +146,19 @@ const SortableColumnItem = memo(
               <Text type="secondary" style={{ fontSize: "12px" }}>
                 顺序: {order}
               </Text>
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <Text type="secondary" style={{ fontSize: "12px" }}>
+                  宽度:
+                </Text>
+                <InputNumber
+                  size="small"
+                  min={50}
+                  max={500}
+                  value={width}
+                  onChange={(value) => onWidthChange(column.key, value || 100)}
+                  style={{ width: 80 }}
+                />
+              </div>
               <Button
                 type="text"
                 size="small"
@@ -236,6 +254,24 @@ export const TableColumnSettings = memo(
           [columnKey]: {
             ...localConfig[columnKey],
             visible,
+          },
+        };
+        setLocalConfig(newConfig);
+        form.setFieldsValue({
+          columns: newConfig,
+        });
+      },
+      [localConfig, form],
+    );
+
+    // 处理列宽度变化
+    const handleColumnWidthChange = useCallback(
+      (columnKey: string, width: number) => {
+        const newConfig = {
+          ...localConfig,
+          [columnKey]: {
+            ...localConfig[columnKey],
+            width,
           },
         };
         setLocalConfig(newConfig);
@@ -354,6 +390,7 @@ export const TableColumnSettings = memo(
                   const config = localConfig[column.key];
                   const isVisible = config?.visible ?? true;
                   const order = config?.order ?? 999;
+                  const width = config?.width ?? 100;
 
                   return (
                     <SortableColumnItem
@@ -361,7 +398,9 @@ export const TableColumnSettings = memo(
                       column={column}
                       isVisible={isVisible}
                       order={order}
+                      width={width}
                       onVisibilityChange={handleColumnVisibilityChange}
+                      onWidthChange={handleColumnWidthChange}
                     />
                   );
                 })}
