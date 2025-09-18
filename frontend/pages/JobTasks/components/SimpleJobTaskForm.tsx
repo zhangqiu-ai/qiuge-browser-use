@@ -198,6 +198,20 @@ export const SimpleJobTaskForm = memo(
             </Col>
             <Col span={12}>
               <Form.Item
+                name="required_completion_at"
+                label="要求完成时间"
+                rules={[{ required: true, message: "请选择要求完成时间" }]}
+              >
+                <DatePicker
+                  style={{ width: "100%" }}
+                  placeholder="选择要求完成时间"
+                />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item
                 name="status"
                 label="状态"
                 rules={[{ required: true, message: "请选择状态" }]}

@@ -651,19 +651,6 @@ export const JobTaskTable = memo(
                   >
                     {title || ""}
                   </span>
-                  {isTreeView && hasChildren && (
-                    <Tag
-                      color="orange"
-                      style={{
-                        fontSize: "11px",
-                        lineHeight: "16px",
-                        borderRadius: "4px",
-                        fontWeight: "500",
-                      }}
-                    >
-                      {isCollapsed ? "已折叠" : "已展开"}
-                    </Tag>
-                  )}
                 </div>
               </div>
             );
