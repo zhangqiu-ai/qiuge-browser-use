@@ -83,6 +83,18 @@ const tableStyles = `
   .collapse-icon.collapsed {
     transform: rotate(-90deg);
   }
+
+  /* 防止滚动穿透：当鼠标在表格区域时不向外层页面传递滚动 */
+  .modern-task-table,
+  .modern-task-table .ant-table,
+  .modern-task-table .ant-table-container,
+  .modern-task-table .ant-table-body,
+  .modern-task-table .ant-table-content {
+    overscroll-behavior: contain;
+  }
+  .table-scroll-container {
+    overscroll-behavior: contain;
+  }
 `;
 
 // 在组件挂载时添加样式
@@ -581,6 +593,7 @@ export const JobTaskTable = memo(
           dataIndex: "title",
           key: "title",
           width: columnsConfig.title?.width || 20,
+          fixed: "left" as const,
           ellipsis: true,
           render: (title: string, record: JobTask) => {
             const indentLevel = isTreeView ? record.task_level || 0 : 0;
@@ -746,6 +759,7 @@ export const JobTaskTable = memo(
           dataIndex: "task_content",
           key: "task_content",
           width: columnsConfig.task_content?.width || 20,
+          fixed: "left" as const,
           ellipsis: true,
         },
         {
@@ -1268,10 +1282,11 @@ export const JobTaskTable = memo(
               },
             };
           }}
-          scroll={{ x: 1400 }}
+          scroll={{ x: 1400, y: 600 }}
           className="modern-task-table"
           size="middle"
           bordered={false}
+          sticky
         />
 
         {contextMenu.visible && (

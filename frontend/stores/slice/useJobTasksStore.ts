@@ -83,7 +83,7 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
       console.log("🖼️ Store images data:", data.images);
       const result = await JobTaskService.createJobTask(data);
       console.log("✅ Store create result:", result);
-      message.success("Personal task created successfully");
+      // message.success("Personal task created successfully");
       // 根据当前视图模式刷新数据
       if (get().isTreeView) {
         await get().fetchJobTasksTree();
@@ -102,7 +102,7 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
   updateJobTask: async (data) => {
     try {
       await JobTaskService.updateJobTask(data);
-      message.success("Personal task updated successfully");
+      // message.success("Personal task updated successfully");
       // 根据当前视图模式刷新数据
       if (get().isTreeView) {
         await get().fetchJobTasksTree();
@@ -120,7 +120,7 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
   deleteJobTask: async (id) => {
     try {
       await JobTaskService.deleteJobTask(id);
-      message.success("Personal task deleted successfully");
+      // message.success("Personal task deleted successfully");
       // 根据当前视图模式刷新数据
       if (get().isTreeView) {
         await get().fetchJobTasksTree();

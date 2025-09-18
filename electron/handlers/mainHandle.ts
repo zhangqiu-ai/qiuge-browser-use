@@ -1,4 +1,4 @@
-import { ipcMain, BrowserWindow } from "electron";
+import { ipcMain, BrowserWindow, shell } from "electron";
 import {
   dialogHandler,
   filesHandler,
@@ -125,6 +125,16 @@ const mainHandle = (mainWindow: BrowserWindow) => {
       return await appHandler.updateMainWindowShortcut(mainWindow, shortcut);
     },
   );
+
+  ipcMain.handle(sysKeys.openExternalLink, async (_event, url: string) => {
+    try {
+      await shell.openExternal(url);
+      return true;
+    } catch (error) {
+      console.error("Failed to open external link:", error);
+      return false;
+    }
+  });
 };
 
 export { mainHandle };

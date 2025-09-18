@@ -407,6 +407,7 @@ const config = {
     },
     sysKeys: {
       getFileIcon: "getFileIcon",
+      openExternalLink: "openExternalLink",
     },
   },
   appStoreKeys: {

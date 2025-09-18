@@ -18,6 +18,7 @@ import { CustomTitleBar } from "./CustomTitleBar";
 import { NotificationDropdown } from "./NotificationDropdown";
 import { UnreadMessagesDropdown } from "./UnreadMessagesDropdown";
 import { rendererIpc } from "../../ipc";
+import { PromotionalInfo } from "./PromotionalInfo";
 
 interface MainLayoutProps {
   children: React.ReactNode;
@@ -182,7 +183,12 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
         title={t("title")}
         isDarkMode={isDarkMode}
         systemStatus={SystemStatus}
-        userAction={renderUserAction()}
+        userAction={
+          <div className="flex items-center space-x-2">
+            <PromotionalInfo isDarkMode={isDarkMode} />
+            {renderUserAction()}
+          </div>
+        }
         onElectronMinimize={
           isElectronEnv ? rendererIpc.minimizeWindow : undefined
         }

@@ -375,10 +375,10 @@ export const JobTasks = memo(() => {
           console.log("🚀 Sending to backend:", updateData);
 
           await updateJobTask(updateData);
-          message.success("个人任务更新成功");
+          message.success("任务更新成功");
         } else {
           await createJobTask(transformedValues);
-          message.success("个人任务创建成功");
+          message.success("任务创建成功");
         }
 
         handleFormClose();
@@ -408,11 +408,11 @@ export const JobTasks = memo(() => {
     (id: string) => {
       confirm({
         title: "确认删除",
-        content: "您确定要删除这条个人任务吗？此操作无法撤销。",
+        content: "您确定要删除这条任务吗？此操作无法撤销。",
         onOk: async () => {
           try {
             await deleteJobTask(id);
-            message.success("个人任务删除成功");
+            message.success("任务删除成功");
             // 如果当前在编辑这条记录，关闭表单
             if (editingRecord && editingRecord.id === id) {
               handleFormClose();
@@ -567,32 +567,36 @@ export const JobTasks = memo(() => {
         }}
       >
         <Spin spinning={isLoading}>
-          <JobTaskTable
-            JobTasks={isTreeView ? jobTasksTree : JobTasks}
-            count={count}
-            isLoading={isLoading}
-            queryParams={queryParams}
-            isTreeView={isTreeView}
-            columnsConfig={columnsConfig}
-            onColumnsConfigChange={setColumnsConfig}
-            onTableChange={handleTableChange}
-            onShowTaskInfo={handleShowTaskInfo}
-            onEdit={handleEdit}
-            onDelete={handleDelete}
-            molds={molds}
-            products={products}
-            users={users}
-            currentUserId={currentUserId}
-            onAccept={(id: string) => useJobTasksStore.getState().accept(id)}
-            onComplete={(id: string) =>
-              useJobTasksStore.getState().complete(id)
-            }
-            onArchive={(id: string) => useJobTasksStore.getState().archive(id)}
-            selectedTaskId={selectedTaskId}
-            onSelectTask={handleSelectTask}
-            onCopy={handleCopyTask}
-            onPaste={handlePasteTask}
-          />
+          <div className="table-scroll-container">
+            <JobTaskTable
+              JobTasks={isTreeView ? jobTasksTree : JobTasks}
+              count={count}
+              isLoading={isLoading}
+              queryParams={queryParams}
+              isTreeView={isTreeView}
+              columnsConfig={columnsConfig}
+              onColumnsConfigChange={setColumnsConfig}
+              onTableChange={handleTableChange}
+              onShowTaskInfo={handleShowTaskInfo}
+              onEdit={handleEdit}
+              onDelete={handleDelete}
+              molds={molds}
+              products={products}
+              users={users}
+              currentUserId={currentUserId}
+              onAccept={(id: string) => useJobTasksStore.getState().accept(id)}
+              onComplete={(id: string) =>
+                useJobTasksStore.getState().complete(id)
+              }
+              onArchive={(id: string) =>
+                useJobTasksStore.getState().archive(id)
+              }
+              selectedTaskId={selectedTaskId}
+              onSelectTask={handleSelectTask}
+              onCopy={handleCopyTask}
+              onPaste={handlePasteTask}
+            />
+          </div>
         </Spin>
       </div>
 
