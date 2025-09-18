@@ -6,6 +6,8 @@ import {
   DeleteOutlined,
   DownOutlined,
   RightOutlined,
+  CopyOutlined,
+  SnippetsOutlined,
 } from "@ant-design/icons";
 import { ColumnFilterDropdown } from "./ColumnFilterDropdown";
 import { ResizableColumnHeader } from "./ResizableColumnHeader";
@@ -116,6 +118,11 @@ interface JobTaskTableProps {
   onComplete: (id: string) => void;
   onArchive: (id: string) => void;
   onSortChange?: (column: string, direction: "asc" | "desc" | null) => void;
+  // 新增：选择与复制粘贴
+  selectedTaskId?: string | null;
+  onSelectTask?: (taskId: string | null) => void;
+  onCopy?: (task: JobTask) => void;
+  onPaste?: () => void; // 粘贴目标由父级根据 selectedTaskId 决定
   // 移除复杂的列拖拽功能，专注于设置页面的拖拽
 }
 
@@ -140,6 +147,10 @@ export const JobTaskTable = memo(
     onComplete,
     onArchive,
     onSortChange,
+    selectedTaskId,
+    onSelectTask,
+    onCopy,
+    onPaste,
   }: JobTaskTableProps) => {
     const [contextMenu, setContextMenu] = useState<{
       visible: boolean;
@@ -312,12 +323,13 @@ export const JobTaskTable = memo(
       return colorMap[priority] || "default";
     };
 
-    const handleRowClick = useCallback(
+    const handleRowDoubleClick = useCallback(
       (record: JobTask, event: React.MouseEvent) => {
-        // 检查是否点击了特定元素，如果是则阻止行点击
-        const target = event.target as HTMLElement;
+        // 仅处理鼠标左键双击
+        if ((event as React.MouseEvent).button !== 0) return;
 
-        // 检查是否点击了图片或其容器
+        // 检查是否点击了特定元素，如果是则阻止
+        const target = event.target as HTMLElement;
         if (
           target.closest(".ant-image") ||
           target.tagName === "IMG" ||
@@ -359,10 +371,16 @@ export const JobTaskTable = memo(
           case "delete":
             onDelete(contextMenu.record.id);
             break;
+          case "copy":
+            if (onCopy) onCopy(contextMenu.record);
+            break;
+          case "paste":
+            if (onPaste) onPaste();
+            break;
         }
         setContextMenu({ visible: false, x: 0, y: 0, record: null });
       },
-      [contextMenu.record, onEdit, onDelete],
+      [contextMenu.record, onEdit, onDelete, onCopy, onPaste],
     );
 
     const handleOverlayClick = useCallback(() => {
@@ -786,7 +804,7 @@ export const JobTaskTable = memo(
                     height={50}
                     src={firstImage.base64}
                     style={{ objectFit: "cover", borderRadius: 4 }}
-                    fallback="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+                    fallback="data:image/png;base64,aaaa=="
                   />
                 </Image.PreviewGroup>
                 {images.length > 1 && (
@@ -956,7 +974,7 @@ export const JobTaskTable = memo(
                       height={40}
                       src={`data:image/jpeg;base64,${mold.image_data}`}
                       style={{ objectFit: "cover", borderRadius: 4 }}
-                      fallback="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+                      fallback="data:image/png;base64,iVBORw=="
                     />
                   </div>
                 )}
@@ -1190,16 +1208,29 @@ export const JobTaskTable = memo(
             const isSubTask = indentLevel > 0;
 
             return {
-              onClick: (event) => handleRowClick(record, event),
+              onDoubleClick: (event) => handleRowDoubleClick(record, event),
               onContextMenu: (event) => handleContextMenu(record, event),
+              onClick: () => {
+                if (onSelectTask) onSelectTask(record.id);
+              },
               style: {
                 cursor: "pointer",
                 backgroundColor:
-                  isTreeView && isSubTask
-                    ? "rgba(24, 144, 255, 0.02)"
+                  selectedTaskId === record.id
+                    ? "rgba(24, 144, 255, 0.18)"
                     : "white",
                 borderLeft:
-                  isTreeView && isSubTask ? "3px solid #1890ff" : "none",
+                  selectedTaskId === record.id
+                    ? "4px solid #1890ff"
+                    : isTreeView && isSubTask
+                      ? "3px solid #1890ff"
+                      : "none",
+                outline:
+                  selectedTaskId === record.id ? "1px solid #91caff" : "none",
+                boxShadow:
+                  selectedTaskId === record.id
+                    ? "0 2px 8px rgba(24, 144, 255, 0.15)"
+                    : "none",
                 borderRadius: isTreeView && isSubTask ? "0 8px 8px 0" : "0",
                 transition: "all 0.2s ease",
                 position: "relative",
@@ -1207,21 +1238,32 @@ export const JobTaskTable = memo(
               onMouseEnter: (e: any) => {
                 const target = e.currentTarget;
                 if (isTreeView && isSubTask) {
-                  target.style.backgroundColor = "rgba(24, 144, 255, 0.08)";
+                  target.style.backgroundColor =
+                    selectedTaskId === record.id
+                      ? "rgba(24, 144, 255, 0.22)"
+                      : "rgba(24, 144, 255, 0.08)";
                   target.style.transform = "translateX(2px)";
                   target.style.boxShadow = "0 2px 8px rgba(24, 144, 255, 0.15)";
                 } else {
-                  target.style.backgroundColor = "#fafafa";
+                  if (selectedTaskId !== record.id) {
+                    target.style.backgroundColor = "#fafafa";
+                  }
                 }
               },
               onMouseLeave: (e: any) => {
                 const target = e.currentTarget;
                 if (isTreeView && isSubTask) {
-                  target.style.backgroundColor = "rgba(24, 144, 255, 0.02)";
+                  target.style.backgroundColor =
+                    selectedTaskId === record.id
+                      ? "rgba(24, 144, 255, 0.18)"
+                      : "white";
                   target.style.transform = "translateX(0)";
                   target.style.boxShadow = "none";
                 } else {
-                  target.style.backgroundColor = "white";
+                  target.style.backgroundColor =
+                    selectedTaskId === record.id
+                      ? "rgba(24, 144, 255, 0.18)"
+                      : "white";
                 }
               },
             };
@@ -1270,6 +1312,17 @@ export const JobTaskTable = memo(
                     icon: <DeleteOutlined />,
                     label: "删除",
                     danger: true,
+                  },
+                  { type: "divider" as const },
+                  {
+                    key: "copy",
+                    icon: <CopyOutlined />,
+                    label: "复制",
+                  },
+                  {
+                    key: "paste",
+                    icon: <SnippetsOutlined />,
+                    label: "粘贴",
                   },
                 ]}
               />

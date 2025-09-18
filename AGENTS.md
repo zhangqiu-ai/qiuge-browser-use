@@ -1,0 +1,31 @@
+# Repository Guidelines
+
+## Project Structure & Module Organization
+
+- UI code resides in `frontend/`, grouped by feature folders such as `pages/`, `components/`, `stores/`, and `hooks/`; shared assets live in `frontend/assets`, styles in `frontend/styles`, and cross-cutting config in `frontend/config`.
+- Electron process logic sits in `electron/`: `main.ts` boots the desktop shell, preload bridges are stored in `electron/preload/`, and IPC handlers in `electron/handlers/`.
+- Global runtime settings are defined in `config/index.ts`. Build output is written to `dist/` and `dist-electron/`. Infrastructure assets and sample env files stay in `server/`, which supports deployment automation but does not bundle with the desktop app.
+
+## Build, Test, and Development Commands
+
+- `npm install` installs dependencies; run it after editing `package.json` or regenerating `package-lock.json`.
+- `npm run dev` serves the renderer; `npm run electron:dev` launches Electron against the same Vite dev server; prefer `npm run electron:start` when testing the compiled main process.
+- `npm run build` emits the production renderer to `dist/`; pair with `npm run electron:build` to create distributables. `npm run electron:watch` keeps the desktop shell hot-reloaded during deeper debugging.
+- Quality checks: `npm run ts:check` executes `tsc --noEmit`, `npm run lint` enforces ESLint, `npm run clean` clears `node_modules/.vite`, `dist/`, and Electron caches.
+
+## Coding Style & Naming Conventions
+
+- Write new modules in TypeScript. Avoid `any` unless isolating legacy data; centralize shared types under `frontend/types/`.
+- Follow `.eslintrc.cjs` defaults, rely on editor-integrated Prettier with two-space indentation, PascalCase React components, camelCase utilities and hooks, kebab-case style classes.
+- Tailwind is enabled through Stylelint (`.stylelintrc.js`); prefer utility classes before custom CSS, and group design tokens in `frontend/styles/tokens.css` if needed.
+
+## Testing Guidelines
+
+- Automated tests are not yet configured. Document manual verification for each PR and attach screenshots or screen recordings for UI-facing changes.
+- When adding automated coverage, co-locate tests with their feature (e.g. `frontend/pages/Dashboard/__tests__/dashboard.spec.tsx`), mock IPC bridges, and wire a future `npm test` script so CI can run the suite.
+
+## Commit & Pull Request Guidelines
+
+- Use `<type>: <subject>` commit messages with lowercase subjects and the type list from `README.md` (`feat`, `fix`, `docs`, `chore`, etc.); keep optional bodies under 100 characters per line.
+- Squash related renderer and Electron changes together so type and lint checks stay green on every commit.
+- PRs should explain behavioural changes, link the tracking issue or task ID, showcase UI updates via screenshots, and call out configuration flips like `appConfig.requireAuth`.

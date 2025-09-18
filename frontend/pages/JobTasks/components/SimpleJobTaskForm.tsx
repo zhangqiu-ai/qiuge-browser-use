@@ -33,6 +33,7 @@ interface SimpleJobTaskFormProps {
   productUpdateStatuses: Record<string, string>;
   onDelete?: (id: string) => void;
   onSwitchToDetailed?: () => void; // 切换到详细模式的回调
+  availableParentTasks?: JobTask[]; // 可选的父任务列表
 }
 
 export const SimpleJobTaskForm = memo(
@@ -46,6 +47,7 @@ export const SimpleJobTaskForm = memo(
     productUpdateStatuses,
     onDelete,
     onSwitchToDetailed,
+    availableParentTasks = [],
   }: SimpleJobTaskFormProps) => {
     useEffect(() => {
       if (visible && editingRecord) {
@@ -58,6 +60,7 @@ export const SimpleJobTaskForm = memo(
           status: editingRecord.status,
           product_update_status: editingRecord.product_update_status,
           images: editingRecord.images || [],
+          parent_task_id: editingRecord.parent_task_id || null,
         };
         form.setFieldsValue(formData);
       } else if (visible && !editingRecord) {
@@ -66,6 +69,7 @@ export const SimpleJobTaskForm = memo(
           accepted_at: dayjs(), // 当前时间
           status: "pending", // 等待中
           product_update_status: "pending", // 待更新
+          parent_task_id: null,
         };
         form.setFieldsValue(defaultValues);
       }
@@ -240,6 +244,33 @@ export const SimpleJobTaskForm = memo(
                       {getProductUpdateStatusText(status)}
                     </Option>
                   ))}
+                </Select>
+              </Form.Item>
+            </Col>
+          </Row>
+
+          <Row gutter={16}>
+            <Col span={24}>
+              <Form.Item name="parent_task_id" label="父任务">
+                <Select
+                  placeholder="选择父任务（可选）"
+                  allowClear
+                  showSearch
+                  optionFilterProp="children"
+                >
+                  {availableParentTasks
+                    .filter(
+                      (task) => !editingRecord || task.id !== editingRecord.id,
+                    )
+                    .map((task) => (
+                      <Option key={task.id} value={task.id}>
+                        {task.task_level > 0
+                          ? "  ".repeat(task.task_level) + "└ "
+                          : ""}
+                        {task.title}
+                        {task.task_level > 0 && ` (层级${task.task_level})`}
+                      </Option>
+                    ))}
                 </Select>
               </Form.Item>
             </Col>
