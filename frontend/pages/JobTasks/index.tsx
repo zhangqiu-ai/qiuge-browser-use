@@ -99,6 +99,7 @@ export const JobTasks = memo(() => {
   const [clipboardTask, setClipboardTask] = useState<JobTask | null>(null);
   const [isSimpleMode, setIsSimpleMode] = useState(false);
   const [isSettingsVisible, setIsSettingsVisible] = useState(false);
+  const [isTableHovered, setIsTableHovered] = useState(false);
 
   // Form
   const [form] = Form.useForm();
@@ -177,6 +178,14 @@ export const JobTasks = memo(() => {
   // 选择任务（单击高亮）
   const handleSelectTask = useCallback((taskId: string | null) => {
     setSelectedTaskId(taskId);
+  }, []);
+
+  const handleTableMouseEnter = useCallback(() => {
+    setIsTableHovered(true);
+  }, []);
+
+  const handleTableMouseLeave = useCallback(() => {
+    setIsTableHovered(false);
   }, []);
 
   // 键盘快捷键（ESC/Ctrl+C/Ctrl+V）
@@ -260,6 +269,10 @@ export const JobTasks = memo(() => {
         return;
       }
 
+      if (!isTableHovered) {
+        return;
+      }
+
       const isCtrl = e.ctrlKey || e.metaKey;
       if (!isCtrl) return;
 
@@ -302,7 +315,13 @@ export const JobTasks = memo(() => {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [selectedTaskId, clipboardTask, getAllTasks, handlePasteTask]);
+  }, [
+    selectedTaskId,
+    clipboardTask,
+    getAllTasks,
+    handlePasteTask,
+    isTableHovered,
+  ]);
 
   const handleCreate = useCallback(() => {
     setEditingRecord(null);
@@ -375,10 +394,10 @@ export const JobTasks = memo(() => {
           console.log("🚀 Sending to backend:", updateData);
 
           await updateJobTask(updateData);
-          message.success("任务更新成功");
+          message.success("个人任务更新成功");
         } else {
           await createJobTask(transformedValues);
-          message.success("任务创建成功");
+          message.success("个人任务创建成功");
         }
 
         handleFormClose();
@@ -408,11 +427,11 @@ export const JobTasks = memo(() => {
     (id: string) => {
       confirm({
         title: "确认删除",
-        content: "您确定要删除这条任务吗？此操作无法撤销。",
+        content: "您确定要删除这条个人任务吗？此操作无法撤销。",
         onOk: async () => {
           try {
             await deleteJobTask(id);
-            message.success("任务删除成功");
+            message.success("个人任务删除成功");
             // 如果当前在编辑这条记录，关闭表单
             if (editingRecord && editingRecord.id === id) {
               handleFormClose();
@@ -567,7 +586,11 @@ export const JobTasks = memo(() => {
         }}
       >
         <Spin spinning={isLoading}>
-          <div className="table-scroll-container">
+          <div
+            className="table-scroll-container"
+            onMouseEnter={handleTableMouseEnter}
+            onMouseLeave={handleTableMouseLeave}
+          >
             <JobTaskTable
               JobTasks={isTreeView ? jobTasksTree : JobTasks}
               count={count}
