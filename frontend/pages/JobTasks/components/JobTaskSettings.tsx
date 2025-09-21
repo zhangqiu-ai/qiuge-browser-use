@@ -5,8 +5,10 @@ import {
   TableOutlined,
   EyeOutlined,
   ApartmentOutlined,
+  SnippetsOutlined,
 } from "@ant-design/icons";
 import { TableColumnSettings } from "./TableColumnSettings";
+import { TemplateManagement } from "./TemplateManagement";
 
 const { Title, Text } = Typography;
 
@@ -46,6 +48,26 @@ export const JobTaskSettings = memo(
               embedded={true}
               onSettingsSaved={onSettingsSaved}
             />
+          </div>
+        ),
+      },
+      {
+        key: "templates",
+        label: (
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <SnippetsOutlined />
+            <span>任务模板</span>
+          </div>
+        ),
+        children: (
+          <div style={{ padding: "16px 0" }}>
+            <Text
+              type="secondary"
+              style={{ marginBottom: 16, display: "block" }}
+            >
+              创建和管理任务模板，提高任务创建效率。
+            </Text>
+            <TemplateManagement embedded={true} />
           </div>
         ),
       },
@@ -107,7 +129,7 @@ export const JobTaskSettings = memo(
         }
         open={visible}
         onCancel={handleClose}
-        width={900}
+        width={1100}
         footer={[
           <Button key="close" onClick={handleClose}>
             关闭

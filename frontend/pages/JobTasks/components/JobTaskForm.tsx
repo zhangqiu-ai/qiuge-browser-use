@@ -10,18 +10,26 @@ import {
   Space,
   DatePicker,
   Switch,
+  Card,
+  Typography,
+  message,
 } from "antd";
 import {
   DeleteOutlined,
   AppstoreOutlined,
   FileTextOutlined,
+  SnippetsOutlined,
+  ClearOutlined,
 } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { JobTask } from "../../../api/slice/job-task/types";
+import { JobTaskTemplate } from "../../../api/slice/job-task-template/types";
 import { ImageListUploader } from "../../../components/ImageListUploader";
+import { getJobTaskTemplates } from "../utils/templateInitializer";
 
 const { Option } = Select;
 const { TextArea } = Input;
+const { Text } = Typography;
 
 interface JobTaskFormProps {
   visible: boolean;
@@ -64,6 +72,48 @@ export const JobTaskForm = memo(
     const [currentParentTaskId, setCurrentParentTaskId] = useState<
       string | null
     >(null);
+    const [selectedTemplate, setSelectedTemplate] =
+      useState<JobTaskTemplate | null>(null);
+    const [templates, setTemplates] = useState<JobTaskTemplate[]>([]);
+
+    // 加载模板数据
+    useEffect(() => {
+      const loadTemplates = () => {
+        const templates = getJobTaskTemplates();
+        setTemplates(templates);
+      };
+      loadTemplates();
+    }, []);
+
+    // 应用模板到表单
+    const applyTemplate = (template: JobTaskTemplate) => {
+      const templateData: any = {};
+
+      // 只应用模板中非空的字段
+      if (template.title) templateData.title = template.title;
+      if (template.task_content)
+        templateData.task_content = template.task_content;
+      if (template.priority) templateData.priority = template.priority;
+      if (template.notes) templateData.notes = template.notes;
+      if (template.status) templateData.status = template.status;
+      if (template.product_update_status)
+        templateData.product_update_status = template.product_update_status;
+      if (template.drawing_upload_status)
+        templateData.drawing_upload_status = template.drawing_upload_status;
+
+      // 设置默认的接手时间
+      templateData.accepted_at = dayjs();
+
+      form.setFieldsValue(templateData);
+      setSelectedTemplate(template);
+      message.success(`已应用模板：${template.name}`);
+    };
+
+    // 清除模板
+    const clearTemplate = () => {
+      setSelectedTemplate(null);
+      message.info("已清除模板");
+    };
 
     useEffect(() => {
       if (visible && editingRecord) {
@@ -213,6 +263,200 @@ export const JobTaskForm = memo(
             onFinish(values);
           }}
         >
+          {/* 模板选择区域 - 仅在新建任务时显示 */}
+          {!editingRecord && (
+            <Card
+              size="small"
+              style={{
+                marginBottom: 20,
+                backgroundColor: "#f8f9fa",
+                border: "1px solid #e3e6f0",
+                borderRadius: "8px",
+                boxShadow: "0 1px 3px rgba(0,0,0,0.1)",
+              }}
+            >
+              <div style={{ marginBottom: 12 }}>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    marginBottom: 8,
+                  }}
+                >
+                  <SnippetsOutlined
+                    style={{ color: "#1890ff", fontSize: "16px" }}
+                  />
+                  <Text strong style={{ fontSize: "14px", color: "#2c3e50" }}>
+                    选择任务模板
+                  </Text>
+                  <Text type="secondary" style={{ fontSize: "12px" }}>
+                    （可选，快速填充任务信息）
+                  </Text>
+                </div>
+              </div>
+
+              <Row gutter={16}>
+                <Col span={selectedTemplate ? 14 : 24}>
+                  <Select
+                    placeholder="选择模板快速填充任务信息"
+                    style={{ width: "100%" }}
+                    allowClear
+                    value={selectedTemplate?.id}
+                    onChange={(templateId) => {
+                      if (templateId) {
+                        const template = templates.find(
+                          (t) => t.id === templateId,
+                        );
+                        if (template) {
+                          applyTemplate(template);
+                        }
+                      }
+                    }}
+                    size="middle"
+                    dropdownStyle={{
+                      minWidth: "450px",
+                      maxWidth: "550px",
+                    }}
+                    optionLabelProp="label"
+                    dropdownRender={(menu) => (
+                      <div>
+                        {menu}
+                        <div
+                          style={{
+                            padding: "8px 12px",
+                            borderTop: "1px solid #f0f0f0",
+                            backgroundColor: "#fafafa",
+                          }}
+                        >
+                          <Text
+                            type="secondary"
+                            style={{ fontSize: "12px", lineHeight: "1.4" }}
+                          >
+                            💡 选择模板将自动填充相关字段，您可以随时修改
+                          </Text>
+                        </div>
+                      </div>
+                    )}
+                  >
+                    {templates.map((template) => (
+                      <Option
+                        key={template.id}
+                        value={template.id}
+                        label={template.name}
+                      >
+                        <div style={{ padding: "6px 0", lineHeight: "1.4" }}>
+                          <div
+                            style={{
+                              fontWeight: 500,
+                              fontSize: "13px",
+                              marginBottom: "4px",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {template.name}
+                          </div>
+                          <div
+                            style={{
+                              fontSize: "11px",
+                              color: "#666",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                              maxWidth: "100%",
+                            }}
+                          >
+                            <span
+                              style={{
+                                display: "inline-block",
+                                backgroundColor: "#f0f2f5",
+                                padding: "2px 6px",
+                                borderRadius: "3px",
+                                marginRight: "6px",
+                                fontSize: "10px",
+                              }}
+                            >
+                              {template.category}
+                            </span>
+                            {template.description && (
+                              <span title={template.description}>
+                                {template.description}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </Option>
+                    ))}
+                  </Select>
+                </Col>
+
+                {selectedTemplate && (
+                  <Col span={10}>
+                    <div
+                      style={{
+                        padding: "12px",
+                        backgroundColor: "#e6f7ff",
+                        borderRadius: "6px",
+                        border: "1px solid #91d5ff",
+                        position: "relative",
+                      }}
+                    >
+                      <div style={{ paddingRight: "28px" }}>
+                        <div
+                          style={{
+                            fontSize: "12px",
+                            color: "#666",
+                            marginBottom: "4px",
+                          }}
+                        >
+                          当前模板：
+                        </div>
+                        <div
+                          style={{
+                            fontSize: "13px",
+                            fontWeight: 600,
+                            color: "#1890ff",
+                            marginBottom: "2px",
+                            lineHeight: "1.3",
+                          }}
+                        >
+                          {selectedTemplate.name}
+                        </div>
+                        <div
+                          style={{
+                            fontSize: "11px",
+                            color: "#666",
+                            lineHeight: "1.2",
+                          }}
+                        >
+                          {selectedTemplate.category}
+                        </div>
+                      </div>
+                      <Button
+                        type="text"
+                        size="small"
+                        icon={<ClearOutlined />}
+                        onClick={clearTemplate}
+                        title="清除模板"
+                        style={{
+                          position: "absolute",
+                          top: "8px",
+                          right: "8px",
+                          width: "22px",
+                          height: "22px",
+                          padding: 0,
+                          minWidth: "22px",
+                        }}
+                      />
+                    </div>
+                  </Col>
+                )}
+              </Row>
+            </Card>
+          )}
+
           {!isSimpleMode && (
             <>
               <Row gutter={16}>

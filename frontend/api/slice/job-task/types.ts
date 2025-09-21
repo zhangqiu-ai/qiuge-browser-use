@@ -97,3 +97,71 @@ export interface TaskHierarchyItem extends JobTask {
   isExpanded?: boolean; // 是否展开子任务
   hasChildren?: boolean; // 是否有子任务
 }
+
+// 任务模板相关类型定义
+export interface JobTaskTemplate {
+  id: string;
+  name: string; // 模板名称
+  description?: string; // 模板描述
+  category: string; // 模板分类（模具设计、产品设计等）
+
+  // 模板字段（参考CreateJobTaskRequest，但都是可选的）
+  title?: string;
+  task_content?: string;
+  priority?: string;
+  notes?: string;
+
+  // 预设的状态和更新状态
+  status?: string;
+  product_update_status?: string;
+  drawing_upload_status?: string;
+
+  // 是否为系统内置模板
+  is_system: boolean;
+
+  // 创建和更新时间
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateJobTaskTemplateRequest {
+  name: string;
+  description?: string;
+  category: string;
+  title?: string;
+  task_content?: string;
+  priority?: string;
+  notes?: string;
+  status?: string;
+  product_update_status?: string;
+  drawing_upload_status?: string;
+  is_system?: boolean;
+}
+
+export interface UpdateJobTaskTemplateRequest
+  extends Partial<CreateJobTaskTemplateRequest> {
+  id: string;
+}
+
+export interface JobTaskTemplateQuery {
+  page?: number;
+  size?: number;
+  category?: string;
+  is_system?: boolean;
+}
+
+// 从模板创建任务的请求
+export interface CreateJobTaskFromTemplateRequest {
+  template_id: string;
+  // 可以覆盖模板中的字段
+  title?: string;
+  task_content?: string;
+  mold_id?: string;
+  product_id?: string;
+  assigned_to_id?: string;
+  handover_user_id?: string;
+  parent_task_id?: string | null;
+  accepted_at?: string;
+  required_completion_at?: string;
+  planned_completion_at?: string;
+}

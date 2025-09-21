@@ -36,6 +36,7 @@ import {
   JobTaskTableColumnsConfig,
   DEFAULT_JOB_TASK_TABLE_COLUMNS,
 } from "../../api/slice/user-setting/types";
+import { initializeDefaultTemplates } from "./utils/templateInitializer";
 
 const { confirm } = Modal;
 const { Search } = Input;
@@ -106,6 +107,9 @@ export const JobTasks = memo(() => {
 
   // Effects
   useEffect(() => {
+    // 初始化默认任务模板（仅在组件首次加载时执行）
+    initializeDefaultTemplates();
+
     // 始终获取平铺数据（用于父任务选择）
     fetchJobTasks(queryParams);
 
@@ -394,10 +398,10 @@ export const JobTasks = memo(() => {
           console.log("🚀 Sending to backend:", updateData);
 
           await updateJobTask(updateData);
-          message.success("个人任务更新成功");
+          message.success("任务更新成功");
         } else {
           await createJobTask(transformedValues);
-          message.success("个人任务创建成功");
+          message.success("任务创建成功");
         }
 
         handleFormClose();
@@ -427,11 +431,11 @@ export const JobTasks = memo(() => {
     (id: string) => {
       confirm({
         title: "确认删除",
-        content: "您确定要删除这条个人任务吗？此操作无法撤销。",
+        content: "您确定要删除这条任务吗？此操作无法撤销。",
         onOk: async () => {
           try {
             await deleteJobTask(id);
-            message.success("个人任务删除成功");
+            message.success("任务删除成功");
             // 如果当前在编辑这条记录，关闭表单
             if (editingRecord && editingRecord.id === id) {
               handleFormClose();
