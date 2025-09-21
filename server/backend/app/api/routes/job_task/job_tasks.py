@@ -185,6 +185,7 @@ async def list_job_tasks(
     assigned_to_id: Optional[UUID] = None,
     handover_user_id: Optional[UUID] = None,
     status: Optional[str] = None,
+    show_archived: Optional[bool] = None,
     current_user=Depends(
         get_current_user_with_permissions([Permission.JOB_TASK_READ])
     ),
@@ -220,6 +221,13 @@ async def list_job_tasks(
         query = query.where(JobTask.handover_user_id == handover_user_id)
     if status:
         query = query.where(JobTask.status == status)
+    
+    # 归档状态过滤
+    if show_archived is not None:
+        if show_archived:
+            query = query.where(JobTask.status == JobTaskStatus.ARCHIVED)
+        else:
+            query = query.where(JobTask.status != JobTaskStatus.ARCHIVED)
 
     # 按层级排序：先按task_level，再按task_order
     query = query.order_by(JobTask.task_level.asc(), JobTask.task_order.asc())
@@ -241,6 +249,7 @@ async def list_job_tasks_tree(
     assigned_to_id: Optional[UUID] = None,
     handover_user_id: Optional[UUID] = None,
     status: Optional[str] = None,
+    show_archived: Optional[bool] = None,
     current_user: User = Depends(
         get_current_user_with_permissions([Permission.JOB_TASK_READ])
     ),
@@ -275,6 +284,13 @@ async def list_job_tasks_tree(
         query = query.where(JobTask.handover_user_id == handover_user_id)
     if status:
         query = query.where(JobTask.status == status)
+    
+    # 归档状态过滤
+    if show_archived is not None:
+        if show_archived:
+            query = query.where(JobTask.status == JobTaskStatus.ARCHIVED)
+        else:
+            query = query.where(JobTask.status != JobTaskStatus.ARCHIVED)
 
     # 获取所有任务并按层级排序
     query = query.order_by(JobTask.task_level.asc(), JobTask.task_order.asc())

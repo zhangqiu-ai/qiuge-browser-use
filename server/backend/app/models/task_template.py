@@ -283,7 +283,7 @@ DEFAULT_JOB_TASK_TEMPLATES = [
         "module_type": ModuleType.JOB_TASK,
         "template_data": {
             "title": "拔模处理",
-            "task_content": "对玻璃模具进行专业处理，确保产品质量",
+            "task_content": "对模具进行拔模处理，确保产品脱模顺畅",
             "priority": "medium",
             "status": "pending",
             "product_update_status": "pending",

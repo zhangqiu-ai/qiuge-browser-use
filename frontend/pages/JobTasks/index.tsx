@@ -15,6 +15,9 @@ import {
   UnorderedListOutlined,
   ApartmentOutlined,
   SettingOutlined,
+  InboxOutlined,
+  FileTextOutlined,
+  AppstoreOutlined,
 } from "@ant-design/icons";
 import {
   useJobTasksStore,
@@ -64,9 +67,13 @@ export const JobTasks = memo(() => {
     // 新增的树形相关字段
     isTreeView,
     jobTasksTree,
-    fetchJobTasksTree,
     setTreeView,
     getAllTasks,
+    // 归档状态过滤
+    archiveFilter,
+    setArchiveFilter,
+    fetchJobTasksWithArchived,
+    fetchJobTasksTreeWithArchived,
   } = useJobTasksStore();
 
   const { molds, fetchMolds } = useMoldsStore();
@@ -113,9 +120,11 @@ export const JobTasks = memo(() => {
     // 始终获取平铺数据（用于父任务选择）
     fetchJobTasks(queryParams);
 
-    // 根据当前视图模式获取相应的显示数据
+    // 根据当前视图模式获取相应的显示数据（带归档过滤）
     if (isTreeView) {
-      fetchJobTasksTree();
+      fetchJobTasksTreeWithArchived();
+    } else {
+      fetchJobTasksWithArchived(queryParams);
     }
 
     fetchStatuses();
@@ -131,7 +140,8 @@ export const JobTasks = memo(() => {
   }, [
     isTreeView,
     fetchJobTasks,
-    fetchJobTasksTree,
+    fetchJobTasksWithArchived,
+    fetchJobTasksTreeWithArchived,
     queryParams,
     fetchStatuses,
     fetchProductUpdateStatuses,
@@ -146,13 +156,13 @@ export const JobTasks = memo(() => {
   // Handlers
   const handleTableChange = useCallback(
     (pagination: any) => {
-      fetchJobTasks({
+      fetchJobTasksWithArchived({
         ...queryParams,
         page: pagination.current,
         size: pagination.pageSize,
       });
     },
-    [fetchJobTasks, queryParams],
+    [fetchJobTasksWithArchived, queryParams],
   );
 
   const handleSearch = useCallback((value: string) => {
@@ -243,9 +253,9 @@ export const JobTasks = memo(() => {
 
       // 刷新数据
       if (isTreeView) {
-        await fetchJobTasksTree();
+        await fetchJobTasksTreeWithArchived();
       } else {
-        await fetchJobTasks(queryParams);
+        await fetchJobTasksWithArchived(queryParams);
       }
     } catch (e) {
       // store内已处理错误
@@ -255,8 +265,8 @@ export const JobTasks = memo(() => {
     selectedTaskId,
     createJobTask,
     isTreeView,
-    fetchJobTasksTree,
-    fetchJobTasks,
+    fetchJobTasksTreeWithArchived,
+    fetchJobTasksWithArchived,
     queryParams,
   ]);
 
@@ -405,11 +415,11 @@ export const JobTasks = memo(() => {
         }
 
         handleFormClose();
-        // 根据当前视图模式刷新数据
+        // 根据当前视图模式刷新数据（带归档过滤）
         if (isTreeView) {
-          await fetchJobTasksTree();
+          await fetchJobTasksTreeWithArchived();
         } else {
-          await fetchJobTasks(queryParams);
+          await fetchJobTasksWithArchived(queryParams);
         }
       } catch (e) {
         // Error is already handled by the store
@@ -420,8 +430,8 @@ export const JobTasks = memo(() => {
       createJobTask,
       updateJobTask,
       handleFormClose,
-      fetchJobTasks,
-      fetchJobTasksTree,
+      fetchJobTasksWithArchived,
+      fetchJobTasksTreeWithArchived,
       queryParams,
       isTreeView,
     ],
@@ -442,9 +452,9 @@ export const JobTasks = memo(() => {
             }
             // 根据当前视图模式刷新数据
             if (isTreeView) {
-              await fetchJobTasksTree();
+              await fetchJobTasksTreeWithArchived();
             } else {
-              await fetchJobTasks(queryParams);
+              await fetchJobTasksWithArchived(queryParams);
             }
           } catch (e) {
             // Error is already handled by the store
@@ -456,8 +466,8 @@ export const JobTasks = memo(() => {
       deleteJobTask,
       editingRecord,
       handleFormClose,
-      fetchJobTasks,
-      fetchJobTasksTree,
+      fetchJobTasksWithArchived,
+      fetchJobTasksTreeWithArchived,
       queryParams,
       isTreeView,
     ],
@@ -542,9 +552,77 @@ export const JobTasks = memo(() => {
               const newTreeView = value === "tree";
               setTreeView(newTreeView);
               if (newTreeView) {
-                fetchJobTasksTree();
+                fetchJobTasksTreeWithArchived();
               } else {
-                fetchJobTasks(queryParams);
+                fetchJobTasksWithArchived(queryParams);
+              }
+            }}
+            style={{
+              backgroundColor: "#f5f5f5",
+              borderRadius: "8px",
+              padding: "2px",
+            }}
+          />
+          {/* 归档状态切换 */}
+          <Segmented
+            value={archiveFilter}
+            options={[
+              {
+                label: (
+                  <div
+                    style={{
+                      padding: "4px 8px",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "6px",
+                    }}
+                  >
+                    <AppstoreOutlined style={{ fontSize: "14px" }} />
+                    <span>全部</span>
+                  </div>
+                ),
+                value: "all",
+              },
+              {
+                label: (
+                  <div
+                    style={{
+                      padding: "4px 8px",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "6px",
+                    }}
+                  >
+                    <InboxOutlined style={{ fontSize: "14px" }} />
+                    <span>未归档</span>
+                  </div>
+                ),
+                value: "unarchived",
+              },
+              {
+                label: (
+                  <div
+                    style={{
+                      padding: "4px 8px",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: "6px",
+                    }}
+                  >
+                    <FileTextOutlined style={{ fontSize: "14px" }} />
+                    <span>已归档</span>
+                  </div>
+                ),
+                value: "archived",
+              },
+            ]}
+            onChange={(value) => {
+              setArchiveFilter(value as "all" | "unarchived" | "archived");
+              // 刷新数据
+              if (isTreeView) {
+                fetchJobTasksTreeWithArchived();
+              } else {
+                fetchJobTasksWithArchived(queryParams);
               }
             }}
             style={{

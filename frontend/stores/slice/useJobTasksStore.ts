@@ -25,6 +25,9 @@ interface JobTasksState {
   jobTasksTree: JobTask[];
   isTreeView: boolean;
 
+  // 归档状态过滤
+  archiveFilter: "all" | "unarchived" | "archived";
+
   fetchJobTasks: (params: JobTaskQuery) => Promise<void>;
   createJobTask: (data: CreateJobTaskRequest) => Promise<void>;
   updateJobTask: (data: UpdateJobTaskRequest) => Promise<void>;
@@ -46,6 +49,11 @@ interface JobTasksState {
 
   // 获取所有任务（用于父任务选择）
   getAllTasks: () => JobTask[];
+
+  // 归档状态切换
+  setArchiveFilter: (filter: "all" | "unarchived" | "archived") => void;
+  fetchJobTasksWithArchived: (params: JobTaskQuery) => Promise<void>;
+  fetchJobTasksTreeWithArchived: () => Promise<void>;
 }
 
 export const useJobTasksStore = create<JobTasksState>((set, get) => ({
@@ -63,6 +71,9 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
   // 树形结构相关
   jobTasksTree: [],
   isTreeView: true,
+
+  // 归档状态过滤
+  archiveFilter: "unarchived",
 
   fetchJobTasks: async (params) => {
     set({ isLoading: true, error: null, queryParams: params });
@@ -86,9 +97,9 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
       // message.success("Personal task created successfully");
       // 根据当前视图模式刷新数据
       if (get().isTreeView) {
-        await get().fetchJobTasksTree();
+        await get().fetchJobTasksTreeWithArchived();
       } else {
-        await get().fetchJobTasks(get().queryParams);
+        await get().fetchJobTasksWithArchived(get().queryParams);
       }
     } catch (error: any) {
       console.error("❌ Store create error:", error);
@@ -105,9 +116,9 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
       // message.success("Personal task updated successfully");
       // 根据当前视图模式刷新数据
       if (get().isTreeView) {
-        await get().fetchJobTasksTree();
+        await get().fetchJobTasksTreeWithArchived();
       } else {
-        await get().fetchJobTasks(get().queryParams);
+        await get().fetchJobTasksWithArchived(get().queryParams);
       }
     } catch (error: any) {
       const errorMessage =
@@ -123,9 +134,9 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
       // message.success("Personal task deleted successfully");
       // 根据当前视图模式刷新数据
       if (get().isTreeView) {
-        await get().fetchJobTasksTree();
+        await get().fetchJobTasksTreeWithArchived();
       } else {
-        await get().fetchJobTasks(get().queryParams);
+        await get().fetchJobTasksWithArchived(get().queryParams);
       }
     } catch (error: any) {
       const errorMessage =
@@ -195,9 +206,9 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
       message.success("已接收任务");
       // 根据当前视图模式刷新数据
       if (get().isTreeView) {
-        await get().fetchJobTasksTree();
+        await get().fetchJobTasksTreeWithArchived();
       } else {
-        await get().fetchJobTasks(get().queryParams);
+        await get().fetchJobTasksWithArchived(get().queryParams);
       }
       await get().fetchUnread();
     } catch (error: any) {
@@ -213,9 +224,9 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
       message.success("已完成任务");
       // 根据当前视图模式刷新数据
       if (get().isTreeView) {
-        await get().fetchJobTasksTree();
+        await get().fetchJobTasksTreeWithArchived();
       } else {
-        await get().fetchJobTasks(get().queryParams);
+        await get().fetchJobTasksWithArchived(get().queryParams);
       }
       await get().fetchUnread();
     } catch (error: any) {
@@ -231,9 +242,9 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
       message.success("已归档任务");
       // 根据当前视图模式刷新数据
       if (get().isTreeView) {
-        await get().fetchJobTasksTree();
+        await get().fetchJobTasksTreeWithArchived();
       } else {
-        await get().fetchJobTasks(get().queryParams);
+        await get().fetchJobTasksWithArchived(get().queryParams);
       }
     } catch (error: any) {
       const errorMessage = error?.response?.data?.detail || "归档任务失败";
@@ -262,9 +273,9 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
       message.success("任务移动成功");
       // 根据当前视图刷新数据
       if (get().isTreeView) {
-        await get().fetchJobTasksTree();
+        await get().fetchJobTasksTreeWithArchived();
       } else {
-        await get().fetchJobTasks(get().queryParams);
+        await get().fetchJobTasksWithArchived(get().queryParams);
       }
     } catch (error: any) {
       const errorMessage = error?.response?.data?.detail || "任务移动失败";
@@ -282,5 +293,62 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
     const state = get();
     // 始终返回平铺数据，因为它包含所有任务（主任务和子任务）
     return state.JobTasks;
+  },
+
+  // 归档状态切换
+  setArchiveFilter: (filter) => {
+    set({ archiveFilter: filter });
+  },
+
+  // 带归档状态的获取方法
+  fetchJobTasksWithArchived: async (params) => {
+    const state = get();
+    let show_archived = null;
+    if (state.archiveFilter === "archived") {
+      show_archived = true;
+    } else if (state.archiveFilter === "unarchived") {
+      show_archived = false;
+    }
+    // archiveFilter === 'all' 时 show_archived 为 null，不过滤
+
+    const paramsWithArchived = {
+      ...params,
+      show_archived,
+    };
+    set({ isLoading: true, error: null, queryParams: paramsWithArchived });
+    try {
+      const { data, count } =
+        await JobTaskService.getJobTasks(paramsWithArchived);
+      set({ JobTasks: data, count, isLoading: false });
+    } catch (error: any) {
+      const errorMessage =
+        error?.response?.data?.detail || "Failed to fetch personal tasks";
+      message.error(errorMessage);
+      set({ error: errorMessage, isLoading: false });
+    }
+  },
+
+  fetchJobTasksTreeWithArchived: async () => {
+    const state = get();
+    let show_archived = null;
+    if (state.archiveFilter === "archived") {
+      show_archived = true;
+    } else if (state.archiveFilter === "unarchived") {
+      show_archived = false;
+    }
+    // archiveFilter === 'all' 时 show_archived 为 null，不过滤
+
+    set({ isLoading: true, error: null });
+    try {
+      const { data, count } = await JobTaskService.getJobTasksTree({
+        show_archived,
+      });
+      set({ jobTasksTree: data, count, isLoading: false });
+    } catch (error: any) {
+      const errorMessage =
+        error?.response?.data?.detail || "Failed to fetch task tree";
+      message.error(errorMessage);
+      set({ error: errorMessage, isLoading: false });
+    }
   },
 }));
