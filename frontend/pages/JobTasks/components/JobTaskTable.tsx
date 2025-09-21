@@ -335,6 +335,14 @@ export const JobTaskTable = memo(
       return colorMap[priority] || "default";
     };
 
+    // 备注颜色映射
+    const getNotesColor = (notes: string): string => {
+      const colorMap: Record<string, string> = {
+        notes: "default",
+      };
+      return colorMap[notes] || "default";
+    };
+
     const handleRowDoubleClick = useCallback(
       (record: JobTask, event: React.MouseEvent) => {
         // 仅处理鼠标左键双击
@@ -1154,6 +1162,23 @@ export const JobTaskTable = memo(
             <Tag color={getDrawingUploadStatusColor(status)}>
               {getDrawingUploadStatusText(status)}
             </Tag>
+          ),
+        },
+        {
+          title: (
+            <ResizableColumnHeader
+              title="备注"
+              width={columnsConfig.notes?.width || 20}
+              onWidthChange={(width) =>
+                handleColumnWidthChangeWithDebounce("notes", width)
+              }
+            />
+          ),
+          dataIndex: "notes",
+          key: "notes",
+          width: columnsConfig.notes?.width || 20,
+          render: (notes: string) => (
+            <span style={{ color: getNotesColor(notes) }}>{notes}</span>
           ),
         },
       ];

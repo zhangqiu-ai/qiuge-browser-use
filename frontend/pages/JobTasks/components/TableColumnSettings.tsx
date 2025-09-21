@@ -203,6 +203,7 @@ const COLUMN_DEFINITIONS = [
   { key: "required_completion_at", label: "要求完成", required: false },
   { key: "product_update_status", label: "产品更新", required: false },
   { key: "drawing_upload_status", label: "图纸上传", required: false },
+  { key: "notes", label: "备注", required: false },
 ];
 
 export const TableColumnSettings = memo(

@@ -112,20 +112,13 @@ export const JobTasks = memo(() => {
   // Form
   const [form] = Form.useForm();
 
-  // Effects
+  // Effects - 初始化数据加载
   useEffect(() => {
     // 初始化默认任务模板（仅在组件首次加载时执行）
     initializeDefaultTemplates();
 
     // 始终获取平铺数据（用于父任务选择）
     fetchJobTasks(queryParams);
-
-    // 根据当前视图模式获取相应的显示数据（带归档过滤）
-    if (isTreeView) {
-      fetchJobTasksTreeWithArchived();
-    } else {
-      fetchJobTasksWithArchived(queryParams);
-    }
 
     fetchStatuses();
     fetchProductUpdateStatuses();
@@ -138,10 +131,7 @@ export const JobTasks = memo(() => {
     // 加载表格列配置
     reloadColumnsConfig();
   }, [
-    isTreeView,
     fetchJobTasks,
-    fetchJobTasksWithArchived,
-    fetchJobTasksTreeWithArchived,
     queryParams,
     fetchStatuses,
     fetchProductUpdateStatuses,
@@ -152,6 +142,18 @@ export const JobTasks = memo(() => {
     fetchUsers,
     reloadColumnsConfig,
   ]);
+
+  // 单独处理视图模式变化时的数据获取
+  useEffect(() => {
+    // 根据当前视图模式获取相应的显示数据（带归档过滤）
+    if (isTreeView) {
+      useJobTasksStore.getState().fetchJobTasksTreeWithArchived();
+    } else {
+      // 使用当前的 queryParams，但不依赖它的变化
+      const currentQueryParams = useJobTasksStore.getState().queryParams;
+      useJobTasksStore.getState().fetchJobTasksWithArchived(currentQueryParams);
+    }
+  }, [isTreeView, archiveFilter]); // 只依赖视图模式和归档过滤状态
 
   // Handlers
   const handleTableChange = useCallback(
@@ -551,11 +553,7 @@ export const JobTasks = memo(() => {
             onChange={(value) => {
               const newTreeView = value === "tree";
               setTreeView(newTreeView);
-              if (newTreeView) {
-                fetchJobTasksTreeWithArchived();
-              } else {
-                fetchJobTasksWithArchived(queryParams);
-              }
+              // 数据获取由 useEffect 自动处理，不需要在这里手动调用
             }}
             style={{
               backgroundColor: "#f5f5f5",
@@ -618,12 +616,7 @@ export const JobTasks = memo(() => {
             ]}
             onChange={(value) => {
               setArchiveFilter(value as "all" | "unarchived" | "archived");
-              // 刷新数据
-              if (isTreeView) {
-                fetchJobTasksTreeWithArchived();
-              } else {
-                fetchJobTasksWithArchived(queryParams);
-              }
+              // 数据获取由 useEffect 自动处理，不需要在这里手动调用
             }}
             style={{
               backgroundColor: "#f5f5f5",

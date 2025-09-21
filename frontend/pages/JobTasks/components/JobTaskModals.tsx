@@ -103,7 +103,7 @@ export const JobTaskModals = memo(
 
     return (
       <Modal
-        title="个人任务详情"
+        title="任务详情"
         open={isTaskModalVisible}
         onCancel={onCloseTaskModal}
         footer={null}
