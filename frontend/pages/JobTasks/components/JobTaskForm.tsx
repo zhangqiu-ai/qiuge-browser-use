@@ -23,7 +23,7 @@ import {
 } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { JobTask } from "../../../api/slice/job-task/types";
-import { JobTaskTemplate } from "../../../api/slice/job-task-template/types";
+import { TaskTemplate } from "../../../api/slice/task-template/types";
 import { ImageListUploader } from "../../../components/ImageListUploader";
 import { getJobTaskTemplates } from "../utils/templateInitializer";
 
@@ -73,33 +73,37 @@ export const JobTaskForm = memo(
       string | null
     >(null);
     const [selectedTemplate, setSelectedTemplate] =
-      useState<JobTaskTemplate | null>(null);
-    const [templates, setTemplates] = useState<JobTaskTemplate[]>([]);
+      useState<TaskTemplate | null>(null);
+    const [templates, setTemplates] = useState<TaskTemplate[]>([]);
 
     // 加载模板数据
     useEffect(() => {
-      const loadTemplates = () => {
-        const templates = getJobTaskTemplates();
-        setTemplates(templates);
+      const loadTemplates = async () => {
+        try {
+          const templates = await getJobTaskTemplates();
+          setTemplates(templates);
+        } catch (error) {
+          console.error("加载模板失败:", error);
+        }
       };
       loadTemplates();
     }, []);
 
     // 应用模板到表单
-    const applyTemplate = (template: JobTaskTemplate) => {
+    const applyTemplate = (template: TaskTemplate) => {
+      const data = template.template_data || {};
       const templateData: any = {};
 
       // 只应用模板中非空的字段
-      if (template.title) templateData.title = template.title;
-      if (template.task_content)
-        templateData.task_content = template.task_content;
-      if (template.priority) templateData.priority = template.priority;
-      if (template.notes) templateData.notes = template.notes;
-      if (template.status) templateData.status = template.status;
-      if (template.product_update_status)
-        templateData.product_update_status = template.product_update_status;
-      if (template.drawing_upload_status)
-        templateData.drawing_upload_status = template.drawing_upload_status;
+      if (data.title) templateData.title = data.title;
+      if (data.task_content) templateData.task_content = data.task_content;
+      if (data.priority) templateData.priority = data.priority;
+      if (data.notes) templateData.notes = data.notes;
+      if (data.status) templateData.status = data.status;
+      if (data.product_update_status)
+        templateData.product_update_status = data.product_update_status;
+      if (data.drawing_upload_status)
+        templateData.drawing_upload_status = data.drawing_upload_status;
 
       // 设置默认的接手时间
       templateData.accepted_at = dayjs();

@@ -14,6 +14,7 @@ import {
   Card,
   Row,
   Col,
+  Tooltip,
 } from "antd";
 import {
   PlusOutlined,
@@ -24,14 +25,24 @@ import {
 } from "@ant-design/icons";
 import type { ColumnsType } from "antd/es/table";
 import {
-  JobTaskTemplate,
+  TaskTemplate,
   TEMPLATE_CATEGORIES,
-} from "../../../api/slice/job-task-template/types";
-import { useJobTasksStore } from "../../../stores";
+} from "../../../api/slice/task-template/types";
+import {
+  createTaskTemplate,
+  updateTaskTemplate,
+  deleteTaskTemplate,
+  copyTaskTemplate,
+} from "../../../api/slice/task-template/api";
+import { useJobTasksStore, useAuthStore } from "../../../stores";
 import {
   getJobTaskTemplates,
-  saveJobTaskTemplates,
+  resetToDefaultTemplates,
 } from "../utils/templateInitializer";
+import { MODULE_TYPES } from "../../../api/slice/task-template/types";
+import config from "../../../../config";
+
+const rendererConfig = config.appConfig;
 
 const { TextArea } = Input;
 const { Option } = Select;
@@ -44,30 +55,52 @@ interface TemplateManagementProps {
 export const TemplateManagement = memo(
   ({ embedded = false }: TemplateManagementProps) => {
     // 模拟数据管理 - 在实际项目中应该使用API
-    const [templates, setTemplates] = useState<JobTaskTemplate[]>([]);
-    const [loading] = useState(false);
+    const [templates, setTemplates] = useState<TaskTemplate[]>([]);
+    const [loading, setLoading] = useState(false);
     const [isModalVisible, setIsModalVisible] = useState(false);
-    const [editingTemplate, setEditingTemplate] =
-      useState<JobTaskTemplate | null>(null);
+    const [editingTemplate, setEditingTemplate] = useState<TaskTemplate | null>(
+      null,
+    );
     const [form] = Form.useForm();
 
     // 获取任务状态和产品更新状态选项
     const { statuses, productUpdateStatuses, priorities } = useJobTasksStore();
 
+    // 获取当前用户信息
+    const userInfo = useAuthStore((state) => state.userInfo);
+    const isSuperuser = userInfo?.is_superuser || false;
+
     // 初始化模板数据
     useEffect(() => {
-      const loadTemplates = () => {
-        const templates = getJobTaskTemplates();
-        setTemplates(templates);
-      };
-
       loadTemplates();
     }, []);
 
-    // 保存模板
-    const saveTemplates = (newTemplates: JobTaskTemplate[]) => {
-      setTemplates(newTemplates);
-      saveJobTaskTemplates(newTemplates);
+    const loadTemplates = async () => {
+      setLoading(true);
+      try {
+        const templates = await getJobTaskTemplates();
+        setTemplates(templates);
+      } catch (error) {
+        console.error("加载模板失败:", error);
+        message.error("加载模板失败");
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    // 恢复默认模板
+    const handleRestoreDefaults = async () => {
+      setLoading(true);
+      try {
+        await resetToDefaultTemplates();
+        await loadTemplates();
+        message.success("已恢复默认模板");
+      } catch (error) {
+        console.error("恢复默认模板失败:", error);
+        message.error("恢复默认模板失败");
+      } finally {
+        setLoading(false);
+      }
     };
 
     const handleCreate = () => {
@@ -76,57 +109,108 @@ export const TemplateManagement = memo(
       setIsModalVisible(true);
     };
 
-    const handleEdit = (template: JobTaskTemplate) => {
+    const handleEdit = (template: TaskTemplate) => {
       setEditingTemplate(template);
-      form.setFieldsValue(template);
+      // 设置表单值，包括模板数据
+      form.setFieldsValue({
+        ...template,
+        ...template.template_data,
+      });
       setIsModalVisible(true);
     };
 
-    const handleDelete = (id: string) => {
-      const newTemplates = templates.filter((t) => t.id !== id);
-      saveTemplates(newTemplates);
-      message.success("模板删除成功");
-    };
+    const handleDelete = async (id: string) => {
+      setLoading(true);
+      try {
+        if (rendererConfig.requireAuth) {
+          await deleteTaskTemplate(id);
+        }
+        await loadTemplates();
+        message.success("模板删除成功");
+      } catch (error: any) {
+        console.error("删除模板失败:", error);
 
-    const handleCopy = (template: JobTaskTemplate) => {
-      const newTemplate: JobTaskTemplate = {
-        ...template,
-        id: `template_${Date.now()}`,
-        name: `${template.name} - 副本`,
-        is_system: false,
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      };
-      const newTemplates = [...templates, newTemplate];
-      saveTemplates(newTemplates);
-      message.success("模板复制成功");
-    };
-
-    const handleSubmit = (values: any) => {
-      if (editingTemplate) {
-        // 更新模板
-        const newTemplates = templates.map((t) =>
-          t.id === editingTemplate.id
-            ? { ...t, ...values, updated_at: new Date().toISOString() }
-            : t,
-        );
-        saveTemplates(newTemplates);
-        message.success("模板更新成功");
-      } else {
-        // 创建新模板
-        const newTemplate: JobTaskTemplate = {
-          ...values,
-          id: `template_${Date.now()}`,
-          is_system: false,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        };
-        const newTemplates = [...templates, newTemplate];
-        saveTemplates(newTemplates);
-        message.success("模板创建成功");
+        if (error.response?.status === 403) {
+          message.error(error.response?.data?.detail || "没有权限删除此模板");
+        } else if (error.response?.status === 404) {
+          message.error("模板不存在");
+        } else {
+          message.error("删除模板失败");
+        }
+      } finally {
+        setLoading(false);
       }
-      setIsModalVisible(false);
-      form.resetFields();
+    };
+
+    const handleCopy = async (template: TaskTemplate) => {
+      setLoading(true);
+      try {
+        if (rendererConfig.requireAuth) {
+          await copyTaskTemplate(template.id, `${template.name} - 副本`);
+        }
+        await loadTemplates();
+        message.success("模板复制成功");
+      } catch (error: any) {
+        console.error("复制模板失败:", error);
+
+        if (error.response?.status === 400) {
+          message.error("模板名称冲突或数据无效");
+        } else if (error.response?.status === 404) {
+          message.error("源模板不存在");
+        } else {
+          message.error("复制模板失败");
+        }
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    const handleSubmit = async (values: any) => {
+      setLoading(true);
+      try {
+        const { name, description, category, ...templateData } = values;
+
+        const templatePayload = {
+          name,
+          description,
+          category,
+          module_type: MODULE_TYPES.JOB_TASK,
+          template_data: templateData,
+        };
+
+        if (editingTemplate) {
+          // 更新模板
+          if (rendererConfig.requireAuth) {
+            await updateTaskTemplate(editingTemplate.id, templatePayload);
+          }
+          message.success("模板更新成功");
+        } else {
+          // 创建新模板
+          if (rendererConfig.requireAuth) {
+            await createTaskTemplate(templatePayload);
+          }
+          message.success("模板创建成功");
+        }
+
+        await loadTemplates();
+        setIsModalVisible(false);
+        form.resetFields();
+      } catch (error: any) {
+        console.error("保存模板失败:", error);
+
+        // 处理具体的错误类型
+        if (error.response?.status === 403) {
+          message.error(error.response?.data?.detail || "没有权限操作此模板");
+        } else if (error.response?.status === 400) {
+          message.error(
+            error.response?.data?.detail || "模板名称已存在或数据无效",
+          );
+        } else {
+          message.error("保存模板失败");
+        }
+      } finally {
+        setLoading(false);
+      }
     };
 
     const handleCancel = () => {
@@ -168,13 +252,13 @@ export const TemplateManagement = memo(
       return priorityMap[priority] || priority;
     };
 
-    const columns: ColumnsType<JobTaskTemplate> = [
+    const columns: ColumnsType<TaskTemplate> = [
       {
         title: "模板名称",
         dataIndex: "name",
         key: "name",
         width: 160,
-        render: (name: string, record: JobTaskTemplate) => (
+        render: (name: string, record: TaskTemplate) => (
           <div>
             <div style={{ fontWeight: 500, fontSize: "14px" }}>{name}</div>
             {record.description && (
@@ -214,54 +298,56 @@ export const TemplateManagement = memo(
       },
       {
         title: "任务标题",
-        dataIndex: "title",
+        dataIndex: ["template_data", "title"],
         key: "title",
         width: 140,
         ellipsis: true,
-        render: (title: string) => (
+        render: (title: string, record: TaskTemplate) => (
           <span style={{ fontSize: "13px" }} title={title}>
-            {title || "-"}
+            {record.template_data?.title || "-"}
           </span>
         ),
       },
       {
         title: "优先级",
-        dataIndex: "priority",
+        dataIndex: ["template_data", "priority"],
         key: "priority",
         width: 80,
-        render: (priority?: string) => {
-          if (!priority) return <span style={{ color: "#999" }}>-</span>;
+        render: (_, record: TaskTemplate) => {
+          const priorityValue = record.template_data?.priority;
+          if (!priorityValue) return <span style={{ color: "#999" }}>-</span>;
           const color =
-            priority === "urgent"
+            priorityValue === "urgent"
               ? "red"
-              : priority === "high"
+              : priorityValue === "high"
                 ? "orange"
-                : priority === "medium"
+                : priorityValue === "medium"
                   ? "blue"
                   : "default";
           return (
             <Tag color={color} style={{ fontSize: "12px" }}>
-              {getPriorityText(priority)}
+              {getPriorityText(priorityValue)}
             </Tag>
           );
         },
       },
       {
         title: "状态",
-        dataIndex: "status",
+        dataIndex: ["template_data", "status"],
         key: "status",
         width: 90,
-        render: (status?: string) => {
-          if (!status) return <span style={{ color: "#999" }}>-</span>;
+        render: (_, record: TaskTemplate) => {
+          const statusValue = record.template_data?.status;
+          if (!statusValue) return <span style={{ color: "#999" }}>-</span>;
           const color =
-            status === "completed"
+            statusValue === "completed"
               ? "success"
-              : status === "in_progress"
+              : statusValue === "in_progress"
                 ? "processing"
                 : "warning";
           return (
             <Tag color={color} style={{ fontSize: "12px" }}>
-              {getStatusText(status)}
+              {getStatusText(statusValue)}
             </Tag>
           );
         },
@@ -285,46 +371,82 @@ export const TemplateManagement = memo(
         key: "actions",
         width: 180,
         fixed: "right",
-        render: (_, record: JobTaskTemplate) => (
-          <Space size={2}>
-            <Button
-              type="link"
-              size="small"
-              icon={<EditOutlined />}
-              onClick={() => handleEdit(record)}
-              style={{ padding: "4px 8px", fontSize: "12px" }}
-            >
-              编辑
-            </Button>
-            <Button
-              type="link"
-              size="small"
-              icon={<CopyOutlined />}
-              onClick={() => handleCopy(record)}
-              style={{ padding: "4px 8px", fontSize: "12px" }}
-            >
-              复制
-            </Button>
-            {!record.is_system && (
-              <Popconfirm
-                title="确定删除这个模板吗？"
-                onConfirm={() => handleDelete(record.id)}
-                okText="确定"
-                cancelText="取消"
-              >
+        render: (_, record: TaskTemplate) => {
+          // 判断是否可以编辑：非系统模板 或 是系统模板但用户是超级管理员
+          const canEdit =
+            !record.is_system || (record.is_system && isSuperuser);
+          // 判断是否可以删除：非系统模板 或 是系统模板但用户是超级管理员
+          const canDelete =
+            !record.is_system || (record.is_system && isSuperuser);
+
+          return (
+            <Space size={2}>
+              {canEdit ? (
                 <Button
                   type="link"
                   size="small"
-                  danger
-                  icon={<DeleteOutlined />}
+                  icon={<EditOutlined />}
+                  onClick={() => handleEdit(record)}
                   style={{ padding: "4px 8px", fontSize: "12px" }}
                 >
-                  删除
+                  编辑
                 </Button>
-              </Popconfirm>
-            )}
-          </Space>
-        ),
+              ) : (
+                <Tooltip title="只有超级管理员可以编辑系统模板">
+                  <Button
+                    type="link"
+                    size="small"
+                    icon={<EditOutlined />}
+                    disabled
+                    style={{ padding: "4px 8px", fontSize: "12px" }}
+                  >
+                    编辑
+                  </Button>
+                </Tooltip>
+              )}
+              <Button
+                type="link"
+                size="small"
+                icon={<CopyOutlined />}
+                onClick={() => handleCopy(record)}
+                style={{ padding: "4px 8px", fontSize: "12px" }}
+              >
+                复制
+              </Button>
+              {canDelete ? (
+                <Popconfirm
+                  title="确定删除这个模板吗？"
+                  onConfirm={() => handleDelete(record.id)}
+                  okText="确定"
+                  cancelText="取消"
+                >
+                  <Button
+                    type="link"
+                    size="small"
+                    danger
+                    icon={<DeleteOutlined />}
+                    style={{ padding: "4px 8px", fontSize: "12px" }}
+                  >
+                    删除
+                  </Button>
+                </Popconfirm>
+              ) : (
+                <Tooltip title="只有超级管理员可以删除系统模板">
+                  <Button
+                    type="link"
+                    size="small"
+                    danger
+                    icon={<DeleteOutlined />}
+                    disabled
+                    style={{ padding: "4px 8px", fontSize: "12px" }}
+                  >
+                    删除
+                  </Button>
+                </Tooltip>
+              )}
+            </Space>
+          );
+        },
       },
     ];
 
@@ -352,18 +474,30 @@ export const TemplateManagement = memo(
               创建和管理任务模板，提高任务创建效率
             </Text>
           </div>
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={handleCreate}
-            style={{
-              borderRadius: "6px",
-              boxShadow: "0 2px 4px rgba(24, 144, 255, 0.2)",
-              fontWeight: "500",
-            }}
-          >
-            新建模板
-          </Button>
+          <Space>
+            <Button
+              type="default"
+              onClick={handleRestoreDefaults}
+              style={{
+                borderRadius: "6px",
+                fontWeight: "500",
+              }}
+            >
+              恢复默认
+            </Button>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={handleCreate}
+              style={{
+                borderRadius: "6px",
+                boxShadow: "0 2px 4px rgba(24, 144, 255, 0.2)",
+                fontWeight: "500",
+              }}
+            >
+              新建模板
+            </Button>
+          </Space>
         </div>
 
         <div

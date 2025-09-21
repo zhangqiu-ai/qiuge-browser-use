@@ -73,6 +73,12 @@ class Permission(str, Enum):
     MOLD_QUOTATION_UPDATE = "mold:quotation:update"
     MOLD_QUOTATION_DELETE = "mold:quotation:delete"
 
+    # 任务模板权限
+    READ_TASK_TEMPLATE = "task_template:read"
+    WRITE_TASK_TEMPLATE = "task_template:write"
+    DELETE_TASK_TEMPLATE = "task_template:delete"
+    ADMIN_TASK_TEMPLATE = "task_template:admin"
+
 
 # 默认角色权限配置
 DEFAULT_ROLE_PERMISSIONS: Dict[RoleType, List[Permission]] = {
@@ -117,6 +123,11 @@ DEFAULT_ROLE_PERMISSIONS: Dict[RoleType, List[Permission]] = {
         Permission.MOLD_QUOTATION_READ,
         Permission.MOLD_QUOTATION_UPDATE,
         Permission.MOLD_QUOTATION_DELETE,
+        # 任务模板权限
+        Permission.READ_TASK_TEMPLATE,
+        Permission.WRITE_TASK_TEMPLATE,
+        Permission.DELETE_TASK_TEMPLATE,
+        Permission.ADMIN_TASK_TEMPLATE,
     ],
     RoleType.ADMIN: [
         # 系统权限
@@ -175,6 +186,10 @@ DEFAULT_ROLE_PERMISSIONS: Dict[RoleType, List[Permission]] = {
         Permission.MOLD_DEVELOPMENT_READ,
         # 模具修改权限
         Permission.MOLD_MODIFICATION_READ,
+        # 任务模板权限
+        Permission.READ_TASK_TEMPLATE,
+        Permission.WRITE_TASK_TEMPLATE,
+        Permission.DELETE_TASK_TEMPLATE,
     ],
     RoleType.GUEST: [
         Permission.VIEW_USERS,
@@ -185,6 +200,8 @@ DEFAULT_ROLE_PERMISSIONS: Dict[RoleType, List[Permission]] = {
         Permission.MOLD_QUOTATION_DELETE,
         Permission.MOLD_DEVELOPMENT_READ,
         Permission.MOLD_MODIFICATION_READ,
+        # 任务模板权限
+        Permission.READ_TASK_TEMPLATE,
     ],
 }
 
@@ -225,4 +242,9 @@ PERMISSION_DESCRIPTIONS: Dict[Permission, str] = {
     Permission.MOLD_MODIFICATION_READ: "查看模具修改记录",
     Permission.MOLD_MODIFICATION_UPDATE: "更新模具修改记录",
     Permission.MOLD_MODIFICATION_DELETE: "删除模具修改记录",
+    # 任务模板权限
+    Permission.READ_TASK_TEMPLATE: "查看任务模板",
+    Permission.WRITE_TASK_TEMPLATE: "创建和编辑任务模板",
+    Permission.DELETE_TASK_TEMPLATE: "删除任务模板",
+    Permission.ADMIN_TASK_TEMPLATE: "管理任务模板（包括恢复默认模板）",
 }

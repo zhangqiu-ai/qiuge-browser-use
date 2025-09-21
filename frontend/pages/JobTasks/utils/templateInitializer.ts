@@ -1,33 +1,60 @@
-import { JobTaskTemplate } from "../../../api/slice/job-task-template/types";
-import { DEFAULT_TEMPLATES } from "../../../api/slice/job-task-template/types";
+import {
+  TaskTemplate,
+  FALLBACK_TASK_TEMPLATES,
+  MODULE_TYPES,
+} from "../../../api/slice/task-template/types";
+import {
+  getTaskTemplates,
+  restoreDefaultTemplates,
+} from "../../../api/slice/task-template/api";
+import config from "../../../../config";
+
+const rendererConfig = config.appConfig;
 
 /**
  * 初始化默认任务模板数据
- * 如果本地存储中没有模板数据，则使用默认模板进行初始化
+ * 根据配置选择使用后端API或本地存储
  */
-export const initializeDefaultTemplates = (): JobTaskTemplate[] => {
+export const initializeDefaultTemplates = async (): Promise<TaskTemplate[]> => {
   const STORAGE_KEY = "jobTaskTemplates";
   const STORAGE_VERSION_KEY = "jobTaskTemplatesVersion";
-  const CURRENT_VERSION = "1.0.0";
+  const CURRENT_VERSION = "2.0.0"; // 升级版本号以支持后端API
 
   try {
-    // 检查版本，如果版本不匹配则重新初始化
+    // 如果启用后端认证，优先使用后端API
+    if (rendererConfig.requireAuth) {
+      try {
+        const response = await getTaskTemplates({
+          module_type: MODULE_TYPES.JOB_TASK,
+          is_active: true,
+        });
+
+        if (response.data.length > 0) {
+          console.log(`从后端加载了 ${response.data.length} 个任务模板`);
+          return response.data;
+        }
+      } catch (error) {
+        console.warn("从后端加载模板失败，使用本地默认模板:", error);
+      }
+    }
+
+    // Fallback到本地存储或默认模板
     const savedVersion = localStorage.getItem(STORAGE_VERSION_KEY);
     const savedTemplates = localStorage.getItem(STORAGE_KEY);
 
     if (savedVersion === CURRENT_VERSION && savedTemplates) {
-      // 版本匹配且有数据，直接返回保存的模板
       return JSON.parse(savedTemplates);
     }
 
-    // 版本不匹配或没有数据，使用默认模板初始化
-    console.log("初始化默认任务模板数据...");
+    // 使用前端简化的fallback模板
+    console.log("使用fallback模板数据...");
 
-    const defaultTemplates: JobTaskTemplate[] = DEFAULT_TEMPLATES.map(
+    const defaultTemplates: TaskTemplate[] = FALLBACK_TASK_TEMPLATES.map(
       (template, index) => ({
-        id: `template_${index + 1}`,
+        id: `fallback_template_${index + 1}`,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
+        created_by_id: undefined,
         ...template,
       }),
     );
@@ -46,18 +73,33 @@ export const initializeDefaultTemplates = (): JobTaskTemplate[] => {
 
 /**
  * 获取所有任务模板
+ * 优先从后端API获取，失败时使用本地存储
  */
-export const getJobTaskTemplates = (): JobTaskTemplate[] => {
-  const STORAGE_KEY = "jobTaskTemplates";
-
+export const getJobTaskTemplates = async (): Promise<TaskTemplate[]> => {
   try {
+    // 如果启用后端认证，优先使用后端API
+    if (rendererConfig.requireAuth) {
+      try {
+        const response = await getTaskTemplates({
+          module_type: MODULE_TYPES.JOB_TASK,
+          is_active: true,
+        });
+        return response.data;
+      } catch (error) {
+        console.warn("从后端加载模板失败，使用本地缓存:", error);
+      }
+    }
+
+    // Fallback到本地存储
+    const STORAGE_KEY = "jobTaskTemplates";
     const savedTemplates = localStorage.getItem(STORAGE_KEY);
+
     if (savedTemplates) {
       return JSON.parse(savedTemplates);
     }
 
     // 如果没有模板数据，初始化默认模板
-    return initializeDefaultTemplates();
+    return await initializeDefaultTemplates();
   } catch (error) {
     console.error("获取任务模板失败:", error);
     return [];
@@ -65,9 +107,41 @@ export const getJobTaskTemplates = (): JobTaskTemplate[] => {
 };
 
 /**
- * 保存任务模板
+ * 同步版本：获取所有任务模板（用于兼容现有代码）
  */
-export const saveJobTaskTemplates = (templates: JobTaskTemplate[]): void => {
+export const getJobTaskTemplatesSync = (): TaskTemplate[] => {
+  try {
+    const STORAGE_KEY = "jobTaskTemplates";
+    const savedTemplates = localStorage.getItem(STORAGE_KEY);
+
+    if (savedTemplates) {
+      return JSON.parse(savedTemplates);
+    }
+
+    // 如果没有本地模板，返回简化的fallback模板
+    return FALLBACK_TASK_TEMPLATES.map((template, index) => ({
+      id: `fallback_template_${index + 1}`,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+      created_by_id: undefined,
+      ...template,
+    }));
+  } catch (error) {
+    console.error("获取任务模板失败:", error);
+    return [];
+  }
+};
+
+/**
+ * 保存任务模板到本地存储（仅在非认证模式下使用）
+ */
+export const saveJobTaskTemplates = (templates: TaskTemplate[]): void => {
+  // 如果启用了后端认证，不允许直接保存到本地存储
+  if (rendererConfig.requireAuth) {
+    console.warn("启用后端认证时，不能直接保存模板到本地存储");
+    return;
+  }
+
   const STORAGE_KEY = "jobTaskTemplates";
 
   try {
@@ -80,32 +154,72 @@ export const saveJobTaskTemplates = (templates: JobTaskTemplate[]): void => {
 /**
  * 根据ID获取单个模板
  */
-export const getJobTaskTemplateById = (id: string): JobTaskTemplate | null => {
-  const templates = getJobTaskTemplates();
+export const getJobTaskTemplateById = async (
+  id: string,
+): Promise<TaskTemplate | null> => {
+  const templates = await getJobTaskTemplates();
   return templates.find((template) => template.id === id) || null;
 };
 
 /**
  * 根据分类获取模板
  */
-export const getJobTaskTemplatesByCategory = (
+export const getJobTaskTemplatesByCategory = async (
   category: string,
-): JobTaskTemplate[] => {
-  const templates = getJobTaskTemplates();
+): Promise<TaskTemplate[]> => {
+  const templates = await getJobTaskTemplates();
   return templates.filter((template) => template.category === category);
 };
 
 /**
- * 重置为默认模板（用于测试或重置功能）
+ * 重置为默认模板
  */
-export const resetToDefaultTemplates = (): JobTaskTemplate[] => {
-  const STORAGE_KEY = "jobTaskTemplates";
-  const STORAGE_VERSION_KEY = "jobTaskTemplatesVersion";
+export const resetToDefaultTemplates = async (): Promise<TaskTemplate[]> => {
+  try {
+    // 如果启用后端认证，使用后端API恢复默认模板
+    if (rendererConfig.requireAuth) {
+      try {
+        await restoreDefaultTemplates({
+          module_type: MODULE_TYPES.JOB_TASK,
+          confirm: true,
+        });
 
-  // 清除现有数据
-  localStorage.removeItem(STORAGE_KEY);
-  localStorage.removeItem(STORAGE_VERSION_KEY);
+        // 重新获取模板
+        const response = await getTaskTemplates({
+          module_type: MODULE_TYPES.JOB_TASK,
+          is_active: true,
+        });
 
-  // 重新初始化
-  return initializeDefaultTemplates();
+        console.log(`已从后端恢复 ${response.data.length} 个默认模板`);
+        return response.data;
+      } catch (error) {
+        console.error("从后端恢复默认模板失败:", error);
+      }
+    }
+
+    // Fallback到本地重置
+    const STORAGE_KEY = "jobTaskTemplates";
+    const STORAGE_VERSION_KEY = "jobTaskTemplatesVersion";
+
+    // 清除现有数据
+    localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(STORAGE_VERSION_KEY);
+
+    // 重新初始化
+    return await initializeDefaultTemplates();
+  } catch (error) {
+    console.error("重置默认模板失败:", error);
+    return [];
+  }
+};
+
+// 为了向后兼容，提供同步版本的函数
+export const initializeDefaultTemplatesSync = (): TaskTemplate[] => {
+  return FALLBACK_TASK_TEMPLATES.map((template, index) => ({
+    id: `fallback_template_${index + 1}`,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+    created_by_id: undefined,
+    ...template,
+  }));
 };

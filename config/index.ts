@@ -329,6 +329,17 @@ const config = {
       move: "/api/v1/job-tasks/{id}/move",
       jobTaskWs: "ws://localhost:8000/api/v1/ws/job-tasks",
     },
+    taskTemplate: {
+      getAll: "/api/v1/task-templates",
+      getOne: "/api/v1/task-templates/{id}",
+      create: "/api/v1/task-templates",
+      update: "/api/v1/task-templates/{id}",
+      delete: "/api/v1/task-templates/{id}",
+      copy: "/api/v1/task-templates/{id}/copy",
+      restoreDefaults: "/api/v1/task-templates/restore-defaults",
+      getCategories: "/api/v1/task-templates/categories/list",
+      getModuleTypes: "/api/v1/task-templates/module-types/list",
+    },
     chat: {
       getMessages: "/api/v1/chat/messages",
       getMessage: "/api/v1/chat/messages/{id}",

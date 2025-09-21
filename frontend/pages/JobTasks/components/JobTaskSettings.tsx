@@ -61,12 +61,6 @@ export const JobTaskSettings = memo(
         ),
         children: (
           <div style={{ padding: "16px 0" }}>
-            <Text
-              type="secondary"
-              style={{ marginBottom: 16, display: "block" }}
-            >
-              创建和管理任务模板，提高任务创建效率。
-            </Text>
             <TemplateManagement embedded={true} />
           </div>
         ),

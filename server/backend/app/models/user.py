@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from .chat.chat_message import ChatMessage
     from .chat.chat_group import ChatGroup, ChatGroupMember
     from .user_setting import UserSetting
+    from .task_template import TaskTemplate
 
 
 # Shared properties
@@ -107,6 +108,9 @@ class User(UserBase, table=True):
     
     # 用户设置关联
     user_settings: List["UserSetting"] = Relationship(back_populates="user", cascade_delete=True)
+    
+    # 任务模板关联
+    created_task_templates: List["TaskTemplate"] = Relationship(back_populates="created_by")
 
     def get_all_permissions(self) -> List[str]:
         """获取用户的所有权限（角色权限 + 扩展权限）"""

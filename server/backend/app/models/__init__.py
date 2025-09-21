@@ -23,6 +23,7 @@ from .assembly.assembly import *
 from .job_task.job_task import *
 from .job_task.job_task_log import *
 from .job_task.job_task_user_state import *
+from .task_template import *
 
 # It's often better to explicitly list what `from ... import *` will export.
 # However, dynamically gathering these can be complex. For simplicity,
@@ -78,6 +79,8 @@ __all__ = [
     "JobTask", "JobTaskBase", "JobTaskCreate", "JobTaskUpdate", "JobTaskPublic", "JobTasksPublic", "JobTaskStatus", "JobTaskPriority",
     "JobTaskLog", "JobTaskLogCreate", "JobTaskLogsPublic",
     "JobTaskUserState", "JobTaskUserStatePublic",
+    # from .task_template
+    "TaskTemplate", "TaskTemplateBase", "TaskTemplateCreate", "TaskTemplateUpdate", "TaskTemplatePublic", "TaskTemplatesPublic",
     # from .chat
     "ChatMessage", "MessageType", "ChatGroup", "ChatGroupMember",
 ]
