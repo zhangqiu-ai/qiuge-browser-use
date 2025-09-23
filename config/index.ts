@@ -175,6 +175,7 @@ const config = {
   apiPaths: {
     system: {
       getSystemStatus: "/api/v1/system/status",
+      systemStatusWs: "ws://localhost:8000/api/v1/ws/system-status",
     },
     cronTask: {
       createTask: "/api/v1/cron/tasks",

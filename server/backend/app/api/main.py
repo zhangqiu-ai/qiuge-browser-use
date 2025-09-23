@@ -21,6 +21,7 @@ from app.api.routes.supplier import suppliers
 from app.api.routes.assembly import assembly
 from app.api.routes.job_task import job_tasks
 from app.api.routes.job_task import ws as job_task_ws
+from app.api.routes.system import ws as system_ws
 from app.api.routes.task_template import task_templates
 from app.api.routes import chat
 
@@ -58,6 +59,7 @@ api_router.include_router(suppliers.router)
 api_router.include_router(assembly.router)
 api_router.include_router(job_tasks.router)
 api_router.include_router(job_task_ws.router)
+api_router.include_router(system_ws.router)
 api_router.include_router(task_templates.router)
 
 # Chat routes
