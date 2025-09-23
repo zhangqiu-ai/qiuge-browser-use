@@ -245,6 +245,21 @@ DEFAULT_JOB_TASK_TEMPLATES = [
         },
         "is_system": True,
     },
+    {
+        "name": "改模",
+        "description": "模具修改模任务",
+        "category": TemplateCategory.MOLD_DESIGN,
+        "module_type": ModuleType.JOB_TASK,
+        "template_data": {
+            "title": "改模",
+            "task_content": "根据设计要求改模，包括改模原因、改模内容、改模时间等",
+            "priority": "medium",
+            "status": "pending",
+            "product_update_status": "pending",
+            "drawing_upload_status": "pending",
+        },
+        "is_system": True,
+    },
     # 产品设计类模板
     {
         "name": "外观定义",
