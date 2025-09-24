@@ -19,8 +19,26 @@ fileConfig(config.config_file_name)
 # target_metadata = mymodel.Base.metadata
 # target_metadata = None
 
-from app.models import *  # noqa
 from app.core.config import settings # noqa
+from app.models.auth import *
+from app.models.common import *
+from app.models.cron_task import *
+from app.models.customer.customer import *
+from app.models.item import *
+from app.models.mold.mold import *
+from app.models.mold_development.mold_development import *
+from app.models.mold_modification.mold_modification import *
+from app.models.plastic.plastic import *
+from app.models.position.position import *
+from app.models.position.position_type import *
+from app.models.product.product import *
+from app.models.project.project import *
+from app.models.quotation.quotation import *
+from app.models.role.role import *
+from app.models.steel.steel import *
+from app.models.supplier.supplier import *
+from app.models.trial_molding.trial_molding import *
+from app.models.user import *
 
 target_metadata = SQLModel.metadata
 

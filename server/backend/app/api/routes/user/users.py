@@ -20,8 +20,10 @@ from app.models import (
     User,
     UserCreate,
     UserPublic,
+    UserPublicBasic,
     UserRegister,
     UsersPublic,
+    UsersPublicBasic,
     UserUpdate,
     Role,
 )
@@ -39,6 +41,60 @@ from app.my_logger import log
 router = APIRouter(prefix="/users", tags=["users"])
 
 
+@router.get("/public", response_model=UsersPublicBasic)
+async def read_users_public(
+    session: AsyncSession = Depends(deps.get_session), 
+    skip: int = 0, 
+    limit: int = 100
+) -> Any:
+    """
+    获取用户公开信息列表。不需要认证，仅返回安全的公开字段。
+    """
+    count_statement = select(func.count()).select_from(User).where(User.is_active == True)
+    count_result = await session.exec(count_statement)
+    count = count_result.one()
+
+    statement = select(User).where(User.is_active == True).offset(skip).limit(limit)
+    result = await session.exec(statement)
+    users = result.all()
+
+    public_users = []
+    for user in users:
+        public_users.append(UserPublicBasic(
+            id=user.id,
+            username=user.username,
+            nickname=user.nickname,
+            has_avatar=user.avatar is not None,
+            employee_id=user.employee_id,
+        ))
+
+    return UsersPublicBasic(data=public_users, count=count)
+
+
+@router.get("/public/{user_id}", response_model=UserPublicBasic)
+async def read_user_public(
+    user_id: uuid.UUID,
+    session: AsyncSession = Depends(deps.get_session),
+) -> Any:
+    """
+    获取指定用户的公开信息。不需要认证，仅返回安全的公开字段。
+    """
+    user = await session.get(User, user_id)
+    if not user or not user.is_active:
+        raise HTTPException(
+            status_code=404,
+            detail="User not found",
+        )
+
+    return UserPublicBasic(
+        id=user.id,
+        username=user.username,
+        nickname=user.nickname,
+        has_avatar=user.avatar is not None,
+        employee_id=user.employee_id,
+    )
+
+
 @router.get(
     "/",
     dependencies=[Depends(deps.get_current_active_superuser)],
@@ -52,17 +108,18 @@ async def read_users(
     """
 
     count_statement = select(func.count()).select_from(User)
-    count = (await session.exec(count_statement)).one()
+    count_result = await session.exec(count_statement)
+    count = count_result.one()
 
     statement = select(User, Role).join(Role, isouter=True).offset(skip).limit(limit)
-    results = (await session.exec(statement)).all()
+    results_result = await session.exec(statement)
+    results = results_result.all()
 
     users = []
     for user, role in results:
-        user_dict = user.model_dump()
-        user_dict["role_name"] = role.name if role else None
-        user_dict["permissions"] = role.permissions if role else []
-        users.append(UserPublic(**user_dict))
+        # 使用 convert_to_user_public 函数来正确合并权限
+        user_public = await convert_to_user_public(user, session)
+        users.append(user_public)
 
     return UsersPublic(data=users, count=count)
 
@@ -104,18 +161,24 @@ async def convert_to_user_public(user: User, session: AsyncSession) -> UserPubli
     if user.role_id:
         role = await session.get(Role, user.role_id)
 
+    # 合并用户权限和角色权限
+    user_permissions = set(user.permissions or [])
+    role_permissions = set(role.permissions or []) if role else set()
+    all_permissions = list(user_permissions.union(role_permissions))
+
     return UserPublic(
         id=user.id,
         email=user.email,
         is_active=user.is_active,
         is_superuser=user.is_superuser,
+        is_admin=user.is_admin,
         username=user.username,
         wxid=user.wxid,
         has_avatar=user.avatar is not None,
         nickname=user.nickname,
         role_id=user.role_id,
         role_name=role.name if role else None,
-        permissions=role.permissions if role else [],
+        permissions=all_permissions,
     )
 
 
@@ -146,6 +209,8 @@ async def create_user(
     # Create user with default role
     user = await crud.create_user(session=session, user_create=user_in)
     user.role_id = default_role.id
+    # 初始化空的扩展权限列表（角色权限通过关联获取）
+    user.permissions = []
     session.add(user)
     await session.commit()
     await session.refresh(user)
@@ -342,6 +407,9 @@ async def register_user(
     user_create = UserCreate.model_validate(user_in)
     user = await crud.create_user(session=session, user_create=user_create)
     user.role_id = default_role.id
+    user.nickname = user_in.username
+    # 初始化空的扩展权限列表（角色权限通过关联获取）
+    user.permissions = []
     session.add(user)
     await session.commit()
     await session.refresh(user)
@@ -450,6 +518,8 @@ async def create_user_open(
     # Create user with default role
     user = await crud.create_user(session=session, user_create=user_in)
     user.role_id = default_role.id
+    # 初始化空的扩展权限列表（角色权限通过关联获取）
+    user.permissions = []
     session.add(user)
     await session.commit()
     await session.refresh(user)

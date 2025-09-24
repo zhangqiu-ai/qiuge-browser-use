@@ -341,6 +341,7 @@ export const Profile = () => {
                           ]}
                         >
                           <Input
+                            id="profile-email"
                             prefix={<MailOutlined />}
                             disabled={!editMode}
                             className={
@@ -470,7 +471,7 @@ export const Profile = () => {
                 className="max-w-lg mx-auto"
               >
                 <Form.Item name="email" hidden>
-                  <Input />
+                  <Input id="reset-password-email" />
                 </Form.Item>
 
                 <Form.Item name="verification_token" hidden>

@@ -8,14 +8,17 @@ import {
   SettingOutlined,
 } from "@ant-design/icons";
 
-import { routes } from "../../router";
-import { processRoutes } from "../../common/utils/slice/routeUtils";
-import { useAuthStore } from "../../stores";
+import { routes, filterRoutesByPermissions } from "../../router";
+import { processMenuRoutes } from "../../common/utils/slice/routeUtils";
+import { useAuthStore, useGlobalStore } from "../../stores";
 import { useMemo, useState, useEffect } from "react";
 import { authApi } from "../../api";
 import config from "../../../config";
 import { CustomTitleBar } from "./CustomTitleBar";
+import { NotificationDropdown } from "./NotificationDropdown";
+import { UnreadMessagesDropdown } from "./UnreadMessagesDropdown";
 import { rendererIpc } from "../../ipc";
+import { PromotionalInfo } from "./PromotionalInfo";
 
 interface MainLayoutProps {
   children: React.ReactNode;
@@ -32,7 +35,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
   const location = useLocation();
   const navigate = useNavigate();
   const requireAuth = config.appConfig.requireAuth;
-  // const { minimize, toggleMaximize, close, isMaximized } = rendererIpc;
+  const isElectronEnv = useGlobalStore((state) => state.runtimeEnv.isElectron);
 
   const isLoggedIn = useAuthStore((state) => state.isLoggedIn);
   const userInfo = useAuthStore((state) => state.userInfo);
@@ -86,12 +89,15 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
       );
     }
 
-    // User is logged in, show user dropdown
+    // User is logged in, show user dropdown with notifications
     return (
-      <>
+      <div className="flex items-center gap-2">
+        <UnreadMessagesDropdown isDarkMode={isDarkMode} />
+        <NotificationDropdown isDarkMode={isDarkMode} />
+
         <Dropdown
           trigger={["click"]}
-          placement="topCenter"
+          placement="top"
           overlayStyle={{ minWidth: "150px" }}
           menu={{
             items: [
@@ -129,13 +135,30 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
             </span>
           </div>
         </Dropdown>
-      </>
+      </div>
     );
   };
 
   // 处理分离常规菜单项和设置项
   const { mainMenuRoutes, settingsRoute } = useMemo(() => {
-    const processedRoutes = processRoutes(routes);
+    // 基于用户权限过滤菜单
+    const userPermissions = userInfo?.permissions || [];
+    console.log("MainLayout 用户权限:", userPermissions);
+    console.log("原始路由数量:", routes.length);
+    const permissionFiltered = filterRoutesByPermissions(
+      routes,
+      userPermissions,
+    );
+    console.log("权限过滤后的路由数量:", permissionFiltered.length);
+    console.log(
+      "权限过滤后的路由:",
+      permissionFiltered.map((r) => ({
+        key: r.key,
+        name: r.name,
+        requiredAnyPermissions: r.requiredAnyPermissions,
+      })),
+    );
+    const processedRoutes = processMenuRoutes(permissionFiltered);
     const settings = processedRoutes.find(
       (route) => route.key === config.routeKeys.settings.key,
     );
@@ -147,7 +170,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
       mainMenuRoutes: mainRoutes,
       settingsRoute: settings,
     };
-  }, []);
+  }, [userInfo?.permissions]);
 
   // Skip layout for Auth page
   if (location.pathname === config.routeKeys.auth.path) {
@@ -160,11 +183,22 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
         title={t("title")}
         isDarkMode={isDarkMode}
         systemStatus={SystemStatus}
-        userAction={renderUserAction()}
-        onMinimize={rendererIpc.minimizeWindow}
-        onMaximize={rendererIpc.maximizeWindow}
-        onClose={rendererIpc.closeWindow}
-        isMaximized={rendererIpc.isMaximized}
+        userAction={
+          <div className="flex items-center space-x-2">
+            <PromotionalInfo isDarkMode={isDarkMode} />
+            {renderUserAction()}
+          </div>
+        }
+        onElectronMinimize={
+          isElectronEnv ? rendererIpc.minimizeWindow : undefined
+        }
+        onElectronMaximize={
+          isElectronEnv ? rendererIpc.maximizeWindow : undefined
+        }
+        onElectronClose={isElectronEnv ? rendererIpc.closeWindow : undefined}
+        isElectronMaximized={
+          isElectronEnv ? rendererIpc.isMaximized : undefined
+        }
       />
 
       <ProLayout
@@ -176,7 +210,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
         headerRender={false}
         defaultCollapsed={true}
         style={{
-          height: "calc(100vh - 48px)",
+          height: isElectronEnv ? "calc(100vh - 48px)" : "100vh",
           ...(isDarkMode ? { background: "#141414" } : {}),
         }}
         token={

@@ -16,7 +16,7 @@ from ..common import FieldTemplate, FieldTemplatesPublic
 class PlasticBase(SQLModel):
     material_code: str = Field(index=True, max_length=100)  # 材料编码
     material_name: str = Field(index=True, max_length=255)  # 材料名称
-    plastic_type: str | None = Field(max_length=100)  # 塑料类型（PP、PE、ABS等）
+    plastic_type: Optional[str] | None = Field(default=None, max_length=100)  # 塑料类型（PP、PE、ABS等）
     density: Optional[Decimal] | None = Field(
         default=None, sa_type=Numeric(10, 2)
     )  # 密度
@@ -37,9 +37,6 @@ class PlasticBase(SQLModel):
 
     notes: Optional[str] | None = Field(default=None)  # 备注
     is_active: bool = Field(default=True)
-
-    created_at: datetime = Field(default_factory=cn_now)  # 创建时间
-    updated_at: datetime = Field(default_factory=cn_now)  # 更新时间
 
     # 动态属性字段
     attributes: Dict[str, Any] | None = Field(
@@ -82,6 +79,9 @@ class Plastic(PlasticBase, table=True):
     supplier: Optional["Supplier"] | None = Relationship(
         back_populates="plastics"
     )  # 供应商
+
+    created_at: datetime = Field(default_factory=cn_now)  # 创建时间
+    updated_at: datetime = Field(default_factory=cn_now)  # 更新时间
 
 
 # Properties to return via API

@@ -12,9 +12,10 @@ import {
   SystemStatus,
 } from "./components";
 import { useInitApp, useInitSettings } from "./hooks";
-import { useAuthStore, useSettingsStore } from "./stores";
-import { routes, getRouteObjects } from "./router";
+import { useAuthStore, useSettingsStore, useGlobalStore } from "./stores";
+import { routes, getRouteObjects, filterRoutesByPermissions } from "./router";
 import config from "../config";
+import { useJobTaskSocket } from "./hooks/slice/useJobTaskSocket";
 
 const App = () => {
   const { i18n } = useTranslation();
@@ -23,32 +24,45 @@ const App = () => {
   const isDarkMode = useSettingsStore((state) => state.isDarkMode);
   const language = useSettingsStore((state) => state.language);
 
+  // 初始化运行环境
+  const initRuntimeEnv = useGlobalStore((state) => state.initRuntimeEnv);
+  useEffect(() => {
+    initRuntimeEnv();
+  }, [initRuntimeEnv]);
+
   // 初始化设置
   const { isLoading: isLoadingSettings, error: settingsError } =
     useInitSettings();
 
   const isLoggedIn = useAuthStore((state) => state.isLoggedIn);
+  const userInfo = useAuthStore((state) => state.userInfo);
   const location = useLocation();
   const requireAuth = config.appConfig.requireAuth;
 
+  // 基于用户权限过滤路由
+  const permissionFilteredRoutes = filterRoutesByPermissions(
+    routes,
+    userInfo?.permissions || [],
+  );
+
   // 构建路由元素，根据 requireAuth 配置处理路由重定向
   const element = useRoutes([
-    ...getRouteObjects(routes),
+    ...getRouteObjects(permissionFilteredRoutes),
     {
       path: "/",
       element: requireAuth ? (
         isLoggedIn ? (
-          <Navigate to={config.routeKeys.dashboard.path} replace />
+          <Navigate to={config.routeKeys.JobTasks.path} replace />
         ) : (
           <Navigate to={config.routeKeys.auth.path} replace />
         )
       ) : (
-        <Navigate to={config.routeKeys.dashboard.path} replace />
+        <Navigate to={config.routeKeys.JobTasks.path} replace />
       ),
     },
     {
       path: "*",
-      element: <Navigate to={config.routeKeys.dashboard.path} replace />,
+      element: <Navigate to={config.routeKeys.JobTasks.path} replace />,
     },
   ]);
   const {
@@ -57,6 +71,9 @@ const App = () => {
     error: appError,
     status,
   } = useInitApp();
+
+  // 初始化任务通知WS
+  useJobTaskSocket();
 
   useEffect(() => {
     // 监听语言变化

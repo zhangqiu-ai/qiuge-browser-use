@@ -8,3 +8,4 @@ export * from "./slice/i18nType";
 export * from "./slice/appInitType";
 export * from "./slice/backendApiType";
 export * from "./slice/platformInfo";
+export * from "./slice/notificationType";

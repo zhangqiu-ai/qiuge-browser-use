@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm run ts:check:*)",
+      "Bash(npm run lint)",
+      "Bash(.venv/Scripts/python.exe -m alembic revision:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

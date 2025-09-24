@@ -4,6 +4,9 @@ from fastapi import FastAPI
 from fastapi.routing import APIRoute
 from starlette.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
+from sqlmodel.ext.asyncio.session import AsyncSession
+from app.db.session import async_session_maker
+from app.models import Role
 
 from app.api.main import api_router
 from app.core.config import settings
@@ -31,6 +34,34 @@ async def lifespan(app: CustomFastAPI):
         except Exception as e:
             log.error(f"Failed to initialize Redis: {str(e)}")
             raise
+        # 同步内置角色与权限
+        try:
+            from app.services.permission_sync import PermissionSyncService
+            async with async_session_maker() as session:
+                # 使用新的权限同步服务
+                stats = await PermissionSyncService.sync_all_permissions(session, strict=True)
+                
+                log.success(f"Permission synchronization completed:")
+                log.info(f"- Roles created: {stats['roles_created']}")
+                log.info(f"- Roles updated: {stats['roles_updated']}")
+                log.info(f"- Users updated: {stats['users_updated']}")
+                log.info(f"- Total permissions synced: {stats['permissions_synced']}")
+                
+                # 可选：验证权限完整性
+                validation_result = await PermissionSyncService.validate_permissions(session)
+                if validation_result["invalid_permissions"] or validation_result["missing_roles"]:
+                    log.warning("Permission validation found issues:")
+                    if validation_result["invalid_permissions"]:
+                        log.warning(f"Invalid permissions: {validation_result['invalid_permissions']}")
+                    if validation_result["missing_roles"]:
+                        log.warning(f"Missing roles: {validation_result['missing_roles']}")
+                else:
+                    log.success("All permissions validated successfully")
+                    
+            log.success("Default roles and user permissions synchronized successfully")
+        except Exception as e:
+            log.error(f"Failed to sync default roles and permissions: {str(e)}")
+            # 不阻断应用启动，但建议关注日志
         
         yield
 

@@ -1,0 +1,182 @@
+import config from "../../../../config";
+import { myAxios } from "../../../common/utils";
+import type {
+  ChatMessage,
+  ChatGroup,
+  ChatListItem,
+  MessageCreate,
+  GroupCreate,
+  FileUploadResponse,
+  ApiResponse,
+  PaginationParams,
+} from "./types";
+
+// 聊天消息API
+export const chatMessageApi = {
+  // 创建消息
+  create: (data: MessageCreate): Promise<ApiResponse<ChatMessage>> =>
+    myAxios.post(config.apiPaths.chat.createMessage, data),
+
+  // 获取聊天消息
+  getMessages: (
+    chatId: string,
+    chatType: "private" | "group",
+    params?: PaginationParams,
+  ): Promise<ApiResponse<{ data: ChatMessage[]; count: number }>> =>
+    myAxios.get(`${config.apiPaths.chat.getMessages}/${chatId}`, {
+      params: { chat_type: chatType, ...params },
+    }),
+
+  // 标记消息已读
+  markAsRead: (
+    messageIds: string[],
+  ): Promise<ApiResponse<{ message: string }>> =>
+    myAxios.post(config.apiPaths.chat.markRead, { message_ids: messageIds }),
+
+  // 撤回消息
+  recall: (messageId: string): Promise<ApiResponse<{ message: string }>> =>
+    myAxios.post(`${config.apiPaths.chat.recall}/${messageId}`),
+
+  // 上传文件
+  uploadFile: (file: File): Promise<ApiResponse<FileUploadResponse>> => {
+    const formData = new FormData();
+    formData.append("file", file);
+    return myAxios.post(config.apiPaths.chat.uploadFile, formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+  },
+
+  // 发送文件消息
+  sendFileMessage: (
+    file: File,
+    receiverId?: string,
+    groupId?: string,
+    content?: string,
+  ): Promise<ApiResponse<ChatMessage>> => {
+    const formData = new FormData();
+    formData.append("file", file);
+    if (receiverId) formData.append("receiver_id", receiverId);
+    if (groupId) formData.append("group_id", groupId);
+    if (content) formData.append("content", content);
+
+    return myAxios.post(config.apiPaths.chat.sendFile, formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+  },
+
+  // 发送任务引用消息
+  sendTaskReference: (data: {
+    task_id: string;
+    content?: string;
+    receiver_id?: string;
+    group_id?: string;
+  }): Promise<ApiResponse<ChatMessage>> =>
+    myAxios.post(config.apiPaths.chat.sendTaskReference, data),
+};
+
+// 群组API
+export const chatGroupApi = {
+  // 创建群组
+  create: (data: GroupCreate): Promise<ApiResponse<ChatGroup>> =>
+    myAxios.post(config.apiPaths.chat.createGroup, data),
+
+  // 获取用户群组
+  getUserGroups: (
+    params?: PaginationParams,
+  ): Promise<ApiResponse<{ data: ChatGroup[]; count: number }>> =>
+    myAxios.get(config.apiPaths.chat.getUserGroups, { params }),
+
+  // 获取群组详情
+  getGroup: (groupId: string): Promise<ApiResponse<ChatGroup>> =>
+    myAxios.get(`${config.apiPaths.chat.getGroup}/${groupId}`),
+
+  // 更新群组信息
+  update: (
+    groupId: string,
+    data: { name?: string; description?: string; avatar?: string },
+  ): Promise<ApiResponse<ChatGroup>> =>
+    myAxios.put(`${config.apiPaths.chat.updateGroup}/${groupId}`, data),
+
+  // 添加群组成员
+  addMembers: (
+    groupId: string,
+    userIds: string[],
+  ): Promise<ApiResponse<{ message: string }>> =>
+    myAxios.post(`${config.apiPaths.chat.addMembers}/${groupId}`, {
+      user_ids: userIds,
+    }),
+
+  // 移除群组成员
+  removeMembers: (
+    groupId: string,
+    userIds: string[],
+  ): Promise<ApiResponse<{ message: string }>> =>
+    myAxios.delete(`${config.apiPaths.chat.removeMembers}/${groupId}`, {
+      data: { user_ids: userIds },
+    }),
+};
+
+// 聊天列表API
+export const chatListApi = {
+  // 获取聊天列表
+  getChatList: (): Promise<
+    ApiResponse<{ data: ChatListItem[]; count: number }>
+  > => myAxios.get(config.apiPaths.chat.getChatList),
+
+  // 创建私聊
+  createPrivateChat: (contactId: string): Promise<ApiResponse<ChatListItem>> =>
+    myAxios.post(config.apiPaths.chat.createPrivateChat, {
+      contact_id: contactId,
+    }),
+
+  // 删除聊天
+  deleteChat: (
+    chatId: string,
+    chatType: "private" | "group",
+  ): Promise<ApiResponse<{ message: string }>> =>
+    myAxios.delete(
+      config.apiPaths.chat.deleteChat.replace("{chat_id}", chatId),
+      {
+        params: { chat_type: chatType },
+      },
+    ),
+};
+
+// WebSocket状态API
+export const chatWebSocketApi = {
+  // 获取在线用户
+  getOnlineUsers: (): Promise<
+    ApiResponse<{ online_users: string[]; count: number }>
+  > => myAxios.get(config.apiPaths.chat.getOnlineUsers),
+
+  // 获取群组在线用户
+  getGroupOnlineUsers: (
+    groupId: string,
+  ): Promise<ApiResponse<{ online_users: string[]; count: number }>> =>
+    myAxios.get(`${config.apiPaths.chat.getGroupOnlineUsers}/${groupId}`),
+};
+
+// 文件服务API
+export const chatFileApi = {
+  // 获取文件
+  getFile: (bucketName: string, objectName: string): string =>
+    `${config.apiPaths.chat.getFile}/${bucketName}/${objectName}`,
+
+  // 删除文件
+  deleteFile: (
+    bucketName: string,
+    objectName: string,
+  ): Promise<ApiResponse<{ message: string }>> =>
+    myAxios.delete(
+      `${config.apiPaths.chat.deleteFile}/${bucketName}/${objectName}`,
+    ),
+};
+
+// 导出所有API
+export const chatApi = {
+  messages: chatMessageApi,
+  groups: chatGroupApi,
+  chatList: chatListApi,
+  webSocket: chatWebSocketApi,
+  files: chatFileApi,
+};

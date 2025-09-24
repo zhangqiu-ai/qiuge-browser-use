@@ -7,11 +7,44 @@ import {
   SettingOutlined,
   UserOutlined,
   ScheduleOutlined,
+  ToolOutlined,
+  CodeSandboxOutlined,
+  TeamOutlined,
+  ProjectOutlined,
+  AppstoreOutlined,
+  WechatOutlined,
+  MessageOutlined,
+  ContactsOutlined,
+  StarOutlined,
 } from "@ant-design/icons";
 
 // 导入自定义组件
-import { Dashboard, Auth, Settings, Profile, BackendCronTask } from "../pages";
+import {
+  Dashboard,
+  Auth,
+  Settings,
+  Profile,
+  BackendCronTask,
+  Chat,
+  Contacts,
+  Favorites,
+} from "../pages";
 import config from "../../config";
+import { Molds } from "../pages/Molds";
+import { Customers } from "../pages/Customers";
+import { Plastics } from "../pages/Plastics";
+import { Projects } from "../pages/Projects";
+import { MoldDevelopments } from "../pages/MoldDevelopments";
+import { MoldModifications } from "../pages/MoldModifications";
+import { Quotations } from "../pages/Quotations";
+import { Roles } from "../pages/Roles";
+import { PositionsManagement } from "../pages/Positions/PositionsManagement";
+import { PositionTypesManagement } from "../pages/Positions/PositionTypesManagement";
+import { Steels } from "../pages/Steels";
+import { Suppliers } from "../pages/Suppliers";
+import { AssemblyManagement } from "../pages/Products/AssemblyManagement";
+import { ProductManagement } from "../pages/Products/ProductManagement";
+import { JobTasks } from "../pages/JobTasks";
 
 export interface AppRoute {
   path: string;
@@ -23,6 +56,10 @@ export interface AppRoute {
   hideInMenu?: boolean;
   // Add a flag to mark routes that should only be accessible when authenticated
   requiresAuth?: boolean;
+  // 权限控制：满足其中任意权限即可显示（空或未设置表示公开）
+  requiredAnyPermissions?: string[];
+  // 权限控制：必须全部满足才可显示
+  requiredAllPermissions?: string[];
 }
 
 export const routes: AppRoute[] = [
@@ -33,6 +70,144 @@ export const routes: AppRoute[] = [
     icon: <DashboardOutlined />,
     element: <Dashboard />,
     hideInMenu: false,
+    requiredAnyPermissions: ["dashboard: view"],
+  },
+  {
+    path: config.routeKeys.JobTasks.path,
+    key: config.routeKeys.JobTasks.key,
+    name: config.routeKeys.JobTasks.name,
+    icon: <UserOutlined />,
+    element: <JobTasks />,
+    hideInMenu: false,
+    requiredAnyPermissions: [
+      "job_task:read",
+      "job_task:create",
+      "job_task:update",
+      "job_task:delete",
+    ],
+  },
+  {
+    path: config.routeKeys.business.path,
+    key: config.routeKeys.business.key,
+    name: config.routeKeys.business.name,
+    icon: <ProjectOutlined />,
+    hideInMenu: false,
+    children: [
+      {
+        path: config.routeKeys.projectsManagement.path,
+        key: config.routeKeys.projectsManagement.key,
+        name: config.routeKeys.projectsManagement.name,
+        element: <Projects />,
+        hideInMenu: false,
+        requiredAnyPermissions: ["data:view", "data:manage"],
+      },
+      {
+        path: config.routeKeys.quotationsManagement.path,
+        key: config.routeKeys.quotationsManagement.key,
+        name: config.routeKeys.quotationsManagement.name,
+        element: <Quotations />,
+        hideInMenu: false,
+        requiredAnyPermissions: [
+          "mold:quotation:read",
+          "mold:quotation:create",
+          "mold:quotation:update",
+          "mold:quotation:delete",
+        ],
+      },
+    ],
+  },
+  {
+    path: config.routeKeys.products.path,
+    key: config.routeKeys.products.key,
+    name: config.routeKeys.products.name,
+    icon: <AppstoreOutlined />,
+    hideInMenu: false,
+    children: [
+      {
+        path: config.routeKeys.productManagement.path,
+        key: config.routeKeys.productManagement.key,
+        name: config.routeKeys.productManagement.name,
+        element: <ProductManagement />,
+        hideInMenu: false,
+        requiredAnyPermissions: ["data:view", "data:manage"],
+      },
+      {
+        path: config.routeKeys.assemblyManagement.path,
+        key: config.routeKeys.assemblyManagement.key,
+        name: config.routeKeys.assemblyManagement.name,
+        element: <AssemblyManagement />,
+        hideInMenu: false,
+        requiredAnyPermissions: ["data:view", "data:manage"],
+      },
+    ],
+  },
+  {
+    path: config.routeKeys.moldManagement.path,
+    key: config.routeKeys.moldManagement.key,
+    name: config.routeKeys.moldManagement.name,
+    icon: <ToolOutlined />,
+    hideInMenu: false,
+    children: [
+      {
+        path: config.routeKeys.moldList.path,
+        key: config.routeKeys.moldList.key,
+        name: config.routeKeys.moldList.name,
+        element: <Molds />,
+        hideInMenu: false,
+        requiredAnyPermissions: ["mold:development:read", "data:view"],
+      },
+      {
+        path: config.routeKeys.moldDevelopments.path,
+        key: config.routeKeys.moldDevelopments.key,
+        name: config.routeKeys.moldDevelopments.name,
+        element: <MoldDevelopments />,
+        hideInMenu: false,
+        requiredAnyPermissions: [
+          "mold:development:read",
+          "mold:development:create",
+          "mold:development:update",
+          "mold:development:delete",
+        ],
+      },
+      {
+        path: config.routeKeys.moldModifications.path,
+        key: config.routeKeys.moldModifications.key,
+        name: config.routeKeys.moldModifications.name,
+        element: <MoldModifications />,
+        hideInMenu: false,
+        requiredAnyPermissions: [
+          "mold:modification:read",
+          "mold:modification:create",
+          "mold:modification:update",
+          "mold:modification:delete",
+        ],
+      },
+    ],
+  },
+  {
+    path: config.routeKeys.partners.path,
+    key: config.routeKeys.partners.key,
+    name: config.routeKeys.partners.name,
+    icon: <TeamOutlined />,
+    hideInMenu: false,
+    children: [
+      {
+        path: config.routeKeys.customersManagement.path,
+        key: config.routeKeys.customersManagement.key,
+        name: config.routeKeys.customersManagement.name,
+        element: <Customers />,
+        hideInMenu: false,
+        requiredAnyPermissions: ["data:view", "data:manage"],
+      },
+      {
+        path: config.routeKeys.suppliersManagement.path,
+        key: config.routeKeys.suppliersManagement.key,
+        name: config.routeKeys.suppliersManagement.name,
+        element: <Suppliers />,
+        hideInMenu: false,
+        requiredAnyPermissions: ["data:view", "data:manage"],
+      },
+    ],
   },
   {
     path: config.routeKeys.auth.path,
@@ -49,6 +224,7 @@ export const routes: AppRoute[] = [
     icon: <SettingOutlined />,
     element: <Settings />,
     hideInMenu: false,
+    requiresAuth: true,
   },
   {
     path: config.routeKeys.profile.path,
@@ -65,7 +241,103 @@ export const routes: AppRoute[] = [
     name: config.routeKeys.backendCronTask.name,
     icon: <ScheduleOutlined />,
     element: <BackendCronTask />,
+    hideInMenu: true,
+  },
+  {
+    path: config.routeKeys.materials.path,
+    key: config.routeKeys.materials.key,
+    name: config.routeKeys.materials.name,
+    icon: <CodeSandboxOutlined />,
     hideInMenu: false,
+    requiredAnyPermissions: [
+      "plastics_management:read",
+      "steel_management:read",
+    ],
+    children: [
+      {
+        path: config.routeKeys.plasticsManagement.path,
+        key: config.routeKeys.plasticsManagement.key,
+        name: config.routeKeys.plasticsManagement.name,
+        element: <Plastics />,
+        hideInMenu: false,
+        requiredAnyPermissions: ["plastics_management:read"],
+      },
+      {
+        path: config.routeKeys.steelsManagement.path,
+        key: config.routeKeys.steelsManagement.key,
+        name: config.routeKeys.steelsManagement.name,
+        requiredAnyPermissions: ["steel_management:read"],
+        element: <Steels />,
+        hideInMenu: false,
+      },
+    ],
+  },
+  {
+    path: config.routeKeys.admin.path,
+    key: config.routeKeys.admin.key,
+    name: config.routeKeys.admin.name,
+    icon: <SettingOutlined />,
+    hideInMenu: false,
+    requiredAnyPermissions: ["roles:manage", "users:manage"],
+    children: [
+      {
+        path: config.routeKeys.rolesManagement.path,
+        key: config.routeKeys.rolesManagement.key,
+        name: config.routeKeys.rolesManagement.name,
+        element: <Roles />,
+        hideInMenu: false,
+        requiredAnyPermissions: ["roles:manage"],
+      },
+      {
+        path: config.routeKeys.positionsManagement.path,
+        key: config.routeKeys.positionsManagement.key,
+        name: config.routeKeys.positionsManagement.name,
+        element: <PositionsManagement />,
+        hideInMenu: false,
+        requiredAnyPermissions: ["users:manage"],
+      },
+      {
+        path: config.routeKeys.positionTypesManagement.path,
+        key: config.routeKeys.positionTypesManagement.key,
+        name: config.routeKeys.positionTypesManagement.name,
+        element: <PositionTypesManagement />,
+        hideInMenu: false,
+        requiredAnyPermissions: ["users:manage"],
+      },
+    ],
+  },
+  {
+    path: config.routeKeys.myChat.path,
+    key: config.routeKeys.myChat.key,
+    name: config.routeKeys.myChat.name,
+    icon: <WechatOutlined />,
+    hideInMenu: false,
+    children: [
+      {
+        path: config.routeKeys.chat.path,
+        key: config.routeKeys.chat.key,
+        name: config.routeKeys.chat.name,
+        icon: <MessageOutlined />,
+        element: <Chat />,
+        hideInMenu: false,
+      },
+      {
+        path: config.routeKeys.contacts.path,
+        key: config.routeKeys.contacts.key,
+        name: config.routeKeys.contacts.name,
+        icon: <ContactsOutlined />,
+        element: <Contacts />,
+        hideInMenu: false,
+      },
+      {
+        path: config.routeKeys.favorites.path,
+        key: config.routeKeys.favorites.key,
+        name: config.routeKeys.favorites.name,
+        icon: <StarOutlined />,
+        element: <Favorites />,
+        hideInMenu: false,
+      },
+    ],
   },
 ];
 
@@ -96,4 +368,47 @@ export const getRouteObjects = (routes: AppRoute[]): RouteObject[] => {
 
     return routeObject;
   });
+};
+
+// 根据用户权限过滤路由
+export const filterRoutesByPermissions = (
+  routes: AppRoute[],
+  userPermissions: string[],
+): AppRoute[] => {
+  const userSet = new Set(userPermissions || []);
+
+  const canAccess = (route: AppRoute): boolean => {
+    const anyPerms = route.requiredAnyPermissions || [];
+    const allPerms = route.requiredAllPermissions || [];
+
+    // 如果没有权限要求，默认可访问
+    if (anyPerms.length === 0 && allPerms.length === 0) return true;
+
+    // 任意权限命中
+    if (anyPerms.length > 0 && !anyPerms.some((p) => userSet.has(p)))
+      return false;
+    // 全部权限满足
+    if (allPerms.length > 0 && !allPerms.every((p) => userSet.has(p)))
+      return false;
+    return true;
+  };
+
+  const walk = (list: AppRoute[]): AppRoute[] => {
+    const result: AppRoute[] = [];
+    for (const route of list) {
+      if (!canAccess(route)) continue;
+      const filteredChildren = route.children
+        ? walk(route.children)
+        : undefined;
+      const hasElement = !!route.element;
+      const hasChildren = !!(filteredChildren && filteredChildren.length > 0);
+      // 仅当自身可访问，且自身有页面元素或有可访问子路由时保留
+      if (hasElement || hasChildren) {
+        result.push({ ...route, children: filteredChildren });
+      }
+    }
+    return result;
+  };
+
+  return walk(routes);
 };

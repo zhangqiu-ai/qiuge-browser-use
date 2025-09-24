@@ -1,0 +1,351 @@
+import { memo, useState, useCallback } from "react";
+import {
+  Table,
+  Spin,
+  Button,
+  Space,
+  Row,
+  Col,
+  Input,
+  Image,
+  Tag,
+  Modal,
+} from "antd";
+import type { TableProps } from "antd";
+import { PlusOutlined, EditOutlined, DeleteOutlined } from "@ant-design/icons";
+import type { Product } from "../../../api/slice/product/types";
+
+const { confirm } = Modal;
+
+interface ProductTableProps {
+  products: Product[];
+  count: number;
+  isLoading: boolean;
+  queryParams: any;
+  searchText: string;
+  onSearchChange: (value: string) => void;
+  onSearch: () => void;
+  onReset: () => void;
+  onShowProductInfo: (product: Product) => void;
+  onEdit: (product: Product) => void;
+  onDelete: (id: string) => void;
+  onAdd: () => void;
+  onTableChange: (pagination: any) => void;
+}
+
+export const ProductTable = memo(
+  ({
+    products,
+    count,
+    isLoading,
+    queryParams,
+    searchText,
+    onSearchChange,
+    onSearch,
+    onReset,
+    onShowProductInfo,
+    onEdit,
+    onDelete,
+    onAdd,
+    onTableChange,
+  }: ProductTableProps) => {
+    const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(
+      null,
+    );
+    const [contextMenu, setContextMenu] = useState<{
+      visible: boolean;
+      x: number;
+      y: number;
+      record: Product | null;
+    }>({
+      visible: false,
+      x: 0,
+      y: 0,
+      record: null,
+    });
+
+    const handleSearchChange = useCallback(
+      (value: string) => {
+        onSearchChange(value);
+
+        // 清除之前的定时器
+        if (searchTimeout) {
+          clearTimeout(searchTimeout);
+        }
+
+        // 设置新的定时器，500ms后执行搜索
+        const timeout = setTimeout(() => {
+          onSearch();
+        }, 500);
+
+        setSearchTimeout(timeout);
+      },
+      [searchTimeout, onSearch, onSearchChange],
+    );
+
+    const handleDelete = (id: string) => {
+      confirm({
+        title: "确定要删除此产品吗？",
+        content: "此操作无法撤销。",
+        onOk: async () => {
+          onDelete(id);
+        },
+      });
+    };
+
+    const handleRowClick = (record: Product, event?: React.MouseEvent) => {
+      // 如果点击的是图片相关元素，不触发行点击事件
+      if (event) {
+        const target = event.target as HTMLElement;
+        const isImageClick =
+          target.closest(".ant-image") ||
+          target.tagName === "IMG" ||
+          target.closest("[data-image-container]");
+        if (isImageClick) {
+          return;
+        }
+      }
+      onShowProductInfo(record);
+    };
+
+    const handleContextMenu = (e: React.MouseEvent, record: Product) => {
+      e.preventDefault();
+      setContextMenu({
+        visible: true,
+        x: e.pageX,
+        y: e.pageY,
+        record,
+      });
+    };
+
+    const handleMenuClick = (action: string) => {
+      if (contextMenu.record) {
+        if (action === "edit") {
+          onEdit(contextMenu.record);
+        } else if (action === "delete") {
+          handleDelete(contextMenu.record.id);
+        }
+      }
+      setContextMenu({ visible: false, x: 0, y: 0, record: null });
+    };
+
+    const hideContextMenu = () => {
+      setContextMenu({ visible: false, x: 0, y: 0, record: null });
+    };
+
+    const getStatusColor = (status: string): string => {
+      const colorMap: Record<string, string> = {
+        development: "orange",
+        production: "blue",
+        active: "green",
+        discontinued: "red",
+        pending: "gold",
+      };
+      return colorMap[status] || "default";
+    };
+
+    const columns: TableProps<Product>["columns"] = [
+      {
+        title: "产品编号",
+        dataIndex: "product_number",
+        key: "product_number",
+        width: 120,
+      },
+      {
+        title: "产品名称",
+        dataIndex: "product_name",
+        key: "product_name",
+        width: 150,
+      },
+      {
+        title: "产品类型",
+        dataIndex: "product_type",
+        key: "product_type",
+        width: 120,
+      },
+      {
+        title: "状态",
+        dataIndex: "status",
+        key: "status",
+        width: 100,
+        render: (status: string) => (
+          <Tag color={getStatusColor(status)}>{status}</Tag>
+        ),
+      },
+      {
+        title: "年需求量",
+        dataIndex: "annual_demand",
+        key: "annual_demand",
+        width: 100,
+        render: (value: number) => (value ? value.toLocaleString() : "-"),
+      },
+      {
+        title: "单位成本",
+        dataIndex: "unit_cost",
+        key: "unit_cost",
+        width: 100,
+        render: (value: number) => (value ? `¥${value.toFixed(2)}` : "-"),
+      },
+      {
+        title: "产品图片",
+        key: "image",
+        width: 80,
+        render: (_, record) =>
+          record.image_data ? (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              onMouseUp={(e) => e.stopPropagation()}
+              data-image-container="true"
+              style={{ display: "inline-block" }}
+            >
+              <Image
+                width={50}
+                height={50}
+                src={`data:image/jpeg;base64,${record.image_data}`}
+                style={{ objectFit: "cover", borderRadius: 4 }}
+                fallback="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+              />
+            </div>
+          ) : (
+            <span style={{ color: "#999" }}>无图片</span>
+          ),
+      },
+    ];
+
+    return (
+      <div style={{ padding: 24 }}>
+        {/* 搜索和操作区域 */}
+        <div
+          style={{
+            marginBottom: 16,
+            background: "#fafafa",
+            padding: 16,
+            borderRadius: 6,
+          }}
+        >
+          <Row gutter={16} align="middle">
+            <Col span={16}>
+              <Input.Search
+                placeholder="搜索产品编号或名称"
+                allowClear
+                value={searchText}
+                onChange={(e) => handleSearchChange(e.target.value)}
+                onSearch={onSearch}
+              />
+            </Col>
+            <Col span={8} style={{ textAlign: "right" }}>
+              <Space>
+                <Button onClick={onReset}>重置</Button>
+                <Button type="primary" icon={<PlusOutlined />} onClick={onAdd}>
+                  添加产品
+                </Button>
+              </Space>
+            </Col>
+          </Row>
+        </div>
+
+        {/* 表格 */}
+        <Spin spinning={isLoading}>
+          <Table
+            columns={columns}
+            dataSource={products}
+            rowKey="id"
+            scroll={{ x: 1000 }}
+            pagination={{
+              current: queryParams.page,
+              pageSize: queryParams.size,
+              total: count,
+              showSizeChanger: true,
+              showQuickJumper: true,
+              showTotal: (total, range) =>
+                `第 ${range[0]}-${range[1]} 条/共 ${total} 条`,
+            }}
+            onChange={onTableChange}
+            onRow={(record) => ({
+              onClick: (e) => handleRowClick(record, e),
+              onContextMenu: (e) => handleContextMenu(e, record),
+              style: { cursor: "pointer" },
+            })}
+          />
+        </Spin>
+
+        {/* 右键上下文菜单 */}
+        {contextMenu.visible && (
+          <>
+            <div
+              style={{
+                position: "fixed",
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                zIndex: 999,
+              }}
+              onClick={hideContextMenu}
+            />
+            <div
+              style={{
+                position: "fixed",
+                left: contextMenu.x,
+                top: contextMenu.y,
+                zIndex: 1000,
+                background: "#fff",
+                boxShadow: "0 3px 6px rgba(0, 0, 0, 0.15)",
+                borderRadius: 6,
+                padding: 4,
+                minWidth: 120,
+                border: "1px solid #d9d9d9",
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div
+                style={{
+                  padding: "8px 12px",
+                  cursor: "pointer",
+                  borderRadius: 4,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.backgroundColor = "#f5f5f5";
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.backgroundColor = "transparent";
+                }}
+                onClick={() => handleMenuClick("edit")}
+              >
+                <EditOutlined />
+                编辑
+              </div>
+              <div
+                style={{
+                  padding: "8px 12px",
+                  cursor: "pointer",
+                  borderRadius: 4,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  color: "#ff4d4f",
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.backgroundColor = "#fff2f0";
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.backgroundColor = "transparent";
+                }}
+                onClick={() => handleMenuClick("delete")}
+              >
+                <DeleteOutlined />
+                删除
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    );
+  },
+);
+
+ProductTable.displayName = "ProductTable";

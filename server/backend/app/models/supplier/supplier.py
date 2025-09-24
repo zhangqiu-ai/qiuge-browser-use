@@ -41,8 +41,19 @@ class SupplierBase(SQLModel):
 
 
 # Properties to receive via API on creation
-class SupplierCreate(SupplierBase):
-    pass
+class SupplierCreate(SQLModel):
+    name: str = Field(max_length=255)  # 供应商名称
+    contact_name: Optional[str] = Field(default=None, max_length=255)  # 联系人
+    email: Optional[EmailStr] = Field(default=None, max_length=255)  # 邮箱
+    phone: Optional[str] = Field(default=None, max_length=50)  # 电话
+    address: Optional[str] = Field(default=None, max_length=512)  # 地址
+    tax_id: Optional[str] = Field(default=None, max_length=100)  # 税号
+    bank_name: Optional[str] = Field(default=None, max_length=255)  # 银行名称
+    bank_account: Optional[str] = Field(default=None, max_length=50)  # 银行账号
+    payment_terms: Optional[str] = Field(default=None, max_length=255)  # 付款条件
+    is_active: Optional[bool] = Field(default=True)  # 是否激活
+    notes: Optional[str] = Field(default=None)  # 备注
+    attributes: Optional[Dict[str, Any]] = Field(default_factory=dict)  # 动态属性字段
 
 
 # Properties to receive via API on update, all are optional

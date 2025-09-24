@@ -92,6 +92,13 @@ async def create_role(
     await session.commit()
     await session.refresh(role)
 
+    # 同步该角色权限到所有关联用户
+    try:
+        await Role.propagate_permissions_to_users(session, role.id)
+    except Exception:
+        # 同步失败不影响角色更新主流程
+        pass
+
     return RoleRead.model_validate(role)
 
 
@@ -284,3 +291,43 @@ async def remove_user_role(
     await session.commit()
 
     return Message(message="User role removed successfully")
+
+
+@router.post("/sync-permissions", response_model=Message)
+async def sync_all_user_permissions(
+    *,
+    session: AsyncSession = Depends(deps.get_session),
+    current_user = Depends(
+        deps.get_current_user_with_permissions([Permission.MANAGE_ROLES])
+    ),
+) -> Any:
+    """
+    同步所有用户的权限（将角色权限同步到用户权限）
+    """
+    from sqlmodel import select
+    
+    # 获取所有有角色的用户
+    statement = select(User).where(User.role_id.is_not(None))
+    result = await session.exec(statement)
+    users = result.all()
+    
+    updated_count = 0
+    for user in users:
+        if user.role_id:
+            role = await session.get(Role, user.role_id)
+            if role:
+                # 保留用户个人权限，合并角色权限
+                user_permissions = set(user.permissions or [])
+                role_permissions = set(role.permissions or [])
+                all_permissions = list(user_permissions.union(role_permissions))
+                
+                # 只有当权限发生变化时才更新
+                if set(user.permissions or []) != set(all_permissions):
+                    user.permissions = all_permissions
+                    session.add(user)
+                    updated_count += 1
+    
+    if updated_count > 0:
+        await session.commit()
+    
+    return Message(message=f"Successfully synchronized permissions for {updated_count} users")

@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { systemApi } from "../../api";
+// import { useAuthStore } from "./useAuthStore";
 // import { message } from "antd";
 
 // 后端服务状态
@@ -19,6 +20,7 @@ export const useBackendServerStore = create<BackendServerStore>((set) => ({
       const status = await systemApi.getPlayActionStatus();
       set({ isStartBackendService: status });
     } catch (error) {
+      // await useAuthStore.getState().logout();
       console.error("Error getting backend service status:", error);
       // message.error("获取服务状态失败");
     }

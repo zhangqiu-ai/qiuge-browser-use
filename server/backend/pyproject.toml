@@ -32,6 +32,7 @@ dependencies = [
     "tigeropen>=3.3.1",
     "ccxt>=4.4.61",
     "redis>=6.2.0",
+    "minio>=7.2.16",
 ]
 
 [tool.uv]

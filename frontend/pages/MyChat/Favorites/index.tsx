@@ -1,0 +1,23 @@
+import { useEffect, memo } from "react";
+import { FavoriteList } from "../components/FavoriteList";
+import { useFavoriteStore } from "../../../stores";
+
+export const Favorites = memo(() => {
+  const { fetchFavorites } = useFavoriteStore();
+
+  useEffect(() => {
+    fetchFavorites();
+  }, [fetchFavorites]);
+
+  return (
+    <div
+      style={{
+        height: "100%",
+        background: "#ffffff",
+        overflow: "hidden",
+      }}
+    >
+      <FavoriteList />
+    </div>
+  );
+});

@@ -1,5 +1,5 @@
 import uuid
-from sqlmodel import Field, SQLModel, Relationship
+from sqlmodel import Field, SQLModel, Relationship, LargeBinary
 from typing import Optional, List, Dict, Any, TYPE_CHECKING
 from decimal import Decimal
 from sqlalchemy import JSON, Numeric
@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from ..product.product import Product
     from ..mold_development.mold_development import MoldDevelopment
     from ..mold_modification.mold_modification import MoldModification
+    from ..job_task.job_task import JobTask
 
 from ..common import (
     FieldTemplate,
@@ -69,6 +70,16 @@ class MoldBase(MoldTechnicalRequirementBase):
     mold_number: str = Field(index=True, max_length=50)  # 模具编号
     mold_name: str = Field(max_length=255)  # 模具名称
     mold_year: int = Field(default=2025)  # 模具年份
+    mold_type: Optional[str] | None = Field(default=None, max_length=20)  # 模具类型
+    requirement_level: Optional[str] | None = Field(
+        default=None, max_length=20
+    )  # 模具要求等级
+
+    # 关联ID
+    customer_id: uuid.UUID  # 客户ID
+    quotation_id: Optional[uuid.UUID] | None = Field(default=None)  # 报价单ID
+    steel_id: Optional[uuid.UUID] | None = Field(default=None)  # 钢材ID
+    plastic_id: Optional[uuid.UUID] | None = Field(default=None)  # 塑料ID
 
     # 重要日期
     project_start_date: Optional[datetime] | None = Field(default=None)  # 立项日期
@@ -82,12 +93,19 @@ class MoldBase(MoldTechnicalRequirementBase):
     cavity_number: str | None = Field(default=None)  # 模腔数
     mold_size: str | None = Field(default=None, max_length=100)  # 模具尺寸
     mold_material: str | None = Field(default=None, max_length=100)  # 模具材质
+    mold_life_shots: Optional[int] | None = Field(default=None)  # 模具寿命
+    runner_type: Optional[str] | None = Field(default=None, max_length=50)  # 流道类型
+    gate_type: Optional[str] | None = Field(default=None, max_length=50)  # 浇口类型
+    gate_count: Optional[int] | None = Field(default=None)  # 浇口数量
+    hot_runner_type: Optional[str] | None = Field(default=None, max_length=50)  # 热流道类型
 
     # 状态信息
     status: str = Field(default=MoldStatus.PLANNING, max_length=20)  # 模具状态
     location: str | None = Field(default=None, max_length=100)  # 模具存放位置
     maintenance_cycle: int | None = Field(default=None)  # 维护周期(天)
     last_maintenance_date: Optional[datetime] | None = None  # 上次维护日期
+    
+    image_data: bytes | None = Field(default=None, sa_type=LargeBinary)
 
     # 技术参数
     technical_requirements: str | None = Field(default=None)  # 技术要求
@@ -111,9 +129,6 @@ class MoldBase(MoldTechnicalRequirementBase):
         default={}, sa_type=JSON, description="存储动态添加的自定义字段"
     )
 
-    created_at: datetime = Field(default_factory=cn_now)  # 创建时间
-    updated_at: datetime = Field(default_factory=cn_now)  # 更新时间
-
 
 # Properties to receive via API on creation
 class MoldCreate(MoldBase):
@@ -122,44 +137,39 @@ class MoldCreate(MoldBase):
 
 # Properties to receive via API on update
 class MoldUpdate(SQLModel):
-    mold_name: Optional[str] | None = Field(default=None, max_length=255)
-    mold_type: Optional[str] | None = Field(default=None, max_length=20)
-    requirement_level: Optional[str] | None = Field(
-        default=None, max_length=20
-    )  # 模具要求等级
-    planned_delivery_date: Optional[datetime] | None = None
-    actual_delivery_date: Optional[datetime] | None = None
-    mold_transfer_date: Optional[datetime] | None = None
-
-    cavity_number: Optional[str] | None = None
-    mold_size: Optional[str] | None = Field(default=None, max_length=100)
-    mold_material: Optional[str] | None = Field(default=None, max_length=100)
-    mold_life_shots: Optional[int] | None = None
-    runner_type: Optional[str] | None = Field(default=None, max_length=50)
-    gate_type: Optional[str] | None = Field(default=None, max_length=50)
-    gate_count: Optional[int] | None = None
-    hot_runner_type: Optional[str] | None = Field(default=None, max_length=50)
-
-    status: Optional[str] | None = Field(default=None, max_length=20)
-    location: Optional[str] | None = Field(default=None, max_length=100)
-    maintenance_cycle: Optional[int] | None = None
-    last_maintenance_date: Optional[datetime] | None = None
-
-    technical_requirements: Optional[str] | None = None
-    design_files: Optional[List[Dict[str, Any]]] | None = None
-
-    estimated_cost: Optional[Decimal] | None = None
-    actual_cost: Optional[Decimal] | None = None
-
-    notes: Optional[str] | None = None
-    is_active: Optional[bool] | None = None
-    attributes: Optional[Dict[str, Any]] | None = None
-
-    # 关联ID更新
-    customer_id: Optional[uuid.UUID] | None = None
-    quotation_id: Optional[uuid.UUID] | None = None
-    steel_id: Optional[uuid.UUID] | None = None
-    plastic_id: Optional[uuid.UUID] | None = None
+    mold_name: Optional[str] = None
+    mold_number: Optional[str] = None
+    mold_type: Optional[str] = None
+    requirement_level: Optional[str] = None
+    mold_life_shots: Optional[int] = None
+    runner_type: Optional[str] = None
+    gate_type: Optional[str] = None
+    gate_count: Optional[int] = None
+    hot_runner_type: Optional[str] = None
+    mold_year: Optional[int] = None
+    customer_id: Optional[uuid.UUID] = None
+    quotation_id: Optional[uuid.UUID] = None
+    steel_id: Optional[uuid.UUID] = None
+    plastic_id: Optional[uuid.UUID] = None
+    project_start_date: Optional[datetime] = None
+    planned_delivery_date: Optional[datetime] = None
+    actual_delivery_date: Optional[datetime] = None
+    mold_transfer_date: Optional[datetime] = None
+    cavity_number: Optional[str] = None
+    mold_size: Optional[str] = None
+    mold_material: Optional[str] = None
+    status: Optional[str] = None
+    location: Optional[str] = None
+    maintenance_cycle: Optional[int] = None
+    last_maintenance_date: Optional[datetime] = None
+    technical_requirements: Optional[str] = None
+    design_files: Optional[List[str]] = None
+    estimated_cost: Optional[float] = None
+    actual_cost: Optional[float] = None
+    notes: Optional[str] = None
+    is_active: Optional[bool] = None
+    attributes: Optional[dict] = None
+    image_data: Optional[bytes] = None
 
 
 # Database model
@@ -204,6 +214,12 @@ class Mold(MoldBase, table=True):
         back_populates="mold"
     )  # 改模记录
 
+    # 个人任务关联
+    job_tasks: List["JobTask"] = Relationship(back_populates="mold")  # 个人任务列表
+
+    created_at: datetime = Field(default_factory=cn_now)  # 创建时间
+    updated_at: datetime = Field(default_factory=cn_now)  # 更新时间
+
 
 # Properties to return via API
 class MoldPublic(MoldBase):
@@ -212,6 +228,8 @@ class MoldPublic(MoldBase):
     quotation_id: Optional[uuid.UUID] = None
     steel_id: Optional[uuid.UUID] = None
     plastic_id: Optional[uuid.UUID] = None
+    updated_at: datetime
+    created_at: datetime
 
 
 class MoldsPublic(SQLModel):

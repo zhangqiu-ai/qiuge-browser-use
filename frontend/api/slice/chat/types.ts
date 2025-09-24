@@ -1,0 +1,181 @@
+// 基础类型
+export interface ApiResponse<T = any> {
+  data: T;
+  message?: string;
+  code?: number;
+}
+
+export interface PaginationParams {
+  skip?: number;
+  limit?: number;
+}
+
+// 消息类型枚举
+export type MessageType =
+  | "text"
+  | "image"
+  | "file"
+  | "audio"
+  | "video"
+  | "task"
+  | "reference";
+
+// 聊天消息接口
+export interface ChatMessage {
+  id: string;
+  sender_id: string;
+  receiver_id?: string;
+  group_id?: string;
+  content?: string;
+  message_type: MessageType;
+  file_url?: string;
+  file_name?: string;
+  file_size?: number;
+  file_type?: string;
+  task_id?: string;
+  read_by: string[];
+  is_deleted: boolean;
+  is_recalled: boolean;
+  created_at: string;
+  updated_at: string;
+
+  // 数据引用字段
+  reference_type?: string;
+  reference_id?: string;
+  reference_data?: {
+    model_name: string;
+    title: string;
+    data: Record<string, any>;
+    display_fields: string[];
+    timestamp: string;
+  };
+
+  // 扩展字段
+  sender?: {
+    id: string;
+    username?: string;
+    nickname?: string;
+    email: string;
+  };
+  task?: {
+    id: string;
+    title: string;
+    status: string;
+    priority: string;
+  };
+}
+
+// 创建消息请求
+export interface MessageCreate {
+  receiver_id?: string;
+  group_id?: string;
+  content?: string;
+  message_type?: MessageType;
+  task_id?: string;
+
+  // 文件相关字段
+  file_url?: string;
+  file_name?: string;
+  file_size?: number;
+  file_type?: string;
+
+  // 数据引用字段
+  reference_type?: string;
+  reference_id?: string;
+  reference_data?: {
+    model_name: string;
+    title: string;
+    data: Record<string, any>;
+    display_fields: string[];
+    timestamp: string;
+  };
+}
+
+// 群组成员
+export interface GroupMember {
+  id: string;
+  username?: string;
+  nickname?: string;
+  email: string;
+  role?: "owner" | "admin" | "member";
+  joined_at?: string;
+}
+
+// 群组接口
+export interface ChatGroup {
+  id: string;
+  name: string;
+  description?: string;
+  avatar?: string;
+  owner_id: string;
+  max_members: number;
+  is_public: boolean;
+  allow_invite: boolean;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+
+  // 扩展字段
+  members: GroupMember[];
+  member_count: number;
+}
+
+// 创建群组请求
+export interface GroupCreate {
+  name: string;
+  description?: string;
+  member_ids: string[];
+}
+
+// 聊天列表项
+export interface ChatListItem {
+  chat_id: string;
+  chat_type: "private" | "group";
+  name: string;
+  avatar?: string;
+  last_message?: string;
+  last_message_time?: string;
+  unread_count: number;
+  is_pinned: boolean;
+  is_muted: boolean;
+}
+
+// 文件上传响应
+export interface FileUploadResponse {
+  file_url: string;
+  file_name: string;
+  file_size: number;
+  file_type: string;
+}
+
+// WebSocket消息格式
+export interface WebSocketMessage {
+  type: string;
+  data: any;
+  timestamp?: string;
+}
+
+// 任务更新通知
+export interface TaskUpdateNotification {
+  task_id: string;
+  old_status: string;
+  new_status: string;
+  updated_by: string;
+  updated_at: string;
+  message?: string;
+}
+
+// 用户输入状态
+export interface UserTypingStatus {
+  user_id: string;
+  chat_id: string;
+  chat_type: "private" | "group";
+  is_typing: boolean;
+}
+
+// 在线状态
+export interface OnlineStatus {
+  user_id: string;
+  is_online: boolean;
+  last_seen?: string;
+}

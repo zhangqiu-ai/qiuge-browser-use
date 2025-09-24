@@ -1,0 +1,1377 @@
+import React, { useState, useCallback, useMemo, memo } from "react";
+import { Table, Tag, Menu, Image, Avatar, Button, Space } from "antd";
+import { userService } from "../../../api/slice/user";
+import {
+  EditOutlined,
+  DeleteOutlined,
+  DownOutlined,
+  RightOutlined,
+  CopyOutlined,
+  SnippetsOutlined,
+} from "@ant-design/icons";
+import { ColumnFilterDropdown } from "./ColumnFilterDropdown";
+import { ResizableColumnHeader } from "./ResizableColumnHeader";
+import type { TableProps } from "antd";
+import dayjs from "dayjs";
+import { JobTask } from "../../../api/slice/job-task/types";
+import {
+  JobTaskTableColumnsConfig,
+  DEFAULT_JOB_TASK_TABLE_COLUMNS,
+} from "../../../api/slice/user-setting/types";
+import { userSettingApi } from "../../../api/slice/user-setting";
+// 暂时移除复杂的表格列拖拽功能，专注于设置页面的拖拽
+
+// 防抖函数
+const debounce = <T extends (...args: any[]) => any>(
+  func: T,
+  delay: number,
+) => {
+  let timeoutId: NodeJS.Timeout;
+  return (...args: Parameters<T>) => {
+    clearTimeout(timeoutId);
+    timeoutId = setTimeout(() => func(...args), delay);
+  };
+};
+
+// 添加表格的全局样式
+const tableStyles = `
+  .modern-task-table .ant-table-thead > tr > th {
+    background-color: #fafafa;
+    border-bottom: 2px solid #f0f0f0;
+    font-weight: 600;
+    color: #262626;
+    padding: 16px 12px;
+  }
+  
+  .modern-task-table .ant-table-tbody > tr > td {
+    padding: 12px;
+    border-bottom: 1px solid #f5f5f5;
+  }
+  
+  .modern-task-table .ant-table-tbody > tr:last-child > td {
+    border-bottom: none;
+  }
+  
+  .modern-task-table .ant-table-tbody > tr:hover > td {
+    background-color: #f8f9fa;
+  }
+  
+  .modern-task-table {
+    border-radius: 0;
+  }
+  
+  .collapse-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    margin-right: 12px;
+    color: #666;
+    border: 1px solid transparent;
+  }
+  
+  .collapse-icon:hover {
+    background-color: #f0f0f0;
+    color: #1890ff;
+    border-color: #d9d9d9;
+  }
+  
+  .collapse-icon.collapsed {
+    transform: rotate(-90deg);
+  }
+
+  /* 防止滚动穿透：当鼠标在表格区域时不向外层页面传递滚动 */
+  .modern-task-table,
+  .modern-task-table .ant-table,
+  .modern-task-table .ant-table-container,
+  .modern-task-table .ant-table-body,
+  .modern-task-table .ant-table-content {
+    overscroll-behavior: contain;
+  }
+  .table-scroll-container {
+    overscroll-behavior: contain;
+  }
+`;
+
+// 在组件挂载时添加样式
+if (
+  typeof document !== "undefined" &&
+  !document.getElementById("modern-task-table-styles")
+) {
+  const styleElement = document.createElement("style");
+  styleElement.id = "modern-task-table-styles";
+  styleElement.textContent = tableStyles;
+  document.head.appendChild(styleElement);
+}
+
+// 移除旧的SortableColumnHeader，使用新的ColumnFilterDropdown和ResizableColumnHeader
+
+interface JobTaskTableProps {
+  JobTasks: JobTask[];
+  count: number;
+  isLoading: boolean;
+  queryParams: any;
+  isTreeView?: boolean; // 新增：是否为树形视图
+  columnsConfig?: JobTaskTableColumnsConfig; // 新增：列配置
+  onColumnsConfigChange?: (config: JobTaskTableColumnsConfig) => void; // 新增：列配置变化回调
+  onTableChange: (pagination: any) => void;
+  onShowTaskInfo: (record: JobTask) => void;
+  onEdit: (record: JobTask) => void;
+  onDelete: (id: string) => void;
+  molds: any[];
+  products: any[];
+  users: any[];
+  currentUserId?: string;
+  onAccept: (id: string) => void;
+  onComplete: (id: string) => void;
+  onArchive: (id: string) => void;
+  onSortChange?: (column: string, direction: "asc" | "desc" | null) => void;
+  // 新增：选择与复制粘贴
+  selectedTaskId?: string | null;
+  onSelectTask?: (taskId: string | null) => void;
+  onCopy?: (task: JobTask) => void;
+  onPaste?: () => void; // 粘贴目标由父级根据 selectedTaskId 决定
+  // 移除复杂的列拖拽功能，专注于设置页面的拖拽
+}
+
+export const JobTaskTable = memo(
+  ({
+    JobTasks,
+    count,
+    isLoading,
+    queryParams,
+    isTreeView = false,
+    columnsConfig = DEFAULT_JOB_TASK_TABLE_COLUMNS,
+    onColumnsConfigChange,
+    onTableChange,
+    onShowTaskInfo,
+    onEdit,
+    onDelete,
+    molds,
+    products,
+    users,
+    currentUserId,
+    onAccept,
+    onComplete,
+    onArchive,
+    onSortChange,
+    selectedTaskId,
+    onSelectTask,
+    onCopy,
+    onPaste,
+  }: JobTaskTableProps) => {
+    const [contextMenu, setContextMenu] = useState<{
+      visible: boolean;
+      x: number;
+      y: number;
+      record: JobTask | null;
+    }>({
+      visible: false,
+      x: 0,
+      y: 0,
+      record: null,
+    });
+
+    // 排序状态
+    const [sortConfig, setSortConfig] = useState<{
+      column: string | null;
+      direction: "asc" | "desc" | null;
+    }>({
+      column: null,
+      direction: null,
+    });
+
+    // 筛选状态
+    const [filters, setFilters] = useState<Record<string, any[]>>({});
+
+    // 稳定化filter数组引用，避免无限循环
+    const stableFilters = useMemo(
+      () => ({
+        title: filters.title || [],
+        priority: filters.priority || [],
+        task_content: filters.task_content || [],
+        status: filters.status || [],
+      }),
+      [filters.title, filters.priority, filters.task_content, filters.status],
+    );
+
+    // 折叠状态管理
+    const [collapsedTasks, setCollapsedTasks] = useState<Set<string>>(
+      new Set(),
+    );
+
+    // 切换折叠状态
+    const toggleCollapse = useCallback((taskId: string) => {
+      setCollapsedTasks((prev) => {
+        const newSet = new Set(prev);
+        if (newSet.has(taskId)) {
+          newSet.delete(taskId);
+        } else {
+          newSet.add(taskId);
+        }
+        return newSet;
+      });
+    }, []);
+
+    // 检查任务是否被折叠
+    const isTaskCollapsed = useCallback(
+      (taskId: string) => {
+        return collapsedTasks.has(taskId);
+      },
+      [collapsedTasks],
+    );
+
+    // 检查子任务是否应该显示（递归检查父任务是否被折叠）
+    const shouldShowSubTask = useCallback(
+      (task: JobTask, allTasks: JobTask[]) => {
+        if (!isTreeView) return true;
+
+        let currentTask = task;
+        while (currentTask.parent_task_id) {
+          const parentTask = allTasks.find(
+            (t) => t.id === currentTask.parent_task_id,
+          );
+          if (!parentTask) break;
+
+          if (isTaskCollapsed(parentTask.id)) {
+            return false;
+          }
+          currentTask = parentTask;
+        }
+        return true;
+      },
+      [isTreeView, isTaskCollapsed],
+    );
+
+    // 状态中文映射
+    const getStatusText = (status: string): string => {
+      const statusMap: Record<string, string> = {
+        in_progress: "进行中",
+        pending: "等待中",
+        paused: "暂停中",
+        completed: "完成",
+        archived: "已归档",
+        discarded: "废弃",
+        other: "其它",
+      };
+      return statusMap[status] || status;
+    };
+
+    // 状态颜色映射
+    const getStatusColor = (status: string): string => {
+      const colorMap: Record<string, string> = {
+        in_progress: "processing",
+        pending: "warning",
+        paused: "error",
+        completed: "success",
+        archived: "default",
+        discarded: "default",
+        other: "purple",
+      };
+      return colorMap[status] || "default";
+    };
+
+    // 产品更新状态中文映射
+    const getProductUpdateStatusText = (status: string): string => {
+      const statusMap: Record<string, string> = {
+        updated: "已更新",
+        not_required: "无需更新",
+        pending: "待更新",
+      };
+      return statusMap[status] || status;
+    };
+
+    // 产品更新状态颜色映射
+    const getProductUpdateStatusColor = (status: string): string => {
+      const colorMap: Record<string, string> = {
+        updated: "success",
+        not_required: "default",
+        pending: "warning",
+      };
+      return colorMap[status] || "default";
+    };
+
+    // 图纸上传状态中文映射
+    const getDrawingUploadStatusText = (status: string): string => {
+      const statusMap: Record<string, string> = {
+        pending: "待上传",
+        uploaded: "已上传",
+      };
+      return statusMap[status] || status;
+    };
+
+    // 图纸上传状态颜色映射
+    const getDrawingUploadStatusColor = (status: string): string => {
+      const colorMap: Record<string, string> = {
+        pending: "warning",
+        uploaded: "success",
+      };
+      return colorMap[status] || "default";
+    };
+
+    // 优先级中文映射
+    const getPriorityText = (priority: string): string => {
+      const priorityMap: Record<string, string> = {
+        low: "低",
+        medium: "中",
+        high: "高",
+        urgent: "紧急",
+      };
+      return priorityMap[priority] || priority;
+    };
+
+    // 优先级颜色映射
+    const getPriorityColor = (priority: string): string => {
+      const colorMap: Record<string, string> = {
+        low: "default",
+        medium: "blue",
+        high: "orange",
+        urgent: "red",
+      };
+      return colorMap[priority] || "default";
+    };
+
+    // 备注颜色映射
+    const getNotesColor = (notes: string): string => {
+      const colorMap: Record<string, string> = {
+        notes: "default",
+      };
+      return colorMap[notes] || "default";
+    };
+
+    const handleRowDoubleClick = useCallback(
+      (record: JobTask, event: React.MouseEvent) => {
+        // 仅处理鼠标左键双击
+        if ((event as React.MouseEvent).button !== 0) return;
+
+        // 检查是否点击了特定元素，如果是则阻止
+        const target = event.target as HTMLElement;
+        if (
+          target.closest(".ant-image") ||
+          target.tagName === "IMG" ||
+          target.closest("[data-image-container]") ||
+          target.closest(".ant-progress") ||
+          target.closest(".ant-tag") ||
+          target.closest(".ant-btn") ||
+          target.closest(".collapse-icon")
+        ) {
+          return;
+        }
+
+        onShowTaskInfo(record);
+      },
+      [onShowTaskInfo],
+    );
+
+    const handleContextMenu = useCallback(
+      (record: JobTask, event: React.MouseEvent) => {
+        event.preventDefault();
+        setContextMenu({
+          visible: true,
+          x: event.clientX,
+          y: event.clientY,
+          record,
+        });
+      },
+      [],
+    );
+
+    const handleContextMenuClick = useCallback(
+      ({ key }: { key: string }) => {
+        if (!contextMenu.record) return;
+
+        switch (key) {
+          case "edit":
+            onEdit(contextMenu.record);
+            break;
+          case "delete":
+            onDelete(contextMenu.record.id);
+            break;
+          case "copy":
+            if (onCopy) onCopy(contextMenu.record);
+            break;
+          case "paste":
+            if (onPaste) onPaste();
+            break;
+        }
+        setContextMenu({ visible: false, x: 0, y: 0, record: null });
+      },
+      [contextMenu.record, onEdit, onDelete, onCopy, onPaste],
+    );
+
+    const handleOverlayClick = useCallback(() => {
+      setContextMenu({ visible: false, x: 0, y: 0, record: null });
+    }, []);
+
+    // 将树形数据平铺成可展示的列表，保持层级结构
+    const flattenTreeData = useCallback((treeData: JobTask[]): JobTask[] => {
+      if (!Array.isArray(treeData)) {
+        return [];
+      }
+
+      const flattened: JobTask[] = [];
+
+      const flattenNode = (node: JobTask) => {
+        if (!node || typeof node !== "object") {
+          return;
+        }
+        flattened.push(node);
+        if (
+          node.sub_tasks &&
+          Array.isArray(node.sub_tasks) &&
+          node.sub_tasks.length > 0
+        ) {
+          node.sub_tasks.forEach(flattenNode);
+        }
+      };
+
+      treeData.forEach(flattenNode);
+      return flattened;
+    }, []);
+
+    // 应用筛选逻辑
+    const filteredData = useMemo(() => {
+      if (!Array.isArray(JobTasks)) {
+        return [];
+      }
+
+      let filtered = JobTasks;
+
+      // 应用列筛选
+      Object.entries(filters).forEach(([columnKey, filterValues]) => {
+        if (filterValues && filterValues.length > 0) {
+          filtered = filtered.filter((item) => {
+            const value = (item as any)[columnKey];
+            const stringValue =
+              value === null || value === undefined ? "(空白)" : String(value);
+            return (
+              filterValues.includes(stringValue) || filterValues.includes(value)
+            );
+          });
+        }
+      });
+
+      return filtered;
+    }, [JobTasks, filters]);
+
+    // 获取要显示的数据
+    const displayData = useMemo(() => {
+      if (!Array.isArray(filteredData)) {
+        return [];
+      }
+
+      if (isTreeView) {
+        // 树形视图：显示扁平化的树形数据，保持层级信息，并应用折叠逻辑
+        const allTasks = flattenTreeData(filteredData);
+        return allTasks.filter((task) => shouldShowSubTask(task, allTasks));
+      } else {
+        // 平铺视图：所有任务都以相同级别显示，不显示层级结构
+        const flatData = flattenTreeData(filteredData);
+        return flatData.map((task) => ({ ...task, task_level: 0 }));
+      }
+    }, [filteredData, isTreeView, flattenTreeData, shouldShowSubTask]);
+
+    // 检查任务是否有子任务
+    const hasSubTasks = useCallback((task: JobTask) => {
+      return (
+        task.sub_tasks &&
+        Array.isArray(task.sub_tasks) &&
+        task.sub_tasks.length > 0
+      );
+    }, []);
+
+    // 处理列排序
+    const handleSort = useCallback(
+      (columnKey: string, direction: "asc" | "desc" | null) => {
+        setSortConfig({
+          column: direction ? columnKey : null,
+          direction,
+        });
+
+        if (onSortChange) {
+          onSortChange(columnKey, direction);
+        }
+      },
+      [onSortChange],
+    );
+
+    // 处理列筛选
+    const handleFilter = useCallback((columnKey: string, values: any[]) => {
+      setFilters((prev) => ({
+        ...prev,
+        [columnKey]: values,
+      }));
+    }, []);
+
+    // 清除筛选
+    const handleClearFilter = useCallback((columnKey: string) => {
+      setFilters((prev) => {
+        const newFilters = { ...prev };
+        delete newFilters[columnKey];
+        return newFilters;
+      });
+    }, []);
+
+    // 处理列宽度变化 - 使用防抖优化性能
+    const handleColumnWidthChange = useCallback(
+      (columnKey: string, width: number) => {
+        // 立即更新本地配置以提供流畅的视觉反馈
+        const newConfig = {
+          ...columnsConfig,
+          [columnKey]: {
+            ...columnsConfig[columnKey],
+            width,
+          },
+        };
+
+        // 立即更新UI
+        if (onColumnsConfigChange) {
+          onColumnsConfigChange(newConfig);
+        }
+      },
+      [columnsConfig, onColumnsConfigChange],
+    );
+
+    // 防抖保存到后端
+    const debouncedSaveWidth = useMemo(
+      () =>
+        debounce(async (columnKey: string, width: number) => {
+          try {
+            const newConfig = {
+              ...columnsConfig,
+              [columnKey]: {
+                ...columnsConfig[columnKey],
+                width,
+              },
+            };
+            await userSettingApi.updateJobTaskTableColumns(newConfig);
+          } catch (error) {
+            console.error("Failed to save column width:", error);
+          }
+        }, 500), // 500ms防抖
+      [columnsConfig],
+    );
+
+    // 包装函数，同时处理即时更新和防抖保存
+    const handleColumnWidthChangeWithDebounce = useCallback(
+      (columnKey: string, width: number) => {
+        handleColumnWidthChange(columnKey, width);
+        debouncedSaveWidth(columnKey, width);
+      },
+      [handleColumnWidthChange, debouncedSaveWidth],
+    );
+
+    // 根据配置过滤和排序列
+    const columns: TableProps<JobTask>["columns"] = useMemo(() => {
+      const allColumns = [
+        {
+          title: (
+            <ResizableColumnHeader
+              title={
+                <ColumnFilterDropdown
+                  column={{
+                    title: "标题",
+                    dataIndex: "title",
+                    key: "title",
+                    filterable: columnsConfig.title?.filterable,
+                    sortable: columnsConfig.title?.sortable,
+                  }}
+                  data={JobTasks}
+                  onFilter={handleFilter}
+                  onSort={handleSort}
+                  onClearFilter={handleClearFilter}
+                  currentFilter={stableFilters.title}
+                  currentSort={sortConfig}
+                >
+                  <span>标题</span>
+                </ColumnFilterDropdown>
+              }
+              width={columnsConfig.title?.width || 20}
+              minWidth={columnsConfig.title?.minWidth || 20}
+              maxWidth={columnsConfig.title?.maxWidth || 400}
+              onWidthChange={(width) =>
+                handleColumnWidthChangeWithDebounce("title", width)
+              }
+            />
+          ),
+          dataIndex: "title",
+          key: "title",
+          width: columnsConfig.title?.width || 20,
+          fixed: "left" as const,
+          ellipsis: true,
+          render: (title: string, record: JobTask) => {
+            const indentLevel = isTreeView ? record.task_level || 0 : 0;
+            const isSubTask = indentLevel > 0;
+            const hasChildren = hasSubTasks(record);
+            const isCollapsed = isTaskCollapsed(record.id);
+
+            // 树形视图的缩进
+            const getIndentElements = () => {
+              const elements = [];
+              for (let i = 0; i < indentLevel; i++) {
+                elements.push(
+                  <span
+                    key={i}
+                    style={{
+                      display: "inline-block",
+                      width: "20px",
+                      height: "20px",
+                      marginRight: "4px",
+                    }}
+                  />,
+                );
+              }
+              return elements;
+            };
+
+            return (
+              <div
+                style={{ display: "flex", alignItems: "center" }}
+                onClick={() => {
+                  console.log("🔍 Task clicked:", {
+                    id: record.id,
+                    title: record.title,
+                    task_level: record.task_level,
+                    parent_task_id: record.parent_task_id,
+                    sub_tasks: record.sub_tasks?.length || 0,
+                  });
+                }}
+              >
+                {isTreeView && isSubTask && (
+                  <div style={{ display: "flex", alignItems: "center" }}>
+                    {getIndentElements()}
+                    {/* 额外的缩进空间，让层级符号更准确地表示层级关系 */}
+                    <span style={{ width: "20px", display: "inline-block" }} />
+                    <span
+                      style={{
+                        display: "inline-block",
+                        width: "6px",
+                        height: "6px",
+                        borderRadius: "50%",
+                        backgroundColor: "#1890ff",
+                        marginRight: "8px",
+                      }}
+                    />
+                  </div>
+                )}
+
+                {/* 折叠图标 */}
+                {isTreeView && hasChildren && (
+                  <span
+                    className={`collapse-icon ${isCollapsed ? "collapsed" : ""}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleCollapse(record.id);
+                    }}
+                    title={isCollapsed ? "展开子任务" : "折叠子任务"}
+                  >
+                    {isCollapsed ? <RightOutlined /> : <DownOutlined />}
+                  </span>
+                )}
+
+                {/* 占位符，保持对齐 */}
+                {isTreeView && !hasChildren && (
+                  <span style={{ width: "36px", marginRight: "12px" }} />
+                )}
+
+                <div
+                  style={{ display: "flex", alignItems: "center", gap: "8px" }}
+                >
+                  <span
+                    style={{
+                      fontWeight: isTreeView && isSubTask ? "400" : "600",
+                      fontSize: isTreeView && isSubTask ? "13px" : "14px",
+                      color: isTreeView && isSubTask ? "#666" : "#262626",
+                    }}
+                  >
+                    {title || ""}
+                  </span>
+                </div>
+              </div>
+            );
+          },
+        },
+        {
+          title: (
+            <ResizableColumnHeader
+              title={
+                <ColumnFilterDropdown
+                  column={{
+                    title: "优先级",
+                    dataIndex: "priority",
+                    key: "priority",
+                    filterable: columnsConfig.priority?.filterable,
+                    sortable: columnsConfig.priority?.sortable,
+                  }}
+                  data={JobTasks}
+                  onFilter={handleFilter}
+                  onSort={handleSort}
+                  onClearFilter={handleClearFilter}
+                  currentFilter={stableFilters.priority}
+                  currentSort={sortConfig}
+                >
+                  <span>优先级</span>
+                </ColumnFilterDropdown>
+              }
+              width={columnsConfig.priority?.width || 20}
+              minWidth={columnsConfig.priority?.minWidth || 20}
+              maxWidth={columnsConfig.priority?.maxWidth || 200}
+              onWidthChange={(width) =>
+                handleColumnWidthChangeWithDebounce("priority", width)
+              }
+            />
+          ),
+          dataIndex: "priority",
+          key: "priority",
+          width: columnsConfig.priority?.width || 20,
+          render: (priority: string) => (
+            <Tag color={getPriorityColor(priority)}>
+              {getPriorityText(priority)}
+            </Tag>
+          ),
+        },
+        {
+          title: (
+            <ResizableColumnHeader
+              title={
+                <ColumnFilterDropdown
+                  column={{
+                    title: "任务内容",
+                    dataIndex: "task_content",
+                    key: "task_content",
+                    filterable: columnsConfig.task_content?.filterable,
+                    sortable: columnsConfig.task_content?.sortable,
+                  }}
+                  data={JobTasks}
+                  onFilter={handleFilter}
+                  onSort={handleSort}
+                  onClearFilter={handleClearFilter}
+                  currentFilter={stableFilters.task_content}
+                  currentSort={sortConfig}
+                >
+                  <span>任务内容</span>
+                </ColumnFilterDropdown>
+              }
+              width={columnsConfig.task_content?.width || 20}
+              minWidth={columnsConfig.task_content?.minWidth || 20}
+              maxWidth={columnsConfig.task_content?.maxWidth || 300}
+              onWidthChange={(width) =>
+                handleColumnWidthChangeWithDebounce("task_content", width)
+              }
+            />
+          ),
+          dataIndex: "task_content",
+          key: "task_content",
+          width: columnsConfig.task_content?.width || 20,
+          fixed: "left" as const,
+          ellipsis: true,
+        },
+        {
+          title: (
+            <ResizableColumnHeader
+              title="任务图片"
+              width={columnsConfig.images?.width || 20}
+              minWidth={columnsConfig.images?.minWidth || 20}
+              maxWidth={columnsConfig.images?.maxWidth || 150}
+              onWidthChange={(width) =>
+                handleColumnWidthChangeWithDebounce("images", width)
+              }
+            />
+          ),
+          dataIndex: "images",
+          key: "images",
+          width: columnsConfig.images?.width || 20,
+          render: (images?: JobTask["images"]) => {
+            if (!images || images.length === 0) {
+              return <span style={{ color: "#999" }}>无图片</span>;
+            }
+
+            // 检查数据格式
+            const firstImage = images[0];
+
+            // 如果没有base64字段，显示文件信息
+            if (!firstImage.base64) {
+              return (
+                <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                  <span style={{ color: "#1890ff", fontSize: "12px" }}>📎</span>
+                  <span style={{ color: "#666", fontSize: "12px" }}>
+                    {images.length}个文件
+                  </span>
+                </div>
+              );
+            }
+
+            return (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                onMouseDown={(e) => e.stopPropagation()}
+                onMouseUp={(e) => e.stopPropagation()}
+                data-image-container="true"
+                style={{ display: "inline-block", position: "relative" }}
+              >
+                <Image.PreviewGroup
+                  items={images
+                    .filter((img) => img.base64)
+                    .map((img) => ({
+                      src: img.base64,
+                      alt: img.name,
+                    }))}
+                >
+                  <Image
+                    width={50}
+                    height={50}
+                    src={firstImage.base64}
+                    style={{ objectFit: "cover", borderRadius: 4 }}
+                    fallback="data:image/png;base64,aaaa=="
+                  />
+                </Image.PreviewGroup>
+                {images.length > 1 && (
+                  <span
+                    style={{
+                      position: "absolute",
+                      top: 2,
+                      right: 2,
+                      background: "rgba(0,0,0,0.6)",
+                      color: "white",
+                      fontSize: "10px",
+                      padding: "1px 4px",
+                      borderRadius: 2,
+                    }}
+                  >
+                    +{images.length - 1}
+                  </span>
+                )}
+              </div>
+            );
+          },
+        },
+        {
+          title: (
+            <ResizableColumnHeader
+              title={
+                <ColumnFilterDropdown
+                  column={{
+                    title: "状态",
+                    dataIndex: "status",
+                    key: "status",
+                    filterable: columnsConfig.status?.filterable,
+                    sortable: columnsConfig.status?.sortable,
+                  }}
+                  data={JobTasks}
+                  onFilter={handleFilter}
+                  onSort={handleSort}
+                  onClearFilter={handleClearFilter}
+                  currentFilter={stableFilters.status}
+                  currentSort={sortConfig}
+                >
+                  <span>状态</span>
+                </ColumnFilterDropdown>
+              }
+              width={columnsConfig.status?.width || 20}
+              minWidth={columnsConfig.status?.minWidth || 20}
+              maxWidth={columnsConfig.status?.maxWidth || 150}
+              onWidthChange={(width) =>
+                handleColumnWidthChangeWithDebounce("status", width)
+              }
+            />
+          ),
+          dataIndex: "status",
+          key: "status",
+          width: columnsConfig.status?.width || 20,
+          render: (status: string) => (
+            <Tag color={getStatusColor(status)}>{getStatusText(status)}</Tag>
+          ),
+        },
+        {
+          title: (
+            <ResizableColumnHeader
+              title="操作"
+              width={columnsConfig.actions?.width || 20}
+              minWidth={columnsConfig.actions?.minWidth}
+              maxWidth={columnsConfig.actions?.maxWidth}
+              onWidthChange={(width) =>
+                handleColumnWidthChangeWithDebounce("actions", width)
+              }
+            />
+          ),
+          key: "actions",
+          fixed: "right" as const,
+          width: columnsConfig.actions?.width,
+          render: (_: any, record: JobTask) => {
+            const isAssignee =
+              currentUserId && record.assigned_to_id === currentUserId;
+            const isCreator =
+              currentUserId && record.created_by_id === currentUserId;
+            return (
+              <Space size={8}>
+                {isAssignee && record.status === "pending" && (
+                  <Button
+                    type="link"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onAccept(record.id);
+                    }}
+                  >
+                    接收
+                  </Button>
+                )}
+                {isAssignee && record.status === "in_progress" && (
+                  <Button
+                    type="link"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onComplete(record.id);
+                    }}
+                  >
+                    完成
+                  </Button>
+                )}
+                {isCreator && record.status === "completed" && (
+                  <Button
+                    type="link"
+                    danger
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onArchive(record.id);
+                    }}
+                  >
+                    归档
+                  </Button>
+                )}
+              </Space>
+            );
+          },
+        },
+        {
+          title: (
+            <ResizableColumnHeader
+              title="模具"
+              width={columnsConfig.mold_id?.width || 20}
+              minWidth={columnsConfig.mold_id?.minWidth || 20}
+              maxWidth={columnsConfig.mold_id?.maxWidth || 350}
+              onWidthChange={(width) =>
+                handleColumnWidthChangeWithDebounce("mold_id", width)
+              }
+            />
+          ),
+          dataIndex: "mold_id",
+          key: "mold_id",
+          width: columnsConfig.mold_id?.width || 20,
+          render: (moldId?: string) => {
+            const mold = molds.find((m) => m.id === moldId);
+            if (!mold) return "-";
+
+            return (
+              <div
+                style={{ display: "flex", alignItems: "center", gap: "8px" }}
+              >
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div
+                    style={{
+                      fontSize: "13px",
+                      fontWeight: "500",
+                      color: "#262626",
+                    }}
+                  >
+                    {mold.mold_name}
+                  </div>
+                  <div style={{ fontSize: "12px", color: "#666" }}>
+                    {mold.mold_number}
+                  </div>
+                </div>
+                {mold.image_data && (
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onMouseUp={(e) => e.stopPropagation()}
+                    data-image-container="true"
+                    style={{ display: "inline-block", flexShrink: 0 }}
+                  >
+                    <Image
+                      width={40}
+                      height={40}
+                      src={`data:image/jpeg;base64,${mold.image_data}`}
+                      style={{ objectFit: "cover", borderRadius: 4 }}
+                      fallback="data:image/png;base64,iVBORw=="
+                    />
+                  </div>
+                )}
+              </div>
+            );
+          },
+        },
+        {
+          title: (
+            <ResizableColumnHeader
+              title="产品"
+              width={columnsConfig.product_id?.width || 20}
+              minWidth={columnsConfig.product_id?.minWidth || 20}
+              maxWidth={columnsConfig.product_id?.maxWidth || 250}
+              onWidthChange={(width) =>
+                handleColumnWidthChangeWithDebounce("product_id", width)
+              }
+            />
+          ),
+          dataIndex: "product_id",
+          key: "product_id",
+          width: columnsConfig.product_id?.width || 20,
+          render: (productId?: string) => {
+            const product = products.find((p) => p.id === productId);
+            return product
+              ? `${product.product_name} (${product.product_number})`
+              : "-";
+          },
+        },
+        {
+          title: (
+            <ResizableColumnHeader
+              title="负责人"
+              width={columnsConfig.assigned_to_id?.width || 20}
+              minWidth={columnsConfig.assigned_to_id?.minWidth || 20}
+              maxWidth={columnsConfig.assigned_to_id?.maxWidth || 200}
+              onWidthChange={(width) =>
+                handleColumnWidthChangeWithDebounce("assigned_to_id", width)
+              }
+            />
+          ),
+          dataIndex: "assigned_to_id",
+          key: "assigned_to_id",
+          width: columnsConfig.assigned_to_id?.width || 20,
+          render: (assignedToId?: string) => {
+            if (!assignedToId)
+              return <span style={{ color: "#999" }}>未分配</span>;
+            const user = users.find((u) => u.id === assignedToId);
+            if (!user) {
+              return <span style={{ color: "#999" }}>未找到</span>;
+            }
+
+            const displayName =
+              user.nickname || user.username || user.full_name;
+            const avatarSrc = userService.getUserAvatarUrl(user.id);
+
+            return (
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <Avatar
+                  size={32}
+                  src={avatarSrc}
+                  style={{ backgroundColor: "#1890ff", flexShrink: 0 }}
+                  onError={() => true}
+                >
+                  {displayName.charAt(0).toUpperCase()}
+                </Avatar>
+                <span
+                  style={{
+                    fontSize: "14px",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {displayName}
+                </span>
+              </div>
+            );
+          },
+        },
+
+        {
+          title: (
+            <ResizableColumnHeader
+              title="接手时间"
+              width={columnsConfig.accepted_at?.width || 20}
+              minWidth={columnsConfig.accepted_at?.minWidth || 20}
+              maxWidth={columnsConfig.accepted_at?.maxWidth || 180}
+              onWidthChange={(width) =>
+                handleColumnWidthChangeWithDebounce("accepted_at", width)
+              }
+            />
+          ),
+          dataIndex: "accepted_at",
+          key: "accepted_at",
+          width: columnsConfig.accepted_at?.width || 20,
+          render: (date: string) =>
+            date ? dayjs(date).format("MM-DD HH:mm") : "-",
+        },
+        {
+          title: (
+            <ResizableColumnHeader
+              title="要求完成"
+              width={columnsConfig.required_completion_at?.width || 20}
+              minWidth={columnsConfig.required_completion_at?.minWidth || 20}
+              maxWidth={columnsConfig.required_completion_at?.maxWidth || 150}
+              onWidthChange={(width) =>
+                handleColumnWidthChangeWithDebounce(
+                  "required_completion_at",
+                  width,
+                )
+              }
+            />
+          ),
+          dataIndex: "required_completion_at",
+          key: "required_completion_at",
+          width: columnsConfig.required_completion_at?.width || 20,
+          render: (date?: string) => (date ? dayjs(date).format("MM-DD") : "-"),
+        },
+        {
+          title: (
+            <ResizableColumnHeader
+              title="产品更新"
+              width={columnsConfig.product_update_status?.width || 20}
+              minWidth={columnsConfig.product_update_status?.minWidth || 20}
+              maxWidth={columnsConfig.product_update_status?.maxWidth || 150}
+              onWidthChange={(width) =>
+                handleColumnWidthChangeWithDebounce(
+                  "product_update_status",
+                  width,
+                )
+              }
+            />
+          ),
+          dataIndex: "product_update_status",
+          key: "product_update_status",
+          width: columnsConfig.product_update_status?.width || 20,
+          render: (status: string) => (
+            <Tag color={getProductUpdateStatusColor(status)}>
+              {getProductUpdateStatusText(status)}
+            </Tag>
+          ),
+        },
+        {
+          title: (
+            <ResizableColumnHeader
+              title="图纸上传"
+              width={columnsConfig.drawing_upload_status?.width || 20}
+              minWidth={columnsConfig.drawing_upload_status?.minWidth || 20}
+              maxWidth={columnsConfig.drawing_upload_status?.maxWidth || 150}
+              onWidthChange={(width) =>
+                handleColumnWidthChangeWithDebounce(
+                  "drawing_upload_status",
+                  width,
+                )
+              }
+            />
+          ),
+          dataIndex: "drawing_upload_status",
+          key: "drawing_upload_status",
+          width: columnsConfig.drawing_upload_status?.width || 20,
+          render: (status: string) => (
+            <Tag color={getDrawingUploadStatusColor(status)}>
+              {getDrawingUploadStatusText(status)}
+            </Tag>
+          ),
+        },
+        {
+          title: (
+            <ResizableColumnHeader
+              title="备注"
+              width={columnsConfig.notes?.width || 20}
+              onWidthChange={(width) =>
+                handleColumnWidthChangeWithDebounce("notes", width)
+              }
+            />
+          ),
+          dataIndex: "notes",
+          key: "notes",
+          width: columnsConfig.notes?.width || 20,
+          render: (notes: string) => (
+            <span style={{ color: getNotesColor(notes) }}>{notes}</span>
+          ),
+        },
+      ];
+
+      // 根据配置过滤和排序列
+      return allColumns
+        .filter((column) => {
+          const config = columnsConfig[column.key as string];
+          return config?.visible !== false; // 默认显示，除非明确设置为false
+        })
+        .sort((a, b) => {
+          const orderA = columnsConfig[a.key as string]?.order || 999;
+          const orderB = columnsConfig[b.key as string]?.order || 999;
+          return orderA - orderB;
+        });
+    }, [
+      molds,
+      products,
+      users,
+      currentUserId,
+      onAccept,
+      onComplete,
+      onArchive,
+      isTreeView,
+      hasSubTasks,
+      isTaskCollapsed,
+      toggleCollapse,
+      columnsConfig,
+      sortConfig,
+      stableFilters,
+      handleSort,
+      handleFilter,
+      handleClearFilter,
+      handleColumnWidthChangeWithDebounce,
+      JobTasks,
+    ]);
+
+    return (
+      <>
+        <Table
+          columns={columns}
+          dataSource={displayData}
+          rowKey="id"
+          loading={isLoading}
+          pagination={
+            isTreeView
+              ? false
+              : {
+                  current: queryParams.page,
+                  pageSize: queryParams.size,
+                  total: count,
+                  showSizeChanger: true,
+                  showQuickJumper: true,
+                  showTotal: (total, range) =>
+                    `第 ${range[0]}-${range[1]} 条，共 ${total} 条`,
+                  style: {
+                    padding: "16px 24px",
+                    backgroundColor: "#fafafa",
+                    borderTop: "1px solid #f0f0f0",
+                  },
+                }
+          }
+          onChange={isTreeView ? undefined : onTableChange}
+          onRow={(record) => {
+            const indentLevel = isTreeView ? record.task_level || 0 : 0;
+            const isSubTask = indentLevel > 0;
+
+            return {
+              onDoubleClick: (event) => handleRowDoubleClick(record, event),
+              onContextMenu: (event) => handleContextMenu(record, event),
+              onClick: () => {
+                if (onSelectTask) onSelectTask(record.id);
+              },
+              style: {
+                cursor: "pointer",
+                backgroundColor:
+                  selectedTaskId === record.id
+                    ? "rgba(24, 144, 255, 0.18)"
+                    : "white",
+                borderLeft:
+                  selectedTaskId === record.id
+                    ? "4px solid #1890ff"
+                    : isTreeView && isSubTask
+                      ? "3px solid #1890ff"
+                      : "none",
+                outline:
+                  selectedTaskId === record.id ? "1px solid #91caff" : "none",
+                boxShadow:
+                  selectedTaskId === record.id
+                    ? "0 2px 8px rgba(24, 144, 255, 0.15)"
+                    : "none",
+                borderRadius: isTreeView && isSubTask ? "0 8px 8px 0" : "0",
+                transition: "all 0.2s ease",
+                position: "relative",
+              },
+              onMouseEnter: (e: any) => {
+                const target = e.currentTarget;
+                if (isTreeView && isSubTask) {
+                  target.style.backgroundColor =
+                    selectedTaskId === record.id
+                      ? "rgba(24, 144, 255, 0.22)"
+                      : "rgba(24, 144, 255, 0.08)";
+                  target.style.transform = "translateX(2px)";
+                  target.style.boxShadow = "0 2px 8px rgba(24, 144, 255, 0.15)";
+                } else {
+                  if (selectedTaskId !== record.id) {
+                    target.style.backgroundColor = "#fafafa";
+                  }
+                }
+              },
+              onMouseLeave: (e: any) => {
+                const target = e.currentTarget;
+                if (isTreeView && isSubTask) {
+                  target.style.backgroundColor =
+                    selectedTaskId === record.id
+                      ? "rgba(24, 144, 255, 0.18)"
+                      : "white";
+                  target.style.transform = "translateX(0)";
+                  target.style.boxShadow = "none";
+                } else {
+                  target.style.backgroundColor =
+                    selectedTaskId === record.id
+                      ? "rgba(24, 144, 255, 0.18)"
+                      : "white";
+                }
+              },
+            };
+          }}
+          scroll={{ x: 1400, y: 600 }}
+          className="modern-task-table"
+          size="middle"
+          bordered={false}
+          sticky
+        />
+
+        {contextMenu.visible && (
+          <>
+            <div
+              style={{
+                position: "fixed",
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                zIndex: 999,
+              }}
+              onClick={handleOverlayClick}
+            />
+            <div
+              style={{
+                position: "fixed",
+                top: contextMenu.y,
+                left: contextMenu.x,
+                zIndex: 1000,
+              }}
+            >
+              <Menu
+                onClick={handleContextMenuClick}
+                style={{
+                  boxShadow: "0 2px 8px rgba(0, 0, 0, 0.15)",
+                  borderRadius: 4,
+                }}
+                items={[
+                  {
+                    key: "edit",
+                    icon: <EditOutlined />,
+                    label: "编辑",
+                  },
+                  {
+                    key: "delete",
+                    icon: <DeleteOutlined />,
+                    label: "删除",
+                    danger: true,
+                  },
+                  { type: "divider" as const },
+                  {
+                    key: "copy",
+                    icon: <CopyOutlined />,
+                    label: "复制",
+                  },
+                  {
+                    key: "paste",
+                    icon: <SnippetsOutlined />,
+                    label: "粘贴",
+                  },
+                ]}
+              />
+            </div>
+          </>
+        )}
+      </>
+    );
+  },
+);
+
+JobTaskTable.displayName = "JobTaskTable";

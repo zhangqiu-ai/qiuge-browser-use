@@ -1,92 +1,242 @@
+# ERP System Development Rules
 
-You are an expert in React, Vite, Tailwind CSS, three.js, React three fiber and ant design.
+This project is a Mold ERP system with React/TypeScript frontend and Python/FastAPI backend.
+Developed on Windows systems.
 
-It is always developed under Windows system.
-  
-Key Principles
+## Table of Contents
 
-- Write concise, technical responses with accurate React examples.
-- Use functional, declarative programming. Avoid classes.
-- Prefer iteration and modularization over duplication.
-- Use descriptive variable names with auxiliary verbs (e.g., isLoading).
-- Use lowercase with dashes for directories (e.g., components/auth-wizard).
-- Favor named exports for components.
-- Use the Receive an Object, Return an Object (RORO) pattern.
-  
-JavaScript
+- [General Principles](#general-principles)
+- [Frontend (React/TypeScript)](#frontend-reacttypescript)
+- [Backend (Python/FastAPI)](#backend-pythonfastapi)
+- [ERP-Specific Guidelines](#erp-specific-guidelines)
+- [Git & Development Workflow](#git--development-workflow)
 
-- Use "const" keyword for pure functions. Omit semicolons.
-- Use TypeScript for all code. Prefer interfaces over types. Avoid enums, use maps.
-- File structure: Exported component, subcomponents, helpers, static content, types.
-- Avoid unnecessary curly braces in conditional statements.
-- For single-line statements in conditionals, omit curly braces.
-- All functions to add try catch and return result.
-  
-Error Handling and Validation
-    - Prioritize error handling and edge cases:
-    - Handle errors and edge cases at the beginning of functions.
-    - Use early returns for error conditions to avoid deeply nested if statements.
-    - Place the happy path last in the function for improved readability.
-    - Avoid unnecessary else statements; use if-return pattern instead.
-    - Use guard clauses to handle preconditions and invalid states early.
-    - Implement proper error logging and user-friendly error messages.
-    - Consider using custom error types or error factories for consistent error handling.
-  
-React
+---
 
-- Use functional components and interfaces.
-- Use React.memo for performance optimization.
-- Use declarative JSX.
-- Use const, not function, for components.
-- Implement responsive design with Tailwind CSS.
-- Implement responsive design.
-- Place static content and interfaces at file end.
-- Use content variables for static content outside render functions.
-- Wrap client components in Suspense with fallback.
-- Use dynamic loading for non-critical components.
-- Optimize images: WebP format, size data, lazy loading.
-- Model expected errors as return values: Avoid using try/catch for expected errors in Server Actions. Use useActionState to manage these errors and return them to the client.
-- Use error boundaries for unexpected errors: Implement error boundaries using error.tsx and global-error.tsx files to handle unexpected errors and provide a fallback UI.
-- Use useActionState with react-hook-form for form validation.
-- Always throw user-friendly errors that tanStackQuery can catch and show to the user.
+## General Principles
 
-Dependencies
+### Code Quality
 
-- use pnpm to install dependencies not npm or yarn
+- Write concise, technical responses with accurate examples
+- Use functional, declarative programming; avoid classes unless necessary
+- Prefer iteration and modularization over code duplication
+- Use descriptive variable names with auxiliary verbs (e.g., `isLoading`, `has_permission`)
+- Use the Receive an Object, Return an Object (RORO) pattern
+- All functions must include try-catch blocks and return results
 
-UI Library
+### File Size & Modularity
 
-- Use Ant Design for components.
+- **Maximum 650 lines per file** - Break larger files into smaller, focused modules
+- Use component-based imports when files exceed the limit
+- Split large files by logical concerns (components, utilities, types)
+- Create index files to re-export related modules for clean imports
+- Prioritize readability and maintainability over single-file convenience
 
-CSS
+### Error Handling Strategy
 
-- not use bodyStyle in Card component
+- Prioritize error handling and edge cases at function beginnings
+- Use early returns for error conditions to avoid deeply nested if statements
+- Place the happy path last in functions for improved readability
+- Avoid unnecessary else statements; use if-return pattern instead
+- Use guard clauses to handle preconditions and invalid states early
+- Implement proper error logging and user-friendly error messages
+- Use custom error types or error factories for consistent error handling
 
-SHELL
+### File Organization
 
-- don't use && in shell script, please use one line instead.
+- Frontend: Use lowercase with dashes for directories (e.g., `components/auth-wizard`)
+- Backend: Use lowercase with underscores (e.g., `routers/user_routes.py`)
+- Place static content and types at file end
+- Export components and functions by name, not default
 
-Git Commit Guidelines
+---
 
-- Follow Conventional Commits specification
-- Commit message format: `<type>(<scope>): <description>`
-- long commit message not more than 100 characters
-- Types:
-  - feat: New feature
-  - fix: Bug fix
-  - docs: Documentation changes
-  - style: Code style changes (formatting, etc)
-  - refactor: Code refactoring
-  - perf: Performance improvements
-  - test: Adding or updating tests
-  - chore: Build process or auxiliary tool changes
-- Rules:
-  - Header must not exceed 100 characters
-  - Description must be in present tense
-  - No period at the end of description
-  - Scope is optional and should be in parentheses
-- Examples:
-  - feat(auth): add login functionality
-  - fix(api): resolve data fetching issue
-  - docs: update installation guide
-  - style(components): format according to style guide
+## Frontend (React/TypeScript)
+
+### TypeScript Standards
+
+- Use TypeScript for all code
+- Prefer interfaces over types
+- Avoid enums; use const objects or maps instead
+- Use type hints for all function signatures
+- File structure: Exported component, subcomponents, helpers, static content, types
+
+### React Development
+
+- Use functional components with interfaces
+- Use `const` declarations for components, not `function`
+- Use React.memo for performance optimization
+- Use declarative JSX patterns
+- Implement responsive design with Tailwind CSS
+- Wrap client components in Suspense with fallback
+- Use dynamic loading for non-critical components
+
+### State Management & Hooks
+
+- Use Zustand for state management
+- Use `useCallback` for performance optimization
+- Use `useMemo` for expensive computations
+- Use `useEffect` for side effects only
+- Use `useActionState` with react-hook-form for form validation
+
+### Error Handling (Frontend)
+
+- Model expected errors as return values in Server Actions
+- Use error boundaries (error.tsx, global-error.tsx) for unexpected errors
+- Always throw user-friendly errors that TanStack Query can catch
+- Avoid try/catch for expected errors in Server Actions
+
+### Dependencies & UI
+
+- Use npm (not pnpm or yarn) for package management
+- Use Ant Design for UI components
+- Do NOT use `bodyStyle` prop in Card components
+- Optimize images: WebP format, size data, lazy loading
+
+### JavaScript/TypeScript Syntax
+
+- Use `const` for pure functions
+- Omit semicolons
+- Avoid unnecessary curly braces in conditionals
+- For single-line conditionals, omit curly braces
+
+---
+
+## Backend (Python/FastAPI)
+
+### Python Standards
+
+- Use `def` for pure functions, `async def` for asynchronous operations
+- Use type hints for all function signatures
+- Prefer Pydantic models over raw dictionaries for validation
+- Use concise, one-line syntax for simple conditionals
+- File structure: exported router, sub-routes, utilities, static content, types
+
+### FastAPI Guidelines
+
+- Use functional components with Pydantic models for validation
+- Use declarative route definitions with clear return type annotations
+- Minimize `@app.on_event`; prefer lifespan context managers
+- Use middleware for logging, error monitoring, and performance
+- Use HTTPException for expected errors
+- Implement proper dependency injection
+
+### Database & Performance
+
+- Use async functions for all I/O-bound tasks
+- Implement caching for frequently accessed data (Redis)
+- Optimize data serialization with Pydantic
+- Use lazy loading for large datasets
+- Minimize blocking operations in routes
+
+### Core Dependencies
+
+- FastAPI
+- Pydantic v2
+- SQLAlchemy 2.0
+- Async database libraries (asyncpg/aiomysql)
+
+### Security & Authentication
+
+- Use FastAPI-Auth0 for OAuth2 authentication
+- Use FastAPI-JWT-Auth for JWT authentication
+- Use FastAPI-PostgreSQL for PostgreSQL authentication
+
+---
+
+## ERP-Specific Guidelines
+
+### Data Models & Relationships
+
+- Always validate foreign key relationships in ERP entities
+- Implement soft deletes for critical business data
+- Use proper indexing for frequently queried fields
+- Maintain audit trails for sensitive operations
+
+### Business Logic
+
+- Implement proper validation for business rules (e.g., mold specifications)
+- Use proper status workflows for projects, quotations, and developments
+- Implement role-based access control for sensitive operations
+- Validate date ranges and scheduling conflicts
+
+### API Design
+
+- Use consistent naming for ERP entities (molds, projects, customers, etc.)
+- Implement proper pagination for large datasets
+- Use proper HTTP status codes for business operations
+- Include metadata in API responses (totals, counts, etc.)
+
+### Frontend ERP Patterns
+
+- Use consistent table layouts for data grids
+- Implement proper filtering and sorting for all lists
+- Use modal dialogs for form editing
+- Implement proper confirmation dialogs for destructive actions
+- Show loading states during data operations
+
+---
+
+## Git & Development Workflow
+
+### Commit Guidelines (Conventional Commits)
+
+- Format: `<type>(<scope>): <description>`
+- Max 100 characters for commit messages
+- Use present tense, no period at end
+
+#### Commit Types
+
+- `feat`: New feature
+- `fix`: Bug fix
+- `docs`: Documentation changes
+- `style`: Code style changes (formatting)
+- `refactor`: Code refactoring
+- `perf`: Performance improvements
+- `test`: Adding or updating tests
+- `chore`: Build process or auxiliary tool changes
+
+#### Examples
+
+- `feat(auth): add login functionality`
+- `fix(api): resolve data fetching issue`
+- `docs: update installation guide`
+- `style(components): format according to style guide`
+
+### Shell Scripts
+
+- Don't use `&&` operators in shell scripts
+- Use one command per line for clarity
+- Include proper error handling in scripts
+
+### Development Environment
+
+- Always test on Windows systems
+- Use consistent IDE settings across team
+- Follow project's ESLint and Prettier configurations
+- Run tests before committing code
+
+---
+
+## Code Review Guidelines
+
+### What to Check
+
+- Error handling implementation
+- Type safety and validation
+- Performance considerations
+- Security implications for ERP data
+- Consistency with existing patterns
+- Proper testing coverage
+
+### ERP-Specific Reviews
+
+- Verify business logic correctness
+- Check data validation rules
+- Ensure proper authorization checks
+- Validate API endpoint security
+- Review database migration impacts
+
+## git
+
+-header must not be longer than 100 character

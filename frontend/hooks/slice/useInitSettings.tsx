@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { useSettingsStore } from "../../stores";
+import { useAuthStore, useSettingsStore } from "../../stores";
 import { idbManager } from "../../db";
 
 export const useInitSettings = () => {
@@ -13,6 +13,7 @@ export const useInitSettings = () => {
   const updateNotificationSettings = useSettingsStore(
     (state) => state.updateNotificationSettings,
   );
+  const updateUserInfo = useAuthStore((state) => state.getUserInfo);
 
   useEffect(() => {
     const initSettings = async () => {
@@ -49,6 +50,9 @@ export const useInitSettings = () => {
           updateNotificationSettings(notificationSettings);
         }
 
+        // 更新用户信息
+        await updateUserInfo();
+
         setIsLoading(false);
       } catch (err) {
         console.error("加载设置失败:", err);
@@ -58,7 +62,13 @@ export const useInitSettings = () => {
     };
 
     initSettings();
-  }, [setDarkMode, setLanguage, updateUiSettings, updateNotificationSettings]);
+  }, [
+    setDarkMode,
+    setLanguage,
+    updateUiSettings,
+    updateNotificationSettings,
+    updateUserInfo,
+  ]);
 
   return { isLoading, error };
 };
