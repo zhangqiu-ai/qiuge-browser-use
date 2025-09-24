@@ -23,6 +23,7 @@ class UserBase(SQLModel):
     email: EmailStr = Field(unique=True, index=True, max_length=255)
     is_active: bool = True
     is_superuser: bool = False
+    is_admin: bool = False
     username: str | None = Field(default=None, max_length=255)
     nickname: str | None = Field(default=None, max_length=64)
     wxid: str | None = Field(default=None, max_length=64, index=True)
@@ -38,6 +39,7 @@ class UserCreate(UserBase):
 class UserRegister(SQLModel):
     email: EmailStr = Field(max_length=255)
     password: str = Field(min_length=8, max_length=40)
+    is_admin: bool = False
     username: str | None = Field(default=None, max_length=255)
 
 
@@ -45,6 +47,7 @@ class UserRegister(SQLModel):
 class UserUpdate(UserBase):
     email: EmailStr | None = Field(default=None, max_length=255)  # type: ignore
     password: str | None = Field(default=None, min_length=8, max_length=40)
+    is_admin: bool | None = Field(default=None)
     avatar: str | None = Field(
         default=None, max_length=255
     )  # URL to user's avatar image
@@ -55,6 +58,7 @@ class UserUpdate(UserBase):
 class UserUpdateMe(SQLModel):
     username: str | None = Field(default=None, max_length=255)
     email: EmailStr | None = Field(default=None, max_length=255)
+    is_admin: bool | None = Field(default=None)
     avatar: str | None = Field(
         default=None, max_length=255
     )  # URL to user's avatar image
@@ -74,6 +78,7 @@ class User(UserBase, table=True):
     __tablename__ = "user"
 
     id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    is_admin: bool = False
     hashed_password: str
     role_id: Optional[uuid.UUID] = Field(default=None, foreign_key="role.id")
     role: Optional["Role"] = Relationship(back_populates="users")
@@ -164,7 +169,8 @@ class UserPublic(SQLModel):
     id: uuid.UUID
     email: EmailStr
     is_active: bool
-    is_superuser: bool
+    is_superuser: bool | None = None
+    is_admin: bool | None = None
     username: str | None = None
     wxid: str | None = None
     has_avatar: bool = Field(

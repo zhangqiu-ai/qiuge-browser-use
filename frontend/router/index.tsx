@@ -70,6 +70,7 @@ export const routes: AppRoute[] = [
     icon: <DashboardOutlined />,
     element: <Dashboard />,
     hideInMenu: false,
+    requiredAnyPermissions: ["dashboard: view"],
   },
   {
     path: config.routeKeys.JobTasks.path,
@@ -248,6 +249,10 @@ export const routes: AppRoute[] = [
     name: config.routeKeys.materials.name,
     icon: <CodeSandboxOutlined />,
     hideInMenu: false,
+    requiredAnyPermissions: [
+      "plastics_management:read",
+      "steel_management:read",
+    ],
     children: [
       {
         path: config.routeKeys.plasticsManagement.path,
@@ -255,11 +260,13 @@ export const routes: AppRoute[] = [
         name: config.routeKeys.plasticsManagement.name,
         element: <Plastics />,
         hideInMenu: false,
+        requiredAnyPermissions: ["plastics_management:read"],
       },
       {
         path: config.routeKeys.steelsManagement.path,
         key: config.routeKeys.steelsManagement.key,
         name: config.routeKeys.steelsManagement.name,
+        requiredAnyPermissions: ["steel_management:read"],
         element: <Steels />,
         hideInMenu: false,
       },

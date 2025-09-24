@@ -171,6 +171,7 @@ async def convert_to_user_public(user: User, session: AsyncSession) -> UserPubli
         email=user.email,
         is_active=user.is_active,
         is_superuser=user.is_superuser,
+        is_admin=user.is_admin,
         username=user.username,
         wxid=user.wxid,
         has_avatar=user.avatar is not None,

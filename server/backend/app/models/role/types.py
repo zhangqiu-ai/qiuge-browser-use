@@ -24,6 +24,9 @@ class PermissionScope(str, Enum):
 class Permission(str, Enum):
     """系统权限定义"""
 
+    # Dashboard权限
+    VIEW_DASHBOARD = "dashboard:view"
+
     # 系统权限
     MANAGE_SYSTEM = "system:manage"
     VIEW_SYSTEM = "system:view"
@@ -79,10 +82,18 @@ class Permission(str, Enum):
     DELETE_TASK_TEMPLATE = "task_template:delete"
     ADMIN_TASK_TEMPLATE = "task_template:admin"
 
+    # 塑胶材料管理权限
+    PLASTICS_MANAGEMENT_READ = "plastics_management:read"
+
+    # 模具材料管理权限
+    STEEL_MANAGEMENT_READ = "steel_management:read"
+
 
 # 默认角色权限配置
 DEFAULT_ROLE_PERMISSIONS: Dict[RoleType, List[Permission]] = {
     RoleType.SUPERADMIN: [
+        # Dashboard权限
+        Permission.VIEW_DASHBOARD,
         # 系统权限
         Permission.MANAGE_SYSTEM,
         Permission.VIEW_SYSTEM,
@@ -128,70 +139,82 @@ DEFAULT_ROLE_PERMISSIONS: Dict[RoleType, List[Permission]] = {
         Permission.WRITE_TASK_TEMPLATE,
         Permission.DELETE_TASK_TEMPLATE,
         Permission.ADMIN_TASK_TEMPLATE,
+        # 材料模块权限
+        Permission.PLASTICS_MANAGEMENT_READ,
+        Permission.STEEL_MANAGEMENT_READ
     ],
     RoleType.ADMIN: [
-        # 系统权限
-        Permission.MANAGE_SYSTEM,
-        Permission.VIEW_SYSTEM,
-        # 用户管理权限
-        Permission.MANAGE_USERS,
-        Permission.VIEW_USERS,
-        Permission.MANAGE_ROLES,
-        Permission.VIEW_ROLES,
-        # 数据权限
-        Permission.VIEW_DATA,
-        Permission.EXPORT_DATA,
-        # 通知权限
-        Permission.VIEW_NOTIFICATIONS,
-        Permission.SEND_NOTIFICATIONS,
-        # Scheduler任务权限
-        Permission.MANAGE_TASKS,
-        Permission.VIEW_TASKS,
-        Permission.EXECUTE_TASKS,
+        # # Dashboard权限
+        # Permission.VIEW_DASHBOARD,
+        # # 系统权限
+        # Permission.MANAGE_SYSTEM,
+        # Permission.VIEW_SYSTEM,
+        # # 用户管理权限
+        # Permission.MANAGE_USERS,
+        # Permission.VIEW_USERS,
+        # Permission.MANAGE_ROLES,
+        # Permission.VIEW_ROLES,
+        # # 数据权限
+        # Permission.VIEW_DATA,
+        # Permission.EXPORT_DATA,
+        # # 通知权限
+        # Permission.VIEW_NOTIFICATIONS,
+        # Permission.SEND_NOTIFICATIONS,
+        # # Scheduler任务权限
+        # Permission.MANAGE_TASKS,
+        # Permission.VIEW_TASKS,
+        # Permission.EXECUTE_TASKS,
         # 工作任务权限
         Permission.JOB_TASK_CREATE,
         Permission.JOB_TASK_READ,
         Permission.JOB_TASK_UPDATE,
         Permission.JOB_TASK_DELETE,
-        # 模具开发权限
-        Permission.MOLD_DEVELOPMENT_CREATE,
-        Permission.MOLD_DEVELOPMENT_READ,
-        Permission.MOLD_DEVELOPMENT_UPDATE,
-        # 模具修改权限
-        Permission.MOLD_MODIFICATION_CREATE,
-        Permission.MOLD_MODIFICATION_READ,
-        Permission.MOLD_MODIFICATION_UPDATE,
-        # 报价单权限
-        Permission.MOLD_QUOTATION_READ,
-        Permission.MOLD_QUOTATION_UPDATE,
-        Permission.MOLD_QUOTATION_DELETE,
+        # # 模具开发权限
+        # Permission.MOLD_DEVELOPMENT_CREATE,
+        # Permission.MOLD_DEVELOPMENT_READ,
+        # Permission.MOLD_DEVELOPMENT_UPDATE,
+        # # 模具修改权限
+        # Permission.MOLD_MODIFICATION_CREATE,
+        # Permission.MOLD_MODIFICATION_READ,
+        # Permission.MOLD_MODIFICATION_UPDATE,
+        # # 报价单权限
+        # Permission.MOLD_QUOTATION_READ,
+        # Permission.MOLD_QUOTATION_UPDATE,
+        # Permission.MOLD_QUOTATION_DELETE,
     ],
     RoleType.USER: [
-        # 数据权限（业务数据查看）
-        Permission.VIEW_DATA,
-        # 通知权限
-        Permission.VIEW_NOTIFICATIONS,
-        # Scheduler任务权限
-        Permission.VIEW_TASKS,
+        # Dashboard权限
+        # Permission.VIEW_DASHBOARD,
+        # # 数据权限（业务数据查看）
+        # Permission.VIEW_DATA,
+        # # 通知权限
+        # Permission.VIEW_NOTIFICATIONS,
+        # # Scheduler任务权限
+        # Permission.VIEW_TASKS,
         # 工作任务权限
         Permission.JOB_TASK_CREATE,
         Permission.JOB_TASK_READ,
         Permission.JOB_TASK_UPDATE,
         Permission.JOB_TASK_DELETE,
-        # 报价单权限
-        Permission.MOLD_QUOTATION_READ,
-        Permission.MOLD_QUOTATION_UPDATE,
-        Permission.MOLD_QUOTATION_DELETE,
-        # 模具开发权限
-        Permission.MOLD_DEVELOPMENT_READ,
-        # 模具修改权限
-        Permission.MOLD_MODIFICATION_READ,
-        # 任务模板权限
-        Permission.READ_TASK_TEMPLATE,
-        Permission.WRITE_TASK_TEMPLATE,
-        Permission.DELETE_TASK_TEMPLATE,
+        # # 报价单权限
+        # Permission.MOLD_QUOTATION_READ,
+        # Permission.MOLD_QUOTATION_UPDATE,
+        # Permission.MOLD_QUOTATION_DELETE,
+        # # 模具开发权限
+        # Permission.MOLD_DEVELOPMENT_READ,
+        # # 模具修改权限
+        # Permission.MOLD_MODIFICATION_READ,
+        # # 任务模板权限
+        # Permission.READ_TASK_TEMPLATE,
+        # Permission.WRITE_TASK_TEMPLATE,
+        # Permission.DELETE_TASK_TEMPLATE,
+        # # 材料模块权限
+        # Permission.PLASTICS_MANAGEMENT_READ,
+        # Permission.STEEL_MANAGEMENT_READ
     ],
     RoleType.GUEST: [
+        # Dashboard权限
+        Permission.VIEW_DASHBOARD,
         Permission.VIEW_USERS,
         Permission.VIEW_DATA,
         # 报价单权限
@@ -247,4 +270,7 @@ PERMISSION_DESCRIPTIONS: Dict[Permission, str] = {
     Permission.WRITE_TASK_TEMPLATE: "创建和编辑任务模板",
     Permission.DELETE_TASK_TEMPLATE: "删除任务模板",
     Permission.ADMIN_TASK_TEMPLATE: "管理任务模板（包括恢复默认模板）",
+    # 材料模块权限
+    Permission.PLASTICS_MANAGEMENT_READ:"塑胶材料读取权限",
+    Permission.STEEL_MANAGEMENT_READ:"模具材料读取权限"
 }
