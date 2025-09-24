@@ -5,6 +5,19 @@
 
 set -e  # 遇到错误立即退出
 
+# 检测 Docker Compose 命令
+if command -v docker-compose &> /dev/null; then
+    DOCKER_COMPOSE="docker-compose"
+    echo "使用 docker-compose 命令"
+elif docker compose version &> /dev/null; then
+    DOCKER_COMPOSE="docker compose"
+    echo "使用 docker compose 命令"
+else
+    echo "错误: 未找到 docker-compose 或 docker compose 命令"
+    echo "请安装 Docker Compose: https://docs.docker.com/compose/install/"
+    exit 1
+fi
+
 # 检查参数
 if [ -z "$1" ]; then
     echo "错误: 请提供服务器IP地址"
@@ -65,16 +78,16 @@ docker network create traefik-public 2>/dev/null || echo "Traefik网络已存在
 
 # 停止现有容器
 echo "停止现有容器..."
-docker-compose -f docker-compose.yml -f docker-compose.ip.yml down 2>/dev/null || true
-docker-compose -f docker-compose.traefik.yml -f docker-compose.traefik.ip.yml down 2>/dev/null || true
+$DOCKER_COMPOSE -f docker-compose.yml -f docker-compose.ip.yml down 2>/dev/null || true
+$DOCKER_COMPOSE -f docker-compose.traefik.yml -f docker-compose.traefik.ip.yml down 2>/dev/null || true
 
 # 构建镜像
 echo "构建后端镜像..."
-docker-compose -f docker-compose.yml -f docker-compose.ip.yml build
+$DOCKER_COMPOSE -f docker-compose.yml -f docker-compose.ip.yml build
 
 # 启动 Traefik
 echo "启动 Traefik 服务..."
-docker-compose -f docker-compose.traefik.yml -f docker-compose.traefik.ip.yml up -d
+$DOCKER_COMPOSE -f docker-compose.traefik.yml -f docker-compose.traefik.ip.yml up -d
 
 # 等待 Traefik 启动
 echo "等待 Traefik 启动..."
@@ -82,7 +95,7 @@ sleep 10
 
 # 启动主服务
 echo "启动主服务..."
-docker-compose -f docker-compose.yml -f docker-compose.ip.yml up -d
+$DOCKER_COMPOSE -f docker-compose.yml -f docker-compose.ip.yml up -d
 
 # 等待服务启动
 echo "等待服务启动..."
@@ -90,7 +103,7 @@ sleep 30
 
 # 检查服务状态
 echo "检查服务状态..."
-docker-compose -f docker-compose.yml -f docker-compose.ip.yml ps
+$DOCKER_COMPOSE -f docker-compose.yml -f docker-compose.ip.yml ps
 
 echo ""
 echo "========================================="
@@ -107,11 +120,11 @@ echo ""
 echo "注意事项:"
 echo "1. 首次启动可能需要几分钟时间进行数据库初始化"
 echo "2. 如果访问失败，请检查防火墙设置，确保端口 80, 443 已开放"
-echo "3. 查看日志: docker-compose -f docker-compose.yml -f docker-compose.ip.yml logs -f"
+echo "3. 查看日志: $DOCKER_COMPOSE -f docker-compose.yml -f docker-compose.ip.yml logs -f"
 echo "4. 默认超级用户: admin@example.com / changethispassword123"
 echo ""
 echo "故障排除:"
-echo "- 查看所有服务状态: docker-compose -f docker-compose.yml -f docker-compose.ip.yml ps"
-echo "- 查看特定服务日志: docker-compose -f docker-compose.yml -f docker-compose.ip.yml logs SERVICE_NAME"
-echo "- 重启服务: docker-compose -f docker-compose.yml -f docker-compose.ip.yml restart"
+echo "- 查看所有服务状态: $DOCKER_COMPOSE -f docker-compose.yml -f docker-compose.ip.yml ps"
+echo "- 查看特定服务日志: $DOCKER_COMPOSE -f docker-compose.yml -f docker-compose.ip.yml logs SERVICE_NAME"
+echo "- 重启服务: $DOCKER_COMPOSE -f docker-compose.yml -f docker-compose.ip.yml restart"
 echo ""
