@@ -21,14 +21,14 @@ services:
       - traefik.http.routers.${STACK_NAME:-moldErp}-backend-domain-http.service=${STACK_NAME:-moldErp}-backend
 
       # 域名访问路由 - HTTPS (仅当DOMAIN和SSL证书存在时)
-      - traefik.http.routers.${STACK_NAME:-moldErp}-backend-domain-https.rule=Host(`${API_SUB_DOMAIN:-api}.${DOMAIN}`)
-      - traefik.http.routers.${STACK_NAME:-moldErp}-backend-domain-https.entrypoints=https
-      - traefik.http.routers.${STACK_NAME:-moldErp}-backend-domain-https.tls=${ENABLE_HTTPS:-false}
-      - traefik.http.routers.${STACK_NAME:-moldErp}-backend-domain-https.tls.certresolver=le
-      - traefik.http.routers.${STACK_NAME:-moldErp}-backend-domain-https.service=${STACK_NAME:-moldErp}-backend
+      # - traefik.http.routers.${STACK_NAME:-moldErp}-backend-domain-https.rule=Host(`${API_SUB_DOMAIN:-api}.${DOMAIN}`)
+      # - traefik.http.routers.${STACK_NAME:-moldErp}-backend-domain-https.entrypoints=https
+      # - traefik.http.routers.${STACK_NAME:-moldErp}-backend-domain-https.tls=${ENABLE_HTTPS:-false}
+      # - traefik.http.routers.${STACK_NAME:-moldErp}-backend-domain-https.tls.certresolver=le
+      # - traefik.http.routers.${STACK_NAME:-moldErp}-backend-domain-https.service=${STACK_NAME:-moldErp}-backend
 
       # 条件性HTTPS重定向 (仅对域名访问启用)
-      - traefik.http.routers.${STACK_NAME:-moldErp}-backend-domain-http.middlewares=${HTTPS_REDIRECT:-}
+      # - traefik.http.routers.${STACK_NAME:-moldErp}-backend-domain-http.middlewares=${HTTPS_REDIRECT:-}
 
   # Redis服务支持IP访问
   redis:
@@ -44,12 +44,12 @@ services:
       - traefik.http.routers.${STACK_NAME:-moldErp}-redis-ip-http.service=${STACK_NAME:-moldErp}-redis
 
       # 域名访问路由
-      - traefik.http.routers.${STACK_NAME:-moldErp}-redis-domain-http.rule=Host(`${REDIS_SUB_DOMAIN:-redis}.${DOMAIN}`)
-      - traefik.http.routers.${STACK_NAME:-moldErp}-redis-domain-http.entrypoints=http
-      - traefik.http.routers.${STACK_NAME:-moldErp}-redis-domain-https.rule=Host(`${REDIS_SUB_DOMAIN:-redis}.${DOMAIN}`)
-      - traefik.http.routers.${STACK_NAME:-moldErp}-redis-domain-https.entrypoints=https
-      - traefik.http.routers.${STACK_NAME:-moldErp}-redis-domain-https.tls=${ENABLE_HTTPS:-false}
-      - traefik.http.routers.${STACK_NAME:-moldErp}-redis-domain-https.tls.certresolver=le
+      # - traefik.http.routers.${STACK_NAME:-moldErp}-redis-domain-http.rule=Host(`${REDIS_SUB_DOMAIN:-redis}.${DOMAIN}`)
+      # - traefik.http.routers.${STACK_NAME:-moldErp}-redis-domain-http.entrypoints=http
+      # - traefik.http.routers.${STACK_NAME:-moldErp}-redis-domain-https.rule=Host(`${REDIS_SUB_DOMAIN:-redis}.${DOMAIN}`)
+      # - traefik.http.routers.${STACK_NAME:-moldErp}-redis-domain-https.entrypoints=https
+      # - traefik.http.routers.${STACK_NAME:-moldErp}-redis-domain-https.tls=${ENABLE_HTTPS:-false}
+      # - traefik.http.routers.${STACK_NAME:-moldErp}-redis-domain-https.tls.certresolver=le
 
   # MinIO API服务支持IP访问
   minio:
@@ -71,19 +71,19 @@ services:
       - traefik.http.routers.${STACK_NAME:-moldErp}-minio-console-ip-http.service=${STACK_NAME:-moldErp}-minio-console
 
       # 域名访问路由 (保留原有配置)
-      - traefik.http.routers.${STACK_NAME:-moldErp}-minio-api-domain-http.rule=Host(`${MINIO_SUB_DOMAIN:-minio}.${DOMAIN}`)
-      - traefik.http.routers.${STACK_NAME:-moldErp}-minio-api-domain-http.entrypoints=http
-      - traefik.http.routers.${STACK_NAME:-moldErp}-minio-api-domain-https.rule=Host(`${MINIO_SUB_DOMAIN:-minio}.${DOMAIN}`)
-      - traefik.http.routers.${STACK_NAME:-moldErp}-minio-api-domain-https.entrypoints=https
-      - traefik.http.routers.${STACK_NAME:-moldErp}-minio-api-domain-https.tls=${ENABLE_HTTPS:-false}
-      - traefik.http.routers.${STACK_NAME:-moldErp}-minio-api-domain-https.tls.certresolver=le
+      # - traefik.http.routers.${STACK_NAME:-moldErp}-minio-api-domain-http.rule=Host(`${MINIO_SUB_DOMAIN:-minio}.${DOMAIN}`)
+      # - traefik.http.routers.${STACK_NAME:-moldErp}-minio-api-domain-http.entrypoints=http
+      # - traefik.http.routers.${STACK_NAME:-moldErp}-minio-api-domain-https.rule=Host(`${MINIO_SUB_DOMAIN:-minio}.${DOMAIN}`)
+      # - traefik.http.routers.${STACK_NAME:-moldErp}-minio-api-domain-https.entrypoints=https
+      # - traefik.http.routers.${STACK_NAME:-moldErp}-minio-api-domain-https.tls=${ENABLE_HTTPS:-false}
+      # - traefik.http.routers.${STACK_NAME:-moldErp}-minio-api-domain-https.tls.certresolver=le
 
-      - traefik.http.routers.${STACK_NAME:-moldErp}-minio-console-domain-http.rule=Host(`${MINIO_CONSOLE_SUB_DOMAIN:-minio-console}.${DOMAIN}`)
-      - traefik.http.routers.${STACK_NAME:-moldErp}-minio-console-domain-http.entrypoints=http
-      - traefik.http.routers.${STACK_NAME:-moldErp}-minio-console-domain-https.rule=Host(`${MINIO_CONSOLE_SUB_DOMAIN:-minio-console}.${DOMAIN}`)
-      - traefik.http.routers.${STACK_NAME:-moldErp}-minio-console-domain-https.entrypoints=https
-      - traefik.http.routers.${STACK_NAME:-moldErp}-minio-console-domain-https.tls=${ENABLE_HTTPS:-false}
-      - traefik.http.routers.${STACK_NAME:-moldErp}-minio-console-domain-https.tls.certresolver=le
+      # - traefik.http.routers.${STACK_NAME:-moldErp}-minio-console-domain-http.rule=Host(`${MINIO_CONSOLE_SUB_DOMAIN:-minio-console}.${DOMAIN}`)
+      # - traefik.http.routers.${STACK_NAME:-moldErp}-minio-console-domain-http.entrypoints=http
+      # - traefik.http.routers.${STACK_NAME:-moldErp}-minio-console-domain-https.rule=Host(`${MINIO_CONSOLE_SUB_DOMAIN:-minio-console}.${DOMAIN}`)
+      # - traefik.http.routers.${STACK_NAME:-moldErp}-minio-console-domain-https.entrypoints=https
+      # - traefik.http.routers.${STACK_NAME:-moldErp}-minio-console-domain-https.tls=${ENABLE_HTTPS:-false}
+      # - traefik.http.routers.${STACK_NAME:-moldErp}-minio-console-domain-https.tls.certresolver=le
 
   # Adminer支持IP访问
   adminer:
@@ -99,9 +99,9 @@ services:
       - traefik.http.routers.${STACK_NAME:-moldErp}-adminer-ip-http.service=${STACK_NAME:-moldErp}-adminer
 
       # 域名访问路由
-      - traefik.http.routers.${STACK_NAME:-moldErp}-adminer-domain-http.rule=Host(`${ADMINER_SUB_DOMAIN:-adminer}.${DOMAIN}`)
-      - traefik.http.routers.${STACK_NAME:-moldErp}-adminer-domain-http.entrypoints=http
-      - traefik.http.routers.${STACK_NAME:-moldErp}-adminer-domain-https.rule=Host(`${ADMINER_SUB_DOMAIN:-adminer}.${DOMAIN}`)
-      - traefik.http.routers.${STACK_NAME:-moldErp}-adminer-domain-https.entrypoints=https
-      - traefik.http.routers.${STACK_NAME:-moldErp}-adminer-domain-https.tls=${ENABLE_HTTPS:-false}
-      - traefik.http.routers.${STACK_NAME:-moldErp}-adminer-domain-https.tls.certresolver=le
+      # - traefik.http.routers.${STACK_NAME:-moldErp}-adminer-domain-http.rule=Host(`${ADMINER_SUB_DOMAIN:-adminer}.${DOMAIN}`)
+      # - traefik.http.routers.${STACK_NAME:-moldErp}-adminer-domain-http.entrypoints=http
+      # - traefik.http.routers.${STACK_NAME:-moldErp}-adminer-domain-https.rule=Host(`${ADMINER_SUB_DOMAIN:-adminer}.${DOMAIN}`)
+      # - traefik.http.routers.${STACK_NAME:-moldErp}-adminer-domain-https.entrypoints=https
+      # - traefik.http.routers.${STACK_NAME:-moldErp}-adminer-domain-https.tls=${ENABLE_HTTPS:-false}
+      # - traefik.http.routers.${STACK_NAME:-moldErp}-adminer-domain-https.tls.certresolver=le
