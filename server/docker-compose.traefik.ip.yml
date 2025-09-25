@@ -1,57 +1,24 @@
-# Traefik IP兼容配置 - 作为docker-compose.traefik.yml的覆盖文件使用
-# 使用方法: docker-compose -f docker-compose.traefik.yml -f docker-compose.traefik.ip.yml up -d
+# 纯IP访问的Traefik配置
+# 使用方法: docker compose -f docker-compose.traefik.yml -f docker-compose.traefik.ip.yml up -d
 
 services:
   traefik:
-    labels:
-      # 保留原有域名访问配置 (当DOMAIN存在时)
-      - traefik.enable=true
-      - traefik.docker.network=traefik-public
-      - traefik.http.services.traefik-dashboard.loadbalancer.server.port=8080
-      
-      # IP访问路由 - HTTP
-      - traefik.http.routers.traefik-dashboard-ip-http.entrypoints=http
-      - traefik.http.routers.traefik-dashboard-ip-http.rule=Host(`${SERVER_IP}`) && PathPrefix(`/traefik`)
-      - traefik.http.routers.traefik-dashboard-ip-http.service=api@internal
-      - traefik.http.routers.traefik-dashboard-ip-http.middlewares=admin-auth
-
-      # 域名访问路由 - HTTP (当DOMAIN存在时)
-      - traefik.http.routers.traefik-dashboard-domain-http.entrypoints=http  
-      - traefik.http.routers.traefik-dashboard-domain-http.rule=Host(`${TRAEFIK_SUB_DOMAIN:-traefik}.${DOMAIN}`)
-      - traefik.http.routers.traefik-dashboard-domain-http.service=api@internal
-
-      # 域名访问路由 - HTTPS (仅当DOMAIN和HTTPS启用时)
-      - traefik.http.routers.traefik-dashboard-domain-https.entrypoints=https
-      - traefik.http.routers.traefik-dashboard-domain-https.rule=Host(`${TRAEFIK_SUB_DOMAIN:-traefik}.${DOMAIN}`)
-      - traefik.http.routers.traefik-dashboard-domain-https.tls=${ENABLE_HTTPS:-false}
-      - traefik.http.routers.traefik-dashboard-domain-https.tls.certresolver=le
-      - traefik.http.routers.traefik-dashboard-domain-https.service=api@internal
-      - traefik.http.routers.traefik-dashboard-domain-https.middlewares=admin-auth
-
-      # HTTPS重定向中间件 (仅对域名访问启用)
-      - traefik.http.middlewares.https-redirect.redirectscheme.scheme=https
-      - traefik.http.middlewares.https-redirect.redirectscheme.permanent=true
-      - traefik.http.routers.traefik-dashboard-domain-http.middlewares=${HTTPS_REDIRECT:-}
-
-      # 管理员认证中间件
-      - traefik.http.middlewares.admin-auth.basicauth.users=${TRAEFIK_USERNAME:-admin}:${TRAEFIK_PASSWORD:-$$2a$$10$$rCA3wLrx3f7DSweD5Ft1HOuYwF1Up9T8s7xVU/sCmT4nYn4hzs5Mq}
-
     command:
-      # 保留原有配置
+      # 启用Docker provider
       - --providers.docker
       - --providers.docker.exposedbydefault=false
+      
+      # HTTP入口点
       - --entrypoints.http.address=:80
-      - --entrypoints.https.address=:443
       
-      # 条件性SSL配置 (仅当域名存在时启用)
-      - --certificatesresolvers.le.acme.email=${EMAIL}
-      - --certificatesresolvers.le.acme.storage=/certificates/acme.json
-      - --certificatesresolvers.le.acme.tlschallenge=${ENABLE_HTTPS:-false}
+      # API和面板
+      - --api=true
+      - --api.dashboard=true
       
-      # 日志配置
-      - --accesslog
-      - --log
-      - --api
-
-      # 允许不安全连接 (用于IP访问)
-      - --serversTransport.insecureSkipVerify=true
+      # 日志
+      - --accesslog=true
+      - --log.level=INFO
+    
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=traefik-public
