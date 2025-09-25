@@ -61,15 +61,17 @@ else
     echo "生成环境变量文件..."
     cp .env.ip.example .env
     
-    # 替换服务器IP和所有占位符
+    # 替换服务器IP
     if [[ "$OSTYPE" == "darwin"* ]]; then
         # macOS
         sed -i '' "s/SERVER_IP=47\.116\.21\.233/SERVER_IP=$SERVER_IP/g" .env
-        sed -i '' "s/SERVER_IP_PLACEHOLDER/$SERVER_IP/g" .env
+        sed -i '' "s/BACKEND_CORS_ORIGINS=http:\/\/47\.116\.21\.233/BACKEND_CORS_ORIGINS=http:\/\/$SERVER_IP/g" .env
+        sed -i '' "s/FRONTEND_HOST=http:\/\/47\.116\.21\.233/FRONTEND_HOST=http:\/\/$SERVER_IP/g" .env
     else
         # Linux
         sed -i "s/SERVER_IP=47\.116\.21\.233/SERVER_IP=$SERVER_IP/g" .env
-        sed -i "s/SERVER_IP_PLACEHOLDER/$SERVER_IP/g" .env
+        sed -i "s/BACKEND_CORS_ORIGINS=http:\/\/47\.116\.21\.233/BACKEND_CORS_ORIGINS=http:\/\/$SERVER_IP/g" .env
+        sed -i "s/FRONTEND_HOST=http:\/\/47\.116\.21\.233/FRONTEND_HOST=http:\/\/$SERVER_IP/g" .env
     fi
     echo "已生成 .env 文件，服务器IP设置为: $SERVER_IP"
     
