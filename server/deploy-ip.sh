@@ -61,15 +61,33 @@ else
     echo "生成环境变量文件..."
     cp .env.ip.example .env
     
-    # 替换服务器IP
+    # 替换服务器IP和所有占位符
     if [[ "$OSTYPE" == "darwin"* ]]; then
         # macOS
-        sed -i '' "s/SERVER_IP=192.168.1.100/SERVER_IP=$SERVER_IP/g" .env
+        sed -i '' "s/SERVER_IP=47\.116\.21\.233/SERVER_IP=$SERVER_IP/g" .env
+        sed -i '' "s/SERVER_IP_PLACEHOLDER/$SERVER_IP/g" .env
     else
         # Linux
-        sed -i "s/SERVER_IP=192.168.1.100/SERVER_IP=$SERVER_IP/g" .env
+        sed -i "s/SERVER_IP=47\.116\.21\.233/SERVER_IP=$SERVER_IP/g" .env
+        sed -i "s/SERVER_IP_PLACEHOLDER/$SERVER_IP/g" .env
     fi
     echo "已生成 .env 文件，服务器IP设置为: $SERVER_IP"
+    
+    # 验证关键环境变量
+    echo "验证关键环境变量..."
+    if ! grep -q "MINIO_ROOT_USER=" .env; then
+        echo "错误: MINIO_ROOT_USER 变量缺失"
+        exit 1
+    fi
+    if ! grep -q "POSTGRES_PASSWORD=" .env; then
+        echo "错误: POSTGRES_PASSWORD 变量缺失"  
+        exit 1
+    fi
+    if ! grep -q "SECRET_KEY=" .env; then
+        echo "错误: SECRET_KEY 变量缺失"
+        exit 1
+    fi
+    echo "环境变量验证通过"
 fi
 
 # 创建 Traefik 网络
