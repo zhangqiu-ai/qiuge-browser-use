@@ -3,7 +3,8 @@
     "allow": [
       "Bash(npm run ts:check:*)",
       "Bash(npm run lint)",
-      "Bash(.venv/Scripts/python.exe -m alembic revision:*)"
+      "Bash(.venv/Scripts/python.exe -m alembic revision:*)",
+      "Bash(mkdir:*)"
     ],
     "deny": [],
     "ask": []
