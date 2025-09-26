@@ -217,7 +217,7 @@ main() {
             import_image
             ;;
         "deploy")
-            import_image
+            # import_image
             deploy_service
             show_access_info
             ;;
