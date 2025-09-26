@@ -194,29 +194,31 @@ function Import-ImageOnServer {
     
     Write-Host "在服务器上导入镜像..." -ForegroundColor Cyan
     
-    # 根据文件扩展名决定如何处理，添加sudo权限
-    $remoteCommands = if ($FileName.EndsWith('.gz')) {
-        @"
-cd $($DEPLOY_CONFIG.ServerPath) && 
-echo '开始导入压缩镜像...' &&
-gunzip -c $FileName | sudo docker load &&
-echo '清理临时文件...' &&
-rm $FileName &&
-echo '镜像导入完成！'
-"@
+    # 根据文件扩展名决定如何处理，使用数组避免换行符问题
+    if ($FileName.EndsWith('.gz')) {
+        $importCommands = @(
+            "cd $($DEPLOY_CONFIG.ServerPath)",
+            "echo '开始导入压缩镜像...'",
+            "gunzip -c $FileName | sudo docker load",
+            "echo '清理临时文件...'",
+            "rm $FileName",
+            "echo '镜像导入完成！'"
+        )
     } else {
-        @"
-cd $($DEPLOY_CONFIG.ServerPath) && 
-echo '开始导入镜像...' &&
-sudo docker load < $FileName &&
-echo '清理临时文件...' &&
-rm $FileName &&
-echo '镜像导入完成！'
-"@
+        $importCommands = @(
+            "cd $($DEPLOY_CONFIG.ServerPath)",
+            "echo '开始导入镜像...'",
+            "sudo docker load < $FileName",
+            "echo '清理临时文件...'",
+            "rm $FileName",
+            "echo '镜像导入完成！'"
+        )
     }
     
+    $commandString = $importCommands -join " && "
+    
     try {
-        ssh "$($DEPLOY_CONFIG.ServerUser)@$($DEPLOY_CONFIG.ServerHost)" $remoteCommands
+        ssh "$($DEPLOY_CONFIG.ServerUser)@$($DEPLOY_CONFIG.ServerHost)" $commandString
         
         if ($LASTEXITCODE -ne 0) {
             throw "镜像导入失败"
