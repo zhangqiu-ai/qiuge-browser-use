@@ -8,7 +8,7 @@ set -e
 IMAGE_NAME="mold-erp-backend"
 TAG="latest"
 IMAGES_PATH="/home/root/docker-images"
-APP_PATH="/root/code/mold-erp"
+APP_PATH="/root/code/mold-erp/server/"
 COMPOSE_FILE="docker-compose.prod.yml"
 SERVICE_NAME="backend"
 
