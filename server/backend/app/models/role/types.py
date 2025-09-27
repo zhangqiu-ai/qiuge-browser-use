@@ -169,6 +169,11 @@ DEFAULT_ROLE_PERMISSIONS: Dict[RoleType, List[Permission]] = {
         Permission.JOB_TASK_READ,
         Permission.JOB_TASK_UPDATE,
         Permission.JOB_TASK_DELETE,
+        # 任务模板权限
+        Permission.READ_TASK_TEMPLATE,
+        Permission.WRITE_TASK_TEMPLATE,
+        Permission.DELETE_TASK_TEMPLATE,
+        Permission.ADMIN_TASK_TEMPLATE,
         # # 模具开发权限
         # Permission.MOLD_DEVELOPMENT_CREATE,
         # Permission.MOLD_DEVELOPMENT_READ,
@@ -185,8 +190,9 @@ DEFAULT_ROLE_PERMISSIONS: Dict[RoleType, List[Permission]] = {
     RoleType.USER: [
         # Dashboard权限
         # Permission.VIEW_DASHBOARD,
-        # # 数据权限（业务数据查看）
-        # Permission.VIEW_DATA,
+        
+        # 数据权限（业务数据查看）
+        Permission.VIEW_DATA,
         # # 通知权限
         # Permission.VIEW_NOTIFICATIONS,
         # # Scheduler任务权限
@@ -196,6 +202,11 @@ DEFAULT_ROLE_PERMISSIONS: Dict[RoleType, List[Permission]] = {
         Permission.JOB_TASK_READ,
         Permission.JOB_TASK_UPDATE,
         Permission.JOB_TASK_DELETE,
+        # 任务模板权限
+        Permission.READ_TASK_TEMPLATE,
+        Permission.WRITE_TASK_TEMPLATE,
+        Permission.DELETE_TASK_TEMPLATE,
+        Permission.ADMIN_TASK_TEMPLATE,
         # # 报价单权限
         # Permission.MOLD_QUOTATION_READ,
         # Permission.MOLD_QUOTATION_UPDATE,

@@ -1,7 +1,7 @@
 import axios from "axios";
 import { getEnvironment } from "./getEnvironment";
 
-const API_BASE_URL = getEnvironment();
+const API_BASE_URL = getEnvironment.getUrl();
 const API_ACCESS_KEY = "xxx";
 
 const myAxios = axios.create({

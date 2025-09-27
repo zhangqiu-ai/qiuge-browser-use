@@ -7,6 +7,7 @@ import {
 } from "../../stores";
 import config from "../../../config";
 import { JobTask } from "../../api/slice/job-task/types";
+import { getEnvironment } from "../../common/utils/index";
 
 interface WebSocketMessage {
   type: string;
@@ -27,7 +28,10 @@ export const useJobTaskSocket = () => {
       return;
     }
 
-    const wsUrl = `${config.apiPaths.JobTask.jobTaskWs}?user_id=${currentUserId}`;
+    const wsUrl = getEnvironment.getWebSocketUrl(
+      config.apiPaths.JobTask.jobTaskWs || "",
+      { user_id: currentUserId },
+    );
     console.log("WebSocket URL:", wsUrl);
     wsRef.current = new WebSocket(wsUrl);
 

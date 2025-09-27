@@ -2,6 +2,7 @@ import { useEffect, useRef, useCallback } from "react";
 import { message } from "antd";
 import { useAuthStore, useBackendServerStore } from "../../stores";
 import config from "../../../config";
+import { getEnvironment } from "../../common/utils/index";
 
 interface SystemStatusMessage {
   type: string;
@@ -46,7 +47,10 @@ export const useSystemStatusSocket = () => {
       wsRef.current.close();
     }
 
-    const wsUrl = `${config.apiPaths.system?.systemStatusWs || "ws://localhost:8000/api/ws/system-status"}?user_id=${currentUserId}`;
+    const wsUrl = getEnvironment.getWebSocketUrl(
+      config.apiPaths.system?.systemStatusWs || "",
+      { user_id: currentUserId },
+    );
     console.log("SystemStatusSocket URL:", wsUrl);
 
     try {
