@@ -35,10 +35,10 @@ cp .env.example .env
 nano .env  # 编辑配置
 
 # 4. 设置脚本权限
-chmod +x deploy.sh
+chmod +x prod.deploy.sh
 
 # 5. 完整部署
-./deploy.sh deploy
+./prod.deploy.sh deploy
 ```
 
 #### 日常更新
@@ -50,22 +50,25 @@ ssh ecs-user@47.116.21.233
 # 选择操作：
 
 # 仅导入新镜像
-./deploy.sh import
+./prod.deploy.sh import
 
 # 完整部署（导入镜像+重启服务）
-./deploy.sh deploy
+./prod.deploy.sh deploy
+
+# 快速更新（导入镜像并重启所有服务）
+./prod.update.sh
 
 # 重启服务
-./deploy.sh restart
+./prod.deploy.sh restart
 
 # 查看状态
-./deploy.sh status
+./prod.deploy.sh status
 
 # 查看日志
-./deploy.sh logs
+./prod.deploy.sh logs
 
 # 查看更多日志
-./deploy.sh logs 100
+./prod.deploy.sh logs 100
 ```
 
 ## 文件说明
@@ -78,7 +81,8 @@ ssh ecs-user@47.116.21.233
 
 ### 服务器文件
 
-- `deploy.sh` - 服务器部署脚本
+- `prod.deploy.sh` - 服务器部署脚本（完整功能）
+- `prod.update.sh` - 快速更新脚本（导入镜像并重启）
 - `.env` - 环境变量配置（需要手动创建）
 
 ## 配置说明
@@ -94,7 +98,7 @@ POSTGRES_DB=mold_erp
 # Redis配置
 REDIS_PASSWORD=your_redis_password
 
-# MinIO配置
+# MinIO配置 (必需 - 否则MinIO无法启动)
 MINIO_ROOT_USER=admin
 MINIO_ROOT_PASSWORD=your_minio_password
 
@@ -106,6 +110,20 @@ FIRST_SUPERUSER_PASSWORD=your_admin_password
 # 环境配置
 ENVIRONMENT=production
 ```
+
+### 重要环境变量说明
+
+**必需的环境变量** - 缺少这些变量会导致服务无法启动：
+
+1. **数据库变量**:
+   - `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`
+
+2. **MinIO变量** (重要 - MinIO和Adminer启动失败的主要原因):
+   - `MINIO_ROOT_USER` - MinIO管理员用户名
+   - `MINIO_ROOT_PASSWORD` - MinIO管理员密码
+
+3. **应用核心变量**:
+   - `SECRET_KEY`, `FIRST_SUPERUSER`, `FIRST_SUPERUSER_PASSWORD`
 
 ## 访问地址
 
@@ -134,7 +152,7 @@ ENVIRONMENT=production
 
    ```bash
    # 查看详细日志
-   ./deploy.sh logs 100
+   ./prod.deploy.sh logs 100
 
    # 检查配置文件
    cat .env

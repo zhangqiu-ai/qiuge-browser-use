@@ -10,7 +10,7 @@ TAG="latest"
 IMAGES_PATH="/home/root/docker-images"
 APP_PATH="/root/code/mold-erp/server/"
 COMPOSE_FILE="docker-compose.prod.yml"
-SERVICE_NAME="backend"
+# SERVICE_NAME="backend"  # 注释掉，启动所有服务
 
 # 颜色定义
 RED='\033[0;31m'
@@ -124,11 +124,11 @@ deploy_service() {
     
     # 停止现有服务
     log_step "停止现有服务..."
-    $DOCKER_COMPOSE_CMD -f "$COMPOSE_FILE" down "$SERVICE_NAME" 2>/dev/null || true
+    $DOCKER_COMPOSE_CMD -f "$COMPOSE_FILE" down 2>/dev/null || true
     
-    # 启动新服务
-    log_step "启动服务..."
-    $DOCKER_COMPOSE_CMD -f "$COMPOSE_FILE" up -d "$SERVICE_NAME"
+    # 启动所有服务
+    log_step "启动所有服务..."
+    $DOCKER_COMPOSE_CMD -f "$COMPOSE_FILE" up -d
     
     # 等待启动
     log_step "等待服务启动..."
@@ -136,7 +136,7 @@ deploy_service() {
     
     # 检查状态
     log_step "检查服务状态..."
-    $DOCKER_COMPOSE_CMD -f "$COMPOSE_FILE" ps "$SERVICE_NAME"
+    $DOCKER_COMPOSE_CMD -f "$COMPOSE_FILE" ps
     
     log_success "服务部署完成"
 }
@@ -148,10 +148,10 @@ restart_service() {
     DOCKER_COMPOSE_CMD=$(detect_docker_compose)
     cd "$APP_PATH"
     
-    $DOCKER_COMPOSE_CMD -f "$COMPOSE_FILE" restart "$SERVICE_NAME"
+    $DOCKER_COMPOSE_CMD -f "$COMPOSE_FILE" restart
     
     sleep 3
-    $DOCKER_COMPOSE_CMD -f "$COMPOSE_FILE" ps "$SERVICE_NAME"
+    $DOCKER_COMPOSE_CMD -f "$COMPOSE_FILE" ps
     
     log_success "服务重启完成"
 }
@@ -185,7 +185,7 @@ show_logs() {
     DOCKER_COMPOSE_CMD=$(detect_docker_compose)
     cd "$APP_PATH"
     
-    $DOCKER_COMPOSE_CMD -f "$COMPOSE_FILE" logs --tail="$lines" "$SERVICE_NAME"
+    $DOCKER_COMPOSE_CMD -f "$COMPOSE_FILE" logs --tail="$lines"
 }
 
 # 显示访问信息
