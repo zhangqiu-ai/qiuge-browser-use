@@ -263,7 +263,7 @@ function Main {
     $compressedFile = Export-DockerImage
     Transfer-ImageToServer $compressedFile
     Import-ImageOnServer (Split-Path $compressedFile -Leaf)
-    # Clear-LocalTempFiles $compressedFile
+    Clear-LocalTempFiles $compressedFile
     
     Write-Host ""
     Write-Host "=== 部署完成！ ===" -ForegroundColor Green

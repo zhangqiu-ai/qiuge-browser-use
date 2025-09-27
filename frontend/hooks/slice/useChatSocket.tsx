@@ -1,6 +1,8 @@
 import { useEffect, useRef, useCallback } from "react";
 import { message } from "antd";
 import { useAuthStore, useChatStore } from "../../stores";
+import config from "../../../config";
+import { getEnvironment } from "../../common/utils/index";
 
 interface WebSocketMessage {
   type: string;
@@ -20,19 +22,13 @@ export const useChatSocket = () => {
       return;
     }
 
-    // 构建WebSocket URL，仿照JobTask模式
-    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    let host: string;
-    if (
-      window.location.hostname === "localhost" ||
-      window.location.hostname === "127.0.0.1"
-    ) {
-      host = `${window.location.hostname}:8000`;
-    } else {
-      host = window.location.host;
-    }
-
-    const wsUrl = `${protocol}//${host}/api/v1/chat/ws?user_id=${encodeURIComponent(userInfo.id)}&token=${encodeURIComponent(token)}`;
+    const wsUrl = getEnvironment.getWebSocketUrl(
+      config.apiPaths.chat.chatWs || "",
+      {
+        user_id: userInfo.id,
+        token: token,
+      },
+    );
     console.log("Chat WebSocket URL:", wsUrl);
 
     wsRef.current = new WebSocket(wsUrl);
