@@ -33,13 +33,14 @@
     },
     "publish": {
       "provider": "generic",
-      "url": "http://47.116.21.233:9000/mold-management-system-setup"
+      "url": "http://47.116.21.233:9100/mold-management-system-setup"
     },
     "files": [
       "dist/**/*",
       "dist-electron/**/*",
       "icon.ico",
-      "icon.png"
+      "icon.png",
+      "config/*"
     ],
     "win": {
       "target": [
@@ -62,7 +63,8 @@
       "createStartMenuShortcut": true,
       "shortcutName": "${productName}",
       "installerIcon": "icon.ico",
-      "uninstallerIcon": "icon.ico"
+      "uninstallerIcon": "icon.ico",
+      "include": "build/installer.nsh"
     }
   },
   "dependencies": {
