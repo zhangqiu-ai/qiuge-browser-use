@@ -63,8 +63,7 @@
       "createStartMenuShortcut": true,
       "shortcutName": "${productName}",
       "installerIcon": "icon.ico",
-      "uninstallerIcon": "icon.ico",
-      "include": "build/installer.nsh"
+      "uninstallerIcon": "icon.ico"
     }
   },
   "dependencies": {

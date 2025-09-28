@@ -48,7 +48,6 @@ process.env.APP_ROOT = path.join(__dirname, "..");
 export const VITE_DEV_SERVER_URL = process.env["VITE_DEV_SERVER_URL"];
 export const MAIN_DIST = path.join(process.env.APP_ROOT, "dist-electron");
 export const RENDERER_DIST = path.join(process.env.APP_ROOT, "dist");
-export const WEB_DIST = "http://localhost:5173";
 
 process.env.VITE_PUBLIC = VITE_DEV_SERVER_URL
   ? path.join(process.env.APP_ROOT, "public")
@@ -115,7 +114,11 @@ if (!gotTheLock) {
     });
 
     // 加载前端页面
-    win.loadURL(WEB_DIST);
+    if (VITE_DEV_SERVER_URL) {
+      win.loadURL(VITE_DEV_SERVER_URL);
+    } else {
+      win.loadFile(path.join(RENDERER_DIST, "index.html"));
+    }
 
     createTray(electronApp, win);
 
