@@ -175,6 +175,7 @@ const config = {
   apiPaths: {
     system: {
       getSystemStatus: "/api/v1/system/status",
+      getSystemHealth: "/api/v1/system/health",
       systemStatusWs: "ws://{ip}:8000/api/v1/ws/system-status",
     },
     cronTask: {

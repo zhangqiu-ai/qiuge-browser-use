@@ -98,7 +98,7 @@ if (!gotTheLock) {
 
     const debugTools = appStore.get(config.appStoreKeys.debugMode, false);
 
-    if (debugTools) {
+    if (!debugTools) {
       win?.webContents.openDevTools();
     }
 

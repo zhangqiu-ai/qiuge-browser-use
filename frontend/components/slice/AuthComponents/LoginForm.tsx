@@ -9,9 +9,15 @@ import {
   Divider,
   Space,
 } from "antd";
-import { LockOutlined, LoginOutlined, MailOutlined } from "@ant-design/icons";
+import {
+  LockOutlined,
+  LoginOutlined,
+  MailOutlined,
+  SettingOutlined,
+} from "@ant-design/icons";
 import { useAuthStore } from "../../../stores";
 import { UserLoginRequest } from "../../../api/slice/auth/types";
+import { BackendServerSettings } from "./BackendServerSettings";
 
 const { Title, Text } = Typography;
 
@@ -25,6 +31,7 @@ export const LoginForm = ({
   onSwitchToForgotPassword,
 }: LoginFormProps) => {
   const [loading, setLoading] = useState(false);
+  const [showServerSettings, setShowServerSettings] = useState(false);
   const login = useAuthStore((state) => state.login);
 
   const onFinish = async (values: UserLoginRequest) => {
@@ -128,15 +135,37 @@ export const LoginForm = ({
           <Text type="secondary">或者</Text>
         </Divider>
 
-        <div className="text-center">
-          <Text type="secondary" className="mr-2">
-            还没有账号?
-          </Text>
-          <Button type="link" onClick={onSwitchToRegister} className="p-0">
-            立即注册
-          </Button>
+        <div className="text-center space-y-3">
+          <div>
+            <Text type="secondary" className="mr-2">
+              还没有账号?
+            </Text>
+            <Button type="link" onClick={onSwitchToRegister} className="p-0">
+              立即注册
+            </Button>
+          </div>
+
+          <Divider className="my-2" />
+
+          <div>
+            <Button
+              type="link"
+              icon={<SettingOutlined />}
+              onClick={() => setShowServerSettings(true)}
+              className="p-0 text-gray-500"
+              size="small"
+            >
+              后端服务器设置
+            </Button>
+          </div>
         </div>
       </Card>
+
+      {/* 后端服务器设置弹窗 */}
+      <BackendServerSettings
+        visible={showServerSettings}
+        onClose={() => setShowServerSettings(false)}
+      />
     </div>
   );
 };

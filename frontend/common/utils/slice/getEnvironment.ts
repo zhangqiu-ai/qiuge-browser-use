@@ -1,4 +1,5 @@
 import { backendBaseUrl } from "./backendApiUrl";
+import { useBackendServerStore } from "../../../stores";
 
 interface EnvironmentConfig {
   ip: string;
@@ -11,6 +12,13 @@ export const getEnvironment = {
    */
   getUrl() {
     try {
+      // 优先使用自定义的后端URL
+      const customUrl = useBackendServerStore.getState().getBackendUrl();
+      if (customUrl) {
+        return customUrl;
+      }
+
+      // 否则使用默认配置
       let API_BASE_URL = "";
       if (process.env.NODE_ENV === "development") {
         API_BASE_URL = backendBaseUrl.DEV_API_BASE_URL;
@@ -30,6 +38,13 @@ export const getEnvironment = {
    */
   getIp() {
     try {
+      // 优先使用自定义的后端IP
+      const customIp = useBackendServerStore.getState().customBackendIp;
+      if (customIp) {
+        return customIp;
+      }
+
+      // 否则使用默认配置
       let ip = "";
       if (process.env.NODE_ENV === "development") {
         ip = backendBaseUrl.DEV_IP;
