@@ -8,11 +8,11 @@
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; 
-    img-src 'self' data: blob: file: https://api.iconify.design http://localhost:8000 http://127.0.0.1:8000 http://192.168.31.8:8000 http://localhost:9000 http://127.0.0.1:9000 http://47.116.21.233:8000/; 
-    media-src 'self' data: http://localhost:13001 http://localhost:8000 http://127.0.0.1:8000 http://192.168.31.8:8000 http://localhost:9000 http://127.0.0.1:9000 file: http://47.116.21.233:8000/; 
+    img-src 'self' data: blob: file: https://api.iconify.design http://*:* https://*:*; 
+    media-src 'self' data: file: http://*:* https://*:*; 
     script-src 'self'; style-src 'self' 'unsafe-inline'; 
     frame-src 'self' https://earthworm.cuixueshe.com; 
-    connect-src 'self' http://192.168.31.8:8000 http://localhost:8000 http://127.0.0.1:8000 http://localhost:3000 ws://localhost:8000 ws://127.0.0.1:8000 ws://192.168.31.8:8000 http://47.116.21.233:8000/ ws://47.116.21.233:8000/;"
+    connect-src 'self' http://*:* https://*:* ws://*:* wss://*:*;"
     />
   </head>
   <body>
