@@ -59,10 +59,6 @@ export const useBackendServerStore = create<BackendServerStore>()(
         const { customBackendIp, customBackendPort } = get();
         if (customBackendIp) {
           const port = customBackendPort || "8000";
-          console.log("customBackendIp", customBackendIp);
-          console.log("customBackendPort", customBackendPort);
-          console.log("port", port);
-          console.log("getBackendUrl", `http://${customBackendIp}:${port}`);
           return `http://${customBackendIp}:${port}`;
         }
         return "";

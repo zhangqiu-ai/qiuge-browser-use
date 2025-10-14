@@ -71,7 +71,6 @@ export const useSystemStatusSocket = () => {
       wsRef.current.onmessage = (event) => {
         try {
           const msg: SystemStatusMessage = JSON.parse(event.data);
-          console.log("Received SystemStatusSocket message:", msg);
 
           if (msg.type === "BACKEND_STATUS_UPDATE") {
             // 后端状态更新时刷新状态

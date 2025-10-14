@@ -1,11 +1,9 @@
 import axios from "axios";
 import { getEnvironment } from "./getEnvironment";
 
-const API_BASE_URL = getEnvironment.getUrl();
 const API_ACCESS_KEY = "xxx";
 
 const myAxios = axios.create({
-  baseURL: API_BASE_URL as string,
   headers: {
     "Access-Key": API_ACCESS_KEY,
   },
@@ -14,6 +12,14 @@ const myAxios = axios.create({
 myAxios.defaults.withCredentials = true;
 myAxios.interceptors.request.use(
   (config) => {
+    // 在每次请求时动态获取baseURL
+    if (!config.baseURL) {
+      const baseURL = getEnvironment.getUrl();
+      if (baseURL) {
+        config.baseURL = baseURL;
+      }
+    }
+
     const authStorage = localStorage.getItem("auth-storage");
     const authData = authStorage ? JSON.parse(authStorage) : null;
     const token = authData?.state?.token;
