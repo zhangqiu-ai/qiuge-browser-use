@@ -1,0 +1,289 @@
+// 用户 API 路由模块
+
+import { Router, Request, Response } from "express";
+import { UserService } from "../services/userService";
+import {
+  UserCreate,
+  UserUpdate,
+  UserUpdateMe,
+  UpdatePassword,
+} from "../models/user";
+
+export class UserRoutes {
+  private router: Router;
+  private userService: UserService;
+
+  constructor(userService: UserService) {
+    this.router = Router();
+    this.userService = userService;
+    this.setupRoutes();
+  }
+
+  private setupRoutes() {
+    // 获取所有用户
+    this.router.get("/", this.getAllUsers.bind(this));
+
+    // 获取用户基本信息列表
+    this.router.get("/basic", this.getUsersBasic.bind(this));
+
+    // 根据ID获取用户
+    this.router.get("/:id", this.getUserById.bind(this));
+
+    // 创建用户
+    this.router.post("/", this.createUser.bind(this));
+
+    // 更新用户
+    this.router.put("/:id", this.updateUser.bind(this));
+
+    // 更新当前用户信息
+    this.router.put("/me/:id", this.updateMe.bind(this));
+
+    // 更新密码
+    this.router.put("/:id/password", this.updatePassword.bind(this));
+
+    // 删除用户
+    this.router.delete("/:id", this.deleteUser.bind(this));
+
+    // 获取用户角色
+    this.router.get("/:id/role", this.getUserRole.bind(this));
+
+    // 获取用户职务
+    this.router.get("/:id/positions", this.getUserPositions.bind(this));
+  }
+
+  // 获取所有用户
+  private async getAllUsers(req: Request, res: Response) {
+    try {
+      const limit = parseInt(req.query.limit as string) || 100;
+      const offset = parseInt(req.query.offset as string) || 0;
+
+      const result = await this.userService.getAllUsers(limit, offset);
+      res.json({
+        message: "success",
+        data: result.data,
+        count: result.count,
+        pagination: {
+          limit,
+          offset,
+          total: result.count,
+        },
+      });
+    } catch (error) {
+      console.error("获取用户列表错误:", error);
+      res.status(500).json({ error: "获取用户列表失败" });
+    }
+  }
+
+  // 获取用户基本信息列表
+  private async getUsersBasic(req: Request, res: Response) {
+    try {
+      const limit = parseInt(req.query.limit as string) || 100;
+      const offset = parseInt(req.query.offset as string) || 0;
+
+      const result = await this.userService.getUsersBasic(limit, offset);
+      res.json({
+        message: "success",
+        data: result.data,
+        count: result.count,
+        pagination: {
+          limit,
+          offset,
+          total: result.count,
+        },
+      });
+    } catch (error) {
+      console.error("获取用户基本信息列表错误:", error);
+      res.status(500).json({ error: "获取用户基本信息列表失败" });
+    }
+  }
+
+  // 根据ID获取用户
+  private async getUserById(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const user = await this.userService.getUserById(id);
+
+      if (!user) {
+        return res.status(404).json({ error: "用户不存在" });
+      }
+
+      res.json({
+        message: "success",
+        data: user,
+      });
+    } catch (error) {
+      console.error("获取用户错误:", error);
+      res.status(500).json({ error: "获取用户失败" });
+    }
+  }
+
+  // 创建用户
+  private async createUser(req: Request, res: Response) {
+    try {
+      const userData: UserCreate = req.body;
+
+      // 验证必填字段
+      if (!userData.email || !userData.password) {
+        return res.status(400).json({ error: "邮箱和密码是必填字段" });
+      }
+
+      // 检查邮箱是否已存在
+      const existingUser = await this.userService.getUserByEmail(
+        userData.email,
+      );
+      if (existingUser) {
+        return res.status(400).json({ error: "邮箱已存在" });
+      }
+
+      const user = await this.userService.createUser(userData);
+      res.status(201).json({
+        message: "用户创建成功",
+        data: user,
+      });
+    } catch (error) {
+      console.error("创建用户错误:", error);
+      res.status(500).json({ error: "创建用户失败" });
+    }
+  }
+
+  // 更新用户
+  private async updateUser(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const userData: UserUpdate = req.body;
+
+      const user = await this.userService.updateUser(id, userData);
+      if (!user) {
+        return res.status(404).json({ error: "用户不存在" });
+      }
+
+      res.json({
+        message: "用户更新成功",
+        data: user,
+      });
+    } catch (error) {
+      console.error("更新用户错误:", error);
+      res.status(500).json({ error: "更新用户失败" });
+    }
+  }
+
+  // 更新当前用户信息
+  private async updateMe(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const userData: UserUpdateMe = req.body;
+
+      // 只允许更新特定字段
+      const allowedFields: UserUpdateMe = {
+        username: userData.username,
+        email: userData.email,
+        is_admin: userData.is_admin,
+        avatar: userData.avatar,
+        nickname: userData.nickname,
+        employee_id: userData.employee_id,
+      };
+
+      const user = await this.userService.updateUser(id, allowedFields);
+      if (!user) {
+        return res.status(404).json({ error: "用户不存在" });
+      }
+
+      res.json({
+        message: "用户信息更新成功",
+        data: user,
+      });
+    } catch (error) {
+      console.error("更新用户信息错误:", error);
+      res.status(500).json({ error: "更新用户信息失败" });
+    }
+  }
+
+  // 更新密码
+  private async updatePassword(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const { current_password, new_password }: UpdatePassword = req.body;
+
+      if (!current_password || !new_password) {
+        return res.status(400).json({ error: "当前密码和新密码是必填字段" });
+      }
+
+      const success = await this.userService.updatePassword(
+        id,
+        current_password,
+        new_password,
+      );
+      if (!success) {
+        return res.status(400).json({ error: "当前密码错误或用户不存在" });
+      }
+
+      res.json({
+        message: "密码更新成功",
+      });
+    } catch (error) {
+      console.error("更新密码错误:", error);
+      res.status(500).json({ error: "更新密码失败" });
+    }
+  }
+
+  // 删除用户
+  private async deleteUser(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+
+      const success = await this.userService.deleteUser(id);
+      if (!success) {
+        return res.status(404).json({ error: "用户不存在" });
+      }
+
+      res.json({
+        message: "用户删除成功",
+      });
+    } catch (error) {
+      console.error("删除用户错误:", error);
+      res.status(500).json({ error: "删除用户失败" });
+    }
+  }
+
+  // 获取用户角色
+  private async getUserRole(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+
+      const role = await this.userService.getUserRole(id);
+      if (!role) {
+        return res.status(404).json({ error: "用户角色不存在" });
+      }
+
+      res.json({
+        message: "success",
+        data: role,
+      });
+    } catch (error) {
+      console.error("获取用户角色错误:", error);
+      res.status(500).json({ error: "获取用户角色失败" });
+    }
+  }
+
+  // 获取用户职务
+  private async getUserPositions(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+
+      const positions = await this.userService.getUserPositions(id);
+
+      res.json({
+        message: "success",
+        data: positions,
+      });
+    } catch (error) {
+      console.error("获取用户职务错误:", error);
+      res.status(500).json({ error: "获取用户职务失败" });
+    }
+  }
+
+  // 获取路由实例
+  getRouter(): Router {
+    return this.router;
+  }
+}
