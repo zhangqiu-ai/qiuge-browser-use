@@ -30,3 +30,8 @@ yarn.lock
 pnpm-lock.yaml
 npm.lock
 /generated/prisma
+
+# Database files
+*.db
+*.db-journal
+server/prisma/mold_erp.db
