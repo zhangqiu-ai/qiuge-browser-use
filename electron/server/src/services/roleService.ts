@@ -1,8 +1,7 @@
-// 角色服务模块
+// 基于 Prisma 的角色服务模块
 
-import { DatabaseConnection } from "../database/connection";
+import { PrismaClient, Role } from "@prisma/client";
 import {
-  Role,
   RoleCreate,
   RoleUpdate,
   RoleRead,
@@ -13,66 +12,47 @@ import {
 } from "../models/role";
 
 export class RoleService {
-  private db: DatabaseConnection;
+  private prisma: PrismaClient;
 
-  constructor(db: DatabaseConnection) {
-    this.db = db;
+  constructor(prisma: PrismaClient) {
+    this.prisma = prisma;
   }
 
   // 创建角色
   async createRole(roleData: RoleCreate): Promise<RoleRead> {
-    const id = this.generateUUID();
-    const now = new Date().toISOString();
-
-    const role: Role = {
-      id,
-      name: roleData.name,
-      description: roleData.description,
-      permissions: roleData.permissions || [],
-      created_at: now,
-      updated_at: now,
-    };
-
-    await this.db.run(
-      `
-      INSERT INTO roles (id, name, description, permissions, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `,
-      [
-        role.id,
-        role.name,
-        role.description,
-        JSON.stringify(role.permissions),
-        role.created_at,
-        role.updated_at,
-      ],
-    );
+    const role = await this.prisma.role.create({
+      data: {
+        name: roleData.name,
+        description: roleData.description,
+        permissions: JSON.stringify(roleData.permissions || []),
+      },
+    });
 
     return this.getRoleRead(role);
   }
 
   // 根据ID获取角色
   async getRoleById(id: string): Promise<Role | null> {
-    const role = await this.db.get("SELECT * FROM roles WHERE id = ?", [id]);
-    if (!role) return null;
-
-    return {
-      ...role,
-      permissions: JSON.parse(role.permissions || "[]"),
-    };
+    return await this.prisma.role.findUnique({
+      where: { id },
+      include: {
+        _count: {
+          select: { users: true },
+        },
+      },
+    });
   }
 
   // 根据名称获取角色
   async getRoleByName(name: string): Promise<Role | null> {
-    const role = await this.db.get("SELECT * FROM roles WHERE name = ?", [
-      name,
-    ]);
-    if (!role) return null;
-
-    return {
-      ...role,
-      permissions: JSON.parse(role.permissions || "[]"),
-    };
+    return await this.prisma.role.findUnique({
+      where: { name },
+      include: {
+        _count: {
+          select: { users: true },
+        },
+      },
+    });
   }
 
   // 获取所有角色
@@ -80,31 +60,28 @@ export class RoleService {
     limit: number = 100,
     offset: number = 0,
   ): Promise<RolesResponse> {
-    const roles = await this.db.all(
-      `
-      SELECT r.*, COUNT(u.id) as user_count
-      FROM roles r
-      LEFT JOIN users u ON u.role_id = r.id
-      GROUP BY r.id
-      ORDER BY r.created_at DESC
-      LIMIT ? OFFSET ?
-    `,
-      [limit, offset],
-    );
-
-    const countResult = await this.db.get(
-      "SELECT COUNT(*) as count FROM roles",
-    );
-    const count = countResult.count;
+    const [roles, count] = await Promise.all([
+      this.prisma.role.findMany({
+        take: limit,
+        skip: offset,
+        orderBy: { created_at: "desc" },
+        include: {
+          _count: {
+            select: { users: true },
+          },
+        },
+      }),
+      this.prisma.role.count(),
+    ]);
 
     const roleReads: RoleRead[] = roles.map((role) => ({
       id: role.id,
       name: role.name,
-      description: role.description,
+      description: role.description || undefined,
       permissions: JSON.parse(role.permissions || "[]"),
-      created_at: role.created_at,
-      updated_at: role.updated_at,
-      user_count: role.user_count || 0,
+      created_at: role.created_at.toISOString(),
+      updated_at: role.updated_at.toISOString(),
+      user_count: role._count.users,
     }));
 
     return {
@@ -115,56 +92,43 @@ export class RoleService {
 
   // 更新角色
   async updateRole(id: string, roleData: RoleUpdate): Promise<RoleRead | null> {
-    const existingRole = await this.getRoleById(id);
-    if (!existingRole) return null;
+    const updateData: any = {};
 
-    const updateFields: string[] = [];
-    const updateValues: any[] = [];
-
-    if (roleData.name !== undefined) {
-      updateFields.push("name = ?");
-      updateValues.push(roleData.name);
-    }
-    if (roleData.description !== undefined) {
-      updateFields.push("description = ?");
-      updateValues.push(roleData.description);
-    }
+    if (roleData.name !== undefined) updateData.name = roleData.name;
+    if (roleData.description !== undefined)
+      updateData.description = roleData.description;
     if (roleData.permissions !== undefined) {
-      updateFields.push("permissions = ?");
-      updateValues.push(JSON.stringify(roleData.permissions));
+      updateData.permissions = JSON.stringify(roleData.permissions);
     }
 
-    updateFields.push("updated_at = ?");
-    updateValues.push(new Date().toISOString());
-    updateValues.push(id);
+    const role = await this.prisma.role.update({
+      where: { id },
+      data: updateData,
+      include: {
+        _count: {
+          select: { users: true },
+        },
+      },
+    });
 
-    await this.db.run(
-      `
-      UPDATE roles 
-      SET ${updateFields.join(", ")}
-      WHERE id = ?
-    `,
-      updateValues,
-    );
-
-    const updatedRole = await this.getRoleById(id);
-    return updatedRole ? this.getRoleRead(updatedRole) : null;
+    return this.getRoleRead(role);
   }
 
   // 删除角色
   async deleteRole(id: string): Promise<boolean> {
     // 检查是否有用户使用此角色
-    const userCount = await this.db.get(
-      "SELECT COUNT(*) as count FROM users WHERE role_id = ?",
-      [id],
-    );
+    const userCount = await this.prisma.user.count({
+      where: { role_id: id },
+    });
 
-    if (userCount.count > 0) {
+    if (userCount > 0) {
       throw new Error("无法删除角色：仍有用户使用此角色");
     }
 
-    const result = await this.db.run("DELETE FROM roles WHERE id = ?", [id]);
-    return result.changes > 0;
+    await this.prisma.role.delete({
+      where: { id },
+    });
+    return true;
   }
 
   // 创建默认角色
@@ -211,7 +175,7 @@ export class RoleService {
         await this.updateRole(role.id, { permissions: defaultPermissions });
       } else {
         // 非严格模式：只追加新增权限
-        const existing = new Set(role.permissions || []);
+        const existing = new Set(JSON.parse(role.permissions || "[]"));
         const newPermissions = [...existing];
 
         for (const perm of defaultPermissions) {
@@ -220,7 +184,9 @@ export class RoleService {
           }
         }
 
-        await this.updateRole(role.id, { permissions: newPermissions });
+        await this.updateRole(role.id, {
+          permissions: newPermissions as string[],
+        });
       }
     }
   }
@@ -230,21 +196,12 @@ export class RoleService {
     const role = await this.getRoleById(roleId);
     if (!role) return;
 
-    const users = await this.db.all("SELECT id FROM users WHERE role_id = ?", [
-      roleId,
-    ]);
-    const rolePermissions = role.permissions || [];
+    const rolePermissions = JSON.parse(role.permissions || "[]");
 
-    for (const user of users) {
-      await this.db.run(
-        `
-        UPDATE users 
-        SET permissions = ?, updated_at = ?
-        WHERE id = ?
-      `,
-        [JSON.stringify(rolePermissions), new Date().toISOString(), user.id],
-      );
-    }
+    await this.prisma.user.updateMany({
+      where: { role_id: roleId },
+      data: { permissions: JSON.stringify(rolePermissions) },
+    });
   }
 
   // 验证权限列表
@@ -262,7 +219,8 @@ export class RoleService {
   hasPermission(role: Role, permission: string | Permission): boolean {
     const permStr =
       typeof permission === "string" ? permission : String(permission);
-    return (role.permissions || []).includes(permStr);
+    const rolePermissions = JSON.parse(role.permissions || "[]");
+    return rolePermissions.includes(permStr);
   }
 
   // 检查角色是否有任意一个权限
@@ -285,7 +243,7 @@ export class RoleService {
 
     const permStr =
       typeof permission === "string" ? permission : String(permission);
-    const permissions = role.permissions || [];
+    const permissions = JSON.parse(role.permissions || "[]");
 
     if (!permissions.includes(permStr)) {
       permissions.push(permStr);
@@ -305,7 +263,9 @@ export class RoleService {
 
     const permStr =
       typeof permission === "string" ? permission : String(permission);
-    const permissions = (role.permissions || []).filter((p) => p !== permStr);
+    const permissions = JSON.parse(role.permissions || "[]").filter(
+      (p: string) => p !== permStr,
+    );
 
     await this.updateRole(roleId, { permissions });
     return true;
@@ -326,28 +286,16 @@ export class RoleService {
     return true;
   }
 
-  // 私有方法：生成UUID
-  private generateUUID(): string {
-    return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(
-      /[xy]/g,
-      function (c) {
-        const r = (Math.random() * 16) | 0;
-        const v = c === "x" ? r : (r & 0x3) | 0x8;
-        return v.toString(16);
-      },
-    );
-  }
-
   // 私有方法：将 Role 转换为 RoleRead
-  private getRoleRead(role: Role): RoleRead {
+  private getRoleRead(role: Role & { _count?: { users: number } }): RoleRead {
     return {
       id: role.id,
       name: role.name,
-      description: role.description,
-      permissions: role.permissions || [],
-      created_at: role.created_at,
-      updated_at: role.updated_at,
-      user_count: role.user_count || 0,
+      description: role.description || undefined,
+      permissions: JSON.parse(role.permissions || "[]"),
+      created_at: role.created_at.toISOString(),
+      updated_at: role.updated_at.toISOString(),
+      user_count: role._count?.users || 0,
     };
   }
 }

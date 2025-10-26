@@ -21,9 +21,9 @@ class Server {
     this.app = express();
     this.port = port;
     this.db = new DatabaseConnection();
-    this.userService = new UserService(this.db);
+    this.userService = new UserService(this.db.getClient());
     this.userRoutes = new UserRoutes(this.userService);
-    this.roleService = new RoleService(this.db);
+    this.roleService = new RoleService(this.db.getClient());
     this.roleRoutes = new RoleRoutes(this.roleService);
 
     this.setupMiddleware();
