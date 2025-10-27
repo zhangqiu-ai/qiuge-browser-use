@@ -205,6 +205,13 @@ export class UserService {
     return isValid ? user : null;
   }
 
+  // 认证用户（用于登录）
+  async authenticate(email: string, password: string): Promise<User | null> {
+    const user = await this.verifyPassword(email, password);
+    if (!user || !user.is_active) return null;
+    return user;
+  }
+
   // 更新用户密码
   async updatePassword(
     id: string,

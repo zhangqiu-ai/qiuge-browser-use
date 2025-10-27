@@ -72,16 +72,11 @@ export const RegisterForm = ({ onSwitchToLogin }: RegisterFormProps) => {
 
     try {
       const registerData: SignupRequest = {
-        user_in: {
-          email: values.email,
-          password: values.password,
-          username: values.username,
-        },
-        verification: {
-          email: values.email,
-          code: values.code,
-          verification_token: verificationToken,
-        },
+        email: values.email,
+        password: values.password,
+        username: values.username,
+        verification_code: values.code,
+        verification_token: verificationToken,
       };
 
       const success = await register(registerData);

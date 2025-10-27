@@ -60,21 +60,17 @@ export interface RegisterCodeResponse {
   message: string;
   data: {
     verification_token: string;
+    verification_code?: string; // 开发环境直接返回验证码
   };
 }
 
 // 注册请求
 export interface SignupRequest {
-  user_in: {
-    email: string;
-    password: string;
-    username: string;
-  };
-  verification: {
-    email: string;
-    code: string;
-    verification_token: string;
-  };
+  email: string;
+  password: string;
+  username: string;
+  verification_code: string;
+  verification_token: string;
 }
 
 // 注册用户信息响应
@@ -108,6 +104,7 @@ export interface ResetPasswordResponse {
   message: string;
   data: {
     verification_token: string;
+    verification_code?: string; // 开发环境直接返回验证码
   };
 }
 

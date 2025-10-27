@@ -96,9 +96,8 @@ export const authApi = {
   // 注册验证码
   getRegisterCodeApi: async (data: RegisterCodeRequest) => {
     console.log("getRegisterCodeApi", data);
-    const response = await myAxios.post<RegisterCodeResponse>(
-      config.apiPaths.auth.getRegisterCode,
-      data,
+    const response = await myAxios.get<RegisterCodeResponse>(
+      `${config.apiPaths.auth.getRegisterCode}?email=${encodeURIComponent(data.email)}`,
     );
     return response.data;
   },
@@ -115,9 +114,8 @@ export const authApi = {
 
   // 请求重置密码验证码
   getResetPasswordCodeApi: async (data: ResetPasswordCodeRequest) => {
-    const response = await myAxios.post<ResetPasswordResponse>(
-      config.apiPaths.auth.getResetPasswordCode,
-      data,
+    const response = await myAxios.get<ResetPasswordResponse>(
+      `${config.apiPaths.auth.getResetPasswordCode}?email=${encodeURIComponent(data.email)}`,
     );
     return response.data;
   },

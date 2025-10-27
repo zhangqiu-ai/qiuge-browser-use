@@ -8,6 +8,7 @@ import { UserRoutes } from "./routes/userRoutes";
 import { RoleService } from "./services/roleService";
 import { RoleRoutes } from "./routes/roleRoutes";
 import { SystemRoutes } from "./routes/systemRoutes";
+import { AuthRoutes } from "./routes/authRoutes";
 
 class Server {
   private app: express.Application;
@@ -18,6 +19,7 @@ class Server {
   private roleService: RoleService;
   private roleRoutes: RoleRoutes;
   private systemRoutes: SystemRoutes;
+  private authRoutes: AuthRoutes;
 
   constructor(port: number = 3000) {
     this.app = express();
@@ -28,6 +30,7 @@ class Server {
     this.roleService = new RoleService(this.db.getClient());
     this.roleRoutes = new RoleRoutes(this.roleService);
     this.systemRoutes = new SystemRoutes();
+    this.authRoutes = new AuthRoutes(this.userService);
 
     this.setupMiddleware();
     this.setupRoutes();
@@ -62,6 +65,7 @@ class Server {
         message: "Mold ERP API Server",
         version: "1.0.0",
         endpoints: {
+          auth: "/api/v1/login",
           users: "/api/users",
           roles: "/api/roles",
           system: "/api/system",
@@ -69,6 +73,9 @@ class Server {
         },
       });
     });
+
+    // 认证相关路由
+    this.app.use(this.authRoutes.getRouter());
 
     // 用户相关路由
     this.app.use(this.userRoutes.getRouter());
@@ -108,14 +115,30 @@ class Server {
       console.log("✅ 数据库初始化完成");
 
       // 启动 HTTP 服务器
-      this.app.listen(this.port, () => {
+      const server = this.app.listen(this.port, () => {
         console.log("🚀 Node.js 后端服务 (TS) 启动成功!");
         console.log(`📡 本地访问地址: http://localhost:${this.port}`);
         console.log(`📡 局域网访问地址: http://<您的主机IP>:${this.port}`);
       });
 
+      // 添加服务器错误处理
+      server.on("error", (err: any) => {
+        if (err.code === "EADDRINUSE") {
+          console.error(
+            `❌ 端口 ${this.port} 已被占用，请检查是否有其他服务在使用此端口`,
+          );
+          console.error("💡 解决方案:");
+          console.error("   1. 等待几秒后重试");
+          console.error("   2. 手动终止占用端口的进程");
+          console.error("   3. 修改配置文件中的端口号");
+        } else {
+          console.error("❌ 服务器启动失败:", err);
+        }
+        process.exit(1);
+      });
+
       // 优雅关闭处理
-      this.setupGracefulShutdown();
+      this.setupGracefulShutdown(server);
     } catch (error) {
       console.error("❌ 服务器启动失败:", error);
       process.exit(1);
@@ -123,11 +146,16 @@ class Server {
   }
 
   // 设置优雅关闭
-  private setupGracefulShutdown() {
+  private setupGracefulShutdown(server: any) {
     const shutdown = async (signal: string) => {
       console.log(`\n📡 收到 ${signal} 信号，正在关闭服务器...`);
 
       try {
+        // 关闭HTTP服务器
+        server.close(() => {
+          console.log("✅ HTTP服务器已关闭");
+        });
+
         await this.db.close();
         console.log("✅ 数据库连接已关闭");
         console.log("✅ 服务器已安全关闭");

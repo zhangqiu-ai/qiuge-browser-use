@@ -1,0 +1,600 @@
+// 认证 API 路由模块
+
+import { Router, Request, Response } from "express";
+import { AuthService } from "../services/authService";
+import { UserService } from "../services/userService";
+import { AuthMiddleware } from "../middleware/authMiddleware";
+import { LoginRequest, LogoutResponse } from "../models/auth";
+import config from "../../../config/index";
+import crypto from "crypto";
+
+const apiPaths = config.apiPaths;
+
+// 验证码存储（生产环境应使用Redis）
+const verificationCodes = new Map<
+  string,
+  { code: string; expires: number; email: string }
+>();
+
+export class AuthRoutes {
+  private router: Router;
+  private authService: AuthService;
+  private authMiddleware: AuthMiddleware;
+
+  constructor(userService: UserService) {
+    this.router = Router();
+
+    // 认证配置
+    const authConfig = {
+      jwtSecret:
+        process.env.JWT_SECRET || "your-secret-key-change-in-production",
+      jwtExpiresIn: process.env.JWT_EXPIRES_IN || "24h",
+      bcryptRounds: parseInt(process.env.BCRYPT_ROUNDS || "10"),
+    };
+
+    this.authService = new AuthService(userService, authConfig);
+    this.authMiddleware = new AuthMiddleware(this.authService);
+
+    this.setupRoutes();
+  }
+
+  // 生成6位数字验证码
+  private generateVerificationCode(): string {
+    return Math.floor(100000 + Math.random() * 900000).toString();
+  }
+
+  // 生成验证令牌
+  private generateVerificationToken(): string {
+    return crypto.randomBytes(32).toString("hex");
+  }
+
+  // 验证验证码
+  private verifyCode(email: string, code: string, token: string): boolean {
+    const stored = verificationCodes.get(token);
+    if (!stored) return false;
+
+    if (stored.email !== email) return false;
+    if (stored.code !== code) return false;
+    if (Date.now() > stored.expires) return false;
+
+    // 验证成功后删除验证码
+    verificationCodes.delete(token);
+    return true;
+  }
+
+  private setupRoutes() {
+    // 用户登录
+    this.router.post(apiPaths.auth.login, this.login.bind(this));
+
+    // 用户登出
+    this.router.post(
+      apiPaths.auth.logout,
+      this.authMiddleware.authenticateToken,
+      this.logout.bind(this),
+    );
+
+    // 获取当前用户信息
+    this.router.get(
+      apiPaths.auth.getUserInfo,
+      this.authMiddleware.authenticateToken,
+      this.getCurrentUser.bind(this),
+    );
+
+    // 更新当前用户信息
+    this.router.put(
+      apiPaths.auth.updateUserInfo,
+      this.authMiddleware.authenticateToken,
+      this.updateCurrentUser.bind(this),
+    );
+
+    // 获取用户头像
+    this.router.get(
+      apiPaths.auth.getAvatar,
+      this.authMiddleware.authenticateToken,
+      this.getUserAvatar.bind(this),
+    );
+
+    // 更新用户头像
+    this.router.put(
+      apiPaths.auth.updateAvatar,
+      this.authMiddleware.authenticateToken,
+      this.updateUserAvatar.bind(this),
+    );
+
+    // 用户注册
+    this.router.post(apiPaths.auth.signup, this.signup.bind(this));
+
+    // 获取注册验证码
+    this.router.get(
+      apiPaths.auth.getRegisterCode,
+      this.getRegisterCode.bind(this),
+    );
+
+    // 重置密码
+    this.router.post(
+      apiPaths.auth.resetPassword,
+      this.resetPassword.bind(this),
+    );
+
+    // 获取重置密码验证码
+    this.router.get(
+      apiPaths.auth.getResetPasswordCode,
+      this.getResetPasswordCode.bind(this),
+    );
+
+    // 测试 token 有效性
+    this.router.post(
+      "/api/v1/login/test-token",
+      this.authMiddleware.authenticateToken,
+      this.testToken.bind(this),
+    );
+  }
+
+  // 用户登录
+  private async login(req: Request, res: Response) {
+    try {
+      const loginData: LoginRequest = req.body;
+
+      // 验证必填字段
+      if (!loginData.username || !loginData.password) {
+        return res.status(400).json({
+          error: "邮箱和密码是必填字段",
+        });
+      }
+
+      const result = await this.authService.authenticate(loginData);
+
+      if (!result) {
+        return res.status(400).json({
+          error: "邮箱或密码错误",
+        });
+      }
+
+      res.json({
+        message: "登录成功",
+        data: result,
+      });
+    } catch (error: any) {
+      console.error("登录错误:", error);
+
+      if (error.message === "用户账户已被禁用") {
+        return res.status(400).json({
+          error: "用户账户已被禁用",
+        });
+      }
+
+      res.status(500).json({
+        error: "登录失败",
+        message: "服务器内部错误",
+      });
+    }
+  }
+
+  // 用户登出
+  private async logout(_: Request, res: Response) {
+    try {
+      // 由于使用 JWT，服务端无法直接使令牌失效
+      // 这里主要用于通知客户端删除本地存储的令牌
+
+      const response: LogoutResponse = {
+        status: "success",
+        message: "成功退出登录",
+      };
+
+      res.json(response);
+    } catch (error) {
+      console.error("登出错误:", error);
+      res.status(500).json({
+        error: "登出失败",
+      });
+    }
+  }
+
+  // 获取当前用户信息
+  private async getCurrentUser(req: Request, res: Response) {
+    try {
+      if (!req.user) {
+        return res.status(401).json({
+          error: "未认证",
+        });
+      }
+
+      const user = await this.authService.getUserFromToken(
+        req.headers.authorization?.split(" ")[1] || "",
+      );
+
+      if (!user) {
+        return res.status(404).json({
+          error: "用户不存在",
+        });
+      }
+
+      res.json({
+        message: "success",
+        data: {
+          id: user.id,
+          email: user.email,
+          username: user.username,
+          nickname: user.nickname,
+          is_active: user.is_active,
+          is_superuser: user.is_superuser,
+          is_admin: user.is_admin,
+          permissions: req.user.permissions,
+        },
+      });
+    } catch (error) {
+      console.error("获取用户信息错误:", error);
+      res.status(500).json({
+        error: "获取用户信息失败",
+      });
+    }
+  }
+
+  // 更新当前用户信息
+  private async updateCurrentUser(req: Request, res: Response) {
+    try {
+      if (!req.user) {
+        return res.status(401).json({
+          error: "未认证",
+        });
+      }
+
+      const updateData = req.body;
+      const userId = req.user.sub;
+
+      // 调用 UserService 的更新方法
+      const userService = this.authService.getUserService();
+      const updatedUser = await userService.updateUser(userId, updateData);
+
+      if (!updatedUser) {
+        return res.status(404).json({
+          error: "用户不存在",
+        });
+      }
+
+      res.json({
+        message: "用户信息更新成功",
+        data: updatedUser,
+      });
+    } catch (error) {
+      console.error("更新用户信息错误:", error);
+      res.status(500).json({
+        error: "更新用户信息失败",
+      });
+    }
+  }
+
+  // 获取用户头像
+  private async getUserAvatar(req: Request, res: Response) {
+    try {
+      if (!req.user) {
+        return res.status(401).json({
+          error: "未认证",
+        });
+      }
+
+      const userId = req.user.sub;
+
+      // 调用 UserService 获取头像
+      const userService = this.authService.getUserService();
+      const avatar = await userService.getUserAvatar(userId);
+
+      if (!avatar) {
+        return res.status(404).json({
+          error: "用户头像不存在",
+        });
+      }
+
+      res.json({
+        message: "success",
+        data: avatar,
+      });
+    } catch (error) {
+      console.error("获取用户头像错误:", error);
+      res.status(500).json({
+        error: "获取用户头像失败",
+      });
+    }
+  }
+
+  // 更新用户头像
+  private async updateUserAvatar(req: Request, res: Response) {
+    try {
+      if (!req.user) {
+        return res.status(401).json({
+          error: "未认证",
+        });
+      }
+
+      const userId = req.user.sub;
+      const avatarData = req.body.avatar;
+
+      // 调用 UserService 更新头像
+      const userService = this.authService.getUserService();
+      const updatedUser = await userService.updateUser(userId, {
+        avatar: avatarData,
+      });
+
+      if (!updatedUser) {
+        return res.status(404).json({
+          error: "用户不存在",
+        });
+      }
+
+      res.json({
+        message: "头像更新成功",
+        data: { userId, avatar: avatarData },
+      });
+    } catch (error) {
+      console.error("更新用户头像错误:", error);
+      res.status(500).json({
+        error: "更新用户头像失败",
+      });
+    }
+  }
+
+  // 用户注册
+  private async signup(req: Request, res: Response) {
+    try {
+      const signupData = req.body;
+      console.log("注册请求数据:", signupData);
+
+      // 验证必填字段
+      if (!signupData.email || !signupData.password || !signupData.username) {
+        console.log("缺少必填字段:", {
+          email: !!signupData.email,
+          password: !!signupData.password,
+          username: !!signupData.username,
+        });
+        return res.status(400).json({
+          error: "邮箱、密码和用户名是必填字段",
+        });
+      }
+
+      // 验证验证码
+      if (!signupData.verification_code || !signupData.verification_token) {
+        console.log("缺少验证码字段:", {
+          verification_code: !!signupData.verification_code,
+          verification_token: !!signupData.verification_token,
+        });
+        return res.status(400).json({
+          error: "验证码和验证令牌是必填字段",
+        });
+      }
+
+      const isValidCode = this.verifyCode(
+        signupData.email,
+        signupData.verification_code,
+        signupData.verification_token,
+      );
+
+      console.log("验证码验证结果:", isValidCode);
+
+      if (!isValidCode) {
+        return res.status(400).json({
+          error: "验证码无效或已过期",
+        });
+      }
+
+      // 检查邮箱是否已存在
+      const userService = this.authService.getUserService();
+      const existingUser = await userService.getUserByEmail(signupData.email);
+      if (existingUser) {
+        console.log("邮箱已存在:", signupData.email);
+        return res.status(400).json({
+          error: "邮箱已存在",
+        });
+      }
+
+      console.log("开始创建用户:", signupData.email);
+      // 创建用户
+      const user = await userService.createUser({
+        email: signupData.email,
+        password: signupData.password,
+        username: signupData.username,
+        is_active: true,
+        is_superuser: false,
+        is_admin: signupData.is_admin || false,
+      });
+
+      console.log("用户创建成功:", user.id);
+      res.status(201).json({
+        message: "用户注册成功",
+        data: user,
+      });
+    } catch (error) {
+      console.error("用户注册错误:", error);
+      res.status(500).json({
+        error: "用户注册失败",
+      });
+    }
+  }
+
+  // 获取注册验证码
+  private async getRegisterCode(req: Request, res: Response) {
+    try {
+      const { email } = req.query;
+
+      if (!email) {
+        return res.status(400).json({
+          error: "邮箱是必填字段",
+        });
+      }
+
+      // 检查邮箱是否已存在
+      const userService = this.authService.getUserService();
+      const existingUser = await userService.getUserByEmail(email as string);
+      if (existingUser) {
+        return res.status(400).json({
+          error: "邮箱已存在",
+        });
+      }
+
+      // 生成验证码和令牌
+      const code = this.generateVerificationCode();
+      const token = this.generateVerificationToken();
+
+      // 存储验证码（5分钟有效期）
+      verificationCodes.set(token, {
+        code,
+        email: email as string,
+        expires: Date.now() + 5 * 60 * 1000, // 5分钟
+      });
+
+      // 在控制台输出验证码（本地开发环境）
+      console.log(`\n📧 注册验证码 - 邮箱: ${email}`);
+      console.log(`🔐 验证码: ${code}`);
+      console.log(`⏰ 有效期: 5分钟`);
+      console.log(`🔑 验证令牌: ${token}\n`);
+
+      res.json({
+        message: "验证码已生成",
+        data: {
+          verification_token: token,
+          // 开发环境直接返回验证码
+          verification_code: code,
+        },
+      });
+    } catch (error) {
+      console.error("获取注册验证码错误:", error);
+      res.status(500).json({
+        error: "获取注册验证码失败",
+      });
+    }
+  }
+
+  // 重置密码
+  private async resetPassword(req: Request, res: Response) {
+    try {
+      const { email, code, verification_token, new_password } = req.body;
+
+      if (!email || !code || !verification_token || !new_password) {
+        return res.status(400).json({
+          error: "邮箱、验证码、验证令牌和新密码是必填字段",
+        });
+      }
+
+      // 验证验证码
+      const isValidCode = this.verifyCode(email, code, verification_token);
+      if (!isValidCode) {
+        return res.status(400).json({
+          error: "验证码无效或已过期",
+        });
+      }
+
+      // 检查用户是否存在
+      const userService = this.authService.getUserService();
+      const user = await userService.getUserByEmail(email);
+      if (!user) {
+        return res.status(404).json({
+          error: "用户不存在",
+        });
+      }
+
+      // 更新密码
+      await userService.updateUser(user.id, { password: new_password });
+
+      res.json({
+        message: "密码重置成功",
+        data: { email },
+      });
+    } catch (error) {
+      console.error("重置密码错误:", error);
+      res.status(500).json({
+        error: "重置密码失败",
+      });
+    }
+  }
+
+  // 获取重置密码验证码
+  private async getResetPasswordCode(req: Request, res: Response) {
+    try {
+      const { email } = req.query;
+
+      if (!email) {
+        return res.status(400).json({
+          error: "邮箱是必填字段",
+        });
+      }
+
+      // 检查用户是否存在
+      const userService = this.authService.getUserService();
+      const user = await userService.getUserByEmail(email as string);
+      if (!user) {
+        return res.status(404).json({
+          error: "用户不存在",
+        });
+      }
+
+      // 生成验证码和令牌
+      const code = this.generateVerificationCode();
+      const token = this.generateVerificationToken();
+
+      // 存储验证码（5分钟有效期）
+      verificationCodes.set(token, {
+        code,
+        email: email as string,
+        expires: Date.now() + 5 * 60 * 1000, // 5分钟
+      });
+
+      // 在控制台输出验证码（本地开发环境）
+      console.log(`\n📧 重置密码验证码 - 邮箱: ${email}`);
+      console.log(`🔐 验证码: ${code}`);
+      console.log(`⏰ 有效期: 5分钟`);
+      console.log(`🔑 验证令牌: ${token}\n`);
+
+      res.json({
+        message: "重置密码验证码已生成",
+        data: {
+          verification_token: token,
+          // 开发环境直接返回验证码
+          verification_code: code,
+        },
+      });
+    } catch (error) {
+      console.error("获取重置密码验证码错误:", error);
+      res.status(500).json({
+        error: "获取重置密码验证码失败",
+      });
+    }
+  }
+
+  // 测试 token 有效性
+  private async testToken(req: Request, res: Response) {
+    try {
+      if (!req.user) {
+        return res.status(401).json({
+          error: "Token 无效",
+        });
+      }
+
+      res.json({
+        message: "Token 有效",
+        data: {
+          id: req.user.sub,
+          email: req.user.email,
+          username: req.user.username,
+          is_active: req.user.is_active,
+          is_superuser: req.user.is_superuser,
+          is_admin: req.user.is_admin,
+          permissions: req.user.permissions,
+        },
+      });
+    } catch (error) {
+      console.error("测试 token 错误:", error);
+      res.status(500).json({
+        error: "测试 token 失败",
+      });
+    }
+  }
+
+  // 获取路由实例
+  getRouter(): Router {
+    return this.router;
+  }
+
+  // 获取认证中间件实例
+  getAuthMiddleware(): AuthMiddleware {
+    return this.authMiddleware;
+  }
+}
