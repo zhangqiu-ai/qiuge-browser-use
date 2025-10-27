@@ -8,6 +8,8 @@ import {
   UserUpdateMe,
   UpdatePassword,
 } from "../models/user";
+import config from "../../../config/index";
+const apiPaths = config.apiPaths;
 
 export class UserRoutes {
   private router: Router;
@@ -21,34 +23,48 @@ export class UserRoutes {
 
   private setupRoutes() {
     // 获取所有用户
-    this.router.get("/", this.getAllUsers.bind(this));
+    this.router.get(apiPaths.user.getAll, this.getAllUsers.bind(this));
 
     // 获取用户基本信息列表
-    this.router.get("/basic", this.getUsersBasic.bind(this));
+    this.router.get(apiPaths.user.getBasic, this.getUsersBasic.bind(this));
 
     // 根据ID获取用户
-    this.router.get("/:id", this.getUserById.bind(this));
+    this.router.get(apiPaths.user.getOne, this.getUserById.bind(this));
 
     // 创建用户
-    this.router.post("/", this.createUser.bind(this));
+    this.router.post(apiPaths.user.create, this.createUser.bind(this));
 
     // 更新用户
-    this.router.put("/:id", this.updateUser.bind(this));
+    this.router.put(apiPaths.user.update, this.updateUser.bind(this));
 
     // 更新当前用户信息
-    this.router.put("/me/:id", this.updateMe.bind(this));
+    this.router.put(apiPaths.user.updateMe, this.updateMe.bind(this));
 
     // 更新密码
-    this.router.put("/:id/password", this.updatePassword.bind(this));
+    this.router.put(
+      apiPaths.user.updatePassword,
+      this.updatePassword.bind(this),
+    );
 
     // 删除用户
-    this.router.delete("/:id", this.deleteUser.bind(this));
+    this.router.delete(apiPaths.user.delete, this.deleteUser.bind(this));
 
     // 获取用户角色
-    this.router.get("/:id/role", this.getUserRole.bind(this));
+    this.router.get(apiPaths.user.getUserRole, this.getUserRole.bind(this));
 
     // 获取用户职务
-    this.router.get("/:id/positions", this.getUserPositions.bind(this));
+    this.router.get(
+      apiPaths.user.getUserPositions,
+      this.getUserPositions.bind(this),
+    );
+
+    // 公开端点（无需认证）
+    this.router.get(
+      apiPaths.user.getPublicUsers,
+      this.getPublicUsers.bind(this),
+    );
+    this.router.get(apiPaths.user.getPublicUser, this.getPublicUser.bind(this));
+    this.router.get(apiPaths.user.getUserAvatar, this.getUserAvatar.bind(this));
   }
 
   // 获取所有用户
@@ -279,6 +295,69 @@ export class UserRoutes {
     } catch (error) {
       console.error("获取用户职务错误:", error);
       res.status(500).json({ error: "获取用户职务失败" });
+    }
+  }
+
+  // 获取公开用户列表
+  private async getPublicUsers(req: Request, res: Response) {
+    try {
+      const limit = parseInt(req.query.limit as string) || 100;
+      const offset = parseInt(req.query.offset as string) || 0;
+
+      const result = await this.userService.getPublicUsers(limit, offset);
+      res.json({
+        message: "success",
+        data: result.data,
+        count: result.count,
+        pagination: {
+          limit,
+          offset,
+          total: result.count,
+        },
+      });
+    } catch (error) {
+      console.error("获取公开用户列表错误:", error);
+      res.status(500).json({ error: "获取公开用户列表失败" });
+    }
+  }
+
+  // 获取公开用户信息
+  private async getPublicUser(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const user = await this.userService.getPublicUser(id);
+
+      if (!user) {
+        return res.status(404).json({ error: "用户不存在" });
+      }
+
+      res.json({
+        message: "success",
+        data: user,
+      });
+    } catch (error) {
+      console.error("获取公开用户错误:", error);
+      res.status(500).json({ error: "获取公开用户失败" });
+    }
+  }
+
+  // 获取用户头像
+  private async getUserAvatar(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const avatar = await this.userService.getUserAvatar(id);
+
+      if (!avatar) {
+        return res.status(404).json({ error: "用户头像不存在" });
+      }
+
+      res.json({
+        message: "success",
+        data: avatar,
+      });
+    } catch (error) {
+      console.error("获取用户头像错误:", error);
+      res.status(500).json({ error: "获取用户头像失败" });
     }
   }
 

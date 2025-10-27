@@ -7,6 +7,7 @@ import { UserService } from "./services/userService";
 import { UserRoutes } from "./routes/userRoutes";
 import { RoleService } from "./services/roleService";
 import { RoleRoutes } from "./routes/roleRoutes";
+import { SystemRoutes } from "./routes/systemRoutes";
 
 class Server {
   private app: express.Application;
@@ -16,6 +17,7 @@ class Server {
   private userRoutes: UserRoutes;
   private roleService: RoleService;
   private roleRoutes: RoleRoutes;
+  private systemRoutes: SystemRoutes;
 
   constructor(port: number = 3000) {
     this.app = express();
@@ -25,6 +27,7 @@ class Server {
     this.userRoutes = new UserRoutes(this.userService);
     this.roleService = new RoleService(this.db.getClient());
     this.roleRoutes = new RoleRoutes(this.roleService);
+    this.systemRoutes = new SystemRoutes();
 
     this.setupMiddleware();
     this.setupRoutes();
@@ -53,15 +56,6 @@ class Server {
 
   // 设置路由
   private setupRoutes() {
-    // 健康检查
-    this.app.get("/health", (_, res) => {
-      res.json({
-        status: "ok",
-        timestamp: new Date().toISOString(),
-        uptime: process.uptime(),
-      });
-    });
-
     // API 版本信息
     this.app.get("/api", (_, res) => {
       res.json({
@@ -70,16 +64,20 @@ class Server {
         endpoints: {
           users: "/api/users",
           roles: "/api/roles",
+          system: "/api/system",
           health: "/health",
         },
       });
     });
 
     // 用户相关路由
-    this.app.use("/api/users", this.userRoutes.getRouter());
+    this.app.use(this.userRoutes.getRouter());
 
     // 角色相关路由
-    this.app.use("/api/roles", this.roleRoutes.getRouter());
+    this.app.use(this.roleRoutes.getRouter());
+
+    // 系统相关路由
+    this.app.use(this.systemRoutes.getRouter());
 
     // 404 处理
     this.app.use("*", (req, res) => {
@@ -114,11 +112,6 @@ class Server {
         console.log("🚀 Node.js 后端服务 (TS) 启动成功!");
         console.log(`📡 本地访问地址: http://localhost:${this.port}`);
         console.log(`📡 局域网访问地址: http://<您的主机IP>:${this.port}`);
-        console.log(`💡 API 文档地址: http://localhost:${this.port}/api`);
-        console.log(`💡 健康检查地址: http://localhost:${this.port}/health`);
-        console.log(
-          `💡 用户 API 地址: http://localhost:${this.port}/api/users`,
-        );
       });
 
       // 优雅关闭处理

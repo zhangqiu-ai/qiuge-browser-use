@@ -247,6 +247,97 @@ export class UserService {
     });
   }
 
+  // 获取公开用户列表（无需认证）
+  async getPublicUsers(
+    limit: number = 100,
+    offset: number = 0,
+  ): Promise<UsersResponse> {
+    const [users, count] = await Promise.all([
+      this.prisma.user.findMany({
+        take: limit,
+        skip: offset,
+        orderBy: { created_at: "desc" },
+        where: { is_active: true },
+        select: {
+          id: true,
+          username: true,
+          nickname: true,
+          avatar: true,
+          employee_id: true,
+          is_active: true,
+          is_superuser: true,
+          is_admin: true,
+          role: true,
+          permissions: true,
+        },
+      }),
+      this.prisma.user.count({ where: { is_active: true } }),
+    ]);
+
+    const userPublics: UserPublic[] = users.map((user) => ({
+      id: user.id,
+      email: "", // 公开接口不返回邮箱
+      is_active: user.is_active,
+      is_superuser: user.is_superuser,
+      is_admin: user.is_admin,
+      username: user.username || undefined,
+      wxid: undefined, // 公开接口不返回微信ID
+      has_avatar: Boolean(user.avatar),
+      nickname: user.nickname || undefined,
+      employee_id: user.employee_id || undefined,
+      role_id: user.role?.id || undefined,
+      permissions: this.combinePermissions(
+        JSON.parse(user.permissions || "[]"),
+        user.role ? JSON.parse(user.role.permissions || "[]") : [],
+      ),
+    }));
+
+    return {
+      data: userPublics,
+      count,
+    };
+  }
+
+  // 获取公开用户信息（无需认证）
+  async getPublicUser(id: string): Promise<UserPublic | null> {
+    const user = await this.prisma.user.findUnique({
+      where: { id, is_active: true },
+      include: { role: true },
+    });
+
+    if (!user) return null;
+
+    return {
+      id: user.id,
+      email: "", // 公开接口不返回邮箱
+      is_active: user.is_active,
+      is_superuser: user.is_superuser,
+      is_admin: user.is_admin,
+      username: user.username || undefined,
+      wxid: undefined, // 公开接口不返回微信ID
+      has_avatar: Boolean(user.avatar),
+      nickname: user.nickname || undefined,
+      employee_id: user.employee_id || undefined,
+      role_id: user.role?.id || undefined,
+      permissions: this.combinePermissions(
+        JSON.parse(user.permissions || "[]"),
+        user.role ? JSON.parse(user.role.permissions || "[]") : [],
+      ),
+    };
+  }
+
+  // 获取用户头像
+  async getUserAvatar(id: string): Promise<{ avatar: string } | null> {
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      select: { avatar: true },
+    });
+
+    if (!user || !user.avatar) return null;
+
+    return { avatar: user.avatar };
+  }
+
   // 私有方法：将 User 转换为 UserPublic
   private getUserPublic(user: User & { role?: Role | null }): UserPublic {
     return {

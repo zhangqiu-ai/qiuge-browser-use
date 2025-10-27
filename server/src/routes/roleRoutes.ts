@@ -3,7 +3,9 @@
 import { Router, Request, Response } from "express";
 import { RoleService } from "../services/roleService";
 import { RoleCreate, RoleUpdate } from "../models/role";
+import config from "../../../config/index";
 
+const apiPaths = config.apiPaths;
 export class RoleRoutes {
   private router: Router;
   private roleService: RoleService;
@@ -16,46 +18,70 @@ export class RoleRoutes {
 
   private setupRoutes() {
     // 获取所有角色
-    this.router.get("/", this.getAllRoles.bind(this));
+    this.router.get(apiPaths.role.getAll, this.getAllRoles.bind(this));
 
     // 根据ID获取角色
-    this.router.get("/:id", this.getRoleById.bind(this));
+    this.router.get(apiPaths.role.getOne, this.getRoleById.bind(this));
 
     // 根据名称获取角色
-    this.router.get("/name/:name", this.getRoleByName.bind(this));
+    this.router.get(apiPaths.role.getByName, this.getRoleByName.bind(this));
 
     // 创建角色
-    this.router.post("/", this.createRole.bind(this));
+    this.router.post(apiPaths.role.create, this.createRole.bind(this));
 
     // 更新角色
-    this.router.put("/:id", this.updateRole.bind(this));
+    this.router.put(apiPaths.role.update, this.updateRole.bind(this));
 
     // 删除角色
-    this.router.delete("/:id", this.deleteRole.bind(this));
+    this.router.delete(apiPaths.role.delete, this.deleteRole.bind(this));
 
     // 创建默认角色
-    this.router.post("/default", this.createDefaultRoles.bind(this));
+    this.router.post(
+      apiPaths.role.createDefault,
+      this.createDefaultRoles.bind(this),
+    );
 
     // 同步默认角色权限
-    this.router.post("/sync", this.syncDefaultRoles.bind(this));
+    this.router.post(
+      apiPaths.role.syncDefault,
+      this.syncDefaultRoles.bind(this),
+    );
 
     // 同步角色权限到用户
     this.router.post(
-      "/:id/sync-users",
+      apiPaths.role.syncUsers,
       this.propagatePermissionsToUsers.bind(this),
     );
 
     // 添加权限到角色
-    this.router.post("/:id/permissions", this.addPermission.bind(this));
+    this.router.post(
+      apiPaths.role.addPermission,
+      this.addPermission.bind(this),
+    );
 
     // 移除角色权限
-    this.router.delete("/:id/permissions", this.removePermission.bind(this));
+    this.router.delete(
+      apiPaths.role.removePermission,
+      this.removePermission.bind(this),
+    );
 
     // 设置角色权限
-    this.router.put("/:id/permissions", this.setPermissions.bind(this));
+    this.router.put(
+      apiPaths.role.setPermissions,
+      this.setPermissions.bind(this),
+    );
 
     // 获取有效权限列表
-    this.router.get("/permissions/valid", this.getValidPermissions.bind(this));
+    this.router.get(
+      apiPaths.role.getValidPermissions,
+      this.getValidPermissions.bind(this),
+    );
+
+    // 获取权限列表
+    this.router.get(
+      apiPaths.role.getPermissions,
+      this.getPermissionsList.bind(this),
+    );
   }
 
   // 获取所有角色
@@ -338,6 +364,20 @@ export class RoleRoutes {
     } catch (error) {
       console.error("获取有效权限列表错误:", error);
       res.status(500).json({ error: "获取有效权限列表失败" });
+    }
+  }
+
+  // 获取权限列表
+  private async getPermissionsList(_req: Request, res: Response) {
+    try {
+      const permissions = this.roleService.getValidPermissions();
+      res.json({
+        message: "success",
+        data: permissions,
+      });
+    } catch (error) {
+      console.error("获取权限列表错误:", error);
+      res.status(500).json({ error: "获取权限列表失败" });
     }
   }
 

@@ -292,6 +292,15 @@ const config = {
       update: "/api/v1/roles/{id}",
       delete: "/api/v1/roles/{id}",
       getPermissions: "/api/v1/roles/permissions/list",
+      // 新增的角色相关API
+      getByName: "/api/v1/roles/name/{name}",
+      createDefault: "/api/v1/roles/default",
+      syncDefault: "/api/v1/roles/sync",
+      syncUsers: "/api/v1/roles/{id}/sync-users",
+      addPermission: "/api/v1/roles/{id}/permissions",
+      removePermission: "/api/v1/roles/{id}/permissions",
+      setPermissions: "/api/v1/roles/{id}/permissions",
+      getValidPermissions: "/api/v1/roles/permissions/valid",
     },
     user: {
       getAll: "/api/v1/users",
@@ -299,6 +308,12 @@ const config = {
       create: "/api/v1/users",
       update: "/api/v1/users/{id}",
       delete: "/api/v1/users/{id}",
+      // 新增的用户相关API
+      getBasic: "/api/v1/users/basic",
+      updateMe: "/api/v1/users/me/{id}",
+      updatePassword: "/api/v1/users/{id}/password",
+      getUserRole: "/api/v1/users/{id}/role",
+      getUserPositions: "/api/v1/users/{id}/positions",
       // 公开端点（无需认证）
       getPublicUsers: "/api/v1/users/public",
       getPublicUser: "/api/v1/users/public/{id}",
