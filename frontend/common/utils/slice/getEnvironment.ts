@@ -80,14 +80,15 @@ export const getEnvironment = {
   },
 
   /**
-   * 获取WebSocket URL，自动替换IP占位符
+   * 获取WebSocket URL，自动替换IP占位符，替换端口
    */
   getWebSocketUrl(
     wsPath: string,
     params?: Record<string, string | number>,
   ): string {
-    const ip = this.getIp() || "localhost";
-    let url = wsPath.replace("{ip}", ip);
+    const customBackendPort =
+      useBackendServerStore.getState().customBackendPort || "3005";
+    let url = `ws://${this.getIp() || "localhost"}:${customBackendPort}${wsPath}`;
 
     if (params) {
       const searchParams = new URLSearchParams();

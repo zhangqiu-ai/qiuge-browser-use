@@ -1,6 +1,7 @@
 // 主服务器文件 - 模块化架构
 
 import express from "express";
+import { WebSocketServer } from "ws";
 import cors from "cors";
 import { DatabaseConnection } from "./database/connection";
 import { UserService } from "./services/userService";
@@ -9,7 +10,9 @@ import { RoleService } from "./services/roleService";
 import { RoleRoutes } from "./routes/roleRoutes";
 import { SystemRoutes } from "./routes/systemRoutes";
 import { AuthRoutes } from "./routes/authRoutes";
+import config from "../../config";
 
+const apiPaths = config.apiPaths;
 class Server {
   private app: express.Application;
   private port: number;
@@ -137,12 +140,56 @@ class Server {
         process.exit(1);
       });
 
+      // 启动 WebSocket 服务
+      this.setupWebSocket(server);
+
       // 优雅关闭处理
       this.setupGracefulShutdown(server);
     } catch (error) {
       console.error("❌ 服务器启动失败:", error);
       process.exit(1);
     }
+  }
+
+  // 启动 WebSocket 服务：系统状态
+  private setupWebSocket(server: any) {
+    const wss = new WebSocketServer({
+      server,
+      path: apiPaths.system.systemStatusWs,
+    });
+
+    wss.on("connection", (ws, req) => {
+      const url = new URL(req.url || "", `http://${req.headers.host}`);
+      const userId = url.searchParams.get("user_id") || "unknown";
+      console.log("🛰️ WS connected -> user:", userId);
+
+      // 初始状态
+      ws.send(
+        JSON.stringify({
+          type: "SYSTEM_HEALTH_CHECK",
+          payload: { ok: true, ts: Date.now() },
+        }),
+      );
+
+      // 心跳
+      const heartbeat = setInterval(() => {
+        if (ws.readyState === ws.OPEN) {
+          ws.send(
+            JSON.stringify({ type: "HEARTBEAT", ts: new Date().toISOString() }),
+          );
+        }
+      }, 30000);
+
+      ws.on("message", (msg) => {
+        // 可根据需要处理来自前端的指令
+        console.log("WS message:", msg.toString());
+      });
+
+      ws.on("close", () => {
+        clearInterval(heartbeat);
+        console.log("🛰️ WS disconnected -> user:", userId);
+      });
+    });
   }
 
   // 设置优雅关闭

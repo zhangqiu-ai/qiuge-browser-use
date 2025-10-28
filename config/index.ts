@@ -176,7 +176,7 @@ const config = {
     system: {
       getSystemStatus: "/api/v1/system/status",
       getSystemHealth: "/api/v1/system/health",
-      systemStatusWs: "ws://{ip}:8000/api/v1/ws/system-status",
+      systemStatusWs: "/api/v1/ws/system-status",
     },
     cronTask: {
       createTask: "/api/v1/cron/tasks",
@@ -344,7 +344,7 @@ const config = {
       // 新增的层级相关API
       getTree: "/api/v1/job-tasks/tree",
       move: "/api/v1/job-tasks/{id}/move",
-      jobTaskWs: "ws://{ip}:8000/api/v1/ws/job-tasks",
+      jobTaskWs: "/api/v1/ws/job-tasks",
     },
     taskTemplate: {
       getAll: "/api/v1/task-templates",

@@ -550,7 +550,6 @@ export class AuthRoutes {
       console.log(`\n📧 注册验证码 - 邮箱: ${email}`);
       console.log(`🔐 验证码: ${code}`);
       console.log(`⏰ 有效期: 5分钟`);
-      console.log(`🔑 验证令牌: ${token}\n`);
 
       res.json({
         message: "验证码已生成",
