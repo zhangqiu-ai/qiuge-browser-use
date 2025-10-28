@@ -16,7 +16,10 @@ export class AuthService {
 
   constructor(userService: UserService, config: AuthConfig) {
     this.userService = userService;
-    this.config = config;
+    this.config = {
+      ...config,
+      jwtSecret: (config.jwtSecret || "").trim(),
+    };
   }
 
   // 获取 UserService 实例

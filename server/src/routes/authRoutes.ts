@@ -1,10 +1,11 @@
 // 认证 API 路由模块
 
 import { Router, Request, Response } from "express";
+import multer from "multer";
 import { AuthService } from "../services/authService";
 import { UserService } from "../services/userService";
 import { AuthMiddleware } from "../middleware/authMiddleware";
-import { LoginRequest, LogoutResponse } from "../models/auth";
+import { LoginRequest } from "../models/auth";
 import config from "../../../config/index";
 import crypto from "crypto";
 
@@ -20,6 +21,10 @@ export class AuthRoutes {
   private router: Router;
   private authService: AuthService;
   private authMiddleware: AuthMiddleware;
+  private upload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 2 * 1024 * 1024 },
+  });
 
   constructor(userService: UserService) {
     this.router = Router();
@@ -64,7 +69,11 @@ export class AuthRoutes {
 
   private setupRoutes() {
     // 用户登录
-    this.router.post(apiPaths.auth.login, this.login.bind(this));
+    this.router.post(
+      apiPaths.auth.login,
+      this.upload.none(),
+      this.login.bind(this),
+    );
 
     // 用户登出
     this.router.post(
@@ -98,6 +107,15 @@ export class AuthRoutes {
     this.router.put(
       apiPaths.auth.updateAvatar,
       this.authMiddleware.authenticateToken,
+      this.upload.any(),
+      this.updateUserAvatar.bind(this),
+    );
+
+    // 兼容前端以 POST 方式提交头像
+    this.router.post(
+      apiPaths.auth.updateAvatar,
+      this.authMiddleware.authenticateToken,
+      this.upload.any(),
       this.updateUserAvatar.bind(this),
     );
 
@@ -150,10 +168,25 @@ export class AuthRoutes {
         });
       }
 
-      res.json({
-        message: "登录成功",
-        data: result,
-      });
+      // 根据前端期望的响应结构返回字段
+      const userService = this.authService.getUserService();
+      const user = await userService.getUserByEmail(loginData.username);
+
+      const username = user?.username || user?.email || loginData.username;
+      const roleName = "";
+      const roleId = (user as any)?.role_id || "";
+
+      const responseBody = {
+        username,
+        // 出于安全考虑，不返回明文密码，前端若依赖该字段，返回空字符串
+        password: "",
+        role: roleName,
+        roleId,
+        access_token: result.access_token,
+        user_id: result.user_id,
+      };
+
+      res.json(responseBody);
     } catch (error: any) {
       console.error("登录错误:", error);
 
@@ -163,10 +196,7 @@ export class AuthRoutes {
         });
       }
 
-      res.status(500).json({
-        error: "登录失败",
-        message: "服务器内部错误",
-      });
+      res.status(500).json({ error: "登录失败" });
     }
   }
 
@@ -176,12 +206,9 @@ export class AuthRoutes {
       // 由于使用 JWT，服务端无法直接使令牌失效
       // 这里主要用于通知客户端删除本地存储的令牌
 
-      const response: LogoutResponse = {
-        status: "success",
+      res.json({
         message: "成功退出登录",
-      };
-
-      res.json(response);
+      });
     } catch (error) {
       console.error("登出错误:", error);
       res.status(500).json({
@@ -209,18 +236,21 @@ export class AuthRoutes {
         });
       }
 
+      // 直接返回用户信息，匹配前端期望的 UserInfo 结构
       res.json({
-        message: "success",
-        data: {
-          id: user.id,
-          email: user.email,
-          username: user.username,
-          nickname: user.nickname,
-          is_active: user.is_active,
-          is_superuser: user.is_superuser,
-          is_admin: user.is_admin,
-          permissions: req.user.permissions,
-        },
+        id: user.id,
+        email: user.email,
+        is_active: user.is_active,
+        is_superuser: user.is_superuser,
+        is_admin: user.is_admin,
+        username: user.username || "",
+        wxid: user.wxid || null,
+        has_avatar: Boolean(user.avatar),
+        nickname: user.nickname || null,
+        employee_id: user.employee_id || null,
+        role_id: user.role_id || null,
+        role_name: (user as any).role?.name || null,
+        permissions: req.user.permissions,
       });
     } catch (error) {
       console.error("获取用户信息错误:", error);
@@ -252,9 +282,21 @@ export class AuthRoutes {
         });
       }
 
+      // 直接返回更新后的用户信息，匹配前端期望的 UserInfo 结构
       res.json({
-        message: "用户信息更新成功",
-        data: updatedUser,
+        id: updatedUser.id,
+        email: updatedUser.email,
+        is_active: updatedUser.is_active,
+        is_superuser: updatedUser.is_superuser,
+        is_admin: updatedUser.is_admin,
+        username: updatedUser.username || "",
+        wxid: updatedUser.wxid || null,
+        has_avatar: Boolean((updatedUser as any).avatar),
+        nickname: updatedUser.nickname || null,
+        employee_id: updatedUser.employee_id || null,
+        role_id: updatedUser.role_id || null,
+        role_name: (updatedUser as any).role?.name || null,
+        permissions: updatedUser.permissions,
       });
     } catch (error) {
       console.error("更新用户信息错误:", error);
@@ -279,16 +321,19 @@ export class AuthRoutes {
       const userService = this.authService.getUserService();
       const avatar = await userService.getUserAvatar(userId);
 
-      if (!avatar) {
+      if (!avatar || !avatar.avatar) {
         return res.status(404).json({
           error: "用户头像不存在",
         });
       }
 
-      res.json({
-        message: "success",
-        data: avatar,
+      // 返回头像数据，前端期望的是 Blob 或 ArrayBuffer
+      const avatarBuffer = Buffer.from(avatar.avatar, "base64");
+      res.set({
+        "Content-Type": "image/png",
+        "Content-Length": avatarBuffer.length.toString(),
       });
+      res.send(avatarBuffer);
     } catch (error) {
       console.error("获取用户头像错误:", error);
       res.status(500).json({
@@ -306,8 +351,68 @@ export class AuthRoutes {
         });
       }
 
+      console.log("更新用户头像请求数据:", req.body);
+
       const userId = req.user.sub;
-      const avatarData = req.body.avatar;
+      let avatarData: string;
+
+      // 处理不同的头像数据格式
+      if (req.files && Array.isArray(req.files) && req.files.length > 0) {
+        // 处理 multer 上传的文件
+        const file = req.files[0] as any;
+        console.log("Multer 文件信息:", {
+          fieldname: file.fieldname,
+          originalname: file.originalname,
+          mimetype: file.mimetype,
+          size: file.size,
+          hasBuffer: !!file.buffer,
+        });
+
+        // 若前端传的是字段名 avatar 或 file
+        const buffer =
+          file.buffer ||
+          (file.fieldname && (req as any).files[file.fieldname]?.[0]?.buffer);
+        if (buffer) {
+          avatarData = buffer.toString("base64");
+        } else {
+          return res.status(400).json({
+            error: "无效的文件数据 - 缺少 buffer",
+          });
+        }
+      } else if (req.body.file) {
+        // 处理文件上传
+        const file = req.body.file;
+        if (file.buffer) {
+          avatarData = file.buffer.toString("base64");
+        } else {
+          return res.status(400).json({
+            error: "无效的文件数据",
+          });
+        }
+      } else if (req.body.avatar_data) {
+        // 处理 JSON 格式的头像数据
+        try {
+          const avatarInfo = JSON.parse(req.body.avatar_data);
+          avatarData = avatarInfo.base64_image;
+        } catch (parseError) {
+          return res.status(400).json({
+            error: "无效的头像数据格式",
+          });
+        }
+      } else {
+        return res.status(400).json({
+          error: "缺少头像数据",
+          received: {
+            body: req.body,
+            files: req.files,
+            hasFiles: !!(
+              req.files &&
+              Array.isArray(req.files) &&
+              req.files.length > 0
+            ),
+          },
+        });
+      }
 
       // 调用 UserService 更新头像
       const userService = this.authService.getUserService();
@@ -323,7 +428,7 @@ export class AuthRoutes {
 
       res.json({
         message: "头像更新成功",
-        data: { userId, avatar: avatarData },
+        data: { userId },
       });
     } catch (error) {
       console.error("更新用户头像错误:", error);

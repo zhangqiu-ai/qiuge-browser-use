@@ -129,27 +129,11 @@ export const Profile = () => {
     return isLessThan2MB;
   };
 
-  const handleAvatarChange: UploadProps["onChange"] = async (info) => {
+  const handleAvatarChange: UploadProps["onChange"] = (info) => {
     if (info.file.status === "uploading") {
       setAvatarLoading(true);
-      return;
-    }
-
-    if (info.file.status === "done") {
-      try {
-        const file = info.file.originFileObj;
-        if (file && validateFileType(file) && validateFileSize(file)) {
-          await authApi.updateAvatarApi(file);
-          const newAvatarUrl = await authApi.getAvatarApi();
-          setAvatarUrl(newAvatarUrl);
-          message.success(t("avatarUpdated"));
-        }
-      } catch (error) {
-        console.error("Avatar update failed:", error);
-        message.error(t("avatarUpdateFailed"));
-      } finally {
-        setAvatarLoading(false);
-      }
+    } else {
+      setAvatarLoading(false);
     }
   };
 
@@ -255,10 +239,26 @@ export const Profile = () => {
                     showUploadList={false}
                     beforeUpload={beforeUpload}
                     onChange={handleAvatarChange}
-                    customRequest={({ onSuccess }) => {
-                      setTimeout(() => {
-                        onSuccess?.("ok");
-                      }, 0);
+                    customRequest={async ({ file, onSuccess, onError }) => {
+                      try {
+                        if (
+                          file &&
+                          validateFileType(file as File) &&
+                          validateFileSize(file as File)
+                        ) {
+                          await authApi.updateAvatarApi(file as File);
+                          const newAvatarUrl = await authApi.getAvatarApi();
+                          setAvatarUrl(newAvatarUrl);
+                          message.success(t("avatarUpdated"));
+                          onSuccess?.(file);
+                        } else {
+                          onError?.(new Error("Invalid file"));
+                        }
+                      } catch (error) {
+                        console.error("Avatar update failed:", error);
+                        message.error(t("avatarUpdateFailed"));
+                        onError?.(error as Error);
+                      }
                     }}
                   >
                     <div className="relative cursor-pointer group">

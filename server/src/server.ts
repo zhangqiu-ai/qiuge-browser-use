@@ -21,7 +21,7 @@ class Server {
   private systemRoutes: SystemRoutes;
   private authRoutes: AuthRoutes;
 
-  constructor(port: number = 3000) {
+  constructor(port: number = 3005) {
     this.app = express();
     this.port = port;
     this.db = new DatabaseConnection();
@@ -41,7 +41,7 @@ class Server {
     // CORS 支持
     this.app.use(
       cors({
-        origin: ["http://localhost:5173", "http://localhost:3000"],
+        origin: ["http://localhost:5173", "http://localhost:3005"],
         credentials: true,
       }),
     );
