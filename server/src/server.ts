@@ -141,7 +141,7 @@ class Server {
       });
 
       // 启动 WebSocket 服务
-      this.setupWebSocket(server);
+      this.setupWebSockets(server);
 
       // 优雅关闭处理
       this.setupGracefulShutdown(server);
@@ -151,19 +151,14 @@ class Server {
     }
   }
 
-  // 启动 WebSocket 服务：系统状态
-  private setupWebSocket(server: any) {
-    const wss = new WebSocketServer({
-      server,
-      path: apiPaths.system.systemStatusWs,
-    });
+  // 启动 WebSocket 服务：统一 Upgrade 路由，避免多 path 冲突
+  private setupWebSockets(server: any) {
+    const systemPath = apiPaths.system.systemStatusWs;
+    const jobTaskPath = apiPaths.JobTask.jobTaskWs;
 
-    wss.on("connection", (ws, req) => {
-      const url = new URL(req.url || "", `http://${req.headers.host}`);
-      const userId = url.searchParams.get("user_id") || "unknown";
-      console.log("🛰️ WS connected -> user:", userId);
-
-      // 初始状态
+    // System WS（noServer 模式）
+    const wssSystem = new WebSocketServer({ noServer: true });
+    wssSystem.on("connection", (ws: any) => {
       ws.send(
         JSON.stringify({
           type: "SYSTEM_HEALTH_CHECK",
@@ -171,7 +166,6 @@ class Server {
         }),
       );
 
-      // 心跳
       const heartbeat = setInterval(() => {
         if (ws.readyState === ws.OPEN) {
           ws.send(
@@ -180,15 +174,109 @@ class Server {
         }
       }, 30000);
 
-      ws.on("message", (msg) => {
-        // 可根据需要处理来自前端的指令
-        console.log("WS message:", msg.toString());
+      ws.on("message", () => {
+        // ignore
       });
 
       ws.on("close", () => {
         clearInterval(heartbeat);
-        console.log("🛰️ WS disconnected -> user:", userId);
       });
+    });
+
+    // JobTask WS（noServer 模式）
+    const wssJob = new WebSocketServer({ noServer: true });
+
+    // 用户 -> 连接集合 映射
+    const userIdToClients = new Map<string, Set<any>>();
+
+    const addClient = (userId: string, ws: any) => {
+      const set = userIdToClients.get(userId) || new Set();
+      set.add(ws);
+      userIdToClients.set(userId, set);
+    };
+
+    const removeClient = (userId: string, ws: any) => {
+      const set = userIdToClients.get(userId);
+      if (!set) return;
+      set.delete(ws);
+      if (set.size === 0) userIdToClients.delete(userId);
+    };
+
+    const sendTo = (ws: any, message: unknown) => {
+      try {
+        if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(message));
+      } catch (e) {
+        console.error("JobTask WS send error:", e);
+      }
+    };
+
+    // const sendToUser = (userId: string, message: unknown) => {
+    //   const set = userIdToClients.get(userId)
+    //   if (!set) return
+    //   for (const client of set) sendTo(client, message)
+    // }
+
+    wssJob.on("connection", (ws: any, req: any) => {
+      const url = new URL(req.url || "", `http://${req.headers.host}`);
+      const userId = url.searchParams.get("user_id") || "unknown";
+
+      addClient(userId, ws);
+
+      sendTo(ws, {
+        type: "JOB_TASK_WS_READY",
+        payload: { ok: true, ts: Date.now() },
+      });
+
+      const heartbeat = setInterval(() => {
+        sendTo(ws, { type: "HEARTBEAT", ts: new Date().toISOString() });
+      }, 30000);
+
+      ws.on("message", (msg: any) => {
+        try {
+          const data = JSON.parse(msg.toString());
+          if (data?.type === "PING")
+            sendTo(ws, { type: "PONG", ts: Date.now() });
+        } catch {
+          // ignore
+        }
+      });
+
+      ws.on("close", () => {
+        clearInterval(heartbeat);
+        removeClient(userId, ws);
+      });
+
+      // 生产环境不发送示例通知；如需调试，可在此处按需发送
+    });
+
+    // 统一处理 Upgrade，按路径分发到不同 WS 实例
+    server.on("upgrade", (req: any, socket: any, head: any) => {
+      try {
+        const { pathname } = new URL(
+          req.url || "",
+          `http://${req.headers.host}`,
+        );
+        if (pathname === systemPath) {
+          wssSystem.handleUpgrade(req, socket, head, (ws) =>
+            wssSystem.emit("connection", ws, req),
+          );
+          return;
+        }
+        if (pathname === jobTaskPath) {
+          wssJob.handleUpgrade(req, socket, head, (ws) =>
+            wssJob.emit("connection", ws, req),
+          );
+          return;
+        }
+        socket.destroy();
+      } catch (e) {
+        console.error("WS upgrade error:", e);
+        try {
+          socket.destroy();
+        } catch {
+          // ignore
+        }
+      }
     });
   }
 
