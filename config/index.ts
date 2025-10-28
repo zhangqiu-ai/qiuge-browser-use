@@ -381,7 +381,7 @@ const config = {
       uploadFile: "/api/v1/chat/messages/upload-file",
       sendFile: "/api/v1/chat/messages/send-file",
       sendTaskReference: "/api/v1/chat/messages/task-reference",
-      chatWs: "ws://{ip}:8000/api/v1/chat/ws",
+      chatWs: "/api/v1/chat/ws",
     },
   },
   localStorageKeys: {

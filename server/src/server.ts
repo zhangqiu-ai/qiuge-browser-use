@@ -155,6 +155,7 @@ class Server {
   private setupWebSockets(server: any) {
     const systemPath = apiPaths.system.systemStatusWs;
     const jobTaskPath = apiPaths.JobTask.jobTaskWs;
+    const chatPath = apiPaths.chat.chatWs;
 
     // System WS（noServer 模式）
     const wssSystem = new WebSocketServer({ noServer: true });
@@ -249,6 +250,111 @@ class Server {
       // 生产环境不发送示例通知；如需调试，可在此处按需发送
     });
 
+    // Chat WS（noServer 模式）
+    const wssChat = new WebSocketServer({ noServer: true });
+
+    // 用户 -> 连接集合 映射（聊天专用）
+    const chatUserIdToClients = new Map<string, Set<any>>();
+
+    const addChatClient = (userId: string, ws: any) => {
+      const set = chatUserIdToClients.get(userId) || new Set();
+      set.add(ws);
+      chatUserIdToClients.set(userId, set);
+    };
+
+    const removeChatClient = (userId: string, ws: any) => {
+      const set = chatUserIdToClients.get(userId);
+      if (!set) return;
+      set.delete(ws);
+      if (set.size === 0) chatUserIdToClients.delete(userId);
+    };
+
+    const sendToChatClient = (ws: any, message: unknown) => {
+      try {
+        if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(message));
+      } catch (e) {
+        console.error("Chat WS send error:", e);
+      }
+    };
+
+    const sendToChatUser = (userId: string, message: unknown) => {
+      const set = chatUserIdToClients.get(userId);
+      if (!set) return;
+      for (const client of set) sendToChatClient(client, message);
+    };
+
+    wssChat.on("connection", (ws: any, req: any) => {
+      const url = new URL(req.url || "", `http://${req.headers.host}`);
+      const userId = url.searchParams.get("user_id") || "unknown";
+      const token = url.searchParams.get("token") || "";
+
+      // 简单的 token 验证（实际项目中应该验证 JWT）
+      if (!token) {
+        console.log("Chat WS: No token provided, closing connection");
+        ws.close(1008, "No token provided");
+        return;
+      }
+
+      addChatClient(userId, ws);
+
+      // 发送连接建立确认
+      sendToChatClient(ws, {
+        type: "connection_established",
+        data: { userId, timestamp: Date.now() },
+      });
+
+      // 心跳处理
+      const heartbeat = setInterval(() => {
+        sendToChatClient(ws, { type: "pong", data: { timestamp: Date.now() } });
+      }, 30000);
+
+      ws.on("message", (msg: any) => {
+        try {
+          const data = JSON.parse(msg.toString());
+
+          if (data.type === "ping") {
+            // 响应心跳
+            sendToChatClient(ws, {
+              type: "pong",
+              data: { timestamp: Date.now() },
+            });
+          } else if (data.type === "send_message") {
+            // 处理发送消息
+            const messageData = data.data;
+            console.log("Chat WS: Received message:", messageData);
+
+            // 发送消息发送成功确认
+            sendToChatClient(ws, {
+              type: "message_sent",
+              data: { local_id: messageData.local_id, timestamp: Date.now() },
+            });
+
+            // 这里应该将消息保存到数据库，然后广播给相关用户
+            // 示例：广播给接收者（如果是私聊）
+            if (messageData.receiver_id) {
+              sendToChatUser(messageData.receiver_id, {
+                type: "new_message",
+                data: {
+                  ...messageData,
+                  sender_id: userId,
+                  timestamp: Date.now(),
+                },
+              });
+            }
+            // 如果是群聊，应该广播给群组所有成员
+            // if (messageData.group_id) { ... }
+          }
+        } catch (e) {
+          console.error("Chat WS message parse error:", e);
+        }
+      });
+
+      ws.on("close", () => {
+        clearInterval(heartbeat);
+        removeChatClient(userId, ws);
+      });
+    });
+
     // 统一处理 Upgrade，按路径分发到不同 WS 实例
     server.on("upgrade", (req: any, socket: any, head: any) => {
       try {
@@ -265,6 +371,12 @@ class Server {
         if (pathname === jobTaskPath) {
           wssJob.handleUpgrade(req, socket, head, (ws) =>
             wssJob.emit("connection", ws, req),
+          );
+          return;
+        }
+        if (pathname === chatPath) {
+          wssChat.handleUpgrade(req, socket, head, (ws) =>
+            wssChat.emit("connection", ws, req),
           );
           return;
         }
