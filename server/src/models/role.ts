@@ -87,115 +87,147 @@ export enum Permission {
 // 默认角色权限配置
 export const DEFAULT_ROLE_PERMISSIONS: Record<RoleType, Permission[]> = {
   [RoleType.SUPERADMIN]: [
+    // Dashboard权限
     Permission.VIEW_DASHBOARD,
+    // 系统权限
     Permission.MANAGE_SYSTEM,
     Permission.VIEW_SYSTEM,
+    // 用户管理权限
     Permission.MANAGE_USERS,
     Permission.VIEW_USERS,
     Permission.MANAGE_ROLES,
     Permission.VIEW_ROLES,
+    // 数据权限
     Permission.MANAGE_DATA,
     Permission.VIEW_DATA,
     Permission.EXPORT_DATA,
+    // 通知权限
     Permission.MANAGE_NOTIFICATIONS,
     Permission.VIEW_NOTIFICATIONS,
     Permission.SEND_NOTIFICATIONS,
+    // Scheduler任务权限
     Permission.MANAGE_TASKS,
     Permission.VIEW_TASKS,
     Permission.EXECUTE_TASKS,
+    // 工作任务权限
     Permission.JOB_TASK_CREATE,
     Permission.JOB_TASK_READ,
     Permission.JOB_TASK_UPDATE,
     Permission.JOB_TASK_DELETE,
+    // 模具开发权限
     Permission.MOLD_DEVELOPMENT_CREATE,
     Permission.MOLD_DEVELOPMENT_READ,
     Permission.MOLD_DEVELOPMENT_UPDATE,
     Permission.MOLD_DEVELOPMENT_DELETE,
+    // 模具修改权限
     Permission.MOLD_MODIFICATION_CREATE,
     Permission.MOLD_MODIFICATION_READ,
     Permission.MOLD_MODIFICATION_UPDATE,
     Permission.MOLD_MODIFICATION_DELETE,
+    // 报价单权限
     Permission.MOLD_QUOTATION_CREATE,
     Permission.MOLD_QUOTATION_READ,
     Permission.MOLD_QUOTATION_UPDATE,
     Permission.MOLD_QUOTATION_DELETE,
+    // 任务模板权限
     Permission.READ_TASK_TEMPLATE,
     Permission.WRITE_TASK_TEMPLATE,
     Permission.DELETE_TASK_TEMPLATE,
     Permission.ADMIN_TASK_TEMPLATE,
+    // 材料模块权限
     Permission.PLASTICS_MANAGEMENT_READ,
     Permission.STEEL_MANAGEMENT_READ,
   ],
   [RoleType.ADMIN]: [
+    // 工作任务权限
     Permission.JOB_TASK_CREATE,
     Permission.JOB_TASK_READ,
     Permission.JOB_TASK_UPDATE,
     Permission.JOB_TASK_DELETE,
+    // 任务模板权限
     Permission.READ_TASK_TEMPLATE,
     Permission.WRITE_TASK_TEMPLATE,
     Permission.DELETE_TASK_TEMPLATE,
     Permission.ADMIN_TASK_TEMPLATE,
   ],
   [RoleType.USER]: [
+    // 数据权限（业务数据查看）
     Permission.VIEW_DATA,
+    // 工作任务权限
     Permission.JOB_TASK_CREATE,
     Permission.JOB_TASK_READ,
     Permission.JOB_TASK_UPDATE,
     Permission.JOB_TASK_DELETE,
+    // 任务模板权限
     Permission.READ_TASK_TEMPLATE,
     Permission.WRITE_TASK_TEMPLATE,
     Permission.DELETE_TASK_TEMPLATE,
     Permission.ADMIN_TASK_TEMPLATE,
   ],
   [RoleType.GUEST]: [
+    // Dashboard权限
     Permission.VIEW_DASHBOARD,
     Permission.VIEW_USERS,
     Permission.VIEW_DATA,
+    // 报价单权限
     Permission.MOLD_QUOTATION_READ,
     Permission.MOLD_QUOTATION_UPDATE,
     Permission.MOLD_QUOTATION_DELETE,
     Permission.MOLD_DEVELOPMENT_READ,
     Permission.MOLD_MODIFICATION_READ,
+    // 任务模板权限
     Permission.READ_TASK_TEMPLATE,
   ],
 };
 
 // 权限描述
 export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
+  // 系统权限
   [Permission.MANAGE_SYSTEM]: "管理系统配置和设置",
   [Permission.VIEW_SYSTEM]: "查看系统信息",
+  // 用户管理权限
   [Permission.MANAGE_USERS]: "管理用户（创建、更新、删除）",
   [Permission.VIEW_USERS]: "查看用户信息",
   [Permission.MANAGE_ROLES]: "管理角色和权限",
   [Permission.VIEW_ROLES]: "查看角色和权限信息",
+  // 数据权限
   [Permission.MANAGE_DATA]: "管理系统数据",
   [Permission.VIEW_DATA]: "查看数据",
   [Permission.EXPORT_DATA]: "导出数据",
+  // 通知权限
   [Permission.MANAGE_NOTIFICATIONS]: "管理通知设置",
   [Permission.VIEW_NOTIFICATIONS]: "查看通知",
   [Permission.SEND_NOTIFICATIONS]: "发送通知",
+  // Scheduler任务权限
   [Permission.MANAGE_TASKS]: "管理调度任务",
   [Permission.VIEW_TASKS]: "查看调度任务",
   [Permission.EXECUTE_TASKS]: "执行调度任务",
+  // 工作任务权限
   [Permission.JOB_TASK_CREATE]: "创建工作任务",
   [Permission.JOB_TASK_READ]: "查看工作任务",
   [Permission.JOB_TASK_UPDATE]: "更新工作任务",
   [Permission.JOB_TASK_DELETE]: "删除工作任务",
+  // 模具开发权限
   [Permission.MOLD_DEVELOPMENT_CREATE]: "创建模具开发记录",
   [Permission.MOLD_DEVELOPMENT_READ]: "查看模具开发记录",
   [Permission.MOLD_DEVELOPMENT_UPDATE]: "更新模具开发记录",
   [Permission.MOLD_DEVELOPMENT_DELETE]: "删除模具开发记录",
+  // 模具修改权限
   [Permission.MOLD_MODIFICATION_CREATE]: "创建模具修改记录",
   [Permission.MOLD_MODIFICATION_READ]: "查看模具修改记录",
   [Permission.MOLD_MODIFICATION_UPDATE]: "更新模具修改记录",
   [Permission.MOLD_MODIFICATION_DELETE]: "删除模具修改记录",
+  // 任务模板权限
   [Permission.READ_TASK_TEMPLATE]: "查看任务模板",
   [Permission.WRITE_TASK_TEMPLATE]: "创建和编辑任务模板",
   [Permission.DELETE_TASK_TEMPLATE]: "删除任务模板",
   [Permission.ADMIN_TASK_TEMPLATE]: "管理任务模板（包括恢复默认模板）",
+  // 材料模块权限
   [Permission.PLASTICS_MANAGEMENT_READ]: "塑胶材料读取权限",
   [Permission.STEEL_MANAGEMENT_READ]: "模具材料读取权限",
+  // Dashboard权限
   [Permission.VIEW_DASHBOARD]: "查看仪表板",
+  // 报价单权限
   [Permission.MOLD_QUOTATION_CREATE]: "创建报价单",
   [Permission.MOLD_QUOTATION_READ]: "查看报价单",
   [Permission.MOLD_QUOTATION_UPDATE]: "更新报价单",

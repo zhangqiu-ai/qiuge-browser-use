@@ -236,6 +236,30 @@ export class AuthRoutes {
         });
       }
 
+      // 合并用户权限与角色权限
+      const userPermissions = (() => {
+        try {
+          return JSON.parse((user as any).permissions || "[]");
+        } catch {
+          return [];
+        }
+      })();
+      const rolePermissions = (() => {
+        try {
+          return (user as any).role
+            ? JSON.parse(((user as any).role.permissions as any) || "[]")
+            : [];
+        } catch {
+          return [];
+        }
+      })();
+      const mergedPermissions = Array.from(
+        new Set([
+          ...(userPermissions as string[]),
+          ...(rolePermissions as string[]),
+        ]),
+      );
+
       // 直接返回用户信息，匹配前端期望的 UserInfo 结构
       res.json({
         id: user.id,
@@ -245,12 +269,12 @@ export class AuthRoutes {
         is_admin: user.is_admin,
         username: user.username || "",
         wxid: user.wxid || null,
-        has_avatar: Boolean(user.avatar),
+        has_avatar: Boolean((user as any).avatar),
         nickname: user.nickname || null,
         employee_id: user.employee_id || null,
-        role_id: user.role_id || null,
+        role_id: (user as any).role_id || null,
         role_name: (user as any).role?.name || null,
-        permissions: req.user.permissions,
+        permissions: mergedPermissions,
       });
     } catch (error) {
       console.error("获取用户信息错误:", error);
@@ -500,6 +524,7 @@ export class AuthRoutes {
         is_active: true,
         is_superuser: false,
         is_admin: signupData.is_admin || false,
+        role_id: "user-role",
       });
 
       console.log("用户创建成功:", user.id);
