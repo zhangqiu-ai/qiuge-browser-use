@@ -1,0 +1,271 @@
+import { Router, Request, Response } from "express";
+import { JobTaskService } from "../services/jobTaskService";
+import config from "../../../config";
+import {
+  JobTaskCreate,
+  JobTaskMoveRequest,
+  JobTaskUpdate,
+} from "../models/jobTask";
+
+const apiPaths = config.apiPaths;
+
+export class JobTaskRoutes {
+  private router: Router;
+  private service: JobTaskService;
+
+  constructor(service: JobTaskService) {
+    this.router = Router();
+    this.service = service;
+    this.setupRoutes();
+  }
+
+  private setupRoutes() {
+    // enums endpoints
+    this.router.get(apiPaths.JobTask.getStatuses, this.getStatuses.bind(this));
+    this.router.get(
+      apiPaths.JobTask.getProductUpdateStatuses,
+      this.getProductUpdateStatuses.bind(this),
+    );
+    this.router.get(
+      apiPaths.JobTask.getDrawingUploadStatuses,
+      this.getDrawingUploadStatuses.bind(this),
+    );
+    this.router.get(
+      apiPaths.JobTask.getPriorities,
+      this.getPriorities.bind(this),
+    );
+
+    // list and tree
+    this.router.get(apiPaths.JobTask.getAll, this.list.bind(this));
+    this.router.get(apiPaths.JobTask.getTree, this.listTree.bind(this));
+
+    // CRUD
+    this.router.get(
+      apiPaths.JobTask.getOne.replace("{id}", ":id"),
+      this.getOne.bind(this),
+    );
+    this.router.post(apiPaths.JobTask.create, this.create.bind(this));
+    this.router.put(
+      apiPaths.JobTask.update.replace("{id}", ":id"),
+      this.update.bind(this),
+    );
+    this.router.delete(
+      apiPaths.JobTask.delete.replace("{id}", ":id"),
+      this.remove.bind(this),
+    );
+
+    // actions
+    this.router.post(
+      apiPaths.JobTask.accept.replace("{id}", ":id"),
+      this.accept.bind(this),
+    );
+    this.router.post(
+      apiPaths.JobTask.complete.replace("{id}", ":id"),
+      this.complete.bind(this),
+    );
+    this.router.post(
+      apiPaths.JobTask.archive.replace("{id}", ":id"),
+      this.archive.bind(this),
+    );
+    this.router.post(
+      apiPaths.JobTask.move.replace("{id}", ":id"),
+      this.move.bind(this),
+    );
+
+    // unread and mark read
+    this.router.get(apiPaths.JobTask.getUnread, this.getUnread.bind(this));
+    this.router.post(
+      apiPaths.JobTask.markRead.replace("{id}", ":id"),
+      this.markRead.bind(this),
+    );
+  }
+
+  private async getStatuses(_: Request, res: Response) {
+    try {
+      res.json(this.service.getStatuses());
+    } catch (e) {
+      res.status(500).json({ error: "failed" });
+    }
+  }
+
+  private async getProductUpdateStatuses(_: Request, res: Response) {
+    try {
+      res.json(this.service.getProductUpdateStatuses());
+    } catch (e) {
+      res.status(500).json({ error: "failed" });
+    }
+  }
+
+  private async getDrawingUploadStatuses(_: Request, res: Response) {
+    try {
+      res.json(this.service.getDrawingUploadStatuses());
+    } catch (e) {
+      res.status(500).json({ error: "failed" });
+    }
+  }
+
+  private async getPriorities(_: Request, res: Response) {
+    try {
+      res.json(this.service.getPriorities());
+    } catch (e) {
+      res.status(500).json({ error: "failed" });
+    }
+  }
+
+  private async list(req: Request, res: Response) {
+    try {
+      const skip = parseInt((req.query.skip as string) || "0");
+      const limit = parseInt((req.query.limit as string) || "100");
+      const result = await this.service.list({
+        skip,
+        limit,
+        mold_id: (req.query.mold_id as string) || undefined,
+        product_id: (req.query.product_id as string) || undefined,
+        assigned_to_id: (req.query.assigned_to_id as string) || undefined,
+        handover_user_id: (req.query.handover_user_id as string) || undefined,
+        status: (req.query.status as string) || undefined,
+        show_archived:
+          req.query.show_archived === undefined
+            ? undefined
+            : String(req.query.show_archived) === "true"
+              ? true
+              : false,
+      });
+      res.json(result);
+    } catch (e) {
+      res.status(500).json({ error: "failed" });
+    }
+  }
+
+  private async listTree(req: Request, res: Response) {
+    try {
+      const result = await this.service.listTree({
+        mold_id: (req.query.mold_id as string) || undefined,
+        product_id: (req.query.product_id as string) || undefined,
+        assigned_to_id: (req.query.assigned_to_id as string) || undefined,
+        handover_user_id: (req.query.handover_user_id as string) || undefined,
+        status: (req.query.status as string) || undefined,
+        show_archived:
+          req.query.show_archived === undefined
+            ? undefined
+            : String(req.query.show_archived) === "true"
+              ? true
+              : false,
+      });
+      res.json(result);
+    } catch (e) {
+      res.status(500).json({ error: "failed" });
+    }
+  }
+
+  private async getOne(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const data = await this.service.getById(id);
+      if (!data) return res.status(404).json({ error: "not found" });
+      res.json(data);
+    } catch (e) {
+      res.status(500).json({ error: "failed" });
+    }
+  }
+
+  private async create(req: Request, res: Response) {
+    try {
+      const body: JobTaskCreate = req.body;
+      const currentUserId = (req as any).user?.sub;
+      const data = await this.service.create(body, currentUserId);
+      res.status(201).json(data);
+    } catch (e) {
+      res.status(400).json({ error: "create failed" });
+    }
+  }
+
+  private async update(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const body: JobTaskUpdate = req.body;
+      const data = await this.service.update(id, body);
+      res.json(data);
+    } catch (e) {
+      res.status(400).json({ error: "update failed" });
+    }
+  }
+
+  private async remove(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      await this.service.remove(id);
+      res.json({ message: "deleted" });
+    } catch (e) {
+      res.status(400).json({ error: "delete failed" });
+    }
+  }
+
+  private async accept(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const data = await this.service.accept(id);
+      res.json(data);
+    } catch (e) {
+      res.status(400).json({ error: "accept failed" });
+    }
+  }
+
+  private async complete(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const data = await this.service.complete(id);
+      res.json(data);
+    } catch (e) {
+      res.status(400).json({ error: "complete failed" });
+    }
+  }
+
+  private async archive(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const data = await this.service.archive(id);
+      res.json(data);
+    } catch (e) {
+      res.status(400).json({ error: "archive failed" });
+    }
+  }
+
+  private async move(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const body: JobTaskMoveRequest = req.body;
+      const data = await this.service.move(id, body);
+      res.json(data);
+    } catch (e) {
+      res.status(400).json({ error: "move failed" });
+    }
+  }
+
+  private async getUnread(req: Request, res: Response) {
+    try {
+      const currentUserId = (req as any).user?.sub;
+      if (!currentUserId) return res.json([]);
+      const data = await this.service.listUnreadForUser(currentUserId);
+      res.json(data);
+    } catch (e) {
+      res.status(500).json({ error: "failed" });
+    }
+  }
+
+  private async markRead(req: Request, res: Response) {
+    try {
+      const currentUserId = (req as any).user?.sub;
+      if (!currentUserId) return res.json({ message: "no state" });
+      const { id } = req.params;
+      const data = await this.service.markRead(id, currentUserId);
+      res.json(data);
+    } catch (e) {
+      res.status(500).json({ error: "failed" });
+    }
+  }
+
+  getRouter(): Router {
+    return this.router;
+  }
+}

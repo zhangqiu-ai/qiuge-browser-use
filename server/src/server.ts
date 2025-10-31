@@ -11,6 +11,10 @@ import { RoleService } from "./services/roleService";
 import { RoleRoutes } from "./routes/roleRoutes";
 import { SystemRoutes } from "./routes/systemRoutes";
 import { AuthRoutes } from "./routes/authRoutes";
+import { JobTaskRoutes } from "./routes/jobTaskRoutes";
+import { JobTaskService } from "./services/jobTaskService";
+import { TaskTemplateRoutes } from "./routes/taskTemplateRoutes";
+import { TaskTemplateService } from "./services/taskTemplateService";
 import config from "../../config";
 
 const apiPaths = config.apiPaths;
@@ -24,6 +28,8 @@ class Server {
   private roleRoutes: RoleRoutes;
   private systemRoutes: SystemRoutes;
   private authRoutes: AuthRoutes;
+  private jobTaskRoutes: JobTaskRoutes;
+  private taskTemplateRoutes: TaskTemplateRoutes;
 
   constructor(port: number = 3005) {
     this.app = express();
@@ -35,6 +41,12 @@ class Server {
     this.roleRoutes = new RoleRoutes(this.roleService);
     this.systemRoutes = new SystemRoutes();
     this.authRoutes = new AuthRoutes(this.userService);
+    this.jobTaskRoutes = new JobTaskRoutes(
+      new JobTaskService(this.db.getClient()),
+    );
+    this.taskTemplateRoutes = new TaskTemplateRoutes(
+      new TaskTemplateService(this.db.getClient()),
+    );
 
     this.setupMiddleware();
     this.setupRoutes();
@@ -89,6 +101,12 @@ class Server {
 
     // 系统相关路由
     this.app.use(this.systemRoutes.getRouter());
+
+    // 任务相关路由
+    this.app.use(this.jobTaskRoutes.getRouter());
+
+    // 任务模板相关路由
+    this.app.use(this.taskTemplateRoutes.getRouter());
 
     // 404 处理
     this.app.use("*", (req, res) => {

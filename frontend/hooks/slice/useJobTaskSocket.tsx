@@ -32,11 +32,11 @@ export const useJobTaskSocket = () => {
       config.apiPaths.JobTask.jobTaskWs || "",
       { user_id: currentUserId },
     );
-    console.log("WebSocket URL:", wsUrl);
+    // console.log("WebSocket URL:", wsUrl);
     wsRef.current = new WebSocket(wsUrl);
 
     wsRef.current.onopen = () => {
-      console.log("WebSocket connected for user:", currentUserId);
+      // console.log("WebSocket connected for user:", currentUserId);
       // message.success("任务通知服务已连接");
       updateWebSocketStatus({
         connected: true,
@@ -49,7 +49,7 @@ export const useJobTaskSocket = () => {
     wsRef.current.onmessage = (event) => {
       try {
         const msg: WebSocketMessage = JSON.parse(event.data);
-        console.log("Received WebSocket message:", msg);
+        // console.log("Received WebSocket message:", msg);
 
         if (msg.type === "JOB_TASK_ASSIGNED") {
           const task: JobTask = msg.payload;
@@ -69,7 +69,7 @@ export const useJobTaskSocket = () => {
             duration: 0, // 不会自动关闭
             onClick: () => {
               // TODO: Navigate to task details or open modal
-              console.log("Notification Clicked:", task.id);
+              // console.log("Notification Clicked:", task.id);
             },
           });
 
@@ -93,7 +93,7 @@ export const useJobTaskSocket = () => {
             duration: 5,
             onClick: () => {
               // TODO: Navigate to task details or open modal
-              console.log("Notification Clicked:", payload.id);
+              // console.log("Notification Clicked:", payload.id);
             },
           });
 
@@ -119,7 +119,7 @@ export const useJobTaskSocket = () => {
             duration: 0,
             onClick: () => {
               // TODO: Navigate to task details or open modal
-              console.log("Notification Clicked:", payload.id);
+              // console.log("Notification Clicked:", payload.id);
             },
           });
 

@@ -7,7 +7,7 @@ generator client {
 
 datasource db {
   provider = "sqlite"
-  url      = "file:./mold_erp.db"
+  url      = env("DATABASE_URL")
 }
 
 model User {
@@ -30,6 +30,10 @@ model User {
   // Relations
   role             Role?     @relation(fields: [role_id], references: [id])
   positions        Position[]
+  // Back-relations for new models
+  job_task_user_states Job_task_user_state[]
+  job_task_logs        Job_task_log[]
+  created_task_templates Task_template[] @relation("UserCreatedTemplates")
 
   @@map("users")
 }
@@ -65,4 +69,106 @@ model Position {
   user        User      @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
   @@map("positions")
+}
+
+/// Job tasks
+model Job_task {
+  id                     String   @id @default(uuid())
+  // hierarchy
+  parent_task_id         String?
+  task_level             Int      @default(0)
+  task_order             Int      @default(0)
+
+  // relations to users (optional)
+  created_by_id          String?
+  assigned_to_id         String?
+  handover_user_id       String?
+
+  // optional foreign keys (kept as scalars)
+  mold_id                String?
+  product_id             String?
+
+  // content
+  title                  String
+  task_content           String
+  priority               String   @default("medium")
+  notes                  String?
+
+  // time fields
+  accepted_at            DateTime?
+  required_completion_at DateTime?
+  planned_completion_at  DateTime?
+  actual_completion_at   DateTime?
+
+  // status & payload
+  status                 String   @default("pending")
+  images                 Json     @default("[]")
+  product_update_status  String   @default("pending")
+  drawing_upload_status  String   @default("pending")
+
+  created_at             DateTime @default(now())
+  updated_at             DateTime @updatedAt
+
+  // self relation for hierarchy (optional)
+  parent_task            Job_task? @relation("JobTaskHierarchy", fields: [parent_task_id], references: [id])
+  sub_tasks              Job_task[] @relation("JobTaskHierarchy")
+
+  // logs & states
+  logs                   Job_task_log[]
+  user_states            Job_task_user_state[]
+
+  @@map("job_task")
+}
+
+/// Job task read-state per user
+model Job_task_user_state {
+  task_id        String
+  user_id        String
+  is_read        Boolean  @default(false)
+  last_viewed_at DateTime @default(now())
+  updated_at     DateTime @updatedAt
+
+  // relations
+  task           Job_task @relation(fields: [task_id], references: [id], onDelete: Cascade)
+  user           User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@id([task_id, user_id])
+  @@map("job_task_user_state")
+}
+
+/// Job task logs
+model Job_task_log {
+  id         String   @id @default(uuid())
+  task_id    String
+  user_id    String
+  log_type   String
+  content    String?
+  images     Json     @default("[]")
+  created_at DateTime @default(now())
+
+  // relations
+  task       Job_task @relation(fields: [task_id], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@map("job_task_log")
+}
+
+/// Task templates
+model Task_template {
+  id            String   @id @default(uuid())
+  name          String
+  description   String?
+  category      String
+  module_type   String
+  template_data Json
+  is_system     Boolean  @default(false)
+  is_active     Boolean  @default(true)
+  created_by_id String?
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  // relations
+  created_by    User?    @relation("UserCreatedTemplates", fields: [created_by_id], references: [id])
+
+  @@map("task_template")
 }
