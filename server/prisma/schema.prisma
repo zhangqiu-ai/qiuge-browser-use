@@ -172,3 +172,46 @@ model Task_template {
 
   @@map("task_template")
 }
+
+/// Molds
+model Mold {
+  id                     String    @id @default(uuid())
+  mold_number            String
+  mold_name              String
+  mold_year              Int       @default(2025)
+  mold_type              String?
+  requirement_level      String?
+  customer_id            String
+  quotation_id           String?
+  steel_id               String?
+  plastic_id             String?
+  project_start_date     DateTime?
+  planned_delivery_date  DateTime?
+  actual_delivery_date   DateTime?
+  mold_transfer_date     DateTime?
+  cavity_number          String?
+  mold_size              String?
+  mold_material          String?
+  mold_life_shots        Int?
+  runner_type            String?
+  gate_type              String?
+  gate_count             Int?
+  hot_runner_type        String?
+  status                 String    @default("planning")
+  location               String?
+  maintenance_cycle      Int?
+  last_maintenance_date  DateTime?
+  technical_requirements String?
+  design_files           Json      @default("[]")
+  estimated_cost         Float?
+  actual_cost            Float?
+  notes                  String?
+  is_active              Boolean   @default(true)
+  attributes             Json      @default("{}")
+  image_data             String?
+  created_at             DateTime  @default(now())
+  updated_at             DateTime  @updatedAt
+
+  @@index([mold_number])
+  @@map("mold")
+}

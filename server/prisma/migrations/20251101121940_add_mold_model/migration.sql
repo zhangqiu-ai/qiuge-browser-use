@@ -1,0 +1,42 @@
+-- CreateTable
+CREATE TABLE "mold" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "mold_number" TEXT NOT NULL,
+    "mold_name" TEXT NOT NULL,
+    "mold_year" INTEGER NOT NULL DEFAULT 2025,
+    "mold_type" TEXT,
+    "requirement_level" TEXT,
+    "customer_id" TEXT NOT NULL,
+    "quotation_id" TEXT,
+    "steel_id" TEXT,
+    "plastic_id" TEXT,
+    "project_start_date" DATETIME,
+    "planned_delivery_date" DATETIME,
+    "actual_delivery_date" DATETIME,
+    "mold_transfer_date" DATETIME,
+    "cavity_number" TEXT,
+    "mold_size" TEXT,
+    "mold_material" TEXT,
+    "mold_life_shots" INTEGER,
+    "runner_type" TEXT,
+    "gate_type" TEXT,
+    "gate_count" INTEGER,
+    "hot_runner_type" TEXT,
+    "status" TEXT NOT NULL DEFAULT 'planning',
+    "location" TEXT,
+    "maintenance_cycle" INTEGER,
+    "last_maintenance_date" DATETIME,
+    "technical_requirements" TEXT,
+    "design_files" TEXT NOT NULL DEFAULT '[]',
+    "estimated_cost" REAL,
+    "actual_cost" REAL,
+    "notes" TEXT,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "attributes" TEXT NOT NULL DEFAULT '{}',
+    "image_data" TEXT,
+    "created_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" DATETIME NOT NULL
+);
+
+-- CreateIndex
+CREATE INDEX "mold_mold_number_idx" ON "mold"("mold_number");

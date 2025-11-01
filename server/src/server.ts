@@ -15,6 +15,8 @@ import { JobTaskRoutes } from "./routes/jobTaskRoutes";
 import { JobTaskService } from "./services/jobTaskService";
 import { TaskTemplateRoutes } from "./routes/taskTemplateRoutes";
 import { TaskTemplateService } from "./services/taskTemplateService";
+import { MoldRoutes } from "./routes/moldRoutes";
+import { MoldService } from "./services/moldService";
 import config from "../../config";
 
 const apiPaths = config.apiPaths;
@@ -30,6 +32,7 @@ class Server {
   private authRoutes: AuthRoutes;
   private jobTaskRoutes: JobTaskRoutes;
   private taskTemplateRoutes: TaskTemplateRoutes;
+  private moldRoutes: MoldRoutes;
 
   constructor(port: number = 3005) {
     this.app = express();
@@ -47,6 +50,7 @@ class Server {
     this.taskTemplateRoutes = new TaskTemplateRoutes(
       new TaskTemplateService(this.db.getClient()),
     );
+    this.moldRoutes = new MoldRoutes(new MoldService(this.db.getClient()));
 
     this.setupMiddleware();
     this.setupRoutes();
@@ -107,6 +111,9 @@ class Server {
 
     // 任务模板相关路由
     this.app.use(this.taskTemplateRoutes.getRouter());
+
+    // 模具相关路由
+    this.app.use(this.moldRoutes.getRouter());
 
     // 404 处理
     this.app.use("*", (req, res) => {
