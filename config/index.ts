@@ -254,6 +254,15 @@ const config = {
       update: "/api/v1/plastics/{id}",
       delete: "/api/v1/plastics/{id}",
     },
+    steel: {
+      getSteels: "/api/v1/steels/",
+      getSteel: "/api/v1/steels/{id}",
+      createSteel: "/api/v1/steels/",
+      updateSteel: "/api/v1/steels/{id}",
+      deleteSteel: "/api/v1/steels/{id}",
+      getSteelTypes: "/api/v1/steels/steel-types/list",
+      getSteelStatuses: "/api/v1/steels/statuses/list",
+    },
     position: {
       getAll: "/api/v1/positions",
       getOne: "/api/v1/positions/{id}",

@@ -215,3 +215,26 @@ model Mold {
   @@index([mold_number])
   @@map("mold")
 }
+
+/// Steels
+model Steel {
+  id                 String    @id @default(uuid())
+  material_code      String
+  material_name      String
+  steel_type         String?
+  density            Float?
+  material_standard String?
+  surface_treatment  String?
+  unit_price         Float?
+  status             String    @default("available")
+  notes              String?
+  is_active          Boolean   @default(true)
+  supplier_id        String?
+  attributes         Json      @default("{}")
+  created_at         DateTime  @default(now())
+  updated_at         DateTime  @updatedAt
+
+  @@index([material_code])
+  @@index([material_name])
+  @@map("steel")
+}

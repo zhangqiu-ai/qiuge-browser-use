@@ -516,6 +516,20 @@ export class AuthRoutes {
       }
 
       console.log("开始创建用户:", signupData.email);
+
+      // 获取默认 "user" 角色的 ID（如果存在）
+      let roleId: string | undefined = undefined;
+      try {
+        const { RoleService } = await import("../services/roleService");
+        const roleService = new RoleService(userService.getClient());
+        const userRole = await roleService.getRoleByName("user");
+        if (userRole) {
+          roleId = userRole.id;
+        }
+      } catch (error) {
+        console.warn("获取用户角色失败，将创建无角色用户:", error);
+      }
+
       // 创建用户
       const user = await userService.createUser({
         email: signupData.email,
@@ -524,14 +538,11 @@ export class AuthRoutes {
         is_active: true,
         is_superuser: false,
         is_admin: signupData.is_admin || false,
-        role_id: "user-role",
+        role_id: roleId,
       });
 
       console.log("用户创建成功:", user.id);
-      res.status(201).json({
-        message: "用户注册成功",
-        data: user,
-      });
+      res.status(201).json(user);
     } catch (error) {
       console.error("用户注册错误:", error);
       res.status(500).json({

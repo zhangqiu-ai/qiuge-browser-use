@@ -17,6 +17,8 @@ import { TaskTemplateRoutes } from "./routes/taskTemplateRoutes";
 import { TaskTemplateService } from "./services/taskTemplateService";
 import { MoldRoutes } from "./routes/moldRoutes";
 import { MoldService } from "./services/moldService";
+import { SteelRoutes } from "./routes/steelRoutes";
+import { SteelService } from "./services/steelService";
 import config from "../../config";
 
 const apiPaths = config.apiPaths;
@@ -33,6 +35,7 @@ class Server {
   private jobTaskRoutes: JobTaskRoutes;
   private taskTemplateRoutes: TaskTemplateRoutes;
   private moldRoutes: MoldRoutes;
+  private steelRoutes: SteelRoutes;
 
   constructor(port: number = 3005) {
     this.app = express();
@@ -51,6 +54,7 @@ class Server {
       new TaskTemplateService(this.db.getClient()),
     );
     this.moldRoutes = new MoldRoutes(new MoldService(this.db.getClient()));
+    this.steelRoutes = new SteelRoutes(new SteelService(this.db.getClient()));
 
     this.setupMiddleware();
     this.setupRoutes();
@@ -114,6 +118,9 @@ class Server {
 
     // 模具相关路由
     this.app.use(this.moldRoutes.getRouter());
+
+    // 钢材相关路由
+    this.app.use(this.steelRoutes.getRouter());
 
     // 404 处理
     this.app.use("*", (req, res) => {

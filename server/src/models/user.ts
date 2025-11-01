@@ -14,7 +14,7 @@ export interface UserBase {
 
 export interface UserCreate extends UserBase {
   password: string;
-  role_id: string;
+  role_id?: string;
   permissions?: string[];
 }
 

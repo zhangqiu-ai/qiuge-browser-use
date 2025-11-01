@@ -79,11 +79,13 @@ export interface SignupUserInfoResponse {
   email: string;
   is_active: boolean;
   is_superuser: boolean;
-  username: string;
-  wxid: string;
-
+  username?: string;
+  wxid?: string;
   has_avatar: boolean;
-  nickname: string;
+  nickname?: string;
+  employee_id?: string;
+  role_id?: string;
+  permissions?: string[];
 }
 
 // Reset password code request

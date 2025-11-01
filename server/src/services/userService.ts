@@ -18,6 +18,11 @@ export class UserService {
     this.prisma = prisma;
   }
 
+  // 获取 Prisma 客户端（用于创建其他服务实例）
+  getClient(): PrismaClient {
+    return this.prisma;
+  }
+
   // 创建用户
   async createUser(userData: UserCreate): Promise<UserPublic> {
     const hashedPassword = await bcrypt.hash(userData.password, 10);
