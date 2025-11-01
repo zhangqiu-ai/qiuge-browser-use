@@ -23,6 +23,9 @@ import { PlasticRoutes } from "./routes/plasticRoutes";
 import { PlasticService } from "./services/plasticService";
 import { SupplierRoutes } from "./routes/supplierRoutes";
 import { SupplierService } from "./services/supplierService";
+import { UserSettingRoutes } from "./routes/userSettingRoutes";
+import { UserSettingService } from "./services/userSettingService";
+import { AuthMiddleware } from "./middleware/authMiddleware";
 import config from "../../config";
 
 const apiPaths = config.apiPaths;
@@ -42,6 +45,8 @@ class Server {
   private steelRoutes: SteelRoutes;
   private plasticRoutes: PlasticRoutes;
   private supplierRoutes: SupplierRoutes;
+  private userSettingRoutes: UserSettingRoutes;
+  private authMiddleware: AuthMiddleware;
 
   constructor(port: number = 3005) {
     this.app = express();
@@ -66,6 +71,12 @@ class Server {
     );
     this.supplierRoutes = new SupplierRoutes(
       new SupplierService(this.db.getClient()),
+    );
+    // Get authMiddleware from authRoutes
+    this.authMiddleware = this.authRoutes.getAuthMiddleware();
+    this.userSettingRoutes = new UserSettingRoutes(
+      new UserSettingService(this.db.getClient()),
+      this.authMiddleware,
     );
 
     this.setupMiddleware();
@@ -139,6 +150,9 @@ class Server {
 
     // 供应商相关路由
     this.app.use(this.supplierRoutes.getRouter());
+
+    // 用户设置相关路由
+    this.app.use(this.userSettingRoutes.getRouter());
 
     // 404 处理
     this.app.use("*", (req, res) => {

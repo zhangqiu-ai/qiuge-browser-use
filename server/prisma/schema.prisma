@@ -284,3 +284,19 @@ model Supplier {
   @@index([tax_id])
   @@map("supplier")
 }
+
+/// User settings
+model User_setting {
+  id            String    @id @default(uuid())
+  user_id       String
+  setting_key   String
+  setting_value Json?
+  description   String?
+  created_at    DateTime  @default(now())
+  updated_at    DateTime  @updatedAt
+
+  @@unique([user_id, setting_key])
+  @@index([user_id])
+  @@index([setting_key])
+  @@map("user_setting")
+}

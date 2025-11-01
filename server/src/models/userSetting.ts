@@ -1,0 +1,170 @@
+// User Setting domain models and constants
+
+export interface UserSetting {
+  id: string;
+  user_id: string;
+  setting_key: string;
+  setting_value: Record<string, any> | null;
+  description?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface UserSettingCreate {
+  setting_key: string;
+  setting_value?: Record<string, any> | null;
+  description?: string | null;
+}
+
+export interface UserSettingUpdate {
+  setting_value?: Record<string, any> | null;
+  description?: string | null;
+}
+
+export interface UserSettingsResponse {
+  data: UserSetting[];
+  count: number;
+}
+
+export interface JobTaskTableColumnConfig {
+  visible: boolean;
+  order: number;
+  width?: number;
+  minWidth?: number;
+  maxWidth?: number;
+  sortable?: boolean;
+  filterable?: boolean;
+}
+
+export interface JobTaskTableColumnsConfig {
+  [key: string]: JobTaskTableColumnConfig;
+}
+
+// 预定义的设置键名常量
+export const UserSettingKeys = {
+  JOB_TASK_TABLE_COLUMNS: "job_task_table_columns",
+  JOB_TASK_TABLE_VIEW_MODE: "job_task_table_view_mode",
+  GENERAL_THEME: "general_theme",
+  GENERAL_LANGUAGE: "general_language",
+} as const;
+
+// 默认的表格列配置
+export const DEFAULT_JOB_TASK_TABLE_COLUMNS: JobTaskTableColumnsConfig = {
+  title: {
+    visible: true,
+    order: 1,
+    width: 200,
+    minWidth: 20,
+    maxWidth: 400,
+    sortable: true,
+    filterable: true,
+  },
+  priority: {
+    visible: true,
+    order: 2,
+    width: 120,
+    minWidth: 20,
+    maxWidth: 200,
+    sortable: true,
+    filterable: true,
+  },
+  task_content: {
+    visible: true,
+    order: 3,
+    width: 150,
+    minWidth: 20,
+    maxWidth: 300,
+    sortable: false,
+    filterable: true,
+  },
+  images: {
+    visible: true,
+    order: 4,
+    width: 80,
+    minWidth: 20,
+    maxWidth: 150,
+    sortable: false,
+    filterable: false,
+  },
+  status: {
+    visible: true,
+    order: 5,
+    width: 100,
+    minWidth: 20,
+    maxWidth: 150,
+    sortable: true,
+    filterable: true,
+  },
+  actions: {
+    visible: true,
+    order: 6,
+    width: 140,
+    minWidth: 48,
+    maxWidth: 250,
+    sortable: false,
+    filterable: false,
+  },
+  mold_id: {
+    visible: true,
+    order: 7,
+    width: 200,
+    minWidth: 20,
+    maxWidth: 350,
+    sortable: true,
+    filterable: true,
+  },
+  product_id: {
+    visible: true,
+    order: 8,
+    width: 150,
+    minWidth: 20,
+    maxWidth: 250,
+    sortable: true,
+    filterable: true,
+  },
+  assigned_to_id: {
+    visible: true,
+    order: 9,
+    width: 150,
+    minWidth: 20,
+    maxWidth: 200,
+    sortable: true,
+    filterable: true,
+  },
+  accepted_at: {
+    visible: true,
+    order: 10,
+    width: 120,
+    minWidth: 20,
+    maxWidth: 180,
+    sortable: true,
+    filterable: true,
+  },
+  required_completion_at: {
+    visible: true,
+    order: 11,
+    width: 100,
+    minWidth: 20,
+    maxWidth: 150,
+    sortable: true,
+    filterable: true,
+  },
+  product_update_status: {
+    visible: true,
+    order: 12,
+    width: 100,
+    minWidth: 20,
+    maxWidth: 150,
+    sortable: true,
+    filterable: true,
+  },
+  drawing_upload_status: {
+    visible: true,
+    order: 13,
+    width: 100,
+    minWidth: 20,
+    maxWidth: 150,
+    sortable: true,
+    filterable: true,
+  },
+};

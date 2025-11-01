@@ -336,6 +336,15 @@ const config = {
       getPublicUser: "/api/v1/users/public/{id}",
       getUserAvatar: "/api/v1/users/{id}/avatar",
     },
+    userSetting: {
+      getAll: "/api/v1/user-settings/",
+      getUserSetting: "/api/v1/user-settings/{settingKey}",
+      createUserSetting: "/api/v1/user-settings/",
+      updateUserSetting: "/api/v1/user-settings/{settingKey}",
+      deleteUserSetting: "/api/v1/user-settings/{settingKey}",
+      getJobTaskTableColumns: "/api/v1/user-settings/job-task-table/columns",
+      updateJobTaskTableColumns: "/api/v1/user-settings/job-task-table/columns",
+    },
     assembly: {
       getAll: "/api/v1/assemblies",
       getOne: "/api/v1/assemblies/{id}",
