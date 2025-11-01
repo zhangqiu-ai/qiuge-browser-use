@@ -263,6 +263,14 @@ const config = {
       getSteelTypes: "/api/v1/steels/steel-types/list",
       getSteelStatuses: "/api/v1/steels/statuses/list",
     },
+    supplier: {
+      getAll: "/api/v1/suppliers/",
+      getSimple: "/api/v1/suppliers/simple",
+      getSupplier: "/api/v1/suppliers/{id}",
+      createSupplier: "/api/v1/suppliers/",
+      updateSupplier: "/api/v1/suppliers/{id}",
+      deleteSupplier: "/api/v1/suppliers/{id}",
+    },
     position: {
       getAll: "/api/v1/positions",
       getOne: "/api/v1/positions/{id}",

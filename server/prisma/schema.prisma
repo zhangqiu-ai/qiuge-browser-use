@@ -261,3 +261,26 @@ model Plastic {
   @@index([material_name])
   @@map("plastic")
 }
+
+/// Suppliers
+model Supplier {
+  id             String    @id @default(uuid())
+  name           String
+  contact_name   String?
+  email          String?
+  phone          String?
+  address        String?
+  tax_id         String?
+  bank_name      String?
+  bank_account   String?
+  payment_terms  String?
+  is_active      Boolean   @default(true)
+  notes          String?
+  attributes     Json      @default("{}")
+  created_at     DateTime  @default(now())
+  updated_at     DateTime  @updatedAt
+
+  @@index([name])
+  @@index([tax_id])
+  @@map("supplier")
+}
