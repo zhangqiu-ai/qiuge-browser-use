@@ -285,6 +285,41 @@ model Supplier {
   @@map("supplier")
 }
 
+/// Products
+model Product {
+  id                     String    @id @default(uuid())
+  product_number         String
+  product_name           String
+  product_type           String
+  customer_id            String    // Will add foreign key when Customer model exists
+  quotation_id          String?
+  mold_id                String?
+  plastic_id             String?
+  image_data             String?
+  specifications         Json      @default("{}")
+  technical_parameters   Json      @default("{}")
+  packaging_info         Json      @default("{}")
+  quality_requirements   String?
+  production_cycle       Int?
+  min_order_quantity     Int?
+  annual_demand          Int?
+  unit_cost              Float?
+  target_price           Float?
+  design_files           Json      @default("[]")
+  status                 String    @default("planning")
+  is_active              Boolean   @default(true)
+  notes                  String?
+  attributes             Json      @default("{}")
+  created_at             DateTime  @default(now())
+  updated_at             DateTime  @updatedAt
+
+  @@index([product_number])
+  @@index([product_name])
+  @@index([customer_id])
+  @@index([status])
+  @@map("product")
+}
+
 /// User settings
 model User_setting {
   id            String    @id @default(uuid())

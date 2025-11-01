@@ -25,6 +25,8 @@ import { SupplierRoutes } from "./routes/supplierRoutes";
 import { SupplierService } from "./services/supplierService";
 import { UserSettingRoutes } from "./routes/userSettingRoutes";
 import { UserSettingService } from "./services/userSettingService";
+import { ProductRoutes } from "./routes/productRoutes";
+import { ProductService } from "./services/productService";
 import { AuthMiddleware } from "./middleware/authMiddleware";
 import config from "../../config";
 
@@ -46,6 +48,7 @@ class Server {
   private plasticRoutes: PlasticRoutes;
   private supplierRoutes: SupplierRoutes;
   private userSettingRoutes: UserSettingRoutes;
+  private productRoutes: ProductRoutes;
   private authMiddleware: AuthMiddleware;
 
   constructor(port: number = 3005) {
@@ -76,6 +79,10 @@ class Server {
     this.authMiddleware = this.authRoutes.getAuthMiddleware();
     this.userSettingRoutes = new UserSettingRoutes(
       new UserSettingService(this.db.getClient()),
+      this.authMiddleware,
+    );
+    this.productRoutes = new ProductRoutes(
+      new ProductService(this.db.getClient()),
       this.authMiddleware,
     );
 
@@ -153,6 +160,9 @@ class Server {
 
     // 用户设置相关路由
     this.app.use(this.userSettingRoutes.getRouter());
+
+    // 产品相关路由
+    this.app.use(this.productRoutes.getRouter());
 
     // 404 处理
     this.app.use("*", (req, res) => {
