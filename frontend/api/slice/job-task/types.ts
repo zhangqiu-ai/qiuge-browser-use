@@ -50,6 +50,7 @@ export interface JobTaskQuery {
   handover_user_id?: string;
   status?: string;
   show_archived?: boolean | null;
+  search?: string;
 }
 
 export interface CreateJobTaskRequest {

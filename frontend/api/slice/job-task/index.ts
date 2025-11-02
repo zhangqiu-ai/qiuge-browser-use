@@ -108,7 +108,10 @@ export const JobTaskService = {
   },
 
   // 新增的层级相关API
-  getJobTasksTree: async (params?: { show_archived?: boolean | null }) => {
+  getJobTasksTree: async (params?: {
+    show_archived?: boolean | null;
+    search?: string;
+  }) => {
     const response = await myAxios.get<JobTaskTreeResponse>(JobTask.getTree, {
       params,
     });

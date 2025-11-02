@@ -14,6 +14,7 @@ import { ResizableColumnHeader } from "./ResizableColumnHeader";
 import type { TableProps } from "antd";
 import dayjs from "dayjs";
 import { JobTask } from "../../../api/slice/job-task/types";
+import { HighlightText } from "../../../components/HighlightText";
 import {
   JobTaskTableColumnsConfig,
   DEFAULT_JOB_TASK_TABLE_COLUMNS,
@@ -135,6 +136,7 @@ interface JobTaskTableProps {
   onSelectTask?: (taskId: string | null) => void;
   onCopy?: (task: JobTask) => void;
   onPaste?: () => void; // 粘贴目标由父级根据 selectedTaskId 决定
+  searchKeyword?: string; // 新增：搜索关键词，用于高亮显示
   // 移除复杂的列拖拽功能，专注于设置页面的拖拽
 }
 
@@ -163,6 +165,7 @@ export const JobTaskTable = memo(
     onSelectTask,
     onCopy,
     onPaste,
+    searchKeyword = "",
   }: JobTaskTableProps) => {
     const [contextMenu, setContextMenu] = useState<{
       visible: boolean;
@@ -688,7 +691,7 @@ export const JobTaskTable = memo(
                       color: isTreeView && isSubTask ? "#666" : "#262626",
                     }}
                   >
-                    {title || ""}
+                    <HighlightText text={title || ""} keyword={searchKeyword} />
                   </span>
                 </div>
               </div>
@@ -769,6 +772,14 @@ export const JobTaskTable = memo(
           width: columnsConfig.task_content?.width || 20,
           fixed: "left" as const,
           ellipsis: true,
+          render: (task_content: string) => {
+            return (
+              <HighlightText
+                text={task_content || ""}
+                keyword={searchKeyword}
+              />
+            );
+          },
         },
         {
           title: (

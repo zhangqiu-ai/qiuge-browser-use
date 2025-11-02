@@ -222,6 +222,7 @@ export class JobTaskService {
     handover_user_id?: string;
     status?: string;
     show_archived?: boolean | null;
+    search?: string;
   }) {
     try {
       const {
@@ -233,19 +234,45 @@ export class JobTaskService {
         handover_user_id,
         status,
         show_archived,
+        search,
       } = params;
 
-      const where: any = {};
+      let where: any = {};
       if (mold_id) where.mold_id = mold_id;
       if (product_id) where.product_id = product_id;
       if (assigned_to_id) where.assigned_to_id = assigned_to_id;
       if (handover_user_id) where.handover_user_id = handover_user_id;
-      if (status) where.status = status;
 
+      // 状态过滤：处理 show_archived 和 status
       if (show_archived !== undefined && show_archived !== null) {
         where.status = show_archived
           ? JobTaskStatus.ARCHIVED
           : { not: JobTaskStatus.ARCHIVED };
+      } else if (status) {
+        where.status = status;
+      }
+
+      // 搜索功能：在标题和任务内容中搜索关键词
+      // SQLite 的 contains 本身就不区分大小写，不需要 mode: "insensitive"
+      if (search && search.trim()) {
+        const searchKeyword = search.trim();
+        const searchOrConditions = {
+          OR: [
+            { title: { contains: searchKeyword } },
+            { task_content: { contains: searchKeyword } },
+          ],
+        };
+
+        // 如果已有其他条件，使用 AND 组合
+        if (Object.keys(where).length > 0) {
+          const existingConditions = { ...where };
+          where = {
+            AND: [existingConditions, searchOrConditions],
+          };
+        } else {
+          // 只有搜索条件
+          where = searchOrConditions;
+        }
       }
 
       const [items, count] = await Promise.all([
@@ -259,7 +286,8 @@ export class JobTaskService {
       ]);
 
       return { data: items, count };
-    } catch {
+    } catch (error) {
+      console.error("JobTaskService.list error:", error);
       return { data: [], count: 0 };
     }
   }
@@ -271,20 +299,46 @@ export class JobTaskService {
     handover_user_id?: string;
     status?: string;
     show_archived?: boolean | null;
+    search?: string;
   }) {
     try {
-      const where: any = {};
+      let where: any = {};
       if (params.mold_id) where.mold_id = params.mold_id;
       if (params.product_id) where.product_id = params.product_id;
       if (params.assigned_to_id) where.assigned_to_id = params.assigned_to_id;
       if (params.handover_user_id)
         where.handover_user_id = params.handover_user_id;
-      if (params.status) where.status = params.status;
 
+      // 状态过滤：处理 show_archived 和 status
       if (params.show_archived !== undefined && params.show_archived !== null) {
         where.status = params.show_archived
           ? JobTaskStatus.ARCHIVED
           : { not: JobTaskStatus.ARCHIVED };
+      } else if (params.status) {
+        where.status = params.status;
+      }
+
+      // 搜索功能：在标题和任务内容中搜索关键词
+      // SQLite 的 contains 本身就不区分大小写，不需要 mode: "insensitive"
+      if (params.search && params.search.trim()) {
+        const searchKeyword = params.search.trim();
+        const searchOrConditions = {
+          OR: [
+            { title: { contains: searchKeyword } },
+            { task_content: { contains: searchKeyword } },
+          ],
+        };
+
+        // 如果已有其他条件，使用 AND 组合
+        if (Object.keys(where).length > 0) {
+          const existingConditions = { ...where };
+          where = {
+            AND: [existingConditions, searchOrConditions],
+          };
+        } else {
+          // 只有搜索条件
+          where = searchOrConditions;
+        }
       }
 
       const allTasks = await (this.prisma as any).job_task.findMany({
@@ -309,7 +363,8 @@ export class JobTaskService {
         }
       }
       return { data: roots, count: allTasks.length };
-    } catch {
+    } catch (error) {
+      console.error("JobTaskService.listTree error:", error);
       return { data: [], count: 0 };
     }
   }

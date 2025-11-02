@@ -342,6 +342,7 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
     try {
       const { data, count } = await JobTaskService.getJobTasksTree({
         show_archived,
+        search: state.queryParams.search,
       });
       set({ jobTasksTree: data, count, isLoading: false });
     } catch (error: any) {

@@ -1,9 +1,21 @@
 // 主服务器文件 - 模块化架构
 
+import dotenv from "dotenv";
+import path from "path";
+import { fileURLToPath } from "url";
 import express from "express";
 // WS modules
 import { registerWebSockets } from "./ws";
 import cors from "cors";
+
+// 获取当前文件的目录路径
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// 从 server 目录下的 .env 文件加载环境变量
+dotenv.config({
+  path: path.resolve(__dirname, "../.env"),
+});
 import { DatabaseConnection } from "./database/connection";
 import { UserService } from "./services/userService";
 import { UserRoutes } from "./routes/userRoutes";
@@ -71,7 +83,8 @@ class Server {
 
   constructor() {
     this.app = express();
-    this.port = parseInt(process.env.BACKEND_PORT || "8008");
+    // 从 server/.env 文件获取端口，如果没有则使用默认值 8008
+    this.port = parseInt(process.env.BACKEND_PORT || "8008", 10);
     this.db = new DatabaseConnection();
     this.userService = new UserService(this.db.getClient());
     this.userRoutes = new UserRoutes(this.userService);

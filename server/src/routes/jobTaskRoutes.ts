@@ -130,6 +130,7 @@ export class JobTaskRoutes {
             : String(req.query.show_archived) === "true"
               ? true
               : false,
+        search: (req.query.search as string) || undefined,
       });
       res.json(result);
     } catch (e) {
@@ -151,6 +152,7 @@ export class JobTaskRoutes {
             : String(req.query.show_archived) === "true"
               ? true
               : false,
+        search: (req.query.search as string) || undefined,
       });
       res.json(result);
     } catch (e) {

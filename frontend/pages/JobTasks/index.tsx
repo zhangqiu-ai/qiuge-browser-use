@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, memo } from "react";
+import { useEffect, useState, useCallback, memo, useRef } from "react";
 import {
   Spin,
   Alert,
@@ -40,6 +40,7 @@ import {
   DEFAULT_JOB_TASK_TABLE_COLUMNS,
 } from "../../api/slice/user-setting/types";
 import { initializeDefaultTemplates } from "./utils/templateInitializer";
+import { debounce, type DebouncedFunction } from "../../common/utils/debounce";
 
 const { confirm } = Modal;
 const { Search } = Input;
@@ -109,6 +110,9 @@ export const JobTasks = memo(() => {
   const [isSettingsVisible, setIsSettingsVisible] = useState(false);
   const [isTableHovered, setIsTableHovered] = useState(false);
 
+  // 使用 ref 来跟踪是否正在进行搜索，避免 useEffect 干扰
+  const isSearchingRef = useRef(false);
+
   // Form
   const [form] = Form.useForm();
 
@@ -117,8 +121,11 @@ export const JobTasks = memo(() => {
     // 初始化默认任务模板（仅在组件首次加载时执行）
     initializeDefaultTemplates();
 
-    // 始终获取平铺数据（用于父任务选择）
-    fetchJobTasks(queryParams);
+    // 始终获取平铺数据（用于父任务选择）- 仅在非搜索状态下更新
+    // 注意：搜索时由 handleSearch 处理，这里不重复获取
+    if (!isSearchingRef.current) {
+      fetchJobTasks(queryParams);
+    }
 
     fetchStatuses();
     fetchProductUpdateStatuses();
@@ -130,26 +137,21 @@ export const JobTasks = memo(() => {
 
     // 加载表格列配置
     reloadColumnsConfig();
-  }, [
-    fetchJobTasks,
-    queryParams,
-    fetchStatuses,
-    fetchProductUpdateStatuses,
-    fetchDrawingUploadStatuses,
-    fetchPriorities,
-    fetchMolds,
-    fetchProducts,
-    fetchUsers,
-    reloadColumnsConfig,
-  ]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // 仅在组件挂载时执行一次
 
   // 单独处理视图模式变化时的数据获取
   useEffect(() => {
+    // 如果正在搜索，跳过此 useEffect，由搜索函数处理数据获取
+    if (isSearchingRef.current) {
+      return;
+    }
+
     // 根据当前视图模式获取相应的显示数据（带归档过滤）
     if (isTreeView) {
       useJobTasksStore.getState().fetchJobTasksTreeWithArchived();
     } else {
-      // 使用当前的 queryParams，但不依赖它的变化
+      // 使用当前的 queryParams，确保包含搜索参数
       const currentQueryParams = useJobTasksStore.getState().queryParams;
       useJobTasksStore.getState().fetchJobTasksWithArchived(currentQueryParams);
     }
@@ -167,10 +169,57 @@ export const JobTasks = memo(() => {
     [fetchJobTasksWithArchived, queryParams],
   );
 
+  // 防抖搜索函数 - 使用 ref 避免闭包问题
+  const debouncedSearchRef = useRef<DebouncedFunction<
+    (value: string) => void
+  > | null>(null);
+
+  // 初始化防抖函数（仅在组件挂载时创建一次）
+  useEffect(() => {
+    debouncedSearchRef.current = debounce((searchValue: string) => {
+      const trimmedSearch = searchValue.trim();
+      isSearchingRef.current = true;
+
+      // 从 store 获取最新的状态，避免闭包问题
+      const currentState = useJobTasksStore.getState();
+
+      if (currentState.isTreeView) {
+        // 树形视图：更新 queryParams 中的 search，然后重新获取
+        useJobTasksStore.setState({
+          queryParams: {
+            ...currentState.queryParams,
+            search: trimmedSearch || undefined,
+          },
+        });
+        useJobTasksStore.getState().fetchJobTasksTreeWithArchived();
+      } else {
+        // 平铺视图：更新 queryParams 并重新获取
+        fetchJobTasksWithArchived({
+          ...currentState.queryParams,
+          page: 1, // 搜索时重置到第一页
+          search: trimmedSearch || undefined,
+        });
+      }
+
+      // 延迟重置搜索标志，避免与 useEffect 冲突
+      setTimeout(() => {
+        isSearchingRef.current = false;
+      }, 500); // 增加延迟时间，确保搜索完成
+    }, 300); // 300ms 防抖延迟
+
+    // 清理函数
+    return () => {
+      if (debouncedSearchRef.current?.cancel) {
+        debouncedSearchRef.current.cancel();
+      }
+    };
+  }, [fetchJobTasksWithArchived]);
+
   const handleSearch = useCallback((value: string) => {
     setSearchText(value);
-    // 可以在这里添加实际的搜索逻辑
-    // fetchJobTasks({ ...queryParams, search: value });
+    if (debouncedSearchRef.current) {
+      debouncedSearchRef.current(value);
+    }
   }, []);
 
   const handleShowTaskInfo = useCallback((record: JobTask) => {
@@ -693,6 +742,7 @@ export const JobTasks = memo(() => {
               onSelectTask={handleSelectTask}
               onCopy={handleCopyTask}
               onPaste={handlePasteTask}
+              searchKeyword={searchText}
             />
           </div>
         </Spin>
@@ -732,7 +782,6 @@ export const JobTasks = memo(() => {
           onDelete={handleDelete}
           availableParentTasks={(() => {
             const tasks = getAllTasks();
-            console.log("📋 Available parent tasks:", tasks);
             return tasks;
           })()} // 传入所有任务作为可选父任务，因为任何任务都可以成为父任务
           isSimpleMode={isSimpleMode}
