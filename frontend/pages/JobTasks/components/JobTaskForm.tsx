@@ -181,6 +181,7 @@ export const JobTaskForm = memo(
             form={form}
             editingRecord={editingRecord}
             simpleMode={isSimpleMode}
+            visible={visible}
           />
 
           {!isSimpleMode && (

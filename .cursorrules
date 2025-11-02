@@ -23,6 +23,7 @@ Developed on Windows systems.
 - Use descriptive variable names with auxiliary verbs (e.g., `isLoading`, `has_permission`)
 - Use the Receive an Object, Return an Object (RORO) pattern
 - All functions must include try-catch blocks and return results
+- **After writing code, AI must run lint checks and fix all TypeScript and lint errors before completion**
 
 ### File Size & Modularity
 
@@ -215,6 +216,8 @@ Developed on Windows systems.
 - Use consistent IDE settings across team
 - Follow project's ESLint and Prettier configurations
 - Run tests before committing code
+- **AI must run `read_lints` tool after code changes to verify no TypeScript or lint errors exist**
+- All code must pass TypeScript compilation (`tsc --noEmit`) and ESLint checks before completion
 
 ---
 

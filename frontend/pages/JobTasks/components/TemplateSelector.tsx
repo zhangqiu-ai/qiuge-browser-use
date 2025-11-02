@@ -14,6 +14,7 @@ interface TemplateSelectorProps {
   onTemplateApplied?: (template: TaskTemplate) => void;
   onTemplateCleared?: () => void;
   simpleMode?: boolean;
+  visible?: boolean; // 当弹窗可见时重新加载模板
 }
 
 export const TemplateSelector = ({
@@ -22,6 +23,7 @@ export const TemplateSelector = ({
   onTemplateApplied,
   onTemplateCleared,
   simpleMode = false,
+  visible,
 }: TemplateSelectorProps) => {
   const [selectedTemplate, setSelectedTemplate] = useState<TaskTemplate | null>(
     null,
@@ -29,6 +31,7 @@ export const TemplateSelector = ({
   const [templates, setTemplates] = useState<TaskTemplate[]>([]);
 
   // 加载模板数据
+  // 当弹窗可见且是新建任务时，重新加载模板以获取最新数据
   useEffect(() => {
     const loadTemplates = async () => {
       try {
@@ -38,8 +41,12 @@ export const TemplateSelector = ({
         console.error("加载模板失败:", error);
       }
     };
-    loadTemplates();
-  }, []);
+    // 如果提供了 visible prop，则在其变为 true 时加载
+    // 否则在组件挂载时加载
+    if (visible === undefined || visible) {
+      loadTemplates();
+    }
+  }, [visible]);
 
   // 应用模板到表单
   const applyTemplate = (template: TaskTemplate) => {
@@ -73,6 +80,42 @@ export const TemplateSelector = ({
     onTemplateCleared?.();
   };
 
+  // 自定义模板搜索过滤函数
+  // 支持搜索模板名称、描述、分类、任务标题、任务内容等字段
+  const filterTemplate = (input: string, option: any) => {
+    if (!input) return true;
+
+    const searchText = input.toLowerCase().trim();
+    const template = templates.find((t) => t.id === option?.value);
+
+    if (!template) return false;
+
+    // 搜索模板名称
+    if (template.name?.toLowerCase().includes(searchText)) return true;
+
+    // 搜索模板描述
+    if (template.description?.toLowerCase().includes(searchText)) return true;
+
+    // 搜索模板分类
+    if (template.category?.toLowerCase().includes(searchText)) return true;
+
+    // 搜索任务标题
+    if (template.template_data?.title?.toLowerCase().includes(searchText))
+      return true;
+
+    // 搜索任务内容
+    if (
+      template.template_data?.task_content?.toLowerCase().includes(searchText)
+    )
+      return true;
+
+    // 搜索优先级
+    if (template.template_data?.priority?.toLowerCase().includes(searchText))
+      return true;
+
+    return false;
+  };
+
   // 仅在新建任务时显示
   if (editingRecord) {
     return null;
@@ -102,17 +145,16 @@ export const TemplateSelector = ({
           <Text strong style={{ fontSize: "14px", color: "#2c3e50" }}>
             选择任务模板
           </Text>
-          <Text type="secondary" style={{ fontSize: "12px" }}>
-            （可选，快速填充任务信息）
-          </Text>
         </div>
       </div>
 
       <Select
-        placeholder="选择模板快速填充任务信息"
+        placeholder="输入关键词搜索模板"
         style={{ width: "100%" }}
         allowClear
+        showSearch
         value={selectedTemplate?.id}
+        filterOption={filterTemplate}
         onChange={(templateId) => {
           if (templateId) {
             const template = templates.find((t) => t.id === templateId);

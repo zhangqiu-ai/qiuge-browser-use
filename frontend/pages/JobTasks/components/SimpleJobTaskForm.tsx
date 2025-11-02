@@ -148,6 +148,7 @@ export const SimpleJobTaskForm = memo(
             form={form}
             editingRecord={editingRecord}
             simpleMode={true}
+            visible={visible}
           />
 
           <div style={{ marginBottom: "8px" }}>
