@@ -452,6 +452,40 @@ model Customer {
   @@map("customer")
 }
 
+/// Quotations
+model Quotation {
+  id                   String    @id @default(uuid())
+  quotation_number     String
+  title                String
+  status               String    @default("draft")
+  currency             String    @default("CNY")
+  quotation_type       String?
+  plastic_type         String?
+  steel_type           String?
+  total                Float
+  notes                String?
+  terms_and_conditions String?
+  items                Json      @default("[]") // List of quotation items
+  attributes           Json      @default("{}")
+  customer_id          String    // Will add foreign key when Customer model exists
+  // 模具技术参数
+  mold_type            String?
+  requirement_level    String?
+  mold_life_shots      Int?
+  runner_type          String?
+  gate_type            String?
+  gate_count           Int?
+  hot_runner_type      String?
+  created_at           DateTime  @default(now())
+  updated_at           DateTime  @updatedAt
+
+  @@index([quotation_number])
+  @@index([customer_id])
+  @@index([status])
+  @@index([title])
+  @@map("quotation")
+}
+
 /// User settings
 model User_setting {
   id            String    @id @default(uuid())
