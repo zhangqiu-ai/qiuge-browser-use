@@ -208,7 +208,7 @@ model Mold {
   notes                  String?
   is_active              Boolean   @default(true)
   attributes             Json      @default("{}")
-  image_data             String?
+  images                 Json      @default("[]")
   created_at             DateTime  @default(now())
   updated_at             DateTime  @updatedAt
 
@@ -295,7 +295,7 @@ model Product {
   quotation_id          String?
   mold_id                String?
   plastic_id             String?
-  image_data             String?
+  images                 Json      @default("[]")
   specifications         Json      @default("{}")
   technical_parameters   Json      @default("{}")
   packaging_info         Json      @default("{}")

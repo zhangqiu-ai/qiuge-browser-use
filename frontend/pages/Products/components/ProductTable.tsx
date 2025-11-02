@@ -190,26 +190,77 @@ export const ProductTable = memo(
         title: "产品图片",
         key: "image",
         width: 80,
-        render: (_, record) =>
-          record.image_data ? (
+        render: (_, record) => {
+          // 优先使用 images 数组，向后兼容 image_data
+          const images =
+            record.images && record.images.length > 0
+              ? record.images
+              : record.image_data
+                ? [
+                    {
+                      name: "image",
+                      base64: record.image_data,
+                      type: "image/jpeg",
+                      size: 0,
+                    },
+                  ]
+                : [];
+
+          if (images.length === 0) {
+            return <span style={{ color: "#999" }}>无图片</span>;
+          }
+
+          const firstImage = images[0];
+
+          return (
             <div
               onClick={(e) => e.stopPropagation()}
               onMouseDown={(e) => e.stopPropagation()}
               onMouseUp={(e) => e.stopPropagation()}
               data-image-container="true"
-              style={{ display: "inline-block" }}
+              style={{ display: "inline-block", position: "relative" }}
             >
-              <Image
-                width={50}
-                height={50}
-                src={`data:image/jpeg;base64,${record.image_data}`}
-                style={{ objectFit: "cover", borderRadius: 4 }}
-                fallback="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
-              />
+              <Image.PreviewGroup
+                items={images
+                  .filter((img) => img.base64)
+                  .map((img) => ({
+                    src: img.base64.startsWith("data:")
+                      ? img.base64
+                      : `data:image/jpeg;base64,${img.base64}`,
+                    alt: img.name,
+                  }))}
+              >
+                <Image
+                  width={50}
+                  height={50}
+                  src={
+                    firstImage.base64.startsWith("data:")
+                      ? firstImage.base64
+                      : `data:image/jpeg;base64,${firstImage.base64}`
+                  }
+                  style={{ objectFit: "cover", borderRadius: 4 }}
+                  fallback="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+                />
+              </Image.PreviewGroup>
+              {images.length > 1 && (
+                <span
+                  style={{
+                    position: "absolute",
+                    top: 2,
+                    right: 2,
+                    background: "rgba(0,0,0,0.6)",
+                    color: "white",
+                    fontSize: "10px",
+                    padding: "1px 4px",
+                    borderRadius: 2,
+                  }}
+                >
+                  +{images.length - 1}
+                </span>
+              )}
             </div>
-          ) : (
-            <span style={{ color: "#999" }}>无图片</span>
-          ),
+          );
+        },
       },
     ];
 

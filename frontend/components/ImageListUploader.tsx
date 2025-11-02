@@ -3,9 +3,18 @@ import { Upload, Modal, message } from "antd";
 import type { UploadFile, UploadProps } from "antd/es/upload/interface";
 import { JobTaskImage } from "../api/slice/job-task/types";
 
-interface ImageListUploaderProps {
-  value?: JobTaskImage[];
-  onChange?: (value: JobTaskImage[]) => void;
+// 通用图片类型接口
+interface BaseImage {
+  name: string;
+  base64: string;
+  type: string;
+  size: number;
+  upload_time?: string;
+}
+
+interface ImageListUploaderProps<T extends BaseImage = JobTaskImage> {
+  value?: T[];
+  onChange?: (value: T[]) => void;
   max?: number;
 }
 
@@ -18,11 +27,11 @@ const fileToBase64 = (file: File): Promise<string> =>
   });
 
 // 确保组件能正确接收表单的 value 和 onChange
-const ImageListUploaderComponent = ({
+const ImageListUploaderComponent = <T extends BaseImage = JobTaskImage>({
   value = [],
   onChange,
   max = 12,
-}: ImageListUploaderProps) => {
+}: ImageListUploaderProps<T>) => {
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewImage, setPreviewImage] = useState("");
   const [fileList, setFileList] = useState<UploadFile[]>([]);
@@ -75,13 +84,13 @@ const ImageListUploaderComponent = ({
           try {
             // 转换为base64
             const base64 = await fileToBase64(file);
-            const newImage: JobTaskImage = {
+            const newImage = {
               name: `粘贴图片_${Date.now()}.${file.type.split("/")[1] || "png"}`,
               base64,
               type: file.type,
               size: file.size,
               upload_time: new Date().toISOString(),
-            };
+            } as T;
 
             // 添加到现有图片列表
             const currentImages = Array.isArray(value) ? value : [];
@@ -142,7 +151,7 @@ const ImageListUploaderComponent = ({
               type: f.type || "image/jpeg",
               size: f.size || 0,
               upload_time: new Date().toISOString(),
-            } as JobTaskImage;
+            } as T;
           }),
         );
         const updated = [...currentImages, ...converted];
@@ -201,5 +210,6 @@ const ImageListUploaderComponent = ({
 };
 
 // 使用 memo 包装组件并正确导出
-export const ImageListUploader = memo(ImageListUploaderComponent);
-ImageListUploader.displayName = "ImageListUploader";
+const MemoizedImageListUploader = memo(ImageListUploaderComponent);
+(MemoizedImageListUploader as any).displayName = "ImageListUploader";
+export const ImageListUploader = MemoizedImageListUploader;

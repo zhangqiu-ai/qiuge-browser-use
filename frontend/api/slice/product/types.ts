@@ -1,5 +1,13 @@
 import { BaseResponse } from "../types";
 
+export interface ProductImage {
+  name: string;
+  base64: string;
+  type: string;
+  size: number;
+  upload_time?: string;
+}
+
 export interface Product extends BaseResponse {
   product_number: string;
   product_name: string;
@@ -22,7 +30,8 @@ export interface Product extends BaseResponse {
   quotation_id?: string;
   mold_id?: string;
   plastic_id?: string;
-  image_data?: string;
+  image_data?: string; // 向后兼容：单张图片（base64字符串）
+  images?: ProductImage[]; // 新增：多张图片数组
 }
 
 export interface CreateProductRequest {
@@ -47,7 +56,8 @@ export interface CreateProductRequest {
   quotation_id?: string;
   mold_id?: string;
   plastic_id?: string;
-  image_data?: string;
+  image_data?: string; // 向后兼容：单张图片（base64字符串）
+  images?: ProductImage[]; // 新增：多张图片数组
 }
 
 export interface UpdateProductRequest extends Partial<CreateProductRequest> {

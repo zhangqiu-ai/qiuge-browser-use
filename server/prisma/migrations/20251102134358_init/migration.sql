@@ -149,7 +149,7 @@ CREATE TABLE "mold" (
     "notes" TEXT,
     "is_active" BOOLEAN NOT NULL DEFAULT true,
     "attributes" TEXT NOT NULL DEFAULT '{}',
-    "image_data" TEXT,
+    "images" TEXT NOT NULL DEFAULT '[]',
     "created_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" DATETIME NOT NULL
 );
@@ -221,7 +221,7 @@ CREATE TABLE "product" (
     "quotation_id" TEXT,
     "mold_id" TEXT,
     "plastic_id" TEXT,
-    "image_data" TEXT,
+    "images" TEXT NOT NULL DEFAULT '[]',
     "specifications" TEXT NOT NULL DEFAULT '{}',
     "technical_parameters" TEXT NOT NULL DEFAULT '{}',
     "packaging_info" TEXT NOT NULL DEFAULT '{}',
@@ -279,6 +279,106 @@ CREATE TABLE "mold_development" (
     "issues" TEXT NOT NULL DEFAULT '[]',
     "attachments" TEXT NOT NULL DEFAULT '[]',
     "notes" TEXT,
+    "attributes" TEXT NOT NULL DEFAULT '{}',
+    "created_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" DATETIME NOT NULL
+);
+
+-- CreateTable
+CREATE TABLE "mold_modification" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "modification_number" TEXT NOT NULL,
+    "reason_type" TEXT NOT NULL,
+    "reason_description" TEXT NOT NULL,
+    "mold_id" TEXT NOT NULL,
+    "development_id" TEXT,
+    "assigned_to_id" TEXT,
+    "modification_details" TEXT NOT NULL DEFAULT '[]',
+    "planned_start_date" DATETIME,
+    "planned_end_date" DATETIME,
+    "actual_start_date" DATETIME,
+    "actual_end_date" DATETIME,
+    "estimated_cost" REAL,
+    "actual_cost" REAL,
+    "status" TEXT NOT NULL DEFAULT 'pending',
+    "priority" INTEGER NOT NULL DEFAULT 0,
+    "verification_method" TEXT,
+    "verification_result" TEXT,
+    "attachments" TEXT NOT NULL DEFAULT '[]',
+    "notes" TEXT,
+    "technical_requirements" TEXT,
+    "quality_standards" TEXT,
+    "attributes" TEXT NOT NULL DEFAULT '{}',
+    "created_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" DATETIME NOT NULL
+);
+
+-- CreateTable
+CREATE TABLE "mold_modification_assignee" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "modification_id" TEXT NOT NULL,
+    "user_id" TEXT NOT NULL,
+    "position_id" TEXT NOT NULL,
+    "is_primary" BOOLEAN NOT NULL DEFAULT false,
+    "notes" TEXT,
+    "created_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" DATETIME NOT NULL
+);
+
+-- CreateTable
+CREATE TABLE "customer" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "name" TEXT NOT NULL,
+    "contact_name" TEXT,
+    "email" TEXT,
+    "phone" TEXT,
+    "address" TEXT,
+    "tax_id" TEXT,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "notes" TEXT,
+    "attributes" TEXT NOT NULL DEFAULT '{}',
+    "created_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" DATETIME NOT NULL
+);
+
+-- CreateTable
+CREATE TABLE "quotation" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "quotation_number" TEXT NOT NULL,
+    "title" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'draft',
+    "currency" TEXT NOT NULL DEFAULT 'CNY',
+    "quotation_type" TEXT,
+    "plastic_type" TEXT,
+    "steel_type" TEXT,
+    "total" REAL NOT NULL,
+    "notes" TEXT,
+    "terms_and_conditions" TEXT,
+    "items" TEXT NOT NULL DEFAULT '[]',
+    "attributes" TEXT NOT NULL DEFAULT '{}',
+    "customer_id" TEXT NOT NULL,
+    "mold_type" TEXT,
+    "requirement_level" TEXT,
+    "mold_life_shots" INTEGER,
+    "runner_type" TEXT,
+    "gate_type" TEXT,
+    "gate_count" INTEGER,
+    "hot_runner_type" TEXT,
+    "created_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" DATETIME NOT NULL
+);
+
+-- CreateTable
+CREATE TABLE "product_assembly" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "assembly_name" TEXT,
+    "parent_product_id" TEXT NOT NULL,
+    "child_product_id" TEXT NOT NULL,
+    "quantity" INTEGER NOT NULL DEFAULT 1,
+    "position" TEXT,
+    "notes" TEXT,
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "is_deleted" BOOLEAN NOT NULL DEFAULT false,
     "attributes" TEXT NOT NULL DEFAULT '{}',
     "created_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updated_at" DATETIME NOT NULL
@@ -366,6 +466,60 @@ CREATE INDEX "mold_development_status_idx" ON "mold_development"("status");
 
 -- CreateIndex
 CREATE INDEX "mold_development_assigned_to_id_idx" ON "mold_development"("assigned_to_id");
+
+-- CreateIndex
+CREATE INDEX "mold_modification_modification_number_idx" ON "mold_modification"("modification_number");
+
+-- CreateIndex
+CREATE INDEX "mold_modification_mold_id_idx" ON "mold_modification"("mold_id");
+
+-- CreateIndex
+CREATE INDEX "mold_modification_development_id_idx" ON "mold_modification"("development_id");
+
+-- CreateIndex
+CREATE INDEX "mold_modification_reason_type_idx" ON "mold_modification"("reason_type");
+
+-- CreateIndex
+CREATE INDEX "mold_modification_status_idx" ON "mold_modification"("status");
+
+-- CreateIndex
+CREATE INDEX "mold_modification_assigned_to_id_idx" ON "mold_modification"("assigned_to_id");
+
+-- CreateIndex
+CREATE INDEX "mold_modification_assignee_modification_id_idx" ON "mold_modification_assignee"("modification_id");
+
+-- CreateIndex
+CREATE INDEX "mold_modification_assignee_user_id_idx" ON "mold_modification_assignee"("user_id");
+
+-- CreateIndex
+CREATE INDEX "mold_modification_assignee_position_id_idx" ON "mold_modification_assignee"("position_id");
+
+-- CreateIndex
+CREATE INDEX "customer_name_idx" ON "customer"("name");
+
+-- CreateIndex
+CREATE INDEX "customer_tax_id_idx" ON "customer"("tax_id");
+
+-- CreateIndex
+CREATE INDEX "quotation_quotation_number_idx" ON "quotation"("quotation_number");
+
+-- CreateIndex
+CREATE INDEX "quotation_customer_id_idx" ON "quotation"("customer_id");
+
+-- CreateIndex
+CREATE INDEX "quotation_status_idx" ON "quotation"("status");
+
+-- CreateIndex
+CREATE INDEX "quotation_title_idx" ON "quotation"("title");
+
+-- CreateIndex
+CREATE INDEX "product_assembly_parent_product_id_idx" ON "product_assembly"("parent_product_id");
+
+-- CreateIndex
+CREATE INDEX "product_assembly_child_product_id_idx" ON "product_assembly"("child_product_id");
+
+-- CreateIndex
+CREATE INDEX "product_assembly_is_active_idx" ON "product_assembly"("is_active");
 
 -- CreateIndex
 CREATE INDEX "user_setting_user_id_idx" ON "user_setting"("user_id");

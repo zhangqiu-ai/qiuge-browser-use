@@ -195,7 +195,7 @@ export class MoldService {
           notes: data.notes || null,
           is_active: data.is_active ?? true,
           attributes: data.attributes || {},
-          image_data: data.image_data || null,
+          images: data.images || [],
           created_at: now,
           updated_at: now,
         },
@@ -284,7 +284,7 @@ export class MoldService {
     if ("notes" in data) updateData.notes = data.notes || null;
     if ("is_active" in data) updateData.is_active = data.is_active ?? true;
     if ("attributes" in data) updateData.attributes = data.attributes || {};
-    if ("image_data" in data) updateData.image_data = data.image_data || null;
+    if ("images" in data) updateData.images = data.images || [];
 
     updateData.updated_at = now;
 

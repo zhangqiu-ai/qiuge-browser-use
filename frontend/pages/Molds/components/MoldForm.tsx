@@ -8,20 +8,18 @@ import {
   Col,
   Button,
   Space,
-  Upload,
-  Image,
   DatePicker,
   InputNumber,
   Switch,
   Tabs,
   Modal,
 } from "antd";
-import { UploadOutlined, DeleteOutlined } from "@ant-design/icons";
 
 const { confirm } = Modal;
 import dayjs from "dayjs";
-import type { Mold } from "../../../api/slice/mold/types";
+import type { Mold, MoldImage } from "../../../api/slice/mold/types";
 import { moldService } from "../../../api/slice/mold";
+import { ImageListUploader } from "../../../components/ImageListUploader";
 
 const { Option } = Select;
 
@@ -52,7 +50,6 @@ export const MoldForm = memo(
     onDelete,
   }: MoldFormProps) => {
     const [form] = Form.useForm();
-    const [imageUrl, setImageUrl] = useState<string | null>(null);
 
     // 枚举值状态
     const [moldStatuses, setMoldStatuses] = useState<string[]>([]);
@@ -116,23 +113,35 @@ export const MoldForm = memo(
               : null,
           };
 
-          form.setFieldsValue(formData);
-          // 设置图片预览
-          if (editingMold.image_data) {
-            setImageUrl(`data:image/jpeg;base64,${editingMold.image_data}`);
-          } else {
-            setImageUrl(null);
+          // 处理图片数据：优先使用 images 数组，如果只有 image_data 则转换为数组格式
+          let imagesData: MoldImage[] = [];
+          if (editingMold.images && editingMold.images.length > 0) {
+            imagesData = editingMold.images;
+          } else if (editingMold.image_data) {
+            // 向后兼容：将单张图片转换为数组格式
+            imagesData = [
+              {
+                name: `mold_image_${editingMold.id}.jpg`,
+                base64: `data:image/jpeg;base64,${editingMold.image_data}`,
+                type: "image/jpeg",
+                size: 0,
+              },
+            ];
           }
+
+          form.setFieldsValue({
+            ...formData,
+            images: imagesData,
+          });
         } else {
           form.resetFields();
-          setImageUrl(null);
+          form.setFieldsValue({ images: [] });
         }
       }
     }, [visible, editingMold, products, form]);
 
     const handleClose = () => {
       form.resetFields();
-      setImageUrl(null);
       onClose();
     };
 
@@ -141,18 +150,11 @@ export const MoldForm = memo(
         console.log("=== 开始提交表单 ===");
         console.log("表单数据:", values);
 
-        // 处理图片数据
-        let imageData = null;
-        if (imageUrl && imageUrl.startsWith("data:")) {
-          // 从 base64 数据 URL 中提取 base64 字符串
-          imageData = imageUrl.split(",")[1];
-        }
-
         // 处理日期字段格式化
-        const { product_ids, ...moldData } = values;
+        const { product_ids, images, ...moldData } = values;
         const submitData = {
           ...moldData,
-          image_data: imageData,
+          images: images || [], // 使用新的 images 数组
           // 将dayjs对象转换为ISO字符串
           project_start_date: values.project_start_date
             ? values.project_start_date.toISOString()
@@ -176,24 +178,6 @@ export const MoldForm = memo(
       } catch (e) {
         console.error("提交失败:", e);
       }
-    };
-
-    // 处理图片上传
-    const handleImageUpload = (file: File) => {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const result = e.target?.result as string;
-        setImageUrl(result);
-        form.setFieldsValue({ image_data: result.split(",")[1] });
-      };
-      reader.readAsDataURL(file);
-      return false; // 阻止默认上传行为
-    };
-
-    // 删除图片
-    const handleRemoveImage = () => {
-      setImageUrl(null);
-      form.setFieldsValue({ image_data: null });
     };
 
     // 删除模具
@@ -601,39 +585,13 @@ export const MoldForm = memo(
               </Row>
               <Row gutter={16}>
                 <Col span={24}>
-                  <Form.Item name="image_data" label="模具图片">
-                    <div
-                      style={{ display: "flex", alignItems: "center", gap: 8 }}
-                    >
-                      {imageUrl ? (
-                        <>
-                          <Image
-                            width={120}
-                            height={120}
-                            src={imageUrl}
-                            style={{ objectFit: "cover", borderRadius: 4 }}
-                          />
-                          <Button
-                            type="text"
-                            icon={<DeleteOutlined />}
-                            onClick={handleRemoveImage}
-                            danger
-                          >
-                            删除图片
-                          </Button>
-                        </>
-                      ) : (
-                        <Upload
-                          beforeUpload={handleImageUpload}
-                          showUploadList={false}
-                          accept="image/*"
-                        >
-                          <Button icon={<UploadOutlined />}>
-                            上传模具图片
-                          </Button>
-                        </Upload>
-                      )}
-                    </div>
+                  <Form.Item
+                    name="images"
+                    label="模具图片"
+                    valuePropName="value"
+                    getValueFromEvent={(value) => value}
+                  >
+                    <ImageListUploader max={12} />
                   </Form.Item>
                 </Col>
               </Row>

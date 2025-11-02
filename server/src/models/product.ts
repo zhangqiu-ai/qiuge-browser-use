@@ -17,7 +17,7 @@ export interface Product {
   quotation_id?: string | null;
   mold_id?: string | null;
   plastic_id?: string | null;
-  image_data?: string | null;
+  images?: any[]; // Json array
   specifications: Record<string, any>;
   technical_parameters: Record<string, any>;
   packaging_info: Record<string, any>;
@@ -44,7 +44,7 @@ export interface ProductCreate {
   quotation_id?: string | null;
   mold_id?: string | null;
   plastic_id?: string | null;
-  image_data?: string | null;
+  images?: any[]; // Json array
   specifications?: Record<string, any>;
   technical_parameters?: Record<string, any>;
   packaging_info?: Record<string, any>;

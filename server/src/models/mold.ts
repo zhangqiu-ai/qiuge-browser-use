@@ -70,7 +70,7 @@ export interface Mold {
   notes?: string;
   is_active?: boolean;
   attributes?: Record<string, any>;
-  image_data?: string;
+  images?: any[]; // Json array
   created_at: string;
   updated_at: string;
 }
@@ -108,7 +108,7 @@ export interface MoldCreate {
   notes?: string;
   is_active?: boolean;
   attributes?: Record<string, any>;
-  image_data?: string;
+  images?: any[]; // Json array
 }
 
 export interface MoldUpdate extends Partial<MoldCreate> {

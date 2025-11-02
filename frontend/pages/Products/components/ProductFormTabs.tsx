@@ -1,19 +1,7 @@
 import { memo } from "react";
-import {
-  Form,
-  Input,
-  Select,
-  Row,
-  Col,
-  Upload,
-  Image,
-  InputNumber,
-  Switch,
-  Tabs,
-  Button,
-} from "antd";
-import { UploadOutlined, DeleteOutlined } from "@ant-design/icons";
+import { Form, Input, Select, Row, Col, InputNumber, Switch, Tabs } from "antd";
 import { JsonFieldEditor, DesignFilesEditor } from "./";
+import { ImageListUploader } from "../../../components/ImageListUploader";
 
 const { Option } = Select;
 const { TabPane } = Tabs;
@@ -25,9 +13,6 @@ interface ProductFormTabsProps {
   plastics: any[];
   quotations: any[];
   productStatuses: Record<string, string>;
-  imageUrl: string | null;
-  onImageUpload: (file: File) => boolean;
-  onRemoveImage: () => void;
   specifications: Record<string, any>;
   onSpecificationsChange: (value: Record<string, any>) => void;
   technicalParameters: Record<string, any>;
@@ -63,9 +48,6 @@ export const ProductFormTabs = memo(
     plastics,
     quotations,
     productStatuses,
-    imageUrl,
-    onImageUpload,
-    onRemoveImage,
     specifications,
     onSpecificationsChange,
     technicalParameters,
@@ -200,35 +182,13 @@ export const ProductFormTabs = memo(
           </Row>
           <Row gutter={16}>
             <Col span={12}>
-              <Form.Item name="image_data" label="产品图片">
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  {imageUrl ? (
-                    <>
-                      <Image
-                        width={80}
-                        height={80}
-                        src={imageUrl}
-                        style={{ objectFit: "cover", borderRadius: 4 }}
-                      />
-                      <Button
-                        type="text"
-                        icon={<DeleteOutlined />}
-                        onClick={onRemoveImage}
-                        danger
-                      >
-                        删除
-                      </Button>
-                    </>
-                  ) : (
-                    <Upload
-                      beforeUpload={onImageUpload}
-                      showUploadList={false}
-                      accept="image/*"
-                    >
-                      <Button icon={<UploadOutlined />}>上传图片</Button>
-                    </Upload>
-                  )}
-                </div>
+              <Form.Item
+                name="images"
+                label="产品图片"
+                valuePropName="value"
+                getValueFromEvent={(value) => value}
+              >
+                <ImageListUploader max={12} />
               </Form.Item>
             </Col>
             <Col span={12}>

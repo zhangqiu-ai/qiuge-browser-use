@@ -104,7 +104,7 @@ export class ProductService {
           quotation_id: data.quotation_id || null,
           mold_id: data.mold_id || null,
           plastic_id: data.plastic_id || null,
-          image_data: data.image_data || null,
+          images: data.images || [],
           specifications: data.specifications || {},
           technical_parameters: data.technical_parameters || {},
           packaging_info: data.packaging_info || {},
@@ -160,7 +160,7 @@ export class ProductService {
       updateData.quotation_id = data.quotation_id ?? null;
     if ("mold_id" in data) updateData.mold_id = data.mold_id ?? null;
     if ("plastic_id" in data) updateData.plastic_id = data.plastic_id ?? null;
-    if ("image_data" in data) updateData.image_data = data.image_data ?? null;
+    if ("images" in data) updateData.images = data.images || [];
     if ("specifications" in data)
       updateData.specifications = data.specifications ?? {};
     if ("technical_parameters" in data)
