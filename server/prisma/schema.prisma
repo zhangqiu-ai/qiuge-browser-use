@@ -486,6 +486,27 @@ model Quotation {
   @@map("quotation")
 }
 
+/// Product assemblies
+model Product_assembly {
+  id                String    @id @default(uuid())
+  assembly_name     String?
+  parent_product_id String    // Will add foreign key when Product model exists
+  child_product_id  String    // Will add foreign key when Product model exists
+  quantity          Int       @default(1)
+  position          String?
+  notes             String?
+  is_active         Boolean   @default(true)
+  is_deleted        Boolean   @default(false)
+  attributes        Json      @default("{}")
+  created_at        DateTime  @default(now())
+  updated_at        DateTime  @updatedAt
+
+  @@index([parent_product_id])
+  @@index([child_product_id])
+  @@index([is_active])
+  @@map("product_assembly")
+}
+
 /// User settings
 model User_setting {
   id            String    @id @default(uuid())

@@ -37,6 +37,8 @@ import { CustomerRoutes } from "./routes/customerRoutes";
 import { CustomerService } from "./services/customerService";
 import { QuotationRoutes } from "./routes/quotationRoutes";
 import { QuotationService } from "./services/quotationService";
+import { AssemblyRoutes } from "./routes/assemblyRoutes";
+import { AssemblyService } from "./services/assemblyService";
 import { AuthMiddleware } from "./middleware/authMiddleware";
 import config from "../../config";
 
@@ -64,6 +66,7 @@ class Server {
   private moldModificationRoutes: MoldModificationRoutes;
   private customerRoutes: CustomerRoutes;
   private quotationRoutes: QuotationRoutes;
+  private assemblyRoutes: AssemblyRoutes;
   private authMiddleware: AuthMiddleware;
 
   constructor(port: number = 3005) {
@@ -118,6 +121,10 @@ class Server {
     );
     this.quotationRoutes = new QuotationRoutes(
       new QuotationService(this.db.getClient()),
+      this.authMiddleware,
+    );
+    this.assemblyRoutes = new AssemblyRoutes(
+      new AssemblyService(this.db.getClient()),
       this.authMiddleware,
     );
 
@@ -213,6 +220,9 @@ class Server {
 
     // 报价单相关路由
     this.app.use(this.quotationRoutes.getRouter());
+
+    // 产品组装相关路由
+    this.app.use(this.assemblyRoutes.getRouter());
 
     // 404 处理
     this.app.use("*", (req, res) => {
