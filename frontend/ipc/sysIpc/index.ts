@@ -9,4 +9,7 @@ export const sysIpc = {
   openExternalLink: async (url: string) => {
     return await window.ipcRenderer.invoke(sysKeys.openExternalLink, url);
   },
+  getLocalIP: async (): Promise<string[]> => {
+    return await window.ipcRenderer.invoke(sysKeys.getLocalIP);
+  },
 };

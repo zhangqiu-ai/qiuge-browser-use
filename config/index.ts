@@ -463,6 +463,7 @@ const config = {
     sysKeys: {
       getFileIcon: "getFileIcon",
       openExternalLink: "openExternalLink",
+      getLocalIP: "getLocalIP",
     },
   },
   appStoreKeys: {

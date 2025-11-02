@@ -69,9 +69,9 @@ class Server {
   private assemblyRoutes: AssemblyRoutes;
   private authMiddleware: AuthMiddleware;
 
-  constructor(port: number = 3005) {
+  constructor() {
     this.app = express();
-    this.port = port;
+    this.port = parseInt(process.env.BACKEND_PORT || "8008");
     this.db = new DatabaseConnection();
     this.userService = new UserService(this.db.getClient());
     this.userRoutes = new UserRoutes(this.userService);
@@ -137,7 +137,7 @@ class Server {
     // CORS 支持
     this.app.use(
       cors({
-        origin: ["http://localhost:5173", "http://localhost:3005"],
+        origin: ["http://localhost:5173", "http://localhost:8008"],
         credentials: true,
       }),
     );

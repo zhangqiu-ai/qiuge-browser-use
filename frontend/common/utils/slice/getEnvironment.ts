@@ -87,7 +87,7 @@ export const getEnvironment = {
     params?: Record<string, string | number>,
   ): string {
     const customBackendPort =
-      useBackendServerStore.getState().customBackendPort || "3005";
+      useBackendServerStore.getState().customBackendPort || "8008";
     let url = `ws://${this.getIp() || "localhost"}:${customBackendPort}${wsPath}`;
 
     if (params) {

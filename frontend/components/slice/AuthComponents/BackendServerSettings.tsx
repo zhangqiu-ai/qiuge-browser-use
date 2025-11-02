@@ -20,6 +20,7 @@ import {
 import { useBackendServerStore } from "../../../stores";
 import config from "../../../../config";
 import { myAxios } from "../../../common/utils";
+import { sysIpc } from "../../../ipc/sysIpc";
 
 const { Text } = Typography;
 
@@ -39,6 +40,7 @@ export const BackendServerSettings = ({
 }: BackendServerSettingsProps) => {
   const [form] = Form.useForm<ServerFormData>();
   const [loading, setLoading] = useState(false);
+  const [localIPs, setLocalIPs] = useState<string[]>([]);
   const [testResult, setTestResult] = useState<{
     type: "success" | "error" | null;
     message: string;
@@ -52,12 +54,28 @@ export const BackendServerSettings = ({
     getBackendUrl,
   } = useBackendServerStore();
 
+  // 获取本机IP地址
+  useEffect(() => {
+    const fetchLocalIPs = async () => {
+      try {
+        const ips = await sysIpc.getLocalIP();
+        setLocalIPs(ips);
+      } catch (error) {
+        console.error("获取本机IP地址失败:", error);
+        setLocalIPs([]);
+      }
+    };
+    if (visible) {
+      fetchLocalIPs();
+    }
+  }, [visible]);
+
   // 初始化表单数据
   useEffect(() => {
     if (visible) {
       form.setFieldsValue({
         ip: customBackendIp || "",
-        port: customBackendPort || "8000",
+        port: customBackendPort || "8008",
       });
       setTestResult({ type: null, message: "" });
     }
@@ -161,12 +179,43 @@ export const BackendServerSettings = ({
           </div>
         </Card>
 
+        {/* 本机IP地址信息 */}
+        {localIPs.length > 0 && (
+          <Card size="small" className="bg-blue-50 border-blue-200">
+            <div className="space-y-2">
+              <Text strong className="text-blue-700">
+                本机IP地址（可点击使用）：
+              </Text>
+              <div className="flex flex-wrap gap-2 pl-4">
+                {localIPs.map((ip) => (
+                  <Button
+                    key={ip}
+                    type="link"
+                    size="small"
+                    className="p-0 h-auto"
+                    onClick={() => {
+                      form.setFieldsValue({ ip });
+                    }}
+                  >
+                    <Text code className="text-blue-600 hover:text-blue-800">
+                      {ip}
+                    </Text>
+                  </Button>
+                ))}
+              </div>
+              <Text type="secondary" className="text-xs pl-4">
+                提示：如果后端服务器在本机运行，可直接点击上述IP地址
+              </Text>
+            </div>
+          </Card>
+        )}
+
         {/* 设置表单 */}
         <Form
           form={form}
           layout="vertical"
           onFinish={handleSave}
-          initialValues={{ port: "8000" }}
+          initialValues={{ port: "8008" }}
         >
           <Form.Item
             label="服务器IP地址"
@@ -197,7 +246,7 @@ export const BackendServerSettings = ({
               },
             ]}
           >
-            <Input placeholder="例如: 8000" size="large" maxLength={5} />
+            <Input placeholder="例如: 8008" size="large" maxLength={5} />
           </Form.Item>
 
           {/* 测试结果显示 */}

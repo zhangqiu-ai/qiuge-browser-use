@@ -4,6 +4,7 @@ import {
   filesHandler,
   appHandler,
   windowControlHandler,
+  sysHandler,
 } from ".";
 import config from "../../config";
 
@@ -134,6 +135,10 @@ const mainHandle = (mainWindow: BrowserWindow) => {
       console.error("Failed to open external link:", error);
       return false;
     }
+  });
+
+  ipcMain.handle(sysKeys.getLocalIP, async () => {
+    return await sysHandler.getLocalIP();
   });
 };
 
