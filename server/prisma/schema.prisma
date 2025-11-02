@@ -378,6 +378,60 @@ model Mold_development {
   @@map("mold_development")
 }
 
+/// Mold modifications
+model Mold_modification {
+  id                   String    @id @default(uuid())
+  modification_number  String
+  reason_type          String
+  reason_description   String
+  mold_id              String    // Will add foreign key when Mold model exists
+  development_id       String?   // Will add foreign key when MoldDevelopment model exists
+  assigned_to_id       String?
+  modification_details Json      @default("[]") // List of modification detail objects
+  planned_start_date   DateTime?
+  planned_end_date     DateTime?
+  actual_start_date    DateTime?
+  actual_end_date      DateTime?
+  estimated_cost       Float?
+  actual_cost          Float?
+  status               String    @default("pending")
+  priority             Int       @default(0)
+  verification_method  String?
+  verification_result  Json?     // Verification result object
+  attachments          Json      @default("[]") // List of attachment objects
+  notes                String?
+  technical_requirements String?
+  quality_standards    String?
+  attributes           Json      @default("{}")
+  created_at           DateTime  @default(now())
+  updated_at           DateTime  @updatedAt
+
+  @@index([modification_number])
+  @@index([mold_id])
+  @@index([development_id])
+  @@index([reason_type])
+  @@index([status])
+  @@index([assigned_to_id])
+  @@map("mold_modification")
+}
+
+/// Mold modification assignees
+model Mold_modification_assignee {
+  id              String    @id @default(uuid())
+  modification_id String    // Will add foreign key when MoldModification model exists
+  user_id         String    // Will add foreign key when User model exists
+  position_id     String    // Will add foreign key when Position model exists
+  is_primary      Boolean   @default(false)
+  notes           String?
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @updatedAt
+
+  @@index([modification_id])
+  @@index([user_id])
+  @@index([position_id])
+  @@map("mold_modification_assignee")
+}
+
 /// User settings
 model User_setting {
   id            String    @id @default(uuid())
