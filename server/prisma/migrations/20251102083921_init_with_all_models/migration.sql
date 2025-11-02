@@ -212,6 +212,79 @@ CREATE TABLE "supplier" (
 );
 
 -- CreateTable
+CREATE TABLE "product" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "product_number" TEXT NOT NULL,
+    "product_name" TEXT NOT NULL,
+    "product_type" TEXT NOT NULL,
+    "customer_id" TEXT NOT NULL,
+    "quotation_id" TEXT,
+    "mold_id" TEXT,
+    "plastic_id" TEXT,
+    "image_data" TEXT,
+    "specifications" TEXT NOT NULL DEFAULT '{}',
+    "technical_parameters" TEXT NOT NULL DEFAULT '{}',
+    "packaging_info" TEXT NOT NULL DEFAULT '{}',
+    "quality_requirements" TEXT,
+    "production_cycle" INTEGER,
+    "min_order_quantity" INTEGER,
+    "annual_demand" INTEGER,
+    "unit_cost" REAL,
+    "target_price" REAL,
+    "design_files" TEXT NOT NULL DEFAULT '[]',
+    "status" TEXT NOT NULL DEFAULT 'planning',
+    "is_active" BOOLEAN NOT NULL DEFAULT true,
+    "notes" TEXT,
+    "attributes" TEXT NOT NULL DEFAULT '{}',
+    "created_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" DATETIME NOT NULL
+);
+
+-- CreateTable
+CREATE TABLE "project" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "project_number" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "project_type" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'planning',
+    "description" TEXT,
+    "customer_id" TEXT NOT NULL,
+    "manager_id" TEXT,
+    "quotation_id" TEXT,
+    "planned_start_date" DATETIME,
+    "planned_end_date" DATETIME,
+    "actual_start_date" DATETIME,
+    "actual_end_date" DATETIME,
+    "product_ids" TEXT NOT NULL DEFAULT '[]',
+    "mold_ids" TEXT NOT NULL DEFAULT '[]',
+    "attributes" TEXT NOT NULL DEFAULT '{}',
+    "created_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" DATETIME NOT NULL
+);
+
+-- CreateTable
+CREATE TABLE "mold_development" (
+    "id" TEXT NOT NULL PRIMARY KEY,
+    "stage" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'not_started',
+    "mold_id" TEXT NOT NULL,
+    "project_id" TEXT NOT NULL,
+    "assigned_to_id" TEXT,
+    "planned_start_date" DATETIME,
+    "planned_end_date" DATETIME,
+    "actual_start_date" DATETIME,
+    "actual_end_date" DATETIME,
+    "progress" INTEGER NOT NULL DEFAULT 0,
+    "delay_days" INTEGER NOT NULL DEFAULT 0,
+    "issues" TEXT NOT NULL DEFAULT '[]',
+    "attachments" TEXT NOT NULL DEFAULT '[]',
+    "notes" TEXT,
+    "attributes" TEXT NOT NULL DEFAULT '{}',
+    "created_at" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" DATETIME NOT NULL
+);
+
+-- CreateTable
 CREATE TABLE "user_setting" (
     "id" TEXT NOT NULL PRIMARY KEY,
     "user_id" TEXT NOT NULL,
@@ -248,6 +321,51 @@ CREATE INDEX "supplier_name_idx" ON "supplier"("name");
 
 -- CreateIndex
 CREATE INDEX "supplier_tax_id_idx" ON "supplier"("tax_id");
+
+-- CreateIndex
+CREATE INDEX "product_product_number_idx" ON "product"("product_number");
+
+-- CreateIndex
+CREATE INDEX "product_product_name_idx" ON "product"("product_name");
+
+-- CreateIndex
+CREATE INDEX "product_customer_id_idx" ON "product"("customer_id");
+
+-- CreateIndex
+CREATE INDEX "product_status_idx" ON "product"("status");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "project_project_number_key" ON "project"("project_number");
+
+-- CreateIndex
+CREATE INDEX "project_project_number_idx" ON "project"("project_number");
+
+-- CreateIndex
+CREATE INDEX "project_name_idx" ON "project"("name");
+
+-- CreateIndex
+CREATE INDEX "project_customer_id_idx" ON "project"("customer_id");
+
+-- CreateIndex
+CREATE INDEX "project_status_idx" ON "project"("status");
+
+-- CreateIndex
+CREATE INDEX "project_project_type_idx" ON "project"("project_type");
+
+-- CreateIndex
+CREATE INDEX "mold_development_mold_id_idx" ON "mold_development"("mold_id");
+
+-- CreateIndex
+CREATE INDEX "mold_development_project_id_idx" ON "mold_development"("project_id");
+
+-- CreateIndex
+CREATE INDEX "mold_development_stage_idx" ON "mold_development"("stage");
+
+-- CreateIndex
+CREATE INDEX "mold_development_status_idx" ON "mold_development"("status");
+
+-- CreateIndex
+CREATE INDEX "mold_development_assigned_to_id_idx" ON "mold_development"("assigned_to_id");
 
 -- CreateIndex
 CREATE INDEX "user_setting_user_id_idx" ON "user_setting"("user_id");

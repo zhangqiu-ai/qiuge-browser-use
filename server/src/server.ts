@@ -29,6 +29,8 @@ import { ProductRoutes } from "./routes/productRoutes";
 import { ProductService } from "./services/productService";
 import { ProjectRoutes } from "./routes/projectRoutes";
 import { ProjectService } from "./services/projectService";
+import { MoldDevelopmentRoutes } from "./routes/moldDevelopmentRoutes";
+import { MoldDevelopmentService } from "./services/moldDevelopmentService";
 import { AuthMiddleware } from "./middleware/authMiddleware";
 import config from "../../config";
 
@@ -52,6 +54,7 @@ class Server {
   private userSettingRoutes: UserSettingRoutes;
   private productRoutes: ProductRoutes;
   private projectRoutes: ProjectRoutes;
+  private moldDevelopmentRoutes: MoldDevelopmentRoutes;
   private authMiddleware: AuthMiddleware;
 
   constructor(port: number = 3005) {
@@ -90,6 +93,10 @@ class Server {
     );
     this.projectRoutes = new ProjectRoutes(
       new ProjectService(this.db.getClient()),
+      this.authMiddleware,
+    );
+    this.moldDevelopmentRoutes = new MoldDevelopmentRoutes(
+      new MoldDevelopmentService(this.db.getClient()),
       this.authMiddleware,
     );
 
@@ -173,6 +180,9 @@ class Server {
 
     // 项目相关路由
     this.app.use(this.projectRoutes.getRouter());
+
+    // 模具开发相关路由
+    this.app.use(this.moldDevelopmentRoutes.getRouter());
 
     // 404 处理
     this.app.use("*", (req, res) => {

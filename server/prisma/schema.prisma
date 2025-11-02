@@ -349,6 +349,35 @@ model Project {
   @@map("project")
 }
 
+/// Mold developments
+model Mold_development {
+  id                  String    @id @default(uuid())
+  stage               String
+  status              String    @default("not_started")
+  mold_id             String    // Will add foreign key when Mold model exists
+  project_id          String    // Will add foreign key when Project model exists
+  assigned_to_id       String?
+  planned_start_date   DateTime?
+  planned_end_date     DateTime?
+  actual_start_date    DateTime?
+  actual_end_date      DateTime?
+  progress             Int       @default(0)
+  delay_days           Int       @default(0)
+  issues               Json      @default("[]") // List of issue objects
+  attachments          Json      @default("[]") // List of attachment objects
+  notes                String?
+  attributes           Json      @default("{}")
+  created_at           DateTime  @default(now())
+  updated_at           DateTime  @updatedAt
+
+  @@index([mold_id])
+  @@index([project_id])
+  @@index([stage])
+  @@index([status])
+  @@index([assigned_to_id])
+  @@map("mold_development")
+}
+
 /// User settings
 model User_setting {
   id            String    @id @default(uuid())
