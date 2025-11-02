@@ -432,6 +432,26 @@ model Mold_modification_assignee {
   @@map("mold_modification_assignee")
 }
 
+/// Customers
+model Customer {
+  id          String    @id @default(uuid())
+  name        String
+  contact_name String?
+  email       String?
+  phone       String?
+  address     String?
+  tax_id      String?
+  is_active   Boolean   @default(true)
+  notes       String?
+  attributes  Json      @default("{}")
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
+
+  @@index([name])
+  @@index([tax_id])
+  @@map("customer")
+}
+
 /// User settings
 model User_setting {
   id            String    @id @default(uuid())
