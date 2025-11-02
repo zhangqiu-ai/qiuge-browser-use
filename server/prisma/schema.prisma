@@ -320,6 +320,35 @@ model Product {
   @@map("product")
 }
 
+/// Projects
+model Project {
+  id                 String    @id @default(uuid())
+  project_number     String    @unique
+  name               String
+  project_type       String
+  status             String    @default("planning")
+  description        String?
+  customer_id        String    // Will add foreign key when Customer model exists
+  manager_id         String?   // Will add foreign key when User model exists
+  quotation_id       String?
+  planned_start_date DateTime?
+  planned_end_date   DateTime?
+  actual_start_date  DateTime?
+  actual_end_date    DateTime?
+  product_ids        Json      @default("[]") // List of product IDs
+  mold_ids           Json      @default("[]") // List of mold IDs
+  attributes         Json      @default("{}")
+  created_at         DateTime  @default(now())
+  updated_at         DateTime  @updatedAt
+
+  @@index([project_number])
+  @@index([name])
+  @@index([customer_id])
+  @@index([status])
+  @@index([project_type])
+  @@map("project")
+}
+
 /// User settings
 model User_setting {
   id            String    @id @default(uuid())
