@@ -78,6 +78,13 @@ export const JobTaskService = {
     return response.data;
   },
 
+  getTaskTypes: async () => {
+    const response = await myAxios.get<Record<string, string>>(
+      JobTask.getTaskTypes,
+    );
+    return response.data;
+  },
+
   accept: async (id: string) => {
     const url = JobTask.accept.replace("{id}", id);
     const res = await myAxios.post<ApiResponse<JobTask>>(url);

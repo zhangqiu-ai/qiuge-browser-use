@@ -198,8 +198,15 @@ export const JobTaskTable = memo(
         priority: filters.priority || [],
         task_content: filters.task_content || [],
         status: filters.status || [],
+        task_type: filters.task_type || [],
       }),
-      [filters.title, filters.priority, filters.task_content, filters.status],
+      [
+        filters.title,
+        filters.priority,
+        filters.task_content,
+        filters.status,
+        filters.task_type,
+      ],
     );
 
     // 折叠状态管理
@@ -327,6 +334,28 @@ export const JobTaskTable = memo(
       return priorityMap[priority] || priority;
     };
 
+    // 任务类型中文映射
+    const getTaskTypeText = (taskType: string): string => {
+      const typeMap: Record<string, string> = {
+        mold_modification: "改模",
+        new_mold: "新模",
+        product: "产品",
+        other: "其它",
+      };
+      return typeMap[taskType] || taskType;
+    };
+
+    // 任务类型颜色映射（用于视觉一致的胶囊）
+    const getTaskTypeColor = (taskType: string): string => {
+      const colorMap: Record<string, string> = {
+        mold_modification: "purple",
+        new_mold: "geekblue",
+        product: "cyan",
+        other: "default",
+      };
+      return colorMap[taskType] || "default";
+    };
+
     // 优先级颜色映射
     const getPriorityColor = (priority: string): string => {
       const colorMap: Record<string, string> = {
@@ -449,10 +478,16 @@ export const JobTaskTable = memo(
         if (filterValues && filterValues.length > 0) {
           filtered = filtered.filter((item) => {
             const value = (item as any)[columnKey];
-            const stringValue =
-              value === null || value === undefined ? "(空白)" : String(value);
+            // 处理 null/undefined 值
+            if (value === null || value === undefined) {
+              return (
+                filterValues.includes(null) || filterValues.includes("(空白)")
+              );
+            }
+            // 检查原始值和字符串值
             return (
-              filterValues.includes(stringValue) || filterValues.includes(value)
+              filterValues.includes(value) ||
+              filterValues.includes(String(value))
             );
           });
         }
@@ -895,6 +930,60 @@ export const JobTaskTable = memo(
           width: columnsConfig.status?.width || 20,
           render: (status: string) => (
             <Tag color={getStatusColor(status)}>{getStatusText(status)}</Tag>
+          ),
+        },
+        {
+          title: (
+            <ResizableColumnHeader
+              title={
+                <ColumnFilterDropdown
+                  column={{
+                    title: "任务类型",
+                    dataIndex: "task_type",
+                    key: "task_type",
+                    filterable: columnsConfig.task_type?.filterable !== false,
+                    sortable: columnsConfig.task_type?.sortable !== false,
+                  }}
+                  data={JobTasks}
+                  onFilter={handleFilter}
+                  onSort={handleSort}
+                  onClearFilter={handleClearFilter}
+                  currentFilter={stableFilters.task_type}
+                  currentSort={sortConfig}
+                  valueFormatter={getTaskTypeText}
+                >
+                  <span>任务类型</span>
+                </ColumnFilterDropdown>
+              }
+              width={columnsConfig.task_type?.width || 20}
+              minWidth={columnsConfig.task_type?.minWidth || 20}
+              maxWidth={columnsConfig.task_type?.maxWidth || 200}
+              onWidthChange={(width) =>
+                handleColumnWidthChangeWithDebounce("task_type", width)
+              }
+            />
+          ),
+          dataIndex: "task_type",
+          key: "task_type",
+          align: "center" as const,
+          width: columnsConfig.task_type?.width || 20,
+          onCell: () => ({
+            style: {
+              whiteSpace: "nowrap",
+            },
+          }),
+          render: (taskType: string) => (
+            <Tag
+              color={getTaskTypeColor(taskType)}
+              style={{
+                display: "inline-block",
+                minWidth: 56,
+                textAlign: "center",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {getTaskTypeText(taskType)}
+            </Tag>
           ),
         },
         {

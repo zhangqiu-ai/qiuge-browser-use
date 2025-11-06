@@ -26,6 +26,7 @@ import {
   getProductUpdateStatusText,
   getDrawingUploadStatusText,
   getPriorityText,
+  getTaskTypeText,
 } from "../utils/statusHelpers";
 
 const { Option } = Select;
@@ -44,6 +45,7 @@ interface JobTaskFormProps {
   productUpdateStatuses: Record<string, string>;
   drawingUploadStatuses: Record<string, string>;
   priorities: Record<string, string>;
+  taskTypes: Record<string, string>;
   onDelete?: (id: string) => void;
   availableParentTasks?: JobTask[]; // 可选的父任务列表
   isSimpleMode?: boolean; // 是否为简单模式
@@ -64,6 +66,7 @@ export const JobTaskForm = memo(
     productUpdateStatuses,
     drawingUploadStatuses,
     priorities,
+    taskTypes,
     onDelete,
     availableParentTasks = [],
     isSimpleMode = true,
@@ -77,6 +80,7 @@ export const JobTaskForm = memo(
       if (visible && editingRecord) {
         const formData = {
           ...editingRecord,
+          task_type: editingRecord.task_type || "other",
           accepted_at: editingRecord.accepted_at
             ? dayjs(editingRecord.accepted_at)
             : null,
@@ -315,7 +319,7 @@ export const JobTaskForm = memo(
           )}
 
           <Row gutter={16}>
-            <Col span={24}>
+            <Col span={isSimpleMode ? 24 : 12}>
               <Form.Item
                 name="title"
                 label="任务标题"
@@ -324,6 +328,19 @@ export const JobTaskForm = memo(
                 <Input placeholder="请输入任务标题" />
               </Form.Item>
             </Col>
+            {!isSimpleMode && (
+              <Col span={12}>
+                <Form.Item name="task_type" label="任务类型">
+                  <Select placeholder="选择任务类型" defaultValue="other">
+                    {Object.values(taskTypes).map((type) => (
+                      <Option key={type} value={type}>
+                        {getTaskTypeText(type)}
+                      </Option>
+                    ))}
+                  </Select>
+                </Form.Item>
+              </Col>
+            )}
           </Row>
 
           <Row gutter={16}>

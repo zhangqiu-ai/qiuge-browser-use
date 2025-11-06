@@ -21,6 +21,7 @@ export interface JobTask {
 
   title: string;
   task_content: string;
+  task_type: string;
   priority: string;
   notes?: string | null;
 
@@ -62,6 +63,7 @@ export interface CreateJobTaskRequest {
 
   title: string;
   task_content: string;
+  task_type?: string;
   priority?: string;
   notes?: string;
   task_level?: number;

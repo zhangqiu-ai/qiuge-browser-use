@@ -8,7 +8,6 @@ import {
   SearchOutlined,
   CheckOutlined,
 } from "@ant-design/icons";
-import type { MenuProps } from "antd";
 
 const { Text } = Typography;
 
@@ -38,6 +37,7 @@ interface ColumnFilterDropdownProps {
   onClearFilter: (column: string) => void;
   currentFilter?: any[];
   currentSort?: { column: string | null; direction: "asc" | "desc" | null };
+  valueFormatter?: (value: any) => string; // 可选的值格式化函数
   children: React.ReactNode;
 }
 
@@ -50,6 +50,7 @@ export const ColumnFilterDropdown = memo(
     onClearFilter,
     currentFilter = [],
     currentSort,
+    valueFormatter,
     children,
   }: ColumnFilterDropdownProps) => {
     const [searchText, setSearchText] = useState("");
@@ -58,27 +59,63 @@ export const ColumnFilterDropdown = memo(
 
     // 获取列的唯一值
     const uniqueValues = useMemo(() => {
-      const values = data.map((item) => {
-        const value = item[column.dataIndex];
-        return value === null || value === undefined ? "(空白)" : String(value);
-      });
+      if (!data || data.length === 0) {
+        return [];
+      }
 
-      const valueCounts = values.reduce(
-        (acc, value) => {
-          acc[value] = (acc[value] || 0) + 1;
+      const valueCounts = data.reduce(
+        (acc, item) => {
+          const rawValue = item[column.dataIndex];
+          const isNull =
+            rawValue === null || rawValue === undefined || rawValue === "";
+
+          let displayText: string;
+          if (isNull) {
+            displayText = "(空白)";
+          } else {
+            try {
+              displayText = valueFormatter
+                ? valueFormatter(rawValue)
+                : String(rawValue);
+            } catch (error) {
+              console.error("Error formatting value:", error, rawValue);
+              displayText = String(rawValue);
+            }
+          }
+
+          // 使用原始值作为key（null/undefined/空字符串统一处理）
+          const key = isNull ? "(空白)" : String(rawValue);
+          if (!acc[key]) {
+            acc[key] = {
+              rawValue: isNull ? null : rawValue,
+              displayText: displayText,
+              count: 0,
+            };
+          }
+          acc[key].count += 1;
           return acc;
         },
-        {} as Record<string, number>,
+        {} as Record<
+          string,
+          { rawValue: any; displayText: string; count: number }
+        >,
       );
 
       return Object.entries(valueCounts)
-        .map(([value, count]) => ({
-          text: value,
-          value: value === "(空白)" ? null : value,
-          count,
-        }))
+        .map(([, info]) => {
+          const valueInfo = info as {
+            rawValue: any;
+            displayText: string;
+            count: number;
+          };
+          return {
+            text: valueInfo.displayText,
+            value: valueInfo.rawValue,
+            count: valueInfo.count,
+          };
+        })
         .sort((a, b) => b.count - a.count);
-    }, [data, column.dataIndex]);
+    }, [data, column.dataIndex, valueFormatter]);
 
     // 过滤后的选项
     const filteredOptions = useMemo(() => {
@@ -90,9 +127,20 @@ export const ColumnFilterDropdown = memo(
 
     const handleFilterChange = (value: any, checked: boolean) => {
       if (checked) {
-        setSelectedValues([...selectedValues, value]);
+        // 避免重复添加
+        if (
+          !selectedValues.some(
+            (v) => v === value || (v === null && value === null),
+          )
+        ) {
+          setSelectedValues([...selectedValues, value]);
+        }
       } else {
-        setSelectedValues(selectedValues.filter((v) => v !== value));
+        setSelectedValues(
+          selectedValues.filter(
+            (v) => v !== value && !(v === null && value === null),
+          ),
+        );
       }
     };
 
@@ -139,170 +187,243 @@ export const ColumnFilterDropdown = memo(
     const isFiltered = currentFilter.length > 0;
     const isSorted = currentSort?.column === column.key;
 
-    const menuItems: MenuProps["items"] = [
-      // 排序选项
-      ...(column.sortable
-        ? [
-            {
-              key: "sort-asc",
-              label: (
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 8,
-                    padding: "4px 0",
-                  }}
-                  onClick={() => handleSort("asc")}
-                >
-                  <SortAscendingOutlined />
-                  <span>升序</span>
-                  {isSorted && currentSort?.direction === "asc" && (
-                    <CheckOutlined
-                      style={{ color: "#1890ff", marginLeft: "auto" }}
-                    />
-                  )}
-                </div>
-              ),
-            },
-            {
-              key: "sort-desc",
-              label: (
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 8,
-                    padding: "4px 0",
-                  }}
-                  onClick={() => handleSort("desc")}
-                >
-                  <SortDescendingOutlined />
-                  <span>降序</span>
-                  {isSorted && currentSort?.direction === "desc" && (
-                    <CheckOutlined
-                      style={{ color: "#1890ff", marginLeft: "auto" }}
-                    />
-                  )}
-                </div>
-              ),
-            },
-            {
-              key: "sort-clear",
-              label: (
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 8,
-                    padding: "4px 0",
-                    color: "#999",
-                  }}
-                  onClick={() => handleSort(null)}
-                >
-                  <ClearOutlined />
-                  <span>清除排序</span>
-                </div>
-              ),
-            },
-            { type: "divider" as const },
-          ]
-        : []),
-
-      // 筛选选项
-      ...(column.filterable
-        ? [
-            {
-              key: "filter-header",
-              label: (
-                <div style={{ padding: "8px 0" }}>
-                  <Text strong>筛选 {column.title}</Text>
-                </div>
-              ),
-            },
-            {
-              key: "filter-search",
-              label: (
-                <Input
-                  placeholder="搜索..."
-                  prefix={<SearchOutlined />}
-                  value={searchText}
-                  onChange={(e) => setSearchText(e.target.value)}
-                  style={{ marginBottom: 8 }}
+    // 自定义下拉内容，完全控制事件处理
+    const dropdownContent = (
+      <div
+        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(e) => e.stopPropagation()}
+        style={{
+          backgroundColor: "white",
+          borderRadius: "6px",
+          boxShadow: "0 6px 16px 0 rgba(0, 0, 0, 0.08)",
+          padding: "8px",
+          minWidth: "200px",
+          maxWidth: "300px",
+        }}
+      >
+        {/* 排序选项 */}
+        {column.sortable && (
+          <>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                padding: "4px 8px",
+                cursor: "pointer",
+                borderRadius: "4px",
+              }}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleSort("asc");
+              }}
+              onMouseEnter={(e) => {
+                (e.currentTarget as HTMLElement).style.backgroundColor =
+                  "#f5f5f5";
+              }}
+              onMouseLeave={(e) => {
+                (e.currentTarget as HTMLElement).style.backgroundColor =
+                  "transparent";
+              }}
+            >
+              <SortAscendingOutlined />
+              <span>升序</span>
+              {isSorted && currentSort?.direction === "asc" && (
+                <CheckOutlined
+                  style={{ color: "#1890ff", marginLeft: "auto" }}
                 />
-              ),
-            },
-            {
-              key: "filter-actions",
-              label: (
-                <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
-                  <Button size="small" onClick={handleSelectAll}>
-                    全选
-                  </Button>
-                  <Button size="small" onClick={handleInvertSelection}>
-                    反选
-                  </Button>
-                </div>
-              ),
-            },
-            {
-              key: "filter-options",
-              label: (
-                <div style={{ maxHeight: 200, overflowY: "auto" }}>
-                  {filteredOptions.map((option) => (
-                    <div
-                      key={option.value}
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 8,
-                        padding: "2px 0",
-                      }}
-                    >
-                      <Checkbox
-                        checked={selectedValues.includes(option.value)}
-                        onChange={(e) =>
-                          handleFilterChange(option.value, e.target.checked)
-                        }
-                      />
-                      <Text style={{ flex: 1 }}>{option.text}</Text>
-                      <Text type="secondary" style={{ fontSize: 12 }}>
-                        ({option.count})
-                      </Text>
-                    </div>
-                  ))}
-                </div>
-              ),
-            },
-            {
-              key: "filter-footer",
-              label: (
-                <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                  <Button size="small" onClick={handleClearFilter}>
-                    清除筛选
-                  </Button>
-                  <Button
-                    type="primary"
-                    size="small"
-                    onClick={handleApplyFilter}
-                    style={{ marginLeft: "auto" }}
+              )}
+            </div>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                padding: "4px 8px",
+                cursor: "pointer",
+                borderRadius: "4px",
+              }}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleSort("desc");
+              }}
+              onMouseEnter={(e) => {
+                (e.currentTarget as HTMLElement).style.backgroundColor =
+                  "#f5f5f5";
+              }}
+              onMouseLeave={(e) => {
+                (e.currentTarget as HTMLElement).style.backgroundColor =
+                  "transparent";
+              }}
+            >
+              <SortDescendingOutlined />
+              <span>降序</span>
+              {isSorted && currentSort?.direction === "desc" && (
+                <CheckOutlined
+                  style={{ color: "#1890ff", marginLeft: "auto" }}
+                />
+              )}
+            </div>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                padding: "4px 8px",
+                cursor: "pointer",
+                borderRadius: "4px",
+                color: "#999",
+              }}
+              onClick={(e) => {
+                e.stopPropagation();
+                handleSort(null);
+              }}
+              onMouseEnter={(e) => {
+                (e.currentTarget as HTMLElement).style.backgroundColor =
+                  "#f5f5f5";
+              }}
+              onMouseLeave={(e) => {
+                (e.currentTarget as HTMLElement).style.backgroundColor =
+                  "transparent";
+              }}
+            >
+              <ClearOutlined />
+              <span>清除排序</span>
+            </div>
+            <div
+              style={{
+                height: "1px",
+                backgroundColor: "#f0f0f0",
+                margin: "8px 0",
+              }}
+            />
+          </>
+        )}
+
+        {/* 筛选选项 */}
+        {column.filterable !== false && (
+          <>
+            <div style={{ padding: "8px 0" }}>
+              <Text strong>筛选 {column.title}</Text>
+            </div>
+            <div onClick={(e) => e.stopPropagation()}>
+              <Input
+                placeholder="搜索..."
+                prefix={<SearchOutlined />}
+                value={searchText}
+                onChange={(e) => {
+                  e.stopPropagation();
+                  setSearchText(e.target.value);
+                }}
+                onClick={(e) => e.stopPropagation()}
+                onFocus={(e) => e.stopPropagation()}
+                style={{ marginBottom: 8 }}
+              />
+            </div>
+            <div
+              style={{ display: "flex", gap: 8, marginBottom: 8 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <Button
+                size="small"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleSelectAll();
+                }}
+              >
+                全选
+              </Button>
+              <Button
+                size="small"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleInvertSelection();
+                }}
+              >
+                反选
+              </Button>
+            </div>
+            <div
+              style={{ maxHeight: 200, overflowY: "auto" }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              {filteredOptions.length === 0 ? (
+                <Text type="secondary" style={{ padding: "8px 0" }}>
+                  暂无数据
+                </Text>
+              ) : (
+                filteredOptions.map((option) => (
+                  <div
+                    key={option.value ?? "(空白)"}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      padding: "2px 0",
+                    }}
+                    onClick={(e) => e.stopPropagation()}
                   >
-                    确定
-                  </Button>
-                </div>
-              ),
-            },
-          ]
-        : []),
-    ];
+                    <Checkbox
+                      checked={selectedValues.some(
+                        (v) =>
+                          v === option.value ||
+                          (v === null && option.value === null) ||
+                          (v === "(空白)" && option.value === null),
+                      )}
+                      onChange={(e) => {
+                        e.stopPropagation();
+                        handleFilterChange(option.value, e.target.checked);
+                      }}
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                    <Text style={{ flex: 1 }}>{option.text}</Text>
+                    <Text type="secondary" style={{ fontSize: 12 }}>
+                      ({option.count})
+                    </Text>
+                  </div>
+                ))
+              )}
+            </div>
+            <div
+              style={{ display: "flex", gap: 8, marginTop: 8 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <Button
+                size="small"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleClearFilter();
+                }}
+              >
+                清除筛选
+              </Button>
+              <Button
+                type="primary"
+                size="small"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleApplyFilter();
+                }}
+                style={{ marginLeft: "auto" }}
+              >
+                确定
+              </Button>
+            </div>
+          </>
+        )}
+      </div>
+    );
 
     return (
       <Dropdown
-        menu={{ items: menuItems }}
+        dropdownRender={() => dropdownContent}
         trigger={["click"]}
         open={visible}
-        onOpenChange={setVisible}
+        onOpenChange={(open) => {
+          setVisible(open);
+        }}
         placement="bottomLeft"
+        destroyPopupOnHide={false}
       >
         <div
           style={{

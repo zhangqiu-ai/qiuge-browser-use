@@ -91,6 +91,7 @@ model Job_task {
   // content
   title                  String
   task_content           String
+  task_type              String   @default("other")
   priority               String   @default("medium")
   notes                  String?
 

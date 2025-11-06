@@ -19,6 +19,7 @@ interface JobTasksState {
   productUpdateStatuses: Record<string, string>;
   drawingUploadStatuses: Record<string, string>;
   priorities: Record<string, string>;
+  taskTypes: Record<string, string>;
   unread: JobTask[];
 
   // 树形结构相关
@@ -36,6 +37,7 @@ interface JobTasksState {
   fetchProductUpdateStatuses: () => Promise<void>;
   fetchDrawingUploadStatuses: () => Promise<void>;
   fetchPriorities: () => Promise<void>;
+  fetchTaskTypes: () => Promise<void>;
   fetchUnread: () => Promise<void>;
   markRead: (id: string) => Promise<void>;
   accept: (id: string) => Promise<void>;
@@ -66,6 +68,7 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
   productUpdateStatuses: {},
   drawingUploadStatuses: {},
   priorities: {},
+  taskTypes: {},
   unread: [],
 
   // 树形结构相关
@@ -179,6 +182,15 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
       set({ priorities });
     } catch {
       message.error("Failed to fetch priorities");
+    }
+  },
+
+  fetchTaskTypes: async () => {
+    try {
+      const taskTypes = await JobTaskService.getTaskTypes();
+      set({ taskTypes });
+    } catch {
+      message.error("Failed to fetch task types");
     }
   },
 

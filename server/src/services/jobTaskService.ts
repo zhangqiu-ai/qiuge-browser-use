@@ -5,6 +5,7 @@ import {
   JobTaskMoveRequest,
   JobTaskPriority,
   JobTaskStatus,
+  JobTaskType,
   JobTaskUpdate,
   ProductUpdateStatus,
 } from "../models/jobTask";
@@ -53,11 +54,21 @@ export class JobTaskService {
     };
   }
 
+  getTaskTypes() {
+    return {
+      MOLD_MODIFICATION: JobTaskType.MOLD_MODIFICATION,
+      NEW_MOLD: JobTaskType.NEW_MOLD,
+      PRODUCT: JobTaskType.PRODUCT,
+      OTHER: JobTaskType.OTHER,
+    };
+  }
+
   async create(data: JobTaskCreate, currentUserId?: string) {
     const now = new Date();
     const safe: JobTaskCreate = {
       title: data.title,
       task_content: data.task_content,
+      task_type: data.task_type || JobTaskType.OTHER,
       priority: data.priority || JobTaskPriority.MEDIUM,
       notes: data.notes,
       task_level: data.task_level ?? 0,
@@ -84,6 +95,7 @@ export class JobTaskService {
         data: {
           title: safe.title,
           task_content: safe.task_content,
+          task_type: safe.task_type,
           priority: safe.priority,
           notes: safe.notes || null,
           task_level: safe.task_level ?? 0,
@@ -126,6 +138,7 @@ export class JobTaskService {
         task_order: safe.task_order ?? 0,
         title: safe.title,
         task_content: safe.task_content,
+        task_type: safe.task_type,
         priority: safe.priority,
         notes: safe.notes || null,
         accepted_at: safe.accepted_at || undefined,
@@ -149,6 +162,7 @@ export class JobTaskService {
       data: {
         ...("title" in data ? { title: data.title } : {}),
         ...("task_content" in data ? { task_content: data.task_content } : {}),
+        ...("task_type" in data ? { task_type: data.task_type } : {}),
         ...("priority" in data ? { priority: data.priority } : {}),
         ...("notes" in data ? { notes: data.notes ?? null } : {}),
         ...("task_level" in data ? { task_level: data.task_level } : {}),

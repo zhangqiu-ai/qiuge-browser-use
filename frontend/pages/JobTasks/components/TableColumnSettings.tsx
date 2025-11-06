@@ -192,6 +192,7 @@ interface TableColumnSettingsProps {
 const COLUMN_DEFINITIONS = [
   { key: "title", label: "标题", required: true },
   { key: "priority", label: "优先级", required: false },
+  { key: "task_type", label: "任务类型", required: false },
   { key: "task_content", label: "任务内容", required: false },
   { key: "images", label: "任务图片", required: false },
   { key: "status", label: "状态", required: true },

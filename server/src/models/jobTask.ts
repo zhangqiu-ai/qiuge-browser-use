@@ -28,6 +28,13 @@ export enum JobTaskPriority {
   URGENT = "urgent",
 }
 
+export enum JobTaskType {
+  MOLD_MODIFICATION = "mold_modification", // 改模
+  NEW_MOLD = "new_mold", // 新模
+  PRODUCT = "product", // 产品
+  OTHER = "other", // 其它
+}
+
 export interface JobTaskImage {
   name: string;
   base64: string;
@@ -45,6 +52,7 @@ export interface JobTaskCreate {
 
   title: string;
   task_content: string;
+  task_type?: string;
   priority?: string;
   notes?: string;
   task_level?: number;

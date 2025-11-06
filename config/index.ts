@@ -362,6 +362,7 @@ const config = {
       getProductUpdateStatuses: "/api/v1/job-tasks/product-update-statuses",
       getDrawingUploadStatuses: "/api/v1/job-tasks/drawing-upload-statuses",
       getPriorities: "/api/v1/job-tasks/priorities",
+      getTaskTypes: "/api/v1/job-tasks/task-types",
       accept: "/api/v1/job-tasks/{id}/accept",
       complete: "/api/v1/job-tasks/{id}/complete",
       archive: "/api/v1/job-tasks/{id}/archive",

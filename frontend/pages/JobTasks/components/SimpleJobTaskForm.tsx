@@ -24,6 +24,7 @@ import { CompletionTimeInput } from "./CompletionTimeInput";
 import {
   getStatusText,
   getProductUpdateStatusText,
+  getTaskTypeText,
 } from "../utils/statusHelpers";
 
 const { Option } = Select;
@@ -37,6 +38,7 @@ interface SimpleJobTaskFormProps {
   onFinish: (values: any) => void;
   statuses: Record<string, string>;
   productUpdateStatuses: Record<string, string>;
+  taskTypes: Record<string, string>;
   onDelete?: (id: string) => void;
   onSwitchToDetailed?: () => void; // 切换到详细模式的回调
   availableParentTasks?: JobTask[]; // 可选的父任务列表
@@ -51,6 +53,7 @@ export const SimpleJobTaskForm = memo(
     onFinish,
     statuses,
     productUpdateStatuses,
+    taskTypes,
     onDelete,
     onSwitchToDetailed,
     availableParentTasks = [],
@@ -60,6 +63,7 @@ export const SimpleJobTaskForm = memo(
         const formData = {
           title: editingRecord.title,
           task_content: editingRecord.task_content,
+          task_type: editingRecord.task_type || "other",
           accepted_at: editingRecord.accepted_at
             ? dayjs(editingRecord.accepted_at)
             : null,
@@ -75,6 +79,7 @@ export const SimpleJobTaskForm = memo(
           accepted_at: dayjs(), // 当前时间
           status: "pending", // 等待中
           product_update_status: "pending", // 待更新
+          task_type: "other", // 默认类型为其它
           parent_task_id: null,
         };
         form.setFieldsValue(defaultValues);
@@ -153,7 +158,7 @@ export const SimpleJobTaskForm = memo(
 
           <div style={{ marginBottom: "8px" }}>
             <Row gutter={16}>
-              <Col span={24}>
+              <Col span={12}>
                 <Form.Item
                   name="title"
                   label="任务标题"
@@ -161,6 +166,25 @@ export const SimpleJobTaskForm = memo(
                   style={{ marginBottom: "16px" }}
                 >
                   <Input placeholder="请输入任务标题" size="middle" />
+                </Form.Item>
+              </Col>
+              <Col span={12}>
+                <Form.Item
+                  name="task_type"
+                  label="任务类型"
+                  style={{ marginBottom: "16px" }}
+                >
+                  <Select
+                    placeholder="选择任务类型"
+                    defaultValue="other"
+                    size="middle"
+                  >
+                    {Object.values(taskTypes).map((type) => (
+                      <Option key={type} value={type}>
+                        {getTaskTypeText(type)}
+                      </Option>
+                    ))}
+                  </Select>
                 </Form.Item>
               </Col>
             </Row>

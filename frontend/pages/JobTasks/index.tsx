@@ -61,10 +61,12 @@ export const JobTasks = memo(() => {
     productUpdateStatuses,
     drawingUploadStatuses,
     priorities,
+    taskTypes,
     fetchStatuses,
     fetchProductUpdateStatuses,
     fetchDrawingUploadStatuses,
     fetchPriorities,
+    fetchTaskTypes,
     // 新增的树形相关字段
     isTreeView,
     jobTasksTree,
@@ -131,6 +133,7 @@ export const JobTasks = memo(() => {
     fetchProductUpdateStatuses();
     fetchDrawingUploadStatuses();
     fetchPriorities();
+    fetchTaskTypes();
     fetchMolds({ page: 1, size: 999 });
     fetchProducts({ page: 1, size: 999 });
     fetchUsers({ page: 1, size: 999 });
@@ -429,6 +432,7 @@ export const JobTasks = memo(() => {
           status: values.status,
           product_update_status: values.product_update_status,
           // 可选字段
+          task_type: values.task_type || "other",
           priority: values.priority || "medium",
           notes: values.notes || null,
           mold_id: values.mold_id || null,
@@ -757,6 +761,7 @@ export const JobTasks = memo(() => {
           onFinish={handleFormSubmit}
           statuses={statuses}
           productUpdateStatuses={productUpdateStatuses}
+          taskTypes={taskTypes}
           onDelete={handleDelete}
           onSwitchToDetailed={() => setIsSimpleMode(false)}
           availableParentTasks={(() => {
@@ -779,6 +784,7 @@ export const JobTasks = memo(() => {
           productUpdateStatuses={productUpdateStatuses}
           drawingUploadStatuses={drawingUploadStatuses}
           priorities={priorities}
+          taskTypes={taskTypes}
           onDelete={handleDelete}
           availableParentTasks={(() => {
             const tasks = getAllTasks();

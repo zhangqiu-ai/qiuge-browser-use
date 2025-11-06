@@ -116,9 +116,18 @@ export const DEFAULT_JOB_TASK_TABLE_COLUMNS: JobTaskTableColumnsConfig = {
     sortable: true,
     filterable: true,
   },
-  actions: {
+  task_type: {
     visible: true,
     order: 6,
+    width: 100,
+    minWidth: 20,
+    maxWidth: 200,
+    sortable: true,
+    filterable: true,
+  },
+  actions: {
+    visible: true,
+    order: 7,
     width: 140,
     minWidth: 48,
     maxWidth: 250,
@@ -127,7 +136,7 @@ export const DEFAULT_JOB_TASK_TABLE_COLUMNS: JobTaskTableColumnsConfig = {
   },
   mold_id: {
     visible: true,
-    order: 7,
+    order: 8,
     width: 200,
     minWidth: 20,
     maxWidth: 350,
@@ -136,7 +145,7 @@ export const DEFAULT_JOB_TASK_TABLE_COLUMNS: JobTaskTableColumnsConfig = {
   },
   product_id: {
     visible: true,
-    order: 8,
+    order: 9,
     width: 150,
     minWidth: 20,
     maxWidth: 250,
@@ -145,7 +154,7 @@ export const DEFAULT_JOB_TASK_TABLE_COLUMNS: JobTaskTableColumnsConfig = {
   },
   assigned_to_id: {
     visible: true,
-    order: 9,
+    order: 10,
     width: 150,
     minWidth: 20,
     maxWidth: 200,
@@ -154,7 +163,7 @@ export const DEFAULT_JOB_TASK_TABLE_COLUMNS: JobTaskTableColumnsConfig = {
   },
   accepted_at: {
     visible: true,
-    order: 10,
+    order: 11,
     width: 120,
     minWidth: 20,
     maxWidth: 180,
@@ -163,7 +172,7 @@ export const DEFAULT_JOB_TASK_TABLE_COLUMNS: JobTaskTableColumnsConfig = {
   },
   required_completion_at: {
     visible: true,
-    order: 11,
+    order: 12,
     width: 100,
     minWidth: 20,
     maxWidth: 150,
@@ -172,7 +181,7 @@ export const DEFAULT_JOB_TASK_TABLE_COLUMNS: JobTaskTableColumnsConfig = {
   },
   product_update_status: {
     visible: true,
-    order: 12,
+    order: 13,
     width: 100,
     minWidth: 20,
     maxWidth: 150,
@@ -181,7 +190,7 @@ export const DEFAULT_JOB_TASK_TABLE_COLUMNS: JobTaskTableColumnsConfig = {
   },
   drawing_upload_status: {
     visible: true,
-    order: 13,
+    order: 14,
     width: 100,
     minWidth: 20,
     maxWidth: 150,

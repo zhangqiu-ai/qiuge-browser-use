@@ -39,3 +39,13 @@ export const getPriorityText = (priority: string): string => {
   };
   return priorityMap[priority] || priority;
 };
+
+export const getTaskTypeText = (taskType: string): string => {
+  const taskTypeMap: Record<string, string> = {
+    mold_modification: "改模",
+    new_mold: "新模",
+    product: "产品",
+    other: "其它",
+  };
+  return taskTypeMap[taskType] || taskType;
+};

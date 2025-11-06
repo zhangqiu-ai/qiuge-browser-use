@@ -34,6 +34,10 @@ export class JobTaskRoutes {
       apiPaths.JobTask.getPriorities,
       this.getPriorities.bind(this),
     );
+    this.router.get(
+      apiPaths.JobTask.getTaskTypes,
+      this.getTaskTypes.bind(this),
+    );
 
     // list and tree
     this.router.get(apiPaths.JobTask.getAll, this.list.bind(this));
@@ -107,6 +111,14 @@ export class JobTaskRoutes {
   private async getPriorities(_: Request, res: Response) {
     try {
       res.json(this.service.getPriorities());
+    } catch (e) {
+      res.status(500).json({ error: "failed" });
+    }
+  }
+
+  private async getTaskTypes(_: Request, res: Response) {
+    try {
+      res.json(this.service.getTaskTypes());
     } catch (e) {
       res.status(500).json({ error: "failed" });
     }
