@@ -15,6 +15,7 @@ import {
 } from "./common";
 import { initializeStore, appStore } from "./stores";
 import config from "../config";
+import log from "./common/logger";
 
 // 使用类型断言扩展app对象
 interface ElectronApp extends Electron.App {
@@ -64,6 +65,7 @@ if (!gotTheLock) {
 } else {
   // 监听第二个实例的启动请求
   app.on("second-instance", () => {
+    log.warn("检测到第二个实例启动，将焦点移至现有窗口");
     // 有人试图运行第二个实例，我们应该关注我们的窗口
     if (win) {
       if (win.isMinimized()) win.restore();
@@ -74,6 +76,7 @@ if (!gotTheLock) {
 
   // 创建主窗口
   const createWindow = async () => {
+    log.info("开始创建主窗口");
     await initializeStore(); // 初始化 store
 
     // 创建窗口状态管理器
@@ -95,6 +98,8 @@ if (!gotTheLock) {
         backgroundThrottling: false,
       },
     });
+
+    log.info("主窗口创建成功");
 
     const debugTools = appStore.get(config.appStoreKeys.debugMode, false);
 

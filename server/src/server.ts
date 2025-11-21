@@ -7,6 +7,7 @@ import express from "express";
 // WS modules
 import { registerWebSockets } from "./ws";
 import cors from "cors";
+import logger from "./utils/logger";
 
 // 获取当前文件的目录路径
 const __filename = fileURLToPath(import.meta.url);
@@ -161,7 +162,7 @@ class Server {
 
     // 请求日志
     this.app.use((req, _, next) => {
-      console.log(`${new Date().toISOString()} - ${req.method} ${req.path}`);
+      logger.debug(`${req.method} ${req.path}`);
       next();
     });
   }
@@ -248,7 +249,7 @@ class Server {
 
     // 错误处理中间件
     this.app.use((err: any, _: express.Request, res: express.Response) => {
-      console.error("服务器错误:", err);
+      logger.error("服务器错误", err);
       res.status(500).json({
         error: "服务器内部错误",
         message:
@@ -261,29 +262,29 @@ class Server {
   async start() {
     try {
       // 初始化数据库
-      console.log("🔄 正在初始化数据库...");
+      logger.info("🔄 正在初始化数据库...");
       await this.db.initialize();
-      console.log("✅ 数据库初始化完成");
+      logger.info("✅ 数据库初始化完成");
 
       // 启动 HTTP 服务器
       const server = this.app.listen(this.port, () => {
-        console.log("🚀 Node.js 后端服务 (TS) 启动成功!");
-        console.log(`📡 本地访问地址: http://localhost:${this.port}`);
-        console.log(`📡 局域网访问地址: http://<您的主机IP>:${this.port}`);
+        logger.info("🚀 Node.js 后端服务 (TS) 启动成功!");
+        logger.info(`📡 本地访问地址: http://localhost:${this.port}`);
+        logger.info(`📡 局域网访问地址: http://<您的主机IP>:${this.port}`);
       });
 
       // 添加服务器错误处理
       server.on("error", (err: any) => {
         if (err.code === "EADDRINUSE") {
-          console.error(
+          logger.error(
             `❌ 端口 ${this.port} 已被占用，请检查是否有其他服务在使用此端口`,
           );
-          console.error("💡 解决方案:");
-          console.error("   1. 等待几秒后重试");
-          console.error("   2. 手动终止占用端口的进程");
-          console.error("   3. 修改配置文件中的端口号");
+          logger.error("💡 解决方案:");
+          logger.error("   1. 等待几秒后重试");
+          logger.error("   2. 手动终止占用端口的进程");
+          logger.error("   3. 修改配置文件中的端口号");
         } else {
-          console.error("❌ 服务器启动失败:", err);
+          logger.error("❌ 服务器启动失败", err);
         }
         process.exit(1);
       });
@@ -294,7 +295,7 @@ class Server {
       // 优雅关闭处理
       this.setupGracefulShutdown(server);
     } catch (error) {
-      console.error("❌ 服务器启动失败:", error);
+      logger.error("❌ 服务器启动失败", error as Error);
       process.exit(1);
     }
   }
@@ -311,20 +312,20 @@ class Server {
   // 设置优雅关闭
   private setupGracefulShutdown(server: any) {
     const shutdown = async (signal: string) => {
-      console.log(`\n📡 收到 ${signal} 信号，正在关闭服务器...`);
+      logger.info(`\n📡 收到 ${signal} 信号，正在关闭服务器...`);
 
       try {
         // 关闭HTTP服务器
         server.close(() => {
-          console.log("✅ HTTP服务器已关闭");
+          logger.info("✅ HTTP服务器已关闭");
         });
 
         await this.db.close();
-        console.log("✅ 数据库连接已关闭");
-        console.log("✅ 服务器已安全关闭");
+        logger.info("✅ 数据库连接已关闭");
+        logger.info("✅ 服务器已安全关闭");
         process.exit(0);
       } catch (error) {
-        console.error("❌ 关闭服务器时发生错误:", error);
+        logger.error("❌ 关闭服务器时发生错误", error as Error);
         process.exit(1);
       }
     };
@@ -332,11 +333,11 @@ class Server {
     process.on("SIGINT", () => shutdown("SIGINT"));
     process.on("SIGTERM", () => shutdown("SIGTERM"));
     process.on("uncaughtException", (error: any) => {
-      console.error("❌ 未捕获的异常:", error);
+      logger.error("❌ 未捕获的异常", error);
       shutdown("uncaughtException");
     });
     process.on("unhandledRejection", (reason: any) => {
-      console.error("❌ 未处理的 Promise 拒绝:", reason);
+      logger.error("❌ 未处理的 Promise 拒绝", reason);
       shutdown("unhandledRejection");
     });
   }
