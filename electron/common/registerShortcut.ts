@@ -1,7 +1,9 @@
 import { globalShortcut, BrowserWindow } from "electron";
 import log from "./logger";
+
 import { appStore } from "../stores";
-import config from "../../config";
+// 直接引用 index 文件
+import config from "../../config/index";
 
 // 验证快捷键
 const validateShortcut = (shortcut: string) => {

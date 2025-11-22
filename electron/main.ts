@@ -12,6 +12,7 @@ import {
   createTray,
   appStartRegisterShortcut,
   setupAutoUpdater,
+  serverManager,
 } from "./common";
 import { initializeStore, appStore } from "./stores";
 import config from "../config";
@@ -190,13 +191,38 @@ if (!gotTheLock) {
     }
   });
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     // 处理警告
     handleWarnings();
+
+    // 只在生产模式下启动 Node.js 服务器
+    // 开发模式下通过 nodemon 独立启动服务器
+    if (app.isPackaged) {
+      log.info("正在启动 Node.js 后端服务器...");
+      const serverStarted = await serverManager.start();
+
+      if (!serverStarted) {
+        log.error("服务器启动失败，应用将继续运行但功能可能受限");
+      }
+    } else {
+      log.info("开发模式：服务器由 nodemon 独立管理");
+    }
+
     // 创建窗口
     createWindow().then(() => {
       // 处理主进程事件
       mainHandle(win as BrowserWindow);
     });
+  });
+
+  // 应用退出前关闭服务器（仅生产模式）
+  app.on("before-quit", async (event) => {
+    if (app.isPackaged && serverManager.isServerRunning()) {
+      event.preventDefault();
+      log.info("应用退出中，正在关闭服务器...");
+      await serverManager.stop();
+      electronApp.isQuitting = true;
+      app.quit();
+    }
   });
 }

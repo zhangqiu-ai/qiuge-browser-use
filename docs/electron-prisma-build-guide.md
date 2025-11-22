@@ -1,0 +1,74 @@
+# Electron + Prisma + SQLite 打包问题排查与解决方案
+
+## 问题描述
+
+在将 Mold ERP 系统打包为 Electron 应用时，后端服务器（Node.js/Express）无法启动，并在日志中报错：
+
+```
+Error: Cannot find module '.prisma/client/default'
+```
+
+这表明打包后的环境无法正确解析 Prisma Client 生成的代码和二进制文件。
+
+## 原因分析
+
+1. **模块解析冲突**：项目根目录为 ESM (`"type": "module"`)，但打包后的 Electron 主进程和后端服务倾向于使用 CommonJS。
+2. **ASAR 限制**：Electron 默认将应用打包为 ASAR 归档文件。Prisma Client 包含动态生成的代码和原生二进制文件 (`query-engine`)。
+   - 原生二进制文件无法直接从 ASAR 中执行。
+   - `.prisma` 等点号开头的目录在 ASAR 打包/解压规则中容易被忽略或处理不当，导致模块路径断裂。
+
+## 最终解决方案
+
+核心思路是**将 Prisma Client 相关文件作为外部资源 (`extraResources`) 提取出 ASAR**，保持其在文件系统中的完整结构，避免 ASAR 带来的解析问题。
+
+### 1. 修改 `package.json`
+
+在 `build` 配置中，添加 `extraResources` 字段，将 `node_modules` 中的 Prisma 相关目录显式复制到打包后的 `resources` 目录下。
+
+```json
+{
+  "build": {
+    // ... 其他配置
+    "asar": true,
+    "extraResources": [
+      {
+        "from": "node_modules/.prisma",
+        "to": "node_modules/.prisma"
+      },
+      {
+        "from": "node_modules/@prisma/client",
+        "to": "node_modules/@prisma/client"
+      }
+    ],
+    "files": [
+      // ...
+      "dist-electron/**/*.js",
+      "dist-electron/**/*.cjs",
+      "dist-electron/**/*.json"
+      // 确保不重复打包到 ASAR 中，虽然 extraResources 会处理，但显式排除更安全（可选）
+      // "!dist-electron/.prisma/**/*"
+    ],
+    "asarUnpack": ["**/*.node", "**/*.dll"]
+  }
+}
+```
+
+### 2. 确保打包前准备脚本 (`scripts/prebuild.js`) 正确
+
+虽然最终方案主要依赖 `extraResources`，但 `prebuild.js` 仍需确保基本的 Prisma Client 已经生成。
+
+- 确保在打包前运行了 `prisma generate`。
+- 之前尝试的将 `.prisma` 复制到 `dist-electron` 的步骤可以移除，因为我们现在直接引用 `node_modules` 中的源文件。
+
+### 3. 服务器代码调整 (已完成)
+
+确保后端代码能适配 CommonJS 环境（即使项目是 ESM）。我们在 `dist-electron` 下生成了特定的 `package.json` (`{"type": "commonjs"}`) 来强制 Node.js 以 CommonJS 模式加载服务器代码。
+
+## 验证结果
+
+通过上述配置，打包后的应用结构中，`resources` 目录下会出现 `node_modules/.prisma` 和 `node_modules/@prisma/client`。Electron 运行时的 Node.js 进程能够成功解析这些外部模块，从而正常启动后端服务器。
+
+## 常用命令
+
+- **生成 Prisma Client**: `npm run db:generate`
+- **打包应用**: `npm run electron:build`

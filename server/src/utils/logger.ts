@@ -2,8 +2,22 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+// 兼容 ES module 和 CommonJS
+// 开发模式（tsx）：ES module，使用 import.meta.url
+// 生产模式（编译后）：CommonJS，使用原生 __dirname
+let moduleDir: string;
+
+try {
+  // 尝试 ES module 方式
+  // 使用 new Function 绕过 TypeScript 在 CommonJS 模式下的 import.meta 检查
+  const importMetaUrl = new Function("return import.meta.url")();
+  moduleDir = path.dirname(fileURLToPath(importMetaUrl));
+} catch {
+  // CommonJS 模式 - TypeScript 编译后会注入全局 __dirname
+  moduleDir = typeof __dirname !== "undefined" ? __dirname : process.cwd();
+}
+
+const currentDir = moduleDir;
 
 // 日志级别
 export enum LogLevel {
@@ -25,12 +39,18 @@ class Logger {
   private logDir: string;
   private logFile: string;
   private logLevel: LogLevel;
-  private maxLogSize: number; // 最大日志文件大小（字节）
-  private maxLogFiles: number; // 保留的最大日志文件数
+  private maxLogSize: number;
+  private maxLogFiles: number;
 
   constructor() {
-    // 日志目录位于项目根目录
-    this.logDir = path.join(__dirname, "../../../logs");
+    // 优先使用环境变量中的日志目录（Electron 打包后会注入）
+    if (process.env.LOG_DIR) {
+      this.logDir = process.env.LOG_DIR;
+    } else {
+      // 回退到相对路径（开发模式）
+      this.logDir = path.join(currentDir, "../../../logs");
+    }
+
     this.logFile = path.join(this.logDir, "backend.log");
     this.logLevel = (process.env.LOG_LEVEL as LogLevel) || LogLevel.INFO;
     this.maxLogSize = 5 * 1024 * 1024; // 5MB

@@ -12,14 +12,15 @@
     "clean": "npx rimraf node_modules/.vite dist dist-electron",
     "dev": "concurrently \"npm run server:dev\" \"vite --mode=electron\"",
     "build": "npm run ts:check && vite build",
-    "electron:build": "npm run build && electron-builder",
+    "prebuild": "node scripts/prebuild.js",
+    "electron:build": "npm run prebuild && npm run build && electron-builder",
     "electron:dev": "concurrently \"npm run server:dev\" \"vite --mode=electron\"",
     "react:dev": "vite --port 5173 --mode=web",
     "electron:start": "npm run build && npm run server:build && concurrently \"npm run server:start\" \"electron .\"",
     "electron:watch": "vite --mode=electron --watch",
     "server:dev": "nodemon",
-    "server:build": "tsc server/src/server.ts --outDir dist-electron --target es2020 --module commonjs --esModuleInterop --allowSyntheticDefaultImports --skipLibCheck",
-    "server:start": "node dist-electron/server.js",
+    "server:build": "tsc --project tsconfig.server.json",
+    "server:start": "node dist-electron/server.cjs",
     "server:clean": "powershell -ExecutionPolicy Bypass -File scripts/clean-port.ps1",
     "db:generate": "npx prisma generate",
     "db:migrate": "npx prisma migrate dev",
@@ -33,7 +34,21 @@
   "build": {
     "productName": "mold-management-system",
     "appId": "com.qiuge.mold-management-system",
+    "extraResources": [
+      {
+        "from": "node_modules/.prisma",
+        "to": "node_modules/.prisma"
+      },
+      {
+        "from": "node_modules/@prisma/client",
+        "to": "node_modules/@prisma/client"
+      }
+    ],
     "asar": true,
+    "asarUnpack": [
+      "**/*.node",
+      "**/*.dll"
+    ],
     "directories": {
       "output": "dist_electron",
       "buildResources": "electron/resources"
@@ -44,12 +59,20 @@
     },
     "files": [
       "dist/**/*",
-      "dist-electron/**/*",
+      "dist-electron/**/*.js",
+      "dist-electron/**/*.cjs",
+      "dist-electron/**/*.mjs",
+      "dist-electron/**/*.json",
+      "!dist-electron/.prisma/**/*",
       "icon.ico",
       "icon.png",
-      "config/*",
+      "config/**/*",
       ".env",
-      "server/prisma/schema.prisma"
+      "server/prisma/**/*",
+      "node_modules/.prisma/**/*",
+      "node_modules/@prisma/client/**/*",
+      "!node_modules/.prisma/**/libquery_engine-*",
+      "node_modules/.prisma/**/libquery_engine-*-windows-*"
     ],
     "win": {
       "target": [
