@@ -1,0 +1,87 @@
+// 统一的环境变量加载模块
+// 该模块必须在应用的最开始被导入，以确保环境变量在任何其他模块使用前加载
+
+import dotenv from "dotenv";
+import path from "path";
+import { fileURLToPath } from "url";
+
+// 兼容 ES module 和 CommonJS
+let moduleDir: string;
+try {
+  // 尝试 ES module 方式
+  // 使用 new Function 绕过 TypeScript 在 CommonJS 模式下的 import.meta 检查
+  const importMetaUrl = new Function("return import.meta.url")();
+  moduleDir = path.dirname(fileURLToPath(importMetaUrl));
+} catch {
+  // CommonJS 模式 - TypeScript 编译后会注入全局 __dirname
+  moduleDir = typeof __dirname !== "undefined" ? __dirname : process.cwd();
+}
+
+const currentDir = moduleDir;
+const isProd = process.env.NODE_ENV === "production";
+
+// 确定 .env 路径
+let envPath: string;
+
+if (isProd) {
+  // 生产环境：在 dist-electron 下 (server.cjs 同级目录的上一级)
+  envPath = path.resolve(currentDir, "../.env");
+  console.log(
+    `[EnvLoader] Production mode detected. Using envPath: ${envPath}`,
+  );
+} else {
+  // 开发环境：更可靠的方式是使用 process.cwd()，因为 nodemon 通常在项目根目录运行
+  const projectRoot = process.cwd();
+  console.log(
+    `[EnvLoader] Development mode detected. Project root: ${projectRoot}`,
+  );
+
+  // 1. 尝试加载 server/.env (优先级较高，或者是用户指定的)
+  const serverEnvPath = path.join(projectRoot, "server", ".env");
+  const serverEnvResult = dotenv.config({ path: serverEnvPath });
+
+  if (serverEnvResult.error) {
+    console.log(
+      `[EnvLoader] server/.env not found or failed to load: ${serverEnvResult.error.message}`,
+    );
+  } else {
+    console.log(`[EnvLoader] Loaded server/.env`);
+  }
+
+  // 2. 尝试加载 .env (根目录)
+  const rootEnvPath = path.join(projectRoot, ".env");
+  const rootEnvResult = dotenv.config({ path: rootEnvPath });
+
+  if (rootEnvResult.error) {
+    console.log(
+      `[EnvLoader] .env (root) not found or failed to load: ${rootEnvResult.error.message}`,
+    );
+  } else {
+    console.log(`[EnvLoader] Loaded .env (root)`);
+  }
+
+  // 设置 envPath 用于最后的日志输出（虽然这里已经加载过了）
+  envPath = serverEnvPath;
+}
+
+// 在开发环境中，上面已经加载了。在生产环境中，这里执行加载。
+if (isProd) {
+  console.log(`[EnvLoader] Loading env from: ${envPath}`);
+  const result = dotenv.config({ path: envPath });
+
+  if (result.error) {
+    console.warn(
+      `[EnvLoader] Failed to load .env from ${envPath}`,
+      result.error,
+    );
+  } else {
+    console.log(
+      `[EnvLoader] Environment loaded successfully. DATABASE_URL is ${process.env.DATABASE_URL ? "set" : "not set"}`,
+    );
+  }
+} else {
+  // Dev 环境最后的检查
+  console.log(
+    `[EnvLoader] Dev Environment check. DATABASE_URL is ${process.env.DATABASE_URL ? "set" : "not set"}`,
+  );
+}

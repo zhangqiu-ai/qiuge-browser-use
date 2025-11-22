@@ -1,35 +1,12 @@
 // 主服务器文件 - 模块化架构
 
-import dotenv from "dotenv";
-import path from "path";
-import { fileURLToPath } from "url";
+import "./env"; // 必须在第一行导入，确保环境变量最先加载
 import express from "express";
+
 // WS modules
 import { registerWebSockets } from "./ws";
 import cors from "cors";
 import logger from "./utils/logger";
-
-// 兼容 ES module 和 CommonJS
-// 开发模式（tsx）：ES module，使用 import.meta.url
-// 生产模式（编译后）：CommonJS，使用原生 __dirname
-let moduleDir: string;
-
-try {
-  // 尝试 ES module 方式
-  // 使用 new Function 绕过 TypeScript 在 CommonJS 模式下的 import.meta 检查
-  const importMetaUrl = new Function("return import.meta.url")();
-  moduleDir = path.dirname(fileURLToPath(importMetaUrl));
-} catch {
-  // CommonJS 模式 - TypeScript 编译后会注入全局 __dirname
-  moduleDir = typeof __dirname !== "undefined" ? __dirname : process.cwd();
-}
-
-const currentDir = moduleDir;
-
-// 从 server 目录下的 .env 文件加载环境变量
-dotenv.config({
-  path: path.resolve(currentDir, "../.env"),
-});
 import { DatabaseConnection } from "./database/connection";
 import { UserService } from "./services/userService";
 import { UserRoutes } from "./routes/userRoutes";
