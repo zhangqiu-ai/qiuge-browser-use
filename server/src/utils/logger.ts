@@ -159,16 +159,14 @@ class Logger {
       // 写入日志文件
       fs.appendFileSync(this.logFile, formattedMessage, "utf8");
 
-      // 开发模式下同时输出到控制台
-      if (process.env.NODE_ENV === "development") {
-        const consoleMethod =
-          level === LogLevel.ERROR
-            ? console.error
-            : level === LogLevel.WARN
-              ? console.warn
-              : console.log;
-        consoleMethod(formattedMessage.trim());
-      }
+      // 始终输出到控制台，以便父进程 (Electron Main) 可以捕获日志并监控状态
+      const consoleMethod =
+        level === LogLevel.ERROR
+          ? console.error
+          : level === LogLevel.WARN
+            ? console.warn
+            : console.log;
+      consoleMethod(formattedMessage.trim());
     } catch (error) {
       console.error("写入日志失败:", error);
     }

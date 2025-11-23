@@ -353,12 +353,8 @@ export const getFilteredRoutes = (routes: AppRoute[]): AppRoute[] => {
 };
 
 export const getRouteObjects = (routes: AppRoute[]): RouteObject[] => {
-  console.log("routes", routes);
-
   // Filter routes based on authentication requirements
   const filteredRoutes = getFilteredRoutes(routes);
-
-  console.log("filteredRoutes", filteredRoutes);
 
   return filteredRoutes.map((route) => {
     const routeObject: RouteObject = {

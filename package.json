@@ -1,7 +1,7 @@
 {
-  "name": "mold-management-system",
+  "name": "qiuge-erp",
   "private": true,
-  "version": "0.0.1",
+  "version": "0.0.2",
   "type": "module",
   "description": "mold management system",
   "author": {
@@ -32,8 +32,8 @@
     "lint:lint-staged": "lint-staged"
   },
   "build": {
-    "productName": "mold-management-system",
-    "appId": "com.qiuge.mold-management-system",
+    "productName": "qiuge-erp",
+    "appId": "com.qiuge.qiuge-erp",
     "extraResources": [
       {
         "from": "node_modules/.prisma",
@@ -55,7 +55,7 @@
     },
     "publish": {
       "provider": "generic",
-      "url": "http://47.116.21.233:9100/mold-management-system-setup"
+      "url": "http://47.116.21.233:9100/qiuge-erp-setup"
     },
     "files": [
       "dist/**/*",
