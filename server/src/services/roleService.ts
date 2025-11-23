@@ -1,6 +1,4 @@
-// 基于 Prisma 的角色服务模块
-
-import { PrismaClient, Role } from "@prisma/client";
+import { Role } from "@prisma/client";
 import {
   RoleCreate,
   RoleUpdate,
@@ -12,9 +10,9 @@ import {
 } from "../models/role";
 
 export class RoleService {
-  private prisma: PrismaClient;
+  private prisma: any;
 
-  constructor(prisma: PrismaClient) {
+  constructor(prisma: any) {
     this.prisma = prisma;
   }
 
@@ -24,7 +22,7 @@ export class RoleService {
       data: {
         name: roleData.name,
         description: roleData.description,
-        permissions: JSON.stringify(roleData.permissions || []),
+        permissions: roleData.permissions || [],
       },
     });
 
@@ -74,11 +72,11 @@ export class RoleService {
       this.prisma.role.count(),
     ]);
 
-    const roleReads: RoleRead[] = roles.map((role) => ({
+    const roleReads: RoleRead[] = roles.map((role: any) => ({
       id: role.id,
       name: role.name,
       description: role.description || undefined,
-      permissions: JSON.parse(role.permissions || "[]"),
+      permissions: role.permissions as any,
       created_at: role.created_at.toISOString(),
       updated_at: role.updated_at.toISOString(),
       user_count: role._count.users,
@@ -98,7 +96,7 @@ export class RoleService {
     if (roleData.description !== undefined)
       updateData.description = roleData.description;
     if (roleData.permissions !== undefined) {
-      updateData.permissions = JSON.stringify(roleData.permissions);
+      updateData.permissions = roleData.permissions;
     }
 
     const role = await this.prisma.role.update({
@@ -175,7 +173,7 @@ export class RoleService {
         await this.updateRole(role.id, { permissions: defaultPermissions });
       } else {
         // 非严格模式：只追加新增权限
-        const existing = new Set(JSON.parse(role.permissions || "[]"));
+        const existing = new Set((role.permissions as any) || []);
         const newPermissions = [...existing];
 
         for (const perm of defaultPermissions) {
@@ -196,11 +194,11 @@ export class RoleService {
     const role = await this.getRoleById(roleId);
     if (!role) return;
 
-    const rolePermissions = JSON.parse(role.permissions || "[]");
+    const rolePermissions = role.permissions || [];
 
     await this.prisma.user.updateMany({
       where: { role_id: roleId },
-      data: { permissions: JSON.stringify(rolePermissions) },
+      data: { permissions: rolePermissions },
     });
   }
 
@@ -219,7 +217,7 @@ export class RoleService {
   hasPermission(role: Role, permission: string | Permission): boolean {
     const permStr =
       typeof permission === "string" ? permission : String(permission);
-    const rolePermissions = JSON.parse(role.permissions || "[]");
+    const rolePermissions: string[] = (role.permissions as any) || [];
     return rolePermissions.includes(permStr);
   }
 
@@ -243,7 +241,7 @@ export class RoleService {
 
     const permStr =
       typeof permission === "string" ? permission : String(permission);
-    const permissions = JSON.parse(role.permissions || "[]");
+    const permissions: string[] = (role.permissions as any) || [];
 
     if (!permissions.includes(permStr)) {
       permissions.push(permStr);
@@ -263,7 +261,7 @@ export class RoleService {
 
     const permStr =
       typeof permission === "string" ? permission : String(permission);
-    const permissions = JSON.parse(role.permissions || "[]").filter(
+    const permissions: string[] = ((role.permissions as any) || []).filter(
       (p: string) => p !== permStr,
     );
 
@@ -292,7 +290,7 @@ export class RoleService {
       id: role.id,
       name: role.name,
       description: role.description || undefined,
-      permissions: JSON.parse(role.permissions || "[]"),
+      permissions: role.permissions as any,
       created_at: role.created_at.toISOString(),
       updated_at: role.updated_at.toISOString(),
       user_count: role._count?.users || 0,

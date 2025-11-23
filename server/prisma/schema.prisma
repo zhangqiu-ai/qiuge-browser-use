@@ -103,7 +103,7 @@ model Job_task {
 
   // status & payload
   status                 String   @default("pending")
-  images                 Json     @default("[]")
+  images                 String   @default("[]") // JSON string for SQLite
   product_update_status  String   @default("pending")
   drawing_upload_status  String   @default("pending")
 
@@ -144,7 +144,7 @@ model Job_task_log {
   user_id    String
   log_type   String
   content    String?
-  images     Json     @default("[]")
+  images     String   @default("[]") // JSON string for SQLite
   created_at DateTime @default(now())
 
   // relations
@@ -161,7 +161,7 @@ model Task_template {
   description   String?
   category      String
   module_type   String
-  template_data Json
+  template_data String // JSON string for SQLite
   is_system     Boolean  @default(false)
   is_active     Boolean  @default(true)
   created_by_id String?
@@ -203,13 +203,13 @@ model Mold {
   maintenance_cycle      Int?
   last_maintenance_date  DateTime?
   technical_requirements String?
-  design_files           Json      @default("[]")
+  design_files           String    @default("[]") // JSON string for SQLite
   estimated_cost         Float?
   actual_cost            Float?
   notes                  String?
   is_active              Boolean   @default(true)
-  attributes             Json      @default("{}")
-  images                 Json      @default("[]")
+  attributes             String    @default("{}") // JSON string for SQLite
+  images                 String    @default("[]") // JSON string for SQLite
   created_at             DateTime  @default(now())
   updated_at             DateTime  @updatedAt
 
@@ -231,7 +231,7 @@ model Steel {
   notes              String?
   is_active          Boolean   @default(true)
   supplier_id        String?
-  attributes         Json      @default("{}")
+  attributes         String    @default("{}") // JSON string for SQLite
   created_at         DateTime  @default(now())
   updated_at         DateTime  @updatedAt
 
@@ -254,7 +254,7 @@ model Plastic {
   notes              String?
   is_active          Boolean   @default(true)
   supplier_id        String?
-  attributes         Json      @default("{}")
+  attributes         String    @default("{}") // JSON string for SQLite
   created_at         DateTime  @default(now())
   updated_at         DateTime  @updatedAt
 
@@ -277,7 +277,7 @@ model Supplier {
   payment_terms  String?
   is_active      Boolean   @default(true)
   notes          String?
-  attributes     Json      @default("{}")
+  attributes     String    @default("{}") // JSON string for SQLite
   created_at     DateTime  @default(now())
   updated_at     DateTime  @updatedAt
 
@@ -296,21 +296,21 @@ model Product {
   quotation_id          String?
   mold_id                String?
   plastic_id             String?
-  images                 Json      @default("[]")
-  specifications         Json      @default("{}")
-  technical_parameters   Json      @default("{}")
-  packaging_info         Json      @default("{}")
+  images                 String    @default("[]") // JSON string for SQLite
+  specifications         String    @default("{}") // JSON string for SQLite
+  technical_parameters   String    @default("{}") // JSON string for SQLite
+  packaging_info         String    @default("{}") // JSON string for SQLite
   quality_requirements   String?
   production_cycle       Int?
   min_order_quantity     Int?
   annual_demand          Int?
   unit_cost              Float?
   target_price           Float?
-  design_files           Json      @default("[]")
+  design_files           String    @default("[]") // JSON string for SQLite
   status                 String    @default("planning")
   is_active              Boolean   @default(true)
   notes                  String?
-  attributes             Json      @default("{}")
+  attributes             String    @default("{}") // JSON string for SQLite
   created_at             DateTime  @default(now())
   updated_at             DateTime  @updatedAt
 
@@ -336,9 +336,9 @@ model Project {
   planned_end_date   DateTime?
   actual_start_date  DateTime?
   actual_end_date    DateTime?
-  product_ids        Json      @default("[]") // List of product IDs
-  mold_ids           Json      @default("[]") // List of mold IDs
-  attributes         Json      @default("{}")
+  product_ids        String    @default("[]") // JSON string for SQLite
+  mold_ids           String    @default("[]") // JSON string for SQLite
+  attributes         String    @default("{}") // JSON string for SQLite
   created_at         DateTime  @default(now())
   updated_at         DateTime  @updatedAt
 
@@ -364,10 +364,10 @@ model Mold_development {
   actual_end_date      DateTime?
   progress             Int       @default(0)
   delay_days           Int       @default(0)
-  issues               Json      @default("[]") // List of issue objects
-  attachments          Json      @default("[]") // List of attachment objects
+  issues               String    @default("[]") // JSON string for SQLite
+  attachments          String    @default("[]") // JSON string for SQLite
   notes                String?
-  attributes           Json      @default("{}")
+  attributes           String    @default("{}") // JSON string for SQLite
   created_at           DateTime  @default(now())
   updated_at           DateTime  @updatedAt
 
@@ -388,7 +388,7 @@ model Mold_modification {
   mold_id              String    // Will add foreign key when Mold model exists
   development_id       String?   // Will add foreign key when MoldDevelopment model exists
   assigned_to_id       String?
-  modification_details Json      @default("[]") // List of modification detail objects
+  modification_details String    @default("[]") // JSON string for SQLite
   planned_start_date   DateTime?
   planned_end_date     DateTime?
   actual_start_date    DateTime?
@@ -398,12 +398,12 @@ model Mold_modification {
   status               String    @default("pending")
   priority             Int       @default(0)
   verification_method  String?
-  verification_result  Json?     // Verification result object
-  attachments          Json      @default("[]") // List of attachment objects
+  verification_result  String?   // JSON string for SQLite
+  attachments          String    @default("[]") // JSON string for SQLite
   notes                String?
   technical_requirements String?
   quality_standards    String?
-  attributes           Json      @default("{}")
+  attributes           String    @default("{}") // JSON string for SQLite
   created_at           DateTime  @default(now())
   updated_at           DateTime  @updatedAt
 
@@ -444,7 +444,7 @@ model Customer {
   tax_id      String?
   is_active   Boolean   @default(true)
   notes       String?
-  attributes  Json      @default("{}")
+  attributes  String    @default("{}") // JSON string for SQLite
   created_at  DateTime  @default(now())
   updated_at  DateTime  @updatedAt
 
@@ -466,8 +466,8 @@ model Quotation {
   total                Float
   notes                String?
   terms_and_conditions String?
-  items                Json      @default("[]") // List of quotation items
-  attributes           Json      @default("{}")
+  items                String    @default("[]") // JSON string for SQLite
+  attributes           String    @default("{}") // JSON string for SQLite
   customer_id          String    // Will add foreign key when Customer model exists
   // 模具技术参数
   mold_type            String?
@@ -498,7 +498,7 @@ model Product_assembly {
   notes             String?
   is_active         Boolean   @default(true)
   is_deleted        Boolean   @default(false)
-  attributes        Json      @default("{}")
+  attributes        String    @default("{}") // JSON string for SQLite
   created_at        DateTime  @default(now())
   updated_at        DateTime  @updatedAt
 
@@ -513,7 +513,7 @@ model User_setting {
   id            String    @id @default(uuid())
   user_id       String
   setting_key   String
-  setting_value Json?
+  setting_value String?   // JSON string for SQLite
   description   String?
   created_at    DateTime  @default(now())
   updated_at    DateTime  @updatedAt

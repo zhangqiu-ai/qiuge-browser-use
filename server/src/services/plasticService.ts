@@ -1,10 +1,9 @@
-import { PrismaClient } from "@prisma/client";
 import { PlasticCreate, PlasticQuery, PlasticUpdate } from "../models/plastic";
 
 export class PlasticService {
-  private prisma: PrismaClient;
+  private prisma: any;
 
-  constructor(prisma: PrismaClient) {
+  constructor(prisma: any) {
     this.prisma = prisma;
   }
 
@@ -30,13 +29,13 @@ export class PlasticService {
       if (params.status) where.status = params.status;
 
       const [items, count] = await Promise.all([
-        (this.prisma as any).plastic.findMany({
+        this.prisma.plastic.findMany({
           where,
           skip,
           take: limit,
           orderBy: { created_at: "desc" },
         }),
-        (this.prisma as any).plastic.count({ where }),
+        this.prisma.plastic.count({ where }),
       ]);
 
       return { data: items, count };
@@ -47,7 +46,7 @@ export class PlasticService {
 
   async getById(id: string) {
     try {
-      return await (this.prisma as any).plastic.findUnique({ where: { id } });
+      return await this.prisma.plastic.findUnique({ where: { id } });
     } catch {
       return null;
     }
@@ -58,7 +57,7 @@ export class PlasticService {
 
     // Check if material_code already exists
     try {
-      const existing = await (this.prisma as any).plastic.findFirst({
+      const existing = await this.prisma.plastic.findFirst({
         where: { material_code: data.material_code },
       });
       if (existing) {
@@ -71,7 +70,7 @@ export class PlasticService {
     // Validate supplier exists (if supplier table exists)
     if (data.supplier_id) {
       try {
-        const supplier = await (this.prisma as any).supplier.findUnique({
+        const supplier = await this.prisma.supplier.findUnique({
           where: { id: data.supplier_id },
         });
         if (!supplier) {
@@ -84,7 +83,7 @@ export class PlasticService {
     }
 
     try {
-      return await (this.prisma as any).plastic.create({
+      return await this.prisma.plastic.create({
         data: {
           material_code: data.material_code,
           material_name: data.material_name,
@@ -118,7 +117,7 @@ export class PlasticService {
 
     // Check material_code uniqueness if changed
     if (data.material_code && data.material_code !== existing.material_code) {
-      const duplicate = await (this.prisma as any).plastic.findFirst({
+      const duplicate = await this.prisma.plastic.findFirst({
         where: { material_code: data.material_code, id: { not: id } },
       });
       if (duplicate) {
@@ -146,7 +145,7 @@ export class PlasticService {
     updateData.updated_at = now;
 
     try {
-      return await (this.prisma as any).plastic.update({
+      return await this.prisma.plastic.update({
         where: { id },
         data: updateData,
       });
@@ -163,7 +162,7 @@ export class PlasticService {
 
     try {
       // Soft delete by setting is_active to false
-      await (this.prisma as any).plastic.update({
+      await this.prisma.plastic.update({
         where: { id },
         data: {
           is_active: false,

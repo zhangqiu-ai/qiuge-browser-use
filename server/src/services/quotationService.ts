@@ -1,4 +1,3 @@
-import { PrismaClient } from "@prisma/client";
 import {
   QuotationCreate,
   QuotationQuery,
@@ -7,9 +6,9 @@ import {
 } from "../models/quotation";
 
 export class QuotationService {
-  private prisma: PrismaClient;
+  private prisma: any;
 
-  constructor(prisma: PrismaClient) {
+  constructor(prisma: any) {
     this.prisma = prisma;
   }
 
@@ -43,13 +42,13 @@ export class QuotationService {
       }
 
       const [items, count] = await Promise.all([
-        (this.prisma as any).quotation.findMany({
+        this.prisma.quotation.findMany({
           where,
           skip,
           take: limit,
           orderBy: { created_at: "desc" },
         }),
-        (this.prisma as any).quotation.count({ where }),
+        this.prisma.quotation.count({ where }),
       ]);
 
       return { data: items, count };
@@ -60,7 +59,7 @@ export class QuotationService {
 
   async getById(id: string) {
     try {
-      return await (this.prisma as any).quotation.findUnique({
+      return await this.prisma.quotation.findUnique({
         where: { id },
       });
     } catch {
@@ -84,7 +83,7 @@ export class QuotationService {
         quotationNumber = `QT-${timestamp}`;
       }
 
-      return await (this.prisma as any).quotation.create({
+      return await this.prisma.quotation.create({
         data: {
           quotation_number: quotationNumber,
           title: data.title,
@@ -154,7 +153,7 @@ export class QuotationService {
     updateData.updated_at = now;
 
     try {
-      return await (this.prisma as any).quotation.update({
+      return await this.prisma.quotation.update({
         where: { id },
         data: updateData,
       });
@@ -177,7 +176,7 @@ export class QuotationService {
     // - If there are associated products
 
     try {
-      await (this.prisma as any).quotation.delete({ where: { id } });
+      await this.prisma.quotation.delete({ where: { id } });
       return { message: "报价单删除成功" };
     } catch (e: any) {
       throw new Error(`Error deleting quotation: ${e.message}`);
@@ -197,7 +196,7 @@ export class QuotationService {
     const now = new Date();
 
     try {
-      return await (this.prisma as any).quotation.update({
+      return await this.prisma.quotation.update({
         where: { id },
         data: {
           status: QuotationStatus.APPROVED,
@@ -223,7 +222,7 @@ export class QuotationService {
     const rejectionNote = `拒绝原因: ${reason}`;
 
     try {
-      return await (this.prisma as any).quotation.update({
+      return await this.prisma.quotation.update({
         where: { id },
         data: {
           status: QuotationStatus.REJECTED,
@@ -251,7 +250,7 @@ export class QuotationService {
     const now = new Date();
 
     try {
-      return await (this.prisma as any).quotation.update({
+      return await this.prisma.quotation.update({
         where: { id },
         data: {
           status: QuotationStatus.ACCEPTED,

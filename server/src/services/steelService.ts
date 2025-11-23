@@ -1,4 +1,3 @@
-import { PrismaClient } from "@prisma/client";
 import {
   SteelCreate,
   SteelQuery,
@@ -7,9 +6,9 @@ import {
 } from "../models/steel";
 
 export class SteelService {
-  private prisma: PrismaClient;
+  private prisma: any;
 
-  constructor(prisma: PrismaClient) {
+  constructor(prisma: any) {
     this.prisma = prisma;
   }
 
@@ -77,13 +76,13 @@ export class SteelService {
       if (params.supplier_id) where.supplier_id = params.supplier_id;
 
       const [items, count] = await Promise.all([
-        (this.prisma as any).steel.findMany({
+        this.prisma.steel.findMany({
           where,
           skip,
           take: limit,
           orderBy: { created_at: "desc" },
         }),
-        (this.prisma as any).steel.count({ where }),
+        this.prisma.steel.count({ where }),
       ]);
 
       return { data: items, count };
@@ -94,7 +93,7 @@ export class SteelService {
 
   async getById(id: string) {
     try {
-      return await (this.prisma as any).steel.findUnique({ where: { id } });
+      return await this.prisma.steel.findUnique({ where: { id } });
     } catch {
       return null;
     }
@@ -105,7 +104,7 @@ export class SteelService {
 
     // Check if material_code already exists
     try {
-      const existing = await (this.prisma as any).steel.findFirst({
+      const existing = await this.prisma.steel.findFirst({
         where: { material_code: data.material_code },
       });
       if (existing) {
@@ -118,7 +117,7 @@ export class SteelService {
     // Validate supplier exists (if supplier table exists)
     if (data.supplier_id) {
       try {
-        const supplier = await (this.prisma as any).supplier.findUnique({
+        const supplier = await this.prisma.supplier.findUnique({
           where: { id: data.supplier_id },
         });
         if (!supplier) {
@@ -131,7 +130,7 @@ export class SteelService {
     }
 
     try {
-      return await (this.prisma as any).steel.create({
+      return await this.prisma.steel.create({
         data: {
           material_code: data.material_code,
           material_name: data.material_name,
@@ -165,7 +164,7 @@ export class SteelService {
 
     // Check material_code uniqueness if changed
     if (data.material_code && data.material_code !== existing.material_code) {
-      const duplicate = await (this.prisma as any).steel.findFirst({
+      const duplicate = await this.prisma.steel.findFirst({
         where: { material_code: data.material_code, id: { not: id } },
       });
       if (duplicate) {
@@ -193,7 +192,7 @@ export class SteelService {
     updateData.updated_at = now;
 
     try {
-      return await (this.prisma as any).steel.update({
+      return await this.prisma.steel.update({
         where: { id },
         data: updateData,
       });
@@ -209,7 +208,7 @@ export class SteelService {
     }
 
     try {
-      await (this.prisma as any).steel.delete({ where: { id } });
+      await this.prisma.steel.delete({ where: { id } });
       return { message: "钢料删除成功" };
     } catch (e: any) {
       throw new Error(`Error deleting steel: ${e.message}`);

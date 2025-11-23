@@ -99,9 +99,22 @@ export class AuthService {
 
   // 获取用户权限
   private getUserPermissions(user: any): string[] {
-    const userPermissions = JSON.parse(user.permissions || "[]");
+    const parsePermissions = (perms: any): string[] => {
+      if (Array.isArray(perms)) return perms;
+      if (typeof perms === "string") {
+        try {
+          const parsed = JSON.parse(perms);
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
+      }
+      return [];
+    };
+
+    const userPermissions = parsePermissions(user.permissions);
     const rolePermissions = user.role
-      ? JSON.parse(user.role.permissions || "[]")
+      ? parsePermissions(user.role.permissions)
       : [];
 
     // 合并用户权限和角色权限

@@ -1,4 +1,3 @@
-import { PrismaClient } from "@prisma/client";
 import {
   DrawingUploadStatus,
   JobTaskCreate,
@@ -11,9 +10,9 @@ import {
 } from "../models/jobTask";
 
 export class JobTaskService {
-  private prisma: PrismaClient;
+  private prisma: any; // Use any to support extended client
 
-  constructor(prisma: PrismaClient) {
+  constructor(prisma: any) {
     this.prisma = prisma;
   }
 
@@ -91,7 +90,7 @@ export class JobTaskService {
     };
 
     try {
-      return await (this.prisma as any).job_task.create({
+      return await this.prisma.job_task.create({
         data: {
           title: safe.title,
           task_content: safe.task_content,
@@ -157,7 +156,7 @@ export class JobTaskService {
 
   async update(id: string, data: JobTaskUpdate) {
     const now = new Date();
-    return await (this.prisma as any).job_task.update({
+    return await this.prisma.job_task.update({
       where: { id },
       data: {
         ...("title" in data ? { title: data.title } : {}),
@@ -221,7 +220,7 @@ export class JobTaskService {
 
   async getById(id: string) {
     try {
-      return await (this.prisma as any).job_task.findUnique({ where: { id } });
+      return await this.prisma.job_task.findUnique({ where: { id } });
     } catch {
       return null;
     }
@@ -290,13 +289,13 @@ export class JobTaskService {
       }
 
       const [items, count] = await Promise.all([
-        (this.prisma as any).job_task.findMany({
+        this.prisma.job_task.findMany({
           where,
           skip,
           take: limit,
           orderBy: [{ task_level: "asc" }, { task_order: "asc" }],
         }),
-        (this.prisma as any).job_task.count({ where }),
+        this.prisma.job_task.count({ where }),
       ]);
 
       return { data: items, count };
@@ -355,7 +354,7 @@ export class JobTaskService {
         }
       }
 
-      const allTasks = await (this.prisma as any).job_task.findMany({
+      const allTasks = await this.prisma.job_task.findMany({
         where,
         orderBy: [{ task_level: "asc" }, { task_order: "asc" }],
       });
@@ -385,7 +384,7 @@ export class JobTaskService {
 
   async move(id: string, req: JobTaskMoveRequest) {
     // Update parent and order; adjust siblings ordering is omitted for brevity
-    return await (this.prisma as any).job_task.update({
+    return await this.prisma.job_task.update({
       where: { id },
       data: {
         parent_task_id: req.parent_task_id || null,
@@ -396,7 +395,7 @@ export class JobTaskService {
 
   async accept(id: string) {
     const now = new Date();
-    return await (this.prisma as any).job_task.update({
+    return await this.prisma.job_task.update({
       where: { id },
       data: {
         status: JobTaskStatus.IN_PROGRESS,
@@ -408,7 +407,7 @@ export class JobTaskService {
 
   async complete(id: string) {
     const now = new Date();
-    return await (this.prisma as any).job_task.update({
+    return await this.prisma.job_task.update({
       where: { id },
       data: {
         status: JobTaskStatus.COMPLETED,
@@ -420,31 +419,31 @@ export class JobTaskService {
 
   async archive(id: string) {
     const now = new Date();
-    return await (this.prisma as any).job_task.update({
+    return await this.prisma.job_task.update({
       where: { id },
       data: { status: JobTaskStatus.ARCHIVED, updated_at: now },
     });
   }
 
   async remove(id: string) {
-    await (this.prisma as any).job_task.delete({ where: { id } });
+    await this.prisma.job_task.delete({ where: { id } });
     return true;
   }
 
   async listUnreadForUser(userId: string) {
     // If job_task_user_state exists, use it; otherwise fallback to assigned tasks
     try {
-      const states = await (this.prisma as any).job_task_user_state.findMany({
+      const states = await this.prisma.job_task_user_state.findMany({
         where: { user_id: userId, is_read: false },
       });
       const ids = states.map((s: any) => s.task_id);
       if (ids.length === 0) return [];
-      return await (this.prisma as any).job_task.findMany({
+      return await this.prisma.job_task.findMany({
         where: { id: { in: ids } },
       });
     } catch {
       // Fallback: return tasks assigned to the user and not archived
-      return await (this.prisma as any).job_task.findMany({
+      return await this.prisma.job_task.findMany({
         where: {
           assigned_to_id: userId,
           status: { not: JobTaskStatus.ARCHIVED },
@@ -455,7 +454,7 @@ export class JobTaskService {
 
   async markRead(taskId: string, userId: string) {
     try {
-      await (this.prisma as any).job_task_user_state.update({
+      await this.prisma.job_task_user_state.update({
         where: { task_id_user_id: { task_id: taskId, user_id: userId } } as any,
         data: { is_read: true, updated_at: new Date() },
       });

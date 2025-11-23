@@ -15,6 +15,7 @@ import type {
   UserLoginResponse,
   AvatarUpdateData,
 } from "./types";
+import { message } from "antd";
 
 export const authApi = {
   // 登录
@@ -99,6 +100,7 @@ export const authApi = {
     const response = await myAxios.get<RegisterCodeResponse>(
       `${config.apiPaths.auth.getRegisterCode}?email=${encodeURIComponent(data.email)}`,
     );
+    message.success("验证码是：" + response.data.data.verification_code);
     return response.data;
   },
 
@@ -117,6 +119,7 @@ export const authApi = {
     const response = await myAxios.get<ResetPasswordResponse>(
       `${config.apiPaths.auth.getResetPasswordCode}?email=${encodeURIComponent(data.email)}`,
     );
+    message.success("验证码是：" + response.data.data.verification_code);
     return response.data;
   },
 

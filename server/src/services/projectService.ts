@@ -1,4 +1,3 @@
-import { PrismaClient } from "@prisma/client";
 import {
   ProjectCreate,
   ProjectQuery,
@@ -8,9 +7,9 @@ import {
 } from "../models/project";
 
 export class ProjectService {
-  private prisma: PrismaClient;
+  private prisma: any;
 
-  constructor(prisma: PrismaClient) {
+  constructor(prisma: any) {
     this.prisma = prisma;
   }
 
@@ -55,13 +54,13 @@ export class ProjectService {
       }
 
       const [items, count] = await Promise.all([
-        (this.prisma as any).project.findMany({
+        this.prisma.project.findMany({
           where,
           skip,
           take: limit,
           orderBy: { created_at: "desc" },
         }),
-        (this.prisma as any).project.count({ where }),
+        this.prisma.project.count({ where }),
       ]);
 
       return { data: items, count };
@@ -72,7 +71,7 @@ export class ProjectService {
 
   async getById(id: string) {
     try {
-      return await (this.prisma as any).project.findUnique({ where: { id } });
+      return await this.prisma.project.findUnique({ where: { id } });
     } catch {
       return null;
     }
@@ -91,7 +90,7 @@ export class ProjectService {
 
     // Check if project_number already exists
     try {
-      const existing = await (this.prisma as any).project.findFirst({
+      const existing = await this.prisma.project.findFirst({
         where: { project_number: data.project_number },
       });
       if (existing) {
@@ -102,7 +101,7 @@ export class ProjectService {
     }
 
     try {
-      return await (this.prisma as any).project.create({
+      return await this.prisma.project.create({
         data: {
           project_number: data.project_number,
           name: data.name,
@@ -144,7 +143,7 @@ export class ProjectService {
       data.project_number &&
       data.project_number !== existing.project_number
     ) {
-      const duplicate = await (this.prisma as any).project.findFirst({
+      const duplicate = await this.prisma.project.findFirst({
         where: { project_number: data.project_number, id: { not: id } },
       });
       if (duplicate) {
@@ -187,7 +186,7 @@ export class ProjectService {
     updateData.updated_at = now;
 
     try {
-      return await (this.prisma as any).project.update({
+      return await this.prisma.project.update({
         where: { id },
         data: updateData,
       });
@@ -207,7 +206,7 @@ export class ProjectService {
       // (mold_developments, mold_modifications, trial_moldings).
       // For now, we'll just delete the project.
       // TODO: Add validation logic if needed
-      await (this.prisma as any).project.delete({ where: { id } });
+      await this.prisma.project.delete({ where: { id } });
       return { message: "项目删除成功" };
     } catch (e: any) {
       throw new Error(`Error deleting project: ${e.message}`);

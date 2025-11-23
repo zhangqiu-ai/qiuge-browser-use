@@ -1,4 +1,3 @@
-import { PrismaClient } from "@prisma/client";
 import {
   ProductCreate,
   ProductQuery,
@@ -7,9 +6,9 @@ import {
 } from "../models/product";
 
 export class ProductService {
-  private prisma: PrismaClient;
+  private prisma: any;
 
-  constructor(prisma: PrismaClient) {
+  constructor(prisma: any) {
     this.prisma = prisma;
   }
 
@@ -52,13 +51,13 @@ export class ProductService {
       }
 
       const [items, count] = await Promise.all([
-        (this.prisma as any).product.findMany({
+        this.prisma.product.findMany({
           where,
           skip,
           take: limit,
           orderBy: { created_at: "desc" },
         }),
-        (this.prisma as any).product.count({ where }),
+        this.prisma.product.count({ where }),
       ]);
 
       return { data: items, count };
@@ -69,7 +68,7 @@ export class ProductService {
 
   async getById(id: string) {
     try {
-      return await (this.prisma as any).product.findUnique({ where: { id } });
+      return await this.prisma.product.findUnique({ where: { id } });
     } catch {
       return null;
     }
@@ -84,7 +83,7 @@ export class ProductService {
 
     // Check if product_number already exists
     try {
-      const existing = await (this.prisma as any).product.findFirst({
+      const existing = await this.prisma.product.findFirst({
         where: { product_number: data.product_number },
       });
       if (existing) {
@@ -95,7 +94,7 @@ export class ProductService {
     }
 
     try {
-      return await (this.prisma as any).product.create({
+      return await this.prisma.product.create({
         data: {
           product_number: data.product_number,
           product_name: data.product_name,
@@ -142,7 +141,7 @@ export class ProductService {
       data.product_number &&
       data.product_number !== existing.product_number
     ) {
-      const duplicate = await (this.prisma as any).product.findFirst({
+      const duplicate = await this.prisma.product.findFirst({
         where: { product_number: data.product_number, id: { not: id } },
       });
       if (duplicate) {
@@ -188,7 +187,7 @@ export class ProductService {
     updateData.updated_at = now;
 
     try {
-      return await (this.prisma as any).product.update({
+      return await this.prisma.product.update({
         where: { id },
         data: updateData,
       });
@@ -207,7 +206,7 @@ export class ProductService {
       // Note: In the Python version, there was cascade deletion logic
       // for related assemblies and projects. For now, we'll just delete the product.
       // TODO: Add cascade deletion logic if needed
-      await (this.prisma as any).product.delete({ where: { id } });
+      await this.prisma.product.delete({ where: { id } });
       return { message: "产品删除成功" };
     } catch (e: any) {
       throw new Error(`Error deleting product: ${e.message}`);

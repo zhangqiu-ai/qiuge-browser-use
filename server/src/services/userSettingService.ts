@@ -1,4 +1,3 @@
-import { PrismaClient } from "@prisma/client";
 import {
   UserSettingCreate,
   UserSettingUpdate,
@@ -7,15 +6,15 @@ import {
 } from "../models/userSetting";
 
 export class UserSettingService {
-  private prisma: PrismaClient;
+  private prisma: any;
 
-  constructor(prisma: PrismaClient) {
+  constructor(prisma: any) {
     this.prisma = prisma;
   }
 
   async getAll(userId: string) {
     try {
-      const items = await (this.prisma as any).user_setting.findMany({
+      const items = await this.prisma.user_setting.findMany({
         where: { user_id: userId },
         orderBy: { created_at: "desc" },
       });
@@ -27,7 +26,7 @@ export class UserSettingService {
 
   async getByKey(userId: string, settingKey: string) {
     try {
-      const setting = await (this.prisma as any).user_setting.findFirst({
+      const setting = await this.prisma.user_setting.findFirst({
         where: {
           user_id: userId,
           setting_key: settingKey,
@@ -63,7 +62,7 @@ export class UserSettingService {
     }
 
     try {
-      return await (this.prisma as any).user_setting.create({
+      return await this.prisma.user_setting.create({
         data: {
           user_id: userId,
           setting_key: data.setting_key,
@@ -84,7 +83,7 @@ export class UserSettingService {
     if (!existing || !existing.id) {
       // Create new setting if doesn't exist
       try {
-        return await (this.prisma as any).user_setting.create({
+        return await this.prisma.user_setting.create({
           data: {
             user_id: userId,
             setting_key: settingKey,
@@ -108,7 +107,7 @@ export class UserSettingService {
       updateData.description = data.description || null;
 
     try {
-      return await (this.prisma as any).user_setting.update({
+      return await this.prisma.user_setting.update({
         where: { id: existing.id },
         data: updateData,
       });
@@ -124,7 +123,7 @@ export class UserSettingService {
     }
 
     try {
-      await (this.prisma as any).user_setting.delete({
+      await this.prisma.user_setting.delete({
         where: { id: existing.id },
       });
       return { message: `Setting '${settingKey}' deleted successfully` };
@@ -156,7 +155,7 @@ export class UserSettingService {
     if (!existing || !existing.id) {
       // Create new setting
       try {
-        await (this.prisma as any).user_setting.create({
+        await this.prisma.user_setting.create({
           data: {
             user_id: userId,
             setting_key: UserSettingKeys.JOB_TASK_TABLE_COLUMNS,
@@ -174,7 +173,7 @@ export class UserSettingService {
     } else {
       // Update existing setting
       try {
-        await (this.prisma as any).user_setting.update({
+        await this.prisma.user_setting.update({
           where: { id: existing.id },
           data: {
             setting_value: columnsConfig,

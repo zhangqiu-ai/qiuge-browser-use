@@ -1,4 +1,3 @@
-import { PrismaClient } from "@prisma/client";
 import {
   SupplierCreate,
   SupplierQuery,
@@ -6,9 +5,9 @@ import {
 } from "../models/supplier";
 
 export class SupplierService {
-  private prisma: PrismaClient;
+  private prisma: any;
 
-  constructor(prisma: PrismaClient) {
+  constructor(prisma: any) {
     this.prisma = prisma;
   }
 
@@ -33,13 +32,13 @@ export class SupplierService {
       }
 
       const [items, count] = await Promise.all([
-        (this.prisma as any).supplier.findMany({
+        this.prisma.supplier.findMany({
           where,
           skip,
           take: limit,
           orderBy: { name: "asc" },
         }),
-        (this.prisma as any).supplier.count({ where }),
+        this.prisma.supplier.count({ where }),
       ]);
 
       return { data: items, count };
@@ -50,7 +49,7 @@ export class SupplierService {
 
   async listSimple() {
     try {
-      const items = await (this.prisma as any).supplier.findMany({
+      const items = await this.prisma.supplier.findMany({
         where: { is_active: true },
         orderBy: { name: "asc" },
         select: {
@@ -69,7 +68,7 @@ export class SupplierService {
 
   async getById(id: string) {
     try {
-      return await (this.prisma as any).supplier.findUnique({ where: { id } });
+      return await this.prisma.supplier.findUnique({ where: { id } });
     } catch {
       return null;
     }
@@ -80,7 +79,7 @@ export class SupplierService {
 
     // Check if supplier name already exists
     try {
-      const existing = await (this.prisma as any).supplier.findFirst({
+      const existing = await this.prisma.supplier.findFirst({
         where: { name: data.name },
       });
       if (existing) {
@@ -91,7 +90,7 @@ export class SupplierService {
     }
 
     try {
-      return await (this.prisma as any).supplier.create({
+      return await this.prisma.supplier.create({
         data: {
           name: data.name,
           contact_name: data.contact_name || null,
@@ -125,7 +124,7 @@ export class SupplierService {
 
     // Check name uniqueness if changed
     if (data.name && data.name !== existing.name) {
-      const duplicate = await (this.prisma as any).supplier.findFirst({
+      const duplicate = await this.prisma.supplier.findFirst({
         where: { name: data.name, id: { not: id } },
       });
       if (duplicate) {
@@ -153,7 +152,7 @@ export class SupplierService {
     updateData.updated_at = now;
 
     try {
-      return await (this.prisma as any).supplier.update({
+      return await this.prisma.supplier.update({
         where: { id },
         data: updateData,
       });
@@ -169,7 +168,7 @@ export class SupplierService {
     }
 
     try {
-      await (this.prisma as any).supplier.delete({ where: { id } });
+      await this.prisma.supplier.delete({ where: { id } });
       return { message: "供应商删除成功" };
     } catch (e: any) {
       throw new Error(`Error deleting supplier: ${e.message}`);

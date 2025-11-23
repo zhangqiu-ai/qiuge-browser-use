@@ -237,27 +237,24 @@ export class AuthRoutes {
       }
 
       // 合并用户权限与角色权限
-      const userPermissions = (() => {
-        try {
-          return JSON.parse((user as any).permissions || "[]");
-        } catch {
-          return [];
+      const parsePermissions = (perms: any): string[] => {
+        if (Array.isArray(perms)) return perms;
+        if (typeof perms === "string") {
+          try {
+            const parsed = JSON.parse(perms);
+            return Array.isArray(parsed) ? parsed : [];
+          } catch {
+            return [];
+          }
         }
-      })();
-      const rolePermissions = (() => {
-        try {
-          return (user as any).role
-            ? JSON.parse(((user as any).role.permissions as any) || "[]")
-            : [];
-        } catch {
-          return [];
-        }
-      })();
+        return [];
+      };
+
+      const userPermissions = parsePermissions((user as any).permissions);
+      const rolePermissions = parsePermissions((user as any).role?.permissions);
+
       const mergedPermissions = Array.from(
-        new Set([
-          ...(userPermissions as string[]),
-          ...(rolePermissions as string[]),
-        ]),
+        new Set([...userPermissions, ...rolePermissions]),
       );
 
       // 直接返回用户信息，匹配前端期望的 UserInfo 结构

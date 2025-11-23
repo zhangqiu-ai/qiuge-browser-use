@@ -17,6 +17,47 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const rootDir = path.join(__dirname, "..");
 
+// 0. 临时重命名 prisma.config.ts 以避免干扰
+const prismaConfigPath = path.join(rootDir, "prisma.config.ts");
+const prismaConfigBakPath = path.join(rootDir, "prisma.config.ts.bak");
+let prismaConfigRenamed = false;
+
+if (fs.existsSync(prismaConfigPath)) {
+  try {
+    fs.renameSync(prismaConfigPath, prismaConfigBakPath);
+    prismaConfigRenamed = true;
+    console.log("✅ 临时禁用 prisma.config.ts");
+  } catch (e) {
+    console.warn("⚠️ 无法重命名 prisma.config.ts", e);
+  }
+}
+
+function restorePrismaConfig() {
+  if (prismaConfigRenamed && fs.existsSync(prismaConfigBakPath)) {
+    try {
+      fs.renameSync(prismaConfigBakPath, prismaConfigPath);
+      console.log("✅ 恢复 prisma.config.ts");
+      prismaConfigRenamed = false;
+    } catch (e) {
+      console.error("❌ 恢复 prisma.config.ts 失败", e);
+    }
+  }
+}
+
+// 注册退出钩子，确保异常退出也能恢复文件
+// eslint-disable-next-line no-undef
+process.on("exit", restorePrismaConfig);
+// eslint-disable-next-line no-undef
+process.on("SIGINT", () => process.exit(1));
+// eslint-disable-next-line no-undef
+process.on("SIGTERM", () => process.exit(1));
+// eslint-disable-next-line no-undef
+process.on("uncaughtException", (err) => {
+  console.error("Uncaught Exception:", err);
+  // eslint-disable-next-line no-undef
+  process.exit(1);
+});
+
 // 设置数据库路径环境变量
 const dbPath = path.join(rootDir, "server", "prisma", "mold_erp.db");
 // eslint-disable-next-line no-undef
@@ -197,6 +238,53 @@ const prismaDestDir = path.join(rootDir, "dist-electron", "prisma");
 
 if (fs.existsSync(prismaSchemaDir)) {
   copyDir(prismaSchemaDir, prismaDestDir);
+}
+
+// 7.1 清理开发数据库文件（防止泄露开发数据）
+console.log("\n🧹 清理开发数据库文件...");
+const dbFilesToCheck = [
+  "mold_erp.db",
+  "mold_erp.db-journal",
+  "mold_erp.db-shm",
+  "mold_erp.db-wal",
+];
+dbFilesToCheck.forEach((file) => {
+  const filePath = path.join(prismaDestDir, file);
+  if (fs.existsSync(filePath)) {
+    fs.unlinkSync(filePath);
+    console.log(`✅ 已移除开发数据: ${file}`);
+  }
+});
+
+// 7.2 生成生产环境空数据库模板
+console.log("\n🆕 生成生产环境空数据库模板...");
+const prodDbPath = path.join(prismaDestDir, "mold_erp.db");
+// 规范化路径分隔符以用于 URL
+const dbUrl = `file:${prodDbPath.replace(/\\/g, "/")}`;
+const schemaPath = path.join(prismaDestDir, "schema.prisma");
+
+// 使用 prisma db push 生成新数据库结构
+const initDbCommand = `npx prisma db push --schema="${schemaPath}" --skip-generate`;
+
+try {
+  console.log(`📦 执行: ${initDbCommand}`);
+  console.log(`🔗 临时数据库 URL: ${dbUrl}`);
+  execSync(initDbCommand, {
+    cwd: rootDir,
+    stdio: "inherit",
+    env: {
+      // eslint-disable-next-line no-undef
+      ...process.env,
+      DATABASE_URL: dbUrl,
+    },
+  });
+  console.log("✅ 生产环境数据库模板生成成功");
+} catch (e) {
+  console.error("❌ 数据库模板生成失败", e);
+  // eslint-disable-next-line no-undef
+  process.exit(1);
+} finally {
+  restorePrismaConfig();
 }
 
 console.log("\n" + "=".repeat(60));

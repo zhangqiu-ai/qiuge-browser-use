@@ -1,4 +1,3 @@
-import { PrismaClient } from "@prisma/client";
 import {
   DEFAULT_JOB_TASK_TEMPLATES,
   ModuleType,
@@ -10,9 +9,9 @@ import {
 } from "../models/taskTemplate";
 
 export class TaskTemplateService {
-  private prisma: PrismaClient;
+  private prisma: any;
 
-  constructor(prisma: PrismaClient) {
+  constructor(prisma: any) {
     this.prisma = prisma;
   }
 
@@ -36,13 +35,13 @@ export class TaskTemplateService {
       }
 
       const [items, count] = await Promise.all([
-        (this.prisma as any).task_template.findMany({
+        this.prisma.task_template.findMany({
           where,
           orderBy: [{ is_system: "desc" }, { created_at: "desc" }],
           skip: (page - 1) * size,
           take: size,
         }),
-        (this.prisma as any).task_template.count({ where }),
+        this.prisma.task_template.count({ where }),
       ]);
 
       return { data: items, count };
@@ -85,14 +84,14 @@ export class TaskTemplateService {
   }
 
   async getOne(id: string) {
-    return await (this.prisma as any).task_template.findUnique({
+    return await this.prisma.task_template.findUnique({
       where: { id },
     });
   }
 
   async create(data: TaskTemplateCreate, currentUserId?: string) {
     const now = new Date();
-    const created = await (this.prisma as any).task_template.create({
+    const created = await this.prisma.task_template.create({
       data: {
         name: data.name,
         description: data.description || null,
@@ -111,7 +110,7 @@ export class TaskTemplateService {
 
   async update(id: string, data: TaskTemplateUpdate) {
     const now = new Date();
-    return await (this.prisma as any).task_template.update({
+    return await this.prisma.task_template.update({
       where: { id },
       data: {
         ...("name" in data ? { name: data.name } : {}),
@@ -130,7 +129,7 @@ export class TaskTemplateService {
 
   async softDelete(id: string) {
     const now = new Date();
-    await (this.prisma as any).task_template.update({
+    await this.prisma.task_template.update({
       where: { id },
       data: { is_active: false, updated_at: now },
     });
@@ -141,7 +140,7 @@ export class TaskTemplateService {
     const tpl = await this.getOne(id);
     if (!tpl) return null;
     const now = new Date();
-    const created = await (this.prisma as any).task_template.create({
+    const created = await this.prisma.task_template.create({
       data: {
         name,
         description: `复制自: ${tpl.name}`,
@@ -168,7 +167,7 @@ export class TaskTemplateService {
       return { message: "暂时只支持工作任务模板的恢复", created_count: 0 };
 
     // deactivate existing system templates
-    await (this.prisma as any).task_template.updateMany({
+    await this.prisma.task_template.updateMany({
       where: { module_type: ModuleType.JOB_TASK, is_system: true },
       data: { is_active: false, updated_at: new Date() },
     });
@@ -176,7 +175,7 @@ export class TaskTemplateService {
     // insert defaults
     let created_count = 0;
     for (const t of DEFAULT_JOB_TASK_TEMPLATES) {
-      await (this.prisma as any).task_template.create({
+      await this.prisma.task_template.create({
         data: {
           ...t,
           created_by_id: currentUserId || null,

@@ -1,6 +1,6 @@
 // 基于 Prisma 的用户服务模块
 
-import { PrismaClient, User, Role } from "@prisma/client";
+import { User, Role } from "@prisma/client";
 import {
   UserCreate,
   UserUpdate,
@@ -12,14 +12,14 @@ import {
 import bcrypt from "bcrypt";
 
 export class UserService {
-  private prisma: PrismaClient;
+  private prisma: any;
 
-  constructor(prisma: PrismaClient) {
+  constructor(prisma: any) {
     this.prisma = prisma;
   }
 
   // 获取 Prisma 客户端（用于创建其他服务实例）
-  getClient(): PrismaClient {
+  getClient(): any {
     return this.prisma;
   }
 
@@ -40,7 +40,7 @@ export class UserService {
         employee_id: userData.employee_id,
         hashed_password: hashedPassword,
         role_id: userData.role_id,
-        permissions: JSON.stringify(userData.permissions || []),
+        permissions: userData.permissions || [],
       },
       include: {
         role: true,
@@ -90,7 +90,7 @@ export class UserService {
       this.prisma.user.count(),
     ]);
 
-    const userPublics: UserPublic[] = users.map((user) => ({
+    const userPublics: UserPublic[] = users.map((user: any) => ({
       id: user.id,
       email: user.email,
       is_active: user.is_active,
@@ -103,8 +103,8 @@ export class UserService {
       employee_id: user.employee_id || undefined,
       role_id: user.role_id || undefined,
       permissions: this.combinePermissions(
-        JSON.parse(user.permissions || "[]"),
-        user.role ? JSON.parse(user.role.permissions || "[]") : [],
+        user.permissions || [],
+        user.role ? user.role.permissions || [] : [],
       ),
     }));
 
@@ -135,7 +135,7 @@ export class UserService {
       this.prisma.user.count(),
     ]);
 
-    const userBasics: UserPublicBasic[] = users.map((user) => ({
+    const userBasics: UserPublicBasic[] = users.map((user: any) => ({
       id: user.id,
       username: user.username || undefined,
       nickname: user.nickname || undefined,
@@ -175,7 +175,7 @@ export class UserService {
       updateData.hashed_password = await bcrypt.hash(userData.password, 10);
     }
     if (userData.permissions !== undefined) {
-      updateData.permissions = JSON.stringify(userData.permissions);
+      updateData.permissions = userData.permissions;
     }
 
     const user = await this.prisma.user.update({
@@ -286,7 +286,7 @@ export class UserService {
       this.prisma.user.count({ where: { is_active: true } }),
     ]);
 
-    const userPublics: UserPublic[] = users.map((user) => ({
+    const userPublics: UserPublic[] = users.map((user: any) => ({
       id: user.id,
       email: "", // 公开接口不返回邮箱
       is_active: user.is_active,
@@ -299,8 +299,8 @@ export class UserService {
       employee_id: user.employee_id || undefined,
       role_id: user.role?.id || undefined,
       permissions: this.combinePermissions(
-        JSON.parse(user.permissions || "[]"),
-        user.role ? JSON.parse(user.role.permissions || "[]") : [],
+        user.permissions || [],
+        user.role ? user.role.permissions || [] : [],
       ),
     }));
 
@@ -332,8 +332,8 @@ export class UserService {
       employee_id: user.employee_id || undefined,
       role_id: user.role?.id || undefined,
       permissions: this.combinePermissions(
-        JSON.parse(user.permissions || "[]"),
-        user.role ? JSON.parse(user.role.permissions || "[]") : [],
+        user.permissions || [],
+        user.role ? user.role.permissions || [] : [],
       ),
     };
   }
@@ -351,7 +351,7 @@ export class UserService {
   }
 
   // 私有方法：将 User 转换为 UserPublic
-  private getUserPublic(user: User & { role?: Role | null }): UserPublic {
+  private getUserPublic(user: any): UserPublic {
     return {
       id: user.id,
       email: user.email,
@@ -365,18 +365,36 @@ export class UserService {
       employee_id: user.employee_id || undefined,
       role_id: user.role_id || undefined,
       permissions: this.combinePermissions(
-        JSON.parse(user.permissions || "[]"),
-        user.role ? JSON.parse(user.role.permissions || "[]") : [],
+        user.permissions || [],
+        user.role ? user.role.permissions || [] : [],
       ),
     };
   }
 
   // 私有方法：合并用户权限和角色权限
   private combinePermissions(
-    userPermissions: string[],
-    rolePermissions: string[],
+    userPermissions: string[] | string | any,
+    rolePermissions: string[] | string | any,
   ): string[] {
-    const allPermissions = new Set([...userPermissions, ...rolePermissions]);
+    const parsePermissions = (perms: any): string[] => {
+      if (Array.isArray(perms)) {
+        return perms;
+      }
+      if (typeof perms === "string") {
+        try {
+          const parsed = JSON.parse(perms);
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
+      }
+      return [];
+    };
+
+    const uPerms = parsePermissions(userPermissions);
+    const rPerms = parsePermissions(rolePermissions);
+
+    const allPermissions = new Set([...uPerms, ...rPerms]);
     return Array.from(allPermissions);
   }
 }

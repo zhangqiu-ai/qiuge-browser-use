@@ -1,4 +1,3 @@
-import { PrismaClient } from "@prisma/client";
 import {
   AssemblyCreate,
   AssemblyQuery,
@@ -6,9 +5,9 @@ import {
 } from "../models/assembly";
 
 export class AssemblyService {
-  private prisma: PrismaClient;
+  private prisma: any;
 
-  constructor(prisma: PrismaClient) {
+  constructor(prisma: any) {
     this.prisma = prisma;
   }
 
@@ -31,13 +30,13 @@ export class AssemblyService {
       }
 
       const [items, count] = await Promise.all([
-        (this.prisma as any).product_assembly.findMany({
+        this.prisma.product_assembly.findMany({
           where,
           skip,
           take: limit,
           orderBy: { created_at: "desc" },
         }),
-        (this.prisma as any).product_assembly.count({ where }),
+        this.prisma.product_assembly.count({ where }),
       ]);
 
       return { data: items, count };
@@ -48,7 +47,7 @@ export class AssemblyService {
 
   async getById(id: string) {
     try {
-      return await (this.prisma as any).product_assembly.findUnique({
+      return await this.prisma.product_assembly.findUnique({
         where: { id },
       });
     } catch {
@@ -60,7 +59,7 @@ export class AssemblyService {
     const now = new Date();
 
     try {
-      return await (this.prisma as any).product_assembly.create({
+      return await this.prisma.product_assembly.create({
         data: {
           assembly_name: data.assembly_name || null,
           parent_product_id: data.parent_product_id,
@@ -106,7 +105,7 @@ export class AssemblyService {
     updateData.updated_at = now;
 
     try {
-      return await (this.prisma as any).product_assembly.update({
+      return await this.prisma.product_assembly.update({
         where: { id },
         data: updateData,
       });
@@ -125,7 +124,7 @@ export class AssemblyService {
     const now = new Date();
 
     try {
-      return await (this.prisma as any).product_assembly.update({
+      return await this.prisma.product_assembly.update({
         where: { id },
         data: {
           is_deleted: true,

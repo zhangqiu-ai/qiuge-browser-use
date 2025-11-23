@@ -1,4 +1,3 @@
-import { PrismaClient } from "@prisma/client";
 import {
   GateType,
   HotRunnerType,
@@ -11,9 +10,9 @@ import {
 } from "../models/mold";
 
 export class MoldService {
-  private prisma: PrismaClient;
+  private prisma: any;
 
-  constructor(prisma: PrismaClient) {
+  constructor(prisma: any) {
     this.prisma = prisma;
   }
 
@@ -97,13 +96,13 @@ export class MoldService {
       }
 
       const [items, count] = await Promise.all([
-        (this.prisma as any).mold.findMany({
+        this.prisma.mold.findMany({
           where,
           skip,
           take: size,
           orderBy: { created_at: "desc" },
         }),
-        (this.prisma as any).mold.count({ where }),
+        this.prisma.mold.count({ where }),
       ]);
 
       return { data: items, count };
@@ -114,7 +113,7 @@ export class MoldService {
 
   async getById(id: string) {
     try {
-      return await (this.prisma as any).mold.findUnique({ where: { id } });
+      return await this.prisma.mold.findUnique({ where: { id } });
     } catch {
       return null;
     }
@@ -126,7 +125,7 @@ export class MoldService {
     // Validate customer exists (if customer table exists)
     if (data.customer_id) {
       try {
-        const customer = await (this.prisma as any).customer.findUnique({
+        const customer = await this.prisma.customer.findUnique({
           where: { id: data.customer_id },
         });
         if (!customer) {
@@ -140,7 +139,7 @@ export class MoldService {
 
     // Check if mold_number already exists
     try {
-      const existing = await (this.prisma as any).mold.findFirst({
+      const existing = await this.prisma.mold.findFirst({
         where: { mold_number: data.mold_number },
       });
       if (existing) {
@@ -151,7 +150,7 @@ export class MoldService {
     }
 
     try {
-      return await (this.prisma as any).mold.create({
+      return await this.prisma.mold.create({
         data: {
           mold_number: data.mold_number,
           mold_name: data.mold_name,
@@ -216,7 +215,7 @@ export class MoldService {
 
     // Check mold_number uniqueness if changed
     if (data.mold_number && data.mold_number !== existing.mold_number) {
-      const duplicate = await (this.prisma as any).mold.findFirst({
+      const duplicate = await this.prisma.mold.findFirst({
         where: { mold_number: data.mold_number, id: { not: id } },
       });
       if (duplicate) {
@@ -289,7 +288,7 @@ export class MoldService {
     updateData.updated_at = now;
 
     try {
-      return await (this.prisma as any).mold.update({
+      return await this.prisma.mold.update({
         where: { id },
         data: updateData,
       });
@@ -305,7 +304,7 @@ export class MoldService {
     }
 
     try {
-      await (this.prisma as any).mold.delete({ where: { id } });
+      await this.prisma.mold.delete({ where: { id } });
       return { message: "Mold deleted successfully" };
     } catch (e: any) {
       throw new Error(`Error deleting mold: ${e.message}`);
@@ -319,7 +318,7 @@ export class MoldService {
         throw new Error("Mold not found");
       }
 
-      const products = await (this.prisma as any).product.findMany({
+      const products = await this.prisma.product.findMany({
         where: { mold_id: moldId },
       });
 

@@ -1,4 +1,3 @@
-import { PrismaClient } from "@prisma/client";
 import {
   MoldDevelopmentCreate,
   MoldDevelopmentQuery,
@@ -8,9 +7,9 @@ import {
 } from "../models/moldDevelopment";
 
 export class MoldDevelopmentService {
-  private prisma: PrismaClient;
+  private prisma: any;
 
-  constructor(prisma: PrismaClient) {
+  constructor(prisma: any) {
     this.prisma = prisma;
   }
 
@@ -49,13 +48,13 @@ export class MoldDevelopmentService {
       }
 
       const [items, count] = await Promise.all([
-        (this.prisma as any).mold_development.findMany({
+        this.prisma.mold_development.findMany({
           where,
           skip,
           take: limit,
           orderBy: { created_at: "desc" },
         }),
-        (this.prisma as any).mold_development.count({ where }),
+        this.prisma.mold_development.count({ where }),
       ]);
 
       return { data: items, count };
@@ -66,7 +65,7 @@ export class MoldDevelopmentService {
 
   async getById(id: string) {
     try {
-      return await (this.prisma as any).mold_development.findUnique({
+      return await this.prisma.mold_development.findUnique({
         where: { id },
       });
     } catch {
@@ -86,7 +85,7 @@ export class MoldDevelopmentService {
     const now = new Date();
 
     try {
-      return await (this.prisma as any).mold_development.create({
+      return await this.prisma.mold_development.create({
         data: {
           stage: data.stage,
           status: data.status || DevelopmentStatus.NOT_STARTED,
@@ -156,7 +155,7 @@ export class MoldDevelopmentService {
     updateData.updated_at = now;
 
     try {
-      return await (this.prisma as any).mold_development.update({
+      return await this.prisma.mold_development.update({
         where: { id },
         data: updateData,
       });
@@ -172,7 +171,7 @@ export class MoldDevelopmentService {
     }
 
     try {
-      await (this.prisma as any).mold_development.delete({ where: { id } });
+      await this.prisma.mold_development.delete({ where: { id } });
       return { message: "模具开发记录删除成功" };
     } catch (e: any) {
       throw new Error(`Error deleting mold development: ${e.message}`);

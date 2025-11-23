@@ -1,4 +1,3 @@
-import { PrismaClient } from "@prisma/client";
 import {
   MoldModificationCreate,
   MoldModificationQuery,
@@ -11,9 +10,9 @@ import {
 } from "../models/moldModification";
 
 export class MoldModificationService {
-  private prisma: PrismaClient;
+  private prisma: any;
 
-  constructor(prisma: PrismaClient) {
+  constructor(prisma: any) {
     this.prisma = prisma;
   }
 
@@ -56,13 +55,13 @@ export class MoldModificationService {
       }
 
       const [items, count] = await Promise.all([
-        (this.prisma as any).mold_modification.findMany({
+        this.prisma.mold_modification.findMany({
           where,
           skip,
           take: limit,
           orderBy: { created_at: "desc" },
         }),
-        (this.prisma as any).mold_modification.count({ where }),
+        this.prisma.mold_modification.count({ where }),
       ]);
 
       // Load assignees for each modification
@@ -124,7 +123,7 @@ export class MoldModificationService {
     const now = new Date();
 
     try {
-      return await (this.prisma as any).mold_modification.create({
+      return await this.prisma.mold_modification.create({
         data: {
           modification_number: data.modification_number,
           reason_type: data.reason_type,
@@ -213,7 +212,7 @@ export class MoldModificationService {
     updateData.updated_at = now;
 
     try {
-      return await (this.prisma as any).mold_modification.update({
+      return await this.prisma.mold_modification.update({
         where: { id },
         data: updateData,
       });
@@ -230,12 +229,12 @@ export class MoldModificationService {
 
     try {
       // Delete all assignees first
-      await (this.prisma as any).mold_modification_assignee.deleteMany({
+      await this.prisma.mold_modification_assignee.deleteMany({
         where: { modification_id: id },
       });
 
       // Delete the modification
-      await (this.prisma as any).mold_modification.delete({ where: { id } });
+      await this.prisma.mold_modification.delete({ where: { id } });
       return { message: "模具改模记录删除成功" };
     } catch (e: any) {
       throw new Error(`Error deleting mold modification: ${e.message}`);
@@ -252,7 +251,7 @@ export class MoldModificationService {
     }
 
     try {
-      await (this.prisma as any).mold_modification_assignee.create({
+      await this.prisma.mold_modification_assignee.create({
         data: {
           modification_id: modificationId,
           user_id: data.user_id,
@@ -295,7 +294,7 @@ export class MoldModificationService {
     updateData.updated_at = now;
 
     try {
-      await (this.prisma as any).mold_modification_assignee.update({
+      await this.prisma.mold_modification_assignee.update({
         where: { id: assigneeId },
         data: updateData,
       });
@@ -319,7 +318,7 @@ export class MoldModificationService {
     }
 
     try {
-      await (this.prisma as any).mold_modification_assignee.delete({
+      await this.prisma.mold_modification_assignee.delete({
         where: { id: assigneeId },
       });
 
