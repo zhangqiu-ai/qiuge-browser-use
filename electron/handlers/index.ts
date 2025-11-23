@@ -5,3 +5,4 @@ export * from "../warningHandler";
 export * from "../stores";
 export * from "./windowControlHandler";
 export * from "./sysHandler";
+export * from "./jobTaskHandler";

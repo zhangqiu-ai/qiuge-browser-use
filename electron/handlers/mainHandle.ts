@@ -5,14 +5,22 @@ import {
   appHandler,
   windowControlHandler,
   sysHandler,
+  jobTaskHandler,
 } from ".";
 import config from "../../config";
 
 // 处理主进程事件
 const mainHandle = (mainWindow: BrowserWindow) => {
   // 移除所有现有的 IPC 处理程序
-  const { dirKeys, fileKeys, appKeys, httpKeys, otherKeys, sysKeys } =
-    config.ipcKeys;
+  const {
+    dirKeys,
+    fileKeys,
+    appKeys,
+    httpKeys,
+    otherKeys,
+    sysKeys,
+    jobTaskKeys,
+  } = config.ipcKeys;
   [
     ...Object.values(dirKeys),
     ...Object.values(fileKeys),
@@ -20,6 +28,7 @@ const mainHandle = (mainWindow: BrowserWindow) => {
     ...Object.values(httpKeys),
     ...Object.values(otherKeys),
     ...Object.values(sysKeys),
+    ...Object.values(jobTaskKeys),
   ].forEach((key) => {
     if (typeof key === "string") {
       ipcMain.removeHandler(key);
@@ -140,6 +149,13 @@ const mainHandle = (mainWindow: BrowserWindow) => {
   ipcMain.handle(sysKeys.getLocalIP, async () => {
     return await sysHandler.getLocalIP();
   });
+
+  ipcMain.handle(
+    jobTaskKeys.exportExcel,
+    async (_event, data: any[], defaultFilename: string) => {
+      return await jobTaskHandler.exportExcel(data, defaultFilename);
+    },
+  );
 };
 
 export { mainHandle };

@@ -4,6 +4,7 @@ import { otherIpc } from "./otherIpc";
 import { appIpc } from "./appIpc";
 import { httpIpc } from "./httpIpc";
 import { sysIpc } from "./sysIpc";
+import { jobTaskIpc } from "./jobTaskIpc";
 
 // 导出所有ipc
 export const rendererIpc = {
@@ -13,4 +14,5 @@ export const rendererIpc = {
   ...appIpc,
   ...httpIpc,
   ...sysIpc,
+  ...jobTaskIpc,
 };

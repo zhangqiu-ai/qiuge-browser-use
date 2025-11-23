@@ -466,6 +466,9 @@ const config = {
       openExternalLink: "openExternalLink",
       getLocalIP: "getLocalIP",
     },
+    jobTaskKeys: {
+      exportExcel: "exportJobTasksExcel",
+    },
   },
   appStoreKeys: {
     debugMode: "debugMode",

@@ -6,9 +6,11 @@ import {
   EyeOutlined,
   ApartmentOutlined,
   SnippetsOutlined,
+  DownloadOutlined,
 } from "@ant-design/icons";
 import { TableColumnSettings } from "./TableColumnSettings";
 import { TemplateManagement } from "./TemplateManagement";
+import { JobTaskExport } from "./JobTaskExport";
 
 const { Title, Text } = Typography;
 
@@ -62,6 +64,27 @@ export const JobTaskSettings = memo(
         children: (
           <div style={{ padding: "16px 0" }}>
             <TemplateManagement embedded={true} />
+          </div>
+        ),
+      },
+      {
+        key: "export",
+        label: (
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <DownloadOutlined />
+            <span>数据导出</span>
+          </div>
+        ),
+        children: (
+          <div style={{ padding: "16px 0" }}>
+            <Text
+              type="secondary"
+              style={{ padding: "0 16px", marginBottom: 16, display: "block" }}
+            >
+              导出工作任务数据。选择要导出的列，预览数据，然后导出为 Excel
+              文件。
+            </Text>
+            <JobTaskExport />
           </div>
         ),
       },
