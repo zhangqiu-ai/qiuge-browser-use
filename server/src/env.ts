@@ -24,10 +24,22 @@ const isProd = process.env.NODE_ENV === "production";
 let envPath: string;
 
 if (isProd) {
-  // 生产环境：在 dist-electron 下 (server.cjs 同级目录的上一级)
-  envPath = path.resolve(currentDir, "../.env");
+  // 生产环境：
+  // 在打包后的 ASAR 中，目录结构通常是：
+  // resources/app.asar/dist-electron/server.cjs (入口)
+  // resources/app.asar/dist-electron/server/server/src/env.js (当前文件编译后)
+  // .env 文件通常被复制到 resources/app.asar/dist-electron/.env
+  //
+  // 所以我们需要向上找几层。
+  // currentDir (moduleDir) 大概是 .../dist-electron/server/server/src
+  // 我们需要去 .../dist-electron/.env
+
+  // 尝试直接定位到 dist-electron 根目录
+  // 注意：__dirname 在 ASAR 中是虚拟路径
+  envPath = path.resolve(currentDir, "../../../.env");
+
   console.log(
-    `[EnvLoader] Production mode detected. Using envPath: ${envPath}`,
+    `[EnvLoader] Production mode detected. Calculated envPath: ${envPath}`,
   );
 } else {
   // 开发环境：更可靠的方式是使用 process.cwd()，因为 nodemon 通常在项目根目录运行

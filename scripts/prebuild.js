@@ -248,34 +248,54 @@ const dbFilesToCheck = [
   "mold_erp.db-shm",
   "mold_erp.db-wal",
 ];
+// 强制删除所有相关文件
 dbFilesToCheck.forEach((file) => {
   const filePath = path.join(prismaDestDir, file);
   if (fs.existsSync(filePath)) {
-    fs.unlinkSync(filePath);
-    console.log(`✅ 已移除开发数据: ${file}`);
+    try {
+      fs.unlinkSync(filePath);
+      console.log(`✅ 已移除开发数据: ${file}`);
+    } catch (e) {
+      console.warn(`⚠️ 无法移除文件 ${file}: ${e.message}`);
+    }
   }
 });
 
 // 7.2 生成生产环境空数据库模板
 console.log("\n🆕 生成生产环境空数据库模板...");
 const prodDbPath = path.join(prismaDestDir, "mold_erp.db");
-// 规范化路径分隔符以用于 URL
-const dbUrl = `file:${prodDbPath.replace(/\\/g, "/")}`;
+// 使用相对路径避免 Windows 绝对路径问题 (os error 161)
+// Prisma 会相对于 schema.prisma 解析 file:./
+const dbUrl = "file:./mold_erp.db";
 const schemaPath = path.join(prismaDestDir, "schema.prisma");
 
+// 确保在生成新数据库之前删除可能存在的旧文件
+if (fs.existsSync(prodDbPath)) {
+  try {
+    fs.unlinkSync(prodDbPath);
+    console.log(`✅ 已移除旧的生产数据库文件: ${prodDbPath}`);
+  } catch (e) {
+    console.warn(`⚠️ 无法移除旧数据库文件，尝试忽略: ${e.message}`);
+  }
+}
+
 // 使用 prisma db push 生成新数据库结构
-const initDbCommand = `npx prisma db push --schema="${schemaPath}" --skip-generate`;
+// 添加 journal_mode=DELETE 参数强制 SQLite 不使用 WAL 模式，确保所有数据写入主 .db 文件
+// 这样我们只需要打包一个文件，避免丢失数据
+const dbUrlWithMode = `${dbUrl}?connection_limit=1&journal_mode=DELETE`;
+
+const initDbCommand = `npx prisma db push --schema="${schemaPath}" --skip-generate --accept-data-loss`;
 
 try {
   console.log(`📦 执行: ${initDbCommand}`);
-  console.log(`🔗 临时数据库 URL: ${dbUrl}`);
+  console.log(`🔗 临时数据库 URL: ${dbUrlWithMode}`);
   execSync(initDbCommand, {
     cwd: rootDir,
     stdio: "inherit",
     env: {
       // eslint-disable-next-line no-undef
       ...process.env,
-      DATABASE_URL: dbUrl,
+      DATABASE_URL: dbUrlWithMode,
     },
   });
   console.log("✅ 生产环境数据库模板生成成功");

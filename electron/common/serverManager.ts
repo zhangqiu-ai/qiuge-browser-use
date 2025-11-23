@@ -48,9 +48,17 @@ class ServerManager {
       log.info(`后端日志目录: ${logDir}`);
 
       // 确定数据库路径（用于后端连接）
-      const dbUrl = app.isPackaged
-        ? `file:${path.join(app.getPath("userData"), "mold_erp.db")}`
-        : process.env.DATABASE_URL;
+      let dbUrl = process.env.DATABASE_URL;
+      if (app.isPackaged) {
+        const userDataPath = app.getPath("userData");
+        const dbPath = path.join(userDataPath, "mold_erp.db");
+        // 规范化路径分隔符，确保在 Windows 上也能正确被 Prisma 识别
+        // Prisma 在 Windows 上通常需要 file:C:/path/to/db
+        // 这里的 dbPath 是绝对路径
+        const normalizedPath = dbPath.replace(/\\/g, "/");
+        // 回退到 file: 协议头，file:/// 在某些 Prisma/SQLite 版本组合下可能会导致 Error code 14
+        dbUrl = `file:${normalizedPath}`;
+      }
 
       // 启动服务器进程
       // 使用 'pipe' 模式以捕获输出
@@ -108,12 +116,35 @@ class ServerManager {
       const dbTarget = path.join(userDataPath, "mold_erp.db");
 
       // 如果目标数据库不存在，则复制
-      if (!fs.existsSync(dbTarget)) {
-        log.info("首次运行，正在初始化数据库...");
+      // 即使文件存在，如果大小为0（可能是之前创建失败的空文件），也强制覆盖
+      let shouldCopy = !fs.existsSync(dbTarget);
+      if (!shouldCopy) {
+        try {
+          const stats = fs.statSync(dbTarget);
+          // 4096 bytes = 4KB，一个初始化的 SQLite 空数据库通常大于这个大小（包含 header 和 page）
+          // 即使是完全空的 SQLite 文件也至少是 0 bytes，但 Prisma 初始化可能会留下一些半成品
+          // 为了安全起见，如果文件小于 20KB (20 * 1024)，我们认为它是未初始化的或损坏的
+          // 一个只有 schema 的空 mold_erp.db 大约是 368KB
+          if (stats.size < 20 * 1024) {
+            log.warn(
+              `检测到数据库文件可能损坏或未完全初始化 (size: ${stats.size} bytes)，将重新初始化`,
+            );
+            shouldCopy = true;
+          }
+        } catch (e) {
+          log.warn(
+            `检查数据库文件状态失败，将尝试重新初始化: ${(e as Error).message}`,
+          );
+          shouldCopy = true;
+        }
+      }
+
+      if (shouldCopy) {
+        log.info("首次运行或数据库无效，正在初始化数据库...");
 
         // 源数据库路径（在 resources 目录下）
-        // 注意：这里假设数据库文件被打包到了 extraResources 或者作为普通资源
-        // 如果在 ASAR 中，fs.copyFile 可以直接读取 ASAR 内容
+        // 在 electron-builder 打包后，dist-electron 目录会被打包进 app.asar
+        // 我们在 package.json 的 build.files 中指定了 dist-electron/prisma/mold_erp.db
         const dbSource = path.join(
           process.resourcesPath,
           "app.asar",

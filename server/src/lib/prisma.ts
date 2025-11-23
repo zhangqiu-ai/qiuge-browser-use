@@ -29,6 +29,10 @@ export const getPrismaClient = (): ExtendedPrismaClient => {
     console.warn(
       "⚠️ Warning: process.env.DATABASE_URL is undefined when initializing Prisma Client.",
     );
+  } else {
+    console.log(
+      `[Prisma] Initializing client with DATABASE_URL: ${databaseUrl}`,
+    );
   }
 
   // 即使 process.env.DATABASE_URL 为 undefined，我们也必须初始化 PrismaClient
@@ -41,6 +45,13 @@ export const getPrismaClient = (): ExtendedPrismaClient => {
               url: databaseUrl,
             },
           },
+          // 添加日志以便调试
+          log: [
+            { emit: "stdout", level: "query" },
+            { emit: "stdout", level: "info" },
+            { emit: "stdout", level: "warn" },
+            { emit: "stdout", level: "error" },
+          ],
         }
       : undefined, // 显式传 undefined 或空对象让 Prisma 使用默认配置（包括从 process.env 读取）
   );

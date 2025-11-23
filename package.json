@@ -63,6 +63,7 @@
       "dist-electron/**/*.cjs",
       "dist-electron/**/*.mjs",
       "dist-electron/**/*.json",
+      "dist-electron/prisma/mold_erp.db",
       "!dist-electron/.prisma/**/*",
       "icon.ico",
       "icon.png",
