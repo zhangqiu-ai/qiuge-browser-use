@@ -2,6 +2,15 @@ import React from "react";
 import { Card, Row, Col, Image, Tag, Button } from "antd";
 import { Product } from "../../api/slice/product/types";
 
+// 产品状态中文映射
+const PRODUCT_STATUS_LABELS: Record<string, string> = {
+  planning: "规划中",
+  in_development: "开发中",
+  trial_production: "试产中",
+  mass_production: "量产中",
+  discontinued: "已停产",
+};
+
 interface ProductInfoDisplayProps {
   product: Product;
   showBackButton?: boolean;
@@ -51,7 +60,7 @@ export const ProductInfoDisplay: React.FC<ProductInfoDisplayProps> = ({
             <p>
               <strong>状态：</strong>
               <Tag color={product.is_active ? "green" : "red"}>
-                {product.status}
+                {PRODUCT_STATUS_LABELS[product.status] || product.status}
               </Tag>
             </p>
             <p>

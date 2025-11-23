@@ -3,6 +3,15 @@ import { Modal, Button, Divider, Card, Row, Col } from "antd";
 import { ProductInfoDisplay, MoldInfoDisplay } from "../../../components";
 import type { Mold } from "../../../api/slice/mold/types";
 
+// 产品状态中文映射
+const PRODUCT_STATUS_LABELS: Record<string, string> = {
+  planning: "规划中",
+  in_development: "开发中",
+  trial_production: "试产中",
+  mass_production: "量产中",
+  discontinued: "已停产",
+};
+
 interface MoldModalsProps {
   // 产品关联Modal
   isProductsModalVisible: boolean;
@@ -102,7 +111,8 @@ export const MoldModals = memo(
                             </p>
                             <p>
                               <strong>状态：</strong>
-                              {product.status}
+                              {PRODUCT_STATUS_LABELS[product.status] ||
+                                product.status}
                             </p>
                           </Col>
                           <Col span={8} style={{ textAlign: "right" }}>

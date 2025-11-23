@@ -17,6 +17,15 @@ import type { Mold } from "../../../api/slice/mold/types";
 
 const { confirm } = Modal;
 
+// 中文标签映射
+const STATUS_LABELS: Record<string, string> = {
+  planning: "规划中",
+  in_progress: "进行中",
+  completed: "已完成",
+  delivered: "已交付",
+  scrapped: "已报废",
+};
+
 interface MoldTableProps {
   molds: Mold[];
   count: number;
@@ -156,7 +165,9 @@ export const MoldTable = memo(
         key: "status",
         width: 100,
         render: (status: string) => (
-          <Tag color={getStatusColor(status)}>{status}</Tag>
+          <Tag color={getStatusColor(status)}>
+            {STATUS_LABELS[status] || status}
+          </Tag>
         ),
       },
       {

@@ -2,6 +2,43 @@ import React from "react";
 import { Card, Row, Col, Image, Tag, Button } from "antd";
 import { Mold } from "../../api/slice/mold/types";
 
+// 中文标签映射
+const STATUS_LABELS: Record<string, string> = {
+  planning: "规划中",
+  in_progress: "进行中",
+  completed: "已完成",
+  delivered: "已交付",
+  scrapped: "已报废",
+};
+
+const REQUIREMENT_LEVEL_LABELS: Record<string, string> = {
+  high: "高",
+  medium: "中",
+  low: "低",
+};
+
+const RUNNER_TYPE_LABELS: Record<string, string> = {
+  cold_runner: "冷流道",
+  hot_runner: "热流道",
+};
+
+const GATE_TYPE_LABELS: Record<string, string> = {
+  sprue_gate: "直浇口",
+  pin_point_gate: "针点浇口",
+  submarine_gate: "潜伏式浇口",
+  edge_gate: "侧浇口",
+  fan_gate: "扇形浇口",
+  other: "其他",
+};
+
+const HOT_RUNNER_TYPE_LABELS: Record<string, string> = {
+  valve: "阀浇口",
+  sequence: "顺序阀",
+  pin_point: "针点式",
+  open: "开放式",
+  other: "其他",
+};
+
 interface MoldInfoDisplayProps {
   mold: Mold;
   showBackButton?: boolean;
@@ -49,7 +86,7 @@ export const MoldInfoDisplay: React.FC<MoldInfoDisplayProps> = ({
             <p>
               <strong>状态：</strong>
               <Tag color={mold.status === "active" ? "green" : "red"}>
-                {mold.status}
+                {STATUS_LABELS[mold.status] || mold.status}
               </Tag>
             </p>
             <p>
@@ -62,7 +99,10 @@ export const MoldInfoDisplay: React.FC<MoldInfoDisplayProps> = ({
             </p>
             <p>
               <strong>要求等级：</strong>
-              {mold.requirement_level || "未设置"}
+              {mold.requirement_level
+                ? REQUIREMENT_LEVEL_LABELS[mold.requirement_level] ||
+                  mold.requirement_level
+                : "未设置"}
             </p>
             <p>
               <strong>模具寿命：</strong>
@@ -72,11 +112,22 @@ export const MoldInfoDisplay: React.FC<MoldInfoDisplayProps> = ({
           <Col span={12}>
             <p>
               <strong>流道类型：</strong>
-              {mold.runner_type || "未设置"}
+              {mold.runner_type
+                ? RUNNER_TYPE_LABELS[mold.runner_type] || mold.runner_type
+                : "未设置"}
             </p>
             <p>
               <strong>浇口类型：</strong>
-              {mold.gate_type || "未设置"}
+              {mold.gate_type
+                ? GATE_TYPE_LABELS[mold.gate_type] || mold.gate_type
+                : "未设置"}
+            </p>
+            <p>
+              <strong>热流道类型：</strong>
+              {mold.hot_runner_type
+                ? HOT_RUNNER_TYPE_LABELS[mold.hot_runner_type] ||
+                  mold.hot_runner_type
+                : "未设置"}
             </p>
             <p>
               <strong>客户ID：</strong>

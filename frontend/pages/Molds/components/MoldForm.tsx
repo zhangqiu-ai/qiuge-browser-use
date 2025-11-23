@@ -23,6 +23,43 @@ import { ImageListUploader } from "../../../components/ImageListUploader";
 
 const { Option } = Select;
 
+// 中文标签映射
+const STATUS_LABELS: Record<string, string> = {
+  planning: "规划中",
+  in_progress: "进行中",
+  completed: "已完成",
+  delivered: "已交付",
+  scrapped: "已报废",
+};
+
+const REQUIREMENT_LEVEL_LABELS: Record<string, string> = {
+  high: "高",
+  medium: "中",
+  low: "低",
+};
+
+const RUNNER_TYPE_LABELS: Record<string, string> = {
+  cold_runner: "冷流道",
+  hot_runner: "热流道",
+};
+
+const GATE_TYPE_LABELS: Record<string, string> = {
+  sprue_gate: "直浇口",
+  pin_point_gate: "点浇口",
+  submarine_gate: "潜伏式浇口",
+  edge_gate: "侧浇口",
+  fan_gate: "扇形浇口",
+  other: "其他",
+};
+
+const HOT_RUNNER_TYPE_LABELS: Record<string, string> = {
+  valve: "针阀式",
+  sequence: "顺序式",
+  pin_point: "点浇口式",
+  open: "开放式",
+  other: "其他",
+};
+
 interface MoldFormProps {
   visible: boolean;
   editingMold: Mold | null;
@@ -282,7 +319,7 @@ export const MoldForm = memo(
                     <Select placeholder="请选择状态">
                       {moldStatuses.map((status) => (
                         <Option key={status} value={status}>
-                          {status}
+                          {STATUS_LABELS[status] || status}
                         </Option>
                       ))}
                     </Select>
@@ -293,7 +330,7 @@ export const MoldForm = memo(
                     <Select placeholder="请选择要求等级" allowClear>
                       {requirementLevels.map((level) => (
                         <Option key={level} value={level}>
-                          {level}
+                          {REQUIREMENT_LEVEL_LABELS[level] || level}
                         </Option>
                       ))}
                     </Select>
@@ -339,6 +376,18 @@ export const MoldForm = memo(
                   </Form.Item>
                 </Col>
               </Row>
+              <Row gutter={16}>
+                <Col span={24}>
+                  <Form.Item
+                    name="images"
+                    label="模具图片"
+                    valuePropName="value"
+                    getValueFromEvent={(value) => value}
+                  >
+                    <ImageListUploader max={12} />
+                  </Form.Item>
+                </Col>
+              </Row>
             </Tabs.TabPane>
 
             {/* 规格参数选项卡 */}
@@ -377,7 +426,7 @@ export const MoldForm = memo(
                     <Select placeholder="请选择流道类型" allowClear>
                       {runnerTypes.map((type) => (
                         <Option key={type} value={type}>
-                          {type}
+                          {RUNNER_TYPE_LABELS[type] || type}
                         </Option>
                       ))}
                     </Select>
@@ -388,7 +437,7 @@ export const MoldForm = memo(
                     <Select placeholder="请选择浇口类型" allowClear>
                       {gateTypes.map((type) => (
                         <Option key={type} value={type}>
-                          {type}
+                          {GATE_TYPE_LABELS[type] || type}
                         </Option>
                       ))}
                     </Select>
@@ -410,7 +459,7 @@ export const MoldForm = memo(
                     <Select placeholder="请选择热流道类型" allowClear>
                       {hotRunnerTypes.map((type) => (
                         <Option key={type} value={type}>
-                          {type}
+                          {HOT_RUNNER_TYPE_LABELS[type] || type}
                         </Option>
                       ))}
                     </Select>
@@ -580,18 +629,6 @@ export const MoldForm = memo(
                       rows={4}
                       placeholder="请输入技术要求和规格"
                     />
-                  </Form.Item>
-                </Col>
-              </Row>
-              <Row gutter={16}>
-                <Col span={24}>
-                  <Form.Item
-                    name="images"
-                    label="模具图片"
-                    valuePropName="value"
-                    getValueFromEvent={(value) => value}
-                  >
-                    <ImageListUploader max={12} />
                   </Form.Item>
                 </Col>
               </Row>
