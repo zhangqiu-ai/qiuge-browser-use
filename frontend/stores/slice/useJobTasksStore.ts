@@ -26,8 +26,16 @@ interface JobTasksState {
   jobTasksTree: JobTask[];
   isTreeView: boolean;
 
-  // 归档状态过滤
-  archiveFilter: "all" | "unarchived" | "archived";
+  // 状态过滤（支持所有状态）
+  archiveFilter:
+    | "all"
+    | "in_progress"
+    | "pending"
+    | "paused"
+    | "completed"
+    | "archived"
+    | "discarded"
+    | "other";
 
   fetchJobTasks: (params: JobTaskQuery) => Promise<void>;
   createJobTask: (data: CreateJobTaskRequest) => Promise<void>;
@@ -52,8 +60,18 @@ interface JobTasksState {
   // 获取所有任务（用于父任务选择）
   getAllTasks: () => JobTask[];
 
-  // 归档状态切换
-  setArchiveFilter: (filter: "all" | "unarchived" | "archived") => void;
+  // 状态过滤切换
+  setArchiveFilter: (
+    filter:
+      | "all"
+      | "in_progress"
+      | "pending"
+      | "paused"
+      | "completed"
+      | "archived"
+      | "discarded"
+      | "other",
+  ) => void;
   fetchJobTasksWithArchived: (params: JobTaskQuery) => Promise<void>;
   fetchJobTasksTreeWithArchived: () => Promise<void>;
 }
@@ -75,8 +93,8 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
   jobTasksTree: [],
   isTreeView: true,
 
-  // 归档状态过滤
-  archiveFilter: "unarchived",
+  // 状态过滤（默认显示全部）
+  archiveFilter: "all",
 
   fetchJobTasks: async (params) => {
     set({ isLoading: true, error: null, queryParams: params });
@@ -312,25 +330,20 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
     set({ archiveFilter: filter });
   },
 
-  // 带归档状态的获取方法
+  // 带状态过滤的获取方法
   fetchJobTasksWithArchived: async (params) => {
     const state = get();
-    let show_archived = null;
-    if (state.archiveFilter === "archived") {
-      show_archived = true;
-    } else if (state.archiveFilter === "unarchived") {
-      show_archived = false;
-    }
-    // archiveFilter === 'all' 时 show_archived 为 null，不过滤
+    const paramsWithStatus = { ...params };
 
-    const paramsWithArchived = {
-      ...params,
-      show_archived,
-    };
-    set({ isLoading: true, error: null, queryParams: paramsWithArchived });
+    // 根据 archiveFilter 设置状态过滤
+    if (state.archiveFilter !== "all") {
+      paramsWithStatus.status = state.archiveFilter;
+    }
+
+    set({ isLoading: true, error: null, queryParams: paramsWithStatus });
     try {
       const { data, count } =
-        await JobTaskService.getJobTasks(paramsWithArchived);
+        await JobTaskService.getJobTasks(paramsWithStatus);
       set({ JobTasks: data, count, isLoading: false });
     } catch (error: any) {
       const errorMessage =
@@ -342,20 +355,18 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
 
   fetchJobTasksTreeWithArchived: async () => {
     const state = get();
-    let show_archived = null;
-    if (state.archiveFilter === "archived") {
-      show_archived = true;
-    } else if (state.archiveFilter === "unarchived") {
-      show_archived = false;
+    const treeParams: any = {
+      search: state.queryParams.search,
+    };
+
+    // 根据 archiveFilter 设置状态过滤
+    if (state.archiveFilter !== "all") {
+      treeParams.status = state.archiveFilter;
     }
-    // archiveFilter === 'all' 时 show_archived 为 null，不过滤
 
     set({ isLoading: true, error: null });
     try {
-      const { data, count } = await JobTaskService.getJobTasksTree({
-        show_archived,
-        search: state.queryParams.search,
-      });
+      const { data, count } = await JobTaskService.getJobTasksTree(treeParams);
       set({ jobTasksTree: data, count, isLoading: false });
     } catch (error: any) {
       const errorMessage =

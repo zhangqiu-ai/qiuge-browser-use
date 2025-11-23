@@ -8,6 +8,7 @@ import {
   Modal,
   Input,
   Segmented,
+  Select,
 } from "antd";
 import {
   PlusOutlined,
@@ -15,9 +16,6 @@ import {
   UnorderedListOutlined,
   ApartmentOutlined,
   SettingOutlined,
-  InboxOutlined,
-  FileTextOutlined,
-  AppstoreOutlined,
 } from "@ant-design/icons";
 import {
   useJobTasksStore,
@@ -44,6 +42,18 @@ import { debounce, type DebouncedFunction } from "../../common/utils/debounce";
 
 const { confirm } = Modal;
 const { Search } = Input;
+
+// 状态标签映射（与表单中的状态选项保持一致）
+const STATUS_LABELS: Record<string, string> = {
+  all: "全部状态",
+  in_progress: "进行中",
+  pending: "等待中",
+  paused: "暂停中",
+  completed: "完成",
+  archived: "已归档",
+  discarded: "废弃",
+  other: "其它",
+};
 
 export const JobTasks = memo(() => {
   // Store hooks
@@ -72,7 +82,7 @@ export const JobTasks = memo(() => {
     jobTasksTree,
     setTreeView,
     getAllTasks,
-    // 归档状态过滤
+    // 状态过滤
     archiveFilter,
     setArchiveFilter,
     fetchJobTasksWithArchived,
@@ -158,7 +168,7 @@ export const JobTasks = memo(() => {
       const currentQueryParams = useJobTasksStore.getState().queryParams;
       useJobTasksStore.getState().fetchJobTasksWithArchived(currentQueryParams);
     }
-  }, [isTreeView, archiveFilter]); // 只依赖视图模式和归档过滤状态
+  }, [isTreeView, archiveFilter]); // 只依赖视图模式和状态过滤
 
   // Handlers
   const handleTableChange = useCallback(
@@ -470,7 +480,7 @@ export const JobTasks = memo(() => {
         }
 
         handleFormClose();
-        // 根据当前视图模式刷新数据（带归档过滤）
+        // 根据当前视图模式刷新数据（带状态过滤）
         if (isTreeView) {
           await fetchJobTasksTreeWithArchived();
         } else {
@@ -614,68 +624,33 @@ export const JobTasks = memo(() => {
               padding: "2px",
             }}
           />
-          {/* 归档状态切换 */}
-          <Segmented
+          {/* 状态筛选下拉列表 */}
+          <Select
             value={archiveFilter}
-            options={[
-              {
-                label: (
-                  <div
-                    style={{
-                      padding: "4px 8px",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "6px",
-                    }}
-                  >
-                    <AppstoreOutlined style={{ fontSize: "14px" }} />
-                    <span>全部</span>
-                  </div>
-                ),
-                value: "all",
-              },
-              {
-                label: (
-                  <div
-                    style={{
-                      padding: "4px 8px",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "6px",
-                    }}
-                  >
-                    <InboxOutlined style={{ fontSize: "14px" }} />
-                    <span>未归档</span>
-                  </div>
-                ),
-                value: "unarchived",
-              },
-              {
-                label: (
-                  <div
-                    style={{
-                      padding: "4px 8px",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "6px",
-                    }}
-                  >
-                    <FileTextOutlined style={{ fontSize: "14px" }} />
-                    <span>已归档</span>
-                  </div>
-                ),
-                value: "archived",
-              },
-            ]}
             onChange={(value) => {
-              setArchiveFilter(value as "all" | "unarchived" | "archived");
+              setArchiveFilter(value as any);
               // 数据获取由 useEffect 自动处理，不需要在这里手动调用
             }}
-            style={{
-              backgroundColor: "#f5f5f5",
-              borderRadius: "8px",
-              padding: "2px",
-            }}
+            showSearch
+            placeholder="选择状态筛选"
+            optionFilterProp="label"
+            filterOption={(input, option) =>
+              (option?.label ?? "")
+                .toString()
+                .toLowerCase()
+                .includes(input.toLowerCase())
+            }
+            style={{ width: 200 }}
+            options={[
+              { value: "all", label: STATUS_LABELS.all },
+              { value: "in_progress", label: STATUS_LABELS.in_progress },
+              { value: "pending", label: STATUS_LABELS.pending },
+              { value: "paused", label: STATUS_LABELS.paused },
+              { value: "completed", label: STATUS_LABELS.completed },
+              { value: "archived", label: STATUS_LABELS.archived },
+              { value: "discarded", label: STATUS_LABELS.discarded },
+              { value: "other", label: STATUS_LABELS.other },
+            ]}
           />
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
