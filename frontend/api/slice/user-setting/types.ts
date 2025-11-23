@@ -64,6 +64,7 @@ export interface FilterConfig {
 // 预定义的设置键名
 export const UserSettingKeys = {
   JOB_TASK_TABLE_COLUMNS: "job_task_table_columns",
+  JOB_TASK_EXPORT_COLUMNS: "job_task_export_columns",
   JOB_TASK_TABLE_VIEW_MODE: "job_task_table_view_mode",
   GENERAL_THEME: "general_theme",
   GENERAL_LANGUAGE: "general_language",

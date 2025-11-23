@@ -19,6 +19,33 @@ import {
 } from "../../../../stores";
 import { JobTask } from "../../../../api/slice/job-task/types";
 import { rendererIpc } from "../../../../ipc";
+import { userSettingApi } from "../../../../api/slice/user-setting";
+import { UserSettingKeys } from "../../../../api/slice/user-setting/types";
+
+// 中文标签映射
+const STATUS_LABELS: Record<string, string> = {
+  in_progress: "进行中",
+  pending: "待处理",
+  paused: "已暂停",
+  completed: "已完成",
+  archived: "已归档",
+  discarded: "已废弃",
+  other: "其他",
+};
+
+const PRIORITY_LABELS: Record<string, string> = {
+  low: "低",
+  medium: "中",
+  high: "高",
+  urgent: "紧急",
+};
+
+const TASK_TYPE_LABELS: Record<string, string> = {
+  mold_modification: "改模",
+  new_mold: "新模",
+  product: "产品",
+  other: "其他",
+};
 
 // 定义可导出的列
 const EXPORT_COLUMNS = [
@@ -39,8 +66,7 @@ const EXPORT_COLUMNS = [
 ];
 
 export const JobTaskExport = () => {
-  const { JobTasks, jobTasksTree, isTreeView, statuses, priorities } =
-    useJobTasksStore();
+  const { JobTasks, jobTasksTree, isTreeView } = useJobTasksStore();
   const { molds } = useMoldsStore();
   const { products } = useProductsStore();
   const { users } = useUsersStore();
@@ -49,6 +75,56 @@ export const JobTaskExport = () => {
     EXPORT_COLUMNS.map((c) => c.key),
   );
   const [previewData, setPreviewData] = useState<any[]>([]);
+
+  // 加载用户设置
+  useEffect(() => {
+    const loadSettings = async () => {
+      try {
+        const settings = await userSettingApi.getUserSetting(
+          UserSettingKeys.JOB_TASK_EXPORT_COLUMNS,
+        );
+        if (
+          settings &&
+          settings.setting_value &&
+          Array.isArray(settings.setting_value.columns)
+        ) {
+          setSelectedColumns(settings.setting_value.columns);
+        }
+      } catch (error) {
+        // Ignore error, use default
+        console.log("No saved export columns settings found, using default.");
+      }
+    };
+    loadSettings();
+  }, []);
+
+  // 保存设置
+  const saveSettings = async (columns: string[]) => {
+    try {
+      await userSettingApi.createUserSetting({
+        setting_key: UserSettingKeys.JOB_TASK_EXPORT_COLUMNS,
+        setting_value: { columns },
+        description: "Job task export columns configuration",
+      });
+    } catch (error) {
+      // Try update if create fails (though backend usually handles upsert logic or we should check first)
+      // userSettingApi usually has specific update logic or we just catch error.
+      // Assuming createUserSetting handles upsert or we use update if key exists.
+      // The current API structure suggests create might fail if exists, or we should use update.
+      // Let's try update if create fails, or check existence.
+      // For now, simple try-catch.
+      try {
+        await userSettingApi.updateUserSetting(
+          UserSettingKeys.JOB_TASK_EXPORT_COLUMNS,
+          {
+            setting_value: { columns },
+          },
+        );
+      } catch (e) {
+        console.error("Failed to save export settings:", e);
+      }
+    }
+  };
 
   // 展平任务树
   const flattenTasks = (tasks: JobTask[]): JobTask[] => {
@@ -79,8 +155,11 @@ export const JobTaskExport = () => {
 
   // 格式化数据函数
   const formatTaskData = (task: JobTask) => {
-    const statusLabel = statuses[task.status] || task.status;
-    const priorityLabel = priorities[task.priority] || task.priority;
+    const statusLabel = STATUS_LABELS[task.status] || task.status;
+    const priorityLabel = PRIORITY_LABELS[task.priority] || task.priority;
+    const taskTypeLabel =
+      TASK_TYPE_LABELS[task.task_type] || task.task_type || "其他";
+
     const userLabel =
       users.find((u) => u.id === task.assigned_to_id)?.username || "";
     const moldName = molds.find((m) => m.id === task.mold_id)?.mold_name || "";
@@ -114,8 +193,7 @@ export const JobTaskExport = () => {
         ? new Date(task.actual_completion_at).toLocaleString()
         : "";
     if (selectedColumns.includes("notes")) row["备注"] = task.notes || "";
-    if (selectedColumns.includes("task_type"))
-      row["任务类型"] = task.task_type || "other";
+    if (selectedColumns.includes("task_type")) row["任务类型"] = taskTypeLabel;
 
     return row;
   };
@@ -124,18 +202,11 @@ export const JobTaskExport = () => {
   useEffect(() => {
     const formatted = prepareData.previewTasks.map(formatTaskData);
     setPreviewData(formatted);
-  }, [
-    prepareData.previewTasks,
-    selectedColumns,
-    statuses,
-    priorities,
-    users,
-    molds,
-    products,
-  ]);
+  }, [prepareData.previewTasks, selectedColumns, users, molds, products]);
 
   const handleColumnToggle = (checkedValues: any[]) => {
     setSelectedColumns(checkedValues);
+    saveSettings(checkedValues);
   };
 
   const handleExport = async () => {
@@ -152,10 +223,24 @@ export const JobTaskExport = () => {
         return;
       }
 
-      const result = await rendererIpc.exportExcel(
-        formattedData,
-        "job_tasks.xlsx",
-      );
+      // 生成带时间戳的文件名
+      const now = new Date();
+      const timestamp = now
+        .toLocaleString("zh-CN", {
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hour12: false,
+        })
+        .replace(/\//g, "-")
+        .replace(/:/g, "-")
+        .replace(/\s/g, "_");
+      const filename = `工作任务_${timestamp}.xlsx`;
+
+      const result = await rendererIpc.exportExcel(formattedData, filename);
       if (result.success) {
         message.success(`导出成功: ${result.filePath}`);
       } else {
@@ -206,11 +291,22 @@ export const JobTaskExport = () => {
             导出 Excel ({prepareData.allTasks.length} 条记录)
           </Button>
           <Button
-            onClick={() => setSelectedColumns(EXPORT_COLUMNS.map((c) => c.key))}
+            onClick={() => {
+              const allColumns = EXPORT_COLUMNS.map((c) => c.key);
+              setSelectedColumns(allColumns);
+              saveSettings(allColumns);
+            }}
           >
             全选
           </Button>
-          <Button onClick={() => setSelectedColumns([])}>清空</Button>
+          <Button
+            onClick={() => {
+              setSelectedColumns([]);
+              saveSettings([]);
+            }}
+          >
+            清空
+          </Button>
         </Space>
       </Card>
 

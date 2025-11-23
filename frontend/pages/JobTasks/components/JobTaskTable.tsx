@@ -751,6 +751,7 @@ export const JobTaskTable = memo(
                   onClearFilter={handleClearFilter}
                   currentFilter={stableFilters.priority}
                   currentSort={sortConfig}
+                  valueFormatter={getPriorityText}
                 >
                   <span>优先级</span>
                 </ColumnFilterDropdown>
@@ -913,6 +914,7 @@ export const JobTaskTable = memo(
                   onClearFilter={handleClearFilter}
                   currentFilter={stableFilters.status}
                   currentSort={sortConfig}
+                  valueFormatter={getStatusText}
                 >
                   <span>状态</span>
                 </ColumnFilterDropdown>
