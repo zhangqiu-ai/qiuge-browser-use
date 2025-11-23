@@ -26,16 +26,8 @@ interface JobTasksState {
   jobTasksTree: JobTask[];
   isTreeView: boolean;
 
-  // 状态过滤（支持所有状态）
-  archiveFilter:
-    | "all"
-    | "in_progress"
-    | "pending"
-    | "paused"
-    | "completed"
-    | "archived"
-    | "discarded"
-    | "other";
+  // 状态过滤（支持多选）
+  archiveFilter: "all" | string[];
 
   fetchJobTasks: (params: JobTaskQuery) => Promise<void>;
   createJobTask: (data: CreateJobTaskRequest) => Promise<void>;
@@ -61,17 +53,7 @@ interface JobTasksState {
   getAllTasks: () => JobTask[];
 
   // 状态过滤切换
-  setArchiveFilter: (
-    filter:
-      | "all"
-      | "in_progress"
-      | "pending"
-      | "paused"
-      | "completed"
-      | "archived"
-      | "discarded"
-      | "other",
-  ) => void;
+  setArchiveFilter: (filter: "all" | string[]) => void;
   fetchJobTasksWithArchived: (params: JobTaskQuery) => Promise<void>;
   fetchJobTasksTreeWithArchived: () => Promise<void>;
 }
@@ -330,21 +312,46 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
     set({ archiveFilter: filter });
   },
 
-  // 带状态过滤的获取方法
+  // 带状态过滤的获取方法（支持多选）
   fetchJobTasksWithArchived: async (params) => {
     const state = get();
     const paramsWithStatus = { ...params };
 
     // 根据 archiveFilter 设置状态过滤
     if (state.archiveFilter !== "all") {
-      paramsWithStatus.status = state.archiveFilter;
+      if (
+        Array.isArray(state.archiveFilter) &&
+        state.archiveFilter.length > 0
+      ) {
+        // 多选状态：前端过滤
+        // 注意：这里我们先获取所有数据，然后在前端过滤
+        // 如果后端支持多状态查询，可以传递数组
+        paramsWithStatus.status = undefined; // 先获取所有数据
+      } else if (typeof state.archiveFilter === "string") {
+        paramsWithStatus.status = state.archiveFilter;
+      }
     }
 
     set({ isLoading: true, error: null, queryParams: paramsWithStatus });
     try {
-      const { data, count } =
-        await JobTaskService.getJobTasks(paramsWithStatus);
-      set({ JobTasks: data, count, isLoading: false });
+      const { data } = await JobTaskService.getJobTasks(paramsWithStatus);
+
+      // 如果是多选状态，在前端过滤
+      let filteredData = data;
+      if (
+        Array.isArray(state.archiveFilter) &&
+        state.archiveFilter.length > 0
+      ) {
+        filteredData = data.filter((task: any) =>
+          state.archiveFilter.includes(task.status),
+        );
+      }
+
+      set({
+        JobTasks: filteredData,
+        count: filteredData.length,
+        isLoading: false,
+      });
     } catch (error: any) {
       const errorMessage =
         error?.response?.data?.detail || "Failed to fetch personal tasks";
@@ -361,13 +368,43 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
 
     // 根据 archiveFilter 设置状态过滤
     if (state.archiveFilter !== "all") {
-      treeParams.status = state.archiveFilter;
+      if (
+        Array.isArray(state.archiveFilter) &&
+        state.archiveFilter.length > 0
+      ) {
+        // 多选状态：不传 status 参数，在前端过滤
+        treeParams.status = undefined;
+      } else if (typeof state.archiveFilter === "string") {
+        treeParams.status = state.archiveFilter;
+      }
     }
 
     set({ isLoading: true, error: null });
     try {
-      const { data, count } = await JobTaskService.getJobTasksTree(treeParams);
-      set({ jobTasksTree: data, count, isLoading: false });
+      const { data } = await JobTaskService.getJobTasksTree(treeParams);
+
+      // 如果是多选状态，在前端过滤树形数据
+      let filteredData = data;
+      if (
+        Array.isArray(state.archiveFilter) &&
+        state.archiveFilter.length > 0
+      ) {
+        const filterTree = (tasks: any[]): any[] => {
+          return tasks
+            .filter((task) => state.archiveFilter.includes(task.status))
+            .map((task) => ({
+              ...task,
+              sub_tasks: task.sub_tasks ? filterTree(task.sub_tasks) : [],
+            }));
+        };
+        filteredData = filterTree(data);
+      }
+
+      set({
+        jobTasksTree: filteredData,
+        count: filteredData.length,
+        isLoading: false,
+      });
     } catch (error: any) {
       const errorMessage =
         error?.response?.data?.detail || "Failed to fetch task tree";

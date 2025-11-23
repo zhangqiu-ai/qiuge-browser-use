@@ -45,7 +45,6 @@ const { Search } = Input;
 
 // 状态标签映射（与表单中的状态选项保持一致）
 const STATUS_LABELS: Record<string, string> = {
-  all: "全部状态",
   in_progress: "进行中",
   pending: "等待中",
   paused: "暂停中",
@@ -624,15 +623,26 @@ export const JobTasks = memo(() => {
               padding: "2px",
             }}
           />
-          {/* 状态筛选下拉列表 */}
+          {/* 状态筛选多选 */}
           <Select
-            value={archiveFilter}
-            onChange={(value) => {
-              setArchiveFilter(value as any);
-              // 数据获取由 useEffect 自动处理，不需要在这里手动调用
+            mode="multiple"
+            value={
+              archiveFilter === "all"
+                ? []
+                : Array.isArray(archiveFilter)
+                  ? archiveFilter
+                  : [archiveFilter]
+            }
+            onChange={(values) => {
+              // 如果没有选择任何项，默认为 "all"
+              if (!values || values.length === 0) {
+                setArchiveFilter("all");
+              } else {
+                setArchiveFilter(values as any);
+              }
             }}
             showSearch
-            placeholder="选择状态筛选"
+            placeholder="筛选状态（默认全部）"
             optionFilterProp="label"
             filterOption={(input, option) =>
               (option?.label ?? "")
@@ -640,9 +650,9 @@ export const JobTasks = memo(() => {
                 .toLowerCase()
                 .includes(input.toLowerCase())
             }
-            style={{ width: 200 }}
+            maxTagCount="responsive"
+            style={{ minWidth: 200, maxWidth: 400 }}
             options={[
-              { value: "all", label: STATUS_LABELS.all },
               { value: "in_progress", label: STATUS_LABELS.in_progress },
               { value: "pending", label: STATUS_LABELS.pending },
               { value: "paused", label: STATUS_LABELS.paused },
