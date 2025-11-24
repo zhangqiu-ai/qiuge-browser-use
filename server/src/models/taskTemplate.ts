@@ -69,6 +69,22 @@ export const DEFAULT_JOB_TASK_TEMPLATES: Array<
 > = [
   // 模具设计类模板
   {
+    name: "新模设计",
+    description: "新模设计任务",
+    category: TemplateCategory.MOLD_DESIGN,
+    module_type: ModuleType.JOB_TASK,
+    template_data: {
+      title: "新模设计",
+      task_content: "根据产品要求进行新模设计，包括结构设计和细节优化",
+      priority: "high",
+      status: "pending",
+      product_update_status: "pending",
+      drawing_upload_status: "pending",
+    },
+    is_system: true,
+    is_active: true,
+  },
+  {
     name: "3D设计",
     description: "模具3D建模设计任务",
     category: TemplateCategory.MOLD_DESIGN,
@@ -214,6 +230,22 @@ export const DEFAULT_JOB_TASK_TEMPLATES: Array<
   },
   // 产品设计类模板
   {
+    name: "新产品设计",
+    description: "新产品设计任务",
+    category: TemplateCategory.PRODUCT_DESIGN,
+    module_type: ModuleType.JOB_TASK,
+    template_data: {
+      title: "新产品设计",
+      task_content: "根据产品要求进行新产品设计，包括结构设计和细节优化",
+      priority: "high",
+      status: "pending",
+      product_update_status: "pending",
+      drawing_upload_status: "pending",
+    },
+    is_system: true,
+    is_active: true,
+  },
+  {
     name: "外观定义",
     description: "产品外观设计定义",
     category: TemplateCategory.PRODUCT_DESIGN,
@@ -287,6 +319,22 @@ export const DEFAULT_JOB_TASK_TEMPLATES: Array<
       task_content:
         "优化产品胶厚分布，确保结构强度和材料使用效率，减少缩水银、厚薄印等现象",
       priority: "medium",
+      status: "pending",
+      product_update_status: "pending",
+      drawing_upload_status: "pending",
+    },
+    is_system: true,
+    is_active: true,
+  },
+  {
+    name: "产品2D图",
+    description: "产品2D图设计任务",
+    category: TemplateCategory.PRODUCT_DESIGN,
+    module_type: ModuleType.JOB_TASK,
+    template_data: {
+      title: "产品2D图",
+      task_content: "根据产品要求进行产品2D图设计，包括结构设计和细节优化",
+      priority: "high",
       status: "pending",
       product_update_status: "pending",
       drawing_upload_status: "pending",

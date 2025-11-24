@@ -375,7 +375,6 @@ export const filterRoutesByPermissions = (
   routes: AppRoute[],
   userPermissions: string[],
 ): AppRoute[] => {
-  console.log("userPermissions", userPermissions);
   const userSet = new Set(userPermissions || []);
 
   const canAccess = (route: AppRoute): boolean => {
