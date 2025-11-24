@@ -24,7 +24,8 @@ import {
   useUsersStore,
 } from "../../stores";
 import { useAuthStore } from "../../stores";
-import { JobTask } from "../../api/slice/job-task/types";
+import { JobTask, CreateJobTaskRequest } from "../../api/slice/job-task/types";
+import { JobTaskService } from "../../api";
 import {
   JobTaskTable,
   JobTaskForm,
@@ -501,6 +502,178 @@ export const JobTasks = memo(() => {
     ],
   );
 
+  const handleBatchCreate = useCallback(
+    async (mainTaskValues: any, subTaskTemplates: any[]) => {
+      try {
+        // 确保必填字段存在
+        if (
+          !mainTaskValues.title ||
+          !mainTaskValues.task_content ||
+          !mainTaskValues.accepted_at ||
+          !mainTaskValues.status ||
+          !mainTaskValues.product_update_status
+        ) {
+          message.error("请填写所有必填字段");
+          return;
+        }
+
+        console.log("📝 Batch create - main task values:", mainTaskValues);
+        console.log("📝 Batch create - sub task templates:", subTaskTemplates);
+
+        // 提取模具编号（如果有）
+        const moldNumber = mainTaskValues.moldNumber || "";
+
+        // 辅助函数：安全地转换日期
+        const toISOStringSafe = (value: any) => {
+          if (!value) return null;
+          if (typeof value === "string") return value;
+          if (value.toISOString) return value.toISOString();
+          return null;
+        };
+
+        // 转换主任务数据
+        const mainTaskData = {
+          title: mainTaskValues.title,
+          task_content: mainTaskValues.task_content,
+          accepted_at: toISOStringSafe(mainTaskValues.accepted_at),
+          status: mainTaskValues.status,
+          product_update_status: mainTaskValues.product_update_status,
+          task_type: mainTaskValues.task_type || "other",
+          priority: mainTaskValues.priority || "medium",
+          notes: mainTaskValues.notes || null,
+          mold_id: mainTaskValues.mold_id || null,
+          product_id: mainTaskValues.product_id || null,
+          assigned_to_id: mainTaskValues.assigned_to_id || null,
+          handover_user_id: mainTaskValues.handover_user_id || null,
+          parent_task_id:
+            mainTaskValues.parent_task_id !== undefined
+              ? mainTaskValues.parent_task_id
+              : null,
+          required_completion_at: toISOStringSafe(
+            mainTaskValues.required_completion_at,
+          ),
+          planned_completion_at: toISOStringSafe(
+            mainTaskValues.planned_completion_at,
+          ),
+          actual_completion_at: toISOStringSafe(
+            mainTaskValues.actual_completion_at,
+          ),
+          drawing_upload_status:
+            mainTaskValues.drawing_upload_status || "pending",
+          images: mainTaskValues.images || [],
+        };
+
+        // 创建主任务 - 直接调用API服务避免自动刷新
+        console.log("🚀 Creating main task:", mainTaskData);
+        const createdMainTask: JobTask =
+          await JobTaskService.createJobTask(mainTaskData);
+        console.log("✅ Main task created:", createdMainTask);
+        console.log("✅ Main task ID:", createdMainTask.id);
+
+        if (!createdMainTask.id) {
+          console.error("❌ Main task ID is missing!");
+          console.error(
+            "API response:",
+            JSON.stringify(createdMainTask, null, 2),
+          );
+          message.error("主任务创建失败：无法获取任务ID");
+          return;
+        }
+
+        message.success(`主任务创建成功 (ID: ${createdMainTask.id})`);
+
+        // 创建子任务
+        console.log(
+          `📦 Starting to create ${subTaskTemplates.length} sub tasks...`,
+        );
+
+        for (let i = 0; i < subTaskTemplates.length; i++) {
+          const template = subTaskTemplates[i];
+          const templateData = template.template_data || {};
+
+          // 为子任务标题添加模具编号前缀
+          const subTaskTitle = templateData.title || template.name;
+          const subTaskTitleWithPrefix = moldNumber
+            ? `[${moldNumber}] ${subTaskTitle}`
+            : subTaskTitle;
+
+          const subTaskData: CreateJobTaskRequest = {
+            title: subTaskTitleWithPrefix,
+            task_content:
+              templateData.task_content || `${template.name}相关任务`,
+            accepted_at: toISOStringSafe(mainTaskValues.accepted_at) || "",
+            status: templateData.status || "pending",
+            product_update_status:
+              templateData.product_update_status || "pending",
+            task_type: mainTaskValues.task_type || "other",
+            priority: templateData.priority || "medium",
+            notes: templateData.notes || undefined,
+            mold_id: mainTaskValues.mold_id || undefined,
+            product_id: mainTaskValues.product_id || undefined,
+            assigned_to_id: mainTaskValues.assigned_to_id || undefined,
+            handover_user_id: mainTaskValues.handover_user_id || undefined,
+            parent_task_id: createdMainTask.id || undefined,
+            required_completion_at:
+              toISOStringSafe(mainTaskValues.required_completion_at) ||
+              undefined,
+            planned_completion_at:
+              toISOStringSafe(mainTaskValues.planned_completion_at) ||
+              undefined,
+            actual_completion_at:
+              toISOStringSafe(mainTaskValues.actual_completion_at) || undefined,
+            drawing_upload_status:
+              templateData.drawing_upload_status || "pending",
+            images: [],
+          };
+
+          console.log(
+            `🚀 Creating sub task ${i + 1}/${subTaskTemplates.length}:`,
+            {
+              title: subTaskData.title,
+              parent_task_id: subTaskData.parent_task_id,
+            },
+          );
+          try {
+            const createdSubTask: JobTask =
+              await JobTaskService.createJobTask(subTaskData);
+            console.log(`✅ Sub task ${i + 1} created:`, {
+              id: createdSubTask.id,
+              title: createdSubTask.title,
+              parent_task_id: createdSubTask.parent_task_id,
+            });
+          } catch (error) {
+            console.error(`❌ Failed to create sub task ${i + 1}:`, error);
+            message.error(`子任务 ${template.name} 创建失败`);
+          }
+        }
+
+        console.log("✅ All sub tasks created successfully");
+        message.success(`成功创建 ${subTaskTemplates.length} 个子任务`);
+
+        handleFormClose();
+        // 根据当前视图模式刷新数据
+        if (isTreeView) {
+          await fetchJobTasksTreeWithArchived();
+        } else {
+          await fetchJobTasksWithArchived(queryParams);
+        }
+      } catch (e) {
+        // Error is already handled by the store
+        console.error("❌ Batch create error:", e);
+        message.error("批量创建失败，请查看控制台日志");
+      }
+    },
+    [
+      createJobTask,
+      handleFormClose,
+      fetchJobTasksWithArchived,
+      fetchJobTasksTreeWithArchived,
+      queryParams,
+      isTreeView,
+      getAllTasks,
+    ],
+  );
+
   const handleDelete = useCallback(
     (id: string) => {
       confirm({
@@ -754,6 +927,7 @@ export const JobTasks = memo(() => {
             console.log("📋 Available parent tasks (simple):", tasks);
             return tasks;
           })()} // 简单模式同样传入可选父任务
+          onBatchCreate={handleBatchCreate} // 批量创建回调
         />
       ) : (
         <JobTaskForm

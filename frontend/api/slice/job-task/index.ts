@@ -28,11 +28,11 @@ export const JobTaskService = {
     return data.data;
   },
 
-  createJobTask: async (data: CreateJobTaskRequest) => {
+  createJobTask: async (data: CreateJobTaskRequest): Promise<JobTask> => {
     console.log("🌐 API creating task with data:", data);
     console.log("🖼️ API images data:", data.images);
 
-    const res = await myAxios.post<ApiResponse<JobTask>>(JobTask.create, data);
+    const res = await myAxios.post<JobTask>(JobTask.create, data);
 
     console.log("📡 API response:", res.data);
     return res.data;

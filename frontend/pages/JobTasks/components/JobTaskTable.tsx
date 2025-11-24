@@ -666,25 +666,25 @@ export const JobTaskTable = memo(
             const isCollapsed = isTaskCollapsed(record.id);
 
             // 调试：打印前几个任务的信息
-            if (
-              [
-                "测试",
-                "胶厚处理",
-                "层级3",
-                "外观定义",
-                "改模",
-                "配件订购",
-              ].includes(record.title || "")
-            ) {
-              console.log(`📊 [${record.title}]`, {
-                task_level: record.task_level,
-                indentLevel,
-                isSubTask,
-                parent_task_id: record.parent_task_id,
-                hasChildren,
-                sub_tasks_count: record.sub_tasks?.length || 0,
-              });
-            }
+            // if (
+            //   [
+            //     "测试",
+            //     "胶厚处理",
+            //     "层级3",
+            //     "外观定义",
+            //     "改模",
+            //     "配件订购",
+            //   ].includes(record.title || "")
+            // ) {
+            //   console.log(`📊 [${record.title}]`, {
+            //     task_level: record.task_level,
+            //     indentLevel,
+            //     isSubTask,
+            //     parent_task_id: record.parent_task_id,
+            //     hasChildren,
+            //     sub_tasks_count: record.sub_tasks?.length || 0,
+            //   });
+            // }
 
             // 根据层级获取字体样式
             const getTitleStyle = (level: number) => {

@@ -15,6 +15,7 @@ interface TemplateSelectorProps {
   onTemplateCleared?: () => void;
   simpleMode?: boolean;
   visible?: boolean; // 当弹窗可见时重新加载模板
+  onTemplateSelected?: (template: TaskTemplate | null) => void; // 新增：模板选择回调
 }
 
 export const TemplateSelector = ({
@@ -24,6 +25,7 @@ export const TemplateSelector = ({
   onTemplateCleared,
   simpleMode = false,
   visible,
+  onTemplateSelected,
 }: TemplateSelectorProps) => {
   const [selectedTemplate, setSelectedTemplate] = useState<TaskTemplate | null>(
     null,
@@ -45,6 +47,8 @@ export const TemplateSelector = ({
     // 否则在组件挂载时加载
     if (visible === undefined || visible) {
       loadTemplates();
+      // 每次打开时清除之前选择的模板
+      setSelectedTemplate(null);
     }
   }, [visible]);
 
@@ -71,6 +75,7 @@ export const TemplateSelector = ({
     setSelectedTemplate(template);
     message.success(`已应用模板：${template.name}`);
     onTemplateApplied?.(template);
+    onTemplateSelected?.(template); // 通知父组件模板已选择
   };
 
   // 清除模板
@@ -78,6 +83,7 @@ export const TemplateSelector = ({
     setSelectedTemplate(null);
     message.info("已清除模板");
     onTemplateCleared?.();
+    onTemplateSelected?.(null); // 通知父组件模板已清除
   };
 
   // 自定义模板搜索过滤函数

@@ -10,6 +10,7 @@ import {
   Space,
   DatePicker,
   Switch,
+  Typography,
 } from "antd";
 import {
   DeleteOutlined,
@@ -31,6 +32,7 @@ import {
 
 const { Option } = Select;
 const { TextArea } = Input;
+const { Text } = Typography;
 
 interface JobTaskFormProps {
   visible: boolean;
@@ -75,6 +77,7 @@ export const JobTaskForm = memo(
     const [currentParentTaskId, setCurrentParentTaskId] = useState<
       string | null
     >(null);
+    const [moldNumber, setMoldNumber] = useState<string>("");
 
     useEffect(() => {
       if (visible && editingRecord) {
@@ -102,6 +105,7 @@ export const JobTaskForm = memo(
         );
         form.setFieldsValue(formData);
         setCurrentParentTaskId(editingRecord.parent_task_id || null);
+        setMoldNumber("");
         // 验证表单值是否正确设置
         setTimeout(() => {
           const currentValue = form.getFieldValue("parent_task_id");
@@ -112,9 +116,14 @@ export const JobTaskForm = memo(
           }
         }, 100);
       } else if (visible && !editingRecord) {
+        // 新建任务时重置所有状态和表单
         form.resetFields();
         // 确保新建时父任务字段为null
         form.setFieldsValue({ parent_task_id: null });
+        setMoldNumber("");
+      } else if (!visible) {
+        // 表单关闭时清除所有状态
+        setMoldNumber("");
       }
     }, [visible, editingRecord, form]);
 
@@ -178,7 +187,11 @@ export const JobTaskForm = memo(
               "🎯 Parent task ID in onFinish:",
               values.parent_task_id,
             );
-            onFinish(values);
+            // 添加模具编号前缀到标题
+            const titleWithPrefix = moldNumber.trim()
+              ? `[${moldNumber.trim()}] ${values.title}`
+              : values.title;
+            onFinish({ ...values, title: titleWithPrefix });
           }}
         >
           <TemplateSelector
@@ -319,13 +332,21 @@ export const JobTaskForm = memo(
           )}
 
           <Row gutter={16}>
-            <Col span={isSimpleMode ? 24 : 12}>
+            <Col span={12}>
               <Form.Item
-                name="title"
-                label="任务标题"
-                rules={[{ required: true, message: "请输入任务标题" }]}
+                label="模具编号"
+                tooltip="选填，输入后将自动添加到任务标题前缀"
               >
-                <Input placeholder="请输入任务标题" />
+                <Input
+                  placeholder="如：A1234"
+                  value={moldNumber}
+                  onChange={(e) => setMoldNumber(e.target.value)}
+                  prefix={
+                    <span style={{ color: "#1890ff", fontWeight: "bold" }}>
+                      #
+                    </span>
+                  }
+                />
               </Form.Item>
             </Col>
             {!isSimpleMode && (
@@ -341,6 +362,30 @@ export const JobTaskForm = memo(
                 </Form.Item>
               </Col>
             )}
+          </Row>
+
+          <Row gutter={16}>
+            <Col span={24}>
+              <Form.Item
+                name="title"
+                label={
+                  <span>
+                    任务标题
+                    {moldNumber.trim() && (
+                      <Text
+                        type="secondary"
+                        style={{ fontSize: "12px", marginLeft: "8px" }}
+                      >
+                        （将自动添加前缀：[{moldNumber.trim()}]）
+                      </Text>
+                    )}
+                  </span>
+                }
+                rules={[{ required: true, message: "请输入任务标题" }]}
+              >
+                <Input placeholder="请输入任务标题" />
+              </Form.Item>
+            </Col>
           </Row>
 
           <Row gutter={16}>
