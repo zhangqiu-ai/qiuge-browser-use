@@ -14,6 +14,30 @@ export const moldService = {
     return response.data;
   },
 
+  /**
+   * 根据模具编号查找模具
+   * @param moldNumber 模具编号
+   * @returns 找到的模具或 null
+   */
+  findMoldByNumber: async (moldNumber: string): Promise<Mold | null> => {
+    try {
+      const response = await myAxios.get<CountResponse<Mold>>(
+        moldApi.getMolds,
+        {
+          params: { q: moldNumber, page: 1, size: 100 },
+        },
+      );
+      // 精确匹配模具编号
+      const exactMatch = response.data.data.find(
+        (mold) => mold.mold_number === moldNumber,
+      );
+      return exactMatch || null;
+    } catch (error) {
+      console.error("查找模具失败:", error);
+      return null;
+    }
+  },
+
   getMold: async (id: string) => {
     const url = moldApi.getMold.replace("{id}", id);
     const data = await myAxios.get<ApiResponse<Mold>>(url);

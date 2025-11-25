@@ -313,10 +313,13 @@ export const Profile = () => {
                               {t("username")}
                             </span>
                           }
+                          rules={[
+                            { required: true, message: t("usernameRequired") },
+                          ]}
                         >
                           <Input
                             prefix={<IdcardOutlined />}
-                            disabled
+                            disabled={!editMode}
                             className={
                               isDarkMode
                                 ? "bg-gray-700 text-white border-gray-600"

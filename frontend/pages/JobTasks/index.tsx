@@ -22,10 +22,11 @@ import {
   useMoldsStore,
   useProductsStore,
   useUsersStore,
+  useCustomersStore,
 } from "../../stores";
 import { useAuthStore } from "../../stores";
 import { JobTask, CreateJobTaskRequest } from "../../api/slice/job-task/types";
-import { JobTaskService } from "../../api";
+import { JobTaskService, moldService } from "../../api";
 import {
   JobTaskTable,
   JobTaskForm,
@@ -92,6 +93,7 @@ export const JobTasks = memo(() => {
   const { molds, fetchMolds } = useMoldsStore();
   const { products, fetchProducts } = useProductsStore();
   const { users, fetchUsers } = useUsersStore();
+  const { customers, fetchCustomers } = useCustomersStore();
   const currentUserId = useAuthStore((s) => s.userInfo?.id);
 
   // 获取表格列配置
@@ -147,6 +149,7 @@ export const JobTasks = memo(() => {
     fetchMolds({ page: 1, size: 999 });
     fetchProducts({ page: 1, size: 999 });
     fetchUsers({ page: 1, size: 999 });
+    fetchCustomers({ page: 1, size: 999 });
 
     // 加载表格列配置
     reloadColumnsConfig();
@@ -169,6 +172,68 @@ export const JobTasks = memo(() => {
       useJobTasksStore.getState().fetchJobTasksWithArchived(currentQueryParams);
     }
   }, [isTreeView, archiveFilter]); // 只依赖视图模式和状态过滤
+
+  // 辅助函数：检查模具编号是否存在，不存在则自动创建
+  const ensureMoldExists = useCallback(
+    async (moldNumber: string): Promise<string | null> => {
+      if (!moldNumber || !moldNumber.trim()) {
+        return null;
+      }
+
+      const trimmedMoldNumber = moldNumber.trim();
+
+      try {
+        // 1. 检查模具是否已存在
+        const existingMold =
+          await moldService.findMoldByNumber(trimmedMoldNumber);
+
+        if (existingMold) {
+          console.log(
+            `✅ 模具编号 [${trimmedMoldNumber}] 已存在，ID: ${existingMold.id}`,
+          );
+          return existingMold.id;
+        }
+
+        // 2. 模具不存在，需要创建
+        // 获取默认客户（使用第一个客户）
+        const defaultCustomerId = customers.length > 0 ? customers[0].id : null;
+
+        if (!defaultCustomerId) {
+          message.warning(
+            "未找到客户数据，无法自动创建模具。请先在系统中创建客户。",
+          );
+          return null;
+        }
+
+        // 3. 创建新模具
+        const newMoldData = {
+          mold_name: trimmedMoldNumber,
+          mold_number: trimmedMoldNumber,
+          mold_year: new Date().getFullYear(),
+          customer_id: defaultCustomerId,
+          status: "new",
+          notes: "由任务模块自动创建",
+        };
+
+        console.log(
+          `🆕 模具编号 [${trimmedMoldNumber}] 不存在，正在自动创建...`,
+        );
+        const createdMold = await moldService.createMold(newMoldData);
+        console.log(`✅ 模具创建成功，ID: ${createdMold.id}`);
+        message.success(`模具编号 [${trimmedMoldNumber}] 已自动创建`);
+
+        // 4. 刷新模具列表
+        await fetchMolds({ page: 1, size: 999 });
+
+        return createdMold.id;
+      } catch (error) {
+        console.error("检查/创建模具失败:", error);
+        message.error(`模具编号 [${trimmedMoldNumber}] 处理失败`);
+        return null;
+      }
+    },
+    [customers, fetchMolds],
+  );
 
   // Handlers
   const handleTableChange = useCallback(
@@ -434,6 +499,15 @@ export const JobTasks = memo(() => {
         console.log("🔍 Parent task ID type:", typeof values.parent_task_id);
         console.log("🖼️ Images data:", values.images);
 
+        // 检查并自动创建模具（如果填入了模具编号）
+        let moldId = values.mold_id || null;
+        if (values.moldNumber && values.moldNumber.trim()) {
+          const ensuredMoldId = await ensureMoldExists(values.moldNumber);
+          if (ensuredMoldId) {
+            moldId = ensuredMoldId;
+          }
+        }
+
         const transformedValues = {
           // 必填字段
           title: values.title,
@@ -445,7 +519,7 @@ export const JobTasks = memo(() => {
           task_type: values.task_type || "other",
           priority: values.priority || "medium",
           notes: values.notes || null,
-          mold_id: values.mold_id || null,
+          mold_id: moldId,
           product_id: values.product_id || null,
           assigned_to_id: values.assigned_to_id || null,
           handover_user_id: values.handover_user_id || null,
@@ -499,6 +573,7 @@ export const JobTasks = memo(() => {
       fetchJobTasksTreeWithArchived,
       queryParams,
       isTreeView,
+      ensureMoldExists,
     ],
   );
 
@@ -523,6 +598,15 @@ export const JobTasks = memo(() => {
         // 提取模具编号（如果有）
         const moldNumber = mainTaskValues.moldNumber || "";
 
+        // 检查并自动创建模具（如果填入了模具编号）
+        let moldId = mainTaskValues.mold_id || null;
+        if (moldNumber.trim()) {
+          const ensuredMoldId = await ensureMoldExists(moldNumber);
+          if (ensuredMoldId) {
+            moldId = ensuredMoldId;
+          }
+        }
+
         // 辅助函数：安全地转换日期
         const toISOStringSafe = (value: any) => {
           if (!value) return null;
@@ -541,7 +625,7 @@ export const JobTasks = memo(() => {
           task_type: mainTaskValues.task_type || "other",
           priority: mainTaskValues.priority || "medium",
           notes: mainTaskValues.notes || null,
-          mold_id: mainTaskValues.mold_id || null,
+          mold_id: moldId,
           product_id: mainTaskValues.product_id || null,
           assigned_to_id: mainTaskValues.assigned_to_id || null,
           handover_user_id: mainTaskValues.handover_user_id || null,
@@ -608,7 +692,7 @@ export const JobTasks = memo(() => {
             task_type: mainTaskValues.task_type || "other",
             priority: templateData.priority || "medium",
             notes: templateData.notes || undefined,
-            mold_id: mainTaskValues.mold_id || undefined,
+            mold_id: moldId || undefined,
             product_id: mainTaskValues.product_id || undefined,
             assigned_to_id: mainTaskValues.assigned_to_id || undefined,
             handover_user_id: mainTaskValues.handover_user_id || undefined,
@@ -664,13 +748,12 @@ export const JobTasks = memo(() => {
       }
     },
     [
-      createJobTask,
       handleFormClose,
       fetchJobTasksWithArchived,
       fetchJobTasksTreeWithArchived,
       queryParams,
       isTreeView,
-      getAllTasks,
+      ensureMoldExists,
     ],
   );
 

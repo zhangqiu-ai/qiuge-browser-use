@@ -43,7 +43,7 @@ export const createTray = (app: ElectronApp, mainWindow: BrowserWindow) => {
 
   updateContextMenu();
 
-  tray.setToolTip("Electron Desktop App");
+  tray.setToolTip("秋割 ERP");
 
   tray.on("click", () => {
     if (
