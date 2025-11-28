@@ -101,6 +101,9 @@ export const JobTasks = memo(() => {
     DEFAULT_JOB_TASK_TABLE_COLUMNS,
   );
 
+  // 标记是否已加载状态筛选配置（避免初始化时保存）
+  const isFilterLoadedRef = useRef(false);
+
   // 重新加载列配置的函数
   const reloadColumnsConfig = useCallback(async () => {
     try {
@@ -111,6 +114,35 @@ export const JobTasks = memo(() => {
       setColumnsConfig(DEFAULT_JOB_TASK_TABLE_COLUMNS);
     }
   }, []);
+
+  // 加载状态筛选配置
+  const loadStatusFilterConfig = useCallback(async () => {
+    try {
+      const config = await userSettingApi.getJobTaskStatusFilter();
+      if (config && config.filter !== undefined) {
+        setArchiveFilter(config.filter);
+      }
+    } catch (error) {
+      console.error("Failed to load status filter config:", error);
+    } finally {
+      // 标记已加载完成，后续更改才保存
+      isFilterLoadedRef.current = true;
+    }
+  }, [setArchiveFilter]);
+
+  // 保存状态筛选配置
+  const saveStatusFilterConfig = useCallback(
+    async (filter: "all" | string[]) => {
+      // 只有在加载完成后才保存
+      if (!isFilterLoadedRef.current) return;
+      try {
+        await userSettingApi.updateJobTaskStatusFilter({ filter });
+      } catch (error) {
+        console.error("Failed to save status filter config:", error);
+      }
+    },
+    [],
+  );
 
   // State
   const [isFormVisible, setIsFormVisible] = useState(false);
@@ -153,6 +185,8 @@ export const JobTasks = memo(() => {
 
     // 加载表格列配置
     reloadColumnsConfig();
+    // 加载状态筛选配置
+    loadStatusFilterConfig();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // 仅在组件挂载时执行一次
 
@@ -172,6 +206,11 @@ export const JobTasks = memo(() => {
       useJobTasksStore.getState().fetchJobTasksWithArchived(currentQueryParams);
     }
   }, [isTreeView, archiveFilter]); // 只依赖视图模式和状态过滤
+
+  // 保存状态筛选配置（当 archiveFilter 变化时）
+  useEffect(() => {
+    saveStatusFilterConfig(archiveFilter);
+  }, [archiveFilter, saveStatusFilterConfig]);
 
   // 辅助函数：检查模具编号是否存在，不存在则自动创建
   const ensureMoldExists = useCallback(

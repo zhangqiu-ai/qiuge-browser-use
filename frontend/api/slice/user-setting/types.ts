@@ -61,11 +61,17 @@ export interface FilterConfig {
     | "lte";
 }
 
+// 工作任务状态筛选配置类型
+export interface JobTaskStatusFilterConfig {
+  filter: "all" | string[];
+}
+
 // 预定义的设置键名
 export const UserSettingKeys = {
   JOB_TASK_TABLE_COLUMNS: "job_task_table_columns",
   JOB_TASK_EXPORT_COLUMNS: "job_task_export_columns",
   JOB_TASK_TABLE_VIEW_MODE: "job_task_table_view_mode",
+  JOB_TASK_STATUS_FILTER: "job_task_status_filter",
   GENERAL_THEME: "general_theme",
   GENERAL_LANGUAGE: "general_language",
 } as const;

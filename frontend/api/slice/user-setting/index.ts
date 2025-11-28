@@ -6,6 +6,7 @@ import type {
   UserSettingUpdate,
   UserSettingsResponse,
   JobTaskTableColumnsConfig,
+  JobTaskStatusFilterConfig,
 } from "./types";
 
 export const userSettingApi = {
@@ -62,5 +63,40 @@ export const userSettingApi = {
       "/api/v1/user-settings/job-task-table/columns",
       columnsConfig,
     );
+  },
+
+  // 获取工作任务状态筛选配置
+  getJobTaskStatusFilter: async (): Promise<JobTaskStatusFilterConfig> => {
+    try {
+      const response = await myAxios.get(
+        "/api/v1/user-settings/job_task_status_filter",
+      );
+      return response.data?.setting_value || { filter: "all" };
+    } catch {
+      // 如果设置不存在，返回默认值
+      return { filter: "all" };
+    }
+  },
+
+  // 更新工作任务状态筛选配置
+  updateJobTaskStatusFilter: async (
+    filterConfig: JobTaskStatusFilterConfig,
+  ): Promise<void> => {
+    try {
+      await myAxios.put("/api/v1/user-settings/job_task_status_filter", {
+        setting_value: filterConfig,
+      });
+    } catch (error: any) {
+      // 如果设置不存在，则创建
+      if (error?.response?.status === 404) {
+        await myAxios.post("/api/v1/user-settings/", {
+          setting_key: "job_task_status_filter",
+          setting_value: filterConfig,
+          description: "工作任务状态筛选配置",
+        });
+      } else {
+        throw error;
+      }
+    }
   },
 };
