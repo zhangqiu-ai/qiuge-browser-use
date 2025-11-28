@@ -7,6 +7,7 @@ import type {
   UserSettingsResponse,
   JobTaskTableColumnsConfig,
   JobTaskStatusFilterConfig,
+  JobTaskTableFilterSortConfig,
 } from "./types";
 
 export const userSettingApi = {
@@ -93,6 +94,47 @@ export const userSettingApi = {
           setting_key: "job_task_status_filter",
           setting_value: filterConfig,
           description: "工作任务状态筛选配置",
+        });
+      } else {
+        throw error;
+      }
+    }
+  },
+
+  // 获取工作任务表格筛选和排序配置
+  getJobTaskTableFilterSort:
+    async (): Promise<JobTaskTableFilterSortConfig> => {
+      try {
+        const response = await myAxios.get(
+          "/api/v1/user-settings/job_task_table_filter_sort",
+        );
+        return (
+          response.data?.setting_value || {
+            filters: {},
+            sort: { column: null, direction: null },
+          }
+        );
+      } catch {
+        // 如果设置不存在，返回默认值
+        return { filters: {}, sort: { column: null, direction: null } };
+      }
+    },
+
+  // 更新工作任务表格筛选和排序配置
+  updateJobTaskTableFilterSort: async (
+    config: JobTaskTableFilterSortConfig,
+  ): Promise<void> => {
+    try {
+      await myAxios.put("/api/v1/user-settings/job_task_table_filter_sort", {
+        setting_value: config,
+      });
+    } catch (error: any) {
+      // 如果设置不存在，则创建
+      if (error?.response?.status === 404) {
+        await myAxios.post("/api/v1/user-settings/", {
+          setting_key: "job_task_table_filter_sort",
+          setting_value: config,
+          description: "工作任务表格筛选和排序配置",
         });
       } else {
         throw error;

@@ -144,6 +144,92 @@ export const JobTasks = memo(() => {
     [],
   );
 
+  // 表头筛选和排序持久化
+  const [tableFilters, setTableFilters] = useState<Record<string, any[]>>({});
+  const [tableSort, setTableSort] = useState<{
+    column: string | null;
+    direction: "asc" | "desc" | null;
+  }>({ column: null, direction: null });
+  const isTableFilterSortLoadedRef = useRef(false);
+
+  // 加载表头筛选和排序配置
+  const loadTableFilterSortConfig = useCallback(async () => {
+    try {
+      const config = await userSettingApi.getJobTaskTableFilterSort();
+      console.log("Loaded filter/sort config:", config);
+      if (config) {
+        if (config.filters && Object.keys(config.filters).length > 0) {
+          setTableFilters(config.filters);
+        }
+        if (config.sort && config.sort.column) {
+          setTableSort(config.sort);
+        }
+      }
+    } catch (error) {
+      console.error("Failed to load table filter/sort config:", error);
+    } finally {
+      isTableFilterSortLoadedRef.current = true;
+    }
+  }, []);
+
+  // 使用 ref 保存最新的筛选和排序状态，避免闭包问题
+  const tableFiltersRef = useRef(tableFilters);
+  const tableSortRef = useRef(tableSort);
+
+  // 同步 ref 与 state
+  useEffect(() => {
+    tableFiltersRef.current = tableFilters;
+  }, [tableFilters]);
+
+  useEffect(() => {
+    tableSortRef.current = tableSort;
+  }, [tableSort]);
+
+  // 保存表头筛选和排序配置（防抖）
+  const saveTableFilterSortConfigRef = useRef<NodeJS.Timeout | null>(null);
+  const saveTableFilterSortConfig = useCallback(() => {
+    if (!isTableFilterSortLoadedRef.current) return;
+
+    // 防抖保存
+    if (saveTableFilterSortConfigRef.current) {
+      clearTimeout(saveTableFilterSortConfigRef.current);
+    }
+    saveTableFilterSortConfigRef.current = setTimeout(async () => {
+      try {
+        await userSettingApi.updateJobTaskTableFilterSort({
+          filters: tableFiltersRef.current,
+          sort: tableSortRef.current,
+        });
+        console.log("Saved filter/sort config:", {
+          filters: tableFiltersRef.current,
+          sort: tableSortRef.current,
+        });
+      } catch (error) {
+        console.error("Failed to save table filter/sort config:", error);
+      }
+    }, 500);
+  }, []);
+
+  // 处理表头筛选变化
+  const handleTableFiltersChange = useCallback(
+    (newFilters: Record<string, any[]>) => {
+      setTableFilters(newFilters);
+      // 延迟调用保存，确保 ref 已更新
+      setTimeout(() => saveTableFilterSortConfig(), 0);
+    },
+    [saveTableFilterSortConfig],
+  );
+
+  // 处理表头排序变化
+  const handleTableSortChange = useCallback(
+    (newSort: { column: string | null; direction: "asc" | "desc" | null }) => {
+      setTableSort(newSort);
+      // 延迟调用保存，确保 ref 已更新
+      setTimeout(() => saveTableFilterSortConfig(), 0);
+    },
+    [saveTableFilterSortConfig],
+  );
+
   // State
   const [isFormVisible, setIsFormVisible] = useState(false);
   const [editingRecord, setEditingRecord] = useState<JobTask | null>(null);
@@ -187,6 +273,8 @@ export const JobTasks = memo(() => {
     reloadColumnsConfig();
     // 加载状态筛选配置
     loadStatusFilterConfig();
+    // 加载表头筛选和排序配置
+    loadTableFilterSortConfig();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // 仅在组件挂载时执行一次
 
@@ -1027,6 +1115,10 @@ export const JobTasks = memo(() => {
               onCopy={handleCopyTask}
               onPaste={handlePasteTask}
               searchKeyword={searchText}
+              initialFilters={tableFilters}
+              initialSort={tableSort}
+              onFiltersChange={handleTableFiltersChange}
+              onSortConfigChange={handleTableSortChange}
             />
           </div>
         </Spin>

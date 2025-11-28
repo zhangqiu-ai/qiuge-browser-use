@@ -1,4 +1,11 @@
-import React, { useState, useCallback, useMemo, memo } from "react";
+import React, {
+  useState,
+  useCallback,
+  useMemo,
+  memo,
+  useRef,
+  useEffect,
+} from "react";
 import { Table, Tag, Menu, Image, Avatar, Button, Space } from "antd";
 import { userService } from "../../../api/slice/user";
 import {
@@ -137,6 +144,14 @@ interface JobTaskTableProps {
   onCopy?: (task: JobTask) => void;
   onPaste?: () => void; // 粘贴目标由父级根据 selectedTaskId 决定
   searchKeyword?: string; // 新增：搜索关键词，用于高亮显示
+  // 新增：持久化筛选和排序
+  initialFilters?: Record<string, any[]>;
+  initialSort?: { column: string | null; direction: "asc" | "desc" | null };
+  onFiltersChange?: (filters: Record<string, any[]>) => void;
+  onSortConfigChange?: (sort: {
+    column: string | null;
+    direction: "asc" | "desc" | null;
+  }) => void;
   // 移除复杂的列拖拽功能，专注于设置页面的拖拽
 }
 
@@ -166,6 +181,10 @@ export const JobTaskTable = memo(
     onCopy,
     onPaste,
     searchKeyword = "",
+    initialFilters,
+    initialSort,
+    onFiltersChange,
+    onSortConfigChange,
   }: JobTaskTableProps) => {
     const [contextMenu, setContextMenu] = useState<{
       visible: boolean;
@@ -190,6 +209,71 @@ export const JobTaskTable = memo(
 
     // 筛选状态
     const [filters, setFilters] = useState<Record<string, any[]>>({});
+
+    // 用于判断用户是否开始操作（区分初始同步和用户操作）
+    const userHasInteractedRef = useRef(false);
+
+    // 用于跟踪上次同步的初始值（避免重复同步相同值）
+    const lastSyncedFiltersRef = useRef<string>("");
+    const lastSyncedSortRef = useRef<string>("");
+
+    // 当 props 中的筛选初始值变化时同步到内部状态
+    useEffect(() => {
+      if (initialFilters) {
+        const filtersStr = JSON.stringify(initialFilters);
+        // 只有当值真正变化且有内容时才同步
+        if (
+          filtersStr !== lastSyncedFiltersRef.current &&
+          Object.keys(initialFilters).length > 0
+        ) {
+          console.log("Syncing filters from props:", initialFilters);
+          setFilters(initialFilters);
+          lastSyncedFiltersRef.current = filtersStr;
+        }
+      }
+    }, [initialFilters]);
+
+    // 当 props 中的排序初始值变化时同步到内部状态
+    useEffect(() => {
+      if (initialSort) {
+        const sortStr = JSON.stringify(initialSort);
+        // 只有当值真正变化且有排序列时才同步
+        if (
+          sortStr !== lastSyncedSortRef.current &&
+          initialSort.column !== null
+        ) {
+          console.log("Syncing sort from props:", initialSort);
+          setSortConfig(initialSort);
+          lastSyncedSortRef.current = sortStr;
+        }
+      }
+    }, [initialSort]);
+
+    // 包装 setSortConfig 以标记用户交互
+    const updateSortConfig = useCallback(
+      (newSort: {
+        column: string | null;
+        direction: "asc" | "desc" | null;
+      }) => {
+        userHasInteractedRef.current = true;
+        setSortConfig(newSort);
+      },
+      [],
+    );
+
+    // 当 filters 变化时通知父组件（仅在用户操作后）
+    useEffect(() => {
+      if (userHasInteractedRef.current && onFiltersChange) {
+        onFiltersChange(filters);
+      }
+    }, [filters, onFiltersChange]);
+
+    // 当 sortConfig 变化时通知父组件（仅在用户操作后）
+    useEffect(() => {
+      if (userHasInteractedRef.current && onSortConfigChange) {
+        onSortConfigChange(sortConfig);
+      }
+    }, [sortConfig, onSortConfigChange]);
 
     // 稳定化filter数组引用，避免无限循环
     const stableFilters = useMemo(
@@ -634,7 +718,7 @@ export const JobTaskTable = memo(
     // 处理列排序
     const handleSort = useCallback(
       (columnKey: string, direction: "asc" | "desc" | null) => {
-        setSortConfig({
+        updateSortConfig({
           column: direction ? columnKey : null,
           direction,
         });
@@ -643,11 +727,12 @@ export const JobTaskTable = memo(
           onSortChange(columnKey, direction);
         }
       },
-      [onSortChange],
+      [onSortChange, updateSortConfig],
     );
 
     // 处理列筛选
     const handleFilter = useCallback((columnKey: string, values: any[]) => {
+      userHasInteractedRef.current = true;
       setFilters((prev) => ({
         ...prev,
         [columnKey]: values,
@@ -656,6 +741,7 @@ export const JobTaskTable = memo(
 
     // 清除筛选
     const handleClearFilter = useCallback((columnKey: string) => {
+      userHasInteractedRef.current = true;
       setFilters((prev) => {
         const newFilters = { ...prev };
         delete newFilters[columnKey];
