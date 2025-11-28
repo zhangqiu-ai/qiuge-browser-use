@@ -199,6 +199,7 @@ export const JobTaskTable = memo(
         task_content: filters.task_content || [],
         status: filters.status || [],
         task_type: filters.task_type || [],
+        assigned_to_id: filters.assigned_to_id || [],
       }),
       [
         filters.title,
@@ -206,6 +207,7 @@ export const JobTaskTable = memo(
         filters.task_content,
         filters.status,
         filters.task_type,
+        filters.assigned_to_id,
       ],
     );
 
@@ -366,6 +368,17 @@ export const JobTaskTable = memo(
       };
       return colorMap[priority] || "default";
     };
+
+    // 负责人显示名称（用于筛选下拉框）
+    const getAssignedToText = useCallback(
+      (userId: string | null): string => {
+        if (!userId) return "未分配";
+        const user = users.find((u) => u.id === userId);
+        if (!user) return "未找到";
+        return user.nickname || user.username || user.full_name || "未知";
+      },
+      [users],
+    );
 
     // 备注颜色映射
     const getNotesColor = (notes: string): string => {
@@ -548,6 +561,18 @@ export const JobTaskTable = memo(
             return direction === "asc" ? orderA - orderB : orderB - orderA;
           }
 
+          // 负责人排序（按用户显示名称排序）
+          if (column === "assigned_to_id") {
+            const userA = users.find((u) => u.id === aValue);
+            const userB = users.find((u) => u.id === bValue);
+            const nameA =
+              userA?.nickname || userA?.username || userA?.full_name || "";
+            const nameB =
+              userB?.nickname || userB?.username || userB?.full_name || "";
+            const comparison = nameA.localeCompare(nameB, "zh-CN");
+            return direction === "asc" ? comparison : -comparison;
+          }
+
           // 字符串比较
           if (typeof aValue === "string" && typeof bValue === "string") {
             const comparison = aValue.localeCompare(bValue, "zh-CN");
@@ -566,7 +591,7 @@ export const JobTaskTable = memo(
           return direction === "asc" ? comparison : -comparison;
         });
       },
-      [sortConfig],
+      [sortConfig, users],
     );
 
     // 获取要显示的数据
@@ -1341,7 +1366,27 @@ export const JobTaskTable = memo(
         {
           title: (
             <ResizableColumnHeader
-              title="负责人"
+              title={
+                <ColumnFilterDropdown
+                  column={{
+                    title: "负责人",
+                    dataIndex: "assigned_to_id",
+                    key: "assigned_to_id",
+                    filterable:
+                      columnsConfig.assigned_to_id?.filterable !== false,
+                    sortable: columnsConfig.assigned_to_id?.sortable !== false,
+                  }}
+                  data={JobTasks}
+                  onFilter={handleFilter}
+                  onSort={handleSort}
+                  onClearFilter={handleClearFilter}
+                  currentFilter={stableFilters.assigned_to_id}
+                  currentSort={sortConfig}
+                  valueFormatter={getAssignedToText}
+                >
+                  <span>负责人</span>
+                </ColumnFilterDropdown>
+              }
               width={columnsConfig.assigned_to_id?.width || 20}
               minWidth={columnsConfig.assigned_to_id?.minWidth || 20}
               maxWidth={columnsConfig.assigned_to_id?.maxWidth || 200}
@@ -1525,6 +1570,7 @@ export const JobTaskTable = memo(
       handleFilter,
       handleClearFilter,
       handleColumnWidthChangeWithDebounce,
+      getAssignedToText,
       JobTasks,
     ]);
 
