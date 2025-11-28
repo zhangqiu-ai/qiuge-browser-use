@@ -507,22 +507,95 @@ export const JobTaskTable = memo(
       return filtered;
     }, [JobTasks, filters]);
 
+    // 排序比较函数
+    const sortData = useCallback(
+      (data: JobTask[]): JobTask[] => {
+        if (!sortConfig.column || !sortConfig.direction) {
+          return data;
+        }
+
+        const { column, direction } = sortConfig;
+
+        return [...data].sort((a, b) => {
+          const aValue = (a as any)[column];
+          const bValue = (b as any)[column];
+
+          // 处理 null/undefined 值
+          if (aValue === null || aValue === undefined) {
+            return direction === "asc" ? 1 : -1;
+          }
+          if (bValue === null || bValue === undefined) {
+            return direction === "asc" ? -1 : 1;
+          }
+
+          // 日期类型比较
+          if (column.includes("_at") || column.includes("date")) {
+            const dateA = new Date(aValue).getTime();
+            const dateB = new Date(bValue).getTime();
+            return direction === "asc" ? dateA - dateB : dateB - dateA;
+          }
+
+          // 优先级排序（特殊处理）
+          if (column === "priority") {
+            const priorityOrder: Record<string, number> = {
+              urgent: 4,
+              high: 3,
+              medium: 2,
+              low: 1,
+            };
+            const orderA = priorityOrder[aValue] || 0;
+            const orderB = priorityOrder[bValue] || 0;
+            return direction === "asc" ? orderA - orderB : orderB - orderA;
+          }
+
+          // 字符串比较
+          if (typeof aValue === "string" && typeof bValue === "string") {
+            const comparison = aValue.localeCompare(bValue, "zh-CN");
+            return direction === "asc" ? comparison : -comparison;
+          }
+
+          // 数字比较
+          if (typeof aValue === "number" && typeof bValue === "number") {
+            return direction === "asc" ? aValue - bValue : bValue - aValue;
+          }
+
+          // 默认比较
+          const strA = String(aValue);
+          const strB = String(bValue);
+          const comparison = strA.localeCompare(strB, "zh-CN");
+          return direction === "asc" ? comparison : -comparison;
+        });
+      },
+      [sortConfig],
+    );
+
     // 获取要显示的数据
     const displayData = useMemo(() => {
       if (!Array.isArray(filteredData)) {
         return [];
       }
 
+      let result: JobTask[];
+
       if (isTreeView) {
         // 树形视图：显示扁平化的树形数据，保持层级信息，并应用折叠逻辑
         const allTasks = flattenTreeData(filteredData);
-        return allTasks.filter((task) => shouldShowSubTask(task, allTasks));
+        result = allTasks.filter((task) => shouldShowSubTask(task, allTasks));
       } else {
         // 平铺视图：所有任务都以相同级别显示，不显示层级结构
         const flatData = flattenTreeData(filteredData);
-        return flatData.map((task) => ({ ...task, task_level: 0 }));
+        result = flatData.map((task) => ({ ...task, task_level: 0 }));
       }
-    }, [filteredData, isTreeView, flattenTreeData, shouldShowSubTask]);
+
+      // 应用排序
+      return sortData(result);
+    }, [
+      filteredData,
+      isTreeView,
+      flattenTreeData,
+      shouldShowSubTask,
+      sortData,
+    ]);
 
     // 检查任务是否有子任务
     const hasSubTasks = useCallback((task: JobTask) => {
