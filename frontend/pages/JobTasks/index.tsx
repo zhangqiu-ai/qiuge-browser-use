@@ -234,6 +234,50 @@ export const JobTasks = memo(() => {
     [saveTableFilterSortConfig],
   );
 
+  // State
+  const [isFormVisible, setIsFormVisible] = useState(false);
+  const [editingRecord, setEditingRecord] = useState<JobTask | null>(null);
+  const [searchText, setSearchText] = useState("");
+  const [isTaskModalVisible, setIsTaskModalVisible] = useState(false);
+  const [selectedTask, setSelectedTask] = useState<JobTask | null>(null);
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [clipboardTask, setClipboardTask] = useState<JobTask | null>(null);
+  const [isSimpleMode, setIsSimpleMode] = useState(false);
+  const [isSettingsVisible, setIsSettingsVisible] = useState(false);
+  const [isTableHovered, setIsTableHovered] = useState(false);
+  // 工具栏模式: 操作 或 样式
+  const [toolbarMode, setToolbarMode] = useState<"operation" | "style">(
+    "operation",
+  );
+  const [styleSelectionMode, setStyleSelectionMode] = useState(false);
+  const [styleSelectedTaskIds, setStyleSelectedTaskIds] = useState<string[]>(
+    [],
+  );
+
+  const handleStyleSelectionModeChange = useCallback(
+    (enabled: boolean) => {
+      setStyleSelectionMode(enabled);
+      if (!enabled) {
+        setStyleSelectedTaskIds([]);
+      } else if (styleSelectedTaskIds.length === 0 && selectedTaskId) {
+        setStyleSelectedTaskIds([selectedTaskId]);
+      }
+    },
+    [selectedTaskId, styleSelectedTaskIds.length],
+  );
+
+  const handleStyleSelectionToggle = useCallback((taskId: string) => {
+    setStyleSelectedTaskIds((prev) =>
+      prev.includes(taskId)
+        ? prev.filter((id) => id !== taskId)
+        : [...prev, taskId],
+    );
+  }, []);
+
+  const handleClearStyleSelection = useCallback(() => {
+    setStyleSelectedTaskIds([]);
+  }, []);
+
   // 行颜色配置
   const [rowColors, setRowColors] = useState<JobTaskRowColorsConfig>({});
   const isRowColorsLoadedRef = useRef(false);
@@ -275,38 +319,100 @@ export const JobTasks = memo(() => {
     }, 500);
   }, []);
 
-  // 处理行颜色变化
-  const handleRowColorChange = useCallback(
-    (taskId: string, color: JobTaskRowColor | null) => {
+  const updateColorsForTaskIds = useCallback(
+    (
+      taskIds: string[],
+      updater: (previous?: JobTaskRowColor) => JobTaskRowColor | null,
+    ) => {
+      if (!taskIds.length) return;
+
       setRowColors((prev) => {
-        const newColors = { ...prev };
-        if (color === null) {
-          delete newColors[taskId];
-        } else {
-          newColors[taskId] = color;
-        }
-        return newColors;
+        const next = { ...prev };
+        taskIds.forEach((taskId) => {
+          const updated = updater(next[taskId]);
+          if (!updated || (!updated.backgroundColor && !updated.textColor)) {
+            delete next[taskId];
+          } else {
+            next[taskId] = updated;
+          }
+        });
+        return next;
       });
       setTimeout(() => saveRowColorsConfig(), 0);
     },
     [saveRowColorsConfig],
   );
 
-  // State
-  const [isFormVisible, setIsFormVisible] = useState(false);
-  const [editingRecord, setEditingRecord] = useState<JobTask | null>(null);
-  const [searchText, setSearchText] = useState("");
-  const [isTaskModalVisible, setIsTaskModalVisible] = useState(false);
-  const [selectedTask, setSelectedTask] = useState<JobTask | null>(null);
-  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
-  const [clipboardTask, setClipboardTask] = useState<JobTask | null>(null);
-  const [isSimpleMode, setIsSimpleMode] = useState(false);
-  const [isSettingsVisible, setIsSettingsVisible] = useState(false);
-  const [isTableHovered, setIsTableHovered] = useState(false);
-  // 工具栏模式: 操作 或 样式
-  const [toolbarMode, setToolbarMode] = useState<"operation" | "style">(
-    "operation",
+  const handleSelectionBackgroundColorChange = useCallback(
+    (color: string | null) => {
+      updateColorsForTaskIds(styleSelectedTaskIds, (previous = {}) => {
+        if (color === null) {
+          const { textColor } = previous;
+          return textColor ? { textColor } : null;
+        }
+        return {
+          ...previous,
+          backgroundColor: color,
+        };
+      });
+    },
+    [styleSelectedTaskIds, updateColorsForTaskIds],
   );
+
+  const handleSelectionTextColorChange = useCallback(
+    (color: string | null) => {
+      updateColorsForTaskIds(styleSelectedTaskIds, (previous = {}) => {
+        if (color === null) {
+          const { backgroundColor } = previous;
+          return backgroundColor ? { backgroundColor } : null;
+        }
+        return {
+          ...previous,
+          textColor: color,
+        };
+      });
+    },
+    [styleSelectedTaskIds, updateColorsForTaskIds],
+  );
+
+  const handleApplyPresetTemplate = useCallback(
+    (presetColor: JobTaskRowColor) => {
+      updateColorsForTaskIds(styleSelectedTaskIds, (previous = {}) => ({
+        ...previous,
+        ...presetColor,
+      }));
+    },
+    [styleSelectedTaskIds, updateColorsForTaskIds],
+  );
+
+  const handleClearSelectionColors = useCallback(() => {
+    updateColorsForTaskIds(styleSelectedTaskIds, () => null);
+  }, [styleSelectedTaskIds, updateColorsForTaskIds]);
+
+  useEffect(() => {
+    if (toolbarMode !== "style") {
+      if (styleSelectionMode) {
+        setStyleSelectionMode(false);
+      }
+      if (styleSelectedTaskIds.length) {
+        setStyleSelectedTaskIds([]);
+      }
+      return;
+    }
+
+    if (
+      styleSelectionMode &&
+      styleSelectedTaskIds.length === 0 &&
+      selectedTaskId
+    ) {
+      setStyleSelectedTaskIds([selectedTaskId]);
+    }
+  }, [
+    toolbarMode,
+    selectedTaskId,
+    styleSelectionMode,
+    styleSelectedTaskIds.length,
+  ]);
 
   const handleWorkspaceClick = useCallback(
     (event: ReactMouseEvent<HTMLDivElement>) => {
@@ -323,9 +429,13 @@ export const JobTasks = memo(() => {
         !clickedInsideColorDropdown
       ) {
         setSelectedTaskId(null);
+        if (styleSelectionMode || styleSelectedTaskIds.length) {
+          setStyleSelectionMode(false);
+          setStyleSelectedTaskIds([]);
+        }
       }
     },
-    [setSelectedTaskId],
+    [setSelectedTaskId, styleSelectionMode, styleSelectedTaskIds.length],
   );
 
   // 使用 ref 来跟踪是否正在进行搜索，避免 useEffect 干扰
@@ -1190,15 +1300,19 @@ export const JobTasks = memo(() => {
         {/* 样式模式内容 */}
         {toolbarMode === "style" && (
           <StyleToolbar
-            selectedTaskId={selectedTaskId}
+            selectedTaskIds={styleSelectedTaskIds}
             currentRowColor={
-              selectedTaskId ? rowColors[selectedTaskId] : undefined
+              styleSelectedTaskIds.length === 1
+                ? rowColors[styleSelectedTaskIds[0]]
+                : undefined
             }
-            onColorChange={(color) => {
-              if (selectedTaskId) {
-                handleRowColorChange(selectedTaskId, color);
-              }
-            }}
+            onBackgroundColorSelect={handleSelectionBackgroundColorChange}
+            onTextColorSelect={handleSelectionTextColorChange}
+            onApplyPreset={handleApplyPresetTemplate}
+            onClearAll={handleClearSelectionColors}
+            selectionMode={styleSelectionMode}
+            onSelectionModeChange={handleStyleSelectionModeChange}
+            onClearSelection={handleClearStyleSelection}
           />
         )}
       </div>
@@ -1251,6 +1365,11 @@ export const JobTasks = memo(() => {
               onFiltersChange={handleTableFiltersChange}
               onSortConfigChange={handleTableSortChange}
               rowColors={rowColors}
+              styleSelectionEnabled={
+                toolbarMode === "style" && styleSelectionMode
+              }
+              styleSelectedRowKeys={styleSelectedTaskIds}
+              onStyleSelectionToggle={handleStyleSelectionToggle}
             />
           </div>
         </Spin>

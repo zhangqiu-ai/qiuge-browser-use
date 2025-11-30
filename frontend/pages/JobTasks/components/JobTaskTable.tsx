@@ -7,6 +7,7 @@ import React, {
   useEffect,
 } from "react";
 import { Table, Tag, Menu, Image, Avatar, Button, Space } from "antd";
+import type { TableProps } from "antd";
 import { userService } from "../../../api/slice/user";
 import {
   EditOutlined,
@@ -18,7 +19,6 @@ import {
 } from "@ant-design/icons";
 import { ColumnFilterDropdown } from "./ColumnFilterDropdown";
 import { ResizableColumnHeader } from "./ResizableColumnHeader";
-import type { TableProps } from "antd";
 import dayjs from "dayjs";
 import { JobTask } from "../../../api/slice/job-task/types";
 import { HighlightText } from "../../../components/HighlightText";
@@ -111,6 +111,23 @@ const tableStyles = `
     background-color: rgba(24, 144, 255, 0.25) !important;
   }
 
+  .modern-task-table .ant-table-tbody > tr.row-style-selected > td {
+    box-shadow: none;
+  }
+
+  .modern-task-table .ant-table-tbody > tr.row-style-selected::after {
+    content: "";
+    position: absolute;
+    left: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: #1890ff;
+    box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px rgba(24, 144, 255, 0.35);
+  }
+
   /* 默认悬停效果 */
   .modern-task-table .ant-table-tbody > tr:not(.row-selected):hover > td {
     background-color: #f8f9fa !important;
@@ -166,6 +183,10 @@ interface JobTaskTableProps {
   }) => void;
   // 新增：行颜色配置
   rowColors?: JobTaskRowColorsConfig;
+  // 行多选（样式模式）
+  styleSelectionEnabled?: boolean;
+  styleSelectedRowKeys?: string[];
+  onStyleSelectionToggle?: (taskId: string) => void;
 }
 
 export const JobTaskTable = memo(
@@ -199,6 +220,9 @@ export const JobTaskTable = memo(
     onFiltersChange,
     onSortConfigChange,
     rowColors = {},
+    styleSelectionEnabled = false,
+    styleSelectedRowKeys = [],
+    onStyleSelectionToggle,
   }: JobTaskTableProps) => {
     // 生成安全的 CSS 类名（将特殊字符转换为下划线）
     const getSafeClassName = useCallback((id: string) => {
@@ -1749,6 +1773,12 @@ export const JobTaskTable = memo(
               classes.push("row-selected");
             }
             if (
+              styleSelectionEnabled &&
+              styleSelectedRowKeys?.includes(record.id)
+            ) {
+              classes.push("row-style-selected");
+            }
+            if (
               rowColors[record.id]?.backgroundColor ||
               rowColors[record.id]?.textColor
             ) {
@@ -1763,7 +1793,13 @@ export const JobTaskTable = memo(
             return {
               onDoubleClick: (event) => handleRowDoubleClick(record, event),
               onContextMenu: (event) => handleContextMenu(record, event),
-              onClick: () => {
+              onClick: (event) => {
+                if (styleSelectionEnabled) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onStyleSelectionToggle?.(record.id);
+                  return;
+                }
                 if (onSelectTask) onSelectTask(record.id);
               },
               style: {
