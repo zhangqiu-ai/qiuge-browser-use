@@ -82,6 +82,16 @@ export class JobTaskRoutes {
       apiPaths.JobTask.markRead.replace("{id}", ":id"),
       this.markRead.bind(this),
     );
+
+    // deadline reminders
+    this.router.get(
+      apiPaths.JobTask.getDeadlineReminders,
+      this.getDeadlineReminders.bind(this),
+    );
+    this.router.get(
+      apiPaths.JobTask.getDeadlineSummary,
+      this.getDeadlineSummary.bind(this),
+    );
   }
 
   private async getStatuses(_: Request, res: Response) {
@@ -275,6 +285,57 @@ export class JobTaskRoutes {
       const data = await this.service.markRead(id, currentUserId);
       res.json(data);
     } catch (e) {
+      res.status(500).json({ error: "failed" });
+    }
+  }
+
+  private async getDeadlineReminders(req: Request, res: Response) {
+    try {
+      const currentUserId = (req as any).user?.sub;
+      const approachingDays = parseInt(
+        (req.query.approaching_days as string) || "3",
+      );
+      const urgentDays = parseInt((req.query.urgent_days as string) || "1");
+
+      const data = await this.service.getTasksNearDeadline({
+        approachingDays,
+        urgentDays,
+        userId: currentUserId || undefined,
+      });
+      res.json({ data, count: data.length });
+    } catch (e) {
+      console.error("Get deadline reminders error:", e);
+      res.status(500).json({ error: "failed" });
+    }
+  }
+
+  private async getDeadlineSummary(req: Request, res: Response) {
+    try {
+      const currentUserId = (req as any).user?.sub;
+      if (!currentUserId) {
+        return res.json({
+          total: 0,
+          approaching: { count: 0, tasks: [] },
+          urgent: { count: 0, tasks: [] },
+          overdue: { count: 0, tasks: [] },
+        });
+      }
+
+      const approachingDays = parseInt(
+        (req.query.approaching_days as string) || "3",
+      );
+      const urgentDays = parseInt((req.query.urgent_days as string) || "1");
+
+      const data = await this.service.getDeadlineReminderSummary(
+        currentUserId,
+        {
+          approachingDays,
+          urgentDays,
+        },
+      );
+      res.json(data);
+    } catch (e) {
+      console.error("Get deadline summary error:", e);
       res.status(500).json({ error: "failed" });
     }
   }

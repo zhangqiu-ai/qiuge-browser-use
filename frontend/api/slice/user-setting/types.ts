@@ -85,6 +85,28 @@ export interface JobTaskRowColorsConfig {
   [taskId: string]: JobTaskRowColor;
 }
 
+// 截止日期提醒配置类型
+export interface DeadlineReminderConfig {
+  enabled: boolean; // 是否启用提醒
+  approachingDays: number; // 临近提醒天数，默认 3 天
+  urgentDays: number; // 紧急提醒天数，默认 1 天
+  notifyOnApproaching: boolean; // 是否在临近时通知
+  notifyOnUrgent: boolean; // 是否在紧急时通知
+  notifyOnOverdue: boolean; // 是否在过期时通知
+  browserNotification: boolean; // 是否启用浏览器通知
+}
+
+// 默认的截止日期提醒配置
+export const DEFAULT_DEADLINE_REMINDER_CONFIG: DeadlineReminderConfig = {
+  enabled: true,
+  approachingDays: 3,
+  urgentDays: 1,
+  notifyOnApproaching: true,
+  notifyOnUrgent: true,
+  notifyOnOverdue: true,
+  browserNotification: false,
+};
+
 // 预定义的设置键名
 export const UserSettingKeys = {
   JOB_TASK_TABLE_COLUMNS: "job_task_table_columns",
@@ -93,6 +115,7 @@ export const UserSettingKeys = {
   JOB_TASK_STATUS_FILTER: "job_task_status_filter",
   JOB_TASK_TABLE_FILTER_SORT: "job_task_table_filter_sort",
   JOB_TASK_ROW_COLORS: "job_task_row_colors",
+  JOB_TASK_DEADLINE_REMINDER: "job_task_deadline_reminder",
   GENERAL_THEME: "general_theme",
   GENERAL_LANGUAGE: "general_language",
 } as const;

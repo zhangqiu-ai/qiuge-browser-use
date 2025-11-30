@@ -66,7 +66,7 @@ export const useJobTaskSocket = () => {
           notification.info({
             message: "新任务分配",
             description: `您有一个新任务：${task.title} - ${task.task_content}`,
-            duration: 0, // 不会自动关闭
+            duration: 30, // 不会自动关闭
             onClick: () => {
               // TODO: Navigate to task details or open modal
               // console.log("Notification Clicked:", task.id);
@@ -116,7 +116,7 @@ export const useJobTaskSocket = () => {
             message: "任务重新分配",
             description:
               payload.message || `任务 "${payload.title}" 的负责人已变更`,
-            duration: 0,
+            duration: 30,
             onClick: () => {
               // TODO: Navigate to task details or open modal
               // console.log("Notification Clicked:", payload.id);
@@ -145,6 +145,58 @@ export const useJobTaskSocket = () => {
 
           fetchJobTasks(queryParams); // Refresh task list
           fetchUnread(); // Refresh unread count
+        } else if (msg.type === "DEADLINE_REMINDER") {
+          // 处理截止日期提醒
+          const { tasks, summary, timestamp } = msg.payload;
+          console.log("[WebSocket] Received DEADLINE_REMINDER:", {
+            tasks,
+            summary,
+            timestamp,
+          });
+
+          // 构建提醒描述
+          const parts: string[] = [];
+          if (summary.overdue > 0) {
+            parts.push(`${summary.overdue} 个已逾期`);
+          }
+          if (summary.urgent > 0) {
+            parts.push(`${summary.urgent} 个紧急`);
+          }
+          if (summary.approaching > 0) {
+            parts.push(`${summary.approaching} 个临近截止`);
+          }
+          const description = parts.join("，");
+
+          if (summary.total > 0) {
+            // Add to notification store
+            addNotification({
+              type: msg.type,
+              title: "截止日期提醒",
+              description: `您有 ${summary.total} 个任务需要关注：${description}`,
+              data: { tasks, summary },
+            });
+
+            // 根据紧急程度选择通知类型
+            if (summary.overdue > 0) {
+              notification.error({
+                message: "任务逾期提醒",
+                description: `您有 ${summary.overdue} 个任务已逾期，请尽快处理！`,
+                duration: 5, // 不自动关闭
+              });
+            } else if (summary.urgent > 0) {
+              notification.warning({
+                message: "任务紧急提醒",
+                description: `您有 ${summary.urgent} 个任务即将到期，请及时处理！`,
+                duration: 5, // 不自动关闭
+              });
+            } else if (summary.approaching > 0) {
+              notification.info({
+                message: "任务截止提醒",
+                description: `您有 ${summary.approaching} 个任务临近截止日期`,
+                duration: 10,
+              });
+            }
+          }
         }
       } catch (e) {
         console.error("Failed to parse WebSocket message:", e);
@@ -153,7 +205,7 @@ export const useJobTaskSocket = () => {
 
     wsRef.current.onclose = (event) => {
       console.log("WebSocket disconnected:", event.code, event.reason);
-      message.warning("任务通知服务已断开，尝试重连...");
+      // message.warning("任务通知服务已断开，尝试重连...");
       updateWebSocketStatus({
         connected: false,
         lastDisconnected: new Date().toISOString(),

@@ -372,6 +372,9 @@ const config = {
       getTree: "/api/v1/job-tasks/tree",
       move: "/api/v1/job-tasks/{id}/move",
       jobTaskWs: "/api/v1/ws/job-tasks",
+      // 截止日期提醒相关API
+      getDeadlineReminders: "/api/v1/job-tasks/deadline-reminders",
+      getDeadlineSummary: "/api/v1/job-tasks/deadline-summary",
     },
     taskTemplate: {
       getAll: "/api/v1/task-templates",

@@ -463,4 +463,112 @@ export class JobTaskService {
       return { message: "no state" };
     }
   }
+
+  /**
+   * 获取临近截止日期的任务
+   * @param params 查询参数
+   * @returns 临近截止日期的任务列表（带状态标记）
+   */
+  async getTasksNearDeadline(params: {
+    approachingDays?: number;
+    urgentDays?: number;
+    userId?: string; // 可选：只获取指定用户负责的任务
+  }) {
+    const { approachingDays = 3, urgentDays = 1, userId } = params;
+    const now = new Date();
+
+    // 计算截止日期范围
+    const approachingDate = new Date(
+      now.getTime() + approachingDays * 24 * 60 * 60 * 1000,
+    );
+
+    try {
+      // 构建查询条件
+      const whereCondition: any = {
+        status: {
+          notIn: [
+            JobTaskStatus.COMPLETED,
+            JobTaskStatus.ARCHIVED,
+            JobTaskStatus.DISCARDED,
+          ],
+        },
+        required_completion_at: {
+          lte: approachingDate, // 截止日期在临近范围内
+        },
+      };
+
+      // 如果指定了用户，只查询该用户负责的任务
+      if (userId) {
+        whereCondition.assigned_to_id = userId;
+      }
+
+      const tasks = await this.prisma.job_task.findMany({
+        where: whereCondition,
+        orderBy: { required_completion_at: "asc" },
+      });
+
+      // 计算每个任务的截止日期状态
+      return tasks.map((task: any) => {
+        const deadline = new Date(task.required_completion_at);
+        const diffMs = deadline.getTime() - now.getTime();
+        const daysRemaining = diffMs / (24 * 60 * 60 * 1000);
+
+        let deadlineStatus: "approaching" | "urgent" | "overdue";
+        if (daysRemaining < 0) {
+          deadlineStatus = "overdue";
+        } else if (daysRemaining <= urgentDays) {
+          deadlineStatus = "urgent";
+        } else {
+          deadlineStatus = "approaching";
+        }
+
+        return {
+          ...task,
+          deadline_status: deadlineStatus,
+          days_remaining: Math.floor(daysRemaining),
+        };
+      });
+    } catch (error) {
+      console.error("JobTaskService.getTasksNearDeadline error:", error);
+      return [];
+    }
+  }
+
+  /**
+   * 获取指定用户的截止日期提醒摘要
+   * @param userId 用户ID
+   * @param config 提醒配置
+   * @returns 提醒摘要
+   */
+  async getDeadlineReminderSummary(
+    userId: string,
+    config: { approachingDays?: number; urgentDays?: number } = {},
+  ) {
+    const tasks = await this.getTasksNearDeadline({
+      ...config,
+      userId,
+    });
+
+    const approaching = tasks.filter(
+      (t: any) => t.deadline_status === "approaching",
+    );
+    const urgent = tasks.filter((t: any) => t.deadline_status === "urgent");
+    const overdue = tasks.filter((t: any) => t.deadline_status === "overdue");
+
+    return {
+      total: tasks.length,
+      approaching: {
+        count: approaching.length,
+        tasks: approaching,
+      },
+      urgent: {
+        count: urgent.length,
+        tasks: urgent,
+      },
+      overdue: {
+        count: overdue.length,
+        tasks: overdue,
+      },
+    };
+  }
 }

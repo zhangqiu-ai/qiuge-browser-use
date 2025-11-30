@@ -9,7 +9,9 @@ import type {
   JobTaskStatusFilterConfig,
   JobTaskTableFilterSortConfig,
   JobTaskRowColorsConfig,
+  DeadlineReminderConfig,
 } from "./types";
+import { DEFAULT_DEADLINE_REMINDER_CONFIG } from "./types";
 
 export const userSettingApi = {
   // 获取用户所有设置
@@ -169,6 +171,39 @@ export const userSettingApi = {
           setting_key: "job_task_row_colors",
           setting_value: config,
           description: "工作任务行颜色配置",
+        });
+      } else {
+        throw error;
+      }
+    }
+  },
+
+  // 获取截止日期提醒配置
+  getDeadlineReminderConfig: async (): Promise<DeadlineReminderConfig> => {
+    try {
+      const response = await myAxios.get(
+        "/api/v1/user-settings/job_task_deadline_reminder",
+      );
+      return response.data?.setting_value || DEFAULT_DEADLINE_REMINDER_CONFIG;
+    } catch {
+      return DEFAULT_DEADLINE_REMINDER_CONFIG;
+    }
+  },
+
+  // 更新截止日期提醒配置
+  updateDeadlineReminderConfig: async (
+    config: DeadlineReminderConfig,
+  ): Promise<void> => {
+    try {
+      await myAxios.put("/api/v1/user-settings/job_task_deadline_reminder", {
+        setting_value: config,
+      });
+    } catch (error: any) {
+      if (error?.response?.status === 404) {
+        await myAxios.post("/api/v1/user-settings/", {
+          setting_key: "job_task_deadline_reminder",
+          setting_value: config,
+          description: "截止日期提醒配置",
         });
       } else {
         throw error;

@@ -44,6 +44,7 @@ import { AssemblyRoutes } from "./routes/assemblyRoutes";
 import { AssemblyService } from "./services/assemblyService";
 import { AuthMiddleware } from "./middleware/authMiddleware";
 import config from "../../config";
+import { DeadlineScheduler } from "./services/deadlineScheduler";
 
 const apiPaths = config.apiPaths;
 class Server {
@@ -57,6 +58,7 @@ class Server {
   private systemRoutes: SystemRoutes;
   private authRoutes: AuthRoutes;
   private jobTaskRoutes: JobTaskRoutes;
+  private jobTaskService: JobTaskService;
   private taskTemplateRoutes: TaskTemplateRoutes;
   private moldRoutes: MoldRoutes;
   private steelRoutes: SteelRoutes;
@@ -71,6 +73,7 @@ class Server {
   private quotationRoutes: QuotationRoutes;
   private assemblyRoutes: AssemblyRoutes;
   private authMiddleware: AuthMiddleware;
+  private deadlineScheduler: DeadlineScheduler | null;
 
   constructor() {
     this.app = express();
@@ -83,9 +86,9 @@ class Server {
     this.roleRoutes = new RoleRoutes(this.roleService);
     this.systemRoutes = new SystemRoutes();
     this.authRoutes = new AuthRoutes(this.userService);
-    this.jobTaskRoutes = new JobTaskRoutes(
-      new JobTaskService(this.db.getClient()),
-    );
+    this.jobTaskService = new JobTaskService(this.db.getClient());
+    this.jobTaskRoutes = new JobTaskRoutes(this.jobTaskService);
+    this.deadlineScheduler = new DeadlineScheduler(this.jobTaskService);
     this.taskTemplateRoutes = new TaskTemplateRoutes(
       new TaskTemplateService(this.db.getClient()),
     );
@@ -292,11 +295,19 @@ class Server {
 
   // 启动 WebSocket 服务：委托模块注册 Upgrade 路由
   private setupWebSockets(server: any) {
-    registerWebSockets(server, {
+    const { jobTask } = registerWebSockets(server, {
       systemPath: apiPaths.system.systemStatusWs,
       jobTaskPath: apiPaths.JobTask.jobTaskWs,
       chatPath: apiPaths.chat.chatWs,
     });
+
+    if (jobTask && this.deadlineScheduler) {
+      this.deadlineScheduler.setWebSocketHelper({
+        sendDeadlineReminder: jobTask.sendDeadlineReminder,
+        getConnectedUserIds: jobTask.getConnectedUserIds,
+      });
+      this.deadlineScheduler.start();
+    }
   }
 
   // 设置优雅关闭
@@ -310,6 +321,7 @@ class Server {
           logger.info("✅ HTTP服务器已关闭");
         });
 
+        this.deadlineScheduler?.stop();
         await this.db.close();
         logger.info("✅ 数据库连接已关闭");
         logger.info("✅ 服务器已安全关闭");
