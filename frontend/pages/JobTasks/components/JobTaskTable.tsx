@@ -25,6 +25,7 @@ import { HighlightText } from "../../../components/HighlightText";
 import {
   JobTaskTableColumnsConfig,
   DEFAULT_JOB_TASK_TABLE_COLUMNS,
+  JobTaskRowColorsConfig,
 } from "../../../api/slice/user-setting/types";
 import { userSettingApi } from "../../../api/slice/user-setting";
 // 暂时移除复杂的表格列拖拽功能，专注于设置页面的拖拽
@@ -152,7 +153,8 @@ interface JobTaskTableProps {
     column: string | null;
     direction: "asc" | "desc" | null;
   }) => void;
-  // 移除复杂的列拖拽功能，专注于设置页面的拖拽
+  // 新增：行颜色配置
+  rowColors?: JobTaskRowColorsConfig;
 }
 
 export const JobTaskTable = memo(
@@ -185,6 +187,7 @@ export const JobTaskTable = memo(
     initialSort,
     onFiltersChange,
     onSortConfigChange,
+    rowColors = {},
   }: JobTaskTableProps) => {
     const [contextMenu, setContextMenu] = useState<{
       visible: boolean;
@@ -1684,7 +1687,8 @@ export const JobTaskTable = memo(
                 backgroundColor:
                   selectedTaskId === record.id
                     ? "rgba(24, 144, 255, 0.18)"
-                    : "white",
+                    : rowColors[record.id]?.backgroundColor || "white",
+                color: rowColors[record.id]?.textColor || undefined,
                 borderLeft:
                   selectedTaskId === record.id
                     ? "4px solid #1890ff"
@@ -1703,33 +1707,35 @@ export const JobTaskTable = memo(
               },
               onMouseEnter: (e: any) => {
                 const target = e.currentTarget;
+                const customBg = rowColors[record.id]?.backgroundColor;
                 if (isTreeView && isSubTask) {
                   target.style.backgroundColor =
                     selectedTaskId === record.id
                       ? "rgba(24, 144, 255, 0.22)"
-                      : "rgba(24, 144, 255, 0.08)";
+                      : customBg || "rgba(24, 144, 255, 0.08)";
                   target.style.transform = "translateX(2px)";
                   target.style.boxShadow = "0 2px 8px rgba(24, 144, 255, 0.15)";
                 } else {
                   if (selectedTaskId !== record.id) {
-                    target.style.backgroundColor = "#fafafa";
+                    target.style.backgroundColor = customBg || "#fafafa";
                   }
                 }
               },
               onMouseLeave: (e: any) => {
                 const target = e.currentTarget;
+                const customBg = rowColors[record.id]?.backgroundColor;
                 if (isTreeView && isSubTask) {
                   target.style.backgroundColor =
                     selectedTaskId === record.id
                       ? "rgba(24, 144, 255, 0.18)"
-                      : "white";
+                      : customBg || "white";
                   target.style.transform = "translateX(0)";
                   target.style.boxShadow = "none";
                 } else {
                   target.style.backgroundColor =
                     selectedTaskId === record.id
                       ? "rgba(24, 144, 255, 0.18)"
-                      : "white";
+                      : customBg || "white";
                 }
               },
             };

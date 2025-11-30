@@ -8,6 +8,7 @@ import type {
   JobTaskTableColumnsConfig,
   JobTaskStatusFilterConfig,
   JobTaskTableFilterSortConfig,
+  JobTaskRowColorsConfig,
 } from "./types";
 
 export const userSettingApi = {
@@ -135,6 +136,39 @@ export const userSettingApi = {
           setting_key: "job_task_table_filter_sort",
           setting_value: config,
           description: "工作任务表格筛选和排序配置",
+        });
+      } else {
+        throw error;
+      }
+    }
+  },
+
+  // 获取工作任务行颜色配置
+  getJobTaskRowColors: async (): Promise<JobTaskRowColorsConfig> => {
+    try {
+      const response = await myAxios.get(
+        "/api/v1/user-settings/job_task_row_colors",
+      );
+      return response.data?.setting_value || {};
+    } catch {
+      return {};
+    }
+  },
+
+  // 更新工作任务行颜色配置
+  updateJobTaskRowColors: async (
+    config: JobTaskRowColorsConfig,
+  ): Promise<void> => {
+    try {
+      await myAxios.put("/api/v1/user-settings/job_task_row_colors", {
+        setting_value: config,
+      });
+    } catch (error: any) {
+      if (error?.response?.status === 404) {
+        await myAxios.post("/api/v1/user-settings/", {
+          setting_key: "job_task_row_colors",
+          setting_value: config,
+          description: "工作任务行颜色配置",
         });
       } else {
         throw error;

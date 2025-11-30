@@ -75,6 +75,16 @@ export interface JobTaskTableFilterSortConfig {
   };
 }
 
+// 工作任务行颜色配置类型
+export interface JobTaskRowColor {
+  backgroundColor?: string;
+  textColor?: string;
+}
+
+export interface JobTaskRowColorsConfig {
+  [taskId: string]: JobTaskRowColor;
+}
+
 // 预定义的设置键名
 export const UserSettingKeys = {
   JOB_TASK_TABLE_COLUMNS: "job_task_table_columns",
@@ -82,6 +92,7 @@ export const UserSettingKeys = {
   JOB_TASK_TABLE_VIEW_MODE: "job_task_table_view_mode",
   JOB_TASK_STATUS_FILTER: "job_task_status_filter",
   JOB_TASK_TABLE_FILTER_SORT: "job_task_table_filter_sort",
+  JOB_TASK_ROW_COLORS: "job_task_row_colors",
   GENERAL_THEME: "general_theme",
   GENERAL_LANGUAGE: "general_language",
 } as const;

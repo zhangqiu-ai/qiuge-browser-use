@@ -34,10 +34,13 @@ import {
   JobTaskSettings,
 } from "./components";
 import { SimpleJobTaskForm } from "./components/SimpleJobTaskForm";
+import { StyleToolbar } from "./components/StyleToolbar";
 import { userSettingApi } from "../../api/slice/user-setting";
 import {
   JobTaskTableColumnsConfig,
   DEFAULT_JOB_TASK_TABLE_COLUMNS,
+  JobTaskRowColorsConfig,
+  JobTaskRowColor,
 } from "../../api/slice/user-setting/types";
 import { initializeDefaultTemplates } from "./utils/templateInitializer";
 import { debounce, type DebouncedFunction } from "../../common/utils/debounce";
@@ -230,6 +233,64 @@ export const JobTasks = memo(() => {
     [saveTableFilterSortConfig],
   );
 
+  // 行颜色配置
+  const [rowColors, setRowColors] = useState<JobTaskRowColorsConfig>({});
+  const isRowColorsLoadedRef = useRef(false);
+
+  // 加载行颜色配置
+  const loadRowColorsConfig = useCallback(async () => {
+    try {
+      const config = await userSettingApi.getJobTaskRowColors();
+      if (config && Object.keys(config).length > 0) {
+        setRowColors(config);
+      }
+    } catch (error) {
+      console.error("Failed to load row colors config:", error);
+    } finally {
+      isRowColorsLoadedRef.current = true;
+    }
+  }, []);
+
+  // 保存行颜色配置（防抖）
+  const saveRowColorsConfigRef = useRef<NodeJS.Timeout | null>(null);
+  const rowColorsRef = useRef(rowColors);
+
+  useEffect(() => {
+    rowColorsRef.current = rowColors;
+  }, [rowColors]);
+
+  const saveRowColorsConfig = useCallback(() => {
+    if (!isRowColorsLoadedRef.current) return;
+
+    if (saveRowColorsConfigRef.current) {
+      clearTimeout(saveRowColorsConfigRef.current);
+    }
+    saveRowColorsConfigRef.current = setTimeout(async () => {
+      try {
+        await userSettingApi.updateJobTaskRowColors(rowColorsRef.current);
+      } catch (error) {
+        console.error("Failed to save row colors config:", error);
+      }
+    }, 500);
+  }, []);
+
+  // 处理行颜色变化
+  const handleRowColorChange = useCallback(
+    (taskId: string, color: JobTaskRowColor | null) => {
+      setRowColors((prev) => {
+        const newColors = { ...prev };
+        if (color === null) {
+          delete newColors[taskId];
+        } else {
+          newColors[taskId] = color;
+        }
+        return newColors;
+      });
+      setTimeout(() => saveRowColorsConfig(), 0);
+    },
+    [saveRowColorsConfig],
+  );
+
   // State
   const [isFormVisible, setIsFormVisible] = useState(false);
   const [editingRecord, setEditingRecord] = useState<JobTask | null>(null);
@@ -241,6 +302,10 @@ export const JobTasks = memo(() => {
   const [isSimpleMode, setIsSimpleMode] = useState(false);
   const [isSettingsVisible, setIsSettingsVisible] = useState(false);
   const [isTableHovered, setIsTableHovered] = useState(false);
+  // 工具栏模式: 操作 或 样式
+  const [toolbarMode, setToolbarMode] = useState<"operation" | "style">(
+    "operation",
+  );
 
   // 使用 ref 来跟踪是否正在进行搜索，避免 useEffect 干扰
   const isSearchingRef = useRef(false);
@@ -275,6 +340,8 @@ export const JobTasks = memo(() => {
     loadStatusFilterConfig();
     // 加载表头筛选和排序配置
     loadTableFilterSortConfig();
+    // 加载行颜色配置
+    loadRowColorsConfig();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // 仅在组件挂载时执行一次
 
@@ -935,142 +1002,219 @@ export const JobTasks = memo(() => {
         }
       }}
     >
+      {/* 顶部模式切换 */}
       <div
         style={{
           display: "flex",
-          justifyContent: "space-between",
+          justifyContent: "center",
           alignItems: "center",
-          marginBottom: "5px",
-          padding: "10px 10px",
-          backgroundColor: "white",
-          borderRadius: "12px",
-          boxShadow: "0 2px 8px rgba(0, 0, 0, 0.05)",
-          border: "1px solid #f0f0f0",
+          marginBottom: 12,
         }}
       >
+        <Segmented
+          value={toolbarMode}
+          options={[
+            {
+              label: (
+                <div
+                  style={{
+                    padding: "6px 20px",
+                    fontWeight: 500,
+                  }}
+                >
+                  操作
+                </div>
+              ),
+              value: "operation",
+            },
+            {
+              label: (
+                <div
+                  style={{
+                    padding: "6px 20px",
+                    fontWeight: 500,
+                  }}
+                >
+                  样式
+                </div>
+              ),
+              value: "style",
+            },
+          ]}
+          onChange={(value) => setToolbarMode(value as "operation" | "style")}
+          style={{
+            backgroundColor: "#fff",
+            borderRadius: "8px",
+            padding: "4px",
+            boxShadow: "0 2px 8px rgba(0, 0, 0, 0.08)",
+            border: "1px solid #e8e8e8",
+          }}
+        />
+      </div>
+
+      {/* 操作工具栏 */}
+      {toolbarMode === "operation" && (
         <div
-          style={{ display: "flex", gap: 16, alignItems: "center", flex: 1 }}
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            marginBottom: "5px",
+            padding: "10px 10px",
+            backgroundColor: "white",
+            borderRadius: "12px",
+            boxShadow: "0 2px 8px rgba(0, 0, 0, 0.05)",
+            border: "1px solid #f0f0f0",
+          }}
         >
-          <Search
-            placeholder="搜索工作任务..."
-            value={searchText}
-            onChange={(e) => handleSearch(e.target.value)}
-            style={{ width: 300 }}
-            prefix={<SearchOutlined />}
-            allowClear
-          />
-          <Segmented
-            value={isTreeView ? "tree" : "flat"}
-            options={[
-              {
-                label: (
-                  <div
-                    style={{
-                      padding: "4px 8px",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "6px",
-                    }}
-                  >
-                    <UnorderedListOutlined style={{ fontSize: "14px" }} />
-                    <span>平铺视图</span>
-                  </div>
-                ),
-                value: "flat",
-              },
-              {
-                label: (
-                  <div
-                    style={{
-                      padding: "4px 8px",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "6px",
-                    }}
-                  >
-                    <ApartmentOutlined style={{ fontSize: "14px" }} />
-                    <span>树形视图</span>
-                  </div>
-                ),
-                value: "tree",
-              },
-            ]}
-            onChange={(value) => {
-              const newTreeView = value === "tree";
-              setTreeView(newTreeView);
-              // 数据获取由 useEffect 自动处理，不需要在这里手动调用
-            }}
-            style={{
-              backgroundColor: "#f5f5f5",
-              borderRadius: "8px",
-              padding: "2px",
-            }}
-          />
-          {/* 状态筛选多选 */}
-          <Select
-            mode="multiple"
-            value={
-              archiveFilter === "all"
-                ? []
-                : Array.isArray(archiveFilter)
-                  ? archiveFilter
-                  : [archiveFilter]
+          <div
+            style={{ display: "flex", gap: 16, alignItems: "center", flex: 1 }}
+          >
+            <Search
+              placeholder="搜索工作任务..."
+              value={searchText}
+              onChange={(e) => handleSearch(e.target.value)}
+              style={{ width: 300 }}
+              prefix={<SearchOutlined />}
+              allowClear
+            />
+            <Segmented
+              value={isTreeView ? "tree" : "flat"}
+              options={[
+                {
+                  label: (
+                    <div
+                      style={{
+                        padding: "4px 8px",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "6px",
+                      }}
+                    >
+                      <UnorderedListOutlined style={{ fontSize: "14px" }} />
+                      <span>平铺视图</span>
+                    </div>
+                  ),
+                  value: "flat",
+                },
+                {
+                  label: (
+                    <div
+                      style={{
+                        padding: "4px 8px",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "6px",
+                      }}
+                    >
+                      <ApartmentOutlined style={{ fontSize: "14px" }} />
+                      <span>树形视图</span>
+                    </div>
+                  ),
+                  value: "tree",
+                },
+              ]}
+              onChange={(value) => {
+                const newTreeView = value === "tree";
+                setTreeView(newTreeView);
+              }}
+              style={{
+                backgroundColor: "#f5f5f5",
+                borderRadius: "8px",
+                padding: "2px",
+              }}
+            />
+            {/* 状态筛选多选 */}
+            <Select
+              mode="multiple"
+              value={
+                archiveFilter === "all"
+                  ? []
+                  : Array.isArray(archiveFilter)
+                    ? archiveFilter
+                    : [archiveFilter]
+              }
+              onChange={(values) => {
+                if (!values || values.length === 0) {
+                  setArchiveFilter("all");
+                } else {
+                  setArchiveFilter(values as any);
+                }
+              }}
+              showSearch
+              placeholder="筛选状态（默认全部）"
+              optionFilterProp="label"
+              filterOption={(input, option) =>
+                (option?.label ?? "")
+                  .toString()
+                  .toLowerCase()
+                  .includes(input.toLowerCase())
+              }
+              maxTagCount="responsive"
+              style={{ minWidth: 200, maxWidth: 400 }}
+              options={[
+                { value: "in_progress", label: STATUS_LABELS.in_progress },
+                { value: "pending", label: STATUS_LABELS.pending },
+                { value: "paused", label: STATUS_LABELS.paused },
+                { value: "completed", label: STATUS_LABELS.completed },
+                { value: "archived", label: STATUS_LABELS.archived },
+                { value: "discarded", label: STATUS_LABELS.discarded },
+                { value: "other", label: STATUS_LABELS.other },
+              ]}
+            />
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+            <Button
+              icon={<SettingOutlined />}
+              onClick={() => setIsSettingsVisible(true)}
+              style={{
+                borderRadius: "8px",
+                fontWeight: "500",
+              }}
+            >
+              设置
+            </Button>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={handleCreate}
+              style={{
+                borderRadius: "8px",
+                boxShadow: "0 2px 4px rgba(24, 144, 255, 0.2)",
+                fontWeight: "500",
+              }}
+            >
+              新建任务
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* 样式工具栏 */}
+      {toolbarMode === "style" && (
+        <div
+          style={{
+            marginBottom: "5px",
+            padding: "10px 16px",
+            backgroundColor: "white",
+            borderRadius: "12px",
+            boxShadow: "0 2px 8px rgba(0, 0, 0, 0.05)",
+            border: "1px solid #f0f0f0",
+          }}
+        >
+          <StyleToolbar
+            selectedTaskId={selectedTaskId}
+            currentRowColor={
+              selectedTaskId ? rowColors[selectedTaskId] : undefined
             }
-            onChange={(values) => {
-              // 如果没有选择任何项，默认为 "all"
-              if (!values || values.length === 0) {
-                setArchiveFilter("all");
-              } else {
-                setArchiveFilter(values as any);
+            onColorChange={(color) => {
+              if (selectedTaskId) {
+                handleRowColorChange(selectedTaskId, color);
               }
             }}
-            showSearch
-            placeholder="筛选状态（默认全部）"
-            optionFilterProp="label"
-            filterOption={(input, option) =>
-              (option?.label ?? "")
-                .toString()
-                .toLowerCase()
-                .includes(input.toLowerCase())
-            }
-            maxTagCount="responsive"
-            style={{ minWidth: 200, maxWidth: 400 }}
-            options={[
-              { value: "in_progress", label: STATUS_LABELS.in_progress },
-              { value: "pending", label: STATUS_LABELS.pending },
-              { value: "paused", label: STATUS_LABELS.paused },
-              { value: "completed", label: STATUS_LABELS.completed },
-              { value: "archived", label: STATUS_LABELS.archived },
-              { value: "discarded", label: STATUS_LABELS.discarded },
-              { value: "other", label: STATUS_LABELS.other },
-            ]}
           />
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <Button
-            icon={<SettingOutlined />}
-            onClick={() => setIsSettingsVisible(true)}
-            style={{
-              borderRadius: "8px",
-              fontWeight: "500",
-            }}
-          >
-            设置
-          </Button>
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={handleCreate}
-            style={{
-              borderRadius: "8px",
-              boxShadow: "0 2px 4px rgba(24, 144, 255, 0.2)",
-              fontWeight: "500",
-            }}
-          >
-            新建任务
-          </Button>
-        </div>
-      </div>
+      )}
 
       <div
         style={{
@@ -1119,6 +1263,7 @@ export const JobTasks = memo(() => {
               initialSort={tableSort}
               onFiltersChange={handleTableFiltersChange}
               onSortConfigChange={handleTableSortChange}
+              rowColors={rowColors}
             />
           </div>
         </Spin>
