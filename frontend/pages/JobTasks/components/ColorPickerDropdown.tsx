@@ -1,4 +1,4 @@
-import { useState, memo } from "react";
+import { useState, useEffect, useCallback, memo } from "react";
 import { Dropdown, Tooltip } from "antd";
 import { BgColorsOutlined, FontColorsOutlined } from "@ant-design/icons";
 
@@ -154,18 +154,29 @@ export const ColorPickerDropdown = memo(
   }: ColorPickerDropdownProps) => {
     const [open, setOpen] = useState(false);
 
+    useEffect(() => {
+      if (disabled && open) {
+        setOpen(false);
+      }
+    }, [disabled, open]);
+
+    const reopenDropdown = useCallback(() => {
+      requestAnimationFrame(() => setOpen(true));
+    }, [setOpen]);
+
     const handleColorClick = (color: string) => {
       onColorSelect(color);
-      setOpen(false);
+      reopenDropdown();
     };
 
     const handleClear = () => {
       onColorSelect(null);
-      setOpen(false);
+      reopenDropdown();
     };
 
     const content = (
       <div
+        className="job-task-color-dropdown"
         style={{
           padding: 8,
           backgroundColor: "#fff",

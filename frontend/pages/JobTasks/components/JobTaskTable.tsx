@@ -45,7 +45,7 @@ const debounce = <T extends (...args: any[]) => any>(
 // 添加表格的全局样式
 const tableStyles = `
   .modern-task-table .ant-table-thead > tr > th {
-    background-color: #fafafa;
+    background-color: #fafafa !important;
     border-bottom: 2px solid #f0f0f0;
     font-weight: 600;
     color: #262626;
@@ -55,14 +55,11 @@ const tableStyles = `
   .modern-task-table .ant-table-tbody > tr > td {
     padding: 12px;
     border-bottom: 1px solid #f5f5f5;
+    transition: background-color 0.2s ease, color 0.2s ease;
   }
   
   .modern-task-table .ant-table-tbody > tr:last-child > td {
     border-bottom: none;
-  }
-  
-  .modern-task-table .ant-table-tbody > tr:hover > td {
-    background-color: #f8f9fa;
   }
   
   .modern-task-table {
@@ -103,6 +100,20 @@ const tableStyles = `
   }
   .table-scroll-container {
     overscroll-behavior: contain;
+  }
+
+  /* 行颜色样式 */
+  .modern-task-table .ant-table-tbody > tr.row-selected > td {
+    background-color: rgba(24, 144, 255, 0.18) !important;
+  }
+
+  .modern-task-table .ant-table-tbody > tr.row-selected:hover > td {
+    background-color: rgba(24, 144, 255, 0.25) !important;
+  }
+
+  /* 默认悬停效果 */
+  .modern-task-table .ant-table-tbody > tr:not(.row-selected):hover > td {
+    background-color: #f8f9fa !important;
   }
 `;
 
@@ -189,6 +200,69 @@ export const JobTaskTable = memo(
     onSortConfigChange,
     rowColors = {},
   }: JobTaskTableProps) => {
+    // 生成安全的 CSS 类名（将特殊字符转换为下划线）
+    const getSafeClassName = useCallback((id: string) => {
+      return id.replace(/[^a-zA-Z0-9-_]/g, "_");
+    }, []);
+
+    // 生成动态行颜色样式
+    const rowColorStyles = useMemo(() => {
+      const styles: string[] = [];
+      Object.entries(rowColors).forEach(([taskId, colorConfig]) => {
+        if (colorConfig?.backgroundColor || colorConfig?.textColor) {
+          const bgColor = colorConfig.backgroundColor;
+          const textColor = colorConfig.textColor;
+          const safeId = getSafeClassName(taskId);
+
+          if (bgColor) {
+            // 基础背景色
+            styles.push(`
+              .modern-task-table .ant-table-tbody > tr.row-color-${safeId} > td {
+                background-color: ${bgColor} !important;
+              }
+            `);
+            // 悬停时稍微加深
+            styles.push(`
+              .modern-task-table .ant-table-tbody > tr.row-color-${safeId}:not(.row-selected):hover > td {
+                filter: brightness(0.95);
+                background-color: ${bgColor} !important;
+              }
+            `);
+          }
+
+          if (textColor) {
+            styles.push(`
+              .modern-task-table .ant-table-tbody > tr.row-color-${safeId} > td {
+                color: ${textColor} !important;
+              }
+              .modern-task-table .ant-table-tbody > tr.row-color-${safeId} > td span,
+              .modern-task-table .ant-table-tbody > tr.row-color-${safeId} > td a,
+              .modern-task-table .ant-table-tbody > tr.row-color-${safeId} > td .ant-tag {
+                color: ${textColor} !important;
+              }
+            `);
+          }
+        }
+      });
+      return styles.join("\n");
+    }, [rowColors, getSafeClassName]);
+
+    // 注入动态样式
+    useEffect(() => {
+      const styleId = "job-task-row-colors";
+      let styleEl = document.getElementById(styleId) as HTMLStyleElement;
+      if (!styleEl) {
+        styleEl = document.createElement("style");
+        styleEl.id = styleId;
+        document.head.appendChild(styleEl);
+      }
+      styleEl.textContent = rowColorStyles;
+
+      return () => {
+        // 组件卸载时不移除样式，因为可能会立即重新挂载
+      };
+    }, [rowColorStyles]);
+
     const [contextMenu, setContextMenu] = useState<{
       visible: boolean;
       x: number;
@@ -865,7 +939,6 @@ export const JobTaskTable = memo(
           dataIndex: "title",
           key: "title",
           width: columnsConfig.title?.width || 20,
-          fixed: "left" as const,
           ellipsis: true,
           render: (title: string, record: JobTask) => {
             // 使用 task_level，如果为 undefined 则根据 parent_task_id 推断
@@ -1112,7 +1185,6 @@ export const JobTaskTable = memo(
           dataIndex: "task_content",
           key: "task_content",
           width: columnsConfig.task_content?.width || 20,
-          fixed: "left" as const,
           ellipsis: true,
           render: (task_content: string) => {
             return (
@@ -1307,7 +1379,6 @@ export const JobTaskTable = memo(
             />
           ),
           key: "actions",
-          fixed: "right" as const,
           width: columnsConfig.actions?.width,
           render: (_: any, record: JobTask) => {
             const isAssignee =
@@ -1672,6 +1743,19 @@ export const JobTaskTable = memo(
                 }
           }
           onChange={isTreeView ? undefined : onTableChange}
+          rowClassName={(record) => {
+            const classes: string[] = [];
+            if (selectedTaskId === record.id) {
+              classes.push("row-selected");
+            }
+            if (
+              rowColors[record.id]?.backgroundColor ||
+              rowColors[record.id]?.textColor
+            ) {
+              classes.push(`row-color-${getSafeClassName(record.id)}`);
+            }
+            return classes.join(" ");
+          }}
           onRow={(record) => {
             const indentLevel = isTreeView ? record.task_level || 0 : 0;
             const isSubTask = indentLevel > 0;
@@ -1684,11 +1768,6 @@ export const JobTaskTable = memo(
               },
               style: {
                 cursor: "pointer",
-                backgroundColor:
-                  selectedTaskId === record.id
-                    ? "rgba(24, 144, 255, 0.18)"
-                    : rowColors[record.id]?.backgroundColor || "white",
-                color: rowColors[record.id]?.textColor || undefined,
                 borderLeft:
                   selectedTaskId === record.id
                     ? "4px solid #1890ff"
@@ -1706,36 +1785,17 @@ export const JobTaskTable = memo(
                 position: "relative",
               },
               onMouseEnter: (e: any) => {
-                const target = e.currentTarget;
-                const customBg = rowColors[record.id]?.backgroundColor;
                 if (isTreeView && isSubTask) {
-                  target.style.backgroundColor =
-                    selectedTaskId === record.id
-                      ? "rgba(24, 144, 255, 0.22)"
-                      : customBg || "rgba(24, 144, 255, 0.08)";
+                  const target = e.currentTarget;
                   target.style.transform = "translateX(2px)";
                   target.style.boxShadow = "0 2px 8px rgba(24, 144, 255, 0.15)";
-                } else {
-                  if (selectedTaskId !== record.id) {
-                    target.style.backgroundColor = customBg || "#fafafa";
-                  }
                 }
               },
               onMouseLeave: (e: any) => {
-                const target = e.currentTarget;
-                const customBg = rowColors[record.id]?.backgroundColor;
                 if (isTreeView && isSubTask) {
-                  target.style.backgroundColor =
-                    selectedTaskId === record.id
-                      ? "rgba(24, 144, 255, 0.18)"
-                      : customBg || "white";
+                  const target = e.currentTarget;
                   target.style.transform = "translateX(0)";
                   target.style.boxShadow = "none";
-                } else {
-                  target.style.backgroundColor =
-                    selectedTaskId === record.id
-                      ? "rgba(24, 144, 255, 0.18)"
-                      : customBg || "white";
                 }
               },
             };

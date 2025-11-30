@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback, memo, useRef } from "react";
+import type { MouseEvent as ReactMouseEvent } from "react";
 import {
   Spin,
   Alert,
@@ -305,6 +306,26 @@ export const JobTasks = memo(() => {
   // 工具栏模式: 操作 或 样式
   const [toolbarMode, setToolbarMode] = useState<"operation" | "style">(
     "operation",
+  );
+
+  const handleWorkspaceClick = useCallback(
+    (event: ReactMouseEvent<HTMLDivElement>) => {
+      const target = event.target as HTMLElement;
+      const clickedInsideTable = target.closest(".modern-task-table");
+      const clickedInsideToolbar = target.closest(".job-task-toolbar");
+      const clickedInsideColorDropdown = target.closest(
+        ".job-task-color-dropdown",
+      );
+
+      if (
+        !clickedInsideTable &&
+        !clickedInsideToolbar &&
+        !clickedInsideColorDropdown
+      ) {
+        setSelectedTaskId(null);
+      }
+    },
+    [setSelectedTaskId],
   );
 
   // 使用 ref 来跟踪是否正在进行搜索，避免 useEffect 干扰
@@ -994,17 +1015,12 @@ export const JobTasks = memo(() => {
   return (
     <div
       style={{ padding: 24, backgroundColor: "#fafafa", minHeight: "100vh" }}
-      onClick={(e) => {
-        // 点击表格外区域时取消选中
-        const target = e.target as HTMLElement;
-        if (!target.closest(".modern-task-table")) {
-          setSelectedTaskId(null);
-        }
-      }}
+      onClick={handleWorkspaceClick}
     >
       {/* 顶部模式切换 */}
       {/* 统一工具栏容器 */}
       <div
+        className="job-task-toolbar"
         style={{
           display: "flex",
           alignItems: "center",
