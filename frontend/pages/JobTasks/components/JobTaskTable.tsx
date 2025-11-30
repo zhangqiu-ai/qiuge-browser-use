@@ -28,6 +28,12 @@ import {
   JobTaskRowColorsConfig,
 } from "../../../api/slice/user-setting/types";
 import { userSettingApi } from "../../../api/slice/user-setting";
+import {
+  getDeadlineStatus,
+  getDeadlineStatusClassName,
+  getRemainingDaysText,
+  DEADLINE_STATUS_CONFIG,
+} from "../utils/statusHelpers";
 // 暂时移除复杂的表格列拖拽功能，专注于设置页面的拖拽
 
 // 防抖函数
@@ -131,6 +137,93 @@ const tableStyles = `
   /* 默认悬停效果 */
   .modern-task-table .ant-table-tbody > tr:not(.row-selected):hover > td {
     background-color: #f8f9fa !important;
+  }
+
+  /* ==================== 截止日期状态样式 ==================== */
+  
+  /* 临近截止日期 - 橙色背景 */
+  .modern-task-table .ant-table-tbody > tr.deadline-approaching > td {
+    background-color: rgba(250, 140, 22, 0.06) !important;
+  }
+  .modern-task-table .ant-table-tbody > tr.deadline-approaching:hover > td {
+    background-color: rgba(250, 140, 22, 0.12) !important;
+  }
+  .modern-task-table .ant-table-tbody > tr.deadline-approaching > td:first-child {
+    border-left: 3px solid #fa8c16 !important;
+  }
+  
+  /* 紧急截止日期 - 深橙色背景 */
+  .modern-task-table .ant-table-tbody > tr.deadline-urgent > td {
+    background-color: rgba(250, 84, 28, 0.06) !important;
+  }
+  .modern-task-table .ant-table-tbody > tr.deadline-urgent:hover > td {
+    background-color: rgba(250, 84, 28, 0.12) !important;
+  }
+  .modern-task-table .ant-table-tbody > tr.deadline-urgent > td:first-child {
+    border-left: 3px solid #fa541c !important;
+  }
+  
+  /* 已过期 - 红色背景 */
+  .modern-task-table .ant-table-tbody > tr.deadline-overdue > td {
+    background-color: rgba(245, 34, 45, 0.06) !important;
+  }
+  .modern-task-table .ant-table-tbody > tr.deadline-overdue:hover > td {
+    background-color: rgba(245, 34, 45, 0.12) !important;
+  }
+  .modern-task-table .ant-table-tbody > tr.deadline-overdue > td:first-child {
+    border-left: 3px solid #f5222d !important;
+  }
+
+  /* 截止日期单元格样式 */
+  .deadline-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .deadline-cell .deadline-date {
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .deadline-cell .deadline-info-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .deadline-cell .deadline-remaining {
+    font-size: 12px;
+    color: #666;
+    white-space: nowrap;
+  }
+  .deadline-cell .deadline-divider {
+    color: #d9d9d9;
+    font-size: 12px;
+    font-weight: 300;
+  }
+  .deadline-cell .deadline-tag {
+    font-size: 11px;
+    padding: 0 5px;
+    line-height: 18px;
+    height: 18px;
+    border-radius: 3px;
+    margin: 0;
+    flex-shrink: 0;
+  }
+  
+  /* 截止日期状态 - 单元格内文字颜色 */
+  .deadline-cell-approaching .deadline-date,
+  .deadline-cell-approaching .deadline-divider,
+  .deadline-cell-approaching .deadline-remaining {
+    color: #fa8c16;
+  }
+  .deadline-cell-urgent .deadline-date,
+  .deadline-cell-urgent .deadline-divider,
+  .deadline-cell-urgent .deadline-remaining {
+    color: #fa541c;
+  }
+  .deadline-cell-overdue .deadline-date,
+  .deadline-cell-overdue .deadline-divider,
+  .deadline-cell-overdue .deadline-remaining {
+    color: #f5222d;
   }
 `;
 
@@ -1637,7 +1730,46 @@ export const JobTaskTable = memo(
           dataIndex: "required_completion_at",
           key: "required_completion_at",
           width: columnsConfig.required_completion_at?.width || 20,
-          render: (date?: string) => (date ? dayjs(date).format("MM-DD") : "-"),
+          render: (date: string | undefined, record: JobTask) => {
+            if (!date) return "-";
+
+            const deadlineStatus = getDeadlineStatus(date, record.status);
+            const statusConfig = DEADLINE_STATUS_CONFIG[deadlineStatus];
+            const remainingText = getRemainingDaysText(date);
+            const isWarning = deadlineStatus !== "normal";
+
+            return (
+              <div
+                className={`deadline-cell ${isWarning ? `deadline-cell-${deadlineStatus}` : ""}`}
+              >
+                {/* 第一行：日期 */}
+                <div className="deadline-date">
+                  {dayjs(date).format("MM-DD")}
+                </div>
+                {/* 第二行：剩余天数 | 标签 */}
+                {(remainingText || isWarning) && (
+                  <div className="deadline-info-row">
+                    {remainingText && (
+                      <span className="deadline-remaining">
+                        {remainingText}
+                      </span>
+                    )}
+                    {remainingText && isWarning && (
+                      <span className="deadline-divider">|</span>
+                    )}
+                    {isWarning && (
+                      <Tag
+                        color={statusConfig.tagColor}
+                        className="deadline-tag"
+                      >
+                        {statusConfig.label}
+                      </Tag>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          },
         },
         {
           title: (
@@ -1783,6 +1915,16 @@ export const JobTaskTable = memo(
               rowColors[record.id]?.textColor
             ) {
               classes.push(`row-color-${getSafeClassName(record.id)}`);
+            }
+            // 添加截止日期状态类名（行高亮）
+            const deadlineStatus = getDeadlineStatus(
+              record.required_completion_at,
+              record.status,
+            );
+            const deadlineClassName =
+              getDeadlineStatusClassName(deadlineStatus);
+            if (deadlineClassName) {
+              classes.push(deadlineClassName);
             }
             return classes.join(" ");
           }}
