@@ -56,12 +56,9 @@ export const StyleToolbar = memo(
           display: "flex",
           alignItems: "center",
           gap: 8,
+          flex: 1,
         }}
       >
-        <span style={{ fontSize: 13, color: "#595959", marginRight: 8 }}>
-          样式设置：
-        </span>
-
         <Space size={4}>
           <ColorPickerDropdown
             type="background"

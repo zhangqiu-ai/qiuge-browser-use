@@ -1003,205 +1003,176 @@ export const JobTasks = memo(() => {
       }}
     >
       {/* 顶部模式切换 */}
+      {/* 统一工具栏容器 */}
       <div
         style={{
           display: "flex",
-          justifyContent: "center",
           alignItems: "center",
-          marginBottom: 12,
+          marginBottom: "5px",
+          padding: "8px 12px",
+          backgroundColor: "white",
+          borderRadius: "12px",
+          boxShadow: "0 2px 8px rgba(0, 0, 0, 0.05)",
+          border: "1px solid #f0f0f0",
+          minHeight: 48,
+          gap: 12,
         }}
       >
+        {/* 模式切换 - 小型按钮组 */}
         <Segmented
+          size="small"
           value={toolbarMode}
           options={[
-            {
-              label: (
-                <div
-                  style={{
-                    padding: "6px 20px",
-                    fontWeight: 500,
-                  }}
-                >
-                  操作
-                </div>
-              ),
-              value: "operation",
-            },
-            {
-              label: (
-                <div
-                  style={{
-                    padding: "6px 20px",
-                    fontWeight: 500,
-                  }}
-                >
-                  样式
-                </div>
-              ),
-              value: "style",
-            },
+            { label: "操作", value: "operation" },
+            { label: "样式", value: "style" },
           ]}
           onChange={(value) => setToolbarMode(value as "operation" | "style")}
           style={{
-            backgroundColor: "#fff",
-            borderRadius: "8px",
-            padding: "4px",
-            boxShadow: "0 2px 8px rgba(0, 0, 0, 0.08)",
-            border: "1px solid #e8e8e8",
+            backgroundColor: "#f5f5f5",
+            flexShrink: 0,
           }}
         />
-      </div>
 
-      {/* 操作工具栏 */}
-      {toolbarMode === "operation" && (
         <div
           style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            marginBottom: "5px",
-            padding: "10px 10px",
-            backgroundColor: "white",
-            borderRadius: "12px",
-            boxShadow: "0 2px 8px rgba(0, 0, 0, 0.05)",
-            border: "1px solid #f0f0f0",
+            width: 1,
+            height: 24,
+            backgroundColor: "#e8e8e8",
+            flexShrink: 0,
           }}
-        >
-          <div
-            style={{ display: "flex", gap: 16, alignItems: "center", flex: 1 }}
-          >
-            <Search
-              placeholder="搜索工作任务..."
-              value={searchText}
-              onChange={(e) => handleSearch(e.target.value)}
-              style={{ width: 300 }}
-              prefix={<SearchOutlined />}
-              allowClear
-            />
-            <Segmented
-              value={isTreeView ? "tree" : "flat"}
-              options={[
-                {
-                  label: (
-                    <div
-                      style={{
-                        padding: "4px 8px",
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "6px",
-                      }}
-                    >
-                      <UnorderedListOutlined style={{ fontSize: "14px" }} />
-                      <span>平铺视图</span>
-                    </div>
-                  ),
-                  value: "flat",
-                },
-                {
-                  label: (
-                    <div
-                      style={{
-                        padding: "4px 8px",
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "6px",
-                      }}
-                    >
-                      <ApartmentOutlined style={{ fontSize: "14px" }} />
-                      <span>树形视图</span>
-                    </div>
-                  ),
-                  value: "tree",
-                },
-              ]}
-              onChange={(value) => {
-                const newTreeView = value === "tree";
-                setTreeView(newTreeView);
-              }}
+        />
+
+        {/* 操作模式内容 */}
+        {toolbarMode === "operation" && (
+          <>
+            <div
               style={{
-                backgroundColor: "#f5f5f5",
-                borderRadius: "8px",
-                padding: "2px",
+                display: "flex",
+                gap: 12,
+                alignItems: "center",
+                flex: 1,
+                overflow: "hidden",
               }}
-            />
-            {/* 状态筛选多选 */}
-            <Select
-              mode="multiple"
-              value={
-                archiveFilter === "all"
-                  ? []
-                  : Array.isArray(archiveFilter)
-                    ? archiveFilter
-                    : [archiveFilter]
-              }
-              onChange={(values) => {
-                if (!values || values.length === 0) {
-                  setArchiveFilter("all");
-                } else {
-                  setArchiveFilter(values as any);
+            >
+              <Search
+                placeholder="搜索工作任务..."
+                value={searchText}
+                onChange={(e) => handleSearch(e.target.value)}
+                style={{ width: 280, flexShrink: 0 }}
+                prefix={<SearchOutlined />}
+                allowClear
+              />
+              <Segmented
+                size="small"
+                value={isTreeView ? "tree" : "flat"}
+                options={[
+                  {
+                    label: (
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 4,
+                        }}
+                      >
+                        <UnorderedListOutlined style={{ fontSize: 12 }} />
+                        <span>平铺</span>
+                      </div>
+                    ),
+                    value: "flat",
+                  },
+                  {
+                    label: (
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 4,
+                        }}
+                      >
+                        <ApartmentOutlined style={{ fontSize: 12 }} />
+                        <span>树形</span>
+                      </div>
+                    ),
+                    value: "tree",
+                  },
+                ]}
+                onChange={(value) => {
+                  const newTreeView = value === "tree";
+                  setTreeView(newTreeView);
+                }}
+                style={{
+                  backgroundColor: "#f5f5f5",
+                  flexShrink: 0,
+                }}
+              />
+              <Select
+                mode="multiple"
+                value={
+                  archiveFilter === "all"
+                    ? []
+                    : Array.isArray(archiveFilter)
+                      ? archiveFilter
+                      : [archiveFilter]
                 }
-              }}
-              showSearch
-              placeholder="筛选状态（默认全部）"
-              optionFilterProp="label"
-              filterOption={(input, option) =>
-                (option?.label ?? "")
-                  .toString()
-                  .toLowerCase()
-                  .includes(input.toLowerCase())
-              }
-              maxTagCount="responsive"
-              style={{ minWidth: 200, maxWidth: 400 }}
-              options={[
-                { value: "in_progress", label: STATUS_LABELS.in_progress },
-                { value: "pending", label: STATUS_LABELS.pending },
-                { value: "paused", label: STATUS_LABELS.paused },
-                { value: "completed", label: STATUS_LABELS.completed },
-                { value: "archived", label: STATUS_LABELS.archived },
-                { value: "discarded", label: STATUS_LABELS.discarded },
-                { value: "other", label: STATUS_LABELS.other },
-              ]}
-            />
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <Button
-              icon={<SettingOutlined />}
-              onClick={() => setIsSettingsVisible(true)}
+                onChange={(values) => {
+                  if (!values || values.length === 0) {
+                    setArchiveFilter("all");
+                  } else {
+                    setArchiveFilter(values as any);
+                  }
+                }}
+                showSearch
+                placeholder="筛选状态"
+                optionFilterProp="label"
+                filterOption={(input, option) =>
+                  (option?.label ?? "")
+                    .toString()
+                    .toLowerCase()
+                    .includes(input.toLowerCase())
+                }
+                maxTagCount="responsive"
+                style={{ minWidth: 140, maxWidth: 280, flex: 1 }}
+                options={[
+                  { value: "in_progress", label: STATUS_LABELS.in_progress },
+                  { value: "pending", label: STATUS_LABELS.pending },
+                  { value: "paused", label: STATUS_LABELS.paused },
+                  { value: "completed", label: STATUS_LABELS.completed },
+                  { value: "archived", label: STATUS_LABELS.archived },
+                  { value: "discarded", label: STATUS_LABELS.discarded },
+                  { value: "other", label: STATUS_LABELS.other },
+                ]}
+              />
+            </div>
+            <div
               style={{
-                borderRadius: "8px",
-                fontWeight: "500",
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                flexShrink: 0,
               }}
             >
-              设置
-            </Button>
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={handleCreate}
-              style={{
-                borderRadius: "8px",
-                boxShadow: "0 2px 4px rgba(24, 144, 255, 0.2)",
-                fontWeight: "500",
-              }}
-            >
-              新建任务
-            </Button>
-          </div>
-        </div>
-      )}
+              <Button
+                size="small"
+                icon={<SettingOutlined />}
+                onClick={() => setIsSettingsVisible(true)}
+              >
+                设置
+              </Button>
+              <Button
+                size="small"
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={handleCreate}
+              >
+                新建任务
+              </Button>
+            </div>
+          </>
+        )}
 
-      {/* 样式工具栏 */}
-      {toolbarMode === "style" && (
-        <div
-          style={{
-            marginBottom: "5px",
-            padding: "10px 16px",
-            backgroundColor: "white",
-            borderRadius: "12px",
-            boxShadow: "0 2px 8px rgba(0, 0, 0, 0.05)",
-            border: "1px solid #f0f0f0",
-          }}
-        >
+        {/* 样式模式内容 */}
+        {toolbarMode === "style" && (
           <StyleToolbar
             selectedTaskId={selectedTaskId}
             currentRowColor={
@@ -1213,8 +1184,8 @@ export const JobTasks = memo(() => {
               }
             }}
           />
-        </div>
-      )}
+        )}
+      </div>
 
       <div
         style={{
