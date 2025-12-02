@@ -97,6 +97,33 @@ export class AuthService {
     return user;
   }
 
+  // 检查 token 是否需要刷新（剩余时间小于总时间的 50%）
+  shouldRefreshToken(payload: JwtPayload): boolean {
+    const now = Math.floor(Date.now() / 1000);
+    const totalLifetime = payload.exp - payload.iat;
+    const remainingTime = payload.exp - now;
+
+    // 如果剩余时间小于总时间的 50%，则需要刷新
+    return remainingTime < totalLifetime * 0.5;
+  }
+
+  // 刷新 token（基于已验证的 payload 生成新 token）
+  refreshToken(payload: JwtPayload): string {
+    const newPayload: Omit<JwtPayload, "iat" | "exp"> = {
+      sub: payload.sub,
+      email: payload.email,
+      username: payload.username,
+      is_active: payload.is_active,
+      is_superuser: payload.is_superuser,
+      is_admin: payload.is_admin,
+      permissions: payload.permissions,
+    };
+
+    return jwt.sign(newPayload, this.config.jwtSecret, {
+      expiresIn: this.config.jwtExpiresIn,
+    } as any);
+  }
+
   // 获取用户权限
   private getUserPermissions(user: any): string[] {
     const parsePermissions = (perms: any): string[] => {

@@ -33,7 +33,7 @@ export class AuthRoutes {
     const authConfig = {
       jwtSecret:
         process.env.JWT_SECRET || "your-secret-key-change-in-production",
-      jwtExpiresIn: process.env.JWT_EXPIRES_IN || "24h",
+      jwtExpiresIn: process.env.JWT_EXPIRES_IN || "180d",
       bcryptRounds: parseInt(process.env.BCRYPT_ROUNDS || "10"),
     };
 

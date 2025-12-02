@@ -39,6 +39,13 @@ export class AuthMiddleware {
         });
       }
 
+      // 滑动过期：检查 token 是否需要刷新
+      if (this.authService.shouldRefreshToken(payload)) {
+        const newToken = this.authService.refreshToken(payload);
+        // 在响应头中返回新 token
+        res.setHeader("X-New-Token", newToken);
+      }
+
       // 将用户信息添加到请求对象
       req.user = payload;
       next();

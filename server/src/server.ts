@@ -146,6 +146,7 @@ class Server {
       cors({
         origin: ["http://localhost:5173", "http://localhost:8008"],
         credentials: true,
+        exposedHeaders: ["X-New-Token"], // 允许前端读取 Token 刷新响应头
       }),
     );
 
