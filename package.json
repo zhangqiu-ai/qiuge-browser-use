@@ -1,7 +1,7 @@
 {
   "name": "qiuge-erp",
   "private": true,
-  "version": "0.0.5",
+  "version": "0.0.6",
   "type": "module",
   "description": "mold management system",
   "author": {

@@ -102,9 +102,8 @@ if (!gotTheLock) {
 
     log.info("主窗口创建成功");
 
-    const debugTools = appStore.get(config.appStoreKeys.debugMode, false);
-
-    if (!debugTools) {
+    // 仅在开发模式下打开调试工具
+    if (VITE_DEV_SERVER_URL) {
       win?.webContents.openDevTools();
     }
 
