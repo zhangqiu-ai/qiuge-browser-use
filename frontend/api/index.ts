@@ -55,3 +55,7 @@ export * from "./slice/types";
 // Personal Task
 export * from "./slice/job-task";
 export * from "./slice/job-task/types";
+
+// Recurring Task
+export * from "./slice/recurring-task";
+export * from "./slice/recurring-task/types";

@@ -1,40 +1,406 @@
-import { memo } from "react";
-import { Alert, Card, Typography } from "antd";
-import { SyncOutlined } from "@ant-design/icons";
+import { useEffect, useState, useCallback, memo } from "react";
+import {
+  Spin,
+  Alert,
+  Button,
+  Form,
+  Modal,
+  Input,
+  Select,
+  Card,
+  Row,
+  Col,
+  Statistic,
+  Space,
+} from "antd";
+import {
+  PlusOutlined,
+  SearchOutlined,
+  ReloadOutlined,
+  SyncOutlined,
+  PauseCircleOutlined,
+  CheckCircleOutlined,
+  ClockCircleOutlined,
+} from "@ant-design/icons";
+import {
+  useRecurringTasksStore,
+  useMoldsStore,
+  useProductsStore,
+  useUsersStore,
+  useJobTasksStore,
+} from "../../../stores";
+import type {
+  RecurringTask,
+  CreateRecurringTaskRequest,
+} from "../../../api/slice/recurring-task/types";
+import { RECURRING_TASK_STATUS_LABELS } from "../../../api/slice/recurring-task/types";
+import {
+  RecurringTaskTable,
+  RecurringTaskForm,
+  InstanceHistoryModal,
+} from "./components";
 
-const { Title, Paragraph } = Typography;
+const { Search } = Input;
+const { confirm } = Modal;
 
 export const RecurringTasks = memo(() => {
+  // Store hooks
+  const {
+    recurringTasks,
+    count,
+    isLoading,
+    error,
+    queryParams,
+    statistics,
+    statisticsLoading,
+    fetchRecurringTasks,
+    fetchStatistics,
+    createRecurringTask,
+    updateRecurringTask,
+    deleteRecurringTask,
+    pauseRecurringTask,
+    resumeRecurringTask,
+    cancelRecurringTask,
+    triggerRecurringTask,
+  } = useRecurringTasksStore();
+
+  const { fetchMolds } = useMoldsStore();
+  const { fetchProducts } = useProductsStore();
+  const { fetchUsers } = useUsersStore();
+  const { taskTypes, priorities, fetchTaskTypes, fetchPriorities } =
+    useJobTasksStore();
+
+  // Local state
+  const [isFormVisible, setIsFormVisible] = useState(false);
+  const [editingRecord, setEditingRecord] = useState<RecurringTask | null>(
+    null,
+  );
+  const [searchText, setSearchText] = useState("");
+  const [statusFilter, setStatusFilter] = useState<string | undefined>(
+    undefined,
+  );
+  const [historyModalVisible, setHistoryModalVisible] = useState(false);
+  const [historyTask, setHistoryTask] = useState<RecurringTask | null>(null);
+
+  const [form] = Form.useForm();
+
+  // 初始化数据加载
+  useEffect(() => {
+    fetchRecurringTasks();
+    fetchStatistics();
+    fetchMolds({ page: 1, size: 999 });
+    fetchProducts({ page: 1, size: 999 });
+    fetchUsers({ page: 1, size: 999 });
+    fetchTaskTypes();
+    fetchPriorities();
+  }, []);
+
+  // 刷新数据
+  const handleRefresh = useCallback(() => {
+    fetchRecurringTasks(queryParams);
+    fetchStatistics();
+  }, [fetchRecurringTasks, fetchStatistics, queryParams]);
+
+  // 搜索
+  const handleSearch = useCallback(
+    (value: string) => {
+      setSearchText(value);
+      fetchRecurringTasks({
+        ...queryParams,
+        page: 1,
+        search: value || undefined,
+      });
+    },
+    [fetchRecurringTasks, queryParams],
+  );
+
+  // 状态过滤
+  const handleStatusChange = useCallback(
+    (value: string | undefined) => {
+      setStatusFilter(value);
+      fetchRecurringTasks({
+        ...queryParams,
+        page: 1,
+        status: value as any,
+      });
+    },
+    [fetchRecurringTasks, queryParams],
+  );
+
+  // 分页
+  const handleTableChange = useCallback(
+    (pagination: any) => {
+      fetchRecurringTasks({
+        ...queryParams,
+        page: pagination.current,
+        size: pagination.pageSize,
+      });
+    },
+    [fetchRecurringTasks, queryParams],
+  );
+
+  // 新建
+  const handleCreate = useCallback(() => {
+    setEditingRecord(null);
+    setIsFormVisible(true);
+  }, []);
+
+  // 编辑
+  const handleEdit = useCallback((record: RecurringTask) => {
+    setEditingRecord(record);
+    setIsFormVisible(true);
+  }, []);
+
+  // 关闭表单
+  const handleFormClose = useCallback(() => {
+    setIsFormVisible(false);
+    setEditingRecord(null);
+    form.resetFields();
+  }, [form]);
+
+  // 提交表单
+  const handleFormSubmit = useCallback(
+    async (values: CreateRecurringTaskRequest) => {
+      try {
+        if (editingRecord) {
+          await updateRecurringTask({ ...values, id: editingRecord.id });
+        } else {
+          await createRecurringTask(values);
+        }
+        handleFormClose();
+        fetchStatistics();
+      } catch (e) {
+        // 错误已在 store 中处理
+      }
+    },
+    [
+      editingRecord,
+      createRecurringTask,
+      updateRecurringTask,
+      handleFormClose,
+      fetchStatistics,
+    ],
+  );
+
+  // 删除
+  const handleDelete = useCallback(
+    (id: string) => {
+      confirm({
+        title: "确认删除",
+        content: "确定要删除这个循环任务吗？相关的执行记录也会被删除。",
+        okText: "删除",
+        okType: "danger",
+        cancelText: "取消",
+        onOk: async () => {
+          await deleteRecurringTask(id);
+          if (isFormVisible) {
+            handleFormClose();
+          }
+          fetchStatistics();
+        },
+      });
+    },
+    [deleteRecurringTask, isFormVisible, handleFormClose, fetchStatistics],
+  );
+
+  // 暂停
+  const handlePause = useCallback(
+    async (id: string) => {
+      await pauseRecurringTask(id);
+      fetchStatistics();
+    },
+    [pauseRecurringTask, fetchStatistics],
+  );
+
+  // 恢复
+  const handleResume = useCallback(
+    async (id: string) => {
+      await resumeRecurringTask(id);
+      fetchStatistics();
+    },
+    [resumeRecurringTask, fetchStatistics],
+  );
+
+  // 取消
+  const handleCancel = useCallback(
+    (id: string) => {
+      confirm({
+        title: "确认取消",
+        content: "确定要取消这个循环任务吗？取消后将不再自动执行。",
+        okText: "取消任务",
+        okType: "danger",
+        cancelText: "返回",
+        onOk: async () => {
+          await cancelRecurringTask(id);
+          fetchStatistics();
+        },
+      });
+    },
+    [cancelRecurringTask, fetchStatistics],
+  );
+
+  // 手动触发
+  const handleTrigger = useCallback(
+    async (id: string) => {
+      await triggerRecurringTask(id);
+    },
+    [triggerRecurringTask],
+  );
+
+  // 查看历史
+  const handleViewHistory = useCallback((record: RecurringTask) => {
+    setHistoryTask(record);
+    setHistoryModalVisible(true);
+  }, []);
+
+  const handleCloseHistory = useCallback(() => {
+    setHistoryModalVisible(false);
+    setHistoryTask(null);
+  }, []);
+
+  if (error) {
+    return <Alert message="错误" description={error} type="error" showIcon />;
+  }
+
   return (
     <div
       style={{ padding: 24, backgroundColor: "#fafafa", minHeight: "100vh" }}
     >
+      {/* 统计卡片 */}
+      <Row gutter={16} style={{ marginBottom: 16 }}>
+        <Col xs={12} sm={6}>
+          <Card size="small" loading={statisticsLoading}>
+            <Statistic
+              title="全部任务"
+              value={statistics?.total || 0}
+              prefix={<SyncOutlined style={{ color: "#1890ff" }} />}
+            />
+          </Card>
+        </Col>
+        <Col xs={12} sm={6}>
+          <Card size="small" loading={statisticsLoading}>
+            <Statistic
+              title="活跃中"
+              value={statistics?.active || 0}
+              prefix={<ClockCircleOutlined style={{ color: "#52c41a" }} />}
+              valueStyle={{ color: "#52c41a" }}
+            />
+          </Card>
+        </Col>
+        <Col xs={12} sm={6}>
+          <Card size="small" loading={statisticsLoading}>
+            <Statistic
+              title="已暂停"
+              value={statistics?.paused || 0}
+              prefix={<PauseCircleOutlined style={{ color: "#faad14" }} />}
+              valueStyle={{ color: "#faad14" }}
+            />
+          </Card>
+        </Col>
+        <Col xs={12} sm={6}>
+          <Card size="small" loading={statisticsLoading}>
+            <Statistic
+              title="今日执行"
+              value={statistics?.today_executions || 0}
+              prefix={<CheckCircleOutlined style={{ color: "#722ed1" }} />}
+              valueStyle={{ color: "#722ed1" }}
+            />
+          </Card>
+        </Col>
+      </Row>
+
+      {/* 工具栏 */}
       <Card
-        style={{
-          borderRadius: 12,
-          boxShadow: "0 2px 8px rgba(0, 0, 0, 0.05)",
-        }}
+        size="small"
+        style={{ marginBottom: 16 }}
+        styles={{ body: { padding: "12px 16px" } }}
       >
-        <div style={{ textAlign: "center", padding: "40px 20px" }}>
-          <SyncOutlined
-            style={{ fontSize: 64, color: "#52c41a", marginBottom: 24 }}
-          />
-          <Title level={3}>循环任务</Title>
-          <Paragraph
-            type="secondary"
-            style={{ maxWidth: 400, margin: "0 auto" }}
-          >
-            循环任务模块用于管理周期性重复执行的任务。此功能正在开发中，敬请期待。
-          </Paragraph>
-          <Alert
-            message="功能开发中"
-            description="循环任务管理功能即将上线，将支持按日、周、月等周期自动创建和执行任务。"
-            type="info"
-            showIcon
-            style={{ marginTop: 24, maxWidth: 500, margin: "24px auto 0" }}
-          />
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: 12,
+          }}
+        >
+          <Space wrap>
+            <Search
+              placeholder="搜索任务标题..."
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              onSearch={handleSearch}
+              style={{ width: 240 }}
+              prefix={<SearchOutlined />}
+              allowClear
+            />
+            <Select
+              placeholder="状态筛选"
+              value={statusFilter}
+              onChange={handleStatusChange}
+              allowClear
+              style={{ width: 120 }}
+              options={Object.entries(RECURRING_TASK_STATUS_LABELS).map(
+                ([value, label]) => ({ value, label }),
+              )}
+            />
+          </Space>
+          <Space>
+            <Button icon={<ReloadOutlined />} onClick={handleRefresh}>
+              刷新
+            </Button>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={handleCreate}
+            >
+              新建循环任务
+            </Button>
+          </Space>
         </div>
       </Card>
+
+      {/* 表格 */}
+      <Card styles={{ body: { padding: 0 } }}>
+        <Spin spinning={isLoading}>
+          <RecurringTaskTable
+            dataSource={recurringTasks}
+            loading={isLoading}
+            pagination={{
+              current: queryParams.page || 1,
+              pageSize: queryParams.size || 20,
+              total: count,
+            }}
+            onTableChange={handleTableChange}
+            onEdit={handleEdit}
+            onDelete={handleDelete}
+            onPause={handlePause}
+            onResume={handleResume}
+            onCancel={handleCancel}
+            onTrigger={handleTrigger}
+            onViewHistory={handleViewHistory}
+          />
+        </Spin>
+      </Card>
+
+      {/* 表单弹窗 */}
+      <RecurringTaskForm
+        visible={isFormVisible}
+        editingRecord={editingRecord}
+        form={form}
+        onClose={handleFormClose}
+        onFinish={handleFormSubmit}
+        onDelete={handleDelete}
+        taskTypes={taskTypes}
+        priorities={priorities}
+      />
+
+      {/* 执行历史弹窗 */}
+      <InstanceHistoryModal
+        visible={historyModalVisible}
+        task={historyTask}
+        onClose={handleCloseHistory}
+      />
     </div>
   );
 });

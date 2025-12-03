@@ -397,6 +397,28 @@ const config = {
       getCategories: "/api/v1/task-templates/categories/list",
       getModuleTypes: "/api/v1/task-templates/module-types/list",
     },
+    RecurringTask: {
+      // CRUD
+      getAll: "/api/v1/recurring-tasks",
+      getOne: "/api/v1/recurring-tasks/{id}",
+      create: "/api/v1/recurring-tasks",
+      update: "/api/v1/recurring-tasks/{id}",
+      delete: "/api/v1/recurring-tasks/{id}",
+      // 状态操作
+      pause: "/api/v1/recurring-tasks/{id}/pause",
+      resume: "/api/v1/recurring-tasks/{id}/resume",
+      cancel: "/api/v1/recurring-tasks/{id}/cancel",
+      trigger: "/api/v1/recurring-tasks/{id}/trigger",
+      // 查询
+      getInstances: "/api/v1/recurring-tasks/{id}/instances",
+      getUpcoming: "/api/v1/recurring-tasks/upcoming",
+      getStatistics: "/api/v1/recurring-tasks/statistics",
+      // 枚举
+      getRecurrenceTypes: "/api/v1/recurring-tasks/recurrence-types",
+      getStatuses: "/api/v1/recurring-tasks/statuses",
+      // WebSocket
+      recurringTaskWs: "/api/v1/ws/recurring-tasks",
+    },
     chat: {
       getMessages: "/api/v1/chat/messages",
       getMessage: "/api/v1/chat/messages/{id}",

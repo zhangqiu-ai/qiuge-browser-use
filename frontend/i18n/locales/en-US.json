@@ -25,6 +25,8 @@
     "roles": "Roles",
     "admin": "Admin",
     "job-tasks": "Job Tasks",
+    "regular-tasks": "Regular Tasks",
+    "recurring-tasks": "Recurring Tasks",
     "settings": "Settings",
     "backendCronTask": "Backend Cron Task",
     "profile": "Profile",

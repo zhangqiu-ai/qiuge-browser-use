@@ -42,6 +42,9 @@ import { QuotationRoutes } from "./routes/quotationRoutes";
 import { QuotationService } from "./services/quotationService";
 import { AssemblyRoutes } from "./routes/assemblyRoutes";
 import { AssemblyService } from "./services/assemblyService";
+import { RecurringTaskRoutes } from "./routes/recurringTaskRoutes";
+import { RecurringTaskService } from "./services/recurringTaskService";
+import { RecurringTaskScheduler } from "./services/recurringTaskScheduler";
 import { AuthMiddleware } from "./middleware/authMiddleware";
 import config from "../../config";
 import { DeadlineScheduler } from "./services/deadlineScheduler";
@@ -72,6 +75,9 @@ class Server {
   private customerRoutes: CustomerRoutes;
   private quotationRoutes: QuotationRoutes;
   private assemblyRoutes: AssemblyRoutes;
+  private recurringTaskRoutes: RecurringTaskRoutes;
+  private recurringTaskService: RecurringTaskService;
+  private recurringTaskScheduler: RecurringTaskScheduler | null;
   private authMiddleware: AuthMiddleware;
   private deadlineScheduler: DeadlineScheduler | null;
 
@@ -133,6 +139,17 @@ class Server {
     this.assemblyRoutes = new AssemblyRoutes(
       new AssemblyService(this.db.getClient()),
       this.authMiddleware,
+    );
+
+    // 循环任务相关
+    this.recurringTaskService = new RecurringTaskService(this.db.getClient());
+    this.recurringTaskRoutes = new RecurringTaskRoutes(
+      this.recurringTaskService,
+      this.authMiddleware,
+    );
+    this.recurringTaskScheduler = new RecurringTaskScheduler(
+      this.recurringTaskService,
+      this.jobTaskService,
     );
 
     this.setupMiddleware();
@@ -232,6 +249,9 @@ class Server {
     // 产品组装相关路由
     this.app.use(this.assemblyRoutes.getRouter());
 
+    // 循环任务相关路由
+    this.app.use(this.recurringTaskRoutes.getRouter());
+
     // 404 处理
     this.app.use("*", (req, res) => {
       res.status(404).json({
@@ -309,6 +329,12 @@ class Server {
       });
       this.deadlineScheduler.start();
     }
+
+    // 启动循环任务调度器
+    if (this.recurringTaskScheduler) {
+      this.recurringTaskScheduler.start();
+      logger.info("✅ 循环任务调度器已启动");
+    }
   }
 
   // 设置优雅关闭
@@ -323,6 +349,7 @@ class Server {
         });
 
         this.deadlineScheduler?.stop();
+        this.recurringTaskScheduler?.stop();
         await this.db.close();
         logger.info("✅ 数据库连接已关闭");
         logger.info("✅ 服务器已安全关闭");

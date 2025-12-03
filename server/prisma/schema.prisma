@@ -523,3 +523,95 @@ model User_setting {
   @@index([setting_key])
   @@map("user_setting")
 }
+
+/// Recurring tasks - 循环任务
+model Recurring_task {
+  id                     String   @id @default(uuid())
+  
+  // ====== 基础信息 ======
+  title                  String              // 任务标题
+  description            String?             // 任务描述
+  task_content           String              // 任务内容
+  
+  // ====== 循环规则 ======
+  // recurrence_type: minute | hourly | daily | weekly | monthly | yearly | countdown | custom
+  recurrence_type        String              // 循环类型
+  recurrence_interval    Int      @default(1)  // 间隔周期
+  recurrence_days        String   @default("[]")  // JSON: 周几执行 [1,3,5] = 周一三五
+  recurrence_day_of_month Int?               // 月循环：每月几号 (1-31)
+  recurrence_month       Int?               // 年循环：几月 (1-12)
+  cron_expression        String?            // 高级: Cron 表达式
+  
+  // ====== 倒计时/间隔模式 (countdown) ======
+  countdown_seconds      Int?               // 倒计时秒数（用于 countdown 类型）
+  
+  // ====== 时间控制 ======
+  start_date             DateTime           // 开始日期
+  end_date               DateTime?          // 结束日期（null = 永久）
+  max_occurrences        Int?               // 最大执行次数（null = 无限）
+  occurrences_count      Int      @default(0)  // 已执行次数
+  time_of_day            String   @default("09:00")  // 每日执行时间 HH:mm
+  timezone               String   @default("Asia/Shanghai")  // 时区
+  
+  // ====== 提醒设置 ======
+  enable_popup_reminder  Boolean  @default(false)  // 是否弹窗提醒
+  reminder_before_minutes Int     @default(0)      // 提前多少分钟提醒
+  reminder_user_ids      String   @default("[]")   // JSON: 需要提醒的用户ID列表
+  
+  // ====== 任务模板字段 ======
+  task_type              String   @default("other")
+  priority               String   @default("medium")
+  mold_id                String?
+  product_id             String?
+  assigned_to_id         String?
+  handover_user_id       String?
+  estimated_duration     Int?     // 预估时长（分钟）
+  auto_accept            Boolean  @default(false)  // 创建后自动接受
+  auto_create_job_task   Boolean  @default(true)   // 是否自动创建工作任务
+  
+  // ====== 状态控制 ======
+  status                 String   @default("active")  // active | paused | completed | cancelled
+  last_run_at            DateTime?          // 上次执行时间
+  next_run_at            DateTime?          // 下次执行时间
+  
+  // ====== 审计字段 ======
+  created_by_id          String?
+  notes                  String?
+  created_at             DateTime @default(now())
+  updated_at             DateTime @updatedAt
+  
+  // ====== 关联 ======
+  instances              Recurring_task_instance[]
+  
+  @@index([status])
+  @@index([next_run_at])
+  @@index([created_by_id])
+  @@index([recurrence_type])
+  @@map("recurring_task")
+}
+
+/// Recurring task instances - 循环任务执行记录
+model Recurring_task_instance {
+  id                     String   @id @default(uuid())
+  recurring_task_id      String
+  job_task_id            String?            // 关联生成的 Job Task
+  
+  scheduled_at           DateTime           // 计划执行时间
+  executed_at            DateTime?          // 实际执行时间
+  status                 String   @default("pending")  // pending | created | skipped | failed
+  error_message          String?            // 失败原因
+  skip_reason            String?            // 跳过原因
+  
+  // 提醒状态
+  reminder_sent          Boolean  @default(false)  // 是否已发送提醒
+  reminder_sent_at       DateTime?          // 提醒发送时间
+  
+  created_at             DateTime @default(now())
+  
+  recurring_task         Recurring_task @relation(fields: [recurring_task_id], references: [id], onDelete: Cascade)
+  
+  @@index([recurring_task_id])
+  @@index([scheduled_at])
+  @@index([status])
+  @@map("recurring_task_instance")
+}

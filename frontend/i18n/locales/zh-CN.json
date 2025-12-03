@@ -25,6 +25,8 @@
     "roles": "角色管理",
     "admin": "后台管理",
     "job-tasks": "工作任务",
+    "regular-tasks": "常规任务",
+    "recurring-tasks": "循环任务",
     "settings": "设置",
     "backendCronTask": "后台定时任务",
     "profile": "个人资料",
