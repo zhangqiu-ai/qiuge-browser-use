@@ -59,10 +59,20 @@ const config = {
       key: "mold-modifications",
       name: "menu.mold-modifications",
     },
-    JobTasks: {
-      path: "job-tasks",
+    jobTasks: {
+      path: "/job-tasks",
       key: "job-tasks",
       name: "menu.job-tasks",
+    },
+    regularTasks: {
+      path: "regular",
+      key: "regular-tasks",
+      name: "menu.regular-tasks",
+    },
+    recurringTasks: {
+      path: "recurring",
+      key: "recurring-tasks",
+      name: "menu.recurring-tasks",
     },
 
     business: {

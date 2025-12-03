@@ -1,7 +1,7 @@
 import { memo } from "react";
 import { Modal, Descriptions, Tag, Image } from "antd";
 import dayjs from "dayjs";
-import { JobTask } from "../../../api/slice/job-task/types";
+import { JobTask } from "../../../../api/slice/job-task/types";
 
 interface JobTaskModalsProps {
   isTaskModalVisible: boolean;

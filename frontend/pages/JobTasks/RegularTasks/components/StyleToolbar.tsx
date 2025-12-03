@@ -2,7 +2,7 @@ import { memo } from "react";
 import { Button, Divider, Tooltip, Space, Tag } from "antd";
 import { ClearOutlined } from "@ant-design/icons";
 import { ColorPickerDropdown } from "./ColorPickerDropdown";
-import { JobTaskRowColor } from "../../../api/slice/user-setting/types";
+import { JobTaskRowColor } from "../../../../api/slice/user-setting/types";
 
 const PRESET_ROW_COLOR_TEMPLATES: Array<{
   key: string;

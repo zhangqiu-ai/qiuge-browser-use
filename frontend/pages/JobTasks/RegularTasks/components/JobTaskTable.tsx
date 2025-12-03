@@ -8,7 +8,7 @@ import React, {
 } from "react";
 import { Table, Tag, Menu, Image, Avatar, Button, Space } from "antd";
 import type { TableProps } from "antd";
-import { userService } from "../../../api/slice/user";
+import { userService } from "../../../../api/slice/user";
 import {
   EditOutlined,
   DeleteOutlined,
@@ -20,14 +20,14 @@ import {
 import { ColumnFilterDropdown } from "./ColumnFilterDropdown";
 import { ResizableColumnHeader } from "./ResizableColumnHeader";
 import dayjs from "dayjs";
-import { JobTask } from "../../../api/slice/job-task/types";
-import { HighlightText } from "../../../components/HighlightText";
+import { JobTask } from "../../../../api/slice/job-task/types";
+import { HighlightText } from "../../../../components/HighlightText";
 import {
   JobTaskTableColumnsConfig,
   DEFAULT_JOB_TASK_TABLE_COLUMNS,
   JobTaskRowColorsConfig,
-} from "../../../api/slice/user-setting/types";
-import { userSettingApi } from "../../../api/slice/user-setting";
+} from "../../../../api/slice/user-setting/types";
+import { userSettingApi } from "../../../../api/slice/user-setting";
 import {
   getDeadlineStatus,
   getDeadlineStatusClassName,

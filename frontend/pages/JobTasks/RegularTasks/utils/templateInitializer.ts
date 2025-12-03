@@ -2,12 +2,12 @@ import {
   TaskTemplate,
   FALLBACK_TASK_TEMPLATES,
   MODULE_TYPES,
-} from "../../../api/slice/task-template/types";
+} from "../../../../api/slice/task-template/types";
 import {
   getTaskTemplates,
   restoreDefaultTemplates,
-} from "../../../api/slice/task-template/api";
-import config from "../../../../config";
+} from "../../../../api/slice/task-template/api";
+import config from "../../../../../config";
 
 const rendererConfig = config.appConfig;
 

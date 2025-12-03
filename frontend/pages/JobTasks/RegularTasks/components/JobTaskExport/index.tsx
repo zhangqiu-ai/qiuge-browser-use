@@ -16,11 +16,11 @@ import {
   useMoldsStore,
   useProductsStore,
   useUsersStore,
-} from "../../../../stores";
-import { JobTask } from "../../../../api/slice/job-task/types";
-import { rendererIpc } from "../../../../ipc";
-import { userSettingApi } from "../../../../api/slice/user-setting";
-import { UserSettingKeys } from "../../../../api/slice/user-setting/types";
+} from "../../../../../stores";
+import { JobTask } from "../../../../../api/slice/job-task/types";
+import { rendererIpc } from "../../../../../ipc";
+import { userSettingApi } from "../../../../../api/slice/user-setting";
+import { UserSettingKeys } from "../../../../../api/slice/user-setting/types";
 
 // 中文标签映射
 const STATUS_LABELS: Record<string, string> = {

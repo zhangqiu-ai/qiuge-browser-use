@@ -53,6 +53,18 @@ export enum Permission {
   JOB_TASK_UPDATE = "job_task:update",
   JOB_TASK_DELETE = "job_task:delete",
 
+  // 常规任务权限
+  REGULAR_TASK_CREATE = "regular_task:create",
+  REGULAR_TASK_READ = "regular_task:read",
+  REGULAR_TASK_UPDATE = "regular_task:update",
+  REGULAR_TASK_DELETE = "regular_task:delete",
+
+  // 循环任务权限
+  RECURRING_TASK_CREATE = "recurring_task:create",
+  RECURRING_TASK_READ = "recurring_task:read",
+  RECURRING_TASK_UPDATE = "recurring_task:update",
+  RECURRING_TASK_DELETE = "recurring_task:delete",
+
   // 模具开发权限
   MOLD_DEVELOPMENT_CREATE = "mold:development:create",
   MOLD_DEVELOPMENT_READ = "mold:development:read",
@@ -114,6 +126,16 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleType, Permission[]> = {
     Permission.JOB_TASK_READ,
     Permission.JOB_TASK_UPDATE,
     Permission.JOB_TASK_DELETE,
+    // 常规任务权限
+    Permission.REGULAR_TASK_CREATE,
+    Permission.REGULAR_TASK_READ,
+    Permission.REGULAR_TASK_UPDATE,
+    Permission.REGULAR_TASK_DELETE,
+    // 循环任务权限
+    Permission.RECURRING_TASK_CREATE,
+    Permission.RECURRING_TASK_READ,
+    Permission.RECURRING_TASK_UPDATE,
+    Permission.RECURRING_TASK_DELETE,
     // 模具开发权限
     Permission.MOLD_DEVELOPMENT_CREATE,
     Permission.MOLD_DEVELOPMENT_READ,
@@ -144,6 +166,16 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleType, Permission[]> = {
     Permission.JOB_TASK_READ,
     Permission.JOB_TASK_UPDATE,
     Permission.JOB_TASK_DELETE,
+    // 常规任务权限
+    Permission.REGULAR_TASK_CREATE,
+    Permission.REGULAR_TASK_READ,
+    Permission.REGULAR_TASK_UPDATE,
+    Permission.REGULAR_TASK_DELETE,
+    // 循环任务权限
+    Permission.RECURRING_TASK_CREATE,
+    Permission.RECURRING_TASK_READ,
+    Permission.RECURRING_TASK_UPDATE,
+    Permission.RECURRING_TASK_DELETE,
     // 任务模板权限
     Permission.READ_TASK_TEMPLATE,
     Permission.WRITE_TASK_TEMPLATE,
@@ -158,6 +190,16 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleType, Permission[]> = {
     Permission.JOB_TASK_READ,
     Permission.JOB_TASK_UPDATE,
     Permission.JOB_TASK_DELETE,
+    // 常规任务权限
+    Permission.REGULAR_TASK_CREATE,
+    Permission.REGULAR_TASK_READ,
+    Permission.REGULAR_TASK_UPDATE,
+    Permission.REGULAR_TASK_DELETE,
+    // 循环任务权限
+    Permission.RECURRING_TASK_CREATE,
+    Permission.RECURRING_TASK_READ,
+    Permission.RECURRING_TASK_UPDATE,
+    Permission.RECURRING_TASK_DELETE,
     // 任务模板权限
     Permission.READ_TASK_TEMPLATE,
     Permission.WRITE_TASK_TEMPLATE,
@@ -207,6 +249,16 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   [Permission.JOB_TASK_READ]: "查看工作任务",
   [Permission.JOB_TASK_UPDATE]: "更新工作任务",
   [Permission.JOB_TASK_DELETE]: "删除工作任务",
+  // 常规任务权限
+  [Permission.REGULAR_TASK_CREATE]: "创建常规任务",
+  [Permission.REGULAR_TASK_READ]: "查看常规任务",
+  [Permission.REGULAR_TASK_UPDATE]: "更新常规任务",
+  [Permission.REGULAR_TASK_DELETE]: "删除常规任务",
+  // 循环任务权限
+  [Permission.RECURRING_TASK_CREATE]: "创建循环任务",
+  [Permission.RECURRING_TASK_READ]: "查看循环任务",
+  [Permission.RECURRING_TASK_UPDATE]: "更新循环任务",
+  [Permission.RECURRING_TASK_DELETE]: "删除循环任务",
   // 模具开发权限
   [Permission.MOLD_DEVELOPMENT_CREATE]: "创建模具开发记录",
   [Permission.MOLD_DEVELOPMENT_READ]: "查看模具开发记录",

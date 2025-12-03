@@ -18,8 +18,8 @@ import {
   FileTextOutlined,
 } from "@ant-design/icons";
 import dayjs from "dayjs";
-import { JobTask } from "../../../api/slice/job-task/types";
-import { ImageListUploader } from "../../../components/ImageListUploader";
+import { JobTask } from "../../../../api/slice/job-task/types";
+import { ImageListUploader } from "../../../../components/ImageListUploader";
 import { TemplateSelector } from "./TemplateSelector";
 import { CompletionTimeInput } from "./CompletionTimeInput";
 import {

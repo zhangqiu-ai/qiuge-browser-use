@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Card, Select, Typography, message } from "antd";
 import { SnippetsOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
-import { TaskTemplate } from "../../../api/slice/task-template/types";
+import { TaskTemplate } from "../../../../api/slice/task-template/types";
 import { getJobTaskTemplates } from "../utils/templateInitializer";
 
 const { Option } = Select;

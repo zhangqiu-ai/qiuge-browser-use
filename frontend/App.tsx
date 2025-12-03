@@ -52,17 +52,28 @@ const App = () => {
       path: "/",
       element: requireAuth ? (
         isLoggedIn ? (
-          <Navigate to={config.routeKeys.JobTasks.path} replace />
+          <Navigate
+            to={`${config.routeKeys.jobTasks.path}/${config.routeKeys.regularTasks.path}`}
+            replace
+          />
         ) : (
           <Navigate to={config.routeKeys.auth.path} replace />
         )
       ) : (
-        <Navigate to={config.routeKeys.JobTasks.path} replace />
+        <Navigate
+          to={`${config.routeKeys.jobTasks.path}/${config.routeKeys.regularTasks.path}`}
+          replace
+        />
       ),
     },
     {
       path: "*",
-      element: <Navigate to={config.routeKeys.JobTasks.path} replace />,
+      element: (
+        <Navigate
+          to={`${config.routeKeys.jobTasks.path}/${config.routeKeys.regularTasks.path}`}
+          replace
+        />
+      ),
     },
   ]);
   const {

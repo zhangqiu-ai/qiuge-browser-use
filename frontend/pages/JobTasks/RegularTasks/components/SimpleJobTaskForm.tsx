@@ -21,14 +21,14 @@ import {
   BranchesOutlined,
 } from "@ant-design/icons";
 import dayjs from "dayjs";
-import { JobTask } from "../../../api/slice/job-task/types";
-import { ImageListUploader } from "../../../components/ImageListUploader";
+import { JobTask } from "../../../../api/slice/job-task/types";
+import { ImageListUploader } from "../../../../components/ImageListUploader";
 import { TemplateSelector } from "./TemplateSelector";
 import { CompletionTimeInput } from "./CompletionTimeInput";
 import {
   TaskTemplate,
   TEMPLATE_CATEGORIES,
-} from "../../../api/slice/task-template/types";
+} from "../../../../api/slice/task-template/types";
 import { getJobTaskTemplates } from "../utils/templateInitializer";
 import {
   getStatusText,

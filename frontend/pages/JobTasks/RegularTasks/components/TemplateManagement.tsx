@@ -27,20 +27,20 @@ import type { ColumnsType } from "antd/es/table";
 import {
   TaskTemplate,
   TEMPLATE_CATEGORIES,
-} from "../../../api/slice/task-template/types";
+} from "../../../../api/slice/task-template/types";
 import {
   createTaskTemplate,
   updateTaskTemplate,
   deleteTaskTemplate,
   copyTaskTemplate,
-} from "../../../api/slice/task-template/api";
-import { useJobTasksStore, useAuthStore } from "../../../stores";
+} from "../../../../api/slice/task-template/api";
+import { useJobTasksStore, useAuthStore } from "../../../../stores";
 import {
   getJobTaskTemplates,
   resetToDefaultTemplates,
 } from "../utils/templateInitializer";
-import { MODULE_TYPES } from "../../../api/slice/task-template/types";
-import config from "../../../../config";
+import { MODULE_TYPES } from "../../../../api/slice/task-template/types";
+import config from "../../../../../config";
 
 const rendererConfig = config.appConfig;
 

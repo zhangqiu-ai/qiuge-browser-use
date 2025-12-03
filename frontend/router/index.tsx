@@ -44,7 +44,7 @@ import { Steels } from "../pages/Steels";
 import { Suppliers } from "../pages/Suppliers";
 import { AssemblyManagement } from "../pages/Products/AssemblyManagement";
 import { ProductManagement } from "../pages/Products/ProductManagement";
-import { JobTasks } from "../pages/JobTasks";
+import { RegularTasks, RecurringTasks } from "../pages/JobTasks";
 
 export interface AppRoute {
   path: string;
@@ -73,17 +73,52 @@ export const routes: AppRoute[] = [
     requiredAnyPermissions: ["dashboard: view"],
   },
   {
-    path: config.routeKeys.JobTasks.path,
-    key: config.routeKeys.JobTasks.key,
-    name: config.routeKeys.JobTasks.name,
+    path: config.routeKeys.jobTasks.path,
+    key: config.routeKeys.jobTasks.key,
+    name: config.routeKeys.jobTasks.name,
     icon: <UserOutlined />,
-    element: <JobTasks />,
     hideInMenu: false,
     requiredAnyPermissions: [
       "job_task:read",
       "job_task:create",
       "job_task:update",
       "job_task:delete",
+      "regular_task:read",
+      "regular_task:create",
+      "regular_task:update",
+      "regular_task:delete",
+      "recurring_task:read",
+      "recurring_task:create",
+      "recurring_task:update",
+      "recurring_task:delete",
+    ],
+    children: [
+      {
+        path: config.routeKeys.regularTasks.path,
+        key: config.routeKeys.regularTasks.key,
+        name: config.routeKeys.regularTasks.name,
+        element: <RegularTasks />,
+        hideInMenu: false,
+        requiredAnyPermissions: [
+          "regular_task:read",
+          "regular_task:create",
+          "regular_task:update",
+          "regular_task:delete",
+        ],
+      },
+      {
+        path: config.routeKeys.recurringTasks.path,
+        key: config.routeKeys.recurringTasks.key,
+        name: config.routeKeys.recurringTasks.name,
+        element: <RecurringTasks />,
+        hideInMenu: false,
+        requiredAnyPermissions: [
+          "recurring_task:read",
+          "recurring_task:create",
+          "recurring_task:update",
+          "recurring_task:delete",
+        ],
+      },
     ],
   },
   {

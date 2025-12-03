@@ -34,11 +34,11 @@ import {
 } from "@dnd-kit/sortable";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { userSettingApi } from "../../../api/slice/user-setting";
+import { userSettingApi } from "../../../../api/slice/user-setting";
 import {
   JobTaskTableColumnsConfig,
   DEFAULT_JOB_TASK_TABLE_COLUMNS,
-} from "../../../api/slice/user-setting/types";
+} from "../../../../api/slice/user-setting/types";
 
 const { Text } = Typography;
 
