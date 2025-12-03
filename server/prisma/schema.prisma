@@ -566,8 +566,6 @@ model Recurring_task {
   assigned_to_id         String?
   handover_user_id       String?
   estimated_duration     Int?     // 预估时长（分钟）
-  auto_accept            Boolean  @default(false)  // 创建后自动接受
-  auto_create_job_task   Boolean  @default(true)   // 是否自动创建工作任务
   
   // ====== 状态控制 ======
   status                 String   @default("active")  // active | paused | completed | cancelled
@@ -590,19 +588,31 @@ model Recurring_task {
   @@map("recurring_task")
 }
 
-/// Recurring task instances - 循环任务执行记录
+/// Recurring task instances - 循环任务执行记录（独立任务实例）
 model Recurring_task_instance {
   id                     String   @id @default(uuid())
   recurring_task_id      String
-  job_task_id            String?            // 关联生成的 Job Task
   
+  // ====== 任务执行信息 ======
   scheduled_at           DateTime           // 计划执行时间
-  executed_at            DateTime?          // 实际执行时间
-  status                 String   @default("pending")  // pending | created | skipped | failed
+  executed_at            DateTime?          // 实际开始执行时间
+  completed_at           DateTime?          // 实际完成时间
+  
+  // ====== 任务状态 ======
+  // pending: 等待执行
+  // in_progress: 执行中（已接受）
+  // completed: 已完成
+  // skipped: 已跳过
+  // failed: 执行失败
+  status                 String   @default("pending")
+  
+  // ====== 执行详情 ======
+  executor_id            String?            // 实际执行人ID
+  result_notes           String?            // 执行结果备注
   error_message          String?            // 失败原因
   skip_reason            String?            // 跳过原因
   
-  // 提醒状态
+  // ====== 提醒状态 ======
   reminder_sent          Boolean  @default(false)  // 是否已发送提醒
   reminder_sent_at       DateTime?          // 提醒发送时间
   
@@ -613,5 +623,6 @@ model Recurring_task_instance {
   @@index([recurring_task_id])
   @@index([scheduled_at])
   @@index([status])
+  @@index([executor_id])
   @@map("recurring_task_instance")
 }

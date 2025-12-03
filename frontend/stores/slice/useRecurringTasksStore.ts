@@ -67,6 +67,11 @@ interface RecurringTasksState {
   fetchRecurrenceTypes: () => Promise<void>;
   fetchStatuses: () => Promise<void>;
 
+  // 实例操作
+  acceptInstance: (instanceId: string) => Promise<void>;
+  completeInstance: (instanceId: string, resultNotes?: string) => Promise<void>;
+  skipInstance: (instanceId: string, skipReason: string) => Promise<void>;
+
   // 清理
   clearCurrentTask: () => void;
   clearInstances: () => void;
@@ -300,6 +305,56 @@ export const useRecurringTasksStore = create<RecurringTasksState>(
         set({ statuses: data });
       } catch (error: any) {
         console.error("获取状态列表失败:", error);
+      }
+    },
+
+    // ====== 实例操作 ======
+
+    acceptInstance: async (instanceId) => {
+      try {
+        await RecurringTaskService.acceptInstance(instanceId);
+        message.success("任务已接受");
+        // 刷新实例列表
+        const currentTask = get().currentTask;
+        if (currentTask) {
+          await get().fetchInstances(currentTask.id);
+        }
+      } catch (error: any) {
+        const errorMessage = error?.response?.data?.error || "接受任务失败";
+        message.error(errorMessage);
+        throw error;
+      }
+    },
+
+    completeInstance: async (instanceId, resultNotes) => {
+      try {
+        await RecurringTaskService.completeInstance(instanceId, resultNotes);
+        message.success("任务已完成");
+        // 刷新实例列表
+        const currentTask = get().currentTask;
+        if (currentTask) {
+          await get().fetchInstances(currentTask.id);
+        }
+      } catch (error: any) {
+        const errorMessage = error?.response?.data?.error || "完成任务失败";
+        message.error(errorMessage);
+        throw error;
+      }
+    },
+
+    skipInstance: async (instanceId, skipReason) => {
+      try {
+        await RecurringTaskService.skipInstance(instanceId, skipReason);
+        message.success("任务已跳过");
+        // 刷新实例列表
+        const currentTask = get().currentTask;
+        if (currentTask) {
+          await get().fetchInstances(currentTask.id);
+        }
+      } catch (error: any) {
+        const errorMessage = error?.response?.data?.error || "跳过任务失败";
+        message.error(errorMessage);
+        throw error;
       }
     },
 

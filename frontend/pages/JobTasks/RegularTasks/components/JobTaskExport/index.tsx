@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import {
   Table,
   Checkbox,
@@ -127,16 +127,19 @@ export const JobTaskExport = () => {
   };
 
   // 展平任务树
-  const flattenTasks = (tasks: JobTask[]): JobTask[] => {
-    let flat: JobTask[] = [];
-    tasks.forEach((t) => {
-      flat.push(t);
-      if (t.sub_tasks && t.sub_tasks.length > 0) {
-        flat = flat.concat(flattenTasks(t.sub_tasks));
-      }
-    });
-    return flat;
-  };
+  const flattenTasks = useCallback((tasks: JobTask[]): JobTask[] => {
+    const flatten = (taskList: JobTask[]): JobTask[] => {
+      let flat: JobTask[] = [];
+      taskList.forEach((t) => {
+        flat.push(t);
+        if (t.sub_tasks && t.sub_tasks.length > 0) {
+          flat = flat.concat(flatten(t.sub_tasks));
+        }
+      });
+      return flat;
+    };
+    return flatten(tasks);
+  }, []);
 
   // 准备数据
   const prepareData = useMemo(() => {
@@ -151,7 +154,7 @@ export const JobTaskExport = () => {
     const tasksForPreview = tasksToProcess.slice(0, 50);
 
     return { allTasks: tasksToProcess, previewTasks: tasksForPreview };
-  }, [isTreeView, jobTasksTree, JobTasks]);
+  }, [isTreeView, jobTasksTree, JobTasks, flattenTasks]);
 
   // 格式化数据函数
   const formatTaskData = (task: JobTask) => {
@@ -202,6 +205,7 @@ export const JobTaskExport = () => {
   useEffect(() => {
     const formatted = prepareData.previewTasks.map(formatTaskData);
     setPreviewData(formatted);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prepareData.previewTasks, selectedColumns, users, molds, products]);
 
   const handleColumnToggle = (checkedValues: any[]) => {

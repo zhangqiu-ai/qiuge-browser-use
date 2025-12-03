@@ -95,8 +95,6 @@ export const RecurringTaskForm = memo(
             assigned_to_id: editingRecord.assigned_to_id,
             handover_user_id: editingRecord.handover_user_id,
             estimated_duration: editingRecord.estimated_duration,
-            auto_accept: editingRecord.auto_accept,
-            auto_create_job_task: editingRecord.auto_create_job_task,
             notes: editingRecord.notes,
           });
         } else {
@@ -115,8 +113,6 @@ export const RecurringTaskForm = memo(
             reminder_before_minutes: 0,
             task_type: "other",
             priority: "medium",
-            auto_accept: false,
-            auto_create_job_task: true,
           });
         }
       }
@@ -157,8 +153,6 @@ export const RecurringTaskForm = memo(
           assigned_to_id: values.assigned_to_id,
           handover_user_id: values.handover_user_id,
           estimated_duration: values.estimated_duration,
-          auto_accept: values.auto_accept,
-          auto_create_job_task: values.auto_create_job_task,
           notes: values.notes,
         };
 

@@ -93,6 +93,7 @@ export const RecurringTasks = memo(() => {
     fetchUsers({ page: 1, size: 999 });
     fetchTaskTypes();
     fetchPriorities();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // 刷新数据

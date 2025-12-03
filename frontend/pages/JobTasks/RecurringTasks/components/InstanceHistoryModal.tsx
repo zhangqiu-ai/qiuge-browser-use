@@ -20,8 +20,9 @@ interface InstanceHistoryModalProps {
 
 // 状态颜色
 const INSTANCE_STATUS_COLORS: Record<RecurringTaskInstanceStatus, string> = {
-  pending: "processing",
-  created: "success",
+  pending: "default",
+  in_progress: "processing",
+  completed: "success",
   skipped: "warning",
   failed: "error",
 };

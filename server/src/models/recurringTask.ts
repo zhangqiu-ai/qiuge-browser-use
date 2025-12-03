@@ -20,7 +20,8 @@ export enum RecurringTaskStatus {
 
 export enum RecurringTaskInstanceStatus {
   PENDING = "pending", // 等待执行
-  CREATED = "created", // 已创建任务
+  IN_PROGRESS = "in_progress", // 执行中（已接受）
+  COMPLETED = "completed", // 已完成
   SKIPPED = "skipped", // 已跳过
   FAILED = "failed", // 执行失败
 }
@@ -62,8 +63,6 @@ export interface RecurringTaskCreate {
   assigned_to_id?: string;
   handover_user_id?: string;
   estimated_duration?: number;
-  auto_accept?: boolean;
-  auto_create_job_task?: boolean;
 
   // 其他
   notes?: string;
@@ -113,8 +112,9 @@ export const STATUS_LABELS: Record<string, string> = {
 
 // 执行记录状态显示标签
 export const INSTANCE_STATUS_LABELS: Record<string, string> = {
-  [RecurringTaskInstanceStatus.PENDING]: "等待执行",
-  [RecurringTaskInstanceStatus.CREATED]: "已创建",
+  [RecurringTaskInstanceStatus.PENDING]: "待执行",
+  [RecurringTaskInstanceStatus.IN_PROGRESS]: "执行中",
+  [RecurringTaskInstanceStatus.COMPLETED]: "已完成",
   [RecurringTaskInstanceStatus.SKIPPED]: "已跳过",
   [RecurringTaskInstanceStatus.FAILED]: "执行失败",
 };

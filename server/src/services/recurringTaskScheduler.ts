@@ -1,13 +1,11 @@
 /**
  * 循环任务调度器
  * - 定期检查需要执行的循环任务
- * - 自动创建对应的 Job Task 实例
+ * - 自动创建任务实例（独立任务，不关联 Job Task）
  * - 发送弹窗提醒通知
  */
 
 import { RecurringTaskService } from "./recurringTaskService";
-import { JobTaskService } from "./jobTaskService";
-import { RecurringTaskInstanceStatus } from "../models/recurringTask";
 
 export interface RecurringTaskSchedulerConfig {
   checkIntervalMs: number; // 检查间隔（毫秒），默认 30 秒
@@ -23,7 +21,6 @@ const DEFAULT_CONFIG: RecurringTaskSchedulerConfig = {
 
 export class RecurringTaskScheduler {
   private recurringTaskService: RecurringTaskService;
-  private jobTaskService: JobTaskService;
   private config: RecurringTaskSchedulerConfig;
   private intervalId: NodeJS.Timeout | null = null;
   private isRunning = false;
@@ -40,11 +37,9 @@ export class RecurringTaskScheduler {
 
   constructor(
     recurringTaskService: RecurringTaskService,
-    jobTaskService: JobTaskService,
     config: Partial<RecurringTaskSchedulerConfig> = {},
   ) {
     this.recurringTaskService = recurringTaskService;
-    this.jobTaskService = jobTaskService;
     this.config = { ...DEFAULT_CONFIG, ...config };
   }
 
@@ -165,81 +160,75 @@ export class RecurringTaskScheduler {
   }
 
   /**
-   * 执行单个循环任务
+   * 执行单个循环任务 - 创建独立的任务实例
    */
   private async executeTask(task: any) {
     console.log(
-      `[RecurringTaskScheduler] Executing recurring task: ${task.id} - ${task.title}`,
+      `[RecurringTaskScheduler] Creating instance for recurring task: ${task.id} - ${task.title}`,
     );
 
-    // 创建执行记录
-    const instance = await this.recurringTaskService.createInstance(task);
+    try {
+      // 创建任务实例（这就是实际的任务）
+      const instance = await this.recurringTaskService.createInstance(task);
 
-    // 如果配置了自动创建工作任务
-    if (task.auto_create_job_task) {
-      try {
-        // 创建工作任务
-        const jobTask = await this.createJobTaskFromRecurring(task);
+      console.log(
+        `[RecurringTaskScheduler] Created task instance: ${instance.id} for recurring task: ${task.id}`,
+      );
 
-        // 更新执行记录
-        await this.recurringTaskService.updateInstanceStatus(
-          instance.id,
-          RecurringTaskInstanceStatus.CREATED,
-          jobTask.id,
-        );
-
-        console.log(
-          `[RecurringTaskScheduler] Created job task: ${jobTask.id} from recurring task: ${task.id}`,
-        );
-      } catch (error: any) {
-        console.error(
-          `[RecurringTaskScheduler] Failed to create job task:`,
-          error,
-        );
-
-        // 更新执行记录为失败状态
-        await this.recurringTaskService.updateInstanceStatus(
-          instance.id,
-          RecurringTaskInstanceStatus.FAILED,
-          undefined,
-          error.message || "创建工作任务失败",
-        );
-      }
+      // 发送通知给相关用户
+      await this.notifyTaskCreated(task, instance);
+    } catch (error: any) {
+      console.error(
+        `[RecurringTaskScheduler] Failed to create task instance:`,
+        error,
+      );
     }
   }
 
   /**
-   * 从循环任务创建工作任务
+   * 通知任务已创建
    */
-  private async createJobTaskFromRecurring(task: any) {
-    const now = new Date();
+  private async notifyTaskCreated(task: any, instance: any) {
+    if (!this.wsHelper) {
+      return;
+    }
 
-    const jobTaskData = {
-      title: task.title,
-      task_content: task.task_content,
-      task_type: task.task_type || "other",
-      priority: task.priority || "medium",
-      notes: task.notes || `由循环任务自动创建`,
+    try {
+      const connectedUserIds = this.wsHelper.getConnectedUserIds();
 
-      mold_id: task.mold_id,
-      product_id: task.product_id,
-      assigned_to_id: task.assigned_to_id,
-      handover_user_id: task.handover_user_id,
+      // 通知负责人和创建者
+      const targetUserIds = [task.assigned_to_id, task.created_by_id].filter(
+        (id): id is string => Boolean(id) && connectedUserIds.includes(id),
+      );
 
-      accepted_at: task.auto_accept ? now.toISOString() : undefined,
-      status: task.auto_accept ? "in_progress" : "pending",
-      product_update_status: "pending",
-      drawing_upload_status: "pending",
-
-      // 如果有预估时长，设置计划完成时间
-      planned_completion_at: task.estimated_duration
-        ? new Date(
-            now.getTime() + task.estimated_duration * 60 * 1000,
-          ).toISOString()
-        : undefined,
-    };
-
-    return this.jobTaskService.create(jobTaskData, task.created_by_id);
+      for (const userId of targetUserIds) {
+        try {
+          this.wsHelper.sendRecurringTaskReminder(
+            userId,
+            {
+              id: task.id,
+              instanceId: instance.id,
+              title: task.title,
+              description: task.description,
+              recurrence_type: task.recurrence_type,
+              enable_popup_reminder: task.enable_popup_reminder,
+              type: "task_created", // 区分是创建通知还是提醒
+            },
+            instance.scheduled_at,
+          );
+        } catch (error) {
+          console.error(
+            `[RecurringTaskScheduler] Failed to send notification:`,
+            error,
+          );
+        }
+      }
+    } catch (error) {
+      console.error(
+        "[RecurringTaskScheduler] Error in notifyTaskCreated:",
+        error,
+      );
+    }
   }
 
   /**
@@ -281,6 +270,7 @@ export class RecurringTaskScheduler {
                   description: task.description,
                   recurrence_type: task.recurrence_type,
                   enable_popup_reminder: task.enable_popup_reminder,
+                  type: "reminder", // 区分是提醒通知
                 },
                 task.next_run_at,
               );

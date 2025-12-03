@@ -82,6 +82,72 @@ export class RecurringTaskRoutes {
       apiPaths.RecurringTask.getStatistics,
       this.getStatistics.bind(this),
     );
+
+    // 实例操作接口
+    this.router.post(
+      "/api/v1/recurring-task-instances/:instanceId/accept",
+      this.acceptInstance.bind(this),
+    );
+    this.router.post(
+      "/api/v1/recurring-task-instances/:instanceId/complete",
+      this.completeInstance.bind(this),
+    );
+    this.router.post(
+      "/api/v1/recurring-task-instances/:instanceId/skip",
+      this.skipInstance.bind(this),
+    );
+  }
+
+  // ====== 实例操作接口 ======
+
+  private async acceptInstance(req: Request, res: Response) {
+    try {
+      const { instanceId } = req.params;
+      const userId = (req as any).user?.id;
+
+      if (!userId) {
+        return res.status(401).json({ error: "未授权" });
+      }
+
+      const result = await this.service.acceptInstance(instanceId, userId);
+      res.json(result);
+    } catch (error: any) {
+      console.error("Accept instance error:", error);
+      res.status(500).json({ error: error.message || "接受任务失败" });
+    }
+  }
+
+  private async completeInstance(req: Request, res: Response) {
+    try {
+      const { instanceId } = req.params;
+      const { result_notes } = req.body;
+
+      const result = await this.service.completeInstance(
+        instanceId,
+        result_notes,
+      );
+      res.json(result);
+    } catch (error: any) {
+      console.error("Complete instance error:", error);
+      res.status(500).json({ error: error.message || "完成任务失败" });
+    }
+  }
+
+  private async skipInstance(req: Request, res: Response) {
+    try {
+      const { instanceId } = req.params;
+      const { skip_reason } = req.body;
+
+      if (!skip_reason) {
+        return res.status(400).json({ error: "请提供跳过原因" });
+      }
+
+      const result = await this.service.skipInstance(instanceId, skip_reason);
+      res.json(result);
+    } catch (error: any) {
+      console.error("Skip instance error:", error);
+      res.status(500).json({ error: error.message || "跳过任务失败" });
+    }
   }
 
   // ====== 枚举接口 ======

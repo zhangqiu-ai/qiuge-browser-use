@@ -164,6 +164,39 @@ export const RecurringTaskService = {
     );
     return response.data;
   },
+
+  // ====== 实例操作 ======
+
+  /**
+   * 接受任务实例
+   */
+  acceptInstance: async (instanceId: string) => {
+    const url = apiPaths.acceptInstance.replace("{instanceId}", instanceId);
+    const response = await myAxios.post<RecurringTaskInstance>(url);
+    return response.data;
+  },
+
+  /**
+   * 完成任务实例
+   */
+  completeInstance: async (instanceId: string, resultNotes?: string) => {
+    const url = apiPaths.completeInstance.replace("{instanceId}", instanceId);
+    const response = await myAxios.post<RecurringTaskInstance>(url, {
+      result_notes: resultNotes,
+    });
+    return response.data;
+  },
+
+  /**
+   * 跳过任务实例
+   */
+  skipInstance: async (instanceId: string, skipReason: string) => {
+    const url = apiPaths.skipInstance.replace("{instanceId}", instanceId);
+    const response = await myAxios.post<RecurringTaskInstance>(url, {
+      skip_reason: skipReason,
+    });
+    return response.data;
+  },
 };
 
 export * from "./types";

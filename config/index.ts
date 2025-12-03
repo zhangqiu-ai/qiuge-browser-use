@@ -416,6 +416,11 @@ const config = {
       // 枚举
       getRecurrenceTypes: "/api/v1/recurring-tasks/recurrence-types",
       getStatuses: "/api/v1/recurring-tasks/statuses",
+      // 实例操作
+      acceptInstance: "/api/v1/recurring-task-instances/{instanceId}/accept",
+      completeInstance:
+        "/api/v1/recurring-task-instances/{instanceId}/complete",
+      skipInstance: "/api/v1/recurring-task-instances/{instanceId}/skip",
       // WebSocket
       recurringTaskWs: "/api/v1/ws/recurring-tasks",
     },

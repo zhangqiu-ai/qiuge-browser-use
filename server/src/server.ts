@@ -149,7 +149,6 @@ class Server {
     );
     this.recurringTaskScheduler = new RecurringTaskScheduler(
       this.recurringTaskService,
-      this.jobTaskService,
     );
 
     this.setupMiddleware();

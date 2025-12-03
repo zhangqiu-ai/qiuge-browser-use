@@ -18,10 +18,11 @@ export type RecurringTaskStatus =
   | "completed" // 已完成
   | "cancelled"; // 已取消
 
-// 执行记录状态
+// 执行记录状态（独立任务实例状态）
 export type RecurringTaskInstanceStatus =
-  | "pending" // 等待执行
-  | "created" // 已创建任务
+  | "pending" // 待执行
+  | "in_progress" // 执行中
+  | "completed" // 已完成
   | "skipped" // 已跳过
   | "failed"; // 执行失败
 
@@ -66,8 +67,6 @@ export interface RecurringTask {
   assigned_to_id?: string;
   handover_user_id?: string;
   estimated_duration?: number;
-  auto_accept: boolean;
-  auto_create_job_task: boolean;
 
   // 状态控制
   status: RecurringTaskStatus;
@@ -84,18 +83,26 @@ export interface RecurringTask {
   instances?: RecurringTaskInstance[];
 }
 
-// 执行记录
+// 执行记录（独立任务实例）
 export interface RecurringTaskInstance {
   id: string;
   recurring_task_id: string;
-  job_task_id?: string;
 
+  // 任务执行信息
   scheduled_at: string;
   executed_at?: string;
+  completed_at?: string;
+
+  // 任务状态
   status: RecurringTaskInstanceStatus;
+
+  // 执行详情
+  executor_id?: string;
+  result_notes?: string;
   error_message?: string;
   skip_reason?: string;
 
+  // 提醒状态
   reminder_sent: boolean;
   reminder_sent_at?: string;
 
@@ -104,7 +111,11 @@ export interface RecurringTaskInstance {
   // 关联的循环任务信息（列表查询时）
   recurring_task?: {
     title: string;
+    task_content: string;
     recurrence_type: RecurrenceType;
+    priority: string;
+    task_type: string;
+    assigned_to_id?: string;
   };
 }
 
@@ -146,8 +157,6 @@ export interface CreateRecurringTaskRequest {
   assigned_to_id?: string;
   handover_user_id?: string;
   estimated_duration?: number;
-  auto_accept?: boolean;
-  auto_create_job_task?: boolean;
 
   // 其他
   notes?: string;
@@ -226,8 +235,9 @@ export const INSTANCE_STATUS_LABELS: Record<
   RecurringTaskInstanceStatus,
   string
 > = {
-  pending: "等待执行",
-  created: "已创建",
+  pending: "待执行",
+  in_progress: "执行中",
+  completed: "已完成",
   skipped: "已跳过",
   failed: "执行失败",
 };

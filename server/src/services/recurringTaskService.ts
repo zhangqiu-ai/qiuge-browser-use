@@ -149,8 +149,6 @@ export class RecurringTaskService {
         assigned_to_id: data.assigned_to_id,
         handover_user_id: data.handover_user_id,
         estimated_duration: data.estimated_duration,
-        auto_accept: data.auto_accept || false,
-        auto_create_job_task: data.auto_create_job_task !== false,
 
         status: RecurringTaskStatus.ACTIVE,
         next_run_at: nextRunAt,
@@ -226,10 +224,6 @@ export class RecurringTaskService {
       updateData.handover_user_id = data.handover_user_id;
     if (data.estimated_duration !== undefined)
       updateData.estimated_duration = data.estimated_duration;
-    if (data.auto_accept !== undefined)
-      updateData.auto_accept = data.auto_accept;
-    if (data.auto_create_job_task !== undefined)
-      updateData.auto_create_job_task = data.auto_create_job_task;
     if (data.notes !== undefined) updateData.notes = data.notes;
 
     // 如果循环规则发生变化，重新计算下次执行时间
@@ -484,7 +478,12 @@ export class RecurringTaskService {
         gte: startDate,
         lte: now,
       },
-      status: RecurringTaskInstanceStatus.CREATED,
+      status: {
+        in: [
+          RecurringTaskInstanceStatus.IN_PROGRESS,
+          RecurringTaskInstanceStatus.COMPLETED,
+        ],
+      },
     };
 
     if (userId) {
@@ -552,13 +551,12 @@ export class RecurringTaskService {
   async createInstance(task: any) {
     const now = new Date();
 
-    // 创建执行记录
+    // 创建执行记录（任务实例）
     const instance = await this.prisma.recurring_task_instance.create({
       data: {
         recurring_task_id: task.id,
         scheduled_at: task.next_run_at || now,
-        executed_at: now,
-        status: RecurringTaskInstanceStatus.CREATED,
+        status: RecurringTaskInstanceStatus.PENDING,
       },
     });
 
@@ -618,18 +616,76 @@ export class RecurringTaskService {
   async updateInstanceStatus(
     instanceId: string,
     status: string,
-    jobTaskId?: string,
-    errorMessage?: string,
+    data?: {
+      executor_id?: string;
+      result_notes?: string;
+      error_message?: string;
+      skip_reason?: string;
+      completed_at?: Date;
+    },
   ) {
+    const updateData: any = {
+      status,
+      ...data,
+    };
+
+    // 如果状态变为进行中，设置执行时间
+    if (status === RecurringTaskInstanceStatus.IN_PROGRESS) {
+      updateData.executed_at = new Date();
+    }
+
+    // 如果状态变为完成，设置完成时间
+    if (
+      status === RecurringTaskInstanceStatus.COMPLETED &&
+      !data?.completed_at
+    ) {
+      updateData.completed_at = new Date();
+    }
+
     return this.prisma.recurring_task_instance.update({
       where: { id: instanceId },
-      data: {
-        status,
-        job_task_id: jobTaskId,
-        error_message: errorMessage,
-        executed_at: new Date(),
-      },
+      data: updateData,
     });
+  }
+
+  /**
+   * 接受任务实例
+   */
+  async acceptInstance(instanceId: string, executorId: string) {
+    return this.updateInstanceStatus(
+      instanceId,
+      RecurringTaskInstanceStatus.IN_PROGRESS,
+      {
+        executor_id: executorId,
+      },
+    );
+  }
+
+  /**
+   * 完成任务实例
+   */
+  async completeInstance(instanceId: string, resultNotes?: string) {
+    return this.updateInstanceStatus(
+      instanceId,
+      RecurringTaskInstanceStatus.COMPLETED,
+      {
+        result_notes: resultNotes,
+        completed_at: new Date(),
+      },
+    );
+  }
+
+  /**
+   * 跳过任务实例
+   */
+  async skipInstance(instanceId: string, skipReason: string) {
+    return this.updateInstanceStatus(
+      instanceId,
+      RecurringTaskInstanceStatus.SKIPPED,
+      {
+        skip_reason: skipReason,
+      },
+    );
   }
 
   /**
