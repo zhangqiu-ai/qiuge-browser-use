@@ -29,6 +29,9 @@ interface JobTasksState {
   // 状态过滤（支持多选）
   archiveFilter: "all" | string[];
 
+  // 用于父任务选择的所有任务列表
+  allJobTasksForSelection: JobTask[];
+
   fetchJobTasks: (params: JobTaskQuery) => Promise<void>;
   createJobTask: (data: CreateJobTaskRequest) => Promise<void>;
   updateJobTask: (data: UpdateJobTaskRequest) => Promise<void>;
@@ -51,6 +54,7 @@ interface JobTasksState {
 
   // 获取所有任务（用于父任务选择）
   getAllTasks: () => JobTask[];
+  fetchAllJobTasksForSelection: () => Promise<void>;
 
   // 状态过滤切换
   setArchiveFilter: (filter: "all" | string[]) => void;
@@ -78,6 +82,9 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
   // 状态过滤（默认显示全部）
   archiveFilter: "all",
 
+  // 用于父任务选择的所有任务列表
+  allJobTasksForSelection: [],
+
   fetchJobTasks: async (params) => {
     set({ isLoading: true, error: null, queryParams: params });
     try {
@@ -104,6 +111,8 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
       } else {
         await get().fetchJobTasksWithArchived(get().queryParams);
       }
+      // 刷新父任务选择列表
+      await get().fetchAllJobTasksForSelection();
     } catch (error: any) {
       console.error("❌ Store create error:", error);
       const errorMessage =
@@ -123,6 +132,8 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
       } else {
         await get().fetchJobTasksWithArchived(get().queryParams);
       }
+      // 刷新父任务选择列表
+      await get().fetchAllJobTasksForSelection();
     } catch (error: any) {
       const errorMessage =
         error?.response?.data?.detail || "Failed to update personal task";
@@ -141,6 +152,8 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
       } else {
         await get().fetchJobTasksWithArchived(get().queryParams);
       }
+      // 刷新父任务选择列表
+      await get().fetchAllJobTasksForSelection();
     } catch (error: any) {
       const errorMessage =
         error?.response?.data?.detail || "Failed to delete personal task";
@@ -258,6 +271,8 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
       } else {
         await get().fetchJobTasksWithArchived(get().queryParams);
       }
+      // 刷新父任务选择列表
+      await get().fetchAllJobTasksForSelection();
     } catch (error: any) {
       const errorMessage = error?.response?.data?.detail || "归档任务失败";
       message.error(errorMessage);
@@ -289,6 +304,8 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
       } else {
         await get().fetchJobTasksWithArchived(get().queryParams);
       }
+      // 刷新父任务选择列表
+      await get().fetchAllJobTasksForSelection();
     } catch (error: any) {
       const errorMessage = error?.response?.data?.detail || "任务移动失败";
       message.error(errorMessage);
@@ -303,8 +320,21 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
   // 获取所有任务（用于父任务选择）
   getAllTasks: () => {
     const state = get();
-    // 始终返回平铺数据，因为它包含所有任务（主任务和子任务）
-    return state.JobTasks;
+    // 返回专用于选择的完整任务列表
+    return state.allJobTasksForSelection;
+  },
+
+  // 获取所有任务用于父任务选择（无分页限制）
+  fetchAllJobTasksForSelection: async () => {
+    try {
+      const { data } = await JobTaskService.getJobTasks({
+        page: 1,
+        size: 9999,
+      });
+      set({ allJobTasksForSelection: data });
+    } catch (error: any) {
+      console.error("Failed to fetch all tasks for selection:", error);
+    }
   },
 
   // 归档状态切换

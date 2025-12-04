@@ -93,6 +93,7 @@ export const RegularTasks = memo(() => {
     jobTasksTree,
     setTreeView,
     getAllTasks,
+    fetchAllJobTasksForSelection,
     // 状态过滤
     archiveFilter,
     setArchiveFilter,
@@ -460,6 +461,9 @@ export const RegularTasks = memo(() => {
     if (!isSearchingRef.current) {
       fetchJobTasks(queryParams);
     }
+
+    // 获取所有任务用于父任务选择（无分页限制）
+    fetchAllJobTasksForSelection();
 
     fetchStatuses();
     fetchProductUpdateStatuses();
