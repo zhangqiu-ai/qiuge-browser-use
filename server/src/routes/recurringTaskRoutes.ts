@@ -35,6 +35,16 @@ export class RecurringTaskRoutes {
     // All routes require authentication
     this.router.use(this.authMiddleware.authenticateToken);
 
+    // 静态路径查询接口（必须放在参数化路由之前）
+    this.router.get(
+      apiPaths.RecurringTask.getUpcoming,
+      this.getUpcoming.bind(this),
+    );
+    this.router.get(
+      apiPaths.RecurringTask.getStatistics,
+      this.getStatistics.bind(this),
+    );
+
     // CRUD 接口
     this.router.get(apiPaths.RecurringTask.getAll, this.list.bind(this));
     this.router.get(
@@ -69,18 +79,10 @@ export class RecurringTaskRoutes {
       this.trigger.bind(this),
     );
 
-    // 查询接口
+    // 参数化查询接口
     this.router.get(
       apiPaths.RecurringTask.getInstances.replace("{id}", ":id"),
       this.getInstances.bind(this),
-    );
-    this.router.get(
-      apiPaths.RecurringTask.getUpcoming,
-      this.getUpcoming.bind(this),
-    );
-    this.router.get(
-      apiPaths.RecurringTask.getStatistics,
-      this.getStatistics.bind(this),
     );
 
     // 实例操作接口
@@ -199,7 +201,7 @@ export class RecurringTaskRoutes {
       const data = await this.service.getById(id);
 
       if (!data) {
-        return res.status(404).json({ error: "循环任务不存在" });
+        return res.status(404).json({ error: "循环任务不存在1" });
       }
 
       res.json(data);
@@ -245,7 +247,7 @@ export class RecurringTaskRoutes {
     } catch (e: any) {
       console.error("Update recurring task error:", e);
       if (e.message === "Recurring task not found") {
-        return res.status(404).json({ error: "循环任务不存在" });
+        return res.status(404).json({ error: "循环任务不存在2" });
       }
       res.status(400).json({ error: "更新循环任务失败" });
     }
@@ -283,7 +285,7 @@ export class RecurringTaskRoutes {
     } catch (e: any) {
       console.error("Resume recurring task error:", e);
       if (e.message === "Recurring task not found") {
-        return res.status(404).json({ error: "循环任务不存在" });
+        return res.status(404).json({ error: "循环任务不存在3" });
       }
       res.status(400).json({ error: "恢复循环任务失败" });
     }
@@ -308,7 +310,7 @@ export class RecurringTaskRoutes {
     } catch (e: any) {
       console.error("Trigger recurring task error:", e);
       if (e.message === "Recurring task not found") {
-        return res.status(404).json({ error: "循环任务不存在" });
+        return res.status(404).json({ error: "循环任务不存在4" });
       }
       res.status(400).json({ error: "手动触发失败" });
     }
