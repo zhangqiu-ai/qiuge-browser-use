@@ -10,8 +10,12 @@ import type {
   JobTaskTableFilterSortConfig,
   JobTaskRowColorsConfig,
   DeadlineReminderConfig,
+  JobTaskTreeExpandConfig,
 } from "./types";
-import { DEFAULT_DEADLINE_REMINDER_CONFIG } from "./types";
+import {
+  DEFAULT_DEADLINE_REMINDER_CONFIG,
+  DEFAULT_JOB_TASK_TREE_EXPAND_CONFIG,
+} from "./types";
 
 export const userSettingApi = {
   // 获取用户所有设置
@@ -204,6 +208,41 @@ export const userSettingApi = {
           setting_key: "job_task_deadline_reminder",
           setting_value: config,
           description: "截止日期提醒配置",
+        });
+      } else {
+        throw error;
+      }
+    }
+  },
+
+  // 获取任务树展开配置
+  getJobTaskTreeExpandConfig: async (): Promise<JobTaskTreeExpandConfig> => {
+    try {
+      const response = await myAxios.get(
+        "/api/v1/user-settings/job_task_tree_expand",
+      );
+      return (
+        response.data?.setting_value || DEFAULT_JOB_TASK_TREE_EXPAND_CONFIG
+      );
+    } catch {
+      return DEFAULT_JOB_TASK_TREE_EXPAND_CONFIG;
+    }
+  },
+
+  // 更新任务树展开配置
+  updateJobTaskTreeExpandConfig: async (
+    config: JobTaskTreeExpandConfig,
+  ): Promise<void> => {
+    try {
+      await myAxios.put("/api/v1/user-settings/job_task_tree_expand", {
+        setting_value: config,
+      });
+    } catch (error: any) {
+      if (error?.response?.status === 404) {
+        await myAxios.post("/api/v1/user-settings/", {
+          setting_key: "job_task_tree_expand",
+          setting_value: config,
+          description: "任务树展开配置",
         });
       } else {
         throw error;

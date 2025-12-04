@@ -107,6 +107,16 @@ export const DEFAULT_DEADLINE_REMINDER_CONFIG: DeadlineReminderConfig = {
   browserNotification: false,
 };
 
+// 任务树展开配置类型
+export interface JobTaskTreeExpandConfig {
+  defaultExpandAll: boolean; // 默认是否展开所有任务
+}
+
+// 默认的树展开配置
+export const DEFAULT_JOB_TASK_TREE_EXPAND_CONFIG: JobTaskTreeExpandConfig = {
+  defaultExpandAll: true, // 默认展开全部
+};
+
 // 预定义的设置键名
 export const UserSettingKeys = {
   JOB_TASK_TABLE_COLUMNS: "job_task_table_columns",
@@ -116,6 +126,7 @@ export const UserSettingKeys = {
   JOB_TASK_TABLE_FILTER_SORT: "job_task_table_filter_sort",
   JOB_TASK_ROW_COLORS: "job_task_row_colors",
   JOB_TASK_DEADLINE_REMINDER: "job_task_deadline_reminder",
+  JOB_TASK_TREE_EXPAND: "job_task_tree_expand",
   GENERAL_THEME: "general_theme",
   GENERAL_LANGUAGE: "general_language",
 } as const;

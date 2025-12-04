@@ -10,13 +10,15 @@ import {
   Input,
   Segmented,
   Select,
+  Switch,
+  Tooltip,
 } from "antd";
 import {
   PlusOutlined,
   SearchOutlined,
-  UnorderedListOutlined,
-  ApartmentOutlined,
   SettingOutlined,
+  NodeExpandOutlined,
+  NodeCollapseOutlined,
 } from "@ant-design/icons";
 import {
   useJobTasksStore,
@@ -69,7 +71,6 @@ const STATUS_LABELS: Record<string, string> = {
 export const RegularTasks = memo(() => {
   // Store hooks
   const {
-    JobTasks,
     count,
     isLoading,
     error,
@@ -88,16 +89,13 @@ export const RegularTasks = memo(() => {
     fetchDrawingUploadStatuses,
     fetchPriorities,
     fetchTaskTypes,
-    // 新增的树形相关字段
-    isTreeView,
+    // 树形数据
     jobTasksTree,
-    setTreeView,
     getAllTasks,
     fetchAllJobTasksForSelection,
     // 状态过滤
     archiveFilter,
     setArchiveFilter,
-    fetchJobTasksWithArchived,
     fetchJobTasksTreeWithArchived,
   } = useJobTasksStore();
 
@@ -303,6 +301,43 @@ export const RegularTasks = memo(() => {
     }
   }, []);
 
+  // 树展开/折叠配置
+  const [expandAll, setExpandAll] = useState(true);
+  const isExpandConfigLoadedRef = useRef(false);
+
+  // 加载树展开配置
+  const loadTreeExpandConfig = useCallback(async () => {
+    try {
+      const config = await userSettingApi.getJobTaskTreeExpandConfig();
+      setExpandAll(config.defaultExpandAll);
+    } catch (error) {
+      console.error("Failed to load tree expand config:", error);
+    } finally {
+      isExpandConfigLoadedRef.current = true;
+    }
+  }, []);
+
+  // 保存树展开配置
+  const saveTreeExpandConfig = useCallback(async (value: boolean) => {
+    if (!isExpandConfigLoadedRef.current) return;
+    try {
+      await userSettingApi.updateJobTaskTreeExpandConfig({
+        defaultExpandAll: value,
+      });
+    } catch (error) {
+      console.error("Failed to save tree expand config:", error);
+    }
+  }, []);
+
+  // 处理展开/折叠切换
+  const handleExpandAllChange = useCallback(
+    (checked: boolean) => {
+      setExpandAll(checked);
+      saveTreeExpandConfig(checked);
+    },
+    [saveTreeExpandConfig],
+  );
+
   // 保存行颜色配置（防抖）
   const saveRowColorsConfigRef = useRef<NodeJS.Timeout | null>(null);
   const rowColorsRef = useRef(rowColors);
@@ -483,25 +518,21 @@ export const RegularTasks = memo(() => {
     loadTableFilterSortConfig();
     // 加载行颜色配置
     loadRowColorsConfig();
+    // 加载树展开配置
+    loadTreeExpandConfig();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // 仅在组件挂载时执行一次
 
-  // 单独处理视图模式变化时的数据获取
+  // 处理状态过滤变化时的数据获取
   useEffect(() => {
     // 如果正在搜索，跳过此 useEffect，由搜索函数处理数据获取
     if (isSearchingRef.current) {
       return;
     }
 
-    // 根据当前视图模式获取相应的显示数据（带归档过滤）
-    if (isTreeView) {
-      useJobTasksStore.getState().fetchJobTasksTreeWithArchived();
-    } else {
-      // 使用当前的 queryParams，确保包含搜索参数
-      const currentQueryParams = useJobTasksStore.getState().queryParams;
-      useJobTasksStore.getState().fetchJobTasksWithArchived(currentQueryParams);
-    }
-  }, [isTreeView, archiveFilter]); // 只依赖视图模式和状态过滤
+    // 获取树形数据（带归档过滤）
+    useJobTasksStore.getState().fetchJobTasksTreeWithArchived();
+  }, [archiveFilter]); // 只依赖状态过滤
 
   // 保存状态筛选配置（当 archiveFilter 变化时）
   useEffect(() => {
@@ -570,18 +601,6 @@ export const RegularTasks = memo(() => {
     [customers, fetchMolds],
   );
 
-  // Handlers
-  const handleTableChange = useCallback(
-    (pagination: any) => {
-      fetchJobTasksWithArchived({
-        ...queryParams,
-        page: pagination.current,
-        size: pagination.pageSize,
-      });
-    },
-    [fetchJobTasksWithArchived, queryParams],
-  );
-
   // 防抖搜索函数 - 使用 ref 避免闭包问题
   const debouncedSearchRef = useRef<DebouncedFunction<
     (value: string) => void
@@ -596,23 +615,14 @@ export const RegularTasks = memo(() => {
       // 从 store 获取最新的状态，避免闭包问题
       const currentState = useJobTasksStore.getState();
 
-      if (currentState.isTreeView) {
-        // 树形视图：更新 queryParams 中的 search，然后重新获取
-        useJobTasksStore.setState({
-          queryParams: {
-            ...currentState.queryParams,
-            search: trimmedSearch || undefined,
-          },
-        });
-        useJobTasksStore.getState().fetchJobTasksTreeWithArchived();
-      } else {
-        // 平铺视图：更新 queryParams 并重新获取
-        fetchJobTasksWithArchived({
+      // 更新 queryParams 中的 search，然后重新获取树形数据
+      useJobTasksStore.setState({
+        queryParams: {
           ...currentState.queryParams,
-          page: 1, // 搜索时重置到第一页
           search: trimmedSearch || undefined,
-        });
-      }
+        },
+      });
+      useJobTasksStore.getState().fetchJobTasksTreeWithArchived();
 
       // 延迟重置搜索标志，避免与 useEffect 冲突
       setTimeout(() => {
@@ -626,7 +636,7 @@ export const RegularTasks = memo(() => {
         debouncedSearchRef.current.cancel();
       }
     };
-  }, [fetchJobTasksWithArchived]);
+  }, []);
 
   const handleSearch = useCallback((value: string) => {
     setSearchText(value);
@@ -715,12 +725,8 @@ export const RegularTasks = memo(() => {
         targetParentId ? "已粘贴为所选任务的子任务" : "已粘贴到顶级",
       );
 
-      // 刷新数据
-      if (isTreeView) {
-        await fetchJobTasksTreeWithArchived();
-      } else {
-        await fetchJobTasksWithArchived(queryParams);
-      }
+      // 刷新树形数据
+      await fetchJobTasksTreeWithArchived();
     } catch (e) {
       // store内已处理错误
     }
@@ -728,10 +734,7 @@ export const RegularTasks = memo(() => {
     clipboardTask,
     selectedTaskId,
     createJobTask,
-    isTreeView,
     fetchJobTasksTreeWithArchived,
-    fetchJobTasksWithArchived,
-    queryParams,
   ]);
 
   // 键盘快捷键（ESC/Ctrl+C/Ctrl+V）
@@ -889,12 +892,8 @@ export const RegularTasks = memo(() => {
         }
 
         handleFormClose();
-        // 根据当前视图模式刷新数据（带状态过滤）
-        if (isTreeView) {
-          await fetchJobTasksTreeWithArchived();
-        } else {
-          await fetchJobTasksWithArchived(queryParams);
-        }
+        // 刷新树形数据（带状态过滤）
+        await fetchJobTasksTreeWithArchived();
       } catch (e) {
         // Error is already handled by the store
       }
@@ -904,10 +903,7 @@ export const RegularTasks = memo(() => {
       createJobTask,
       updateJobTask,
       handleFormClose,
-      fetchJobTasksWithArchived,
       fetchJobTasksTreeWithArchived,
-      queryParams,
-      isTreeView,
       ensureMoldExists,
     ],
   );
@@ -1070,26 +1066,15 @@ export const RegularTasks = memo(() => {
         message.success(`成功创建 ${subTaskTemplates.length} 个子任务`);
 
         handleFormClose();
-        // 根据当前视图模式刷新数据
-        if (isTreeView) {
-          await fetchJobTasksTreeWithArchived();
-        } else {
-          await fetchJobTasksWithArchived(queryParams);
-        }
+        // 刷新树形数据
+        await fetchJobTasksTreeWithArchived();
       } catch (e) {
         // Error is already handled by the store
         console.error("❌ Batch create error:", e);
         message.error("批量创建失败，请查看控制台日志");
       }
     },
-    [
-      handleFormClose,
-      fetchJobTasksWithArchived,
-      fetchJobTasksTreeWithArchived,
-      queryParams,
-      isTreeView,
-      ensureMoldExists,
-    ],
+    [handleFormClose, fetchJobTasksTreeWithArchived, ensureMoldExists],
   );
 
   const handleDelete = useCallback(
@@ -1105,12 +1090,8 @@ export const RegularTasks = memo(() => {
             if (editingRecord && editingRecord.id === id) {
               handleFormClose();
             }
-            // 根据当前视图模式刷新数据
-            if (isTreeView) {
-              await fetchJobTasksTreeWithArchived();
-            } else {
-              await fetchJobTasksWithArchived(queryParams);
-            }
+            // 刷新树形数据
+            await fetchJobTasksTreeWithArchived();
           } catch (e) {
             // Error is already handled by the store
           }
@@ -1121,10 +1102,7 @@ export const RegularTasks = memo(() => {
       deleteJobTask,
       editingRecord,
       handleFormClose,
-      fetchJobTasksWithArchived,
       fetchJobTasksTreeWithArchived,
-      queryParams,
-      isTreeView,
     ],
   );
 
@@ -1134,7 +1112,7 @@ export const RegularTasks = memo(() => {
 
   return (
     <div
-      style={{ padding: 24, backgroundColor: "#fafafa", minHeight: "100vh" }}
+      style={{ backgroundColor: "#fafafa", minHeight: "100vh" }}
       onClick={handleWorkspaceClick}
     >
       {/* 顶部模式切换 */}
@@ -1198,50 +1176,7 @@ export const RegularTasks = memo(() => {
                 prefix={<SearchOutlined />}
                 allowClear
               />
-              <Segmented
-                size="small"
-                value={isTreeView ? "tree" : "flat"}
-                options={[
-                  {
-                    label: (
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 4,
-                        }}
-                      >
-                        <UnorderedListOutlined style={{ fontSize: 12 }} />
-                        <span>平铺</span>
-                      </div>
-                    ),
-                    value: "flat",
-                  },
-                  {
-                    label: (
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 4,
-                        }}
-                      >
-                        <ApartmentOutlined style={{ fontSize: 12 }} />
-                        <span>树形</span>
-                      </div>
-                    ),
-                    value: "tree",
-                  },
-                ]}
-                onChange={(value) => {
-                  const newTreeView = value === "tree";
-                  setTreeView(newTreeView);
-                }}
-                style={{
-                  backgroundColor: "#f5f5f5",
-                  flexShrink: 0,
-                }}
-              />
+
               <Select
                 mode="multiple"
                 value={
@@ -1279,6 +1214,37 @@ export const RegularTasks = memo(() => {
                   { value: "other", label: STATUS_LABELS.other },
                 ]}
               />
+              <Tooltip title={expandAll ? "点击折叠全部" : "点击展开全部"}>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 6,
+                    padding: "4px 8px",
+                    backgroundColor: "#f5f5f5",
+                    borderRadius: 6,
+                    flexShrink: 0,
+                  }}
+                >
+                  <NodeCollapseOutlined
+                    style={{
+                      fontSize: 14,
+                      color: expandAll ? "#bfbfbf" : "#1890ff",
+                    }}
+                  />
+                  <Switch
+                    size="small"
+                    checked={expandAll}
+                    onChange={handleExpandAllChange}
+                  />
+                  <NodeExpandOutlined
+                    style={{
+                      fontSize: 14,
+                      color: expandAll ? "#1890ff" : "#bfbfbf",
+                    }}
+                  />
+                </div>
+              </Tooltip>
             </div>
             <div
               style={{
@@ -1292,16 +1258,14 @@ export const RegularTasks = memo(() => {
                 size="small"
                 icon={<SettingOutlined />}
                 onClick={() => setIsSettingsVisible(true)}
-              >
-                设置
-              </Button>
+              ></Button>
               <Button
                 size="small"
                 type="primary"
                 icon={<PlusOutlined />}
                 onClick={handleCreate}
               >
-                新建任务
+                新建
               </Button>
             </div>
           </>
@@ -1343,14 +1307,13 @@ export const RegularTasks = memo(() => {
             onMouseLeave={handleTableMouseLeave}
           >
             <JobTaskTable
-              JobTasks={isTreeView ? jobTasksTree : JobTasks}
+              JobTasks={jobTasksTree}
               count={count}
               isLoading={isLoading}
               queryParams={queryParams}
-              isTreeView={isTreeView}
+              isTreeView={true}
               columnsConfig={columnsConfig}
               onColumnsConfigChange={setColumnsConfig}
-              onTableChange={handleTableChange}
               onShowTaskInfo={handleShowTaskInfo}
               onEdit={handleEdit}
               onDelete={handleDelete}
@@ -1380,6 +1343,8 @@ export const RegularTasks = memo(() => {
               }
               styleSelectedRowKeys={styleSelectedTaskIds}
               onStyleSelectionToggle={handleStyleSelectionToggle}
+              expandAll={expandAll}
+              onExpandAllChange={handleExpandAllChange}
             />
           </div>
         </Spin>

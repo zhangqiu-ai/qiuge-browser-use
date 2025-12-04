@@ -248,7 +248,7 @@ interface JobTaskTableProps {
   isTreeView?: boolean; // 新增：是否为树形视图
   columnsConfig?: JobTaskTableColumnsConfig; // 新增：列配置
   onColumnsConfigChange?: (config: JobTaskTableColumnsConfig) => void; // 新增：列配置变化回调
-  onTableChange: (pagination: any) => void;
+  onTableChange?: (pagination: any) => void;
   onShowTaskInfo: (record: JobTask) => void;
   onEdit: (record: JobTask) => void;
   onDelete: (id: string) => void;
@@ -280,6 +280,9 @@ interface JobTaskTableProps {
   styleSelectionEnabled?: boolean;
   styleSelectedRowKeys?: string[];
   onStyleSelectionToggle?: (taskId: string) => void;
+  // 新增：全部展开/折叠控制
+  expandAll?: boolean;
+  onExpandAllChange?: (expandAll: boolean) => void;
 }
 
 export const JobTaskTable = memo(
@@ -316,6 +319,7 @@ export const JobTaskTable = memo(
     styleSelectionEnabled = false,
     styleSelectedRowKeys = [],
     onStyleSelectionToggle,
+    expandAll = true,
   }: JobTaskTableProps) => {
     // 生成安全的 CSS 类名（将特殊字符转换为下划线）
     const getSafeClassName = useCallback((id: string) => {
@@ -489,10 +493,45 @@ export const JobTaskTable = memo(
       ],
     );
 
-    // 折叠状态管理
-    const [collapsedTasks, setCollapsedTasks] = useState<Set<string>>(
-      new Set(),
-    );
+    // 折叠状态管理 - 初始状态根据 expandAll 决定
+    const [collapsedTasks, setCollapsedTasks] = useState<Set<string>>(() => {
+      if (expandAll) {
+        return new Set(); // 全部展开
+      }
+      // 全部折叠：收集所有有子任务的任务ID
+      const parentIds = new Set<string>();
+      const collectParentIds = (tasks: JobTask[]) => {
+        tasks.forEach((task) => {
+          if (task.sub_tasks && task.sub_tasks.length > 0) {
+            parentIds.add(task.id);
+            collectParentIds(task.sub_tasks);
+          }
+        });
+      };
+      collectParentIds(JobTasks);
+      return parentIds;
+    });
+
+    // 响应 expandAll 变化
+    useEffect(() => {
+      if (expandAll) {
+        // 全部展开：清空折叠集合
+        setCollapsedTasks(new Set());
+      } else {
+        // 全部折叠：收集所有有子任务的任务ID
+        const parentIds = new Set<string>();
+        const collectParentIds = (tasks: JobTask[]) => {
+          tasks.forEach((task) => {
+            if (task.sub_tasks && task.sub_tasks.length > 0) {
+              parentIds.add(task.id);
+              collectParentIds(task.sub_tasks);
+            }
+          });
+        };
+        collectParentIds(JobTasks);
+        setCollapsedTasks(parentIds);
+      }
+    }, [expandAll, JobTasks]);
 
     // 切换折叠状态
     const toggleCollapse = useCallback((taskId: string) => {
