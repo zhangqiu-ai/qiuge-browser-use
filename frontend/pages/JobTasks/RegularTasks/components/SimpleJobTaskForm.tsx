@@ -49,6 +49,7 @@ interface SimpleJobTaskFormProps {
   statuses: Record<string, string>;
   productUpdateStatuses: Record<string, string>;
   taskTypes: Record<string, string>;
+  users: any[]; // 用户列表
   onDelete?: (id: string) => void;
   onSwitchToDetailed?: () => void; // 切换到详细模式的回调
   availableParentTasks?: JobTask[]; // 可选的父任务列表
@@ -65,6 +66,7 @@ export const SimpleJobTaskForm = memo(
     statuses,
     productUpdateStatuses,
     taskTypes,
+    users,
     onDelete,
     onSwitchToDetailed,
     availableParentTasks = [],
@@ -88,6 +90,7 @@ export const SimpleJobTaskForm = memo(
             : null,
           status: editingRecord.status,
           product_update_status: editingRecord.product_update_status,
+          assigned_to_id: editingRecord.assigned_to_id || null,
           images: editingRecord.images || [],
           parent_task_id: editingRecord.parent_task_id || null,
         };
@@ -146,8 +149,38 @@ export const SimpleJobTaskForm = memo(
       loadSubTaskTemplates();
     }, [selectedTemplate]);
 
+    // 根据模板获取对应的任务类型
+    const getTaskTypeFromTemplate = (template: TaskTemplate): string => {
+      const templateName = template.name;
+      const templateCategory = template.category;
+
+      // 改模相关模板 → mold_modification
+      if (templateName.includes("改模")) {
+        return "mold_modification";
+      }
+
+      // 产品设计类模板 → product
+      if (templateCategory === TEMPLATE_CATEGORIES.PRODUCT_DESIGN) {
+        return "product";
+      }
+
+      // 模具设计类模板（新模设计等） → new_mold
+      if (templateCategory === TEMPLATE_CATEGORIES.MOLD_DESIGN) {
+        return "new_mold";
+      }
+
+      // 默认为其它
+      return "other";
+    };
+
     const handleTemplateSelected = (template: TaskTemplate | null) => {
       setSelectedTemplate(template);
+
+      // 自动设置任务类型
+      if (template) {
+        const taskType = getTaskTypeFromTemplate(template);
+        form.setFieldsValue({ task_type: taskType });
+      }
     };
 
     const handleDelete = () => {
@@ -373,7 +406,28 @@ export const SimpleJobTaskForm = memo(
             </Row>
 
             <Row gutter={16}>
-              <Col span={24}>
+              <Col span={12}>
+                <Form.Item
+                  name="assigned_to_id"
+                  label="负责人"
+                  style={{ marginBottom: "16px" }}
+                >
+                  <Select
+                    placeholder="选择负责人（可选）"
+                    allowClear
+                    showSearch
+                    optionFilterProp="children"
+                    size="middle"
+                  >
+                    {users.map((user) => (
+                      <Option key={user.id} value={user.id}>
+                        {user.nickname || user.username || user.full_name}
+                      </Option>
+                    ))}
+                  </Select>
+                </Form.Item>
+              </Col>
+              <Col span={12}>
                 <Form.Item
                   name="parent_task_id"
                   label="父任务"

@@ -1360,6 +1360,7 @@ export const RegularTasks = memo(() => {
           statuses={statuses}
           productUpdateStatuses={productUpdateStatuses}
           taskTypes={taskTypes}
+          users={users}
           onDelete={handleDelete}
           onSwitchToDetailed={() => setIsSimpleMode(false)}
           availableParentTasks={(() => {

@@ -23,6 +23,10 @@ import { ImageListUploader } from "../../../../components/ImageListUploader";
 import { TemplateSelector } from "./TemplateSelector";
 import { CompletionTimeInput } from "./CompletionTimeInput";
 import {
+  TaskTemplate,
+  TEMPLATE_CATEGORIES,
+} from "../../../../api/slice/task-template/types";
+import {
   getStatusText,
   getProductUpdateStatusText,
   getDrawingUploadStatusText,
@@ -133,6 +137,38 @@ export const JobTaskForm = memo(
       }
     };
 
+    // 根据模板获取对应的任务类型
+    const getTaskTypeFromTemplate = (template: TaskTemplate): string => {
+      const templateName = template.name;
+      const templateCategory = template.category;
+
+      // 改模相关模板 → mold_modification
+      if (templateName.includes("改模")) {
+        return "mold_modification";
+      }
+
+      // 产品设计类模板 → product
+      if (templateCategory === TEMPLATE_CATEGORIES.PRODUCT_DESIGN) {
+        return "product";
+      }
+
+      // 模具设计类模板（新模设计等） → new_mold
+      if (templateCategory === TEMPLATE_CATEGORIES.MOLD_DESIGN) {
+        return "new_mold";
+      }
+
+      // 默认为其它
+      return "other";
+    };
+
+    const handleTemplateSelected = (template: TaskTemplate | null) => {
+      // 自动设置任务类型
+      if (template) {
+        const taskType = getTaskTypeFromTemplate(template);
+        form.setFieldsValue({ task_type: taskType });
+      }
+    };
+
     return (
       <Drawer
         title={
@@ -199,6 +235,7 @@ export const JobTaskForm = memo(
             editingRecord={editingRecord}
             simpleMode={isSimpleMode}
             visible={visible}
+            onTemplateSelected={handleTemplateSelected}
           />
 
           {!isSimpleMode && (
