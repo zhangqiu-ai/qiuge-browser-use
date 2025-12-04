@@ -246,10 +246,8 @@ export const RegularTasks = memo(() => {
   const [isTaskModalVisible, setIsTaskModalVisible] = useState(false);
   const [selectedTask, setSelectedTask] = useState<JobTask | null>(null);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
-  const [clipboardTask, setClipboardTask] = useState<JobTask | null>(null);
   const [isSimpleMode, setIsSimpleMode] = useState(false);
   const [isSettingsVisible, setIsSettingsVisible] = useState(false);
-  const [isTableHovered, setIsTableHovered] = useState(false);
   // 工具栏模式: 操作 或 样式
   const [toolbarMode, setToolbarMode] = useState<"operation" | "style">(
     "operation",
@@ -668,141 +666,17 @@ export const RegularTasks = memo(() => {
     setSelectedTaskId(taskId);
   }, []);
 
-  const handleTableMouseEnter = useCallback(() => {
-    setIsTableHovered(true);
-  }, []);
-
-  const handleTableMouseLeave = useCallback(() => {
-    setIsTableHovered(false);
-  }, []);
-
-  // 键盘快捷键（ESC/Ctrl+C/Ctrl+V）
-  // 依赖于 handlePasteTask，因此放在其后定义
-
-  // 复制任务（右键）
-  const handleCopyTask = useCallback((task: JobTask) => {
-    try {
-      setClipboardTask(task);
-      message.success("已复制任务：" + (task.title || ""));
-    } catch (e) {
-      message.error("复制失败");
-    }
-  }, []);
-
-  // 粘贴任务（右键）
-  const handlePasteTask = useCallback(async () => {
-    try {
-      if (!clipboardTask) {
-        message.warning("剪贴板为空");
-        return;
-      }
-
-      // 目标父任务：若选中则作为其子任务，否则顶级
-      const targetParentId = selectedTaskId || null;
-
-      const newTaskPayload = {
-        title: `复制 - ${clipboardTask.title || "未命名任务"}`,
-        task_content: clipboardTask.task_content || "",
-        accepted_at: new Date().toISOString(),
-        status: "pending", // 粘贴后的任务状态固定为等待中
-        product_update_status: clipboardTask.product_update_status || "pending",
-        priority: clipboardTask.priority || "medium",
-        notes: clipboardTask.notes || null,
-        mold_id: clipboardTask.mold_id || null,
-        product_id: clipboardTask.product_id || null,
-        assigned_to_id: clipboardTask.assigned_to_id || null,
-        handover_user_id: clipboardTask.handover_user_id || null,
-        parent_task_id: targetParentId,
-        required_completion_at: clipboardTask.required_completion_at || null,
-        planned_completion_at: clipboardTask.planned_completion_at || null,
-        actual_completion_at: null,
-        drawing_upload_status: clipboardTask.drawing_upload_status || "pending",
-        images: clipboardTask.images || [],
-      };
-
-      await createJobTask(newTaskPayload as any);
-      message.success(
-        targetParentId ? "已粘贴为所选任务的子任务" : "已粘贴到顶级",
-      );
-
-      // 刷新树形数据
-      await fetchJobTasksTreeWithArchived();
-    } catch (e) {
-      // store内已处理错误
-    }
-  }, [
-    clipboardTask,
-    selectedTaskId,
-    createJobTask,
-    fetchJobTasksTreeWithArchived,
-  ]);
-
-  // 键盘快捷键（ESC/Ctrl+C/Ctrl+V）
+  // 键盘快捷键（ESC 取消选中）
   useEffect(() => {
-    let lastCopyTs = 0;
-    let lastPasteTs = 0;
-    const DEBOUNCE_MS = 300;
-
     const handleKeyDown = (e: KeyboardEvent) => {
-      // ESC 取消选中
       if (e.key === "Escape") {
         setSelectedTaskId(null);
-        return;
-      }
-
-      if (!isTableHovered) {
-        return;
-      }
-
-      const isCtrl = e.ctrlKey || e.metaKey;
-      if (!isCtrl) return;
-
-      // Ctrl + C 复制当前选中任务
-      if (e.key.toLowerCase() === "c") {
-        const now = Date.now();
-        if (now - lastCopyTs < DEBOUNCE_MS) return;
-        lastCopyTs = now;
-        if (!selectedTaskId) {
-          message.warning("请先选择要复制的任务");
-          return;
-        }
-        const all = getAllTasks();
-        const selected = all.find((t) => t.id === selectedTaskId);
-        if (!selected) {
-          message.warning("未找到选中的任务");
-          return;
-        }
-        setClipboardTask(selected);
-        message.success("已复制任务：" + (selected.title || ""));
-        e.preventDefault();
-        return;
-      }
-
-      // Ctrl + V 粘贴
-      if (e.key.toLowerCase() === "v") {
-        const now = Date.now();
-        if (now - lastPasteTs < DEBOUNCE_MS) return;
-        lastPasteTs = now;
-        if (!clipboardTask) {
-          message.warning("剪贴板为空");
-          return;
-        }
-        // 交给现有粘贴逻辑
-        handlePasteTask();
-        e.preventDefault();
-        return;
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [
-    selectedTaskId,
-    clipboardTask,
-    getAllTasks,
-    handlePasteTask,
-    isTableHovered,
-  ]);
+  }, []);
 
   const handleCreate = useCallback(() => {
     setEditingRecord(null);
@@ -1301,11 +1175,7 @@ export const RegularTasks = memo(() => {
         }}
       >
         <Spin spinning={isLoading}>
-          <div
-            className="table-scroll-container"
-            onMouseEnter={handleTableMouseEnter}
-            onMouseLeave={handleTableMouseLeave}
-          >
+          <div className="table-scroll-container">
             <JobTaskTable
               JobTasks={jobTasksTree}
               count={count}
@@ -1330,8 +1200,6 @@ export const RegularTasks = memo(() => {
               }
               selectedTaskId={selectedTaskId}
               onSelectTask={handleSelectTask}
-              onCopy={handleCopyTask}
-              onPaste={handlePasteTask}
               searchKeyword={searchText}
               initialFilters={tableFilters}
               initialSort={tableSort}

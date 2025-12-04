@@ -14,8 +14,6 @@ import {
   DeleteOutlined,
   DownOutlined,
   RightOutlined,
-  CopyOutlined,
-  SnippetsOutlined,
 } from "@ant-design/icons";
 import { ColumnFilterDropdown } from "./ColumnFilterDropdown";
 import { ResizableColumnHeader } from "./ResizableColumnHeader";
@@ -260,12 +258,10 @@ interface JobTaskTableProps {
   onComplete: (id: string) => void;
   onArchive: (id: string) => void;
   onSortChange?: (column: string, direction: "asc" | "desc" | null) => void;
-  // 新增：选择与复制粘贴
+  // 选择相关
   selectedTaskId?: string | null;
   onSelectTask?: (taskId: string | null) => void;
-  onCopy?: (task: JobTask) => void;
-  onPaste?: () => void; // 粘贴目标由父级根据 selectedTaskId 决定
-  searchKeyword?: string; // 新增：搜索关键词，用于高亮显示
+  searchKeyword?: string; // 搜索关键词，用于高亮显示
   // 新增：持久化筛选和排序
   initialFilters?: Record<string, any[]>;
   initialSort?: { column: string | null; direction: "asc" | "desc" | null };
@@ -308,8 +304,6 @@ export const JobTaskTable = memo(
     onSortChange,
     selectedTaskId,
     onSelectTask,
-    onCopy,
-    onPaste,
     searchKeyword = "",
     initialFilters,
     initialSort,
@@ -753,16 +747,10 @@ export const JobTaskTable = memo(
           case "delete":
             onDelete(contextMenu.record.id);
             break;
-          case "copy":
-            if (onCopy) onCopy(contextMenu.record);
-            break;
-          case "paste":
-            if (onPaste) onPaste();
-            break;
         }
         setContextMenu({ visible: false, x: 0, y: 0, record: null });
       },
-      [contextMenu.record, onEdit, onDelete, onCopy, onPaste],
+      [contextMenu.record, onEdit, onDelete],
     );
 
     const handleOverlayClick = useCallback(() => {
@@ -2062,17 +2050,6 @@ export const JobTaskTable = memo(
                     icon: <DeleteOutlined />,
                     label: "删除",
                     danger: true,
-                  },
-                  { type: "divider" as const },
-                  {
-                    key: "copy",
-                    icon: <CopyOutlined />,
-                    label: "复制",
-                  },
-                  {
-                    key: "paste",
-                    icon: <SnippetsOutlined />,
-                    label: "粘贴",
                   },
                 ]}
               />
