@@ -6,7 +6,7 @@ import React, {
   useRef,
   useEffect,
 } from "react";
-import { Table, Tag, Menu, Image, Avatar, Button, Space } from "antd";
+import { Table, Tag, Menu, Image, Avatar, Button, Space, Checkbox } from "antd";
 import type { TableProps } from "antd";
 import { userService } from "../../../../api/slice/user";
 import {
@@ -279,6 +279,10 @@ interface JobTaskTableProps {
   // 新增：全部展开/折叠控制
   expandAll?: boolean;
   onExpandAllChange?: (expandAll: boolean) => void;
+  // 批量编辑模式
+  batchEditEnabled?: boolean;
+  batchSelectedIds?: string[];
+  onBatchSelectionChange?: (selectedIds: string[]) => void;
 }
 
 export const JobTaskTable = memo(
@@ -314,6 +318,9 @@ export const JobTaskTable = memo(
     styleSelectedRowKeys = [],
     onStyleSelectionToggle,
     expandAll = true,
+    batchEditEnabled = false,
+    batchSelectedIds = [],
+    onBatchSelectionChange,
   }: JobTaskTableProps) => {
     // 生成安全的 CSS 类名（将特殊字符转换为下划线）
     const getSafeClassName = useCallback((id: string) => {
@@ -1047,9 +1054,80 @@ export const JobTaskTable = memo(
       [handleColumnWidthChange, debouncedSaveWidth],
     );
 
+    // 批量选择处理
+    const handleBatchSelectAll = useCallback(
+      (checked: boolean) => {
+        if (!onBatchSelectionChange) return;
+        if (checked) {
+          // 选中所有可见的任务
+          const allIds = displayData.map((task) => task.id);
+          onBatchSelectionChange(allIds);
+        } else {
+          onBatchSelectionChange([]);
+        }
+      },
+      [displayData, onBatchSelectionChange],
+    );
+
+    const handleBatchSelectOne = useCallback(
+      (taskId: string, checked: boolean) => {
+        if (!onBatchSelectionChange) return;
+        if (checked) {
+          onBatchSelectionChange([...batchSelectedIds, taskId]);
+        } else {
+          onBatchSelectionChange(
+            batchSelectedIds.filter((id) => id !== taskId),
+          );
+        }
+      },
+      [batchSelectedIds, onBatchSelectionChange],
+    );
+
+    const isAllSelected = useMemo(() => {
+      if (displayData.length === 0) return false;
+      return displayData.every((task) => batchSelectedIds.includes(task.id));
+    }, [displayData, batchSelectedIds]);
+
+    const isIndeterminate = useMemo(() => {
+      if (displayData.length === 0) return false;
+      const selectedCount = displayData.filter((task) =>
+        batchSelectedIds.includes(task.id),
+      ).length;
+      return selectedCount > 0 && selectedCount < displayData.length;
+    }, [displayData, batchSelectedIds]);
+
     // 根据配置过滤和排序列
     const columns: TableProps<JobTask>["columns"] = useMemo(() => {
+      // 批量选择列
+      const batchSelectColumn = batchEditEnabled
+        ? [
+            {
+              title: (
+                <Checkbox
+                  checked={isAllSelected}
+                  indeterminate={isIndeterminate}
+                  onChange={(e) => handleBatchSelectAll(e.target.checked)}
+                />
+              ),
+              dataIndex: "batch_select",
+              key: "batch_select",
+              width: 48,
+              fixed: "left" as const,
+              render: (_: any, record: JobTask) => (
+                <Checkbox
+                  checked={batchSelectedIds.includes(record.id)}
+                  onChange={(e) =>
+                    handleBatchSelectOne(record.id, e.target.checked)
+                  }
+                  onClick={(e) => e.stopPropagation()}
+                />
+              ),
+            },
+          ]
+        : [];
+
       const allColumns = [
+        ...batchSelectColumn,
         {
           title: (
             <ResizableColumnHeader
@@ -1868,10 +1946,15 @@ export const JobTaskTable = memo(
       // 根据配置过滤和排序列
       return allColumns
         .filter((column) => {
+          // 批量选择列始终显示
+          if (column.key === "batch_select") return true;
           const config = columnsConfig[column.key as string];
           return config?.visible !== false; // 默认显示，除非明确设置为false
         })
         .sort((a, b) => {
+          // 批量选择列始终在最前面
+          if (a.key === "batch_select") return -1;
+          if (b.key === "batch_select") return 1;
           const orderA = columnsConfig[a.key as string]?.order || 999;
           const orderB = columnsConfig[b.key as string]?.order || 999;
           return orderA - orderB;
@@ -1898,6 +1981,12 @@ export const JobTaskTable = memo(
       getAssignedToText,
       JobTasks,
       searchKeyword,
+      batchEditEnabled,
+      batchSelectedIds,
+      handleBatchSelectAll,
+      handleBatchSelectOne,
+      isAllSelected,
+      isIndeterminate,
     ]);
 
     return (

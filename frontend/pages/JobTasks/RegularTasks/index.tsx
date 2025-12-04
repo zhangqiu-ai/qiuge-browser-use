@@ -19,6 +19,7 @@ import {
   SettingOutlined,
   NodeExpandOutlined,
   NodeCollapseOutlined,
+  EditOutlined,
 } from "@ant-design/icons";
 import {
   useJobTasksStore,
@@ -41,6 +42,7 @@ import {
 } from "./components";
 import { SimpleJobTaskForm } from "./components/SimpleJobTaskForm";
 import { StyleToolbar } from "./components/StyleToolbar";
+import { BatchEditBar } from "./components/BatchEditBar";
 import { userSettingApi } from "../../../api/slice/user-setting";
 import {
   JobTaskTableColumnsConfig,
@@ -256,6 +258,10 @@ export const RegularTasks = memo(() => {
   const [styleSelectedTaskIds, setStyleSelectedTaskIds] = useState<string[]>(
     [],
   );
+
+  // 批量编辑模式
+  const [batchEditEnabled, setBatchEditEnabled] = useState(false);
+  const [batchSelectedIds, setBatchSelectedIds] = useState<string[]>([]);
 
   const handleStyleSelectionModeChange = useCallback(
     (enabled: boolean) => {
@@ -980,6 +986,62 @@ export const RegularTasks = memo(() => {
     ],
   );
 
+  // 批量编辑模式切换
+  const handleBatchEditToggle = useCallback(() => {
+    setBatchEditEnabled((prev) => {
+      if (prev) {
+        // 关闭时清空选择
+        setBatchSelectedIds([]);
+      }
+      return !prev;
+    });
+  }, []);
+
+  // 批量选择变化
+  const handleBatchSelectionChange = useCallback((ids: string[]) => {
+    setBatchSelectedIds(ids);
+  }, []);
+
+  // 清空批量选择
+  const handleClearBatchSelection = useCallback(() => {
+    setBatchSelectedIds([]);
+  }, []);
+
+  // 批量更新处理
+  const handleBatchUpdate = useCallback(
+    async (updates: Record<string, any>) => {
+      if (batchSelectedIds.length === 0) {
+        message.warning("请先选择要修改的任务");
+        return;
+      }
+
+      try {
+        const response = await JobTaskService.batchUpdate({
+          ids: batchSelectedIds,
+          updates,
+        });
+
+        if (response.success) {
+          // 刷新数据
+          await fetchJobTasksTreeWithArchived();
+          // 刷新父任务选择列表
+          await fetchAllJobTasksForSelection();
+          // 清空选择
+          setBatchSelectedIds([]);
+        }
+      } catch (error: any) {
+        console.error("Batch update failed:", error);
+        message.error(error?.response?.data?.message || "批量更新失败");
+        throw error;
+      }
+    },
+    [
+      batchSelectedIds,
+      fetchJobTasksTreeWithArchived,
+      fetchAllJobTasksForSelection,
+    ],
+  );
+
   if (error) {
     return <Alert message="错误" description={error} type="error" showIcon />;
   }
@@ -1128,6 +1190,18 @@ export const RegularTasks = memo(() => {
                 flexShrink: 0,
               }}
             >
+              <Tooltip title={batchEditEnabled ? "退出批量编辑" : "批量编辑"}>
+                <Button
+                  size="small"
+                  icon={<EditOutlined />}
+                  type={batchEditEnabled ? "primary" : "default"}
+                  onClick={handleBatchEditToggle}
+                >
+                  {batchEditEnabled && batchSelectedIds.length > 0
+                    ? `已选 ${batchSelectedIds.length}`
+                    : "批量"}
+                </Button>
+              </Tooltip>
               <Button
                 size="small"
                 icon={<SettingOutlined />}
@@ -1213,10 +1287,25 @@ export const RegularTasks = memo(() => {
               onStyleSelectionToggle={handleStyleSelectionToggle}
               expandAll={expandAll}
               onExpandAllChange={handleExpandAllChange}
+              batchEditEnabled={batchEditEnabled}
+              batchSelectedIds={batchSelectedIds}
+              onBatchSelectionChange={handleBatchSelectionChange}
             />
           </div>
         </Spin>
       </div>
+
+      {/* 批量编辑浮动栏 */}
+      {batchEditEnabled && (
+        <BatchEditBar
+          selectedCount={batchSelectedIds.length}
+          onClearSelection={handleClearBatchSelection}
+          onBatchUpdate={handleBatchUpdate}
+          statuses={statuses}
+          priorities={priorities}
+          users={users}
+        />
+      )}
 
       {isSimpleMode ? (
         <SimpleJobTaskForm

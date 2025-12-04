@@ -7,6 +7,8 @@ import type {
   JobTaskMoveRequest,
   JobTaskTreeResponse,
   UpdateJobTaskRequest,
+  BatchUpdateJobTaskRequest,
+  BatchUpdateJobTaskResponse,
 } from "./types";
 import config from "../../../../config";
 
@@ -129,6 +131,17 @@ export const JobTaskService = {
   moveJobTask: async (id: string, moveRequest: JobTaskMoveRequest) => {
     const url = JobTask.move.replace("{id}", id);
     const res = await myAxios.post<ApiResponse<JobTask>>(url, moveRequest);
+    return res.data;
+  },
+
+  // 批量更新任务
+  batchUpdate: async (
+    request: BatchUpdateJobTaskRequest,
+  ): Promise<BatchUpdateJobTaskResponse> => {
+    const res = await myAxios.post<BatchUpdateJobTaskResponse>(
+      JobTask.batchUpdate || "/api/v1/job-tasks/batch-update",
+      request,
+    );
     return res.data;
   },
 };

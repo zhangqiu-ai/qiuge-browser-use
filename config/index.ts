@@ -385,6 +385,8 @@ const config = {
       // 截止日期提醒相关API
       getDeadlineReminders: "/api/v1/job-tasks/deadline-reminders",
       getDeadlineSummary: "/api/v1/job-tasks/deadline-summary",
+      // 批量更新
+      batchUpdate: "/api/v1/job-tasks/batch-update",
     },
     taskTemplate: {
       getAll: "/api/v1/task-templates",

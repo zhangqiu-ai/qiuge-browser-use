@@ -169,3 +169,23 @@ export interface CreateJobTaskFromTemplateRequest {
   required_completion_at?: string;
   planned_completion_at?: string;
 }
+
+// 批量更新任务请求
+export interface BatchUpdateJobTaskRequest {
+  ids: string[];
+  updates: {
+    status?: string;
+    priority?: string;
+    assigned_to_id?: string | null;
+    task_type?: string;
+    product_update_status?: string;
+    drawing_upload_status?: string;
+  };
+}
+
+// 批量更新响应
+export interface BatchUpdateJobTaskResponse {
+  success: boolean;
+  updated_count: number;
+  message: string;
+}

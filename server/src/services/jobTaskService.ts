@@ -571,4 +571,67 @@ export class JobTaskService {
       },
     };
   }
+
+  /**
+   * 批量更新任务
+   * @param ids 任务ID数组
+   * @param updates 要更新的字段
+   * @returns 更新结果
+   */
+  async batchUpdate(
+    ids: string[],
+    updates: {
+      status?: string;
+      priority?: string;
+      assigned_to_id?: string | null;
+      task_type?: string;
+      product_update_status?: string;
+      drawing_upload_status?: string;
+    },
+  ) {
+    try {
+      // 构建更新数据对象
+      const updateData: any = {
+        updated_at: new Date(),
+      };
+
+      if (updates.status !== undefined) {
+        updateData.status = updates.status;
+      }
+      if (updates.priority !== undefined) {
+        updateData.priority = updates.priority;
+      }
+      if (updates.assigned_to_id !== undefined) {
+        updateData.assigned_to_id = updates.assigned_to_id;
+      }
+      if (updates.task_type !== undefined) {
+        updateData.task_type = updates.task_type;
+      }
+      if (updates.product_update_status !== undefined) {
+        updateData.product_update_status = updates.product_update_status;
+      }
+      if (updates.drawing_upload_status !== undefined) {
+        updateData.drawing_upload_status = updates.drawing_upload_status;
+      }
+
+      // 批量更新
+      const result = await this.prisma.job_task.updateMany({
+        where: {
+          id: {
+            in: ids,
+          },
+        },
+        data: updateData,
+      });
+
+      return {
+        success: true,
+        updated_count: result.count,
+        message: `成功更新 ${result.count} 个任务`,
+      };
+    } catch (error) {
+      console.error("JobTaskService.batchUpdate error:", error);
+      throw error;
+    }
+  }
 }

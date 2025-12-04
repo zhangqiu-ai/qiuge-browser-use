@@ -43,6 +43,12 @@ export class JobTaskRoutes {
     this.router.get(apiPaths.JobTask.getAll, this.list.bind(this));
     this.router.get(apiPaths.JobTask.getTree, this.listTree.bind(this));
 
+    // batch update (must be before :id routes)
+    this.router.post(
+      apiPaths.JobTask.batchUpdate || "/batch-update",
+      this.batchUpdate.bind(this),
+    );
+
     // CRUD
     this.router.get(
       apiPaths.JobTask.getOne.replace("{id}", ":id"),
@@ -337,6 +343,35 @@ export class JobTaskRoutes {
     } catch (e) {
       console.error("Get deadline summary error:", e);
       res.status(500).json({ error: "failed" });
+    }
+  }
+
+  private async batchUpdate(req: Request, res: Response) {
+    try {
+      const { ids, updates } = req.body;
+
+      if (!ids || !Array.isArray(ids) || ids.length === 0) {
+        return res.status(400).json({
+          success: false,
+          message: "请提供要更新的任务ID列表",
+        });
+      }
+
+      if (!updates || Object.keys(updates).length === 0) {
+        return res.status(400).json({
+          success: false,
+          message: "请提供要更新的字段",
+        });
+      }
+
+      const result = await this.service.batchUpdate(ids, updates);
+      res.json(result);
+    } catch (e: any) {
+      console.error("Batch update error:", e?.message);
+      res.status(400).json({
+        success: false,
+        message: e?.message || "批量更新失败",
+      });
     }
   }
 
