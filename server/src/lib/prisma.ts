@@ -45,10 +45,10 @@ export const getPrismaClient = (): ExtendedPrismaClient => {
               url: databaseUrl,
             },
           },
-          // 添加日志以便调试
+          // 日志配置：只在需要调试时启用 query 级别
           log: [
-            { emit: "stdout", level: "query" },
-            { emit: "stdout", level: "info" },
+            // { emit: "stdout", level: "query" }, // 取消注释可查看 SQL 查询
+            // { emit: "stdout", level: "info" },
             { emit: "stdout", level: "warn" },
             { emit: "stdout", level: "error" },
           ],

@@ -21,6 +21,26 @@ export interface DeadlineReminderMessage {
   };
 }
 
+// 循环任务提醒消息类型
+export interface RecurringTaskReminderMessage {
+  type: "RECURRING_TASK_REMINDER";
+  payload: {
+    notificationType: "task_created" | "reminder";
+    task: {
+      id: string;
+      instanceId?: string;
+      title: string;
+      description?: string;
+      task_content?: string;
+      recurrence_type: string;
+      priority?: string;
+      enable_popup_reminder: boolean;
+    };
+    scheduledAt: string;
+    timestamp: string;
+  };
+}
+
 export function createJobTaskWSS() {
   const wssJob = new WebSocketServer({ noServer: true });
 
@@ -87,6 +107,43 @@ export function createJobTaskWSS() {
     sendToUser(userId, message);
   };
 
+  // 发送循环任务提醒给指定用户
+  const sendRecurringTaskReminder = (
+    userId: string,
+    task: {
+      id: string;
+      instanceId?: string;
+      title: string;
+      description?: string;
+      task_content?: string;
+      recurrence_type: string;
+      priority?: string;
+      enable_popup_reminder: boolean;
+      type: "task_created" | "reminder";
+    },
+    scheduledAt: Date,
+  ) => {
+    const message: RecurringTaskReminderMessage = {
+      type: "RECURRING_TASK_REMINDER",
+      payload: {
+        notificationType: task.type,
+        task: {
+          id: task.id,
+          instanceId: task.instanceId,
+          title: task.title,
+          description: task.description,
+          task_content: task.task_content,
+          recurrence_type: task.recurrence_type,
+          priority: task.priority,
+          enable_popup_reminder: task.enable_popup_reminder,
+        },
+        scheduledAt: scheduledAt.toISOString(),
+        timestamp: new Date().toISOString(),
+      },
+    };
+    sendToUser(userId, message);
+  };
+
   wssJob.on("connection", (ws: any, req: any) => {
     const url = new URL(req.url || "", `http://${req.headers.host}`);
     const userId = url.searchParams.get("user_id") || "unknown";
@@ -131,6 +188,7 @@ export function createJobTaskWSS() {
     sendToUser,
     broadcast,
     sendDeadlineReminder,
+    sendRecurringTaskReminder,
     getConnectedUserIds: () => Array.from(userIdToClients.keys()),
   };
 }

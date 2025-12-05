@@ -8,6 +8,7 @@ import {
 import config from "../../../config";
 import { JobTask } from "../../api/slice/job-task/types";
 import { getEnvironment } from "../../common/utils/index";
+import { notificationIpc } from "../../ipc";
 
 interface WebSocketMessage {
   type: string;
@@ -197,6 +198,77 @@ export const useJobTaskSocket = () => {
               });
             }
           }
+        } else if (msg.type === "RECURRING_TASK_REMINDER") {
+          // 处理循环任务提醒
+          const { notificationType, task, scheduledAt } = msg.payload;
+          console.log("[WebSocket] Received RECURRING_TASK_REMINDER:", {
+            notificationType,
+            task,
+            scheduledAt,
+          });
+
+          // 添加到通知 store
+          addNotification({
+            type: msg.type,
+            title:
+              notificationType === "task_created"
+                ? "循环任务已触发"
+                : "循环任务提醒",
+            description: task.title,
+            data: { task, scheduledAt },
+          });
+
+          // 如果启用了弹窗提醒，调用 IPC 显示桌面弹窗
+          if (task.enable_popup_reminder) {
+            try {
+              const notificationId = task.instanceId
+                ? `recurring-${task.id}-${task.instanceId}`
+                : `recurring-${task.id}-${Date.now()}`;
+
+              notificationIpc.showNotification({
+                id: notificationId,
+                title: task.title,
+                content:
+                  task.task_content ||
+                  task.description ||
+                  (notificationType === "task_created"
+                    ? "您有一个循环任务需要处理"
+                    : "循环任务即将开始"),
+                type: "recurring_task",
+                taskId: task.id,
+                instanceId: task.instanceId,
+                priority:
+                  (task.priority as "low" | "medium" | "high" | "urgent") ||
+                  "medium",
+                scheduledAt: scheduledAt,
+                duration: 10000, // 10 秒
+              });
+            } catch (error) {
+              console.error(
+                "[WebSocket] Failed to show notification popup:",
+                error,
+              );
+              // 降级到 antd notification
+              notification.info({
+                message:
+                  notificationType === "task_created"
+                    ? "循环任务已触发"
+                    : "循环任务提醒",
+                description: task.title,
+                duration: 8,
+              });
+            }
+          } else {
+            // 不启用弹窗提醒时使用 antd notification
+            notification.info({
+              message:
+                notificationType === "task_created"
+                  ? "循环任务已触发"
+                  : "循环任务提醒",
+              description: task.title,
+              duration: 5,
+            });
+          }
         }
       } catch (e) {
         console.error("Failed to parse WebSocket message:", e);
@@ -238,6 +310,35 @@ export const useJobTaskSocket = () => {
     addNotification,
     updateWebSocketStatus,
   ]);
+
+  // 监听通知操作回调
+  useEffect(() => {
+    const unsubscribe = notificationIpc.onNotificationAction((payload) => {
+      console.log("[Notification] Action received:", payload);
+
+      // 处理循环任务相关操作
+      if (payload.data?.type === "recurring_task") {
+        if (payload.action === "accept") {
+          // TODO: 调用接受任务 API
+          message.success("任务已接受");
+        } else if (payload.action === "skip") {
+          // TODO: 调用跳过任务 API
+          message.info("任务已跳过");
+        } else if (payload.action === "view") {
+          // TODO: 导航到任务详情
+          message.info("正在打开任务详情...");
+        }
+      }
+
+      // 刷新数据
+      fetchJobTasks(queryParams);
+      fetchUnread();
+    });
+
+    return () => {
+      unsubscribe?.();
+    };
+  }, [fetchJobTasks, fetchUnread, queryParams]);
 
   useEffect(() => {
     connectWebSocket();

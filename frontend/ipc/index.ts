@@ -5,6 +5,7 @@ import { appIpc } from "./appIpc";
 import { httpIpc } from "./httpIpc";
 import { sysIpc } from "./sysIpc";
 import { jobTaskIpc } from "./jobTaskIpc";
+import { notificationIpc } from "./notificationIpc";
 
 // 导出所有ipc
 export const rendererIpc = {
@@ -15,4 +16,8 @@ export const rendererIpc = {
   ...httpIpc,
   ...sysIpc,
   ...jobTaskIpc,
+  ...notificationIpc,
 };
+
+// 单独导出通知 IPC 以便直接使用
+export { notificationIpc };

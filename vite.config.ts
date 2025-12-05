@@ -15,6 +15,15 @@ export default defineConfig(({ mode }) => {
         "@": path.resolve(__dirname, "./frontend"),
       },
     },
+    // 多入口点配置：主应用 + 通知弹窗
+    build: {
+      rollupOptions: {
+        input: {
+          main: path.resolve(__dirname, "index.html"),
+          notification: path.resolve(__dirname, "notification.html"),
+        },
+      },
+    },
   };
 
   // 默认包含 electron，除非明确指定 web 模式

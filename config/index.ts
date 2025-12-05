@@ -511,6 +511,12 @@ const config = {
     jobTaskKeys: {
       exportExcel: "exportJobTasksExcel",
     },
+    notificationKeys: {
+      showNotification: "showNotification",
+      hideNotification: "hideNotification",
+      hideAllNotifications: "hideAllNotifications",
+      notificationAction: "notificationAction",
+    },
   },
   appStoreKeys: {
     debugMode: "debugMode",

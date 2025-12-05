@@ -6,11 +6,16 @@ import {
   windowControlHandler,
   sysHandler,
   jobTaskHandler,
+  notificationHandler,
 } from ".";
 import config from "../../config";
+import { NotificationData } from "./notificationHandler";
 
 // 处理主进程事件
 const mainHandle = (mainWindow: BrowserWindow) => {
+  // 设置 notificationHandler 的主窗口引用
+  notificationHandler.setMainWindow(mainWindow);
+
   // 移除所有现有的 IPC 处理程序
   const {
     dirKeys,
@@ -20,6 +25,7 @@ const mainHandle = (mainWindow: BrowserWindow) => {
     otherKeys,
     sysKeys,
     jobTaskKeys,
+    notificationKeys,
   } = config.ipcKeys;
   [
     ...Object.values(dirKeys),
@@ -29,6 +35,7 @@ const mainHandle = (mainWindow: BrowserWindow) => {
     ...Object.values(otherKeys),
     ...Object.values(sysKeys),
     ...Object.values(jobTaskKeys),
+    ...Object.values(notificationKeys),
   ].forEach((key) => {
     if (typeof key === "string") {
       ipcMain.removeHandler(key);
@@ -156,6 +163,51 @@ const mainHandle = (mainWindow: BrowserWindow) => {
       return await jobTaskHandler.exportExcel(data, defaultFilename);
     },
   );
+
+  // 通知相关
+  ipcMain.handle(
+    notificationKeys.showNotification,
+    async (_event, data: NotificationData) => {
+      return await notificationHandler.show(data);
+    },
+  );
+
+  ipcMain.handle(
+    notificationKeys.hideNotification,
+    async (_event, id: string) => {
+      await notificationHandler.hide(id);
+      return true;
+    },
+  );
+
+  ipcMain.handle(notificationKeys.hideAllNotifications, async () => {
+    await notificationHandler.hideAll();
+    return true;
+  });
+
+  // 监听通知窗口的操作事件
+  ipcMain.on(
+    "notification-action",
+    (
+      _event,
+      payload: {
+        id: string;
+        action: "accept" | "complete" | "skip" | "view" | "close";
+        actionData?: Record<string, unknown>;
+      },
+    ) => {
+      notificationHandler.handleAction(
+        payload.id,
+        payload.action,
+        payload.actionData,
+      );
+    },
+  );
+
+  // 监听通知窗口关闭事件
+  ipcMain.on("notification-close", (_event, id: string) => {
+    notificationHandler.hide(id);
+  });
 };
 
 export { mainHandle };

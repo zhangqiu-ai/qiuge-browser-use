@@ -396,7 +396,11 @@ class Server {
     }
 
     // 启动循环任务调度器
-    if (this.recurringTaskScheduler) {
+    if (this.recurringTaskScheduler && jobTask) {
+      this.recurringTaskScheduler.setWebSocketHelper({
+        sendRecurringTaskReminder: jobTask.sendRecurringTaskReminder,
+        getConnectedUserIds: jobTask.getConnectedUserIds,
+      });
       this.recurringTaskScheduler.start();
       logger.info("✅ 循环任务调度器已启动");
     }

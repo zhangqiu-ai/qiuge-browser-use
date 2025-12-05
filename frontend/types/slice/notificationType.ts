@@ -6,6 +6,7 @@ export interface Notification {
     | "JOB_TASK_REASSIGNED"
     | "JOB_TASK_STATUS_UPDATE"
     | "DEADLINE_REMINDER"
+    | "RECURRING_TASK_REMINDER"
     | "SYSTEM";
   title: string;
   description: string;
