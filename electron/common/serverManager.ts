@@ -70,6 +70,7 @@ class ServerManager {
           APP_ROOT: process.env.APP_ROOT,
           LOG_DIR: logDir,
           DATABASE_URL: dbUrl, // 覆盖数据库连接字符串
+          RESOURCES_PATH: process.resourcesPath, // 传递资源路径给子进程
         },
       });
 

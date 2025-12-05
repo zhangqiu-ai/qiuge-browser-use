@@ -7,6 +7,25 @@ import express from "express";
 import { registerWebSockets } from "./ws";
 import cors from "cors";
 import logger from "./utils/logger";
+
+// 动态导入迁移服务，避免导入失败影响整个应用
+let applyMigrations:
+  | ((databaseUrl: string) => Promise<{
+      success: boolean;
+      applied: string[];
+      failed: string[];
+      skipped: string[];
+    }>)
+  | null = null;
+
+try {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const migrationModule = require("./lib/migrationService");
+  applyMigrations = migrationModule.applyMigrations;
+  logger.info("[Server] 迁移服务加载成功");
+} catch (err: any) {
+  logger.error("[Server] 迁移服务加载失败: " + err.message);
+}
 import { DatabaseConnection } from "./database/connection";
 import { UserService } from "./services/userService";
 import { UserRoutes } from "./routes/userRoutes";
@@ -274,6 +293,53 @@ class Server {
   // 启动服务器
   async start() {
     try {
+      // 记录环境信息用于调试
+      logger.info(`[Server] NODE_ENV: ${process.env.NODE_ENV}`);
+      logger.info(
+        `[Server] RESOURCES_PATH: ${process.env.RESOURCES_PATH || "(未设置)"}`,
+      );
+
+      // 在生产环境中自动应用数据库迁移
+      if (process.env.NODE_ENV === "production") {
+        logger.info("🔄 正在检查并应用数据库迁移...");
+        const databaseUrl = process.env.DATABASE_URL;
+        if (databaseUrl) {
+          if (applyMigrations) {
+            try {
+              const migrationResult = await applyMigrations(databaseUrl);
+              if (migrationResult.success) {
+                if (migrationResult.applied.length > 0) {
+                  logger.info(
+                    `✅ 成功应用 ${migrationResult.applied.length} 个迁移`,
+                  );
+                  migrationResult.applied.forEach((m) =>
+                    logger.info(`   - ${m}`),
+                  );
+                } else {
+                  logger.info("✅ 数据库已是最新版本，无需迁移");
+                }
+              } else {
+                logger.error("❌ 数据库迁移失败");
+                migrationResult.failed.forEach((m) =>
+                  logger.error(`   - ${m}`),
+                );
+                // 迁移失败不阻止服务器启动，但记录警告
+                logger.warn("⚠️ 服务器将继续启动，但部分功能可能不可用");
+              }
+            } catch (migrationError: any) {
+              logger.error(`❌ 数据库迁移异常: ${migrationError.message}`);
+              logger.warn("⚠️ 服务器将继续启动，但部分功能可能不可用");
+            }
+          } else {
+            logger.warn("⚠️ 迁移服务未加载，跳过迁移");
+          }
+        } else {
+          logger.warn("⚠️ DATABASE_URL 未设置，跳过迁移检查");
+        }
+      } else {
+        logger.info("[Server] 非生产环境，跳过自动迁移");
+      }
+
       // 初始化数据库
       logger.info("🔄 正在初始化数据库...");
       await this.db.initialize();
