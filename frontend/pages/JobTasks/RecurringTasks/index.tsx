@@ -1,4 +1,5 @@
-import { useEffect, useState, useCallback, memo } from "react";
+import { useEffect, useState, useCallback, memo, useRef } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   Spin,
   Alert,
@@ -84,6 +85,8 @@ export const RecurringTasks = memo(() => {
   const [historyTask, setHistoryTask] = useState<RecurringTask | null>(null);
 
   const [form] = Form.useForm();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const hasHandledUrlTaskId = useRef(false);
 
   // 初始化数据加载
   useEffect(() => {
@@ -96,6 +99,21 @@ export const RecurringTasks = memo(() => {
     fetchPriorities();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // 处理 URL 中的 taskId 参数，自动打开对应任务
+  useEffect(() => {
+    const taskId = searchParams.get("taskId");
+    if (taskId && recurringTasks.length > 0 && !hasHandledUrlTaskId.current) {
+      const task = recurringTasks.find((t) => t.id === taskId);
+      if (task) {
+        setEditingRecord(task);
+        setIsFormVisible(true);
+        hasHandledUrlTaskId.current = true;
+        // 清除 URL 参数
+        setSearchParams({}, { replace: true });
+      }
+    }
+  }, [searchParams, recurringTasks, setSearchParams]);
 
   // 刷新数据
   const handleRefresh = useCallback(() => {

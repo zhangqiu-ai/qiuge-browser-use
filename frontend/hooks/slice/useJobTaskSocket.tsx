@@ -1,4 +1,5 @@
 import { useEffect, useRef, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import { message, notification } from "antd";
 import {
   useAuthStore,
@@ -17,6 +18,7 @@ interface WebSocketMessage {
 
 export const useJobTaskSocket = () => {
   const wsRef = useRef<WebSocket | null>(null);
+  const navigate = useNavigate();
   const currentUserId = useAuthStore((state) => state.userInfo?.id);
   const fetchJobTasks = useJobTasksStore((state) => state.fetchJobTasks);
   const fetchUnread = useJobTasksStore((state) => state.fetchUnread);
@@ -325,8 +327,13 @@ export const useJobTaskSocket = () => {
           // TODO: 调用跳过任务 API
           message.info("任务已跳过");
         } else if (payload.action === "view") {
-          // TODO: 导航到任务详情
-          message.info("正在打开任务详情...");
+          // 导航到循环任务页面
+          const taskId = payload.data?.taskId;
+          if (taskId) {
+            navigate(`/job-tasks/recurring?taskId=${taskId}`);
+          } else {
+            navigate("/job-tasks/recurring");
+          }
         }
       }
 
