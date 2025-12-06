@@ -227,6 +227,11 @@ export const useJobTaskSocket = () => {
                 ? `recurring-${task.id}-${task.instanceId}`
                 : `recurring-${task.id}-${Date.now()}`;
 
+              // 计算弹窗显示时长：0表示永不关闭，否则使用配置的秒数
+              const autoCloseSeconds = task.popup_auto_close_seconds ?? 10;
+              const duration =
+                autoCloseSeconds === 0 ? 0 : autoCloseSeconds * 1000;
+
               notificationIpc.showNotification({
                 id: notificationId,
                 title: task.title,
@@ -243,7 +248,7 @@ export const useJobTaskSocket = () => {
                   (task.priority as "low" | "medium" | "high" | "urgent") ||
                   "medium",
                 scheduledAt: scheduledAt,
-                duration: 10000, // 10 秒
+                duration,
               });
             } catch (error) {
               console.error(

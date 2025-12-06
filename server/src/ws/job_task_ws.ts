@@ -34,6 +34,7 @@ export interface RecurringTaskReminderMessage {
       task_content?: string;
       recurrence_type: string;
       priority?: string;
+      popup_auto_close_seconds?: number;
       enable_popup_reminder: boolean;
     };
     scheduledAt: string;
@@ -118,6 +119,7 @@ export function createJobTaskWSS() {
       task_content?: string;
       recurrence_type: string;
       priority?: string;
+      popup_auto_close_seconds?: number;
       enable_popup_reminder: boolean;
       type: "task_created" | "reminder";
     },
@@ -135,6 +137,7 @@ export function createJobTaskWSS() {
           task_content: task.task_content,
           recurrence_type: task.recurrence_type,
           priority: task.priority,
+          popup_auto_close_seconds: task.popup_auto_close_seconds,
           enable_popup_reminder: task.enable_popup_reminder,
         },
         scheduledAt: scheduledAt.toISOString(),

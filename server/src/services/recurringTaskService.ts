@@ -139,6 +139,7 @@ export class RecurringTaskService {
         timezone: data.timezone || "Asia/Shanghai",
 
         enable_popup_reminder: data.enable_popup_reminder || false,
+        popup_auto_close_seconds: data.popup_auto_close_seconds ?? 10,
         reminder_before_minutes: data.reminder_before_minutes || 0,
         reminder_user_ids: JSON.stringify(data.reminder_user_ids || []),
 
@@ -208,6 +209,8 @@ export class RecurringTaskService {
     // 提醒设置
     if (data.enable_popup_reminder !== undefined)
       updateData.enable_popup_reminder = data.enable_popup_reminder;
+    if (data.popup_auto_close_seconds !== undefined)
+      updateData.popup_auto_close_seconds = data.popup_auto_close_seconds;
     if (data.reminder_before_minutes !== undefined)
       updateData.reminder_before_minutes = data.reminder_before_minutes;
     if (data.reminder_user_ids !== undefined)

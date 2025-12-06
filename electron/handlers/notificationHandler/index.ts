@@ -135,11 +135,14 @@ class NotificationHandler {
       await this.fadeIn(win);
       log.info(`[Notification] 渐入动画完成，当前透明度: ${win.getOpacity()}`);
 
-      // 设置自动关闭定时器
-      const duration = data.duration || 8000;
-      const closeTimer = setTimeout(() => {
-        this.hide(data.id);
-      }, duration);
+      // 设置自动关闭定时器（duration 为 0 表示永不自动关闭）
+      const duration = data.duration ?? 8000;
+      let closeTimer: NodeJS.Timeout | undefined;
+      if (duration > 0) {
+        closeTimer = setTimeout(() => {
+          this.hide(data.id);
+        }, duration);
+      }
 
       this.notifications.set(data.id, {
         window: win,

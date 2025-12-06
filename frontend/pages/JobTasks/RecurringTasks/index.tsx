@@ -286,7 +286,10 @@ export const RecurringTasks = memo(() => {
                 | "high"
                 | "urgent") || "medium",
             scheduledAt: new Date().toISOString(),
-            duration: 10000,
+            duration:
+              task.popup_auto_close_seconds === 0
+                ? 0
+                : (task.popup_auto_close_seconds || 10) * 1000,
           });
         } catch (error) {
           console.error("Failed to show notification popup:", error);

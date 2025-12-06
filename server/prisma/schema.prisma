@@ -555,6 +555,7 @@ model Recurring_task {
   
   // ====== 提醒设置 ======
   enable_popup_reminder  Boolean  @default(false)  // 是否弹窗提醒
+  popup_auto_close_seconds Int    @default(10)     // 弹窗自动关闭秒数，0表示永不关闭
   reminder_before_minutes Int     @default(0)      // 提前多少分钟提醒
   reminder_user_ids      String   @default("[]")   // JSON: 需要提醒的用户ID列表
   

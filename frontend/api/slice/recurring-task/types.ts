@@ -56,6 +56,7 @@ export interface RecurringTask {
 
   // 提醒设置
   enable_popup_reminder: boolean;
+  popup_auto_close_seconds: number;
   reminder_before_minutes: number;
   reminder_user_ids: string[];
 
@@ -146,6 +147,7 @@ export interface CreateRecurringTaskRequest {
 
   // 提醒设置
   enable_popup_reminder?: boolean;
+  popup_auto_close_seconds?: number;
   reminder_before_minutes?: number;
   reminder_user_ids?: string[];
 

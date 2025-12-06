@@ -213,6 +213,7 @@ export class RecurringTaskScheduler {
               task_content: task.task_content,
               recurrence_type: task.recurrence_type,
               priority: task.priority,
+              popup_auto_close_seconds: task.popup_auto_close_seconds,
               enable_popup_reminder: task.enable_popup_reminder,
               type: "task_created", // 区分是创建通知还是提醒
             },
@@ -273,6 +274,7 @@ export class RecurringTaskScheduler {
                   task_content: task.task_content,
                   recurrence_type: task.recurrence_type,
                   priority: task.priority,
+                  popup_auto_close_seconds: task.popup_auto_close_seconds,
                   enable_popup_reminder: task.enable_popup_reminder,
                   type: "reminder", // 区分是提醒通知
                 },

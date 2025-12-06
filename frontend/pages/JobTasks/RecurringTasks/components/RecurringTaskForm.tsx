@@ -127,6 +127,8 @@ export const RecurringTaskForm = memo(
             task_content: editingRecord.task_content,
             recurrence_pattern: pattern,
             enable_popup_reminder: editingRecord.enable_popup_reminder,
+            popup_auto_close_seconds:
+              editingRecord.popup_auto_close_seconds ?? 10,
             reminder_before_minutes: editingRecord.reminder_before_minutes,
             task_type: editingRecord.task_type,
             priority: editingRecord.priority,
@@ -149,6 +151,7 @@ export const RecurringTaskForm = memo(
               end_type: "never",
             },
             enable_popup_reminder: true,
+            popup_auto_close_seconds: 10,
             reminder_before_minutes: 0,
             task_type: "other",
             priority: "medium",
@@ -181,6 +184,7 @@ export const RecurringTaskForm = memo(
           max_occurrences:
             pattern.end_type === "count" ? pattern.max_occurrences : undefined,
           enable_popup_reminder: values.enable_popup_reminder,
+          popup_auto_close_seconds: values.popup_auto_close_seconds,
           reminder_before_minutes: values.reminder_before_minutes,
           task_type: values.task_type,
           priority: values.priority,
@@ -324,7 +328,7 @@ export const RecurringTaskForm = memo(
           </div>
 
           <Row gutter={12}>
-            <Col span={6}>
+            <Col span={4}>
               <Form.Item
                 name="enable_popup_reminder"
                 label="弹窗提醒"
@@ -338,7 +342,23 @@ export const RecurringTaskForm = memo(
                 />
               </Form.Item>
             </Col>
-            <Col span={6}>
+            <Col span={5}>
+              <Form.Item
+                name="popup_auto_close_seconds"
+                label="关闭(秒)"
+                tooltip="0表示永不关闭"
+                style={compactFormItemStyle}
+              >
+                <InputNumber
+                  min={0}
+                  max={3600}
+                  placeholder="10"
+                  style={{ width: "100%" }}
+                  size="small"
+                />
+              </Form.Item>
+            </Col>
+            <Col span={5}>
               <Form.Item
                 name="reminder_before_minutes"
                 label="提前(分钟)"
@@ -353,7 +373,7 @@ export const RecurringTaskForm = memo(
                 />
               </Form.Item>
             </Col>
-            <Col span={6}>
+            <Col span={5}>
               <Form.Item
                 name="task_type"
                 label="任务类型"
@@ -369,7 +389,7 @@ export const RecurringTaskForm = memo(
                 />
               </Form.Item>
             </Col>
-            <Col span={6}>
+            <Col span={5}>
               <Form.Item
                 name="estimated_duration"
                 label="预估(分钟)"
