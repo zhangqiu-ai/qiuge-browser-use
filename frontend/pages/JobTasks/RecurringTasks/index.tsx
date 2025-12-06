@@ -34,13 +34,20 @@ import type {
   RecurringTask,
   CreateRecurringTaskRequest,
 } from "../../../api/slice/recurring-task/types";
-import { RECURRING_TASK_STATUS_LABELS } from "../../../api/slice/recurring-task/types";
+import {
+  RECURRING_TASK_STATUS_LABELS,
+  RECURRENCE_TYPE_LABELS,
+} from "../../../api/slice/recurring-task/types";
 import {
   RecurringTaskTable,
   RecurringTaskForm,
   InstanceHistoryModal,
 } from "./components";
 import { notificationIpc } from "../../../ipc/notificationIpc";
+import {
+  debounce,
+  type DebouncedFunction,
+} from "../../../common/utils/debounce";
 
 const { Search } = Input;
 const { confirm } = Modal;
@@ -81,12 +88,40 @@ export const RecurringTasks = memo(() => {
   const [statusFilter, setStatusFilter] = useState<string | undefined>(
     undefined,
   );
+  const [recurrenceTypeFilter, setRecurrenceTypeFilter] = useState<
+    string | undefined
+  >(undefined);
   const [historyModalVisible, setHistoryModalVisible] = useState(false);
   const [historyTask, setHistoryTask] = useState<RecurringTask | null>(null);
 
   const [form] = Form.useForm();
   const [searchParams, setSearchParams] = useSearchParams();
   const hasHandledUrlTaskId = useRef(false);
+
+  // 防抖搜索函数 ref
+  const debouncedSearchRef = useRef<DebouncedFunction<
+    (value: string) => void
+  > | null>(null);
+
+  // 初始化防抖搜索函数
+  useEffect(() => {
+    debouncedSearchRef.current = debounce((searchValue: string) => {
+      const trimmedSearch = searchValue.trim();
+      const currentState = useRecurringTasksStore.getState();
+
+      useRecurringTasksStore.getState().fetchRecurringTasks({
+        ...currentState.queryParams,
+        page: 1,
+        search: trimmedSearch || undefined,
+      });
+    }, 300);
+
+    return () => {
+      if (debouncedSearchRef.current?.cancel) {
+        debouncedSearchRef.current.cancel();
+      }
+    };
+  }, []);
 
   // 初始化数据加载
   useEffect(() => {
@@ -121,18 +156,13 @@ export const RecurringTasks = memo(() => {
     fetchStatistics();
   }, [fetchRecurringTasks, fetchStatistics, queryParams]);
 
-  // 搜索
-  const handleSearch = useCallback(
-    (value: string) => {
-      setSearchText(value);
-      fetchRecurringTasks({
-        ...queryParams,
-        page: 1,
-        search: value || undefined,
-      });
-    },
-    [fetchRecurringTasks, queryParams],
-  );
+  // 搜索（实时防抖搜索）
+  const handleSearch = useCallback((value: string) => {
+    setSearchText(value);
+    if (debouncedSearchRef.current) {
+      debouncedSearchRef.current(value);
+    }
+  }, []);
 
   // 状态过滤
   const handleStatusChange = useCallback(
@@ -142,6 +172,19 @@ export const RecurringTasks = memo(() => {
         ...queryParams,
         page: 1,
         status: value as any,
+      });
+    },
+    [fetchRecurringTasks, queryParams],
+  );
+
+  // 循环类型过滤
+  const handleRecurrenceTypeChange = useCallback(
+    (value: string | undefined) => {
+      setRecurrenceTypeFilter(value);
+      fetchRecurringTasks({
+        ...queryParams,
+        page: 1,
+        recurrence_type: value as any,
       });
     },
     [fetchRecurringTasks, queryParams],
@@ -378,21 +421,31 @@ export const RecurringTasks = memo(() => {
         >
           <Space wrap>
             <Search
-              placeholder="搜索任务标题..."
+              placeholder="搜索任务标题、内容..."
               value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-              onSearch={handleSearch}
-              style={{ width: 240 }}
+              onChange={(e) => handleSearch(e.target.value)}
+              style={{ width: 260 }}
               prefix={<SearchOutlined />}
               allowClear
+              onClear={() => handleSearch("")}
             />
             <Select
               placeholder="状态筛选"
               value={statusFilter}
               onChange={handleStatusChange}
               allowClear
-              style={{ width: 120 }}
+              style={{ width: 100 }}
               options={Object.entries(RECURRING_TASK_STATUS_LABELS).map(
+                ([value, label]) => ({ value, label }),
+              )}
+            />
+            <Select
+              placeholder="循环类型"
+              value={recurrenceTypeFilter}
+              onChange={handleRecurrenceTypeChange}
+              allowClear
+              style={{ width: 110 }}
+              options={Object.entries(RECURRENCE_TYPE_LABELS).map(
                 ([value, label]) => ({ value, label }),
               )}
             />
@@ -431,6 +484,7 @@ export const RecurringTasks = memo(() => {
             onCancel={handleCancel}
             onTrigger={handleTrigger}
             onViewHistory={handleViewHistory}
+            searchKeyword={searchText}
           />
         </Spin>
       </Card>

@@ -1,4 +1,4 @@
-import { memo, useCallback } from "react";
+import { memo, useCallback, useMemo } from "react";
 import {
   Table,
   Tag,
@@ -49,6 +49,7 @@ interface RecurringTaskTableProps {
   onCancel: (id: string) => void;
   onTrigger: (id: string) => void;
   onViewHistory: (record: RecurringTask) => void;
+  searchKeyword?: string;
 }
 
 // 状态颜色
@@ -57,6 +58,41 @@ const STATUS_COLORS: Record<RecurringTaskStatus, string> = {
   paused: "warning",
   completed: "default",
   cancelled: "error",
+};
+
+// 高亮搜索关键字
+const highlightText = (
+  text: string | undefined | null,
+  keyword: string | undefined,
+): React.ReactNode => {
+  if (!text) return null;
+  if (!keyword || !keyword.trim()) return text;
+
+  const trimmedKeyword = keyword.trim().toLowerCase();
+  const lowerText = text.toLowerCase();
+  const index = lowerText.indexOf(trimmedKeyword);
+
+  if (index === -1) return text;
+
+  const beforeMatch = text.slice(0, index);
+  const match = text.slice(index, index + trimmedKeyword.length);
+  const afterMatch = text.slice(index + trimmedKeyword.length);
+
+  return (
+    <>
+      {beforeMatch}
+      <span
+        style={{
+          backgroundColor: "#ffe58f",
+          padding: "0 2px",
+          borderRadius: 2,
+        }}
+      >
+        {match}
+      </span>
+      {afterMatch}
+    </>
+  );
 };
 
 // 格式化循环规则描述
@@ -112,6 +148,7 @@ export const RecurringTaskTable = memo(
     onCancel,
     onTrigger,
     onViewHistory,
+    searchKeyword,
   }: RecurringTaskTableProps) => {
     const getActionItems = useCallback(
       (record: RecurringTask) => {
@@ -173,116 +210,133 @@ export const RecurringTaskTable = memo(
       [onPause, onResume, onCancel, onTrigger, onViewHistory, onDelete],
     );
 
-    const columns: ColumnsType<RecurringTask> = [
-      {
-        title: "任务标题",
-        dataIndex: "title",
-        key: "title",
-        width: 200,
-        ellipsis: true,
-        render: (text, record) => (
-          <Tooltip title={record.description || text}>
-            <Text
-              strong
-              style={{ cursor: "pointer" }}
-              onClick={() => onEdit(record)}
-            >
-              {text}
-            </Text>
-          </Tooltip>
-        ),
-      },
-      {
-        title: "循环规则",
-        key: "recurrence",
-        width: 180,
-        render: (_, record) => (
-          <Space direction="vertical" size={0}>
-            <Tag color="blue">
-              {RECURRENCE_TYPE_LABELS[record.recurrence_type]}
-            </Tag>
-            <Text type="secondary" style={{ fontSize: 12 }}>
-              {formatRecurrenceDescription(record)}
-            </Text>
-          </Space>
-        ),
-      },
-      {
-        title: "下次执行",
-        dataIndex: "next_run_at",
-        key: "next_run_at",
-        width: 160,
-        render: (value) =>
-          value ? (
-            <Tooltip title={dayjs(value).format("YYYY-MM-DD HH:mm:ss")}>
-              <Text>{dayjs(value).format("MM-DD HH:mm")}</Text>
-            </Tooltip>
-          ) : (
-            <Text type="secondary">-</Text>
-          ),
-      },
-      {
-        title: "已执行",
-        key: "occurrences",
-        width: 100,
-        align: "center",
-        render: (_, record) => (
-          <Space>
-            <Text>{record.occurrences_count}</Text>
-            {record.max_occurrences && (
-              <Text type="secondary">/ {record.max_occurrences}</Text>
-            )}
-          </Space>
-        ),
-      },
-      {
-        title: "提醒",
-        key: "reminder",
-        width: 60,
-        align: "center",
-        render: (_, record) =>
-          record.enable_popup_reminder ? (
-            <Badge status="success" text="开" />
-          ) : (
-            <Badge status="default" text="关" />
-          ),
-      },
-      {
-        title: "状态",
-        dataIndex: "status",
-        key: "status",
-        width: 90,
-        render: (status: RecurringTaskStatus) => (
-          <Tag color={STATUS_COLORS[status]}>
-            {RECURRING_TASK_STATUS_LABELS[status]}
-          </Tag>
-        ),
-      },
-      {
-        title: "操作",
-        key: "action",
-        width: 120,
-        fixed: "right",
-        render: (_, record) => (
-          <Space size="small">
-            <Tooltip title="编辑">
-              <Button
-                type="text"
-                size="small"
-                icon={<EditOutlined />}
+    const columns: ColumnsType<RecurringTask> = useMemo(
+      () => [
+        {
+          title: "任务标题",
+          dataIndex: "title",
+          key: "title",
+          width: 180,
+          ellipsis: true,
+          render: (text, record) => (
+            <Tooltip title={record.description || text}>
+              <Text
+                strong
+                style={{ cursor: "pointer" }}
                 onClick={() => onEdit(record)}
-              />
+              >
+                {highlightText(text, searchKeyword)}
+              </Text>
             </Tooltip>
-            <Dropdown
-              menu={{ items: getActionItems(record) }}
-              trigger={["click"]}
-            >
-              <Button type="text" size="small" icon={<MoreOutlined />} />
-            </Dropdown>
-          </Space>
-        ),
-      },
-    ];
+          ),
+        },
+        {
+          title: "任务内容",
+          dataIndex: "task_content",
+          key: "task_content",
+          width: 200,
+          ellipsis: true,
+          render: (text) => (
+            <Tooltip title={text}>
+              <Text type="secondary" style={{ fontSize: 13 }}>
+                {highlightText(text, searchKeyword)}
+              </Text>
+            </Tooltip>
+          ),
+        },
+        {
+          title: "循环规则",
+          key: "recurrence",
+          width: 160,
+          render: (_, record) => (
+            <Space direction="vertical" size={0}>
+              <Tag color="blue">
+                {RECURRENCE_TYPE_LABELS[record.recurrence_type]}
+              </Tag>
+              <Text type="secondary" style={{ fontSize: 12 }}>
+                {formatRecurrenceDescription(record)}
+              </Text>
+            </Space>
+          ),
+        },
+        {
+          title: "下次执行",
+          dataIndex: "next_run_at",
+          key: "next_run_at",
+          width: 140,
+          render: (value) =>
+            value ? (
+              <Tooltip title={dayjs(value).format("YYYY-MM-DD HH:mm:ss")}>
+                <Text>{dayjs(value).format("MM-DD HH:mm")}</Text>
+              </Tooltip>
+            ) : (
+              <Text type="secondary">-</Text>
+            ),
+        },
+        {
+          title: "已执行",
+          key: "occurrences",
+          width: 90,
+          align: "center",
+          render: (_, record) => (
+            <Space size={2}>
+              <Text>{record.occurrences_count}</Text>
+              {record.max_occurrences && (
+                <Text type="secondary">/ {record.max_occurrences}</Text>
+              )}
+            </Space>
+          ),
+        },
+        {
+          title: "提醒",
+          key: "reminder",
+          width: 55,
+          align: "center",
+          render: (_, record) =>
+            record.enable_popup_reminder ? (
+              <Badge status="success" text="开" />
+            ) : (
+              <Badge status="default" text="关" />
+            ),
+        },
+        {
+          title: "状态",
+          dataIndex: "status",
+          key: "status",
+          width: 80,
+          render: (status: RecurringTaskStatus) => (
+            <Tag color={STATUS_COLORS[status]}>
+              {RECURRING_TASK_STATUS_LABELS[status]}
+            </Tag>
+          ),
+        },
+        {
+          title: "操作",
+          key: "action",
+          width: 100,
+          fixed: "right",
+          render: (_, record) => (
+            <Space size="small">
+              <Tooltip title="编辑">
+                <Button
+                  type="text"
+                  size="small"
+                  icon={<EditOutlined />}
+                  onClick={() => onEdit(record)}
+                />
+              </Tooltip>
+              <Dropdown
+                menu={{ items: getActionItems(record) }}
+                trigger={["click"]}
+              >
+                <Button type="text" size="small" icon={<MoreOutlined />} />
+              </Dropdown>
+            </Space>
+          ),
+        },
+      ],
+      [onEdit, getActionItems, searchKeyword],
+    );
 
     return (
       <Table
@@ -297,7 +351,7 @@ export const RecurringTaskTable = memo(
           showTotal: (total) => `共 ${total} 条`,
         }}
         onChange={onTableChange}
-        scroll={{ x: 1000 }}
+        scroll={{ x: 1100 }}
         size="middle"
       />
     );
