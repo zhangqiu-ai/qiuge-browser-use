@@ -13,6 +13,7 @@ import {
   Col,
   Statistic,
   Space,
+  Segmented,
 } from "antd";
 import {
   PlusOutlined,
@@ -22,6 +23,8 @@ import {
   PauseCircleOutlined,
   CheckCircleOutlined,
   ClockCircleOutlined,
+  TeamOutlined,
+  UserOutlined,
 } from "@ant-design/icons";
 import {
   useRecurringTasksStore,
@@ -33,10 +36,12 @@ import {
 import type {
   RecurringTask,
   CreateRecurringTaskRequest,
+  ViewMode,
 } from "../../../api/slice/recurring-task/types";
 import {
   RECURRING_TASK_STATUS_LABELS,
   RECURRENCE_TYPE_LABELS,
+  VIEW_MODE_LABELS,
 } from "../../../api/slice/recurring-task/types";
 import {
   RecurringTaskTable,
@@ -62,6 +67,7 @@ export const RecurringTasks = memo(() => {
     queryParams,
     statistics,
     statisticsLoading,
+    viewMode,
     fetchRecurringTasks,
     fetchStatistics,
     createRecurringTask,
@@ -71,6 +77,7 @@ export const RecurringTasks = memo(() => {
     resumeRecurringTask,
     cancelRecurringTask,
     triggerRecurringTask,
+    setViewMode,
   } = useRecurringTasksStore();
 
   const { fetchMolds } = useMoldsStore();
@@ -188,6 +195,14 @@ export const RecurringTasks = memo(() => {
       });
     },
     [fetchRecurringTasks, queryParams],
+  );
+
+  // 视图模式切换
+  const handleViewModeChange = useCallback(
+    (value: string | number) => {
+      setViewMode(value as ViewMode);
+    },
+    [setViewMode],
   );
 
   // 分页
@@ -420,6 +435,23 @@ export const RecurringTasks = memo(() => {
           }}
         >
           <Space wrap>
+            {/* 视图模式切换 */}
+            <Segmented
+              value={viewMode}
+              onChange={handleViewModeChange}
+              options={[
+                {
+                  value: "all",
+                  label: VIEW_MODE_LABELS.all,
+                  icon: <TeamOutlined />,
+                },
+                {
+                  value: "mine",
+                  label: VIEW_MODE_LABELS.mine,
+                  icon: <UserOutlined />,
+                },
+              ]}
+            />
             <Search
               placeholder="搜索任务标题、内容..."
               value={searchText}

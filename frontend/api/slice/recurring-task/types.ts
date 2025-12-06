@@ -170,6 +170,15 @@ export interface UpdateRecurringTaskRequest
   id: string;
 }
 
+// 视图模式
+export type ViewMode = "all" | "mine";
+
+// 视图模式标签映射
+export const VIEW_MODE_LABELS: Record<ViewMode, string> = {
+  all: "全部任务",
+  mine: "我的任务",
+};
+
 // 查询参数
 export interface RecurringTaskQuery {
   page?: number;
@@ -178,6 +187,7 @@ export interface RecurringTaskQuery {
   recurrence_type?: RecurrenceType;
   created_by_id?: string;
   search?: string;
+  view_mode?: ViewMode;
 }
 
 // 执行记录查询参数

@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { persist } from "zustand/middleware";
 import { message } from "antd";
 import { RecurringTaskService } from "../../api/slice/recurring-task";
 import type {
@@ -9,6 +10,7 @@ import type {
   RecurringTaskStatistics,
   CreateRecurringTaskRequest,
   UpdateRecurringTaskRequest,
+  ViewMode,
 } from "../../api/slice/recurring-task/types";
 
 interface RecurringTasksState {
@@ -18,6 +20,9 @@ interface RecurringTasksState {
   isLoading: boolean;
   error: string | null;
   queryParams: RecurringTaskQuery;
+
+  // 视图模式：全部任务 / 我的任务
+  viewMode: ViewMode;
 
   // 单个任务详情
   currentTask: RecurringTask | null;
@@ -72,300 +77,336 @@ interface RecurringTasksState {
   completeInstance: (instanceId: string, resultNotes?: string) => Promise<void>;
   skipInstance: (instanceId: string, skipReason: string) => Promise<void>;
 
+  // 视图模式
+  setViewMode: (mode: ViewMode) => void;
+
   // 清理
   clearCurrentTask: () => void;
   clearInstances: () => void;
 }
 
-export const useRecurringTasksStore = create<RecurringTasksState>(
-  (set, get) => ({
-    // 初始状态
-    recurringTasks: [],
-    count: 0,
-    isLoading: false,
-    error: null,
-    queryParams: { page: 1, size: 20 },
+export const useRecurringTasksStore = create<RecurringTasksState>()(
+  persist(
+    (set, get) => ({
+      // 初始状态
+      recurringTasks: [],
+      count: 0,
+      isLoading: false,
+      error: null,
+      queryParams: { page: 1, size: 20 },
 
-    currentTask: null,
-    currentTaskLoading: false,
+      // 视图模式默认为 "all" (全部任务)
+      viewMode: "all" as ViewMode,
 
-    instances: [],
-    instancesCount: 0,
-    instancesLoading: false,
+      currentTask: null,
+      currentTaskLoading: false,
 
-    upcomingTasks: [],
-    upcomingLoading: false,
+      instances: [],
+      instancesCount: 0,
+      instancesLoading: false,
 
-    statistics: null,
-    statisticsLoading: false,
+      upcomingTasks: [],
+      upcomingLoading: false,
 
-    recurrenceTypes: {},
-    statuses: {},
+      statistics: null,
+      statisticsLoading: false,
 
-    // ====== CRUD 操作 ======
+      recurrenceTypes: {},
+      statuses: {},
 
-    fetchRecurringTasks: async (params) => {
-      const queryParams = params || get().queryParams;
-      set({ isLoading: true, error: null, queryParams });
-      try {
-        const { data, count } =
-          await RecurringTaskService.getRecurringTasks(queryParams);
-        set({ recurringTasks: data, count, isLoading: false });
-      } catch (error: any) {
-        const errorMessage =
-          error?.response?.data?.error || "获取循环任务列表失败";
-        message.error(errorMessage);
-        set({ error: errorMessage, isLoading: false });
-      }
-    },
+      // ====== CRUD 操作 ======
 
-    fetchRecurringTask: async (id) => {
-      set({ currentTaskLoading: true });
-      try {
-        const data = await RecurringTaskService.getRecurringTask(id);
-        set({ currentTask: data, currentTaskLoading: false });
-      } catch (error: any) {
-        const errorMessage =
-          error?.response?.data?.error || "获取循环任务详情失败";
-        message.error(errorMessage);
-        set({ currentTaskLoading: false });
-      }
-    },
-
-    createRecurringTask: async (data) => {
-      try {
-        const result = await RecurringTaskService.createRecurringTask(data);
-        message.success("循环任务创建成功");
-        // 刷新列表
-        await get().fetchRecurringTasks();
-        return result;
-      } catch (error: any) {
-        const errorMessage = error?.response?.data?.error || "创建循环任务失败";
-        message.error(errorMessage);
-        throw error;
-      }
-    },
-
-    updateRecurringTask: async (data) => {
-      try {
-        await RecurringTaskService.updateRecurringTask(data);
-        message.success("循环任务更新成功");
-        // 刷新列表和当前任务
-        await get().fetchRecurringTasks();
-        if (get().currentTask?.id === data.id) {
-          await get().fetchRecurringTask(data.id);
+      fetchRecurringTasks: async (params) => {
+        const viewMode = get().viewMode;
+        const queryParams = {
+          ...(params || get().queryParams),
+          view_mode: viewMode,
+        };
+        set({ isLoading: true, error: null, queryParams });
+        try {
+          const { data, count } =
+            await RecurringTaskService.getRecurringTasks(queryParams);
+          set({ recurringTasks: data, count, isLoading: false });
+        } catch (error: any) {
+          const errorMessage =
+            error?.response?.data?.error || "获取循环任务列表失败";
+          message.error(errorMessage);
+          set({ error: errorMessage, isLoading: false });
         }
-      } catch (error: any) {
-        const errorMessage = error?.response?.data?.error || "更新循环任务失败";
-        message.error(errorMessage);
-        throw error;
-      }
-    },
+      },
 
-    deleteRecurringTask: async (id) => {
-      try {
-        await RecurringTaskService.deleteRecurringTask(id);
-        message.success("循环任务删除成功");
-        // 刷新列表
-        await get().fetchRecurringTasks();
-        // 如果删除的是当前任务，清空
-        if (get().currentTask?.id === id) {
-          set({ currentTask: null });
+      fetchRecurringTask: async (id) => {
+        set({ currentTaskLoading: true });
+        try {
+          const data = await RecurringTaskService.getRecurringTask(id);
+          set({ currentTask: data, currentTaskLoading: false });
+        } catch (error: any) {
+          const errorMessage =
+            error?.response?.data?.error || "获取循环任务详情失败";
+          message.error(errorMessage);
+          set({ currentTaskLoading: false });
         }
-      } catch (error: any) {
-        const errorMessage = error?.response?.data?.error || "删除循环任务失败";
-        message.error(errorMessage);
-        throw error;
-      }
-    },
+      },
 
-    // ====== 状态操作 ======
-
-    pauseRecurringTask: async (id) => {
-      try {
-        await RecurringTaskService.pauseRecurringTask(id);
-        message.success("循环任务已暂停");
-        await get().fetchRecurringTasks();
-        if (get().currentTask?.id === id) {
-          await get().fetchRecurringTask(id);
+      createRecurringTask: async (data) => {
+        try {
+          const result = await RecurringTaskService.createRecurringTask(data);
+          message.success("循环任务创建成功");
+          // 刷新列表
+          await get().fetchRecurringTasks();
+          return result;
+        } catch (error: any) {
+          const errorMessage =
+            error?.response?.data?.error || "创建循环任务失败";
+          message.error(errorMessage);
+          throw error;
         }
-      } catch (error: any) {
-        const errorMessage = error?.response?.data?.error || "暂停循环任务失败";
-        message.error(errorMessage);
-        throw error;
-      }
-    },
+      },
 
-    resumeRecurringTask: async (id) => {
-      try {
-        await RecurringTaskService.resumeRecurringTask(id);
-        message.success("循环任务已恢复");
-        await get().fetchRecurringTasks();
-        if (get().currentTask?.id === id) {
-          await get().fetchRecurringTask(id);
+      updateRecurringTask: async (data) => {
+        try {
+          await RecurringTaskService.updateRecurringTask(data);
+          message.success("循环任务更新成功");
+          // 刷新列表和当前任务
+          await get().fetchRecurringTasks();
+          if (get().currentTask?.id === data.id) {
+            await get().fetchRecurringTask(data.id);
+          }
+        } catch (error: any) {
+          const errorMessage =
+            error?.response?.data?.error || "更新循环任务失败";
+          message.error(errorMessage);
+          throw error;
         }
-      } catch (error: any) {
-        const errorMessage = error?.response?.data?.error || "恢复循环任务失败";
-        message.error(errorMessage);
-        throw error;
-      }
-    },
+      },
 
-    cancelRecurringTask: async (id) => {
-      try {
-        await RecurringTaskService.cancelRecurringTask(id);
-        message.success("循环任务已取消");
-        await get().fetchRecurringTasks();
-        if (get().currentTask?.id === id) {
-          await get().fetchRecurringTask(id);
+      deleteRecurringTask: async (id) => {
+        try {
+          await RecurringTaskService.deleteRecurringTask(id);
+          message.success("循环任务删除成功");
+          // 刷新列表
+          await get().fetchRecurringTasks();
+          // 如果删除的是当前任务，清空
+          if (get().currentTask?.id === id) {
+            set({ currentTask: null });
+          }
+        } catch (error: any) {
+          const errorMessage =
+            error?.response?.data?.error || "删除循环任务失败";
+          message.error(errorMessage);
+          throw error;
         }
-      } catch (error: any) {
-        const errorMessage = error?.response?.data?.error || "取消循环任务失败";
-        message.error(errorMessage);
-        throw error;
-      }
-    },
+      },
 
-    triggerRecurringTask: async (id) => {
-      try {
-        await RecurringTaskService.triggerRecurringTask(id);
-        message.success("已手动触发执行");
-        await get().fetchRecurringTasks();
-        if (get().currentTask?.id === id) {
-          await get().fetchRecurringTask(id);
-          await get().fetchInstances(id);
+      // ====== 状态操作 ======
+
+      pauseRecurringTask: async (id) => {
+        try {
+          await RecurringTaskService.pauseRecurringTask(id);
+          message.success("循环任务已暂停");
+          await get().fetchRecurringTasks();
+          if (get().currentTask?.id === id) {
+            await get().fetchRecurringTask(id);
+          }
+        } catch (error: any) {
+          const errorMessage =
+            error?.response?.data?.error || "暂停循环任务失败";
+          message.error(errorMessage);
+          throw error;
         }
-      } catch (error: any) {
-        const errorMessage = error?.response?.data?.error || "手动触发失败";
-        message.error(errorMessage);
-        throw error;
-      }
-    },
+      },
 
-    // ====== 查询操作 ======
-
-    fetchInstances: async (id, params) => {
-      set({ instancesLoading: true });
-      try {
-        const { data, count } = await RecurringTaskService.getInstances(
-          id,
-          params,
-        );
-        set({
-          instances: data,
-          instancesCount: count,
-          instancesLoading: false,
-        });
-      } catch (error: any) {
-        const errorMessage = error?.response?.data?.error || "获取执行记录失败";
-        message.error(errorMessage);
-        set({ instancesLoading: false });
-      }
-    },
-
-    fetchUpcoming: async (hours = 24) => {
-      set({ upcomingLoading: true });
-      try {
-        const { data } = await RecurringTaskService.getUpcoming(hours);
-        set({ upcomingTasks: data, upcomingLoading: false });
-      } catch (error: any) {
-        const errorMessage =
-          error?.response?.data?.error || "获取即将执行的任务失败";
-        message.error(errorMessage);
-        set({ upcomingLoading: false });
-      }
-    },
-
-    fetchStatistics: async () => {
-      set({ statisticsLoading: true });
-      try {
-        const data = await RecurringTaskService.getStatistics();
-        set({ statistics: data, statisticsLoading: false });
-      } catch (error: any) {
-        const errorMessage = error?.response?.data?.error || "获取统计信息失败";
-        message.error(errorMessage);
-        set({ statisticsLoading: false });
-      }
-    },
-
-    // ====== 枚举获取 ======
-
-    fetchRecurrenceTypes: async () => {
-      try {
-        const data = await RecurringTaskService.getRecurrenceTypes();
-        set({ recurrenceTypes: data });
-      } catch (error: any) {
-        console.error("获取循环类型失败:", error);
-      }
-    },
-
-    fetchStatuses: async () => {
-      try {
-        const data = await RecurringTaskService.getStatuses();
-        set({ statuses: data });
-      } catch (error: any) {
-        console.error("获取状态列表失败:", error);
-      }
-    },
-
-    // ====== 实例操作 ======
-
-    acceptInstance: async (instanceId) => {
-      try {
-        await RecurringTaskService.acceptInstance(instanceId);
-        message.success("任务已接受");
-        // 刷新实例列表
-        const currentTask = get().currentTask;
-        if (currentTask) {
-          await get().fetchInstances(currentTask.id);
+      resumeRecurringTask: async (id) => {
+        try {
+          await RecurringTaskService.resumeRecurringTask(id);
+          message.success("循环任务已恢复");
+          await get().fetchRecurringTasks();
+          if (get().currentTask?.id === id) {
+            await get().fetchRecurringTask(id);
+          }
+        } catch (error: any) {
+          const errorMessage =
+            error?.response?.data?.error || "恢复循环任务失败";
+          message.error(errorMessage);
+          throw error;
         }
-      } catch (error: any) {
-        const errorMessage = error?.response?.data?.error || "接受任务失败";
-        message.error(errorMessage);
-        throw error;
-      }
-    },
+      },
 
-    completeInstance: async (instanceId, resultNotes) => {
-      try {
-        await RecurringTaskService.completeInstance(instanceId, resultNotes);
-        message.success("任务已完成");
-        // 刷新实例列表
-        const currentTask = get().currentTask;
-        if (currentTask) {
-          await get().fetchInstances(currentTask.id);
+      cancelRecurringTask: async (id) => {
+        try {
+          await RecurringTaskService.cancelRecurringTask(id);
+          message.success("循环任务已取消");
+          await get().fetchRecurringTasks();
+          if (get().currentTask?.id === id) {
+            await get().fetchRecurringTask(id);
+          }
+        } catch (error: any) {
+          const errorMessage =
+            error?.response?.data?.error || "取消循环任务失败";
+          message.error(errorMessage);
+          throw error;
         }
-      } catch (error: any) {
-        const errorMessage = error?.response?.data?.error || "完成任务失败";
-        message.error(errorMessage);
-        throw error;
-      }
-    },
+      },
 
-    skipInstance: async (instanceId, skipReason) => {
-      try {
-        await RecurringTaskService.skipInstance(instanceId, skipReason);
-        message.success("任务已跳过");
-        // 刷新实例列表
-        const currentTask = get().currentTask;
-        if (currentTask) {
-          await get().fetchInstances(currentTask.id);
+      triggerRecurringTask: async (id) => {
+        try {
+          await RecurringTaskService.triggerRecurringTask(id);
+          message.success("已手动触发执行");
+          await get().fetchRecurringTasks();
+          if (get().currentTask?.id === id) {
+            await get().fetchRecurringTask(id);
+            await get().fetchInstances(id);
+          }
+        } catch (error: any) {
+          const errorMessage = error?.response?.data?.error || "手动触发失败";
+          message.error(errorMessage);
+          throw error;
         }
-      } catch (error: any) {
-        const errorMessage = error?.response?.data?.error || "跳过任务失败";
-        message.error(errorMessage);
-        throw error;
-      }
-    },
+      },
 
-    // ====== 清理 ======
+      // ====== 查询操作 ======
 
-    clearCurrentTask: () => {
-      set({ currentTask: null });
-    },
+      fetchInstances: async (id, params) => {
+        set({ instancesLoading: true });
+        try {
+          const { data, count } = await RecurringTaskService.getInstances(
+            id,
+            params,
+          );
+          set({
+            instances: data,
+            instancesCount: count,
+            instancesLoading: false,
+          });
+        } catch (error: any) {
+          const errorMessage =
+            error?.response?.data?.error || "获取执行记录失败";
+          message.error(errorMessage);
+          set({ instancesLoading: false });
+        }
+      },
 
-    clearInstances: () => {
-      set({ instances: [], instancesCount: 0 });
+      fetchUpcoming: async (hours = 24) => {
+        set({ upcomingLoading: true });
+        try {
+          const { data } = await RecurringTaskService.getUpcoming(hours);
+          set({ upcomingTasks: data, upcomingLoading: false });
+        } catch (error: any) {
+          const errorMessage =
+            error?.response?.data?.error || "获取即将执行的任务失败";
+          message.error(errorMessage);
+          set({ upcomingLoading: false });
+        }
+      },
+
+      fetchStatistics: async () => {
+        set({ statisticsLoading: true });
+        try {
+          const data = await RecurringTaskService.getStatistics();
+          set({ statistics: data, statisticsLoading: false });
+        } catch (error: any) {
+          const errorMessage =
+            error?.response?.data?.error || "获取统计信息失败";
+          message.error(errorMessage);
+          set({ statisticsLoading: false });
+        }
+      },
+
+      // ====== 枚举获取 ======
+
+      fetchRecurrenceTypes: async () => {
+        try {
+          const data = await RecurringTaskService.getRecurrenceTypes();
+          set({ recurrenceTypes: data });
+        } catch (error: any) {
+          console.error("获取循环类型失败:", error);
+        }
+      },
+
+      fetchStatuses: async () => {
+        try {
+          const data = await RecurringTaskService.getStatuses();
+          set({ statuses: data });
+        } catch (error: any) {
+          console.error("获取状态列表失败:", error);
+        }
+      },
+
+      // ====== 实例操作 ======
+
+      acceptInstance: async (instanceId) => {
+        try {
+          await RecurringTaskService.acceptInstance(instanceId);
+          message.success("任务已接受");
+          // 刷新实例列表
+          const currentTask = get().currentTask;
+          if (currentTask) {
+            await get().fetchInstances(currentTask.id);
+          }
+        } catch (error: any) {
+          const errorMessage = error?.response?.data?.error || "接受任务失败";
+          message.error(errorMessage);
+          throw error;
+        }
+      },
+
+      completeInstance: async (instanceId, resultNotes) => {
+        try {
+          await RecurringTaskService.completeInstance(instanceId, resultNotes);
+          message.success("任务已完成");
+          // 刷新实例列表
+          const currentTask = get().currentTask;
+          if (currentTask) {
+            await get().fetchInstances(currentTask.id);
+          }
+        } catch (error: any) {
+          const errorMessage = error?.response?.data?.error || "完成任务失败";
+          message.error(errorMessage);
+          throw error;
+        }
+      },
+
+      skipInstance: async (instanceId, skipReason) => {
+        try {
+          await RecurringTaskService.skipInstance(instanceId, skipReason);
+          message.success("任务已跳过");
+          // 刷新实例列表
+          const currentTask = get().currentTask;
+          if (currentTask) {
+            await get().fetchInstances(currentTask.id);
+          }
+        } catch (error: any) {
+          const errorMessage = error?.response?.data?.error || "跳过任务失败";
+          message.error(errorMessage);
+          throw error;
+        }
+      },
+
+      // ====== 视图模式 ======
+
+      setViewMode: (mode: ViewMode) => {
+        set({ viewMode: mode });
+        // 切换模式后自动刷新列表
+        get().fetchRecurringTasks({ ...get().queryParams, page: 1 });
+        // 同时刷新统计信息
+        get().fetchStatistics();
+      },
+
+      // ====== 清理 ======
+
+      clearCurrentTask: () => {
+        set({ currentTask: null });
+      },
+
+      clearInstances: () => {
+        set({ instances: [], instancesCount: 0 });
+      },
+    }),
+    {
+      name: "recurring-tasks-storage",
+      partialize: (state) => ({
+        viewMode: state.viewMode,
+      }),
     },
-  }),
+  ),
 );

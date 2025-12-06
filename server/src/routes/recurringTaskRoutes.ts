@@ -178,13 +178,23 @@ export class RecurringTaskRoutes {
     try {
       const skip = parseInt((req.query.skip as string) || "0");
       const limit = parseInt((req.query.limit as string) || "100");
+      const viewMode = req.query.view_mode as string;
+      const currentUserId = (req as any).user?.sub;
+
+      // 根据视图模式决定是否过滤用户
+      // view_mode: "all" - 查看所有任务
+      // view_mode: "mine" - 只查看自己创建的任务
+      let createdById = req.query.created_by_id as string;
+      if (viewMode === "mine" && currentUserId) {
+        createdById = currentUserId;
+      }
 
       const result = await this.service.list({
         skip,
         limit,
         status: req.query.status as string,
         recurrence_type: req.query.recurrence_type as string,
-        created_by_id: req.query.created_by_id as string,
+        created_by_id: createdById,
         search: req.query.search as string,
       });
 
