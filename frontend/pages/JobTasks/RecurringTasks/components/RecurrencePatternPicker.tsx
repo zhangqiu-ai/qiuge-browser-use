@@ -7,8 +7,6 @@ import {
   Checkbox,
   Radio,
   Space,
-  Card,
-  Typography,
   Row,
   Col,
 } from "antd";
@@ -19,8 +17,6 @@ import {
   RECURRENCE_TYPE_LABELS,
   WEEKDAY_LABELS,
 } from "../../../../api/slice/recurring-task/types";
-
-const { Text } = Typography;
 
 interface RecurrencePatternPickerProps {
   value?: RecurrencePattern;
@@ -49,6 +45,20 @@ const defaultPattern: RecurrencePattern = {
   time_of_day: "09:00",
   start_date: dayjs(),
   end_type: "never",
+};
+
+// 紧凑标签样式
+const labelStyle: React.CSSProperties = {
+  fontSize: 12,
+  color: "#595959",
+  minWidth: 56,
+  textAlign: "right",
+  marginRight: 8,
+};
+
+const rowStyle: React.CSSProperties = {
+  marginBottom: 10,
+  alignItems: "center",
 };
 
 export const RecurrencePatternPicker = memo(
@@ -95,19 +105,25 @@ export const RecurrencePatternPicker = memo(
     const showCountdown = value.recurrence_type === "countdown";
 
     return (
-      <Card size="small" title="循环规则" styles={{ body: { padding: 16 } }}>
-        <Space direction="vertical" style={{ width: "100%" }} size="middle">
-          {/* 循环类型 */}
-          <Row gutter={16} align="middle">
-            <Col span={6}>
-              <Text>循环类型</Text>
-            </Col>
-            <Col span={18}>
+      <div
+        style={{
+          background: "linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%)",
+          borderRadius: 8,
+          padding: "12px 16px",
+          border: "1px solid #e2e8f0",
+        }}
+      >
+        {/* 第一行：类型 + 间隔 + 时间 */}
+        <Row gutter={12} style={rowStyle}>
+          <Col flex="auto">
+            <div style={{ display: "flex", alignItems: "center" }}>
+              <span style={labelStyle}>类型</span>
               <Select
                 value={value.recurrence_type}
                 onChange={(v) => handleChange({ recurrence_type: v })}
                 disabled={disabled}
-                style={{ width: "100%" }}
+                size="small"
+                style={{ width: 100 }}
                 options={Object.entries(RECURRENCE_TYPE_LABELS).map(
                   ([key, label]) => ({
                     value: key,
@@ -115,18 +131,15 @@ export const RecurrencePatternPicker = memo(
                   }),
                 )}
               />
-            </Col>
-          </Row>
+            </div>
+          </Col>
 
-          {/* 间隔 */}
           {value.recurrence_type !== "custom" && (
-            <Row gutter={16} align="middle">
-              <Col span={6}>
-                <Text>执行间隔</Text>
-              </Col>
-              <Col span={18}>
-                <Space>
-                  <Text>每</Text>
+            <Col flex="auto">
+              <div style={{ display: "flex", alignItems: "center" }}>
+                <span style={labelStyle}>间隔</span>
+                <Space size={4}>
+                  <span style={{ fontSize: 12, color: "#8c8c8c" }}>每</span>
                   <InputNumber
                     min={1}
                     max={showCountdown ? 86400 : 365}
@@ -143,89 +156,21 @@ export const RecurrencePatternPicker = memo(
                       )
                     }
                     disabled={disabled}
-                    style={{ width: 80 }}
+                    size="small"
+                    style={{ width: 60 }}
                   />
-                  <Text>{renderIntervalLabel()}</Text>
+                  <span style={{ fontSize: 12, color: "#8c8c8c" }}>
+                    {renderIntervalLabel()}
+                  </span>
                 </Space>
-              </Col>
-            </Row>
+              </div>
+            </Col>
           )}
 
-          {/* 周几（仅周循环） */}
-          {showWeekdays && (
-            <Row gutter={16} align="top">
-              <Col span={6}>
-                <Text>选择星期</Text>
-              </Col>
-              <Col span={18}>
-                <Checkbox.Group
-                  value={value.recurrence_days}
-                  onChange={(v) =>
-                    handleChange({ recurrence_days: v as number[] })
-                  }
-                  disabled={disabled}
-                >
-                  <Space wrap>
-                    {Object.entries(WEEKDAY_LABELS).map(([day, label]) => (
-                      <Checkbox key={day} value={Number(day)}>
-                        {label}
-                      </Checkbox>
-                    ))}
-                  </Space>
-                </Checkbox.Group>
-              </Col>
-            </Row>
-          )}
-
-          {/* 月份（仅年循环） */}
-          {showMonth && (
-            <Row gutter={16} align="middle">
-              <Col span={6}>
-                <Text>选择月份</Text>
-              </Col>
-              <Col span={18}>
-                <Select
-                  value={value.recurrence_month}
-                  onChange={(v) => handleChange({ recurrence_month: v })}
-                  disabled={disabled}
-                  style={{ width: 120 }}
-                  options={Array.from({ length: 12 }, (_, i) => ({
-                    value: i + 1,
-                    label: `${i + 1}月`,
-                  }))}
-                />
-              </Col>
-            </Row>
-          )}
-
-          {/* 日期（月/年循环） */}
-          {showDayOfMonth && (
-            <Row gutter={16} align="middle">
-              <Col span={6}>
-                <Text>选择日期</Text>
-              </Col>
-              <Col span={18}>
-                <Select
-                  value={value.recurrence_day_of_month}
-                  onChange={(v) => handleChange({ recurrence_day_of_month: v })}
-                  disabled={disabled}
-                  style={{ width: 120 }}
-                  options={Array.from({ length: 31 }, (_, i) => ({
-                    value: i + 1,
-                    label: `${i + 1}日`,
-                  }))}
-                />
-              </Col>
-            </Row>
-          )}
-
-          {/* 执行时间 */}
           {showTimeOfDay && (
-            <Row gutter={16} align="middle">
-              <Col span={6}>
-                <Text>执行时间</Text>
-              </Col>
-              <Col span={18}>
+            <Col flex="auto">
+              <div style={{ display: "flex", alignItems: "center" }}>
+                <span style={labelStyle}>时间</span>
                 <TimePicker
                   value={dayjs(value.time_of_day, "HH:mm")}
                   onChange={(v) =>
@@ -233,43 +178,119 @@ export const RecurrencePatternPicker = memo(
                   }
                   format="HH:mm"
                   disabled={disabled}
-                  style={{ width: 120 }}
+                  size="small"
+                  style={{ width: 90 }}
                 />
-              </Col>
-            </Row>
-          )}
-
-          {/* 开始日期 */}
-          <Row gutter={16} align="middle">
-            <Col span={6}>
-              <Text>开始日期</Text>
+              </div>
             </Col>
-            <Col span={18}>
+          )}
+        </Row>
+
+        {/* 周几选择（仅周循环） */}
+        {showWeekdays && (
+          <Row style={rowStyle}>
+            <Col span={24}>
+              <div style={{ display: "flex", alignItems: "center" }}>
+                <span style={labelStyle}>星期</span>
+                <Checkbox.Group
+                  value={value.recurrence_days}
+                  onChange={(v) =>
+                    handleChange({ recurrence_days: v as number[] })
+                  }
+                  disabled={disabled}
+                >
+                  <Space size={2}>
+                    {Object.entries(WEEKDAY_LABELS).map(([day, label]) => (
+                      <Checkbox
+                        key={day}
+                        value={Number(day)}
+                        style={{ fontSize: 12 }}
+                      >
+                        {label}
+                      </Checkbox>
+                    ))}
+                  </Space>
+                </Checkbox.Group>
+              </div>
+            </Col>
+          </Row>
+        )}
+
+        {/* 月份 + 日期（月/年循环） */}
+        {(showMonth || showDayOfMonth) && (
+          <Row gutter={12} style={rowStyle}>
+            {showMonth && (
+              <Col flex="auto">
+                <div style={{ display: "flex", alignItems: "center" }}>
+                  <span style={labelStyle}>月份</span>
+                  <Select
+                    value={value.recurrence_month}
+                    onChange={(v) => handleChange({ recurrence_month: v })}
+                    disabled={disabled}
+                    size="small"
+                    style={{ width: 80 }}
+                    options={Array.from({ length: 12 }, (_, i) => ({
+                      value: i + 1,
+                      label: `${i + 1}月`,
+                    }))}
+                  />
+                </div>
+              </Col>
+            )}
+            {showDayOfMonth && (
+              <Col flex="auto">
+                <div style={{ display: "flex", alignItems: "center" }}>
+                  <span style={labelStyle}>日期</span>
+                  <Select
+                    value={value.recurrence_day_of_month}
+                    onChange={(v) =>
+                      handleChange({ recurrence_day_of_month: v })
+                    }
+                    disabled={disabled}
+                    size="small"
+                    style={{ width: 80 }}
+                    options={Array.from({ length: 31 }, (_, i) => ({
+                      value: i + 1,
+                      label: `${i + 1}日`,
+                    }))}
+                  />
+                </div>
+              </Col>
+            )}
+          </Row>
+        )}
+
+        {/* 第二行：开始日期 + 结束条件 */}
+        <Row gutter={12} style={{ ...rowStyle, marginBottom: 0 }}>
+          <Col flex="none">
+            <div style={{ display: "flex", alignItems: "center" }}>
+              <span style={labelStyle}>开始</span>
               <DatePicker
                 value={value.start_date}
                 onChange={(v) => handleChange({ start_date: v || dayjs() })}
                 disabled={disabled}
-                style={{ width: 150 }}
+                size="small"
+                style={{ width: 120 }}
               />
-            </Col>
-          </Row>
+            </div>
+          </Col>
 
-          {/* 结束条件 */}
-          <Row gutter={16} align="top">
-            <Col span={6}>
-              <Text>结束条件</Text>
-            </Col>
-            <Col span={18}>
+          <Col flex="auto">
+            <div style={{ display: "flex", alignItems: "center" }}>
+              <span style={labelStyle}>结束</span>
               <Radio.Group
                 value={value.end_type}
                 onChange={(e) => handleChange({ end_type: e.target.value })}
                 disabled={disabled}
+                size="small"
               >
-                <Space direction="vertical">
-                  <Radio value="never">永不结束</Radio>
-                  <Radio value="date">
-                    <Space>
-                      <span>指定日期</span>
+                <Space size={8}>
+                  <Radio value="never" style={{ fontSize: 12 }}>
+                    永不
+                  </Radio>
+                  <Radio value="date" style={{ fontSize: 12 }}>
+                    <Space size={4}>
+                      日期
                       {value.end_type === "date" && (
                         <DatePicker
                           value={value.end_date}
@@ -277,14 +298,15 @@ export const RecurrencePatternPicker = memo(
                             handleChange({ end_date: v || undefined })
                           }
                           disabled={disabled}
-                          style={{ width: 150 }}
+                          size="small"
+                          style={{ width: 110 }}
                         />
                       )}
                     </Space>
                   </Radio>
-                  <Radio value="count">
-                    <Space>
-                      <span>执行</span>
+                  <Radio value="count" style={{ fontSize: 12 }}>
+                    <Space size={4}>
+                      执行
                       {value.end_type === "count" && (
                         <InputNumber
                           min={1}
@@ -294,18 +316,19 @@ export const RecurrencePatternPicker = memo(
                             handleChange({ max_occurrences: v || 1 })
                           }
                           disabled={disabled}
-                          style={{ width: 80 }}
+                          size="small"
+                          style={{ width: 60 }}
                         />
                       )}
-                      <span>次后停止</span>
+                      次
                     </Space>
                   </Radio>
                 </Space>
               </Radio.Group>
-            </Col>
-          </Row>
-        </Space>
-      </Card>
+            </div>
+          </Col>
+        </Row>
+      </div>
     );
   },
 );

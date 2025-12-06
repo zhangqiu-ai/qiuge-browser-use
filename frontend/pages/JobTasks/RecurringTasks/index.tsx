@@ -39,6 +39,7 @@ import {
   RecurringTaskForm,
   InstanceHistoryModal,
 } from "./components";
+import { notificationIpc } from "../../../ipc/notificationIpc";
 
 const { Search } = Input;
 const { confirm } = Modal;
@@ -243,9 +244,38 @@ export const RecurringTasks = memo(() => {
   // 手动触发
   const handleTrigger = useCallback(
     async (id: string) => {
+      // 获取任务信息用于弹窗通知
+      const task = recurringTasks.find((t) => t.id === id);
+
+      // 执行触发
       await triggerRecurringTask(id);
+
+      // 如果任务启用了弹窗提醒，则显示通知
+      if (task?.enable_popup_reminder) {
+        try {
+          const notificationId = `recurring-manual-${id}-${Date.now()}`;
+          await notificationIpc.showNotification({
+            id: notificationId,
+            title: task.title,
+            content:
+              task.task_content || task.description || "循环任务已手动触发",
+            type: "recurring_task",
+            taskId: task.id,
+            priority:
+              (task.priority?.toLowerCase() as
+                | "low"
+                | "medium"
+                | "high"
+                | "urgent") || "medium",
+            scheduledAt: new Date().toISOString(),
+            duration: 10000,
+          });
+        } catch (error) {
+          console.error("Failed to show notification popup:", error);
+        }
+      }
     },
-    [triggerRecurringTask],
+    [triggerRecurringTask, recurringTasks],
   );
 
   // 查看历史
