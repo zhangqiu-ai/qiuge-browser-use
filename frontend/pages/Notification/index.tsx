@@ -115,7 +115,18 @@ const NotificationWindow = () => {
     return <div className="notification-loading" />;
   }
 
-  const config = priorityConfig[data.priority || "medium"];
+  // 确保 priority 是有效的值，转换为小写以匹配 priorityConfig 的 keys
+  const normalizedPriority = data.priority?.toLowerCase() as
+    | "low"
+    | "medium"
+    | "high"
+    | "urgent"
+    | undefined;
+  const validPriority =
+    normalizedPriority && normalizedPriority in priorityConfig
+      ? normalizedPriority
+      : "medium";
+  const config = priorityConfig[validPriority];
   const typeLabel = typeLabels[data.type] || "通知";
 
   return (

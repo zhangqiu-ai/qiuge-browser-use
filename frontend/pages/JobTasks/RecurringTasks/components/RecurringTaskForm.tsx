@@ -30,6 +30,30 @@ import {
 
 const { TextArea } = Input;
 
+// 优先级中文标签映射
+const PRIORITY_LABELS: Record<string, string> = {
+  low: "低",
+  LOW: "低",
+  medium: "中",
+  MEDIUM: "中",
+  high: "高",
+  HIGH: "高",
+  urgent: "紧急",
+  URGENT: "紧急",
+};
+
+// 任务类型中文标签映射
+const TASK_TYPE_LABELS: Record<string, string> = {
+  mold_modification: "改模",
+  MOLD_MODIFICATION: "改模",
+  new_mold: "新模",
+  NEW_MOLD: "新模",
+  product: "产品",
+  PRODUCT: "产品",
+  other: "其他",
+  OTHER: "其他",
+};
+
 interface RecurringTaskFormProps {
   visible: boolean;
   editingRecord: RecurringTask | null;
@@ -277,9 +301,9 @@ export const RecurringTaskForm = memo(
               <Form.Item name="task_type" label="任务类型">
                 <Select
                   placeholder="选择任务类型"
-                  options={Object.entries(taskTypes).map(([value, label]) => ({
+                  options={Object.entries(taskTypes).map(([, value]) => ({
                     value,
-                    label,
+                    label: TASK_TYPE_LABELS[value] || value,
                   }))}
                 />
               </Form.Item>
@@ -288,9 +312,9 @@ export const RecurringTaskForm = memo(
               <Form.Item name="priority" label="优先级">
                 <Select
                   placeholder="选择优先级"
-                  options={Object.entries(priorities).map(([value, label]) => ({
+                  options={Object.entries(priorities).map(([, value]) => ({
                     value,
-                    label,
+                    label: PRIORITY_LABELS[value] || value,
                   }))}
                 />
               </Form.Item>

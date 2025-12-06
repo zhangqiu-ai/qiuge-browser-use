@@ -164,7 +164,7 @@ export class RecurringTaskScheduler {
    */
   private async executeTask(task: any) {
     console.log(
-      `[RecurringTaskScheduler] Creating instance for recurring task: ${task.id} - ${task.title}`,
+      `[RecurringTaskScheduler] Creating instance for recurring task: ${task.id} - ${task.title}, priority: ${task.priority}`,
     );
 
     try {
@@ -210,7 +210,9 @@ export class RecurringTaskScheduler {
               instanceId: instance.id,
               title: task.title,
               description: task.description,
+              task_content: task.task_content,
               recurrence_type: task.recurrence_type,
+              priority: task.priority,
               enable_popup_reminder: task.enable_popup_reminder,
               type: "task_created", // 区分是创建通知还是提醒
             },
@@ -268,7 +270,9 @@ export class RecurringTaskScheduler {
                   id: task.id,
                   title: task.title,
                   description: task.description,
+                  task_content: task.task_content,
                   recurrence_type: task.recurrence_type,
+                  priority: task.priority,
                   enable_popup_reminder: task.enable_popup_reminder,
                   type: "reminder", // 区分是提醒通知
                 },
