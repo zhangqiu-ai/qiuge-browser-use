@@ -7,3 +7,4 @@ export * from "./windowControlHandler";
 export * from "./sysHandler";
 export * from "./jobTaskHandler";
 export * from "./notificationHandler";
+export * from "./databaseHandler";

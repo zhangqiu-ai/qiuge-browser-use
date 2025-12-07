@@ -27,10 +27,11 @@ export const filesHandler = {
     }
   },
 
-  // 打开文件所在目录
+  // 打开文件所在目录并选中文件
   openFileDirectory: async (filePath: string) => {
     try {
-      shell.openPath(filePath);
+      // 使用 showItemInFolder 打开文件所在目录并选中文件
+      shell.showItemInFolder(filePath);
     } catch (error) {
       console.error("Failed to open file directory:", error);
     }

@@ -8,7 +8,6 @@ import {
   Button,
   Modal,
   message,
-  Upload,
   Tooltip,
   Input,
 } from "antd";
@@ -19,30 +18,25 @@ import {
   SettingOutlined,
   CheckCircleOutlined,
   DatabaseOutlined,
-  UploadOutlined,
   DownloadOutlined,
-  DeleteOutlined,
   ExclamationCircleOutlined,
   PlayCircleOutlined,
   LockOutlined,
+  ReloadOutlined,
+  FolderOpenOutlined,
 } from "@ant-design/icons";
 import { useEffect, useState, useRef } from "react";
 import type { InputRef } from "antd";
 
 import { useSettingsStore, useAppStore, useGlobalStore } from "../../stores";
-import type { UploadProps } from "antd";
-import config from "../../../config";
 import { rendererIpc } from "../../ipc";
 
 const { Title, Text } = Typography;
 const { confirm } = Modal;
 
-interface BackupData {
-  tabs: any;
-  activeTabId: string | null;
-  whiteboards: Record<string, string>;
-  timestamp: string;
-  version: string;
+interface DatabaseSizeInfo {
+  size: number;
+  sizeFormatted: string;
 }
 
 const MODIFIERS = ["CTRL", "ALT", "SHIFT", "META"];
@@ -100,9 +94,12 @@ export const Settings = () => {
   const [saved, setSaved] = useState(false);
   const [backupLoading, setBackupLoading] = useState(false);
   const [restoreLoading, setRestoreLoading] = useState(false);
-  const [deleteLoading, setDeleteLoading] = useState(false);
   const [debugPasswordModalVisible, setDebugPasswordModalVisible] =
     useState(false);
+  const [databaseSize, setDatabaseSize] = useState<DatabaseSizeInfo | null>(
+    null,
+  );
+  const [databasePath, setDatabasePath] = useState<string>("");
   const [pendingDebugMode, setPendingDebugMode] = useState(false);
   const [debugPassword, setDebugPassword] = useState("");
   const [passwordError, setPasswordError] = useState("");
@@ -152,9 +149,23 @@ export const Settings = () => {
       await getDebugMode();
     };
 
+    const fetchDatabaseInfo = async () => {
+      try {
+        const [sizeInfo, dbPath] = await Promise.all([
+          rendererIpc.getDatabaseSize(),
+          rendererIpc.getDatabasePath(),
+        ]);
+        setDatabaseSize(sizeInfo);
+        setDatabasePath(dbPath);
+      } catch (error) {
+        console.error("获取数据库信息失败:", error);
+      }
+    };
+
     fetchVersion();
     fetchAutoLaunch();
     fetchDebugMode();
+    fetchDatabaseInfo();
   }, [getAppVersion, getAutoLaunch, getDebugMode]);
 
   // Handle language change
@@ -211,230 +222,110 @@ export const Settings = () => {
     setTimeout(() => setSaved(false), 2000);
   };
 
-  // // 获取相关的localStorage键
-  // const getWhiteboardKey = (id: string) => `whiteboard-${id}`;
-
-  // Backup all whiteboard data
-  const handleBackupData = async () => {
+  // 备份数据库
+  const handleBackupDatabase = async () => {
     try {
       setBackupLoading(true);
 
-      // Collect all whiteboard data
-      const backupData: BackupData = {
-        tabs: null,
-        activeTabId: null,
-        whiteboards: {},
-        timestamp: new Date().toISOString(),
-        version: "1.0",
-      };
+      const result = await rendererIpc.backupDatabase();
 
-      // Get tabs data
-      const savedTabsJson = localStorage.getItem(
-        config.localStorageKeys.settingsStorage,
-      );
-      if (savedTabsJson) {
-        backupData.tabs = JSON.parse(savedTabsJson);
-      }
-
-      // Get active tab
-      const activeTab = localStorage.getItem(
-        config.localStorageKeys.settingsStorage,
-      );
-      if (activeTab) {
-        backupData.activeTabId = activeTab;
-      }
-
-      // Collect all whiteboard data
-      const allKeys = Object.keys(localStorage);
-      const whiteboardKeys = allKeys.filter(
-        (key) =>
-          key.startsWith("whiteboard-") &&
-          key !== config.localStorageKeys.settingsStorage,
-      );
-
-      for (const key of whiteboardKeys) {
-        const data = localStorage.getItem(key);
-        if (data) {
-          backupData.whiteboards[key] = data;
+      if (result.success) {
+        message.success(`数据库备份成功: ${result.filePath}`);
+      } else {
+        if (!result.message.includes("取消")) {
+          message.warning(result.message);
         }
       }
-
-      // Create a JSON blob and trigger download
-      const blob = new Blob([JSON.stringify(backupData, null, 2)], {
-        type: "application/json",
-      });
-      const url = URL.createObjectURL(blob);
-
-      // Determine filename with date
-      const date = new Date();
-      const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-      const filename = `whiteboard-backup-${dateStr}.json`;
-
-      // Create download link and trigger click
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-
-      // Clean up URL object
-      setTimeout(() => URL.revokeObjectURL(url), 100);
-
-      // message.success("数据已成功备份");
     } catch (error) {
-      console.error("备份数据失败:", error);
-      message.error("备份数据失败");
+      console.error("备份数据库失败:", error);
+      message.error("备份数据库失败");
     } finally {
       setBackupLoading(false);
     }
   };
 
-  // Handle file upload for restore
-  const handleRestore = async (file: File) => {
-    try {
-      setRestoreLoading(true);
-
-      // Read file content
-      const reader = new FileReader();
-
-      reader.onload = async (e) => {
-        try {
-          const content = e.target?.result as string;
-          const backupData = JSON.parse(content) as BackupData;
-
-          // Validate backup data structure
-          if (!backupData.version || !backupData.timestamp) {
-            message.error("无效的备份文件格式");
-            setRestoreLoading(false);
-            return;
-          }
-
-          // Confirm restore
-          confirm({
-            title: "确认恢复数据",
-            icon: <ExclamationCircleOutlined />,
-            content: "恢复将覆盖当前所有数据，此操作不可撤销，是否继续？",
-            okText: "恢复",
-            cancelText: "取消",
-            onOk: async () => {
-              // Restore tabs
-              if (backupData.tabs) {
-                localStorage.setItem(
-                  config.localStorageKeys.settingsStorage,
-                  JSON.stringify(backupData.tabs),
-                );
-              }
-
-              // Restore active tab
-              if (backupData.activeTabId) {
-                localStorage.setItem(
-                  config.localStorageKeys.settingsStorage,
-                  backupData.activeTabId,
-                );
-              }
-
-              // Restore whiteboard data
-              if (backupData.whiteboards) {
-                for (const [key, value] of Object.entries(
-                  backupData.whiteboards,
-                )) {
-                  localStorage.setItem(key, value);
-                }
-              }
-
-              message.success("数据已成功恢复，页面将在3秒后刷新");
-
-              // Reload the page after a short delay
-              setTimeout(() => {
-                window.location.reload();
-              }, 3000);
-            },
-            onCancel() {
-              setRestoreLoading(false);
-            },
-          });
-        } catch (parseError) {
-          console.error("解析备份文件失败:", parseError);
-          message.error("无法解析备份文件");
-          setRestoreLoading(false);
-        }
-      };
-
-      reader.onerror = () => {
-        message.error("读取文件失败");
-        setRestoreLoading(false);
-      };
-
-      reader.readAsText(file);
-
-      return false; // Prevent Upload component's default upload behavior
-    } catch (error) {
-      console.error("恢复数据失败:", error);
-      message.error("恢复数据失败");
-      setRestoreLoading(false);
-      return false;
-    }
-  };
-
-  // Handle delete all data
-  const handleDeleteAllData = () => {
+  // 恢复数据库
+  const handleRestoreDatabase = () => {
     confirm({
-      title: "确认删除所有数据",
+      title: "确认恢复数据库",
       icon: <ExclamationCircleOutlined />,
-      content:
-        "此操作将删除所有数据，恢复到初始状态。此操作不可撤销，是否继续？",
-      okText: "删除",
-      okType: "danger",
+      content: (
+        <div>
+          <p>恢复操作将会：</p>
+          <ul className="list-disc pl-5 mt-2">
+            <li>自动备份当前数据库</li>
+            <li>用选择的备份文件替换当前数据库</li>
+            <li>需要重启应用以使更改生效</li>
+          </ul>
+          <p className="mt-2 text-orange-500">此操作不可撤销，是否继续？</p>
+        </div>
+      ),
+      okText: "继续恢复",
       cancelText: "取消",
       onOk: async () => {
         try {
-          setDeleteLoading(true);
+          setRestoreLoading(true);
 
-          // Get all keys from localStorage
-          const allKeys = Object.keys(localStorage);
-          const whiteboardKeys = allKeys.filter((key) =>
-            key.startsWith("whiteboard-"),
-          );
+          const result = await rendererIpc.restoreDatabase();
 
-          // Remove all whiteboard data
-          whiteboardKeys.forEach((key) => {
-            localStorage.removeItem(key);
-          });
+          if (result.success) {
+            message.success(result.message);
 
-          // Create initial data
-          localStorage.setItem(
-            config.localStorageKeys.settingsStorage,
-            JSON.stringify([
-              { id: "default", title: "白板 1", isModified: false },
-            ]),
-          );
-          localStorage.setItem(
-            config.localStorageKeys.settingsStorage,
-            "default",
-          );
-
-          message.success("所有数据已删除，页面将在3秒后刷新");
-
-          // Reload the page after a short delay
-          setTimeout(() => {
-            window.location.reload();
-          }, 3000);
+            if (result.requiresRestart) {
+              // 提示用户重启应用
+              confirm({
+                title: "需要重启应用",
+                icon: <ExclamationCircleOutlined />,
+                content:
+                  "数据库已恢复，需要重启应用以加载新数据。是否立即重启？",
+                okText: "立即重启",
+                cancelText: "稍后重启",
+                onOk: async () => {
+                  await rendererIpc.restartApp();
+                },
+              });
+            }
+          } else {
+            if (!result.message.includes("取消")) {
+              message.warning(result.message);
+            }
+          }
         } catch (error) {
-          console.error("删除数据失败:", error);
-          message.error("删除数据失败");
+          console.error("恢复数据库失败:", error);
+          message.error("恢复数据库失败");
         } finally {
-          setDeleteLoading(false);
+          setRestoreLoading(false);
         }
       },
     });
   };
 
-  // Props for the upload component
-  const uploadProps: UploadProps = {
-    beforeUpload: handleRestore,
-    showUploadList: false,
-    accept: ".json",
+  // 打开数据库所在目录
+  const handleOpenDatabaseDirectory = async () => {
+    try {
+      if (databasePath) {
+        await rendererIpc.openFileDirectory(databasePath);
+      }
+    } catch (error) {
+      console.error("打开数据库目录失败:", error);
+      message.error("打开数据库目录失败");
+    }
+  };
+
+  // 刷新数据库信息
+  const refreshDatabaseInfo = async () => {
+    try {
+      const [sizeInfo, dbPath] = await Promise.all([
+        rendererIpc.getDatabaseSize(),
+        rendererIpc.getDatabasePath(),
+      ]);
+      setDatabaseSize(sizeInfo);
+      setDatabasePath(dbPath);
+      message.success("数据库信息已刷新");
+    } catch (error) {
+      console.error("刷新数据库信息失败:", error);
+      message.error("刷新数据库信息失败");
+    }
   };
 
   // Get minimizeOnEsc status
@@ -845,30 +736,74 @@ export const Settings = () => {
                   level={4}
                   className={`mb-0 ${isDarkMode ? "text-white" : "text-gray-800"}`}
                 >
-                  数据管理
+                  数据库管理
                 </Title>
               </div>
 
               <div className={`flex flex-col`}>
-                {/* Backup */}
+                {/* Database Info */}
+                <div className="p-4 rounded-lg transition-all duration-300 mb-4">
+                  <div className="flex justify-between items-center mb-2">
+                    <Text
+                      className={`block text-base font-medium ${isDarkMode ? "text-white" : "text-gray-800"}`}
+                    >
+                      数据库信息
+                    </Text>
+                    <Tooltip title="刷新数据库信息">
+                      <Button
+                        icon={<ReloadOutlined />}
+                        size="small"
+                        type="text"
+                        onClick={refreshDatabaseInfo}
+                      />
+                    </Tooltip>
+                  </div>
+                  <div
+                    className={`text-sm ${isDarkMode ? "text-gray-400" : "text-gray-500"}`}
+                  >
+                    <div className="flex items-center gap-2 mb-1">
+                      <span>数据库大小:</span>
+                      <span className="font-medium">
+                        {databaseSize?.sizeFormatted || "加载中..."}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span>存储位置:</span>
+                      <Tooltip title={databasePath || "加载中..."}>
+                        <Button
+                          type="link"
+                          size="small"
+                          icon={<FolderOpenOutlined />}
+                          className="p-0 h-auto"
+                          onClick={handleOpenDatabaseDirectory}
+                          disabled={!databasePath}
+                        >
+                          打开目录
+                        </Button>
+                      </Tooltip>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Backup Database */}
                 <div className="flex justify-between items-center p-4 rounded-lg transition-all duration-300 hover:bg-opacity-80 mb-4">
                   <div>
                     <Text
                       className={`block text-base font-medium ${isDarkMode ? "text-white" : "text-gray-800"}`}
                     >
-                      备份数据
+                      备份数据库
                     </Text>
                     <Text
                       className={`text-sm mt-1 block ${isDarkMode ? "text-gray-400" : "text-gray-500"}`}
                     >
-                      将所有数据备份到本地文件
+                      将数据库文件备份到本地
                     </Text>
                   </div>
-                  <Tooltip title="备份所有数据">
+                  <Tooltip title="备份数据库">
                     <Button
                       icon={<DownloadOutlined />}
                       type="primary"
-                      onClick={handleBackupData}
+                      onClick={handleBackupDatabase}
                       loading={backupLoading}
                       ghost={isDarkMode}
                     >
@@ -877,54 +812,28 @@ export const Settings = () => {
                   </Tooltip>
                 </div>
 
-                {/* Restore */}
-                <div className="flex justify-between items-center p-4 rounded-lg transition-all duration-300 hover:bg-opacity-80 mb-4">
-                  <div>
-                    <Text
-                      className={`block text-base font-medium ${isDarkMode ? "text-white" : "text-gray-800"}`}
-                    >
-                      恢复数据
-                    </Text>
-                    <Text
-                      className={`text-sm mt-1 block ${isDarkMode ? "text-gray-400" : "text-gray-500"}`}
-                    >
-                      从备份文件恢复所数据
-                    </Text>
-                  </div>
-                  <Upload {...uploadProps}>
-                    <Button
-                      icon={<UploadOutlined />}
-                      loading={restoreLoading}
-                      ghost={isDarkMode}
-                    >
-                      选择备份文件
-                    </Button>
-                  </Upload>
-                </div>
-
-                {/* Delete All */}
+                {/* Restore Database */}
                 <div className="flex justify-between items-center p-4 rounded-lg transition-all duration-300 hover:bg-opacity-80">
                   <div>
                     <Text
                       className={`block text-base font-medium ${isDarkMode ? "text-white" : "text-gray-800"}`}
                     >
-                      删除所有数据
+                      恢复数据库
                     </Text>
                     <Text
                       className={`text-sm mt-1 block ${isDarkMode ? "text-gray-400" : "text-gray-500"}`}
                     >
-                      删除所有数据并恢复到初始状态
+                      从备份文件恢复数据库
                     </Text>
                   </div>
-                  <Tooltip title="危险操作: 删除所有数据">
+                  <Tooltip title="从备份恢复数据库">
                     <Button
-                      icon={<DeleteOutlined />}
-                      danger
-                      onClick={handleDeleteAllData}
-                      loading={deleteLoading}
+                      icon={<ReloadOutlined />}
+                      onClick={handleRestoreDatabase}
+                      loading={restoreLoading}
                       ghost={isDarkMode}
                     >
-                      删除
+                      恢复
                     </Button>
                   </Tooltip>
                 </div>

@@ -7,6 +7,7 @@ import {
   sysHandler,
   jobTaskHandler,
   notificationHandler,
+  databaseHandler,
 } from ".";
 import config from "../../config";
 import { NotificationData } from "./notificationHandler";
@@ -26,6 +27,7 @@ const mainHandle = (mainWindow: BrowserWindow) => {
     sysKeys,
     jobTaskKeys,
     notificationKeys,
+    databaseKeys,
   } = config.ipcKeys;
   [
     ...Object.values(dirKeys),
@@ -36,6 +38,7 @@ const mainHandle = (mainWindow: BrowserWindow) => {
     ...Object.values(sysKeys),
     ...Object.values(jobTaskKeys),
     ...Object.values(notificationKeys),
+    ...Object.values(databaseKeys),
   ].forEach((key) => {
     if (typeof key === "string") {
       ipcMain.removeHandler(key);
@@ -207,6 +210,23 @@ const mainHandle = (mainWindow: BrowserWindow) => {
   // 监听通知窗口关闭事件
   ipcMain.on("notification-close", (_event, id: string) => {
     notificationHandler.hide(id);
+  });
+
+  // 数据库备份/恢复相关
+  ipcMain.handle(databaseKeys.backupDatabase, async () => {
+    return await databaseHandler.backupDatabase();
+  });
+
+  ipcMain.handle(databaseKeys.restoreDatabase, async () => {
+    return await databaseHandler.restoreDatabase();
+  });
+
+  ipcMain.handle(databaseKeys.getDatabasePath, async () => {
+    return databaseHandler.getDatabasePath();
+  });
+
+  ipcMain.handle(databaseKeys.getDatabaseSize, async () => {
+    return await databaseHandler.getDatabaseSize();
   });
 };
 

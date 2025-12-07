@@ -6,6 +6,7 @@ import { httpIpc } from "./httpIpc";
 import { sysIpc } from "./sysIpc";
 import { jobTaskIpc } from "./jobTaskIpc";
 import { notificationIpc } from "./notificationIpc";
+import { databaseIpc } from "./databaseIpc";
 
 // 导出所有ipc
 export const rendererIpc = {
@@ -17,7 +18,15 @@ export const rendererIpc = {
   ...sysIpc,
   ...jobTaskIpc,
   ...notificationIpc,
+  ...databaseIpc,
 };
 
 // 单独导出通知 IPC 以便直接使用
 export { notificationIpc };
+
+// 导出数据库 IPC 类型
+export type {
+  DatabaseBackupResult,
+  DatabaseRestoreResult,
+  DatabaseSizeInfo,
+} from "./databaseIpc";

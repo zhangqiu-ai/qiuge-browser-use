@@ -517,6 +517,12 @@ const config = {
       hideAllNotifications: "hideAllNotifications",
       notificationAction: "notificationAction",
     },
+    databaseKeys: {
+      backupDatabase: "backupDatabase",
+      restoreDatabase: "restoreDatabase",
+      getDatabasePath: "getDatabasePath",
+      getDatabaseSize: "getDatabaseSize",
+    },
   },
   appStoreKeys: {
     debugMode: "debugMode",
