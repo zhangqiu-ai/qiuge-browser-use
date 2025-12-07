@@ -94,6 +94,9 @@ export enum Permission {
 
   // 模具材料管理权限
   STEEL_MANAGEMENT_READ = "steel_management:read",
+
+  // 聊天权限
+  CHAT_ACCESS = "chat:access",
 }
 
 // 默认角色权限配置
@@ -159,6 +162,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleType, Permission[]> = {
     // 材料模块权限
     Permission.PLASTICS_MANAGEMENT_READ,
     Permission.STEEL_MANAGEMENT_READ,
+    // 聊天权限
+    Permission.CHAT_ACCESS,
   ],
   [RoleType.ADMIN]: [
     // 工作任务权限
@@ -181,10 +186,10 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleType, Permission[]> = {
     Permission.WRITE_TASK_TEMPLATE,
     Permission.DELETE_TASK_TEMPLATE,
     Permission.ADMIN_TASK_TEMPLATE,
+    // 聊天权限
+    Permission.CHAT_ACCESS,
   ],
   [RoleType.USER]: [
-    // 数据权限（业务数据查看）
-    Permission.VIEW_DATA,
     // 工作任务权限
     Permission.JOB_TASK_CREATE,
     Permission.JOB_TASK_READ,
@@ -196,10 +201,10 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleType, Permission[]> = {
     Permission.REGULAR_TASK_UPDATE,
     Permission.REGULAR_TASK_DELETE,
     // 循环任务权限
-    Permission.RECURRING_TASK_CREATE,
-    Permission.RECURRING_TASK_READ,
-    Permission.RECURRING_TASK_UPDATE,
-    Permission.RECURRING_TASK_DELETE,
+    // Permission.RECURRING_TASK_CREATE,
+    // Permission.RECURRING_TASK_READ,
+    // Permission.RECURRING_TASK_UPDATE,
+    // Permission.RECURRING_TASK_DELETE,
     // 任务模板权限
     Permission.READ_TASK_TEMPLATE,
     Permission.WRITE_TASK_TEMPLATE,
@@ -277,6 +282,8 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   // 材料模块权限
   [Permission.PLASTICS_MANAGEMENT_READ]: "塑胶材料读取权限",
   [Permission.STEEL_MANAGEMENT_READ]: "模具材料读取权限",
+  // 聊天权限
+  [Permission.CHAT_ACCESS]: "访问聊天功能",
   // Dashboard权限
   [Permission.VIEW_DASHBOARD]: "查看仪表板",
   // 报价单权限

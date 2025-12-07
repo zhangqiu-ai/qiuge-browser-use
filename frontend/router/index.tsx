@@ -70,7 +70,7 @@ export const routes: AppRoute[] = [
     icon: <DashboardOutlined />,
     element: <Dashboard />,
     hideInMenu: false,
-    requiredAnyPermissions: ["dashboard: view"],
+    requiredAnyPermissions: ["dashboard:view"],
   },
   {
     path: config.routeKeys.jobTasks.path,
@@ -347,6 +347,7 @@ export const routes: AppRoute[] = [
     name: config.routeKeys.myChat.name,
     icon: <WechatOutlined />,
     hideInMenu: false,
+    requiredAnyPermissions: ["chat:access"],
     children: [
       {
         path: config.routeKeys.chat.path,
@@ -355,6 +356,7 @@ export const routes: AppRoute[] = [
         icon: <MessageOutlined />,
         element: <Chat />,
         hideInMenu: false,
+        requiredAnyPermissions: ["chat:access"],
       },
       {
         path: config.routeKeys.contacts.path,
@@ -363,6 +365,7 @@ export const routes: AppRoute[] = [
         icon: <ContactsOutlined />,
         element: <Contacts />,
         hideInMenu: false,
+        requiredAnyPermissions: ["chat:access"],
       },
       {
         path: config.routeKeys.favorites.path,
@@ -371,6 +374,7 @@ export const routes: AppRoute[] = [
         icon: <StarOutlined />,
         element: <Favorites />,
         hideInMenu: false,
+        requiredAnyPermissions: ["chat:access"],
       },
     ],
   },
