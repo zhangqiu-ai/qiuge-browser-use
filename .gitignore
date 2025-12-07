@@ -43,7 +43,6 @@ release-builds/
 prisma/migrations/
 
 # Database
-*.db
 *.db-journal
 
 # Logs directory
