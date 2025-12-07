@@ -1,9 +1,9 @@
 {
-  "name": "qiuge-erp",
+  "name": "qiuge-helper",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
-  "description": "mold management system",
+  "description": "秋割助手 - QiuGe Helper",
   "author": {
     "name": "qiu ge",
     "email": "aizhangqiu@gmail.com"
@@ -32,8 +32,8 @@
     "lint:lint-staged": "lint-staged"
   },
   "build": {
-    "productName": "qiuge-erp",
-    "appId": "com.qiuge.qiuge-erp",
+    "productName": "QiuGe Helper",
+    "appId": "com.qiuge.qiuge-helper",
     "extraResources": [
       {
         "from": "node_modules/.prisma",
