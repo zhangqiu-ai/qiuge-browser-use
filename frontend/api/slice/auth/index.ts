@@ -14,6 +14,7 @@ import type {
   UserLoginRequest,
   UserLoginResponse,
   AvatarUpdateData,
+  CheckAvailabilityResponse,
 } from "./types";
 import { message } from "antd";
 
@@ -128,6 +129,22 @@ export const authApi = {
     const response = await myAxios.post<ResetPasswordResponse>(
       config.apiPaths.auth.resetPassword,
       data,
+    );
+    return response.data;
+  },
+
+  // 检查邮箱可用性
+  checkEmailAvailability: async (email: string) => {
+    const response = await myAxios.get<CheckAvailabilityResponse>(
+      `/api/v1/users/check-email?email=${encodeURIComponent(email)}`,
+    );
+    return response.data;
+  },
+
+  // 检查用户名可用性
+  checkUsernameAvailability: async (username: string) => {
+    const response = await myAxios.get<CheckAvailabilityResponse>(
+      `/api/v1/users/check-username?username=${encodeURIComponent(username)}`,
     );
     return response.data;
   },

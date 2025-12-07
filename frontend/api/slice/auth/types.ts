@@ -125,3 +125,14 @@ export interface ChangePasswordResponse {
   message: string;
   success: boolean;
 }
+
+// 检查可用性请求
+export interface CheckAvailabilityRequest {
+  value: string;
+}
+
+// 检查可用性响应
+export interface CheckAvailabilityResponse {
+  available: boolean;
+  message: string;
+}

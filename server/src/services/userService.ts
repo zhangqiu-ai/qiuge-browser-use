@@ -70,6 +70,44 @@ export class UserService {
     });
   }
 
+  // 根据用户名获取用户
+  async getUserByUsername(username: string): Promise<User | null> {
+    return await this.prisma.user.findFirst({
+      where: { username },
+      include: {
+        role: true,
+      },
+    });
+  }
+
+  // 检查邮箱是否可用（可排除指定用户）
+  async isEmailAvailable(
+    email: string,
+    excludeUserId?: string,
+  ): Promise<boolean> {
+    const user = await this.prisma.user.findUnique({
+      where: { email },
+      select: { id: true },
+    });
+    if (!user) return true;
+    // 如果找到的用户就是被排除的用户，则邮箱可用
+    return excludeUserId ? user.id === excludeUserId : false;
+  }
+
+  // 检查用户名是否可用（可排除指定用户）
+  async isUsernameAvailable(
+    username: string,
+    excludeUserId?: string,
+  ): Promise<boolean> {
+    const user = await this.prisma.user.findFirst({
+      where: { username },
+      select: { id: true },
+    });
+    if (!user) return true;
+    // 如果找到的用户就是被排除的用户，则用户名可用
+    return excludeUserId ? user.id === excludeUserId : false;
+  }
+
   // 获取所有用户
   async getAllUsers(
     limit: number = 100,

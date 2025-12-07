@@ -168,6 +168,34 @@ export class UserRoutes {
       const { id } = req.params;
       const userData: UserUpdate = req.body;
 
+      // 检查邮箱唯一性（如果要更新邮箱）
+      if (userData.email) {
+        const isEmailAvailable = await this.userService.isEmailAvailable(
+          userData.email,
+          id,
+        );
+        if (!isEmailAvailable) {
+          return res.status(400).json({
+            error: "邮箱已被其他用户使用",
+            field: "email",
+          });
+        }
+      }
+
+      // 检查用户名唯一性（如果要更新用户名）
+      if (userData.username) {
+        const isUsernameAvailable = await this.userService.isUsernameAvailable(
+          userData.username,
+          id,
+        );
+        if (!isUsernameAvailable) {
+          return res.status(400).json({
+            error: "用户名已被其他用户使用",
+            field: "username",
+          });
+        }
+      }
+
       const user = await this.userService.updateUser(id, userData);
       if (!user) {
         return res.status(404).json({ error: "用户不存在" });
@@ -188,6 +216,34 @@ export class UserRoutes {
     try {
       const { id } = req.params;
       const userData: UserUpdateMe = req.body;
+
+      // 检查邮箱唯一性（如果要更新邮箱）
+      if (userData.email) {
+        const isEmailAvailable = await this.userService.isEmailAvailable(
+          userData.email,
+          id,
+        );
+        if (!isEmailAvailable) {
+          return res.status(400).json({
+            error: "邮箱已被其他用户使用",
+            field: "email",
+          });
+        }
+      }
+
+      // 检查用户名唯一性（如果要更新用户名）
+      if (userData.username) {
+        const isUsernameAvailable = await this.userService.isUsernameAvailable(
+          userData.username,
+          id,
+        );
+        if (!isUsernameAvailable) {
+          return res.status(400).json({
+            error: "用户名已被其他用户使用",
+            field: "username",
+          });
+        }
+      }
 
       // 只允许更新特定字段
       const allowedFields: UserUpdateMe = {

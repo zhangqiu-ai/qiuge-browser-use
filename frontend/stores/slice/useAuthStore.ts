@@ -78,9 +78,12 @@ export const useAuthStore = create<AuthState>()(
 
           message.error("登录失败");
           return false;
-        } catch (error) {
+        } catch (error: any) {
           console.error("Login error:", error);
-          message.error("登录失败，请检查用户名和密码");
+          // 提取后端返回的具体错误信息
+          const errorMessage =
+            error.response?.data?.error || "登录失败，请检查用户名和密码";
+          message.error(errorMessage);
           return false;
         }
       },
@@ -137,9 +140,12 @@ export const useAuthStore = create<AuthState>()(
 
           message.error("发送验证码失败");
           return null;
-        } catch (error) {
+        } catch (error: any) {
           console.error("Request register code error:", error);
-          message.error("发送验证码失败，请稍后重试");
+          // 提取后端返回的具体错误信息
+          const errorMessage =
+            error.response?.data?.error || "发送验证码失败，请稍后重试";
+          message.error(errorMessage);
           return null;
         }
       },
@@ -155,9 +161,12 @@ export const useAuthStore = create<AuthState>()(
 
           message.error("注册失败");
           return false;
-        } catch (error) {
+        } catch (error: any) {
           console.error("Register error:", error);
-          message.error("注册失败，请稍后重试");
+          // 提取后端返回的具体错误信息
+          const errorMessage =
+            error.response?.data?.error || "注册失败，请稍后重试";
+          message.error(errorMessage);
           return false;
         }
       },
@@ -174,9 +183,12 @@ export const useAuthStore = create<AuthState>()(
 
           message.error("发送验证码失败");
           return null;
-        } catch (error) {
+        } catch (error: any) {
           console.error("Request reset code error:", error);
-          message.error("发送验证码失败，请稍后重试");
+          // 提取后端返回的具体错误信息
+          const errorMessage =
+            error.response?.data?.error || "发送验证码失败，请稍后重试";
+          message.error(errorMessage);
           return null;
         }
       },
@@ -192,9 +204,12 @@ export const useAuthStore = create<AuthState>()(
 
           message.error("密码重置失败");
           return false;
-        } catch (error) {
+        } catch (error: any) {
           console.error("Reset password error:", error);
-          message.error("密码重置失败，请稍后重试");
+          // 提取后端返回的具体错误信息
+          const errorMessage =
+            error.response?.data?.error || "密码重置失败，请稍后重试";
+          message.error(errorMessage);
           return false;
         }
       },

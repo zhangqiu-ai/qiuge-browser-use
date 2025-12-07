@@ -140,6 +140,18 @@ export class AuthRoutes {
       this.getResetPasswordCode.bind(this),
     );
 
+    // 检查邮箱可用性
+    this.router.get(
+      "/api/v1/users/check-email",
+      this.checkEmailAvailability.bind(this),
+    );
+
+    // 检查用户名可用性
+    this.router.get(
+      "/api/v1/users/check-username",
+      this.checkUsernameAvailability.bind(this),
+    );
+
     // 测试 token 有效性
     this.router.post(
       "/api/v1/login/test-token",
@@ -292,9 +304,37 @@ export class AuthRoutes {
 
       const updateData = req.body;
       const userId = req.user.sub;
+      const userService = this.authService.getUserService();
+
+      // 检查邮箱唯一性（如果要更新邮箱）
+      if (updateData.email) {
+        const isEmailAvailable = await userService.isEmailAvailable(
+          updateData.email,
+          userId,
+        );
+        if (!isEmailAvailable) {
+          return res.status(400).json({
+            error: "邮箱已被其他用户使用",
+            field: "email",
+          });
+        }
+      }
+
+      // 检查用户名唯一性（如果要更新用户名）
+      if (updateData.username) {
+        const isUsernameAvailable = await userService.isUsernameAvailable(
+          updateData.username,
+          userId,
+        );
+        if (!isUsernameAvailable) {
+          return res.status(400).json({
+            error: "用户名已被其他用户使用",
+            field: "username",
+          });
+        }
+      }
 
       // 调用 UserService 的更新方法
-      const userService = this.authService.getUserService();
       const updatedUser = await userService.updateUser(userId, updateData);
 
       if (!updatedUser) {
@@ -504,11 +544,26 @@ export class AuthRoutes {
 
       // 检查邮箱是否已存在
       const userService = this.authService.getUserService();
-      const existingUser = await userService.getUserByEmail(signupData.email);
-      if (existingUser) {
+      const existingUserByEmail = await userService.getUserByEmail(
+        signupData.email,
+      );
+      if (existingUserByEmail) {
         console.log("邮箱已存在:", signupData.email);
         return res.status(400).json({
-          error: "邮箱已存在",
+          error: "邮箱已被注册",
+          field: "email",
+        });
+      }
+
+      // 检查用户名是否已存在
+      const existingUserByUsername = await userService.getUserByUsername(
+        signupData.username,
+      );
+      if (existingUserByUsername) {
+        console.log("用户名已存在:", signupData.username);
+        return res.status(400).json({
+          error: "用户名已被占用",
+          field: "username",
         });
       }
 
@@ -692,6 +747,77 @@ export class AuthRoutes {
       console.error("获取重置密码验证码错误:", error);
       res.status(500).json({
         error: "获取重置密码验证码失败",
+      });
+    }
+  }
+
+  // 检查邮箱可用性
+  private async checkEmailAvailability(req: Request, res: Response) {
+    try {
+      const { email } = req.query;
+
+      if (!email) {
+        return res.status(400).json({
+          error: "邮箱是必填字段",
+        });
+      }
+
+      // 验证邮箱格式
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(email as string)) {
+        return res.status(400).json({
+          error: "邮箱格式不正确",
+          available: false,
+        });
+      }
+
+      const userService = this.authService.getUserService();
+      const isAvailable = await userService.isEmailAvailable(email as string);
+
+      res.json({
+        available: isAvailable,
+        message: isAvailable ? "邮箱可用" : "邮箱已被注册",
+      });
+    } catch (error) {
+      console.error("检查邮箱可用性错误:", error);
+      res.status(500).json({
+        error: "检查邮箱可用性失败",
+      });
+    }
+  }
+
+  // 检查用户名可用性
+  private async checkUsernameAvailability(req: Request, res: Response) {
+    try {
+      const { username } = req.query;
+
+      if (!username) {
+        return res.status(400).json({
+          error: "用户名是必填字段",
+        });
+      }
+
+      // 验证用户名格式（至少2个字符）
+      if ((username as string).length < 2) {
+        return res.status(400).json({
+          error: "用户名最少2个字符",
+          available: false,
+        });
+      }
+
+      const userService = this.authService.getUserService();
+      const isAvailable = await userService.isUsernameAvailable(
+        username as string,
+      );
+
+      res.json({
+        available: isAvailable,
+        message: isAvailable ? "用户名可用" : "用户名已被占用",
+      });
+    } catch (error) {
+      console.error("检查用户名可用性错误:", error);
+      res.status(500).json({
+        error: "检查用户名可用性失败",
       });
     }
   }

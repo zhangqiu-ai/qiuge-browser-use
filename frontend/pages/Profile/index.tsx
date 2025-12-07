@@ -105,9 +105,12 @@ export const Profile = () => {
       await useAuthStore.getState().getUserInfo();
       setEditMode(false);
       message.success(t("profileUpdated"));
-    } catch (error) {
+    } catch (error: any) {
       console.error("Update failed:", error);
-      message.error(t("profileUpdateFailed"));
+      // 提取后端返回的具体错误信息
+      const errorMessage =
+        error.response?.data?.error || t("profileUpdateFailed");
+      message.error(errorMessage);
     } finally {
       setLoading(false);
     }
@@ -161,9 +164,11 @@ export const Profile = () => {
         message.success(t("verificationCodeSent"));
         setCountdown(60); // 60秒倒计时
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error("Send code error:", error);
-      message.error(t("sendCodeFailed"));
+      // 提取后端返回的具体错误信息
+      const errorMessage = error.response?.data?.error || t("sendCodeFailed");
+      message.error(errorMessage);
     } finally {
       setSendingCode(false);
     }
@@ -182,9 +187,12 @@ export const Profile = () => {
       await authApi.resetPasswordApi(resetData);
       message.success(t("passwordUpdated"));
       passwordForm.resetFields();
-    } catch (error) {
+    } catch (error: any) {
       console.error("Reset password error:", error);
-      message.error(t("passwordUpdateFailed"));
+      // 提取后端返回的具体错误信息
+      const errorMessage =
+        error.response?.data?.error || t("passwordUpdateFailed");
+      message.error(errorMessage);
     } finally {
       setResetPasswordLoading(false);
     }
