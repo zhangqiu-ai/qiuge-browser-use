@@ -1,8 +1,13 @@
 // 导入开源组件
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ConfigProvider, theme } from "antd";
-import { useRoutes, Navigate, useLocation } from "react-router-dom";
+import { ConfigProvider, theme, Modal } from "antd";
+import {
+  useRoutes,
+  Navigate,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
 
 // 导入自定义组件
 import {
@@ -12,17 +17,32 @@ import {
   SystemStatus,
 } from "./components";
 import { useInitApp, useInitSettings } from "./hooks";
-import { useAuthStore, useSettingsStore, useGlobalStore } from "./stores";
+import {
+  useAuthStore,
+  useSettingsStore,
+  useGlobalStore,
+  useInvitationStore,
+} from "./stores";
 import { routes, getRouteObjects, filterRoutesByPermissions } from "./router";
 import config from "../config";
 import { useJobTaskSocket } from "./hooks/slice/useJobTaskSocket";
 
 const App = () => {
   const { i18n } = useTranslation();
+  const navigate = useNavigate();
+  const [invitationExpired, setInvitationExpired] = useState(false);
+  const [expirationMessage, setExpirationMessage] = useState("");
 
   // Use settings from the settings store
   const isDarkMode = useSettingsStore((state) => state.isDarkMode);
   const language = useSettingsStore((state) => state.language);
+
+  // 邀请码相关
+  const isActivated = useInvitationStore((state) => state.isActivated);
+  const checkInvitationValidity = useInvitationStore(
+    (state) => state.checkInvitationValidity,
+  );
+  const clearInvitation = useInvitationStore((state) => state.clearInvitation);
 
   // 初始化运行环境
   const initRuntimeEnv = useGlobalStore((state) => state.initRuntimeEnv);
@@ -35,9 +55,29 @@ const App = () => {
     useInitSettings();
 
   const isLoggedIn = useAuthStore((state) => state.isLoggedIn);
+  const logout = useAuthStore((state) => state.logout);
   const userInfo = useAuthStore((state) => state.userInfo);
   const location = useLocation();
   const requireAuth = config.appConfig.requireAuth;
+
+  // 检查邀请码有效性
+  useEffect(() => {
+    if (requireAuth && isLoggedIn && isActivated) {
+      const validity = checkInvitationValidity();
+      if (!validity.valid && validity.shouldLogout) {
+        setExpirationMessage(validity.message);
+        setInvitationExpired(true);
+      }
+    }
+  }, [requireAuth, isLoggedIn, isActivated, checkInvitationValidity]);
+
+  // 处理邀请码过期
+  const handleInvitationExpired = async () => {
+    setInvitationExpired(false);
+    clearInvitation();
+    await logout();
+    navigate(config.routeKeys.auth.path, { replace: true });
+  };
 
   // 基于用户权限过滤路由
   const permissionFilteredRoutes = filterRoutesByPermissions(
@@ -147,6 +187,20 @@ const App = () => {
         algorithm: isDarkMode ? theme.darkAlgorithm : theme.defaultAlgorithm,
       }}
     >
+      {/* 邀请码过期提示 */}
+      <Modal
+        title="邀请码已过期"
+        open={invitationExpired}
+        onOk={handleInvitationExpired}
+        onCancel={handleInvitationExpired}
+        okText="确定"
+        cancelButtonProps={{ style: { display: "none" } }}
+        closable={false}
+        maskClosable={false}
+      >
+        <p>{expirationMessage}</p>
+        <p>请联系管理员获取新的邀请码后重新注册。</p>
+      </Modal>
       <MainLayout isDarkMode={isDarkMode} SystemStatus={statusComponent}>
         {element}
       </MainLayout>

@@ -18,8 +18,9 @@ import {
   CheckCircleOutlined,
   CloseCircleOutlined,
   LoadingOutlined,
+  GiftOutlined,
 } from "@ant-design/icons";
-import { useAuthStore } from "../../../stores";
+import { useAuthStore, useInvitationStore } from "../../../stores";
 import { SignupRequest } from "../../../api/slice/auth/types";
 import { authApi } from "../../../api";
 
@@ -71,14 +72,21 @@ export const RegisterForm = ({ onSwitchToLogin }: RegisterFormProps) => {
     status: "idle",
     message: "",
   });
+  const [invitationValidation, setInvitationValidation] =
+    useState<FieldValidation>({
+      status: "idle",
+      message: "",
+    });
 
   // 输入值用于防抖
   const [usernameInput, setUsernameInput] = useState("");
   const [emailInput, setEmailInput] = useState("");
+  const [invitationInput, setInvitationInput] = useState("");
 
   // 防抖后的值
   const debouncedUsername = useDebounce(usernameInput, 500);
   const debouncedEmail = useDebounce(emailInput, 500);
+  const debouncedInvitation = useDebounce(invitationInput, 300);
 
   // 用于跟踪最新的请求
   const usernameAbortRef = useRef<AbortController | null>(null);
@@ -89,6 +97,9 @@ export const RegisterForm = ({ onSwitchToLogin }: RegisterFormProps) => {
   );
   const register = useAuthStore((state) => state.register);
   const verificationToken = useAuthStore((state) => state.verificationToken);
+  const setInvitationCode = useInvitationStore(
+    (state) => state.setInvitationCode,
+  );
 
   useEffect(() => {
     if (countdown > 0) {
@@ -174,6 +185,62 @@ export const RegisterForm = ({ onSwitchToLogin }: RegisterFormProps) => {
     }
   }, []);
 
+  // 验证邀请码（调用后端 API）
+  const checkInvitationCode = useCallback(async (code: string) => {
+    if (!code) {
+      setInvitationValidation({ status: "idle", message: "" });
+      return;
+    }
+
+    // 前端基础格式验证
+    if (!/^\d{8}$/.test(code)) {
+      if (code.length < 8) {
+        setInvitationValidation({ status: "idle", message: "" });
+      } else {
+        setInvitationValidation({
+          status: "error",
+          message: "邀请码格式不正确，必须是8位数字",
+        });
+      }
+      return;
+    }
+
+    setInvitationValidation({ status: "validating", message: "验证中..." });
+
+    try {
+      // 调用后端 API 验证邀请码
+      const result = await authApi.validateInvitationCode(code);
+
+      if (!result.valid) {
+        setInvitationValidation({
+          status: "error",
+          message: result.message,
+        });
+        return;
+      }
+
+      if (!result.active) {
+        setInvitationValidation({
+          status: "error",
+          message: result.message,
+        });
+        return;
+      }
+
+      setInvitationValidation({
+        status: "success",
+        message: result.message,
+      });
+    } catch (error: any) {
+      console.error("验证邀请码错误:", error);
+      // 网络错误时允许继续（后端注册时还会再验证）
+      setInvitationValidation({
+        status: "idle",
+        message: "",
+      });
+    }
+  }, []);
+
   // 监听防抖后的用户名变化
   useEffect(() => {
     if (debouncedUsername) {
@@ -187,6 +254,11 @@ export const RegisterForm = ({ onSwitchToLogin }: RegisterFormProps) => {
       checkEmailAvailability(debouncedEmail);
     }
   }, [debouncedEmail, checkEmailAvailability]);
+
+  // 监听防抖后的邀请码变化
+  useEffect(() => {
+    checkInvitationCode(debouncedInvitation);
+  }, [debouncedInvitation, checkInvitationCode]);
 
   // 清理 abort controllers
   useEffect(() => {
@@ -267,6 +339,12 @@ export const RegisterForm = ({ onSwitchToLogin }: RegisterFormProps) => {
   };
 
   const onFinish = async (values: any) => {
+    // 检查邀请码
+    if (invitationValidation.status !== "success") {
+      message.error("请输入有效的邀请码");
+      return;
+    }
+
     // 检查用户名和邮箱是否可用
     if (usernameValidation.status === "error") {
       message.error("用户名已被占用，请使用其他用户名");
@@ -292,10 +370,16 @@ export const RegisterForm = ({ onSwitchToLogin }: RegisterFormProps) => {
         username: values.username,
         verification_code: values.code,
         verification_token: verificationToken,
+        invitation_code: values.invitationCode,
       };
 
       const success = await register(registerData);
       if (success) {
+        // 注册成功后保存邀请码
+        const invitationResult = setInvitationCode(values.invitationCode);
+        if (invitationResult.success) {
+          message.success("注册成功，邀请码已激活");
+        }
         onSwitchToLogin();
       }
     } finally {
@@ -308,6 +392,12 @@ export const RegisterForm = ({ onSwitchToLogin }: RegisterFormProps) => {
     emailValidation.status !== "error" &&
     emailValidation.status !== "validating" &&
     countdown === 0;
+
+  // 判断是否可以提交
+  const canSubmit =
+    usernameValidation.status !== "error" &&
+    emailValidation.status !== "error" &&
+    invitationValidation.status === "success";
 
   return (
     <div className="max-w-md w-full mx-auto">
@@ -335,6 +425,31 @@ export const RegisterForm = ({ onSwitchToLogin }: RegisterFormProps) => {
           size="large"
           layout="vertical"
         >
+          {/* 邀请码输入 */}
+          <Form.Item
+            name="invitationCode"
+            rules={[{ required: true, message: "请输入邀请码!" }]}
+            validateStatus={getValidateStatus(invitationValidation)}
+            help={getValidationHelp(invitationValidation)}
+            hasFeedback={false}
+          >
+            <Input
+              prefix={
+                <GiftOutlined className="site-form-item-icon text-gray-400" />
+              }
+              suffix={getValidationIcon(invitationValidation)}
+              placeholder="邀请码（8位数字）"
+              maxLength={8}
+              className="rounded-lg py-2"
+              onChange={(e) => {
+                // 只允许输入数字
+                const value = e.target.value.replace(/\D/g, "");
+                form.setFieldValue("invitationCode", value);
+                setInvitationInput(value);
+              }}
+            />
+          </Form.Item>
+
           <Form.Item
             name="username"
             rules={[
@@ -468,10 +583,7 @@ export const RegisterForm = ({ onSwitchToLogin }: RegisterFormProps) => {
               type="primary"
               htmlType="submit"
               loading={loading}
-              disabled={
-                usernameValidation.status === "error" ||
-                emailValidation.status === "error"
-              }
+              disabled={!canSubmit}
               className="w-full h-12 rounded-lg text-lg font-medium"
             >
               <Space>

@@ -8,6 +8,10 @@ import { AuthMiddleware } from "../middleware/authMiddleware";
 import { LoginRequest } from "../models/auth";
 import config from "../../../config/index";
 import crypto from "crypto";
+import {
+  validateInvitationCode,
+  isInvitationCodeActive,
+} from "../config/invitationCodes";
 
 const apiPaths = config.apiPaths;
 
@@ -150,6 +154,12 @@ export class AuthRoutes {
     this.router.get(
       "/api/v1/users/check-username",
       this.checkUsernameAvailability.bind(this),
+    );
+
+    // 验证邀请码
+    this.router.get(
+      "/api/v1/users/validate-invitation",
+      this.validateInvitation.bind(this),
     );
 
     // 测试 token 有效性
@@ -542,6 +552,33 @@ export class AuthRoutes {
         });
       }
 
+      // 验证邀请码
+      if (signupData.invitation_code) {
+        const invitationValidation = validateInvitationCode(
+          signupData.invitation_code,
+        );
+        if (!invitationValidation.valid) {
+          console.log("邀请码无效:", signupData.invitation_code);
+          return res.status(400).json({
+            error: invitationValidation.message,
+            field: "invitation_code",
+          });
+        }
+
+        const invitationActive = isInvitationCodeActive(
+          signupData.invitation_code,
+        );
+        if (!invitationActive.active) {
+          console.log("邀请码已过期:", signupData.invitation_code);
+          return res.status(400).json({
+            error: invitationActive.message,
+            field: "invitation_code",
+          });
+        }
+
+        console.log("邀请码验证通过:", signupData.invitation_code);
+      }
+
       // 检查邮箱是否已存在
       const userService = this.authService.getUserService();
       const existingUserByEmail = await userService.getUserByEmail(
@@ -818,6 +855,49 @@ export class AuthRoutes {
       console.error("检查用户名可用性错误:", error);
       res.status(500).json({
         error: "检查用户名可用性失败",
+      });
+    }
+  }
+
+  // 验证邀请码
+  private async validateInvitation(req: Request, res: Response) {
+    try {
+      const { code } = req.query;
+
+      if (!code) {
+        return res.status(400).json({
+          valid: false,
+          active: false,
+          message: "邀请码是必填字段",
+        });
+      }
+
+      // 验证邀请码格式和有效性
+      const validation = validateInvitationCode(code as string);
+      if (!validation.valid) {
+        return res.json({
+          valid: false,
+          active: false,
+          year: null,
+          message: validation.message,
+        });
+      }
+
+      // 检查是否在有效期内
+      const activeCheck = isInvitationCodeActive(code as string);
+
+      res.json({
+        valid: true,
+        active: activeCheck.active,
+        year: validation.year,
+        message: activeCheck.message,
+      });
+    } catch (error) {
+      console.error("验证邀请码错误:", error);
+      res.status(500).json({
+        valid: false,
+        active: false,
+        message: "验证邀请码失败",
       });
     }
   }

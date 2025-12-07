@@ -15,6 +15,7 @@ import type {
   UserLoginResponse,
   AvatarUpdateData,
   CheckAvailabilityResponse,
+  ValidateInvitationResponse,
 } from "./types";
 import { message } from "antd";
 
@@ -145,6 +146,14 @@ export const authApi = {
   checkUsernameAvailability: async (username: string) => {
     const response = await myAxios.get<CheckAvailabilityResponse>(
       `/api/v1/users/check-username?username=${encodeURIComponent(username)}`,
+    );
+    return response.data;
+  },
+
+  // 验证邀请码
+  validateInvitationCode: async (code: string) => {
+    const response = await myAxios.get<ValidateInvitationResponse>(
+      `/api/v1/users/validate-invitation?code=${encodeURIComponent(code)}`,
     );
     return response.data;
   },

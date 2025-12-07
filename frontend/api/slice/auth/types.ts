@@ -71,6 +71,7 @@ export interface SignupRequest {
   username: string;
   verification_code: string;
   verification_token: string;
+  invitation_code?: string; // 邀请码
 }
 
 // 注册用户信息响应
@@ -134,5 +135,13 @@ export interface CheckAvailabilityRequest {
 // 检查可用性响应
 export interface CheckAvailabilityResponse {
   available: boolean;
+  message: string;
+}
+
+// 验证邀请码响应
+export interface ValidateInvitationResponse {
+  valid: boolean;
+  active: boolean;
+  year: number | null;
   message: string;
 }
