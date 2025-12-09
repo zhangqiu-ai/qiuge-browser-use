@@ -2,46 +2,66 @@
 sidebar_position: 1
 ---
 
-# Tutorial Intro
+# 欢迎使用秋割助手
 
-Let's discover **Docusaurus in less than 5 minutes**.
+**秋割助手（QiuGe Helper）** 是您的个人工作助手，帮助您轻松管理项目、任务和日常工作，让工作更有条理，效率更高。
 
-## Getting Started
+## 为什么选择秋割助手？
 
-Get started by **creating a new site**.
+### 解决您的痛点
 
-Or **try Docusaurus immediately** with **[docusaurus.new](https://docusaurus.new)**.
+- ❌ **项目信息散乱** → ✅ 统一管理所有项目和报价信息
+- ❌ **任务容易遗忘** → ✅ 智能提醒，不错过任何重要事项
+- ❌ **数据查找困难** → ✅ 快速搜索，随时找到需要的信息
+- ❌ **工作缺乏条理** → ✅ 清晰的工作流程，让一切井然有序
 
-### What you'll need
+### 核心功能
 
-- [Node.js](https://nodejs.org/en/download/) version 20.0 or above:
-  - When installing Node.js, you are recommended to check all checkboxes related to dependencies.
+- 📊 **项目管理** - 轻松管理您的项目和报价，跟踪项目进度和状态，让您对每个项目了如指掌
+- 🔧 **模具管理** - 管理模具信息，跟踪模具状态和位置，随时掌握模具情况
+- 👥 **客户管理** - 管理客户信息，维护客户关系，建立完整的客户档案
+- ✅ **任务管理** - 灵活的任务分配和跟踪，支持循环任务和提醒，让工作更有计划
+- 📁 **文档管理** - 文件上传和文档管理，支持设计文件和附件，所有资料集中管理
+- 🔔 **实时提醒** - 及时通知任务到期和重要更新，让您不错过任何关键信息
+- 🔐 **数据安全** - 本地数据存储，保护您的隐私和数据安全，数据完全由您掌控
 
-## Generate a new site
+## 快速开始
 
-Generate a new Docusaurus site using the **classic template**.
+### 下载安装
 
-The classic template will automatically be added to your project after you run the command:
+1. 下载最新版本的秋割助手安装包
+2. 运行安装程序，按照提示完成安装
+3. 启动应用，开始使用
 
-```bash
-npm init docusaurus@latest my-website classic
-```
+### 首次使用
 
-You can type this command into Command Prompt, Powershell, Terminal, or any other integrated terminal of your code editor.
+首次启动时，系统会自动初始化数据库，您可以直接开始使用。建议先创建几个项目或任务，熟悉基本操作。
 
-The command also installs all necessary dependencies you need to run Docusaurus.
+## 功能指南
 
-## Start your site
+- 🎯 [项目管理指南](/docs/features/projects) - 学习如何管理项目和报价
+- 🔧 [模具管理指南](/docs/features/molds) - 了解模具信息管理
+- ✅ [任务管理指南](/docs/features/tasks) - 掌握任务创建和提醒设置
+- 📁 [文档管理指南](/docs/features/documents) - 学习文件上传和管理
 
-Run the development server:
+## 常见问题
 
-```bash
-cd my-website
-npm run start
-```
+### 数据存储在哪里？
 
-The `cd` command changes the directory you're working with. In order to work with your newly created Docusaurus site, you'll need to navigate the terminal there.
+所有数据都存储在本地，不会上传到任何服务器，完全保护您的隐私。
 
-The `npm run start` command builds your website locally and serves it through a development server, ready for you to view at http://localhost:3000/.
+### 支持哪些操作系统？
 
-Open `docs/intro.md` (this page) and edit some lines: the site **reloads automatically** and displays your changes.
+秋割助手支持 Windows、macOS 和 Linux 系统。
+
+### 如何备份数据？
+
+数据文件位于应用数据目录，您可以定期备份该目录以保护数据安全。
+
+## 获取帮助
+
+如果您在使用过程中遇到问题，可以：
+
+- 📚 查看 [完整文档](/docs)
+- 📝 提交 [问题反馈](https://github.com/qiuge/mold-erp/issues)
+- 💬 参与 [讨论交流](https://github.com/qiuge/mold-erp/discussions)

@@ -14,32 +14,32 @@ type FeatureItem = {
 
 const FeatureList: FeatureItem[] = [
   {
-    title: "Easy to Use",
+    title: "统一管理",
     Svg: DocusaurusMountain,
     description: (
       <>
-        Docusaurus was designed from the ground up to be easily installed and
-        used to get your website up and running quickly.
+        将所有项目、报价、客户信息集中管理，告别信息散乱的困扰，
+        让您的工作更有条理，查找信息更快速。
       </>
     ),
   },
   {
-    title: "Focus on What Matters",
+    title: "智能提醒",
     Svg: DocusaurusTree,
     description: (
       <>
-        Docusaurus lets you focus on your docs, and we&apos;ll do the chores. Go
-        ahead and move your docs into the <code>docs</code> directory.
+        支持循环任务和自定义提醒，及时通知您任务到期和重要更新，
+        帮助您不错过任何重要事项，提高工作效率。
       </>
     ),
   },
   {
-    title: "Powered by React",
+    title: "数据安全",
     Svg: DocusaurusReact,
     description: (
       <>
-        Extend or customize your website layout by reusing React. Docusaurus can
-        be extended while reusing the same header and footer.
+        所有数据存储在本地，完全保护您的隐私和数据安全，
+        让您安心使用，无需担心数据泄露。
       </>
     ),
   },

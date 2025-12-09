@@ -5,8 +5,8 @@ import type * as Preset from "@docusaurus/preset-classic";
 // This runs in Node.js - Don't use client-side code here (browser APIs, JSX...)
 
 const config: Config = {
-  title: "My Site",
-  tagline: "Dinosaurs are cool",
+  title: "秋割助手",
+  tagline: "QiuGe Helper - 您的个人工作助手",
   favicon: "img/favicon.ico",
 
   // Future flags, see https://docusaurus.io/docs/api/docusaurus-config#future
@@ -15,15 +15,15 @@ const config: Config = {
   },
 
   // Set the production url of your site here
-  url: "https://your-docusaurus-site.example.com",
+  url: "https://mold-erp.example.com",
   // Set the /<baseUrl>/ pathname under which your site is served
   // For GitHub pages deployment, it is often '/<projectName>/'
   baseUrl: "/",
 
   // GitHub pages deployment config.
   // If you aren't using GitHub pages, you don't need these.
-  organizationName: "facebook", // Usually your GitHub org/user name.
-  projectName: "docusaurus", // Usually your repo name.
+  organizationName: "qiuge", // Usually your GitHub org/user name.
+  projectName: "mold-erp", // Usually your repo name.
 
   onBrokenLinks: "throw",
 
@@ -31,8 +31,8 @@ const config: Config = {
   // useful metadata like html lang. For example, if your site is Chinese, you
   // may want to replace "en" with "zh-Hans".
   i18n: {
-    defaultLocale: "en",
-    locales: ["en"],
+    defaultLocale: "zh-Hans",
+    locales: ["zh-Hans", "en"],
   },
 
   presets: [
@@ -43,8 +43,7 @@ const config: Config = {
           sidebarPath: "./sidebars.ts",
           // Please change this to your repo.
           // Remove this to remove the "edit this page" links.
-          editUrl:
-            "https://github.com/facebook/docusaurus/tree/main/packages/create-docusaurus/templates/shared/",
+          editUrl: "https://github.com/qiuge/mold-erp/tree/main/docs-website/",
         },
         blog: {
           showReadingTime: true,
@@ -54,8 +53,7 @@ const config: Config = {
           },
           // Please change this to your repo.
           // Remove this to remove the "edit this page" links.
-          editUrl:
-            "https://github.com/facebook/docusaurus/tree/main/packages/create-docusaurus/templates/shared/",
+          editUrl: "https://github.com/qiuge/mold-erp/tree/main/docs-website/",
           // Useful options to enforce blogging best practices
           onInlineTags: "warn",
           onInlineAuthors: "warn",
@@ -75,9 +73,9 @@ const config: Config = {
       respectPrefersColorScheme: true,
     },
     navbar: {
-      title: "My Site",
+      title: "秋割助手",
       logo: {
-        alt: "My Site Logo",
+        alt: "QiuGe Helper Logo",
         src: "img/logo.svg",
       },
       items: [
@@ -85,11 +83,15 @@ const config: Config = {
           type: "docSidebar",
           sidebarId: "tutorialSidebar",
           position: "left",
-          label: "Tutorial",
+          label: "使用指南",
         },
-        { to: "/blog", label: "Blog", position: "left" },
+        { to: "/blog", label: "博客", position: "left" },
         {
-          href: "https://github.com/facebook/docusaurus",
+          type: "localeDropdown",
+          position: "right",
+        },
+        {
+          href: "https://github.com/qiuge/mold-erp",
           label: "GitHub",
           position: "right",
         },
@@ -99,46 +101,58 @@ const config: Config = {
       style: "dark",
       links: [
         {
-          title: "Docs",
+          title: "使用指南",
           items: [
             {
-              label: "Tutorial",
+              label: "快速开始",
               to: "/docs/intro",
             },
-          ],
-        },
-        {
-          title: "Community",
-          items: [
             {
-              label: "Stack Overflow",
-              href: "https://stackoverflow.com/questions/tagged/docusaurus",
+              label: "功能说明",
+              to: "/docs/features",
             },
             {
-              label: "Discord",
-              href: "https://discordapp.com/invite/docusaurus",
-            },
-            {
-              label: "X",
-              href: "https://x.com/docusaurus",
+              label: "常见问题",
+              to: "/docs/faq",
             },
           ],
         },
         {
-          title: "More",
+          title: "功能特性",
           items: [
             {
-              label: "Blog",
+              label: "项目管理",
+              to: "/docs/features/projects",
+            },
+            {
+              label: "任务管理",
+              to: "/docs/features/tasks",
+            },
+            {
+              label: "数据管理",
+              to: "/docs/features/data",
+            },
+          ],
+        },
+        {
+          title: "更多",
+          items: [
+            {
+              label: "博客",
               to: "/blog",
             },
             {
               label: "GitHub",
-              href: "https://github.com/facebook/docusaurus",
+              href: "https://github.com/qiuge/mold-erp",
+            },
+            {
+              label: "问题反馈",
+              href: "https://github.com/qiuge/mold-erp/issues",
             },
           ],
         },
       ],
-      copyright: `Copyright © ${new Date().getFullYear()} My Project, Inc. Built with Docusaurus.`,
+      copyright: `Copyright © ${new Date().getFullYear()} QiuGe Helper. Built with Docusaurus.`,
     },
     prism: {
       theme: prismThemes.github,
