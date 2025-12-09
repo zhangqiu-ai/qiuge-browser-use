@@ -1,4 +1,4 @@
-# Mold ERP 简化部署指南
+# QiuGe Helper 简化部署指南
 
 ## 概述
 
@@ -93,7 +93,7 @@ ssh ecs-user@47.116.21.233
 # 数据库配置
 POSTGRES_USER=postgres
 POSTGRES_PASSWORD=your_postgres_password
-POSTGRES_DB=mold_erp
+POSTGRES_DB=qiuge_helper
 
 # Redis配置
 REDIS_PASSWORD=your_redis_password
@@ -145,7 +145,7 @@ ENVIRONMENT=production
    ls -la /home/root/docker-images/
 
    # 手动导入
-   sudo docker load < /home/root/docker-images/mold-erp-backend-latest.tar
+   sudo docker load < /home/root/docker-images/qiuge_helper-backend-latest.tar
    ```
 
 2. **服务启动失败**

@@ -59,7 +59,7 @@ process.on("uncaughtException", (err) => {
 });
 
 // 设置数据库路径环境变量
-const dbPath = path.join(rootDir, "server", "prisma", "mold_erp.db");
+const dbPath = path.join(rootDir, "server", "prisma", "qiuge_helper.db");
 // eslint-disable-next-line no-undef
 process.env.DATABASE_URL = `file:${dbPath}`;
 // eslint-disable-next-line no-undef
@@ -243,10 +243,10 @@ if (fs.existsSync(prismaSchemaDir)) {
 // 7.1 清理开发数据库文件（防止泄露开发数据）
 console.log("\n🧹 清理开发数据库文件...");
 const dbFilesToCheck = [
-  "mold_erp.db",
-  "mold_erp.db-journal",
-  "mold_erp.db-shm",
-  "mold_erp.db-wal",
+  "qiuge_helper.db",
+  "qiuge_helper.db-journal",
+  "qiuge_helper.db-shm",
+  "qiuge_helper.db-wal",
 ];
 // 强制删除所有相关文件
 dbFilesToCheck.forEach((file) => {
@@ -263,10 +263,10 @@ dbFilesToCheck.forEach((file) => {
 
 // 7.2 生成生产环境空数据库模板
 console.log("\n🆕 生成生产环境空数据库模板...");
-const prodDbPath = path.join(prismaDestDir, "mold_erp.db");
+const prodDbPath = path.join(prismaDestDir, "qiuge_helper.db");
 // 使用相对路径避免 Windows 绝对路径问题 (os error 161)
 // Prisma 会相对于 schema.prisma 解析 file:./
-const dbUrl = "file:./mold_erp.db";
+const dbUrl = "file:./qiuge_helper.db";
 const schemaPath = path.join(prismaDestDir, "schema.prisma");
 
 // 确保在生成新数据库之前删除可能存在的旧文件

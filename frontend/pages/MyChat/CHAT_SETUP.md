@@ -43,7 +43,7 @@ POSTGRES_SERVER=localhost
 POSTGRES_PORT=5432
 POSTGRES_USER=postgres
 POSTGRES_PASSWORD=your_password
-POSTGRES_DB=mold_erp
+POSTGRES_DB=qiuge_helper
 
 # Redis
 REDIS_SERVER=localhost

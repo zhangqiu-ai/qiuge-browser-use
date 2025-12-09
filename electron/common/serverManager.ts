@@ -51,7 +51,7 @@ class ServerManager {
       let dbUrl = process.env.DATABASE_URL;
       if (app.isPackaged) {
         const userDataPath = app.getPath("userData");
-        const dbPath = path.join(userDataPath, "mold_erp.db");
+        const dbPath = path.join(userDataPath, "qiuge_helper.db");
         // 规范化路径分隔符，确保在 Windows 上也能正确被 Prisma 识别
         // Prisma 在 Windows 上通常需要 file:C:/path/to/db
         // 这里的 dbPath 是绝对路径
@@ -114,7 +114,7 @@ class ServerManager {
   private async initDatabase(): Promise<void> {
     try {
       const userDataPath = app.getPath("userData");
-      const dbTarget = path.join(userDataPath, "mold_erp.db");
+      const dbTarget = path.join(userDataPath, "qiuge_helper.db");
 
       // 如果目标数据库不存在，则复制
       // 即使文件存在，如果大小为0（可能是之前创建失败的空文件），也强制覆盖
@@ -125,7 +125,7 @@ class ServerManager {
           // 4096 bytes = 4KB，一个初始化的 SQLite 空数据库通常大于这个大小（包含 header 和 page）
           // 即使是完全空的 SQLite 文件也至少是 0 bytes，但 Prisma 初始化可能会留下一些半成品
           // 为了安全起见，如果文件小于 20KB (20 * 1024)，我们认为它是未初始化的或损坏的
-          // 一个只有 schema 的空 mold_erp.db 大约是 368KB
+          // 一个只有 schema 的空 qiuge_helper.db 大约是 368KB
           if (stats.size < 20 * 1024) {
             log.warn(
               `检测到数据库文件可能损坏或未完全初始化 (size: ${stats.size} bytes)，将重新初始化`,
@@ -145,13 +145,13 @@ class ServerManager {
 
         // 源数据库路径（在 resources 目录下）
         // 在 electron-builder 打包后，dist-electron 目录会被打包进 app.asar
-        // 我们在 package.json 的 build.files 中指定了 dist-electron/prisma/mold_erp.db
+        // 我们在 package.json 的 build.files 中指定了 dist-electron/prisma/qiuge_helper.db
         const dbSource = path.join(
           process.resourcesPath,
           "app.asar",
           "dist-electron",
           "prisma",
-          "mold_erp.db",
+          "qiuge_helper.db",
         );
 
         if (fs.existsSync(dbSource)) {
@@ -165,7 +165,7 @@ class ServerManager {
             "app.asar.unpacked",
             "dist-electron",
             "prisma",
-            "mold_erp.db",
+            "qiuge_helper.db",
           );
           if (fs.existsSync(dbSourceAlt)) {
             fs.copyFileSync(dbSourceAlt, dbTarget);

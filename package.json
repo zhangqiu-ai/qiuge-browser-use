@@ -32,7 +32,7 @@
     "lint:lint-staged": "lint-staged"
   },
   "build": {
-    "productName": "QiuGe Helper",
+    "productName": "秋割助手 - QiuGe Helper",
     "appId": "com.qiuge.qiuge-helper",
     "extraResources": [
       {
@@ -55,7 +55,7 @@
     },
     "publish": {
       "provider": "generic",
-      "url": "http://47.116.21.233:9100/qiuge-erp-setup"
+      "url": "http://47.116.21.233:9100/qiuge_helper-setup"
     },
     "files": [
       "dist/**/*",
@@ -63,7 +63,7 @@
       "dist-electron/**/*.cjs",
       "dist-electron/**/*.mjs",
       "dist-electron/**/*.json",
-      "dist-electron/prisma/mold_erp.db",
+      "dist-electron/prisma/qiuge_helper.db",
       "!dist-electron/.prisma/**/*",
       "icon.ico",
       "icon.png",

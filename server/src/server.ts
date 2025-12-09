@@ -18,14 +18,16 @@ let applyMigrations:
     }>)
   | null = null;
 
-try {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const migrationModule = require("./lib/migrationService");
-  applyMigrations = migrationModule.applyMigrations;
-  logger.info("[Server] 迁移服务加载成功");
-} catch (err: any) {
-  logger.error("[Server] 迁移服务加载失败: " + err.message);
-}
+// 异步加载迁移服务
+(async () => {
+  try {
+    const migrationModule = await import("./lib/migrationService");
+    applyMigrations = migrationModule.applyMigrations;
+    logger.info("[Server] 迁移服务加载成功");
+  } catch (err: any) {
+    logger.error("[Server] 迁移服务加载失败: " + err.message);
+  }
+})();
 import { DatabaseConnection } from "./database/connection";
 import { UserService } from "./services/userService";
 import { UserRoutes } from "./routes/userRoutes";

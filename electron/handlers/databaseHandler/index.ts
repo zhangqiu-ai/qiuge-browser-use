@@ -10,18 +10,18 @@ import log from "../../common/logger";
 
 /**
  * 获取数据库文件路径
- * 开发环境：项目目录下的 server/prisma/mold_erp.db
- * 生产环境：用户数据目录下的 mold_erp.db
+ * 开发环境：项目目录下的 server/prisma/qiuge_helper.db
+ * 生产环境：用户数据目录下的 qiuge_helper.db
  */
 const getDatabasePath = (): string => {
   if (app.isPackaged) {
     // 生产环境
     const userDataPath = app.getPath("userData");
-    return path.join(userDataPath, "mold_erp.db");
+    return path.join(userDataPath, "qiuge_helper.db");
   } else {
     // 开发环境
     const appRoot = process.env.APP_ROOT || process.cwd();
-    return path.join(appRoot, "server", "prisma", "mold_erp.db");
+    return path.join(appRoot, "server", "prisma", "qiuge_helper.db");
   }
 };
 
@@ -85,7 +85,7 @@ const backupDatabase = async (): Promise<{
     const date = new Date();
     const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
     const timeStr = `${String(date.getHours()).padStart(2, "0")}-${String(date.getMinutes()).padStart(2, "0")}-${String(date.getSeconds()).padStart(2, "0")}`;
-    const defaultFilename = `mold_erp_backup_${dateStr}_${timeStr}.db`;
+    const defaultFilename = `qiuge_helper_backup_${dateStr}_${timeStr}.db`;
 
     // 弹出保存对话框
     const result = await dialog.showSaveDialog({

@@ -14,7 +14,7 @@ server/
 ├── prisma/
 │   ├── schema.prisma         # Prisma 数据库模式
 │   ├── migrations/           # 数据库迁移文件
-│   └── mold_erp.db          # SQLite 数据库文件
+│   └── qiuge_helper.db          # SQLite 数据库文件
 ├── .env                      # 环境变量配置
 └── README.md                 # 本文档
 ```
@@ -163,7 +163,7 @@ npm run dev
 
 ### 数据库文件
 
-- 开发环境: `prisma/mold_erp.db`
+- 开发环境: `prisma/qiuge_helper.db`
 - 生产环境: 编译后的 JavaScript 文件
 
 ## 数据库迁移
@@ -178,7 +178,7 @@ npm run dev
 
 ```bash
 # server/.env
-DATABASE_URL="file:./prisma/mold_erp.db"
+DATABASE_URL="file:./prisma/qiuge_helper.db"
 ```
 
 #### 2. 修改 Schema
@@ -287,7 +287,7 @@ model Job_task {
 **解决**:
 
 - 确保在 `server` 目录下有 `.env` 文件
-- 确保 `.env` 包含 `DATABASE_URL="file:./prisma/mold_erp.db"`
+- 确保 `.env` 包含 `DATABASE_URL="file:./prisma/qiuge_helper.db"`
 
 #### 问题 2: 文件被占用 (EPERM)
 

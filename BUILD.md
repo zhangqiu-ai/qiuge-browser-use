@@ -67,10 +67,10 @@ npm run electron:build
 ```
 dist_electron/
 ├── win-unpacked/                    # 未打包的应用文件
-│   ├── mold-management-system.exe   # 可执行文件
+│   ├── qiuge_helper.exe   # 可执行文件
 │   └── resources/
 │       └── app.asar                 # 应用代码包
-└── mold-management-system-Setup-x.x.x.exe  # 安装程序
+└── qiuge_helper-Setup-x.x.x.exe  # 安装程序
 ```
 
 ## 服务器管理
@@ -107,8 +107,8 @@ dist_electron/
 ```json
 {
   "build": {
-    "productName": "mold-management-system",
-    "appId": "com.qiuge.mold-management-system",
+    "productName": "qiuge_helper",
+    "appId": "com.qiuge.qiuge_helper",
     "asar": true,
     "asarUnpack": [
       "node_modules/.prisma/**/*",
@@ -149,7 +149,7 @@ dist_electron/
 
 ```env
 # 数据库配置
-DATABASE_URL="file:./server/prisma/mold_erp.db"
+DATABASE_URL="file:./server/prisma/qiuge_helper.db"
 
 # 服务器端口
 BACKEND_PORT=8008
@@ -195,7 +195,7 @@ npm run db:migrate
 
 打包后的应用使用 SQLite 数据库：
 
-- 数据库文件位置: `server/prisma/mold_erp.db`
+- 数据库文件位置: `server/prisma/qiuge_helper.db`
 - 首次运行时自动创建
 - 用户数据存储在应用目录
 
@@ -349,7 +349,7 @@ npm version major  # 0.1.0 -> 1.0.0
 npm run electron:build
 
 # 生成的安装程序位于
-# dist_electron/mold-management-system-Setup-x.x.x.exe
+# dist_electron/qiuge_helper-Setup-x.x.x.exe
 ```
 
 ### 上传更新
