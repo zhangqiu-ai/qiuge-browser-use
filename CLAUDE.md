@@ -120,10 +120,10 @@ Follow conventional commits format: `<type>(<scope>): <description>`
 
 ## ERP-Specific Features
 
-This is a **Mold Management ERP system** with:
+This is a **QiuGe Helper** with:
 
 - Project and quotation management
-- Mold specification tracking
+- QiuGe specification tracking
 - Customer relationship management
 - Development workflow management
 - Role-based access control (when auth enabled)
@@ -132,7 +132,7 @@ This is a **Mold Management ERP system** with:
 
 ### Business Logic Considerations
 
-- Validate mold specifications and measurements carefully
+- Validate qiuge specifications and measurements carefully
 - Implement proper date range validation for project schedules
 - Use soft deletes for critical business data
 - Maintain audit trails for sensitive operations

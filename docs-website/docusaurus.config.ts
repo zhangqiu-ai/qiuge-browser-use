@@ -85,7 +85,7 @@ const config: Config = {
           position: "left",
           label: "使用指南",
         },
-        { to: "/blog", label: "博客", position: "left" },
+        // { to: "/blog", label: "博客", position: "left" },
         {
           type: "localeDropdown",
           position: "right",
