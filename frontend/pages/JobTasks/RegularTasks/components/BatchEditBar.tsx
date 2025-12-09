@@ -7,7 +7,11 @@ import {
   FlagOutlined,
   TagOutlined,
 } from "@ant-design/icons";
-import { getStatusText, getPriorityText } from "../utils/statusHelpers";
+import {
+  getStatusText,
+  getPriorityText,
+  getTaskTypeText,
+} from "../utils/statusHelpers";
 
 const { Option } = Select;
 
@@ -17,6 +21,7 @@ interface BatchEditBarProps {
   onBatchUpdate: (updates: Record<string, any>) => Promise<void>;
   statuses: Record<string, string>;
   priorities: Record<string, string>;
+  taskTypes: Record<string, string>;
   users: any[];
 }
 
@@ -27,6 +32,7 @@ export const BatchEditBar = memo(
     onBatchUpdate,
     statuses,
     priorities,
+    taskTypes,
     users,
   }: BatchEditBarProps) => {
     const [pendingUpdates, setPendingUpdates] = useState<Record<string, any>>(
@@ -129,6 +135,23 @@ export const BatchEditBar = memo(
             {Object.values(statuses).map((status) => (
               <Option key={status} value={status}>
                 {getStatusText(status)}
+              </Option>
+            ))}
+          </Select>
+
+          {/* 任务类型 */}
+          <Select
+            placeholder="修改类型"
+            allowClear
+            style={{ width: 110 }}
+            size="middle"
+            value={pendingUpdates.task_type}
+            onChange={(value) => handleFieldChange("task_type", value)}
+            suffixIcon={<TagOutlined />}
+          >
+            {Object.values(taskTypes).map((taskType) => (
+              <Option key={taskType} value={taskType}>
+                {getTaskTypeText(taskType)}
               </Option>
             ))}
           </Select>

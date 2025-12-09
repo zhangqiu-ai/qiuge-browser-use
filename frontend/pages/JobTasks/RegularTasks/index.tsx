@@ -1303,6 +1303,7 @@ export const RegularTasks = memo(() => {
           onBatchUpdate={handleBatchUpdate}
           statuses={statuses}
           priorities={priorities}
+          taskTypes={taskTypes}
           users={users}
         />
       )}
