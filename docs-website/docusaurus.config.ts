@@ -15,7 +15,7 @@ const config: Config = {
   },
 
   // Set the production url of your site here
-  url: "https://mold-erp.example.com",
+  url: "https://qiuge-helper.example.com",
   // Set the /<baseUrl>/ pathname under which your site is served
   // For GitHub pages deployment, it is often '/<projectName>/'
   baseUrl: "/",
@@ -23,7 +23,7 @@ const config: Config = {
   // GitHub pages deployment config.
   // If you aren't using GitHub pages, you don't need these.
   organizationName: "qiuge", // Usually your GitHub org/user name.
-  projectName: "mold-erp", // Usually your repo name.
+  projectName: "QiuGe-Helper", // Usually your repo name.
 
   onBrokenLinks: "throw",
 
@@ -43,7 +43,8 @@ const config: Config = {
           sidebarPath: "./sidebars.ts",
           // Please change this to your repo.
           // Remove this to remove the "edit this page" links.
-          editUrl: "https://github.com/qiuge/mold-erp/tree/main/docs-website/",
+          editUrl:
+            "https://github.com/qiuge/QiuGe-Helper/tree/main/docs-website/",
         },
         blog: {
           showReadingTime: true,
@@ -53,7 +54,8 @@ const config: Config = {
           },
           // Please change this to your repo.
           // Remove this to remove the "edit this page" links.
-          editUrl: "https://github.com/qiuge/mold-erp/tree/main/docs-website/",
+          editUrl:
+            "https://github.com/qiuge/QiuGe-Helper/tree/main/docs-website/",
           // Useful options to enforce blogging best practices
           onInlineTags: "warn",
           onInlineAuthors: "warn",
@@ -91,7 +93,7 @@ const config: Config = {
           position: "right",
         },
         {
-          href: "https://github.com/qiuge/mold-erp",
+          href: "https://github.com/qiuge/QiuGe-Helper",
           label: "GitHub",
           position: "right",
         },
@@ -107,14 +109,14 @@ const config: Config = {
               label: "快速开始",
               to: "/docs/intro",
             },
-            {
-              label: "功能说明",
-              to: "/docs/features",
-            },
-            {
-              label: "常见问题",
-              to: "/docs/faq",
-            },
+            // {
+            //   label: "功能说明",
+            //   to: "/docs/features",
+            // },
+            // {
+            //   label: "常见问题",
+            //   to: "/docs/faq",
+            // },
           ],
         },
         {
@@ -126,7 +128,7 @@ const config: Config = {
             },
             {
               label: "任务管理",
-              to: "/docs/features/tasks",
+              to: "/docs/job-tasks",
             },
             {
               label: "数据管理",
@@ -143,11 +145,11 @@ const config: Config = {
             },
             {
               label: "GitHub",
-              href: "https://github.com/qiuge/mold-erp",
+              href: "https://github.com/qiuge/QiuGe-Helper",
             },
             {
               label: "问题反馈",
-              href: "https://github.com/qiuge/mold-erp/issues",
+              href: "https://github.com/qiuge/QiuGe-Helper/issues",
             },
           ],
         },
