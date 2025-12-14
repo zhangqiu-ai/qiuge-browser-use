@@ -1,0 +1,16 @@
+version: '3.8'
+
+services:
+  docs-website:
+    image: qiuge-helper-docs:latest  # 使用本地镜像
+    container_name: qiuge-helper-docs
+    ports:
+      - "3008:80"  # 主机 3008 端口映射到容器内的 80 端口，访问 http://服务器IP:3008
+    restart: unless-stopped
+    networks:
+      - docs-network
+
+networks:
+  docs-network:
+    driver: bridge
+

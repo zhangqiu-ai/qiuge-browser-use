@@ -44,10 +44,12 @@ sidebar_position: 1
 
 ## 功能指南
 
-- 🎯 [项目管理指南](/docs/features/projects) - 学习如何管理项目和报价
-- 🔧 [模具管理指南](/docs/features/molds) - 了解模具信息管理
-- ✅ [任务管理指南](/docs/features/tasks) - 掌握任务创建和提醒设置
-- 📁 [文档管理指南](/docs/features/documents) - 学习文件上传和管理
+- ✅ [任务管理入门](/docs/job-tasks/understand-task-management) - 了解任务管理的价值和意义
+- 📋 [创建第一个任务](/docs/job-tasks/create-your-first-task) - 学习如何创建和管理任务
+- 📊 [组织任务层级](/docs/job-tasks/organize-task-hierarchy) - 建立清晰的任务结构
+- 🔄 [设置循环任务](/docs/job-tasks/setup-recurring-tasks) - 自动化重复性工作
+- 📝 [使用任务模板](/docs/job-tasks/use-task-templates) - 提高工作效率
+- 👥 [团队协作](/docs/job-tasks/master-task-collaboration) - 与团队协作管理任务
 
 ## 常见问题
 
@@ -67,6 +69,5 @@ sidebar_position: 1
 
 如果您在使用过程中遇到问题，可以：
 
-- 📚 查看 [完整文档](/docs)
 - 📝 提交 [问题反馈](https://github.com/qiuge/mold-erp/issues)
 - 💬 参与 [讨论交流](https://github.com/qiuge/mold-erp/discussions)

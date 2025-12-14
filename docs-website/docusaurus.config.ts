@@ -109,30 +109,14 @@ const config: Config = {
               label: "快速开始",
               to: "/docs/intro",
             },
-            // {
-            //   label: "功能说明",
-            //   to: "/docs/features",
-            // },
-            // {
-            //   label: "常见问题",
-            //   to: "/docs/faq",
-            // },
           ],
         },
         {
           title: "功能特性",
           items: [
             {
-              label: "项目管理",
-              to: "/docs/features/projects",
-            },
-            {
               label: "任务管理",
-              to: "/docs/job-tasks",
-            },
-            {
-              label: "数据管理",
-              to: "/docs/features/data",
+              to: "/docs/job-tasks/understand-task-management", // 改为具体文件
             },
           ],
         },

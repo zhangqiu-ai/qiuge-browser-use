@@ -53,3 +53,6 @@ logs/
 dist/
 dist-electron/
 dist_electron/
+
+# .tar files
+*.tar
