@@ -1,7 +1,7 @@
 {
   "name": "qiuge-helper",
   "private": true,
-  "version": "0.2.1",
+  "version": "0.2.2",
   "type": "module",
   "description": "秋割助手 - QiuGe Helper",
   "author": {
@@ -55,7 +55,7 @@
     },
     "publish": {
       "provider": "generic",
-      "url": "http://47.116.21.233:9100/qiuge_helper-setup"
+      "url": "http://47.116.21.233:9000/qiuge-helper"
     },
     "files": [
       "dist/**/*",
@@ -85,7 +85,7 @@
         }
       ],
       "icon": "icon.ico",
-      "artifactName": "${productName}-Setup-${version}.${ext}"
+      "artifactName": "QiuGe-Helper-Setup-${version}.${ext}"
     },
     "nsis": {
       "oneClick": false,
