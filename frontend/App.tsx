@@ -83,6 +83,8 @@ const App = () => {
   const permissionFilteredRoutes = filterRoutesByPermissions(
     routes,
     userInfo?.permissions || [],
+    userInfo?.is_admin,
+    userInfo?.is_superuser,
   );
 
   // 构建路由元素，根据 requireAuth 配置处理路由重定向

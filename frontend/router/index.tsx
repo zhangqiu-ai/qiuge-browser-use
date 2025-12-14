@@ -413,7 +413,14 @@ export const getRouteObjects = (routes: AppRoute[]): RouteObject[] => {
 export const filterRoutesByPermissions = (
   routes: AppRoute[],
   userPermissions: string[],
+  isAdmin?: boolean,
+  isSuperuser?: boolean,
 ): AppRoute[] => {
+  // 如果是管理员或超级用户，直接返回所有路由（双重保障）
+  if (isAdmin || isSuperuser) {
+    return routes;
+  }
+
   const userSet = new Set(userPermissions || []);
 
   const canAccess = (route: AppRoute): boolean => {

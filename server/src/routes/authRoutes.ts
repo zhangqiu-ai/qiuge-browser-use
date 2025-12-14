@@ -275,9 +275,19 @@ export class AuthRoutes {
       const userPermissions = parsePermissions((user as any).permissions);
       const rolePermissions = parsePermissions((user as any).role?.permissions);
 
-      const mergedPermissions = Array.from(
+      let mergedPermissions = Array.from(
         new Set([...userPermissions, ...rolePermissions]),
       );
+
+      // 如果是管理员或超级用户，添加所有权限
+      if (user.is_admin || user.is_superuser) {
+        const { Permission } = await import("../models/role");
+        // 获取所有权限值
+        const allPermissions = Object.values(Permission) as string[];
+        mergedPermissions = Array.from(
+          new Set([...mergedPermissions, ...allPermissions]),
+        );
+      }
 
       // 直接返回用户信息，匹配前端期望的 UserInfo 结构
       res.json({

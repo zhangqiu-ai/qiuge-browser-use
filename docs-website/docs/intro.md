@@ -6,6 +6,8 @@ sidebar_position: 1
 
 **秋割助手（QiuGe Helper）** 是您的个人工作助手，帮助您轻松管理项目、任务和日常工作，让工作更有条理，效率更高。
 
+![秋割助手界面](/img/electron_86crqyqGzO.png)
+
 ## 为什么选择秋割助手？
 
 ### 解决您的痛点
@@ -29,7 +31,10 @@ sidebar_position: 1
 
 ### 下载安装
 
-1. 下载最新版本的秋割助手安装包
+1. **下载最新版本的秋割助手安装包**
+   - **百度网盘**：[下载链接](https://pan.baidu.com/s/1LnzS-zGD7fGQWd2lzLXnow?pwd=6767)（提取码：`6767`）
+   - **123网盘**：[下载链接](https://www.123865.com/s/2Bmjjv-CCSWv)
+   - **本地下载**：[下载链接](http://47.116.21.233:9000/qiuge-helper/QiuGe%20Helper-Setup-0.2.2.exe)
 2. 运行安装程序，按照提示完成安装
 3. 启动应用，开始使用
 

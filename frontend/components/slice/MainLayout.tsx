@@ -146,6 +146,8 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
     const permissionFiltered = filterRoutesByPermissions(
       routes,
       userPermissions,
+      userInfo?.is_admin,
+      userInfo?.is_superuser,
     );
     const processedRoutes = processMenuRoutes(permissionFiltered);
     const settings = processedRoutes.find(
@@ -159,7 +161,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
       mainMenuRoutes: mainRoutes,
       settingsRoute: settings,
     };
-  }, [userInfo?.permissions]);
+  }, [userInfo?.permissions, userInfo?.is_admin, userInfo?.is_superuser]);
 
   // Skip layout for Auth page
   if (location.pathname === config.routeKeys.auth.path) {

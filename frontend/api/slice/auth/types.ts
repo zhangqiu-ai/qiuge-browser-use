@@ -20,6 +20,7 @@ export interface UserInfo {
   email: string;
   is_active: boolean;
   is_superuser: boolean;
+  is_admin?: boolean; // 添加这个字段
   username: string;
   wxid: string | null;
   has_avatar: boolean;
