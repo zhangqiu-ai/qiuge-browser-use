@@ -201,10 +201,10 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleType, Permission[]> = {
     Permission.REGULAR_TASK_UPDATE,
     Permission.REGULAR_TASK_DELETE,
     // 循环任务权限
-    // Permission.RECURRING_TASK_CREATE,
-    // Permission.RECURRING_TASK_READ,
-    // Permission.RECURRING_TASK_UPDATE,
-    // Permission.RECURRING_TASK_DELETE,
+    Permission.RECURRING_TASK_CREATE,
+    Permission.RECURRING_TASK_READ,
+    Permission.RECURRING_TASK_UPDATE,
+    Permission.RECURRING_TASK_DELETE,
     // 任务模板权限
     Permission.READ_TASK_TEMPLATE,
     Permission.WRITE_TASK_TEMPLATE,
