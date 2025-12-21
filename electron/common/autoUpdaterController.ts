@@ -2,6 +2,7 @@ import { autoUpdater } from "electron-updater";
 import { ipcMain, dialog, BrowserWindow } from "electron";
 import log from "./logger";
 import config from "../../config";
+import { getAppVersion } from "./utils";
 
 const { appKeys } = config.ipcKeys;
 let mainWindow: BrowserWindow | null = null;
@@ -9,10 +10,17 @@ let mainWindow: BrowserWindow | null = null;
 export const setupAutoUpdater = (window: BrowserWindow) => {
   mainWindow = window;
 
+  // 获取并记录应用版本
+  const appVersion = getAppVersion();
   log.info("AutoUpdater initialized");
-  // 记录应用版本和运行环境
-  log.info(`App version: ${process.env.npm_package_version}`);
+  log.info(`App version: ${appVersion}`);
   log.info(`Running in ${process.env.NODE_ENV || "production"} mode`);
+
+  // 确保 autoUpdater 使用正确的版本信息
+  // electron-updater 会自动从 app.getVersion() 获取版本，但我们可以显式设置
+  if (appVersion !== "未知") {
+    log.info(`AutoUpdater will check for updates from version: ${appVersion}`);
+  }
 
   // 监听来自渲染进程的更新检查请求
   ipcMain.on(appKeys.checkingForUpdate, () => {

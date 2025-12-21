@@ -1,6 +1,7 @@
 import log from "electron-log";
 import path from "path";
 import fs from "fs";
+import { getAppVersion } from "./utils";
 
 // 配置日志
 const setupLogger = () => {
@@ -49,7 +50,7 @@ const setupLogger = () => {
   // 记录初始化信息
   log.info("=".repeat(60));
   log.info("Electron Logger 初始化完成");
-  log.info(`应用版本: ${process.env.npm_package_version || "未知"}`);
+  log.info(`应用版本: ${getAppVersion()}`);
   log.info(`运行模式: ${process.env.NODE_ENV || "production"}`);
   log.info(`日志文件: ${path.join(logDir, "main.log")}`);
   log.info("=".repeat(60));
