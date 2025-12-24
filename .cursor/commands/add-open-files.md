@@ -1,0 +1,1 @@
+- add all open files to the context

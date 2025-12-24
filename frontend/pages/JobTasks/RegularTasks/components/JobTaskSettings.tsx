@@ -7,10 +7,12 @@ import {
   ApartmentOutlined,
   SnippetsOutlined,
   DownloadOutlined,
+  BellOutlined,
 } from "@ant-design/icons";
 import { TableColumnSettings } from "./TableColumnSettings";
 import { TemplateManagement } from "./TemplateManagement";
 import { JobTaskExport } from "./JobTaskExport";
+import { ReminderSettings } from "./ReminderSettings";
 
 const { Title, Text } = Typography;
 
@@ -50,6 +52,26 @@ export const JobTaskSettings = memo(
               embedded={true}
               onSettingsSaved={onSettingsSaved}
             />
+          </div>
+        ),
+      },
+      {
+        key: "reminder",
+        label: (
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <BellOutlined />
+            <span>提醒设置</span>
+          </div>
+        ),
+        children: (
+          <div style={{ padding: "16px 0" }}>
+            <Text
+              type="secondary"
+              style={{ marginBottom: 16, display: "block" }}
+            >
+              配置任务到期提醒的相关参数，包括检查周期、弹窗提醒和提醒时机。
+            </Text>
+            <ReminderSettings embedded={true} />
           </div>
         ),
       },

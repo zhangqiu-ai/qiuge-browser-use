@@ -7,3 +7,4 @@ export { TableColumnSettings } from "./TableColumnSettings";
 export { ColumnFilterDropdown } from "./ColumnFilterDropdown";
 export { ResizableColumnHeader } from "./ResizableColumnHeader";
 export { TemplateManagement } from "./TemplateManagement";
+export { ReminderSettings } from "./ReminderSettings";
