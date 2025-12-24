@@ -128,7 +128,7 @@ export const RecurringTaskForm = memo(
             recurrence_pattern: pattern,
             enable_popup_reminder: editingRecord.enable_popup_reminder,
             popup_auto_close_seconds:
-              editingRecord.popup_auto_close_seconds ?? 10,
+              editingRecord.popup_auto_close_seconds ?? 0,
             reminder_before_minutes: editingRecord.reminder_before_minutes,
             task_type: editingRecord.task_type,
             priority: editingRecord.priority,
@@ -151,7 +151,7 @@ export const RecurringTaskForm = memo(
               end_type: "never",
             },
             enable_popup_reminder: true,
-            popup_auto_close_seconds: 10,
+            popup_auto_close_seconds: 0, // 永不关闭
             reminder_before_minutes: 0,
             task_type: "other",
             priority: "medium",
@@ -352,7 +352,7 @@ export const RecurringTaskForm = memo(
                 <InputNumber
                   min={0}
                   max={3600}
-                  placeholder="10"
+                  placeholder="0"
                   style={{ width: "100%" }}
                   size="small"
                 />
