@@ -1,5 +1,6 @@
 import { Router, Request, Response } from "express";
 import { JobTaskService } from "../services/jobTaskService";
+import { AuthMiddleware } from "../middleware/authMiddleware";
 import config from "../../../config";
 import {
   JobTaskCreate,
@@ -12,15 +13,17 @@ const apiPaths = config.apiPaths;
 export class JobTaskRoutes {
   private router: Router;
   private service: JobTaskService;
+  private authMiddleware: AuthMiddleware;
 
-  constructor(service: JobTaskService) {
+  constructor(service: JobTaskService, authMiddleware: AuthMiddleware) {
     this.router = Router();
     this.service = service;
+    this.authMiddleware = authMiddleware;
     this.setupRoutes();
   }
 
   private setupRoutes() {
-    // enums endpoints
+    // enums endpoints (不需要认证)
     this.router.get(apiPaths.JobTask.getStatuses, this.getStatuses.bind(this));
     this.router.get(
       apiPaths.JobTask.getProductUpdateStatuses,
@@ -38,6 +41,9 @@ export class JobTaskRoutes {
       apiPaths.JobTask.getTaskTypes,
       this.getTaskTypes.bind(this),
     );
+
+    // All routes below require authentication
+    this.router.use(this.authMiddleware.authenticateToken);
 
     // list and tree
     this.router.get(apiPaths.JobTask.getAll, this.list.bind(this));
@@ -144,6 +150,10 @@ export class JobTaskRoutes {
     try {
       const skip = parseInt((req.query.skip as string) || "0");
       const limit = parseInt((req.query.limit as string) || "100");
+      const currentUserId = (req as any).user?.sub;
+      const isAdmin =
+        (req as any).user?.is_admin || (req as any).user?.is_superuser || false;
+
       const result = await this.service.list({
         skip,
         limit,
@@ -159,6 +169,8 @@ export class JobTaskRoutes {
               ? true
               : false,
         search: (req.query.search as string) || undefined,
+        currentUserId,
+        isAdmin,
       });
       res.json(result);
     } catch (e) {
@@ -168,6 +180,10 @@ export class JobTaskRoutes {
 
   private async listTree(req: Request, res: Response) {
     try {
+      const currentUserId = (req as any).user?.sub;
+      const isAdmin =
+        (req as any).user?.is_admin || (req as any).user?.is_superuser || false;
+
       const result = await this.service.listTree({
         mold_id: (req.query.mold_id as string) || undefined,
         product_id: (req.query.product_id as string) || undefined,
@@ -181,6 +197,8 @@ export class JobTaskRoutes {
               ? true
               : false,
         search: (req.query.search as string) || undefined,
+        currentUserId,
+        isAdmin,
       });
       res.json(result);
     } catch (e) {

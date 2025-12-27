@@ -11,15 +11,41 @@ declare module "express-serve-static-core" {
   }
 }
 
+// 简单的内存缓存（生产环境建议使用 Redis）
+interface UserCache {
+  data: {
+    is_admin: boolean;
+    is_superuser: boolean;
+    permissions: string[];
+  };
+  timestamp: number;
+}
+
 export class AuthMiddleware {
   private authService: AuthService;
+  private userCache: Map<string, UserCache> = new Map();
+  private readonly CACHE_TTL = 5000; // 缓存 5 秒
 
   constructor(authService: AuthService) {
     this.authService = authService;
+
+    // 定期清理过期缓存
+    setInterval(() => {
+      const now = Date.now();
+      for (const [userId, cache] of this.userCache.entries()) {
+        if (now - cache.timestamp > this.CACHE_TTL) {
+          this.userCache.delete(userId);
+        }
+      }
+    }, 60000); // 每分钟清理一次
   }
 
-  // JWT token 验证中间件
-  authenticateToken = (req: Request, res: Response, next: NextFunction) => {
+  // JWT token 验证中间件（支持实时权限更新）
+  authenticateToken = async (
+    req: Request,
+    res: Response,
+    next: NextFunction,
+  ) => {
     try {
       const authHeader = req.headers.authorization;
       const token = authHeader && authHeader.split(" ")[1]; // Bearer TOKEN
@@ -37,6 +63,44 @@ export class AuthMiddleware {
           error: "访问令牌无效",
           message: "令牌已过期或格式错误",
         });
+      }
+
+      // 🔥 实时权限验证：从数据库获取最新的用户权限信息
+      try {
+        const userId = payload.sub;
+        const now = Date.now();
+
+        // 检查缓存
+        const cached = this.userCache.get(userId);
+        if (cached && now - cached.timestamp < this.CACHE_TTL) {
+          // 使用缓存的权限信息
+          payload.is_admin = cached.data.is_admin;
+          payload.is_superuser = cached.data.is_superuser;
+          payload.permissions = cached.data.permissions;
+        } else {
+          // 从数据库获取最新用户信息
+          const latestUser = await this.authService.getUserFromToken(token);
+          if (latestUser) {
+            // 使用数据库中的最新权限覆盖 Token 中的旧权限
+            payload.is_admin = latestUser.is_admin;
+            payload.is_superuser = latestUser.is_superuser;
+            payload.permissions =
+              this.authService.getUserPermissions(latestUser);
+
+            // 更新缓存
+            this.userCache.set(userId, {
+              data: {
+                is_admin: latestUser.is_admin,
+                is_superuser: latestUser.is_superuser,
+                permissions: payload.permissions,
+              },
+              timestamp: now,
+            });
+          }
+        }
+      } catch (dbError) {
+        // 如果数据库查询失败，继续使用 Token 中的信息，不中断请求
+        console.warn("获取最新用户权限失败，使用 Token 中的权限:", dbError);
       }
 
       // 滑动过期：检查 token 是否需要刷新

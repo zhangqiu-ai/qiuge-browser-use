@@ -124,8 +124,8 @@ export class AuthService {
     } as any);
   }
 
-  // 获取用户权限
-  private getUserPermissions(user: any): string[] {
+  // 获取用户权限（公开方法，供中间件使用）
+  getUserPermissions(user: any): string[] {
     const parsePermissions = (perms: any): string[] => {
       if (Array.isArray(perms)) return perms;
       if (typeof perms === "string") {

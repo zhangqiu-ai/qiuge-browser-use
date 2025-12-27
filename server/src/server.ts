@@ -114,10 +114,16 @@ class Server {
     this.roleRoutes = new RoleRoutes(this.roleService);
     this.systemRoutes = new SystemRoutes();
     this.authRoutes = new AuthRoutes(this.userService);
-    this.jobTaskService = new JobTaskService(this.db.getClient());
-    this.jobTaskRoutes = new JobTaskRoutes(this.jobTaskService);
+
     // Get authMiddleware from authRoutes
     this.authMiddleware = this.authRoutes.getAuthMiddleware();
+
+    this.jobTaskService = new JobTaskService(this.db.getClient());
+    this.jobTaskRoutes = new JobTaskRoutes(
+      this.jobTaskService,
+      this.authMiddleware,
+    );
+
     this.userSettingService = new UserSettingService(this.db.getClient());
     this.deadlineScheduler = new DeadlineScheduler(
       this.jobTaskService,
@@ -134,8 +140,6 @@ class Server {
     this.supplierRoutes = new SupplierRoutes(
       new SupplierService(this.db.getClient()),
     );
-    // Get authMiddleware from authRoutes
-    this.authMiddleware = this.authRoutes.getAuthMiddleware();
     this.userSettingRoutes = new UserSettingRoutes(
       this.userSettingService,
       this.authMiddleware,

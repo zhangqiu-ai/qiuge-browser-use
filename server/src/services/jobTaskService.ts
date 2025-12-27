@@ -236,6 +236,8 @@ export class JobTaskService {
     status?: string;
     show_archived?: boolean | null;
     search?: string;
+    currentUserId?: string;
+    isAdmin?: boolean;
   }) {
     try {
       const {
@@ -248,9 +250,20 @@ export class JobTaskService {
         status,
         show_archived,
         search,
+        currentUserId,
+        isAdmin,
       } = params;
 
       let where: any = {};
+
+      // 权限控制：非管理员只能看到自己相关的任务
+      if (!isAdmin && currentUserId) {
+        where.OR = [
+          { assigned_to_id: currentUserId },
+          { created_by_id: currentUserId },
+        ];
+      }
+
       if (mold_id) where.mold_id = mold_id;
       if (product_id) where.product_id = product_id;
       if (assigned_to_id) where.assigned_to_id = assigned_to_id;
@@ -313,9 +326,20 @@ export class JobTaskService {
     status?: string;
     show_archived?: boolean | null;
     search?: string;
+    currentUserId?: string;
+    isAdmin?: boolean;
   }) {
     try {
       let where: any = {};
+
+      // 权限控制：非管理员只能看到自己相关的任务
+      if (!params.isAdmin && params.currentUserId) {
+        where.OR = [
+          { assigned_to_id: params.currentUserId },
+          { created_by_id: params.currentUserId },
+        ];
+      }
+
       if (params.mold_id) where.mold_id = params.mold_id;
       if (params.product_id) where.product_id = params.product_id;
       if (params.assigned_to_id) where.assigned_to_id = params.assigned_to_id;
