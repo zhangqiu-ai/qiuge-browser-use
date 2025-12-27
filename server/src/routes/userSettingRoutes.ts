@@ -59,6 +59,16 @@ export class UserSettingRoutes {
       apiPaths.userSetting.updateJobTaskTableColumns,
       this.updateJobTaskTableColumns.bind(this),
     );
+
+    // Reminder settings endpoints
+    this.router.get(
+      apiPaths.userSetting.getReminderSettings,
+      this.getReminderSettings.bind(this),
+    );
+    this.router.put(
+      apiPaths.userSetting.updateReminderSettings,
+      this.updateReminderSettings.bind(this),
+    );
   }
 
   private getCurrentUserId(req: Request): string {
@@ -183,6 +193,40 @@ export class UserSettingRoutes {
       res.json(result);
     } catch (e: any) {
       console.error("Update job task table columns error:", e);
+      res.status(400).json({ error: e.message || "update failed" });
+    }
+  }
+
+  private async getReminderSettings(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ error: "未认证" });
+      }
+
+      const data = await this.service.getReminderSettings(userId);
+      res.json(data);
+    } catch (e: any) {
+      console.error("Get reminder settings error:", e);
+      res.status(500).json({ error: e.message || "failed" });
+    }
+  }
+
+  private async updateReminderSettings(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      if (!userId) {
+        return res.status(401).json({ error: "未认证" });
+      }
+
+      const reminderSettings = req.body;
+      const result = await this.service.updateReminderSettings(
+        userId,
+        reminderSettings,
+      );
+      res.json(result);
+    } catch (e: any) {
+      console.error("Update reminder settings error:", e);
       res.status(400).json({ error: e.message || "update failed" });
     }
   }

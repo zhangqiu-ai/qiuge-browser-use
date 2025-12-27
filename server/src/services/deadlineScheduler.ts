@@ -4,6 +4,8 @@
  */
 
 import { JobTaskService } from "./jobTaskService";
+import { UserSettingService } from "./userSettingService";
+import logger from "../utils/logger";
 
 export interface DeadlineSchedulerConfig {
   checkIntervalMs: number; // 检查间隔（毫秒），默认 30 分钟
@@ -19,6 +21,7 @@ const DEFAULT_CONFIG: DeadlineSchedulerConfig = {
 
 export class DeadlineScheduler {
   private jobTaskService: JobTaskService;
+  private userSettingService: UserSettingService;
   private wsHelper: {
     sendDeadlineReminder: (
       userId: string,
@@ -30,12 +33,16 @@ export class DeadlineScheduler {
   private config: DeadlineSchedulerConfig;
   private intervalId: NodeJS.Timeout | null = null;
   private isRunning = false;
+  // 存储每个用户的自定义配置
+  private userConfigs: Map<string, DeadlineSchedulerConfig> = new Map();
 
   constructor(
     jobTaskService: JobTaskService,
+    userSettingService: UserSettingService,
     config: Partial<DeadlineSchedulerConfig> = {},
   ) {
     this.jobTaskService = jobTaskService;
+    this.userSettingService = userSettingService;
     this.config = { ...DEFAULT_CONFIG, ...config };
   }
 
@@ -58,22 +65,23 @@ export class DeadlineScheduler {
    */
   start() {
     if (this.isRunning) {
-      console.log("[DeadlineScheduler] Already running");
+      logger.info("[DeadlineScheduler] Already running");
       return;
     }
 
     this.isRunning = true;
-    console.log(
-      `[DeadlineScheduler] Started with interval: ${this.config.checkIntervalMs}ms`,
+    logger.info(
+      `[DeadlineScheduler] Started with default interval: ${this.config.checkIntervalMs}ms`,
     );
 
     // 立即执行一次检查
     this.checkAndNotify();
 
-    // 设置定时检查
+    // 使用最短的检查周期（1分钟）作为基准，在每次检查时根据用户配置决定是否发送提醒
+    const baseIntervalMs = 60 * 1000; // 1 分钟
     this.intervalId = setInterval(() => {
       this.checkAndNotify();
-    }, this.config.checkIntervalMs);
+    }, baseIntervalMs);
   }
 
   /**
@@ -85,39 +93,79 @@ export class DeadlineScheduler {
       this.intervalId = null;
     }
     this.isRunning = false;
-    console.log("[DeadlineScheduler] Stopped");
+    this.userConfigs.clear();
+    logger.info("[DeadlineScheduler] Stopped");
   }
 
   /**
-   * 更新配置
+   * 更新配置（全局默认配置）
    */
   updateConfig(config: Partial<DeadlineSchedulerConfig>) {
     this.config = { ...this.config, ...config };
-    console.log("[DeadlineScheduler] Config updated:", this.config);
+    logger.info(
+      `[DeadlineScheduler] Global config updated: ` +
+        `checkInterval=${this.config.checkIntervalMs}ms, ` +
+        `approaching=${this.config.approachingDays}d, urgent=${this.config.urgentDays}d`,
+    );
+    // 不需要重启，因为每次检查都会获取最新的用户配置
+  }
 
-    // 如果正在运行，重新启动以应用新配置
-    if (this.isRunning) {
-      this.stop();
-      this.start();
+  /**
+   * 获取用户的配置（从数据库加载或使用缓存）
+   */
+  private async getUserConfig(
+    userId: string,
+  ): Promise<DeadlineSchedulerConfig> {
+    try {
+      const reminderSettings =
+        await this.userSettingService.getReminderSettings(userId);
+
+      const userConfig: DeadlineSchedulerConfig = {
+        checkIntervalMs: reminderSettings.checkIntervalMinutes * 60 * 1000,
+        approachingDays: reminderSettings.approachingDays,
+        urgentDays: reminderSettings.urgentDays,
+      };
+
+      // 缓存用户配置（5分钟后过期，通过时间戳判断）
+      this.userConfigs.set(userId, userConfig);
+
+      logger.info(
+        `[DeadlineScheduler] Loaded user ${userId} config: ` +
+          `checkInterval=${userConfig.checkIntervalMs}ms, ` +
+          `approaching=${userConfig.approachingDays}d, urgent=${userConfig.urgentDays}d`,
+      );
+      return userConfig;
+    } catch (error) {
+      logger.error(
+        `[DeadlineScheduler] Error loading user ${userId} config: ${error}`,
+        error as Error,
+      );
+      // 返回默认配置
+      return this.config;
     }
   }
+
+  /**
+   * 用户上次检查时间记录
+   */
+  private lastCheckTimes: Map<string, number> = new Map();
 
   /**
    * 检查并发送通知
    */
   async checkAndNotify() {
     if (!this.wsHelper) {
-      console.log("[DeadlineScheduler] WebSocket helper not set, skipping");
+      logger.debug("[DeadlineScheduler] WebSocket helper not set, skipping");
       return;
     }
 
     const connectedUserIds = this.wsHelper.getConnectedUserIds();
     if (connectedUserIds.length === 0) {
-      console.log("[DeadlineScheduler] No connected users, skipping");
+      logger.debug("[DeadlineScheduler] No connected users, skipping");
       return;
     }
 
-    console.log(
+    logger.debug(
       `[DeadlineScheduler] Checking deadlines for ${connectedUserIds.length} connected users`,
     );
 
@@ -126,11 +174,27 @@ export class DeadlineScheduler {
         // 跳过 "unknown" 用户
         if (userId === "unknown") continue;
 
+        // 获取用户配置
+        const userConfig = await this.getUserConfig(userId);
+
+        // 检查是否应该为该用户发送提醒（基于用户的检查周期）
+        const now = Date.now();
+        const lastCheckTime = this.lastCheckTimes.get(userId) || 0;
+        const timeSinceLastCheck = now - lastCheckTime;
+
+        if (timeSinceLastCheck < userConfig.checkIntervalMs) {
+          // 还没到该用户的检查周期
+          continue;
+        }
+
+        // 更新最后检查时间
+        this.lastCheckTimes.set(userId, now);
+
         const summary = await this.jobTaskService.getDeadlineReminderSummary(
           userId,
           {
-            approachingDays: this.config.approachingDays,
-            urgentDays: this.config.urgentDays,
+            approachingDays: userConfig.approachingDays,
+            urgentDays: userConfig.urgentDays,
           },
         );
 
@@ -148,15 +212,16 @@ export class DeadlineScheduler {
             overdue: summary.overdue.count,
           });
 
-          console.log(
+          logger.info(
             `[DeadlineScheduler] Sent reminder to user ${userId}: ` +
-              `${summary.overdue.count} overdue, ${summary.urgent.count} urgent, ${summary.approaching.count} approaching`,
+              `${summary.overdue.count} overdue, ${summary.urgent.count} urgent, ${summary.approaching.count} approaching ` +
+              `(check interval: ${userConfig.checkIntervalMs / 1000 / 60}min)`,
           );
         }
       } catch (error) {
-        console.error(
-          `[DeadlineScheduler] Error checking deadlines for user ${userId}:`,
-          error,
+        logger.error(
+          `[DeadlineScheduler] Error checking deadlines for user ${userId}: ${error}`,
+          error as Error,
         );
       }
     }

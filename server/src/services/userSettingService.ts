@@ -3,6 +3,8 @@ import {
   UserSettingUpdate,
   UserSettingKeys,
   DEFAULT_JOB_TASK_TABLE_COLUMNS,
+  ReminderSettings,
+  DEFAULT_REMINDER_SETTINGS,
 } from "../models/userSetting";
 
 export class UserSettingService {
@@ -189,6 +191,64 @@ export class UserSettingService {
 
     return {
       message: "Job task table columns configuration updated successfully",
+    };
+  }
+
+  // 获取提醒设置
+  async getReminderSettings(userId: string): Promise<ReminderSettings> {
+    const setting = await this.getByKey(
+      userId,
+      UserSettingKeys.JOB_TASK_REMINDER_SETTINGS,
+    );
+    if (!setting || !setting.setting_value) {
+      return DEFAULT_REMINDER_SETTINGS;
+    }
+    return setting.setting_value as ReminderSettings;
+  }
+
+  // 更新提醒设置
+  async updateReminderSettings(
+    userId: string,
+    reminderSettings: ReminderSettings,
+  ) {
+    const existing = await this.getByKey(
+      userId,
+      UserSettingKeys.JOB_TASK_REMINDER_SETTINGS,
+    );
+
+    if (!existing || !existing.id) {
+      // Create new setting
+      try {
+        await this.prisma.user_setting.create({
+          data: {
+            user_id: userId,
+            setting_key: UserSettingKeys.JOB_TASK_REMINDER_SETTINGS,
+            setting_value: reminderSettings,
+            description: "工作任务提醒设置",
+            created_at: new Date(),
+            updated_at: new Date(),
+          },
+        });
+      } catch (e: any) {
+        throw new Error(`Error creating reminder settings: ${e.message}`);
+      }
+    } else {
+      // Update existing setting
+      try {
+        await this.prisma.user_setting.update({
+          where: { id: existing.id },
+          data: {
+            setting_value: reminderSettings,
+            updated_at: new Date(),
+          },
+        });
+      } catch (e: any) {
+        throw new Error(`Error updating reminder settings: ${e.message}`);
+      }
+    }
+
+    return {
+      message: "Reminder settings updated successfully",
     };
   }
 }

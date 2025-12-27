@@ -5,6 +5,7 @@ import {
   useAuthStore,
   useJobTasksStore,
   useNotificationStore,
+  useReminderSettingsStore,
 } from "../../stores";
 import config from "../../../config";
 import { JobTask } from "../../api/slice/job-task/types";
@@ -24,6 +25,89 @@ export const useJobTaskSocket = () => {
   const fetchUnread = useJobTasksStore((state) => state.fetchUnread);
   const queryParams = useJobTasksStore((state) => state.queryParams);
   const { addNotification, updateWebSocketStatus } = useNotificationStore();
+
+  // 使用全局store，所有组件共享同一个状态
+  const reminderSettings = useReminderSettingsStore((state) => state.settings);
+  const loadReminderSettings = useReminderSettingsStore(
+    (state) => state.loadSettings,
+  );
+
+  // 使用 ref 保存最新的 reminderSettings，避免作为依赖导致 WebSocket 重连
+  const reminderSettingsRef = useRef(reminderSettings);
+
+  // 初始化时加载提醒设置
+  useEffect(() => {
+    loadReminderSettings();
+  }, [loadReminderSettings]);
+
+  // 同步最新的设置到 ref，不触发 WebSocket 重连
+  useEffect(() => {
+    reminderSettingsRef.current = reminderSettings;
+    console.log("[JobTaskSocket] reminderSettings 已更新:", reminderSettings);
+  }, [reminderSettings]);
+
+  // 防止短时间内重复处理同一个提醒
+  const lastDeadlineReminderRef = useRef<{
+    timestamp: number;
+    summaryKey: string;
+  } | null>(null);
+
+  // 播放声音提醒（从 ref 读取最新设置）
+  const playNotificationSound = useCallback(() => {
+    const settings = reminderSettingsRef.current;
+    if (settings.enableSoundAlert) {
+      try {
+        const audio = new Audio("/notification.mp3");
+        audio.volume = 0.5;
+        audio.play().catch((err) => {
+          console.debug(
+            "[Notification] 声音播放失败（可能是文件不存在）:",
+            err.message,
+          );
+        });
+      } catch (error) {
+        console.debug("[Notification] 创建音频失败:", error);
+      }
+    }
+  }, []);
+
+  // 显示 Antd 通知（降级方案，从 ref 读取最新设置）
+  const showAntdDeadlineNotification = useCallback(
+    (summary: { overdue: number; urgent: number; approaching: number }) => {
+      const settings = reminderSettingsRef.current;
+      const duration =
+        settings.popupAutoCloseSeconds === 0
+          ? 0
+          : settings.popupAutoCloseSeconds;
+
+      // 根据紧急程度选择通知类型
+      if (summary.overdue > 0) {
+        notification.error({
+          message: "任务逾期提醒",
+          description: `您有 ${summary.overdue} 个任务已逾期，请尽快处理！`,
+          duration,
+        });
+      } else if (summary.urgent > 0) {
+        notification.warning({
+          message: "任务紧急提醒",
+          description: `您有 ${summary.urgent} 个任务即将到期，请及时处理！`,
+          duration,
+        });
+      } else if (summary.approaching > 0) {
+        notification.info({
+          message: "任务截止提醒",
+          description: `您有 ${summary.approaching} 个任务临近截止日期`,
+          duration,
+        });
+      }
+
+      // 播放声音
+      if (settings.enableSoundAlert) {
+        playNotificationSound();
+      }
+    },
+    [playNotificationSound],
+  );
 
   const connectWebSocket = useCallback(() => {
     if (!currentUserId) {
@@ -157,6 +241,22 @@ export const useJobTaskSocket = () => {
             timestamp,
           });
 
+          // 防抖：检查是否在1秒内收到相同的提醒
+          const summaryKey = `${summary.overdue}-${summary.urgent}-${summary.approaching}`;
+          const now = Date.now();
+
+          if (
+            lastDeadlineReminderRef.current &&
+            lastDeadlineReminderRef.current.summaryKey === summaryKey &&
+            now - lastDeadlineReminderRef.current.timestamp < 1000
+          ) {
+            console.log("[WebSocket] ⏭️ 跳过重复的提醒（1秒内）");
+            return;
+          }
+
+          // 更新最后一次提醒的时间戳
+          lastDeadlineReminderRef.current = { timestamp: now, summaryKey };
+
           // 构建提醒描述
           const parts: string[] = [];
           if (summary.overdue > 0) {
@@ -179,25 +279,67 @@ export const useJobTaskSocket = () => {
               data: { tasks, summary },
             });
 
-            // 根据紧急程度选择通知类型
-            if (summary.overdue > 0) {
-              notification.error({
-                message: "任务逾期提醒",
-                description: `您有 ${summary.overdue} 个任务已逾期，请尽快处理！`,
-                duration: 5, // 不自动关闭
-              });
-            } else if (summary.urgent > 0) {
-              notification.warning({
-                message: "任务紧急提醒",
-                description: `您有 ${summary.urgent} 个任务即将到期，请及时处理！`,
-                duration: 5, // 不自动关闭
-              });
-            } else if (summary.approaching > 0) {
-              notification.info({
-                message: "任务截止提醒",
-                description: `您有 ${summary.approaching} 个任务临近截止日期`,
-                duration: 10,
-              });
+            // 从 ref 获取最新的提醒设置
+            const settings = reminderSettingsRef.current;
+
+            console.log("[Notification] 提醒设置状态:", {
+              enablePopupReminder: settings.enablePopupReminder,
+              popupAutoCloseSeconds: settings.popupAutoCloseSeconds,
+              enableSoundAlert: settings.enableSoundAlert,
+              fullSettings: settings,
+            });
+
+            // 检查用户是否启用了弹窗提醒
+            if (settings.enablePopupReminder) {
+              console.log("[Notification] ✅ 弹窗提醒已启用，准备显示桌面弹窗");
+              // 使用 Electron IPC 显示桌面弹窗
+              try {
+                const notificationId = `deadline-reminder-${Date.now()}`;
+                const duration =
+                  settings.popupAutoCloseSeconds === 0
+                    ? 0
+                    : settings.popupAutoCloseSeconds * 1000;
+
+                // 确定优先级
+                let priority: "low" | "medium" | "high" | "urgent" = "medium";
+                if (summary.overdue > 0) {
+                  priority = "urgent";
+                } else if (summary.urgent > 0) {
+                  priority = "high";
+                }
+
+                console.log("[Notification] Showing deadline notification:", {
+                  id: notificationId,
+                  duration,
+                  popupAutoCloseSeconds: settings.popupAutoCloseSeconds,
+                  priority,
+                });
+
+                notificationIpc.showNotification({
+                  id: notificationId,
+                  title: "截止日期提醒",
+                  content: `您有 ${summary.total} 个任务需要关注：${description}`,
+                  type: "deadline",
+                  priority,
+                  duration,
+                });
+
+                // 播放声音
+                playNotificationSound();
+              } catch (error) {
+                console.error(
+                  "[WebSocket] Failed to show notification popup:",
+                  error,
+                );
+                // 降级到 antd notification
+                showAntdDeadlineNotification(summary);
+              }
+            } else {
+              console.log(
+                "[Notification] ❌ 弹窗提醒已关闭，使用 antd notification",
+              );
+              // 不启用弹窗时使用 antd notification
+              showAntdDeadlineNotification(summary);
             }
           }
         } else if (msg.type === "RECURRING_TASK_REMINDER") {
@@ -316,6 +458,8 @@ export const useJobTaskSocket = () => {
     queryParams,
     addNotification,
     updateWebSocketStatus,
+    playNotificationSound,
+    showAntdDeadlineNotification,
   ]);
 
   // 监听通知操作回调
@@ -350,7 +494,7 @@ export const useJobTaskSocket = () => {
     return () => {
       unsubscribe?.();
     };
-  }, [fetchJobTasks, fetchUnread, queryParams]);
+  }, [fetchJobTasks, fetchUnread, queryParams, navigate]);
 
   useEffect(() => {
     connectWebSocket();

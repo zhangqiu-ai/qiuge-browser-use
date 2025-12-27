@@ -354,6 +354,9 @@ const config = {
       deleteUserSetting: "/api/v1/user-settings/{settingKey}",
       getJobTaskTableColumns: "/api/v1/user-settings/job-task-table/columns",
       updateJobTaskTableColumns: "/api/v1/user-settings/job-task-table/columns",
+      getReminderSettings: "/api/v1/user-settings/job-task-reminder/settings",
+      updateReminderSettings:
+        "/api/v1/user-settings/job-task-reminder/settings",
     },
     assembly: {
       getAll: "/api/v1/assemblies",

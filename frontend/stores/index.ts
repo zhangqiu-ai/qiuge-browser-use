@@ -22,3 +22,4 @@ export * from "./slice/useNotificationStore";
 export * from "./slice/useChatStore";
 export * from "./slice/useContactStore";
 export * from "./slice/useFavoriteStore";
+export * from "./slice/useReminderSettingsStore";

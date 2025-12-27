@@ -88,6 +88,7 @@ class Server {
   private steelRoutes: SteelRoutes;
   private plasticRoutes: PlasticRoutes;
   private supplierRoutes: SupplierRoutes;
+  private userSettingService: UserSettingService;
   private userSettingRoutes: UserSettingRoutes;
   private productRoutes: ProductRoutes;
   private projectRoutes: ProjectRoutes;
@@ -115,7 +116,13 @@ class Server {
     this.authRoutes = new AuthRoutes(this.userService);
     this.jobTaskService = new JobTaskService(this.db.getClient());
     this.jobTaskRoutes = new JobTaskRoutes(this.jobTaskService);
-    this.deadlineScheduler = new DeadlineScheduler(this.jobTaskService);
+    // Get authMiddleware from authRoutes
+    this.authMiddleware = this.authRoutes.getAuthMiddleware();
+    this.userSettingService = new UserSettingService(this.db.getClient());
+    this.deadlineScheduler = new DeadlineScheduler(
+      this.jobTaskService,
+      this.userSettingService,
+    );
     this.taskTemplateRoutes = new TaskTemplateRoutes(
       new TaskTemplateService(this.db.getClient()),
     );
@@ -130,7 +137,7 @@ class Server {
     // Get authMiddleware from authRoutes
     this.authMiddleware = this.authRoutes.getAuthMiddleware();
     this.userSettingRoutes = new UserSettingRoutes(
-      new UserSettingService(this.db.getClient()),
+      this.userSettingService,
       this.authMiddleware,
     );
     this.productRoutes = new ProductRoutes(

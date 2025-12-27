@@ -137,11 +137,18 @@ class NotificationHandler {
 
       // 设置自动关闭定时器（duration 为 0 表示永不自动关闭）
       const duration = data.duration ?? 8000;
+      log.info(
+        `[Notification] 自动关闭设置: duration=${duration}ms (原始值=${data.duration})`,
+      );
       let closeTimer: NodeJS.Timeout | undefined;
       if (duration > 0) {
+        log.info(`[Notification] 设置 ${duration}ms 后自动关闭: ${data.id}`);
         closeTimer = setTimeout(() => {
+          log.info(`[Notification] 定时器触发，关闭通知: ${data.id}`);
           this.hide(data.id);
         }, duration);
+      } else {
+        log.info(`[Notification] duration=0，不自动关闭: ${data.id}`);
       }
 
       this.notifications.set(data.id, {

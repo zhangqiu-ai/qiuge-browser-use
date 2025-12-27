@@ -44,9 +44,30 @@ export interface JobTaskTableColumnsConfig {
 export const UserSettingKeys = {
   JOB_TASK_TABLE_COLUMNS: "job_task_table_columns",
   JOB_TASK_TABLE_VIEW_MODE: "job_task_table_view_mode",
+  JOB_TASK_REMINDER_SETTINGS: "job_task_reminder_settings",
   GENERAL_THEME: "general_theme",
   GENERAL_LANGUAGE: "general_language",
 } as const;
+
+// 提醒设置接口
+export interface ReminderSettings {
+  checkIntervalMinutes: number;
+  enablePopupReminder: boolean;
+  popupAutoCloseSeconds: number;
+  approachingDays: number;
+  urgentDays: number;
+  enableSoundAlert: boolean;
+}
+
+// 默认提醒设置
+export const DEFAULT_REMINDER_SETTINGS: ReminderSettings = {
+  checkIntervalMinutes: 30,
+  enablePopupReminder: true,
+  popupAutoCloseSeconds: 0,
+  approachingDays: 3,
+  urgentDays: 1,
+  enableSoundAlert: true,
+};
 
 // 默认的表格列配置
 export const DEFAULT_JOB_TASK_TABLE_COLUMNS: JobTaskTableColumnsConfig = {

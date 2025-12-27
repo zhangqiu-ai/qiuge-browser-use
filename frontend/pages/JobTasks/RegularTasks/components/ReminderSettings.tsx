@@ -20,10 +20,10 @@ import {
   InfoCircleOutlined,
 } from "@ant-design/icons";
 import {
-  useReminderSettings,
+  useReminderSettingsStore,
   type ReminderSettingsData,
   DEFAULT_REMINDER_SETTINGS,
-} from "../../../../hooks/slice/useReminderSettings";
+} from "../../../../stores/slice/useReminderSettingsStore";
 
 const { Text } = Typography;
 
@@ -36,8 +36,16 @@ export const ReminderSettings = memo(
     const [form] = Form.useForm<ReminderSettingsData>();
     const [saveLoading, setSaveLoading] = useState(false);
     const [hasChanges, setHasChanges] = useState(false);
-    const { settings, loading, saveSettings, resetSettings } =
-      useReminderSettings();
+
+    // 使用全局store
+    const settings = useReminderSettingsStore((state) => state.settings);
+    const loading = useReminderSettingsStore((state) => state.loading);
+    const saveSettings = useReminderSettingsStore(
+      (state) => state.saveSettings,
+    );
+    const resetSettings = useReminderSettingsStore(
+      (state) => state.resetSettings,
+    );
 
     useEffect(() => {
       if (!loading && settings) {
@@ -50,6 +58,8 @@ export const ReminderSettings = memo(
         setSaveLoading(true);
         const values = await form.validateFields();
 
+        console.log("[ReminderSettings] 表单值:", values);
+
         // 验证逻辑
         if (values.urgentDays >= values.approachingDays) {
           message.error("紧急提醒天数必须小于临近提醒天数");
@@ -61,15 +71,18 @@ export const ReminderSettings = memo(
           return;
         }
 
-        const success = saveSettings(values);
+        console.log("[ReminderSettings] 开始保存设置...");
+        const success = await saveSettings(values);
         if (success) {
           message.success("提醒设置已保存");
           setHasChanges(false);
+          console.log("[ReminderSettings] 保存成功");
         } else {
           message.error("保存失败，请重试");
+          console.error("[ReminderSettings] 保存失败");
         }
       } catch (error) {
-        console.error("Failed to save reminder settings:", error);
+        console.error("[ReminderSettings] 保存过程出错:", error);
         message.error("保存失败，请重试");
       } finally {
         setSaveLoading(false);
