@@ -42,9 +42,19 @@ export class RecurringTaskService {
       recurrence_type,
       created_by_id,
       search,
+      currentUserId,
+      isAdmin,
     } = query;
 
     const where: any = {};
+
+    // 权限控制：非管理员只能看到自己相关的任务
+    if (!isAdmin && currentUserId) {
+      where.OR = [
+        { assigned_to_id: currentUserId },
+        { created_by_id: currentUserId },
+      ];
+    }
 
     if (status) {
       where.status = status;
@@ -54,16 +64,40 @@ export class RecurringTaskService {
       where.recurrence_type = recurrence_type;
     }
 
+    // 如果明确指定了 created_by_id，则覆盖权限过滤
     if (created_by_id) {
-      where.created_by_id = created_by_id;
+      if (isAdmin) {
+        // 管理员可以按创建者过滤
+        where.created_by_id = created_by_id;
+        delete where.OR;
+      } else if (currentUserId === created_by_id) {
+        // 普通用户只能过滤自己
+        where.created_by_id = created_by_id;
+        delete where.OR;
+      }
     }
 
     if (search) {
-      where.OR = [
-        { title: { contains: search } },
-        { description: { contains: search } },
-        { task_content: { contains: search } },
-      ];
+      const searchConditions = {
+        OR: [
+          { title: { contains: search } },
+          { description: { contains: search } },
+          { task_content: { contains: search } },
+        ],
+      };
+
+      // 如果已有条件，使用 AND 组合
+      if (Object.keys(where).length > 0) {
+        const existingConditions = { ...where };
+        where.AND = [existingConditions, searchConditions];
+        // 清理重复的字段
+        delete where.OR;
+        delete where.status;
+        delete where.recurrence_type;
+        delete where.created_by_id;
+      } else {
+        where.OR = searchConditions.OR;
+      }
     }
 
     const [data, count] = await Promise.all([

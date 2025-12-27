@@ -178,14 +178,13 @@ export class RecurringTaskRoutes {
     try {
       const skip = parseInt((req.query.skip as string) || "0");
       const limit = parseInt((req.query.limit as string) || "100");
-      const viewMode = req.query.view_mode as string;
       const currentUserId = (req as any).user?.sub;
+      const isAdmin =
+        (req as any).user?.is_admin || (req as any).user?.is_superuser || false;
 
-      // 根据视图模式决定是否过滤用户
-      // view_mode: "all" - 查看所有任务
-      // view_mode: "mine" - 只查看自己创建的任务
+      // 处理 created_by_id：如果是特殊值 "me" 或 "current_user"，替换为当前用户ID
       let createdById = req.query.created_by_id as string;
-      if (viewMode === "mine" && currentUserId) {
+      if (createdById === "me" || createdById === "current_user") {
         createdById = currentUserId;
       }
 
@@ -196,6 +195,8 @@ export class RecurringTaskRoutes {
         recurrence_type: req.query.recurrence_type as string,
         created_by_id: createdById,
         search: req.query.search as string,
+        currentUserId,
+        isAdmin,
       });
 
       res.json(result);

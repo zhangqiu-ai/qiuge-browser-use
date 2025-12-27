@@ -80,6 +80,8 @@ export interface RecurringTaskQuery {
   recurrence_type?: string;
   created_by_id?: string;
   search?: string;
+  currentUserId?: string;
+  isAdmin?: boolean;
 }
 
 export interface RecurringTaskInstanceQuery {

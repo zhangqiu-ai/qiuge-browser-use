@@ -118,11 +118,21 @@ export const useRecurringTasksStore = create<RecurringTasksState>()(
 
       fetchRecurringTasks: async (params) => {
         const viewMode = get().viewMode;
-        const queryParams = {
-          ...(params || get().queryParams),
-          view_mode: viewMode,
-        };
-        set({ isLoading: true, error: null, queryParams });
+        const baseParams = params || get().queryParams;
+
+        // 根据视图模式决定查询参数
+        const queryParams: RecurringTaskQuery =
+          viewMode === "mine"
+            ? {
+                ...baseParams,
+                created_by_id: "me", // 后端会自动替换为当前用户ID
+              }
+            : {
+                ...baseParams,
+                created_by_id: undefined, // 清除 created_by_id，显示所有有权限的任务
+              };
+
+        set({ isLoading: true, error: null, queryParams: baseParams });
         try {
           const { data, count } =
             await RecurringTaskService.getRecurringTasks(queryParams);
@@ -386,10 +396,8 @@ export const useRecurringTasksStore = create<RecurringTasksState>()(
 
       setViewMode: (mode: ViewMode) => {
         set({ viewMode: mode });
-        // 切换模式后自动刷新列表
+        // 切换模式后自动刷新列表（不刷新统计，统计始终显示全部任务）
         get().fetchRecurringTasks({ ...get().queryParams, page: 1 });
-        // 同时刷新统计信息
-        get().fetchStatistics();
       },
 
       // ====== 清理 ======
