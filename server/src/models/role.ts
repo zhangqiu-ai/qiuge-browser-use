@@ -190,6 +190,13 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleType, Permission[]> = {
     Permission.CHAT_ACCESS,
   ],
   [RoleType.USER]: [
+    // Dashboard权限
+    Permission.VIEW_DASHBOARD,
+    // 通知权限
+    Permission.VIEW_NOTIFICATIONS,
+    // Scheduler任务权限
+    Permission.VIEW_TASKS,
+
     // 工作任务权限
     Permission.JOB_TASK_CREATE,
     Permission.JOB_TASK_READ,

@@ -1,705 +1,619 @@
-import { useEffect, useState, memo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Card,
   Row,
   Col,
-  Statistic,
   List,
   Typography,
   Tag,
   Progress,
   Button,
   Space,
-  Tabs,
-  message,
+  Table,
+  Tooltip,
+  Badge,
+  Empty,
+  Spin,
 } from "antd";
 import {
-  ToolOutlined,
-  ProjectOutlined,
-  TeamOutlined,
-  DollarOutlined,
-  BuildOutlined,
-  ShopOutlined,
+  CheckCircleOutlined,
+  ClockCircleOutlined,
+  WarningOutlined,
   UserOutlined,
-  ExperimentOutlined,
+  ArrowRightOutlined,
+  PieChartOutlined,
+  BarChartOutlined,
+  UnorderedListOutlined,
+  CalendarOutlined,
+  SyncOutlined,
+  PauseCircleOutlined,
+  InfoCircleOutlined,
+  ExclamationCircleOutlined,
 } from "@ant-design/icons";
-import {
-  moldService,
-  projectService,
-  quotationService,
-  customerService,
-  moldDevelopmentService,
-  moldModificationService,
-} from "../../api";
-import { listSteels } from "../../api/slice/steel";
-import { listSuppliers } from "../../api/slice/supplier";
-import { listPositions } from "../../api/slice/position";
-import { plasticService } from "../../api/slice/plastic";
-import type { Project } from "../../api/slice/project/types";
-import type { Quotation } from "../../api/slice/quotation/types";
-import type { MoldDevelopment } from "../../api/slice/mold-development/types";
-import type { MoldModification } from "../../api/slice/mold-modification/types";
-import type { Mold } from "../../api/slice/mold/types";
-import type { Steel } from "../../api/slice/steel/types";
-import type { Supplier } from "../../api/slice/supplier/types";
-import type { Position } from "../../api/slice/position/types";
-import type { Plastic } from "../../api/slice/plastic/types";
+import dayjs from "dayjs";
+import { useJobTasksStore } from "../../stores";
+import { useNavigate } from "react-router-dom";
 
-const { Text } = Typography;
+const { Text, Title } = Typography;
 
-interface DashboardData {
-  molds: {
-    total: number;
-    inUse: number;
-    maintenance: number;
-    retired: number;
-  };
-  projects: {
-    total: number;
-    ongoing: number;
-    completed: number;
-    delayed: number;
-  };
-  customers: {
-    total: number;
-    active: number;
-  };
-  quotations: {
-    total: number;
-    pending: number;
-    approved: number;
-  };
-  steels: {
-    total: number;
-    available: number;
-    used: number;
-    reserved: number;
-  };
-  suppliers: {
-    total: number;
-    active: number;
-    inactive: number;
-  };
-  positions: {
-    total: number;
-    active: number;
-  };
-  plastics: {
-    total: number;
-    available: number;
-    active: number;
-  };
-  recentMoldDevelopments: MoldDevelopment[];
-  recentMoldModifications: MoldModification[];
-  recentProjects: Project[];
-  recentQuotations: Quotation[];
-  recentSteels: Steel[];
-  recentSuppliers: Supplier[];
-}
+// 状态标签映射
+const STATUS_LABELS: Record<string, { text: string; color: string }> = {
+  in_progress: { text: "进行中", color: "processing" },
+  pending: { text: "等待中", color: "warning" },
+  paused: { text: "暂停中", color: "default" },
+  completed: { text: "已完成", color: "success" },
+  archived: { text: "已归档", color: "purple" },
+  discarded: { text: "废弃", color: "error" },
+  other: { text: "其它", color: "default" },
+};
 
-export const Dashboard = memo(() => {
-  const [isLoading, setIsLoading] = useState(true);
-  const [dashboardData, setDashboardData] = useState<DashboardData>({
-    molds: { total: 0, inUse: 0, maintenance: 0, retired: 0 },
-    projects: { total: 0, ongoing: 0, completed: 0, delayed: 0 },
-    customers: { total: 0, active: 0 },
-    quotations: { total: 0, pending: 0, approved: 0 },
-    steels: { total: 0, available: 0, used: 0, reserved: 0 },
-    suppliers: { total: 0, active: 0, inactive: 0 },
-    positions: { total: 0, active: 0 },
-    plastics: { total: 0, available: 0, active: 0 },
-    recentMoldDevelopments: [],
-    recentMoldModifications: [],
-    recentProjects: [],
-    recentQuotations: [],
-    recentSteels: [],
-    recentSuppliers: [],
-  });
+// 优先级映射
+const PRIORITY_LABELS: Record<string, { text: string; color: string }> = {
+  high: { text: "高", color: "red" },
+  medium: { text: "中", color: "orange" },
+  low: { text: "低", color: "green" },
+};
 
+export const Dashboard = () => {
+  const navigate = useNavigate();
+  const { fetchAllJobTasksForSelection, allJobTasksForSelection, isLoading } =
+    useJobTasksStore();
+  const [refreshing, setRefreshing] = useState(false);
+
+  // 初始化加载数据
   useEffect(() => {
-    const fetchDashboardData = async () => {
-      try {
-        setIsLoading(true);
-        const [
-          moldsRes,
-          projectsRes,
-          quotationsRes,
-          customersRes,
-          moldDevelopmentsRes,
-          moldModificationsRes,
-          steelsRes,
-          suppliersRes,
-          positionsRes,
-          plasticsRes,
-        ] = await Promise.all([
-          moldService.getMolds({ page: 1, size: 10 }),
-          projectService.getProjects({ page: 1, size: 10 }),
-          quotationService.getQuotations({ page: 1, size: 10 }),
-          customerService.getCustomers({ page: 1, size: 10 }),
-          moldDevelopmentService.getMoldDevelopments({ page: 1, size: 5 }),
-          moldModificationService.getMoldModifications({ page: 1, size: 5 }),
-          listSteels({ skip: 0, limit: 10 }),
-          listSuppliers({ skip: 0, limit: 10 }),
-          listPositions({ skip: 0, limit: 10 }),
-          plasticService.getPlastics({ page: 1, size: 10 }),
-        ]);
+    fetchAllJobTasksForSelection();
+  }, [fetchAllJobTasksForSelection]);
 
-        // 验证响应数据
-        if (
-          !moldsRes ||
-          !projectsRes ||
-          !quotationsRes ||
-          !customersRes ||
-          !moldDevelopmentsRes ||
-          !moldModificationsRes ||
-          !steelsRes ||
-          !suppliersRes ||
-          !positionsRes ||
-          !plasticsRes
-        ) {
-          throw new Error("Invalid response data");
-        }
-
-        console.log("moldsRes:", moldsRes);
-
-        setDashboardData({
-          molds: {
-            total: moldsRes.count,
-            inUse: moldsRes.data.filter((m: Mold) => m.status === "in_use")
-              .length,
-            maintenance: moldsRes.data.filter(
-              (m: Mold) => m.status === "maintenance",
-            ).length,
-            retired: moldsRes.data.filter((m: Mold) => m.status === "retired")
-              .length,
-          },
-          projects: {
-            total: projectsRes.count,
-            ongoing: projectsRes.data.filter(
-              (p: Project) => p.status === "in_progress",
-            ).length,
-            completed: projectsRes.data.filter(
-              (p: Project) => p.status === "completed",
-            ).length,
-            delayed: projectsRes.data.filter(
-              (p: Project) =>
-                p.planned_end_date &&
-                new Date(p.planned_end_date) < new Date() &&
-                p.status !== "completed",
-            ).length,
-          },
-          customers: {
-            total: customersRes.count,
-            active: customersRes.data.length,
-          },
-          quotations: {
-            total: quotationsRes.count,
-            pending: quotationsRes.data.filter(
-              (q: Quotation) => q.status === "pending",
-            ).length,
-            approved: quotationsRes.data.filter(
-              (q: Quotation) => q.status === "approved",
-            ).length,
-          },
-          steels: {
-            total: steelsRes.count,
-            available: steelsRes.data.filter(
-              (s: Steel) => s.status === "available",
-            ).length,
-            used: steelsRes.data.filter((s: Steel) => s.status === "used")
-              .length,
-            reserved: steelsRes.data.filter(
-              (s: Steel) => s.status === "reserved",
-            ).length,
-          },
-          suppliers: {
-            total: suppliersRes.count,
-            active: suppliersRes.data.filter((s: Supplier) => s.is_active)
-              .length,
-            inactive: suppliersRes.data.filter((s: Supplier) => !s.is_active)
-              .length,
-          },
-          positions: {
-            total: positionsRes.count,
-            active: positionsRes.data.filter((p: Position) => p.is_active)
-              .length,
-          },
-          plastics: {
-            total: plasticsRes.count,
-            available: plasticsRes.data.filter(
-              (p: Plastic) => p.status === "available",
-            ).length,
-            active: plasticsRes.data.filter((p: Plastic) => p.is_active).length,
-          },
-          recentMoldDevelopments: moldDevelopmentsRes.data,
-          recentMoldModifications: moldModificationsRes.data,
-          recentProjects: projectsRes.data,
-          recentQuotations: quotationsRes.data,
-          recentSteels: steelsRes.data.slice(0, 5),
-          recentSuppliers: suppliersRes.data.slice(0, 5),
-        });
-      } catch (error) {
-        console.error("Error fetching dashboard data:", error);
-        message.error("获取数据失败，请稍后重试");
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    fetchDashboardData();
-  }, []);
-
-  const getStatusTag = (status: string) => {
-    const statusMap: Record<string, { color: string; text: string }> = {
-      in_use: { color: "success", text: "使用中" },
-      maintenance: { color: "warning", text: "维护中" },
-      retired: { color: "default", text: "已报废" },
-      planning: { color: "blue", text: "计划中" },
-      in_progress: { color: "processing", text: "进行中" },
-      completed: { color: "success", text: "已完成" },
-      on_hold: { color: "warning", text: "已暂停" },
-      cancelled: { color: "default", text: "已取消" },
-      pending: { color: "warning", text: "待审核" },
-      approved: { color: "success", text: "已批准" },
-      available: { color: "success", text: "可用" },
-      reserved: { color: "warning", text: "预留" },
-      used: { color: "default", text: "已使用" },
-      scrapped: { color: "error", text: "报废" },
-      active: { color: "success", text: "启用" },
-      inactive: { color: "default", text: "停用" },
-    };
-
-    const { color, text } = statusMap[status] || {
-      color: "default",
-      text: status,
-    };
-    return <Tag color={color}>{text}</Tag>;
+  // 手动刷新
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await fetchAllJobTasksForSelection();
+    setRefreshing(false);
   };
 
-  const tabItems = [
-    {
-      key: "molds",
-      label: (
-        <span>
-          <ToolOutlined />
-          模具开发
-        </span>
-      ),
-      children: (
-        <List
-          loading={isLoading}
-          dataSource={dashboardData.recentMoldDevelopments}
-          renderItem={(item) => (
-            <List.Item
-              key={item.id}
-              actions={[
-                <Button key="view" type="link" size="small">
-                  查看
-                </Button>,
-              ]}
-            >
-              <List.Item.Meta
-                title={
-                  <Space>
-                    {item.mold_id} {getStatusTag(item.status)}
-                  </Space>
-                }
-                description={
-                  <Space direction="vertical">
-                    <Text type="secondary">
-                      预计完成: {item.planned_end_date}
-                    </Text>
-                    <Text type="secondary">
-                      负责人: {item.assigned_to_id || "N/A"}
-                    </Text>
-                  </Space>
-                }
-              />
-              <div style={{ width: 180 }}>
-                <Progress percent={item.progress} size="small" />
-              </div>
-            </List.Item>
-          )}
-        />
-      ),
-    },
-    {
-      key: "projects",
-      label: (
-        <span>
-          <ProjectOutlined />
-          项目进度
-        </span>
-      ),
-      children: (
-        <List
-          loading={isLoading}
-          dataSource={dashboardData.recentProjects}
-          renderItem={(item) => (
-            <List.Item
-              key={item.id}
-              actions={[
-                <Button key="view" type="link" size="small">
-                  查看
-                </Button>,
-              ]}
-            >
-              <List.Item.Meta
-                title={
-                  <Space>
-                    {item.name} {getStatusTag(item.status)}
-                  </Space>
-                }
-                description={
-                  <Space direction="vertical">
-                    <Text type="secondary">
-                      计划开始: {item.planned_start_date}
-                    </Text>
-                  </Space>
-                }
-              />
-            </List.Item>
-          )}
-        />
-      ),
-    },
-    {
-      key: "steels",
-      label: (
-        <span>
-          <BuildOutlined />
-          钢料管理
-        </span>
-      ),
-      children: (
-        <List
-          loading={isLoading}
-          dataSource={dashboardData.recentSteels}
-          renderItem={(item) => (
-            <List.Item
-              key={item.id}
-              actions={[
-                <Button key="view" type="link" size="small">
-                  查看
-                </Button>,
-              ]}
-            >
-              <List.Item.Meta
-                title={
-                  <Space>
-                    {item.material_code} - {item.material_name}
-                    {getStatusTag(item.status || "available")}
-                  </Space>
-                }
-                description={
-                  <Space direction="vertical">
-                    <Text type="secondary">
-                      钢材类型: {item.steel_type || "N/A"}
-                    </Text>
-                    <Text type="secondary">
-                      单价: {item.unit_price ? `¥${item.unit_price}` : "N/A"}
-                    </Text>
-                  </Space>
-                }
-              />
-            </List.Item>
-          )}
-        />
-      ),
-    },
-    {
-      key: "suppliers",
-      label: (
-        <span>
-          <ShopOutlined />
-          供应商
-        </span>
-      ),
-      children: (
-        <List
-          loading={isLoading}
-          dataSource={dashboardData.recentSuppliers}
-          renderItem={(item) => (
-            <List.Item
-              key={item.id}
-              actions={[
-                <Button key="view" type="link" size="small">
-                  查看
-                </Button>,
-              ]}
-            >
-              <List.Item.Meta
-                title={
-                  <Space>
-                    {item.name}
-                    {getStatusTag(item.is_active ? "active" : "inactive")}
-                  </Space>
-                }
-                description={
-                  <Space direction="vertical">
-                    <Text type="secondary">
-                      联系人: {item.contact_name || "N/A"}
-                    </Text>
-                    <Text type="secondary">电话: {item.phone || "N/A"}</Text>
-                  </Space>
-                }
-              />
-            </List.Item>
-          )}
-        />
-      ),
-    },
-    {
-      key: "quotations",
-      label: (
-        <span>
-          <DollarOutlined />
-          最新报价
-        </span>
-      ),
-      children: (
-        <List
-          loading={isLoading}
-          dataSource={dashboardData.recentQuotations}
-          renderItem={(item) => (
-            <List.Item
-              key={item.id}
-              actions={[
-                <Button key="view" type="link" size="small">
-                  查看
-                </Button>,
-              ]}
-            >
-              <List.Item.Meta
-                title={
-                  <Space>
-                    报价单号: {item.quotation_number}{" "}
-                    {getStatusTag(item.status)}
-                  </Space>
-                }
-                description={
-                  <Space direction="vertical">
-                    <Text type="secondary">
-                      报价日期: {new Date(item.created_at).toLocaleDateString()}
-                    </Text>
-                    <Text type="secondary">
-                      总金额: {item.total} {item.currency}
-                    </Text>
-                  </Space>
-                }
-              />
-            </List.Item>
-          )}
-        />
-      ),
-    },
-  ];
+  // 计算统计数据
+  const stats = useMemo(() => {
+    const tasks = allJobTasksForSelection || [];
+    const total = tasks.length;
+    const completed = tasks.filter((t) => t.status === "completed").length;
+    const pending = tasks.filter((t) => t.status === "pending").length;
+    const inProgress = tasks.filter((t) => t.status === "in_progress").length;
+
+    // 计算逾期任务 (未完成 且 计划完成时间 < 当前时间)
+    const now = dayjs();
+    const overdue = tasks.filter((t) => {
+      const isIncomplete =
+        t.status !== "completed" &&
+        t.status !== "archived" &&
+        t.status !== "discarded";
+      if (!isIncomplete || !t.planned_completion_at) return false;
+      return dayjs(t.planned_completion_at).isBefore(now);
+    }).length;
+
+    const completionRate =
+      total > 0 ? Math.round((completed / total) * 100) : 0;
+
+    // 状态分布
+    const statusDist = Object.keys(STATUS_LABELS)
+      .map((key) => ({
+        key,
+        label: STATUS_LABELS[key].text,
+        color: STATUS_LABELS[key].color,
+        count: tasks.filter((t) => t.status === key).length,
+      }))
+      .sort((a, b) => b.count - a.count);
+
+    // 优先级分布
+    const priorityDist = Object.keys(PRIORITY_LABELS).map((key) => ({
+      key,
+      label: PRIORITY_LABELS[key].text,
+      color: PRIORITY_LABELS[key].color,
+      count: tasks.filter((t) => t.priority === key).length,
+    }));
+
+    // 本周即将到期 (未来7天内到期且未完成)
+    const upcomingDeadline = tasks.filter((t) => {
+      if (
+        t.status === "completed" ||
+        t.status === "archived" ||
+        !t.planned_completion_at
+      )
+        return false;
+      const date = dayjs(t.planned_completion_at);
+      return date.isAfter(now) && date.diff(now, "day") <= 7;
+    }).length;
+
+    return {
+      total,
+      completed,
+      pending,
+      inProgress,
+      overdue,
+      completionRate,
+      statusDist,
+      priorityDist,
+      upcomingDeadline,
+    };
+  }, [allJobTasksForSelection]);
+
+  // 获取最近任务 (按更新时间倒序，取前5条)
+  const recentTasks = useMemo(() => {
+    return [...(allJobTasksForSelection || [])]
+      .sort(
+        (a, b) =>
+          new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime(),
+      )
+      .slice(0, 5);
+  }, [allJobTasksForSelection]);
+
+  // 获取即将到期任务 (未完成，按计划完成时间排序，取前5条)
+  const dueSoonTasks = useMemo(() => {
+    return [...(allJobTasksForSelection || [])]
+      .filter(
+        (t) =>
+          t.status !== "completed" &&
+          t.status !== "archived" &&
+          t.planned_completion_at,
+      )
+      .sort(
+        (a, b) =>
+          new Date(a.planned_completion_at!).getTime() -
+          new Date(b.planned_completion_at!).getTime(),
+      )
+      .slice(0, 5);
+  }, [allJobTasksForSelection]);
+
+  const cardStyle = {
+    borderRadius: "12px",
+    boxShadow: "0 2px 8px rgba(0,0,0,0.05)",
+    height: "100%",
+    border: "none",
+  };
 
   return (
-    <div
-      className="p-6"
-      style={{ width: "100%", height: "100%", overflow: "auto" }}
-    >
-      <div className="mb-6">
-        <Text type="secondary" className="text-lg">
-          实时监控模具生产、开发、维护等关键数据
-        </Text>
+    <div className="p-6 bg-gray-50 min-h-screen">
+      {/* 顶部标题栏 */}
+      <div className="mb-6 flex justify-between items-center">
+        <div>
+          <Title level={3} style={{ marginBottom: 0 }}>
+            工作任务概览
+          </Title>
+          <Text type="secondary">实时监控任务进度、状态分布及预警信息</Text>
+        </div>
+        <Space>
+          <Text type="secondary" style={{ fontSize: "12px" }}>
+            上次更新: {dayjs().format("HH:mm:ss")}
+          </Text>
+          <Button
+            icon={<SyncOutlined spin={refreshing} />}
+            onClick={handleRefresh}
+            type="text"
+          />
+          <Button type="primary" onClick={() => navigate("/job-tasks/regular")}>
+            任务管理
+          </Button>
+        </Space>
       </div>
 
-      {/* Statistics Cards */}
-      <Row gutter={[16, 16]} className="mb-6">
-        <Col xs={24} sm={12} md={6}>
-          <Card
-            variant="outlined"
-            className="hover:shadow-md transition-shadow"
-          >
-            <Statistic
-              title="模具总数"
-              value={dashboardData.molds.total}
-              prefix={<ToolOutlined />}
-              valueStyle={{ color: "#1890ff" }}
-            />
-            <div className="mt-2">
-              <Text type="secondary">使用中: {dashboardData.molds.inUse}</Text>
-            </div>
-          </Card>
-        </Col>
-        <Col xs={24} sm={12} md={6}>
-          <Card
-            variant="outlined"
-            className="hover:shadow-md transition-shadow"
-          >
-            <Statistic
-              title="进行中项目"
-              value={dashboardData.projects.ongoing}
-              prefix={<ProjectOutlined />}
-              valueStyle={{ color: "#faad14" }}
-            />
-            <div className="mt-2">
-              <Text type="secondary">
-                总项目: {dashboardData.projects.total}
-              </Text>
-            </div>
-          </Card>
-        </Col>
-        <Col xs={24} sm={12} md={6}>
-          <Card
-            variant="outlined"
-            className="hover:shadow-md transition-shadow"
-          >
-            <Statistic
-              title="客户数量"
-              value={dashboardData.customers.total}
-              prefix={<TeamOutlined />}
-              valueStyle={{ color: "#52c41a" }}
-            />
-            <div className="mt-2">
-              <Text type="secondary">
-                活跃客户: {dashboardData.customers.active}
-              </Text>
-            </div>
-          </Card>
-        </Col>
-        <Col xs={24} sm={12} md={6}>
-          <Card
-            variant="outlined"
-            className="hover:shadow-md transition-shadow"
-          >
-            <Statistic
-              title="待审核报价"
-              value={dashboardData.quotations.pending}
-              prefix={<DollarOutlined />}
-              valueStyle={{ color: "#722ed1" }}
-            />
-            <div className="mt-2">
-              <Text type="secondary">
-                已批准: {dashboardData.quotations.approved}
-              </Text>
-            </div>
-          </Card>
-        </Col>
-      </Row>
+      <Spin spinning={isLoading && !allJobTasksForSelection.length}>
+        {/* 关键指标卡片 */}
+        <Row gutter={[16, 16]} className="mb-6">
+          <Col xs={24} sm={12} md={6} lg={6}>
+            <Card
+              style={cardStyle}
+              bodyStyle={{
+                padding: "20px 24px",
+                height: "100%",
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "space-between",
+              }}
+            >
+              <div className="flex justify-between items-start">
+                <div>
+                  <Text type="secondary" className="mb-1 block">
+                    总任务数
+                  </Text>
+                  <Title level={2} style={{ margin: 0 }}>
+                    {stats.total}
+                  </Title>
+                </div>
+                <div className="p-2 rounded-full bg-blue-50 text-blue-500">
+                  <UnorderedListOutlined style={{ fontSize: 20 }} />
+                </div>
+              </div>
+              <div className="mt-4 pt-3 border-t border-gray-100">
+                <div className="flex justify-between items-center mb-1">
+                  <Space size={4}>
+                    <CheckCircleOutlined className="text-gray-400" />
+                    <Text type="secondary" style={{ fontSize: 12 }}>
+                      完成率
+                    </Text>
+                  </Space>
+                  <Text strong style={{ fontSize: 14 }}>
+                    {stats.completionRate}%
+                  </Text>
+                </div>
+                <Progress
+                  percent={stats.completionRate}
+                  showInfo={false}
+                  strokeColor="#1890ff"
+                  size="small"
+                  status="active"
+                />
+              </div>
+            </Card>
+          </Col>
 
-      {/* New Statistics Cards Row */}
-      <Row gutter={[16, 16]} className="mb-6">
-        <Col xs={24} sm={12} md={6}>
-          <Card
-            variant="outlined"
-            className="hover:shadow-md transition-shadow"
-          >
-            <Statistic
-              title="钢料库存"
-              value={dashboardData.steels.available}
-              prefix={<BuildOutlined />}
-              valueStyle={{ color: "#13c2c2" }}
-            />
-            <div className="mt-2">
-              <Text type="secondary">总数量: {dashboardData.steels.total}</Text>
-            </div>
-          </Card>
-        </Col>
-        <Col xs={24} sm={12} md={6}>
-          <Card
-            variant="outlined"
-            className="hover:shadow-md transition-shadow"
-          >
-            <Statistic
-              title="活跃供应商"
-              value={dashboardData.suppliers.active}
-              prefix={<ShopOutlined />}
-              valueStyle={{ color: "#eb2f96" }}
-            />
-            <div className="mt-2">
-              <Text type="secondary">
-                总供应商: {dashboardData.suppliers.total}
-              </Text>
-            </div>
-          </Card>
-        </Col>
-        <Col xs={24} sm={12} md={6}>
-          <Card
-            variant="outlined"
-            className="hover:shadow-md transition-shadow"
-          >
-            <Statistic
-              title="在职人员"
-              value={dashboardData.positions.active}
-              prefix={<UserOutlined />}
-              valueStyle={{ color: "#722ed1" }}
-            />
-            <div className="mt-2">
-              <Text type="secondary">
-                总职位: {dashboardData.positions.total}
-              </Text>
-            </div>
-          </Card>
-        </Col>
-        <Col xs={24} sm={12} md={6}>
-          <Card
-            variant="outlined"
-            className="hover:shadow-md transition-shadow"
-          >
-            <Statistic
-              title="塑料材料"
-              value={dashboardData.plastics.available}
-              prefix={<ExperimentOutlined />}
-              valueStyle={{ color: "#f5222d" }}
-            />
-            <div className="mt-2">
-              <Text type="secondary">
-                总数量: {dashboardData.plastics.total}
-              </Text>
-            </div>
-          </Card>
-        </Col>
-      </Row>
+          <Col xs={24} sm={12} md={6} lg={6}>
+            <Card
+              style={cardStyle}
+              bodyStyle={{
+                padding: "20px 24px",
+                height: "100%",
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "space-between",
+              }}
+            >
+              <div className="flex justify-between items-start">
+                <div>
+                  <Text type="secondary" className="mb-1 block">
+                    进行中
+                  </Text>
+                  <Title level={2} style={{ margin: 0, color: "#1890ff" }}>
+                    {stats.inProgress}
+                  </Title>
+                </div>
+                <div className="p-2 rounded-full bg-blue-50 text-blue-500">
+                  <ClockCircleOutlined style={{ fontSize: 20 }} />
+                </div>
+              </div>
+              <div className="mt-4 pt-3 border-t border-gray-100 flex justify-between items-center">
+                <Space size={4}>
+                  <PauseCircleOutlined style={{ color: "#faad14" }} />
+                  <Text type="secondary" style={{ fontSize: 12 }}>
+                    等待中
+                  </Text>
+                </Space>
+                <Text strong style={{ fontSize: 14, color: "#faad14" }}>
+                  {stats.pending}
+                </Text>
+              </div>
+            </Card>
+          </Col>
 
-      {/* Main Content Tabs */}
-      <Card variant="outlined" className="mb-6">
-        <Tabs defaultActiveKey="molds" items={tabItems} />
-      </Card>
+          <Col xs={24} sm={12} md={6} lg={6}>
+            <Card
+              style={cardStyle}
+              bodyStyle={{
+                padding: "20px 24px",
+                height: "100%",
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "space-between",
+              }}
+            >
+              <div className="flex justify-between items-start">
+                <div>
+                  <Text type="secondary" className="mb-1 block">
+                    本周即将到期
+                  </Text>
+                  <Title level={2} style={{ margin: 0, color: "#faad14" }}>
+                    {stats.upcomingDeadline}
+                  </Title>
+                </div>
+                <div className="p-2 rounded-full bg-orange-50 text-orange-500">
+                  <CalendarOutlined style={{ fontSize: 20 }} />
+                </div>
+              </div>
+              <div className="mt-4 pt-3 border-t border-gray-100 flex justify-between items-center">
+                <Space size={4}>
+                  <InfoCircleOutlined className="text-gray-400" />
+                  <Text type="secondary" style={{ fontSize: 12 }}>
+                    需优先处理
+                  </Text>
+                </Space>
+                {stats.upcomingDeadline > 0 && <Badge status="warning" />}
+              </div>
+            </Card>
+          </Col>
 
-      {/* Quick Actions */}
-      <Card variant="outlined" title="快捷操作">
-        <Row gutter={[16, 16]}>
-          <Col xs={12} sm={8} md={6} lg={4}>
-            <Button className="w-full h-20 flex flex-col justify-center items-center">
-              <ToolOutlined style={{ fontSize: 24 }} />
-              <span>新建模具</span>
-            </Button>
-          </Col>
-          <Col xs={12} sm={8} md={6} lg={4}>
-            <Button className="w-full h-20 flex flex-col justify-center items-center">
-              <ProjectOutlined style={{ fontSize: 24 }} />
-              <span>创建项目</span>
-            </Button>
-          </Col>
-          <Col xs={12} sm={8} md={6} lg={4}>
-            <Button className="w-full h-20 flex flex-col justify-center items-center">
-              <BuildOutlined style={{ fontSize: 24 }} />
-              <span>添加钢料</span>
-            </Button>
-          </Col>
-          <Col xs={12} sm={8} md={6} lg={4}>
-            <Button className="w-full h-20 flex flex-col justify-center items-center">
-              <ShopOutlined style={{ fontSize: 24 }} />
-              <span>新增供应商</span>
-            </Button>
-          </Col>
-          <Col xs={12} sm={8} md={6} lg={4}>
-            <Button className="w-full h-20 flex flex-col justify-center items-center">
-              <DollarOutlined style={{ fontSize: 24 }} />
-              <span>新建报价</span>
-            </Button>
-          </Col>
-          <Col xs={12} sm={8} md={6} lg={4}>
-            <Button className="w-full h-20 flex flex-col justify-center items-center">
-              <TeamOutlined style={{ fontSize: 24 }} />
-              <span>客户管理</span>
-            </Button>
+          <Col xs={24} sm={12} md={6} lg={6}>
+            <Card
+              style={cardStyle}
+              bodyStyle={{
+                padding: "20px 24px",
+                height: "100%",
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "space-between",
+              }}
+            >
+              <div className="flex justify-between items-start">
+                <div>
+                  <Text type="secondary" className="mb-1 block">
+                    已逾期
+                  </Text>
+                  <Title level={2} style={{ margin: 0, color: "#ff4d4f" }}>
+                    {stats.overdue}
+                  </Title>
+                </div>
+                <div className="p-2 rounded-full bg-red-50 text-red-500">
+                  <WarningOutlined style={{ fontSize: 20 }} />
+                </div>
+              </div>
+              <div className="mt-4 pt-3 border-t border-gray-100 flex justify-between items-center">
+                <Space size={4}>
+                  <ExclamationCircleOutlined style={{ color: "#ff4d4f" }} />
+                  <Text type="secondary" style={{ fontSize: 12 }}>
+                    请立即跟进
+                  </Text>
+                </Space>
+                {stats.overdue > 0 && <Badge status="error" />}
+              </div>
+            </Card>
           </Col>
         </Row>
-      </Card>
+
+        {/* 图表分析区域 */}
+        <Row gutter={[16, 16]} className="mb-6">
+          {/* 状态分布 */}
+          <Col xs={24} lg={12} xl={8}>
+            <Card
+              title={
+                <Space>
+                  <PieChartOutlined />
+                  任务状态分布
+                </Space>
+              }
+              style={cardStyle}
+            >
+              <div className="flex flex-col gap-4">
+                {stats.statusDist.map(
+                  (item) =>
+                    item.count > 0 && (
+                      <div key={item.key} className="w-full">
+                        <div className="flex justify-between mb-1">
+                          <Text>{item.label}</Text>
+                          <Text type="secondary">
+                            {item.count} (
+                            {Math.round((item.count / stats.total) * 100)}%)
+                          </Text>
+                        </div>
+                        <Progress
+                          percent={Math.round((item.count / stats.total) * 100)}
+                          status="active"
+                          strokeColor={
+                            item.key === "in_progress"
+                              ? "#1890ff"
+                              : item.key === "completed"
+                                ? "#52c41a"
+                                : item.key === "pending"
+                                  ? "#faad14"
+                                  : item.key === "overdue"
+                                    ? "#ff4d4f"
+                                    : "#d9d9d9"
+                          }
+                          showInfo={false}
+                          size="small"
+                        />
+                      </div>
+                    ),
+                )}
+                {stats.total === 0 && (
+                  <Empty
+                    image={Empty.PRESENTED_IMAGE_SIMPLE}
+                    description="暂无数据"
+                  />
+                )}
+              </div>
+            </Card>
+          </Col>
+
+          {/* 优先级分布 (模拟柱状图) */}
+          <Col xs={24} lg={12} xl={8}>
+            <Card
+              title={
+                <Space>
+                  <BarChartOutlined />
+                  优先级分布
+                </Space>
+              }
+              style={cardStyle}
+            >
+              <div className="h-full flex flex-col justify-center">
+                {stats.total > 0 ? (
+                  <div className="flex justify-around items-end h-48 pb-4">
+                    {stats.priorityDist.map((item) => (
+                      <div
+                        key={item.key}
+                        className="flex flex-col items-center gap-2 group"
+                      >
+                        <div className="relative flex items-end h-32 w-12 bg-gray-100 rounded-t-lg overflow-hidden">
+                          <div
+                            className="w-full transition-all duration-500 ease-in-out"
+                            style={{
+                              height: `${Math.max((item.count / stats.total) * 100, 5)}%`,
+                              backgroundColor:
+                                item.key === "high"
+                                  ? "#ff4d4f"
+                                  : item.key === "medium"
+                                    ? "#faad14"
+                                    : "#52c41a",
+                            }}
+                          />
+                          <div className="absolute top-0 w-full text-center text-xs font-bold text-gray-600 mt-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                            {item.count}
+                          </div>
+                        </div>
+                        <Text style={{ fontSize: 12 }}>{item.label}</Text>
+                        <Text type="secondary" style={{ fontSize: 12 }}>
+                          {Math.round((item.count / stats.total) * 100)}%
+                        </Text>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <Empty
+                    image={Empty.PRESENTED_IMAGE_SIMPLE}
+                    description="暂无数据"
+                  />
+                )}
+              </div>
+            </Card>
+          </Col>
+
+          {/* 即将到期任务列表 */}
+          <Col xs={24} xl={8}>
+            <Card
+              title={
+                <Space>
+                  <ClockCircleOutlined />
+                  即将到期
+                </Space>
+              }
+              extra={
+                <Button
+                  type="link"
+                  size="small"
+                  onClick={() => navigate("/job-tasks/regular")}
+                >
+                  查看全部
+                </Button>
+              }
+              style={cardStyle}
+            >
+              <List
+                dataSource={dueSoonTasks}
+                renderItem={(item) => (
+                  <List.Item key={item.id} className="px-0">
+                    <List.Item.Meta
+                      avatar={
+                        <Badge
+                          status={
+                            dayjs(item.planned_completion_at).isBefore(dayjs())
+                              ? "error"
+                              : "warning"
+                          }
+                        />
+                      }
+                      title={
+                        <Text
+                          ellipsis={{ tooltip: item.title }}
+                          style={{ maxWidth: 200, display: "inline-block" }}
+                        >
+                          {item.title}
+                        </Text>
+                      }
+                      description={
+                        <Space size="small">
+                          <Tag
+                            color={
+                              PRIORITY_LABELS[item.priority]?.color || "default"
+                            }
+                            style={{
+                              marginRight: 0,
+                              fontSize: 10,
+                              lineHeight: "18px",
+                            }}
+                          >
+                            {PRIORITY_LABELS[item.priority]?.text}
+                          </Tag>
+                          <Text type="secondary" style={{ fontSize: 12 }}>
+                            {item.planned_completion_at
+                              ? dayjs(item.planned_completion_at).format(
+                                  "MM-DD HH:mm",
+                                )
+                              : "无截止日期"}
+                          </Text>
+                        </Space>
+                      }
+                    />
+                    {item.assigned_to_id && (
+                      <Tooltip title="负责人">
+                        <UserOutlined style={{ color: "#bfbfbf" }} />
+                      </Tooltip>
+                    )}
+                  </List.Item>
+                )}
+                locale={{
+                  emptyText: (
+                    <Empty
+                      image={Empty.PRESENTED_IMAGE_SIMPLE}
+                      description="没有即将到期的任务"
+                    />
+                  ),
+                }}
+              />
+            </Card>
+          </Col>
+        </Row>
+
+        {/* 最近更新任务表格 */}
+        <Card
+          title="最近更新任务"
+          extra={
+            <Button type="link" onClick={() => navigate("/job-tasks/regular")}>
+              进入任务管理 <ArrowRightOutlined />
+            </Button>
+          }
+          style={cardStyle}
+          className="mb-6"
+        >
+          <Table
+            dataSource={recentTasks}
+            rowKey="id"
+            pagination={false}
+            columns={[
+              {
+                title: "任务标题",
+                dataIndex: "title",
+                key: "title",
+                render: (text) => <Text strong>{text}</Text>,
+              },
+              {
+                title: "状态",
+                dataIndex: "status",
+                key: "status",
+                render: (status) => (
+                  <Tag color={STATUS_LABELS[status]?.color || "default"}>
+                    {STATUS_LABELS[status]?.text || status}
+                  </Tag>
+                ),
+              },
+              {
+                title: "优先级",
+                dataIndex: "priority",
+                key: "priority",
+                render: (priority) => (
+                  <Tag color={PRIORITY_LABELS[priority]?.color || "default"}>
+                    {PRIORITY_LABELS[priority]?.text || priority}
+                  </Tag>
+                ),
+              },
+              {
+                title: "计划完成时间",
+                dataIndex: "planned_completion_at",
+                key: "planned_completion_at",
+                render: (date) =>
+                  date ? dayjs(date).format("YYYY-MM-DD HH:mm") : "-",
+                responsive: ["md"],
+              },
+              {
+                title: "更新时间",
+                dataIndex: "updated_at",
+                key: "updated_at",
+                render: (date) => dayjs(date).format("MM-DD HH:mm"),
+                responsive: ["lg"],
+              },
+            ]}
+          />
+        </Card>
+      </Spin>
     </div>
   );
-});
+};
+
+export default Dashboard;
