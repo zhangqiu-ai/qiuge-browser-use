@@ -49,9 +49,10 @@ const STATUS_LABELS: Record<string, { text: string; color: string }> = {
 
 // 优先级映射
 const PRIORITY_LABELS: Record<string, { text: string; color: string }> = {
-  high: { text: "高", color: "red" },
-  medium: { text: "中", color: "orange" },
-  low: { text: "低", color: "green" },
+  urgent: { text: "紧急", color: "#f5222d" },
+  high: { text: "高", color: "#fa541c" },
+  medium: { text: "中", color: "#fa8c16" },
+  low: { text: "低", color: "#52c41a" },
 };
 
 export const Dashboard = () => {
@@ -82,14 +83,41 @@ export const Dashboard = () => {
 
     // 计算逾期任务 (未完成 且 计划完成时间 < 当前时间)
     const now = dayjs();
-    const overdue = tasks.filter((t) => {
-      const isIncomplete =
-        t.status !== "completed" &&
-        t.status !== "archived" &&
-        t.status !== "discarded";
-      if (!isIncomplete || !t.planned_completion_at) return false;
-      return dayjs(t.planned_completion_at).isBefore(now);
+
+    // 定义非活跃状态（已结束的任务）
+    const INACTIVE_STATUSES = ["completed", "archived", "discarded"];
+
+    // 筛选出所有活跃任务（未完成）
+    const activeTasks = tasks.filter(
+      (t) => !INACTIVE_STATUSES.includes(t.status),
+    );
+
+    const overdue = activeTasks.filter((t) => {
+      // 优先使用要求完成时间，如果没有则使用计划完成时间
+      const deadline = t.required_completion_at || t.planned_completion_at;
+      if (!deadline) return false;
+      // 只要截止时间在当前时间之前，就算逾期
+      return dayjs(deadline).isBefore(now);
     }).length;
+
+    // 本周即将到期 (未来7天内到期)
+    const upcomingDeadline = activeTasks.filter((t) => {
+      const deadline = t.required_completion_at || t.planned_completion_at;
+      if (!deadline) return false;
+      const date = dayjs(deadline);
+      const sevenDaysLater = now.add(7, "day");
+
+      // 截止时间在当前时间之后，且在7天后之前
+      return date.isAfter(now) && date.isBefore(sevenDaysLater);
+    }).length;
+
+    console.log("Dashboard Stats Debug:", {
+      total: tasks.length,
+      active: activeTasks.length,
+      overdue,
+      upcomingDeadline,
+      sampleTask: activeTasks[0],
+    });
 
     const completionRate =
       total > 0 ? Math.round((completed / total) * 100) : 0;
@@ -111,18 +139,6 @@ export const Dashboard = () => {
       color: PRIORITY_LABELS[key].color,
       count: tasks.filter((t) => t.priority === key).length,
     }));
-
-    // 本周即将到期 (未来7天内到期且未完成)
-    const upcomingDeadline = tasks.filter((t) => {
-      if (
-        t.status === "completed" ||
-        t.status === "archived" ||
-        !t.planned_completion_at
-      )
-        return false;
-      const date = dayjs(t.planned_completion_at);
-      return date.isAfter(now) && date.diff(now, "day") <= 7;
-    }).length;
 
     return {
       total,
@@ -154,13 +170,17 @@ export const Dashboard = () => {
         (t) =>
           t.status !== "completed" &&
           t.status !== "archived" &&
-          t.planned_completion_at,
+          (t.required_completion_at || t.planned_completion_at),
       )
-      .sort(
-        (a, b) =>
-          new Date(a.planned_completion_at!).getTime() -
-          new Date(b.planned_completion_at!).getTime(),
-      )
+      .sort((a, b) => {
+        const dateA = new Date(
+          a.required_completion_at || a.planned_completion_at || 0,
+        ).getTime();
+        const dateB = new Date(
+          b.required_completion_at || b.planned_completion_at || 0,
+        ).getTime();
+        return dateA - dateB;
+      })
       .slice(0, 5);
   }, [allJobTasksForSelection]);
 
@@ -371,37 +391,36 @@ export const Dashboard = () => {
               style={cardStyle}
             >
               <div className="flex flex-col gap-4">
-                {stats.statusDist.map(
-                  (item) =>
-                    item.count > 0 && (
-                      <div key={item.key} className="w-full">
-                        <div className="flex justify-between mb-1">
-                          <Text>{item.label}</Text>
-                          <Text type="secondary">
-                            {item.count} (
-                            {Math.round((item.count / stats.total) * 100)}%)
-                          </Text>
-                        </div>
-                        <Progress
-                          percent={Math.round((item.count / stats.total) * 100)}
-                          status="active"
-                          strokeColor={
-                            item.key === "in_progress"
-                              ? "#1890ff"
-                              : item.key === "completed"
-                                ? "#52c41a"
-                                : item.key === "pending"
-                                  ? "#faad14"
-                                  : item.key === "overdue"
-                                    ? "#ff4d4f"
-                                    : "#d9d9d9"
-                          }
-                          showInfo={false}
-                          size="small"
-                        />
-                      </div>
-                    ),
-                )}
+                {stats.statusDist.map((item) => (
+                  <div key={item.key} className="w-full">
+                    <div className="flex justify-between mb-1">
+                      <Text>{item.label}</Text>
+                      <Text type="secondary">
+                        {item.count} (
+                        {Math.round((item.count / stats.total) * 100) || 0}%)
+                      </Text>
+                    </div>
+                    <Progress
+                      percent={
+                        Math.round((item.count / stats.total) * 100) || 0
+                      }
+                      status="active"
+                      strokeColor={
+                        item.key === "in_progress"
+                          ? "#1890ff"
+                          : item.key === "completed"
+                            ? "#52c41a"
+                            : item.key === "pending"
+                              ? "#faad14"
+                              : item.key === "overdue"
+                                ? "#ff4d4f"
+                                : "#d9d9d9"
+                      }
+                      showInfo={false}
+                      size="small"
+                    />
+                  </div>
+                ))}
                 {stats.total === 0 && (
                   <Empty
                     image={Empty.PRESENTED_IMAGE_SIMPLE}
@@ -437,11 +456,13 @@ export const Dashboard = () => {
                             style={{
                               height: `${Math.max((item.count / stats.total) * 100, 5)}%`,
                               backgroundColor:
-                                item.key === "high"
-                                  ? "#ff4d4f"
-                                  : item.key === "medium"
-                                    ? "#faad14"
-                                    : "#52c41a",
+                                item.key === "urgent"
+                                  ? "#f5222d"
+                                  : item.key === "high"
+                                    ? "#fa541c"
+                                    : item.key === "medium"
+                                      ? "#fa8c16"
+                                      : "#52c41a",
                             }}
                           />
                           <div className="absolute top-0 w-full text-center text-xs font-bold text-gray-600 mt-1 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -493,7 +514,10 @@ export const Dashboard = () => {
                       avatar={
                         <Badge
                           status={
-                            dayjs(item.planned_completion_at).isBefore(dayjs())
+                            dayjs(
+                              item.required_completion_at ||
+                                item.planned_completion_at,
+                            ).isBefore(dayjs())
                               ? "error"
                               : "warning"
                           }
@@ -522,10 +546,12 @@ export const Dashboard = () => {
                             {PRIORITY_LABELS[item.priority]?.text}
                           </Tag>
                           <Text type="secondary" style={{ fontSize: 12 }}>
-                            {item.planned_completion_at
-                              ? dayjs(item.planned_completion_at).format(
-                                  "MM-DD HH:mm",
-                                )
+                            {item.required_completion_at ||
+                            item.planned_completion_at
+                              ? dayjs(
+                                  item.required_completion_at ||
+                                    item.planned_completion_at,
+                                ).format("MM-DD HH:mm")
                               : "无截止日期"}
                           </Text>
                         </Space>
@@ -594,9 +620,9 @@ export const Dashboard = () => {
                 ),
               },
               {
-                title: "计划完成时间",
-                dataIndex: "planned_completion_at",
-                key: "planned_completion_at",
+                title: "要求完成时间",
+                dataIndex: "required_completion_at",
+                key: "required_completion_at",
                 render: (date) =>
                   date ? dayjs(date).format("YYYY-MM-DD HH:mm") : "-",
                 responsive: ["md"],
