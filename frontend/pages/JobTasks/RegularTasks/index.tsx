@@ -20,6 +20,7 @@ import {
   NodeExpandOutlined,
   NodeCollapseOutlined,
   EditOutlined,
+  ReloadOutlined,
 } from "@ant-design/icons";
 import {
   useJobTasksStore,
@@ -106,6 +107,11 @@ export const RegularTasks = memo(() => {
   const { users, fetchUsers } = useUsersStore();
   const { customers, fetchCustomers } = useCustomersStore();
   const currentUserId = useAuthStore((s) => s.userInfo?.id);
+
+  // 处理用户刷新
+  const handleRefreshUsers = useCallback(() => {
+    fetchUsers({ page: 1, size: 999 });
+  }, [fetchUsers]);
 
   // 获取表格列配置
   const [columnsConfig, setColumnsConfig] = useState<JobTaskTableColumnsConfig>(
@@ -262,6 +268,45 @@ export const RegularTasks = memo(() => {
   // 批量编辑模式
   const [batchEditEnabled, setBatchEditEnabled] = useState(false);
   const [batchSelectedIds, setBatchSelectedIds] = useState<string[]>([]);
+
+  // 处理数据刷新（用于自动刷新和手动刷新）
+  const handleRefreshData = useCallback((isSilent = false) => {
+    // 避免在搜索时打断用户，只有在非搜索状态下才自动刷新
+    // 或者即使在搜索状态下，也只刷新当前列表
+    if (!isSearchingRef.current) {
+      if (!isSilent) {
+        console.log("🔄 Triggering refresh...");
+      }
+      useJobTasksStore.getState().fetchJobTasksTreeWithArchived(isSilent);
+    }
+  }, []);
+
+  // 1. 自动轮询 (每60秒)
+  useEffect(() => {
+    const intervalId = setInterval(() => {
+      // 如果当前正在编辑表单，暂时不自动刷新，以免影响操作
+      if (!isFormVisible && !isTaskModalVisible) {
+        handleRefreshData(true); // 静默刷新
+      }
+    }, 60000); // 60秒刷新一次
+
+    return () => clearInterval(intervalId);
+  }, [handleRefreshData, isFormVisible, isTaskModalVisible]);
+
+  // 2. 窗口聚焦时刷新
+  useEffect(() => {
+    const onFocus = () => {
+      // 用户回到页面时，立即刷新一次
+      // 增加一个小的延迟，确保状态已稳定
+      setTimeout(() => {
+        if (!isFormVisible && !isTaskModalVisible) {
+          handleRefreshData(true); // 静默刷新
+        }
+      }, 500);
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [handleRefreshData, isFormVisible, isTaskModalVisible]);
 
   const handleStyleSelectionModeChange = useCallback(
     (enabled: boolean) => {
@@ -1190,6 +1235,13 @@ export const RegularTasks = memo(() => {
                 flexShrink: 0,
               }}
             >
+              <Tooltip title="刷新数据">
+                <Button
+                  size="small"
+                  icon={<ReloadOutlined spin={isLoading} />}
+                  onClick={() => handleRefreshData(false)} // 手动刷新显示 loading
+                />
+              </Tooltip>
               <Tooltip title={batchEditEnabled ? "退出批量编辑" : "批量编辑"}>
                 <Button
                   size="small"
@@ -1327,6 +1379,7 @@ export const RegularTasks = memo(() => {
             return tasks;
           })()} // 简单模式同样传入可选父任务
           onBatchCreate={handleBatchCreate} // 批量创建回调
+          onRefreshUsers={handleRefreshUsers}
         />
       ) : (
         <JobTaskForm
@@ -1350,6 +1403,7 @@ export const RegularTasks = memo(() => {
           })()} // 传入所有任务作为可选父任务，因为任何任务都可以成为父任务
           isSimpleMode={isSimpleMode}
           onModeChange={setIsSimpleMode}
+          onRefreshUsers={handleRefreshUsers}
         />
       )}
 

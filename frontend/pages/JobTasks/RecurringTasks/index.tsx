@@ -483,9 +483,7 @@ export const RecurringTasks = memo(() => {
             />
           </Space>
           <Space>
-            <Button icon={<ReloadOutlined />} onClick={handleRefresh}>
-              刷新
-            </Button>
+            <Button icon={<ReloadOutlined />} onClick={handleRefresh}></Button>
             <Button
               type="primary"
               icon={<PlusOutlined />}

@@ -58,8 +58,11 @@ interface JobTasksState {
 
   // 状态过滤切换
   setArchiveFilter: (filter: "all" | string[]) => void;
-  fetchJobTasksWithArchived: (params: JobTaskQuery) => Promise<void>;
-  fetchJobTasksTreeWithArchived: () => Promise<void>;
+  fetchJobTasksWithArchived: (
+    params: JobTaskQuery,
+    isSilent?: boolean,
+  ) => Promise<void>;
+  fetchJobTasksTreeWithArchived: (isSilent?: boolean) => Promise<void>;
 }
 
 export const useJobTasksStore = create<JobTasksState>((set, get) => ({
@@ -343,7 +346,7 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
   },
 
   // 带状态过滤的获取方法（支持多选）
-  fetchJobTasksWithArchived: async (params) => {
+  fetchJobTasksWithArchived: async (params, isSilent = false) => {
     const state = get();
     const paramsWithStatus = { ...params };
 
@@ -362,7 +365,11 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
       }
     }
 
-    set({ isLoading: true, error: null, queryParams: paramsWithStatus });
+    if (!isSilent) {
+      set({ isLoading: true, error: null, queryParams: paramsWithStatus });
+    } else {
+      set({ error: null, queryParams: paramsWithStatus });
+    }
     try {
       const { data } = await JobTaskService.getJobTasks(paramsWithStatus);
 
@@ -390,7 +397,7 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
     }
   },
 
-  fetchJobTasksTreeWithArchived: async () => {
+  fetchJobTasksTreeWithArchived: async (isSilent = false) => {
     const state = get();
     const treeParams: any = {
       search: state.queryParams.search,
@@ -409,7 +416,11 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
       }
     }
 
-    set({ isLoading: true, error: null });
+    if (!isSilent) {
+      set({ isLoading: true, error: null });
+    } else {
+      set({ error: null });
+    }
     try {
       const { data } = await JobTaskService.getJobTasksTree(treeParams);
 

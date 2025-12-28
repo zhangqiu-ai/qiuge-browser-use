@@ -56,6 +56,7 @@ interface JobTaskFormProps {
   availableParentTasks?: JobTask[]; // 可选的父任务列表
   isSimpleMode?: boolean; // 是否为简单模式
   onModeChange?: (isSimple: boolean) => void; // 模式切换回调
+  onRefreshUsers?: () => void;
 }
 
 export const JobTaskForm = memo(
@@ -77,6 +78,7 @@ export const JobTaskForm = memo(
     availableParentTasks = [],
     isSimpleMode = true,
     onModeChange,
+    onRefreshUsers,
   }: JobTaskFormProps) => {
     const [currentParentTaskId, setCurrentParentTaskId] = useState<
       string | null
@@ -283,6 +285,11 @@ export const JobTaskForm = memo(
                       allowClear
                       showSearch
                       optionFilterProp="children"
+                      onDropdownVisibleChange={(open) => {
+                        if (open && onRefreshUsers) {
+                          onRefreshUsers();
+                        }
+                      }}
                     >
                       {users.map((user) => (
                         <Option key={user.id} value={user.id}>
@@ -299,6 +306,11 @@ export const JobTaskForm = memo(
                       allowClear
                       showSearch
                       optionFilterProp="children"
+                      onDropdownVisibleChange={(open) => {
+                        if (open && onRefreshUsers) {
+                          onRefreshUsers();
+                        }
+                      }}
                     >
                       {users.map((user) => (
                         <Option key={user.id} value={user.id}>

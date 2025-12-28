@@ -54,6 +54,7 @@ interface SimpleJobTaskFormProps {
   onSwitchToDetailed?: () => void; // 切换到详细模式的回调
   availableParentTasks?: JobTask[]; // 可选的父任务列表
   onBatchCreate?: (mainTask: any, subTasks: TaskTemplate[]) => Promise<void>; // 批量创建回调
+  onRefreshUsers?: () => void;
 }
 
 export const SimpleJobTaskForm = memo(
@@ -71,6 +72,7 @@ export const SimpleJobTaskForm = memo(
     onSwitchToDetailed,
     availableParentTasks = [],
     onBatchCreate,
+    onRefreshUsers,
   }: SimpleJobTaskFormProps) => {
     const [selectedTemplate, setSelectedTemplate] =
       useState<TaskTemplate | null>(null);
@@ -418,6 +420,11 @@ export const SimpleJobTaskForm = memo(
                     showSearch
                     optionFilterProp="children"
                     size="middle"
+                    onDropdownVisibleChange={(open) => {
+                      if (open && onRefreshUsers) {
+                        onRefreshUsers();
+                      }
+                    }}
                   >
                     {users.map((user) => (
                       <Option key={user.id} value={user.id}>
