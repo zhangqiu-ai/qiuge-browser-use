@@ -32,6 +32,8 @@ import {
   getRemainingDaysText,
   DEADLINE_STATUS_CONFIG,
 } from "../utils/statusHelpers";
+import { getEnvironment } from "../../../../common/utils/slice/getEnvironment";
+import { useAuthStore } from "../../../../stores/slice/useAuthStore";
 // 暂时移除复杂的表格列拖拽功能，专注于设置页面的拖拽
 
 // 防抖函数
@@ -322,6 +324,31 @@ export const JobTaskTable = memo(
     batchSelectedIds = [],
     onBatchSelectionChange,
   }: JobTaskTableProps) => {
+    const authToken = useAuthStore((state) => state.token);
+    const apiBaseUrl = useMemo(() => getEnvironment.getUrl() || "", []);
+
+    const buildImageSrc = useCallback(
+      (img: any) => {
+        if (!img) return undefined;
+
+        const rawUrl = img.url
+          ? img.url.startsWith("http")
+            ? img.url
+            : `${apiBaseUrl.replace(/\/$/, "")}${img.url}`
+          : img.base64;
+
+        if (!rawUrl) return undefined;
+
+        if (img.url && authToken) {
+          const separator = rawUrl.includes("?") ? "&" : "?";
+          return `${rawUrl}${separator}token=${authToken}`;
+        }
+
+        return rawUrl;
+      },
+      [apiBaseUrl, authToken],
+    );
+
     // 生成安全的 CSS 类名（将特殊字符转换为下划线）
     const getSafeClassName = useCallback((id: string) => {
       return id.replace(/[^a-zA-Z0-9-_]/g, "_");
@@ -1437,11 +1464,15 @@ export const JobTaskTable = memo(
               return <span style={{ color: "#999" }}>无图片</span>;
             }
 
-            // 检查数据格式
-            const firstImage = images[0];
+            const previewItems = images
+              .map((img) => {
+                const src = buildImageSrc(img);
+                if (!src) return null;
+                return { src, alt: img?.name || "image" };
+              })
+              .filter(Boolean) as { src: string; alt: string }[];
 
-            // 如果没有base64字段，显示文件信息
-            if (!firstImage.base64) {
+            if (previewItems.length === 0) {
               return (
                 <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
                   <span style={{ color: "#1890ff", fontSize: "12px" }}>📎</span>
@@ -1452,7 +1483,9 @@ export const JobTaskTable = memo(
               );
             }
 
-            return (
+            const firstImageSrc = previewItems[0]?.src;
+
+            return firstImageSrc ? (
               <div
                 onClick={(e) => e.stopPropagation()}
                 onMouseDown={(e) => e.stopPropagation()}
@@ -1460,20 +1493,22 @@ export const JobTaskTable = memo(
                 data-image-container="true"
                 style={{ display: "inline-block", position: "relative" }}
               >
-                <Image.PreviewGroup
-                  items={images
-                    .filter((img) => img.base64)
-                    .map((img) => ({
-                      src: img.base64,
-                      alt: img.name,
-                    }))}
-                >
+                <Image.PreviewGroup items={previewItems}>
                   <Image
                     width={50}
                     height={50}
-                    src={firstImage.base64}
+                    src={firstImageSrc}
                     style={{ objectFit: "cover", borderRadius: 4 }}
                     fallback="data:image/png;base64,aaaa=="
+                    placeholder={
+                      <div
+                        style={{
+                          width: 50,
+                          height: 50,
+                          background: "#f0f0f0",
+                        }}
+                      />
+                    }
                   />
                 </Image.PreviewGroup>
                 {images.length > 1 && (
@@ -1493,6 +1528,8 @@ export const JobTaskTable = memo(
                   </span>
                 )}
               </div>
+            ) : (
+              <span style={{ color: "#999" }}>无图片</span>
             );
           },
         },
@@ -1987,6 +2024,7 @@ export const JobTaskTable = memo(
       handleBatchSelectOne,
       isAllSelected,
       isIndeterminate,
+      buildImageSrc,
     ]);
 
     return (

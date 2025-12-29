@@ -8,6 +8,7 @@ import {
   JobTaskUpdate,
   ProductUpdateStatus,
 } from "../models/jobTask";
+import config from "../../../config";
 
 export class JobTaskService {
   private prisma: any; // Use any to support extended client
@@ -226,6 +227,34 @@ export class JobTaskService {
     }
   }
 
+  /**
+   * 构建无 base64 的图片元数据，提供可访问的流式 URL
+   */
+  private buildImageMetadata(task: any) {
+    if (!task?.images || !Array.isArray(task.images)) return task;
+
+    const imagePathTemplate =
+      config.apiPaths.JobTask.image || "/api/v1/job-tasks/{id}/images/{index}";
+
+    const newTask = { ...task };
+    newTask.images = newTask.images.map((img: any, index: number) => {
+      if (!img) return img;
+      const { base64, ...rest } = img;
+
+      const url = imagePathTemplate
+        .replace("{id}", task.id)
+        .replace("{index}", String(index));
+
+      return {
+        ...rest,
+        url,
+        has_image: !!(base64 || rest?.name || rest?.size),
+      };
+    });
+
+    return newTask;
+  }
+
   async list(params: {
     skip?: number;
     limit?: number;
@@ -311,7 +340,12 @@ export class JobTaskService {
         this.prisma.job_task.count({ where }),
       ]);
 
-      return { data: items, count };
+      // 【优化】移除 Base64，生成图片访问 URL
+      const optimizedItems = items.map((item: any) =>
+        this.buildImageMetadata(item),
+      );
+
+      return { data: optimizedItems, count };
     } catch (error) {
       console.error("JobTaskService.list error:", error);
       return { data: [], count: 0 };
@@ -383,13 +417,17 @@ export class JobTaskService {
         orderBy: [{ task_level: "asc" }, { task_order: "asc" }],
       });
 
+      const optimizedTasks = allTasks.map((t: any) =>
+        this.buildImageMetadata(t),
+      );
+
       const dict = new Map<string, any>();
-      allTasks.forEach((t: any) =>
+      optimizedTasks.forEach((t: any) =>
         dict.set(t.id, { ...t, sub_tasks: [] as any[] }),
       );
 
       const roots: any[] = [];
-      for (const t of allTasks) {
+      for (const t of optimizedTasks) {
         const node = dict.get(t.id);
         if (!t.parent_task_id) {
           roots.push(node);
@@ -399,10 +437,46 @@ export class JobTaskService {
           else roots.push(node);
         }
       }
-      return { data: roots, count: allTasks.length };
+      return { data: roots, count: optimizedTasks.length };
     } catch (error) {
       console.error("JobTaskService.listTree error:", error);
       return { data: [], count: 0 };
+    }
+  }
+
+  /**
+   * 获取单张图片的二进制数据
+   */
+  async getImage(taskId: string, imageIndex: number) {
+    try {
+      const task = await this.prisma.job_task.findUnique({
+        where: { id: taskId },
+        select: { images: true },
+      });
+
+      if (!task || !task.images || !Array.isArray(task.images)) {
+        return null;
+      }
+
+      const targetImage = task.images[imageIndex];
+      if (!targetImage || !targetImage.base64) {
+        return null;
+      }
+
+      const base64String = targetImage.base64;
+      const matches = base64String.match(
+        /^data:([A-Za-z0-9+/\-.]+);base64,(.+)$/,
+      );
+
+      const mimeType = matches?.[1] || "image/jpeg";
+      const dataPart =
+        matches?.[2] || base64String.replace(/^data:[^;]+;base64,/, "");
+      const buffer = Buffer.from(dataPart, "base64");
+
+      return { buffer, mimeType };
+    } catch (error) {
+      console.error("JobTaskService.getImage error:", error);
+      return null;
     }
   }
 

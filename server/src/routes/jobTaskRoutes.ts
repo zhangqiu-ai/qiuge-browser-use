@@ -23,6 +23,20 @@ export class JobTaskRoutes {
   }
 
   private setupRoutes() {
+    const imageRoute = (
+      apiPaths.JobTask.image || "/api/v1/job-tasks/{id}/images/{index}"
+    )
+      .replace("{id}", ":id")
+      .replace("{index}", ":index");
+
+    // 图片流接口（允许通过 query token 或 Authorization header）
+    this.router.get(
+      imageRoute,
+      this.attachQueryToken.bind(this),
+      this.authMiddleware.authenticateToken,
+      this.getImage.bind(this),
+    );
+
     // enums endpoints (不需要认证)
     this.router.get(apiPaths.JobTask.getStatuses, this.getStatuses.bind(this));
     this.router.get(
@@ -128,6 +142,43 @@ export class JobTaskRoutes {
     } catch (e) {
       res.status(500).json({ error: "failed" });
     }
+  }
+
+  /**
+   * 获取图片流
+   */
+  private async getImage(req: Request, res: Response) {
+    try {
+      const { id, index } = req.params;
+      const imageIndex = parseInt(index, 10);
+      if (Number.isNaN(imageIndex)) {
+        res.status(400).send("Invalid image index");
+        return;
+      }
+
+      const image = await this.service.getImage(id, imageIndex);
+      if (!image) {
+        res.status(404).send("Image not found");
+        return;
+      }
+
+      res.setHeader("Content-Type", image.mimeType);
+      res.setHeader("Cache-Control", "public, max-age=86400");
+      res.send(image.buffer);
+    } catch (error) {
+      console.error("Get image error:", error);
+      res.status(500).send("failed");
+    }
+  }
+
+  /**
+   * 为 img 请求提供 token（优先 query.token）
+   */
+  private attachQueryToken(req: Request, _: Response, next: () => void) {
+    if (!req.headers.authorization && req.query.token) {
+      req.headers.authorization = `Bearer ${req.query.token}` as string;
+    }
+    next();
   }
 
   private async getPriorities(_: Request, res: Response) {

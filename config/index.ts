@@ -379,6 +379,7 @@ const config = {
       accept: "/api/v1/job-tasks/{id}/accept",
       complete: "/api/v1/job-tasks/{id}/complete",
       archive: "/api/v1/job-tasks/{id}/archive",
+      image: "/api/v1/job-tasks/{id}/images/{index}",
       getUnread: "/api/v1/job-tasks/me/unread",
       markRead: "/api/v1/job-tasks/{id}/mark-read",
       // 新增的层级相关API
