@@ -221,7 +221,8 @@ export class JobTaskService {
 
   async getById(id: string) {
     try {
-      return await this.prisma.job_task.findUnique({ where: { id } });
+      const task = await this.prisma.job_task.findUnique({ where: { id } });
+      return this.buildImageMetadata(task);
     } catch {
       return null;
     }

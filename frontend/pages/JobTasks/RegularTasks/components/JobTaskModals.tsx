@@ -2,6 +2,9 @@ import { memo } from "react";
 import { Modal, Descriptions, Tag, Image } from "antd";
 import dayjs from "dayjs";
 import { JobTask } from "../../../../api/slice/job-task/types";
+import { getEnvironment } from "../../../../common/utils/slice/getEnvironment";
+import { useAuthStore } from "../../../../stores/slice/useAuthStore";
+import { myAxios } from "../../../../common/utils";
 
 interface JobTaskModalsProps {
   isTaskModalVisible: boolean;
@@ -21,6 +24,43 @@ export const JobTaskModals = memo(
     products,
     users,
   }: JobTaskModalsProps) => {
+    const tokenFromStore = useAuthStore((state) => state.token);
+    const token =
+      tokenFromStore ||
+      (() => {
+        try {
+          const raw = localStorage.getItem("auth-storage");
+          if (!raw) return "";
+          const parsed = JSON.parse(raw);
+          return parsed?.state?.token || "";
+        } catch {
+          return "";
+        }
+      })();
+
+    const apiBaseUrl = (() => {
+      const axiosBase = myAxios.defaults.baseURL;
+      const envBase = getEnvironment.getUrl();
+      const winBase =
+        typeof window !== "undefined" ? window.location.origin : undefined;
+      const base = axiosBase || envBase || winBase || "";
+      return base.replace(/\/$/, "");
+    })();
+    const buildImageSrc = (img: any) => {
+      if (!img) return undefined;
+      const rawUrl = img.url
+        ? img.url.startsWith("http")
+          ? img.url
+          : `${apiBaseUrl}${img.url}`
+        : img.base64;
+      if (!rawUrl) return undefined;
+      if (img.url && token) {
+        const sep = rawUrl.includes("?") ? "&" : "?";
+        return `${rawUrl}${sep}token=${token}`;
+      }
+      return rawUrl;
+    };
+
     if (!selectedTask) return null;
 
     const mold = molds.find((m) => m.id === selectedTask.mold_id);
@@ -212,18 +252,18 @@ export const JobTaskModals = memo(
         {selectedTask.images && selectedTask.images.length > 0 && (
           <div style={{ marginTop: 16 }}>
             <h4>相关文件：</h4>
-            {selectedTask.images.some((img) => img.base64) ? (
-              // 有base64图片数据时显示图片预览
-              <Image.PreviewGroup>
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  {selectedTask.images
-                    .filter((img) => img.base64)
-                    .map((img, index: number) => (
+            <Image.PreviewGroup>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {selectedTask.images
+                  .map((img, index: number) => {
+                    const src = buildImageSrc(img);
+                    if (!src) return null;
+                    return (
                       <div key={index} style={{ textAlign: "center" }}>
                         <Image
                           width={100}
                           height={100}
-                          src={img.base64}
+                          src={src}
                           style={{
                             objectFit: "cover",
                             border: "1px solid #d9d9d9",
@@ -245,42 +285,16 @@ export const JobTaskModals = memo(
                           {img.name}
                         </div>
                         <div style={{ fontSize: "10px", color: "#999" }}>
-                          {(img.size / 1024).toFixed(1)}KB
+                          {img.size ? `${(img.size / 1024).toFixed(1)}KB` : ""}
+                          {img.upload_time &&
+                            ` • ${new Date(img.upload_time).toLocaleString()}`}
                         </div>
                       </div>
-                    ))}
-                </div>
-              </Image.PreviewGroup>
-            ) : (
-              // 没有base64数据时显示文件列表
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                {selectedTask.images.map((img, index: number) => (
-                  <div
-                    key={index}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 8,
-                      padding: "8px",
-                      border: "1px solid #d9d9d9",
-                      borderRadius: 4,
-                    }}
-                  >
-                    <span style={{ fontSize: "16px" }}>📎</span>
-                    <div style={{ flex: 1 }}>
-                      <div style={{ fontSize: "14px", color: "#333" }}>
-                        {img.name}
-                      </div>
-                      <div style={{ fontSize: "12px", color: "#999" }}>
-                        {img.type} • {(img.size / 1024).toFixed(1)}KB
-                        {img.upload_time &&
-                          ` • ${new Date(img.upload_time).toLocaleString()}`}
-                      </div>
-                    </div>
-                  </div>
-                ))}
+                    );
+                  })
+                  .filter(Boolean)}
               </div>
-            )}
+            </Image.PreviewGroup>
           </div>
         )}
       </Modal>

@@ -2,11 +2,15 @@ import { useState, useEffect, memo, useRef, useCallback } from "react";
 import { Upload, Modal, message } from "antd";
 import type { UploadFile, UploadProps } from "antd/es/upload/interface";
 import { JobTaskImage } from "../api/slice/job-task/types";
+import { getEnvironment } from "../common/utils/slice/getEnvironment";
+import { useAuthStore } from "../stores/slice/useAuthStore";
+import { myAxios } from "../common/utils";
 
 // 通用图片类型接口
 interface BaseImage {
   name: string;
-  base64: string;
+  base64?: string;
+  url?: string;
   type: string;
   size: number;
   upload_time?: string;
@@ -36,6 +40,46 @@ const ImageListUploaderComponent = <T extends BaseImage = JobTaskImage>({
   const [previewImage, setPreviewImage] = useState("");
   const [fileList, setFileList] = useState<UploadFile[]>([]);
   const containerRef = useRef<HTMLDivElement>(null);
+  const tokenFromStore = useAuthStore((state) => state.token);
+  const token =
+    tokenFromStore ||
+    (() => {
+      try {
+        const raw = localStorage.getItem("auth-storage");
+        if (!raw) return "";
+        const parsed = JSON.parse(raw);
+        return parsed?.state?.token || "";
+      } catch {
+        return "";
+      }
+    })();
+
+  const apiBaseUrl = (() => {
+    const axiosBase = myAxios.defaults.baseURL;
+    const envBase = getEnvironment.getUrl();
+    const winBase =
+      typeof window !== "undefined" ? window.location.origin : undefined;
+    const base = axiosBase || envBase || winBase || "";
+    return base.replace(/\/$/, "");
+  })();
+
+  const buildImageUrl = useCallback(
+    (img: BaseImage) => {
+      if (!img) return undefined;
+      const rawUrl = img.url
+        ? img.url.startsWith("http")
+          ? img.url
+          : `${apiBaseUrl}${img.url}`
+        : img.base64;
+      if (!rawUrl) return undefined;
+      if (img.url && token) {
+        const sep = rawUrl.includes("?") ? "&" : "?";
+        return `${rawUrl}${sep}token=${token}`;
+      }
+      return rawUrl;
+    },
+    [apiBaseUrl, token],
+  );
 
   useEffect(() => {
     // 从 value 生成 fileList
@@ -44,8 +88,8 @@ const ImageListUploaderComponent = <T extends BaseImage = JobTaskImage>({
         uid: `img-${idx}-${Date.now()}`,
         name: img.name || `image_${idx + 1}`,
         status: "done" as const,
-        url: img.base64,
-        thumbUrl: img.base64,
+        url: buildImageUrl(img),
+        thumbUrl: buildImageUrl(img),
         type: img.type,
         size: img.size,
       }));
@@ -54,7 +98,7 @@ const ImageListUploaderComponent = <T extends BaseImage = JobTaskImage>({
       // 当value为空时，清空fileList
       setFileList([]);
     }
-  }, [value, value?.length, fileList.length]);
+  }, [value, value?.length, fileList.length, buildImageUrl]);
 
   const handlePreview: UploadProps["onPreview"] = async (file) => {
     setPreviewImage((file.url || file.thumbUrl) as string);
@@ -168,8 +212,8 @@ const ImageListUploaderComponent = <T extends BaseImage = JobTaskImage>({
         newFileList.some(
           (f) =>
             f.name === img.name &&
-            (f.size || 0) === (img.size || 0) &&
-            f.status !== "removed",
+            f.status !== "removed" &&
+            ((f.size || 0) === (img.size || 0) || f.url === img.url),
         ),
       );
       console.log("🗑️ File removed → remaining length:", remaining.length);

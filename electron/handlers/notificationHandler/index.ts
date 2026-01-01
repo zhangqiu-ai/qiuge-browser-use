@@ -176,23 +176,26 @@ class NotificationHandler {
       }
 
       // 渐出动画
-      await this.fadeOut(notification.window);
-
-      // 关闭窗口
       if (!notification.window.isDestroyed()) {
-        notification.window.close();
+        // 透明阶段不阻挡点击（让底层可点击）
+        notification.window.setIgnoreMouseEvents(true, { forward: true });
+        await this.fadeOut(notification.window);
+        if (!notification.window.isDestroyed()) {
+          notification.window.close();
+        }
       }
-
-      this.notifications.delete(id);
-
-      // 重新排列剩余通知
-      this.repositionWindows();
 
       log.info(`[Notification] 关闭通知: ${id}`);
     } catch (error) {
       log.error(`[Notification] 关闭通知失败: ${id}`, error as Error);
-      // 确保从 Map 中移除
+      // 确保窗口被销毁，避免透明窗口残留
+      if (notification && !notification.window.isDestroyed()) {
+        notification.window.destroy();
+      }
+    } finally {
+      // 确保从 Map 中移除并重新排列
       this.notifications.delete(id);
+      this.repositionWindows();
     }
   }
 
