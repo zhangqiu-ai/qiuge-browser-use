@@ -40,16 +40,20 @@ class NotificationHandler {
 
   async show(data: NotificationData): Promise<boolean> {
     try {
-      // 如果已存在相同 ID 的通知，先关闭
+      // 如果已存在相同 ID 的通知，先从 Map 移除并关闭
       if (this.notifications.has(data.id)) {
-        await this.hide(data.id);
+        const existing = this.notifications.get(data.id)!;
+        this.notifications.delete(data.id);
+        this._closeWindow(existing);
       }
 
-      // 限制最大弹窗数量，关闭最早的
+      // 限制最大弹窗数量，移除最早的
       if (this.notifications.size >= this.MAX_NOTIFICATIONS) {
         const oldestId = this.notifications.keys().next().value;
         if (oldestId) {
-          await this.hide(oldestId);
+          const oldest = this.notifications.get(oldestId)!;
+          this.notifications.delete(oldestId);
+          this._closeWindow(oldest);
         }
       }
 
@@ -57,6 +61,7 @@ class NotificationHandler {
       const { width: screenWidth, height: screenHeight } = display.workAreaSize;
 
       // 计算位置（右下角堆叠）
+      // 注意：这里使用的是 Map 中剩余的数量，刚被移除的窗口位置会被新窗口占据或重新排列
       const index = this.notifications.size;
       const x = screenWidth - this.WINDOW_WIDTH - this.MARGIN;
       const y = screenHeight - (this.WINDOW_HEIGHT + this.MARGIN) * (index + 1);
@@ -114,9 +119,6 @@ class NotificationHandler {
       log.info(
         `[Notification] Preload 路径: ${path.join(MAIN_DIST, "index.mjs")}`,
       );
-      log.info(
-        `[Notification] 窗口位置: x=${x}, y=${y}, w=${this.WINDOW_WIDTH}, h=${this.WINDOW_HEIGHT}`,
-      );
 
       if (VITE_DEV_SERVER_URL) {
         // 开发模式：加载独立的 notification.html
@@ -126,29 +128,19 @@ class NotificationHandler {
         await win.loadFile(path.join(RENDERER_DIST, "notification.html"));
       }
 
-      log.info(`[Notification] 页面加载调用完成，准备显示窗口`);
-
       // 渐入动画
       win.setOpacity(0);
       win.showInactive(); // 不抢焦点显示
-      log.info(`[Notification] 窗口已调用 showInactive`);
       await this.fadeIn(win);
-      log.info(`[Notification] 渐入动画完成，当前透明度: ${win.getOpacity()}`);
 
       // 设置自动关闭定时器（duration 为 0 表示永不自动关闭）
       const duration = data.duration ?? 8000;
-      log.info(
-        `[Notification] 自动关闭设置: duration=${duration}ms (原始值=${data.duration})`,
-      );
       let closeTimer: NodeJS.Timeout | undefined;
       if (duration > 0) {
-        log.info(`[Notification] 设置 ${duration}ms 后自动关闭: ${data.id}`);
         closeTimer = setTimeout(() => {
           log.info(`[Notification] 定时器触发，关闭通知: ${data.id}`);
           this.hide(data.id);
         }, duration);
-      } else {
-        log.info(`[Notification] duration=0，不自动关闭: ${data.id}`);
       }
 
       this.notifications.set(data.id, {
@@ -169,40 +161,49 @@ class NotificationHandler {
     const notification = this.notifications.get(id);
     if (!notification) return;
 
-    try {
-      // 清除自动关闭定时器
-      if (notification.closeTimer) {
-        clearTimeout(notification.closeTimer);
-      }
+    // 立即从 Map 移除，防止并发调用
+    this.notifications.delete(id);
+    this.repositionWindows();
 
-      // 渐出动画
-      if (!notification.window.isDestroyed()) {
-        // 透明阶段不阻挡点击（让底层可点击）
-        notification.window.setIgnoreMouseEvents(true, { forward: true });
-        await this.fadeOut(notification.window);
-        if (!notification.window.isDestroyed()) {
-          notification.window.close();
-        }
-      }
-
-      log.info(`[Notification] 关闭通知: ${id}`);
-    } catch (error) {
-      log.error(`[Notification] 关闭通知失败: ${id}`, error as Error);
-      // 确保窗口被销毁，避免透明窗口残留
-      if (notification && !notification.window.isDestroyed()) {
-        notification.window.destroy();
-      }
-    } finally {
-      // 确保从 Map 中移除并重新排列
-      this.notifications.delete(id);
-      this.repositionWindows();
-    }
+    await this._closeWindow(notification);
   }
 
   async hideAll(): Promise<void> {
-    const ids = Array.from(this.notifications.keys());
-    for (const id of ids) {
-      await this.hide(id);
+    const notifications = Array.from(this.notifications.values());
+    this.notifications.clear();
+
+    for (const notification of notifications) {
+      await this._closeWindow(notification);
+    }
+  }
+
+  // 内部关闭窗口逻辑
+  private async _closeWindow(notification: NotificationWindow): Promise<void> {
+    try {
+      const { window: win, closeTimer, data } = notification;
+
+      if (closeTimer) {
+        clearTimeout(closeTimer);
+      }
+
+      if (!win.isDestroyed()) {
+        // 透明阶段不阻挡点击
+        win.setIgnoreMouseEvents(true, { forward: true });
+        await this.fadeOut(win);
+        if (!win.isDestroyed()) {
+          win.close();
+        }
+      }
+      log.info(`[Notification] 关闭通知: ${data.id}`);
+    } catch (error) {
+      log.error(`[Notification] 关闭窗口失败`, error as Error);
+      try {
+        if (!notification.window.isDestroyed()) {
+          notification.window.destroy();
+        }
+      } catch (e) {
+        // ignore
+      }
     }
   }
 
@@ -276,25 +277,27 @@ class NotificationHandler {
   ): void {
     const notification = this.notifications.get(id);
 
-    // 关闭通知
+    // 无论什么操作，先关闭通知
     this.hide(id);
 
-    // 通知主窗口处理操作
-    if (this.mainWindow && !this.mainWindow.isDestroyed()) {
-      this.mainWindow.webContents.send("notification-action", {
-        id,
-        action,
-        data: notification?.data,
-        actionData,
-      });
+    if (notification) {
+      // 通知主窗口处理操作
+      if (this.mainWindow && !this.mainWindow.isDestroyed()) {
+        this.mainWindow.webContents.send("notification-action", {
+          id,
+          action,
+          data: notification.data,
+          actionData,
+        });
 
-      // 如果是查看操作，显示并聚焦主窗口
-      if (action === "view") {
-        if (this.mainWindow.isMinimized()) {
-          this.mainWindow.restore();
+        // 如果是查看操作，显示并聚焦主窗口
+        if (action === "view") {
+          if (this.mainWindow.isMinimized()) {
+            this.mainWindow.restore();
+          }
+          this.mainWindow.show();
+          this.mainWindow.focus();
         }
-        this.mainWindow.show();
-        this.mainWindow.focus();
       }
     }
 

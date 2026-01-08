@@ -63,6 +63,8 @@ const NotificationWindow = () => {
     ) => {
       console.log("[NotificationWindow] 收到通知数据:", notificationData);
       setData(notificationData);
+      // 重置离开状态，确保新通知能正常显示
+      setIsLeaving(false);
       // 延迟一帧后显示，确保 CSS 过渡生效
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
