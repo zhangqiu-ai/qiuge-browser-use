@@ -30,6 +30,7 @@ import type { InputRef } from "antd";
 
 import { useSettingsStore, useAppStore, useGlobalStore } from "../../stores";
 import { rendererIpc } from "../../ipc";
+import { userSettingApi } from "../../api";
 
 const { Title, Text } = Typography;
 const { confirm } = Modal;
@@ -126,6 +127,10 @@ export const Settings = () => {
   const [shortcutError, setShortcutError] = useState<string | null>(null);
   const shortcutInputRef = useRef<InputRef>(null);
 
+  const [baseStoragePath, setBaseStoragePath] = useState<string>("");
+  const [storageLoading, setStorageLoading] = useState(false);
+  const [migrationLoading, setMigrationLoading] = useState(false);
+
   const [version, setVersion] = useState("");
   const correctPassword = "www.zhangqiu.pro";
 
@@ -162,10 +167,20 @@ export const Settings = () => {
       }
     };
 
+    const fetchStorageSettings = async () => {
+      try {
+        const settings = await userSettingApi.getStorageSettings();
+        setBaseStoragePath(settings.baseStoragePath || "");
+      } catch (error) {
+        console.error("获取存储设置失败:", error);
+      }
+    };
+
     fetchVersion();
     fetchAutoLaunch();
     fetchDebugMode();
     fetchDatabaseInfo();
+    fetchStorageSettings();
   }, [getAppVersion, getAutoLaunch, getDebugMode]);
 
   // Handle language change
@@ -405,6 +420,68 @@ export const Settings = () => {
     setShortcutInput("");
     setShortcutError(null);
     shortcutInputRef.current?.focus();
+  };
+
+  const handleSelectStoragePath = async () => {
+    try {
+      const path = await rendererIpc.getDirPath();
+      if (path) {
+        setBaseStoragePath(path);
+      }
+    } catch (error) {
+      message.error("选择目录失败");
+    }
+  };
+
+  const handleSaveStoragePath = async () => {
+    try {
+      setStorageLoading(true);
+      await userSettingApi.updateStorageSettings({ baseStoragePath });
+      showSavedIndicator();
+      message.success("存储路径设置已保存");
+    } catch (error) {
+      message.error("保存设置失败");
+    } finally {
+      setStorageLoading(false);
+    }
+  };
+
+  const handleMigrateImages = async () => {
+    confirm({
+      title: "确认迁移图片数据",
+      icon: <ExclamationCircleOutlined />,
+      content: (
+        <div>
+          <p>迁移操作将会：</p>
+          <ul className="list-disc pl-5 mt-2">
+            <li>将数据库中的旧图片保存到磁盘</li>
+            <li>如果路径已变更，尝试移动现有文件</li>
+            <li>更新任务记录以引用新的存储方案</li>
+          </ul>
+          <p className="mt-2 text-orange-500">
+            建议在操作前先备份数据库。是否继续？
+          </p>
+        </div>
+      ),
+      okText: "开始迁移",
+      cancelText: "取消",
+      onOk: async () => {
+        try {
+          setMigrationLoading(true);
+          const result = await userSettingApi.migrateImages();
+          if (result.success) {
+            message.success(
+              `迁移完成！影响任务数: ${result.tasksAffected}, 移动文件数: ${result.filesMoved}`,
+            );
+          }
+        } catch (error) {
+          console.error("迁移失败:", error);
+          message.error("数据迁移失败");
+        } finally {
+          setMigrationLoading(false);
+        }
+      },
+    });
   };
 
   return (
@@ -836,6 +913,88 @@ export const Settings = () => {
                       恢复
                     </Button>
                   </Tooltip>
+                </div>
+              </div>
+            </Card>
+
+            {/* File Storage Management */}
+            <Card
+              className={`mt-8 transition-all duration-300 ${isDarkMode ? "bg-gray-800 border-gray-700" : "bg-white"}`}
+              bordered={false}
+            >
+              <div className="flex items-center mb-6">
+                <div
+                  className={`p-2 rounded-full mr-3 ${isDarkMode ? "bg-blue-500/20 text-blue-400" : "bg-blue-100 text-blue-500"}`}
+                >
+                  <FolderOpenOutlined className="text-xl" />
+                </div>
+                <Title
+                  level={4}
+                  className={`mb-0 ${isDarkMode ? "text-white" : "text-gray-800"}`}
+                >
+                  文件存储管理
+                </Title>
+              </div>
+
+              <div className="flex flex-col gap-6">
+                <div className="p-4 rounded-lg bg-gray-50 dark:bg-gray-900/50">
+                  <div className="mb-4">
+                    <Text
+                      className={`block text-base font-medium mb-1 ${isDarkMode ? "text-white" : "text-gray-800"}`}
+                    >
+                      文件存储根路径
+                    </Text>
+                    <Text
+                      className={`text-sm ${isDarkMode ? "text-gray-400" : "text-gray-500"}`}
+                    >
+                      设置系统使用的通用文件存储根目录（图片、附件等后续都将存放在此目录下）
+                    </Text>
+                  </div>
+
+                  <div className="flex gap-2">
+                    <Input
+                      value={baseStoragePath}
+                      placeholder="使用系统默认路径"
+                      readOnly
+                      className="flex-1"
+                    />
+                    <Button onClick={handleSelectStoragePath}>选择目录</Button>
+                    <Button
+                      type="primary"
+                      onClick={handleSaveStoragePath}
+                      loading={storageLoading}
+                    >
+                      应用设置
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-lg border border-orange-200 dark:border-orange-800 bg-orange-50 dark:bg-orange-950/20">
+                  <div className="flex justify-between items-start">
+                    <div className="pr-4">
+                      <Title
+                        level={5}
+                        className="mt-0 text-orange-600 dark:text-orange-400"
+                      >
+                        图片数据迁移
+                      </Title>
+                      <Text
+                        className={`text-sm ${isDarkMode ? "text-gray-400" : "text-gray-500"}`}
+                      >
+                        如果你刚刚设置了新的存储路径，或系统中有旧的 Base64
+                        图片数据， 执行此操作可以将它们迁移到物理磁盘存储中。
+                      </Text>
+                    </div>
+                    <Button
+                      type="primary"
+                      danger
+                      icon={<ReloadOutlined />}
+                      onClick={handleMigrateImages}
+                      loading={migrationLoading}
+                    >
+                      开始迁移
+                    </Button>
+                  </div>
                 </div>
               </div>
             </Card>

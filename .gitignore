@@ -56,3 +56,6 @@ dist_electron/
 
 # .tar files
 *.tar
+
+# data
+data/

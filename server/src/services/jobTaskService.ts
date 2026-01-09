@@ -1,3 +1,6 @@
+import fs from "fs/promises";
+import path from "path";
+import { v4 as uuidv4 } from "uuid";
 import {
   DrawingUploadStatus,
   JobTaskCreate,
@@ -8,13 +11,57 @@ import {
   JobTaskUpdate,
   ProductUpdateStatus,
 } from "../models/jobTask";
+import { UserSettingKeys } from "../models/userSetting";
 import config from "../../../config";
+import logger from "../utils/logger";
 
 export class JobTaskService {
   private prisma: any; // Use any to support extended client
+  private userSettingService: any; // Added for storage path settings
 
-  constructor(prisma: any) {
+  constructor(prisma: any, userSettingService?: any) {
     this.prisma = prisma;
+    this.userSettingService = userSettingService;
+  }
+
+  setUserSettingService(service: any) {
+    this.userSettingService = service;
+  }
+
+  /**
+   * 获取文件存储根路径
+   */
+  async getStoragePath(userId: string): Promise<string> {
+    let storagePath = "";
+
+    if (this.userSettingService) {
+      const setting = await this.userSettingService.getByKey(
+        userId,
+        UserSettingKeys.GENERAL_STORAGE_SETTINGS,
+      );
+      if (setting && setting.setting_value?.baseStoragePath) {
+        storagePath = path.join(
+          setting.setting_value.baseStoragePath,
+          "job-tasks",
+        );
+      }
+    }
+
+    // 兜底默认路径: 生产环境使用 resources 目录, 开发环境使用项目根目录下的 data/uploads
+    if (!storagePath) {
+      const baseDir = process.env.RESOURCES_PATH || process.cwd();
+      storagePath = path.join(baseDir, "data", "uploads", "job-tasks");
+    }
+
+    // 确保目录存在
+    try {
+      await fs.mkdir(storagePath, { recursive: true });
+    } catch (err) {
+      const error = err instanceof Error ? err : new Error(String(err));
+      logger.error(`Failed to create storage directory: ${storagePath}`, error);
+    }
+
+    return storagePath;
   }
 
   // Enums as maps
@@ -65,6 +112,11 @@ export class JobTaskService {
 
   async create(data: JobTaskCreate, currentUserId?: string) {
     const now = new Date();
+    const userId = currentUserId || "system";
+
+    // 处理图片：如果是 base64 则保存到磁盘
+    const processedImages = await this.processImages(data.images || [], userId);
+
     const safe: JobTaskCreate = {
       title: data.title,
       task_content: data.task_content,
@@ -78,7 +130,7 @@ export class JobTaskService {
       planned_completion_at: data.planned_completion_at,
       actual_completion_at: data.actual_completion_at,
       status: data.status || JobTaskStatus.PENDING,
-      images: data.images || [],
+      images: processedImages,
       product_update_status:
         data.product_update_status || ProductUpdateStatus.PENDING,
       drawing_upload_status:
@@ -111,7 +163,7 @@ export class JobTaskService {
             ? new Date(safe.actual_completion_at)
             : null,
           status: safe.status,
-          images: safe.images || [],
+          images: safe.images,
           product_update_status: safe.product_update_status,
           drawing_upload_status: safe.drawing_upload_status,
           parent_task_id: safe.parent_task_id || null,
@@ -124,7 +176,11 @@ export class JobTaskService {
           updated_at: now,
         },
       });
-    } catch {
+    } catch (err) {
+      logger.error(
+        "Error creating job task",
+        err instanceof Error ? err : new Error(String(err)),
+      );
       // Fallback: return synthesized object for UI continuity
       return {
         id: "tmp-" + Math.random().toString(36).slice(2),
@@ -155,67 +211,64 @@ export class JobTaskService {
     }
   }
 
-  async update(id: string, data: JobTaskUpdate) {
+  async update(id: string, data: JobTaskUpdate, currentUserId?: string) {
     const now = new Date();
+    const userId = currentUserId || "system";
+
+    const updateData: any = {
+      updated_at: now,
+    };
+
+    if ("title" in data) updateData.title = data.title;
+    if ("task_content" in data) updateData.task_content = data.task_content;
+    if ("task_type" in data) updateData.task_type = data.task_type;
+    if ("priority" in data) updateData.priority = data.priority;
+    if ("notes" in data) updateData.notes = data.notes ?? null;
+    if ("task_level" in data) updateData.task_level = data.task_level;
+    if ("task_order" in data) updateData.task_order = data.task_order;
+
+    if ("accepted_at" in data) {
+      updateData.accepted_at = data.accepted_at
+        ? new Date(data.accepted_at)
+        : null;
+    }
+    if ("required_completion_at" in data) {
+      updateData.required_completion_at = data.required_completion_at
+        ? new Date(data.required_completion_at)
+        : null;
+    }
+    if ("planned_completion_at" in data) {
+      updateData.planned_completion_at = data.planned_completion_at
+        ? new Date(data.planned_completion_at)
+        : null;
+    }
+    if ("actual_completion_at" in data) {
+      updateData.actual_completion_at = data.actual_completion_at
+        ? new Date(data.actual_completion_at)
+        : null;
+    }
+    if ("status" in data) updateData.status = data.status;
+
+    if ("images" in data) {
+      updateData.images = await this.processImages(data.images || [], userId);
+    }
+
+    if ("product_update_status" in data)
+      updateData.product_update_status = data.product_update_status;
+    if ("drawing_upload_status" in data)
+      updateData.drawing_upload_status = data.drawing_upload_status;
+    if ("parent_task_id" in data)
+      updateData.parent_task_id = data.parent_task_id || null;
+    if ("mold_id" in data) updateData.mold_id = data.mold_id || null;
+    if ("product_id" in data) updateData.product_id = data.product_id || null;
+    if ("assigned_to_id" in data)
+      updateData.assigned_to_id = data.assigned_to_id || null;
+    if ("handover_user_id" in data)
+      updateData.handover_user_id = data.handover_user_id || null;
+
     return await this.prisma.job_task.update({
       where: { id },
-      data: {
-        ...("title" in data ? { title: data.title } : {}),
-        ...("task_content" in data ? { task_content: data.task_content } : {}),
-        ...("task_type" in data ? { task_type: data.task_type } : {}),
-        ...("priority" in data ? { priority: data.priority } : {}),
-        ...("notes" in data ? { notes: data.notes ?? null } : {}),
-        ...("task_level" in data ? { task_level: data.task_level } : {}),
-        ...("task_order" in data ? { task_order: data.task_order } : {}),
-        ...("accepted_at" in data
-          ? {
-              accepted_at: data.accepted_at ? new Date(data.accepted_at) : null,
-            }
-          : {}),
-        ...("required_completion_at" in data
-          ? {
-              required_completion_at: data.required_completion_at
-                ? new Date(data.required_completion_at)
-                : null,
-            }
-          : {}),
-        ...("planned_completion_at" in data
-          ? {
-              planned_completion_at: data.planned_completion_at
-                ? new Date(data.planned_completion_at)
-                : null,
-            }
-          : {}),
-        ...("actual_completion_at" in data
-          ? {
-              actual_completion_at: data.actual_completion_at
-                ? new Date(data.actual_completion_at)
-                : null,
-            }
-          : {}),
-        ...("status" in data ? { status: data.status } : {}),
-        ...("images" in data ? { images: data.images || [] } : {}),
-        ...("product_update_status" in data
-          ? { product_update_status: data.product_update_status }
-          : {}),
-        ...("drawing_upload_status" in data
-          ? { drawing_upload_status: data.drawing_upload_status }
-          : {}),
-        ...("parent_task_id" in data
-          ? { parent_task_id: data.parent_task_id || null }
-          : {}),
-        ...("mold_id" in data ? { mold_id: data.mold_id || null } : {}),
-        ...("product_id" in data
-          ? { product_id: data.product_id || null }
-          : {}),
-        ...("assigned_to_id" in data
-          ? { assigned_to_id: data.assigned_to_id || null }
-          : {}),
-        ...("handover_user_id" in data
-          ? { handover_user_id: data.handover_user_id || null }
-          : {}),
-        updated_at: now,
-      },
+      data: updateData,
     });
   }
 
@@ -226,6 +279,53 @@ export class JobTaskService {
     } catch {
       return null;
     }
+  }
+
+  /**
+   * 处理图片列表：将 base64 图片保存到磁盘，并返回更新后的图片元数据
+   */
+  private async processImages(images: any[], userId: string): Promise<any[]> {
+    if (!images || !Array.isArray(images)) return [];
+
+    const storagePath = await this.getStoragePath(userId);
+
+    return await Promise.all(
+      images.map(async (img) => {
+        // 如果没有 base64，说明已经是存储在磁盘的图片或不需要处理
+        if (!img.base64) return img;
+
+        try {
+          const matches = img.base64.match(
+            /^data:([A-Za-z0-9+/\-.]+);base64,(.+)$/,
+          );
+          const dataPart =
+            matches?.[2] || img.base64.replace(/^data:[^;]+;base64,/, "");
+          const buffer = Buffer.from(dataPart, "base64");
+
+          // 生成唯一文件名
+          const ext = img.type?.split("/")[1] || "jpg";
+          const fileName = `${uuidv4()}.${ext}`;
+          const filePath = path.join(storagePath, fileName);
+
+          await fs.writeFile(filePath, buffer);
+
+          // 返回不含 base64 的元数据，添加 path 字段描述磁盘位置
+          // eslint-disable-next-line @typescript-eslint/no-unused-vars
+          const { base64, ...rest } = img;
+          return {
+            ...rest,
+            path: fileName, // 只存相对文件名
+            uploaded_at: new Date().toISOString(),
+          };
+        } catch (err) {
+          logger.error(
+            "Failed to save image to disk",
+            err instanceof Error ? err : new Error(String(err)),
+          );
+          return img; // 失败则保留样（可能带 base64）
+        }
+      }),
+    );
   }
 
   /**
@@ -249,7 +349,7 @@ export class JobTaskService {
       return {
         ...rest,
         url,
-        has_image: !!(base64 || rest?.name || rest?.size),
+        has_image: !!(base64 || rest?.path || rest?.name || rest?.size),
       };
     });
 
@@ -446,13 +546,17 @@ export class JobTaskService {
   }
 
   /**
-   * 获取单张图片的二进制数据
+   * 获取单张图片的二进制数据（支持磁盘读取和 Base64 回退）
    */
-  async getImage(taskId: string, imageIndex: number) {
+  async getImage(
+    taskId: string,
+    imageIndex: number,
+    userId: string = "system",
+  ) {
     try {
       const task = await this.prisma.job_task.findUnique({
         where: { id: taskId },
-        select: { images: true },
+        select: { images: true, created_by_id: true },
       });
 
       if (!task || !task.images || !Array.isArray(task.images)) {
@@ -460,25 +564,153 @@ export class JobTaskService {
       }
 
       const targetImage = task.images[imageIndex];
-      if (!targetImage || !targetImage.base64) {
-        return null;
+      if (!targetImage) return null;
+
+      // 1. 尝试从磁盘读取
+      if (targetImage.path) {
+        const storagePath = await this.getStoragePath(
+          task.created_by_id || userId,
+        );
+        const filePath = path.join(storagePath, targetImage.path);
+
+        try {
+          const buffer = await fs.readFile(filePath);
+          const mimeType = targetImage.type || "image/jpeg";
+          return { buffer, mimeType };
+        } catch (err) {
+          const errMsg = err instanceof Error ? err.message : String(err);
+          logger.warn(
+            `Image file not found on disk: ${filePath}, falling back to base64 if available - ${errMsg}`,
+          );
+        }
       }
 
-      const base64String = targetImage.base64;
-      const matches = base64String.match(
-        /^data:([A-Za-z0-9+/\-.]+);base64,(.+)$/,
-      );
+      // 2. 回退到 Base64 (旧数据或保存失败的数据)
+      if (targetImage.base64) {
+        const base64String = targetImage.base64;
+        const matches = base64String.match(
+          /^data:([A-Za-z0-9+/\-.]+);base64,(.+)$/,
+        );
 
-      const mimeType = matches?.[1] || "image/jpeg";
-      const dataPart =
-        matches?.[2] || base64String.replace(/^data:[^;]+;base64,/, "");
-      const buffer = Buffer.from(dataPart, "base64");
+        const mimeType = matches?.[1] || "image/jpeg";
+        const dataPart =
+          matches?.[2] || base64String.replace(/^data:[^;]+;base64,/, "");
+        const buffer = Buffer.from(dataPart, "base64");
 
-      return { buffer, mimeType };
+        return { buffer, mimeType };
+      }
+
+      return null;
     } catch (error) {
-      console.error("JobTaskService.getImage error:", error);
+      logger.error(
+        "JobTaskService.getImage error:",
+        error instanceof Error ? error : new Error(String(error)),
+      );
       return null;
     }
+  }
+
+  /**
+   * 迁移图片数据：
+   * 1. 将数据库中现有的 Base64 图片转换存入旧路径磁盘。
+   * 2. 如果提供了 newPath，将旧路径文件移动到新路径。
+   * 3. 更新所有受影响的数据库记录。
+   */
+  async migrateImages(userId: string, targetPath?: string) {
+    const currentPath = await this.getStoragePath(userId);
+    const destinationPath = targetPath || currentPath;
+
+    // 确定是否真的需要跨目录移动
+    const isMovingDirectory = targetPath && targetPath !== currentPath;
+    if (isMovingDirectory) {
+      await fs.mkdir(destinationPath, { recursive: true });
+    }
+
+    // 获取该用户创建的所有带图片的任务
+    const tasks = await this.prisma.job_task.findMany({
+      where: {
+        OR: [{ created_by_id: userId }, { assigned_to_id: userId }],
+      },
+    });
+
+    let migratedCount = 0;
+    let fileMovedCount = 0;
+
+    for (const task of tasks) {
+      if (!task.images || !Array.isArray(task.images)) continue;
+
+      let taskChanged = false;
+      const updatedImages = await Promise.all(
+        task.images.map(async (img: any) => {
+          const currentImg = { ...img };
+
+          // 处理 A: Base64 -> Disk
+          if (currentImg.base64) {
+            try {
+              const matches = currentImg.base64.match(
+                /^data:([A-Za-z0-9+/\-.]+);base64,(.+)$/,
+              );
+              const dataPart =
+                matches?.[2] ||
+                currentImg.base64.replace(/^data:[^;]+;base64,/, "");
+              const buffer = Buffer.from(dataPart, "base64");
+
+              const ext = currentImg.type?.split("/")[1] || "jpg";
+              const fileName = `${uuidv4()}.${ext}`;
+              const filePath = path.join(destinationPath, fileName);
+
+              await fs.writeFile(filePath, buffer);
+
+              delete currentImg.base64;
+              currentImg.path = fileName;
+              taskChanged = true;
+            } catch (e) {
+              logger.error(
+                `Migration Failed (Base64 -> Disk) for task ${task.id}`,
+                e instanceof Error ? e : new Error(String(e)),
+              );
+            }
+          }
+          // 处理 B: 旧路径 -> 新路径
+          else if (isMovingDirectory && currentImg.path) {
+            const oldFile = path.join(currentPath, currentImg.path);
+            const newFile = path.join(destinationPath, currentImg.path);
+
+            try {
+              // 检查旧文件是否存在
+              await fs.access(oldFile);
+              await fs.copyFile(oldFile, newFile);
+              // 这里我们先保留原文件，迁移成功后再说，或者直接移动
+              // await fs.rename(oldFile, newFile);
+              fileMovedCount++;
+              taskChanged = true;
+            } catch (e) {
+              // 如果旧文件不存在，可能是已经迁移过或路径不对，跳过
+              logger.warn(
+                `Migration Warn (Move File) for task ${task.id}: file ${oldFile} not found`,
+              );
+            }
+          }
+
+          return currentImg;
+        }),
+      );
+
+      if (taskChanged) {
+        await this.prisma.job_task.update({
+          where: { id: task.id },
+          data: { images: updatedImages },
+        });
+        migratedCount++;
+      }
+    }
+
+    return {
+      success: true,
+      tasksAffected: migratedCount,
+      filesMoved: fileMovedCount,
+      newPath: destinationPath,
+    };
   }
 
   async move(id: string, req: JobTaskMoveRequest) {
@@ -524,9 +756,45 @@ export class JobTaskService {
     });
   }
 
-  async remove(id: string) {
-    await this.prisma.job_task.delete({ where: { id } });
-    return true;
+  async remove(id: string, currentUserId?: string) {
+    try {
+      // 1. 先查找并删除关联的磁盘文件
+      const task = await this.prisma.job_task.findUnique({
+        where: { id },
+        select: { images: true, created_by_id: true },
+      });
+
+      if (task && task.images && Array.isArray(task.images)) {
+        const userId = task.created_by_id || currentUserId || "system";
+        const storagePath = await this.getStoragePath(userId);
+
+        for (const img of task.images) {
+          if (img.path) {
+            const filePath = path.join(storagePath, img.path);
+            try {
+              await fs.unlink(filePath);
+              logger.info(`Deleted image file: ${filePath}`);
+            } catch (err) {
+              // 可能文件原本就不存在（例如旧的 Base64 数据或手动删除了文件），仅记录警告
+              const errMsg = err instanceof Error ? err.message : String(err);
+              logger.warn(
+                `Failed to delete image file during task removal: ${filePath} - ${errMsg}`,
+              );
+            }
+          }
+        }
+      }
+
+      // 2. 删除数据库记录
+      await this.prisma.job_task.delete({ where: { id } });
+      return true;
+    } catch (error) {
+      logger.error(
+        `Error removing job task ${id}:`,
+        error instanceof Error ? error : new Error(String(error)),
+      );
+      throw error;
+    }
   }
 
   async listUnreadForUser(userId: string) {

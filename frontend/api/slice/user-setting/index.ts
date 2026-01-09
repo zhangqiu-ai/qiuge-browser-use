@@ -11,10 +11,12 @@ import type {
   JobTaskRowColorsConfig,
   DeadlineReminderConfig,
   JobTaskTreeExpandConfig,
+  StorageSettings,
 } from "./types";
 import {
   DEFAULT_DEADLINE_REMINDER_CONFIG,
   DEFAULT_JOB_TASK_TREE_EXPAND_CONFIG,
+  DEFAULT_STORAGE_SETTINGS,
 } from "./types";
 
 export const userSettingApi = {
@@ -248,5 +250,31 @@ export const userSettingApi = {
         throw error;
       }
     }
+  },
+
+  // 获取存储配置
+  getStorageSettings: async (): Promise<StorageSettings> => {
+    try {
+      const response = await myAxios.get(
+        "/api/v1/user-settings/job-task-storage",
+      );
+      return response.data || DEFAULT_STORAGE_SETTINGS;
+    } catch {
+      return DEFAULT_STORAGE_SETTINGS;
+    }
+  },
+
+  // 更新存储配置
+  updateStorageSettings: async (config: StorageSettings): Promise<void> => {
+    await myAxios.put("/api/v1/user-settings/job-task-storage", config);
+  },
+
+  // 迁移图片数据
+  migrateImages: async (targetPath?: string): Promise<any> => {
+    const response = await myAxios.post(
+      "/api/v1/user-settings/job-task-storage/migrate",
+      { targetPath },
+    );
+    return response.data;
   },
 };

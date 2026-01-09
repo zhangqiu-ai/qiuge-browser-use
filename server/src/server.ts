@@ -118,13 +118,16 @@ class Server {
     // Get authMiddleware from authRoutes
     this.authMiddleware = this.authRoutes.getAuthMiddleware();
 
-    this.jobTaskService = new JobTaskService(this.db.getClient());
+    this.userSettingService = new UserSettingService(this.db.getClient());
+    this.jobTaskService = new JobTaskService(
+      this.db.getClient(),
+      this.userSettingService,
+    );
     this.jobTaskRoutes = new JobTaskRoutes(
       this.jobTaskService,
       this.authMiddleware,
     );
 
-    this.userSettingService = new UserSettingService(this.db.getClient());
     this.deadlineScheduler = new DeadlineScheduler(
       this.jobTaskService,
       this.userSettingService,
@@ -142,6 +145,7 @@ class Server {
     );
     this.userSettingRoutes = new UserSettingRoutes(
       this.userSettingService,
+      this.jobTaskService,
       this.authMiddleware,
     );
     this.productRoutes = new ProductRoutes(

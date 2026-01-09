@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express";
 import config from "../../../config";
 import { UserSettingService } from "../services/userSettingService";
+import { JobTaskService } from "../services/jobTaskService";
 import { UserSettingCreate, UserSettingUpdate } from "../models/userSetting";
 import { AuthMiddleware } from "../middleware/authMiddleware";
 
@@ -9,11 +10,17 @@ const apiPaths = config.apiPaths;
 export class UserSettingRoutes {
   private router: Router;
   private service: UserSettingService;
+  private jobTaskService: JobTaskService;
   private authMiddleware: AuthMiddleware;
 
-  constructor(service: UserSettingService, authMiddleware: AuthMiddleware) {
+  constructor(
+    service: UserSettingService,
+    jobTaskService: JobTaskService,
+    authMiddleware: AuthMiddleware,
+  ) {
     this.router = Router();
     this.service = service;
+    this.jobTaskService = jobTaskService;
     this.authMiddleware = authMiddleware;
     this.setupRoutes();
   }
@@ -68,6 +75,20 @@ export class UserSettingRoutes {
     this.router.put(
       apiPaths.userSetting.updateReminderSettings,
       this.updateReminderSettings.bind(this),
+    );
+
+    // Storage and Migration endpoints
+    this.router.get(
+      "/api/v1/user-settings/job-task-storage",
+      this.getStorageSettings.bind(this),
+    );
+    this.router.put(
+      "/api/v1/user-settings/job-task-storage",
+      this.updateStorageSettings.bind(this),
+    );
+    this.router.post(
+      "/api/v1/user-settings/job-task-storage/migrate",
+      this.migrateImages.bind(this),
     );
   }
 
@@ -228,6 +249,52 @@ export class UserSettingRoutes {
     } catch (e: any) {
       console.error("Update reminder settings error:", e);
       res.status(400).json({ error: e.message || "update failed" });
+    }
+  }
+
+  private async getStorageSettings(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      if (!userId) return res.status(401).json({ error: "未认证" });
+
+      const data = await this.service.getStorageSettings(userId);
+      res.json(data);
+    } catch (e: any) {
+      res.status(500).json({ error: e.message || "failed" });
+    }
+  }
+
+  private async updateStorageSettings(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      if (!userId) return res.status(401).json({ error: "未认证" });
+
+      const storageSettings = req.body;
+      const result = await this.service.updateStorageSettings(
+        userId,
+        storageSettings,
+      );
+      res.json(result);
+    } catch (e: any) {
+      res.status(400).json({ error: e.message || "update failed" });
+    }
+  }
+
+  private async migrateImages(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      if (!userId) return res.status(401).json({ error: "未认证" });
+
+      // 可以从 body 中传入指定的路径，否则使用当前已保存的设置路径
+      const { targetPath } = req.body;
+      const result = await this.jobTaskService.migrateImages(
+        userId,
+        targetPath,
+      );
+      res.json(result);
+    } catch (e: any) {
+      console.error("Image migration error:", e);
+      res.status(500).json({ error: e.message || "migration failed" });
     }
   }
 

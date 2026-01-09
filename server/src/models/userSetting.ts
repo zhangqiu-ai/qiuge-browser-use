@@ -45,6 +45,7 @@ export const UserSettingKeys = {
   JOB_TASK_TABLE_COLUMNS: "job_task_table_columns",
   JOB_TASK_TABLE_VIEW_MODE: "job_task_table_view_mode",
   JOB_TASK_REMINDER_SETTINGS: "job_task_reminder_settings",
+  GENERAL_STORAGE_SETTINGS: "general_storage_settings",
   GENERAL_THEME: "general_theme",
   GENERAL_LANGUAGE: "general_language",
 } as const;
@@ -58,6 +59,16 @@ export interface ReminderSettings {
   urgentDays: number;
   enableSoundAlert: boolean;
 }
+
+// 存储设置接口
+export interface StorageSettings {
+  baseStoragePath?: string; // 基础文件存储路径，为空则使用默认
+}
+
+// 默认存储设置
+export const DEFAULT_STORAGE_SETTINGS: StorageSettings = {
+  baseStoragePath: "",
+};
 
 // 默认提醒设置
 export const DEFAULT_REMINDER_SETTINGS: ReminderSettings = {

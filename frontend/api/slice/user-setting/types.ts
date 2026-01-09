@@ -112,9 +112,19 @@ export interface JobTaskTreeExpandConfig {
   defaultExpandAll: boolean; // 默认是否展开所有任务
 }
 
-// 默认的树展开配置
+// 默认的数展开配置
 export const DEFAULT_JOB_TASK_TREE_EXPAND_CONFIG: JobTaskTreeExpandConfig = {
   defaultExpandAll: true, // 默认展开全部
+};
+
+// 存储设置类型
+export interface StorageSettings {
+  baseStoragePath?: string;
+}
+
+// 默认存储设置
+export const DEFAULT_STORAGE_SETTINGS: StorageSettings = {
+  baseStoragePath: "",
 };
 
 // 预定义的设置键名
@@ -127,6 +137,7 @@ export const UserSettingKeys = {
   JOB_TASK_ROW_COLORS: "job_task_row_colors",
   JOB_TASK_DEADLINE_REMINDER: "job_task_deadline_reminder",
   JOB_TASK_TREE_EXPAND: "job_task_tree_expand",
+  GENERAL_STORAGE_SETTINGS: "general_storage_settings",
   GENERAL_THEME: "general_theme",
   GENERAL_LANGUAGE: "general_language",
 } as const;

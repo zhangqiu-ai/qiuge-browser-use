@@ -156,7 +156,8 @@ export class JobTaskRoutes {
         return;
       }
 
-      const image = await this.service.getImage(id, imageIndex);
+      const currentUserId = (req as any).user?.sub;
+      const image = await this.service.getImage(id, imageIndex, currentUserId);
       if (!image) {
         res.status(404).send("Image not found");
         return;
@@ -283,7 +284,8 @@ export class JobTaskRoutes {
     try {
       const { id } = req.params;
       const body: JobTaskUpdate = req.body;
-      const data = await this.service.update(id, body);
+      const currentUserId = (req as any).user?.sub;
+      const data = await this.service.update(id, body, currentUserId);
       res.json(data);
     } catch (e) {
       res.status(400).json({ error: "update failed" });
@@ -293,7 +295,8 @@ export class JobTaskRoutes {
   private async remove(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      await this.service.remove(id);
+      const currentUserId = (req as any).user?.sub;
+      await this.service.remove(id, currentUserId);
       res.json({ message: "deleted" });
     } catch (e) {
       res.status(400).json({ error: "delete failed" });
