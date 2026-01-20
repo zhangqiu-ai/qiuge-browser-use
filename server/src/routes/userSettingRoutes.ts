@@ -2,6 +2,7 @@ import { Router, Request, Response } from "express";
 import config from "../../../config";
 import { UserSettingService } from "../services/userSettingService";
 import { JobTaskService } from "../services/jobTaskService";
+import { MoldService } from "../services/moldService";
 import { UserSettingCreate, UserSettingUpdate } from "../models/userSetting";
 import { AuthMiddleware } from "../middleware/authMiddleware";
 
@@ -11,16 +12,19 @@ export class UserSettingRoutes {
   private router: Router;
   private service: UserSettingService;
   private jobTaskService: JobTaskService;
+  private moldService: MoldService;
   private authMiddleware: AuthMiddleware;
 
   constructor(
     service: UserSettingService,
     jobTaskService: JobTaskService,
+    moldService: MoldService,
     authMiddleware: AuthMiddleware,
   ) {
     this.router = Router();
     this.service = service;
     this.jobTaskService = jobTaskService;
+    this.moldService = moldService;
     this.authMiddleware = authMiddleware;
     this.setupRoutes();
   }
@@ -89,6 +93,10 @@ export class UserSettingRoutes {
     this.router.post(
       "/api/v1/user-settings/job-task-storage/migrate",
       this.migrateImages.bind(this),
+    );
+    this.router.post(
+      "/api/v1/user-settings/mold-storage/migrate",
+      this.migrateMoldImages.bind(this),
     );
   }
 
@@ -294,6 +302,20 @@ export class UserSettingRoutes {
       res.json(result);
     } catch (e: any) {
       console.error("Image migration error:", e);
+      res.status(500).json({ error: e.message || "migration failed" });
+    }
+  }
+
+  private async migrateMoldImages(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      if (!userId) return res.status(401).json({ error: "未认证" });
+
+      const { targetPath } = req.body;
+      const result = await this.moldService.migrateImages(userId, targetPath);
+      res.json(result);
+    } catch (e: any) {
+      console.error("Mold image migration error:", e);
       res.status(500).json({ error: e.message || "migration failed" });
     }
   }

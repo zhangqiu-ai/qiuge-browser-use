@@ -277,4 +277,13 @@ export const userSettingApi = {
     );
     return response.data;
   },
+
+  // 迁移模具图片数据
+  migrateMoldImages: async (targetPath?: string): Promise<any> => {
+    const response = await myAxios.post(
+      "/api/v1/user-settings/mold-storage/migrate",
+      { targetPath },
+    );
+    return response.data;
+  },
 };

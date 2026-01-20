@@ -1,3 +1,6 @@
+import fs from "fs/promises";
+import path from "path";
+import { v4 as uuidv4 } from "uuid";
 import {
   GateType,
   HotRunnerType,
@@ -8,12 +11,288 @@ import {
   MoldUpdate,
   RunnerType,
 } from "../models/mold";
+import { UserSettingKeys } from "../models/userSetting";
+import config from "../../../config";
+import logger from "../utils/logger";
 
 export class MoldService {
   private prisma: any;
+  private userSettingService: any;
 
-  constructor(prisma: any) {
+  constructor(prisma: any, userSettingService?: any) {
     this.prisma = prisma;
+    this.userSettingService = userSettingService;
+  }
+
+  setUserSettingService(service: any) {
+    this.userSettingService = service;
+  }
+
+  private parseImages(images: any): any[] {
+    if (!images) return [];
+    if (Array.isArray(images)) return images;
+    if (typeof images === "string") {
+      try {
+        const parsed = JSON.parse(images);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  }
+
+  /**
+   * 获取文件存储根路径
+   * 注意：模具图片使用全局存储路径，不区分用户
+   */
+  async getStoragePath(): Promise<string> {
+    let storagePath = "";
+
+    // 对于模具图片，始终使用系统级别的存储设置，而不是用户特定的设置
+    // 这确保所有用户都能访问相同的模具图片
+    if (this.userSettingService) {
+      try {
+        // 尝试获取系统管理员的存储设置作为全局设置
+        // 首先尝试 "system" 用户，如果不存在则使用传入的 userId
+        const setting = await this.userSettingService
+          .getByKey("system", UserSettingKeys.GENERAL_STORAGE_SETTINGS)
+          .catch(() => null);
+
+        if (setting && setting.setting_value?.baseStoragePath) {
+          storagePath = path.join(
+            setting.setting_value.baseStoragePath,
+            "molds",
+          );
+        }
+      } catch (err) {
+        logger.warn("Failed to get storage settings, using default path");
+      }
+    }
+
+    // 兜底默认路径
+    if (!storagePath) {
+      const baseDir = process.env.RESOURCES_PATH || process.cwd();
+      storagePath = path.join(baseDir, "data", "uploads", "molds");
+    }
+
+    // 确保目录存在
+    try {
+      await fs.mkdir(storagePath, { recursive: true });
+    } catch (err) {
+      const error = err instanceof Error ? err : new Error(String(err));
+      logger.error(`Failed to create storage directory: ${storagePath}`, error);
+    }
+
+    return storagePath;
+  }
+
+  /**
+   * 处理图片列表：将 base64 图片保存到磁盘，并返回更新后的图片元数据
+   */
+  private async processImages(images: any[]): Promise<any[]> {
+    if (!images || !Array.isArray(images)) return [];
+
+    const storagePath = await this.getStoragePath();
+
+    return await Promise.all(
+      images.map(async (img) => {
+        // 如果没有 base64，说明已经是存储在磁盘的图片或不需要处理
+        if (!img.base64) return img;
+
+        try {
+          const matches = img.base64.match(
+            /^data:([A-Za-z0-9+/\-.]+);base64,(.+)$/,
+          );
+          const dataPart =
+            matches?.[2] || img.base64.replace(/^data:[^;]+;base64,/, "");
+          const buffer = Buffer.from(dataPart, "base64");
+
+          // 生成唯一文件名
+          const ext = img.type?.split("/")[1] || "jpg";
+          const fileName = `${uuidv4()}.${ext}`;
+          const filePath = path.join(storagePath, fileName);
+
+          await fs.writeFile(filePath, buffer);
+
+          // 返回不含 base64 的元数据，添加 path 字段描述磁盘位置
+          // eslint-disable-next-line @typescript-eslint/no-unused-vars
+          const { base64, ...rest } = img;
+          return {
+            ...rest,
+            path: fileName, // 只存相对文件名
+            uploaded_at: new Date().toISOString(),
+          };
+        } catch (err) {
+          logger.error(
+            "Failed to save image to disk",
+            err instanceof Error ? err : new Error(String(err)),
+          );
+          return img; // 失败则保留一样（可能带 base64）
+        }
+      }),
+    );
+  }
+
+  /**
+   * 构建无 base64 的图片元数据，提供可访问的流式 URL
+   */
+  private buildImageMetadata(mold: any) {
+    const images = this.parseImages(mold?.images);
+
+    // Ensure we work with a copy and standardized images array
+    const newMold = { ...mold };
+    if (images.length === 0) {
+      newMold.images = [];
+      return newMold;
+    }
+
+    const imagePathTemplate =
+      config.apiPaths.mold.image || "/api/v1/molds/{id}/images/{index}";
+
+    // #region agent log
+    fetch("http://127.0.0.1:7242/ingest/6bdb34b7-ea44-4829-bf6f-2e670a816e45", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        location: "moldService.ts:141",
+        message: "buildImageMetadata called",
+        data: {
+          moldId: mold.id,
+          moldNumber: mold.mold_number,
+          imagesCount: images.length,
+          imagePathTemplate,
+          firstImage: images[0],
+        },
+        timestamp: Date.now(),
+        sessionId: "debug-session",
+        hypothesisId: "H1,H2",
+      }),
+    }).catch(() => {});
+    // #endregion
+
+    newMold.images = images.map((img: any, index: number) => {
+      if (!img) return img;
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { base64, ...rest } = img;
+
+      const url = imagePathTemplate
+        .replace("{id}", mold.id)
+        .replace("{index}", String(index));
+
+      const metadata = {
+        ...rest,
+        url,
+        has_image: !!(base64 || rest?.path || rest?.name || rest?.size),
+      };
+
+      // #region agent log
+      fetch(
+        "http://127.0.0.1:7242/ingest/6bdb34b7-ea44-4829-bf6f-2e670a816e45",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            location: "moldService.ts:169",
+            message: "Image metadata built",
+            data: {
+              index,
+              url,
+              has_image: metadata.has_image,
+              hasPath: !!rest?.path,
+              hasBase64: !!base64,
+              imgKeys: Object.keys(img),
+            },
+            timestamp: Date.now(),
+            sessionId: "debug-session",
+            hypothesisId: "H1,H2",
+          }),
+        },
+      ).catch(() => {});
+      // #endregion
+
+      return metadata;
+    });
+
+    return newMold;
+  }
+
+  /**
+   * 获取单张图片的二进制数据（支持磁盘读取和 Base64 回退）
+   */
+  async getImage(moldId: string, imageIndex: number) {
+    try {
+      const mold = await this.prisma.mold.findUnique({
+        where: { id: moldId },
+        select: { images: true, id: true, mold_number: true },
+      });
+
+      const images = this.parseImages(mold?.images);
+
+      if (!mold || images.length === 0) {
+        logger.warn(
+          `getImage: Mold not found or no images. ID: ${moldId}, Index: ${imageIndex}`,
+        );
+        return null;
+      }
+
+      const targetImage = images[imageIndex];
+      if (!targetImage) {
+        logger.warn(
+          `getImage: Image index out of bounds. ID: ${moldId}, Index: ${imageIndex}, Length: ${images.length}`,
+        );
+        return null;
+      }
+
+      // 1. 尝试从磁盘读取
+      if (targetImage.path) {
+        // 由于 Mold 表没有 created_by_id，我们使用传入的 userId 或系统默认
+        const storagePath = await this.getStoragePath();
+        const filePath = path.join(storagePath, targetImage.path);
+
+        logger.info(
+          `getImage: Attempting to read file. Mold: ${mold.mold_number}, Path: ${filePath}`,
+        );
+
+        try {
+          const buffer = await fs.readFile(filePath);
+          const mimeType = targetImage.type || "image/jpeg";
+          return { buffer, mimeType };
+        } catch (err) {
+          const errMsg = err instanceof Error ? err.message : String(err);
+          logger.warn(
+            `getImage: File not found on disk: ${filePath}, falling back to base64 if available - ${errMsg}`,
+          );
+        }
+      }
+
+      // 2. 回退到 Base64
+      if (targetImage.base64) {
+        logger.info(
+          `getImage: Reading from Base64 fallback. Mold: ${mold.mold_number}`,
+        );
+        const base64String = targetImage.base64;
+        const matches = base64String.match(
+          /^data:([A-Za-z0-9+/\\.-]+);base64,(.+)$/,
+        );
+
+        const mimeType = matches?.[1] || "image/jpeg";
+        const dataPart =
+          matches?.[2] || base64String.replace(/^data:[^;]+;base64,/, "");
+        const buffer = Buffer.from(dataPart, "base64");
+
+        return { buffer, mimeType };
+      }
+
+      logger.warn(`getImage: No path or base64 found for image.`);
+      return null;
+    } catch (error) {
+      logger.error(
+        "MoldService.getImage error:",
+        error instanceof Error ? error : new Error(String(error)),
+      );
+      return null;
+    }
   }
 
   // Enum endpoints
@@ -105,7 +384,10 @@ export class MoldService {
         this.prisma.mold.count({ where }),
       ]);
 
-      return { data: items, count };
+      // 处理图片 URL
+      const data = items.map((item: any) => this.buildImageMetadata(item));
+
+      return { data, count };
     } catch {
       return { data: [], count: 0 };
     }
@@ -113,7 +395,8 @@ export class MoldService {
 
   async getById(id: string) {
     try {
-      return await this.prisma.mold.findUnique({ where: { id } });
+      const mold = await this.prisma.mold.findUnique({ where: { id } });
+      return this.buildImageMetadata(mold);
     } catch {
       return null;
     }
@@ -149,8 +432,11 @@ export class MoldService {
       if (e.message === "Mold with this number already exists") throw e;
     }
 
+    // 处理图片：如果是 base64 则保存到磁盘
+    const processedImages = await this.processImages(data.images || []);
+
     try {
-      return await this.prisma.mold.create({
+      const newItem = await this.prisma.mold.create({
         data: {
           mold_number: data.mold_number,
           mold_name: data.mold_name,
@@ -194,11 +480,12 @@ export class MoldService {
           notes: data.notes || null,
           is_active: data.is_active ?? true,
           attributes: data.attributes || {},
-          images: data.images || [],
+          images: processedImages,
           created_at: now,
           updated_at: now,
         },
       });
+      return this.buildImageMetadata(newItem);
     } catch (e: any) {
       throw new Error(`Error creating mold: ${e.message}`);
     }
@@ -208,7 +495,7 @@ export class MoldService {
     const now = new Date();
 
     // Check if mold exists
-    const existing = await this.getById(id);
+    const existing = await this.prisma.mold.findUnique({ where: { id } });
     if (!existing) {
       throw new Error("Mold not found");
     }
@@ -283,24 +570,53 @@ export class MoldService {
     if ("notes" in data) updateData.notes = data.notes || null;
     if ("is_active" in data) updateData.is_active = data.is_active ?? true;
     if ("attributes" in data) updateData.attributes = data.attributes || {};
-    if ("images" in data) updateData.images = data.images || [];
+
+    // 处理图片更新
+    if ("images" in data) {
+      updateData.images = await this.processImages(data.images || []);
+    }
 
     updateData.updated_at = now;
 
     try {
-      return await this.prisma.mold.update({
+      const updatedItem = await this.prisma.mold.update({
         where: { id },
         data: updateData,
       });
+      return this.buildImageMetadata(updatedItem);
     } catch (e: any) {
       throw new Error(`Error updating mold: ${e.message}`);
     }
   }
 
   async remove(id: string) {
-    const existing = await this.getById(id);
+    const existing = await this.prisma.mold.findUnique({
+      where: { id },
+      select: { images: true },
+    });
     if (!existing) {
       throw new Error("Mold not found");
+    }
+
+    // 删除磁盘文件
+    const images = this.parseImages(existing.images);
+    if (images.length > 0) {
+      const storagePath = await this.getStoragePath();
+
+      for (const img of images) {
+        if (img.path) {
+          const filePath = path.join(storagePath, img.path);
+          try {
+            await fs.unlink(filePath);
+            logger.info(`Deleted image file: ${filePath}`);
+          } catch (err) {
+            const errMsg = err instanceof Error ? err.message : String(err);
+            logger.warn(
+              `Failed to delete image file during mold removal: ${filePath} - ${errMsg}`,
+            );
+          }
+        }
+      }
     }
 
     try {
@@ -327,6 +643,7 @@ export class MoldService {
           id: mold.id,
           mold_name: mold.mold_name,
           mold_number: mold.mold_number,
+          images: mold.images,
         },
         products,
         count: products.length,
@@ -334,5 +651,135 @@ export class MoldService {
     } catch (e: any) {
       throw new Error(`Error getting mold products: ${e.message}`);
     }
+  }
+
+  /**
+   * 迁移图片数据：
+   * 1. 将 image_data (Base64) 转换为文件并存入 images 数组
+   * 2. 将 images 数组中的 Base64 图片存入磁盘
+   * 3. 如果提供了 newPath，将旧路径文件移动到新路径
+   */
+  async migrateImages(_userId: string, targetPath?: string) {
+    const currentPath = await this.getStoragePath();
+    const destinationPath = targetPath || currentPath;
+
+    const isMovingDirectory = !!(targetPath && targetPath !== currentPath);
+    if (isMovingDirectory) {
+      await fs.mkdir(destinationPath, { recursive: true });
+    }
+
+    // 获取所有模具
+    const molds = await this.prisma.mold.findMany();
+
+    let migratedCount = 0;
+    let fileMovedCount = 0;
+
+    for (const mold of molds) {
+      let moldChanged = false;
+      const images = [...this.parseImages(mold.images)];
+
+      // 1. 处理旧版 image_data (Base64 string)
+      if (mold.image_data) {
+        try {
+          const base64Str = mold.image_data;
+          const matches = base64Str.match(
+            /^data:([A-Za-z0-9+/\\.-]+);base64,(.+)$/,
+          );
+          const dataPart =
+            matches?.[2] || base64Str.replace(/^data:[^;]+;base64,/, "");
+          const buffer = Buffer.from(dataPart, "base64");
+          const fileName = `${uuidv4()}.jpg`; // 默认为jpg
+          const filePath = path.join(destinationPath, fileName);
+
+          await fs.writeFile(filePath, buffer);
+
+          images.push({
+            name: "image.jpg",
+            path: fileName,
+            type: "image/jpeg",
+            size: buffer.length,
+            upload_time: new Date().toISOString(),
+          });
+          moldChanged = true;
+        } catch (e) {
+          logger.error(
+            `Migration Failed (Legacy Base64 -> Disk) for mold ${mold.id}`,
+            e instanceof Error ? e : new Error(String(e)),
+          );
+        }
+      }
+
+      // 2. 处理 images 数组中的 Base64 和文件移动
+      const updatedImages = await Promise.all(
+        images.map(async (img: any) => {
+          const currentImg = { ...img };
+
+          // A: Base64 -> Disk
+          if (currentImg.base64) {
+            try {
+              const matches = currentImg.base64.match(
+                /^data:([A-Za-z0-9+/\\.-]+);base64,(.+)$/,
+              );
+              const dataPart =
+                matches?.[2] ||
+                currentImg.base64.replace(/^data:[^;]+;base64,/, "");
+              const buffer = Buffer.from(dataPart, "base64");
+
+              const ext = currentImg.type?.split("/")[1] || "jpg";
+              const fileName = `${uuidv4()}.${ext}`;
+              const filePath = path.join(destinationPath, fileName);
+
+              await fs.writeFile(filePath, buffer);
+
+              delete currentImg.base64;
+              currentImg.path = fileName;
+              moldChanged = true;
+            } catch (e) {
+              logger.error(
+                `Migration Failed (Array Base64 -> Disk) for mold ${mold.id}`,
+                e instanceof Error ? e : new Error(String(e)),
+              );
+            }
+          }
+          // B: 旧路径 -> 新路径
+          else if (isMovingDirectory && currentImg.path) {
+            const oldFile = path.join(currentPath, currentImg.path);
+            const newFile = path.join(destinationPath, currentImg.path);
+
+            try {
+              await fs.access(oldFile);
+              await fs.copyFile(oldFile, newFile);
+              // await fs.unlink(oldFile); // Optional: delete old file
+              fileMovedCount++;
+              moldChanged = true;
+            } catch (e) {
+              logger.warn(
+                `Migration Warn (Move File) for mold ${mold.id}: file ${oldFile} not found`,
+              );
+            }
+          }
+
+          return currentImg;
+        }),
+      );
+
+      if (moldChanged) {
+        await this.prisma.mold.update({
+          where: { id: mold.id },
+          data: {
+            image_data: null, // Clear legacy data
+            images: updatedImages,
+          },
+        });
+        migratedCount++;
+      }
+    }
+
+    return {
+      success: true,
+      moldsAffected: migratedCount,
+      filesMoved: fileMovedCount,
+      newPath: destinationPath,
+    };
   }
 }

@@ -14,6 +14,9 @@ import {
 import type { TableProps } from "antd";
 import { PlusOutlined, EditOutlined, DeleteOutlined } from "@ant-design/icons";
 import type { Mold } from "../../../api/slice/mold/types";
+import { useAuthStore } from "../../../stores/slice/useAuthStore";
+import { myAxios } from "../../../common/utils";
+import { getEnvironment } from "../../../common/utils/slice/getEnvironment";
 
 const { confirm } = Modal;
 
@@ -62,6 +65,95 @@ export const MoldTable = memo(
     onAdd,
     onTableChange,
   }: MoldTableProps) => {
+    const tokenFromStore = useAuthStore((state) => state.token);
+    const token =
+      tokenFromStore ||
+      (() => {
+        try {
+          const raw = localStorage.getItem("auth-storage");
+          if (!raw) return "";
+          const parsed = JSON.parse(raw);
+          return parsed?.state?.token || "";
+        } catch {
+          return "";
+        }
+      })();
+
+    const apiBaseUrl = (() => {
+      const axiosBase = myAxios.defaults.baseURL;
+      const envBase = getEnvironment.getUrl();
+      const winBase =
+        typeof window !== "undefined" ? window.location.origin : undefined;
+      const base = axiosBase || envBase || winBase || "";
+      return base.replace(/\/$/, "");
+    })();
+
+    const buildImageUrl = useCallback(
+      (img: any, moldId?: string, imageIndex?: number) => {
+        if (!img) {
+          console.warn("[MoldTable] buildImageUrl: No image provided");
+          return "";
+        }
+
+        // 1. URL priority (already constructed by backend)
+        if (img.url) {
+          const rawUrl = img.url.startsWith("http")
+            ? img.url
+            : `${apiBaseUrl}${img.url}`;
+
+          if (token) {
+            const sep = rawUrl.includes("?") ? "&" : "?";
+            const finalUrl = `${rawUrl}${sep}token=${token}`;
+            console.log(
+              "[MoldTable] buildImageUrl: Using URL with token:",
+              finalUrl,
+            );
+            return finalUrl;
+          }
+          console.log(
+            "[MoldTable] buildImageUrl: Using URL without token:",
+            rawUrl,
+          );
+          return rawUrl;
+        }
+
+        // 2. Path-based image (migrated to disk) - construct URL manually
+        if (img.path && moldId !== undefined && imageIndex !== undefined) {
+          const imageUrl = `/api/v1/molds/${moldId}/images/${imageIndex}`;
+          const rawUrl = `${apiBaseUrl}${imageUrl}`;
+
+          if (token) {
+            const finalUrl = `${rawUrl}?token=${token}`;
+            console.log(
+              "[MoldTable] buildImageUrl: Constructed URL from path with token:",
+              finalUrl,
+            );
+            return finalUrl;
+          }
+          console.log(
+            "[MoldTable] buildImageUrl: Constructed URL from path without token:",
+            rawUrl,
+          );
+          return rawUrl;
+        }
+
+        // 3. Base64 fallback
+        if (img.base64) {
+          console.log("[MoldTable] buildImageUrl: Using Base64 data");
+          return img.base64.startsWith("data:")
+            ? img.base64
+            : `data:image/jpeg;base64,${img.base64}`;
+        }
+
+        console.warn(
+          "[MoldTable] buildImageUrl: No valid image source found",
+          img,
+        );
+        return "";
+      },
+      [apiBaseUrl, token],
+    );
+
     const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(
       null,
     );
@@ -244,6 +336,7 @@ export const MoldTable = memo(
           }
 
           const firstImage = images[0];
+          const firstImageSrc = buildImageUrl(firstImage, record.id, 0);
 
           return (
             <div
@@ -255,22 +348,16 @@ export const MoldTable = memo(
             >
               <Image.PreviewGroup
                 items={images
-                  .filter((img) => img.base64)
-                  .map((img) => ({
-                    src: img.base64.startsWith("data:")
-                      ? img.base64
-                      : `data:image/jpeg;base64,${img.base64}`,
+                  .map((img, idx) => ({
+                    src: buildImageUrl(img, record.id, idx),
                     alt: img.name,
-                  }))}
+                  }))
+                  .filter((item) => item.src)}
               >
                 <Image
                   width={50}
                   height={50}
-                  src={
-                    firstImage.base64.startsWith("data:")
-                      ? firstImage.base64
-                      : `data:image/jpeg;base64,${firstImage.base64}`
-                  }
+                  src={firstImageSrc}
                   style={{ objectFit: "cover", borderRadius: 4 }}
                   fallback="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
                 />
@@ -342,7 +429,7 @@ export const MoldTable = memo(
               total: count,
               showSizeChanger: true,
               showQuickJumper: true,
-              showTotal: (total, range) =>
+              showTotal: (total: number, range: [number, number]) =>
                 `第 ${range[0]}-${range[1]} 条/共 ${total} 条`,
             }}
             onChange={onTableChange}

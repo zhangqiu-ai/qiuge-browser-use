@@ -2,7 +2,9 @@ import { BaseResponse } from "../types";
 
 export interface MoldImage {
   name: string;
-  base64: string;
+  base64?: string;
+  url?: string;
+  path?: string;
   type: string;
   size: number;
   upload_time?: string;

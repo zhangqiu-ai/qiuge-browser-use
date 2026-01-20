@@ -130,6 +130,7 @@ export const Settings = () => {
   const [baseStoragePath, setBaseStoragePath] = useState<string>("");
   const [storageLoading, setStorageLoading] = useState(false);
   const [migrationLoading, setMigrationLoading] = useState(false);
+  const [moldMigrationLoading, setMoldMigrationLoading] = useState(false);
 
   const [version, setVersion] = useState("");
   const correctPassword = "www.zhangqiu.pro";
@@ -448,7 +449,7 @@ export const Settings = () => {
 
   const handleMigrateImages = async () => {
     confirm({
-      title: "确认迁移图片数据",
+      title: "确认迁移任务图片数据",
       icon: <ExclamationCircleOutlined />,
       content: (
         <div>
@@ -479,6 +480,44 @@ export const Settings = () => {
           message.error("数据迁移失败");
         } finally {
           setMigrationLoading(false);
+        }
+      },
+    });
+  };
+
+  const handleMigrateMoldImages = async () => {
+    confirm({
+      title: "确认迁移模具图片数据",
+      icon: <ExclamationCircleOutlined />,
+      content: (
+        <div>
+          <p>迁移操作将会：</p>
+          <ul className="list-disc pl-5 mt-2">
+            <li>将数据库中的模具旧图片保存到磁盘</li>
+            <li>如果路径已变更，尝试移动现有文件</li>
+            <li>更新模具记录以引用新的存储方案</li>
+          </ul>
+          <p className="mt-2 text-orange-500">
+            建议在操作前先备份数据库。是否继续？
+          </p>
+        </div>
+      ),
+      okText: "开始迁移",
+      cancelText: "取消",
+      onOk: async () => {
+        try {
+          setMoldMigrationLoading(true);
+          const result = await userSettingApi.migrateMoldImages();
+          if (result.success) {
+            message.success(
+              `模具图片迁移完成！影响模具数: ${result.moldsAffected}, 移动文件数: ${result.filesMoved}`,
+            );
+          }
+        } catch (error) {
+          console.error("迁移失败:", error);
+          message.error("数据迁移失败");
+        } finally {
+          setMoldMigrationLoading(false);
         }
       },
     });
@@ -970,19 +1009,28 @@ export const Settings = () => {
                 </div>
 
                 <div className="p-4 rounded-lg border border-orange-200 dark:border-orange-800 bg-orange-50 dark:bg-orange-950/20">
-                  <div className="flex justify-between items-start">
+                  <Title
+                    level={5}
+                    className="mt-0 text-orange-600 dark:text-orange-400"
+                  >
+                    数据迁移工具
+                  </Title>
+
+                  {/* Job Task Migration */}
+                  <div className="flex justify-between items-center mb-4 border-b border-orange-100 dark:border-orange-900 pb-4">
                     <div className="pr-4">
-                      <Title
-                        level={5}
-                        className="mt-0 text-orange-600 dark:text-orange-400"
-                      >
-                        图片数据迁移
-                      </Title>
                       <Text
-                        className={`text-sm ${isDarkMode ? "text-gray-400" : "text-gray-500"}`}
+                        strong
+                        className={
+                          isDarkMode ? "text-gray-300" : "text-gray-700"
+                        }
                       >
-                        如果你刚刚设置了新的存储路径，或系统中有旧的 Base64
-                        图片数据， 执行此操作可以将它们迁移到物理磁盘存储中。
+                        任务图片迁移
+                      </Text>
+                      <Text
+                        className={`block text-sm ${isDarkMode ? "text-gray-400" : "text-gray-500"}`}
+                      >
+                        迁移工作任务中的 Base64 图片到磁盘，并更新路径。
                       </Text>
                     </div>
                     <Button
@@ -992,7 +1040,35 @@ export const Settings = () => {
                       onClick={handleMigrateImages}
                       loading={migrationLoading}
                     >
-                      开始迁移
+                      迁移任务图片
+                    </Button>
+                  </div>
+
+                  {/* Mold Migration */}
+                  <div className="flex justify-between items-center">
+                    <div className="pr-4">
+                      <Text
+                        strong
+                        className={
+                          isDarkMode ? "text-gray-300" : "text-gray-700"
+                        }
+                      >
+                        模具图片迁移
+                      </Text>
+                      <Text
+                        className={`block text-sm ${isDarkMode ? "text-gray-400" : "text-gray-500"}`}
+                      >
+                        迁移模具资料中的 Base64 图片到磁盘，并更新路径。
+                      </Text>
+                    </div>
+                    <Button
+                      type="primary"
+                      danger
+                      icon={<ReloadOutlined />}
+                      onClick={handleMigrateMoldImages}
+                      loading={moldMigrationLoading}
+                    >
+                      迁移模具图片
                     </Button>
                   </div>
                 </div>

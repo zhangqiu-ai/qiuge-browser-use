@@ -84,6 +84,7 @@ class Server {
   private jobTaskRoutes: JobTaskRoutes;
   private jobTaskService: JobTaskService;
   private taskTemplateRoutes: TaskTemplateRoutes;
+  private moldService: MoldService;
   private moldRoutes: MoldRoutes;
   private steelRoutes: SteelRoutes;
   private plasticRoutes: PlasticRoutes;
@@ -135,7 +136,11 @@ class Server {
     this.taskTemplateRoutes = new TaskTemplateRoutes(
       new TaskTemplateService(this.db.getClient()),
     );
-    this.moldRoutes = new MoldRoutes(new MoldService(this.db.getClient()));
+    this.moldService = new MoldService(
+      this.db.getClient(),
+      this.userSettingService,
+    );
+    this.moldRoutes = new MoldRoutes(this.moldService, this.authMiddleware);
     this.steelRoutes = new SteelRoutes(new SteelService(this.db.getClient()));
     this.plasticRoutes = new PlasticRoutes(
       new PlasticService(this.db.getClient()),
@@ -146,6 +151,7 @@ class Server {
     this.userSettingRoutes = new UserSettingRoutes(
       this.userSettingService,
       this.jobTaskService,
+      this.moldService,
       this.authMiddleware,
     );
     this.productRoutes = new ProductRoutes(

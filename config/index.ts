@@ -230,6 +230,7 @@ const config = {
       getRunnerTypes: "/api/v1/molds/enums/runner-types",
       getGateTypes: "/api/v1/molds/enums/gate-types",
       getHotRunnerTypes: "/api/v1/molds/enums/hot-runner-types",
+      image: "/api/v1/molds/{id}/images/{index}",
     },
     quotation: {
       getAll: "/api/v1/quotations",

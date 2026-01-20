@@ -2,20 +2,37 @@ import { Router, Request, Response } from "express";
 import config from "../../../config";
 import { MoldService } from "../services/moldService";
 import { MoldCreate, MoldQuery, MoldUpdate } from "../models/mold";
+import { AuthMiddleware } from "../middleware/authMiddleware";
 
 const apiPaths = config.apiPaths;
 
 export class MoldRoutes {
   private router: Router;
   private service: MoldService;
+  private authMiddleware: AuthMiddleware;
 
-  constructor(service: MoldService) {
+  constructor(service: MoldService, authMiddleware: AuthMiddleware) {
     this.router = Router();
     this.service = service;
+    this.authMiddleware = authMiddleware;
     this.setupRoutes();
   }
 
   private setupRoutes() {
+    const imageRoute = (
+      apiPaths.mold.image || "/api/v1/molds/{id}/images/{index}"
+    )
+      .replace("{id}", ":id")
+      .replace("{index}", ":index");
+
+    // 图片流接口（允许通过 query token 或 Authorization header）
+    this.router.get(
+      imageRoute,
+      this.attachQueryToken.bind(this),
+      this.authMiddleware.authenticateToken,
+      this.getImage.bind(this),
+    );
+
     // Enum endpoints
     this.router.get(apiPaths.mold.getStatuses, this.getStatuses.bind(this));
     this.router.get(
@@ -38,13 +55,21 @@ export class MoldRoutes {
       apiPaths.mold.getMold.replace("{id}", ":id"),
       this.getOne.bind(this),
     );
-    this.router.post(apiPaths.mold.createMold, this.create.bind(this));
+
+    // Protected routes
+    this.router.post(
+      apiPaths.mold.createMold,
+      this.authMiddleware.authenticateToken,
+      this.create.bind(this),
+    );
     this.router.put(
       apiPaths.mold.updateMold.replace("{id}", ":id"),
+      this.authMiddleware.authenticateToken,
       this.update.bind(this),
     );
     this.router.delete(
       apiPaths.mold.deleteMold.replace("{id}", ":id"),
+      this.authMiddleware.authenticateToken,
       this.remove.bind(this),
     );
 
@@ -53,6 +78,43 @@ export class MoldRoutes {
       apiPaths.mold.getMoldProducts.replace("{id}", ":id"),
       this.getMoldProducts.bind(this),
     );
+  }
+
+  /**
+   * 为 img 请求提供 token（优先 query.token）
+   */
+  private attachQueryToken(req: Request, _: Response, next: () => void) {
+    if (!req.headers.authorization && req.query.token) {
+      req.headers.authorization = `Bearer ${req.query.token}` as string;
+    }
+    next();
+  }
+
+  /**
+   * 获取图片流
+   */
+  private async getImage(req: Request, res: Response) {
+    try {
+      const { id, index } = req.params;
+      const imageIndex = parseInt(index, 10);
+      if (Number.isNaN(imageIndex)) {
+        res.status(400).send("Invalid image index");
+        return;
+      }
+
+      const image = await this.service.getImage(id, imageIndex);
+      if (!image) {
+        res.status(404).send("Image not found");
+        return;
+      }
+
+      res.setHeader("Content-Type", image.mimeType);
+      res.setHeader("Cache-Control", "public, max-age=86400");
+      res.send(image.buffer);
+    } catch (error) {
+      console.error("Get image error:", error);
+      res.status(500).send("failed");
+    }
   }
 
   private async getStatuses(_: Request, res: Response) {
