@@ -1,5 +1,7 @@
 export * from "./slice/backendApiUrl";
 export * from "./slice/myAxios";
+export * from "./slice/buildImageSrc";
+export * from "./slice/getEnvironment";
 export * from "./slice/getEnvironment";
 export * from "./slice/routeUtils";
 export * from "./slice/updateApp";

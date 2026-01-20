@@ -1,4 +1,4 @@
-import { memo, useState, useCallback } from "react";
+import { memo, useState, useCallback, useMemo } from "react";
 import {
   Table,
   Spin,
@@ -15,7 +15,7 @@ import type { TableProps } from "antd";
 import { PlusOutlined, EditOutlined, DeleteOutlined } from "@ant-design/icons";
 import type { Mold } from "../../../api/slice/mold/types";
 import { useAuthStore } from "../../../stores/slice/useAuthStore";
-import { myAxios } from "../../../common/utils";
+import { buildImageSrc, myAxios } from "../../../common/utils";
 import { getEnvironment } from "../../../common/utils/slice/getEnvironment";
 
 const { confirm } = Modal;
@@ -79,77 +79,25 @@ export const MoldTable = memo(
         }
       })();
 
-    const apiBaseUrl = (() => {
+    const apiBaseUrl = useMemo(() => {
       const axiosBase = myAxios.defaults.baseURL;
       const envBase = getEnvironment.getUrl();
-      const winBase =
-        typeof window !== "undefined" ? window.location.origin : undefined;
-      const base = axiosBase || envBase || winBase || "";
+      const base = axiosBase || envBase || "";
       return base.replace(/\/$/, "");
-    })();
+    }, []);
 
     const buildImageUrl = useCallback(
       (img: any, moldId?: string, imageIndex?: number) => {
-        if (!img) {
-          console.warn("[MoldTable] buildImageUrl: No image provided");
-          return "";
-        }
-
-        // 1. URL priority (already constructed by backend)
-        if (img.url) {
-          const rawUrl = img.url.startsWith("http")
-            ? img.url
-            : `${apiBaseUrl}${img.url}`;
-
-          if (token) {
-            const sep = rawUrl.includes("?") ? "&" : "?";
-            const finalUrl = `${rawUrl}${sep}token=${token}`;
-            console.log(
-              "[MoldTable] buildImageUrl: Using URL with token:",
-              finalUrl,
-            );
-            return finalUrl;
-          }
-          console.log(
-            "[MoldTable] buildImageUrl: Using URL without token:",
-            rawUrl,
-          );
-          return rawUrl;
-        }
-
-        // 2. Path-based image (migrated to disk) - construct URL manually
-        if (img.path && moldId !== undefined && imageIndex !== undefined) {
-          const imageUrl = `/api/v1/molds/${moldId}/images/${imageIndex}`;
-          const rawUrl = `${apiBaseUrl}${imageUrl}`;
-
-          if (token) {
-            const finalUrl = `${rawUrl}?token=${token}`;
-            console.log(
-              "[MoldTable] buildImageUrl: Constructed URL from path with token:",
-              finalUrl,
-            );
-            return finalUrl;
-          }
-          console.log(
-            "[MoldTable] buildImageUrl: Constructed URL from path without token:",
-            rawUrl,
-          );
-          return rawUrl;
-        }
-
-        // 3. Base64 fallback
-        if (img.base64) {
-          console.log("[MoldTable] buildImageUrl: Using Base64 data");
-          return img.base64.startsWith("data:")
-            ? img.base64
-            : `data:image/jpeg;base64,${img.base64}`;
-        }
-
-        console.warn(
-          "[MoldTable] buildImageUrl: No valid image source found",
+        const path =
+          moldId !== undefined && imageIndex !== undefined
+            ? `/api/v1/molds/${moldId}/images/${imageIndex}`
+            : undefined;
+        return buildImageSrc({
           img,
-        );
-        return "";
+          apiBaseUrl,
+          token: token || undefined,
+          path,
+        });
       },
       [apiBaseUrl, token],
     );
@@ -316,10 +264,25 @@ export const MoldTable = memo(
         key: "image",
         width: 80,
         render: (_, record) => {
+          const parsedImages = (() => {
+            try {
+              const rawImages = record.images as unknown;
+              if (Array.isArray(rawImages)) return rawImages;
+              if (typeof rawImages === "string") {
+                const parsed = JSON.parse(rawImages);
+                return Array.isArray(parsed) ? parsed : [];
+              }
+              return [];
+            } catch (error) {
+              console.warn("[MoldTable] Failed to parse images:", error);
+              return [];
+            }
+          })();
+
           // 优先使用 images 数组，向后兼容 image_data
           const images =
-            record.images && record.images.length > 0
-              ? record.images
+            parsedImages.length > 0
+              ? parsedImages
               : record.image_data
                 ? [
                     {
@@ -335,8 +298,26 @@ export const MoldTable = memo(
             return <span style={{ color: "#999" }}>无图片</span>;
           }
 
-          const firstImage = images[0];
-          const firstImageSrc = buildImageUrl(firstImage, record.id, 0);
+          const previewItems = images
+            .map((img, idx) => {
+              const src = buildImageUrl(img, record.id, idx);
+              if (!src) return null;
+              return { src, alt: img?.name || "image" };
+            })
+            .filter(Boolean) as { src: string; alt: string }[];
+
+          if (previewItems.length === 0) {
+            return (
+              <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                <span style={{ color: "#1890ff", fontSize: "12px" }}>📎</span>
+                <span style={{ color: "#666", fontSize: "12px" }}>
+                  {images.length}个文件
+                </span>
+              </div>
+            );
+          }
+
+          const firstImageSrc = previewItems[0]?.src;
 
           return (
             <div
@@ -346,14 +327,7 @@ export const MoldTable = memo(
               data-image-container="true"
               style={{ display: "inline-block", position: "relative" }}
             >
-              <Image.PreviewGroup
-                items={images
-                  .map((img, idx) => ({
-                    src: buildImageUrl(img, record.id, idx),
-                    alt: img.name,
-                  }))
-                  .filter((item) => item.src)}
-              >
+              <Image.PreviewGroup items={previewItems}>
                 <Image
                   width={50}
                   height={50}

@@ -48,7 +48,14 @@ export class AuthMiddleware {
   ) => {
     try {
       const authHeader = req.headers.authorization;
-      const token = authHeader && authHeader.split(" ")[1]; // Bearer TOKEN
+      const headerToken = authHeader && authHeader.split(" ")[1]; // Bearer TOKEN
+      const queryTokenRaw =
+        (req.query?.token as string | undefined) ||
+        (req.query?.access_token as string | undefined);
+      const queryToken = queryTokenRaw?.startsWith("Bearer ")
+        ? queryTokenRaw.replace(/^Bearer\s+/i, "")
+        : queryTokenRaw;
+      const token = headerToken || queryToken;
 
       if (!token) {
         return res.status(401).json({

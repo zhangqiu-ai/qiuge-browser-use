@@ -265,8 +265,8 @@ export class UserSettingRoutes {
       const userId = this.getCurrentUserId(req);
       if (!userId) return res.status(401).json({ error: "未认证" });
 
-      const data = await this.service.getStorageSettings(userId);
-      res.json(data);
+      const systemData = await this.service.getStorageSettings("system");
+      res.json(systemData);
     } catch (e: any) {
       res.status(500).json({ error: e.message || "failed" });
     }
@@ -279,7 +279,7 @@ export class UserSettingRoutes {
 
       const storageSettings = req.body;
       const result = await this.service.updateStorageSettings(
-        userId,
+        "system",
         storageSettings,
       );
       res.json(result);

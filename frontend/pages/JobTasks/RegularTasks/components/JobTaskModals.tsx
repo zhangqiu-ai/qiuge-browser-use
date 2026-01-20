@@ -4,7 +4,7 @@ import dayjs from "dayjs";
 import { JobTask } from "../../../../api/slice/job-task/types";
 import { getEnvironment } from "../../../../common/utils/slice/getEnvironment";
 import { useAuthStore } from "../../../../stores/slice/useAuthStore";
-import { myAxios } from "../../../../common/utils";
+import { buildImageSrc, myAxios } from "../../../../common/utils";
 
 interface JobTaskModalsProps {
   isTaskModalVisible: boolean;
@@ -46,19 +46,8 @@ export const JobTaskModals = memo(
       const base = axiosBase || envBase || winBase || "";
       return base.replace(/\/$/, "");
     })();
-    const buildImageSrc = (img: any) => {
-      if (!img) return undefined;
-      const rawUrl = img.url
-        ? img.url.startsWith("http")
-          ? img.url
-          : `${apiBaseUrl}${img.url}`
-        : img.base64;
-      if (!rawUrl) return undefined;
-      if (img.url && token) {
-        const sep = rawUrl.includes("?") ? "&" : "?";
-        return `${rawUrl}${sep}token=${token}`;
-      }
-      return rawUrl;
+    const getImageSrc = (img: any) => {
+      return buildImageSrc({ img, apiBaseUrl, token: token || undefined });
     };
 
     if (!selectedTask) return null;
@@ -256,7 +245,7 @@ export const JobTaskModals = memo(
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 {selectedTask.images
                   .map((img, index: number) => {
-                    const src = buildImageSrc(img);
+                    const src = getImageSrc(img);
                     if (!src) return null;
                     return (
                       <div key={index} style={{ textAlign: "center" }}>

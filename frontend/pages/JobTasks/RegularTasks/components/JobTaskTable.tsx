@@ -32,7 +32,7 @@ import {
   getRemainingDaysText,
   DEADLINE_STATUS_CONFIG,
 } from "../utils/statusHelpers";
-import { getEnvironment } from "../../../../common/utils/slice/getEnvironment";
+import { buildImageSrc, getEnvironment } from "../../../../common/utils";
 import { useAuthStore } from "../../../../stores/slice/useAuthStore";
 // 暂时移除复杂的表格列拖拽功能，专注于设置页面的拖拽
 
@@ -327,24 +327,13 @@ export const JobTaskTable = memo(
     const authToken = useAuthStore((state) => state.token);
     const apiBaseUrl = useMemo(() => getEnvironment.getUrl() || "", []);
 
-    const buildImageSrc = useCallback(
+    const getImageSrc = useCallback(
       (img: any) => {
-        if (!img) return undefined;
-
-        const rawUrl = img.url
-          ? img.url.startsWith("http")
-            ? img.url
-            : `${apiBaseUrl.replace(/\/$/, "")}${img.url}`
-          : img.base64;
-
-        if (!rawUrl) return undefined;
-
-        if (img.url && authToken) {
-          const separator = rawUrl.includes("?") ? "&" : "?";
-          return `${rawUrl}${separator}token=${authToken}`;
-        }
-
-        return rawUrl;
+        return buildImageSrc({
+          img,
+          apiBaseUrl,
+          token: authToken || undefined,
+        });
       },
       [apiBaseUrl, authToken],
     );
@@ -1466,7 +1455,7 @@ export const JobTaskTable = memo(
 
             const previewItems = images
               .map((img) => {
-                const src = buildImageSrc(img);
+                const src = getImageSrc(img);
                 if (!src) return null;
                 return { src, alt: img?.name || "image" };
               })
@@ -2024,7 +2013,7 @@ export const JobTaskTable = memo(
       handleBatchSelectOne,
       isAllSelected,
       isIndeterminate,
-      buildImageSrc,
+      getImageSrc,
     ]);
 
     return (

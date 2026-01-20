@@ -88,6 +88,91 @@ export class MoldService {
   }
 
   /**
+   * 获取可能的存储目录候选（兼容旧路径）
+   */
+  private async getStoragePathCandidates(): Promise<string[]> {
+    try {
+      const candidates = new Set<string>();
+
+      const baseDir = process.env.RESOURCES_PATH || process.cwd();
+      candidates.add(path.join(baseDir, "data", "uploads", "molds"));
+
+      if (this.userSettingService) {
+        try {
+          const setting = await this.userSettingService
+            .getByKey("system", UserSettingKeys.GENERAL_STORAGE_SETTINGS)
+            .catch(() => null);
+
+          const baseStoragePath = setting?.setting_value?.baseStoragePath;
+          if (baseStoragePath) {
+            candidates.add(path.join(baseStoragePath, "molds"));
+            candidates.add(baseStoragePath);
+          }
+        } catch (error) {
+          const errMsg = error instanceof Error ? error.message : String(error);
+          logger.warn(
+            `Failed to get system storage settings for mold images: ${errMsg}`,
+          );
+        }
+      }
+
+      return Array.from(candidates);
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : String(error);
+      logger.warn(
+        `Failed to build storage path candidates for molds: ${errMsg}`,
+      );
+      return [await this.getStoragePath()];
+    }
+  }
+
+  private async readImageFromCandidates(params: {
+    fileNames: string[];
+    directories: string[];
+    mimeType?: string;
+    moldNumber?: string;
+  }): Promise<{ buffer: Buffer; mimeType: string } | null> {
+    try {
+      const { fileNames, directories, mimeType, moldNumber } = params;
+      const candidatePaths = new Set<string>();
+
+      fileNames.forEach((name) => {
+        if (!name) return;
+        if (path.isAbsolute(name)) {
+          candidatePaths.add(name);
+          return;
+        }
+
+        directories.forEach((dir) => {
+          candidatePaths.add(path.join(dir, name));
+        });
+      });
+
+      for (const filePath of candidatePaths) {
+        try {
+          const buffer = await fs.readFile(filePath);
+          const resolvedMimeType = mimeType || "image/jpeg";
+          logger.info(
+            `getImage: Read file. Mold: ${moldNumber || "unknown"}, Path: ${filePath}`,
+          );
+          return { buffer, mimeType: resolvedMimeType };
+        } catch (error) {
+          const errMsg = error instanceof Error ? error.message : String(error);
+          logger.warn(`getImage: File not found at ${filePath} - ${errMsg}`);
+        }
+      }
+
+      return null;
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : String(error);
+      logger.warn(
+        `getImage: Failed to read image from candidate paths: ${errMsg}`,
+      );
+      return null;
+    }
+  }
+
+  /**
    * 处理图片列表：将 base64 图片保存到磁盘，并返回更新后的图片元数据
    */
   private async processImages(images: any[]): Promise<any[]> {
@@ -244,25 +329,23 @@ export class MoldService {
         return null;
       }
 
-      // 1. 尝试从磁盘读取
+      // 1. 尝试从磁盘读取（兼容旧目录结构）
       if (targetImage.path) {
-        // 由于 Mold 表没有 created_by_id，我们使用传入的 userId 或系统默认
-        const storagePath = await this.getStoragePath();
-        const filePath = path.join(storagePath, targetImage.path);
+        const storageCandidates = await this.getStoragePathCandidates();
+        const fileNames = [
+          targetImage.path,
+          path.basename(targetImage.path),
+        ].filter(Boolean);
 
-        logger.info(
-          `getImage: Attempting to read file. Mold: ${mold.mold_number}, Path: ${filePath}`,
-        );
+        const image = await this.readImageFromCandidates({
+          fileNames,
+          directories: storageCandidates,
+          mimeType: targetImage.type,
+          moldNumber: mold.mold_number,
+        });
 
-        try {
-          const buffer = await fs.readFile(filePath);
-          const mimeType = targetImage.type || "image/jpeg";
-          return { buffer, mimeType };
-        } catch (err) {
-          const errMsg = err instanceof Error ? err.message : String(err);
-          logger.warn(
-            `getImage: File not found on disk: ${filePath}, falling back to base64 if available - ${errMsg}`,
-          );
+        if (image) {
+          return image;
         }
       }
 
