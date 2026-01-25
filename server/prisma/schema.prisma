@@ -518,6 +518,58 @@ model Product_assembly {
   @@map("product_assembly")
 }
 
+/// Product styles (款式管理)
+model Product_style {
+  id          String    @id @default(uuid())
+  style_name  String    // Required: 款式名称
+  style_code  String    // Required: 款式编号
+  description String?   // Optional: 款式描述
+  year        Int?      // Optional: 年份
+  category    String?   // Optional: 分类
+  
+  cover_image String?   // Optional: 封面图路径
+  images      String    @default("[]") // Optional: 多张图片路径数组 (JSON string)
+  attributes  String    @default("{}") // JSON string for SQLite
+  is_active   Boolean   @default(true)
+  is_deleted  Boolean   @default(false)
+  
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
+  
+  // Relations
+  items       Product_style_item[]
+  
+  @@unique([style_code])
+  @@index([style_code])
+  @@index([year])
+  @@index([category])
+  @@index([is_active])
+  @@map("product_style")
+}
+
+/// Product style items (款式-产品关联)
+model Product_style_item {
+  id          String    @id @default(uuid())
+  style_id    String    // Required: 款式ID
+  product_id  String    // Required: 产品ID
+  
+  sort_order  Int       @default(0)      // Optional: 排序序号
+  is_primary  Boolean   @default(false)  // Optional: 是否主打产品
+  quantity    Int?      // Optional: 数量
+  notes       String?   // Optional: 备注
+  
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
+  
+  // Relations
+  style       Product_style @relation(fields: [style_id], references: [id], onDelete: Cascade)
+  
+  @@unique([style_id, product_id])
+  @@index([style_id])
+  @@index([product_id])
+  @@map("product_style_item")
+}
+
 /// User settings
 model User_setting {
   id            String    @id @default(uuid())

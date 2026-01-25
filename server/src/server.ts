@@ -63,6 +63,8 @@ import { QuotationRoutes } from "./routes/quotationRoutes";
 import { QuotationService } from "./services/quotationService";
 import { AssemblyRoutes } from "./routes/assemblyRoutes";
 import { AssemblyService } from "./services/assemblyService";
+import { ProductStyleRoutes } from "./routes/productStyleRoutes";
+import { ProductStyleService } from "./services/productStyleService";
 import { RecurringTaskRoutes } from "./routes/recurringTaskRoutes";
 import { RecurringTaskService } from "./services/recurringTaskService";
 import { RecurringTaskScheduler } from "./services/recurringTaskScheduler";
@@ -98,6 +100,7 @@ class Server {
   private customerRoutes: CustomerRoutes;
   private quotationRoutes: QuotationRoutes;
   private assemblyRoutes: AssemblyRoutes;
+  private productStyleRoutes: ProductStyleRoutes;
   private recurringTaskRoutes: RecurringTaskRoutes;
   private recurringTaskService: RecurringTaskService;
   private recurringTaskScheduler: RecurringTaskScheduler | null;
@@ -185,6 +188,10 @@ class Server {
     );
     this.assemblyRoutes = new AssemblyRoutes(
       new AssemblyService(this.db.getClient()),
+      this.authMiddleware,
+    );
+    this.productStyleRoutes = new ProductStyleRoutes(
+      new ProductStyleService(this.db.getClient()),
       this.authMiddleware,
     );
 
@@ -294,6 +301,9 @@ class Server {
 
     // 产品组装相关路由
     this.app.use(this.assemblyRoutes.getRouter());
+
+    // 产品款式相关路由
+    this.app.use(this.productStyleRoutes.getRouter());
 
     // 循环任务相关路由
     this.app.use(this.recurringTaskRoutes.getRouter());

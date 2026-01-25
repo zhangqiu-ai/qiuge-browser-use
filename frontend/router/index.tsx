@@ -43,6 +43,7 @@ import { PositionTypesManagement } from "../pages/Positions/PositionTypesManagem
 import { Steels } from "../pages/Steels";
 import { Suppliers } from "../pages/Suppliers";
 import { AssemblyManagement } from "../pages/Products/AssemblyManagement";
+import { StyleManagement } from "../pages/Products/StyleManagement";
 import { ProductManagement } from "../pages/Products/ProductManagement";
 import { RegularTasks, RecurringTasks } from "../pages/JobTasks";
 
@@ -186,6 +187,19 @@ export const routes: AppRoute[] = [
         element: <AssemblyManagement />,
         hideInMenu: false,
         requiredAnyPermissions: ["data:view", "data:manage"],
+      },
+      {
+        path: config.routeKeys.styleManagement.path,
+        key: config.routeKeys.styleManagement.key,
+        name: config.routeKeys.styleManagement.name,
+        element: <StyleManagement />,
+        hideInMenu: false,
+        requiredAnyPermissions: [
+          "product_style:read",
+          "product_style:create",
+          "product_style:update",
+          "product_style:delete",
+        ],
       },
     ],
   },

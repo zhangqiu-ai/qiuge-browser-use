@@ -100,6 +100,11 @@ const config = {
       key: "assembly-management",
       name: "menu.assembly-management",
     },
+    styleManagement: {
+      path: "style-management",
+      key: "style-management",
+      name: "menu.style-management",
+    },
     productManagement: {
       path: "product-management",
       key: "product-management",
@@ -376,6 +381,16 @@ const config = {
       create: "/api/v1/assemblies",
       update: "/api/v1/assemblies/{id}",
       delete: "/api/v1/assemblies/{id}",
+    },
+    productStyle: {
+      getAll: "/api/v1/product-styles",
+      getOne: "/api/v1/product-styles/{id}",
+      create: "/api/v1/product-styles",
+      update: "/api/v1/product-styles/{id}",
+      delete: "/api/v1/product-styles/{id}",
+      addProducts: "/api/v1/product-styles/{id}/products",
+      removeProduct: "/api/v1/product-styles/{id}/products/{productId}",
+      updateProduct: "/api/v1/product-styles/{id}/products/{productId}",
     },
     JobTask: {
       getAll: "/api/v1/job-tasks",

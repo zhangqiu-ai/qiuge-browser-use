@@ -17,6 +17,7 @@ export * from "./slice/useSuppliersStore";
 export * from "./slice/useJobTasksStore";
 export * from "./slice/useRecurringTasksStore";
 export * from "./slice/useProductsStore";
+export * from "./slice/useProductStyleStore";
 export * from "./slice/useUsersStore";
 export * from "./slice/useNotificationStore";
 export * from "./slice/useChatStore";

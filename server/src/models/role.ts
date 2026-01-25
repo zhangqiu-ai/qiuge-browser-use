@@ -97,6 +97,12 @@ export enum Permission {
 
   // 聊天权限
   CHAT_ACCESS = "chat:access",
+
+  // 产品款式权限
+  PRODUCT_STYLE_CREATE = "product_style:create",
+  PRODUCT_STYLE_READ = "product_style:read",
+  PRODUCT_STYLE_UPDATE = "product_style:update",
+  PRODUCT_STYLE_DELETE = "product_style:delete",
 }
 
 // 默认角色权限配置
@@ -164,6 +170,11 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleType, Permission[]> = {
     Permission.STEEL_MANAGEMENT_READ,
     // 聊天权限
     Permission.CHAT_ACCESS,
+    // 产品款式权限
+    Permission.PRODUCT_STYLE_CREATE,
+    Permission.PRODUCT_STYLE_READ,
+    Permission.PRODUCT_STYLE_UPDATE,
+    Permission.PRODUCT_STYLE_DELETE,
   ],
   [RoleType.ADMIN]: [
     // 工作任务权限
@@ -188,6 +199,11 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleType, Permission[]> = {
     Permission.ADMIN_TASK_TEMPLATE,
     // 聊天权限
     Permission.CHAT_ACCESS,
+    // 产品款式权限
+    Permission.PRODUCT_STYLE_CREATE,
+    Permission.PRODUCT_STYLE_READ,
+    Permission.PRODUCT_STYLE_UPDATE,
+    Permission.PRODUCT_STYLE_DELETE,
   ],
   [RoleType.USER]: [
     // Dashboard权限
@@ -217,6 +233,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleType, Permission[]> = {
     Permission.WRITE_TASK_TEMPLATE,
     Permission.DELETE_TASK_TEMPLATE,
     Permission.ADMIN_TASK_TEMPLATE,
+    // 产品款式权限（只读）
+    Permission.PRODUCT_STYLE_READ,
   ],
   [RoleType.GUEST]: [
     // Dashboard权限
@@ -298,6 +316,11 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   [Permission.MOLD_QUOTATION_READ]: "查看报价单",
   [Permission.MOLD_QUOTATION_UPDATE]: "更新报价单",
   [Permission.MOLD_QUOTATION_DELETE]: "删除报价单",
+  // 产品款式权限
+  [Permission.PRODUCT_STYLE_CREATE]: "创建产品款式",
+  [Permission.PRODUCT_STYLE_READ]: "查看产品款式",
+  [Permission.PRODUCT_STYLE_UPDATE]: "更新产品款式",
+  [Permission.PRODUCT_STYLE_DELETE]: "删除产品款式",
 };
 
 // 角色基础接口
