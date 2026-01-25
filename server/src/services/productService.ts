@@ -564,4 +564,179 @@ export class ProductService {
       throw new Error(`Error deleting product: ${e.message}`);
     }
   }
+
+  // ==================== Version Management ====================
+
+  /**
+   * 自动递增版本号
+   */
+  private incrementVersion(currentVersion: string): string {
+    const parts = currentVersion.split(".");
+    if (parts.length === 2) {
+      const major = parseInt(parts[0], 10);
+      const minor = parseInt(parts[1], 10);
+      return `${major}.${minor + 1}`;
+    }
+    // 默认递增
+    return `${parseFloat(currentVersion) + 0.1}`;
+  }
+
+  /**
+   * 创建产品版本快照
+   */
+  async createVersion(
+    productId: string,
+    params: {
+      change_description?: string;
+      change_type?: string;
+      custom_version?: string;
+      images?: any[];
+    },
+    userId?: string,
+  ) {
+    const product = await this.prisma.product.findUnique({
+      where: { id: productId },
+    });
+
+    if (!product) {
+      throw new Error("产品不存在");
+    }
+
+    // 处理版本号：使用自定义版本号或自动递增
+    const newVersion = params.custom_version
+      ? params.custom_version.trim()
+      : this.incrementVersion(product.current_version);
+
+    // 处理图片保存到磁盘
+    let imageMetadata: any[] = [];
+    if (params.images && params.images.length > 0) {
+      const storagePath = await this.getStoragePath();
+      const versionImagePath = path.join(storagePath, "versions");
+      await fs.mkdir(versionImagePath, { recursive: true });
+
+      imageMetadata = await Promise.all(
+        params.images.map(async (img, index) => {
+          if (typeof img === "string" && img.startsWith("data:image/")) {
+            // Base64图片
+            const matches = img.match(/^data:image\/(\w+);base64,(.+)$/);
+            if (matches) {
+              const ext = matches[1];
+              const base64Data = matches[2];
+              const filename = `${productId}_v${newVersion.replace(/\./g, "_")}_${Date.now()}_${index}.${ext}`;
+              const filepath = path.join(versionImagePath, filename);
+              await fs.writeFile(filepath, base64Data, "base64");
+              return {
+                filename,
+                path: `/api/v1/products/${productId}/versions/images/${filename}`,
+                size: Buffer.from(base64Data, "base64").length,
+                mimeType: `image/${ext}`,
+              };
+            }
+          }
+          return null;
+        }),
+      );
+      imageMetadata = imageMetadata.filter((img) => img !== null);
+    }
+
+    const versionData = {
+      product_id: productId,
+      version: newVersion,
+      revision: product.revision,
+      change_type: params.change_type || "manual",
+      change_description: params.change_description,
+      changed_fields: "[]",
+      snapshot_data: JSON.stringify(product),
+      images: JSON.stringify(imageMetadata),
+      created_by: userId,
+    };
+
+    const version = await this.prisma.product_version.create({
+      data: versionData,
+    });
+
+    // 更新主记录的revision和current_version
+    await this.prisma.product.update({
+      where: { id: productId },
+      data: {
+        revision: product.revision + 1,
+        current_version: newVersion,
+      },
+    });
+
+    return {
+      ...version,
+      changed_fields: JSON.parse(version.changed_fields),
+      snapshot_data: JSON.parse(version.snapshot_data),
+      images: JSON.parse(version.images),
+    };
+  }
+
+  /**
+   * 获取产品版本历史列表
+   */
+  async getVersionHistory(productId: string) {
+    const versions = await this.prisma.product_version.findMany({
+      where: { product_id: productId },
+      orderBy: { created_at: "desc" },
+    });
+
+    return versions.map((v: any) => ({
+      ...v,
+      changed_fields: JSON.parse(v.changed_fields || "[]"),
+      snapshot_data: JSON.parse(v.snapshot_data || "{}"),
+      images: JSON.parse(v.images || "[]"),
+    }));
+  }
+
+  /**
+   * 获取单个版本详情
+   */
+  async getVersionById(versionId: string) {
+    const version = await this.prisma.product_version.findUnique({
+      where: { id: versionId },
+    });
+
+    if (!version) return null;
+
+    return {
+      ...version,
+      changed_fields: JSON.parse(version.changed_fields || "[]"),
+      snapshot_data: JSON.parse(version.snapshot_data || "{}"),
+      images: JSON.parse(version.images || "[]"),
+    };
+  }
+
+  /**
+   * 从版本快照恢复产品数据（不包含id、created_at等系统字段）
+   */
+  async restoreFromVersion(
+    productId: string,
+    versionId: string,
+    userId?: string,
+  ) {
+    const version = await this.getVersionById(versionId);
+    if (!version) {
+      throw new Error("版本不存在");
+    }
+
+    // 创建当前版本快照（恢复前备份）
+    await this.createVersion(
+      productId,
+      {
+        change_description: `恢复到版本 ${version.version}`,
+        change_type: "restore",
+      },
+      userId,
+    );
+
+    const snapshotData = version.snapshot_data;
+    // 排除系统字段
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { id, created_at, updated_at, versions, ...restoreData } =
+      snapshotData;
+
+    // 更新主记录
+    return await this.update(productId, restoreData);
+  }
 }

@@ -210,8 +210,13 @@ model Mold {
   is_active              Boolean   @default(true)
   attributes             String    @default("{}") // JSON string for SQLite
   images                 String    @default("[]") // JSON string for SQLite
+  current_version        String    @default("1.0") // Version number
+  revision               Int       @default(1)     // Revision counter
   created_at             DateTime  @default(now())
   updated_at             DateTime  @updatedAt
+
+  // Relations
+  versions               Mold_version[]
 
   @@index([mold_number])
   @@map("mold")
@@ -311,8 +316,13 @@ model Product {
   is_active              Boolean   @default(true)
   notes                  String?
   attributes             String    @default("{}") // JSON string for SQLite
+  current_version        String    @default("1.0") // Version number
+  revision               Int       @default(1)     // Revision counter
   created_at             DateTime  @default(now())
   updated_at             DateTime  @updatedAt
+
+  // Relations
+  versions               Product_version[]
 
   @@index([product_number])
   @@index([product_name])
@@ -626,4 +636,50 @@ model Recurring_task_instance {
   @@index([status])
   @@index([executor_id])
   @@map("recurring_task_instance")
+}
+
+/// Mold versions - 模具版本历史
+model Mold_version {
+  id                     String    @id @default(uuid())
+  mold_id                String
+  version                String    // Version number (e.g., "1.0", "2.1")
+  revision               Int       // Revision counter at time of snapshot
+  change_type            String?   // "minor", "major", "patch", "manual", "restore"
+  change_description     String?   // Description of changes
+  changed_fields         String    @default("[]") // JSON: ["mold_size", "cavity_number"]
+  snapshot_data          String    // JSON: complete mold data snapshot
+  images                 String    @default("[]") // JSON: version images/attachments
+  created_by             String?   // User ID who created this version
+  created_at             DateTime  @default(now())
+  
+  // Relations
+  mold                   Mold      @relation(fields: [mold_id], references: [id], onDelete: Cascade)
+  
+  @@index([mold_id])
+  @@index([version])
+  @@index([created_at])
+  @@map("mold_version")
+}
+
+/// Product versions - 产品版本历史
+model Product_version {
+  id                     String    @id @default(uuid())
+  product_id             String
+  version                String    // Version number (e.g., "1.0", "2.1")
+  revision               Int       // Revision counter at time of snapshot
+  change_type            String?   // "minor", "major", "patch", "manual", "restore"
+  change_description     String?   // Description of changes
+  changed_fields         String    @default("[]") // JSON: ["specifications", "technical_parameters"]
+  snapshot_data          String    // JSON: complete product data snapshot
+  images                 String    @default("[]") // JSON: version images/attachments
+  created_by             String?   // User ID who created this version
+  created_at             DateTime  @default(now())
+  
+  // Relations
+  product                Product   @relation(fields: [product_id], references: [id], onDelete: Cascade)
+  
+  @@index([product_id])
+  @@index([version])
+  @@index([created_at])
+  @@map("product_version")
 }

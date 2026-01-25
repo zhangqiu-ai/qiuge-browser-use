@@ -78,3 +78,22 @@ export interface ProductQuery {
   status?: string;
   is_active?: boolean;
 }
+
+// Version management interfaces
+export interface ProductVersion {
+  id: string;
+  product_id: string;
+  version: string;
+  revision: number;
+  change_type?: string;
+  change_description?: string;
+  changed_fields: string[];
+  snapshot_data: any;
+  created_by?: string;
+  created_at: string;
+}
+
+export interface CreateVersionParams {
+  change_description?: string;
+  change_type?: string;
+}

@@ -92,4 +92,37 @@ export const moldService = {
     const res = await myAxios.get<string[]>(moldApi.getHotRunnerTypes);
     return res.data;
   },
+
+  // ==================== Version Management ====================
+
+  createVersion: async (
+    moldId: string,
+    params: { change_description?: string; change_type?: string },
+  ) => {
+    const url = moldApi.createVersion.replace("{id}", moldId);
+    const response = await myAxios.post(url, params);
+    return response.data;
+  },
+
+  getVersionHistory: async (moldId: string) => {
+    const url = moldApi.getVersionHistory.replace("{id}", moldId);
+    const response = await myAxios.get(url);
+    return response.data;
+  },
+
+  getVersionDetail: async (moldId: string, versionId: string) => {
+    const url = moldApi.getVersionDetail
+      .replace("{id}", moldId)
+      .replace("{versionId}", versionId);
+    const response = await myAxios.get(url);
+    return response.data;
+  },
+
+  restoreVersion: async (moldId: string, versionId: string) => {
+    const url = moldApi.restoreVersion
+      .replace("{id}", moldId)
+      .replace("{versionId}", versionId);
+    const response = await myAxios.post(url);
+    return response.data;
+  },
 };

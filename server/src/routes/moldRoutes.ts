@@ -78,6 +78,32 @@ export class MoldRoutes {
       apiPaths.mold.getMoldProducts.replace("{id}", ":id"),
       this.getMoldProducts.bind(this),
     );
+
+    // Version management endpoints
+    this.router.post(
+      apiPaths.mold.createVersion.replace("{id}", ":id"),
+      this.authMiddleware.authenticateToken,
+      this.createVersion.bind(this),
+    );
+    this.router.get(
+      apiPaths.mold.getVersionHistory.replace("{id}", ":id"),
+      this.authMiddleware.authenticateToken,
+      this.getVersionHistory.bind(this),
+    );
+    this.router.get(
+      apiPaths.mold.getVersionDetail
+        .replace("{id}", ":id")
+        .replace("{versionId}", ":versionId"),
+      this.authMiddleware.authenticateToken,
+      this.getVersionDetail.bind(this),
+    );
+    this.router.post(
+      apiPaths.mold.restoreVersion
+        .replace("{id}", ":id")
+        .replace("{versionId}", ":versionId"),
+      this.authMiddleware.authenticateToken,
+      this.restoreVersion.bind(this),
+    );
   }
 
   /**
@@ -234,6 +260,68 @@ export class MoldRoutes {
     } catch (e: any) {
       console.error("Get mold products error:", e);
       res.status(400).json({ error: e.message || "failed" });
+    }
+  }
+
+  // ==================== Version Management Handlers ====================
+
+  private async createVersion(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const params = req.body;
+      const userId = (req as any).user?.id;
+
+      const version = await this.service.createVersion(id, params, userId);
+      res.json(version);
+    } catch (error) {
+      console.error("Create version error:", error);
+      res.status(500).json({
+        error: error instanceof Error ? error.message : "创建版本失败",
+      });
+    }
+  }
+
+  private async getVersionHistory(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const versions = await this.service.getVersionHistory(id);
+      res.json(versions);
+    } catch (error) {
+      console.error("Get version history error:", error);
+      res.status(500).json({ error: "获取版本历史失败" });
+    }
+  }
+
+  private async getVersionDetail(req: Request, res: Response) {
+    try {
+      const { versionId } = req.params;
+      const version = await this.service.getVersionById(versionId);
+      if (!version) {
+        return res.status(404).json({ error: "版本不存在" });
+      }
+      res.json(version);
+    } catch (error) {
+      console.error("Get version detail error:", error);
+      res.status(500).json({ error: "获取版本详情失败" });
+    }
+  }
+
+  private async restoreVersion(req: Request, res: Response) {
+    try {
+      const { id, versionId } = req.params;
+      const userId = (req as any).user?.id;
+
+      const restored = await this.service.restoreFromVersion(
+        id,
+        versionId,
+        userId,
+      );
+      res.json(restored);
+    } catch (error) {
+      console.error("Restore version error:", error);
+      res.status(500).json({
+        error: error instanceof Error ? error.message : "恢复版本失败",
+      });
     }
   }
 

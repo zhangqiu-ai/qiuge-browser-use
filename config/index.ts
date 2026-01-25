@@ -231,6 +231,11 @@ const config = {
       getGateTypes: "/api/v1/molds/enums/gate-types",
       getHotRunnerTypes: "/api/v1/molds/enums/hot-runner-types",
       image: "/api/v1/molds/{id}/images/{index}",
+      // 版本管理接口
+      createVersion: "/api/v1/molds/{id}/versions",
+      getVersionHistory: "/api/v1/molds/{id}/versions",
+      getVersionDetail: "/api/v1/molds/{id}/versions/{versionId}",
+      restoreVersion: "/api/v1/molds/{id}/versions/{versionId}/restore",
     },
     quotation: {
       getAll: "/api/v1/quotations",
@@ -304,6 +309,11 @@ const config = {
       delete: "/api/v1/products/{id}",
       getStatuses: "/api/v1/products/statuses",
       image: "/api/v1/products/{id}/images/{index}",
+      // 版本管理接口
+      createVersion: "/api/v1/products/{id}/versions",
+      getVersionHistory: "/api/v1/products/{id}/versions",
+      getVersionDetail: "/api/v1/products/{id}/versions/{versionId}",
+      restoreVersion: "/api/v1/products/{id}/versions/{versionId}/restore",
     },
     project: {
       getAll: "/api/v1/projects",

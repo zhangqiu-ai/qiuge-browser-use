@@ -12,11 +12,17 @@ import {
   Modal,
 } from "antd";
 import type { TableProps } from "antd";
-import { PlusOutlined, EditOutlined, DeleteOutlined } from "@ant-design/icons";
+import {
+  PlusOutlined,
+  EditOutlined,
+  DeleteOutlined,
+  HistoryOutlined,
+} from "@ant-design/icons";
 import type { Mold } from "../../../api/slice/mold/types";
 import { useAuthStore } from "../../../stores/slice/useAuthStore";
 import { buildImageSrc, myAxios } from "../../../common/utils";
 import { getEnvironment } from "../../../common/utils/slice/getEnvironment";
+import { VersionHistoryModal } from "./VersionHistoryModal";
 
 const { confirm } = Modal;
 
@@ -117,6 +123,10 @@ export const MoldTable = memo(
       record: null,
     });
 
+    const [versionModalVisible, setVersionModalVisible] = useState(false);
+    const [selectedMoldForVersion, setSelectedMoldForVersion] =
+      useState<Mold | null>(null);
+
     const handleSearchChange = useCallback(
       (value: string) => {
         onSearchChange(value);
@@ -177,6 +187,9 @@ export const MoldTable = memo(
           onEdit(contextMenu.record);
         } else if (action === "delete") {
           handleDelete(contextMenu.record.id);
+        } else if (action === "version") {
+          setSelectedMoldForVersion(contextMenu.record);
+          setVersionModalVisible(true);
         }
       }
       setContextMenu({ visible: false, x: 0, y: 0, record: null });
@@ -472,6 +485,27 @@ export const MoldTable = memo(
                   display: "flex",
                   alignItems: "center",
                   gap: 8,
+                  color: "#1890ff",
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.backgroundColor = "#e6f7ff";
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.backgroundColor = "transparent";
+                }}
+                onClick={() => handleMenuClick("version")}
+              >
+                <HistoryOutlined />
+                版本历史
+              </div>
+              <div
+                style={{
+                  padding: "8px 12px",
+                  cursor: "pointer",
+                  borderRadius: 4,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
                   color: "#ff4d4f",
                 }}
                 onMouseEnter={(e) => {
@@ -488,6 +522,19 @@ export const MoldTable = memo(
             </div>
           </>
         )}
+
+        {/* 版本历史弹窗 */}
+        <VersionHistoryModal
+          visible={versionModalVisible}
+          mold={selectedMoldForVersion}
+          onClose={() => {
+            setVersionModalVisible(false);
+            setSelectedMoldForVersion(null);
+          }}
+          onVersionRestored={() => {
+            onSearch();
+          }}
+        />
       </div>
     );
   },
