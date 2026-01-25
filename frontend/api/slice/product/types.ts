@@ -32,6 +32,8 @@ export interface Product extends BaseResponse {
   plastic_id?: string;
   image_data?: string; // 向后兼容：单张图片（base64字符串）
   images?: ProductImage[]; // 新增：多张图片数组
+  current_version?: string; // 当前版本号
+  revision?: number; // 修订号
 }
 
 export interface CreateProductRequest {

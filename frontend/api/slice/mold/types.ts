@@ -45,6 +45,8 @@ export interface Mold extends BaseResponse {
   attributes?: Record<string, any>;
   image_data?: string; // 向后兼容：单张图片（base64字符串）
   images?: MoldImage[]; // 新增：多张图片数组
+  current_version?: string; // 当前版本号
+  revision?: number; // 修订号
 }
 
 export interface CreateMoldRequest {
