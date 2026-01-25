@@ -33,6 +33,14 @@ export class MoldRoutes {
       this.getImage.bind(this),
     );
 
+    // 版本图片流接口
+    this.router.get(
+      "/api/v1/molds/:id/versions/images/:filename",
+      this.attachQueryToken.bind(this),
+      this.authMiddleware.authenticateToken,
+      this.getVersionImage.bind(this),
+    );
+
     // Enum endpoints
     this.router.get(apiPaths.mold.getStatuses, this.getStatuses.bind(this));
     this.router.get(
@@ -139,6 +147,28 @@ export class MoldRoutes {
       res.send(image.buffer);
     } catch (error) {
       console.error("Get image error:", error);
+      res.status(500).send("failed");
+    }
+  }
+
+  /**
+   * 获取版本图片流
+   */
+  private async getVersionImage(req: Request, res: Response) {
+    try {
+      const { filename } = req.params;
+
+      const image = await this.service.getVersionImage(filename);
+      if (!image) {
+        res.status(404).send("Version image not found");
+        return;
+      }
+
+      res.setHeader("Content-Type", image.mimeType);
+      res.setHeader("Cache-Control", "public, max-age=86400");
+      res.send(image.buffer);
+    } catch (error) {
+      console.error("Get version image error:", error);
       res.status(500).send("failed");
     }
   }

@@ -1036,4 +1036,47 @@ export class MoldService {
     // 更新主记录
     return await this.update(moldId, restoreData);
   }
+
+  /**
+   * 获取版本图片
+   */
+  async getVersionImage(filename: string): Promise<{
+    buffer: Buffer;
+    mimeType: string;
+  } | null> {
+    try {
+      const storagePath = await this.getStoragePath();
+      const versionImagePath = path.join(storagePath, "versions");
+      const imagePath = path.join(versionImagePath, filename);
+
+      // 检查文件是否存在
+      try {
+        await fs.access(imagePath);
+      } catch {
+        logger.warn(`Version image file not found: ${imagePath}`);
+        return null;
+      }
+
+      const buffer = await fs.readFile(imagePath);
+
+      // 根据文件扩展名确定MIME类型
+      const ext = path.extname(filename).toLowerCase();
+      const mimeTypes: Record<string, string> = {
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".png": "image/png",
+        ".gif": "image/gif",
+        ".webp": "image/webp",
+      };
+      const mimeType = mimeTypes[ext] || "image/jpeg";
+
+      return { buffer, mimeType };
+    } catch (error) {
+      logger.error(
+        "Error reading version image:",
+        error instanceof Error ? error : new Error(String(error)),
+      );
+      return null;
+    }
+  }
 }

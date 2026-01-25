@@ -1,14 +1,28 @@
-import React, { useState, useEffect } from "react";
-import { Modal, Table, Button, Space, message, Input, Upload } from "antd";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
+import {
+  Modal,
+  Table,
+  Button,
+  Space,
+  message,
+  Input,
+  Upload,
+  Image,
+  Row,
+  Col,
+  Card,
+} from "antd";
 import {
   HistoryOutlined,
   RollbackOutlined,
   PlusOutlined,
-  PictureOutlined,
 } from "@ant-design/icons";
 import type { UploadFile } from "antd";
 import { productService } from "../../../api/slice/product";
 import type { Product } from "../../../api/slice/product/types";
+import { useAuthStore } from "../../../stores/slice/useAuthStore";
+import { buildImageSrc, myAxios } from "../../../common/utils";
+import { getEnvironment } from "../../../common/utils/slice/getEnvironment";
 
 interface ProductVersionHistoryModalProps {
   visible: boolean;
@@ -26,6 +40,39 @@ export const ProductVersionHistoryModal: React.FC<
   const [description, setDescription] = useState("");
   const [customVersion, setCustomVersion] = useState("");
   const [fileList, setFileList] = useState<UploadFile[]>([]);
+
+  const tokenFromStore = useAuthStore((state) => state.token);
+  const token =
+    tokenFromStore ||
+    (() => {
+      try {
+        const raw = localStorage.getItem("auth-storage");
+        if (!raw) return "";
+        const parsed = JSON.parse(raw);
+        return parsed?.state?.token || "";
+      } catch {
+        return "";
+      }
+    })();
+
+  const apiBaseUrl = useMemo(() => {
+    const axiosBase = myAxios.defaults.baseURL;
+    const envBase = getEnvironment.getUrl();
+    const base = axiosBase || envBase || "";
+    return base.replace(/\/$/, "");
+  }, []);
+
+  const buildVersionImageUrl = useCallback(
+    (imagePath: string) => {
+      return buildImageSrc({
+        img: { path: imagePath },
+        apiBaseUrl,
+        token: token || undefined,
+        path: imagePath,
+      });
+    },
+    [apiBaseUrl, token],
+  );
 
   const loadVersions = async () => {
     if (!product?.id) return;
@@ -105,31 +152,74 @@ export const ProductVersionHistoryModal: React.FC<
       title: "版本号",
       dataIndex: "version",
       key: "version",
-      width: 100,
+      width: 90,
     },
     {
       title: "修订号",
       dataIndex: "revision",
       key: "revision",
-      width: 80,
+      width: 70,
     },
     {
       title: "变更说明",
       dataIndex: "change_description",
       key: "change_description",
+      ellipsis: true,
     },
     {
       title: "附件",
       dataIndex: "images",
       key: "images",
-      width: 100,
+      width: 200,
       render: (images: any[]) => {
-        if (!images || images.length === 0) return "-";
+        if (!images || images.length === 0)
+          return <span style={{ color: "#999" }}>无附件</span>;
+
+        const displayImages = images.slice(0, 3);
+        const remainingCount = images.length - 3;
+
         return (
-          <Space>
-            <PictureOutlined />
-            {images.length}
-          </Space>
+          <Image.PreviewGroup>
+            <Space size={4}>
+              {displayImages.map((img: any, index: number) => {
+                const imageUrl = buildVersionImageUrl(img.path);
+                return (
+                  <Image
+                    key={index}
+                    src={imageUrl}
+                    alt={`附件${index + 1}`}
+                    width={40}
+                    height={40}
+                    style={{
+                      objectFit: "cover",
+                      borderRadius: 4,
+                      cursor: "pointer",
+                    }}
+                    preview={{
+                      src: imageUrl,
+                    }}
+                  />
+                );
+              })}
+              {remainingCount > 0 && (
+                <div
+                  style={{
+                    width: 40,
+                    height: 40,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    background: "#f0f0f0",
+                    borderRadius: 4,
+                    fontSize: 12,
+                    color: "#666",
+                  }}
+                >
+                  +{remainingCount}
+                </div>
+              )}
+            </Space>
+          </Image.PreviewGroup>
         );
       },
     },
@@ -137,13 +227,13 @@ export const ProductVersionHistoryModal: React.FC<
       title: "创建时间",
       dataIndex: "created_at",
       key: "created_at",
-      width: 180,
+      width: 160,
       render: (text: string) => new Date(text).toLocaleString("zh-CN"),
     },
     {
       title: "操作",
       key: "actions",
-      width: 100,
+      width: 80,
       render: (_: any, record: any) => (
         <Button
           type="link"
@@ -167,45 +257,61 @@ export const ProductVersionHistoryModal: React.FC<
       }
       open={visible}
       onCancel={onClose}
-      width={900}
+      width={1000}
       footer={null}
+      destroyOnClose
     >
-      <Space direction="vertical" style={{ width: "100%", marginBottom: 16 }}>
-        <Input
-          placeholder="自定义版本号（留空自动递增，如：2.0）"
-          value={customVersion}
-          onChange={(e) => setCustomVersion(e.target.value)}
-          style={{ width: "100%" }}
-        />
-        <Input
-          placeholder="输入版本说明（可选）"
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          style={{ width: "100%" }}
-        />
-        <Upload
-          listType="picture-card"
-          fileList={fileList}
-          onChange={({ fileList: newFileList }) => setFileList(newFileList)}
-          beforeUpload={() => false}
-          multiple
-        >
-          {fileList.length >= 8 ? null : (
-            <div>
-              <PlusOutlined />
-              <div style={{ marginTop: 8 }}>上传图片</div>
-            </div>
-          )}
-        </Upload>
-        <Button
-          type="primary"
-          loading={createLoading}
-          onClick={handleCreateVersion}
-          block
-        >
-          创建新版本
-        </Button>
-      </Space>
+      <Card
+        size="small"
+        style={{ marginBottom: 16 }}
+        bodyStyle={{ padding: 16 }}
+      >
+        <Row gutter={[12, 12]}>
+          <Col xs={24} sm={12}>
+            <Input
+              placeholder="自定义版本号（留空自动递增，如：2.0）"
+              value={customVersion}
+              onChange={(e) => setCustomVersion(e.target.value)}
+              prefix={<HistoryOutlined style={{ color: "#1890ff" }} />}
+            />
+          </Col>
+          <Col xs={24} sm={12}>
+            <Input
+              placeholder="输入版本说明（可选）"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              prefix={<span style={{ color: "#1890ff" }}>📝</span>}
+            />
+          </Col>
+          <Col span={24}>
+            <Upload
+              listType="picture-card"
+              fileList={fileList}
+              onChange={({ fileList: newFileList }) => setFileList(newFileList)}
+              beforeUpload={() => false}
+              multiple
+            >
+              {fileList.length >= 8 ? null : (
+                <div>
+                  <PlusOutlined />
+                  <div style={{ marginTop: 8 }}>上传图片</div>
+                </div>
+              )}
+            </Upload>
+          </Col>
+          <Col span={24}>
+            <Button
+              type="primary"
+              loading={createLoading}
+              onClick={handleCreateVersion}
+              block
+              size="large"
+            >
+              创建新版本
+            </Button>
+          </Col>
+        </Row>
+      </Card>
 
       <Table
         columns={columns}
