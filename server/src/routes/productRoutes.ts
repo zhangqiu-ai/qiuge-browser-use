@@ -19,6 +19,20 @@ export class ProductRoutes {
   }
 
   private setupRoutes() {
+    const imageRoute = (
+      apiPaths.product.image || "/api/v1/products/{id}/images/{index}"
+    )
+      .replace("{id}", ":id")
+      .replace("{index}", ":index");
+
+    // 图片流接口（允许通过 query token 或 Authorization header）
+    this.router.get(
+      imageRoute,
+      this.attachQueryToken.bind(this),
+      this.authMiddleware.authenticateToken,
+      this.getImage.bind(this),
+    );
+
     // All routes require authentication
     this.router.use(this.authMiddleware.authenticateToken);
 
@@ -40,6 +54,43 @@ export class ProductRoutes {
 
     // Statuses endpoint
     this.router.get(apiPaths.product.getStatuses, this.getStatuses.bind(this));
+  }
+
+  /**
+   * 为 img 请求提供 token（优先 query.token）
+   */
+  private attachQueryToken(req: Request, _: Response, next: () => void) {
+    if (!req.headers.authorization && req.query.token) {
+      req.headers.authorization = `Bearer ${req.query.token}` as string;
+    }
+    next();
+  }
+
+  /**
+   * 获取图片流
+   */
+  private async getImage(req: Request, res: Response) {
+    try {
+      const { id, index } = req.params;
+      const imageIndex = parseInt(index, 10);
+      if (Number.isNaN(imageIndex)) {
+        res.status(400).send("Invalid image index");
+        return;
+      }
+
+      const image = await this.service.getImage(id, imageIndex);
+      if (!image) {
+        res.status(404).send("Image not found");
+        return;
+      }
+
+      res.setHeader("Content-Type", image.mimeType);
+      res.setHeader("Cache-Control", "public, max-age=86400");
+      res.send(image.buffer);
+    } catch (error) {
+      console.error("Get image error:", error);
+      res.status(500).send("failed");
+    }
   }
 
   private async list(req: Request, res: Response) {

@@ -1,15 +1,328 @@
+import fs from "fs/promises";
+import path from "path";
+import { v4 as uuidv4 } from "uuid";
 import {
   ProductCreate,
   ProductQuery,
   ProductUpdate,
   ProductStatus,
 } from "../models/product";
+import { UserSettingKeys } from "../models/userSetting";
+import config from "../../../config";
+import logger from "../utils/logger";
 
 export class ProductService {
   private prisma: any;
+  private userSettingService: any;
 
-  constructor(prisma: any) {
+  constructor(prisma: any, userSettingService?: any) {
     this.prisma = prisma;
+    this.userSettingService = userSettingService;
+  }
+
+  setUserSettingService(service: any) {
+    this.userSettingService = service;
+  }
+
+  private parseImages(images: any): any[] {
+    if (!images) return [];
+    if (Array.isArray(images)) return images;
+    if (typeof images === "string") {
+      try {
+        const parsed = JSON.parse(images);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  }
+
+  /**
+   * 获取文件存储根路径
+   * 注意：产品图片使用全局存储路径，不区分用户
+   */
+  async getStoragePath(): Promise<string> {
+    let storagePath = "";
+
+    // 使用系统级别的存储设置
+    if (this.userSettingService) {
+      try {
+        const setting = await this.userSettingService
+          .getByKey("system", UserSettingKeys.GENERAL_STORAGE_SETTINGS)
+          .catch(() => null);
+
+        if (setting && setting.setting_value?.baseStoragePath) {
+          storagePath = path.join(
+            setting.setting_value.baseStoragePath,
+            "products",
+          );
+        }
+      } catch (err) {
+        logger.warn("Failed to get storage settings, using default path");
+      }
+    }
+
+    // 兜底默认路径
+    if (!storagePath) {
+      const baseDir = process.env.RESOURCES_PATH || process.cwd();
+      storagePath = path.join(baseDir, "data", "uploads", "products");
+    }
+
+    // 确保目录存在
+    try {
+      await fs.mkdir(storagePath, { recursive: true });
+    } catch (err) {
+      const error = err instanceof Error ? err : new Error(String(err));
+      logger.error(`Failed to create storage directory: ${storagePath}`, error);
+    }
+
+    return storagePath;
+  }
+
+  /**
+   * 获取可能的存储目录候选（兼容旧路径）
+   */
+  private async getStoragePathCandidates(): Promise<string[]> {
+    try {
+      const candidates = new Set<string>();
+
+      const baseDir = process.env.RESOURCES_PATH || process.cwd();
+      candidates.add(path.join(baseDir, "data", "uploads", "products"));
+
+      if (this.userSettingService) {
+        try {
+          const setting = await this.userSettingService
+            .getByKey("system", UserSettingKeys.GENERAL_STORAGE_SETTINGS)
+            .catch(() => null);
+
+          const baseStoragePath = setting?.setting_value?.baseStoragePath;
+          if (baseStoragePath) {
+            candidates.add(path.join(baseStoragePath, "products"));
+            candidates.add(baseStoragePath);
+          }
+        } catch (error) {
+          const errMsg = error instanceof Error ? error.message : String(error);
+          logger.warn(
+            `Failed to get system storage settings for product images: ${errMsg}`,
+          );
+        }
+      }
+
+      return Array.from(candidates);
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : String(error);
+      logger.warn(
+        `Failed to build storage path candidates for products: ${errMsg}`,
+      );
+      return [await this.getStoragePath()];
+    }
+  }
+
+  private async readImageFromCandidates(params: {
+    fileNames: string[];
+    directories: string[];
+    mimeType?: string;
+    productNumber?: string;
+  }): Promise<{ buffer: Buffer; mimeType: string } | null> {
+    try {
+      const { fileNames, directories, mimeType, productNumber } = params;
+      const candidatePaths = new Set<string>();
+
+      fileNames.forEach((name) => {
+        if (!name) return;
+        if (path.isAbsolute(name)) {
+          candidatePaths.add(name);
+          return;
+        }
+
+        directories.forEach((dir) => {
+          candidatePaths.add(path.join(dir, name));
+        });
+      });
+
+      for (const filePath of candidatePaths) {
+        try {
+          const buffer = await fs.readFile(filePath);
+          const resolvedMimeType = mimeType || "image/jpeg";
+          logger.info(
+            `getImage: Read file. Product: ${productNumber || "unknown"}, Path: ${filePath}`,
+          );
+          return { buffer, mimeType: resolvedMimeType };
+        } catch (error) {
+          const errMsg = error instanceof Error ? error.message : String(error);
+          logger.warn(`getImage: File not found at ${filePath} - ${errMsg}`);
+        }
+      }
+
+      return null;
+    } catch (error) {
+      const errMsg = error instanceof Error ? error.message : String(error);
+      logger.warn(
+        `getImage: Failed to read image from candidate paths: ${errMsg}`,
+      );
+      return null;
+    }
+  }
+
+  /**
+   * 处理图片列表：将 base64 图片保存到磁盘，并返回更新后的图片元数据
+   */
+  private async processImages(images: any[]): Promise<any[]> {
+    if (!images || !Array.isArray(images)) return [];
+
+    const storagePath = await this.getStoragePath();
+
+    return await Promise.all(
+      images.map(async (img) => {
+        // 如果没有 base64，说明已经是存储在磁盘的图片或不需要处理
+        if (!img.base64) return img;
+
+        try {
+          const matches = img.base64.match(
+            /^data:([A-Za-z0-9+/\-.]+);base64,(.+)$/,
+          );
+          const dataPart =
+            matches?.[2] || img.base64.replace(/^data:[^;]+;base64,/, "");
+          const buffer = Buffer.from(dataPart, "base64");
+
+          // 生成唯一文件名
+          const ext = img.type?.split("/")[1] || "jpg";
+          const fileName = `${uuidv4()}.${ext}`;
+          const filePath = path.join(storagePath, fileName);
+
+          await fs.writeFile(filePath, buffer);
+
+          // 返回不含 base64 的元数据，添加 path 字段描述磁盘位置
+          // eslint-disable-next-line @typescript-eslint/no-unused-vars
+          const { base64, ...rest } = img;
+          return {
+            ...rest,
+            path: fileName, // 只存相对文件名
+            uploaded_at: new Date().toISOString(),
+          };
+        } catch (err) {
+          logger.error(
+            "Failed to save image to disk",
+            err instanceof Error ? err : new Error(String(err)),
+          );
+          return img; // 失败则保留一样（可能带 base64）
+        }
+      }),
+    );
+  }
+
+  /**
+   * 构建无 base64 的图片元数据，提供可访问的流式 URL
+   */
+  private buildImageMetadata(product: any) {
+    const images = this.parseImages(product?.images);
+
+    // Ensure we work with a copy and standardized images array
+    const newProduct = { ...product };
+    if (images.length === 0) {
+      newProduct.images = [];
+      return newProduct;
+    }
+
+    const imagePathTemplate =
+      config.apiPaths.product.image || "/api/v1/products/{id}/images/{index}";
+
+    newProduct.images = images.map((img: any, index: number) => {
+      if (!img) return img;
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { base64, ...rest } = img;
+
+      const url = imagePathTemplate
+        .replace("{id}", product.id)
+        .replace("{index}", String(index));
+
+      const metadata = {
+        ...rest,
+        url,
+        has_image: !!(base64 || rest?.path || rest?.name || rest?.size),
+      };
+
+      return metadata;
+    });
+
+    return newProduct;
+  }
+
+  /**
+   * 获取单张图片的二进制数据（支持磁盘读取和 Base64 回退）
+   */
+  async getImage(productId: string, imageIndex: number) {
+    try {
+      const product = await this.prisma.product.findUnique({
+        where: { id: productId },
+        select: { images: true, id: true, product_number: true },
+      });
+
+      const images = this.parseImages(product?.images);
+
+      if (!product || images.length === 0) {
+        logger.warn(
+          `getImage: Product not found or no images. ID: ${productId}, Index: ${imageIndex}`,
+        );
+        return null;
+      }
+
+      const targetImage = images[imageIndex];
+      if (!targetImage) {
+        logger.warn(
+          `getImage: Image index out of bounds. ID: ${productId}, Index: ${imageIndex}, Length: ${images.length}`,
+        );
+        return null;
+      }
+
+      // 1. 尝试从磁盘读取（兼容旧目录结构）
+      if (targetImage.path) {
+        const storageCandidates = await this.getStoragePathCandidates();
+        const fileNames = [
+          targetImage.path,
+          path.basename(targetImage.path),
+        ].filter(Boolean);
+
+        const image = await this.readImageFromCandidates({
+          fileNames,
+          directories: storageCandidates,
+          mimeType: targetImage.type,
+          productNumber: product.product_number,
+        });
+
+        if (image) {
+          return image;
+        }
+      }
+
+      // 2. 回退到 Base64
+      if (targetImage.base64) {
+        logger.info(
+          `getImage: Reading from Base64 fallback. Product: ${product.product_number}`,
+        );
+        const base64String = targetImage.base64;
+        const matches = base64String.match(
+          /^data:([A-Za-z0-9+/\\.-]+);base64,(.+)$/,
+        );
+
+        const mimeType = matches?.[1] || "image/jpeg";
+        const dataPart =
+          matches?.[2] || base64String.replace(/^data:[^;]+;base64,/, "");
+        const buffer = Buffer.from(dataPart, "base64");
+
+        return { buffer, mimeType };
+      }
+
+      logger.warn(`getImage: No path or base64 found for image.`);
+      return null;
+    } catch (error) {
+      logger.error(
+        "ProductService.getImage error:",
+        error instanceof Error ? error : new Error(String(error)),
+      );
+      return null;
+    }
   }
 
   async list(params: ProductQuery) {
@@ -60,7 +373,10 @@ export class ProductService {
         this.prisma.product.count({ where }),
       ]);
 
-      return { data: items, count };
+      // 处理图片 URL
+      const data = items.map((item: any) => this.buildImageMetadata(item));
+
+      return { data, count };
     } catch {
       return { data: [], count: 0 };
     }
@@ -68,7 +384,8 @@ export class ProductService {
 
   async getById(id: string) {
     try {
-      return await this.prisma.product.findUnique({ where: { id } });
+      const product = await this.prisma.product.findUnique({ where: { id } });
+      return this.buildImageMetadata(product);
     } catch {
       return null;
     }
@@ -93,8 +410,11 @@ export class ProductService {
       if (e.message === "产品编号已存在") throw e;
     }
 
+    // 处理图片：如果是 base64 则保存到磁盘
+    const processedImages = await this.processImages(data.images || []);
+
     try {
-      return await this.prisma.product.create({
+      const newItem = await this.prisma.product.create({
         data: {
           product_number: data.product_number,
           product_name: data.product_name,
@@ -103,7 +423,7 @@ export class ProductService {
           quotation_id: data.quotation_id || null,
           mold_id: data.mold_id || null,
           plastic_id: data.plastic_id || null,
-          images: data.images || [],
+          images: processedImages,
           specifications: data.specifications || {},
           technical_parameters: data.technical_parameters || {},
           packaging_info: data.packaging_info || {},
@@ -122,6 +442,7 @@ export class ProductService {
           updated_at: now,
         },
       });
+      return this.buildImageMetadata(newItem);
     } catch (e: any) {
       throw new Error(`Error creating product: ${e.message}`);
     }
@@ -149,6 +470,12 @@ export class ProductService {
       }
     }
 
+    // 处理图片：如果是 base64 则保存到磁盘
+    const processedImages =
+      "images" in data
+        ? await this.processImages(data.images || [])
+        : undefined;
+
     const updateData: any = {};
     if ("product_number" in data)
       updateData.product_number = data.product_number;
@@ -159,7 +486,7 @@ export class ProductService {
       updateData.quotation_id = data.quotation_id ?? null;
     if ("mold_id" in data) updateData.mold_id = data.mold_id ?? null;
     if ("plastic_id" in data) updateData.plastic_id = data.plastic_id ?? null;
-    if ("images" in data) updateData.images = data.images || [];
+    if (processedImages !== undefined) updateData.images = processedImages;
     if ("specifications" in data)
       updateData.specifications = data.specifications ?? {};
     if ("technical_parameters" in data)
@@ -187,19 +514,44 @@ export class ProductService {
     updateData.updated_at = now;
 
     try {
-      return await this.prisma.product.update({
+      const updatedItem = await this.prisma.product.update({
         where: { id },
         data: updateData,
       });
+      return this.buildImageMetadata(updatedItem);
     } catch (e: any) {
       throw new Error(`Error updating product: ${e.message}`);
     }
   }
 
   async remove(id: string) {
-    const existing = await this.getById(id);
+    const existing = await this.prisma.product.findUnique({
+      where: { id },
+      select: { images: true },
+    });
     if (!existing) {
       throw new Error("产品不存在");
+    }
+
+    // 删除磁盘文件
+    const images = this.parseImages(existing.images);
+    if (images.length > 0) {
+      const storagePath = await this.getStoragePath();
+
+      for (const img of images) {
+        if (img.path) {
+          const filePath = path.join(storagePath, img.path);
+          try {
+            await fs.unlink(filePath);
+            logger.info(`Deleted image file: ${filePath}`);
+          } catch (err) {
+            const errMsg = err instanceof Error ? err.message : String(err);
+            logger.warn(
+              `Failed to delete image file during product removal: ${filePath} - ${errMsg}`,
+            );
+          }
+        }
+      }
     }
 
     try {

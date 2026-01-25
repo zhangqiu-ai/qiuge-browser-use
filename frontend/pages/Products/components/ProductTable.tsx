@@ -1,4 +1,4 @@
-import { memo, useState, useCallback } from "react";
+import { memo, useState, useCallback, useMemo } from "react";
 import {
   Table,
   Spin,
@@ -14,6 +14,9 @@ import {
 import type { TableProps } from "antd";
 import { PlusOutlined, EditOutlined, DeleteOutlined } from "@ant-design/icons";
 import type { Product } from "../../../api/slice/product/types";
+import { useAuthStore } from "../../../stores/slice/useAuthStore";
+import { buildImageSrc, myAxios } from "../../../common/utils";
+import { getEnvironment } from "../../../common/utils/slice/getEnvironment";
 
 const { confirm } = Modal;
 
@@ -49,6 +52,43 @@ export const ProductTable = memo(
     onAdd,
     onTableChange,
   }: ProductTableProps) => {
+    const tokenFromStore = useAuthStore((state) => state.token);
+    const token =
+      tokenFromStore ||
+      (() => {
+        try {
+          const raw = localStorage.getItem("auth-storage");
+          if (!raw) return "";
+          const parsed = JSON.parse(raw);
+          return parsed?.state?.token || "";
+        } catch {
+          return "";
+        }
+      })();
+
+    const apiBaseUrl = useMemo(() => {
+      const axiosBase = myAxios.defaults.baseURL;
+      const envBase = getEnvironment.getUrl();
+      const base = axiosBase || envBase || "";
+      return base.replace(/\/$/, "");
+    }, []);
+
+    const buildImageUrl = useCallback(
+      (img: any, productId?: string, imageIndex?: number) => {
+        const path =
+          productId !== undefined && imageIndex !== undefined
+            ? `/api/v1/products/${productId}/images/${imageIndex}`
+            : undefined;
+        return buildImageSrc({
+          img,
+          apiBaseUrl,
+          token: token || undefined,
+          path,
+        });
+      },
+      [apiBaseUrl, token],
+    );
+
     const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(
       null,
     );
@@ -191,10 +231,25 @@ export const ProductTable = memo(
         key: "image",
         width: 80,
         render: (_, record) => {
+          const parsedImages = (() => {
+            try {
+              const rawImages = record.images as unknown;
+              if (Array.isArray(rawImages)) return rawImages;
+              if (typeof rawImages === "string") {
+                const parsed = JSON.parse(rawImages);
+                return Array.isArray(parsed) ? parsed : [];
+              }
+              return [];
+            } catch (error) {
+              console.warn("[ProductTable] Failed to parse images:", error);
+              return [];
+            }
+          })();
+
           // 优先使用 images 数组，向后兼容 image_data
           const images =
-            record.images && record.images.length > 0
-              ? record.images
+            parsedImages.length > 0
+              ? parsedImages
               : record.image_data
                 ? [
                     {
@@ -210,7 +265,26 @@ export const ProductTable = memo(
             return <span style={{ color: "#999" }}>无图片</span>;
           }
 
-          const firstImage = images[0];
+          const previewItems = images
+            .map((img, idx) => {
+              const src = buildImageUrl(img, record.id, idx);
+              if (!src) return null;
+              return { src, alt: img?.name || "image" };
+            })
+            .filter(Boolean) as { src: string; alt: string }[];
+
+          if (previewItems.length === 0) {
+            return (
+              <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                <span style={{ color: "#1890ff", fontSize: "12px" }}>📎</span>
+                <span style={{ color: "#666", fontSize: "12px" }}>
+                  {images.length}个文件
+                </span>
+              </div>
+            );
+          }
+
+          const firstImageSrc = previewItems[0]?.src;
 
           return (
             <div
@@ -220,24 +294,11 @@ export const ProductTable = memo(
               data-image-container="true"
               style={{ display: "inline-block", position: "relative" }}
             >
-              <Image.PreviewGroup
-                items={images
-                  .filter((img) => img.base64)
-                  .map((img) => ({
-                    src: img.base64.startsWith("data:")
-                      ? img.base64
-                      : `data:image/jpeg;base64,${img.base64}`,
-                    alt: img.name,
-                  }))}
-              >
+              <Image.PreviewGroup items={previewItems}>
                 <Image
                   width={50}
                   height={50}
-                  src={
-                    firstImage.base64.startsWith("data:")
-                      ? firstImage.base64
-                      : `data:image/jpeg;base64,${firstImage.base64}`
-                  }
+                  src={firstImageSrc}
                   style={{ objectFit: "cover", borderRadius: 4 }}
                   fallback="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
                 />

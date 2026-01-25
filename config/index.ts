@@ -303,6 +303,7 @@ const config = {
       update: "/api/v1/products/{id}",
       delete: "/api/v1/products/{id}",
       getStatuses: "/api/v1/products/statuses",
+      image: "/api/v1/products/{id}/images/{index}",
     },
     project: {
       getAll: "/api/v1/projects",

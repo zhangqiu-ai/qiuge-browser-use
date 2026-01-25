@@ -155,7 +155,7 @@ class Server {
       this.authMiddleware,
     );
     this.productRoutes = new ProductRoutes(
-      new ProductService(this.db.getClient()),
+      new ProductService(this.db.getClient(), this.userSettingService),
       this.authMiddleware,
     );
     this.projectRoutes = new ProjectRoutes(
