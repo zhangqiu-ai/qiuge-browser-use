@@ -14,14 +14,21 @@ import {
 import { UserSettingKeys } from "../models/userSetting";
 import config from "../../../config";
 import logger from "../utils/logger";
+import type { MoldService } from "./moldService";
 
 export class JobTaskService {
   private prisma: any; // Use any to support extended client
   private userSettingService: any; // Added for storage path settings
+  private moldService?: MoldService; // Added for mold version creation
 
-  constructor(prisma: any, userSettingService?: any) {
+  constructor(
+    prisma: any,
+    userSettingService?: any,
+    moldService?: MoldService,
+  ) {
     this.prisma = prisma;
     this.userSettingService = userSettingService;
+    this.moldService = moldService;
   }
 
   setUserSettingService(service: any) {
@@ -143,7 +150,7 @@ export class JobTaskService {
     };
 
     try {
-      return await this.prisma.job_task.create({
+      const createdTask = await this.prisma.job_task.create({
         data: {
           title: safe.title,
           task_content: safe.task_content,
@@ -176,6 +183,72 @@ export class JobTaskService {
           updated_at: now,
         },
       });
+
+      // 如果是改模任务且关联了模具，自动创建模具版本
+      if (
+        createdTask.task_type === JobTaskType.MOLD_MODIFICATION &&
+        createdTask.mold_id &&
+        this.moldService
+      ) {
+        try {
+          logger.info(
+            `Creating mold version for modification task ${createdTask.id} on mold ${createdTask.mold_id}`,
+          );
+
+          // 转换任务图片格式为版本图片格式（data URI）
+          const taskImages = (createdTask.images as any[]) || [];
+          const storagePath = await this.getStoragePath(
+            currentUserId || "system",
+          );
+
+          // 从磁盘读取图片文件并转换为 base64
+          const versionImages: string[] = [];
+          for (const img of taskImages) {
+            if (!img.path) continue; // 跳过没有路径的图片
+
+            try {
+              const filePath = path.join(storagePath, img.path);
+              const buffer = await fs.readFile(filePath);
+              const base64Data = buffer.toString("base64");
+              const mimeType = img.type || "image/jpeg";
+              const dataUri = `data:${mimeType};base64,${base64Data}`;
+              versionImages.push(dataUri);
+            } catch (readError) {
+              const errorMsg =
+                readError instanceof Error
+                  ? readError.message
+                  : String(readError);
+              logger.warn(
+                `Failed to read task image ${img.path} for version creation: ${errorMsg}`,
+              );
+            }
+          }
+
+          await this.moldService.createVersion(
+            createdTask.mold_id,
+            {
+              change_type: "modification",
+              change_description: createdTask.task_content || "改模任务",
+              images: versionImages,
+            },
+            currentUserId,
+          );
+
+          logger.info(
+            `Successfully created mold version for modification task ${createdTask.id}, with ${versionImages.length} images`,
+          );
+        } catch (versionError) {
+          // 版本创建失败不影响任务创建
+          logger.error(
+            "Failed to create mold version for modification task",
+            versionError instanceof Error
+              ? versionError
+              : new Error(String(versionError)),
+          );
+        }
+      }
+
+      return createdTask;
     } catch (err) {
       logger.error(
         "Error creating job task",

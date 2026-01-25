@@ -120,9 +120,18 @@ class Server {
     this.authMiddleware = this.authRoutes.getAuthMiddleware();
 
     this.userSettingService = new UserSettingService(this.db.getClient());
+
+    // 先初始化 MoldService，因为 JobTaskService 需要依赖它
+    this.moldService = new MoldService(
+      this.db.getClient(),
+      this.userSettingService,
+    );
+
+    // 初始化 JobTaskService，传入 moldService 用于改模任务自动创建版本
     this.jobTaskService = new JobTaskService(
       this.db.getClient(),
       this.userSettingService,
+      this.moldService,
     );
     this.jobTaskRoutes = new JobTaskRoutes(
       this.jobTaskService,
@@ -135,10 +144,6 @@ class Server {
     );
     this.taskTemplateRoutes = new TaskTemplateRoutes(
       new TaskTemplateService(this.db.getClient()),
-    );
-    this.moldService = new MoldService(
-      this.db.getClient(),
-      this.userSettingService,
     );
     this.moldRoutes = new MoldRoutes(this.moldService, this.authMiddleware);
     this.steelRoutes = new SteelRoutes(new SteelService(this.db.getClient()));
