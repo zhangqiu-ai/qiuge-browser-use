@@ -21,9 +21,11 @@ import {
   Tooltip,
   Upload,
   Radio,
+  Switch,
+  Dropdown,
   message as antMessage,
 } from "antd";
-import type { TableProps, UploadFile, UploadProps } from "antd";
+import type { TableProps, UploadFile, UploadProps, MenuProps } from "antd";
 import {
   PlusOutlined,
   EditOutlined,
@@ -87,6 +89,19 @@ export const StyleManagement = memo(() => {
     fetchStyles(queryParams);
     fetchProducts({ page: 1, size: 999 });
   }, [fetchStyles, fetchProducts, queryParams]);
+
+  // 当styles更新时，自动刷新selectedStyle
+  useEffect(() => {
+    if (selectedStyle && isDetailModalVisible) {
+      const updatedStyle = styles.find((s) => s.id === selectedStyle.id);
+      if (
+        updatedStyle &&
+        JSON.stringify(updatedStyle) !== JSON.stringify(selectedStyle)
+      ) {
+        setSelectedStyle(updatedStyle);
+      }
+    }
+  }, [styles, selectedStyle, isDetailModalVisible]);
 
   const showDrawer = (style: ProductStyle | null) => {
     if (style) {
@@ -232,9 +247,36 @@ export const StyleManagement = memo(() => {
     });
   };
 
+  // 右键菜单配置
+  const getContextMenuItems = (style: ProductStyle): MenuProps["items"] => [
+    {
+      key: "edit",
+      label: "编辑款式",
+      icon: <EditOutlined />,
+      onClick: () => showDrawer(style),
+    },
+    {
+      key: "delete",
+      label: "删除款式",
+      icon: <DeleteOutlined />,
+      danger: true,
+      onClick: () => handleDelete(style.id),
+    },
+  ];
+
   const showStyleDetail = (style: ProductStyle) => {
     setSelectedStyle(style);
     setIsDetailModalVisible(true);
+  };
+
+  // 刷新选中的款式详情
+  const refreshSelectedStyle = () => {
+    if (selectedStyle) {
+      const updatedStyle = styles.find((s) => s.id === selectedStyle.id);
+      if (updatedStyle) {
+        setSelectedStyle(updatedStyle);
+      }
+    }
   };
 
   const showProductDetail = (product: any) => {
@@ -308,20 +350,26 @@ export const StyleManagement = memo(() => {
             <Button type="primary" onClick={handleFilter}>
               筛选
             </Button>
-            <Button
-              icon={<AppstoreOutlined />}
-              type={viewMode === "card" ? "primary" : "default"}
-              onClick={() => setViewMode("card")}
-            >
-              卡片视图
-            </Button>
-            <Button
-              icon={<TableOutlined />}
-              type={viewMode === "table" ? "primary" : "default"}
-              onClick={() => setViewMode("table")}
-            >
-              表格视图
-            </Button>
+            <Space align="center" size={8}>
+              <AppstoreOutlined
+                style={{
+                  fontSize: 16,
+                  color: viewMode === "card" ? "#1890ff" : "#999",
+                }}
+              />
+              <Switch
+                checked={viewMode === "table"}
+                onChange={(checked) => setViewMode(checked ? "table" : "card")}
+                checkedChildren="表格"
+                unCheckedChildren="卡片"
+              />
+              <TableOutlined
+                style={{
+                  fontSize: 16,
+                  color: viewMode === "table" ? "#1890ff" : "#999",
+                }}
+              />
+            </Space>
             <Button
               type="primary"
               icon={<PlusOutlined />}
@@ -341,100 +389,152 @@ export const StyleManagement = memo(() => {
         {styles.length === 0 ? (
           <Empty description="暂无款式数据" />
         ) : viewMode === "card" ? (
-          <Row gutter={[16, 16]}>
+          <Row gutter={[8, 8]}>
             {styles.map((style) => (
-              <Col key={style.id} xs={24} sm={12} md={8} lg={6}>
-                <Card
-                  hoverable
-                  cover={
-                    style.cover_image ? (
-                      <Image
-                        src={style.cover_image}
-                        alt={style.style_name}
-                        style={{ height: 200, objectFit: "cover" }}
-                        preview={false}
-                      />
-                    ) : (
-                      <div
-                        style={{
-                          height: 200,
-                          background: "#f5f5f5",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                        }}
-                      >
-                        <AppstoreOutlined
-                          style={{ fontSize: 48, color: "#d9d9d9" }}
-                        />
-                      </div>
-                    )
-                  }
-                  actions={[
-                    <Tooltip title="查看详情">
-                      <AppstoreOutlined
-                        key="detail"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          showStyleDetail(style);
-                        }}
-                      />
-                    </Tooltip>,
-                    <Tooltip title="编辑">
-                      <EditOutlined
-                        key="edit"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          showDrawer(style);
-                        }}
-                      />
-                    </Tooltip>,
-                    <Tooltip title="删除">
-                      <DeleteOutlined
-                        key="delete"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDelete(style.id);
-                        }}
-                      />
-                    </Tooltip>,
-                  ]}
-                  onClick={() => showStyleDetail(style)}
-                  style={{ cursor: "pointer" }}
+              <Col key={style.id} xs={24} sm={12} md={8} lg={6} xl={3}>
+                <Dropdown
+                  menu={{ items: getContextMenuItems(style) }}
+                  trigger={["contextMenu"]}
                 >
-                  <Card.Meta
-                    title={
-                      <div>
-                        <div style={{ fontWeight: 600, fontSize: 16 }}>
+                  <Card
+                    hoverable
+                    size="small"
+                    cover={
+                      style.cover_image ? (
+                        <Image
+                          src={style.cover_image}
+                          alt={style.style_name}
+                          style={{ height: 100, objectFit: "cover" }}
+                          preview={false}
+                        />
+                      ) : (
+                        <div
+                          style={{
+                            height: 100,
+                            background: "#f5f5f5",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                          }}
+                        >
+                          <AppstoreOutlined
+                            style={{ fontSize: 24, color: "#d9d9d9" }}
+                          />
+                        </div>
+                      )
+                    }
+                    onClick={() => showStyleDetail(style)}
+                    style={{ cursor: "pointer" }}
+                  >
+                    <Card.Meta
+                      title={
+                        <div
+                          style={{
+                            fontWeight: 600,
+                            fontSize: 13,
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
                           {style.style_name}
                         </div>
-                        <Tag color="blue" style={{ marginTop: 4 }}>
-                          {style.style_code}
-                        </Tag>
-                      </div>
-                    }
-                    description={
-                      <div>
-                        <Space size={4} wrap>
-                          {style.year && (
-                            <Tag color="purple">{style.year}年</Tag>
-                          )}
-                          {style.category && (
-                            <Tag color="cyan">{style.category}</Tag>
-                          )}
-                        </Space>
-                        <div style={{ marginTop: 8, color: "#999" }}>
-                          {style.description || "暂无描述"}
+                      }
+                      description={
+                        <div>
+                          <Space size={4} wrap style={{ marginBottom: 4 }}>
+                            <Tag
+                              color="blue"
+                              style={{ fontSize: 10, padding: "0 4px" }}
+                            >
+                              {style.style_code}
+                            </Tag>
+                            {style.year && (
+                              <Tag
+                                color="purple"
+                                style={{ fontSize: 10, padding: "0 4px" }}
+                              >
+                                {style.year}年
+                              </Tag>
+                            )}
+                            {style.category && (
+                              <Tag
+                                color="cyan"
+                                style={{ fontSize: 10, padding: "0 4px" }}
+                              >
+                                {style.category}
+                              </Tag>
+                            )}
+                          </Space>
+                          <div
+                            style={{
+                              marginBottom: 4,
+                              color: "#999",
+                              fontSize: 10,
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              display: "-webkit-box",
+                              WebkitLineClamp: 1,
+                              WebkitBoxOrient: "vertical",
+                            }}
+                          >
+                            {style.description || "暂无描述"}
+                          </div>
+                          <div>
+                            <div
+                              style={{
+                                fontSize: 10,
+                                color: "#666",
+                                marginBottom: 4,
+                              }}
+                            >
+                              包含 {style.items?.length || 0} 个产品
+                            </div>
+                            {style.items && style.items.length > 0 ? (
+                              <Space size={4} wrap>
+                                {style.items.slice(0, 3).map((item) => {
+                                  const product = products.find(
+                                    (p) => p.id === item.product_id,
+                                  );
+                                  return (
+                                    <Tag
+                                      key={item.id}
+                                      color="blue"
+                                      style={{
+                                        cursor: "pointer",
+                                        fontSize: 9,
+                                        padding: "0 4px",
+                                        margin: "2px 0",
+                                      }}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        if (product) showProductDetail(product);
+                                      }}
+                                    >
+                                      {product?.product_name || "未知"} x
+                                      {item.quantity || 1}
+                                    </Tag>
+                                  );
+                                })}
+                                {style.items.length > 3 && (
+                                  <Tag
+                                    style={{ fontSize: 9, padding: "0 4px" }}
+                                  >
+                                    +{style.items.length - 3}...
+                                  </Tag>
+                                )}
+                              </Space>
+                            ) : (
+                              <span style={{ color: "#999", fontSize: 10 }}>
+                                暂无产品
+                              </span>
+                            )}
+                          </div>
                         </div>
-                        <div style={{ marginTop: 8 }}>
-                          <Tag color="green">
-                            {style.items?.length || 0} 个产品
-                          </Tag>
-                        </div>
-                      </div>
-                    }
-                  />
-                </Card>
+                      }
+                    />
+                  </Card>
+                </Dropdown>
               </Col>
             ))}
           </Row>
@@ -458,32 +558,84 @@ export const StyleManagement = memo(() => {
                 ),
               },
               {
-                title: "封面",
-                dataIndex: "cover_image",
-                key: "cover_image",
-                width: 80,
-                render: (img) =>
-                  img ? (
-                    <Image
-                      src={img}
-                      alt="cover"
-                      style={{ width: 50, height: 50, objectFit: "cover" }}
-                      preview={false}
-                    />
-                  ) : (
-                    <div
-                      style={{
-                        width: 50,
-                        height: 50,
-                        background: "#f5f5f5",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                      }}
-                    >
-                      <AppstoreOutlined style={{ color: "#d9d9d9" }} />
-                    </div>
-                  ),
+                title: "图片",
+                dataIndex: "images",
+                key: "images",
+                width: 150,
+                render: (images) => {
+                  const imageList = images && images.length > 0 ? images : [];
+                  return (
+                    <Image.PreviewGroup>
+                      <Space size={4}>
+                        {imageList.length > 0 ? (
+                          <>
+                            <Image
+                              src={imageList[0]}
+                              alt="image-1"
+                              style={{
+                                width: 40,
+                                height: 40,
+                                objectFit: "cover",
+                                borderRadius: 4,
+                              }}
+                            />
+                            {imageList.length > 1 && (
+                              <div
+                                style={{
+                                  width: 40,
+                                  height: 40,
+                                  background: "#f5f5f5",
+                                  display: "flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  borderRadius: 4,
+                                  cursor: "pointer",
+                                  border: "1px dashed #d9d9d9",
+                                }}
+                                onClick={() => {
+                                  // 触发第二张图片的预览
+                                  const imgElement =
+                                    document.createElement("img");
+                                  imgElement.src = imageList[1];
+                                  imgElement.click();
+                                }}
+                              >
+                                <span style={{ fontSize: 12, color: "#666" }}>
+                                  +{imageList.length - 1}
+                                </span>
+                              </div>
+                            )}
+                            {/* 隐藏的图片用于预览 */}
+                            {imageList
+                              .slice(1)
+                              .map((img: string, idx: number) => (
+                                <Image
+                                  key={idx}
+                                  src={img}
+                                  alt={`image-${idx + 2}`}
+                                  style={{ display: "none" }}
+                                />
+                              ))}
+                          </>
+                        ) : (
+                          <div
+                            style={{
+                              width: 40,
+                              height: 40,
+                              background: "#f5f5f5",
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              borderRadius: 4,
+                            }}
+                          >
+                            <AppstoreOutlined style={{ color: "#d9d9d9" }} />
+                          </div>
+                        )}
+                      </Space>
+                    </Image.PreviewGroup>
+                  );
+                },
               },
               {
                 title: "分类",
@@ -502,13 +654,38 @@ export const StyleManagement = memo(() => {
                   year ? <Tag color="purple">{year}年</Tag> : <span>-</span>,
               },
               {
-                title: "产品数量",
+                title: "产品明细",
                 dataIndex: "items",
-                key: "items_count",
-                width: 100,
-                render: (items) => (
-                  <Tag color="green">{items?.length || 0} 个产品</Tag>
-                ),
+                key: "items_detail",
+                width: 250,
+                render: (items) => {
+                  if (!items || items.length === 0) {
+                    return <span style={{ color: "#999" }}>暂无产品</span>;
+                  }
+                  return (
+                    <Space size={4} wrap>
+                      {items.map((item: ProductStyleItem) => {
+                        const product = products.find(
+                          (p) => p.id === item.product_id,
+                        );
+                        return (
+                          <Tag
+                            key={item.id}
+                            color="blue"
+                            style={{ cursor: "pointer", margin: "2px 0" }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (product) showProductDetail(product);
+                            }}
+                          >
+                            {product?.product_name || "未知"} x
+                            {item.quantity || 1}
+                          </Tag>
+                        );
+                      })}
+                    </Space>
+                  );
+                },
               },
               {
                 title: "创建时间",
@@ -644,28 +821,49 @@ export const StyleManagement = memo(() => {
               <Radio.Group
                 value={coverImageIndex}
                 onChange={(e) => setCoverImageIndex(e.target.value)}
+                style={{ width: "100%" }}
               >
-                <Row gutter={[8, 8]}>
+                <Row gutter={[12, 12]}>
                   {fileList.map((file, index) => (
                     <Col span={6} key={file.uid}>
-                      <Radio value={index}>
-                        <div style={{ textAlign: "center" }}>
-                          <Image
-                            src={file.url || file.thumbUrl}
-                            alt={`image-${index}`}
-                            style={{
-                              width: 60,
-                              height: 60,
-                              objectFit: "cover",
-                              borderRadius: 4,
-                            }}
-                            preview={false}
-                          />
-                          <div style={{ fontSize: 12, marginTop: 4 }}>
-                            图片 {index + 1}
-                          </div>
+                      <div
+                        style={{
+                          border:
+                            coverImageIndex === index
+                              ? "2px solid #1890ff"
+                              : "2px solid #d9d9d9",
+                          borderRadius: 8,
+                          padding: 8,
+                          textAlign: "center",
+                          cursor: "pointer",
+                          transition: "all 0.3s",
+                        }}
+                        onClick={() => setCoverImageIndex(index)}
+                      >
+                        <Image
+                          src={file.url || file.thumbUrl}
+                          alt={`image-${index}`}
+                          style={{
+                            width: "100%",
+                            height: 80,
+                            objectFit: "cover",
+                            borderRadius: 4,
+                          }}
+                          preview={false}
+                        />
+                        <div
+                          style={{
+                            marginTop: 8,
+                            fontSize: 12,
+                            color:
+                              coverImageIndex === index ? "#1890ff" : "#666",
+                            fontWeight: coverImageIndex === index ? 600 : 400,
+                          }}
+                        >
+                          <Radio value={index} style={{ marginRight: 4 }} />
+                          图片 {index + 1}
                         </div>
-                      </Radio>
+                      </div>
                     </Col>
                   ))}
                 </Row>
@@ -686,9 +884,18 @@ export const StyleManagement = memo(() => {
         style={selectedStyle}
         products={products}
         onClose={() => setIsDetailModalVisible(false)}
-        onAddProducts={addProducts}
-        onRemoveProduct={removeProduct}
-        onUpdateProduct={updateProduct}
+        onAddProducts={async (styleId, data) => {
+          await addProducts(styleId, data);
+          refreshSelectedStyle();
+        }}
+        onRemoveProduct={async (styleId, productId) => {
+          await removeProduct(styleId, productId);
+          refreshSelectedStyle();
+        }}
+        onUpdateProduct={async (styleId, productId, data) => {
+          await updateProduct(styleId, productId, data);
+          refreshSelectedStyle();
+        }}
         onShowProduct={showProductDetail}
       />
 
@@ -796,6 +1003,56 @@ const StyleDetailModal = memo(
         width: 80,
         sorter: (a, b) => a.sort_order - b.sort_order,
         render: (order) => <Tag color="blue">{order}</Tag>,
+      },
+      {
+        title: "产品图片",
+        dataIndex: "product",
+        key: "product_image",
+        width: 80,
+        render: (product) => {
+          if (!product) return "-";
+          // 检查 images 是否已经是数组，如果不是才解析
+          let images = [];
+          if (product.images) {
+            if (typeof product.images === "string") {
+              try {
+                images = JSON.parse(product.images);
+              } catch (e) {
+                images = [];
+              }
+            } else if (Array.isArray(product.images)) {
+              images = product.images;
+            }
+          }
+          const firstImage = images.length > 0 ? images[0] : null;
+
+          return firstImage ? (
+            <Image
+              src={firstImage}
+              alt={product.product_name}
+              style={{
+                width: 50,
+                height: 50,
+                objectFit: "cover",
+                borderRadius: 4,
+              }}
+            />
+          ) : (
+            <div
+              style={{
+                width: 50,
+                height: 50,
+                background: "#f5f5f5",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                borderRadius: 4,
+              }}
+            >
+              <AppstoreOutlined style={{ color: "#d9d9d9" }} />
+            </div>
+          );
+        },
       },
       {
         title: "产品名称",
@@ -924,6 +1181,30 @@ const StyleDetailModal = memo(
                 </div>
               </Col>
             )}
+            {style.images && style.images.length > 0 && (
+              <Col span={24} style={{ marginTop: 8 }}>
+                <div>
+                  <strong>款式图片：</strong>
+                </div>
+                <Image.PreviewGroup>
+                  <Space size={8} style={{ marginTop: 8 }}>
+                    {style.images.map((img, index) => (
+                      <Image
+                        key={index}
+                        src={img}
+                        alt={`style-image-${index + 1}`}
+                        style={{
+                          width: 80,
+                          height: 80,
+                          objectFit: "cover",
+                          borderRadius: 4,
+                        }}
+                      />
+                    ))}
+                  </Space>
+                </Image.PreviewGroup>
+              </Col>
+            )}
           </Row>
         </Card>
 
@@ -952,12 +1233,12 @@ const StyleDetailModal = memo(
               <Form.List name="products" initialValue={[{}]}>
                 {(fields, { add, remove }) => (
                   <>
-                    {fields.map((field) => (
-                      <Row gutter={8} key={field.key} align="middle">
+                    {fields.map(({ key, name, ...restField }) => (
+                      <Row gutter={8} key={key} align="middle">
                         <Col span={10}>
                           <Form.Item
-                            {...field}
-                            name={[field.name, "product_id"]}
+                            {...restField}
+                            name={[name, "product_id"]}
                             rules={[{ required: true, message: "请选择产品" }]}
                           >
                             <Select
@@ -981,10 +1262,7 @@ const StyleDetailModal = memo(
                           </Form.Item>
                         </Col>
                         <Col span={4}>
-                          <Form.Item
-                            {...field}
-                            name={[field.name, "sort_order"]}
-                          >
+                          <Form.Item {...restField} name={[name, "sort_order"]}>
                             <InputNumber
                               placeholder="排序"
                               style={{ width: "100%" }}
@@ -993,7 +1271,11 @@ const StyleDetailModal = memo(
                           </Form.Item>
                         </Col>
                         <Col span={4}>
-                          <Form.Item {...field} name={[field.name, "quantity"]}>
+                          <Form.Item
+                            {...restField}
+                            name={[name, "quantity"]}
+                            initialValue={1}
+                          >
                             <InputNumber
                               placeholder="数量"
                               style={{ width: "100%" }}
@@ -1003,8 +1285,8 @@ const StyleDetailModal = memo(
                         </Col>
                         <Col span={4}>
                           <Form.Item
-                            {...field}
-                            name={[field.name, "is_primary"]}
+                            {...restField}
+                            name={[name, "is_primary"]}
                             valuePropName="checked"
                           >
                             <Tooltip title="主打产品">
@@ -1016,7 +1298,7 @@ const StyleDetailModal = memo(
                           {fields.length > 1 && (
                             <MinusCircleOutlined
                               style={{ color: "red" }}
-                              onClick={() => remove(field.name)}
+                              onClick={() => remove(name)}
                             />
                           )}
                         </Col>
