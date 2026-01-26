@@ -1,4 +1,4 @@
-import { useEffect, useState, memo } from "react";
+import { useEffect, useState, memo, useMemo, useCallback } from "react";
 import {
   Card,
   Row,
@@ -38,11 +38,15 @@ import {
 } from "@ant-design/icons";
 import { useProductStyleStore } from "../../stores/slice/useProductStyleStore";
 import { useProductsStore } from "../../stores/slice/useProductsStore";
+import { useAuthStore } from "../../stores/slice/useAuthStore";
 import {
   ProductStyle,
   ProductStyleItem,
 } from "../../api/slice/product-style/types";
+import { productStyleService } from "../../api/slice/product-style";
 import { ProductInfoDisplay } from "../../components";
+import { buildImageSrc, myAxios } from "../../common/utils";
+import { getEnvironment } from "../../common/utils/slice/getEnvironment";
 
 const { Option } = Select;
 const { confirm } = Modal;
@@ -94,11 +98,15 @@ export const StyleManagement = memo(() => {
   useEffect(() => {
     if (selectedStyle && isDetailModalVisible) {
       const updatedStyle = styles.find((s) => s.id === selectedStyle.id);
-      if (
-        updatedStyle &&
-        JSON.stringify(updatedStyle) !== JSON.stringify(selectedStyle)
-      ) {
-        setSelectedStyle(updatedStyle);
+      if (updatedStyle) {
+        const mergedStyle = {
+          ...selectedStyle,
+          ...updatedStyle,
+          items: updatedStyle.items ?? selectedStyle.items,
+        };
+        if (JSON.stringify(mergedStyle) !== JSON.stringify(selectedStyle)) {
+          setSelectedStyle(mergedStyle);
+        }
       }
     }
   }, [styles, selectedStyle, isDetailModalVisible]);
@@ -270,12 +278,14 @@ export const StyleManagement = memo(() => {
   };
 
   // 刷新选中的款式详情
-  const refreshSelectedStyle = () => {
-    if (selectedStyle) {
-      const updatedStyle = styles.find((s) => s.id === selectedStyle.id);
-      if (updatedStyle) {
-        setSelectedStyle(updatedStyle);
-      }
+  const refreshSelectedStyle = async (styleId?: string) => {
+    const targetId = styleId || selectedStyle?.id;
+    if (!targetId) return;
+    try {
+      const freshStyle = await productStyleService.getStyleById(targetId);
+      setSelectedStyle(freshStyle);
+    } catch (e) {
+      // Ignore refresh errors to keep the modal responsive
     }
   };
 
@@ -886,15 +896,15 @@ export const StyleManagement = memo(() => {
         onClose={() => setIsDetailModalVisible(false)}
         onAddProducts={async (styleId, data) => {
           await addProducts(styleId, data);
-          refreshSelectedStyle();
+          await refreshSelectedStyle(styleId);
         }}
         onRemoveProduct={async (styleId, productId) => {
           await removeProduct(styleId, productId);
-          refreshSelectedStyle();
+          await refreshSelectedStyle(styleId);
         }}
         onUpdateProduct={async (styleId, productId, data) => {
           await updateProduct(styleId, productId, data);
-          refreshSelectedStyle();
+          await refreshSelectedStyle(styleId);
         }}
         onShowProduct={showProductDetail}
       />
@@ -951,6 +961,40 @@ const StyleDetailModal = memo(
   }: StyleDetailModalProps) => {
     const [addProductForm] = Form.useForm();
     const [isAddingProducts, setIsAddingProducts] = useState(false);
+    const tokenFromStore = useAuthStore((state) => state.token);
+    const apiBaseUrl = useMemo(() => {
+      const axiosBase = myAxios.defaults.baseURL;
+      const envBase = getEnvironment.getUrl();
+      const base = axiosBase || envBase || "";
+      return base.replace(/\/$/, "");
+    }, []);
+    const resolveProductImages = useCallback((images: any) => {
+      try {
+        if (Array.isArray(images)) return images;
+        if (typeof images === "string") {
+          return JSON.parse(images);
+        }
+        return [];
+      } catch {
+        return [];
+      }
+    }, []);
+    const buildProductImageUrl = useCallback(
+      (img: any, productId?: string, imageIndex?: number) => {
+        const normalizedImg = typeof img === "string" ? { url: img } : img;
+        const path =
+          productId !== undefined && imageIndex !== undefined
+            ? `/api/v1/products/${productId}/images/${imageIndex}`
+            : undefined;
+        return buildImageSrc({
+          img: normalizedImg,
+          apiBaseUrl,
+          token: tokenFromStore || undefined,
+          path,
+        });
+      },
+      [apiBaseUrl, tokenFromStore],
+    );
 
     if (!style) return null;
 
@@ -1011,24 +1055,15 @@ const StyleDetailModal = memo(
         width: 80,
         render: (product) => {
           if (!product) return "-";
-          // 检查 images 是否已经是数组，如果不是才解析
-          let images = [];
-          if (product.images) {
-            if (typeof product.images === "string") {
-              try {
-                images = JSON.parse(product.images);
-              } catch (e) {
-                images = [];
-              }
-            } else if (Array.isArray(product.images)) {
-              images = product.images;
-            }
-          }
+          const images = resolveProductImages(product.images);
           const firstImage = images.length > 0 ? images[0] : null;
+          const firstImageSrc = firstImage
+            ? buildProductImageUrl(firstImage, product.id, 0)
+            : "";
 
-          return firstImage ? (
+          return firstImageSrc ? (
             <Image
-              src={firstImage}
+              src={firstImageSrc}
               alt={product.product_name}
               style={{
                 width: 50,
@@ -1036,6 +1071,7 @@ const StyleDetailModal = memo(
                 objectFit: "cover",
                 borderRadius: 4,
               }}
+              preview={false}
             />
           ) : (
             <div
