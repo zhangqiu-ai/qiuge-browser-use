@@ -34,7 +34,6 @@ import {
   StarOutlined,
   StarFilled,
   MinusCircleOutlined,
-  TableOutlined,
 } from "@ant-design/icons";
 import { useProductStyleStore } from "../../stores/slice/useProductStyleStore";
 import { useProductsStore } from "../../stores/slice/useProductsStore";
@@ -361,23 +360,11 @@ export const StyleManagement = memo(() => {
               筛选
             </Button>
             <Space align="center" size={8}>
-              <AppstoreOutlined
-                style={{
-                  fontSize: 16,
-                  color: viewMode === "card" ? "#1890ff" : "#999",
-                }}
-              />
               <Switch
                 checked={viewMode === "table"}
                 onChange={(checked) => setViewMode(checked ? "table" : "card")}
                 checkedChildren="表格"
                 unCheckedChildren="卡片"
-              />
-              <TableOutlined
-                style={{
-                  fontSize: 16,
-                  color: viewMode === "table" ? "#1890ff" : "#999",
-                }}
               />
             </Space>
             <Button
@@ -552,14 +539,14 @@ export const StyleManagement = memo(() => {
           <Table
             columns={[
               {
-                title: "款式编号",
+                title: "编号",
                 dataIndex: "style_code",
                 key: "style_code",
                 width: 150,
                 render: (code) => <Tag color="blue">{code}</Tag>,
               },
               {
-                title: "款式名称",
+                title: "名称",
                 dataIndex: "style_name",
                 key: "style_name",
                 width: 200,
@@ -773,20 +760,20 @@ export const StyleManagement = memo(() => {
         <Form layout="vertical" form={form} onFinish={onFinish}>
           <Form.Item
             name="style_name"
-            label="款式名称"
-            rules={[{ required: true, message: "请输入款式名称" }]}
+            label="名称"
+            rules={[{ required: true, message: "请输入名称" }]}
           >
-            <Input placeholder="如：2024春季系列" />
+            <Input placeholder="如：第三代铝底壳" />
           </Form.Item>
           <Form.Item
             name="style_code"
-            label="款式编号"
-            rules={[{ required: true, message: "请输入款式编号" }]}
+            label="编号"
+            rules={[{ required: true, message: "请输入编号" }]}
           >
             <Input placeholder="如：SS2024-001" />
           </Form.Item>
-          <Form.Item name="description" label="款式描述">
-            <Input.TextArea rows={3} placeholder="输入款式的详细描述..." />
+          <Form.Item name="description" label="描述">
+            <Input.TextArea rows={3} placeholder="输入描述..." />
           </Form.Item>
           <Row gutter={16}>
             <Col span={12}>
@@ -801,12 +788,12 @@ export const StyleManagement = memo(() => {
             </Col>
             <Col span={12}>
               <Form.Item name="category" label="分类">
-                <Input placeholder="如：商务、休闲" />
+                <Input placeholder="如：铝底壳、塑胶底壳、软底壳" />
               </Form.Item>
             </Col>
           </Row>
 
-          <Form.Item label="款式图片">
+          <Form.Item label="图片">
             <Upload
               listType="picture-card"
               fileList={fileList}
