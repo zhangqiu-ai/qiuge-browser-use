@@ -20,6 +20,7 @@ interface ProductsState {
   updateProduct: (data: UpdateProductRequest) => Promise<Product>;
   deleteProduct: (id: string) => Promise<void>;
   fetchProductStatuses: () => Promise<void>;
+  setQueryParams: (params: ProductQuery) => void;
 }
 
 export const useProductsStore = create<ProductsState>((set, get) => ({
@@ -29,6 +30,9 @@ export const useProductsStore = create<ProductsState>((set, get) => ({
   error: null,
   queryParams: { page: 1, size: 10, is_active: true },
   productStatuses: {},
+  setQueryParams: (params) => {
+    set({ queryParams: { ...get().queryParams, ...params } });
+  },
 
   fetchProducts: async (params) => {
     set({ isLoading: true, error: null, queryParams: params });

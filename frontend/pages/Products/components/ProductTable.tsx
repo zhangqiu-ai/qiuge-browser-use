@@ -10,6 +10,7 @@ import {
   Image,
   Tag,
   Modal,
+  Select,
 } from "antd";
 import type { TableProps } from "antd";
 import {
@@ -19,12 +20,14 @@ import {
   HistoryOutlined,
 } from "@ant-design/icons";
 import type { Product } from "../../../api/slice/product/types";
+import { HighlightText } from "../../../components/HighlightText";
 import { useAuthStore } from "../../../stores/slice/useAuthStore";
 import { buildImageSrc, myAxios } from "../../../common/utils";
 import { getEnvironment } from "../../../common/utils/slice/getEnvironment";
 import { ProductVersionHistoryModal } from "./ProductVersionHistoryModal";
 
 const { confirm } = Modal;
+const { Option } = Select;
 
 interface ProductTableProps {
   products: Product[];
@@ -32,9 +35,29 @@ interface ProductTableProps {
   isLoading: boolean;
   queryParams: any;
   searchText: string;
+  statusOptions: string[];
+  productTypeOptions: string[];
+  customerOptions: any[];
+  moldOptions: any[];
+  plasticOptions: any[];
+  quotationOptions: any[];
+  statusFilter?: string;
+  productTypeFilter?: string;
+  customerFilter?: string;
+  moldFilter?: string;
+  plasticFilter?: string;
+  quotationFilter?: string;
+  isActiveFilter?: boolean;
   onSearchChange: (value: string) => void;
   onSearch: () => void;
   onReset: () => void;
+  onStatusChange: (value?: string) => void;
+  onProductTypeChange: (value?: string) => void;
+  onCustomerChange: (value?: string) => void;
+  onMoldChange: (value?: string) => void;
+  onPlasticChange: (value?: string) => void;
+  onQuotationChange: (value?: string) => void;
+  onIsActiveChange: (value?: boolean) => void;
   onShowProductInfo: (product: Product) => void;
   onEdit: (product: Product) => void;
   onDelete: (id: string) => void;
@@ -49,9 +72,29 @@ export const ProductTable = memo(
     isLoading,
     queryParams,
     searchText,
+    statusOptions,
+    productTypeOptions,
+    customerOptions,
+    moldOptions,
+    plasticOptions,
+    quotationOptions,
+    statusFilter,
+    productTypeFilter,
+    customerFilter,
+    moldFilter,
+    plasticFilter,
+    quotationFilter,
+    isActiveFilter,
     onSearchChange,
     onSearch,
     onReset,
+    onStatusChange,
+    onProductTypeChange,
+    onCustomerChange,
+    onMoldChange,
+    onPlasticChange,
+    onQuotationChange,
+    onIsActiveChange,
     onShowProductInfo,
     onEdit,
     onDelete,
@@ -95,9 +138,6 @@ export const ProductTable = memo(
       [apiBaseUrl, token],
     );
 
-    const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(
-      null,
-    );
     const [contextMenu, setContextMenu] = useState<{
       visible: boolean;
       x: number;
@@ -117,20 +157,8 @@ export const ProductTable = memo(
     const handleSearchChange = useCallback(
       (value: string) => {
         onSearchChange(value);
-
-        // 清除之前的定时器
-        if (searchTimeout) {
-          clearTimeout(searchTimeout);
-        }
-
-        // 设置新的定时器，500ms后执行搜索
-        const timeout = setTimeout(() => {
-          onSearch();
-        }, 500);
-
-        setSearchTimeout(timeout);
       },
-      [searchTimeout, onSearch, onSearchChange],
+      [onSearchChange],
     );
 
     const handleDelete = (id: string) => {
@@ -203,18 +231,27 @@ export const ProductTable = memo(
         dataIndex: "product_number",
         key: "product_number",
         width: 120,
+        render: (value: string) => (
+          <HighlightText text={value || ""} keyword={searchText} />
+        ),
       },
       {
         title: "产品名称",
         dataIndex: "product_name",
         key: "product_name",
         width: 150,
+        render: (value: string) => (
+          <HighlightText text={value || ""} keyword={searchText} />
+        ),
       },
       {
         title: "产品类型",
         dataIndex: "product_type",
         key: "product_type",
         width: 120,
+        render: (value: string) => (
+          <HighlightText text={value || ""} keyword={searchText} />
+        ),
       },
       {
         title: "状态",
@@ -352,7 +389,7 @@ export const ProductTable = memo(
           <Row gutter={16} align="middle">
             <Col span={16}>
               <Input.Search
-                placeholder="搜索产品编号或名称"
+                placeholder="搜索产品编号、名称、类型等"
                 allowClear
                 value={searchText}
                 onChange={(e) => handleSearchChange(e.target.value)}
@@ -366,6 +403,126 @@ export const ProductTable = memo(
                   添加产品
                 </Button>
               </Space>
+            </Col>
+          </Row>
+          <Row gutter={16} style={{ marginTop: 12 }}>
+            <Col span={6}>
+              <Select
+                allowClear
+                placeholder="状态"
+                style={{ width: "100%" }}
+                value={statusFilter}
+                onChange={(value) => onStatusChange(value || undefined)}
+              >
+                {statusOptions.map((status) => (
+                  <Option key={status} value={status}>
+                    {status}
+                  </Option>
+                ))}
+              </Select>
+            </Col>
+            <Col span={6}>
+              <Select
+                allowClear
+                placeholder="产品类型"
+                showSearch
+                optionFilterProp="children"
+                style={{ width: "100%" }}
+                value={productTypeFilter}
+                onChange={(value) => onProductTypeChange(value || undefined)}
+              >
+                {productTypeOptions.map((type) => (
+                  <Option key={type} value={type}>
+                    {type}
+                  </Option>
+                ))}
+              </Select>
+            </Col>
+            <Col span={6}>
+              <Select
+                allowClear
+                placeholder="客户"
+                showSearch
+                optionFilterProp="children"
+                style={{ width: "100%" }}
+                value={customerFilter}
+                onChange={(value) => onCustomerChange(value || undefined)}
+              >
+                {customerOptions.map((customer) => (
+                  <Option key={customer.id} value={customer.id}>
+                    {customer.name}
+                  </Option>
+                ))}
+              </Select>
+            </Col>
+            <Col span={6}>
+              <Select
+                allowClear
+                placeholder="是否启用"
+                style={{ width: "100%" }}
+                value={isActiveFilter}
+                onChange={(value) =>
+                  onIsActiveChange(
+                    value === undefined ? undefined : Boolean(value),
+                  )
+                }
+              >
+                <Option value={true}>启用</Option>
+                <Option value={false}>停用</Option>
+              </Select>
+            </Col>
+          </Row>
+          <Row gutter={16} style={{ marginTop: 12 }}>
+            <Col span={8}>
+              <Select
+                allowClear
+                placeholder="模具"
+                showSearch
+                optionFilterProp="children"
+                style={{ width: "100%" }}
+                value={moldFilter}
+                onChange={(value) => onMoldChange(value || undefined)}
+              >
+                {moldOptions.map((mold) => (
+                  <Option key={mold.id} value={mold.id}>
+                    {mold.mold_name} ({mold.mold_number})
+                  </Option>
+                ))}
+              </Select>
+            </Col>
+            <Col span={8}>
+              <Select
+                allowClear
+                placeholder="塑料材料"
+                showSearch
+                optionFilterProp="children"
+                style={{ width: "100%" }}
+                value={plasticFilter}
+                onChange={(value) => onPlasticChange(value || undefined)}
+              >
+                {plasticOptions.map((plastic) => (
+                  <Option key={plastic.id} value={plastic.id}>
+                    {plastic.name || plastic.code || plastic.id}
+                  </Option>
+                ))}
+              </Select>
+            </Col>
+            <Col span={8}>
+              <Select
+                allowClear
+                placeholder="报价单"
+                showSearch
+                optionFilterProp="children"
+                style={{ width: "100%" }}
+                value={quotationFilter}
+                onChange={(value) => onQuotationChange(value || undefined)}
+              >
+                {quotationOptions.map((quotation) => (
+                  <Option key={quotation.id} value={quotation.id}>
+                    {quotation.quotation_number} - {quotation.title}
+                  </Option>
+                ))}
+              </Select>
             </Col>
           </Row>
         </div>

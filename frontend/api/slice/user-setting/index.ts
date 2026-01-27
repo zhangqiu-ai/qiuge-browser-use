@@ -12,6 +12,8 @@ import type {
   DeadlineReminderConfig,
   JobTaskTreeExpandConfig,
   StorageSettings,
+  MoldFilterConfig,
+  ProductFilterConfig,
 } from "./types";
 import {
   DEFAULT_DEADLINE_REMINDER_CONFIG,
@@ -285,5 +287,69 @@ export const userSettingApi = {
       { targetPath },
     );
     return response.data;
+  },
+
+  // 获取模具筛选配置
+  getMoldFilterConfig: async (): Promise<MoldFilterConfig> => {
+    try {
+      const response = await myAxios.get(
+        "/api/v1/user-settings/mold_filter_config",
+      );
+      return response.data?.setting_value || {};
+    } catch {
+      return {};
+    }
+  },
+
+  // 更新模具筛选配置
+  updateMoldFilterConfig: async (config: MoldFilterConfig): Promise<void> => {
+    try {
+      await myAxios.put("/api/v1/user-settings/mold_filter_config", {
+        setting_value: config,
+      });
+    } catch (error: any) {
+      if (error?.response?.status === 404) {
+        await myAxios.post("/api/v1/user-settings/", {
+          setting_key: "mold_filter_config",
+          setting_value: config,
+          description: "模具筛选配置",
+        });
+      } else {
+        throw error;
+      }
+    }
+  },
+
+  // 获取产品筛选配置
+  getProductFilterConfig: async (): Promise<ProductFilterConfig> => {
+    try {
+      const response = await myAxios.get(
+        "/api/v1/user-settings/product_filter_config",
+      );
+      return response.data?.setting_value || {};
+    } catch {
+      return {};
+    }
+  },
+
+  // 更新产品筛选配置
+  updateProductFilterConfig: async (
+    config: ProductFilterConfig,
+  ): Promise<void> => {
+    try {
+      await myAxios.put("/api/v1/user-settings/product_filter_config", {
+        setting_value: config,
+      });
+    } catch (error: any) {
+      if (error?.response?.status === 404) {
+        await myAxios.post("/api/v1/user-settings/", {
+          setting_key: "product_filter_config",
+          setting_value: config,
+          description: "产品筛选配置",
+        });
+      } else {
+        throw error;
+      }
+    }
   },
 };

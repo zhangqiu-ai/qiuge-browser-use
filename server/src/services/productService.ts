@@ -363,6 +363,30 @@ export class ProductService {
         where.is_active = true;
       }
 
+      // 搜索功能：在多个字段中搜索关键词
+      if (params.search && params.search.trim()) {
+        const searchKeyword = params.search.trim();
+        const searchOrConditions = {
+          OR: [
+            { product_number: { contains: searchKeyword } },
+            { product_name: { contains: searchKeyword } },
+            { product_type: { contains: searchKeyword } },
+            { quality_requirements: { contains: searchKeyword } },
+            { notes: { contains: searchKeyword } },
+          ],
+        };
+
+        if (Object.keys(where).length > 0) {
+          const existingConditions = { ...where };
+          Object.keys(where).forEach((key) => delete where[key]);
+          Object.assign(where, {
+            AND: [existingConditions, searchOrConditions],
+          });
+        } else {
+          Object.assign(where, searchOrConditions);
+        }
+      }
+
       const [items, count] = await Promise.all([
         this.prisma.product.findMany({
           where,

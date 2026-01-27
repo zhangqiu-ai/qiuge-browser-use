@@ -430,13 +430,30 @@ export class MoldService {
 
       const where: any = {};
 
-      // Search filter (mold_number or mold_name)
+      // Search filter
       const search = params.search || params.q;
-      if (search) {
-        where.OR = [
-          { mold_number: { contains: search } },
-          { mold_name: { contains: search } },
-        ];
+      if (search && search.trim()) {
+        const searchKeyword = search.trim();
+        const searchOrConditions = {
+          OR: [
+            { mold_number: { contains: searchKeyword } },
+            { mold_name: { contains: searchKeyword } },
+            { mold_type: { contains: searchKeyword } },
+            { location: { contains: searchKeyword } },
+            { technical_requirements: { contains: searchKeyword } },
+            { notes: { contains: searchKeyword } },
+          ],
+        };
+
+        if (Object.keys(where).length > 0) {
+          const existingConditions = { ...where };
+          Object.keys(where).forEach((key) => delete where[key]);
+          Object.assign(where, {
+            AND: [existingConditions, searchOrConditions],
+          });
+        } else {
+          Object.assign(where, searchOrConditions);
+        }
       }
 
       if (params.status) where.status = params.status;

@@ -69,6 +69,7 @@ export interface UpdateProductRequest extends Partial<CreateProductRequest> {
 export interface ProductQuery {
   page?: number;
   size?: number;
+  search?: string;
   product_number?: string;
   product_name?: string;
   product_type?: string;

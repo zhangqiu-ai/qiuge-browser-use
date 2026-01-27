@@ -75,6 +75,26 @@ export interface JobTaskTableFilterSortConfig {
   };
 }
 
+export interface MoldFilterConfig {
+  search?: string;
+  status?: string;
+  customer_id?: string;
+  requirement_level?: string;
+  start_date?: string;
+  end_date?: string;
+}
+
+export interface ProductFilterConfig {
+  search?: string;
+  status?: string;
+  product_type?: string;
+  customer_id?: string;
+  mold_id?: string;
+  plastic_id?: string;
+  quotation_id?: string;
+  is_active?: boolean;
+}
+
 // 工作任务行颜色配置类型
 export interface JobTaskRowColor {
   backgroundColor?: string;
@@ -140,6 +160,8 @@ export const UserSettingKeys = {
   GENERAL_STORAGE_SETTINGS: "general_storage_settings",
   GENERAL_THEME: "general_theme",
   GENERAL_LANGUAGE: "general_language",
+  MOLD_FILTER_CONFIG: "mold_filter_config",
+  PRODUCT_FILTER_CONFIG: "product_filter_config",
 } as const;
 
 // 默认的表格列配置

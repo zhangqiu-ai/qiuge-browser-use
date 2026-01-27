@@ -1,5 +1,6 @@
-import { useEffect, useState, memo, useCallback } from "react";
+import { useEffect, useState, memo, useCallback, useRef } from "react";
 import { Alert } from "antd";
+import dayjs, { type Dayjs } from "dayjs";
 import { useMoldsStore } from "../../stores/slice/useMoldsStore";
 import { useCustomerStore } from "../../stores/slice/useCustomerStore";
 import { useProductsStore } from "../../stores/slice/useProductsStore";
@@ -7,7 +8,11 @@ import { usePlasticsStore } from "../../stores/slice/usePlasticsStore";
 import { useSteelsStore } from "../../stores/slice/useSteelsStore";
 import { useQuotationsStore } from "../../stores/slice/useQuotationsStore";
 import { Mold } from "../../api/slice/mold/types";
+import { moldService } from "../../api";
+import { userSettingApi } from "../../api/slice/user-setting";
+import { type MoldFilterConfig } from "../../api/slice/user-setting/types";
 import { MoldForm, MoldTable, MoldModals } from "./components";
+import { debounce, type DebouncedFunction } from "../../common/utils/debounce";
 
 export const Molds = memo(() => {
   const {
@@ -20,6 +25,7 @@ export const Molds = memo(() => {
     updateMold,
     deleteMold,
     queryParams,
+    setQueryParams,
   } = useMoldsStore();
   const { customers, fetchCustomers } = useCustomerStore();
   const { products, fetchProducts } = useProductsStore();
@@ -33,6 +39,22 @@ export const Molds = memo(() => {
 
   // 搜索状态
   const [searchText, setSearchText] = useState("");
+  const [statusFilter, setStatusFilter] = useState<string | undefined>(
+    undefined,
+  );
+  const [customerFilter, setCustomerFilter] = useState<string | undefined>(
+    undefined,
+  );
+  const [requirementLevelFilter, setRequirementLevelFilter] = useState<
+    string | undefined
+  >(undefined);
+  const [dateRange, setDateRange] = useState<
+    [Dayjs | null, Dayjs | null] | null
+  >(null);
+
+  // 枚举值
+  const [moldStatuses, setMoldStatuses] = useState<string[]>([]);
+  const [requirementLevels, setRequirementLevels] = useState<string[]>([]);
 
   // Modal状态
   const [isProductsModalVisible, setIsProductsModalVisible] = useState(false);
@@ -40,28 +62,167 @@ export const Molds = memo(() => {
   const [selectedProduct, setSelectedProduct] = useState<any>(null);
   const [isMoldInfoModalVisible, setIsMoldInfoModalVisible] = useState(false);
   const [currentMold, setCurrentMold] = useState<Mold | null>(null);
+  const isFilterLoadedRef = useRef(false);
+  const saveFilterTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const debouncedSearchRef = useRef<DebouncedFunction<
+    (value: string) => void
+  > | null>(null);
+  const lastQueryKeyRef = useRef<string>("");
+
+  const buildQueryKey = useCallback((params: Record<string, any>) => {
+    const sortedKeys = Object.keys(params).sort();
+    const normalized = sortedKeys.reduce<Record<string, any>>((acc, key) => {
+      acc[key] = params[key];
+      return acc;
+    }, {});
+    return JSON.stringify(normalized);
+  }, []);
+
+  const loadEnums = useCallback(async () => {
+    try {
+      const [statuses, levels] = await Promise.all([
+        moldService.getStatuses(),
+        moldService.getRequirementLevels(),
+      ]);
+      setMoldStatuses(statuses);
+      setRequirementLevels(levels);
+    } catch (error) {
+      console.error("Failed to fetch mold enums:", error);
+    }
+  }, []);
+
+  const loadFilterConfig = useCallback(async () => {
+    try {
+      const config = await userSettingApi.getMoldFilterConfig();
+      if (config) {
+        setSearchText(config.search || "");
+        setStatusFilter(config.status);
+        setCustomerFilter(config.customer_id);
+        setRequirementLevelFilter(config.requirement_level);
+        if (config.start_date || config.end_date) {
+          setDateRange([
+            config.start_date ? dayjs(config.start_date) : null,
+            config.end_date ? dayjs(config.end_date) : null,
+          ]);
+        } else {
+          setDateRange(null);
+        }
+        setQueryParams({
+          page: 1,
+          search: config.search || undefined,
+          status: config.status || undefined,
+          customer_id: config.customer_id || undefined,
+          requirement_level: config.requirement_level || undefined,
+          start_date: config.start_date || undefined,
+          end_date: config.end_date || undefined,
+        });
+      }
+    } catch (error) {
+      console.error("Failed to load mold filter config:", error);
+    } finally {
+      isFilterLoadedRef.current = true;
+    }
+  }, [setQueryParams]);
 
   useEffect(() => {
+    const queryKey = buildQueryKey(queryParams || {});
+    if (queryKey === lastQueryKeyRef.current) return;
+    lastQueryKeyRef.current = queryKey;
     fetchMolds(queryParams);
+  }, [buildQueryKey, fetchMolds, queryParams]);
+
+  useEffect(() => {
     fetchCustomers({ page: 1, size: 999 });
     fetchProducts({ page: 1, size: 999 });
     fetchPlastics({ page: 1, size: 999 });
     fetchSteels({ skip: 0, limit: 999 });
     fetchQuotations({ page: 1, size: 999 });
+    loadEnums();
+    loadFilterConfig();
   }, [
-    fetchMolds,
     fetchCustomers,
     fetchProducts,
     fetchPlastics,
     fetchSteels,
     fetchQuotations,
-    queryParams,
+    loadEnums,
+    loadFilterConfig,
+  ]);
+
+  useEffect(() => {
+    debouncedSearchRef.current = debounce((value: string) => {
+      const trimmedSearch = value.trim();
+      setQueryParams({
+        page: 1,
+        search: trimmedSearch || undefined,
+      });
+    }, 300);
+
+    return () => {
+      if (debouncedSearchRef.current?.cancel) {
+        debouncedSearchRef.current.cancel();
+      }
+    };
+  }, [setQueryParams]);
+
+  useEffect(() => {
+    const startDate = dateRange?.[0]?.toISOString();
+    const endDate = dateRange?.[1]?.toISOString();
+    setQueryParams({
+      page: 1,
+      status: statusFilter || undefined,
+      customer_id: customerFilter || undefined,
+      requirement_level: requirementLevelFilter || undefined,
+      start_date: startDate || undefined,
+      end_date: endDate || undefined,
+    });
+  }, [
+    statusFilter,
+    customerFilter,
+    requirementLevelFilter,
+    dateRange,
+    setQueryParams,
+  ]);
+
+  useEffect(() => {
+    if (!isFilterLoadedRef.current) return;
+    if (saveFilterTimeoutRef.current) {
+      clearTimeout(saveFilterTimeoutRef.current);
+    }
+
+    const config: MoldFilterConfig = {
+      search: searchText.trim() || undefined,
+      status: statusFilter || undefined,
+      customer_id: customerFilter || undefined,
+      requirement_level: requirementLevelFilter || undefined,
+      start_date: dateRange?.[0]?.toISOString(),
+      end_date: dateRange?.[1]?.toISOString(),
+    };
+
+    saveFilterTimeoutRef.current = setTimeout(async () => {
+      try {
+        await userSettingApi.updateMoldFilterConfig(config);
+      } catch (error) {
+        console.error("Failed to save mold filter config:", error);
+      }
+    }, 500);
+
+    return () => {
+      if (saveFilterTimeoutRef.current) {
+        clearTimeout(saveFilterTimeoutRef.current);
+      }
+    };
+  }, [
+    searchText,
+    statusFilter,
+    customerFilter,
+    requirementLevelFilter,
+    dateRange,
   ]);
 
   // 表格相关处理
   const handleTableChange = (pagination: any) => {
-    fetchMolds({
-      ...queryParams,
+    setQueryParams({
       page: pagination.current,
       size: pagination.pageSize,
     });
@@ -141,20 +302,36 @@ export const Molds = memo(() => {
 
   // 搜索相关处理
   const handleSearch = useCallback(() => {
-    fetchMolds({
-      ...queryParams,
-      q: searchText || undefined,
+    const trimmedSearch = searchText.trim();
+    setQueryParams({
+      page: 1,
+      search: trimmedSearch || undefined,
     });
-  }, [searchText, queryParams, fetchMolds]);
+  }, [searchText, setQueryParams]);
 
-  const handleSearchChange = (value: string) => {
+  const handleSearchChange = useCallback((value: string) => {
     setSearchText(value);
-  };
+    if (debouncedSearchRef.current) {
+      debouncedSearchRef.current(value);
+    }
+  }, []);
 
-  const handleReset = () => {
+  const handleReset = useCallback(() => {
     setSearchText("");
-    fetchMolds(queryParams);
-  };
+    setStatusFilter(undefined);
+    setCustomerFilter(undefined);
+    setRequirementLevelFilter(undefined);
+    setDateRange(null);
+    setQueryParams({
+      page: 1,
+      search: undefined,
+      status: undefined,
+      customer_id: undefined,
+      requirement_level: undefined,
+      start_date: undefined,
+      end_date: undefined,
+    });
+  }, [setQueryParams]);
 
   // Modal相关处理
   const handleShowMoldProducts = (mold: Mold, product?: any) => {
@@ -191,9 +368,20 @@ export const Molds = memo(() => {
         queryParams={queryParams}
         products={products}
         searchText={searchText}
+        statusOptions={moldStatuses}
+        requirementLevelOptions={requirementLevels}
+        customerOptions={customers}
+        statusFilter={statusFilter}
+        customerFilter={customerFilter}
+        requirementLevelFilter={requirementLevelFilter}
+        dateRange={dateRange}
         onSearchChange={handleSearchChange}
         onSearch={handleSearch}
         onReset={handleReset}
+        onStatusChange={setStatusFilter}
+        onCustomerChange={setCustomerFilter}
+        onRequirementLevelChange={setRequirementLevelFilter}
+        onDateRangeChange={setDateRange}
         onShowMoldInfo={handleShowMoldInfo}
         onShowMoldProducts={handleShowMoldProducts}
         onEdit={handleShowForm}

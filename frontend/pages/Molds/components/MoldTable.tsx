@@ -10,8 +10,11 @@ import {
   Image,
   Tag,
   Modal,
+  Select,
+  DatePicker,
 } from "antd";
 import type { TableProps } from "antd";
+import type { Dayjs } from "dayjs";
 import {
   PlusOutlined,
   EditOutlined,
@@ -19,12 +22,15 @@ import {
   HistoryOutlined,
 } from "@ant-design/icons";
 import type { Mold } from "../../../api/slice/mold/types";
+import { HighlightText } from "../../../components/HighlightText";
 import { useAuthStore } from "../../../stores/slice/useAuthStore";
 import { buildImageSrc, myAxios } from "../../../common/utils";
 import { getEnvironment } from "../../../common/utils/slice/getEnvironment";
 import { VersionHistoryModal } from "./VersionHistoryModal";
 
 const { confirm } = Modal;
+const { Option } = Select;
+const { RangePicker } = DatePicker;
 
 // 中文标签映射
 const STATUS_LABELS: Record<string, string> = {
@@ -42,9 +48,20 @@ interface MoldTableProps {
   queryParams: any;
   products: any[];
   searchText: string;
+  statusOptions: string[];
+  requirementLevelOptions: string[];
+  customerOptions: any[];
+  statusFilter?: string;
+  customerFilter?: string;
+  requirementLevelFilter?: string;
+  dateRange?: [Dayjs | null, Dayjs | null] | null;
   onSearchChange: (value: string) => void;
   onSearch: () => void;
   onReset: () => void;
+  onStatusChange: (value?: string) => void;
+  onCustomerChange: (value?: string) => void;
+  onRequirementLevelChange: (value?: string) => void;
+  onDateRangeChange: (value: [Dayjs | null, Dayjs | null] | null) => void;
   onShowMoldInfo: (mold: Mold) => void;
   onShowMoldProducts: (mold: Mold, product?: any) => void;
   onEdit: (mold: Mold) => void;
@@ -61,9 +78,20 @@ export const MoldTable = memo(
     queryParams,
     products,
     searchText,
+    statusOptions,
+    requirementLevelOptions,
+    customerOptions,
+    statusFilter,
+    customerFilter,
+    requirementLevelFilter,
+    dateRange,
     onSearchChange,
     onSearch,
     onReset,
+    onStatusChange,
+    onCustomerChange,
+    onRequirementLevelChange,
+    onDateRangeChange,
     onShowMoldInfo,
     onShowMoldProducts,
     onEdit,
@@ -108,9 +136,6 @@ export const MoldTable = memo(
       [apiBaseUrl, token],
     );
 
-    const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(
-      null,
-    );
     const [contextMenu, setContextMenu] = useState<{
       visible: boolean;
       x: number;
@@ -130,20 +155,8 @@ export const MoldTable = memo(
     const handleSearchChange = useCallback(
       (value: string) => {
         onSearchChange(value);
-
-        // 清除之前的定时器
-        if (searchTimeout) {
-          clearTimeout(searchTimeout);
-        }
-
-        // 设置新的定时器，500ms后执行搜索
-        const timeout = setTimeout(() => {
-          onSearch();
-        }, 500);
-
-        setSearchTimeout(timeout);
       },
-      [searchTimeout, onSearch, onSearchChange],
+      [onSearchChange],
     );
 
     const handleDelete = (id: string) => {
@@ -205,12 +218,18 @@ export const MoldTable = memo(
         dataIndex: "mold_number",
         key: "mold_number",
         width: 120,
+        render: (value: string) => (
+          <HighlightText text={value || ""} keyword={searchText} />
+        ),
       },
       {
         title: "模具名称",
         dataIndex: "mold_name",
         key: "mold_name",
         width: 150,
+        render: (value: string) => (
+          <HighlightText text={value || ""} keyword={searchText} />
+        ),
       },
       {
         title: "状态",
@@ -228,6 +247,9 @@ export const MoldTable = memo(
         dataIndex: "location",
         key: "location",
         width: 120,
+        render: (value: string) => (
+          <HighlightText text={value || ""} keyword={searchText} />
+        ),
       },
       {
         title: "产品",
@@ -385,7 +407,7 @@ export const MoldTable = memo(
           <Row gutter={16} align="middle">
             <Col span={16}>
               <Input.Search
-                placeholder="搜索模具编号或名称"
+                placeholder="搜索模具编号、名称、类型、位置等"
                 allowClear
                 value={searchText}
                 onChange={(e) => handleSearchChange(e.target.value)}
@@ -399,6 +421,65 @@ export const MoldTable = memo(
                   添加模具
                 </Button>
               </Space>
+            </Col>
+          </Row>
+          <Row gutter={16} style={{ marginTop: 12 }}>
+            <Col span={6}>
+              <Select
+                allowClear
+                placeholder="状态"
+                style={{ width: "100%" }}
+                value={statusFilter}
+                onChange={(value) => onStatusChange(value || undefined)}
+              >
+                {statusOptions.map((status) => (
+                  <Option key={status} value={status}>
+                    {STATUS_LABELS[status] || status}
+                  </Option>
+                ))}
+              </Select>
+            </Col>
+            <Col span={6}>
+              <Select
+                allowClear
+                placeholder="客户"
+                showSearch
+                optionFilterProp="children"
+                style={{ width: "100%" }}
+                value={customerFilter}
+                onChange={(value) => onCustomerChange(value || undefined)}
+              >
+                {customerOptions.map((customer) => (
+                  <Option key={customer.id} value={customer.id}>
+                    {customer.name}
+                  </Option>
+                ))}
+              </Select>
+            </Col>
+            <Col span={6}>
+              <Select
+                allowClear
+                placeholder="需求等级"
+                style={{ width: "100%" }}
+                value={requirementLevelFilter}
+                onChange={(value) =>
+                  onRequirementLevelChange(value || undefined)
+                }
+              >
+                {requirementLevelOptions.map((level) => (
+                  <Option key={level} value={level}>
+                    {level}
+                  </Option>
+                ))}
+              </Select>
+            </Col>
+            <Col span={6}>
+              <RangePicker
+                style={{ width: "100%" }}
+                value={dateRange || undefined}
+                onChange={(value) => onDateRangeChange(value ?? null)}
+                placeholder={["开始日期", "结束日期"]}
+              />
             </Col>
           </Row>
         </div>

@@ -94,9 +94,13 @@ export interface MoldQuery {
   page?: number;
   size?: number;
   q?: string;
+  search?: string;
   customer_id?: string;
   quotation_id?: string;
   steel_id?: string;
   plastic_id?: string;
   status?: string;
+  start_date?: string;
+  end_date?: string;
+  requirement_level?: string;
 }

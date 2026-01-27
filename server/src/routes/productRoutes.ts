@@ -150,6 +150,7 @@ export class ProductRoutes {
       const params: ProductQuery = {
         skip: req.query.skip ? parseInt(String(req.query.skip)) : undefined,
         limit: req.query.limit ? parseInt(String(req.query.limit)) : undefined,
+        search: (req.query.search as string) || undefined,
         product_number: (req.query.product_number as string) || undefined,
         product_name: (req.query.product_name as string) || undefined,
         product_type: (req.query.product_type as string) || undefined,
