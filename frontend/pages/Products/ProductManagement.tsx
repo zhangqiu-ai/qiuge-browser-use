@@ -1,4 +1,4 @@
-import { useEffect, useState, memo, useCallback, useRef, useMemo } from "react";
+import { useEffect, useState, memo, useCallback, useRef } from "react";
 import { Alert, message } from "antd";
 import { useProductsStore } from "../../stores/slice/useProductsStore";
 import { useCustomerStore } from "../../stores/slice/useCustomerStore";
@@ -37,25 +37,6 @@ export const ProductManagement = memo(() => {
 
   // 搜索状态
   const [searchText, setSearchText] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string | undefined>(
-    undefined,
-  );
-  const [productTypeFilter, setProductTypeFilter] = useState<
-    string | undefined
-  >(undefined);
-  const [customerFilter, setCustomerFilter] = useState<string | undefined>(
-    undefined,
-  );
-  const [moldFilter, setMoldFilter] = useState<string | undefined>(undefined);
-  const [plasticFilter, setPlasticFilter] = useState<string | undefined>(
-    undefined,
-  );
-  const [quotationFilter, setQuotationFilter] = useState<string | undefined>(
-    undefined,
-  );
-  const [isActiveFilter, setIsActiveFilter] = useState<boolean | undefined>(
-    undefined,
-  );
 
   // Modal状态
   const [isProductModalVisible, setIsProductModalVisible] = useState(false);
@@ -66,50 +47,14 @@ export const ProductManagement = memo(() => {
     (value: string) => void
   > | null>(null);
 
-  const productTypeOptions = useMemo(() => {
-    const uniqueTypes = Array.from(
-      new Set(
-        products
-          .map((product) => product.product_type)
-          .filter((type) => typeof type === "string" && type.trim()),
-      ),
-    ) as string[];
-    if (productTypeFilter && !uniqueTypes.includes(productTypeFilter)) {
-      return [productTypeFilter, ...uniqueTypes];
-    }
-    return uniqueTypes;
-  }, [products, productTypeFilter]);
-
-  const statusOptions = useMemo(
-    () => Object.keys(productStatuses || {}),
-    [productStatuses],
-  );
-
   const loadFilterConfig = useCallback(async () => {
     try {
       const config = await userSettingApi.getProductFilterConfig();
       if (config) {
         setSearchText(config.search || "");
-        setStatusFilter(config.status);
-        setProductTypeFilter(config.product_type);
-        setCustomerFilter(config.customer_id);
-        setMoldFilter(config.mold_id);
-        setPlasticFilter(config.plastic_id);
-        setQuotationFilter(config.quotation_id);
-        setIsActiveFilter(
-          config.is_active === undefined ? undefined : config.is_active,
-        );
         setQueryParams({
           page: 1,
           search: config.search || undefined,
-          status: config.status || undefined,
-          product_type: config.product_type || undefined,
-          customer_id: config.customer_id || undefined,
-          mold_id: config.mold_id || undefined,
-          plastic_id: config.plastic_id || undefined,
-          quotation_id: config.quotation_id || undefined,
-          is_active:
-            config.is_active === undefined ? undefined : config.is_active,
         });
       }
     } catch (error) {
@@ -156,28 +101,6 @@ export const ProductManagement = memo(() => {
   }, [setQueryParams]);
 
   useEffect(() => {
-    setQueryParams({
-      page: 1,
-      status: statusFilter || undefined,
-      product_type: productTypeFilter || undefined,
-      customer_id: customerFilter || undefined,
-      mold_id: moldFilter || undefined,
-      plastic_id: plasticFilter || undefined,
-      quotation_id: quotationFilter || undefined,
-      is_active: isActiveFilter,
-    });
-  }, [
-    statusFilter,
-    productTypeFilter,
-    customerFilter,
-    moldFilter,
-    plasticFilter,
-    quotationFilter,
-    isActiveFilter,
-    setQueryParams,
-  ]);
-
-  useEffect(() => {
     if (!isFilterLoadedRef.current) return;
     if (saveFilterTimeoutRef.current) {
       clearTimeout(saveFilterTimeoutRef.current);
@@ -185,13 +108,6 @@ export const ProductManagement = memo(() => {
 
     const config: ProductFilterConfig = {
       search: searchText.trim() || undefined,
-      status: statusFilter || undefined,
-      product_type: productTypeFilter || undefined,
-      customer_id: customerFilter || undefined,
-      mold_id: moldFilter || undefined,
-      plastic_id: plasticFilter || undefined,
-      quotation_id: quotationFilter || undefined,
-      is_active: isActiveFilter,
     };
 
     saveFilterTimeoutRef.current = setTimeout(async () => {
@@ -207,16 +123,7 @@ export const ProductManagement = memo(() => {
         clearTimeout(saveFilterTimeoutRef.current);
       }
     };
-  }, [
-    searchText,
-    statusFilter,
-    productTypeFilter,
-    customerFilter,
-    moldFilter,
-    plasticFilter,
-    quotationFilter,
-    isActiveFilter,
-  ]);
+  }, [searchText]);
 
   // 表格相关处理
   const handleTableChange = (pagination: any) => {
@@ -268,23 +175,9 @@ export const ProductManagement = memo(() => {
 
   const handleReset = useCallback(() => {
     setSearchText("");
-    setStatusFilter(undefined);
-    setProductTypeFilter(undefined);
-    setCustomerFilter(undefined);
-    setMoldFilter(undefined);
-    setPlasticFilter(undefined);
-    setQuotationFilter(undefined);
-    setIsActiveFilter(undefined);
     setQueryParams({
       page: 1,
       search: undefined,
-      status: undefined,
-      product_type: undefined,
-      customer_id: undefined,
-      mold_id: undefined,
-      plastic_id: undefined,
-      quotation_id: undefined,
-      is_active: undefined,
     });
   }, [setQueryParams]);
 
@@ -315,29 +208,9 @@ export const ProductManagement = memo(() => {
         isLoading={isLoading}
         queryParams={queryParams}
         searchText={searchText}
-        statusOptions={statusOptions}
-        productTypeOptions={productTypeOptions}
-        customerOptions={customers}
-        moldOptions={molds}
-        plasticOptions={plastics}
-        quotationOptions={quotations}
-        statusFilter={statusFilter}
-        productTypeFilter={productTypeFilter}
-        customerFilter={customerFilter}
-        moldFilter={moldFilter}
-        plasticFilter={plasticFilter}
-        quotationFilter={quotationFilter}
-        isActiveFilter={isActiveFilter}
         onSearchChange={handleSearchChange}
         onSearch={handleSearch}
         onReset={handleReset}
-        onStatusChange={setStatusFilter}
-        onProductTypeChange={setProductTypeFilter}
-        onCustomerChange={setCustomerFilter}
-        onMoldChange={setMoldFilter}
-        onPlasticChange={setPlasticFilter}
-        onQuotationChange={setQuotationFilter}
-        onIsActiveChange={setIsActiveFilter}
         onShowProductInfo={handleShowProductInfo}
         onEdit={handleShowForm}
         onDelete={handleDelete}

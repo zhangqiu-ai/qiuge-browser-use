@@ -10,11 +10,8 @@ import {
   Image,
   Tag,
   Modal,
-  Select,
-  DatePicker,
 } from "antd";
 import type { TableProps } from "antd";
-import type { Dayjs } from "dayjs";
 import {
   PlusOutlined,
   EditOutlined,
@@ -23,14 +20,13 @@ import {
 } from "@ant-design/icons";
 import type { Mold } from "../../../api/slice/mold/types";
 import { HighlightText } from "../../../components/HighlightText";
+import { ColumnFilterDropdown } from "../../JobTasks/RegularTasks/components/ColumnFilterDropdown";
 import { useAuthStore } from "../../../stores/slice/useAuthStore";
 import { buildImageSrc, myAxios } from "../../../common/utils";
 import { getEnvironment } from "../../../common/utils/slice/getEnvironment";
 import { VersionHistoryModal } from "./VersionHistoryModal";
 
 const { confirm } = Modal;
-const { Option } = Select;
-const { RangePicker } = DatePicker;
 
 // 中文标签映射
 const STATUS_LABELS: Record<string, string> = {
@@ -48,20 +44,9 @@ interface MoldTableProps {
   queryParams: any;
   products: any[];
   searchText: string;
-  statusOptions: string[];
-  requirementLevelOptions: string[];
-  customerOptions: any[];
-  statusFilter?: string;
-  customerFilter?: string;
-  requirementLevelFilter?: string;
-  dateRange?: [Dayjs | null, Dayjs | null] | null;
   onSearchChange: (value: string) => void;
   onSearch: () => void;
   onReset: () => void;
-  onStatusChange: (value?: string) => void;
-  onCustomerChange: (value?: string) => void;
-  onRequirementLevelChange: (value?: string) => void;
-  onDateRangeChange: (value: [Dayjs | null, Dayjs | null] | null) => void;
   onShowMoldInfo: (mold: Mold) => void;
   onShowMoldProducts: (mold: Mold, product?: any) => void;
   onEdit: (mold: Mold) => void;
@@ -78,20 +63,9 @@ export const MoldTable = memo(
     queryParams,
     products,
     searchText,
-    statusOptions,
-    requirementLevelOptions,
-    customerOptions,
-    statusFilter,
-    customerFilter,
-    requirementLevelFilter,
-    dateRange,
     onSearchChange,
     onSearch,
     onReset,
-    onStatusChange,
-    onCustomerChange,
-    onRequirementLevelChange,
-    onDateRangeChange,
     onShowMoldInfo,
     onShowMoldProducts,
     onEdit,
@@ -152,6 +126,15 @@ export const MoldTable = memo(
     const [selectedMoldForVersion, setSelectedMoldForVersion] =
       useState<Mold | null>(null);
 
+    const [tableFilters, setTableFilters] = useState<Record<string, any[]>>({});
+    const [tableSort, setTableSort] = useState<{
+      column: string | null;
+      direction: "asc" | "desc" | null;
+    }>({
+      column: null,
+      direction: null,
+    });
+
     const handleSearchChange = useCallback(
       (value: string) => {
         onSearchChange(value);
@@ -168,6 +151,152 @@ export const MoldTable = memo(
         },
       });
     };
+
+    const handleReset = useCallback(() => {
+      try {
+        setTableFilters({});
+        setTableSort({ column: null, direction: null });
+        onReset();
+        return true;
+      } catch (error) {
+        console.error("[MoldTable] Failed to reset filters:", error);
+        return false;
+      }
+    }, [onReset]);
+
+    const handleFilterChange = useCallback((column: string, values: any[]) => {
+      try {
+        setTableFilters((prev) => ({
+          ...prev,
+          [column]: values,
+        }));
+        return values;
+      } catch (error) {
+        console.error("[MoldTable] Failed to update filters:", error);
+        return [];
+      }
+    }, []);
+
+    const handleClearFilter = useCallback((column: string) => {
+      try {
+        setTableFilters((prev) => {
+          const next = { ...prev };
+          delete next[column];
+          return next;
+        });
+        return column;
+      } catch (error) {
+        console.error("[MoldTable] Failed to clear filters:", error);
+        return column;
+      }
+    }, []);
+
+    const handleSortChange = useCallback(
+      (column: string, direction: "asc" | "desc" | null) => {
+        try {
+          setTableSort({ column, direction });
+          return { column, direction };
+        } catch (error) {
+          console.error("[MoldTable] Failed to update sort:", error);
+          return { column: null, direction: null };
+        }
+      },
+      [],
+    );
+
+    const moldRows = useMemo(() => {
+      try {
+        return molds.map((mold) => {
+          const relatedProducts = products.filter(
+            (product) => product.mold_id === mold.id,
+          );
+          const productNames = relatedProducts
+            .map((product) => product.product_name)
+            .filter((name) => typeof name === "string" && name.trim());
+          return {
+            ...mold,
+            product_names: productNames.join(", "),
+          };
+        });
+      } catch (error) {
+        console.error("[MoldTable] Failed to build row data:", error);
+        return molds;
+      }
+    }, [molds, products]);
+
+    const getFilterValue = useCallback((mold: Mold, column: string) => {
+      try {
+        const rawValue = (mold as Record<string, any>)[column];
+        if (rawValue === "") return null;
+        return rawValue ?? null;
+      } catch (error) {
+        console.error("[MoldTable] Failed to read filter value:", error);
+        return null;
+      }
+    }, []);
+
+    const getSortValue = useCallback((mold: Mold, column: string) => {
+      try {
+        const rawValue = (mold as Record<string, any>)[column];
+        if (rawValue === "" || rawValue === null || rawValue === undefined) {
+          return null;
+        }
+        return rawValue;
+      } catch (error) {
+        console.error("[MoldTable] Failed to read sort value:", error);
+        return null;
+      }
+    }, []);
+
+    const filteredMolds = useMemo(() => {
+      try {
+        if (!moldRows || moldRows.length === 0) return [];
+        const activeFilters = Object.entries(tableFilters).filter(
+          ([, values]) => values && values.length > 0,
+        );
+        if (activeFilters.length === 0) return moldRows;
+        return moldRows.filter((mold) =>
+          activeFilters.every(([column, values]) => {
+            const rawValue = getFilterValue(mold, column);
+            if (rawValue === null || rawValue === undefined) {
+              return values.some((value) => value === null);
+            }
+            return values.some((value) => value === rawValue);
+          }),
+        );
+      } catch (error) {
+        console.error("[MoldTable] Failed to filter molds:", error);
+        return moldRows;
+      }
+    }, [moldRows, tableFilters, getFilterValue]);
+
+    const sortedMolds = useMemo(() => {
+      try {
+        if (!tableSort.column || !tableSort.direction) return filteredMolds;
+        const { column, direction } = tableSort;
+        const sorted = [...filteredMolds];
+        sorted.sort((a, b) => {
+          const aValue = getSortValue(a, column);
+          const bValue = getSortValue(b, column);
+          if (aValue === null && bValue === null) return 0;
+          if (aValue === null) return direction === "asc" ? 1 : -1;
+          if (bValue === null) return direction === "asc" ? -1 : 1;
+          const compareResult = String(aValue).localeCompare(
+            String(bValue),
+            "zh-CN",
+            {
+              numeric: true,
+              sensitivity: "base",
+            },
+          );
+          return direction === "asc" ? compareResult : -compareResult;
+        });
+        return sorted;
+      } catch (error) {
+        console.error("[MoldTable] Failed to sort molds:", error);
+        return filteredMolds;
+      }
+    }, [filteredMolds, getSortValue, tableSort]);
 
     const handleRowClick = (record: Mold, event?: React.MouseEvent) => {
       // 如果点击的是图片相关元素，不触发行点击事件
@@ -214,7 +343,24 @@ export const MoldTable = memo(
 
     const columns: TableProps<Mold>["columns"] = [
       {
-        title: "模具编号",
+        title: (
+          <ColumnFilterDropdown
+            column={{
+              title: "模具编号",
+              dataIndex: "mold_number",
+              key: "mold_number",
+              sortable: true,
+            }}
+            data={moldRows}
+            onFilter={handleFilterChange}
+            onSort={handleSortChange}
+            onClearFilter={handleClearFilter}
+            currentFilter={tableFilters.mold_number || []}
+            currentSort={tableSort}
+          >
+            <span>模具编号</span>
+          </ColumnFilterDropdown>
+        ),
         dataIndex: "mold_number",
         key: "mold_number",
         width: 120,
@@ -223,7 +369,24 @@ export const MoldTable = memo(
         ),
       },
       {
-        title: "模具名称",
+        title: (
+          <ColumnFilterDropdown
+            column={{
+              title: "模具名称",
+              dataIndex: "mold_name",
+              key: "mold_name",
+              sortable: true,
+            }}
+            data={moldRows}
+            onFilter={handleFilterChange}
+            onSort={handleSortChange}
+            onClearFilter={handleClearFilter}
+            currentFilter={tableFilters.mold_name || []}
+            currentSort={tableSort}
+          >
+            <span>模具名称</span>
+          </ColumnFilterDropdown>
+        ),
         dataIndex: "mold_name",
         key: "mold_name",
         width: 150,
@@ -232,7 +395,25 @@ export const MoldTable = memo(
         ),
       },
       {
-        title: "状态",
+        title: (
+          <ColumnFilterDropdown
+            column={{
+              title: "状态",
+              dataIndex: "status",
+              key: "status",
+              sortable: true,
+            }}
+            data={moldRows}
+            onFilter={handleFilterChange}
+            onSort={handleSortChange}
+            onClearFilter={handleClearFilter}
+            currentFilter={tableFilters.status || []}
+            currentSort={tableSort}
+            valueFormatter={(value) => STATUS_LABELS[value] || String(value)}
+          >
+            <span>状态</span>
+          </ColumnFilterDropdown>
+        ),
         dataIndex: "status",
         key: "status",
         width: 100,
@@ -243,7 +424,24 @@ export const MoldTable = memo(
         ),
       },
       {
-        title: "位置",
+        title: (
+          <ColumnFilterDropdown
+            column={{
+              title: "位置",
+              dataIndex: "location",
+              key: "location",
+              sortable: true,
+            }}
+            data={moldRows}
+            onFilter={handleFilterChange}
+            onSort={handleSortChange}
+            onClearFilter={handleClearFilter}
+            currentFilter={tableFilters.location || []}
+            currentSort={tableSort}
+          >
+            <span>位置</span>
+          </ColumnFilterDropdown>
+        ),
         dataIndex: "location",
         key: "location",
         width: 120,
@@ -252,8 +450,26 @@ export const MoldTable = memo(
         ),
       },
       {
-        title: "产品",
-        key: "products",
+        title: (
+          <ColumnFilterDropdown
+            column={{
+              title: "产品",
+              dataIndex: "product_names",
+              key: "product_names",
+              sortable: true,
+            }}
+            data={moldRows}
+            onFilter={handleFilterChange}
+            onSort={handleSortChange}
+            onClearFilter={handleClearFilter}
+            currentFilter={tableFilters.product_names || []}
+            currentSort={tableSort}
+          >
+            <span>产品</span>
+          </ColumnFilterDropdown>
+        ),
+        dataIndex: "product_names",
+        key: "product_names",
         width: 200,
         render: (_, record) => {
           // 查找该模具关联的产品
@@ -416,70 +632,11 @@ export const MoldTable = memo(
             </Col>
             <Col span={8} style={{ textAlign: "right" }}>
               <Space>
-                <Button onClick={onReset}>重置</Button>
+                <Button onClick={handleReset}>重置</Button>
                 <Button type="primary" icon={<PlusOutlined />} onClick={onAdd}>
                   添加模具
                 </Button>
               </Space>
-            </Col>
-          </Row>
-          <Row gutter={16} style={{ marginTop: 12 }}>
-            <Col span={6}>
-              <Select
-                allowClear
-                placeholder="状态"
-                style={{ width: "100%" }}
-                value={statusFilter}
-                onChange={(value) => onStatusChange(value || undefined)}
-              >
-                {statusOptions.map((status) => (
-                  <Option key={status} value={status}>
-                    {STATUS_LABELS[status] || status}
-                  </Option>
-                ))}
-              </Select>
-            </Col>
-            <Col span={6}>
-              <Select
-                allowClear
-                placeholder="客户"
-                showSearch
-                optionFilterProp="children"
-                style={{ width: "100%" }}
-                value={customerFilter}
-                onChange={(value) => onCustomerChange(value || undefined)}
-              >
-                {customerOptions.map((customer) => (
-                  <Option key={customer.id} value={customer.id}>
-                    {customer.name}
-                  </Option>
-                ))}
-              </Select>
-            </Col>
-            <Col span={6}>
-              <Select
-                allowClear
-                placeholder="需求等级"
-                style={{ width: "100%" }}
-                value={requirementLevelFilter}
-                onChange={(value) =>
-                  onRequirementLevelChange(value || undefined)
-                }
-              >
-                {requirementLevelOptions.map((level) => (
-                  <Option key={level} value={level}>
-                    {level}
-                  </Option>
-                ))}
-              </Select>
-            </Col>
-            <Col span={6}>
-              <RangePicker
-                style={{ width: "100%" }}
-                value={dateRange || undefined}
-                onChange={(value) => onDateRangeChange(value ?? null)}
-                placeholder={["开始日期", "结束日期"]}
-              />
             </Col>
           </Row>
         </div>
@@ -488,7 +645,7 @@ export const MoldTable = memo(
         <Spin spinning={isLoading}>
           <Table
             columns={columns}
-            dataSource={molds}
+            dataSource={sortedMolds}
             rowKey="id"
             scroll={{ x: 1000 }}
             pagination={{

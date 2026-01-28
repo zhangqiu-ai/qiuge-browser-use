@@ -10,7 +10,6 @@ import {
   Image,
   Tag,
   Modal,
-  Select,
 } from "antd";
 import type { TableProps } from "antd";
 import {
@@ -21,13 +20,13 @@ import {
 } from "@ant-design/icons";
 import type { Product } from "../../../api/slice/product/types";
 import { HighlightText } from "../../../components/HighlightText";
+import { ColumnFilterDropdown } from "../../JobTasks/RegularTasks/components/ColumnFilterDropdown";
 import { useAuthStore } from "../../../stores/slice/useAuthStore";
 import { buildImageSrc, myAxios } from "../../../common/utils";
 import { getEnvironment } from "../../../common/utils/slice/getEnvironment";
 import { ProductVersionHistoryModal } from "./ProductVersionHistoryModal";
 
 const { confirm } = Modal;
-const { Option } = Select;
 
 interface ProductTableProps {
   products: Product[];
@@ -35,29 +34,9 @@ interface ProductTableProps {
   isLoading: boolean;
   queryParams: any;
   searchText: string;
-  statusOptions: string[];
-  productTypeOptions: string[];
-  customerOptions: any[];
-  moldOptions: any[];
-  plasticOptions: any[];
-  quotationOptions: any[];
-  statusFilter?: string;
-  productTypeFilter?: string;
-  customerFilter?: string;
-  moldFilter?: string;
-  plasticFilter?: string;
-  quotationFilter?: string;
-  isActiveFilter?: boolean;
   onSearchChange: (value: string) => void;
   onSearch: () => void;
   onReset: () => void;
-  onStatusChange: (value?: string) => void;
-  onProductTypeChange: (value?: string) => void;
-  onCustomerChange: (value?: string) => void;
-  onMoldChange: (value?: string) => void;
-  onPlasticChange: (value?: string) => void;
-  onQuotationChange: (value?: string) => void;
-  onIsActiveChange: (value?: boolean) => void;
   onShowProductInfo: (product: Product) => void;
   onEdit: (product: Product) => void;
   onDelete: (id: string) => void;
@@ -72,29 +51,9 @@ export const ProductTable = memo(
     isLoading,
     queryParams,
     searchText,
-    statusOptions,
-    productTypeOptions,
-    customerOptions,
-    moldOptions,
-    plasticOptions,
-    quotationOptions,
-    statusFilter,
-    productTypeFilter,
-    customerFilter,
-    moldFilter,
-    plasticFilter,
-    quotationFilter,
-    isActiveFilter,
     onSearchChange,
     onSearch,
     onReset,
-    onStatusChange,
-    onProductTypeChange,
-    onCustomerChange,
-    onMoldChange,
-    onPlasticChange,
-    onQuotationChange,
-    onIsActiveChange,
     onShowProductInfo,
     onEdit,
     onDelete,
@@ -154,6 +113,15 @@ export const ProductTable = memo(
     const [selectedProductForVersion, setSelectedProductForVersion] =
       useState<Product | null>(null);
 
+    const [tableFilters, setTableFilters] = useState<Record<string, any[]>>({});
+    const [tableSort, setTableSort] = useState<{
+      column: string | null;
+      direction: "asc" | "desc" | null;
+    }>({
+      column: null,
+      direction: null,
+    });
+
     const handleSearchChange = useCallback(
       (value: string) => {
         onSearchChange(value);
@@ -170,6 +138,139 @@ export const ProductTable = memo(
         },
       });
     };
+
+    const handleReset = useCallback(() => {
+      try {
+        setTableFilters({});
+        setTableSort({ column: null, direction: null });
+        onReset();
+        return true;
+      } catch (error) {
+        console.error("[ProductTable] Failed to reset filters:", error);
+        return false;
+      }
+    }, [onReset]);
+
+    const handleFilterChange = useCallback((column: string, values: any[]) => {
+      try {
+        setTableFilters((prev) => ({
+          ...prev,
+          [column]: values,
+        }));
+        return values;
+      } catch (error) {
+        console.error("[ProductTable] Failed to update filters:", error);
+        return [];
+      }
+    }, []);
+
+    const handleClearFilter = useCallback((column: string) => {
+      try {
+        setTableFilters((prev) => {
+          const next = { ...prev };
+          delete next[column];
+          return next;
+        });
+        return column;
+      } catch (error) {
+        console.error("[ProductTable] Failed to clear filters:", error);
+        return column;
+      }
+    }, []);
+
+    const handleSortChange = useCallback(
+      (column: string, direction: "asc" | "desc" | null) => {
+        try {
+          setTableSort({ column, direction });
+          return { column, direction };
+        } catch (error) {
+          console.error("[ProductTable] Failed to update sort:", error);
+          return { column: null, direction: null };
+        }
+      },
+      [],
+    );
+
+    const getFilterValue = useCallback((product: Product, column: string) => {
+      try {
+        const rawValue = (product as Record<string, any>)[column];
+        if (rawValue === "") return null;
+        return rawValue ?? null;
+      } catch (error) {
+        console.error("[ProductTable] Failed to read filter value:", error);
+        return null;
+      }
+    }, []);
+
+    const getSortValue = useCallback((product: Product, column: string) => {
+      try {
+        const rawValue = (product as Record<string, any>)[column];
+        if (rawValue === "" || rawValue === null || rawValue === undefined) {
+          return null;
+        }
+        if (column === "annual_demand" || column === "unit_cost") {
+          const numericValue = Number(rawValue);
+          return Number.isNaN(numericValue) ? null : numericValue;
+        }
+        return rawValue;
+      } catch (error) {
+        console.error("[ProductTable] Failed to read sort value:", error);
+        return null;
+      }
+    }, []);
+
+    const filteredProducts = useMemo(() => {
+      try {
+        if (!products || products.length === 0) return [];
+        const activeFilters = Object.entries(tableFilters).filter(
+          ([, values]) => values && values.length > 0,
+        );
+        if (activeFilters.length === 0) return products;
+        return products.filter((product) =>
+          activeFilters.every(([column, values]) => {
+            const rawValue = getFilterValue(product, column);
+            if (rawValue === null || rawValue === undefined) {
+              return values.some((value) => value === null);
+            }
+            return values.some((value) => value === rawValue);
+          }),
+        );
+      } catch (error) {
+        console.error("[ProductTable] Failed to filter products:", error);
+        return products;
+      }
+    }, [products, tableFilters, getFilterValue]);
+
+    const sortedProducts = useMemo(() => {
+      try {
+        if (!tableSort.column || !tableSort.direction) return filteredProducts;
+        const { column, direction } = tableSort;
+        const sorted = [...filteredProducts];
+        sorted.sort((a, b) => {
+          const aValue = getSortValue(a, column);
+          const bValue = getSortValue(b, column);
+          if (aValue === null && bValue === null) return 0;
+          if (aValue === null) return direction === "asc" ? 1 : -1;
+          if (bValue === null) return direction === "asc" ? -1 : 1;
+          if (typeof aValue === "number" && typeof bValue === "number") {
+            return direction === "asc" ? aValue - bValue : bValue - aValue;
+          }
+          const compareResult = String(aValue).localeCompare(
+            String(bValue),
+            "zh-CN",
+            {
+              numeric: true,
+              sensitivity: "base",
+            },
+          );
+          return direction === "asc" ? compareResult : -compareResult;
+        });
+        return sorted;
+      } catch (error) {
+        console.error("[ProductTable] Failed to sort products:", error);
+        return filteredProducts;
+      }
+    }, [filteredProducts, getSortValue, tableSort]);
 
     const handleRowClick = (record: Product, event?: React.MouseEvent) => {
       // 如果点击的是图片相关元素，不触发行点击事件
@@ -227,7 +328,24 @@ export const ProductTable = memo(
 
     const columns: TableProps<Product>["columns"] = [
       {
-        title: "产品编号",
+        title: (
+          <ColumnFilterDropdown
+            column={{
+              title: "产品编号",
+              dataIndex: "product_number",
+              key: "product_number",
+              sortable: true,
+            }}
+            data={products}
+            onFilter={handleFilterChange}
+            onSort={handleSortChange}
+            onClearFilter={handleClearFilter}
+            currentFilter={tableFilters.product_number || []}
+            currentSort={tableSort}
+          >
+            <span>产品编号</span>
+          </ColumnFilterDropdown>
+        ),
         dataIndex: "product_number",
         key: "product_number",
         width: 120,
@@ -236,7 +354,24 @@ export const ProductTable = memo(
         ),
       },
       {
-        title: "产品名称",
+        title: (
+          <ColumnFilterDropdown
+            column={{
+              title: "产品名称",
+              dataIndex: "product_name",
+              key: "product_name",
+              sortable: true,
+            }}
+            data={products}
+            onFilter={handleFilterChange}
+            onSort={handleSortChange}
+            onClearFilter={handleClearFilter}
+            currentFilter={tableFilters.product_name || []}
+            currentSort={tableSort}
+          >
+            <span>产品名称</span>
+          </ColumnFilterDropdown>
+        ),
         dataIndex: "product_name",
         key: "product_name",
         width: 150,
@@ -245,7 +380,24 @@ export const ProductTable = memo(
         ),
       },
       {
-        title: "产品类型",
+        title: (
+          <ColumnFilterDropdown
+            column={{
+              title: "产品类型",
+              dataIndex: "product_type",
+              key: "product_type",
+              sortable: true,
+            }}
+            data={products}
+            onFilter={handleFilterChange}
+            onSort={handleSortChange}
+            onClearFilter={handleClearFilter}
+            currentFilter={tableFilters.product_type || []}
+            currentSort={tableSort}
+          >
+            <span>产品类型</span>
+          </ColumnFilterDropdown>
+        ),
         dataIndex: "product_type",
         key: "product_type",
         width: 120,
@@ -254,7 +406,24 @@ export const ProductTable = memo(
         ),
       },
       {
-        title: "状态",
+        title: (
+          <ColumnFilterDropdown
+            column={{
+              title: "状态",
+              dataIndex: "status",
+              key: "status",
+              sortable: true,
+            }}
+            data={products}
+            onFilter={handleFilterChange}
+            onSort={handleSortChange}
+            onClearFilter={handleClearFilter}
+            currentFilter={tableFilters.status || []}
+            currentSort={tableSort}
+          >
+            <span>状态</span>
+          </ColumnFilterDropdown>
+        ),
         dataIndex: "status",
         key: "status",
         width: 100,
@@ -263,14 +432,54 @@ export const ProductTable = memo(
         ),
       },
       {
-        title: "年需求量",
+        title: (
+          <ColumnFilterDropdown
+            column={{
+              title: "年需求量",
+              dataIndex: "annual_demand",
+              key: "annual_demand",
+              sortable: true,
+            }}
+            data={products}
+            onFilter={handleFilterChange}
+            onSort={handleSortChange}
+            onClearFilter={handleClearFilter}
+            currentFilter={tableFilters.annual_demand || []}
+            currentSort={tableSort}
+            valueFormatter={(value) =>
+              typeof value === "number" ? value.toLocaleString() : String(value)
+            }
+          >
+            <span>年需求量</span>
+          </ColumnFilterDropdown>
+        ),
         dataIndex: "annual_demand",
         key: "annual_demand",
         width: 100,
         render: (value: number) => (value ? value.toLocaleString() : "-"),
       },
       {
-        title: "单位成本",
+        title: (
+          <ColumnFilterDropdown
+            column={{
+              title: "单位成本",
+              dataIndex: "unit_cost",
+              key: "unit_cost",
+              sortable: true,
+            }}
+            data={products}
+            onFilter={handleFilterChange}
+            onSort={handleSortChange}
+            onClearFilter={handleClearFilter}
+            currentFilter={tableFilters.unit_cost || []}
+            currentSort={tableSort}
+            valueFormatter={(value) =>
+              typeof value === "number" ? `¥${value.toFixed(2)}` : String(value)
+            }
+          >
+            <span>单位成本</span>
+          </ColumnFilterDropdown>
+        ),
         dataIndex: "unit_cost",
         key: "unit_cost",
         width: 100,
@@ -398,131 +607,11 @@ export const ProductTable = memo(
             </Col>
             <Col span={8} style={{ textAlign: "right" }}>
               <Space>
-                <Button onClick={onReset}>重置</Button>
+                <Button onClick={handleReset}>重置</Button>
                 <Button type="primary" icon={<PlusOutlined />} onClick={onAdd}>
                   添加产品
                 </Button>
               </Space>
-            </Col>
-          </Row>
-          <Row gutter={16} style={{ marginTop: 12 }}>
-            <Col span={6}>
-              <Select
-                allowClear
-                placeholder="状态"
-                style={{ width: "100%" }}
-                value={statusFilter}
-                onChange={(value) => onStatusChange(value || undefined)}
-              >
-                {statusOptions.map((status) => (
-                  <Option key={status} value={status}>
-                    {status}
-                  </Option>
-                ))}
-              </Select>
-            </Col>
-            <Col span={6}>
-              <Select
-                allowClear
-                placeholder="产品类型"
-                showSearch
-                optionFilterProp="children"
-                style={{ width: "100%" }}
-                value={productTypeFilter}
-                onChange={(value) => onProductTypeChange(value || undefined)}
-              >
-                {productTypeOptions.map((type) => (
-                  <Option key={type} value={type}>
-                    {type}
-                  </Option>
-                ))}
-              </Select>
-            </Col>
-            <Col span={6}>
-              <Select
-                allowClear
-                placeholder="客户"
-                showSearch
-                optionFilterProp="children"
-                style={{ width: "100%" }}
-                value={customerFilter}
-                onChange={(value) => onCustomerChange(value || undefined)}
-              >
-                {customerOptions.map((customer) => (
-                  <Option key={customer.id} value={customer.id}>
-                    {customer.name}
-                  </Option>
-                ))}
-              </Select>
-            </Col>
-            <Col span={6}>
-              <Select
-                allowClear
-                placeholder="是否启用"
-                style={{ width: "100%" }}
-                value={isActiveFilter}
-                onChange={(value) =>
-                  onIsActiveChange(
-                    value === undefined ? undefined : Boolean(value),
-                  )
-                }
-              >
-                <Option value={true}>启用</Option>
-                <Option value={false}>停用</Option>
-              </Select>
-            </Col>
-          </Row>
-          <Row gutter={16} style={{ marginTop: 12 }}>
-            <Col span={8}>
-              <Select
-                allowClear
-                placeholder="模具"
-                showSearch
-                optionFilterProp="children"
-                style={{ width: "100%" }}
-                value={moldFilter}
-                onChange={(value) => onMoldChange(value || undefined)}
-              >
-                {moldOptions.map((mold) => (
-                  <Option key={mold.id} value={mold.id}>
-                    {mold.mold_name} ({mold.mold_number})
-                  </Option>
-                ))}
-              </Select>
-            </Col>
-            <Col span={8}>
-              <Select
-                allowClear
-                placeholder="塑料材料"
-                showSearch
-                optionFilterProp="children"
-                style={{ width: "100%" }}
-                value={plasticFilter}
-                onChange={(value) => onPlasticChange(value || undefined)}
-              >
-                {plasticOptions.map((plastic) => (
-                  <Option key={plastic.id} value={plastic.id}>
-                    {plastic.name || plastic.code || plastic.id}
-                  </Option>
-                ))}
-              </Select>
-            </Col>
-            <Col span={8}>
-              <Select
-                allowClear
-                placeholder="报价单"
-                showSearch
-                optionFilterProp="children"
-                style={{ width: "100%" }}
-                value={quotationFilter}
-                onChange={(value) => onQuotationChange(value || undefined)}
-              >
-                {quotationOptions.map((quotation) => (
-                  <Option key={quotation.id} value={quotation.id}>
-                    {quotation.quotation_number} - {quotation.title}
-                  </Option>
-                ))}
-              </Select>
             </Col>
           </Row>
         </div>
@@ -531,7 +620,7 @@ export const ProductTable = memo(
         <Spin spinning={isLoading}>
           <Table
             columns={columns}
-            dataSource={products}
+            dataSource={sortedProducts}
             rowKey="id"
             scroll={{ x: 1000 }}
             pagination={{
