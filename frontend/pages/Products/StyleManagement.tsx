@@ -93,6 +93,17 @@ export const StyleManagement = memo(() => {
     column: null,
     direction: null,
   });
+  const [contextMenu, setContextMenu] = useState<{
+    visible: boolean;
+    x: number;
+    y: number;
+    record: ProductStyle | null;
+  }>({
+    visible: false,
+    x: 0,
+    y: 0,
+    record: null,
+  });
 
   useEffect(() => {
     fetchStyles(queryParams);
@@ -321,6 +332,43 @@ export const StyleManagement = memo(() => {
       return false;
     }
   }, [fetchStyles, queryParams]);
+
+  const handleRowClick = (record: ProductStyle, event?: React.MouseEvent) => {
+    if (event) {
+      const target = event.target as HTMLElement;
+      if (target.closest(".ant-image") || target.tagName === "IMG") {
+        return;
+      }
+    }
+    showStyleDetail(record);
+  };
+
+  const handleRowContextMenu = (
+    event: React.MouseEvent,
+    record: ProductStyle,
+  ) => {
+    event.preventDefault();
+    setContextMenu({
+      visible: true,
+      x: event.pageX,
+      y: event.pageY,
+      record,
+    });
+  };
+
+  const handleMenuClick = (action: "edit" | "delete") => {
+    if (!contextMenu.record) return;
+    if (action === "edit") {
+      showDrawer(contextMenu.record);
+    } else {
+      handleDelete(contextMenu.record.id);
+    }
+    setContextMenu({ visible: false, x: 0, y: 0, record: null });
+  };
+
+  const hideContextMenu = () => {
+    setContextMenu({ visible: false, x: 0, y: 0, record: null });
+  };
 
   const handleFilterChange = useCallback((column: string, values: any[]) => {
     try {
@@ -727,41 +775,6 @@ export const StyleManagement = memo(() => {
       width: 180,
       render: (time) => new Date(time).toLocaleString("zh-CN"),
     },
-    {
-      title: "操作",
-      key: "actions",
-      width: 150,
-      fixed: "right",
-      render: (_, record) => (
-        <Space>
-          <Tooltip title="查看">
-            <Button
-              type="link"
-              size="small"
-              icon={<AppstoreOutlined />}
-              onClick={() => showStyleDetail(record)}
-            />
-          </Tooltip>
-          <Tooltip title="编辑">
-            <Button
-              type="link"
-              size="small"
-              icon={<EditOutlined />}
-              onClick={() => showDrawer(record)}
-            />
-          </Tooltip>
-          <Tooltip title="删除">
-            <Button
-              type="link"
-              size="small"
-              danger
-              icon={<DeleteOutlined />}
-              onClick={() => handleDelete(record.id)}
-            />
-          </Tooltip>
-        </Space>
-      ),
-    },
   ];
 
   if (error) {
@@ -976,17 +989,96 @@ export const StyleManagement = memo(() => {
             ))}
           </Row>
         ) : (
-          <Table
-            columns={columns}
-            dataSource={sortedTableStyles}
-            rowKey="id"
-            pagination={{
-              total: sortedTableStyles.length,
-              pageSize: 10,
-              showSizeChanger: true,
-              showTotal: (total) => `共 ${total} 条`,
-            }}
-          />
+          <>
+            <Table
+              columns={columns}
+              dataSource={sortedTableStyles}
+              rowKey="id"
+              pagination={{
+                total: sortedTableStyles.length,
+                pageSize: 10,
+                showSizeChanger: true,
+                showTotal: (total) => `共 ${total} 条`,
+              }}
+              onRow={(record) => ({
+                onClick: (event) => handleRowClick(record, event),
+                onContextMenu: (event) => handleRowContextMenu(event, record),
+                style: { cursor: "pointer" },
+              })}
+            />
+            {contextMenu.visible && (
+              <>
+                <div
+                  style={{
+                    position: "fixed",
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    zIndex: 999,
+                  }}
+                  onClick={hideContextMenu}
+                />
+                <div
+                  style={{
+                    position: "fixed",
+                    left: contextMenu.x,
+                    top: contextMenu.y,
+                    zIndex: 1000,
+                    background: "#fff",
+                    boxShadow: "0 3px 6px rgba(0, 0, 0, 0.15)",
+                    borderRadius: 6,
+                    padding: 4,
+                    minWidth: 120,
+                    border: "1px solid #d9d9d9",
+                  }}
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <div
+                    style={{
+                      padding: "8px 12px",
+                      cursor: "pointer",
+                      borderRadius: 4,
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                    }}
+                    onMouseEnter={(event) => {
+                      event.currentTarget.style.backgroundColor = "#f5f5f5";
+                    }}
+                    onMouseLeave={(event) => {
+                      event.currentTarget.style.backgroundColor = "transparent";
+                    }}
+                    onClick={() => handleMenuClick("edit")}
+                  >
+                    <EditOutlined />
+                    编辑
+                  </div>
+                  <div
+                    style={{
+                      padding: "8px 12px",
+                      cursor: "pointer",
+                      borderRadius: 4,
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      color: "#ff4d4f",
+                    }}
+                    onMouseEnter={(event) => {
+                      event.currentTarget.style.backgroundColor = "#fff2f0";
+                    }}
+                    onMouseLeave={(event) => {
+                      event.currentTarget.style.backgroundColor = "transparent";
+                    }}
+                    onClick={() => handleMenuClick("delete")}
+                  >
+                    <DeleteOutlined />
+                    删除
+                  </div>
+                </div>
+              </>
+            )}
+          </>
         )}
       </Spin>
 
