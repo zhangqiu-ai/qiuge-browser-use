@@ -44,6 +44,8 @@ import {
 } from "../../api/slice/product-style/types";
 import { productStyleService } from "../../api/slice/product-style";
 import { ProductInfoDisplay } from "../../components";
+import { HighlightText } from "../../components/HighlightText";
+import { ColumnFilterDropdown } from "../JobTasks/RegularTasks/components/ColumnFilterDropdown";
 import { buildImageSrc, myAxios } from "../../common/utils";
 import { getEnvironment } from "../../common/utils/slice/getEnvironment";
 
@@ -82,11 +84,15 @@ export const StyleManagement = memo(() => {
   // 视图模式
   const [viewMode, setViewMode] = useState<"card" | "table">("card");
 
-  // 筛选器
-  const [filterYear, setFilterYear] = useState<number | undefined>(undefined);
-  const [filterCategory, setFilterCategory] = useState<string | undefined>(
-    undefined,
-  );
+  const [keyword, setKeyword] = useState("");
+  const [tableFilters, setTableFilters] = useState<Record<string, any[]>>({});
+  const [tableSort, setTableSort] = useState<{
+    column: string | null;
+    direction: "asc" | "desc" | null;
+  }>({
+    column: null,
+    direction: null,
+  });
 
   useEffect(() => {
     fetchStyles(queryParams);
@@ -293,27 +299,470 @@ export const StyleManagement = memo(() => {
     setIsProductModalVisible(true);
   };
 
-  const handleFilter = () => {
-    fetchStyles({
-      ...queryParams,
-      year: filterYear,
-      category: filterCategory,
-    });
-  };
+  const handleKeywordChange = useCallback((value: string) => {
+    try {
+      setKeyword(value);
+      return value;
+    } catch (error) {
+      console.error("[StyleManagement] Failed to update keyword:", error);
+      return "";
+    }
+  }, []);
 
-  const handleReset = () => {
-    setFilterYear(undefined);
-    setFilterCategory(undefined);
-    fetchStyles({ is_active: true });
-  };
+  const handleReset = useCallback(() => {
+    try {
+      setKeyword("");
+      setTableFilters({});
+      setTableSort({ column: null, direction: null });
+      fetchStyles(queryParams);
+      return true;
+    } catch (error) {
+      console.error("[StyleManagement] Failed to reset filters:", error);
+      return false;
+    }
+  }, [fetchStyles, queryParams]);
 
-  // 获取所有唯一的年份和分类
-  const years = Array.from(
-    new Set(styles.map((s) => s.year).filter(Boolean)),
-  ).sort((a, b) => (b as number) - (a as number));
-  const categories = Array.from(
-    new Set(styles.map((s) => s.category).filter(Boolean)),
+  const handleFilterChange = useCallback((column: string, values: any[]) => {
+    try {
+      setTableFilters((prev) => ({
+        ...prev,
+        [column]: values,
+      }));
+      return values;
+    } catch (error) {
+      console.error("[StyleManagement] Failed to update filters:", error);
+      return [];
+    }
+  }, []);
+
+  const handleClearFilter = useCallback((column: string) => {
+    try {
+      setTableFilters((prev) => {
+        const next = { ...prev };
+        delete next[column];
+        return next;
+      });
+      return column;
+    } catch (error) {
+      console.error("[StyleManagement] Failed to clear filter:", error);
+      return column;
+    }
+  }, []);
+
+  const handleSortChange = useCallback(
+    (column: string, direction: "asc" | "desc" | null) => {
+      try {
+        setTableSort({ column, direction });
+        return { column, direction };
+      } catch (error) {
+        console.error("[StyleManagement] Failed to update sort:", error);
+        return { column: null, direction: null };
+      }
+    },
+    [],
   );
+
+  const normalizedKeyword = useMemo(
+    () => keyword.trim().toLowerCase(),
+    [keyword],
+  );
+
+  const filteredStyles = useMemo(() => {
+    try {
+      if (!normalizedKeyword) return styles;
+      return styles.filter((style) => {
+        const fields = [
+          style.style_name,
+          style.style_code,
+          style.category,
+          style.description,
+        ];
+        return fields.some((field) =>
+          String(field || "")
+            .toLowerCase()
+            .includes(normalizedKeyword),
+        );
+      });
+    } catch (error) {
+      console.error("[StyleManagement] Failed to filter styles:", error);
+      return styles;
+    }
+  }, [styles, normalizedKeyword]);
+
+  const getFilterValue = useCallback((style: ProductStyle, column: string) => {
+    try {
+      const rawValue = (style as Record<string, any>)[column];
+      if (rawValue === "") return null;
+      return rawValue ?? null;
+    } catch (error) {
+      console.error("[StyleManagement] Failed to read filter value:", error);
+      return null;
+    }
+  }, []);
+
+  const getSortValue = useCallback((style: ProductStyle, column: string) => {
+    try {
+      const rawValue = (style as Record<string, any>)[column];
+      if (rawValue === "" || rawValue === null || rawValue === undefined) {
+        return null;
+      }
+      if (column === "year") {
+        const numericValue = Number(rawValue);
+        return Number.isNaN(numericValue) ? null : numericValue;
+      }
+      if (column === "created_at") {
+        const timestamp = new Date(rawValue).getTime();
+        return Number.isNaN(timestamp) ? null : timestamp;
+      }
+      return rawValue;
+    } catch (error) {
+      console.error("[StyleManagement] Failed to read sort value:", error);
+      return null;
+    }
+  }, []);
+
+  const filteredTableStyles = useMemo(() => {
+    try {
+      if (!filteredStyles || filteredStyles.length === 0) return [];
+      const activeFilters = Object.entries(tableFilters).filter(
+        ([, values]) => values && values.length > 0,
+      );
+      if (activeFilters.length === 0) return filteredStyles;
+      return filteredStyles.filter((style) =>
+        activeFilters.every(([column, values]) => {
+          const rawValue = getFilterValue(style, column);
+          if (rawValue === null || rawValue === undefined) {
+            return values.some((value) => value === null);
+          }
+          return values.some((value) => value === rawValue);
+        }),
+      );
+    } catch (error) {
+      console.error("[StyleManagement] Failed to apply table filters:", error);
+      return filteredStyles;
+    }
+  }, [filteredStyles, tableFilters, getFilterValue]);
+
+  const sortedTableStyles = useMemo(() => {
+    try {
+      if (!tableSort.column || !tableSort.direction) return filteredTableStyles;
+      const { column, direction } = tableSort;
+      const sorted = [...filteredTableStyles];
+      sorted.sort((a, b) => {
+        const aValue = getSortValue(a, column);
+        const bValue = getSortValue(b, column);
+        if (aValue === null && bValue === null) return 0;
+        if (aValue === null) return direction === "asc" ? 1 : -1;
+        if (bValue === null) return direction === "asc" ? -1 : 1;
+        if (typeof aValue === "number" && typeof bValue === "number") {
+          return direction === "asc" ? aValue - bValue : bValue - aValue;
+        }
+        const compareResult = String(aValue).localeCompare(
+          String(bValue),
+          "zh-CN",
+          {
+            numeric: true,
+            sensitivity: "base",
+          },
+        );
+        return direction === "asc" ? compareResult : -compareResult;
+      });
+      return sorted;
+    } catch (error) {
+      console.error("[StyleManagement] Failed to sort table styles:", error);
+      return filteredTableStyles;
+    }
+  }, [filteredTableStyles, getSortValue, tableSort]);
+
+  const columns: TableProps<ProductStyle>["columns"] = [
+    {
+      title: (
+        <ColumnFilterDropdown
+          column={{
+            title: "编号",
+            dataIndex: "style_code",
+            key: "style_code",
+            sortable: true,
+          }}
+          data={filteredStyles}
+          onFilter={handleFilterChange}
+          onSort={handleSortChange}
+          onClearFilter={handleClearFilter}
+          currentFilter={tableFilters.style_code || []}
+          currentSort={tableSort}
+        >
+          <span>编号</span>
+        </ColumnFilterDropdown>
+      ),
+      dataIndex: "style_code",
+      key: "style_code",
+      width: 150,
+      render: (code) => (
+        <Tag color="blue">
+          <HighlightText text={String(code || "")} keyword={keyword} />
+        </Tag>
+      ),
+    },
+    {
+      title: (
+        <ColumnFilterDropdown
+          column={{
+            title: "名称",
+            dataIndex: "style_name",
+            key: "style_name",
+            sortable: true,
+          }}
+          data={filteredStyles}
+          onFilter={handleFilterChange}
+          onSort={handleSortChange}
+          onClearFilter={handleClearFilter}
+          currentFilter={tableFilters.style_name || []}
+          currentSort={tableSort}
+        >
+          <span>名称</span>
+        </ColumnFilterDropdown>
+      ),
+      dataIndex: "style_name",
+      key: "style_name",
+      width: 200,
+      render: (name, record) => (
+        <a onClick={() => showStyleDetail(record)}>
+          <HighlightText text={String(name || "")} keyword={keyword} />
+        </a>
+      ),
+    },
+    {
+      title: "图片",
+      dataIndex: "images",
+      key: "images",
+      width: 150,
+      render: (images) => {
+        const imageList = images && images.length > 0 ? images : [];
+        return (
+          <Image.PreviewGroup>
+            <Space size={4}>
+              {imageList.length > 0 ? (
+                <>
+                  <Image
+                    src={imageList[0]}
+                    alt="image-1"
+                    style={{
+                      width: 40,
+                      height: 40,
+                      objectFit: "cover",
+                      borderRadius: 4,
+                    }}
+                  />
+                  {imageList.length > 1 && (
+                    <div
+                      style={{
+                        width: 40,
+                        height: 40,
+                        background: "#f5f5f5",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        borderRadius: 4,
+                        cursor: "pointer",
+                        border: "1px dashed #d9d9d9",
+                      }}
+                      onClick={() => {
+                        const imgElement = document.createElement("img");
+                        imgElement.src = imageList[1];
+                        imgElement.click();
+                      }}
+                    >
+                      <span style={{ fontSize: 12, color: "#666" }}>
+                        +{imageList.length - 1}
+                      </span>
+                    </div>
+                  )}
+                  {imageList.slice(1).map((img: string, idx: number) => (
+                    <Image
+                      key={idx}
+                      src={img}
+                      alt={`image-${idx + 2}`}
+                      style={{ display: "none" }}
+                    />
+                  ))}
+                </>
+              ) : (
+                <div
+                  style={{
+                    width: 40,
+                    height: 40,
+                    background: "#f5f5f5",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    borderRadius: 4,
+                  }}
+                >
+                  <AppstoreOutlined style={{ color: "#d9d9d9" }} />
+                </div>
+              )}
+            </Space>
+          </Image.PreviewGroup>
+        );
+      },
+    },
+    {
+      title: (
+        <ColumnFilterDropdown
+          column={{
+            title: "分类",
+            dataIndex: "category",
+            key: "category",
+            sortable: true,
+          }}
+          data={filteredStyles}
+          onFilter={handleFilterChange}
+          onSort={handleSortChange}
+          onClearFilter={handleClearFilter}
+          currentFilter={tableFilters.category || []}
+          currentSort={tableSort}
+        >
+          <span>分类</span>
+        </ColumnFilterDropdown>
+      ),
+      dataIndex: "category",
+      key: "category",
+      width: 100,
+      render: (cat) =>
+        cat ? (
+          <Tag color="cyan">
+            <HighlightText text={String(cat || "")} keyword={keyword} />
+          </Tag>
+        ) : (
+          <span>-</span>
+        ),
+    },
+    {
+      title: (
+        <ColumnFilterDropdown
+          column={{
+            title: "年份",
+            dataIndex: "year",
+            key: "year",
+            sortable: true,
+          }}
+          data={filteredStyles}
+          onFilter={handleFilterChange}
+          onSort={handleSortChange}
+          onClearFilter={handleClearFilter}
+          currentFilter={tableFilters.year || []}
+          currentSort={tableSort}
+          valueFormatter={(value) =>
+            value ? `${value}年` : String(value ?? "")
+          }
+        >
+          <span>年份</span>
+        </ColumnFilterDropdown>
+      ),
+      dataIndex: "year",
+      key: "year",
+      width: 100,
+      render: (year) =>
+        year ? <Tag color="purple">{year}年</Tag> : <span>-</span>,
+    },
+    {
+      title: "产品明细",
+      dataIndex: "items",
+      key: "items_detail",
+      width: 250,
+      render: (items) => {
+        if (!items || items.length === 0) {
+          return <span style={{ color: "#999" }}>暂无产品</span>;
+        }
+        return (
+          <Space size={4} wrap>
+            {items.map((item: ProductStyleItem) => {
+              const product = products.find((p) => p.id === item.product_id);
+              return (
+                <Tag
+                  key={item.id}
+                  color="blue"
+                  style={{ cursor: "pointer", margin: "2px 0" }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (product) showProductDetail(product);
+                  }}
+                >
+                  {product?.product_name || "未知"} x{item.quantity || 1}
+                </Tag>
+              );
+            })}
+          </Space>
+        );
+      },
+    },
+    {
+      title: (
+        <ColumnFilterDropdown
+          column={{
+            title: "创建时间",
+            dataIndex: "created_at",
+            key: "created_at",
+            sortable: true,
+          }}
+          data={filteredStyles}
+          onFilter={handleFilterChange}
+          onSort={handleSortChange}
+          onClearFilter={handleClearFilter}
+          currentFilter={tableFilters.created_at || []}
+          currentSort={tableSort}
+          valueFormatter={(value) => {
+            try {
+              return value ? new Date(value).toLocaleString("zh-CN") : "";
+            } catch {
+              return String(value ?? "");
+            }
+          }}
+        >
+          <span>创建时间</span>
+        </ColumnFilterDropdown>
+      ),
+      dataIndex: "created_at",
+      key: "created_at",
+      width: 180,
+      render: (time) => new Date(time).toLocaleString("zh-CN"),
+    },
+    {
+      title: "操作",
+      key: "actions",
+      width: 150,
+      fixed: "right",
+      render: (_, record) => (
+        <Space>
+          <Tooltip title="查看">
+            <Button
+              type="link"
+              size="small"
+              icon={<AppstoreOutlined />}
+              onClick={() => showStyleDetail(record)}
+            />
+          </Tooltip>
+          <Tooltip title="编辑">
+            <Button
+              type="link"
+              size="small"
+              icon={<EditOutlined />}
+              onClick={() => showDrawer(record)}
+            />
+          </Tooltip>
+          <Tooltip title="删除">
+            <Button
+              type="link"
+              size="small"
+              danger
+              icon={<DeleteOutlined />}
+              onClick={() => handleDelete(record.id)}
+            />
+          </Tooltip>
+        </Space>
+      ),
+    },
+  ];
 
   if (error) {
     return <Alert message="错误" description={error} type="error" showIcon />;
@@ -323,42 +772,17 @@ export const StyleManagement = memo(() => {
     <div style={{ padding: 24 }}>
       {/* 搜索和操作区域 */}
       <Row gutter={16} align="middle" style={{ marginBottom: 16 }}>
-        <Col span={6}>
-          <Select
+        <Col span={10}>
+          <Input.Search
             allowClear
-            placeholder="筛选年份"
-            value={filterYear}
-            onChange={setFilterYear}
-            style={{ width: "100%" }}
-          >
-            {years.map((year) => (
-              <Option key={year} value={year}>
-                {year}年
-              </Option>
-            ))}
-          </Select>
+            placeholder="搜索款式名称/编号/分类/描述"
+            value={keyword}
+            onChange={(event) => handleKeywordChange(event.target.value)}
+          />
         </Col>
-        <Col span={6}>
-          <Select
-            allowClear
-            placeholder="筛选分类"
-            value={filterCategory}
-            onChange={setFilterCategory}
-            style={{ width: "100%" }}
-          >
-            {categories.map((cat) => (
-              <Option key={cat} value={cat}>
-                {cat}
-              </Option>
-            ))}
-          </Select>
-        </Col>
-        <Col span={12} style={{ textAlign: "right" }}>
+        <Col span={14} style={{ textAlign: "right" }}>
           <Space>
             <Button onClick={handleReset}>重置</Button>
-            <Button type="primary" onClick={handleFilter}>
-              筛选
-            </Button>
             <Space align="center" size={8}>
               <Switch
                 checked={viewMode === "table"}
@@ -383,11 +807,11 @@ export const StyleManagement = memo(() => {
 
       {/* 款式列表 */}
       <Spin spinning={isLoading}>
-        {styles.length === 0 ? (
+        {filteredStyles.length === 0 ? (
           <Empty description="暂无款式数据" />
         ) : viewMode === "card" ? (
           <Row gutter={[8, 8]}>
-            {styles.map((style) => (
+            {filteredStyles.map((style) => (
               <Col key={style.id} xs={24} sm={12} md={8} lg={6} xl={3}>
                 <Dropdown
                   menu={{ items: getContextMenuItems(style) }}
@@ -434,7 +858,10 @@ export const StyleManagement = memo(() => {
                             whiteSpace: "nowrap",
                           }}
                         >
-                          {style.style_name}
+                          <HighlightText
+                            text={String(style.style_name || "")}
+                            keyword={keyword}
+                          />
                         </div>
                       }
                       description={
@@ -444,7 +871,10 @@ export const StyleManagement = memo(() => {
                               color="blue"
                               style={{ fontSize: 10, padding: "0 4px" }}
                             >
-                              {style.style_code}
+                              <HighlightText
+                                text={String(style.style_code || "")}
+                                keyword={keyword}
+                              />
                             </Tag>
                             {style.year && (
                               <Tag
@@ -459,7 +889,10 @@ export const StyleManagement = memo(() => {
                                 color="cyan"
                                 style={{ fontSize: 10, padding: "0 4px" }}
                               >
-                                {style.category}
+                                <HighlightText
+                                  text={String(style.category || "")}
+                                  keyword={keyword}
+                                />
                               </Tag>
                             )}
                           </Space>
@@ -475,7 +908,14 @@ export const StyleManagement = memo(() => {
                               WebkitBoxOrient: "vertical",
                             }}
                           >
-                            {style.description || "暂无描述"}
+                            {style.description ? (
+                              <HighlightText
+                                text={String(style.description || "")}
+                                keyword={keyword}
+                              />
+                            ) : (
+                              "暂无描述"
+                            )}
                           </div>
                           <div>
                             <div
@@ -537,200 +977,11 @@ export const StyleManagement = memo(() => {
           </Row>
         ) : (
           <Table
-            columns={[
-              {
-                title: "编号",
-                dataIndex: "style_code",
-                key: "style_code",
-                width: 150,
-                render: (code) => <Tag color="blue">{code}</Tag>,
-              },
-              {
-                title: "名称",
-                dataIndex: "style_name",
-                key: "style_name",
-                width: 200,
-                render: (name, record) => (
-                  <a onClick={() => showStyleDetail(record)}>{name}</a>
-                ),
-              },
-              {
-                title: "图片",
-                dataIndex: "images",
-                key: "images",
-                width: 150,
-                render: (images) => {
-                  const imageList = images && images.length > 0 ? images : [];
-                  return (
-                    <Image.PreviewGroup>
-                      <Space size={4}>
-                        {imageList.length > 0 ? (
-                          <>
-                            <Image
-                              src={imageList[0]}
-                              alt="image-1"
-                              style={{
-                                width: 40,
-                                height: 40,
-                                objectFit: "cover",
-                                borderRadius: 4,
-                              }}
-                            />
-                            {imageList.length > 1 && (
-                              <div
-                                style={{
-                                  width: 40,
-                                  height: 40,
-                                  background: "#f5f5f5",
-                                  display: "flex",
-                                  alignItems: "center",
-                                  justifyContent: "center",
-                                  borderRadius: 4,
-                                  cursor: "pointer",
-                                  border: "1px dashed #d9d9d9",
-                                }}
-                                onClick={() => {
-                                  // 触发第二张图片的预览
-                                  const imgElement =
-                                    document.createElement("img");
-                                  imgElement.src = imageList[1];
-                                  imgElement.click();
-                                }}
-                              >
-                                <span style={{ fontSize: 12, color: "#666" }}>
-                                  +{imageList.length - 1}
-                                </span>
-                              </div>
-                            )}
-                            {/* 隐藏的图片用于预览 */}
-                            {imageList
-                              .slice(1)
-                              .map((img: string, idx: number) => (
-                                <Image
-                                  key={idx}
-                                  src={img}
-                                  alt={`image-${idx + 2}`}
-                                  style={{ display: "none" }}
-                                />
-                              ))}
-                          </>
-                        ) : (
-                          <div
-                            style={{
-                              width: 40,
-                              height: 40,
-                              background: "#f5f5f5",
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              borderRadius: 4,
-                            }}
-                          >
-                            <AppstoreOutlined style={{ color: "#d9d9d9" }} />
-                          </div>
-                        )}
-                      </Space>
-                    </Image.PreviewGroup>
-                  );
-                },
-              },
-              {
-                title: "分类",
-                dataIndex: "category",
-                key: "category",
-                width: 100,
-                render: (cat) =>
-                  cat ? <Tag color="cyan">{cat}</Tag> : <span>-</span>,
-              },
-              {
-                title: "年份",
-                dataIndex: "year",
-                key: "year",
-                width: 100,
-                render: (year) =>
-                  year ? <Tag color="purple">{year}年</Tag> : <span>-</span>,
-              },
-              {
-                title: "产品明细",
-                dataIndex: "items",
-                key: "items_detail",
-                width: 250,
-                render: (items) => {
-                  if (!items || items.length === 0) {
-                    return <span style={{ color: "#999" }}>暂无产品</span>;
-                  }
-                  return (
-                    <Space size={4} wrap>
-                      {items.map((item: ProductStyleItem) => {
-                        const product = products.find(
-                          (p) => p.id === item.product_id,
-                        );
-                        return (
-                          <Tag
-                            key={item.id}
-                            color="blue"
-                            style={{ cursor: "pointer", margin: "2px 0" }}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (product) showProductDetail(product);
-                            }}
-                          >
-                            {product?.product_name || "未知"} x
-                            {item.quantity || 1}
-                          </Tag>
-                        );
-                      })}
-                    </Space>
-                  );
-                },
-              },
-              {
-                title: "创建时间",
-                dataIndex: "created_at",
-                key: "created_at",
-                width: 180,
-                render: (time) => new Date(time).toLocaleString("zh-CN"),
-              },
-              {
-                title: "操作",
-                key: "actions",
-                width: 150,
-                fixed: "right",
-                render: (_, record) => (
-                  <Space>
-                    <Tooltip title="查看">
-                      <Button
-                        type="link"
-                        size="small"
-                        icon={<AppstoreOutlined />}
-                        onClick={() => showStyleDetail(record)}
-                      />
-                    </Tooltip>
-                    <Tooltip title="编辑">
-                      <Button
-                        type="link"
-                        size="small"
-                        icon={<EditOutlined />}
-                        onClick={() => showDrawer(record)}
-                      />
-                    </Tooltip>
-                    <Tooltip title="删除">
-                      <Button
-                        type="link"
-                        size="small"
-                        danger
-                        icon={<DeleteOutlined />}
-                        onClick={() => handleDelete(record.id)}
-                      />
-                    </Tooltip>
-                  </Space>
-                ),
-              },
-            ]}
-            dataSource={styles}
+            columns={columns}
+            dataSource={sortedTableStyles}
             rowKey="id"
             pagination={{
-              total: styles.length,
+              total: sortedTableStyles.length,
               pageSize: 10,
               showSizeChanger: true,
               showTotal: (total) => `共 ${total} 条`,
