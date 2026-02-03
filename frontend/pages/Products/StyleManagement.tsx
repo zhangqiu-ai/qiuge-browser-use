@@ -106,6 +106,12 @@ export const StyleManagement = memo(() => {
     record: null,
   });
 
+  // 产品版本信息缓存
+  const [productVersions, setProductVersions] = useState<Record<string, any[]>>(
+    {},
+  );
+  const loadingVersionsRef = useRef<Set<string>>(new Set());
+
   useEffect(() => {
     fetchStyles(queryParams);
     fetchProducts({ page: 1, size: 999 });
@@ -127,6 +133,65 @@ export const StyleManagement = memo(() => {
       }
     }
   }, [styles, selectedStyle, isDetailModalVisible]);
+
+  // 加载产品版本历史
+  const loadProductVersions = useCallback(
+    async (productId: string) => {
+      if (!productId) return;
+      if (productVersions[productId]) return;
+      if (loadingVersionsRef.current.has(productId)) return;
+      loadingVersionsRef.current.add(productId);
+      try {
+        const result = await productService.getVersionHistory(productId);
+        const versions = Array.isArray(result)
+          ? result
+          : Array.isArray(result?.data)
+            ? result.data
+            : [];
+        setProductVersions((prev) => ({
+          ...prev,
+          [productId]: versions,
+        }));
+      } catch (error) {
+        console.error("[StyleManagement] Failed to load versions:", error);
+        setProductVersions((prev) => ({
+          ...prev,
+          [productId]: [],
+        }));
+      } finally {
+        loadingVersionsRef.current.delete(productId);
+      }
+    },
+    [productVersions],
+  );
+
+  // 格式化版本显示
+  const formatVersions = useCallback(
+    (versions?: string[] | null, productId?: string) => {
+      if (!versions || versions.length === 0) return [];
+      const options = productId ? productVersions[productId] || [] : [];
+      return versions.map((versionId) => {
+        const match = options.find((item: any) => item.id === versionId);
+        const versionNumber = match?.version || versionId;
+        // 如果版本号不是以 V 开头，则添加 V 前缀
+        return versionNumber.startsWith("V")
+          ? versionNumber
+          : `V${versionNumber}`;
+      });
+    },
+    [productVersions],
+  );
+
+  // 自动加载所有款式中产品的版本
+  useEffect(() => {
+    styles.forEach((style) => {
+      style.items?.forEach((item: ProductStyleItem) => {
+        if (item?.product_id) {
+          loadProductVersions(item.product_id);
+        }
+      });
+    });
+  }, [styles, loadProductVersions]);
 
   const showDrawer = (style: ProductStyle | null) => {
     if (style) {
@@ -727,9 +792,12 @@ export const StyleManagement = memo(() => {
           <Space size={4} wrap>
             {items.map((item: ProductStyleItem) => {
               const product = products.find((p) => p.id === item.product_id);
-              const versionText = Array.isArray(item.versions)
-                ? item.versions.filter(Boolean).join("/")
-                : "";
+              const versionLabels = formatVersions(
+                item.versions,
+                item.product_id,
+              );
+              const versionText =
+                versionLabels.length > 0 ? versionLabels.join("/") : "";
               return (
                 <Tag
                   key={item.id}
@@ -951,11 +1019,14 @@ export const StyleManagement = memo(() => {
                                   const product = products.find(
                                     (p) => p.id === item.product_id,
                                   );
-                                  const versionText = Array.isArray(
+                                  const versionLabels = formatVersions(
                                     item.versions,
-                                  )
-                                    ? item.versions.filter(Boolean).join("/")
-                                    : "";
+                                    item.product_id,
+                                  );
+                                  const versionText =
+                                    versionLabels.length > 0
+                                      ? versionLabels.join("/")
+                                      : "";
                                   return (
                                     <Tag
                                       key={item.id}
@@ -1398,7 +1469,11 @@ const StyleDetailModal = memo(
         const options = productId ? productVersions[productId] || [] : [];
         return versions.map((versionId) => {
           const match = options.find((item: any) => item.id === versionId);
-          return match?.version || versionId;
+          const versionNumber = match?.version || versionId;
+          // 如果版本号不是以 V 开头，则添加 V 前缀
+          return versionNumber.startsWith("V")
+            ? versionNumber
+            : `V${versionNumber}`;
         });
       },
       [productVersions],
