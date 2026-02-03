@@ -1,4 +1,4 @@
-import { memo, useState, useCallback, useMemo } from "react";
+import { memo, useState, useCallback, useMemo, type ReactNode } from "react";
 import {
   Table,
   Spin,
@@ -49,6 +49,8 @@ interface ProductTableProps {
   hiddenColumns?: string[];
   columnOrder?: string[];
   density?: "default" | "compact";
+  afterSearchContent?: ReactNode;
+  actionExtras?: ReactNode;
 }
 
 export const ProductTable = memo(
@@ -72,10 +74,21 @@ export const ProductTable = memo(
     hiddenColumns = [],
     columnOrder,
     density = "default",
+    afterSearchContent,
+    actionExtras,
   }: ProductTableProps) => {
     const isActionsEnabled = showActions !== false;
     const isResetEnabled = showReset !== false;
     const isCompact = density === "compact";
+    const hasAfterSearchContent = Boolean(afterSearchContent);
+    const searchBottomSpacing = hasAfterSearchContent
+      ? isCompact
+        ? 6
+        : 10
+      : isCompact
+        ? 8
+        : 16;
+    const afterSearchSpacing = isCompact ? 8 : 12;
     const tokenFromStore = useAuthStore((state) => state.token);
     const token =
       tokenFromStore ||
@@ -727,7 +740,7 @@ export const ProductTable = memo(
         {/* 搜索和操作区域 */}
         <div
           style={{
-            marginBottom: isCompact ? 8 : 16,
+            marginBottom: searchBottomSpacing,
             background: "#fafafa",
             padding: isCompact ? 12 : 16,
             borderRadius: 6,
@@ -745,6 +758,7 @@ export const ProductTable = memo(
             </Col>
             <Col span={8} style={{ textAlign: "right" }}>
               <Space>
+                {actionExtras}
                 {isResetEnabled && <Button onClick={handleReset}>重置</Button>}
                 {isActionsEnabled && (
                   <Button
@@ -759,6 +773,11 @@ export const ProductTable = memo(
             </Col>
           </Row>
         </div>
+        {hasAfterSearchContent && (
+          <div style={{ marginBottom: afterSearchSpacing }}>
+            {afterSearchContent}
+          </div>
+        )}
 
         {/* 表格 */}
         <Spin spinning={isLoading}>

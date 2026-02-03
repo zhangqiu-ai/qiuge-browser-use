@@ -1,9 +1,13 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Empty, Tabs } from "antd";
+import { Alert, Empty, Tabs, message } from "antd";
 import type { TabsProps } from "antd";
 import { useProductsStore } from "../../stores/slice/useProductsStore";
+import { useCustomerStore } from "../../stores/slice/useCustomerStore";
+import { useMoldsStore } from "../../stores/slice/useMoldsStore";
+import { usePlasticsStore } from "../../stores/slice/usePlasticsStore";
+import { useQuotationsStore } from "../../stores/slice/useQuotationsStore";
 import { Product } from "../../api/slice/product/types";
-import { ProductModals, ProductTable } from "./components";
+import { ProductForm, ProductModals, ProductTable } from "./components";
 import { debounce, type DebouncedFunction } from "../../common/utils/debounce";
 
 const ALL_PRODUCTS_SIZE = 9999;
@@ -15,8 +19,24 @@ interface ProductGroupResult {
 }
 
 export const ModelManagement = memo(() => {
-  const { products, isLoading, error, fetchProducts } = useProductsStore();
+  const {
+    products,
+    isLoading,
+    error,
+    fetchProducts,
+    createProduct,
+    updateProduct,
+    deleteProduct,
+    productStatuses,
+    fetchProductStatuses,
+  } = useProductsStore();
+  const { customers, fetchCustomers } = useCustomerStore();
+  const { molds, fetchMolds } = useMoldsStore();
+  const { plastics, fetchPlastics } = usePlasticsStore();
+  const { quotations, fetchQuotations } = useQuotationsStore();
 
+  const [isFormVisible, setIsFormVisible] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [searchText, setSearchText] = useState("");
   const [activeType, setActiveType] = useState("");
   const [isProductModalVisible, setIsProductModalVisible] = useState(false);
@@ -50,6 +70,20 @@ export const ModelManagement = memo(() => {
   useEffect(() => {
     fetchAllProducts();
   }, [fetchAllProducts]);
+
+  useEffect(() => {
+    fetchProductStatuses();
+    fetchCustomers({ page: 1, size: 999 });
+    fetchMolds({ page: 1, size: 999 });
+    fetchPlastics({ page: 1, size: 999 });
+    fetchQuotations({ page: 1, size: 999 });
+  }, [
+    fetchProductStatuses,
+    fetchCustomers,
+    fetchMolds,
+    fetchPlastics,
+    fetchQuotations,
+  ]);
 
   useEffect(() => {
     debouncedSearchRef.current = debounce((value: string) => {
@@ -170,6 +204,68 @@ export const ModelManagement = memo(() => {
     }
   }, []);
 
+  const handleShowForm = useCallback((product: Product | null = null) => {
+    try {
+      setEditingProduct(product);
+      setIsFormVisible(true);
+      return product;
+    } catch (error) {
+      console.error("[ModelManagement] Failed to open form:", error);
+      return product;
+    }
+  }, []);
+
+  const handleFormClose = useCallback(() => {
+    try {
+      setIsFormVisible(false);
+      setEditingProduct(null);
+      return true;
+    } catch (error) {
+      console.error("[ModelManagement] Failed to close form:", error);
+      return false;
+    }
+  }, []);
+
+  const handleFormSubmit = useCallback(
+    async (submitData: any) => {
+      try {
+        if (editingProduct) {
+          await updateProduct({ ...submitData, id: editingProduct.id });
+        } else {
+          await createProduct(submitData);
+        }
+        await fetchAllProducts(searchText.trim() || undefined);
+        return;
+      } catch (error) {
+        console.error("[ModelManagement] Failed to submit product:", error);
+        throw error;
+      }
+    },
+    [
+      createProduct,
+      editingProduct,
+      fetchAllProducts,
+      searchText,
+      updateProduct,
+    ],
+  );
+
+  const handleDelete = useCallback(
+    async (id: string) => {
+      try {
+        await deleteProduct(id);
+        message.success("产品删除成功");
+        await fetchAllProducts(searchText.trim() || undefined);
+        return true;
+      } catch (error) {
+        message.error("删除失败，请重试");
+        console.error("[ModelManagement] Failed to delete product:", error);
+        return false;
+      }
+    },
+    [deleteProduct, fetchAllProducts, searchText],
+  );
+
   const handleCloseProductModal = useCallback(() => {
     try {
       setIsProductModalVisible(false);
@@ -177,15 +273,6 @@ export const ModelManagement = memo(() => {
     } catch (error) {
       console.error("[ModelManagement] Failed to close product modal:", error);
       return false;
-    }
-  }, []);
-
-  const noopAction = useCallback((value?: unknown) => {
-    try {
-      return value ?? null;
-    } catch (error) {
-      console.error("[ModelManagement] Action failed:", error);
-      return value ?? null;
     }
   }, []);
 
@@ -231,15 +318,6 @@ export const ModelManagement = memo(() => {
         </div>
       ) : (
         <>
-          <div style={{ padding: "0 16px" }}>
-            <Tabs
-              activeKey={activeType}
-              items={tabItems}
-              onChange={handleTabChange}
-              size="small"
-              tabBarStyle={{ marginBottom: 8 }}
-            />
-          </div>
           <ProductTable
             products={currentProducts}
             count={currentProducts.length}
@@ -250,11 +328,11 @@ export const ModelManagement = memo(() => {
             onSearch={handleSearch}
             onReset={handleReset}
             onShowProductInfo={handleShowProductInfo}
-            onEdit={() => noopAction()}
-            onDelete={() => noopAction()}
-            onAdd={() => noopAction()}
+            onEdit={handleShowForm}
+            onDelete={handleDelete}
+            onAdd={() => handleShowForm()}
             onTableChange={handleTableChange}
-            showActions={false}
+            showActions={true}
             showReset={false}
             showSpecificationsColumn={true}
             hiddenColumns={["annual_demand", "unit_cost"]}
@@ -267,9 +345,41 @@ export const ModelManagement = memo(() => {
               "status",
             ]}
             density="compact"
+            afterSearchContent={
+              <div
+                style={{
+                  background: "#f5f7fa",
+                  borderRadius: 10,
+                  padding: "8px 12px",
+                  border: "1px solid #e6e8ec",
+                  overflowX: "auto",
+                }}
+              >
+                <Tabs
+                  activeKey={activeType}
+                  items={tabItems}
+                  onChange={handleTabChange}
+                  size="small"
+                  tabBarStyle={{ marginBottom: 0, minWidth: "max-content" }}
+                />
+              </div>
+            }
           />
         </>
       )}
+
+      <ProductForm
+        visible={isFormVisible}
+        editingProduct={editingProduct}
+        customers={customers}
+        molds={molds}
+        plastics={plastics}
+        quotations={quotations}
+        productStatuses={productStatuses}
+        onClose={handleFormClose}
+        onSubmit={handleFormSubmit}
+        onDelete={handleDelete}
+      />
 
       <ProductModals
         isProductModalVisible={isProductModalVisible}

@@ -45,7 +45,6 @@ import { Suppliers } from "../pages/Suppliers";
 import { AssemblyManagement } from "../pages/Products/AssemblyManagement";
 import { StyleManagement } from "../pages/Products/StyleManagement";
 import { ProductManagement } from "../pages/Products/ProductManagement";
-import { ModelManagement } from "../pages/Products/ModelManagement.tsx";
 import { RegularTasks, RecurringTasks } from "../pages/JobTasks";
 
 export interface AppRoute {
@@ -178,14 +177,6 @@ export const routes: AppRoute[] = [
         key: config.routeKeys.productManagement.key,
         name: config.routeKeys.productManagement.name,
         element: <ProductManagement />,
-        hideInMenu: false,
-        requiredAnyPermissions: ["data:view", "data:manage"],
-      },
-      {
-        path: config.routeKeys.modelManagement.path,
-        key: config.routeKeys.modelManagement.key,
-        name: config.routeKeys.modelManagement.name,
-        element: <ModelManagement />,
         hideInMenu: false,
         requiredAnyPermissions: ["data:view", "data:manage"],
       },

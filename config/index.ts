@@ -110,11 +110,6 @@ const config = {
       key: "product-management",
       name: "menu.product-management",
     },
-    modelManagement: {
-      path: "model-management",
-      key: "model-management",
-      name: "menu.model-management",
-    },
     settings: {
       path: "/settings",
       key: "settings",

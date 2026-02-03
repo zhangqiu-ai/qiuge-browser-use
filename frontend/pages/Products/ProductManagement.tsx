@@ -1,5 +1,7 @@
-import { useEffect, useState, memo, useCallback, useRef } from "react";
-import { Alert, message } from "antd";
+import { useEffect, useState, memo, useCallback, useRef, useMemo } from "react";
+import { Alert, Switch, Tabs, message } from "antd";
+import type { TabsProps } from "antd";
+import { FilterOutlined } from "@ant-design/icons";
 import { useProductsStore } from "../../stores/slice/useProductsStore";
 import { useCustomerStore } from "../../stores/slice/useCustomerStore";
 import { useMoldsStore } from "../../stores/slice/useMoldsStore";
@@ -37,6 +39,8 @@ export const ProductManagement = memo(() => {
 
   // 搜索状态
   const [searchText, setSearchText] = useState("");
+  const [isTypeFilterVisible, setIsTypeFilterVisible] = useState(false);
+  const [activeType, setActiveType] = useState("");
 
   // Modal状态
   const [isProductModalVisible, setIsProductModalVisible] = useState(false);
@@ -181,6 +185,77 @@ export const ProductManagement = memo(() => {
     });
   }, [setQueryParams]);
 
+  const { groupedProducts, typeList } = useMemo(() => {
+    try {
+      const grouped: Record<string, Product[]> = {};
+      (products || []).forEach((product) => {
+        const type =
+          product.product_type?.trim() || product.product_type || "未分类";
+        if (!grouped[type]) grouped[type] = [];
+        grouped[type].push(product);
+      });
+      const sortedTypes = Object.keys(grouped).sort((a, b) =>
+        a.localeCompare(b, "zh-CN", { numeric: true, sensitivity: "base" }),
+      );
+      return { groupedProducts: grouped, typeList: sortedTypes };
+    } catch (error) {
+      console.error("[ProductManagement] Failed to group products:", error);
+      return { groupedProducts: {}, typeList: [] };
+    }
+  }, [products]);
+
+  useEffect(() => {
+    if (!isTypeFilterVisible) {
+      setActiveType("");
+      return;
+    }
+    if (typeList.length === 0) {
+      setActiveType("");
+      return;
+    }
+    setActiveType((prev) => (typeList.includes(prev) ? prev : typeList[0]));
+  }, [isTypeFilterVisible, typeList]);
+
+  const tabItems = useMemo<TabsProps["items"]>(() => {
+    try {
+      return typeList.map((type) => ({
+        key: type,
+        label: `${type} (${groupedProducts[type]?.length || 0})`,
+      }));
+    } catch (error) {
+      console.error("[ProductManagement] Failed to build tabs:", error);
+      return [];
+    }
+  }, [groupedProducts, typeList]);
+
+  const filteredProducts = useMemo(() => {
+    try {
+      if (!isTypeFilterVisible || !activeType) return products;
+      return groupedProducts[activeType] || [];
+    } catch (error) {
+      console.error("[ProductManagement] Failed to filter products:", error);
+      return products;
+    }
+  }, [activeType, groupedProducts, isTypeFilterVisible, products]);
+
+  const displayCount =
+    isTypeFilterVisible && activeType ? filteredProducts.length : count;
+
+  const handleTypeFilterToggle = useCallback((checked: boolean) => {
+    setIsTypeFilterVisible(checked);
+    if (!checked) {
+      setActiveType("");
+    }
+  }, []);
+
+  const handleTypeChange = useCallback(
+    (key: string) => {
+      setActiveType(key);
+      setQueryParams({ page: 1 });
+    },
+    [setQueryParams],
+  );
+
   // Modal相关处理
   const handleShowProductInfo = (product: Product) => {
     setSelectedProduct(product);
@@ -203,8 +278,8 @@ export const ProductManagement = memo(() => {
   return (
     <>
       <ProductTable
-        products={products}
-        count={count}
+        products={filteredProducts}
+        count={displayCount}
         isLoading={isLoading}
         queryParams={queryParams}
         searchText={searchText}
@@ -219,6 +294,35 @@ export const ProductManagement = memo(() => {
         showReset={false}
         showSpecificationsColumn={true}
         hiddenColumns={["annual_demand", "unit_cost"]}
+        actionExtras={
+          <Switch
+            checked={isTypeFilterVisible}
+            onChange={handleTypeFilterToggle}
+            checkedChildren={<FilterOutlined />}
+            unCheckedChildren={<FilterOutlined />}
+          />
+        }
+        afterSearchContent={
+          isTypeFilterVisible ? (
+            <div
+              style={{
+                background: "#f5f7fa",
+                borderRadius: 10,
+                padding: "8px 12px",
+                border: "1px solid #e6e8ec",
+                overflowX: "auto",
+              }}
+            >
+              <Tabs
+                activeKey={activeType}
+                items={tabItems}
+                onChange={handleTypeChange}
+                size="small"
+                tabBarStyle={{ marginBottom: 0, minWidth: "max-content" }}
+              />
+            </div>
+          ) : null
+        }
       />
 
       <ProductForm
