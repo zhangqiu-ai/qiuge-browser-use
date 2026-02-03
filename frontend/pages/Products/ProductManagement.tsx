@@ -216,6 +216,9 @@ export const ProductManagement = memo(() => {
         onDelete={handleDelete}
         onAdd={() => handleShowForm()}
         onTableChange={handleTableChange}
+        showReset={false}
+        showSpecificationsColumn={true}
+        hiddenColumns={["annual_demand", "unit_cost"]}
       />
 
       <ProductForm

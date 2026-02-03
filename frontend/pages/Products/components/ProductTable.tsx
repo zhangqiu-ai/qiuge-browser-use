@@ -10,8 +10,9 @@ import {
   Image,
   Tag,
   Modal,
+  Tooltip,
 } from "antd";
-import type { TableProps } from "antd";
+import type { ColumnsType } from "antd/es/table";
 import {
   PlusOutlined,
   EditOutlined,
@@ -42,6 +43,12 @@ interface ProductTableProps {
   onDelete: (id: string) => void;
   onAdd: () => void;
   onTableChange: (pagination: any) => void;
+  showActions?: boolean;
+  showReset?: boolean;
+  showSpecificationsColumn?: boolean;
+  hiddenColumns?: string[];
+  columnOrder?: string[];
+  density?: "default" | "compact";
 }
 
 export const ProductTable = memo(
@@ -59,7 +66,16 @@ export const ProductTable = memo(
     onDelete,
     onAdd,
     onTableChange,
+    showActions = true,
+    showReset = true,
+    showSpecificationsColumn = false,
+    hiddenColumns = [],
+    columnOrder,
+    density = "default",
   }: ProductTableProps) => {
+    const isActionsEnabled = showActions !== false;
+    const isResetEnabled = showReset !== false;
+    const isCompact = density === "compact";
     const tokenFromStore = useAuthStore((state) => state.token);
     const token =
       tokenFromStore ||
@@ -326,276 +342,398 @@ export const ProductTable = memo(
       return colorMap[status] || "default";
     };
 
-    const columns: TableProps<Product>["columns"] = [
-      {
-        title: (
-          <ColumnFilterDropdown
-            column={{
-              title: "产品编号",
-              dataIndex: "product_number",
-              key: "product_number",
-              sortable: true,
-            }}
-            data={products}
-            onFilter={handleFilterChange}
-            onSort={handleSortChange}
-            onClearFilter={handleClearFilter}
-            currentFilter={tableFilters.product_number || []}
-            currentSort={tableSort}
-          >
-            <span>产品编号</span>
-          </ColumnFilterDropdown>
-        ),
-        dataIndex: "product_number",
-        key: "product_number",
-        width: 120,
-        render: (value: string) => (
-          <HighlightText text={value || ""} keyword={searchText} />
-        ),
-      },
-      {
-        title: (
-          <ColumnFilterDropdown
-            column={{
-              title: "产品名称",
-              dataIndex: "product_name",
-              key: "product_name",
-              sortable: true,
-            }}
-            data={products}
-            onFilter={handleFilterChange}
-            onSort={handleSortChange}
-            onClearFilter={handleClearFilter}
-            currentFilter={tableFilters.product_name || []}
-            currentSort={tableSort}
-          >
-            <span>产品名称</span>
-          </ColumnFilterDropdown>
-        ),
-        dataIndex: "product_name",
-        key: "product_name",
-        width: 150,
-        render: (value: string) => (
-          <HighlightText text={value || ""} keyword={searchText} />
-        ),
-      },
-      {
-        title: (
-          <ColumnFilterDropdown
-            column={{
-              title: "产品类型",
-              dataIndex: "product_type",
-              key: "product_type",
-              sortable: true,
-            }}
-            data={products}
-            onFilter={handleFilterChange}
-            onSort={handleSortChange}
-            onClearFilter={handleClearFilter}
-            currentFilter={tableFilters.product_type || []}
-            currentSort={tableSort}
-          >
-            <span>产品类型</span>
-          </ColumnFilterDropdown>
-        ),
-        dataIndex: "product_type",
-        key: "product_type",
-        width: 120,
-        render: (value: string) => (
-          <HighlightText text={value || ""} keyword={searchText} />
-        ),
-      },
-      {
-        title: (
-          <ColumnFilterDropdown
-            column={{
-              title: "状态",
-              dataIndex: "status",
-              key: "status",
-              sortable: true,
-            }}
-            data={products}
-            onFilter={handleFilterChange}
-            onSort={handleSortChange}
-            onClearFilter={handleClearFilter}
-            currentFilter={tableFilters.status || []}
-            currentSort={tableSort}
-          >
-            <span>状态</span>
-          </ColumnFilterDropdown>
-        ),
-        dataIndex: "status",
-        key: "status",
-        width: 100,
-        render: (status: string) => (
-          <Tag color={getStatusColor(status)}>{status}</Tag>
-        ),
-      },
-      {
-        title: (
-          <ColumnFilterDropdown
-            column={{
-              title: "年需求量",
-              dataIndex: "annual_demand",
-              key: "annual_demand",
-              sortable: true,
-            }}
-            data={products}
-            onFilter={handleFilterChange}
-            onSort={handleSortChange}
-            onClearFilter={handleClearFilter}
-            currentFilter={tableFilters.annual_demand || []}
-            currentSort={tableSort}
-            valueFormatter={(value) =>
-              typeof value === "number" ? value.toLocaleString() : String(value)
-            }
-          >
-            <span>年需求量</span>
-          </ColumnFilterDropdown>
-        ),
-        dataIndex: "annual_demand",
-        key: "annual_demand",
-        width: 100,
-        render: (value: number) => (value ? value.toLocaleString() : "-"),
-      },
-      {
-        title: (
-          <ColumnFilterDropdown
-            column={{
-              title: "单位成本",
-              dataIndex: "unit_cost",
-              key: "unit_cost",
-              sortable: true,
-            }}
-            data={products}
-            onFilter={handleFilterChange}
-            onSort={handleSortChange}
-            onClearFilter={handleClearFilter}
-            currentFilter={tableFilters.unit_cost || []}
-            currentSort={tableSort}
-            valueFormatter={(value) =>
-              typeof value === "number" ? `¥${value.toFixed(2)}` : String(value)
-            }
-          >
-            <span>单位成本</span>
-          </ColumnFilterDropdown>
-        ),
-        dataIndex: "unit_cost",
-        key: "unit_cost",
-        width: 100,
-        render: (value: number) => (value ? `¥${value.toFixed(2)}` : "-"),
-      },
-      {
-        title: "产品图片",
-        key: "image",
-        width: 80,
-        render: (_, record) => {
-          const parsedImages = (() => {
-            try {
-              const rawImages = record.images as unknown;
-              if (Array.isArray(rawImages)) return rawImages;
-              if (typeof rawImages === "string") {
-                const parsed = JSON.parse(rawImages);
-                return Array.isArray(parsed) ? parsed : [];
-              }
-              return [];
-            } catch (error) {
-              console.warn("[ProductTable] Failed to parse images:", error);
-              return [];
-            }
-          })();
+    const formatSpecificationValue = useCallback((value: any) => {
+      try {
+        if (value === null || value === undefined || value === "") {
+          return "-";
+        }
+        if (Array.isArray(value)) {
+          return value.filter(Boolean).join("、") || "-";
+        }
+        if (typeof value === "object") {
+          const entries = Object.entries(value);
+          if (entries.length === 0) return "-";
+          return entries
+            .map(([key, itemValue]) => `${key}:${itemValue ?? "-"}`)
+            .join("，");
+        }
+        return String(value);
+      } catch (error) {
+        console.error("[ProductTable] Failed to format spec value:", error);
+        return "-";
+      }
+    }, []);
 
-          // 优先使用 images 数组，向后兼容 image_data
-          const images =
-            parsedImages.length > 0
-              ? parsedImages
-              : record.image_data
-                ? [
-                    {
-                      name: "image",
-                      base64: record.image_data,
-                      type: "image/jpeg",
-                      size: 0,
-                    },
-                  ]
-                : [];
-
-          if (images.length === 0) {
-            return <span style={{ color: "#999" }}>无图片</span>;
+    const renderSpecifications = useCallback(
+      (value: Record<string, any>) => {
+        try {
+          if (!value || Object.keys(value).length === 0) {
+            return <span style={{ color: "#999" }}>-</span>;
           }
+          const text = Object.entries(value)
+            .map(
+              ([key, itemValue]) =>
+                `${key}:${formatSpecificationValue(itemValue)}`,
+            )
+            .join("，");
+          const displayText =
+            text.length > 80 ? `${text.slice(0, 80)}...` : text;
+          return (
+            <Tooltip title={text}>
+              <span>{displayText}</span>
+            </Tooltip>
+          );
+        } catch (error) {
+          console.error(
+            "[ProductTable] Failed to render specifications:",
+            error,
+          );
+          return <span style={{ color: "#999" }}>-</span>;
+        }
+      },
+      [formatSpecificationValue],
+    );
 
-          const previewItems = images
-            .map((img, idx) => {
-              const src = buildImageUrl(img, record.id, idx);
-              if (!src) return null;
-              return { src, alt: img?.name || "image" };
-            })
-            .filter(Boolean) as { src: string; alt: string }[];
+    const columns = useMemo<ColumnsType<Product>>(
+      () => [
+        {
+          title: "产品图片",
+          key: "image",
+          width: 80,
+          render: (_: unknown, record: Product) => {
+            const parsedImages = (() => {
+              try {
+                const rawImages = record.images as unknown;
+                if (Array.isArray(rawImages)) return rawImages;
+                if (typeof rawImages === "string") {
+                  const parsed = JSON.parse(rawImages);
+                  return Array.isArray(parsed) ? parsed : [];
+                }
+                return [];
+              } catch (error) {
+                console.warn("[ProductTable] Failed to parse images:", error);
+                return [];
+              }
+            })();
 
-          if (previewItems.length === 0) {
+            // 优先使用 images 数组，向后兼容 image_data
+            const images =
+              parsedImages.length > 0
+                ? parsedImages
+                : record.image_data
+                  ? [
+                      {
+                        name: "image",
+                        base64: record.image_data,
+                        type: "image/jpeg",
+                        size: 0,
+                      },
+                    ]
+                  : [];
+
+            if (images.length === 0) {
+              return <span style={{ color: "#999" }}>无图片</span>;
+            }
+
+            const previewItems = images
+              .map((img, idx) => {
+                const src = buildImageUrl(img, record.id, idx);
+                if (!src) return null;
+                return { src, alt: img?.name || "image" };
+              })
+              .filter(Boolean) as { src: string; alt: string }[];
+
+            if (previewItems.length === 0) {
+              return (
+                <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                  <span style={{ color: "#1890ff", fontSize: "12px" }}>📎</span>
+                  <span style={{ color: "#666", fontSize: "12px" }}>
+                    {images.length}个文件
+                  </span>
+                </div>
+              );
+            }
+
+            const firstImageSrc = previewItems[0]?.src;
+
             return (
-              <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                <span style={{ color: "#1890ff", fontSize: "12px" }}>📎</span>
-                <span style={{ color: "#666", fontSize: "12px" }}>
-                  {images.length}个文件
-                </span>
+              <div
+                onClick={(e) => e.stopPropagation()}
+                onMouseDown={(e) => e.stopPropagation()}
+                onMouseUp={(e) => e.stopPropagation()}
+                data-image-container="true"
+                style={{ display: "inline-block", position: "relative" }}
+              >
+                <Image.PreviewGroup items={previewItems}>
+                  <Image
+                    width={50}
+                    height={50}
+                    src={firstImageSrc}
+                    style={{ objectFit: "cover", borderRadius: 4 }}
+                    fallback="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+                  />
+                </Image.PreviewGroup>
+                {images.length > 1 && (
+                  <span
+                    style={{
+                      position: "absolute",
+                      top: 2,
+                      right: 2,
+                      background: "rgba(0,0,0,0.6)",
+                      color: "white",
+                      fontSize: "10px",
+                      padding: "1px 4px",
+                      borderRadius: 2,
+                    }}
+                  >
+                    +{images.length - 1}
+                  </span>
+                )}
               </div>
             );
-          }
-
-          const firstImageSrc = previewItems[0]?.src;
-
-          return (
-            <div
-              onClick={(e) => e.stopPropagation()}
-              onMouseDown={(e) => e.stopPropagation()}
-              onMouseUp={(e) => e.stopPropagation()}
-              data-image-container="true"
-              style={{ display: "inline-block", position: "relative" }}
-            >
-              <Image.PreviewGroup items={previewItems}>
-                <Image
-                  width={50}
-                  height={50}
-                  src={firstImageSrc}
-                  style={{ objectFit: "cover", borderRadius: 4 }}
-                  fallback="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
-                />
-              </Image.PreviewGroup>
-              {images.length > 1 && (
-                <span
-                  style={{
-                    position: "absolute",
-                    top: 2,
-                    right: 2,
-                    background: "rgba(0,0,0,0.6)",
-                    color: "white",
-                    fontSize: "10px",
-                    padding: "1px 4px",
-                    borderRadius: 2,
-                  }}
-                >
-                  +{images.length - 1}
-                </span>
-              )}
-            </div>
-          );
+          },
         },
-      },
-    ];
+        {
+          title: (
+            <ColumnFilterDropdown
+              column={{
+                title: "产品编号",
+                dataIndex: "product_number",
+                key: "product_number",
+                sortable: true,
+              }}
+              data={products}
+              onFilter={handleFilterChange}
+              onSort={handleSortChange}
+              onClearFilter={handleClearFilter}
+              currentFilter={tableFilters.product_number || []}
+              currentSort={tableSort}
+            >
+              <span>产品编号</span>
+            </ColumnFilterDropdown>
+          ),
+          dataIndex: "product_number",
+          key: "product_number",
+          width: 120,
+          render: (value: string) => (
+            <HighlightText text={value || ""} keyword={searchText} />
+          ),
+        },
+        {
+          title: (
+            <ColumnFilterDropdown
+              column={{
+                title: "产品名称",
+                dataIndex: "product_name",
+                key: "product_name",
+                sortable: true,
+              }}
+              data={products}
+              onFilter={handleFilterChange}
+              onSort={handleSortChange}
+              onClearFilter={handleClearFilter}
+              currentFilter={tableFilters.product_name || []}
+              currentSort={tableSort}
+            >
+              <span>产品名称</span>
+            </ColumnFilterDropdown>
+          ),
+          dataIndex: "product_name",
+          key: "product_name",
+          width: 150,
+          render: (value: string) => (
+            <HighlightText text={value || ""} keyword={searchText} />
+          ),
+        },
+        {
+          title: (
+            <ColumnFilterDropdown
+              column={{
+                title: "产品类型",
+                dataIndex: "product_type",
+                key: "product_type",
+                sortable: true,
+              }}
+              data={products}
+              onFilter={handleFilterChange}
+              onSort={handleSortChange}
+              onClearFilter={handleClearFilter}
+              currentFilter={tableFilters.product_type || []}
+              currentSort={tableSort}
+            >
+              <span>产品类型</span>
+            </ColumnFilterDropdown>
+          ),
+          dataIndex: "product_type",
+          key: "product_type",
+          width: 120,
+          render: (value: string) => (
+            <HighlightText text={value || ""} keyword={searchText} />
+          ),
+        },
+        {
+          title: "产品规格",
+          dataIndex: "specifications",
+          key: "specifications",
+          width: 220,
+          render: (value: Record<string, any>) => renderSpecifications(value),
+        },
+        {
+          title: (
+            <ColumnFilterDropdown
+              column={{
+                title: "状态",
+                dataIndex: "status",
+                key: "status",
+                sortable: true,
+              }}
+              data={products}
+              onFilter={handleFilterChange}
+              onSort={handleSortChange}
+              onClearFilter={handleClearFilter}
+              currentFilter={tableFilters.status || []}
+              currentSort={tableSort}
+            >
+              <span>状态</span>
+            </ColumnFilterDropdown>
+          ),
+          dataIndex: "status",
+          key: "status",
+          width: 100,
+          render: (status: string) => (
+            <Tag color={getStatusColor(status)}>{status}</Tag>
+          ),
+        },
+        {
+          title: (
+            <ColumnFilterDropdown
+              column={{
+                title: "年需求量",
+                dataIndex: "annual_demand",
+                key: "annual_demand",
+                sortable: true,
+              }}
+              data={products}
+              onFilter={handleFilterChange}
+              onSort={handleSortChange}
+              onClearFilter={handleClearFilter}
+              currentFilter={tableFilters.annual_demand || []}
+              currentSort={tableSort}
+              valueFormatter={(value) =>
+                typeof value === "number"
+                  ? value.toLocaleString()
+                  : String(value)
+              }
+            >
+              <span>年需求量</span>
+            </ColumnFilterDropdown>
+          ),
+          dataIndex: "annual_demand",
+          key: "annual_demand",
+          width: 100,
+          render: (value: number) => (value ? value.toLocaleString() : "-"),
+        },
+        {
+          title: (
+            <ColumnFilterDropdown
+              column={{
+                title: "单位成本",
+                dataIndex: "unit_cost",
+                key: "unit_cost",
+                sortable: true,
+              }}
+              data={products}
+              onFilter={handleFilterChange}
+              onSort={handleSortChange}
+              onClearFilter={handleClearFilter}
+              currentFilter={tableFilters.unit_cost || []}
+              currentSort={tableSort}
+              valueFormatter={(value) =>
+                typeof value === "number"
+                  ? `¥${value.toFixed(2)}`
+                  : String(value)
+              }
+            >
+              <span>单位成本</span>
+            </ColumnFilterDropdown>
+          ),
+          dataIndex: "unit_cost",
+          key: "unit_cost",
+          width: 100,
+          render: (value: number) => (value ? `¥${value.toFixed(2)}` : "-"),
+        },
+      ],
+      [
+        buildImageUrl,
+        handleClearFilter,
+        handleFilterChange,
+        handleSortChange,
+        products,
+        renderSpecifications,
+        searchText,
+        tableFilters.annual_demand,
+        tableFilters.product_name,
+        tableFilters.product_number,
+        tableFilters.product_type,
+        tableFilters.status,
+        tableFilters.unit_cost,
+        tableSort,
+      ],
+    );
+    const getColumnKey = useCallback((column: ColumnsType<Product>[number]) => {
+      try {
+        const dataIndex = "dataIndex" in column ? column.dataIndex : undefined;
+        return String(column.key ?? dataIndex ?? "");
+      } catch (error) {
+        console.error("[ProductTable] Failed to read column key:", error);
+        return "";
+      }
+    }, []);
+
+    const visibleColumns = useMemo(() => {
+      try {
+        const filtered = columns.filter((column) => {
+          const columnKey = getColumnKey(column);
+          if (!columnKey) return true;
+          if (!showSpecificationsColumn && columnKey === "specifications") {
+            return false;
+          }
+          return !hiddenColumns.includes(columnKey);
+        });
+        if (!columnOrder || columnOrder.length === 0) return filtered;
+        const orderMap = new Map(columnOrder.map((key, index) => [key, index]));
+        return [...filtered].sort((a, b) => {
+          const aKey = getColumnKey(a);
+          const bKey = getColumnKey(b);
+          const aIndex = orderMap.has(aKey) ? orderMap.get(aKey)! : Infinity;
+          const bIndex = orderMap.has(bKey) ? orderMap.get(bKey)! : Infinity;
+          if (aIndex === bIndex) return 0;
+          return aIndex - bIndex;
+        });
+      } catch (error) {
+        console.error("[ProductTable] Failed to build columns:", error);
+        return columns;
+      }
+    }, [
+      columns,
+      columnOrder,
+      getColumnKey,
+      hiddenColumns,
+      showSpecificationsColumn,
+    ]);
 
     return (
-      <div style={{ padding: 24 }}>
+      <div style={{ padding: isCompact ? 16 : 24 }}>
         {/* 搜索和操作区域 */}
         <div
           style={{
-            marginBottom: 16,
+            marginBottom: isCompact ? 8 : 16,
             background: "#fafafa",
-            padding: 16,
+            padding: isCompact ? 12 : 16,
             borderRadius: 6,
           }}
         >
-          <Row gutter={16} align="middle">
+          <Row gutter={isCompact ? 8 : 16} align="middle">
             <Col span={16}>
               <Input.Search
                 placeholder="搜索产品编号、名称、类型等"
@@ -607,10 +745,16 @@ export const ProductTable = memo(
             </Col>
             <Col span={8} style={{ textAlign: "right" }}>
               <Space>
-                <Button onClick={handleReset}>重置</Button>
-                <Button type="primary" icon={<PlusOutlined />} onClick={onAdd}>
-                  添加产品
-                </Button>
+                {isResetEnabled && <Button onClick={handleReset}>重置</Button>}
+                {isActionsEnabled && (
+                  <Button
+                    type="primary"
+                    icon={<PlusOutlined />}
+                    onClick={onAdd}
+                  >
+                    添加产品
+                  </Button>
+                )}
               </Space>
             </Col>
           </Row>
@@ -619,10 +763,11 @@ export const ProductTable = memo(
         {/* 表格 */}
         <Spin spinning={isLoading}>
           <Table
-            columns={columns}
+            columns={visibleColumns}
             dataSource={sortedProducts}
             rowKey="id"
             scroll={{ x: 1000 }}
+            size={isCompact ? "small" : "middle"}
             pagination={{
               current: queryParams.page,
               pageSize: queryParams.size,
@@ -635,14 +780,16 @@ export const ProductTable = memo(
             onChange={onTableChange}
             onRow={(record) => ({
               onClick: (e) => handleRowClick(record, e),
-              onContextMenu: (e) => handleContextMenu(e, record),
+              onContextMenu: isActionsEnabled
+                ? (e) => handleContextMenu(e, record)
+                : undefined,
               style: { cursor: "pointer" },
             })}
           />
         </Spin>
 
         {/* 右键上下文菜单 */}
-        {contextMenu.visible && (
+        {isActionsEnabled && contextMenu.visible && (
           <>
             <div
               style={{
