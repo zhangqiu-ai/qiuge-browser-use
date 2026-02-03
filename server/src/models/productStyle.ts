@@ -21,6 +21,7 @@ export interface ProductStyleItem {
   id: string;
   style_id: string;
   product_id: string;
+  versions?: string[] | null;
   sort_order: number;
   is_primary: boolean;
   quantity?: number | null;
@@ -48,6 +49,7 @@ export interface ProductStyleUpdate extends Partial<ProductStyleCreate> {
 export interface ProductStyleItemCreate {
   style_id: string;
   product_id: string;
+  versions?: string[] | null;
   sort_order?: number;
   is_primary?: boolean;
   quantity?: number | null;

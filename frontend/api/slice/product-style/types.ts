@@ -4,6 +4,7 @@ export interface ProductStyleItem {
   id: string;
   style_id: string;
   product_id: string;
+  versions?: string[] | null;
   sort_order: number;
   is_primary: boolean;
   quantity?: number | null;
@@ -55,6 +56,7 @@ export interface ProductStyleQuery {
 export interface AddProductsToStyleRequest {
   products: {
     product_id: string;
+    versions?: string[];
     sort_order?: number;
     is_primary?: boolean;
     quantity?: number;
@@ -63,6 +65,7 @@ export interface AddProductsToStyleRequest {
 }
 
 export interface UpdateProductInStyleRequest {
+  versions?: string[];
   sort_order?: number;
   is_primary?: boolean;
   quantity?: number;

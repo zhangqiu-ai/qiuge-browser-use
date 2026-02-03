@@ -56,6 +56,10 @@ export class ProductStyleService {
         ...item,
         images: item.images ? JSON.parse(item.images) : [],
         attributes: item.attributes ? JSON.parse(item.attributes) : {},
+        items: (item.items || []).map((styleItem: any) => ({
+          ...styleItem,
+          versions: styleItem.versions ? JSON.parse(styleItem.versions) : [],
+        })),
       }));
 
       return { data: parsedItems, count };
@@ -86,6 +90,10 @@ export class ProductStyleService {
         ...style,
         images: style.images ? JSON.parse(style.images) : [],
         attributes: style.attributes ? JSON.parse(style.attributes) : {},
+        items: (style.items || []).map((styleItem: any) => ({
+          ...styleItem,
+          versions: styleItem.versions ? JSON.parse(styleItem.versions) : [],
+        })),
       };
     } catch (error) {
       logger.error(
@@ -242,6 +250,7 @@ export class ProductStyleService {
             data: {
               style_id: styleId,
               product_id: product.product_id,
+              versions: JSON.stringify(product.versions || []),
               sort_order: product.sort_order ?? 0,
               is_primary: product.is_primary ?? false,
               quantity: product.quantity ?? null,
@@ -313,6 +322,9 @@ export class ProductStyleService {
         updated_at: new Date(),
       };
 
+      if ("versions" in data) {
+        updateData.versions = JSON.stringify(data.versions || []);
+      }
       if ("sort_order" in data) updateData.sort_order = data.sort_order;
       if ("is_primary" in data) updateData.is_primary = data.is_primary;
       if ("quantity" in data) updateData.quantity = data.quantity ?? null;

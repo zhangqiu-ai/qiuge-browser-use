@@ -1,4 +1,4 @@
-import { useEffect, useState, memo, useMemo, useCallback } from "react";
+import { useEffect, useState, memo, useMemo, useCallback, useRef } from "react";
 import {
   Card,
   Row,
@@ -43,6 +43,7 @@ import {
   ProductStyleItem,
 } from "../../api/slice/product-style/types";
 import { productStyleService } from "../../api/slice/product-style";
+import { productService } from "../../api/slice/product";
 import { ProductInfoDisplay } from "../../components";
 import { HighlightText } from "../../components/HighlightText";
 import { ColumnFilterDropdown } from "../JobTasks/RegularTasks/components/ColumnFilterDropdown";
@@ -726,6 +727,9 @@ export const StyleManagement = memo(() => {
           <Space size={4} wrap>
             {items.map((item: ProductStyleItem) => {
               const product = products.find((p) => p.id === item.product_id);
+              const versionText = Array.isArray(item.versions)
+                ? item.versions.filter(Boolean).join("/")
+                : "";
               return (
                 <Tag
                   key={item.id}
@@ -736,7 +740,8 @@ export const StyleManagement = memo(() => {
                     if (product) showProductDetail(product);
                   }}
                 >
-                  {product?.product_name || "未知"} x{item.quantity || 1}
+                  {product?.product_name || "未知"}
+                  {versionText ? ` (${versionText})` : ""} x{item.quantity || 1}
                 </Tag>
               );
             })}
@@ -946,6 +951,11 @@ export const StyleManagement = memo(() => {
                                   const product = products.find(
                                     (p) => p.id === item.product_id,
                                   );
+                                  const versionText = Array.isArray(
+                                    item.versions,
+                                  )
+                                    ? item.versions.filter(Boolean).join("/")
+                                    : "";
                                   return (
                                     <Tag
                                       key={item.id}
@@ -961,7 +971,8 @@ export const StyleManagement = memo(() => {
                                         if (product) showProductDetail(product);
                                       }}
                                     >
-                                      {product?.product_name || "未知"} x
+                                      {product?.product_name || "未知"}
+                                      {versionText ? ` (${versionText})` : ""} x
                                       {item.quantity || 1}
                                     </Tag>
                                   );
@@ -1291,6 +1302,13 @@ const StyleDetailModal = memo(
   }: StyleDetailModalProps) => {
     const [addProductForm] = Form.useForm();
     const [isAddingProducts, setIsAddingProducts] = useState(false);
+    const [draftProductIds, setDraftProductIds] = useState<
+      Record<number, string | undefined>
+    >({});
+    const [productVersions, setProductVersions] = useState<
+      Record<string, any[]>
+    >({});
+    const loadingVersionsRef = useRef<Set<string>>(new Set());
     const tokenFromStore = useAuthStore((state) => state.token);
     const apiBaseUrl = useMemo(() => {
       const axiosBase = myAxios.defaults.baseURL;
@@ -1326,20 +1344,73 @@ const StyleDetailModal = memo(
       [apiBaseUrl, tokenFromStore],
     );
 
-    if (!style) return null;
+    const styleProducts = useMemo(() => {
+      if (!style) return [];
+      return (style.items || [])
+        .map((item) => {
+          const product = products.find((p) => p.id === item.product_id);
+          return product ? { ...item, product } : null;
+        })
+        .filter(Boolean);
+    }, [style, products]);
 
-    const styleProducts = (style.items || [])
-      .map((item) => {
-        const product = products.find((p) => p.id === item.product_id);
-        return product ? { ...item, product } : null;
-      })
-      .filter(Boolean);
+    const loadProductVersions = useCallback(
+      async (productId: string) => {
+        if (!productId) return;
+        if (productVersions[productId]) return;
+        if (loadingVersionsRef.current.has(productId)) return;
+        loadingVersionsRef.current.add(productId);
+        try {
+          const result = await productService.getVersionHistory(productId);
+          const versions = Array.isArray(result)
+            ? result
+            : Array.isArray(result?.data)
+              ? result.data
+              : [];
+          setProductVersions((prev) => ({
+            ...prev,
+            [productId]: versions,
+          }));
+        } catch (error) {
+          console.error("[StyleDetailModal] Failed to load versions:", error);
+          setProductVersions((prev) => ({
+            ...prev,
+            [productId]: [],
+          }));
+        } finally {
+          loadingVersionsRef.current.delete(productId);
+        }
+      },
+      [productVersions],
+    );
+
+    useEffect(() => {
+      styleProducts.forEach((item: any) => {
+        if (item?.product_id) {
+          loadProductVersions(item.product_id);
+        }
+      });
+    }, [styleProducts, loadProductVersions]);
+
+    const formatVersions = useCallback(
+      (versions?: string[] | null, productId?: string) => {
+        if (!versions || versions.length === 0) return [];
+        const options = productId ? productVersions[productId] || [] : [];
+        return versions.map((versionId) => {
+          const match = options.find((item: any) => item.id === versionId);
+          return match?.version || versionId;
+        });
+      },
+      [productVersions],
+    );
 
     const handleAddProducts = async (values: any) => {
       try {
+        if (!style) return;
         await onAddProducts(style.id, {
           products: values.products.map((p: any, index: number) => ({
             product_id: p.product_id,
+            versions: p.versions,
             sort_order: p.sort_order ?? index + styleProducts.length,
             is_primary: p.is_primary ?? false,
             quantity: p.quantity,
@@ -1358,12 +1429,14 @@ const StyleDetailModal = memo(
         title: "确定要移除此产品吗？",
         content: "产品本身不会被删除，只是从该款式中移除。",
         onOk: async () => {
+          if (!style) return;
           await onRemoveProduct(style.id, productId);
         },
       });
     };
 
     const handleTogglePrimary = async (item: ProductStyleItem) => {
+      if (!style) return;
       await onUpdateProduct(style.id, item.product_id, {
         is_primary: !item.is_primary,
       });
@@ -1439,6 +1512,25 @@ const StyleDetailModal = memo(
           product ? <Tag color="geekblue">{product.product_number}</Tag> : "-",
       },
       {
+        title: "版本",
+        dataIndex: "versions",
+        key: "versions",
+        width: 160,
+        render: (versions, record) => {
+          const versionLabels = formatVersions(versions, record.product_id);
+          if (!versionLabels.length) return <span>-</span>;
+          return (
+            <Space size={4} wrap>
+              {versionLabels.map((versionLabel: string) => (
+                <Tag key={versionLabel} color="purple">
+                  {versionLabel}
+                </Tag>
+              ))}
+            </Space>
+          );
+        },
+      },
+      {
         title: "主打",
         dataIndex: "is_primary",
         key: "is_primary",
@@ -1487,6 +1579,8 @@ const StyleDetailModal = memo(
         ),
       },
     ];
+
+    if (!style) return null;
 
     return (
       <Modal
@@ -1601,7 +1695,7 @@ const StyleDetailModal = memo(
                   <>
                     {fields.map(({ key, name, ...restField }) => (
                       <Row gutter={8} key={key} align="middle">
-                        <Col span={10}>
+                        <Col span={8}>
                           <Form.Item
                             {...restField}
                             name={[name, "product_id"]}
@@ -1611,6 +1705,17 @@ const StyleDetailModal = memo(
                               placeholder="选择产品"
                               showSearch
                               optionFilterProp="children"
+                              onChange={(value) => {
+                                loadProductVersions(value);
+                                addProductForm.setFieldValue(
+                                  ["products", name, "versions"],
+                                  [],
+                                );
+                                setDraftProductIds((prev) => ({
+                                  ...prev,
+                                  [name]: value,
+                                }));
+                              }}
                             >
                               {products
                                 .filter(
@@ -1627,7 +1732,45 @@ const StyleDetailModal = memo(
                             </Select>
                           </Form.Item>
                         </Col>
-                        <Col span={4}>
+                        <Col span={6}>
+                          <Form.Item {...restField} name={[name, "versions"]}>
+                            <Select
+                              mode="multiple"
+                              allowClear
+                              placeholder="选择版本"
+                              showSearch
+                              optionFilterProp="children"
+                              onDropdownVisibleChange={(open) => {
+                                if (open) {
+                                  const productId =
+                                    draftProductIds[name] ||
+                                    addProductForm.getFieldValue([
+                                      "products",
+                                      name,
+                                      "product_id",
+                                    ]);
+                                  if (productId) loadProductVersions(productId);
+                                }
+                              }}
+                            >
+                              {(
+                                productVersions[
+                                  draftProductIds[name] ||
+                                    addProductForm.getFieldValue([
+                                      "products",
+                                      name,
+                                      "product_id",
+                                    ])
+                                ] || []
+                              ).map((version: any) => (
+                                <Option key={version.id} value={version.id}>
+                                  {version.version || version.id}
+                                </Option>
+                              ))}
+                            </Select>
+                          </Form.Item>
+                        </Col>
+                        <Col span={3}>
                           <Form.Item {...restField} name={[name, "sort_order"]}>
                             <InputNumber
                               placeholder="排序"
@@ -1636,7 +1779,7 @@ const StyleDetailModal = memo(
                             />
                           </Form.Item>
                         </Col>
-                        <Col span={4}>
+                        <Col span={3}>
                           <Form.Item
                             {...restField}
                             name={[name, "quantity"]}
@@ -1649,7 +1792,7 @@ const StyleDetailModal = memo(
                             />
                           </Form.Item>
                         </Col>
-                        <Col span={4}>
+                        <Col span={2}>
                           <Form.Item
                             {...restField}
                             name={[name, "is_primary"]}

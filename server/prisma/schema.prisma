@@ -557,6 +557,7 @@ model Product_style_item {
   is_primary  Boolean   @default(false)  // Optional: 是否主打产品
   quantity    Int?      // Optional: 数量
   notes       String?   // Optional: 备注
+  versions    String    @default("[]")  // Optional: 版本ID数组 (JSON string)
   
   created_at  DateTime  @default(now())
   updated_at  DateTime  @updatedAt
