@@ -206,6 +206,7 @@ model Mold {
   design_files           String    @default("[]") // JSON string for SQLite
   estimated_cost         Float?
   actual_cost            Float?
+  shared_info            String?
   notes                  String?
   is_active              Boolean   @default(true)
   attributes             String    @default("{}") // JSON string for SQLite

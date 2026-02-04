@@ -311,6 +311,13 @@ export const MoldForm = memo(
               </Row>
               <Row gutter={16}>
                 <Col span={24}>
+                  <Form.Item name="shared_info" label="共用信息">
+                    <Input.TextArea rows={3} placeholder="请输入共用信息" />
+                  </Form.Item>
+                </Col>
+              </Row>
+              <Row gutter={16}>
+                <Col span={24}>
                   <Form.Item name="product_ids" label="关联产品">
                     <Select
                       mode="multiple"

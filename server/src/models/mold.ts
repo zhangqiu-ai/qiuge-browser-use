@@ -67,6 +67,7 @@ export interface Mold {
   design_files?: any[];
   estimated_cost?: number;
   actual_cost?: number;
+  shared_info?: string;
   notes?: string;
   is_active?: boolean;
   attributes?: Record<string, any>;
@@ -105,6 +106,7 @@ export interface MoldCreate {
   design_files?: any[];
   estimated_cost?: number;
   actual_cost?: number;
+  shared_info?: string;
   notes?: string;
   is_active?: boolean;
   attributes?: Record<string, any>;

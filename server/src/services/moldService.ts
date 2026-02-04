@@ -441,6 +441,7 @@ export class MoldService {
             { mold_type: { contains: searchKeyword } },
             { location: { contains: searchKeyword } },
             { technical_requirements: { contains: searchKeyword } },
+            { shared_info: { contains: searchKeyword } },
             { notes: { contains: searchKeyword } },
           ],
         };
@@ -577,6 +578,7 @@ export class MoldService {
           design_files: data.design_files || [],
           estimated_cost: data.estimated_cost || null,
           actual_cost: data.actual_cost || null,
+          shared_info: data.shared_info || null,
           notes: data.notes || null,
           is_active: data.is_active ?? true,
           attributes: data.attributes || {},
@@ -667,6 +669,8 @@ export class MoldService {
       updateData.estimated_cost = data.estimated_cost || null;
     if ("actual_cost" in data)
       updateData.actual_cost = data.actual_cost || null;
+    if ("shared_info" in data)
+      updateData.shared_info = data.shared_info || null;
     if ("notes" in data) updateData.notes = data.notes || null;
     if ("is_active" in data) updateData.is_active = data.is_active ?? true;
     if ("attributes" in data) updateData.attributes = data.attributes || {};

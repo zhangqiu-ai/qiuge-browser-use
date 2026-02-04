@@ -557,6 +557,24 @@ export const MoldTable = memo(
         },
       },
       {
+        title: "共用信息",
+        dataIndex: "shared_info",
+        key: "shared_info",
+        width: 220,
+        render: (value: string) => (
+          <HighlightText text={value || ""} keyword={searchText} />
+        ),
+      },
+      {
+        title: "备注",
+        dataIndex: "notes",
+        key: "notes",
+        width: 200,
+        render: (value: string) => (
+          <HighlightText text={value || ""} keyword={searchText} />
+        ),
+      },
+      {
         title: (
           <ColumnFilterDropdown
             column={{
