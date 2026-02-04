@@ -310,6 +310,25 @@ export const MoldForm = memo(
                 </Col>
               </Row>
               <Row gutter={16}>
+                <Col span={24}>
+                  <Form.Item name="product_ids" label="关联产品">
+                    <Select
+                      mode="multiple"
+                      placeholder="请选择该模具生产的产品"
+                      allowClear
+                      showSearch
+                      optionFilterProp="children"
+                    >
+                      {products.map((product) => (
+                        <Option key={product.id} value={product.id}>
+                          {product.product_name} ({product.product_number})
+                        </Option>
+                      ))}
+                    </Select>
+                  </Form.Item>
+                </Col>
+              </Row>
+              <Row gutter={16}>
                 <Col span={12}>
                   <Form.Item
                     name="status"
@@ -498,29 +517,6 @@ export const MoldForm = memo(
                       {plastics.map((plastic) => (
                         <Option key={plastic.id} value={plastic.id}>
                           {plastic.material_name} ({plastic.material_code})
-                        </Option>
-                      ))}
-                    </Select>
-                  </Form.Item>
-                </Col>
-              </Row>
-            </Tabs.TabPane>
-
-            {/* 产品关联选项卡 */}
-            <Tabs.TabPane tab="产品关联" key="products">
-              <Row gutter={16}>
-                <Col span={24}>
-                  <Form.Item name="product_ids" label="关联产品">
-                    <Select
-                      mode="multiple"
-                      placeholder="请选择该模具生产的产品"
-                      allowClear
-                      showSearch
-                      optionFilterProp="children"
-                    >
-                      {products.map((product) => (
-                        <Option key={product.id} value={product.id}>
-                          {product.product_name} ({product.product_number})
                         </Option>
                       ))}
                     </Select>

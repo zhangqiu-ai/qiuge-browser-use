@@ -115,8 +115,11 @@ export const ProductForm = memo(
 
     const onFinish = async (values: any) => {
       try {
+        const moldId = form.getFieldValue("mold_id");
+        const normalizedMoldId = moldId === undefined ? null : moldId;
         const submitData = {
           ...values,
+          mold_id: normalizedMoldId,
           images: values.images || [], // 使用新的 images 数组
           specifications,
           technical_parameters: technicalParameters,

@@ -28,7 +28,7 @@ export interface Product extends BaseResponse {
   attributes?: Record<string, any>;
   customer_id: string;
   quotation_id?: string;
-  mold_id?: string;
+  mold_id?: string | null;
   plastic_id?: string;
   image_data?: string; // 向后兼容：单张图片（base64字符串）
   images?: ProductImage[]; // 新增：多张图片数组
@@ -56,7 +56,7 @@ export interface CreateProductRequest {
   attributes?: Record<string, any>;
   customer_id: string;
   quotation_id?: string;
-  mold_id?: string;
+  mold_id?: string | null;
   plastic_id?: string;
   image_data?: string; // 向后兼容：单张图片（base64字符串）
   images?: ProductImage[]; // 新增：多张图片数组
@@ -64,6 +64,7 @@ export interface CreateProductRequest {
 
 export interface UpdateProductRequest extends Partial<CreateProductRequest> {
   id: string;
+  mold_id?: string | null;
 }
 
 export interface ProductQuery {

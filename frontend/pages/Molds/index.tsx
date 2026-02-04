@@ -175,43 +175,49 @@ export const Molds = memo(() => {
       }
 
       // 更新产品关联
-      if (createdMoldId && productIds && productIds.length > 0) {
+      if (createdMoldId) {
         const allProducts = products;
+        const selectedProductIds = productIds || [];
+        const stillRelatedProductIds = new Set(selectedProductIds);
 
         // 更新选中的产品，设置其 mold_id 为当前模具
-        const updatePromises = productIds.map(async (productId: string) => {
-          const product = allProducts.find((p) => p.id === productId);
-          if (product) {
-            const { updateProduct } = useProductsStore.getState();
-            await updateProduct({
-              id: productId,
-              mold_id: createdMoldId,
-            });
-          }
-        });
-
-        // 如果是在编辑模式下，还需要清除之前关联但现在未选中的产品的 mold_id
-        if (editingMold) {
-          const previouslyRelatedProducts = allProducts.filter(
-            (p) => p.mold_id === editingMold.id,
-          );
-          const stillRelatedProductIds = new Set(productIds);
-
-          const clearPromises = previouslyRelatedProducts
-            .filter((p) => !stillRelatedProductIds.has(p.id))
-            .map(async (product) => {
+        const updatePromises = selectedProductIds.map(
+          async (productId: string) => {
+            const product = allProducts.find((p) => p.id === productId);
+            if (product) {
               const { updateProduct } = useProductsStore.getState();
-              await updateProduct({
-                id: product.id,
-                mold_id: undefined,
-              });
-            });
+              await updateProduct(
+                {
+                  id: productId,
+                  mold_id: createdMoldId,
+                },
+                { silent: true },
+              );
+            }
+          },
+        );
 
-          await Promise.all([...updatePromises, ...clearPromises]);
-        } else {
-          await Promise.all(updatePromises);
-        }
+        // 编辑模式下清除未选中的产品关联
+        const clearPromises = editingMold
+          ? allProducts
+              .filter((p) => p.mold_id === editingMold.id)
+              .filter((p) => !stillRelatedProductIds.has(p.id))
+              .map(async (product) => {
+                const { updateProduct } = useProductsStore.getState();
+                await updateProduct(
+                  {
+                    id: product.id,
+                    mold_id: null,
+                  },
+                  { silent: true },
+                );
+              })
+          : [];
+
+        await Promise.all([...updatePromises, ...clearPromises]);
       }
+
+      await fetchProducts({ page: 1, size: 999 });
 
       // 重新获取模具列表以显示最新的关联关系
       await fetchMolds(queryParams);

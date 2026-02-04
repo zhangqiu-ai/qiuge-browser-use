@@ -17,7 +17,10 @@ interface ProductsState {
   productStatuses: Record<string, string>;
   fetchProducts: (params: ProductQuery) => Promise<void>;
   createProduct: (data: CreateProductRequest) => Promise<void>;
-  updateProduct: (data: UpdateProductRequest) => Promise<Product>;
+  updateProduct: (
+    data: UpdateProductRequest & { mold_id?: string | null },
+    options?: { silent?: boolean },
+  ) => Promise<Product>;
   deleteProduct: (id: string) => Promise<void>;
   fetchProductStatuses: () => Promise<void>;
   setQueryParams: (params: ProductQuery) => void;
@@ -60,13 +63,15 @@ export const useProductsStore = create<ProductsState>((set, get) => ({
     }
   },
 
-  updateProduct: async (data) => {
+  updateProduct: async (data, options) => {
     try {
       console.log("更新产品数据:", data);
       const result = await productService.updateProduct(data);
       console.log("产品更新API返回:", result);
-      message.success("Product updated successfully");
-      await get().fetchProducts(get().queryParams);
+      if (!options?.silent) {
+        message.success("Product updated successfully");
+        await get().fetchProducts(get().queryParams);
+      }
       return result.data;
     } catch (error: any) {
       const errorMessage =

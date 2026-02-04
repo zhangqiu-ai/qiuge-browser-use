@@ -150,10 +150,15 @@ export const ProductManagement = memo(() => {
 
   const handleFormSubmit = async (submitData: any) => {
     try {
+      const previousMoldId = editingProduct?.mold_id || null;
       if (editingProduct) {
         await updateProduct({ ...submitData, id: editingProduct.id });
       } else {
         await createProduct(submitData);
+      }
+      const nextMoldId = submitData?.mold_id ?? null;
+      if (previousMoldId !== nextMoldId) {
+        await fetchMolds({ page: 1, size: 999 });
       }
     } catch (e) {
       console.error("提交失败:", e);
