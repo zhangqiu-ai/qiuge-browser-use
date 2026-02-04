@@ -320,6 +320,7 @@ export const ModelManagement = memo(() => {
         <>
           <ProductTable
             products={currentProducts}
+            molds={molds}
             count={currentProducts.length}
             isLoading={isLoading}
             queryParams={tableQueryParams}

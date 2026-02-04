@@ -202,7 +202,14 @@ export const ProductFormTabs = memo(
             </Col>
           </Row>
         </TabPane>
-
+        <TabPane tab="产品规格" key="3">
+          <JsonFieldEditor
+            title="产品规格"
+            value={specifications}
+            onChange={onSpecificationsChange}
+            valueTypes={["string", "number", "boolean", "object"]}
+          />
+        </TabPane>
         <TabPane tab="生产与成本" key="2">
           <Row gutter={16}>
             <Col span={8}>
@@ -258,16 +265,6 @@ export const ProductFormTabs = memo(
             </Col>
           </Row>
         </TabPane>
-
-        <TabPane tab="产品规格" key="3">
-          <JsonFieldEditor
-            title="产品规格"
-            value={specifications}
-            onChange={onSpecificationsChange}
-            valueTypes={["string", "number", "boolean", "object"]}
-          />
-        </TabPane>
-
         <TabPane tab="技术参数" key="4">
           <JsonFieldEditor
             title="技术参数"

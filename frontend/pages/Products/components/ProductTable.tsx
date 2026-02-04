@@ -26,11 +26,14 @@ import { useAuthStore } from "../../../stores/slice/useAuthStore";
 import { buildImageSrc, myAxios } from "../../../common/utils";
 import { getEnvironment } from "../../../common/utils/slice/getEnvironment";
 import { ProductVersionHistoryModal } from "./ProductVersionHistoryModal";
+import type { Mold } from "../../../api/slice/mold/types";
+import { MoldInfoDisplay } from "../../../components/slice/MoldInfoDisplay";
 
 const { confirm } = Modal;
 
 interface ProductTableProps {
   products: Product[];
+  molds?: Mold[];
   count: number;
   isLoading: boolean;
   queryParams: any;
@@ -56,6 +59,7 @@ interface ProductTableProps {
 export const ProductTable = memo(
   ({
     products,
+    molds = [],
     count,
     isLoading,
     queryParams,
@@ -141,6 +145,8 @@ export const ProductTable = memo(
     const [versionModalVisible, setVersionModalVisible] = useState(false);
     const [selectedProductForVersion, setSelectedProductForVersion] =
       useState<Product | null>(null);
+    const [isMoldModalVisible, setIsMoldModalVisible] = useState(false);
+    const [selectedMold, setSelectedMold] = useState<Mold | null>(null);
 
     const [tableFilters, setTableFilters] = useState<Record<string, any[]>>({});
     const [tableSort, setTableSort] = useState<{
@@ -354,6 +360,30 @@ export const ProductTable = memo(
       };
       return colorMap[status] || "default";
     };
+
+    const moldMap = useMemo(() => {
+      try {
+        return new Map(molds.map((mold) => [mold.id, mold]));
+      } catch (error) {
+        console.error("[ProductTable] Failed to build mold map:", error);
+        return new Map<string, Mold>();
+      }
+    }, [molds]);
+
+    const handleShowMoldInfo = useCallback(
+      (mold: Mold, event?: React.MouseEvent) => {
+        try {
+          if (event) event.stopPropagation();
+          setSelectedMold(mold);
+          setIsMoldModalVisible(true);
+          return mold;
+        } catch (error) {
+          console.error("[ProductTable] Failed to open mold modal:", error);
+          return mold;
+        }
+      },
+      [],
+    );
 
     const formatSpecificationValue = useCallback((value: any) => {
       try {
@@ -592,6 +622,31 @@ export const ProductTable = memo(
           render: (value: Record<string, any>) => renderSpecifications(value),
         },
         {
+          title: "模具",
+          key: "mold",
+          width: 180,
+          render: (_: unknown, record: Product) => {
+            const moldId = record.mold_id;
+            if (!moldId) {
+              return <span style={{ color: "#999" }}>-</span>;
+            }
+            const mold = moldMap.get(moldId);
+            if (!mold) {
+              return <span style={{ color: "#999" }}>未找到</span>;
+            }
+            return (
+              <Button
+                type="link"
+                size="small"
+                onClick={(event) => handleShowMoldInfo(mold, event)}
+                style={{ padding: 0 }}
+              >
+                {mold.mold_number} {mold.mold_name}
+              </Button>
+            );
+          },
+        },
+        {
           title: (
             <ColumnFilterDropdown
               column={{
@@ -680,7 +735,9 @@ export const ProductTable = memo(
         buildImageUrl,
         handleClearFilter,
         handleFilterChange,
+        handleShowMoldInfo,
         handleSortChange,
+        moldMap,
         products,
         renderSpecifications,
         searchText,
@@ -914,6 +971,17 @@ export const ProductTable = memo(
             onSearch();
           }}
         />
+
+        <Modal
+          title={selectedMold?.mold_name || "模具详情"}
+          open={isMoldModalVisible}
+          onCancel={() => setIsMoldModalVisible(false)}
+          footer={null}
+          width={900}
+          destroyOnClose
+        >
+          {selectedMold ? <MoldInfoDisplay mold={selectedMold} /> : null}
+        </Modal>
       </div>
     );
   },

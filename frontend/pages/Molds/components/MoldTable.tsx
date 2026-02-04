@@ -211,7 +211,11 @@ export const MoldTable = memo(
             (product) => product.mold_id === mold.id,
           );
           const productNames = relatedProducts
-            .map((product) => product.product_name)
+            .map((product) =>
+              [product.product_number, product.product_name]
+                .filter((value) => typeof value === "string" && value.trim())
+                .join(" "),
+            )
             .filter((name) => typeof name === "string" && name.trim());
           return {
             ...mold,
@@ -343,174 +347,6 @@ export const MoldTable = memo(
 
     const columns: TableProps<Mold>["columns"] = [
       {
-        title: (
-          <ColumnFilterDropdown
-            column={{
-              title: "模具编号",
-              dataIndex: "mold_number",
-              key: "mold_number",
-              sortable: true,
-            }}
-            data={moldRows}
-            onFilter={handleFilterChange}
-            onSort={handleSortChange}
-            onClearFilter={handleClearFilter}
-            currentFilter={tableFilters.mold_number || []}
-            currentSort={tableSort}
-          >
-            <span>模具编号</span>
-          </ColumnFilterDropdown>
-        ),
-        dataIndex: "mold_number",
-        key: "mold_number",
-        width: 120,
-        render: (value: string) => (
-          <HighlightText text={value || ""} keyword={searchText} />
-        ),
-      },
-      {
-        title: (
-          <ColumnFilterDropdown
-            column={{
-              title: "模具名称",
-              dataIndex: "mold_name",
-              key: "mold_name",
-              sortable: true,
-            }}
-            data={moldRows}
-            onFilter={handleFilterChange}
-            onSort={handleSortChange}
-            onClearFilter={handleClearFilter}
-            currentFilter={tableFilters.mold_name || []}
-            currentSort={tableSort}
-          >
-            <span>模具名称</span>
-          </ColumnFilterDropdown>
-        ),
-        dataIndex: "mold_name",
-        key: "mold_name",
-        width: 150,
-        render: (value: string) => (
-          <HighlightText text={value || ""} keyword={searchText} />
-        ),
-      },
-      {
-        title: (
-          <ColumnFilterDropdown
-            column={{
-              title: "状态",
-              dataIndex: "status",
-              key: "status",
-              sortable: true,
-            }}
-            data={moldRows}
-            onFilter={handleFilterChange}
-            onSort={handleSortChange}
-            onClearFilter={handleClearFilter}
-            currentFilter={tableFilters.status || []}
-            currentSort={tableSort}
-            valueFormatter={(value) => STATUS_LABELS[value] || String(value)}
-          >
-            <span>状态</span>
-          </ColumnFilterDropdown>
-        ),
-        dataIndex: "status",
-        key: "status",
-        width: 100,
-        render: (status: string) => (
-          <Tag color={getStatusColor(status)}>
-            {STATUS_LABELS[status] || status}
-          </Tag>
-        ),
-      },
-      {
-        title: (
-          <ColumnFilterDropdown
-            column={{
-              title: "位置",
-              dataIndex: "location",
-              key: "location",
-              sortable: true,
-            }}
-            data={moldRows}
-            onFilter={handleFilterChange}
-            onSort={handleSortChange}
-            onClearFilter={handleClearFilter}
-            currentFilter={tableFilters.location || []}
-            currentSort={tableSort}
-          >
-            <span>位置</span>
-          </ColumnFilterDropdown>
-        ),
-        dataIndex: "location",
-        key: "location",
-        width: 120,
-        render: (value: string) => (
-          <HighlightText text={value || ""} keyword={searchText} />
-        ),
-      },
-      {
-        title: (
-          <ColumnFilterDropdown
-            column={{
-              title: "产品",
-              dataIndex: "product_names",
-              key: "product_names",
-              sortable: true,
-            }}
-            data={moldRows}
-            onFilter={handleFilterChange}
-            onSort={handleSortChange}
-            onClearFilter={handleClearFilter}
-            currentFilter={tableFilters.product_names || []}
-            currentSort={tableSort}
-          >
-            <span>产品</span>
-          </ColumnFilterDropdown>
-        ),
-        dataIndex: "product_names",
-        key: "product_names",
-        width: 200,
-        render: (_, record) => {
-          // 查找该模具关联的产品
-          const relatedProducts = products.filter(
-            (p) => p.mold_id === record.id,
-          );
-          if (relatedProducts.length === 0) {
-            return <span style={{ color: "#999" }}>无关联产品</span>;
-          }
-          return (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-              {relatedProducts.slice(0, 2).map((product) => (
-                <Tag
-                  key={product.id}
-                  color="blue"
-                  style={{ cursor: "pointer" }}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onShowMoldProducts(record, product);
-                  }}
-                >
-                  {product.product_name}
-                </Tag>
-              ))}
-              {relatedProducts.length > 2 && (
-                <Tag
-                  color="default"
-                  style={{ cursor: "pointer" }}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onShowMoldProducts(record);
-                  }}
-                >
-                  +{relatedProducts.length - 2}更多
-                </Tag>
-              )}
-            </div>
-          );
-        },
-      },
-      {
         title: "模具图片",
         key: "image",
         width: 80,
@@ -606,6 +442,174 @@ export const MoldTable = memo(
             </div>
           );
         },
+      },
+      {
+        title: (
+          <ColumnFilterDropdown
+            column={{
+              title: "模具编号",
+              dataIndex: "mold_number",
+              key: "mold_number",
+              sortable: true,
+            }}
+            data={moldRows}
+            onFilter={handleFilterChange}
+            onSort={handleSortChange}
+            onClearFilter={handleClearFilter}
+            currentFilter={tableFilters.mold_number || []}
+            currentSort={tableSort}
+          >
+            <span>模具编号</span>
+          </ColumnFilterDropdown>
+        ),
+        dataIndex: "mold_number",
+        key: "mold_number",
+        width: 120,
+        render: (value: string) => (
+          <HighlightText text={value || ""} keyword={searchText} />
+        ),
+      },
+      {
+        title: (
+          <ColumnFilterDropdown
+            column={{
+              title: "模具名称",
+              dataIndex: "mold_name",
+              key: "mold_name",
+              sortable: true,
+            }}
+            data={moldRows}
+            onFilter={handleFilterChange}
+            onSort={handleSortChange}
+            onClearFilter={handleClearFilter}
+            currentFilter={tableFilters.mold_name || []}
+            currentSort={tableSort}
+          >
+            <span>模具名称</span>
+          </ColumnFilterDropdown>
+        ),
+        dataIndex: "mold_name",
+        key: "mold_name",
+        width: 150,
+        render: (value: string) => (
+          <HighlightText text={value || ""} keyword={searchText} />
+        ),
+      },
+      {
+        title: (
+          <ColumnFilterDropdown
+            column={{
+              title: "产品",
+              dataIndex: "product_names",
+              key: "product_names",
+              sortable: true,
+            }}
+            data={moldRows}
+            onFilter={handleFilterChange}
+            onSort={handleSortChange}
+            onClearFilter={handleClearFilter}
+            currentFilter={tableFilters.product_names || []}
+            currentSort={tableSort}
+          >
+            <span>产品</span>
+          </ColumnFilterDropdown>
+        ),
+        dataIndex: "product_names",
+        key: "product_names",
+        width: 220,
+        render: (_, record) => {
+          // 查找该模具关联的产品
+          const relatedProducts = products.filter(
+            (p) => p.mold_id === record.id,
+          );
+          if (relatedProducts.length === 0) {
+            return <span style={{ color: "#999" }}>无关联产品</span>;
+          }
+          return (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+              {relatedProducts.slice(0, 2).map((product) => (
+                <Tag
+                  key={product.id}
+                  color="blue"
+                  style={{ cursor: "pointer" }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onShowMoldProducts(record, product);
+                  }}
+                >
+                  {product.product_number} {product.product_name}
+                </Tag>
+              ))}
+              {relatedProducts.length > 2 && (
+                <Tag
+                  color="default"
+                  style={{ cursor: "pointer" }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onShowMoldProducts(record);
+                  }}
+                >
+                  +{relatedProducts.length - 2}更多
+                </Tag>
+              )}
+            </div>
+          );
+        },
+      },
+      {
+        title: (
+          <ColumnFilterDropdown
+            column={{
+              title: "位置",
+              dataIndex: "location",
+              key: "location",
+              sortable: true,
+            }}
+            data={moldRows}
+            onFilter={handleFilterChange}
+            onSort={handleSortChange}
+            onClearFilter={handleClearFilter}
+            currentFilter={tableFilters.location || []}
+            currentSort={tableSort}
+          >
+            <span>位置</span>
+          </ColumnFilterDropdown>
+        ),
+        dataIndex: "location",
+        key: "location",
+        width: 120,
+        render: (value: string) => (
+          <HighlightText text={value || ""} keyword={searchText} />
+        ),
+      },
+      {
+        title: (
+          <ColumnFilterDropdown
+            column={{
+              title: "状态",
+              dataIndex: "status",
+              key: "status",
+              sortable: true,
+            }}
+            data={moldRows}
+            onFilter={handleFilterChange}
+            onSort={handleSortChange}
+            onClearFilter={handleClearFilter}
+            currentFilter={tableFilters.status || []}
+            currentSort={tableSort}
+            valueFormatter={(value) => STATUS_LABELS[value] || String(value)}
+          >
+            <span>状态</span>
+          </ColumnFilterDropdown>
+        ),
+        dataIndex: "status",
+        key: "status",
+        width: 100,
+        render: (status: string) => (
+          <Tag color={getStatusColor(status)}>
+            {STATUS_LABELS[status] || status}
+          </Tag>
+        ),
       },
     ];
 

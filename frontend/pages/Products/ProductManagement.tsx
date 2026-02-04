@@ -279,6 +279,7 @@ export const ProductManagement = memo(() => {
     <>
       <ProductTable
         products={filteredProducts}
+        molds={molds}
         count={displayCount}
         isLoading={isLoading}
         queryParams={queryParams}
