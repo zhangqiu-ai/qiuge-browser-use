@@ -2,6 +2,10 @@ import { memo, useState, useEffect } from "react";
 import { Drawer, Form, Button, Space, Modal, message } from "antd";
 import type { Product, ProductImage } from "../../../api/slice/product/types";
 import { ProductFormTabs } from "./";
+import {
+  normalizeProductStatusOptions,
+  resolveProductStatusCode,
+} from "../../../common/constants/productStatus";
 
 const { confirm } = Modal;
 
@@ -74,6 +78,10 @@ export const ProductForm = memo(
 
           form.setFieldsValue({
             ...editingProduct,
+            status: resolveProductStatusCode(
+              editingProduct.status,
+              productStatuses,
+            ),
             images: imagesData,
           });
           // 设置 JSON 字段
@@ -92,8 +100,16 @@ export const ProductForm = memo(
           );
           setAttributes(editingProduct.attributes || {});
         } else {
+          const statusOptions = normalizeProductStatusOptions(productStatuses);
+          const defaultStatus =
+            statusOptions.find((option) => option.code === "planning")?.code ||
+            statusOptions[0]?.code;
           form.resetFields();
-          form.setFieldsValue({ images: [] });
+          form.setFieldsValue({
+            images: [],
+            status: defaultStatus,
+            is_active: true,
+          });
           setSpecifications({});
           setTechnicalParameters({});
           setPackagingInfo({});
@@ -101,7 +117,7 @@ export const ProductForm = memo(
           setAttributes({});
         }
       }
-    }, [visible, editingProduct, form]);
+    }, [visible, editingProduct, form, productStatuses]);
 
     const handleClose = () => {
       form.resetFields();
@@ -119,6 +135,7 @@ export const ProductForm = memo(
         const normalizedMoldId = moldId === undefined ? null : moldId;
         const submitData = {
           ...values,
+          status: resolveProductStatusCode(values.status, productStatuses),
           mold_id: normalizedMoldId,
           images: values.images || [], // 使用新的 images 数组
           specifications,

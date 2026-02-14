@@ -308,6 +308,7 @@ export const ProductManagement = memo(() => {
             unCheckedChildren={<FilterOutlined />}
           />
         }
+        productStatuses={productStatuses}
         afterSearchContent={
           isTypeFilterVisible ? (
             <div

@@ -230,7 +230,6 @@ export class ProductService {
 
     newProduct.images = images.map((img: any, index: number) => {
       if (!img) return img;
-      // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { base64, ...rest } = img;
 
       const url = imagePathTemplate

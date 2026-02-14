@@ -74,7 +74,7 @@ export const ProductVersionHistoryModal: React.FC<
     [apiBaseUrl, token],
   );
 
-  const loadVersions = async () => {
+  const loadVersions = useCallback(async () => {
     if (!product?.id) return;
     setLoading(true);
     try {
@@ -85,13 +85,13 @@ export const ProductVersionHistoryModal: React.FC<
     } finally {
       setLoading(false);
     }
-  };
+  }, [product?.id]);
 
   useEffect(() => {
     if (visible && product) {
       loadVersions();
     }
-  }, [visible, product]);
+  }, [visible, product, loadVersions]);
 
   const handleCreateVersion = async () => {
     if (!product?.id) return;

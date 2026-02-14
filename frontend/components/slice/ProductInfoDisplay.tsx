@@ -22,15 +22,10 @@ import { productService } from "../../api/slice/product";
 import { useAuthStore } from "../../stores/slice/useAuthStore";
 import { buildImageSrc, myAxios } from "../../common/utils";
 import { getEnvironment } from "../../common/utils/slice/getEnvironment";
-
-// 产品状态中文映射
-const PRODUCT_STATUS_LABELS: Record<string, string> = {
-  planning: "规划中",
-  in_development: "开发中",
-  trial_production: "试产中",
-  mass_production: "量产中",
-  discontinued: "已停产",
-};
+import {
+  getProductStatusColor,
+  getProductStatusLabel,
+} from "../../common/constants/productStatus";
 
 interface ProductInfoDisplayProps {
   product: Product;
@@ -180,8 +175,8 @@ export const ProductInfoDisplay: React.FC<ProductInfoDisplayProps> = ({
                     {product.product_type}
                   </Descriptions.Item>
                   <Descriptions.Item label="状态">
-                    <Tag color={product.is_active ? "green" : "red"}>
-                      {PRODUCT_STATUS_LABELS[product.status] || product.status}
+                    <Tag color={getProductStatusColor(product.status)}>
+                      {getProductStatusLabel(product.status)}
                     </Tag>
                   </Descriptions.Item>
                   <Descriptions.Item label="是否激活">

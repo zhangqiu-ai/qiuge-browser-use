@@ -77,7 +77,7 @@ export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
     [apiBaseUrl, token],
   );
 
-  const loadVersions = async () => {
+  const loadVersions = useCallback(async () => {
     if (!mold?.id) return;
     setLoading(true);
     try {
@@ -88,13 +88,13 @@ export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
     } finally {
       setLoading(false);
     }
-  };
+  }, [mold?.id]);
 
   useEffect(() => {
     if (visible && mold) {
       loadVersions();
     }
-  }, [visible, mold]);
+  }, [visible, mold, loadVersions]);
 
   const handleCreateVersion = async () => {
     if (!mold?.id) return;

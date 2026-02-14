@@ -1,7 +1,8 @@
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import { Form, Input, Select, Row, Col, InputNumber, Switch, Tabs } from "antd";
 import { JsonFieldEditor, DesignFilesEditor } from "./";
 import { ImageListUploader } from "../../../components/ImageListUploader";
+import { normalizeProductStatusOptions } from "../../../common/constants/productStatus";
 
 const { Option } = Select;
 const { TabPane } = Tabs;
@@ -59,6 +60,11 @@ export const ProductFormTabs = memo(
     attributes,
     onAttributesChange,
   }: ProductFormTabsProps) => {
+    const statusOptions = useMemo(
+      () => normalizeProductStatusOptions(productStatuses),
+      [productStatuses],
+    );
+
     return (
       <Tabs defaultActiveKey="1">
         <TabPane tab="基本信息" key="1">
@@ -171,9 +177,9 @@ export const ProductFormTabs = memo(
             <Col span={12}>
               <Form.Item name="status" label="状态">
                 <Select placeholder="选择状态">
-                  {Object.entries(productStatuses).map(([key, value]) => (
-                    <Option key={key} value={value}>
-                      {key}
+                  {statusOptions.map((option) => (
+                    <Option key={option.code} value={option.code}>
+                      {option.label}
                     </Option>
                   ))}
                 </Select>

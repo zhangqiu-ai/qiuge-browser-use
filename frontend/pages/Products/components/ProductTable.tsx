@@ -28,6 +28,11 @@ import { getEnvironment } from "../../../common/utils/slice/getEnvironment";
 import { ProductVersionHistoryModal } from "./ProductVersionHistoryModal";
 import type { Mold } from "../../../api/slice/mold/types";
 import { MoldInfoDisplay } from "../../../components/slice/MoldInfoDisplay";
+import {
+  getProductStatusColor,
+  getProductStatusLabel,
+  getProductStatusLabelMap,
+} from "../../../common/constants/productStatus";
 
 const { confirm } = Modal;
 
@@ -54,6 +59,7 @@ interface ProductTableProps {
   density?: "default" | "compact";
   afterSearchContent?: ReactNode;
   actionExtras?: ReactNode;
+  productStatuses?: Record<string, string>;
 }
 
 export const ProductTable = memo(
@@ -80,6 +86,7 @@ export const ProductTable = memo(
     density = "default",
     afterSearchContent,
     actionExtras,
+    productStatuses = {},
   }: ProductTableProps) => {
     const isActionsEnabled = showActions !== false;
     const isResetEnabled = showReset !== false;
@@ -350,16 +357,10 @@ export const ProductTable = memo(
       setContextMenu({ visible: false, x: 0, y: 0, record: null });
     };
 
-    const getStatusColor = (status: string): string => {
-      const colorMap: Record<string, string> = {
-        development: "orange",
-        production: "blue",
-        active: "green",
-        discontinued: "red",
-        pending: "gold",
-      };
-      return colorMap[status] || "default";
-    };
+    const statusLabelMap = useMemo(
+      () => getProductStatusLabelMap(productStatuses),
+      [productStatuses],
+    );
 
     const moldMap = useMemo(() => {
       try {
@@ -661,6 +662,9 @@ export const ProductTable = memo(
               onClearFilter={handleClearFilter}
               currentFilter={tableFilters.status || []}
               currentSort={tableSort}
+              valueFormatter={(value) =>
+                getProductStatusLabel(String(value || ""), statusLabelMap)
+              }
             >
               <span>状态</span>
             </ColumnFilterDropdown>
@@ -669,7 +673,9 @@ export const ProductTable = memo(
           key: "status",
           width: 100,
           render: (status: string) => (
-            <Tag color={getStatusColor(status)}>{status}</Tag>
+            <Tag color={getProductStatusColor(status)}>
+              {getProductStatusLabel(status, statusLabelMap)}
+            </Tag>
           ),
         },
         {
@@ -741,6 +747,7 @@ export const ProductTable = memo(
         products,
         renderSpecifications,
         searchText,
+        statusLabelMap,
         tableFilters.annual_demand,
         tableFilters.product_name,
         tableFilters.product_number,
