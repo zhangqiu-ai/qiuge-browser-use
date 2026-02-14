@@ -6,6 +6,14 @@ export const PRODUCT_STATUS_LABELS: Record<string, string> = {
   discontinued: "已停产",
 };
 
+const KNOWN_STATUS_CODES = new Set(Object.keys(PRODUCT_STATUS_LABELS));
+const LABEL_TO_CODE = Object.entries(PRODUCT_STATUS_LABELS).reduce<
+  Record<string, string>
+>((result, [code, label]) => {
+  result[label.toLowerCase()] = code;
+  return result;
+}, {});
+
 const DEFAULT_STATUS_ORDER = [
   "planning",
   "in_development",
@@ -21,45 +29,105 @@ export interface ProductStatusOption {
   label: string;
 }
 
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const toLowerString = (value: unknown): string =>
+  String(value ?? "").toLowerCase();
+
+const resolveStatusSource = (rawStatuses: unknown): unknown => {
+  if (!rawStatuses) return {};
+  if (Array.isArray(rawStatuses)) return rawStatuses;
+  if (!isPlainObject(rawStatuses)) return {};
+
+  if (isPlainObject(rawStatuses.data) || Array.isArray(rawStatuses.data))
+    return rawStatuses.data;
+  if (
+    isPlainObject(rawStatuses.statuses) ||
+    Array.isArray(rawStatuses.statuses)
+  )
+    return rawStatuses.statuses;
+  return rawStatuses;
+};
+
+const resolveKnownStatusCode = (
+  value: unknown,
+  key?: unknown,
+): string | null => {
+  const valueLower = toLowerString(value);
+  const keyLower = toLowerString(key);
+
+  if (KNOWN_STATUS_CODES.has(valueLower)) return valueLower;
+  if (KNOWN_STATUS_CODES.has(keyLower)) return keyLower;
+
+  const byValueLabel = LABEL_TO_CODE[valueLower];
+  if (byValueLabel) return byValueLabel;
+  const byKeyLabel = LABEL_TO_CODE[keyLower];
+  if (byKeyLabel) return byKeyLabel;
+
+  return null;
+};
+
+const fallbackDefaultOptions = (): ProductStatusOption[] =>
+  DEFAULT_STATUS_ORDER.map((code) => ({
+    code,
+    label: PRODUCT_STATUS_LABELS[code] || code,
+  }));
+
 export const normalizeProductStatusOptions = (
-  productStatuses: Record<string, string>,
+  productStatuses: unknown,
 ): ProductStatusOption[] => {
-  const entries = Object.entries(productStatuses || {});
+  const source = resolveStatusSource(productStatuses);
+
+  if (Array.isArray(source)) {
+    const options = source
+      .map((item) => {
+        const code = resolveKnownStatusCode(item);
+        if (!code) return null;
+        return {
+          code,
+          label: PRODUCT_STATUS_LABELS[code] || String(item ?? code),
+        };
+      })
+      .filter((item): item is ProductStatusOption => Boolean(item));
+    return options.length > 0 ? options : fallbackDefaultOptions();
+  }
+
+  const entries = Object.entries(isPlainObject(source) ? source : {});
   if (entries.length === 0) {
-    return DEFAULT_STATUS_ORDER.map((code) => ({
-      code,
-      label: PRODUCT_STATUS_LABELS[code] || code,
-    }));
+    return fallbackDefaultOptions();
   }
 
   const options = entries.map(([key, value]) => {
-    const keyLower = key.toLowerCase();
-    const valueLower = value.toLowerCase();
-    const code = PRODUCT_STATUS_LABELS[valueLower]
-      ? valueLower
-      : PRODUCT_STATUS_LABELS[keyLower]
-        ? keyLower
-        : value;
-    const label = isChineseText(value)
-      ? value
+    const valueLower = toLowerString(value);
+    const valueText = String(value ?? "");
+    const code = resolveKnownStatusCode(value, key);
+    if (!code) return null;
+    const label = isChineseText(valueText)
+      ? valueText
       : isChineseText(key)
         ? key
         : PRODUCT_STATUS_LABELS[code] ||
           PRODUCT_STATUS_LABELS[valueLower] ||
+          valueText ||
           key;
     return { code, label };
   });
 
   const seen = new Set<string>();
-  return options.filter(({ code }) => {
+  const dedupedOptions = options.filter(
+    (option): option is ProductStatusOption => Boolean(option),
+  );
+  const validOptions = dedupedOptions.filter(({ code }) => {
     if (seen.has(code)) return false;
     seen.add(code);
     return true;
   });
+  return validOptions.length > 0 ? validOptions : fallbackDefaultOptions();
 };
 
 export const getProductStatusLabelMap = (
-  productStatuses: Record<string, string>,
+  productStatuses: unknown,
 ): Record<string, string> => {
   return normalizeProductStatusOptions(productStatuses).reduce<
     Record<string, string>
@@ -82,7 +150,7 @@ export const getProductStatusLabel = (
 
 export const resolveProductStatusCode = (
   inputStatus: string | undefined,
-  productStatuses: Record<string, string>,
+  productStatuses: unknown,
 ): string | undefined => {
   if (!inputStatus) return inputStatus;
   const normalizedInput = inputStatus.toLowerCase();

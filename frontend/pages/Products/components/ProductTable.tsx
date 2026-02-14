@@ -985,7 +985,7 @@ export const ProductTable = memo(
           onCancel={() => setIsMoldModalVisible(false)}
           footer={null}
           width={900}
-          destroyOnClose
+          destroyOnHidden
         >
           {selectedMold ? <MoldInfoDisplay mold={selectedMold} /> : null}
         </Modal>

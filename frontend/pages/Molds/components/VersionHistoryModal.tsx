@@ -262,7 +262,7 @@ export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
       onCancel={onClose}
       width={1000}
       footer={null}
-      destroyOnClose
+      destroyOnHidden
     >
       <Card
         size="small"

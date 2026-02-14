@@ -184,6 +184,8 @@ Developed on Windows systems.
 
 - Format: `<type>(<scope>): <description>`
 - Max 100 characters for commit messages
+- Commit subject (header) must be <= 100 characters
+- Commit body must wrap so each line is <= 100 characters
 - Use present tense, no period at end
 
 #### Commit Types
@@ -242,4 +244,5 @@ Developed on Windows systems.
 
 ## git
 
--header must not be longer than 100 character
+- Commit header must not be longer than 100 characters
+- Commit body lines must not be longer than 100 characters
