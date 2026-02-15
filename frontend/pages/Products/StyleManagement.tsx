@@ -44,6 +44,8 @@ import {
 } from "../../api/slice/product-style/types";
 import { productStyleService } from "../../api/slice/product-style";
 import { productService } from "../../api/slice/product";
+import { userSettingApi } from "../../api/slice/user-setting";
+import type { StyleManagementViewConfig } from "../../api/slice/user-setting/types";
 import { ProductInfoDisplay } from "../../components";
 import { HighlightText } from "../../components/HighlightText";
 import { ColumnFilterDropdown } from "../JobTasks/RegularTasks/components/ColumnFilterDropdown";
@@ -52,6 +54,9 @@ import { getEnvironment } from "../../common/utils/slice/getEnvironment";
 
 const { Option } = Select;
 const { confirm } = Modal;
+const STYLE_CARD_HEIGHT = 360;
+const STYLE_CARD_IMAGE_HEIGHT = 132;
+const STYLE_CARD_CONTENT_HEIGHT = 198;
 
 export const StyleManagement = memo(() => {
   const {
@@ -111,11 +116,64 @@ export const StyleManagement = memo(() => {
     {},
   );
   const loadingVersionsRef = useRef<Set<string>>(new Set());
+  const isViewModeLoadedRef = useRef(false);
+  const saveViewModeTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
     fetchStyles(queryParams);
     fetchProducts({ page: 1, size: 999 });
   }, [fetchStyles, fetchProducts, queryParams]);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadViewModeConfig = async () => {
+      try {
+        const config: StyleManagementViewConfig =
+          await userSettingApi.getStyleManagementViewConfig();
+        if (!isMounted) return;
+        setViewMode(config.viewMode === "table" ? "table" : "card");
+      } catch (error) {
+        console.error(
+          "[StyleManagement] Failed to load view mode config:",
+          error,
+        );
+      } finally {
+        isViewModeLoadedRef.current = true;
+      }
+    };
+
+    loadViewModeConfig();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isViewModeLoadedRef.current) return;
+
+    if (saveViewModeTimeoutRef.current) {
+      clearTimeout(saveViewModeTimeoutRef.current);
+    }
+
+    saveViewModeTimeoutRef.current = setTimeout(async () => {
+      try {
+        await userSettingApi.updateStyleManagementViewConfig({ viewMode });
+      } catch (error) {
+        console.error(
+          "[StyleManagement] Failed to save view mode config:",
+          error,
+        );
+      }
+    }, 300);
+
+    return () => {
+      if (saveViewModeTimeoutRef.current) {
+        clearTimeout(saveViewModeTimeoutRef.current);
+      }
+    };
+  }, [viewMode]);
 
   // 当styles更新时，自动刷新selectedStyle
   useEffect(() => {
@@ -896,9 +954,18 @@ export const StyleManagement = memo(() => {
         {filteredStyles.length === 0 ? (
           <Empty description="暂无款式数据" />
         ) : viewMode === "card" ? (
-          <Row gutter={[8, 8]}>
+          <Row gutter={[12, 12]}>
             {filteredStyles.map((style) => (
-              <Col key={style.id} xs={24} sm={12} md={8} lg={6} xl={3}>
+              <Col
+                key={style.id}
+                xs={24}
+                sm={12}
+                md={8}
+                lg={6}
+                xl={5}
+                xxl={4}
+                style={{ display: "flex" }}
+              >
                 <Dropdown
                   menu={{ items: getContextMenuItems(style) }}
                   trigger={["contextMenu"]}
@@ -911,13 +978,16 @@ export const StyleManagement = memo(() => {
                         <Image
                           src={style.cover_image}
                           alt={style.style_name}
-                          style={{ height: 100, objectFit: "cover" }}
+                          style={{
+                            height: STYLE_CARD_IMAGE_HEIGHT,
+                            objectFit: "cover",
+                          }}
                           preview={false}
                         />
                       ) : (
                         <div
                           style={{
-                            height: 100,
+                            height: STYLE_CARD_IMAGE_HEIGHT,
                             background: "#f5f5f5",
                             display: "flex",
                             alignItems: "center",
@@ -931,7 +1001,19 @@ export const StyleManagement = memo(() => {
                       )
                     }
                     onClick={() => showStyleDetail(style)}
-                    style={{ cursor: "pointer" }}
+                    style={{
+                      cursor: "pointer",
+                      width: "100%",
+                      minHeight: STYLE_CARD_HEIGHT,
+                      maxHeight: STYLE_CARD_HEIGHT,
+                    }}
+                    styles={{
+                      body: {
+                        height: STYLE_CARD_CONTENT_HEIGHT,
+                        padding: 10,
+                        overflow: "hidden",
+                      },
+                    }}
                   >
                     <Card.Meta
                       title={
@@ -951,7 +1033,13 @@ export const StyleManagement = memo(() => {
                         </div>
                       }
                       description={
-                        <div>
+                        <div
+                          style={{
+                            display: "flex",
+                            flexDirection: "column",
+                            height: "100%",
+                          }}
+                        >
                           <Space size={4} wrap style={{ marginBottom: 4 }}>
                             <Tag
                               color="blue"
@@ -1003,7 +1091,7 @@ export const StyleManagement = memo(() => {
                               "暂无描述"
                             )}
                           </div>
-                          <div>
+                          <div style={{ flex: 1, overflow: "hidden" }}>
                             <div
                               style={{
                                 fontSize: 10,
@@ -1014,7 +1102,11 @@ export const StyleManagement = memo(() => {
                               包含 {style.items?.length || 0} 个产品
                             </div>
                             {style.items && style.items.length > 0 ? (
-                              <Space size={4} wrap>
+                              <Space
+                                size={4}
+                                wrap
+                                style={{ maxHeight: 72, overflowY: "auto" }}
+                              >
                                 {style.items.slice(0, 3).map((item) => {
                                   const product = products.find(
                                     (p) => p.id === item.product_id,
@@ -1326,6 +1418,7 @@ export const StyleManagement = memo(() => {
         title="产品详情"
         open={isProductModalVisible}
         onCancel={() => setIsProductModalVisible(false)}
+        zIndex={1200}
         footer={[
           <Button key="close" onClick={() => setIsProductModalVisible(false)}>
             关闭
@@ -1667,6 +1760,7 @@ const StyleDetailModal = memo(
         }
         open={visible}
         onCancel={onClose}
+        zIndex={1000}
         footer={[
           <Button key="close" onClick={onClose}>
             关闭

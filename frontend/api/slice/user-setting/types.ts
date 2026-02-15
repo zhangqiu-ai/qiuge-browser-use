@@ -95,6 +95,10 @@ export interface ProductFilterConfig {
   is_active?: boolean;
 }
 
+export interface StyleManagementViewConfig {
+  viewMode: "card" | "table";
+}
+
 // 工作任务行颜色配置类型
 export interface JobTaskRowColor {
   backgroundColor?: string;
@@ -162,6 +166,7 @@ export const UserSettingKeys = {
   GENERAL_LANGUAGE: "general_language",
   MOLD_FILTER_CONFIG: "mold_filter_config",
   PRODUCT_FILTER_CONFIG: "product_filter_config",
+  STYLE_MANAGEMENT_VIEW_CONFIG: "style_management_view_config",
 } as const;
 
 // 默认的表格列配置

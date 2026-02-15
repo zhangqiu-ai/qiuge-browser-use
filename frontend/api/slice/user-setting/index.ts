@@ -14,6 +14,7 @@ import type {
   StorageSettings,
   MoldFilterConfig,
   ProductFilterConfig,
+  StyleManagementViewConfig,
 } from "./types";
 import {
   DEFAULT_DEADLINE_REMINDER_CONFIG,
@@ -346,6 +347,43 @@ export const userSettingApi = {
           setting_key: "product_filter_config",
           setting_value: config,
           description: "产品筛选配置",
+        });
+      } else {
+        throw error;
+      }
+    }
+  },
+
+  // 获取款式管理视图配置
+  getStyleManagementViewConfig:
+    async (): Promise<StyleManagementViewConfig> => {
+      try {
+        const response = await myAxios.get(
+          "/api/v1/user-settings/style_management_view_config",
+        );
+        const config = response.data?.setting_value || response.data || {};
+        return {
+          viewMode: config.viewMode === "table" ? "table" : "card",
+        };
+      } catch {
+        return { viewMode: "card" };
+      }
+    },
+
+  // 更新款式管理视图配置
+  updateStyleManagementViewConfig: async (
+    config: StyleManagementViewConfig,
+  ): Promise<void> => {
+    try {
+      await myAxios.put("/api/v1/user-settings/style_management_view_config", {
+        setting_value: config,
+      });
+    } catch (error: any) {
+      if (error?.response?.status === 404) {
+        await myAxios.post("/api/v1/user-settings/", {
+          setting_key: "style_management_view_config",
+          setting_value: config,
+          description: "款式管理视图配置",
         });
       } else {
         throw error;
