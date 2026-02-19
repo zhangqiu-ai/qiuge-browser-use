@@ -92,7 +92,7 @@ export class ChatService {
       chat_id: contact.id,
       chat_type: "private",
       name: contact.nickname || contact.username || contact.email || "用户",
-      avatar: contact.avatar || undefined,
+      avatar: this.toAvatarSrc(contact.avatar),
       last_message: this.formatLastMessage(latestMessage),
       last_message_time: latestMessage?.created_at.toISOString(),
       unread_count: unreadCount,
@@ -166,7 +166,7 @@ export class ChatService {
           chat_id: peer.id,
           chat_type: "private",
           name: peer.nickname || peer.username || peer.email || "用户",
-          avatar: peer.avatar || undefined,
+          avatar: this.toAvatarSrc(peer.avatar),
           last_message: this.formatLastMessage(latestMessage),
           last_message_time: latestMessage?.created_at.toISOString(),
           unread_count: unreadCount,
@@ -180,7 +180,7 @@ export class ChatService {
         chat_id: conversation.id,
         chat_type: "group",
         name: conversation.name || "群聊",
-        avatar: conversation.avatar || undefined,
+        avatar: this.toAvatarSrc(conversation.avatar),
         last_message: this.formatLastMessage(latestMessage),
         last_message_time: latestMessage?.created_at.toISOString(),
         unread_count: unreadCount,
@@ -611,5 +611,13 @@ export class ChatService {
     } catch {
       return {};
     }
+  }
+
+  private toAvatarSrc(avatar: string | null | undefined): string | undefined {
+    if (!avatar) return undefined;
+    if (avatar.startsWith("data:")) return avatar;
+    if (avatar.startsWith("http://") || avatar.startsWith("https://"))
+      return avatar;
+    return `data:image/png;base64,${avatar}`;
   }
 }
