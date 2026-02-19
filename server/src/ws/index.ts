@@ -13,7 +13,7 @@ export type JobTaskWSModule = ReturnType<typeof createJobTaskWSS>;
 export function registerWebSockets(server: any, paths: RegisterPaths) {
   const wssSystem = createSystemWSS();
   const jobTaskModule = createJobTaskWSS();
-  const wssChat = createChatWSS();
+  const chatModule = createChatWSS();
 
   server.on("upgrade", (req: any, socket: any, head: any) => {
     try {
@@ -31,8 +31,8 @@ export function registerWebSockets(server: any, paths: RegisterPaths) {
         return;
       }
       if (pathname === paths.chatPath) {
-        wssChat.handleUpgrade(req, socket, head, (ws) =>
-          wssChat.emit("connection", ws, req),
+        chatModule.wss.handleUpgrade(req, socket, head, (ws) =>
+          chatModule.wss.emit("connection", ws, req),
         );
         return;
       }
@@ -49,6 +49,6 @@ export function registerWebSockets(server: any, paths: RegisterPaths) {
   return {
     system: wssSystem,
     jobTask: jobTaskModule,
-    chat: wssChat,
+    chat: chatModule,
   };
 }

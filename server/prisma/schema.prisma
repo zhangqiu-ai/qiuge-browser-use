@@ -588,6 +588,81 @@ model User_setting {
   @@map("user_setting")
 }
 
+/// Chat conversations
+model Chat_conversation {
+  id            String   @id @default(uuid())
+  chat_type     String   @default("private") // private | group
+  name          String?
+  avatar        String?
+  created_by_id String?
+  is_deleted    Boolean  @default(false)
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  // Relations
+  members  Chat_conversation_member[]
+  messages Chat_message[]
+
+  @@index([chat_type])
+  @@index([is_deleted])
+  @@map("chat_conversation")
+}
+
+/// Chat conversation members (per-user settings)
+model Chat_conversation_member {
+  id              String    @id @default(uuid())
+  conversation_id String
+  user_id         String
+  is_pinned       Boolean   @default(false)
+  is_muted        Boolean   @default(false)
+  last_read_at    DateTime?
+  left_at         DateTime?
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @updatedAt
+
+  // Relations
+  conversation Chat_conversation @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
+
+  @@unique([conversation_id, user_id])
+  @@index([user_id])
+  @@index([conversation_id])
+  @@map("chat_conversation_member")
+}
+
+/// Chat messages
+model Chat_message {
+  id              String   @id @default(uuid())
+  conversation_id String
+  sender_id       String
+  receiver_id     String?
+  group_id        String?
+  content         String?
+  message_type    String   @default("text")
+  file_url        String?
+  file_name       String?
+  file_size       Int?
+  file_type       String?
+  task_id         String?
+  reference_type  String?
+  reference_id    String?
+  reference_data  String?
+  read_by         String   @default("[]") // JSON string for SQLite
+  is_deleted      Boolean  @default(false)
+  is_recalled     Boolean  @default(false)
+  local_id        String?
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  // Relations
+  conversation Chat_conversation @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
+
+  @@index([conversation_id, created_at])
+  @@index([sender_id])
+  @@index([receiver_id])
+  @@index([group_id])
+  @@map("chat_message")
+}
+
 /// Recurring tasks - 循环任务
 model Recurring_task {
   id String @id @default(uuid())

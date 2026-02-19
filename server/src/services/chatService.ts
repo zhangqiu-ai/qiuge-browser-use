@@ -1,0 +1,615 @@
+import type { ExtendedPrismaClient } from "../lib/prisma";
+import type {
+  ChatListItem,
+  ChatMessageCreate,
+  ChatType,
+  ChatWsHelper,
+} from "../models/chat";
+
+type DbMessage = {
+  id: string;
+  sender_id: string;
+  receiver_id: string | null;
+  group_id: string | null;
+  content: string | null;
+  message_type: string;
+  file_url: string | null;
+  file_name: string | null;
+  file_size: number | null;
+  file_type: string | null;
+  task_id: string | null;
+  reference_type: string | null;
+  reference_id: string | null;
+  reference_data: string | null;
+  read_by: string;
+  is_deleted: boolean;
+  is_recalled: boolean;
+  created_at: Date;
+  updated_at: Date;
+};
+
+export class ChatService {
+  private prisma: ExtendedPrismaClient;
+  private wsHelper: ChatWsHelper | null = null;
+
+  constructor(prisma: ExtendedPrismaClient) {
+    this.prisma = prisma;
+  }
+
+  setWsHelper(wsHelper: ChatWsHelper): void {
+    this.wsHelper = wsHelper;
+  }
+
+  getConnectedUserIds(): string[] {
+    return this.wsHelper?.getConnectedUserIds() || [];
+  }
+
+  async createOrGetPrivateChat(
+    currentUserId: string,
+    contactId: string,
+  ): Promise<ChatListItem> {
+    if (!contactId) throw new Error("contact_id is required");
+    if (contactId === currentUserId)
+      throw new Error("cannot create chat with self");
+
+    const contact = await this.prisma.user.findUnique({
+      where: { id: contactId },
+      select: {
+        id: true,
+        nickname: true,
+        username: true,
+        email: true,
+        avatar: true,
+      },
+    });
+
+    if (!contact) throw new Error("contact not found");
+
+    const conversation = await this.ensurePrivateConversation(
+      currentUserId,
+      contactId,
+    );
+    const membership = await this.prisma.chat_conversation_member.findFirst({
+      where: {
+        conversation_id: conversation.id,
+        user_id: currentUserId,
+        left_at: null,
+      },
+      select: { is_pinned: true, is_muted: true },
+    });
+
+    const latestMessage = await this.prisma.chat_message.findFirst({
+      where: { conversation_id: conversation.id, is_deleted: false },
+      orderBy: { created_at: "desc" },
+    });
+
+    const unreadCount = await this.getUnreadCount(
+      conversation.id,
+      currentUserId,
+    );
+
+    return {
+      chat_id: contact.id,
+      chat_type: "private",
+      name: contact.nickname || contact.username || contact.email || "用户",
+      avatar: contact.avatar || undefined,
+      last_message: this.formatLastMessage(latestMessage),
+      last_message_time: latestMessage?.created_at.toISOString(),
+      unread_count: unreadCount,
+      is_pinned: membership?.is_pinned || false,
+      is_muted: membership?.is_muted || false,
+    };
+  }
+
+  async getChatList(
+    currentUserId: string,
+  ): Promise<{ data: ChatListItem[]; count: number }> {
+    const memberships = await this.prisma.chat_conversation_member.findMany({
+      where: { user_id: currentUserId, left_at: null },
+      include: {
+        conversation: {
+          include: {
+            members: { where: { left_at: null } },
+            messages: {
+              where: { is_deleted: false },
+              orderBy: { created_at: "desc" },
+              take: 1,
+            },
+          },
+        },
+      },
+      orderBy: [{ is_pinned: "desc" }, { updated_at: "desc" }],
+    });
+
+    const privatePeerIds = memberships
+      .filter((item) => item.conversation.chat_type === "private")
+      .map((item) => {
+        const peer = item.conversation.members.find(
+          (m) => m.user_id !== currentUserId,
+        );
+        return peer?.user_id || "";
+      })
+      .filter(Boolean);
+
+    const peerUsers = privatePeerIds.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: privatePeerIds } },
+          select: {
+            id: true,
+            nickname: true,
+            username: true,
+            email: true,
+            avatar: true,
+          },
+        })
+      : [];
+
+    const peerMap = new Map(peerUsers.map((u) => [u.id, u]));
+
+    const data: ChatListItem[] = [];
+    for (const item of memberships) {
+      const conversation = item.conversation;
+      const latestMessage = conversation.messages[0] || null;
+      const unreadCount = await this.getUnreadCount(
+        conversation.id,
+        currentUserId,
+      );
+
+      if (conversation.chat_type === "private") {
+        const peerMember = conversation.members.find(
+          (m) => m.user_id !== currentUserId,
+        );
+        if (!peerMember) continue;
+        const peer = peerMap.get(peerMember.user_id);
+        if (!peer) continue;
+        data.push({
+          chat_id: peer.id,
+          chat_type: "private",
+          name: peer.nickname || peer.username || peer.email || "用户",
+          avatar: peer.avatar || undefined,
+          last_message: this.formatLastMessage(latestMessage),
+          last_message_time: latestMessage?.created_at.toISOString(),
+          unread_count: unreadCount,
+          is_pinned: item.is_pinned,
+          is_muted: item.is_muted,
+        });
+        continue;
+      }
+
+      data.push({
+        chat_id: conversation.id,
+        chat_type: "group",
+        name: conversation.name || "群聊",
+        avatar: conversation.avatar || undefined,
+        last_message: this.formatLastMessage(latestMessage),
+        last_message_time: latestMessage?.created_at.toISOString(),
+        unread_count: unreadCount,
+        is_pinned: item.is_pinned,
+        is_muted: item.is_muted,
+      });
+    }
+
+    return { data, count: data.length };
+  }
+
+  async getMessages(
+    currentUserId: string,
+    chatId: string,
+    chatType: ChatType,
+  ): Promise<{ data: unknown[]; count: number }> {
+    const normalizedChatType: ChatType =
+      chatType === "group" ? "group" : "private";
+    const whereClause =
+      normalizedChatType === "group"
+        ? {
+            is_deleted: false,
+            conversation_id: chatId,
+          }
+        : {
+            is_deleted: false,
+            sender_id: { in: [currentUserId, chatId] },
+            receiver_id: { in: [currentUserId, chatId] },
+          };
+
+    const messages = await this.prisma.chat_message.findMany({
+      where: whereClause,
+      orderBy: { created_at: "asc" },
+    });
+
+    const senderIds = [...new Set(messages.map((m) => m.sender_id))];
+    const senders = senderIds.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: senderIds } },
+          select: { id: true, nickname: true, username: true, email: true },
+        })
+      : [];
+    const senderMap = new Map(senders.map((s) => [s.id, s]));
+
+    const data = messages.map((msg) =>
+      this.toApiMessage(msg, senderMap.get(msg.sender_id)),
+    );
+    return { data, count: data.length };
+  }
+
+  async createMessage(
+    currentUserId: string,
+    payload: ChatMessageCreate,
+  ): Promise<unknown> {
+    const chatType: ChatType = payload.group_id ? "group" : "private";
+    if (chatType === "private" && !payload.receiver_id) {
+      throw new Error("receiver_id is required");
+    }
+    if (chatType === "group" && !payload.group_id)
+      throw new Error("group_id is required");
+
+    const conversationId =
+      chatType === "private"
+        ? (
+            await this.ensurePrivateConversation(
+              currentUserId,
+              payload.receiver_id as string,
+            )
+          ).id
+        : (payload.group_id as string);
+
+    const now = new Date();
+    const created = await this.prisma.chat_message.create({
+      data: {
+        conversation_id: conversationId,
+        sender_id: currentUserId,
+        receiver_id: payload.receiver_id || null,
+        group_id: chatType === "group" ? payload.group_id || null : null,
+        content: payload.content || null,
+        message_type: payload.message_type || "text",
+        file_url: payload.file_url || null,
+        file_name: payload.file_name || null,
+        file_size: payload.file_size || null,
+        file_type: payload.file_type || null,
+        task_id: payload.task_id || null,
+        reference_type: payload.reference_type || null,
+        reference_id: payload.reference_id || null,
+        reference_data: payload.reference_data
+          ? JSON.stringify(payload.reference_data)
+          : null,
+        read_by: JSON.stringify([currentUserId]),
+        local_id: payload.local_id || null,
+        created_at: now,
+        updated_at: now,
+      },
+    });
+
+    await this.prisma.chat_conversation_member.updateMany({
+      where: {
+        conversation_id: conversationId,
+        user_id: currentUserId,
+        left_at: null,
+      },
+      data: { last_read_at: now, updated_at: now },
+    });
+
+    const sender = await this.prisma.user.findUnique({
+      where: { id: currentUserId },
+      select: { id: true, nickname: true, username: true, email: true },
+    });
+
+    const apiMessage = this.toApiMessage(created, sender || undefined);
+
+    if (chatType === "private" && payload.receiver_id) {
+      const unreadCountForReceiver = await this.getUnreadCount(
+        conversationId,
+        payload.receiver_id,
+      );
+      this.wsHelper?.sendToChatUser(payload.receiver_id, {
+        type: "new_message",
+        data: apiMessage,
+      });
+      this.wsHelper?.sendToChatUser(payload.receiver_id, {
+        type: "unread_count_update",
+        data: {
+          chat_id: currentUserId,
+          unread_count: unreadCountForReceiver,
+        },
+      });
+    }
+    this.wsHelper?.sendToChatUser(currentUserId, {
+      type: "message_sent",
+      data: {
+        local_id: payload.local_id,
+        id: created.id,
+        timestamp: created.created_at.toISOString(),
+      },
+    });
+
+    return apiMessage;
+  }
+
+  async markAsRead(
+    currentUserId: string,
+    messageIds: string[],
+  ): Promise<{ message: string }> {
+    if (!Array.isArray(messageIds) || messageIds.length === 0) {
+      return { message: "ok" };
+    }
+
+    const messages = await this.prisma.chat_message.findMany({
+      where: { id: { in: messageIds }, is_deleted: false },
+      select: { id: true, read_by: true, conversation_id: true },
+    });
+
+    if (!messages.length) return { message: "ok" };
+
+    await this.prisma.$transaction(
+      messages.map((msg) => {
+        const readBy = this.safeJsonArray(msg.read_by);
+        if (!readBy.includes(currentUserId)) readBy.push(currentUserId);
+        return this.prisma.chat_message.update({
+          where: { id: msg.id },
+          data: { read_by: JSON.stringify(readBy) },
+        });
+      }),
+    );
+
+    const conversationIds = [
+      ...new Set(messages.map((m) => m.conversation_id)),
+    ];
+    await this.prisma.chat_conversation_member.updateMany({
+      where: {
+        conversation_id: { in: conversationIds },
+        user_id: currentUserId,
+        left_at: null,
+      },
+      data: { last_read_at: new Date() },
+    });
+
+    for (const conversationId of conversationIds) {
+      const conversation = await this.prisma.chat_conversation.findUnique({
+        where: { id: conversationId },
+        include: {
+          members: {
+            where: { left_at: null },
+            select: { user_id: true },
+          },
+        },
+      });
+      if (!conversation) continue;
+      const unreadCount = await this.getUnreadCount(
+        conversationId,
+        currentUserId,
+      );
+      const chatId =
+        conversation.chat_type === "private"
+          ? conversation.members.find((m) => m.user_id !== currentUserId)
+              ?.user_id || conversationId
+          : conversationId;
+      this.wsHelper?.sendToChatUser(currentUserId, {
+        type: "unread_count_update",
+        data: {
+          chat_id: chatId,
+          unread_count: unreadCount,
+        },
+      });
+    }
+
+    return { message: "success" };
+  }
+
+  async deleteChat(
+    currentUserId: string,
+    chatId: string,
+    chatType: ChatType,
+  ): Promise<{ message: string }> {
+    const conversationId = await this.resolveConversationId(
+      currentUserId,
+      chatId,
+      chatType,
+    );
+    if (!conversationId) return { message: "success" };
+
+    await this.prisma.chat_conversation_member.updateMany({
+      where: {
+        conversation_id: conversationId,
+        user_id: currentUserId,
+        left_at: null,
+      },
+      data: { left_at: new Date() },
+    });
+
+    return { message: "success" };
+  }
+
+  private async resolveConversationId(
+    currentUserId: string,
+    chatId: string,
+    chatType: ChatType,
+  ): Promise<string | null> {
+    if (chatType === "group") return chatId;
+    const membership = await this.prisma.chat_conversation_member.findFirst({
+      where: {
+        user_id: currentUserId,
+        left_at: null,
+        conversation: {
+          chat_type: "private",
+          members: {
+            some: {
+              user_id: chatId,
+              left_at: null,
+            },
+          },
+        },
+      },
+      select: {
+        conversation_id: true,
+      },
+      orderBy: { updated_at: "desc" },
+    });
+
+    if (membership) {
+      return membership.conversation_id;
+    }
+
+    const privateConversation = await this.findPrivateConversation(
+      currentUserId,
+      chatId,
+    );
+    return privateConversation?.id || null;
+  }
+
+  private async ensurePrivateConversation(userA: string, userB: string) {
+    const existing = await this.findPrivateConversation(userA, userB);
+    if (existing) return existing;
+
+    return this.prisma.$transaction(async (tx) => {
+      const conversation = await tx.chat_conversation.create({
+        data: { chat_type: "private", created_by_id: userA },
+      });
+      await tx.chat_conversation_member.createMany({
+        data: [
+          { conversation_id: conversation.id, user_id: userA },
+          { conversation_id: conversation.id, user_id: userB },
+        ],
+      });
+      return conversation;
+    });
+  }
+
+  private async findPrivateConversation(userA: string, userB: string) {
+    const candidates = await this.prisma.chat_conversation.findMany({
+      where: {
+        chat_type: "private",
+        is_deleted: false,
+        members: {
+          some: { user_id: userA, left_at: null },
+        },
+        AND: [{ members: { some: { user_id: userB, left_at: null } } }],
+      },
+      include: {
+        members: {
+          where: { left_at: null },
+          select: { user_id: true },
+        },
+        messages: {
+          where: { is_deleted: false },
+          orderBy: { created_at: "desc" },
+          take: 1,
+        },
+      },
+      orderBy: { created_at: "desc" },
+    });
+
+    const matched = candidates.filter((c) => {
+      const memberIds = [...new Set(c.members.map((m) => m.user_id))];
+      return (
+        memberIds.length === 2 &&
+        memberIds.includes(userA) &&
+        memberIds.includes(userB)
+      );
+    });
+
+    if (!matched.length) return null;
+
+    matched.sort((a, b) => {
+      const aTime =
+        a.messages[0]?.created_at?.getTime() || a.created_at.getTime();
+      const bTime =
+        b.messages[0]?.created_at?.getTime() || b.created_at.getTime();
+      return bTime - aTime;
+    });
+
+    return (
+      matched.find((c) => {
+        const memberIds = [...new Set(c.members.map((m) => m.user_id))];
+        return (
+          memberIds.length === 2 &&
+          memberIds.includes(userA) &&
+          memberIds.includes(userB)
+        );
+      }) || matched[0]
+    );
+  }
+
+  private async getUnreadCount(
+    conversationId: string,
+    userId: string,
+  ): Promise<number> {
+    const membership = await this.prisma.chat_conversation_member.findFirst({
+      where: {
+        conversation_id: conversationId,
+        user_id: userId,
+        left_at: null,
+      },
+      select: { last_read_at: true },
+    });
+    const after = membership?.last_read_at || new Date(0);
+    return this.prisma.chat_message.count({
+      where: {
+        conversation_id: conversationId,
+        is_deleted: false,
+        sender_id: { not: userId },
+        created_at: { gt: after },
+      },
+    });
+  }
+
+  private toApiMessage(
+    message: DbMessage,
+    sender?: any,
+  ): Record<string, unknown> {
+    return {
+      id: message.id,
+      sender_id: message.sender_id,
+      receiver_id: message.receiver_id || undefined,
+      group_id: message.group_id || undefined,
+      content: message.content || undefined,
+      message_type: message.message_type,
+      file_url: message.file_url || undefined,
+      file_name: message.file_name || undefined,
+      file_size: message.file_size || undefined,
+      file_type: message.file_type || undefined,
+      task_id: message.task_id || undefined,
+      read_by: this.safeJsonArray(message.read_by),
+      is_deleted: message.is_deleted,
+      is_recalled: message.is_recalled,
+      created_at: message.created_at.toISOString(),
+      updated_at: message.updated_at.toISOString(),
+      reference_type: message.reference_type || undefined,
+      reference_id: message.reference_id || undefined,
+      reference_data: message.reference_data
+        ? this.safeJsonObject(message.reference_data)
+        : undefined,
+      sender: sender
+        ? {
+            id: sender.id,
+            username: sender.username || undefined,
+            nickname: sender.nickname || undefined,
+            email: sender.email,
+          }
+        : undefined,
+    };
+  }
+
+  private formatLastMessage(message: DbMessage | null): string | undefined {
+    if (!message) return undefined;
+    if (message.content) return message.content;
+    if (message.file_name) return `[文件] ${message.file_name}`;
+    return `[${message.message_type}]`;
+  }
+
+  private safeJsonArray(value: string | null | undefined): string[] {
+    if (!value) return [];
+    try {
+      const parsed = JSON.parse(value);
+      return Array.isArray(parsed) ? parsed.map((item) => String(item)) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private safeJsonObject(value: string): Record<string, unknown> {
+    try {
+      const parsed = JSON.parse(value);
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+}

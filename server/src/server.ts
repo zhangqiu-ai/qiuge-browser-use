@@ -69,6 +69,8 @@ import { RecurringTaskRoutes } from "./routes/recurringTaskRoutes";
 import { RecurringTaskService } from "./services/recurringTaskService";
 import { RecurringTaskScheduler } from "./services/recurringTaskScheduler";
 import { AuthMiddleware } from "./middleware/authMiddleware";
+import { ChatService } from "./services/chatService";
+import { ChatRoutes } from "./routes/chatRoutes";
 import config from "../../config";
 import { DeadlineScheduler } from "./services/deadlineScheduler";
 
@@ -104,6 +106,8 @@ class Server {
   private recurringTaskRoutes: RecurringTaskRoutes;
   private recurringTaskService: RecurringTaskService;
   private recurringTaskScheduler: RecurringTaskScheduler | null;
+  private chatService: ChatService;
+  private chatRoutes: ChatRoutes;
   private authMiddleware: AuthMiddleware;
   private deadlineScheduler: DeadlineScheduler | null;
 
@@ -204,6 +208,8 @@ class Server {
     this.recurringTaskScheduler = new RecurringTaskScheduler(
       this.recurringTaskService,
     );
+    this.chatService = new ChatService(this.db.getClient());
+    this.chatRoutes = new ChatRoutes(this.chatService, this.authMiddleware);
 
     this.setupMiddleware();
     this.setupRoutes();
@@ -307,6 +313,9 @@ class Server {
 
     // 循环任务相关路由
     this.app.use(this.recurringTaskRoutes.getRouter());
+
+    // 聊天相关路由
+    this.app.use(this.chatRoutes.getRouter());
 
     // 404 处理
     this.app.use("*", (req, res) => {
@@ -419,7 +428,7 @@ class Server {
 
   // 启动 WebSocket 服务：委托模块注册 Upgrade 路由
   private setupWebSockets(server: any) {
-    const { jobTask } = registerWebSockets(server, {
+    const { jobTask, chat } = registerWebSockets(server, {
       systemPath: apiPaths.system.systemStatusWs,
       jobTaskPath: apiPaths.JobTask.jobTaskWs,
       chatPath: apiPaths.chat.chatWs,
@@ -441,6 +450,14 @@ class Server {
       });
       this.recurringTaskScheduler.start();
       logger.info("✅ 循环任务调度器已启动");
+    }
+
+    if (chat) {
+      this.chatService.setWsHelper({
+        sendToChatUser: chat.sendToChatUser,
+        getConnectedUserIds: chat.getConnectedUserIds,
+      });
+      logger.info("✅ 聊天 WebSocket 服务已接入 ChatService");
     }
   }
 

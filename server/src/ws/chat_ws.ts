@@ -1,4 +1,22 @@
 import { WebSocketServer } from "ws";
+import jwt from "jsonwebtoken";
+
+interface ChatJwtPayload {
+  sub: string;
+}
+
+interface ChatWsMessage {
+  type: string;
+  data?: any;
+}
+
+interface ChatWsModule {
+  wss: WebSocketServer;
+  sendToChatUser: (userId: string, message: unknown) => void;
+  getConnectedUserIds: () => string[];
+}
+
+let chatWsModule: ChatWsModule | null = null;
 
 export function createChatWSS() {
   const wssChat = new WebSocketServer({ noServer: true });
@@ -34,11 +52,27 @@ export function createChatWSS() {
 
   wssChat.on("connection", (ws: any, req: any) => {
     const url = new URL(req.url || "", `http://${req.headers.host}`);
-    const userId = url.searchParams.get("user_id") || "unknown";
     const token = url.searchParams.get("token") || "";
+    const secret = (
+      process.env.JWT_SECRET || "your-secret-key-change-in-production"
+    ).trim();
 
     if (!token) {
       ws.close(1008, "No token provided");
+      return;
+    }
+
+    let userId = "unknown";
+    try {
+      const decoded = jwt.verify(token, secret) as ChatJwtPayload;
+      userId = decoded?.sub || "unknown";
+    } catch {
+      ws.close(1008, "Invalid token");
+      return;
+    }
+
+    if (userId === "unknown") {
+      ws.close(1008, "Invalid user");
       return;
     }
 
@@ -55,14 +89,30 @@ export function createChatWSS() {
 
     ws.on("message", (msg: any) => {
       try {
-        const data = JSON.parse(msg.toString());
+        const data = JSON.parse(msg.toString()) as ChatWsMessage;
         if (data.type === "ping") {
           sendToChatClient(ws, {
             type: "pong",
             data: { timestamp: Date.now() },
           });
+        } else if (data.type === "mark_read") {
+          sendToChatClient(ws, {
+            type: "mark_read_ack",
+            data: { timestamp: Date.now() },
+          });
+        } else if (data.type === "typing") {
+          const typingData = data.data || {};
+          if (typingData.receiver_id) {
+            sendToChatUser(typingData.receiver_id, {
+              type: "user_typing",
+              data: {
+                ...typingData,
+                user_id: userId,
+              },
+            });
+          }
         } else if (data.type === "send_message") {
-          const messageData = data.data;
+          const messageData = data.data || {};
           sendToChatClient(ws, {
             type: "message_sent",
             data: { local_id: messageData.local_id, timestamp: Date.now() },
@@ -89,5 +139,13 @@ export function createChatWSS() {
     });
   });
 
-  return wssChat;
+  chatWsModule = {
+    wss: wssChat,
+    sendToChatUser,
+    getConnectedUserIds: () => Array.from(chatUserIdToClients.keys()),
+  };
+
+  return chatWsModule;
 }
+
+export const getChatWsModule = () => chatWsModule;
