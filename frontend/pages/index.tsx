@@ -15,3 +15,4 @@ export { ProductManagement } from "./Products/ProductManagement";
 export { Chat } from "./MyChat/Chat";
 export { Contacts } from "./MyChat/Contacts";
 export { Favorites } from "./MyChat/Favorites";
+export { Users } from "./Users";

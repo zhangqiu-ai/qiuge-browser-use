@@ -151,6 +151,11 @@ const config = {
       key: "roles-management",
       name: "menu.roles",
     },
+    usersManagement: {
+      path: "users",
+      key: "users-management",
+      name: "menu.users",
+    },
     positionsManagement: {
       path: "positions",
       key: "positions-management",

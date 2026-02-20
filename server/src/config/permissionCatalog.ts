@@ -28,7 +28,7 @@ export const PERMISSION_CATALOG: Array<
     resource: "users",
     action: "manage",
     scope: "all",
-    route_key: "positions-management",
+    route_key: "users-management",
   },
   {
     code: "backend_cron_task:access",

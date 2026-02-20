@@ -13,10 +13,6 @@ import {
   Select,
   Tag,
   Switch,
-  Typography,
-  Card,
-  Divider,
-  message,
 } from "antd";
 import type { TableProps } from "antd";
 import { PlusOutlined, EditOutlined, DeleteOutlined } from "@ant-design/icons";
@@ -24,17 +20,9 @@ import { useTranslation } from "react-i18next";
 import { usePositionsStore } from "../../stores/slice/usePositionsStore";
 import { usePositionTypesStore } from "../../stores/slice/usePositionTypesStore";
 import type { Position, PositionCreate } from "../../api/slice/position/types";
-import { userService } from "../../api/slice/user";
-import * as roleApi from "../../api/slice/role";
-import type {
-  User,
-  UserPermissionSnapshot,
-  UserPermissionOverride,
-} from "../../api/slice/user/types";
-import type { Permission } from "../../api/slice/role/types";
+
 const { confirm } = Modal;
 const { TextArea } = Input;
-const { Text } = Typography;
 
 export const PositionsManagement = memo(() => {
   const { t } = useTranslation();
@@ -57,38 +45,11 @@ export const PositionsManagement = memo(() => {
   const [isDrawerVisible, setIsDrawerVisible] = useState(false);
   const [editingPosition, setEditingPosition] = useState<Position | null>(null);
   const [form] = Form.useForm();
-  const [users, setUsers] = useState<User[]>([]);
-  const [userLoading, setUserLoading] = useState(false);
-  const [permissionDrawerOpen, setPermissionDrawerOpen] = useState(false);
-  const [selectedUser, setSelectedUser] = useState<User | null>(null);
-  const [permissionCatalog, setPermissionCatalog] = useState<Permission[]>([]);
-  const [permissionSnapshot, setPermissionSnapshot] =
-    useState<UserPermissionSnapshot | null>(null);
-  const [permissionForm] = Form.useForm();
 
   useEffect(() => {
     fetchPositions();
     fetchPositionTypes();
   }, [fetchPositions, fetchPositionTypes]);
-
-  useEffect(() => {
-    const fetchUsersAndPermissions = async () => {
-      setUserLoading(true);
-      try {
-        const [userResp, perms] = await Promise.all([
-          userService.getUsers({ page: 1, size: 200 }),
-          roleApi.listPermissions(),
-        ]);
-        setUsers(userResp.data);
-        setPermissionCatalog(perms);
-      } catch (error) {
-        console.error("加载用户权限数据失败:", error);
-      } finally {
-        setUserLoading(false);
-      }
-    };
-    fetchUsersAndPermissions();
-  }, []);
 
   const showDrawer = (position: Position | null) => {
     setEditingPosition(position);
@@ -209,76 +170,6 @@ export const PositionsManagement = memo(() => {
     },
   ];
 
-  const openUserPermissionDrawer = async (user: User) => {
-    setSelectedUser(user);
-    setPermissionDrawerOpen(true);
-    try {
-      const snapshot = await userService.getUserPermissions(user.id);
-      setPermissionSnapshot(snapshot);
-      permissionForm.setFieldsValue({
-        overrides: snapshot.overrides,
-      });
-    } catch (error: any) {
-      message.error(error?.response?.data?.error || "获取用户权限失败");
-    }
-  };
-
-  const saveUserPermissionOverrides = async () => {
-    if (!selectedUser) return;
-    const values = await permissionForm.validateFields();
-    const overrides = (values.overrides || []) as UserPermissionOverride[];
-    const dedupMap = new Map<string, UserPermissionOverride>();
-    overrides.forEach((item) => {
-      if (
-        item?.permission_code &&
-        (item.effect === "allow" || item.effect === "deny")
-      ) {
-        dedupMap.set(item.permission_code, item);
-      }
-    });
-    try {
-      const updated = await userService.setUserPermissions(
-        selectedUser.id,
-        Array.from(dedupMap.values()),
-      );
-      setPermissionSnapshot(updated);
-      permissionForm.setFieldsValue({ overrides: updated.overrides });
-      message.success("用户权限覆盖保存成功");
-    } catch (error: any) {
-      message.error(error?.response?.data?.error || "保存用户权限覆盖失败");
-    }
-  };
-
-  const userColumns: TableProps<User>["columns"] = [
-    {
-      title: "用户名",
-      dataIndex: "username",
-      key: "username",
-      render: (value: string) => value || "-",
-    },
-    {
-      title: "昵称",
-      dataIndex: "nickname",
-      key: "nickname",
-      render: (value: string) => value || "-",
-    },
-    {
-      title: "角色",
-      dataIndex: "role_id",
-      key: "role_id",
-      render: (value: string) => value || "-",
-    },
-    {
-      title: "操作",
-      key: "actions",
-      render: (_, record) => (
-        <Button type="link" onClick={() => openUserPermissionDrawer(record)}>
-          权限设置
-        </Button>
-      ),
-    },
-  ];
-
   if (error) {
     return <Alert message="错误" description={error} type="error" showIcon />;
   }
@@ -310,17 +201,6 @@ export const PositionsManagement = memo(() => {
           onShowSizeChange: (size) => setPageSize(size),
         }}
       />
-
-      <Divider />
-      <Card title="用户权限覆盖（allow/deny）" size="small">
-        <Table
-          columns={userColumns}
-          dataSource={users}
-          loading={userLoading}
-          rowKey="id"
-          pagination={{ pageSize: 8 }}
-        />
-      </Card>
 
       <Drawer
         title={
@@ -438,104 +318,6 @@ export const PositionsManagement = memo(() => {
             </Col>
           </Row>
         </Form>
-      </Drawer>
-
-      <Drawer
-        title={`用户权限设置：${selectedUser?.nickname || selectedUser?.username || ""}`}
-        width={760}
-        onClose={() => {
-          setPermissionDrawerOpen(false);
-          setSelectedUser(null);
-          setPermissionSnapshot(null);
-          permissionForm.resetFields();
-        }}
-        open={permissionDrawerOpen}
-        maskClosable={false}
-        getContainer={false}
-        extra={
-          <Space>
-            <Button onClick={() => setPermissionDrawerOpen(false)}>
-              {t("cancel")}
-            </Button>
-            <Button type="primary" onClick={saveUserPermissionOverrides}>
-              保存覆盖
-            </Button>
-          </Space>
-        }
-      >
-        <Space direction="vertical" style={{ width: "100%" }} size={12}>
-          <div>
-            <Text type="secondary">角色权限：</Text>
-            <div style={{ marginTop: 8 }}>
-              {(permissionSnapshot?.role_permissions || []).map((code) => (
-                <Tag key={code}>{code}</Tag>
-              ))}
-            </div>
-          </div>
-          <div>
-            <Text type="secondary">生效权限：</Text>
-            <div style={{ marginTop: 8 }}>
-              {(permissionSnapshot?.effective_permissions || []).map((code) => (
-                <Tag color="blue" key={code}>
-                  {code}
-                </Tag>
-              ))}
-            </div>
-          </div>
-          <Form form={permissionForm} layout="vertical">
-            <Form.List name="overrides">
-              {(fields, { add, remove }) => (
-                <Space direction="vertical" style={{ width: "100%" }}>
-                  {fields.map(({ key, name, ...restField }) => (
-                    <Row gutter={8} key={key}>
-                      <Col span={13}>
-                        <Form.Item
-                          {...restField}
-                          name={[name, "permission_code"]}
-                          rules={[{ required: true, message: "请选择权限" }]}
-                        >
-                          <Select
-                            showSearch
-                            placeholder="权限编码"
-                            options={permissionCatalog.map((p) => ({
-                              label: `${p.code} ${p.name ? `(${p.name})` : ""}`,
-                              value: p.code,
-                            }))}
-                          />
-                        </Form.Item>
-                      </Col>
-                      <Col span={7}>
-                        <Form.Item
-                          {...restField}
-                          name={[name, "effect"]}
-                          rules={[{ required: true, message: "请选择效果" }]}
-                        >
-                          <Select
-                            options={[
-                              { label: "allow（追加授权）", value: "allow" },
-                              { label: "deny（显式禁用）", value: "deny" },
-                            ]}
-                          />
-                        </Form.Item>
-                      </Col>
-                      <Col span={4}>
-                        <Button danger onClick={() => remove(name)}>
-                          删除
-                        </Button>
-                      </Col>
-                    </Row>
-                  ))}
-                  <Button
-                    onClick={() => add({ effect: "allow" })}
-                    type="dashed"
-                  >
-                    添加覆盖项
-                  </Button>
-                </Space>
-              )}
-            </Form.List>
-          </Form>
-        </Space>
       </Drawer>
     </div>
   );

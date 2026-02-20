@@ -28,6 +28,7 @@ import {
   Chat,
   Contacts,
   Favorites,
+  Users,
 } from "../pages";
 import config from "../../config";
 import { Molds } from "../pages/Molds";
@@ -349,6 +350,14 @@ export const routes: AppRoute[] = [
         element: <Roles />,
         hideInMenu: false,
         requiredAnyPermissions: ["roles:manage"],
+      },
+      {
+        path: config.routeKeys.usersManagement.path,
+        key: config.routeKeys.usersManagement.key,
+        name: config.routeKeys.usersManagement.name,
+        element: <Users />,
+        hideInMenu: false,
+        requiredAnyPermissions: ["users:manage"],
       },
       {
         path: config.routeKeys.positionsManagement.path,
