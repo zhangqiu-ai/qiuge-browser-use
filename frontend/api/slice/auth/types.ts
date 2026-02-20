@@ -29,6 +29,7 @@ export interface UserInfo {
   role_id?: string | null;
   role_name?: string | null;
   permissions: string[];
+  allowed_route_keys?: string[];
 }
 
 // 更新用户信息

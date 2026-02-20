@@ -1,6 +1,6 @@
 import { myAxios } from "../../../common/utils";
 import { ApiResponse, CountResponse } from "../types";
-import { User, UserQuery } from "./types";
+import { User, UserPermissionSnapshot, UserQuery } from "./types";
 import config from "../../../../config";
 
 const { user: userApi } = config.apiPaths;
@@ -50,6 +50,23 @@ export const userService = {
     const url = userApi.getOne.replace("{id}", id);
     const response = await myAxios.get<ApiResponse<User>>(url);
     return response.data;
+  },
+
+  getUserPermissions: async (id: string): Promise<UserPermissionSnapshot> => {
+    const url = userApi.getPermissions.replace("{id}", id);
+    const response = await myAxios.get<{ data: UserPermissionSnapshot }>(url);
+    return response.data.data;
+  },
+
+  setUserPermissions: async (
+    id: string,
+    overrides: Array<{ permission_code: string; effect: "allow" | "deny" }>,
+  ): Promise<UserPermissionSnapshot> => {
+    const url = userApi.setPermissions.replace("{id}", id);
+    const response = await myAxios.put<{ data: UserPermissionSnapshot }>(url, {
+      overrides,
+    });
+    return response.data.data;
   },
 
   createUser: async (data: Partial<User>) => {

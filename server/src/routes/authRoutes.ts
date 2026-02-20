@@ -258,36 +258,16 @@ export class AuthRoutes {
         });
       }
 
-      // 合并用户权限与角色权限
-      const parsePermissions = (perms: any): string[] => {
-        if (Array.isArray(perms)) return perms;
-        if (typeof perms === "string") {
-          try {
-            const parsed = JSON.parse(perms);
-            return Array.isArray(parsed) ? parsed : [];
-          } catch {
-            return [];
-          }
-        }
-        return [];
-      };
-
-      const userPermissions = parsePermissions((user as any).permissions);
-      const rolePermissions = parsePermissions((user as any).role?.permissions);
-
-      let mergedPermissions = Array.from(
-        new Set([...userPermissions, ...rolePermissions]),
+      const mergedPermissions = await this.authService.getUserPermissionCodes(
+        user.id,
+        user.is_admin,
+        user.is_superuser,
       );
-
-      // 如果是管理员或超级用户，添加所有权限
-      if (user.is_admin || user.is_superuser) {
-        const { Permission } = await import("../models/role");
-        // 获取所有权限值
-        const allPermissions = Object.values(Permission) as string[];
-        mergedPermissions = Array.from(
-          new Set([...mergedPermissions, ...allPermissions]),
-        );
-      }
+      const allowedRouteKeys = await this.authService.getAllowedRouteKeys(
+        user.id,
+        user.is_admin,
+        user.is_superuser,
+      );
 
       // 直接返回用户信息，匹配前端期望的 UserInfo 结构
       res.json({
@@ -304,6 +284,7 @@ export class AuthRoutes {
         role_id: (user as any).role_id || null,
         role_name: (user as any).role?.name || null,
         permissions: mergedPermissions,
+        allowed_route_keys: allowedRouteKeys,
       });
     } catch (error) {
       console.error("获取用户信息错误:", error);
@@ -364,6 +345,16 @@ export class AuthRoutes {
       }
 
       // 直接返回更新后的用户信息，匹配前端期望的 UserInfo 结构
+      const permissions = await this.authService.getUserPermissionCodes(
+        updatedUser.id,
+        updatedUser.is_admin,
+        updatedUser.is_superuser,
+      );
+      const allowedRouteKeys = await this.authService.getAllowedRouteKeys(
+        updatedUser.id,
+        updatedUser.is_admin,
+        updatedUser.is_superuser,
+      );
       res.json({
         id: updatedUser.id,
         email: updatedUser.email,
@@ -377,7 +368,8 @@ export class AuthRoutes {
         employee_id: updatedUser.employee_id || null,
         role_id: updatedUser.role_id || null,
         role_name: (updatedUser as any).role?.name || null,
-        permissions: updatedUser.permissions,
+        permissions,
+        allowed_route_keys: allowedRouteKeys,
       });
     } catch (error) {
       console.error("更新用户信息错误:", error);

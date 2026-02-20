@@ -297,6 +297,76 @@ export class UserService {
     });
   }
 
+  async getUserPermissionSnapshot(userId: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, role_id: true, role: { select: { name: true } } },
+    });
+    if (!user) {
+      return null;
+    }
+
+    const rolePermissions = user.role_id
+      ? await this.prisma.role_permission.findMany({
+          where: { role_id: user.role_id },
+          select: { permission_code: true },
+        })
+      : [];
+
+    const overrides = await this.prisma.user_permission.findMany({
+      where: { user_id: userId },
+      select: { permission_code: true, effect: true },
+      orderBy: { created_at: "asc" },
+    });
+
+    const rolePermissionCodes = rolePermissions.map(
+      (item: { permission_code: string }) => item.permission_code,
+    );
+    const granted = new Set(rolePermissionCodes);
+    overrides.forEach((item: { permission_code: string; effect: string }) => {
+      if (item.effect === "deny") {
+        granted.delete(item.permission_code);
+      } else {
+        granted.add(item.permission_code);
+      }
+    });
+
+    return {
+      user_id: user.id,
+      role_id: user.role_id,
+      role_name: user.role?.name || null,
+      role_permissions: rolePermissionCodes,
+      overrides: overrides.map(
+        (item: { permission_code: string; effect: string }) => ({
+          permission_code: item.permission_code,
+          effect: item.effect as "allow" | "deny",
+        }),
+      ),
+      effective_permissions: Array.from(granted),
+    };
+  }
+
+  async setUserPermissionOverrides(
+    userId: string,
+    overrides: Array<{ permission_code: string; effect: "allow" | "deny" }>,
+  ): Promise<void> {
+    await this.prisma.user_permission.deleteMany({
+      where: { user_id: userId },
+    });
+
+    if (overrides.length === 0) {
+      return;
+    }
+
+    await this.prisma.user_permission.createMany({
+      data: overrides.map((item) => ({
+        user_id: userId,
+        permission_code: item.permission_code,
+        effect: item.effect,
+      })),
+    });
+  }
+
   // 获取公开用户列表（无需认证）
   async getPublicUsers(
     limit: number = 100,

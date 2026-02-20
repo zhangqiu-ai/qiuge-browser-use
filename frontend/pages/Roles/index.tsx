@@ -277,7 +277,7 @@ export const Roles = memo(() => {
                   placeholder="请选择权限"
                   options={permissions.map((p) => ({
                     label: `${p.name} (${p.description})`,
-                    value: p.value,
+                    value: p.code,
                   }))}
                 />
               </Form.Item>

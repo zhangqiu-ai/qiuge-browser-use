@@ -23,7 +23,11 @@ import {
   useGlobalStore,
   useInvitationStore,
 } from "./stores";
-import { routes, getRouteObjects, filterRoutesByPermissions } from "./router";
+import {
+  routes,
+  getRouteObjects,
+  filterRoutesByAllowedRouteKeys,
+} from "./router";
 import config from "../config";
 import { useJobTaskSocket } from "./hooks/slice/useJobTaskSocket";
 
@@ -80,8 +84,9 @@ const App = () => {
   };
 
   // 基于用户权限过滤路由
-  const permissionFilteredRoutes = filterRoutesByPermissions(
+  const permissionFilteredRoutes = filterRoutesByAllowedRouteKeys(
     routes,
+    userInfo?.allowed_route_keys || [],
     userInfo?.permissions || [],
     userInfo?.is_admin,
     userInfo?.is_superuser,

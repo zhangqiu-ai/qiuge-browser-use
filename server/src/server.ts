@@ -49,6 +49,8 @@ import { SupplierRoutes } from "./routes/supplierRoutes";
 import { SupplierService } from "./services/supplierService";
 import { UserSettingRoutes } from "./routes/userSettingRoutes";
 import { UserSettingService } from "./services/userSettingService";
+import { PositionRoutes } from "./routes/positionRoutes";
+import { PositionTypeRoutes } from "./routes/positionTypeRoutes";
 import { ProductRoutes } from "./routes/productRoutes";
 import { ProductService } from "./services/productService";
 import { ProjectRoutes } from "./routes/projectRoutes";
@@ -98,6 +100,8 @@ class Server {
   private supplierRoutes: SupplierRoutes;
   private userSettingService: UserSettingService;
   private userSettingRoutes: UserSettingRoutes;
+  private positionRoutes: PositionRoutes;
+  private positionTypeRoutes: PositionTypeRoutes;
   private productRoutes: ProductRoutes;
   private projectRoutes: ProjectRoutes;
   private moldDevelopmentRoutes: MoldDevelopmentRoutes;
@@ -171,6 +175,8 @@ class Server {
       this.moldService,
       this.authMiddleware,
     );
+    this.positionRoutes = new PositionRoutes(this.db.getClient());
+    this.positionTypeRoutes = new PositionTypeRoutes();
     this.productRoutes = new ProductRoutes(
       new ProductService(this.db.getClient(), this.userSettingService),
       this.authMiddleware,
@@ -313,6 +319,10 @@ class Server {
     // 用户设置相关路由
     this.app.use(this.userSettingRoutes.getRouter());
 
+    // 职务与职务类型相关路由
+    this.app.use(this.positionRoutes.getRouter());
+    this.app.use(this.positionTypeRoutes.getRouter());
+
     // 产品相关路由
     this.app.use(this.productRoutes.getRouter());
 
@@ -420,6 +430,8 @@ class Server {
       logger.info("🔄 正在初始化数据库...");
       await this.db.initialize();
       logger.info("✅ 数据库初始化完成");
+      await this.roleService.bootstrapAuthorizationModel();
+      logger.info("✅ 权限模型初始化完成");
 
       // 启动 HTTP 服务器
       const server = this.app.listen(this.port, () => {

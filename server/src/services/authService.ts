@@ -44,7 +44,7 @@ export class AuthService {
       }
 
       // 生成 JWT token
-      const token = this.generateToken(user);
+      const token = await this.generateToken(user);
 
       return {
         access_token: token,
@@ -59,7 +59,12 @@ export class AuthService {
   }
 
   // 生成 JWT token
-  private generateToken(user: any): string {
+  private async generateToken(user: any): Promise<string> {
+    const permissionCodes = await this.getUserPermissionCodes(
+      user.id,
+      user.is_admin,
+      user.is_superuser,
+    );
     const payload: Omit<JwtPayload, "iat" | "exp"> = {
       sub: user.id,
       email: user.email,
@@ -67,7 +72,7 @@ export class AuthService {
       is_active: user.is_active,
       is_superuser: user.is_superuser,
       is_admin: user.is_admin,
-      permissions: this.getUserPermissions(user),
+      permissions: permissionCodes,
     };
 
     return jwt.sign(payload, this.config.jwtSecret, {
@@ -124,29 +129,89 @@ export class AuthService {
     } as any);
   }
 
-  // 获取用户权限（公开方法，供中间件使用）
-  getUserPermissions(user: any): string[] {
-    const parsePermissions = (perms: any): string[] => {
-      if (Array.isArray(perms)) return perms;
-      if (typeof perms === "string") {
-        try {
-          const parsed = JSON.parse(perms);
-          return Array.isArray(parsed) ? parsed : [];
-        } catch {
-          return [];
-        }
+  // 获取用户权限编码（数据库驱动）
+  async getUserPermissionCodes(
+    userId: string,
+    isAdmin?: boolean,
+    isSuperuser?: boolean,
+  ): Promise<string[]> {
+    const client: any = this.userService.getClient();
+    const roleBindings = await client.role_permission.findMany({
+      where: {
+        role: {
+          users: {
+            some: {
+              id: userId,
+            },
+          },
+        },
+      },
+      select: {
+        permission_code: true,
+      },
+    });
+
+    const userOverrides = await client.user_permission.findMany({
+      where: { user_id: userId },
+      select: { permission_code: true, effect: true },
+    });
+
+    const granted = new Set<string>(
+      roleBindings.map(
+        (item: { permission_code: string }) => item.permission_code,
+      ),
+    );
+    for (const override of userOverrides) {
+      if (override.effect === "deny") {
+        granted.delete(override.permission_code);
+      } else {
+        granted.add(override.permission_code);
       }
-      return [];
-    };
+    }
 
-    const userPermissions = parsePermissions(user.permissions);
-    const rolePermissions = user.role
-      ? parsePermissions(user.role.permissions)
-      : [];
+    if (isAdmin || isSuperuser) {
+      const allDefinitions = await client.permission_definition.findMany({
+        where: { is_active: true },
+        select: { code: true },
+      });
+      allDefinitions.forEach((item: { code: string }) =>
+        granted.add(item.code),
+      );
+    }
 
-    // 合并用户权限和角色权限
-    const allPermissions = new Set([...userPermissions, ...rolePermissions]);
-    return Array.from(allPermissions);
+    return Array.from(granted);
+  }
+
+  async getAllowedRouteKeys(
+    userId: string,
+    isAdmin?: boolean,
+    isSuperuser?: boolean,
+  ): Promise<string[]> {
+    const client: any = this.userService.getClient();
+    const permissionCodes = await this.getUserPermissionCodes(
+      userId,
+      isAdmin,
+      isSuperuser,
+    );
+    if (permissionCodes.length === 0) return [];
+    const definitions = await client.permission_definition.findMany({
+      where: {
+        code: { in: permissionCodes },
+        route_key: { not: null },
+        is_active: true,
+      },
+      select: { route_key: true },
+    });
+    const routeKeys = new Set<string>();
+    definitions.forEach((item: { route_key: string | null }) => {
+      if (!item.route_key) return;
+      item.route_key
+        .split(",")
+        .map((key) => key.trim())
+        .filter(Boolean)
+        .forEach((key) => routeKeys.add(key));
+    });
+    return Array.from(routeKeys);
   }
 
   // 获取 token 过期时间（秒）

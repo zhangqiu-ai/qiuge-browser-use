@@ -18,6 +18,22 @@ export interface User extends BaseResponse {
   remark: string;
 }
 
+export type PermissionEffect = "allow" | "deny";
+
+export interface UserPermissionOverride {
+  permission_code: string;
+  effect: PermissionEffect;
+}
+
+export interface UserPermissionSnapshot {
+  user_id: string;
+  role_id: string | null;
+  role_name: string | null;
+  role_permissions: string[];
+  overrides: UserPermissionOverride[];
+  effective_permissions: string[];
+}
+
 // 公开用户信息（仅包含安全的公开字段）
 export interface UserPublicBasic {
   id: string;

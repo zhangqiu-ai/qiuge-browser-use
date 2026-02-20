@@ -8,7 +8,7 @@ import {
   SettingOutlined,
 } from "@ant-design/icons";
 
-import { routes, filterRoutesByPermissions } from "../../router";
+import { routes, filterRoutesByAllowedRouteKeys } from "../../router";
 import { processMenuRoutes } from "../../common/utils/slice/routeUtils";
 import { useAuthStore, useGlobalStore } from "../../stores";
 import { useMemo, useState, useEffect } from "react";
@@ -142,10 +142,11 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
   // 处理分离常规菜单项和设置项
   const { mainMenuRoutes, settingsRoute } = useMemo(() => {
     // 基于用户权限过滤菜单
-    const userPermissions = userInfo?.permissions || [];
-    const permissionFiltered = filterRoutesByPermissions(
+    const allowedRouteKeys = userInfo?.allowed_route_keys || [];
+    const permissionFiltered = filterRoutesByAllowedRouteKeys(
       routes,
-      userPermissions,
+      allowedRouteKeys,
+      userInfo?.permissions || [],
       userInfo?.is_admin,
       userInfo?.is_superuser,
     );
@@ -161,7 +162,12 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
       mainMenuRoutes: mainRoutes,
       settingsRoute: settings,
     };
-  }, [userInfo?.permissions, userInfo?.is_admin, userInfo?.is_superuser]);
+  }, [
+    userInfo?.allowed_route_keys,
+    userInfo?.permissions,
+    userInfo?.is_admin,
+    userInfo?.is_superuser,
+  ]);
 
   // Skip layout for Auth page
   if (location.pathname === config.routeKeys.auth.path) {

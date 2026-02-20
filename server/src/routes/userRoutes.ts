@@ -22,6 +22,29 @@ export class UserRoutes {
   }
 
   private setupRoutes() {
+    const userGetOnePath = apiPaths.user.getOne.replace("{id}", ":id");
+    const userUpdatePath = apiPaths.user.update.replace("{id}", ":id");
+    const userDeletePath = apiPaths.user.delete.replace("{id}", ":id");
+    const userUpdateMePath = apiPaths.user.updateMe.replace("{id}", ":id");
+    const userUpdatePasswordPath = apiPaths.user.updatePassword.replace(
+      "{id}",
+      ":id",
+    );
+    const userRolePath = apiPaths.user.getUserRole.replace("{id}", ":id");
+    const userPositionsPath = apiPaths.user.getUserPositions.replace(
+      "{id}",
+      ":id",
+    );
+    const userPermissionsPath = apiPaths.user.getPermissions.replace(
+      "{id}",
+      ":id",
+    );
+    const userPublicGetOnePath = apiPaths.user.getPublicUser.replace(
+      "{id}",
+      ":id",
+    );
+    const userAvatarPath = apiPaths.user.getUserAvatar.replace("{id}", ":id");
+
     // 获取所有用户
     this.router.get(apiPaths.user.getAll, this.getAllUsers.bind(this));
 
@@ -29,42 +52,38 @@ export class UserRoutes {
     this.router.get(apiPaths.user.getBasic, this.getUsersBasic.bind(this));
 
     // 根据ID获取用户
-    this.router.get(apiPaths.user.getOne, this.getUserById.bind(this));
+    this.router.get(userGetOnePath, this.getUserById.bind(this));
 
     // 创建用户
     this.router.post(apiPaths.user.create, this.createUser.bind(this));
 
     // 更新用户
-    this.router.put(apiPaths.user.update, this.updateUser.bind(this));
+    this.router.put(userUpdatePath, this.updateUser.bind(this));
 
     // 更新当前用户信息
-    this.router.put(apiPaths.user.updateMe, this.updateMe.bind(this));
+    this.router.put(userUpdateMePath, this.updateMe.bind(this));
 
     // 更新密码
-    this.router.put(
-      apiPaths.user.updatePassword,
-      this.updatePassword.bind(this),
-    );
+    this.router.put(userUpdatePasswordPath, this.updatePassword.bind(this));
 
     // 删除用户
-    this.router.delete(apiPaths.user.delete, this.deleteUser.bind(this));
+    this.router.delete(userDeletePath, this.deleteUser.bind(this));
 
     // 获取用户角色
-    this.router.get(apiPaths.user.getUserRole, this.getUserRole.bind(this));
+    this.router.get(userRolePath, this.getUserRole.bind(this));
 
     // 获取用户职务
-    this.router.get(
-      apiPaths.user.getUserPositions,
-      this.getUserPositions.bind(this),
-    );
+    this.router.get(userPositionsPath, this.getUserPositions.bind(this));
+    this.router.get(userPermissionsPath, this.getUserPermissions.bind(this));
+    this.router.put(userPermissionsPath, this.setUserPermissions.bind(this));
 
     // 公开端点（无需认证）
     this.router.get(
       apiPaths.user.getPublicUsers,
       this.getPublicUsers.bind(this),
     );
-    this.router.get(apiPaths.user.getPublicUser, this.getPublicUser.bind(this));
-    this.router.get(apiPaths.user.getUserAvatar, this.getUserAvatar.bind(this));
+    this.router.get(userPublicGetOnePath, this.getPublicUser.bind(this));
+    this.router.get(userAvatarPath, this.getUserAvatar.bind(this));
   }
 
   // 获取所有用户
@@ -351,6 +370,51 @@ export class UserRoutes {
     } catch (error) {
       console.error("获取用户职务错误:", error);
       res.status(500).json({ error: "获取用户职务失败" });
+    }
+  }
+
+  private async getUserPermissions(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const snapshot = await this.userService.getUserPermissionSnapshot(id);
+      if (!snapshot) {
+        return res.status(404).json({ error: "用户不存在" });
+      }
+      res.json({
+        message: "success",
+        data: snapshot,
+      });
+    } catch (error) {
+      console.error("获取用户权限快照错误:", error);
+      res.status(500).json({ error: "获取用户权限快照失败" });
+    }
+  }
+
+  private async setUserPermissions(req: Request, res: Response) {
+    try {
+      const { id } = req.params;
+      const overrides = Array.isArray(req.body?.overrides)
+        ? req.body.overrides
+        : [];
+      const invalid = overrides.find(
+        (item: any) =>
+          !item ||
+          typeof item.permission_code !== "string" ||
+          (item.effect !== "allow" && item.effect !== "deny"),
+      );
+      if (invalid) {
+        return res.status(400).json({ error: "overrides 数据格式不正确" });
+      }
+
+      await this.userService.setUserPermissionOverrides(id, overrides);
+      const snapshot = await this.userService.getUserPermissionSnapshot(id);
+      res.json({
+        message: "用户权限覆盖设置成功",
+        data: snapshot,
+      });
+    } catch (error) {
+      console.error("设置用户权限覆盖错误:", error);
+      res.status(500).json({ error: "设置用户权限覆盖失败" });
     }
   }
 

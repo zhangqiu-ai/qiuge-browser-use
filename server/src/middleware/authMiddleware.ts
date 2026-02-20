@@ -91,8 +91,11 @@ export class AuthMiddleware {
             // 使用数据库中的最新权限覆盖 Token 中的旧权限
             payload.is_admin = latestUser.is_admin;
             payload.is_superuser = latestUser.is_superuser;
-            payload.permissions =
-              this.authService.getUserPermissions(latestUser);
+            payload.permissions = await this.authService.getUserPermissionCodes(
+              latestUser.id,
+              latestUser.is_admin,
+              latestUser.is_superuser,
+            );
 
             // 更新缓存
             this.userCache.set(userId, {

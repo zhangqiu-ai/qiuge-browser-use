@@ -29,6 +29,7 @@ model User {
 
   // Relations
   role                   Role?                 @relation(fields: [role_id], references: [id])
+  permission_overrides   User_permission[]
   positions              Position[]
   // Back-relations for new models
   job_task_user_states   Job_task_user_state[]
@@ -47,9 +48,65 @@ model Role {
   updated_at  DateTime @updatedAt
 
   // Relations
-  users User[]
+  users             User[]
+  role_permissions  Role_permission[]
 
   @@map("roles")
+}
+
+/// Permission definition
+model Permission_definition {
+  code        String   @id
+  name        String
+  description String?
+  resource    String
+  action      String
+  scope       String? // own | team | all
+  route_key   String?
+  is_active   Boolean  @default(true)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  role_bindings Role_permission[]
+  user_bindings User_permission[]
+
+  @@index([resource, action])
+  @@index([route_key])
+  @@map("permission_definition")
+}
+
+/// Role-Permission bindings
+model Role_permission {
+  id              String   @id @default(uuid())
+  role_id         String
+  permission_code String
+  created_at      DateTime @default(now())
+
+  role       Role                  @relation(fields: [role_id], references: [id], onDelete: Cascade)
+  permission Permission_definition @relation(fields: [permission_code], references: [code], onDelete: Cascade)
+
+  @@unique([role_id, permission_code])
+  @@index([role_id])
+  @@index([permission_code])
+  @@map("role_permission")
+}
+
+/// User permission overrides
+model User_permission {
+  id              String   @id @default(uuid())
+  user_id         String
+  permission_code String
+  effect          String   @default("allow") // allow | deny
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  user       User                  @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  permission Permission_definition @relation(fields: [permission_code], references: [code], onDelete: Cascade)
+
+  @@unique([user_id, permission_code])
+  @@index([user_id])
+  @@index([permission_code])
+  @@map("user_permission")
 }
 
 model Position {

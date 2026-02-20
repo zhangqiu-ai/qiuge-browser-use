@@ -57,9 +57,8 @@ export interface AppRoute {
   hideInMenu?: boolean;
   // Add a flag to mark routes that should only be accessible when authenticated
   requiresAuth?: boolean;
-  // 权限控制：满足其中任意权限即可显示（空或未设置表示公开）
+  // Deprecated: kept for compatibility with historical config.
   requiredAnyPermissions?: string[];
-  // 权限控制：必须全部满足才可显示
   requiredAllPermissions?: string[];
 }
 
@@ -437,10 +436,11 @@ export const getRouteObjects = (routes: AppRoute[]): RouteObject[] => {
   });
 };
 
-// 根据用户权限过滤路由
-export const filterRoutesByPermissions = (
+// 根据后端下发的 route keys 过滤路由
+export const filterRoutesByAllowedRouteKeys = (
   routes: AppRoute[],
-  userPermissions: string[],
+  allowedRouteKeys: string[],
+  userPermissions: string[] = [],
   isAdmin?: boolean,
   isSuperuser?: boolean,
 ): AppRoute[] => {
@@ -449,40 +449,49 @@ export const filterRoutesByPermissions = (
     return routes;
   }
 
-  const userSet = new Set(userPermissions || []);
+  const routeSet = new Set(allowedRouteKeys || []);
+  const permissionSet = new Set(userPermissions || []);
 
-  const canAccess = (route: AppRoute): boolean => {
+  const hasPermissionByRouteRule = (route: AppRoute): boolean => {
     const anyPerms = route.requiredAnyPermissions || [];
     const allPerms = route.requiredAllPermissions || [];
-
-    // 如果没有权限要求，默认可访问
-    if (anyPerms.length === 0 && allPerms.length === 0) return true;
-
-    // 任意权限命中
-    if (anyPerms.length > 0 && !anyPerms.some((p) => userSet.has(p)))
-      return false;
-    // 全部权限满足
-    if (allPerms.length > 0 && !allPerms.every((p) => userSet.has(p)))
-      return false;
-    return true;
+    if (anyPerms.length === 0 && allPerms.length === 0) return false;
+    const anyOk =
+      anyPerms.length === 0 || anyPerms.some((perm) => permissionSet.has(perm));
+    const allOk =
+      allPerms.length === 0 ||
+      allPerms.every((perm) => permissionSet.has(perm));
+    return anyOk && allOk;
   };
 
-  const walk = (list: AppRoute[]): AppRoute[] => {
+  const canAccess = (route: AppRoute): boolean => {
+    // Auth page and explicit hidden support routes remain accessible.
+    if (route.key === config.routeKeys.auth.key || route.hideInMenu)
+      return true;
+    // Priority: explicit route-key grant, fallback to permission-rule evaluation.
+    if (routeSet.has(route.key)) return true;
+    return hasPermissionByRouteRule(route);
+  };
+
+  const walk = (list: AppRoute[], inheritedAllowed: boolean): AppRoute[] => {
     const result: AppRoute[] = [];
     for (const route of list) {
-      if (!canAccess(route)) continue;
+      const selfAllowed = inheritedAllowed || canAccess(route);
       const filteredChildren = route.children
-        ? walk(route.children)
+        ? walk(route.children, selfAllowed)
         : undefined;
       const hasElement = !!route.element;
       const hasChildren = !!(filteredChildren && filteredChildren.length > 0);
-      // 仅当自身可访问，且自身有页面元素或有可访问子路由时保留
-      if (hasElement || hasChildren) {
+      // Keep route when itself allowed, or when any child is allowed (parent container).
+      if (
+        (selfAllowed && (hasElement || hasChildren)) ||
+        (!selfAllowed && hasChildren)
+      ) {
         result.push({ ...route, children: filteredChildren });
       }
     }
     return result;
   };
 
-  return walk(routes);
+  return walk(routes, false);
 };

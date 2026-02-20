@@ -111,7 +111,7 @@ export class RoleRoutes {
   private async getRoleById(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      const role = await this.roleService.getRoleById(id);
+      const role = await this.roleService.getRoleReadById(id);
 
       if (!role) {
         return res.status(404).json({ error: "角色不存在" });
@@ -131,7 +131,7 @@ export class RoleRoutes {
   private async getRoleByName(req: Request, res: Response) {
     try {
       const { name } = req.params;
-      const role = await this.roleService.getRoleByName(name);
+      const role = await this.roleService.getRoleReadByName(name);
 
       if (!role) {
         return res.status(404).json({ error: "角色不存在" });
@@ -160,7 +160,7 @@ export class RoleRoutes {
       // 验证权限列表
       if (
         roleData.permissions &&
-        !this.roleService.validatePermissions(roleData.permissions)
+        !(await this.roleService.validatePermissions(roleData.permissions))
       ) {
         return res.status(400).json({ error: "包含无效的权限" });
       }
@@ -191,7 +191,7 @@ export class RoleRoutes {
       // 验证权限列表
       if (
         roleData.permissions &&
-        !this.roleService.validatePermissions(roleData.permissions)
+        !(await this.roleService.validatePermissions(roleData.permissions))
       ) {
         return res.status(400).json({ error: "包含无效的权限" });
       }
@@ -335,7 +335,7 @@ export class RoleRoutes {
         return res.status(400).json({ error: "权限必须是数组格式" });
       }
 
-      if (!this.roleService.validatePermissions(permissions)) {
+      if (!(await this.roleService.validatePermissions(permissions))) {
         return res.status(400).json({ error: "包含无效的权限" });
       }
 
@@ -357,9 +357,10 @@ export class RoleRoutes {
   private async getValidPermissions(_req: Request, res: Response) {
     try {
       const permissions = this.roleService.getValidPermissions();
+      const resolved = await permissions;
       res.json({
         message: "success",
-        data: permissions,
+        data: resolved,
       });
     } catch (error) {
       console.error("获取有效权限列表错误:", error);
@@ -370,7 +371,7 @@ export class RoleRoutes {
   // 获取权限列表
   private async getPermissionsList(_req: Request, res: Response) {
     try {
-      const permissions = this.roleService.getValidPermissions();
+      const permissions = await this.roleService.getPermissionDefinitions();
       res.json({
         message: "success",
         data: permissions,

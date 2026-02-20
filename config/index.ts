@@ -358,6 +358,8 @@ const config = {
       updatePassword: "/api/v1/users/{id}/password",
       getUserRole: "/api/v1/users/{id}/role",
       getUserPositions: "/api/v1/users/{id}/positions",
+      getPermissions: "/api/v1/users/{id}/permissions",
+      setPermissions: "/api/v1/users/{id}/permissions",
       // 公开端点（无需认证）
       getPublicUsers: "/api/v1/users/public",
       getPublicUser: "/api/v1/users/public/{id}",
