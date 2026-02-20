@@ -126,7 +126,6 @@ class Server {
     this.port = parseInt(process.env.BACKEND_PORT || "8008", 10);
     this.db = new DatabaseConnection();
     this.userService = new UserService(this.db.getClient());
-    this.userRoutes = new UserRoutes(this.userService);
     this.roleService = new RoleService(this.db.getClient());
     this.roleRoutes = new RoleRoutes(this.roleService);
     this.systemRoutes = new SystemRoutes();
@@ -134,6 +133,7 @@ class Server {
 
     // Get authMiddleware from authRoutes
     this.authMiddleware = this.authRoutes.getAuthMiddleware();
+    this.userRoutes = new UserRoutes(this.userService, this.authMiddleware);
 
     this.userSettingService = new UserSettingService(this.db.getClient());
 

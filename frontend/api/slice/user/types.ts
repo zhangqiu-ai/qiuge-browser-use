@@ -4,11 +4,13 @@ export interface User extends BaseResponse {
   email: string;
   username: string;
   nickname?: string | null;
+  wxid?: string | null;
   full_name: string;
   position_id: string;
   role_id: string;
   is_active: boolean;
   is_superuser: boolean;
+  is_admin: boolean;
   avatar: string | null;
   has_avatar?: boolean;
   employee_id?: string | null;
@@ -47,11 +49,14 @@ export interface CreateUserRequest {
   email: string;
   username: string;
   password: string;
+  wxid?: string;
+  employee_id?: string;
   full_name: string;
   position_id: string;
   role_id: string;
   is_active?: boolean;
   is_superuser?: boolean;
+  is_admin?: boolean;
   avatar?: string;
   phone?: string;
   address?: string;

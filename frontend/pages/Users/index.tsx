@@ -21,6 +21,7 @@ import {
 import type { TableProps } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
 import { userService } from "../../api/slice/user";
+import { useAuthStore } from "../../stores/slice/useAuthStore";
 import type {
   User,
   UserPermissionOverride,
@@ -33,6 +34,8 @@ const { confirm } = Modal;
 const { Text } = Typography;
 
 export const Users = memo(() => {
+  const currentUserInfo = useAuthStore((state) => state.userInfo);
+  const canEditPrivilegeFlags = Boolean(currentUserInfo?.is_superuser);
   const [users, setUsers] = useState<User[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
   const [permissionCatalog, setPermissionCatalog] = useState<Permission[]>([]);
@@ -96,9 +99,15 @@ export const Users = memo(() => {
       const inUsername = (user.username || "").toLowerCase().includes(keyword);
       const inNickname = (user.nickname || "").toLowerCase().includes(keyword);
       const inEmail = (user.email || "").toLowerCase().includes(keyword);
+      const inWxid = (user.wxid || "").toLowerCase().includes(keyword);
+      const inEmployeeId = (user.employee_id || "")
+        .toLowerCase()
+        .includes(keyword);
       const roleName = roleNameMap.get(user.role_id || "") || "";
       const inRole = roleName.toLowerCase().includes(keyword);
-      return inUsername || inNickname || inEmail || inRole;
+      return (
+        inUsername || inNickname || inEmail || inWxid || inEmployeeId || inRole
+      );
     });
   }, [users, searchText, roleNameMap]);
 
@@ -114,14 +123,20 @@ export const Users = memo(() => {
         username: user.username || "",
         nickname: user.nickname || "",
         email: user.email || "",
+        wxid: user.wxid || "",
+        employee_id: user.employee_id || "",
         role_id: user.role_id || undefined,
         is_active: user.is_active,
+        is_admin: Boolean(user.is_admin),
+        is_superuser: Boolean(user.is_superuser),
         password: "",
       });
     } else {
       form.resetFields();
       form.setFieldsValue({
         is_active: true,
+        is_admin: false,
+        is_superuser: false,
       });
     }
     setIsDrawerVisible(true);
@@ -138,9 +153,15 @@ export const Users = memo(() => {
       username: values.username,
       nickname: values.nickname || null,
       email: values.email,
+      wxid: values.wxid || null,
+      employee_id: values.employee_id || null,
       role_id: values.role_id || null,
       is_active: Boolean(values.is_active),
     };
+    if (canEditPrivilegeFlags) {
+      payload.is_admin = Boolean(values.is_admin);
+      payload.is_superuser = Boolean(values.is_superuser);
+    }
 
     if (values.password) payload.password = values.password;
 
@@ -226,40 +247,78 @@ export const Users = memo(() => {
 
   const userColumns: TableProps<User>["columns"] = [
     {
-      title: "用户名",
+      title: <span style={{ whiteSpace: "nowrap" }}>用户名</span>,
       dataIndex: "username",
       key: "username",
+      width: 160,
       render: (value: string) => value || "-",
     },
     {
-      title: "昵称",
+      title: <span style={{ whiteSpace: "nowrap" }}>昵称</span>,
       dataIndex: "nickname",
       key: "nickname",
+      width: 120,
       render: (value: string) => value || "-",
     },
     {
-      title: "邮箱",
+      title: <span style={{ whiteSpace: "nowrap" }}>邮箱</span>,
       dataIndex: "email",
       key: "email",
+      width: 220,
       render: (value: string) => value || "-",
     },
     {
-      title: "角色",
+      title: <span style={{ whiteSpace: "nowrap" }}>工号</span>,
+      dataIndex: "employee_id",
+      key: "employee_id",
+      width: 140,
+      render: (value: string) => value || "-",
+    },
+    {
+      title: <span style={{ whiteSpace: "nowrap" }}>微信号</span>,
+      dataIndex: "wxid",
+      key: "wxid",
+      width: 160,
+      render: (value: string) => value || "-",
+    },
+    {
+      title: <span style={{ whiteSpace: "nowrap" }}>角色</span>,
       dataIndex: "role_id",
       key: "role_id",
+      width: 220,
       render: (value: string) => roleNameMap.get(value || "") || value || "-",
     },
     {
-      title: "状态",
+      title: <span style={{ whiteSpace: "nowrap" }}>状态</span>,
       dataIndex: "is_active",
       key: "is_active",
+      width: 100,
       render: (active: boolean) => (
         <Tag color={active ? "green" : "red"}>{active ? "启用" : "停用"}</Tag>
       ),
     },
     {
-      title: "操作",
+      title: <span style={{ whiteSpace: "nowrap" }}>管理员</span>,
+      dataIndex: "is_admin",
+      key: "is_admin",
+      width: 100,
+      render: (value: boolean) => (
+        <Tag color={value ? "blue" : "default"}>{value ? "是" : "否"}</Tag>
+      ),
+    },
+    {
+      title: <span style={{ whiteSpace: "nowrap" }}>超级用户</span>,
+      dataIndex: "is_superuser",
+      key: "is_superuser",
+      width: 110,
+      render: (value: boolean) => (
+        <Tag color={value ? "purple" : "default"}>{value ? "是" : "否"}</Tag>
+      ),
+    },
+    {
+      title: <span style={{ whiteSpace: "nowrap" }}>操作</span>,
       key: "actions",
+      width: 220,
       render: (_, record) => (
         <Space size="small">
           <Button type="link" onClick={() => showDrawer(record)}>
@@ -292,7 +351,7 @@ export const Users = memo(() => {
         </Button>
         <Input.Search
           allowClear
-          placeholder="搜索用户名/昵称/邮箱/角色"
+          placeholder="搜索用户名/昵称/邮箱/角色/工号/微信号"
           style={{ width: 360 }}
           value={searchText}
           onChange={(e) => {
@@ -307,6 +366,7 @@ export const Users = memo(() => {
         dataSource={pagedUsers}
         loading={isLoading}
         rowKey="id"
+        scroll={{ x: 1450 }}
         pagination={{
           current: tablePage,
           pageSize: tablePageSize,
@@ -367,6 +427,18 @@ export const Users = memo(() => {
               </Form.Item>
             </Col>
             <Col span={12}>
+              <Form.Item name="employee_id" label="工号">
+                <Input placeholder="请输入工号" />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item name="wxid" label="微信号">
+                <Input placeholder="请输入微信号" />
+              </Form.Item>
+            </Col>
+            <Col span={12}>
               <Form.Item name="role_id" label="角色">
                 <Select
                   allowClear
@@ -380,7 +452,7 @@ export const Users = memo(() => {
             </Col>
           </Row>
           <Row gutter={16}>
-            <Col span={12}>
+            <Col span={8}>
               <Form.Item
                 name="password"
                 label={editingUser ? "密码（留空则不修改）" : "密码"}
@@ -393,7 +465,7 @@ export const Users = memo(() => {
                 />
               </Form.Item>
             </Col>
-            <Col span={12}>
+            <Col span={8}>
               <Form.Item
                 name="is_active"
                 label="状态"
@@ -401,6 +473,44 @@ export const Users = memo(() => {
                 initialValue={true}
               >
                 <Switch checkedChildren="启用" unCheckedChildren="停用" />
+              </Form.Item>
+            </Col>
+            <Col span={4}>
+              <Form.Item
+                name="is_admin"
+                label="管理员"
+                valuePropName="checked"
+                initialValue={false}
+                extra={
+                  canEditPrivilegeFlags
+                    ? undefined
+                    : "仅超级管理员可修改管理员标识"
+                }
+              >
+                <Switch
+                  checkedChildren="是"
+                  unCheckedChildren="否"
+                  disabled={!canEditPrivilegeFlags}
+                />
+              </Form.Item>
+            </Col>
+            <Col span={4}>
+              <Form.Item
+                name="is_superuser"
+                label="超级用户"
+                valuePropName="checked"
+                initialValue={false}
+                extra={
+                  canEditPrivilegeFlags
+                    ? undefined
+                    : "仅超级管理员可修改超级用户标识"
+                }
+              >
+                <Switch
+                  checkedChildren="是"
+                  unCheckedChildren="否"
+                  disabled={!canEditPrivilegeFlags}
+                />
               </Form.Item>
             </Col>
           </Row>

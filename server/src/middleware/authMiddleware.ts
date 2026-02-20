@@ -14,6 +14,7 @@ declare module "express-serve-static-core" {
 // 简单的内存缓存（生产环境建议使用 Redis）
 interface UserCache {
   data: {
+    is_active: boolean;
     is_admin: boolean;
     is_superuser: boolean;
     permissions: string[];
@@ -80,33 +81,48 @@ export class AuthMiddleware {
         // 检查缓存
         const cached = this.userCache.get(userId);
         if (cached && now - cached.timestamp < this.CACHE_TTL) {
+          if (!cached.data.is_active) {
+            return res.status(403).json({
+              error: "账户已停用",
+              message: "当前账号已被停用，请联系管理员",
+            });
+          }
           // 使用缓存的权限信息
+          payload.is_active = cached.data.is_active;
           payload.is_admin = cached.data.is_admin;
           payload.is_superuser = cached.data.is_superuser;
           payload.permissions = cached.data.permissions;
         } else {
           // 从数据库获取最新用户信息
           const latestUser = await this.authService.getUserFromToken(token);
-          if (latestUser) {
-            // 使用数据库中的最新权限覆盖 Token 中的旧权限
-            payload.is_admin = latestUser.is_admin;
-            payload.is_superuser = latestUser.is_superuser;
-            payload.permissions = await this.authService.getUserPermissionCodes(
-              latestUser.id,
-              latestUser.is_admin,
-              latestUser.is_superuser,
-            );
-
-            // 更新缓存
-            this.userCache.set(userId, {
-              data: {
-                is_admin: latestUser.is_admin,
-                is_superuser: latestUser.is_superuser,
-                permissions: payload.permissions,
-              },
-              timestamp: now,
+          if (!latestUser || !latestUser.is_active) {
+            this.userCache.delete(userId);
+            return res.status(403).json({
+              error: "账户已停用",
+              message: "当前账号已被停用，请重新登录",
             });
           }
+
+          // 使用数据库中的最新权限覆盖 Token 中的旧权限
+          payload.is_active = latestUser.is_active;
+          payload.is_admin = latestUser.is_admin;
+          payload.is_superuser = latestUser.is_superuser;
+          payload.permissions = await this.authService.getUserPermissionCodes(
+            latestUser.id,
+            latestUser.is_admin,
+            latestUser.is_superuser,
+          );
+
+          // 更新缓存
+          this.userCache.set(userId, {
+            data: {
+              is_active: latestUser.is_active,
+              is_admin: latestUser.is_admin,
+              is_superuser: latestUser.is_superuser,
+              permissions: payload.permissions,
+            },
+            timestamp: now,
+          });
         }
       } catch (dbError) {
         // 如果数据库查询失败，继续使用 Token 中的信息，不中断请求

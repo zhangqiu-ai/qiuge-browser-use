@@ -31,8 +31,8 @@ export class DatabaseConnection {
   // 插入默认数据
   private async insertDefaultData(): Promise<void> {
     try {
-      // 同步默认角色权限
-      await this.roleService.syncDefaultRoles(true); // 严格模式，以代码中的权限为准
+      // 仅初始化权限模型与缺失角色，不覆盖已有角色权限配置
+      await this.roleService.bootstrapAuthorizationModel();
 
       // 获取管理员角色ID
       const adminRole = await this.roleService.getRoleByName("admin");

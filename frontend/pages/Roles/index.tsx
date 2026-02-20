@@ -212,24 +212,28 @@ export const Roles = memo(() => {
 
   const columns: TableProps<Role>["columns"] = [
     {
-      title: "角色名称",
+      title: <span style={{ whiteSpace: "nowrap" }}>角色名称</span>,
       dataIndex: "name",
       key: "name",
+      width: 180,
     },
     {
-      title: "描述",
+      title: <span style={{ whiteSpace: "nowrap" }}>描述</span>,
       dataIndex: "description",
       key: "description",
+      width: 220,
     },
     {
-      title: "用户数量",
+      title: <span style={{ whiteSpace: "nowrap" }}>用户数量</span>,
       dataIndex: "user_count",
       key: "user_count",
+      width: 110,
     },
     {
-      title: "权限",
+      title: <span style={{ whiteSpace: "nowrap" }}>权限</span>,
       dataIndex: "permissions",
       key: "permissions",
+      width: 460,
       render: (permissions: string[]) => (
         <>
           {permissions.map((permission) => (
@@ -239,8 +243,9 @@ export const Roles = memo(() => {
       ),
     },
     {
-      title: "操作",
+      title: <span style={{ whiteSpace: "nowrap" }}>操作</span>,
       key: "action",
+      width: 150,
       render: (_, record) => {
         const isBuiltIn = BUILT_IN_ROLES.includes(record.name.toLowerCase());
         return (
@@ -308,6 +313,7 @@ export const Roles = memo(() => {
           columns={columns}
           dataSource={filteredRoles}
           rowKey="id"
+          scroll={{ x: 1120 }}
           pagination={false}
         />
       </Spin>

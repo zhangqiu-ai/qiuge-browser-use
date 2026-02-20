@@ -8,16 +8,19 @@ import {
   UserUpdateMe,
   UpdatePassword,
 } from "../models/user";
+import { AuthMiddleware } from "../middleware/authMiddleware";
 import config from "../../../config/index";
 const apiPaths = config.apiPaths;
 
 export class UserRoutes {
   private router: Router;
   private userService: UserService;
+  private authMiddleware: AuthMiddleware;
 
-  constructor(userService: UserService) {
+  constructor(userService: UserService, authMiddleware: AuthMiddleware) {
     this.router = Router();
     this.userService = userService;
+    this.authMiddleware = authMiddleware;
     this.setupRoutes();
   }
 
@@ -63,10 +66,18 @@ export class UserRoutes {
     this.router.get(userGetOnePath, this.getUserById.bind(this));
 
     // 创建用户
-    this.router.post(apiPaths.user.create, this.createUser.bind(this));
+    this.router.post(
+      apiPaths.user.create,
+      this.authMiddleware.optionalAuth,
+      this.createUser.bind(this),
+    );
 
     // 更新用户
-    this.router.put(userUpdatePath, this.updateUser.bind(this));
+    this.router.put(
+      userUpdatePath,
+      this.authMiddleware.optionalAuth,
+      this.updateUser.bind(this),
+    );
 
     // 更新当前用户信息
     this.router.put(userUpdateMePath, this.updateMe.bind(this));
@@ -156,6 +167,15 @@ export class UserRoutes {
   private async createUser(req: Request, res: Response) {
     try {
       const userData: UserCreate = req.body;
+      const needPrivilegeCheck =
+        Object.prototype.hasOwnProperty.call(userData, "is_admin") ||
+        Object.prototype.hasOwnProperty.call(userData, "is_superuser");
+      if (needPrivilegeCheck && !req.user?.is_superuser) {
+        return res.status(403).json({
+          error: "权限不足",
+          message: "仅超级管理员可设置 is_admin 或 is_superuser",
+        });
+      }
 
       // 验证必填字段
       if (!userData.email || !userData.password) {
@@ -186,6 +206,15 @@ export class UserRoutes {
     try {
       const { id } = req.params;
       const userData: UserUpdate = req.body;
+      const needPrivilegeCheck =
+        Object.prototype.hasOwnProperty.call(userData, "is_admin") ||
+        Object.prototype.hasOwnProperty.call(userData, "is_superuser");
+      if (needPrivilegeCheck && !req.user?.is_superuser) {
+        return res.status(403).json({
+          error: "权限不足",
+          message: "仅超级管理员可修改 is_admin 或 is_superuser",
+        });
+      }
 
       // 检查邮箱唯一性（如果要更新邮箱）
       if (userData.email) {
