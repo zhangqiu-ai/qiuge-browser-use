@@ -66,6 +66,41 @@ export const MessageList = memo<MessageListProps>(
       scrollToBottom();
     }, [messages]);
 
+    // 消息分组逻辑
+    const groupedMessages: Message[][] = [];
+    let currentGroup: Message[] = [];
+
+    messages.forEach((msg) => {
+      if (currentGroup.length === 0) {
+        currentGroup.push(msg);
+      } else {
+        const prevMsg = currentGroup[currentGroup.length - 1];
+        const isSameSender = prevMsg.sender.id === msg.sender.id;
+
+        let isSameBatch = false;
+        if (msg.localId && prevMsg.localId && msg.localId === prevMsg.localId) {
+          isSameBatch = true;
+        } else if (!msg.localId && !prevMsg.localId) {
+          // fallback heuristic: 时间差2秒内认为是同一批
+          const timeDiff = Math.abs(
+            new Date(msg.timestamp).getTime() -
+              new Date(prevMsg.timestamp).getTime(),
+          );
+          isSameBatch = timeDiff < 2000;
+        }
+
+        if (isSameSender && isSameBatch) {
+          currentGroup.push(msg);
+        } else {
+          groupedMessages.push(currentGroup);
+          currentGroup = [msg];
+        }
+      }
+    });
+    if (currentGroup.length > 0) {
+      groupedMessages.push(currentGroup);
+    }
+
     return (
       <div
         style={{
@@ -74,17 +109,18 @@ export const MessageList = memo<MessageListProps>(
           padding: "16px 20px",
         }}
       >
-        {messages.map((msg, index) => {
+        {groupedMessages.map((group, groupIndex) => {
+          const firstMsg = group[0];
           const showDate =
-            index === 0 ||
-            formatMessageDate(msg.timestamp) !==
-              formatMessageDate(messages[index - 1]?.timestamp);
-          const isMyMessage = checkIsCurrentUser(msg.sender.id);
+            groupIndex === 0 ||
+            formatMessageDate(firstMsg.timestamp) !==
+              formatMessageDate(groupedMessages[groupIndex - 1][0].timestamp);
+          const isMyMessage = checkIsCurrentUser(firstMsg.sender.id);
 
           return (
-            <div key={msg.id}>
+            <div key={`group-${firstMsg.localId || firstMsg.id}`}>
               {/* 日期分隔符 */}
-              {showDate && formatMessageDate(msg.timestamp) && (
+              {showDate && formatMessageDate(firstMsg.timestamp) && (
                 <div
                   style={{
                     textAlign: "center",
@@ -101,14 +137,14 @@ export const MessageList = memo<MessageListProps>(
                       border: "1px solid #e8e8e8",
                     }}
                   >
-                    {formatMessageDate(msg.timestamp)}
+                    {formatMessageDate(firstMsg.timestamp)}
                   </Text>
                 </div>
               )}
 
               {/* 消息 */}
               <MessageItem
-                message={msg}
+                messages={group}
                 isMyMessage={isMyMessage}
                 currentUserAvatarUrl={currentUserAvatarUrl}
                 userInfo={userInfo}

@@ -20,9 +20,7 @@ export const FilePreview = memo<FilePreviewProps>(
     return (
       <div
         style={{
-          padding: "12px 20px",
-          borderBottom: "1px solid #f0f0f0",
-          backgroundColor: "#fafafa",
+          padding: "8px 20px 0 20px",
         }}
       >
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>

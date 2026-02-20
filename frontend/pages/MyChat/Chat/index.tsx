@@ -14,6 +14,57 @@ export const Chat = memo(() => {
     "private",
   );
 
+  // 侧边栏宽度状态与持久化
+  const [siderWidth, setSiderWidth] = useState<number>(() => {
+    const saved = localStorage.getItem("chat_sider_width");
+    return saved ? parseInt(saved, 10) : 320;
+  });
+  const [isResizing, setIsResizing] = useState(false);
+
+  const startResizing = (e: React.MouseEvent) => {
+    e.preventDefault();
+    setIsResizing(true);
+  };
+
+  useEffect(() => {
+    const handleMouseMove = (e: MouseEvent) => {
+      if (!isResizing) return;
+      // 假设侧边栏是从屏幕左边缘开始，减去侧边菜单栏可能的宽度(假设布局左侧可能有其他菜单，具体视情况，如果是全屏布局则直接用 clientX)
+      // 使用更稳健的方式：这里假设 Sider 左边缘就在屏幕最左侧（或包含某个固定偏移）
+      // 由于 Layout 可能有嵌套，这里简单根据 e.clientX 调整。如果外层有左侧主导航，可能需要减去主导航宽度。
+      // 可以通过 getBoundingClientRect() 计算，这里简单使用一个合理的最小/最大值限制
+      let newWidth = e.clientX;
+      // 限制宽度范围
+      if (newWidth < 250) newWidth = 250;
+      if (newWidth > 500) newWidth = 500;
+      setSiderWidth(newWidth);
+    };
+
+    const handleMouseUp = () => {
+      if (isResizing) {
+        setIsResizing(false);
+        localStorage.setItem("chat_sider_width", siderWidth.toString());
+      }
+    };
+
+    if (isResizing) {
+      document.addEventListener("mousemove", handleMouseMove);
+      document.addEventListener("mouseup", handleMouseUp);
+      // 拖拽时禁止选中文本
+      document.body.style.userSelect = "none";
+    } else {
+      document.removeEventListener("mousemove", handleMouseMove);
+      document.removeEventListener("mouseup", handleMouseUp);
+      document.body.style.userSelect = "";
+    }
+
+    return () => {
+      document.removeEventListener("mousemove", handleMouseMove);
+      document.removeEventListener("mouseup", handleMouseUp);
+      document.body.style.userSelect = "";
+    };
+  }, [isResizing, siderWidth]);
+
   const { fetchChatList, chats, currentChat, fetchMessages, setCurrentChat } =
     useChatStore();
 
@@ -73,15 +124,39 @@ export const Chat = memo(() => {
     <Layout style={{ height: "100%", background: "#f5f5f5" }}>
       {/* 聊天列表 */}
       <Sider
-        width={320}
+        width={siderWidth}
         style={{
           background: "#ffffff",
           borderRight: "1px solid #e8e8e8",
+          position: "relative",
         }}
       >
         <ChatList
           onSelectChat={handleSelectChat}
           selectedChatId={selectedChatId}
+        />
+        {/* 拖拽手柄 */}
+        <div
+          onMouseDown={startResizing}
+          style={{
+            position: "absolute",
+            top: 0,
+            right: -3,
+            width: 6,
+            height: "100%",
+            cursor: "col-resize",
+            zIndex: 10,
+            backgroundColor: isResizing ? "#1890ff" : "transparent",
+            transition: "background-color 0.2s",
+          }}
+          onMouseEnter={(e) => {
+            if (!isResizing)
+              e.currentTarget.style.backgroundColor = "rgba(24, 144, 255, 0.2)";
+          }}
+          onMouseLeave={(e) => {
+            if (!isResizing)
+              e.currentTarget.style.backgroundColor = "transparent";
+          }}
         />
       </Sider>
 

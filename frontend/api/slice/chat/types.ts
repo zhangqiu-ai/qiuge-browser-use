@@ -36,6 +36,7 @@ export interface ChatMessage {
   read_by: string[];
   is_deleted: boolean;
   is_recalled: boolean;
+  local_id?: string;
   created_at: string;
   updated_at: string;
 
@@ -78,6 +79,7 @@ export interface MessageCreate {
   file_name?: string;
   file_size?: number;
   file_type?: string;
+  local_id?: string;
 
   // 数据引用字段
   reference_type?: string;

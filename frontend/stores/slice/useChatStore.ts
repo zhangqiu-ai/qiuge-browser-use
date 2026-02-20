@@ -84,6 +84,7 @@ export interface Message {
   isRead: boolean;
   taskId?: string;
   isRecalled?: boolean;
+  localId?: string;
   // 上传状态相关
   uploadStatus?: "uploading" | "success" | "failed";
   uploadProgress?: number;
@@ -109,6 +110,7 @@ export interface SendMessageRequest {
   fileName?: string;
   fileSize?: string;
   taskId?: string;
+  localId?: string;
 
   // 数据引用字段
   referenceType?: string;
@@ -173,6 +175,7 @@ interface ChatState {
       file_name: string;
       file_size: number;
       file_type: string;
+      local_id?: string;
     },
     chatId: string,
     chatType: "private" | "group",
@@ -376,6 +379,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
           fileSize: msg.file_size?.toString(),
           taskId: msg.task_id,
           isRecalled: msg.is_recalled,
+          localId: msg.local_id,
 
           // 引用字段映射
           referenceType: msg.reference_type,
@@ -417,6 +421,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
           ? parseInt(messageData.fileSize)
           : undefined,
         file_type: undefined, // 前端暂时不传file_type，让后端从文件推断
+        local_id: messageData.localId,
 
         // 引用字段
         reference_type: messageData.referenceType,
@@ -457,6 +462,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         fileName: response.data.file_name,
         fileSize: response.data.file_size?.toString(),
         taskId: response.data.task_id,
+        localId: response.data.local_id,
 
         // 引用字段
         referenceType: response.data.reference_type,
@@ -510,7 +516,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       content: messageData.content,
       message_type: messageData.type,
       task_id: messageData.taskId,
-      local_id: Date.now().toString(),
+      local_id: messageData.localId || Date.now().toString(),
     };
 
     if (chatType === "private") {
@@ -583,6 +589,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       file_name: string;
       file_size: number;
       file_type: string;
+      local_id?: string;
     },
     chatId: string,
     chatType: "private" | "group",
@@ -611,6 +618,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         file_name: fileInfo.file_name,
         file_size: fileInfo.file_size,
         file_type: fileInfo.file_type,
+        local_id: fileInfo.local_id,
       };
 
       // 直接调用API创建消息
@@ -634,6 +642,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         fileName: response.data.file_name,
         fileSize: response.data.file_size?.toString(),
         taskId: response.data.task_id,
+        localId: response.data.local_id,
       };
 
       console.log("📸 新消息文件URL:", response.data.file_url);
@@ -830,6 +839,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       fileName: messageData.file_name,
       fileSize: messageData.file_size?.toString(),
       taskId: messageData.task_id,
+      localId: messageData.local_id,
 
       // 引用字段
       referenceType: messageData.reference_type,

@@ -31,7 +31,7 @@ import type { Message } from "../../../../stores/slice/useChatStore";
 const { Text } = Typography;
 
 interface MessageItemProps {
-  message: Message;
+  messages: Message[];
   isMyMessage: boolean;
   currentUserAvatarUrl: string;
   userInfo: any;
@@ -41,7 +41,7 @@ interface MessageItemProps {
 
 export const MessageItem = memo<MessageItemProps>(
   ({
-    message: msg,
+    messages: msgs,
     isMyMessage,
     currentUserAvatarUrl,
     userInfo,
@@ -49,7 +49,15 @@ export const MessageItem = memo<MessageItemProps>(
     chatType = "private",
   }) => {
     const [showReferenceDetail, setShowReferenceDetail] = useState(false);
-    // 消息右键菜单
+    const [selectedReferenceMsg, setSelectedReferenceMsg] =
+      useState<Message | null>(null);
+
+    if (!msgs || msgs.length === 0) return null;
+
+    const firstMsg = msgs[0];
+    const lastMsg = msgs[msgs.length - 1];
+
+    // 消息右键菜单 (仅供示例，可以选择最后一条消息的id)
     const getMessageMenu = (messageId: string) => ({
       items: [
         {
@@ -76,22 +84,12 @@ export const MessageItem = memo<MessageItemProps>(
       },
     });
 
-    // 渲染消息内容
-    const renderMessageContent = () => {
+    // 渲染单条消息内容
+    const renderMessageContent = (msg: Message) => {
       switch (msg.type) {
         case "text":
           return (
-            <div
-              style={{
-                padding: "8px 12px",
-                borderRadius: 8,
-                backgroundColor: isMyMessage ? "#95ec69" : "#ffffff",
-                border: isMyMessage ? "none" : "1px solid #e8e8e8",
-                maxWidth: 400,
-                wordBreak: "break-word",
-                lineHeight: "20px",
-              }}
-            >
+            <div>
               <Text style={{ fontSize: 14 }}>{msg.content}</Text>
             </div>
           );
@@ -101,7 +99,14 @@ export const MessageItem = memo<MessageItemProps>(
             : msg.imageUrl;
 
           return (
-            <div style={{ maxWidth: 200, position: "relative" }}>
+            <div
+              style={{
+                maxWidth: 200,
+                position: "relative",
+                marginTop: 4,
+                marginBottom: 4,
+              }}
+            >
               <Image
                 src={imageUrl}
                 alt="图片"
@@ -118,12 +123,6 @@ export const MessageItem = memo<MessageItemProps>(
                   mask: false,
                 }}
                 fallback="data:image/png;base64,"
-                onError={() => {
-                  console.error("❌ 图片加载失败:", imageUrl);
-                }}
-                onLoad={() => {
-                  console.log("✅ 图片加载成功:", imageUrl);
-                }}
               />
 
               {/* 上传状态覆盖层 */}
@@ -144,10 +143,7 @@ export const MessageItem = memo<MessageItemProps>(
                     color: "white",
                   }}
                 >
-                  <Spin size="large" />
-                  <Text style={{ color: "white", marginTop: 8, fontSize: 12 }}>
-                    上传中 {msg.uploadProgress || 0}%
-                  </Text>
+                  <Spin size="small" />
                   {msg.uploadProgress !== undefined && (
                     <Progress
                       percent={msg.uploadProgress}
@@ -180,21 +176,7 @@ export const MessageItem = memo<MessageItemProps>(
                   <ExclamationCircleOutlined
                     style={{ fontSize: 24, color: "#ff4d4f" }}
                   />
-                  <Text
-                    style={{ color: "#ff4d4f", marginTop: 4, fontSize: 12 }}
-                  >
-                    上传失败
-                  </Text>
                 </div>
-              )}
-
-              {msg.fileName && (
-                <Text
-                  type="secondary"
-                  style={{ fontSize: 12, display: "block", marginTop: 4 }}
-                >
-                  {msg.fileName}
-                </Text>
               )}
             </div>
           );
@@ -205,10 +187,9 @@ export const MessageItem = memo<MessageItemProps>(
           return (
             <div
               style={{
-                padding: "12px",
-                borderRadius: 8,
-                backgroundColor: isMyMessage ? "#95ec69" : "#ffffff",
-                border: isMyMessage ? "none" : "1px solid #e8e8e8",
+                padding: "8px",
+                borderRadius: 4,
+                backgroundColor: "rgba(0,0,0,0.05)",
                 maxWidth: 320,
                 position: "relative",
               }}
@@ -234,12 +215,24 @@ export const MessageItem = memo<MessageItemProps>(
                   </Text>
                   {/* 上传状态指示 */}
                   {msg.uploadStatus === "uploading" && (
-                    <Text style={{ fontSize: 11, color: "#1890ff" }}>
+                    <Text
+                      style={{
+                        fontSize: 11,
+                        color: "#1890ff",
+                        display: "block",
+                      }}
+                    >
                       上传中 {msg.uploadProgress || 0}%
                     </Text>
                   )}
                   {msg.uploadStatus === "failed" && (
-                    <Text style={{ fontSize: 11, color: "#ff4d4f" }}>
+                    <Text
+                      style={{
+                        fontSize: 11,
+                        color: "#ff4d4f",
+                        display: "block",
+                      }}
+                    >
                       上传失败
                     </Text>
                   )}
@@ -300,10 +293,9 @@ export const MessageItem = memo<MessageItemProps>(
           return (
             <div
               style={{
-                padding: "12px",
-                borderRadius: 8,
-                backgroundColor: isMyMessage ? "#95ec69" : "#ffffff",
-                border: isMyMessage ? "none" : "1px solid #e8e8e8",
+                padding: "8px",
+                borderRadius: 4,
+                backgroundColor: "rgba(0,0,0,0.05)",
                 maxWidth: 320,
               }}
             >
@@ -365,10 +357,9 @@ export const MessageItem = memo<MessageItemProps>(
           return (
             <div
               style={{
-                padding: "12px",
-                borderRadius: 8,
-                backgroundColor: isMyMessage ? "#95ec69" : "#ffffff",
-                border: isMyMessage ? "none" : "1px solid #e8e8e8",
+                padding: "8px",
+                borderRadius: 4,
+                backgroundColor: "rgba(0,0,0,0.05)",
                 maxWidth: 360,
               }}
             >
@@ -446,24 +437,17 @@ export const MessageItem = memo<MessageItemProps>(
             <div style={{ maxWidth: 450 }}>
               <ReferenceCard
                 message={msg}
-                onViewDetails={() => setShowReferenceDetail(true)}
+                onViewDetails={() => {
+                  setSelectedReferenceMsg(msg);
+                  setShowReferenceDetail(true);
+                }}
                 compact={false}
               />
             </div>
           );
         default:
           return (
-            <div
-              style={{
-                padding: "8px 12px",
-                borderRadius: 8,
-                backgroundColor: isMyMessage ? "#95ec69" : "#ffffff",
-                border: isMyMessage ? "none" : "1px solid #e8e8e8",
-                maxWidth: 400,
-                wordBreak: "break-word",
-                lineHeight: "20px",
-              }}
-            >
+            <div>
               <Text style={{ fontSize: 14 }}>
                 {msg.content || "未知消息类型"}
               </Text>
@@ -474,7 +458,7 @@ export const MessageItem = memo<MessageItemProps>(
 
     return (
       <>
-        <Dropdown trigger={["contextMenu"]} menu={getMessageMenu(msg.id)}>
+        <Dropdown trigger={["contextMenu"]} menu={getMessageMenu(lastMsg.id)}>
           <div
             style={{
               display: "flex",
@@ -487,20 +471,20 @@ export const MessageItem = memo<MessageItemProps>(
               <Avatar
                 size={32}
                 src={
-                  msg.sender.avatar ||
-                  (msg.sender.id
-                    ? userService.getUserAvatarUrl(msg.sender.id)
+                  firstMsg.sender.avatar ||
+                  (firstMsg.sender.id
+                    ? userService.getUserAvatarUrl(firstMsg.sender.id)
                     : undefined)
                 }
                 style={{
                   marginRight: 8,
-                  backgroundColor: msg.sender.avatar
+                  backgroundColor: firstMsg.sender.avatar
                     ? "transparent"
                     : "#52c41a",
                   color: "#ffffff",
                 }}
               >
-                {!msg.sender.avatar && msg.sender.name.charAt(0)}
+                {!firstMsg.sender.avatar && firstMsg.sender.name.charAt(0)}
               </Avatar>
             )}
 
@@ -516,12 +500,29 @@ export const MessageItem = memo<MessageItemProps>(
                   type="secondary"
                   style={{ fontSize: 12, marginBottom: 4 }}
                 >
-                  {msg.sender.name} {formatMessageTime(msg.timestamp)}
+                  {firstMsg.sender.name} {formatMessageTime(firstMsg.timestamp)}
                 </Text>
               )}
 
               <div style={{ position: "relative" }}>
-                {renderMessageContent()}
+                <div
+                  style={{
+                    padding: "8px 12px",
+                    borderRadius: 8,
+                    backgroundColor: isMyMessage ? "#95ec69" : "#ffffff",
+                    border: isMyMessage ? "none" : "1px solid #e8e8e8",
+                    maxWidth: 400,
+                    wordBreak: "break-word",
+                    lineHeight: "20px",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 8,
+                  }}
+                >
+                  {msgs.map((m) => (
+                    <div key={m.id}>{renderMessageContent(m)}</div>
+                  ))}
+                </div>
 
                 {isMyMessage && (
                   <Text
@@ -533,7 +534,7 @@ export const MessageItem = memo<MessageItemProps>(
                       textAlign: "right",
                     }}
                   >
-                    {formatMessageTime(msg.timestamp)}
+                    {formatMessageTime(lastMsg.timestamp)}
                   </Text>
                 )}
               </div>
@@ -562,7 +563,7 @@ export const MessageItem = memo<MessageItemProps>(
         <ReferenceDetailDrawer
           visible={showReferenceDetail}
           onClose={() => setShowReferenceDetail(false)}
-          message={msg}
+          message={selectedReferenceMsg || lastMsg}
         />
       </>
     );

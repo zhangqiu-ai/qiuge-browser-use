@@ -24,6 +24,8 @@ interface SimpleMessageInputProps {
   placeholder?: string;
   isComposing?: boolean;
   onComposingChange?: (composing: boolean) => void;
+  pendingFilesLength?: number;
+  pendingReferencesLength?: number;
 }
 
 type MessageInputProps = LegacyMessageInputProps | SimpleMessageInputProps;
@@ -62,7 +64,10 @@ export const MessageInput = memo<MessageInputProps>((props) => {
         references: props.pendingReferencesLength,
       };
     } else {
-      return { files: 0, references: 0 };
+      return {
+        files: props.pendingFilesLength || 0,
+        references: props.pendingReferencesLength || 0,
+      };
     }
   };
 

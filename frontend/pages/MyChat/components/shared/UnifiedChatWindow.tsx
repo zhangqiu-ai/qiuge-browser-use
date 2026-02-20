@@ -140,50 +140,83 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
       }
     }, [messages, markCurrentChatMessagesAsRead]);
 
-    // 处理发送消息
-    const handleSendMessage = async (
-      content: string,
-      type: "text" | "file" | "reference" = "text",
-      referenceData?: any,
-    ) => {
-      if (!content.trim() && type === "text") return;
+    // 统一处理发送
+    const handleSendAll = async (content: string) => {
+      const trimmedContent = content.trim();
+      const hasContent =
+        trimmedContent ||
+        pendingFilesRef.current.length > 0 ||
+        pendingReferences.length > 0;
+      if (!hasContent) return;
 
-      try {
-        const { sendMessage } = useChatStore.getState();
+      const localId = Date.now().toString();
+      const filesToSend = [...pendingFilesRef.current];
+      const referencesToSend = [...pendingReferences];
 
-        const messageData: any = {
-          type,
-          content: content.trim(),
-        };
+      // 立即清空状态，避免重复发送
+      setPendingFiles([]);
+      pendingFilesRef.current = [];
+      setPendingReferences([]);
+      setMessageText("");
 
-        // 如果是引用类型，添加引用相关字段
-        if (type === "reference" && referenceData) {
-          messageData.referenceType = referenceData.referenceType;
-          messageData.referenceId = referenceData.referenceId;
-          messageData.referenceSnapshot = referenceData.referenceSnapshot;
+      // 发送引用
+      for (const ref of referencesToSend) {
+        try {
+          const messageData: any = {
+            type: "reference",
+            content:
+              ref.content ||
+              `引用了${ref.referenceSnapshot?.modelName}: ${ref.referenceSnapshot?.title}`,
+            referenceType:
+              ref.referenceSnapshot?.modelName || ref.referenceType,
+            referenceId: ref.referenceId,
+            referenceSnapshot: ref.referenceSnapshot,
+            localId,
+          };
+          await useChatStore
+            .getState()
+            .sendMessage(chatId, chatType, messageData);
+        } catch (error) {
+          console.error("发送引用失败:", error);
+          message.error("发送引用失败");
         }
-
-        await sendMessage(chatId, chatType, messageData);
-
-        // 清空输入框
-        if (type === "text") {
-          setMessageText("");
-        }
-      } catch (error) {
-        console.error("发送消息失败:", error);
-        message.error("发送失败");
       }
-    };
 
-    // 处理文件发送
-    const handleSendFile = async (fileInfo: any) => {
-      try {
-        const { sendFileMessage } = useChatStore.getState();
+      // 发送文件
+      for (const pendingFile of filesToSend) {
+        try {
+          const { uploadFile, sendFileMessage } = useChatStore.getState();
+          const fileUrl = await uploadFile(pendingFile.file);
 
-        await sendFileMessage(fileInfo, chatId, chatType);
-      } catch (error) {
-        console.error("发送文件失败:", error);
-        message.error("文件发送失败");
+          await sendFileMessage(
+            {
+              file_url: fileUrl,
+              file_name: pendingFile.file.name,
+              file_size: pendingFile.file.size,
+              file_type: pendingFile.file.type,
+              local_id: localId,
+            },
+            chatId,
+            chatType,
+          );
+        } catch (error) {
+          console.error("发送文件失败:", error);
+          message.error(`发送文件 ${pendingFile.file.name} 失败`);
+        }
+      }
+
+      // 发送文本
+      if (trimmedContent) {
+        try {
+          await useChatStore.getState().sendMessage(chatId, chatType, {
+            type: "text",
+            content: trimmedContent,
+            localId,
+          });
+        } catch (error) {
+          console.error("发送文本消息失败:", error);
+          message.error("发送文本失败");
+        }
       }
     };
 
@@ -245,30 +278,6 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
       );
     };
 
-    // 发送待发送文件
-    const handleSendPendingFiles = async () => {
-      const filesToSend = [...pendingFilesRef.current];
-      setPendingFiles([]);
-      pendingFilesRef.current = [];
-
-      for (const pendingFile of filesToSend) {
-        try {
-          const { uploadFile } = useChatStore.getState();
-          const fileUrl = await uploadFile(pendingFile.file);
-
-          await handleSendFile({
-            file_url: fileUrl,
-            file_name: pendingFile.file.name,
-            file_size: pendingFile.file.size,
-            file_type: pendingFile.file.type,
-          });
-        } catch (error) {
-          console.error("发送文件失败:", error);
-          message.error(`发送文件 ${pendingFile.file.name} 失败`);
-        }
-      }
-    };
-
     // 处理数据引用
     const handleAddReference = () => {
       setShowReferenceModal(true);
@@ -281,25 +290,6 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
 
     const handleRemoveReference = (index: number) => {
       setPendingReferences((prev) => prev.filter((_, i) => i !== index));
-    };
-
-    const handleSendReferences = async () => {
-      const referencesToSend = [...pendingReferences];
-      setPendingReferences([]);
-
-      for (const ref of referencesToSend) {
-        try {
-          await handleSendMessage(
-            ref.content ||
-              `引用了${ref.referenceSnapshot?.modelName}: ${ref.referenceSnapshot?.title}`,
-            "reference",
-            ref,
-          );
-        } catch (error) {
-          console.error("发送引用失败:", error);
-          message.error("发送引用失败");
-        }
-      }
     };
 
     const currentChatInfo = getCurrentChat();
@@ -368,99 +358,80 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
           isCurrentUser={(senderId) => senderId === userInfo?.id}
         />
 
-        {/* 待发送引用预览 */}
-        {pendingReferences.length > 0 && (
-          <div style={{ padding: "8px 16px", backgroundColor: "#fff" }}>
-            {pendingReferences.map((ref, index) => (
-              <div key={index} style={{ position: "relative" }}>
-                <ReferenceCard message={ref as Message} />
-                <button
-                  onClick={() => handleRemoveReference(index)}
+        {/* 统一输入区域 */}
+        <div
+          style={{ backgroundColor: "#ffffff", borderTop: "1px solid #e8e8e8" }}
+        >
+          {/* 工具栏 */}
+          <Toolbar
+            onFileSelect={handleFileSelect}
+            onAddReference={handleAddReference}
+          />
+
+          {/* 待发送引用预览 */}
+          {pendingReferences.length > 0 && (
+            <div style={{ padding: "8px 20px 0 20px" }}>
+              {pendingReferences.map((ref, index) => (
+                <div
+                  key={index}
                   style={{
-                    position: "absolute",
-                    top: 4,
-                    right: 4,
-                    background: "#ff4d4f",
-                    color: "white",
-                    border: "none",
-                    borderRadius: "50%",
-                    width: 20,
-                    height: 20,
-                    cursor: "pointer",
-                    fontSize: 12,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
+                    position: "relative",
+                    display: "inline-block",
+                    marginRight: 8,
+                    marginBottom: 8,
+                    verticalAlign: "top",
                   }}
                 >
-                  ×
-                </button>
-              </div>
-            ))}
-            <div style={{ marginTop: 8, textAlign: "right" }}>
-              <button
-                onClick={handleSendReferences}
-                style={{
-                  padding: "4px 12px",
-                  backgroundColor: "#1890ff",
-                  color: "white",
-                  border: "none",
-                  borderRadius: 4,
-                  cursor: "pointer",
-                }}
-              >
-                发送引用
-              </button>
+                  <ReferenceCard message={ref as Message} compact />
+                  <button
+                    onClick={() => handleRemoveReference(index)}
+                    style={{
+                      position: "absolute",
+                      top: -8,
+                      right: -8,
+                      background: "#ff4d4f",
+                      color: "white",
+                      border: "none",
+                      borderRadius: "50%",
+                      width: 20,
+                      height: 20,
+                      cursor: "pointer",
+                      fontSize: 12,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      zIndex: 10,
+                    }}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
             </div>
-          </div>
-        )}
+          )}
 
-        {/* 待发送文件预览 */}
-        {pendingFiles.length > 0 && (
-          <div>
+          {/* 待发送文件预览 */}
+          {pendingFiles.length > 0 && (
             <FilePreview
               pendingFiles={pendingFiles}
               removePendingFile={handleRemoveFile}
             />
-            <div
-              style={{
-                padding: "8px 16px",
-                backgroundColor: "#fff",
-                textAlign: "right",
-              }}
-            >
-              <button
-                onClick={handleSendPendingFiles}
-                style={{
-                  padding: "4px 12px",
-                  backgroundColor: "#1890ff",
-                  color: "white",
-                  border: "none",
-                  borderRadius: 4,
-                  cursor: "pointer",
-                }}
-              >
-                发送文件
-              </button>
-            </div>
-          </div>
-        )}
+          )}
 
-        {/* 工具栏 */}
-        <Toolbar
-          onFileSelect={handleFileSelect}
-          onAddReference={handleAddReference}
-        />
-
-        {/* 消息输入框 */}
-        <MessageInput
-          value={messageText}
-          onChange={setMessageText}
-          onSend={(content) => handleSendMessage(content, "text")}
-          placeholder={chatType === "group" ? "输入群聊消息..." : "输入消息..."}
-          isComposing={isComposing}
-          onComposingChange={setIsComposing}
-        />
+          {/* 消息输入框 */}
+          <MessageInput
+            value={messageText}
+            onChange={setMessageText}
+            onSend={(content) => handleSendAll(content)}
+            placeholder={
+              chatType === "group" ? "输入群聊消息..." : "输入消息..."
+            }
+            isComposing={isComposing}
+            onComposingChange={setIsComposing}
+            pendingFilesLength={pendingFiles.length}
+            pendingReferencesLength={pendingReferences.length}
+          />
+        </div>
 
         {/* 数据引用选择弹窗 */}
         <ReferenceSelectModal
