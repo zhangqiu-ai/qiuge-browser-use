@@ -37,8 +37,11 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
     const [pendingReferences, setPendingReferences] = useState<
       Partial<Message>[]
     >([]);
+    const [pendingReplyMessage, setPendingReplyMessage] =
+      useState<Message | null>(null);
     const [showReferenceModal, setShowReferenceModal] = useState(false);
     const pendingFilesRef = useRef<PendingFile[]>([]);
+    const jumpToMessageRef = useRef<((messageId: string) => void) | null>(null);
 
     const { messages, fetchMessages } = useChatStore();
     const { userInfo, isLoggedIn } = useAuthStore();
@@ -207,11 +210,35 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
       // 发送文本
       if (trimmedContent) {
         try {
+          const replyPayload =
+            pendingReplyMessage && pendingReplyMessage.id
+              ? {
+                  referenceType: "chat_message",
+                  referenceId: pendingReplyMessage.id,
+                  referenceSnapshot: {
+                    modelName: "历史消息",
+                    title: pendingReplyMessage.sender.name || "消息",
+                    data: {
+                      content:
+                        pendingReplyMessage.content ||
+                        `[${pendingReplyMessage.type}]`,
+                      senderName: pendingReplyMessage.sender.name || "用户",
+                      messageType: pendingReplyMessage.type,
+                      timestamp: pendingReplyMessage.timestamp,
+                    },
+                    displayFields: ["content"],
+                    timestamp: pendingReplyMessage.timestamp,
+                  },
+                }
+              : {};
+
           await useChatStore.getState().sendMessage(chatId, chatType, {
             type: "text",
             content: trimmedContent,
             localId,
+            ...replyPayload,
           });
+          setPendingReplyMessage(null);
         } catch (error) {
           console.error("发送文本消息失败:", error);
           message.error("发送文本失败");
@@ -291,6 +318,10 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
       setPendingReferences((prev) => prev.filter((_, i) => i !== index));
     };
 
+    const handleReplyMessage = (msg: Message) => {
+      setPendingReplyMessage(msg);
+    };
+
     const currentChatInfo = getCurrentChat();
     const chatMessages = getChatMessages();
 
@@ -355,6 +386,10 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
           chatType={chatType}
           userInfo={userInfo}
           isCurrentUser={(senderId) => senderId === userInfo?.id}
+          onReplyMessage={handleReplyMessage}
+          onExposeJumpToMessage={(jumpFn) => {
+            jumpToMessageRef.current = jumpFn;
+          }}
         />
 
         {/* 统一输入区域 */}
@@ -415,6 +450,66 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
               pendingFiles={pendingFiles}
               removePendingFile={handleRemoveFile}
             />
+          )}
+
+          {/* 待回复历史消息预览 */}
+          {pendingReplyMessage && (
+            <div
+              style={{
+                padding: "8px 20px 0 20px",
+              }}
+            >
+              <div
+                style={{
+                  borderLeft: "3px solid #1890ff",
+                  background: "#f5f7fa",
+                  borderRadius: 6,
+                  padding: "6px 8px",
+                  position: "relative",
+                  cursor: "pointer",
+                }}
+                onClick={() => {
+                  if (pendingReplyMessage?.id) {
+                    jumpToMessageRef.current?.(pendingReplyMessage.id);
+                  }
+                }}
+                title="点击跳转到历史消息"
+              >
+                <div style={{ fontSize: 12, color: "#666", marginBottom: 2 }}>
+                  回复 {pendingReplyMessage.sender.name || "历史消息"}
+                </div>
+                <div
+                  style={{
+                    fontSize: 12,
+                    color: "#999",
+                    whiteSpace: "nowrap",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    maxWidth: 360,
+                  }}
+                >
+                  {pendingReplyMessage.content ||
+                    `[${pendingReplyMessage.type}]`}
+                </div>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setPendingReplyMessage(null);
+                  }}
+                  style={{
+                    position: "absolute",
+                    right: 8,
+                    top: 6,
+                    border: "none",
+                    background: "transparent",
+                    color: "#999",
+                    cursor: "pointer",
+                  }}
+                >
+                  ×
+                </button>
+              </div>
+            </div>
           )}
 
           {/* 消息输入框 */}

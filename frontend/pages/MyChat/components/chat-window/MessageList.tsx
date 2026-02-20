@@ -1,4 +1,4 @@
-import { memo, useRef, useEffect } from "react";
+import { memo, useRef, useEffect, useCallback } from "react";
 import { Typography } from "antd";
 import { MessageItem } from "./MessageItem";
 import type { Message } from "../../../../stores/slice/useChatStore";
@@ -11,6 +11,8 @@ interface MessageListProps {
   chatType?: "private" | "group";
   userInfo?: any;
   isCurrentUser?: (senderId: string) => boolean;
+  onReplyMessage?: (msg: Message) => void;
+  onExposeJumpToMessage?: (jumpFn: (messageId: string) => void) => void;
 }
 
 export const MessageList = memo<MessageListProps>(
@@ -20,6 +22,8 @@ export const MessageList = memo<MessageListProps>(
     chatType = "private",
     userInfo,
     isCurrentUser,
+    onReplyMessage,
+    onExposeJumpToMessage,
   }) => {
     // 默认的判断当前用户函数
     const defaultIsCurrentUser = (senderId: string) => {
@@ -29,6 +33,7 @@ export const MessageList = memo<MessageListProps>(
 
     const checkIsCurrentUser = isCurrentUser || defaultIsCurrentUser;
     const messagesEndRef = useRef<HTMLDivElement>(null);
+    const messageNodeMapRef = useRef<Map<string, HTMLDivElement>>(new Map());
 
     // 格式化时间
     const formatMessageTime = (timestamp: string) => {
@@ -65,6 +70,61 @@ export const MessageList = memo<MessageListProps>(
     useEffect(() => {
       scrollToBottom();
     }, [messages]);
+
+    const handleJumpToMessage = useCallback((messageId: string) => {
+      const node = messageNodeMapRef.current.get(messageId);
+      if (!node) return;
+
+      node.scrollIntoView({ behavior: "smooth", block: "center" });
+      node.classList.remove("chat-message-jump-highlight");
+      // Force reflow so the animation can restart for repeated jumps.
+      void node.offsetWidth;
+      node.classList.add("chat-message-jump-highlight");
+      setTimeout(() => {
+        node.classList.remove("chat-message-jump-highlight");
+      }, 2600);
+    }, []);
+
+    const registerMessageNode = (
+      messageId: string,
+      node: HTMLDivElement | null,
+    ) => {
+      if (!node) {
+        messageNodeMapRef.current.delete(messageId);
+        return;
+      }
+      messageNodeMapRef.current.set(messageId, node);
+    };
+
+    useEffect(() => {
+      if (!onExposeJumpToMessage) return;
+      onExposeJumpToMessage(handleJumpToMessage);
+    }, [onExposeJumpToMessage, handleJumpToMessage]);
+
+    useEffect(() => {
+      const styleId = "chat-message-jump-highlight-style";
+      if (document.getElementById(styleId)) return;
+
+      const style = document.createElement("style");
+      style.id = styleId;
+      style.textContent = `
+        @keyframes chatMessageJumpFlash {
+          0% { background-color: rgba(24, 144, 255, 0); box-shadow: 0 0 0 0 rgba(24, 144, 255, 0); }
+          10% { background-color: rgba(24, 144, 255, 0.34); box-shadow: 0 0 0 2px rgba(24, 144, 255, 0.9); }
+          20% { background-color: rgba(24, 144, 255, 0.08); box-shadow: 0 0 0 0 rgba(24, 144, 255, 0); }
+          30% { background-color: rgba(24, 144, 255, 0.30); box-shadow: 0 0 0 2px rgba(24, 144, 255, 0.75); }
+          40% { background-color: rgba(24, 144, 255, 0.08); box-shadow: 0 0 0 0 rgba(24, 144, 255, 0); }
+          50% { background-color: rgba(24, 144, 255, 0.24); box-shadow: 0 0 0 2px rgba(24, 144, 255, 0.6); }
+          65% { background-color: rgba(24, 144, 255, 0.12); box-shadow: 0 0 0 1px rgba(24, 144, 255, 0.45); }
+          100% { background-color: rgba(24, 144, 255, 0); box-shadow: 0 0 0 0 rgba(24, 144, 255, 0); }
+        }
+        .chat-message-jump-highlight {
+          border-radius: 10px;
+          animation: chatMessageJumpFlash 2.4s ease-out;
+        }
+      `;
+      document.head.appendChild(style);
+    }, []);
 
     // 消息分组逻辑
     const groupedMessages: Message[][] = [];
@@ -150,6 +210,9 @@ export const MessageList = memo<MessageListProps>(
                 userInfo={userInfo}
                 formatMessageTime={formatMessageTime}
                 chatType={chatType}
+                onReply={onReplyMessage}
+                onJumpToMessage={handleJumpToMessage}
+                registerMessageNode={registerMessageNode}
               />
             </div>
           );

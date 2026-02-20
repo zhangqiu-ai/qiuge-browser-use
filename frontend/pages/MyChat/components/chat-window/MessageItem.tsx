@@ -37,6 +37,12 @@ interface MessageItemProps {
   userInfo: any;
   formatMessageTime: (timestamp: string) => string;
   chatType?: "private" | "group";
+  onReply?: (msg: Message) => void;
+  onJumpToMessage?: (messageId: string) => void;
+  registerMessageNode?: (
+    messageId: string,
+    node: HTMLDivElement | null,
+  ) => void;
 }
 
 export const MessageItem = memo<MessageItemProps>(
@@ -47,6 +53,9 @@ export const MessageItem = memo<MessageItemProps>(
     userInfo,
     formatMessageTime,
     chatType = "private",
+    onReply,
+    onJumpToMessage,
+    registerMessageNode,
   }) => {
     const [showReferenceDetail, setShowReferenceDetail] = useState(false);
     const [selectedReferenceMsg, setSelectedReferenceMsg] =
@@ -56,10 +65,17 @@ export const MessageItem = memo<MessageItemProps>(
 
     const firstMsg = msgs[0];
     const lastMsg = msgs[msgs.length - 1];
+    const bindGroupNode = (node: HTMLDivElement | null) => {
+      msgs.forEach((m) => registerMessageNode?.(m.id, node));
+    };
 
     // 消息右键菜单 (仅供示例，可以选择最后一条消息的id)
     const getMessageMenu = (messageId: string) => ({
       items: [
+        {
+          key: "reply",
+          label: "回复",
+        },
         {
           key: "copy",
           label: "复制",
@@ -80,9 +96,69 @@ export const MessageItem = memo<MessageItemProps>(
         },
       ],
       onClick: (e: any) => {
+        if (e.key === "reply") {
+          onReply?.(lastMsg);
+          return;
+        }
+        if (e.key === "copy") {
+          navigator.clipboard?.writeText(lastMsg.content || "");
+          return;
+        }
         console.log("Message menu clicked:", e.key, messageId);
       },
     });
+
+    const getReplyPreviewText = (msg: Message) => {
+      if (msg.referenceType !== "chat_message") return "";
+      const raw =
+        (msg.referenceSnapshot?.data?.content as string | undefined) ||
+        msg.content ||
+        "";
+      return raw || "[历史消息]";
+    };
+
+    const renderReplyQuote = (msg: Message) => {
+      if (msg.referenceType !== "chat_message") return null;
+      const previewText = getReplyPreviewText(msg);
+      const senderName =
+        (msg.referenceSnapshot?.data?.senderName as string | undefined) ||
+        "历史消息";
+      const refId = msg.referenceId || "";
+
+      return (
+        <div
+          style={{
+            borderLeft: "3px solid rgba(0,0,0,0.25)",
+            background: "rgba(255,255,255,0.55)",
+            borderRadius: 6,
+            padding: "6px 8px",
+            marginBottom: 6,
+            cursor: refId ? "pointer" : "default",
+          }}
+          onClick={() => {
+            if (refId) onJumpToMessage?.(refId);
+          }}
+          title={refId ? "点击跳转到历史消息" : undefined}
+        >
+          <Text style={{ fontSize: 12, display: "block", opacity: 0.85 }}>
+            回复 {senderName}
+          </Text>
+          <Text
+            style={{
+              fontSize: 12,
+              display: "block",
+              opacity: 0.75,
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              maxWidth: 320,
+            }}
+          >
+            {previewText}
+          </Text>
+        </div>
+      );
+    };
 
     // 渲染单条消息内容
     const renderMessageContent = (msg: Message) => {
@@ -90,6 +166,7 @@ export const MessageItem = memo<MessageItemProps>(
         case "text":
           return (
             <div>
+              {renderReplyQuote(msg)}
               <Text style={{ fontSize: 14 }}>{msg.content}</Text>
             </div>
           );
@@ -448,6 +525,7 @@ export const MessageItem = memo<MessageItemProps>(
         default:
           return (
             <div>
+              {renderReplyQuote(msg)}
               <Text style={{ fontSize: 14 }}>
                 {msg.content || "未知消息类型"}
               </Text>
@@ -460,6 +538,7 @@ export const MessageItem = memo<MessageItemProps>(
       <>
         <Dropdown trigger={["contextMenu"]} menu={getMessageMenu(lastMsg.id)}>
           <div
+            ref={bindGroupNode}
             style={{
               display: "flex",
               justifyContent: isMyMessage ? "flex-end" : "flex-start",
