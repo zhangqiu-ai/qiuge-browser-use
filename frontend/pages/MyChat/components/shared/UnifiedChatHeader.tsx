@@ -1,12 +1,6 @@
 import { memo } from "react";
 import { Avatar, Typography, Space, Button, Dropdown } from "antd";
-import {
-  PhoneOutlined,
-  VideoCameraOutlined,
-  UserOutlined,
-  MoreOutlined,
-  TeamOutlined,
-} from "@ant-design/icons";
+import { UserOutlined, MoreOutlined, TeamOutlined } from "@ant-design/icons";
 import type { Chat } from "../../../../stores/slice/useChatStore";
 
 const { Text } = Typography;
@@ -179,18 +173,6 @@ export const UnifiedChatHeader = memo<UnifiedChatHeaderProps>(
         // 私聊操作按钮
         return (
           <Space>
-            <Button
-              type="text"
-              icon={<PhoneOutlined />}
-              style={{ color: "#999" }}
-              onClick={() => console.log("语音通话")}
-            />
-            <Button
-              type="text"
-              icon={<VideoCameraOutlined />}
-              style={{ color: "#999" }}
-              onClick={() => console.log("视频通话")}
-            />
             <Dropdown
               menu={toolbarMenu}
               trigger={["click"]}

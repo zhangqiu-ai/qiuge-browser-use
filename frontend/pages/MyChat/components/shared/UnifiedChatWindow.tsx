@@ -167,8 +167,7 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
             content:
               ref.content ||
               `引用了${ref.referenceSnapshot?.modelName}: ${ref.referenceSnapshot?.title}`,
-            referenceType:
-              ref.referenceSnapshot?.modelName || ref.referenceType,
+            referenceType: ref.referenceType,
             referenceId: ref.referenceId,
             referenceSnapshot: ref.referenceSnapshot,
             localId,

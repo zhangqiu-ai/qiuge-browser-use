@@ -1,12 +1,6 @@
 import { memo } from "react";
 import { Space, Button } from "antd";
-import {
-  SmileOutlined,
-  PictureOutlined,
-  FileOutlined,
-  AudioOutlined,
-  LinkOutlined,
-} from "@ant-design/icons";
+import { SmileOutlined, FileOutlined, LinkOutlined } from "@ant-design/icons";
 
 // 旧版本的接口（用于 ChatWindow）
 interface LegacyToolbarProps {
@@ -29,23 +23,6 @@ const isLegacyProps = (props: ToolbarProps): props is LegacyToolbarProps => {
 };
 
 export const Toolbar = memo<ToolbarProps>((props) => {
-  // 处理图片选择
-  const handleImageClick = () => {
-    if (isLegacyProps(props)) {
-      props.handleImageButtonClick();
-    } else {
-      const input = document.createElement("input");
-      input.type = "file";
-      input.accept = "image/*";
-      input.multiple = true;
-      input.onchange = (e) => {
-        const files = (e.target as HTMLInputElement).files;
-        if (files) props.onFileSelect(Array.from(files));
-      };
-      input.click();
-    }
-  };
-
   // 处理文件选择
   const handleFileClick = () => {
     if (isLegacyProps(props)) {
@@ -87,17 +64,10 @@ export const Toolbar = memo<ToolbarProps>((props) => {
         />
         <Button
           type="text"
-          icon={<PictureOutlined />}
-          onClick={handleImageClick}
-          style={{ color: "#999" }}
-          title="选择图片（支持多选）"
-        />
-        <Button
-          type="text"
           icon={<FileOutlined />}
           onClick={handleFileClick}
           style={{ color: "#999" }}
-          title="选择文件（支持多选）"
+          title="选择文件/图片（支持多选）"
         />
         <Button
           type="text"
@@ -105,11 +75,6 @@ export const Toolbar = memo<ToolbarProps>((props) => {
           onClick={handleReferenceClick}
           style={{ color: "#999" }}
           title="引用数据"
-        />
-        <Button
-          type="text"
-          icon={<AudioOutlined />}
-          style={{ color: "#999" }}
         />
       </Space>
     </div>
