@@ -486,12 +486,12 @@ export const PositionsManagement = memo(() => {
             <Form.List name="overrides">
               {(fields, { add, remove }) => (
                 <Space direction="vertical" style={{ width: "100%" }}>
-                  {fields.map((field) => (
-                    <Row gutter={8} key={field.key}>
+                  {fields.map(({ key, name, ...restField }) => (
+                    <Row gutter={8} key={key}>
                       <Col span={13}>
                         <Form.Item
-                          {...field}
-                          name={[field.name, "permission_code"]}
+                          {...restField}
+                          name={[name, "permission_code"]}
                           rules={[{ required: true, message: "请选择权限" }]}
                         >
                           <Select
@@ -506,8 +506,8 @@ export const PositionsManagement = memo(() => {
                       </Col>
                       <Col span={7}>
                         <Form.Item
-                          {...field}
-                          name={[field.name, "effect"]}
+                          {...restField}
+                          name={[name, "effect"]}
                           rules={[{ required: true, message: "请选择效果" }]}
                         >
                           <Select
@@ -519,7 +519,7 @@ export const PositionsManagement = memo(() => {
                         </Form.Item>
                       </Col>
                       <Col span={4}>
-                        <Button danger onClick={() => remove(field.name)}>
+                        <Button danger onClick={() => remove(name)}>
                           删除
                         </Button>
                       </Col>

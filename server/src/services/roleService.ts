@@ -335,16 +335,23 @@ export class RoleService {
   }
 
   // 验证权限列表
-  async validatePermissions(permissions: string[]): Promise<boolean> {
+  async validatePermissions(permissions: unknown): Promise<boolean> {
+    if (!Array.isArray(permissions)) {
+      return false;
+    }
     if (permissions.length === 0) return true;
+    if (permissions.some((item) => typeof item !== "string")) {
+      return false;
+    }
+    const permissionCodes = permissions as string[];
     const rows = await this.prisma.permission_definition.findMany({
       where: {
-        code: { in: permissions },
+        code: { in: permissionCodes },
         is_active: true,
       },
       select: { code: true },
     });
-    return rows.length === new Set(permissions).size;
+    return rows.length === new Set(permissionCodes).size;
   }
 
   // 获取有效权限列表

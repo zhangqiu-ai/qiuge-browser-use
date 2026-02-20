@@ -73,7 +73,7 @@ export const PERMISSION_CATALOG: Array<
     resource: "chat",
     action: "read",
     scope: "all",
-    route_key: "my-chat",
+    route_key: "my-chat,chat,contacts,favorites",
   },
   {
     code: "regular_task:read",
@@ -385,8 +385,8 @@ export const DEFAULT_ROLE_PERMISSION_CODES: Record<RoleType, string[]> = {
   ],
   user: [
     "dashboard:view",
-    "chat:access",
-    "regular_task:read",
+    // "chat:access",
+    // "regular_task:read",
     "recurring_task:read",
   ],
   guest: ["dashboard:view"],

@@ -1,0 +1,1 @@
+- review git status/diff, run ts check and lint, stage relevant changes, create a conventional commit (header <= 100 chars), then push current branch to origin (no force push)

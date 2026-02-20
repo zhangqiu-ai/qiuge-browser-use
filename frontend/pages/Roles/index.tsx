@@ -1,4 +1,4 @@
-import { useEffect, useState, memo, useCallback } from "react";
+import { useEffect, useState, memo, useMemo } from "react";
 import {
   Table,
   Spin,
@@ -11,15 +11,18 @@ import {
   Row,
   Col,
   Modal,
-  Select,
   Tag,
+  Tooltip,
+  Typography,
+  Checkbox,
 } from "antd";
 import type { TableProps } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
 import { useRolesStore } from "../../stores/slice/useRolesStore";
-import { Role, RoleUpdate } from "../../api/slice/role/types";
+import { Permission, Role, RoleUpdate } from "../../api/slice/role/types";
 
 const { confirm } = Modal;
+const { Text } = Typography;
 const BUILT_IN_ROLES = ["superadmin", "admin", "user", "guest"];
 
 export const Roles = memo(() => {
@@ -37,6 +40,7 @@ export const Roles = memo(() => {
   const [isDrawerVisible, setIsDrawerVisible] = useState(false);
   const [editingRole, setEditingRole] = useState<Role | null>(null);
   const [form] = Form.useForm();
+  const [selectedPermissions, setSelectedPermissions] = useState<string[]>([]);
   const [searchText, setSearchText] = useState("");
   const [searchTimeout, setSearchTimeout] = useState<NodeJS.Timeout | null>(
     null,
@@ -51,8 +55,11 @@ export const Roles = memo(() => {
     setEditingRole(role);
     if (role) {
       form.setFieldsValue(role);
+      setSelectedPermissions(role.permissions || []);
     } else {
       form.resetFields();
+      form.setFieldsValue({ permissions: [] });
+      setSelectedPermissions([]);
     }
     setIsDrawerVisible(true);
   };
@@ -61,22 +68,89 @@ export const Roles = memo(() => {
     setIsDrawerVisible(false);
     setEditingRole(null);
     form.resetFields();
+    setSelectedPermissions([]);
+  };
+
+  const isEditingBuiltInRole =
+    !!editingRole && BUILT_IN_ROLES.includes(editingRole.name.toLowerCase());
+
+  const actionOrder = useMemo(
+    () => ["read", "create", "update", "delete", "manage", "execute", "access"],
+    [],
+  );
+
+  const matrixMeta = useMemo(() => {
+    const grouped = new Map<
+      string,
+      Record<string, { codes: string[]; labels: string[] }>
+    >();
+    permissions.forEach((perm: Permission) => {
+      const resource = perm.resource || "other";
+      const action = perm.action || "access";
+      if (!grouped.has(resource)) grouped.set(resource, {});
+      const actionMap = grouped.get(resource)!;
+      if (!actionMap[action]) actionMap[action] = { codes: [], labels: [] };
+      actionMap[action].codes.push(perm.code);
+      actionMap[action].labels.push(perm.name || perm.code);
+    });
+
+    const actionsSet = new Set<string>();
+    grouped.forEach((actionMap) => {
+      Object.keys(actionMap).forEach((action) => actionsSet.add(action));
+    });
+
+    const actions = Array.from(actionsSet).sort((a, b) => {
+      const ai = actionOrder.indexOf(a);
+      const bi = actionOrder.indexOf(b);
+      if (ai >= 0 && bi >= 0) return ai - bi;
+      if (ai >= 0) return -1;
+      if (bi >= 0) return 1;
+      return a.localeCompare(b);
+    });
+
+    const rows = Array.from(grouped.entries())
+      .map(([resource, actionMap]) => ({ resource, actionMap }))
+      .sort((a, b) => a.resource.localeCompare(b.resource));
+
+    return { actions, rows };
+  }, [permissions, actionOrder]);
+
+  const toggleCellPermissions = (codes: string[], checked: boolean) => {
+    const current = new Set(selectedPermissions);
+    codes.forEach((code) => {
+      if (checked) current.add(code);
+      else current.delete(code);
+    });
+    const next = Array.from(current);
+    setSelectedPermissions(next);
+    form.setFieldValue("permissions", next);
+    void form.validateFields(["permissions"]);
   };
 
   const onFinish = async (values: any) => {
     try {
+      const normalizedPermissions = Array.isArray(selectedPermissions)
+        ? selectedPermissions
+        : [];
+      if (normalizedPermissions.length === 0) {
+        form.setFields([
+          { name: "permissions", errors: ["请至少选择一个权限"] },
+        ]);
+        return;
+      }
+
       if (editingRole) {
         const roleData: RoleUpdate = {
           name: values.name,
           description: values.description,
-          permissions: values.permissions,
+          permissions: normalizedPermissions,
         };
         await updateRole(editingRole.id, roleData);
       } else {
         await createRole({
           name: values.name,
           description: values.description,
-          permissions: values.permissions,
+          permissions: normalizedPermissions,
         });
       }
       onDrawerClose();
@@ -99,10 +173,9 @@ export const Roles = memo(() => {
     });
   };
 
-  const handleSearch = useCallback(() => {
-    // 角色管理暂时不支持搜索参数，这里可以后续扩展
-    fetchRoles();
-  }, [fetchRoles]);
+  const handleSearch = () => {
+    // 当前为前端本地过滤，无需请求
+  };
 
   const handleSearchChange = (value: string) => {
     setSearchText(value);
@@ -122,8 +195,20 @@ export const Roles = memo(() => {
 
   const handleReset = () => {
     setSearchText("");
-    fetchRoles();
   };
+
+  const filteredRoles = useMemo(() => {
+    const keyword = searchText.trim().toLowerCase();
+    if (!keyword) return roles;
+    return roles.filter((role) => {
+      const inName = role.name.toLowerCase().includes(keyword);
+      const inDesc = (role.description || "").toLowerCase().includes(keyword);
+      const inPerms = (role.permissions || []).some((perm) =>
+        perm.toLowerCase().includes(keyword),
+      );
+      return inName || inDesc || inPerms;
+    });
+  }, [roles, searchText]);
 
   const columns: TableProps<Role>["columns"] = [
     {
@@ -160,21 +245,19 @@ export const Roles = memo(() => {
         const isBuiltIn = BUILT_IN_ROLES.includes(record.name.toLowerCase());
         return (
           <Space size="middle">
-            <Button
-              type="link"
-              onClick={() => showDrawer(record)}
-              disabled={isBuiltIn}
-            >
+            <Button type="link" onClick={() => showDrawer(record)}>
               编辑
             </Button>
-            <Button
-              type="link"
-              danger
-              onClick={() => handleDelete(record.id)}
-              disabled={isBuiltIn}
-            >
-              删除
-            </Button>
+            <Tooltip title={isBuiltIn ? "内置角色不允许删除" : ""}>
+              <Button
+                type="link"
+                danger
+                onClick={() => handleDelete(record.id)}
+                disabled={isBuiltIn}
+              >
+                删除
+              </Button>
+            </Tooltip>
           </Space>
         );
       },
@@ -199,19 +282,16 @@ export const Roles = memo(() => {
         <Row gutter={16} align="middle">
           <Col span={16}>
             <Input.Search
-              placeholder="搜索角色名称（功能开发中）"
+              placeholder="搜索角色名称/描述/权限"
               allowClear
               value={searchText}
               onChange={(e) => handleSearchChange(e.target.value)}
               onSearch={handleSearch}
-              disabled
             />
           </Col>
           <Col span={8} style={{ textAlign: "right" }}>
             <Space>
-              <Button onClick={handleReset} disabled>
-                重置
-              </Button>
+              <Button onClick={handleReset}>重置</Button>
               <Button
                 type="primary"
                 icon={<PlusOutlined />}
@@ -226,7 +306,7 @@ export const Roles = memo(() => {
       <Spin spinning={isLoading}>
         <Table
           columns={columns}
-          dataSource={roles}
+          dataSource={filteredRoles}
           rowKey="id"
           pagination={false}
         />
@@ -256,8 +336,16 @@ export const Roles = memo(() => {
                 label="角色名称"
                 rules={[{ required: true, message: "请输入角色名称" }]}
               >
-                <Input placeholder="请输入角色名称" />
+                <Input
+                  placeholder="请输入角色名称"
+                  disabled={isEditingBuiltInRole}
+                />
               </Form.Item>
+              {isEditingBuiltInRole && (
+                <Text type="secondary">
+                  内置角色名称不可修改，但可调整权限。
+                </Text>
+              )}
             </Col>
           </Row>
           <Row gutter={16}>
@@ -269,17 +357,63 @@ export const Roles = memo(() => {
           </Row>
           <Row gutter={16}>
             <Col span={24}>
-              <Form.Item name="permissions" label="权限设置">
-                <Select
-                  mode="multiple"
-                  allowClear
-                  style={{ width: "100%" }}
-                  placeholder="请选择权限"
-                  options={permissions.map((p) => ({
-                    label: `${p.name} (${p.description})`,
-                    value: p.code,
-                  }))}
-                />
+              <Form.Item name="permissions" hidden>
+                <Input />
+              </Form.Item>
+              <Form.Item label="权限矩阵" required>
+                <div>
+                  <div style={{ marginBottom: 8 }}>
+                    已选权限：{selectedPermissions.length}
+                  </div>
+                  <Table
+                    size="small"
+                    bordered
+                    pagination={false}
+                    rowKey={(row) => row.resource}
+                    dataSource={matrixMeta.rows}
+                    columns={[
+                      {
+                        title: "模块(resource)",
+                        dataIndex: "resource",
+                        key: "resource",
+                        width: 180,
+                        render: (value: string) => <Tag>{value}</Tag>,
+                      },
+                      ...matrixMeta.actions.map((action) => ({
+                        title: action,
+                        key: action,
+                        render: (_: unknown, row: any) => {
+                          const cell = row.actionMap[action];
+                          if (!cell)
+                            return <span style={{ color: "#bbb" }}>-</span>;
+                          const selectedCount = cell.codes.filter(
+                            (code: string) =>
+                              selectedPermissions.includes(code),
+                          ).length;
+                          const allChecked =
+                            selectedCount === cell.codes.length;
+                          const partial =
+                            selectedCount > 0 &&
+                            selectedCount < cell.codes.length;
+                          return (
+                            <Tooltip title={cell.codes.join(", ")}>
+                              <Checkbox
+                                checked={allChecked}
+                                indeterminate={partial}
+                                onChange={(e) =>
+                                  toggleCellPermissions(
+                                    cell.codes,
+                                    e.target.checked,
+                                  )
+                                }
+                              />
+                            </Tooltip>
+                          );
+                        },
+                      })),
+                    ]}
+                  />
+                </div>
               </Form.Item>
             </Col>
           </Row>

@@ -473,12 +473,12 @@ export const filterRoutesByAllowedRouteKeys = (
     return hasPermissionByRouteRule(route);
   };
 
-  const walk = (list: AppRoute[], inheritedAllowed: boolean): AppRoute[] => {
+  const walk = (list: AppRoute[]): AppRoute[] => {
     const result: AppRoute[] = [];
     for (const route of list) {
-      const selfAllowed = inheritedAllowed || canAccess(route);
+      const selfAllowed = canAccess(route);
       const filteredChildren = route.children
-        ? walk(route.children, selfAllowed)
+        ? walk(route.children)
         : undefined;
       const hasElement = !!route.element;
       const hasChildren = !!(filteredChildren && filteredChildren.length > 0);
@@ -493,5 +493,5 @@ export const filterRoutesByAllowedRouteKeys = (
     return result;
   };
 
-  return walk(routes, false);
+  return walk(routes);
 };

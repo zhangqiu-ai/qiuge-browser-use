@@ -17,23 +17,44 @@ export class RoleRoutes {
   }
 
   private setupRoutes() {
+    const roleGetOnePath = apiPaths.role.getOne.replace("{id}", ":id");
+    const roleGetByNamePath = apiPaths.role.getByName.replace(
+      "{name}",
+      ":name",
+    );
+    const roleUpdatePath = apiPaths.role.update.replace("{id}", ":id");
+    const roleDeletePath = apiPaths.role.delete.replace("{id}", ":id");
+    const roleSyncUsersPath = apiPaths.role.syncUsers.replace("{id}", ":id");
+    const roleAddPermissionPath = apiPaths.role.addPermission.replace(
+      "{id}",
+      ":id",
+    );
+    const roleRemovePermissionPath = apiPaths.role.removePermission.replace(
+      "{id}",
+      ":id",
+    );
+    const roleSetPermissionsPath = apiPaths.role.setPermissions.replace(
+      "{id}",
+      ":id",
+    );
+
     // 获取所有角色
     this.router.get(apiPaths.role.getAll, this.getAllRoles.bind(this));
 
     // 根据ID获取角色
-    this.router.get(apiPaths.role.getOne, this.getRoleById.bind(this));
+    this.router.get(roleGetOnePath, this.getRoleById.bind(this));
 
     // 根据名称获取角色
-    this.router.get(apiPaths.role.getByName, this.getRoleByName.bind(this));
+    this.router.get(roleGetByNamePath, this.getRoleByName.bind(this));
 
     // 创建角色
     this.router.post(apiPaths.role.create, this.createRole.bind(this));
 
     // 更新角色
-    this.router.put(apiPaths.role.update, this.updateRole.bind(this));
+    this.router.put(roleUpdatePath, this.updateRole.bind(this));
 
     // 删除角色
-    this.router.delete(apiPaths.role.delete, this.deleteRole.bind(this));
+    this.router.delete(roleDeletePath, this.deleteRole.bind(this));
 
     // 创建默认角色
     this.router.post(
@@ -49,27 +70,21 @@ export class RoleRoutes {
 
     // 同步角色权限到用户
     this.router.post(
-      apiPaths.role.syncUsers,
+      roleSyncUsersPath,
       this.propagatePermissionsToUsers.bind(this),
     );
 
     // 添加权限到角色
-    this.router.post(
-      apiPaths.role.addPermission,
-      this.addPermission.bind(this),
-    );
+    this.router.post(roleAddPermissionPath, this.addPermission.bind(this));
 
     // 移除角色权限
     this.router.delete(
-      apiPaths.role.removePermission,
+      roleRemovePermissionPath,
       this.removePermission.bind(this),
     );
 
     // 设置角色权限
-    this.router.put(
-      apiPaths.role.setPermissions,
-      this.setPermissions.bind(this),
-    );
+    this.router.put(roleSetPermissionsPath, this.setPermissions.bind(this));
 
     // 获取有效权限列表
     this.router.get(

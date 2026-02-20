@@ -51,6 +51,14 @@ export class UserRoutes {
     // 获取用户基本信息列表
     this.router.get(apiPaths.user.getBasic, this.getUsersBasic.bind(this));
 
+    // 公开端点（无需认证）需要放在动态 :id 路由之前，避免被 /users/:id 吞掉
+    this.router.get(
+      apiPaths.user.getPublicUsers,
+      this.getPublicUsers.bind(this),
+    );
+    this.router.get(userPublicGetOnePath, this.getPublicUser.bind(this));
+    this.router.get(userAvatarPath, this.getUserAvatar.bind(this));
+
     // 根据ID获取用户
     this.router.get(userGetOnePath, this.getUserById.bind(this));
 
@@ -76,14 +84,6 @@ export class UserRoutes {
     this.router.get(userPositionsPath, this.getUserPositions.bind(this));
     this.router.get(userPermissionsPath, this.getUserPermissions.bind(this));
     this.router.put(userPermissionsPath, this.setUserPermissions.bind(this));
-
-    // 公开端点（无需认证）
-    this.router.get(
-      apiPaths.user.getPublicUsers,
-      this.getPublicUsers.bind(this),
-    );
-    this.router.get(userPublicGetOnePath, this.getPublicUser.bind(this));
-    this.router.get(userAvatarPath, this.getUserAvatar.bind(this));
   }
 
   // 获取所有用户
