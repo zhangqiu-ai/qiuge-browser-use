@@ -1,3 +1,7 @@
+import fs from "fs/promises";
+import path from "path";
+import { v4 as uuidv4 } from "uuid";
+import config from "../../../config";
 import type { ExtendedPrismaClient } from "../lib/prisma";
 import type {
   ChatListItem,
@@ -42,6 +46,62 @@ export class ChatService {
 
   getConnectedUserIds(): string[] {
     return this.wsHelper?.getConnectedUserIds() || [];
+  }
+
+  async storeUploadedFile(file: Express.Multer.File): Promise<{
+    file_url: string;
+    file_name: string;
+    file_size: number;
+    file_type: string;
+  }> {
+    if (!file) {
+      throw new Error("file is required");
+    }
+
+    const storagePath = await this.getFileStoragePath();
+    const fileExt = this.resolveFileExtension(file.originalname, file.mimetype);
+    const storedFileName = `${Date.now()}-${uuidv4()}${fileExt}`;
+    const outputPath = path.join(storagePath, storedFileName);
+    await fs.writeFile(outputPath, file.buffer);
+
+    return {
+      file_url: this.buildChatFileUrl(storedFileName),
+      file_name: file.originalname,
+      file_size: file.size,
+      file_type: file.mimetype || "application/octet-stream",
+    };
+  }
+
+  async getStoredFile(
+    currentUserId: string,
+    objectName: string,
+  ): Promise<{ buffer: Buffer; mimeType: string; fileName: string } | null> {
+    const safeObjectName = path.basename(objectName || "");
+    if (!safeObjectName || safeObjectName !== objectName) {
+      return null;
+    }
+
+    const accessInfo = await this.findReadableFileMessage(
+      currentUserId,
+      safeObjectName,
+    );
+    if (!accessInfo) {
+      return null;
+    }
+
+    try {
+      const storagePath = await this.getFileStoragePath();
+      const filePath = path.join(storagePath, safeObjectName);
+      const buffer = await fs.readFile(filePath);
+      return {
+        buffer,
+        mimeType:
+          accessInfo.file_type || this.resolveMimeTypeFromName(safeObjectName),
+        fileName: accessInfo.file_name || safeObjectName,
+      };
+    } catch {
+      return null;
+    }
   }
 
   async createOrGetPrivateChat(
@@ -261,7 +321,7 @@ export class ChatService {
         group_id: chatType === "group" ? payload.group_id || null : null,
         content: payload.content || null,
         message_type: payload.message_type || "text",
-        file_url: payload.file_url || null,
+        file_url: this.normalizeFileUrl(payload.file_url) || null,
         file_name: payload.file_name || null,
         file_size: payload.file_size || null,
         file_type: payload.file_type || null,
@@ -561,7 +621,7 @@ export class ChatService {
       group_id: message.group_id || undefined,
       content: message.content || undefined,
       message_type: message.message_type,
-      file_url: message.file_url || undefined,
+      file_url: this.normalizeFileUrl(message.file_url) || undefined,
       file_name: message.file_name || undefined,
       file_size: message.file_size || undefined,
       file_type: message.file_type || undefined,
@@ -619,5 +679,126 @@ export class ChatService {
     if (avatar.startsWith("http://") || avatar.startsWith("https://"))
       return avatar;
     return `data:image/png;base64,${avatar}`;
+  }
+
+  private async getFileStoragePath(): Promise<string> {
+    const baseDir = process.env.RESOURCES_PATH || process.cwd();
+    const storagePath = path.join(baseDir, "data", "uploads", "chat-files");
+    await fs.mkdir(storagePath, { recursive: true });
+    return storagePath;
+  }
+
+  private buildChatFileUrl(fileName: string): string {
+    const pathTemplate =
+      config.apiPaths.chat.getFile ||
+      "/api/v1/chat/files/{bucket_name}/{object_name}";
+    return pathTemplate
+      .replace("{bucket_name}", "messages")
+      .replace("{object_name}", fileName);
+  }
+
+  private resolveFileExtension(
+    originalName: string,
+    mimeType: string | null | undefined,
+  ): string {
+    const originalExt = path
+      .extname(originalName || "")
+      .trim()
+      .toLowerCase();
+    if (originalExt && /^[a-z0-9.]+$/i.test(originalExt)) {
+      return originalExt;
+    }
+
+    const fallbackMap: Record<string, string> = {
+      "image/jpeg": ".jpg",
+      "image/png": ".png",
+      "image/gif": ".gif",
+      "image/webp": ".webp",
+      "audio/mpeg": ".mp3",
+      "audio/wav": ".wav",
+      "video/mp4": ".mp4",
+      "application/pdf": ".pdf",
+    };
+    return fallbackMap[mimeType || ""] || "";
+  }
+
+  private resolveMimeTypeFromName(fileName: string): string {
+    const ext = path.extname(fileName).toLowerCase();
+    const mimeMap: Record<string, string> = {
+      ".jpg": "image/jpeg",
+      ".jpeg": "image/jpeg",
+      ".png": "image/png",
+      ".gif": "image/gif",
+      ".webp": "image/webp",
+      ".pdf": "application/pdf",
+      ".mp3": "audio/mpeg",
+      ".wav": "audio/wav",
+      ".mp4": "video/mp4",
+    };
+    return mimeMap[ext] || "application/octet-stream";
+  }
+
+  private normalizeFileUrl(fileUrl?: string | null): string | undefined {
+    if (!fileUrl) return undefined;
+    if (fileUrl.startsWith("data:")) return fileUrl;
+    if (fileUrl.startsWith("/api/")) {
+      return fileUrl.split("?")[0];
+    }
+    if (fileUrl.startsWith("http://") || fileUrl.startsWith("https://")) {
+      try {
+        const parsed = new URL(fileUrl);
+        if (parsed.pathname.startsWith("/api/")) {
+          return parsed.pathname;
+        }
+      } catch {
+        return fileUrl;
+      }
+      return fileUrl;
+    }
+
+    // Backward compatibility: raw file name stored in DB.
+    if (!fileUrl.includes("/")) {
+      return this.buildChatFileUrl(fileUrl);
+    }
+    return fileUrl;
+  }
+
+  private async findReadableFileMessage(
+    currentUserId: string,
+    objectName: string,
+  ) {
+    const expectedPath = this.buildChatFileUrl(objectName);
+    return this.prisma.chat_message.findFirst({
+      where: {
+        is_deleted: false,
+        OR: [
+          { file_url: expectedPath },
+          { file_url: { endsWith: `/${objectName}` } },
+        ],
+        AND: [
+          {
+            OR: [
+              { sender_id: currentUserId },
+              { receiver_id: currentUserId },
+              {
+                conversation: {
+                  members: {
+                    some: {
+                      user_id: currentUserId,
+                      left_at: null,
+                    },
+                  },
+                },
+              },
+            ],
+          },
+        ],
+      },
+      select: {
+        file_name: true,
+        file_type: true,
+      },
+      orderBy: { created_at: "desc" },
+    });
   }
 }

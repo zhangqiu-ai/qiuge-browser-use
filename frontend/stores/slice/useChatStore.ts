@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { message } from "antd";
 import { chatApi } from "../../api/slice/chat";
+import { getEnvironment } from "../../common/utils/slice/getEnvironment";
 import {
   getWebSocketManager,
   initWebSocketManager,
@@ -13,6 +14,39 @@ import type {
   UserTypingStatus,
 } from "../../api/slice/chat/types";
 import { useAuthStore } from "./useAuthStore";
+
+const resolveStoredToken = (): string => {
+  const tokenFromStore = useAuthStore.getState().token;
+  if (tokenFromStore) return tokenFromStore;
+  try {
+    const raw = localStorage.getItem("auth-storage");
+    if (!raw) return "";
+    const parsed = JSON.parse(raw);
+    return parsed?.state?.token || "";
+  } catch {
+    return "";
+  }
+};
+
+const toDisplayFileUrl = (rawUrl?: string): string | undefined => {
+  if (!rawUrl) return undefined;
+  if (rawUrl.startsWith("data:")) return rawUrl;
+
+  const token = resolveStoredToken();
+  const appendToken = (url: string) => {
+    if (!token || /[?&]token=/.test(url)) return url;
+    const sep = url.includes("?") ? "&" : "?";
+    return `${url}${sep}token=${encodeURIComponent(token)}`;
+  };
+
+  if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) {
+    return appendToken(rawUrl);
+  }
+
+  const baseUrl = (getEnvironment.getUrl() || "").replace(/\/$/, "");
+  const normalized = baseUrl ? `${baseUrl}${rawUrl}` : rawUrl;
+  return appendToken(normalized);
+};
 
 export interface Chat {
   id: string;
@@ -337,7 +371,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
             avatar: "",
           },
           isRead: msg.read_by.includes(currentUserId || ""),
-          imageUrl: msg.file_url, // 直接使用后端返回的URL
+          imageUrl: toDisplayFileUrl(msg.file_url),
           fileName: msg.file_name,
           fileSize: msg.file_size?.toString(),
           taskId: msg.task_id,
@@ -419,7 +453,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
           avatar: "",
         },
         isRead: true,
-        imageUrl: response.data.file_url,
+        imageUrl: toDisplayFileUrl(response.data.file_url),
         fileName: response.data.file_name,
         fileSize: response.data.file_size?.toString(),
         taskId: response.data.task_id,
@@ -596,7 +630,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
           avatar: "",
         },
         isRead: true,
-        imageUrl: response.data.file_url, // 直接使用后端返回的URL
+        imageUrl: toDisplayFileUrl(response.data.file_url),
         fileName: response.data.file_name,
         fileSize: response.data.file_size?.toString(),
         taskId: response.data.task_id,
@@ -792,7 +826,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         avatar: messageData.sender?.avatar || "",
       },
       isRead: false,
-      imageUrl: messageData.file_url,
+      imageUrl: toDisplayFileUrl(messageData.file_url),
       fileName: messageData.file_name,
       fileSize: messageData.file_size?.toString(),
       taskId: messageData.task_id,
@@ -980,7 +1014,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
         // 如果上传成功，更新最终的URL并清除本地文件引用
         if (status === "success" && finalUrl) {
-          updatedMsg.imageUrl = finalUrl;
+          updatedMsg.imageUrl = toDisplayFileUrl(finalUrl);
           delete updatedMsg.localFile;
 
           // 如果提供了真实消息ID，更新消息ID

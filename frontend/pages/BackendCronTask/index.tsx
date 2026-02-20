@@ -42,6 +42,7 @@ import type {
 import TaskForm from "./components/TaskForm";
 import TaskDetail from "./components/TaskDetail";
 import StatusBadge from "./components/StatusBadge";
+import MaintenanceTaskPanel from "./components/MaintenanceTaskPanel";
 
 const { Title, Text } = Typography;
 const { Option } = Select;
@@ -483,6 +484,8 @@ export const BackendCronTask = () => {
             }
           />
         </Card>
+
+        <MaintenanceTaskPanel isDarkMode={isDarkMode} />
 
         {/* Task form drawer */}
         <Drawer

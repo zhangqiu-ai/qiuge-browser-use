@@ -68,9 +68,12 @@ import { ProductStyleService } from "./services/productStyleService";
 import { RecurringTaskRoutes } from "./routes/recurringTaskRoutes";
 import { RecurringTaskService } from "./services/recurringTaskService";
 import { RecurringTaskScheduler } from "./services/recurringTaskScheduler";
+import { MaintenanceTaskScheduler } from "./services/maintenance/maintenanceTaskScheduler";
+import { ChatFileOrphanCleanupTask } from "./services/maintenance/tasks/chatFileOrphanCleanupTask";
 import { AuthMiddleware } from "./middleware/authMiddleware";
 import { ChatService } from "./services/chatService";
 import { ChatRoutes } from "./routes/chatRoutes";
+import { MaintenanceRoutes } from "./routes/maintenanceRoutes";
 import config from "../../config";
 import { DeadlineScheduler } from "./services/deadlineScheduler";
 
@@ -106,8 +109,10 @@ class Server {
   private recurringTaskRoutes: RecurringTaskRoutes;
   private recurringTaskService: RecurringTaskService;
   private recurringTaskScheduler: RecurringTaskScheduler | null;
+  private maintenanceTaskScheduler: MaintenanceTaskScheduler | null;
   private chatService: ChatService;
   private chatRoutes: ChatRoutes;
+  private maintenanceRoutes: MaintenanceRoutes;
   private authMiddleware: AuthMiddleware;
   private deadlineScheduler: DeadlineScheduler | null;
 
@@ -210,6 +215,27 @@ class Server {
     );
     this.chatService = new ChatService(this.db.getClient());
     this.chatRoutes = new ChatRoutes(this.chatService, this.authMiddleware);
+    this.maintenanceTaskScheduler = new MaintenanceTaskScheduler();
+    this.maintenanceRoutes = new MaintenanceRoutes(
+      this.maintenanceTaskScheduler,
+      this.authMiddleware,
+    );
+
+    const cleanupIntervalMs = this.parseEnvMs(
+      process.env.MAINTENANCE_CHAT_FILE_CLEANUP_INTERVAL_MS,
+      6 * 60 * 60 * 1000,
+    );
+    const cleanupMinAgeMs = this.parseEnvMs(
+      process.env.MAINTENANCE_CHAT_FILE_CLEANUP_MIN_AGE_MS,
+      24 * 60 * 60 * 1000,
+    );
+    this.maintenanceTaskScheduler.registerTask(
+      new ChatFileOrphanCleanupTask({
+        prisma: this.db.getClient(),
+        intervalMs: cleanupIntervalMs,
+        minFileAgeMs: cleanupMinAgeMs,
+      }),
+    );
 
     this.setupMiddleware();
     this.setupRoutes();
@@ -317,6 +343,9 @@ class Server {
     // 聊天相关路由
     this.app.use(this.chatRoutes.getRouter());
 
+    // 维护任务相关路由
+    this.app.use(this.maintenanceRoutes.getRouter());
+
     // 404 处理
     this.app.use("*", (req, res) => {
       res.status(404).json({
@@ -417,6 +446,8 @@ class Server {
 
       // 启动 WebSocket 服务
       this.setupWebSockets(server);
+      this.maintenanceTaskScheduler?.start();
+      logger.info("✅ 维护任务调度器已启动");
 
       // 优雅关闭处理
       this.setupGracefulShutdown(server);
@@ -474,6 +505,7 @@ class Server {
 
         this.deadlineScheduler?.stop();
         this.recurringTaskScheduler?.stop();
+        this.maintenanceTaskScheduler?.stop();
         await this.db.close();
         logger.info("✅ 数据库连接已关闭");
         logger.info("✅ 服务器已安全关闭");
@@ -494,6 +526,14 @@ class Server {
       logger.error("❌ 未处理的 Promise 拒绝", reason);
       shutdown("unhandledRejection");
     });
+  }
+
+  private parseEnvMs(value: string | undefined, fallback: number): number {
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      return fallback;
+    }
+    return parsed;
   }
 }
 

@@ -59,3 +59,7 @@ export * from "./slice/job-task/types";
 // Recurring Task
 export * from "./slice/recurring-task";
 export * from "./slice/recurring-task/types";
+
+// Maintenance
+export * from "./slice/maintenance";
+export * from "./slice/maintenance/types";

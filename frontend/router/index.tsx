@@ -285,14 +285,6 @@ export const routes: AppRoute[] = [
     requiresAuth: true, // Profile should only be accessible when authenticated
   },
   {
-    path: config.routeKeys.backendCronTask.path,
-    key: config.routeKeys.backendCronTask.key,
-    name: config.routeKeys.backendCronTask.name,
-    icon: <ScheduleOutlined />,
-    element: <BackendCronTask />,
-    hideInMenu: true,
-  },
-  {
     path: config.routeKeys.materials.path,
     key: config.routeKeys.materials.key,
     name: config.routeKeys.materials.name,
@@ -327,8 +319,30 @@ export const routes: AppRoute[] = [
     name: config.routeKeys.admin.name,
     icon: <SettingOutlined />,
     hideInMenu: false,
-    requiredAnyPermissions: ["roles:manage", "users:manage"],
+    requiredAnyPermissions: [
+      "roles:manage",
+      "users:manage",
+      "backend_cron_task:access",
+      "tasks:view",
+      "tasks:manage",
+      "tasks:execute",
+    ],
     children: [
+      {
+        path: config.routeKeys.backendCronTask.path.replace(/^\//, ""),
+        key: config.routeKeys.backendCronTask.key,
+        name: config.routeKeys.backendCronTask.name,
+        icon: <ScheduleOutlined />,
+        element: <BackendCronTask />,
+        hideInMenu: false,
+        requiresAuth: true,
+        requiredAnyPermissions: [
+          "backend_cron_task:access",
+          "tasks:view",
+          "tasks:manage",
+          "tasks:execute",
+        ],
+      },
       {
         path: config.routeKeys.rolesManagement.path,
         key: config.routeKeys.rolesManagement.key,

@@ -46,6 +46,7 @@ export enum Permission {
   MANAGE_TASKS = "tasks:manage",
   VIEW_TASKS = "tasks:view",
   EXECUTE_TASKS = "tasks:execute",
+  BACKEND_CRON_TASK_ACCESS = "backend_cron_task:access",
 
   // 工作任务权限
   JOB_TASK_CREATE = "job_task:create",
@@ -130,6 +131,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleType, Permission[]> = {
     Permission.MANAGE_TASKS,
     Permission.VIEW_TASKS,
     Permission.EXECUTE_TASKS,
+    Permission.BACKEND_CRON_TASK_ACCESS,
     // 工作任务权限
     Permission.JOB_TASK_CREATE,
     Permission.JOB_TASK_READ,
@@ -145,6 +147,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<RoleType, Permission[]> = {
     Permission.RECURRING_TASK_READ,
     Permission.RECURRING_TASK_UPDATE,
     Permission.RECURRING_TASK_DELETE,
+    // 后台定时任务页访问权限
+    Permission.BACKEND_CRON_TASK_ACCESS,
     // 模具开发权限
     Permission.MOLD_DEVELOPMENT_CREATE,
     Permission.MOLD_DEVELOPMENT_READ,
@@ -274,6 +278,7 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   [Permission.MANAGE_TASKS]: "管理调度任务",
   [Permission.VIEW_TASKS]: "查看调度任务",
   [Permission.EXECUTE_TASKS]: "执行调度任务",
+  [Permission.BACKEND_CRON_TASK_ACCESS]: "访问后台定时任务页面",
   // 工作任务权限
   [Permission.JOB_TASK_CREATE]: "创建工作任务",
   [Permission.JOB_TASK_READ]: "查看工作任务",
