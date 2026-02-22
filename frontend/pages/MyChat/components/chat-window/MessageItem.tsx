@@ -6,6 +6,7 @@ import {
   Image,
   Button,
   message,
+  Modal,
   Progress,
   Spin,
 } from "antd";
@@ -26,6 +27,8 @@ import {
 } from "../../../../common/utils/slice/fileDownload";
 import { ReferenceCard } from "../ReferenceCard";
 import { ReferenceDetailDrawer } from "../ReferenceDetailDrawer";
+import { ForwardModal } from "./ForwardModal";
+import { useChatStore } from "../../../../stores";
 import type { Message } from "../../../../stores/slice/useChatStore";
 
 const { Text } = Typography;
@@ -60,6 +63,8 @@ export const MessageItem = memo<MessageItemProps>(
     const [showReferenceDetail, setShowReferenceDetail] = useState(false);
     const [selectedReferenceMsg, setSelectedReferenceMsg] =
       useState<Message | null>(null);
+    const [forwardModalOpen, setForwardModalOpen] = useState(false);
+    const [forwardTarget, setForwardTarget] = useState<Message | null>(null);
 
     if (!msgs || msgs.length === 0) return null;
 
@@ -69,7 +74,7 @@ export const MessageItem = memo<MessageItemProps>(
       msgs.forEach((m) => registerMessageNode?.(m.id, node));
     };
 
-    // 消息右键菜单 (仅供示例，可以选择最后一条消息的id)
+    // 消息右键菜单
     const getMessageMenu = (messageId: string) => ({
       items: [
         {
@@ -89,11 +94,9 @@ export const MessageItem = memo<MessageItemProps>(
           key: "forward",
           label: "转发",
         },
-        {
-          key: "delete",
-          label: "删除",
-          danger: true,
-        },
+        ...(isMyMessage
+          ? [{ key: "delete", label: "删除", danger: true }]
+          : []),
       ],
       onClick: (e: any) => {
         if (e.key === "reply") {
@@ -102,9 +105,25 @@ export const MessageItem = memo<MessageItemProps>(
         }
         if (e.key === "copy") {
           navigator.clipboard?.writeText(lastMsg.content || "");
+          message.success("已复制");
           return;
         }
-        console.log("Message menu clicked:", e.key, messageId);
+        if (e.key === "forward") {
+          setForwardTarget(lastMsg);
+          setForwardModalOpen(true);
+          return;
+        }
+        if (e.key === "delete") {
+          Modal.confirm({
+            title: "删除消息",
+            content: "确定要删除这条消息吗？删除后无法恢复。",
+            okText: "删除",
+            okType: "danger",
+            cancelText: "取消",
+            onOk: () => useChatStore.getState().deleteMessage(messageId),
+          });
+          return;
+        }
       },
     });
 
@@ -643,6 +662,16 @@ export const MessageItem = memo<MessageItemProps>(
           visible={showReferenceDetail}
           onClose={() => setShowReferenceDetail(false)}
           message={selectedReferenceMsg || lastMsg}
+        />
+
+        {/* 转发消息弹窗 */}
+        <ForwardModal
+          open={forwardModalOpen}
+          forwardMessage={forwardTarget}
+          onClose={() => {
+            setForwardModalOpen(false);
+            setForwardTarget(null);
+          }}
         />
       </>
     );

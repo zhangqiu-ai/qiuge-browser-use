@@ -68,6 +68,10 @@ export class ChatRoutes {
     );
     this.router.post(apiPaths.chat.markRead, this.markAsRead.bind(this));
     this.router.delete(
+      apiPaths.chat.deleteMessage.replace("{id}", ":messageId"),
+      this.deleteMessage.bind(this),
+    );
+    this.router.delete(
       apiPaths.chat.deleteChat.replace("{chat_id}", ":chatId"),
       this.deleteChat.bind(this),
     );
@@ -222,6 +226,23 @@ export class ChatRoutes {
         return res.status(401).json({ error: "未认证" });
       }
       res.status(400).json({ error: error.message || "标记已读失败" });
+    }
+  }
+
+  private async deleteMessage(req: Request, res: Response) {
+    try {
+      const userId = this.getUserId(req);
+      const messageId = req.params.messageId;
+      const result = await this.chatService.deleteMessage(userId, messageId);
+      res.json(result);
+    } catch (error: any) {
+      if (error.message === "unauthorized") {
+        return res.status(401).json({ error: "未认证" });
+      }
+      if (error.message === "无权删除他人消息") {
+        return res.status(403).json({ error: error.message });
+      }
+      res.status(400).json({ error: error.message || "删除消息失败" });
     }
   }
 

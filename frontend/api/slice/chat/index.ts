@@ -37,6 +37,14 @@ export const chatMessageApi = {
   recall: (messageId: string): Promise<ApiResponse<{ message: string }>> =>
     myAxios.post(`${config.apiPaths.chat.recall}/${messageId}`),
 
+  // 删除消息
+  deleteMessage: (
+    messageId: string,
+  ): Promise<ApiResponse<{ message: string }>> =>
+    myAxios.delete(
+      config.apiPaths.chat.deleteMessage.replace("{id}", messageId),
+    ),
+
   // 上传文件
   uploadFile: (file: File): Promise<ApiResponse<FileUploadResponse>> => {
     const formData = new FormData();

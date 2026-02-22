@@ -166,6 +166,7 @@ interface ChatState {
   ) => void;
   markAsRead: (messageIds: string[]) => Promise<void>;
   recallMessage: (messageId: string) => Promise<void>;
+  deleteMessage: (messageId: string) => Promise<void>;
 
   // 文件上传
   uploadFile: (file: File) => Promise<string>;
@@ -567,6 +568,18 @@ export const useChatStore = create<ChatState>((set, get) => ({
     } catch (error) {
       console.error("撤回消息失败:", error);
       message.error("撤回消息失败");
+    }
+  },
+
+  // 删除消息
+  deleteMessage: async (messageId: string) => {
+    try {
+      await chatApi.messages.deleteMessage(messageId);
+      const { messages } = get();
+      set({ messages: messages.filter((msg) => msg.id !== messageId) });
+    } catch (error) {
+      console.error("删除消息失败:", error);
+      message.error("删除消息失败");
     }
   },
 

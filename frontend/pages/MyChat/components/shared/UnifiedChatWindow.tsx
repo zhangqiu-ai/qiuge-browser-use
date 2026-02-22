@@ -381,6 +381,7 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
 
         {/* 消息列表 */}
         <MessageList
+          key={chatId}
           messages={chatMessages}
           currentUserAvatarUrl={currentUserAvatarUrl}
           chatType={chatType}

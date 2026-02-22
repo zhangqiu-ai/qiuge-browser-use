@@ -33,6 +33,8 @@ export const MessageList = memo<MessageListProps>(
 
     const checkIsCurrentUser = isCurrentUser || defaultIsCurrentUser;
     const messagesEndRef = useRef<HTMLDivElement>(null);
+    const scrollContainerRef = useRef<HTMLDivElement>(null);
+    const hasScrolledToInitial = useRef(false);
     const messageNodeMapRef = useRef<Map<string, HTMLDivElement>>(new Map());
 
     // 格式化时间
@@ -62,13 +64,40 @@ export const MessageList = memo<MessageListProps>(
       }
     };
 
-    // 滚动到底部
-    const scrollToBottom = () => {
-      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    const scrollToBottom = (behavior: ScrollBehavior = "smooth") => {
+      messagesEndRef.current?.scrollIntoView({ behavior });
+    };
+
+    const isNearBottom = () => {
+      const el = scrollContainerRef.current;
+      if (!el) return true;
+      return el.scrollHeight - el.scrollTop - el.clientHeight < 150;
     };
 
     useEffect(() => {
-      scrollToBottom();
+      if (messages.length === 0) return;
+
+      if (!hasScrolledToInitial.current) {
+        // Initial load: jump to first unread message or bottom, no animation.
+        hasScrolledToInitial.current = true;
+        const firstUnread = messages.find((m) => !m.isRead);
+        if (firstUnread) {
+          const node = messageNodeMapRef.current.get(firstUnread.id);
+          if (node) {
+            node.scrollIntoView({ behavior: "instant", block: "start" });
+          } else {
+            scrollToBottom("instant");
+          }
+        } else {
+          scrollToBottom("instant");
+        }
+        return;
+      }
+
+      // Subsequent updates: only auto-scroll when user is near the bottom.
+      if (isNearBottom()) {
+        scrollToBottom("smooth");
+      }
     }, [messages]);
 
     const handleJumpToMessage = useCallback((messageId: string) => {
@@ -163,6 +192,7 @@ export const MessageList = memo<MessageListProps>(
 
     return (
       <div
+        ref={scrollContainerRef}
         style={{
           flex: 1,
           overflow: "auto",

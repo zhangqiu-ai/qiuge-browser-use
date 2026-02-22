@@ -453,6 +453,23 @@ export class ChatService {
     return { message: "success" };
   }
 
+  async deleteMessage(
+    currentUserId: string,
+    messageId: string,
+  ): Promise<{ message: string }> {
+    const msg = await this.prisma.chat_message.findFirst({
+      where: { id: messageId, is_deleted: false },
+      select: { id: true, sender_id: true },
+    });
+    if (!msg) throw new Error("消息不存在");
+    if (msg.sender_id !== currentUserId) throw new Error("无权删除他人消息");
+    await this.prisma.chat_message.update({
+      where: { id: messageId },
+      data: { is_deleted: true },
+    });
+    return { message: "success" };
+  }
+
   async deleteChat(
     currentUserId: string,
     chatId: string,
