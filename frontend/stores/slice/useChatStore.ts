@@ -58,6 +58,7 @@ export interface Chat {
   isPinned: boolean;
   muted: boolean;
   type: "private" | "group";
+  memberCount?: number;
   members?: ChatMember[];
 }
 
@@ -70,7 +71,15 @@ export interface ChatMember {
 export interface Message {
   id: string;
   chatId: string;
-  type: "text" | "image" | "file" | "audio" | "video" | "task" | "reference";
+  type:
+    | "text"
+    | "image"
+    | "file"
+    | "audio"
+    | "video"
+    | "folder"
+    | "task"
+    | "reference";
   content: string;
   imageUrl?: string;
   fileName?: string;
@@ -104,7 +113,15 @@ export interface Message {
 }
 
 export interface SendMessageRequest {
-  type: "text" | "image" | "file" | "audio" | "video" | "task" | "reference";
+  type:
+    | "text"
+    | "image"
+    | "file"
+    | "audio"
+    | "video"
+    | "folder"
+    | "task"
+    | "reference";
   content: string;
   imageUrl?: string;
   fileName?: string;
@@ -184,6 +201,13 @@ interface ChatState {
 
   // 群组管理
   createGroupChat: (groupData: CreateGroupChatRequest) => Promise<string>;
+  getGroupDetail: (groupId: string) => Promise<any>;
+  updateGroupChat: (
+    groupId: string,
+    payload: { name?: string; avatar?: string; description?: string },
+  ) => Promise<void>;
+  addGroupMembers: (groupId: string, userIds: string[]) => Promise<void>;
+  removeGroupMembers: (groupId: string, userIds: string[]) => Promise<void>;
 
   // 私聊管理
   createPrivateChat: (contactId: string) => Promise<string>;
@@ -264,6 +288,53 @@ export const useChatStore = create<ChatState>((set, get) => ({
         console.log("📬 收到未读消息数更新:", data);
         get().updateUnreadCount(data.chat_id, data.unread_count);
       });
+      wsManager.onMessage("chat_list_refresh", (data) => {
+        const currentUserId = useAuthStore.getState().userInfo?.id;
+        const reason = data?.reason;
+        const groupName = data?.group_name || "群聊";
+        const groupId = data?.group_id;
+        const operatorId = data?.operator_id;
+        const jumpToGroupChat = () => {
+          if (!groupId) return;
+          void (async () => {
+            await get().fetchChatList();
+            const target = get().chats.find(
+              (chat) => chat.id === groupId && chat.type === "group",
+            );
+            if (!target) return;
+            get().setCurrentChat(groupId);
+            await get().fetchMessages(groupId, "group");
+          })();
+        };
+
+        if (reason === "group_created" && operatorId !== currentUserId) {
+          message.info({
+            content: `你已加入群聊：${groupName}（点击进入）`,
+            duration: 4,
+            onClick: jumpToGroupChat,
+          });
+        } else if (
+          reason === "group_members_added" &&
+          operatorId !== currentUserId
+        ) {
+          message.info({
+            content: `你被邀请加入群聊：${groupName}（点击进入）`,
+            duration: 4,
+            onClick: jumpToGroupChat,
+          });
+        } else if (reason === "group_members_removed") {
+          message.warning({
+            content: `你已被移出群聊：${groupName}`,
+            duration: 3,
+          });
+        }
+
+        get()
+          .fetchChatList()
+          .catch((error) => {
+            console.error("聊天列表实时刷新失败:", error);
+          });
+      });
       wsManager.onMessage("mark_read_failed", (data) => {
         console.error("❌ 标记已读失败:", data);
         message.error(`标记已读失败: ${data.error}`);
@@ -318,6 +389,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         isPinned: item.is_pinned,
         muted: item.is_muted,
         type: item.chat_type,
+        memberCount: item.member_count,
       }));
 
       // console.log("✅ 转换后的聊天列表:", chats);
@@ -697,6 +769,48 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
   },
 
+  getGroupDetail: async (groupId: string) => {
+    try {
+      const response = await chatApi.groups.getGroup(groupId);
+      return response.data;
+    } catch (error) {
+      console.error("获取群详情失败:", error);
+      message.error("获取群详情失败");
+      throw error;
+    }
+  },
+
+  updateGroupChat: async (groupId: string, payload) => {
+    try {
+      await chatApi.groups.update(groupId, payload);
+      await get().fetchChatList();
+    } catch (error) {
+      console.error("更新群信息失败:", error);
+      message.error("更新群信息失败");
+      throw error;
+    }
+  },
+
+  addGroupMembers: async (groupId: string, userIds: string[]) => {
+    try {
+      await chatApi.groups.addMembers(groupId, userIds);
+    } catch (error) {
+      console.error("添加群成员失败:", error);
+      message.error("添加群成员失败");
+      throw error;
+    }
+  },
+
+  removeGroupMembers: async (groupId: string, userIds: string[]) => {
+    try {
+      await chatApi.groups.removeMembers(groupId, userIds);
+    } catch (error) {
+      console.error("移除群成员失败:", error);
+      message.error("移除群成员失败");
+      throw error;
+    }
+  },
+
   // 创建私聊
   createPrivateChat: async (contactId: string) => {
     try {
@@ -939,13 +1053,22 @@ export const useChatStore = create<ChatState>((set, get) => ({
   // 置顶聊天
   pinChat: async (chatId: string) => {
     try {
-      const { chats } = get();
-      const updatedChats = chats.map((chat) =>
-        chat.id === chatId ? { ...chat, isPinned: !chat.isPinned } : chat,
+      const chat = get().chats.find((item) => item.id === chatId);
+      if (!chat) throw new Error("聊天不存在");
+      const nextPinned = !chat.isPinned;
+
+      // optimistic update
+      const updatedChats = get().chats.map((item) =>
+        item.id === chatId ? { ...item, isPinned: nextPinned } : item,
       );
       set({ chats: updatedChats });
+
+      await chatApi.chatList.pinChat(chatId, chat.type, nextPinned);
+      await get().fetchChatList();
     } catch (error) {
       console.error("置顶聊天失败:", error);
+      await get().fetchChatList();
+      message.error("置顶聊天失败");
     }
   },
 

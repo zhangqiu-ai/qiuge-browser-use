@@ -37,30 +37,15 @@ export const CreateGroupChatModal = memo<CreateGroupChatModalProps>(
 
     // 重置状态并获取联系人
     useEffect(() => {
-      if (open) {
-        // 模态框打开时获取联系人数据
-        console.log(
-          "🔄 [CreateGroupChatModal] 模态框打开，开始获取联系人数据...",
-        );
-        console.log(
-          "🔄 [CreateGroupChatModal] 当前contacts长度:",
-          contacts.length,
-        );
-        fetchContacts()
-          .then(() => {
-            console.log(
-              "✅ [CreateGroupChatModal] 联系人数据获取完成，数量:",
-              contacts.length,
-            );
-          })
-          .catch((error) => {
-            console.error("❌ [CreateGroupChatModal] 获取联系人失败:", error);
-          });
-      } else {
+      if (!open) {
         setSearchText("");
         setSelectedContacts([]);
+        return;
       }
-    }, [open, fetchContacts, contacts]);
+      fetchContacts().catch((error) => {
+        console.error("❌ [CreateGroupChatModal] 获取联系人失败:", error);
+      });
+    }, [open, fetchContacts]);
 
     // 过滤联系人（只显示个人联系人，排除群聊、公众号等）
     const filteredContacts = contacts
@@ -70,15 +55,6 @@ export const CreateGroupChatModal = memo<CreateGroupChatModalProps>(
           contact.name.toLowerCase().includes(searchText.toLowerCase()) ||
           contact.remark?.toLowerCase().includes(searchText.toLowerCase()),
       );
-
-    // 监听 contacts 数据变化
-    useEffect(() => {
-      console.log("📋 联系人数据更新:", {
-        总数: contacts.length,
-        个人联系人: contacts.filter((c) => c.type === "person").length,
-        过滤后: filteredContacts.length,
-      });
-    }, [contacts, filteredContacts]);
 
     // 处理联系人选择
     const handleContactToggle = (contact: Contact, checked: boolean) => {

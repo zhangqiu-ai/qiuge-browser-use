@@ -7,6 +7,7 @@ import type {
   MessageCreate,
   GroupCreate,
   FileUploadResponse,
+  FolderSendResponse,
   ApiResponse,
   PaginationParams,
 } from "./types";
@@ -72,6 +73,27 @@ export const chatMessageApi = {
     });
   },
 
+  // 发送文件夹消息（单条消息）
+  sendFolderMessage: (
+    files: File[],
+    relativePaths: string[],
+    folderName: string,
+    receiverId?: string,
+    groupId?: string,
+    localId?: string,
+  ): Promise<ApiResponse<FolderSendResponse>> => {
+    const formData = new FormData();
+    files.forEach((file) => formData.append("files", file));
+    formData.append("relative_paths", JSON.stringify(relativePaths));
+    formData.append("folder_name", folderName);
+    if (receiverId) formData.append("receiver_id", receiverId);
+    if (groupId) formData.append("group_id", groupId);
+    if (localId) formData.append("local_id", localId);
+    return myAxios.post(config.apiPaths.chat.sendFolder, formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+  },
+
   // 发送任务引用消息
   sendTaskReference: (data: {
     task_id: string;
@@ -96,32 +118,41 @@ export const chatGroupApi = {
 
   // 获取群组详情
   getGroup: (groupId: string): Promise<ApiResponse<ChatGroup>> =>
-    myAxios.get(`${config.apiPaths.chat.getGroup}/${groupId}`),
+    myAxios.get(config.apiPaths.chat.getGroup.replace("{group_id}", groupId)),
 
   // 更新群组信息
   update: (
     groupId: string,
     data: { name?: string; description?: string; avatar?: string },
   ): Promise<ApiResponse<ChatGroup>> =>
-    myAxios.put(`${config.apiPaths.chat.updateGroup}/${groupId}`, data),
+    myAxios.put(
+      config.apiPaths.chat.updateGroup.replace("{group_id}", groupId),
+      data,
+    ),
 
   // 添加群组成员
   addMembers: (
     groupId: string,
     userIds: string[],
   ): Promise<ApiResponse<{ message: string }>> =>
-    myAxios.post(`${config.apiPaths.chat.addMembers}/${groupId}`, {
-      user_ids: userIds,
-    }),
+    myAxios.post(
+      config.apiPaths.chat.addMembers.replace("{group_id}", groupId),
+      {
+        user_ids: userIds,
+      },
+    ),
 
   // 移除群组成员
   removeMembers: (
     groupId: string,
     userIds: string[],
   ): Promise<ApiResponse<{ message: string }>> =>
-    myAxios.delete(`${config.apiPaths.chat.removeMembers}/${groupId}`, {
-      data: { user_ids: userIds },
-    }),
+    myAxios.delete(
+      config.apiPaths.chat.removeMembers.replace("{group_id}", groupId),
+      {
+        data: { user_ids: userIds },
+      },
+    ),
 };
 
 // 聊天列表API
@@ -147,6 +178,18 @@ export const chatListApi = {
       {
         params: { chat_type: chatType },
       },
+    ),
+
+  // 置顶/取消置顶
+  pinChat: (
+    chatId: string,
+    chatType: "private" | "group",
+    isPinned: boolean,
+  ): Promise<ApiResponse<{ message: string }>> =>
+    myAxios.put(
+      config.apiPaths.chat.pinChat.replace("{chat_id}", chatId),
+      { is_pinned: isPinned },
+      { params: { chat_type: chatType } },
     ),
 };
 

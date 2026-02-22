@@ -31,7 +31,7 @@ export class ChatRoutes {
       apiPaths.chat.getFile || "/api/v1/chat/files/{bucket_name}/{object_name}"
     )
       .replace("{bucket_name}", ":bucketName")
-      .replace("{object_name}", ":objectName");
+      .replace("{object_name}", ":objectName+");
 
     // Chat file stream endpoint (supports query token fallback for <img> src).
     this.router.get(
@@ -47,6 +47,24 @@ export class ChatRoutes {
     this.router.post(
       apiPaths.chat.createPrivateChat,
       this.createPrivateChat.bind(this),
+    );
+    this.router.post(apiPaths.chat.createGroup, this.createGroup.bind(this));
+    this.router.get(apiPaths.chat.getUserGroups, this.getUserGroups.bind(this));
+    this.router.get(
+      apiPaths.chat.getGroup.replace("{group_id}", ":groupId"),
+      this.getGroup.bind(this),
+    );
+    this.router.put(
+      apiPaths.chat.updateGroup.replace("{group_id}", ":groupId"),
+      this.updateGroup.bind(this),
+    );
+    this.router.post(
+      apiPaths.chat.addMembers.replace("{group_id}", ":groupId"),
+      this.addMembers.bind(this),
+    );
+    this.router.delete(
+      apiPaths.chat.removeMembers.replace("{group_id}", ":groupId"),
+      this.removeMembers.bind(this),
     );
     this.router.get(
       `${apiPaths.chat.getMessages}/:chatId`,
@@ -66,6 +84,11 @@ export class ChatRoutes {
       this.upload.single("file"),
       this.sendFileMessage.bind(this),
     );
+    this.router.post(
+      apiPaths.chat.sendFolder,
+      this.upload.array("files"),
+      this.sendFolderMessage.bind(this),
+    );
     this.router.post(apiPaths.chat.markRead, this.markAsRead.bind(this));
     this.router.delete(
       apiPaths.chat.deleteMessage.replace("{id}", ":messageId"),
@@ -74,6 +97,10 @@ export class ChatRoutes {
     this.router.delete(
       apiPaths.chat.deleteChat.replace("{chat_id}", ":chatId"),
       this.deleteChat.bind(this),
+    );
+    this.router.put(
+      apiPaths.chat.pinChat.replace("{chat_id}", ":chatId"),
+      this.pinChat.bind(this),
     );
     this.router.get(
       apiPaths.chat.getOnlineUsers,
@@ -117,6 +144,128 @@ export class ChatRoutes {
         return res.status(404).json({ error: "联系人不存在" });
       }
       res.status(400).json({ error: error.message || "创建私聊失败" });
+    }
+  }
+
+  private async createGroup(req: Request, res: Response) {
+    try {
+      const userId = this.getUserId(req);
+      const data = await this.chatService.createGroup(userId, req.body || {});
+      res.json(data);
+    } catch (error: any) {
+      if (error.message === "unauthorized") {
+        return res.status(401).json({ error: "未认证" });
+      }
+      res.status(400).json({ error: error.message || "创建群聊失败" });
+    }
+  }
+
+  private async getUserGroups(req: Request, res: Response) {
+    try {
+      const userId = this.getUserId(req);
+      const data = await this.chatService.getUserGroups(userId);
+      res.json(data);
+    } catch (error: any) {
+      if (error.message === "unauthorized") {
+        return res.status(401).json({ error: "未认证" });
+      }
+      res.status(400).json({ error: error.message || "获取群聊列表失败" });
+    }
+  }
+
+  private async getGroup(req: Request, res: Response) {
+    try {
+      const userId = this.getUserId(req);
+      const groupId = req.params.groupId;
+      const data = await this.chatService.getGroup(userId, groupId);
+      res.json(data);
+    } catch (error: any) {
+      if (error.message === "unauthorized") {
+        return res.status(401).json({ error: "未认证" });
+      }
+      if (error.message === "group not found") {
+        return res.status(404).json({ error: "群聊不存在" });
+      }
+      res.status(400).json({ error: error.message || "获取群聊失败" });
+    }
+  }
+
+  private async updateGroup(req: Request, res: Response) {
+    try {
+      const userId = this.getUserId(req);
+      const groupId = req.params.groupId;
+      const data = await this.chatService.updateGroup(
+        userId,
+        groupId,
+        req.body || {},
+      );
+      res.json(data);
+    } catch (error: any) {
+      if (error.message === "unauthorized") {
+        return res.status(401).json({ error: "未认证" });
+      }
+      if (error.message === "group not found") {
+        return res.status(404).json({ error: "群聊不存在" });
+      }
+      if (error.message === "no permission") {
+        return res.status(403).json({ error: "无权限修改群聊" });
+      }
+      res.status(400).json({ error: error.message || "更新群聊失败" });
+    }
+  }
+
+  private async addMembers(req: Request, res: Response) {
+    try {
+      const userId = this.getUserId(req);
+      const groupId = req.params.groupId;
+      const userIds = (req.body?.user_ids || []) as string[];
+      const data = await this.chatService.addGroupMembers(
+        userId,
+        groupId,
+        userIds,
+      );
+      res.json(data);
+    } catch (error: any) {
+      if (error.message === "unauthorized") {
+        return res.status(401).json({ error: "未认证" });
+      }
+      if (error.message === "group not found") {
+        return res.status(404).json({ error: "群聊不存在" });
+      }
+      if (error.message === "no permission") {
+        return res.status(403).json({ error: "无权限修改成员" });
+      }
+      res.status(400).json({ error: error.message || "添加成员失败" });
+    }
+  }
+
+  private async removeMembers(req: Request, res: Response) {
+    try {
+      const userId = this.getUserId(req);
+      const groupId = req.params.groupId;
+      const userIds = (
+        (req.body?.user_ids || req.query?.user_ids || []) as string[] | string
+      )
+        .toString()
+        .split(",")
+        .filter(Boolean);
+      const data = await this.chatService.removeGroupMembers(
+        userId,
+        groupId,
+        userIds,
+      );
+      res.json(data);
+    } catch (error: any) {
+      if (error.message === "unauthorized") {
+        return res.status(401).json({ error: "未认证" });
+      }
+      if (error.message === "group not found") {
+        return res.status(404).json({ error: "群聊不存在" });
+      }
+      if (error.message === "no permission") {
+        return res.status(403).json({ error: "无权限修改成员" });
+      }
+      res.status(400).json({ error: error.message || "移除成员失败" });
     }
   }
 
@@ -212,6 +361,70 @@ export class ChatRoutes {
     }
   }
 
+  private async sendFolderMessage(req: Request, res: Response) {
+    try {
+      const userId = this.getUserId(req);
+      const uploadedFiles = (req.files || []) as Express.Multer.File[];
+      if (!uploadedFiles.length) {
+        return res.status(400).json({ error: "文件夹不能为空" });
+      }
+      const relativePathsRaw = req.body?.relative_paths as string;
+      const folderName = (req.body?.folder_name as string) || "";
+      const localId = req.body?.local_id as string | undefined;
+
+      let relativePaths: string[] = [];
+      try {
+        const parsed = JSON.parse(relativePathsRaw || "[]");
+        relativePaths = Array.isArray(parsed) ? parsed.map(String) : [];
+      } catch {
+        return res.status(400).json({ error: "relative_paths 格式错误" });
+      }
+
+      if (relativePaths.length !== uploadedFiles.length) {
+        return res.status(400).json({ error: "文件路径数量与文件数量不一致" });
+      }
+
+      const storedFolder = await this.chatService.storeUploadedFolder(
+        uploadedFiles,
+        relativePaths,
+        folderName,
+      );
+
+      const payload: ChatMessageCreate = {
+        receiver_id: req.body?.receiver_id,
+        group_id: req.body?.group_id,
+        content: `发送了文件夹: ${storedFolder.folder_name}`,
+        message_type: "folder",
+        reference_type: "folder_attachment",
+        reference_data: {
+          model_name: "文件夹",
+          title: storedFolder.folder_name,
+          timestamp: new Date().toISOString(),
+          display_fields: ["folder_name", "total_files", "total_size"],
+          data: {
+            folder_name: storedFolder.folder_name,
+            root_path: storedFolder.root_path,
+            total_files: storedFolder.total_files,
+            total_size: storedFolder.total_size,
+            files: storedFolder.files,
+          },
+        },
+        local_id: localId,
+      };
+
+      const data = await this.chatService.createMessage(userId, payload);
+      res.json({
+        message_id: (data as any).id,
+        ...storedFolder,
+      });
+    } catch (error: any) {
+      if (error.message === "unauthorized") {
+        return res.status(401).json({ error: "未认证" });
+      }
+      res.status(400).json({ error: error.message || "发送文件夹消息失败" });
+    }
+  }
+
   private async markAsRead(req: Request, res: Response) {
     try {
       const userId = this.getUserId(req);
@@ -263,6 +476,28 @@ export class ChatRoutes {
         return res.status(401).json({ error: "未认证" });
       }
       res.status(400).json({ error: error.message || "删除聊天失败" });
+    }
+  }
+
+  private async pinChat(req: Request, res: Response) {
+    try {
+      const userId = this.getUserId(req);
+      const chatId = req.params.chatId;
+      const chatType =
+        (req.query.chat_type as string) === "group" ? "group" : "private";
+      const isPinned = !!req.body?.is_pinned;
+      const result = await this.chatService.pinChat(
+        userId,
+        chatId,
+        chatType,
+        isPinned,
+      );
+      res.json(result);
+    } catch (error: any) {
+      if (error.message === "unauthorized") {
+        return res.status(401).json({ error: "未认证" });
+      }
+      res.status(400).json({ error: error.message || "置顶操作失败" });
     }
   }
 

@@ -112,11 +112,33 @@ export const MessageItem = memo<MessageItemProps>(
       return decodeURIComponent(relative).replace(/^\/+/, "");
     };
     const isOpenableFileMessage = (msg: Message) =>
-      ["file", "image", "audio", "video"].includes(msg.type) && !!msg.imageUrl;
+      (["file", "image", "audio", "video"].includes(msg.type) &&
+        !!msg.imageUrl) ||
+      (msg.type === "folder" &&
+        !!(msg.referenceSnapshot?.data?.root_path as string | undefined));
+    const resolveOpenRelativePath = (msg: Message) => {
+      if (["file", "image", "audio", "video"].includes(msg.type)) {
+        return resolveChatFileRelativePath(msg.imageUrl);
+      }
+      if (msg.type === "folder") {
+        return (
+          (msg.referenceSnapshot?.data?.root_path as string | undefined) || ""
+        );
+      }
+      return "";
+    };
     const openMessageBySystem = (targetMsg: Message) => {
-      const relativePath = resolveChatFileRelativePath(targetMsg.imageUrl);
+      const relativePath = resolveOpenRelativePath(targetMsg);
       if (!relativePath) {
         message.warning("无法定位该文件");
+        return;
+      }
+      if (targetMsg.type === "folder") {
+        rendererIpc.openChatFileDirectory(relativePath).then((ok) => {
+          if (!ok) {
+            message.warning("打开文件夹失败");
+          }
+        });
         return;
       }
       rendererIpc.openChatFile(relativePath).then((ok) => {
@@ -179,7 +201,7 @@ export const MessageItem = memo<MessageItemProps>(
           return;
         }
         if (e.key === "open-file-folder") {
-          const relativePath = resolveChatFileRelativePath(targetMsg.imageUrl);
+          const relativePath = resolveOpenRelativePath(targetMsg);
           if (!relativePath) {
             message.warning("无法定位该文件");
             return;
@@ -588,6 +610,87 @@ export const MessageItem = memo<MessageItemProps>(
               />
             </div>
           );
+        case "folder": {
+          const folderData =
+            (msg.referenceSnapshot?.data as
+              | {
+                  folder_name?: string;
+                  total_files?: number;
+                  total_size?: number;
+                  files?: Array<{ relative_path?: string; file_size?: number }>;
+                }
+              | undefined) || {};
+          const folderName = folderData.folder_name || msg.content || "文件夹";
+          const totalFiles =
+            folderData.total_files || folderData.files?.length || 0;
+          const totalSizeMb = (
+            (folderData.total_size || 0) /
+            1024 /
+            1024
+          ).toFixed(2);
+          const filePreview = (folderData.files || []).slice(0, 3);
+
+          return (
+            <div
+              onClick={() => {
+                if (!multiForwardMode) {
+                  openMessageBySystem(msg);
+                }
+              }}
+              style={{
+                padding: "8px",
+                borderRadius: 4,
+                backgroundColor: "rgba(0,0,0,0.05)",
+                maxWidth: 360,
+                cursor: "pointer",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  marginBottom: 6,
+                }}
+              >
+                <FileOutlined
+                  style={{ fontSize: 24, color: "#1890ff", marginRight: 12 }}
+                />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <Text strong style={{ fontSize: 14, display: "block" }}>
+                    📁 {folderName}
+                  </Text>
+                  <Text type="secondary" style={{ fontSize: 12 }}>
+                    {totalFiles} 个文件 · {totalSizeMb} MB
+                  </Text>
+                </div>
+              </div>
+              {filePreview.length > 0 && (
+                <div style={{ marginTop: 6 }}>
+                  {filePreview.map((f, idx) => (
+                    <Text
+                      key={`${f.relative_path || "file"}-${idx}`}
+                      type="secondary"
+                      style={{
+                        display: "block",
+                        fontSize: 12,
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                      }}
+                    >
+                      {f.relative_path || "未命名文件"}
+                    </Text>
+                  ))}
+                  {(folderData.files?.length || 0) > 3 && (
+                    <Text type="secondary" style={{ fontSize: 12 }}>
+                      ... 以及其他 {(folderData.files?.length || 0) - 3} 个文件
+                    </Text>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        }
         default:
           return (
             <div>

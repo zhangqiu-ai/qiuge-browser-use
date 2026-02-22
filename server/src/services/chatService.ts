@@ -82,6 +82,102 @@ export class ChatService {
     };
   }
 
+  async storeUploadedFolder(
+    files: Express.Multer.File[],
+    relativePaths: string[],
+    preferredFolderName?: string,
+  ): Promise<{
+    folder_name: string;
+    root_path: string;
+    total_files: number;
+    total_size: number;
+    files: Array<{
+      relative_path: string;
+      file_url: string;
+      file_name: string;
+      file_size: number;
+      file_type: string;
+    }>;
+  }> {
+    if (!files.length) {
+      throw new Error("folder files are required");
+    }
+    if (files.length !== relativePaths.length) {
+      throw new Error("folder relative paths mismatch");
+    }
+
+    const storageRoot = await this.getFileStoragePath();
+    const datePath = this.getDateFolderPath(new Date());
+    const datedFolder = path.join(storageRoot, datePath);
+    await fs.mkdir(datedFolder, { recursive: true });
+
+    const fallbackFromRelative =
+      (relativePaths[0] || "").replace(/\\/g, "/").split("/")[0] || "文件夹";
+    const normalizedPreferred = this.normalizeIncomingFileName(
+      preferredFolderName || fallbackFromRelative,
+    );
+    const folderBaseName = this.sanitizeFileBaseName(normalizedPreferred);
+    const folderName = await this.resolveNonConflictingFolderName(
+      datedFolder,
+      folderBaseName,
+    );
+    const folderAbsPath = path.join(datedFolder, folderName);
+    await fs.mkdir(folderAbsPath, { recursive: true });
+
+    const storedFiles: Array<{
+      relative_path: string;
+      file_url: string;
+      file_name: string;
+      file_size: number;
+      file_type: string;
+    }> = [];
+    let totalSize = 0;
+
+    for (let i = 0; i < files.length; i += 1) {
+      const file = files[i];
+      const normalizedRelative = this.normalizeFolderRelativePath(
+        relativePaths[i],
+      );
+      const rawSegments = normalizedRelative.split("/").filter(Boolean);
+      const innerSegments =
+        rawSegments.length > 1 ? rawSegments.slice(1) : [rawSegments[0] || ""];
+      const rawFileName =
+        innerSegments.pop() || file.originalname || "未命名文件";
+      const safeDirSegments = innerSegments.map((seg) =>
+        this.sanitizeFileBaseName(this.normalizeIncomingFileName(seg)),
+      );
+      const fileDirAbs = path.join(folderAbsPath, ...safeDirSegments);
+      await fs.mkdir(fileDirAbs, { recursive: true });
+      const normalizedName = this.normalizeIncomingFileName(rawFileName);
+      const storedFileName = await this.resolveNonConflictingFileName(
+        fileDirAbs,
+        normalizedName,
+        file.mimetype,
+      );
+      const outputPath = path.join(fileDirAbs, storedFileName);
+      await fs.writeFile(outputPath, file.buffer);
+      const relativePath = path.posix.join(...safeDirSegments, storedFileName);
+      const objectPath = path.posix.join(datePath, folderName, relativePath);
+      const fileType = file.mimetype || "application/octet-stream";
+      storedFiles.push({
+        relative_path: relativePath,
+        file_url: this.buildChatFileUrl(objectPath),
+        file_name: storedFileName,
+        file_size: file.size,
+        file_type: fileType,
+      });
+      totalSize += file.size;
+    }
+
+    return {
+      folder_name: folderName,
+      root_path: path.posix.join(datePath, folderName),
+      total_files: storedFiles.length,
+      total_size: totalSize,
+      files: storedFiles,
+    };
+  }
+
   async getStoredFile(
     currentUserId: string,
     objectName: string,
@@ -122,8 +218,6 @@ export class ChatService {
     contactId: string,
   ): Promise<ChatListItem> {
     if (!contactId) throw new Error("contact_id is required");
-    if (contactId === currentUserId)
-      throw new Error("cannot create chat with self");
 
     const contact = await this.prisma.user.findUnique({
       where: { id: contactId },
@@ -200,7 +294,7 @@ export class ChatService {
         const peer = item.conversation.members.find(
           (m) => m.user_id !== currentUserId,
         );
-        return peer?.user_id || "";
+        return peer?.user_id || currentUserId;
       })
       .filter(Boolean);
 
@@ -232,11 +326,11 @@ export class ChatService {
         const peerMember = conversation.members.find(
           (m) => m.user_id !== currentUserId,
         );
-        if (!peerMember) continue;
-        const peer = peerMap.get(peerMember.user_id);
+        const peerUserId = peerMember?.user_id || currentUserId;
+        const peer = peerMap.get(peerUserId);
         if (!peer) continue;
         data.push({
-          chat_id: peer.id,
+          chat_id: peerUserId,
           chat_type: "private",
           name: peer.nickname || peer.username || peer.email || "用户",
           avatar: this.toAvatarSrc(peer.avatar),
@@ -259,6 +353,7 @@ export class ChatService {
         unread_count: unreadCount,
         is_pinned: item.is_pinned,
         is_muted: item.is_muted,
+        member_count: conversation.members.length,
       });
     }
 
@@ -507,12 +602,283 @@ export class ChatService {
     return { message: "success" };
   }
 
+  async pinChat(
+    currentUserId: string,
+    chatId: string,
+    chatType: ChatType,
+    isPinned: boolean,
+  ): Promise<{ message: string }> {
+    const conversationId = await this.resolveConversationId(
+      currentUserId,
+      chatId,
+      chatType,
+    );
+    if (!conversationId) {
+      throw new Error("chat not found");
+    }
+    await this.prisma.chat_conversation_member.updateMany({
+      where: {
+        conversation_id: conversationId,
+        user_id: currentUserId,
+        left_at: null,
+      },
+      data: {
+        is_pinned: isPinned,
+        updated_at: new Date(),
+      },
+    });
+    return { message: "success" };
+  }
+
+  async createGroup(
+    currentUserId: string,
+    payload: { name: string; member_ids: string[] },
+  ) {
+    const groupName = (payload.name || "").trim() || "群聊";
+    const uniqueMembers = [
+      ...new Set([
+        currentUserId,
+        ...((payload.member_ids || []).filter(Boolean) as string[]),
+      ]),
+    ];
+    if (uniqueMembers.length < 2) {
+      throw new Error("群聊至少需要2个成员");
+    }
+    const conversation = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.chat_conversation.create({
+        data: {
+          chat_type: "group",
+          name: groupName,
+          created_by_id: currentUserId,
+        },
+      });
+      await tx.chat_conversation_member.createMany({
+        data: uniqueMembers.map((userId) => ({
+          conversation_id: created.id,
+          user_id: userId,
+        })),
+      });
+      return created;
+    });
+    for (const memberId of uniqueMembers) {
+      this.wsHelper?.sendToChatUser(memberId, {
+        type: "chat_list_refresh",
+        data: {
+          reason: "group_created",
+          group_id: conversation.id,
+          group_name: groupName,
+          operator_id: currentUserId,
+        },
+      });
+    }
+    return this.getGroup(currentUserId, conversation.id);
+  }
+
+  async getUserGroups(currentUserId: string) {
+    const memberships = await this.prisma.chat_conversation_member.findMany({
+      where: {
+        user_id: currentUserId,
+        left_at: null,
+        conversation: {
+          chat_type: "group",
+          is_deleted: false,
+        },
+      },
+      include: {
+        conversation: {
+          include: {
+            members: {
+              where: { left_at: null },
+              select: { user_id: true, created_at: true },
+            },
+          },
+        },
+      },
+      orderBy: { updated_at: "desc" },
+    });
+    const data = await Promise.all(
+      memberships.map((m) =>
+        this.toGroupResponse(m.conversation, m.conversation.members),
+      ),
+    );
+    return { data, count: data.length };
+  }
+
+  async getGroup(currentUserId: string, groupId: string) {
+    const group = await this.prisma.chat_conversation.findFirst({
+      where: {
+        id: groupId,
+        chat_type: "group",
+        is_deleted: false,
+        members: {
+          some: { user_id: currentUserId, left_at: null },
+        },
+      },
+      include: {
+        members: {
+          where: { left_at: null },
+          select: { user_id: true, created_at: true },
+        },
+      },
+    });
+    if (!group) {
+      throw new Error("group not found");
+    }
+    return this.toGroupResponse(group, group.members);
+  }
+
+  async updateGroup(
+    currentUserId: string,
+    groupId: string,
+    payload: { name?: string; avatar?: string; description?: string },
+  ) {
+    const group = await this.prisma.chat_conversation.findFirst({
+      where: {
+        id: groupId,
+        chat_type: "group",
+        is_deleted: false,
+      },
+      include: {
+        members: {
+          where: { left_at: null },
+          select: { user_id: true, created_at: true },
+        },
+      },
+    });
+    if (!group) throw new Error("group not found");
+    if (group.created_by_id !== currentUserId) throw new Error("no permission");
+
+    const updated = await this.prisma.chat_conversation.update({
+      where: { id: groupId },
+      data: {
+        name: payload.name?.trim() || group.name,
+        avatar: payload.avatar ?? group.avatar,
+      },
+      include: {
+        members: {
+          where: { left_at: null },
+          select: { user_id: true, created_at: true },
+        },
+      },
+    });
+    return this.toGroupResponse(updated, updated.members, payload.description);
+  }
+
+  async addGroupMembers(
+    currentUserId: string,
+    groupId: string,
+    userIds: string[],
+  ): Promise<{ message: string }> {
+    const group = await this.prisma.chat_conversation.findFirst({
+      where: { id: groupId, chat_type: "group", is_deleted: false },
+      select: { id: true, created_by_id: true, name: true },
+    });
+    if (!group) throw new Error("group not found");
+    if (group.created_by_id !== currentUserId) throw new Error("no permission");
+
+    const ids = [...new Set((userIds || []).filter(Boolean))];
+    for (const userId of ids) {
+      await this.prisma.chat_conversation_member.upsert({
+        where: {
+          conversation_id_user_id: {
+            conversation_id: groupId,
+            user_id: userId,
+          },
+        },
+        update: {
+          left_at: null,
+          updated_at: new Date(),
+        },
+        create: {
+          conversation_id: groupId,
+          user_id: userId,
+        },
+      });
+    }
+    for (const userId of ids) {
+      this.wsHelper?.sendToChatUser(userId, {
+        type: "chat_list_refresh",
+        data: {
+          reason: "group_members_added",
+          group_id: groupId,
+          group_name: group.name || "群聊",
+          operator_id: currentUserId,
+        },
+      });
+    }
+    return { message: "success" };
+  }
+
+  async removeGroupMembers(
+    currentUserId: string,
+    groupId: string,
+    userIds: string[],
+  ): Promise<{ message: string }> {
+    const group = await this.prisma.chat_conversation.findFirst({
+      where: { id: groupId, chat_type: "group", is_deleted: false },
+      select: { id: true, created_by_id: true, name: true },
+    });
+    if (!group) throw new Error("group not found");
+    if (group.created_by_id !== currentUserId) throw new Error("no permission");
+
+    const ids = [...new Set((userIds || []).filter(Boolean))].filter(
+      (id) => id !== group.created_by_id,
+    );
+    if (!ids.length) return { message: "success" };
+
+    await this.prisma.chat_conversation_member.updateMany({
+      where: {
+        conversation_id: groupId,
+        user_id: { in: ids },
+        left_at: null,
+      },
+      data: {
+        left_at: new Date(),
+        updated_at: new Date(),
+      },
+    });
+    for (const userId of ids) {
+      this.wsHelper?.sendToChatUser(userId, {
+        type: "chat_list_refresh",
+        data: {
+          reason: "group_members_removed",
+          group_id: groupId,
+          group_name: group.name || "群聊",
+          operator_id: currentUserId,
+        },
+      });
+    }
+    return { message: "success" };
+  }
+
   private async resolveConversationId(
     currentUserId: string,
     chatId: string,
     chatType: ChatType,
   ): Promise<string | null> {
     if (chatType === "group") return chatId;
+    if (chatId === currentUserId) {
+      const selfMembership =
+        await this.prisma.chat_conversation_member.findFirst({
+          where: {
+            user_id: currentUserId,
+            left_at: null,
+            conversation: {
+              chat_type: "private",
+              members: {
+                every: {
+                  user_id: currentUserId,
+                },
+              },
+            },
+          },
+          select: { conversation_id: true },
+          orderBy: { updated_at: "desc" },
+        });
+      if (selfMembership) {
+        return selfMembership.conversation_id;
+      }
+    }
     const membership = await this.prisma.chat_conversation_member.findFirst({
       where: {
         user_id: currentUserId,
@@ -547,22 +913,26 @@ export class ChatService {
   private async ensurePrivateConversation(userA: string, userB: string) {
     const existing = await this.findPrivateConversation(userA, userB);
     if (existing) return existing;
+    const isSelfChat = userA === userB;
 
     return this.prisma.$transaction(async (tx) => {
       const conversation = await tx.chat_conversation.create({
         data: { chat_type: "private", created_by_id: userA },
       });
       await tx.chat_conversation_member.createMany({
-        data: [
-          { conversation_id: conversation.id, user_id: userA },
-          { conversation_id: conversation.id, user_id: userB },
-        ],
+        data: isSelfChat
+          ? [{ conversation_id: conversation.id, user_id: userA }]
+          : [
+              { conversation_id: conversation.id, user_id: userA },
+              { conversation_id: conversation.id, user_id: userB },
+            ],
       });
       return conversation;
     });
   }
 
   private async findPrivateConversation(userA: string, userB: string) {
+    const isSelfChat = userA === userB;
     const candidates = await this.prisma.chat_conversation.findMany({
       where: {
         chat_type: "private",
@@ -570,7 +940,11 @@ export class ChatService {
         members: {
           some: { user_id: userA, left_at: null },
         },
-        AND: [{ members: { some: { user_id: userB, left_at: null } } }],
+        ...(isSelfChat
+          ? {}
+          : {
+              AND: [{ members: { some: { user_id: userB, left_at: null } } }],
+            }),
       },
       include: {
         members: {
@@ -588,6 +962,9 @@ export class ChatService {
 
     const matched = candidates.filter((c) => {
       const memberIds = [...new Set(c.members.map((m) => m.user_id))];
+      if (isSelfChat) {
+        return memberIds.length === 1 && memberIds[0] === userA;
+      }
       return (
         memberIds.length === 2 &&
         memberIds.includes(userA) &&
@@ -608,6 +985,9 @@ export class ChatService {
     return (
       matched.find((c) => {
         const memberIds = [...new Set(c.members.map((m) => m.user_id))];
+        if (isSelfChat) {
+          return memberIds.length === 1 && memberIds[0] === userA;
+        }
         return (
           memberIds.length === 2 &&
           memberIds.includes(userA) &&
@@ -760,6 +1140,15 @@ export class ChatService {
     return base || "未命名文件";
   }
 
+  private normalizeFolderRelativePath(relativePath: string): string {
+    const normalized = (relativePath || "")
+      .replace(/\\/g, "/")
+      .replace(/^\/+/, "")
+      .replace(/\/+/g, "/")
+      .trim();
+    return normalized || "文件夹/未命名文件";
+  }
+
   private async resolveNonConflictingFileName(
     folderPath: string,
     originalName: string,
@@ -786,6 +1175,25 @@ export class ChatService {
       }
     }
     throw new Error("file name conflict limit reached");
+  }
+
+  private async resolveNonConflictingFolderName(
+    parentFolder: string,
+    preferredFolderName: string,
+  ): Promise<string> {
+    const baseName = this.sanitizeFileBaseName(preferredFolderName || "文件夹");
+    let index = 0;
+    while (index < 10000) {
+      const candidate = index === 0 ? baseName : `${baseName}(${index})`;
+      const absPath = path.join(parentFolder, candidate);
+      try {
+        await fs.access(absPath);
+        index += 1;
+      } catch {
+        return candidate;
+      }
+    }
+    throw new Error("folder name conflict limit reached");
   }
 
   private normalizeSafeObjectPath(objectPath: string): string | null {
@@ -878,6 +1286,61 @@ export class ChatService {
     return fileUrl;
   }
 
+  private async toGroupResponse(
+    group: {
+      id: string;
+      name: string | null;
+      avatar: string | null;
+      created_by_id: string | null;
+      created_at: Date;
+      updated_at: Date;
+    },
+    members: Array<{ user_id: string; created_at?: Date }>,
+    description?: string,
+  ) {
+    const memberIds = members.map((m) => m.user_id);
+    const users = memberIds.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: memberIds } },
+          select: {
+            id: true,
+            username: true,
+            nickname: true,
+            email: true,
+            avatar: true,
+          },
+        })
+      : [];
+    const userMap = new Map(users.map((u) => [u.id, u]));
+
+    return {
+      id: group.id,
+      name: group.name || "群聊",
+      description: description || "",
+      avatar: this.toAvatarSrc(group.avatar),
+      owner_id: group.created_by_id || "",
+      max_members: 500,
+      is_public: false,
+      allow_invite: true,
+      is_active: true,
+      created_at: group.created_at.toISOString(),
+      updated_at: group.updated_at.toISOString(),
+      members: members.map((m) => {
+        const profile = userMap.get(m.user_id);
+        return {
+          id: m.user_id,
+          username: profile?.username || "",
+          nickname: profile?.nickname || "",
+          email: profile?.email || "",
+          avatar: this.toAvatarSrc(profile?.avatar),
+          role: m.user_id === group.created_by_id ? "owner" : "member",
+          joined_at: m.created_at?.toISOString?.(),
+        };
+      }),
+      member_count: members.length,
+    };
+  }
+
   private async findReadableFileMessage(
     currentUserId: string,
     objectPath: string,
@@ -885,7 +1348,7 @@ export class ChatService {
     const expectedPath = this.buildChatFileUrl(objectPath);
     const legacyPath = this.buildChatFileUrl(objectPath.replace(/\\/g, "/"));
     const baseName = path.basename(objectPath);
-    return this.prisma.chat_message.findFirst({
+    const directFileMessage = await this.prisma.chat_message.findFirst({
       where: {
         is_deleted: false,
         OR: [
@@ -913,10 +1376,50 @@ export class ChatService {
         ],
       },
       select: {
+        id: true,
         file_name: true,
         file_type: true,
       },
       orderBy: { created_at: "desc" },
     });
+    if (directFileMessage) return directFileMessage;
+
+    // Folder message compatibility: file entries are stored in reference_data.
+    const pathNeedle = objectPath.replace(/\\/g, "/");
+    const folderMessage = await this.prisma.chat_message.findFirst({
+      where: {
+        is_deleted: false,
+        reference_type: "folder_attachment",
+        OR: [
+          { reference_data: { contains: pathNeedle } },
+          { reference_data: { contains: baseName } },
+        ],
+        AND: [
+          {
+            OR: [
+              { sender_id: currentUserId },
+              { receiver_id: currentUserId },
+              {
+                conversation: {
+                  members: {
+                    some: {
+                      user_id: currentUserId,
+                      left_at: null,
+                    },
+                  },
+                },
+              },
+            ],
+          },
+        ],
+      },
+      select: {
+        id: true,
+        file_name: true,
+        file_type: true,
+      },
+      orderBy: { created_at: "desc" },
+    });
+    return folderMessage;
   }
 }

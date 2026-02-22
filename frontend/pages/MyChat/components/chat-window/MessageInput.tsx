@@ -13,6 +13,7 @@ interface LegacyMessageInputProps {
   setIsComposing: (composing: boolean) => void;
   handleSend: () => Promise<void>;
   pendingFilesLength: number;
+  pendingFoldersLength?: number;
   pendingReferencesLength: number;
 }
 
@@ -25,6 +26,7 @@ interface SimpleMessageInputProps {
   isComposing?: boolean;
   onComposingChange?: (composing: boolean) => void;
   pendingFilesLength?: number;
+  pendingFoldersLength?: number;
   pendingReferencesLength?: number;
 }
 
@@ -61,11 +63,13 @@ export const MessageInput = memo<MessageInputProps>((props) => {
     if (isLegacyProps(props)) {
       return {
         files: props.pendingFilesLength,
+        folders: props.pendingFoldersLength || 0,
         references: props.pendingReferencesLength,
       };
     } else {
       return {
         files: props.pendingFilesLength || 0,
+        folders: props.pendingFoldersLength || 0,
         references: props.pendingReferencesLength || 0,
       };
     }
@@ -80,11 +84,17 @@ export const MessageInput = memo<MessageInputProps>((props) => {
   };
 
   const messageText = getText();
-  const { files: pendingFilesLength, references: pendingReferencesLength } =
-    getPendingCounts();
+  const {
+    files: pendingFilesLength,
+    folders: pendingFoldersLength,
+    references: pendingReferencesLength,
+  } = getPendingCounts();
 
   const hasContent =
-    messageText.trim() || pendingFilesLength > 0 || pendingReferencesLength > 0;
+    messageText.trim() ||
+    pendingFilesLength > 0 ||
+    pendingFoldersLength > 0 ||
+    pendingReferencesLength > 0;
 
   // 处理输入变化
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {

@@ -3,6 +3,7 @@ import { message } from "antd";
 import { useChatStore, useAuthStore } from "../../../../stores";
 import type { Message } from "../../../../stores/slice/useChatStore";
 import { authApi } from "../../../../api";
+import { chatApi } from "../../../../api/slice/chat";
 import { useChatSocket } from "../../../../hooks/slice/useChatSocket";
 import {
   MessageList,
@@ -26,6 +27,14 @@ interface PendingFile {
   id: string;
 }
 
+interface PendingFolder {
+  id: string;
+  folderName: string;
+  files: File[];
+  relativePaths: string[];
+  totalSize: number;
+}
+
 export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
   ({ chatId, chatType }) => {
     const [messageText, setMessageText] = useState("");
@@ -34,6 +43,7 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
       useState<string>("");
     const [isDragOver, setIsDragOver] = useState(false);
     const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
+    const [pendingFolders, setPendingFolders] = useState<PendingFolder[]>([]);
     const [pendingReferences, setPendingReferences] = useState<
       Partial<Message>[]
     >([]);
@@ -41,6 +51,7 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
       useState<Message | null>(null);
     const [showReferenceModal, setShowReferenceModal] = useState(false);
     const pendingFilesRef = useRef<PendingFile[]>([]);
+    const pendingFoldersRef = useRef<PendingFolder[]>([]);
     const jumpToMessageRef = useRef<((messageId: string) => void) | null>(null);
 
     const { messages, fetchMessages } = useChatStore();
@@ -149,16 +160,20 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
       const hasContent =
         trimmedContent ||
         pendingFilesRef.current.length > 0 ||
+        pendingFoldersRef.current.length > 0 ||
         pendingReferences.length > 0;
       if (!hasContent) return;
 
       const localId = Date.now().toString();
       const filesToSend = [...pendingFilesRef.current];
+      const foldersToSend = [...pendingFoldersRef.current];
       const referencesToSend = [...pendingReferences];
 
       // 立即清空状态，避免重复发送
       setPendingFiles([]);
       pendingFilesRef.current = [];
+      setPendingFolders([]);
+      pendingFoldersRef.current = [];
       setPendingReferences([]);
       setMessageText("");
 
@@ -181,6 +196,25 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
         } catch (error) {
           console.error("发送引用失败:", error);
           message.error("发送引用失败");
+        }
+      }
+
+      // 发送文件夹（单条消息）
+      for (const folder of foldersToSend) {
+        try {
+          await chatApi.messages.sendFolderMessage(
+            folder.files,
+            folder.relativePaths,
+            folder.folderName,
+            chatType === "private" ? chatId : undefined,
+            chatType === "group" ? chatId : undefined,
+            localId,
+          );
+          await useChatStore.getState().fetchMessages(chatId, chatType);
+          await useChatStore.getState().fetchChatList();
+        } catch (error) {
+          console.error("发送文件夹失败:", error);
+          message.error(`发送文件夹 ${folder.folderName} 失败`);
         }
       }
 
@@ -296,6 +330,24 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
       ];
     };
 
+    const handleFolderSelect = (files: File[], folderName: string) => {
+      if (!files.length) return;
+      const id = `folder-${Date.now().toString()}`;
+      const relativePaths = files.map(
+        (file) => ((file as any).webkitRelativePath as string) || file.name,
+      );
+      const totalSize = files.reduce((sum, file) => sum + file.size, 0);
+      const pendingFolder: PendingFolder = {
+        id,
+        folderName,
+        files,
+        relativePaths,
+        totalSize,
+      };
+      setPendingFolders((prev) => [...prev, pendingFolder]);
+      pendingFoldersRef.current = [...pendingFoldersRef.current, pendingFolder];
+    };
+
     // 移除待发送文件
     const handleRemoveFile = (fileId: string) => {
       setPendingFiles((prev) => prev.filter((f) => f.id !== fileId));
@@ -316,6 +368,13 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
 
     const handleRemoveReference = (index: number) => {
       setPendingReferences((prev) => prev.filter((_, i) => i !== index));
+    };
+
+    const handleRemoveFolder = (folderId: string) => {
+      setPendingFolders((prev) => prev.filter((f) => f.id !== folderId));
+      pendingFoldersRef.current = pendingFoldersRef.current.filter(
+        (f) => f.id !== folderId,
+      );
     };
 
     const handleReplyMessage = (msg: Message) => {
@@ -400,6 +459,7 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
           {/* 工具栏 */}
           <Toolbar
             onFileSelect={handleFileSelect}
+            onFolderSelect={handleFolderSelect}
             onAddReference={handleAddReference}
           />
 
@@ -451,6 +511,50 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
               pendingFiles={pendingFiles}
               removePendingFile={handleRemoveFile}
             />
+          )}
+
+          {pendingFolders.length > 0 && (
+            <div style={{ padding: "8px 20px 0 20px" }}>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {pendingFolders.map((folder) => (
+                  <div
+                    key={folder.id}
+                    style={{
+                      border: "1px solid #d9d9d9",
+                      borderRadius: 6,
+                      background: "#fff",
+                      padding: "8px 10px",
+                      minWidth: 220,
+                      position: "relative",
+                    }}
+                  >
+                    <div style={{ fontSize: 13, fontWeight: 600 }}>
+                      📁 {folder.folderName}
+                    </div>
+                    <div
+                      style={{ fontSize: 12, color: "#8c8c8c", marginTop: 2 }}
+                    >
+                      {folder.files.length} 个文件 ·{" "}
+                      {(folder.totalSize / 1024 / 1024).toFixed(2)} MB
+                    </div>
+                    <button
+                      onClick={() => handleRemoveFolder(folder.id)}
+                      style={{
+                        position: "absolute",
+                        top: 4,
+                        right: 4,
+                        border: "none",
+                        background: "transparent",
+                        color: "#999",
+                        cursor: "pointer",
+                      }}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
           )}
 
           {/* 待回复历史消息预览 */}
@@ -524,6 +628,7 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
             isComposing={isComposing}
             onComposingChange={setIsComposing}
             pendingFilesLength={pendingFiles.length}
+            pendingFoldersLength={pendingFolders.length}
             pendingReferencesLength={pendingReferences.length}
           />
         </div>

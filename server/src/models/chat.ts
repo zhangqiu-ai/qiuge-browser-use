@@ -10,6 +10,7 @@ export interface ChatMessageCreate {
     | "file"
     | "audio"
     | "video"
+    | "folder"
     | "task"
     | "reference";
   task_id?: string;
@@ -23,6 +24,11 @@ export interface ChatMessageCreate {
   local_id?: string;
 }
 
+export interface FolderUploadEntry {
+  file: Express.Multer.File;
+  relativePath: string;
+}
+
 export interface ChatListItem {
   chat_id: string;
   chat_type: ChatType;
@@ -33,6 +39,7 @@ export interface ChatListItem {
   unread_count: number;
   is_pinned: boolean;
   is_muted: boolean;
+  member_count?: number;
 }
 
 export interface MarkReadPayload {

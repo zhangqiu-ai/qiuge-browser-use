@@ -1,6 +1,11 @@
 import { memo } from "react";
 import { Space, Button } from "antd";
-import { SmileOutlined, FileOutlined, LinkOutlined } from "@ant-design/icons";
+import {
+  SmileOutlined,
+  FileOutlined,
+  FolderOpenOutlined,
+  LinkOutlined,
+} from "@ant-design/icons";
 
 // 旧版本的接口（用于 ChatWindow）
 interface LegacyToolbarProps {
@@ -12,6 +17,7 @@ interface LegacyToolbarProps {
 // 新版本的接口（用于 UnifiedChatWindow）
 interface NewToolbarProps {
   onFileSelect: (files: File[]) => void;
+  onFolderSelect?: (files: File[], folderName: string) => void;
   onAddReference: () => void;
 }
 
@@ -37,6 +43,29 @@ export const Toolbar = memo<ToolbarProps>((props) => {
       };
       input.click();
     }
+  };
+
+  const handleFolderClick = () => {
+    if (isLegacyProps(props) || !props.onFolderSelect) {
+      return;
+    }
+    const onFolderSelect = props.onFolderSelect;
+    const input = document.createElement("input");
+    input.type = "file";
+    input.multiple = true;
+    (input as any).webkitdirectory = true;
+    input.onchange = (e) => {
+      const fileList = (e.target as HTMLInputElement).files;
+      if (!fileList || fileList.length === 0) return;
+      const files = Array.from(fileList);
+      const firstPath = (files[0] as any).webkitRelativePath as
+        | string
+        | undefined;
+      const folderName =
+        firstPath?.split("/")[0] || `文件夹_${Date.now().toString()}`;
+      onFolderSelect(files, folderName);
+    };
+    input.click();
   };
 
   // 处理引用选择
@@ -69,6 +98,15 @@ export const Toolbar = memo<ToolbarProps>((props) => {
           style={{ color: "#999" }}
           title="选择文件/图片（支持多选）"
         />
+        {!isLegacyProps(props) && (
+          <Button
+            type="text"
+            icon={<FolderOpenOutlined />}
+            onClick={handleFolderClick}
+            style={{ color: "#999" }}
+            title="选择文件夹（递归上传）"
+          />
+        )}
         <Button
           type="text"
           icon={<LinkOutlined />}

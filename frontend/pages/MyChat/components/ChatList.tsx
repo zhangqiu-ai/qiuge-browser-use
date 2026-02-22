@@ -35,6 +35,8 @@ export const ChatList = memo<ChatListProps>(
     const filteredChats = chats.filter((chat) =>
       chat.name.toLowerCase().includes(searchText.toLowerCase()),
     );
+    const pinnedChats = filteredChats.filter((chat) => chat.isPinned);
+    const normalChats = filteredChats.filter((chat) => !chat.isPinned);
 
     // 格式化时间显示
     const formatTime = (timestamp: string) => {
@@ -162,6 +164,155 @@ export const ChatList = memo<ChatListProps>(
       onSelectChat(groupId, "group");
     };
 
+    const renderChatItem = (chat: (typeof chats)[0]) => (
+      <Dropdown
+        trigger={["contextMenu"]}
+        menu={getContextMenu(chat)}
+        key={chat.id}
+      >
+        <List.Item
+          style={{
+            padding: "12px 16px",
+            cursor: "pointer",
+            backgroundColor:
+              selectedChatId === chat.id ? "#e7f4ff" : "transparent",
+            borderLeft:
+              selectedChatId === chat.id
+                ? "3px solid #1890ff"
+                : "3px solid transparent",
+          }}
+          onClick={() => onSelectChat(chat.id, chat.type)}
+          onMouseEnter={(e) => {
+            if (selectedChatId !== chat.id) {
+              e.currentTarget.style.backgroundColor = "#f7f7f7";
+            }
+          }}
+          onMouseLeave={(e) => {
+            if (selectedChatId !== chat.id) {
+              e.currentTarget.style.backgroundColor = "transparent";
+            }
+          }}
+        >
+          <List.Item.Meta
+            avatar={
+              <Badge
+                count={chat.unreadCount}
+                size="small"
+                overflowCount={99}
+                offset={[4, 4]}
+                styles={{
+                  indicator: {
+                    backgroundColor: "#ff4d4f",
+                    color: "#fff",
+                    fontSize: "12px",
+                    fontWeight: "bold",
+                    minWidth: "16px",
+                    zIndex: 10,
+                    height: "16px",
+                    borderRadius: "8px",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    border: "1px solid #fff",
+                    boxShadow: "0 0 4px rgba(0,0,0,0.2)",
+                  },
+                }}
+              >
+                <Avatar
+                  size={48}
+                  src={chat.avatar}
+                  style={{
+                    backgroundColor: chat.avatar
+                      ? "transparent"
+                      : chat.type === "group"
+                        ? "#ff7a45"
+                        : "#1890ff",
+                    fontSize: 16,
+                    color: "#ffffff",
+                  }}
+                >
+                  {!chat.avatar && chat.name.charAt(0)}
+                </Avatar>
+              </Badge>
+            }
+            title={
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  marginBottom: 4,
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  {chat.isPinned && (
+                    <Text type="secondary" style={{ fontSize: 12 }}>
+                      📌
+                    </Text>
+                  )}
+                  <Text
+                    strong={chat.unreadCount > 0}
+                    style={{
+                      fontSize: 16,
+                      color: chat.unreadCount > 0 ? "#262626" : "#595959",
+                    }}
+                  >
+                    {chat.name}
+                  </Text>
+                </div>
+                <Text
+                  type="secondary"
+                  style={{
+                    fontSize: 12,
+                    color: "#999",
+                  }}
+                >
+                  {formatTime(chat.lastMessageTime)}
+                </Text>
+              </div>
+            }
+            description={
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                }}
+              >
+                <Text
+                  type="secondary"
+                  ellipsis
+                  style={{
+                    fontSize: 13,
+                    color: "#999",
+                    maxWidth: "200px",
+                  }}
+                >
+                  {chat.lastMessage}
+                </Text>
+                {chat.muted && (
+                  <div
+                    style={{
+                      width: 16,
+                      height: 16,
+                      borderRadius: "50%",
+                      backgroundColor: "#d9d9d9",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      marginLeft: 8,
+                    }}
+                  >
+                    <Text style={{ fontSize: 10, color: "#fff" }}>🔇</Text>
+                  </div>
+                )}
+              </div>
+            }
+          />
+        </List.Item>
+      </Dropdown>
+    );
+
     return (
       <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
         {/* 搜索栏 */}
@@ -209,168 +360,38 @@ export const ChatList = memo<ChatListProps>(
           </Dropdown>
         </div>
 
-        {/* 置顶聊天区域 */}
-        <div style={{ padding: "8px 0" }}>
-          <Text
-            type="secondary"
-            style={{
-              fontSize: 12,
-              padding: "0 16px",
-              color: "#999",
-            }}
-          >
-            置顶聊天
-          </Text>
-        </div>
-
-        {/* 聊天列表 */}
         <div style={{ flex: 1, overflow: "auto" }}>
-          <List
-            dataSource={filteredChats}
-            renderItem={(chat) => (
-              <Dropdown
-                trigger={["contextMenu"]}
-                menu={getContextMenu(chat)}
-                key={chat.id}
-              >
-                <List.Item
+          {pinnedChats.length > 0 && (
+            <>
+              <div style={{ padding: "8px 0" }}>
+                <Text
+                  type="secondary"
                   style={{
-                    padding: "12px 16px",
-                    cursor: "pointer",
-                    backgroundColor:
-                      selectedChatId === chat.id ? "#e7f4ff" : "transparent",
-                    borderLeft:
-                      selectedChatId === chat.id
-                        ? "3px solid #1890ff"
-                        : "3px solid transparent",
-                  }}
-                  onClick={() => onSelectChat(chat.id, chat.type)}
-                  onMouseEnter={(e) => {
-                    if (selectedChatId !== chat.id) {
-                      e.currentTarget.style.backgroundColor = "#f7f7f7";
-                    }
-                  }}
-                  onMouseLeave={(e) => {
-                    if (selectedChatId !== chat.id) {
-                      e.currentTarget.style.backgroundColor = "transparent";
-                    }
+                    fontSize: 12,
+                    padding: "0 16px",
+                    color: "#999",
                   }}
                 >
-                  <List.Item.Meta
-                    avatar={
-                      <Badge
-                        count={chat.unreadCount}
-                        size="small"
-                        overflowCount={99}
-                        offset={[4, 4]}
-                        styles={{
-                          indicator: {
-                            backgroundColor: "#ff4d4f",
-                            color: "#fff",
-                            fontSize: "12px",
-                            fontWeight: "bold",
-                            minWidth: "16px",
-                            zIndex: 10,
-                            height: "16px",
-                            borderRadius: "8px",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            border: "1px solid #fff",
-                            boxShadow: "0 0 4px rgba(0,0,0,0.2)",
-                          },
-                        }}
-                      >
-                        <Avatar
-                          size={48}
-                          src={chat.avatar}
-                          style={{
-                            backgroundColor: chat.avatar
-                              ? "transparent"
-                              : chat.type === "group"
-                                ? "#ff7a45"
-                                : "#1890ff",
-                            fontSize: 16,
-                            color: "#ffffff",
-                          }}
-                        >
-                          {!chat.avatar && chat.name.charAt(0)}
-                        </Avatar>
-                      </Badge>
-                    }
-                    title={
-                      <div
-                        style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          marginBottom: 4,
-                        }}
-                      >
-                        <Text
-                          strong={chat.unreadCount > 0}
-                          style={{
-                            fontSize: 16,
-                            color: chat.unreadCount > 0 ? "#262626" : "#595959",
-                          }}
-                        >
-                          {chat.name}
-                        </Text>
-                        <Text
-                          type="secondary"
-                          style={{
-                            fontSize: 12,
-                            color: "#999",
-                          }}
-                        >
-                          {formatTime(chat.lastMessageTime)}
-                        </Text>
-                      </div>
-                    }
-                    description={
-                      <div
-                        style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                        }}
-                      >
-                        <Text
-                          type="secondary"
-                          ellipsis
-                          style={{
-                            fontSize: 13,
-                            color: "#999",
-                            maxWidth: "200px",
-                          }}
-                        >
-                          {chat.lastMessage}
-                        </Text>
-                        {chat.muted && (
-                          <div
-                            style={{
-                              width: 16,
-                              height: 16,
-                              borderRadius: "50%",
-                              backgroundColor: "#d9d9d9",
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              marginLeft: 8,
-                            }}
-                          >
-                            <Text style={{ fontSize: 10, color: "#fff" }}>
-                              🔇
-                            </Text>
-                          </div>
-                        )}
-                      </div>
-                    }
-                  />
-                </List.Item>
-              </Dropdown>
-            )}
-          />
+                  置顶聊天
+                </Text>
+              </div>
+              <List dataSource={pinnedChats} renderItem={renderChatItem} />
+            </>
+          )}
+
+          <div style={{ padding: "8px 0" }}>
+            <Text
+              type="secondary"
+              style={{
+                fontSize: 12,
+                padding: "0 16px",
+                color: "#999",
+              }}
+            >
+              聊天列表
+            </Text>
+          </div>
+          <List dataSource={normalChats} renderItem={renderChatItem} />
         </div>
 
         {/* 创建群聊弹窗 */}

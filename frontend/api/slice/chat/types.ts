@@ -17,6 +17,7 @@ export type MessageType =
   | "file"
   | "audio"
   | "video"
+  | "folder"
   | "task"
   | "reference";
 
@@ -99,6 +100,7 @@ export interface GroupMember {
   username?: string;
   nickname?: string;
   email: string;
+  avatar?: string;
   role?: "owner" | "admin" | "member";
   joined_at?: string;
 }
@@ -140,6 +142,7 @@ export interface ChatListItem {
   unread_count: number;
   is_pinned: boolean;
   is_muted: boolean;
+  member_count?: number;
 }
 
 // 文件上传响应
@@ -148,6 +151,21 @@ export interface FileUploadResponse {
   file_name: string;
   file_size: number;
   file_type: string;
+}
+
+export interface FolderSendResponse {
+  message_id: string;
+  folder_name: string;
+  root_path: string;
+  total_files: number;
+  total_size: number;
+  files: Array<{
+    relative_path: string;
+    file_url: string;
+    file_name: string;
+    file_size: number;
+    file_type: string;
+  }>;
 }
 
 // WebSocket消息格式
