@@ -58,6 +58,8 @@ export interface ChatMessage {
     username?: string;
     nickname?: string;
     email: string;
+    avatar?: string;
+    avatar_url?: string;
   };
   task?: {
     id: string;
@@ -101,6 +103,7 @@ export interface GroupMember {
   nickname?: string;
   email: string;
   avatar?: string;
+  avatar_url?: string;
   group_nickname?: string;
   role?: "owner" | "admin" | "member";
   joined_at?: string;

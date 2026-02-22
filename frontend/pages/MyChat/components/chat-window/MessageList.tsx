@@ -11,6 +11,8 @@ interface MessageListProps {
   currentUserAvatarUrl: string;
   chatType?: "private" | "group";
   showGroupMemberNickname?: boolean;
+  senderAvatarFallbackMap?: Record<string, string>;
+  privatePeerAvatar?: string;
   userInfo?: any;
   isCurrentUser?: (senderId: string) => boolean;
   onReplyMessage?: (msg: Message) => void;
@@ -23,6 +25,8 @@ export const MessageList = memo<MessageListProps>(
     currentUserAvatarUrl,
     chatType = "private",
     showGroupMemberNickname = true,
+    senderAvatarFallbackMap = {},
+    privatePeerAvatar,
     userInfo,
     isCurrentUser,
     onReplyMessage,
@@ -288,6 +292,8 @@ export const MessageList = memo<MessageListProps>(
                   formatMessageTime={formatMessageTime}
                   chatType={chatType}
                   showGroupMemberNickname={showGroupMemberNickname}
+                  senderAvatarFallbackMap={senderAvatarFallbackMap}
+                  privatePeerAvatar={privatePeerAvatar}
                   onReply={onReplyMessage}
                   onJumpToMessage={handleJumpToMessage}
                   multiForwardMode={multiForwardMode}

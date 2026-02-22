@@ -35,6 +35,23 @@ interface PendingFolder {
   totalSize: number;
 }
 
+interface GroupMemberAvatar {
+  id: string;
+  avatar?: string;
+  avatar_url?: string;
+}
+
+const MESSAGE_INPUT_HEIGHT_STORAGE_KEY = "chat_message_input_height";
+const MESSAGE_INPUT_DEFAULT_HEIGHT = 96;
+const MESSAGE_INPUT_MIN_HEIGHT = 72;
+const MESSAGE_INPUT_MAX_HEIGHT = 320;
+
+const clampInputHeight = (height: number) =>
+  Math.min(
+    MESSAGE_INPUT_MAX_HEIGHT,
+    Math.max(MESSAGE_INPUT_MIN_HEIGHT, height),
+  );
+
 export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
   ({ chatId, chatType }) => {
     const [messageText, setMessageText] = useState("");
@@ -50,11 +67,30 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
     const [pendingReplyMessage, setPendingReplyMessage] =
       useState<Message | null>(null);
     const [showReferenceModal, setShowReferenceModal] = useState(false);
+    const [senderAvatarFallbackMap, setSenderAvatarFallbackMap] = useState<
+      Record<string, string>
+    >({});
+    const [messageInputHeight, setMessageInputHeight] = useState<number>(() => {
+      const savedHeight = localStorage.getItem(
+        MESSAGE_INPUT_HEIGHT_STORAGE_KEY,
+      );
+      const parsedHeight = savedHeight ? Number.parseInt(savedHeight, 10) : NaN;
+      return Number.isFinite(parsedHeight)
+        ? clampInputHeight(parsedHeight)
+        : MESSAGE_INPUT_DEFAULT_HEIGHT;
+    });
+    const [isInputResizing, setIsInputResizing] = useState(false);
     const pendingFilesRef = useRef<PendingFile[]>([]);
     const pendingFoldersRef = useRef<PendingFolder[]>([]);
     const jumpToMessageRef = useRef<((messageId: string) => void) | null>(null);
+    const inputResizeStartYRef = useRef(0);
+    const inputResizeStartHeightRef = useRef(messageInputHeight);
+    const latestInputHeightRef = useRef(messageInputHeight);
+    const inputRafIdRef = useRef<number | null>(null);
+    const pendingInputHeightRef = useRef<number | null>(null);
 
-    const { messages, fetchMessages, groupSettingsMap } = useChatStore();
+    const { messages, fetchMessages, groupSettingsMap, getGroupDetail } =
+      useChatStore();
     const { userInfo, isLoggedIn } = useAuthStore();
 
     // 初始化WebSocket连接（仅用于接收消息）
@@ -79,8 +115,8 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
         console.log(
           `🔍 开始标记已读 - 聊天ID: ${chatId}, 聊天类型: ${chatType}`,
         );
-        console.log(`📝 总消息数: ${messages.length}`);
-        console.log(`📝 所有消息:`, messages);
+        // console.log(`📝 总消息数: ${messages.length}`);
+        // console.log(`📝 所有消息:`, messages);
 
         // 根据聊天类型过滤消息
         let chatMessages;
@@ -136,6 +172,44 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
       }
     }, [chatId, chatType, fetchMessages, markCurrentChatMessagesAsRead]);
 
+    useEffect(() => {
+      if (chatType !== "group") {
+        setSenderAvatarFallbackMap({});
+        return;
+      }
+
+      let isCancelled = false;
+
+      const loadGroupMemberAvatars = async () => {
+        try {
+          const detail = await getGroupDetail(chatId);
+          if (isCancelled) return;
+
+          const nextMap = (
+            (detail?.members || []) as GroupMemberAvatar[]
+          ).reduce(
+            (acc, member) => {
+              const avatar = member.avatar || member.avatar_url;
+              if (!member.id || !avatar) return acc;
+              acc[member.id] = avatar;
+              return acc;
+            },
+            {} as Record<string, string>,
+          );
+
+          setSenderAvatarFallbackMap(nextMap);
+        } catch {
+          if (!isCancelled) setSenderAvatarFallbackMap({});
+        }
+      };
+
+      loadGroupMemberAvatars();
+
+      return () => {
+        isCancelled = true;
+      };
+    }, [chatId, chatType, getGroupDetail]);
+
     // 当聊天ID改变时，标记消息为已读
     useEffect(() => {
       if (chatId) {
@@ -153,6 +227,74 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
         markCurrentChatMessagesAsRead();
       }
     }, [messages, markCurrentChatMessagesAsRead]);
+
+    useEffect(() => {
+      latestInputHeightRef.current = messageInputHeight;
+      localStorage.setItem(
+        MESSAGE_INPUT_HEIGHT_STORAGE_KEY,
+        messageInputHeight.toString(),
+      );
+    }, [messageInputHeight]);
+
+    useEffect(() => {
+      if (!isInputResizing) return;
+
+      const scheduleInputHeightUpdate = (nextHeight: number) => {
+        pendingInputHeightRef.current = nextHeight;
+        if (inputRafIdRef.current !== null) return;
+
+        inputRafIdRef.current = window.requestAnimationFrame(() => {
+          inputRafIdRef.current = null;
+          if (pendingInputHeightRef.current === null) return;
+          latestInputHeightRef.current = pendingInputHeightRef.current;
+          setMessageInputHeight(pendingInputHeightRef.current);
+          pendingInputHeightRef.current = null;
+        });
+      };
+
+      const handleMouseMove = (e: MouseEvent) => {
+        const delta = inputResizeStartYRef.current - e.clientY;
+        const nextHeight = clampInputHeight(
+          inputResizeStartHeightRef.current + delta,
+        );
+        if (nextHeight === latestInputHeightRef.current) return;
+        scheduleInputHeightUpdate(nextHeight);
+      };
+
+      const handleMouseUp = () => {
+        if (inputRafIdRef.current !== null) {
+          window.cancelAnimationFrame(inputRafIdRef.current);
+          inputRafIdRef.current = null;
+        }
+        const finalHeight =
+          pendingInputHeightRef.current ?? latestInputHeightRef.current;
+        pendingInputHeightRef.current = null;
+        latestInputHeightRef.current = finalHeight;
+        setMessageInputHeight(finalHeight);
+        setIsInputResizing(false);
+        localStorage.setItem(
+          MESSAGE_INPUT_HEIGHT_STORAGE_KEY,
+          finalHeight.toString(),
+        );
+      };
+
+      document.addEventListener("mousemove", handleMouseMove);
+      document.addEventListener("mouseup", handleMouseUp);
+      document.body.style.userSelect = "none";
+      document.body.style.cursor = "row-resize";
+
+      return () => {
+        document.removeEventListener("mousemove", handleMouseMove);
+        document.removeEventListener("mouseup", handleMouseUp);
+        if (inputRafIdRef.current !== null) {
+          window.cancelAnimationFrame(inputRafIdRef.current);
+          inputRafIdRef.current = null;
+        }
+        pendingInputHeightRef.current = null;
+        document.body.style.userSelect = "";
+        document.body.style.cursor = "";
+      };
+    }, [isInputResizing]);
 
     // 统一处理发送
     const handleSendAll = async (content: string) => {
@@ -381,6 +523,28 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
       setPendingReplyMessage(msg);
     };
 
+    const startInputResizing = (e: React.MouseEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      inputResizeStartYRef.current = e.clientY;
+      inputResizeStartHeightRef.current = latestInputHeightRef.current;
+      setIsInputResizing(true);
+    };
+
+    const resetInputHeight = () => {
+      if (inputRafIdRef.current !== null) {
+        window.cancelAnimationFrame(inputRafIdRef.current);
+        inputRafIdRef.current = null;
+      }
+      pendingInputHeightRef.current = null;
+      latestInputHeightRef.current = MESSAGE_INPUT_DEFAULT_HEIGHT;
+      setMessageInputHeight(MESSAGE_INPUT_DEFAULT_HEIGHT);
+      setIsInputResizing(false);
+      localStorage.setItem(
+        MESSAGE_INPUT_HEIGHT_STORAGE_KEY,
+        MESSAGE_INPUT_DEFAULT_HEIGHT.toString(),
+      );
+    };
+
     const currentChatInfo = getCurrentChat();
     const chatMessages = getChatMessages();
     const isGroupDissolved =
@@ -451,6 +615,10 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
           currentUserAvatarUrl={currentUserAvatarUrl}
           chatType={chatType}
           showGroupMemberNickname={showGroupMemberNickname}
+          senderAvatarFallbackMap={senderAvatarFallbackMap}
+          privatePeerAvatar={
+            chatType === "private" ? currentChatInfo.avatar : undefined
+          }
           userInfo={userInfo}
           isCurrentUser={(senderId) => senderId === userInfo?.id}
           onReplyMessage={handleReplyMessage}
@@ -463,6 +631,34 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
         <div
           style={{ backgroundColor: "#ffffff", borderTop: "1px solid #e8e8e8" }}
         >
+          {!isGroupDissolved && (
+            <div
+              onMouseDown={startInputResizing}
+              onDoubleClick={resetInputHeight}
+              style={{
+                height: 8,
+                marginTop: -4,
+                marginBottom: 4,
+                cursor: "row-resize",
+                borderRadius: 4,
+                backgroundColor: isInputResizing
+                  ? "rgba(24, 144, 255, 0.2)"
+                  : "transparent",
+                transition: "background-color 0.2s",
+              }}
+              title="拖拽调整高度，双击恢复默认"
+              onMouseEnter={(e) => {
+                if (!isInputResizing)
+                  e.currentTarget.style.backgroundColor =
+                    "rgba(24, 144, 255, 0.1)";
+              }}
+              onMouseLeave={(e) => {
+                if (!isInputResizing)
+                  e.currentTarget.style.backgroundColor = "transparent";
+              }}
+            />
+          )}
+
           {isGroupDissolved && (
             <div
               style={{
@@ -654,6 +850,8 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
                 value={messageText}
                 onChange={setMessageText}
                 onSend={(content) => handleSendAll(content)}
+                hideResizeHandle
+                textAreaHeight={messageInputHeight}
                 placeholder={
                   chatType === "group" ? "输入群聊消息..." : "输入消息..."
                 }

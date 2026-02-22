@@ -1,4 +1,4 @@
-import { useState, useEffect, memo } from "react";
+import { useState, useEffect, memo, useRef } from "react";
 import { Layout } from "antd";
 import { ChatList } from "../components/ChatList";
 import { UnifiedChatWindow } from "../components/shared";
@@ -7,6 +7,22 @@ import { useAuthStore } from "../../../stores";
 import { useChatSocket } from "../../../hooks/slice/useChatSocket";
 
 const { Sider, Content } = Layout;
+const CHAT_SIDER_WIDTH_STORAGE_KEY = "chat_sider_width";
+const CHAT_SIDER_MIN_WIDTH = 200;
+const CHAT_SIDER_MAX_WIDTH = 500;
+const CHAT_SIDER_DEFAULT_WIDTH = 250;
+
+const clampSiderWidth = (width: number) =>
+  Math.min(CHAT_SIDER_MAX_WIDTH, Math.max(CHAT_SIDER_MIN_WIDTH, width));
+
+const applySiderWidthStyle = (element: HTMLElement | null, width: number) => {
+  if (!element) return;
+  const widthPx = `${width}px`;
+  element.style.width = widthPx;
+  element.style.minWidth = widthPx;
+  element.style.maxWidth = widthPx;
+  element.style.flex = `0 0 ${widthPx}`;
+};
 
 export const Chat = memo(() => {
   const [selectedChatId, setSelectedChatId] = useState<string | null>(null);
@@ -16,54 +32,114 @@ export const Chat = memo(() => {
 
   // 侧边栏宽度状态与持久化
   const [siderWidth, setSiderWidth] = useState<number>(() => {
-    const saved = localStorage.getItem("chat_sider_width");
-    return saved ? parseInt(saved, 10) : 320;
+    const saved = localStorage.getItem(CHAT_SIDER_WIDTH_STORAGE_KEY);
+    const parsedWidth = saved ? Number.parseInt(saved, 10) : NaN;
+    return Number.isFinite(parsedWidth)
+      ? clampSiderWidth(parsedWidth)
+      : CHAT_SIDER_DEFAULT_WIDTH;
   });
   const [isResizing, setIsResizing] = useState(false);
+  const resizeStartXRef = useRef(0);
+  const resizeStartWidthRef = useRef(siderWidth);
+  const latestWidthRef = useRef(siderWidth);
+  const siderElementRef = useRef<HTMLElement | null>(null);
+  const rafIdRef = useRef<number | null>(null);
+  const pendingWidthRef = useRef<number | null>(null);
 
   const startResizing = (e: React.MouseEvent) => {
     e.preventDefault();
+    siderElementRef.current = e.currentTarget.closest(
+      ".ant-layout-sider",
+    ) as HTMLElement | null;
+    resizeStartXRef.current = e.clientX;
+    resizeStartWidthRef.current = latestWidthRef.current;
     setIsResizing(true);
   };
 
+  const resetSiderWidth = (e: React.MouseEvent<HTMLDivElement>) => {
+    siderElementRef.current = e.currentTarget.closest(
+      ".ant-layout-sider",
+    ) as HTMLElement | null;
+    if (rafIdRef.current !== null) {
+      window.cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
+    pendingWidthRef.current = null;
+    latestWidthRef.current = CHAT_SIDER_DEFAULT_WIDTH;
+    applySiderWidthStyle(siderElementRef.current, CHAT_SIDER_DEFAULT_WIDTH);
+    setSiderWidth(CHAT_SIDER_DEFAULT_WIDTH);
+    setIsResizing(false);
+    localStorage.setItem(
+      CHAT_SIDER_WIDTH_STORAGE_KEY,
+      CHAT_SIDER_DEFAULT_WIDTH.toString(),
+    );
+  };
+
   useEffect(() => {
+    latestWidthRef.current = siderWidth;
+  }, [siderWidth]);
+
+  useEffect(() => {
+    localStorage.setItem(CHAT_SIDER_WIDTH_STORAGE_KEY, siderWidth.toString());
+  }, [siderWidth]);
+
+  useEffect(() => {
+    if (!isResizing) return;
+
+    const scheduleWidthUpdate = (nextWidth: number) => {
+      pendingWidthRef.current = nextWidth;
+      if (rafIdRef.current !== null) return;
+
+      rafIdRef.current = window.requestAnimationFrame(() => {
+        rafIdRef.current = null;
+        if (pendingWidthRef.current === null) return;
+        const widthToApply = pendingWidthRef.current;
+        pendingWidthRef.current = null;
+        latestWidthRef.current = widthToApply;
+        applySiderWidthStyle(siderElementRef.current, widthToApply);
+      });
+    };
+
     const handleMouseMove = (e: MouseEvent) => {
-      if (!isResizing) return;
-      // 假设侧边栏是从屏幕左边缘开始，减去侧边菜单栏可能的宽度(假设布局左侧可能有其他菜单，具体视情况，如果是全屏布局则直接用 clientX)
-      // 使用更稳健的方式：这里假设 Sider 左边缘就在屏幕最左侧（或包含某个固定偏移）
-      // 由于 Layout 可能有嵌套，这里简单根据 e.clientX 调整。如果外层有左侧主导航，可能需要减去主导航宽度。
-      // 可以通过 getBoundingClientRect() 计算，这里简单使用一个合理的最小/最大值限制
-      let newWidth = e.clientX;
-      // 限制宽度范围
-      if (newWidth < 250) newWidth = 250;
-      if (newWidth > 500) newWidth = 500;
-      setSiderWidth(newWidth);
+      const delta = e.clientX - resizeStartXRef.current;
+      const nextWidth = clampSiderWidth(resizeStartWidthRef.current + delta);
+      if (nextWidth === latestWidthRef.current) return;
+      scheduleWidthUpdate(nextWidth);
     };
 
     const handleMouseUp = () => {
-      if (isResizing) {
-        setIsResizing(false);
-        localStorage.setItem("chat_sider_width", siderWidth.toString());
+      if (rafIdRef.current !== null) {
+        window.cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
       }
+
+      const finalWidth = pendingWidthRef.current ?? latestWidthRef.current;
+      pendingWidthRef.current = null;
+      latestWidthRef.current = finalWidth;
+      applySiderWidthStyle(siderElementRef.current, finalWidth);
+      setSiderWidth(finalWidth);
+      setIsResizing(false);
+      localStorage.setItem(CHAT_SIDER_WIDTH_STORAGE_KEY, finalWidth.toString());
     };
 
-    if (isResizing) {
-      document.addEventListener("mousemove", handleMouseMove);
-      document.addEventListener("mouseup", handleMouseUp);
-      // 拖拽时禁止选中文本
-      document.body.style.userSelect = "none";
-    } else {
-      document.removeEventListener("mousemove", handleMouseMove);
-      document.removeEventListener("mouseup", handleMouseUp);
-      document.body.style.userSelect = "";
-    }
+    document.addEventListener("mousemove", handleMouseMove);
+    document.addEventListener("mouseup", handleMouseUp);
+    // 拖拽时禁止选中文本，并统一鼠标样式避免闪动
+    document.body.style.userSelect = "none";
+    document.body.style.cursor = "col-resize";
 
     return () => {
       document.removeEventListener("mousemove", handleMouseMove);
       document.removeEventListener("mouseup", handleMouseUp);
+      if (rafIdRef.current !== null) {
+        window.cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
+      pendingWidthRef.current = null;
       document.body.style.userSelect = "";
+      document.body.style.cursor = "";
     };
-  }, [isResizing, siderWidth]);
+  }, [isResizing]);
 
   const { fetchChatList, chats, currentChat, fetchMessages, setCurrentChat } =
     useChatStore();
@@ -138,6 +214,7 @@ export const Chat = memo(() => {
         {/* 拖拽手柄 */}
         <div
           onMouseDown={startResizing}
+          onDoubleClick={resetSiderWidth}
           style={{
             position: "absolute",
             top: 0,
@@ -149,6 +226,7 @@ export const Chat = memo(() => {
             backgroundColor: isResizing ? "#1890ff" : "transparent",
             transition: "background-color 0.2s",
           }}
+          title="拖拽调整宽度，双击恢复默认"
           onMouseEnter={(e) => {
             if (!isResizing)
               e.currentTarget.style.backgroundColor = "rgba(24, 144, 255, 0.2)";

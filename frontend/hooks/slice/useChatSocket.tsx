@@ -35,7 +35,7 @@ export const useChatSocket = () => {
         token: token,
       },
     );
-    console.log("Chat WebSocket URL:", wsUrl);
+    // console.log("Chat WebSocket URL:", wsUrl);
 
     wsRef.current = new WebSocket(wsUrl);
 

@@ -89,6 +89,18 @@ export const userService = {
     const url = userApi.getUserAvatar.replace("{id}", id);
     // 获取axios实例的baseURL来构建完整URL
     const baseURL = myAxios.defaults.baseURL || "";
-    return `${baseURL}${url}`;
+    const fullUrl = `${baseURL}${url}`;
+
+    try {
+      const rawAuth = localStorage.getItem("auth-storage");
+      if (!rawAuth) return fullUrl;
+      const parsedAuth = JSON.parse(rawAuth);
+      const token = parsedAuth?.state?.token || "";
+      if (!token || /[?&]token=/.test(fullUrl)) return fullUrl;
+      const separator = fullUrl.includes("?") ? "&" : "?";
+      return `${fullUrl}${separator}token=${encodeURIComponent(token)}`;
+    } catch {
+      return fullUrl;
+    }
   },
 };

@@ -1,4 +1,4 @@
-import { memo, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import {
   Avatar,
   Typography,
@@ -40,6 +40,8 @@ interface MessageItemProps {
   formatMessageTime: (timestamp: string) => string;
   chatType?: "private" | "group";
   showGroupMemberNickname?: boolean;
+  senderAvatarFallbackMap?: Record<string, string>;
+  privatePeerAvatar?: string;
   onReply?: (msg: Message) => void;
   onJumpToMessage?: (messageId: string) => void;
   multiForwardMode?: boolean;
@@ -62,6 +64,8 @@ export const MessageItem = memo<MessageItemProps>(
     formatMessageTime,
     chatType = "private",
     showGroupMemberNickname = true,
+    senderAvatarFallbackMap = {},
+    privatePeerAvatar,
     onReply,
     onJumpToMessage,
     multiForwardMode = false,
@@ -78,11 +82,32 @@ export const MessageItem = memo<MessageItemProps>(
       null,
     );
     const [isBubbleHovered, setIsBubbleHovered] = useState(false);
+    const [senderAvatarLoadFailed, setSenderAvatarLoadFailed] = useState(false);
+
+    const firstMessageSenderId = msgs?.[0]?.sender?.id;
+    const firstMessageSenderAvatar = msgs?.[0]?.sender?.avatar;
+    const firstMessageSenderName = msgs?.[0]?.sender?.name;
+    const senderAvatarFallbackUrl =
+      (firstMessageSenderId
+        ? senderAvatarFallbackMap[firstMessageSenderId]
+        : undefined) ||
+      (!isMyMessage && chatType === "private"
+        ? privatePeerAvatar
+        : undefined) ||
+      (firstMessageSenderId
+        ? userService.getUserAvatarUrl(firstMessageSenderId)
+        : undefined);
+    const senderAvatarUrl = firstMessageSenderAvatar || senderAvatarFallbackUrl;
+
+    useEffect(() => {
+      setSenderAvatarLoadFailed(false);
+    }, [senderAvatarUrl, firstMessageSenderId]);
 
     if (!msgs || msgs.length === 0) return null;
 
     const firstMsg = msgs[0];
     const lastMsg = msgs[msgs.length - 1];
+    const senderInitial = firstMessageSenderName?.charAt(0) || "?";
     const selectedCount = msgs.filter((m) =>
       selectedForwardMessageIds.includes(m.id),
     ).length;
@@ -91,6 +116,7 @@ export const MessageItem = memo<MessageItemProps>(
       selectedCount > 0 && selectedCount < msgs.length;
     const shouldShowSenderMeta =
       !isMyMessage && (chatType !== "group" || showGroupMemberNickname);
+
     const toggleGroupSelection = () => {
       if (isGroupChecked) {
         msgs
@@ -736,21 +762,21 @@ export const MessageItem = memo<MessageItemProps>(
           {!isMyMessage && (
             <Avatar
               size={32}
-              src={
-                firstMsg.sender.avatar ||
-                (firstMsg.sender.id
-                  ? userService.getUserAvatarUrl(firstMsg.sender.id)
-                  : undefined)
-              }
+              src={senderAvatarLoadFailed ? undefined : senderAvatarUrl}
+              onError={() => {
+                setSenderAvatarLoadFailed(true);
+                return false;
+              }}
               style={{
                 marginRight: 8,
-                backgroundColor: firstMsg.sender.avatar
-                  ? "transparent"
-                  : "#52c41a",
+                backgroundColor:
+                  senderAvatarLoadFailed || !senderAvatarUrl
+                    ? "#52c41a"
+                    : "transparent",
                 color: "#ffffff",
               }}
             >
-              {!firstMsg.sender.avatar && firstMsg.sender.name.charAt(0)}
+              {senderInitial}
             </Avatar>
           )}
 

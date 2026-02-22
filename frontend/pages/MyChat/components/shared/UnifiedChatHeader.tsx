@@ -26,6 +26,7 @@ import {
   useChatStore,
   useContactStore,
 } from "../../../../stores";
+import { userService } from "../../../../api/slice/user";
 import type { Chat } from "../../../../stores/slice/useChatStore";
 
 const { Text } = Typography;
@@ -42,6 +43,7 @@ interface GroupMemberVM {
   nickname?: string;
   email?: string;
   avatar?: string;
+  avatar_url?: string;
   role?: "owner" | "admin" | "member";
   group_nickname?: string;
 }
@@ -157,6 +159,10 @@ export const UnifiedChatHeader = memo<UnifiedChatHeaderProps>(
       member.username ||
       member.email ||
       member.id;
+    const resolveMemberAvatar = (member: GroupMemberVM) =>
+      member.avatar ||
+      member.avatar_url ||
+      userService.getUserAvatarUrl(member.id);
 
     const handleSaveGroupInfo = async () => {
       if (groupDetail?.is_dissolved) {
@@ -382,7 +388,7 @@ export const UnifiedChatHeader = memo<UnifiedChatHeaderProps>(
                     style={{ textAlign: "center", minWidth: 0 }}
                     title={displayMemberName(member)}
                   >
-                    <Avatar size={36} src={member.avatar}>
+                    <Avatar size={36} src={resolveMemberAvatar(member)}>
                       {displayMemberName(member).charAt(0)}
                     </Avatar>
                     <div
@@ -618,7 +624,9 @@ export const UnifiedChatHeader = memo<UnifiedChatHeaderProps>(
                     }
                   >
                     <List.Item.Meta
-                      avatar={<Avatar size={28} src={member.avatar} />}
+                      avatar={
+                        <Avatar size={28} src={resolveMemberAvatar(member)} />
+                      }
                       title={displayMemberName(member)}
                       description={member.email || member.id}
                     />

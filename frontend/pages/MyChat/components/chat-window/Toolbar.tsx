@@ -104,7 +104,7 @@ export const Toolbar = memo<ToolbarProps>((props) => {
             icon={<FolderOpenOutlined />}
             onClick={handleFolderClick}
             style={{ color: "#999" }}
-            title="选择文件夹（递归上传）"
+            title="选择文件夹"
           />
         )}
         <Button

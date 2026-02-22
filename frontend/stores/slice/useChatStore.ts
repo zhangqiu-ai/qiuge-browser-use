@@ -15,6 +15,7 @@ import type {
   TaskUpdateNotification,
   UserTypingStatus,
 } from "../../api/slice/chat/types";
+import { userService } from "../../api/slice/user";
 import { useAuthStore } from "./useAuthStore";
 
 const resolveStoredToken = (): string => {
@@ -48,6 +49,15 @@ const toDisplayFileUrl = (rawUrl?: string): string | undefined => {
   const baseUrl = (getEnvironment.getUrl() || "").replace(/\/$/, "");
   const normalized = baseUrl ? `${baseUrl}${rawUrl}` : rawUrl;
   return appendToken(normalized);
+};
+
+const resolveUserAvatarUrl = (
+  senderId?: string,
+  rawAvatar?: string,
+): string | undefined => {
+  if (rawAvatar) return toDisplayFileUrl(rawAvatar);
+  if (!senderId) return undefined;
+  return userService.getUserAvatarUrl(senderId);
 };
 
 const extractGroupSettings = (
@@ -468,11 +478,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
       // 转换API消息格式为本地格式
       const messages = response.data.data.map((msg: ApiChatMessage) => {
         // 添加日志来检查文件URL
-        if (msg.file_url) {
-          console.log("📸 收到文件消息URL:", msg.file_url);
-          console.log("📸 文件名:", msg.file_name);
-          console.log("📸 文件类型:", msg.message_type);
-        }
+        // if (msg.file_url) {
+        //   console.log("📸 收到文件消息URL:", msg.file_url);
+        //   console.log("📸 文件名:", msg.file_name);
+        //   console.log("📸 文件类型:", msg.message_type);
+        // }
 
         const { userInfo } = useAuthStore.getState();
         const currentUserId = userInfo?.id || "";
@@ -490,7 +500,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
               msg.sender?.username ||
               msg.sender?.email ||
               "",
-            avatar: "",
+            avatar: resolveUserAvatarUrl(
+              msg.sender_id,
+              msg.sender?.avatar || msg.sender?.avatar_url,
+            ),
           },
           isRead: msg.read_by.includes(currentUserId || ""),
           imageUrl: toDisplayFileUrl(msg.file_url),
@@ -1111,7 +1124,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
       sender: {
         id: messageData.sender_id,
         name: messageData.sender?.name || "用户",
-        avatar: messageData.sender?.avatar || "",
+        avatar: resolveUserAvatarUrl(
+          messageData.sender_id,
+          messageData.sender?.avatar || messageData.sender?.avatar_url,
+        ),
       },
       isRead: false,
       imageUrl: toDisplayFileUrl(messageData.file_url),

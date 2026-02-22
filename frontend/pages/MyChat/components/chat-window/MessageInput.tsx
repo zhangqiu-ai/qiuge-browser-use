@@ -1,8 +1,25 @@
-import { memo, useRef } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { Input, Button } from "antd";
 import { SendOutlined } from "@ant-design/icons";
 
 const { TextArea } = Input;
+const MESSAGE_INPUT_HEIGHT_STORAGE_KEY = "chat_message_input_height";
+const MESSAGE_INPUT_DEFAULT_HEIGHT = 96;
+const MESSAGE_INPUT_MIN_HEIGHT = 72;
+const MESSAGE_INPUT_MAX_HEIGHT = 320;
+
+const clampInputHeight = (height: number) =>
+  Math.min(
+    MESSAGE_INPUT_MAX_HEIGHT,
+    Math.max(MESSAGE_INPUT_MIN_HEIGHT, height),
+  );
+
+const applyInputHeightStyle = (element: HTMLElement | null, height: number) => {
+  if (!element) return;
+  const heightPx = `${height}px`;
+  element.style.height = heightPx;
+  element.style.minHeight = heightPx;
+};
 
 // 原有的完整 props 接口（向后兼容）
 interface LegacyMessageInputProps {
@@ -30,7 +47,16 @@ interface SimpleMessageInputProps {
   pendingReferencesLength?: number;
 }
 
-type MessageInputProps = LegacyMessageInputProps | SimpleMessageInputProps;
+interface MessageInputUiProps {
+  textAreaHeight?: number;
+  hideResizeHandle?: boolean;
+  onResizeHandleMouseDown?: (e: React.MouseEvent<HTMLDivElement>) => void;
+  onResizeHandleDoubleClick?: () => void;
+  resizeHandleTitle?: string;
+}
+
+type MessageInputProps = (LegacyMessageInputProps | SimpleMessageInputProps) &
+  MessageInputUiProps;
 
 // 类型保护函数
 const isLegacyProps = (
@@ -41,6 +67,21 @@ const isLegacyProps = (
 
 export const MessageInput = memo<MessageInputProps>((props) => {
   const textAreaRef = useRef<any>(null);
+  const inputContainerRef = useRef<HTMLDivElement | null>(null);
+  const [isResizing, setIsResizing] = useState(false);
+  const [inputHeight, setInputHeight] = useState<number>(() => {
+    const savedHeight = localStorage.getItem(MESSAGE_INPUT_HEIGHT_STORAGE_KEY);
+    const parsedHeight = savedHeight ? Number.parseInt(savedHeight, 10) : NaN;
+    return Number.isFinite(parsedHeight)
+      ? clampInputHeight(parsedHeight)
+      : MESSAGE_INPUT_DEFAULT_HEIGHT;
+  });
+  const resizeStartYRef = useRef(0);
+  const resizeStartHeightRef = useRef(inputHeight);
+  const latestHeightRef = useRef(inputHeight);
+  const rafIdRef = useRef<number | null>(null);
+  const pendingHeightRef = useRef<number | null>(null);
+  const isHeightControlled = typeof props.textAreaHeight === "number";
 
   // 根据 props 类型决定如何获取值和方法
   const getText = () => {
@@ -96,6 +137,33 @@ export const MessageInput = memo<MessageInputProps>((props) => {
     pendingFoldersLength > 0 ||
     pendingReferencesLength > 0;
 
+  const startResizing = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (isHeightControlled) return;
+    e.preventDefault();
+    resizeStartYRef.current = e.clientY;
+    resizeStartHeightRef.current = latestHeightRef.current;
+    setIsResizing(true);
+  };
+
+  const resetInputHeight = () => {
+    if (isHeightControlled) return;
+    if (rafIdRef.current !== null) {
+      window.cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
+    pendingHeightRef.current = null;
+    latestHeightRef.current = MESSAGE_INPUT_DEFAULT_HEIGHT;
+    applyInputHeightStyle(
+      inputContainerRef.current,
+      MESSAGE_INPUT_DEFAULT_HEIGHT,
+    );
+    setInputHeight(MESSAGE_INPUT_DEFAULT_HEIGHT);
+    localStorage.setItem(
+      MESSAGE_INPUT_HEIGHT_STORAGE_KEY,
+      MESSAGE_INPUT_DEFAULT_HEIGHT.toString(),
+    );
+  };
+
   // 处理输入变化
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const value = e.target.value;
@@ -149,28 +217,140 @@ export const MessageInput = memo<MessageInputProps>((props) => {
     }
   };
 
+  useEffect(() => {
+    latestHeightRef.current = inputHeight;
+    applyInputHeightStyle(inputContainerRef.current, inputHeight);
+  }, [inputHeight]);
+
+  useEffect(() => {
+    if (isHeightControlled) return;
+    localStorage.setItem(
+      MESSAGE_INPUT_HEIGHT_STORAGE_KEY,
+      inputHeight.toString(),
+    );
+  }, [inputHeight, isHeightControlled]);
+
+  useEffect(() => {
+    if (!isResizing || isHeightControlled) return;
+
+    const scheduleHeightUpdate = (nextHeight: number) => {
+      pendingHeightRef.current = nextHeight;
+      if (rafIdRef.current !== null) return;
+
+      rafIdRef.current = window.requestAnimationFrame(() => {
+        rafIdRef.current = null;
+        if (pendingHeightRef.current === null) return;
+        const heightToApply = pendingHeightRef.current;
+        pendingHeightRef.current = null;
+        latestHeightRef.current = heightToApply;
+        applyInputHeightStyle(inputContainerRef.current, heightToApply);
+      });
+    };
+
+    const handleMouseMove = (e: MouseEvent) => {
+      const delta = resizeStartYRef.current - e.clientY;
+      const nextHeight = clampInputHeight(resizeStartHeightRef.current + delta);
+      if (nextHeight === latestHeightRef.current) return;
+      scheduleHeightUpdate(nextHeight);
+    };
+
+    const handleMouseUp = () => {
+      if (rafIdRef.current !== null) {
+        window.cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
+
+      const finalHeight = pendingHeightRef.current ?? latestHeightRef.current;
+      pendingHeightRef.current = null;
+      latestHeightRef.current = finalHeight;
+      applyInputHeightStyle(inputContainerRef.current, finalHeight);
+      setInputHeight(finalHeight);
+      setIsResizing(false);
+      localStorage.setItem(
+        MESSAGE_INPUT_HEIGHT_STORAGE_KEY,
+        finalHeight.toString(),
+      );
+    };
+
+    document.addEventListener("mousemove", handleMouseMove);
+    document.addEventListener("mouseup", handleMouseUp);
+    document.body.style.userSelect = "none";
+    document.body.style.cursor = "row-resize";
+
+    return () => {
+      document.removeEventListener("mousemove", handleMouseMove);
+      document.removeEventListener("mouseup", handleMouseUp);
+      if (rafIdRef.current !== null) {
+        window.cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
+      pendingHeightRef.current = null;
+      document.body.style.userSelect = "";
+      document.body.style.cursor = "";
+    };
+  }, [isResizing, isHeightControlled]);
+
+  const resolvedInputHeight = props.textAreaHeight ?? inputHeight;
+
   return (
     <div style={{ padding: "12px 20px" }}>
-      {/* 输入区域 */}
-      <div style={{ display: "flex", alignItems: "flex-end", gap: 8 }}>
-        <TextArea
-          ref={textAreaRef}
-          value={messageText}
-          onChange={handleInputChange}
-          onKeyDown={handleKeyPressEvent}
-          onPaste={handlePasteEvent}
-          onCompositionStart={handleCompositionStart}
-          onCompositionEnd={handleCompositionEnd}
-          placeholder={getPlaceholder()}
-          autoSize={{ minRows: 3, maxRows: 6 }}
+      {/* 输入框高度拖拽手柄 */}
+      {!props.hideResizeHandle && (
+        <div
+          onMouseDown={props.onResizeHandleMouseDown ?? startResizing}
+          onDoubleClick={props.onResizeHandleDoubleClick ?? resetInputHeight}
           style={{
-            flex: 1,
-            resize: "none",
-            border: "none",
-            boxShadow: "none",
-            fontSize: 14,
+            height: 8,
+            marginTop: -4,
+            marginBottom: 8,
+            cursor: "row-resize",
+            borderRadius: 4,
+            backgroundColor: isResizing
+              ? "rgba(24, 144, 255, 0.2)"
+              : "transparent",
+            transition: "background-color 0.2s",
+          }}
+          title={props.resizeHandleTitle ?? "拖拽调整高度，双击恢复默认"}
+          onMouseEnter={(e) => {
+            if (!isResizing)
+              e.currentTarget.style.backgroundColor = "rgba(24, 144, 255, 0.1)";
+          }}
+          onMouseLeave={(e) => {
+            if (!isResizing)
+              e.currentTarget.style.backgroundColor = "transparent";
           }}
         />
+      )}
+
+      {/* 输入区域 */}
+      <div style={{ display: "flex", alignItems: "flex-end", gap: 8 }}>
+        <div
+          ref={inputContainerRef}
+          style={{
+            flex: 1,
+            height: resolvedInputHeight,
+            minHeight: resolvedInputHeight,
+          }}
+        >
+          <TextArea
+            ref={textAreaRef}
+            value={messageText}
+            onChange={handleInputChange}
+            onKeyDown={handleKeyPressEvent}
+            onPaste={handlePasteEvent}
+            onCompositionStart={handleCompositionStart}
+            onCompositionEnd={handleCompositionEnd}
+            placeholder={getPlaceholder()}
+            autoSize={false}
+            style={{
+              height: "100%",
+              resize: "none",
+              border: "none",
+              boxShadow: "none",
+              fontSize: 14,
+            }}
+          />
+        </div>
         <Button
           type="primary"
           icon={<SendOutlined />}
