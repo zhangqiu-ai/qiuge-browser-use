@@ -9,6 +9,8 @@ import {
 import type {
   ChatMessage as ApiChatMessage,
   ChatListItem as ApiChatListItem,
+  ChatGroup as ApiChatGroup,
+  GroupMySettings as ApiGroupMySettings,
   MessageCreate,
   TaskUpdateNotification,
   UserTypingStatus,
@@ -48,6 +50,23 @@ const toDisplayFileUrl = (rawUrl?: string): string | undefined => {
   return appendToken(normalized);
 };
 
+const extractGroupSettings = (
+  group?: Pick<ApiChatGroup, "current_user_settings"> | null,
+): GroupSettingsState => {
+  const settings = group?.current_user_settings as
+    | ApiGroupMySettings
+    | undefined;
+  return {
+    is_pinned: !!settings?.is_pinned,
+    is_muted: !!settings?.is_muted,
+    group_nickname: settings?.group_nickname || "",
+    show_member_nickname:
+      settings?.show_member_nickname !== undefined
+        ? !!settings.show_member_nickname
+        : true,
+  };
+};
+
 export interface Chat {
   id: string;
   name: string;
@@ -58,6 +77,8 @@ export interface Chat {
   isPinned: boolean;
   muted: boolean;
   type: "private" | "group";
+  isDissolved?: boolean;
+  dissolvedAt?: string;
   memberCount?: number;
   members?: ChatMember[];
 }
@@ -146,6 +167,13 @@ export interface CreateGroupChatRequest {
   name: string;
 }
 
+interface GroupSettingsState {
+  is_pinned: boolean;
+  is_muted: boolean;
+  group_nickname: string;
+  show_member_nickname: boolean;
+}
+
 interface ChatState {
   // 状态
   chats: Chat[];
@@ -157,6 +185,7 @@ interface ChatState {
   isConnected: boolean;
   typingUsers: Map<string, UserTypingStatus[]>;
   onlineUsers: string[];
+  groupSettingsMap: Record<string, GroupSettingsState>;
 
   // WebSocket相关
   initWebSocket: (token: string) => Promise<void>;
@@ -204,8 +233,17 @@ interface ChatState {
   getGroupDetail: (groupId: string) => Promise<any>;
   updateGroupChat: (
     groupId: string,
-    payload: { name?: string; avatar?: string; description?: string },
+    payload: { name?: string; avatar?: string; announcement?: string },
   ) => Promise<void>;
+  updateMyGroupSettings: (
+    groupId: string,
+    payload: {
+      group_nickname?: string;
+      show_member_nickname?: boolean;
+      is_muted?: boolean;
+    },
+  ) => Promise<void>;
+  dissolveGroupChat: (groupId: string) => Promise<void>;
   addGroupMembers: (groupId: string, userIds: string[]) => Promise<void>;
   removeGroupMembers: (groupId: string, userIds: string[]) => Promise<void>;
 
@@ -259,6 +297,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   isConnected: false,
   typingUsers: new Map(),
   onlineUsers: [],
+  groupSettingsMap: {},
 
   // WebSocket初始化
   initWebSocket: async (token: string) => {
@@ -327,6 +366,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
             content: `你已被移出群聊：${groupName}`,
             duration: 3,
           });
+        } else if (reason === "group_dissolved") {
+          message.warning({
+            content: `群聊已解散：${groupName}`,
+            duration: 4,
+          });
         }
 
         get()
@@ -389,6 +433,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
         isPinned: item.is_pinned,
         muted: item.is_muted,
         type: item.chat_type,
+        isDissolved: !!item.is_dissolved,
+        dissolvedAt: item.dissolved_at,
         memberCount: item.member_count,
       }));
 
@@ -484,6 +530,14 @@ export const useChatStore = create<ChatState>((set, get) => ({
     messageData: SendMessageRequest,
   ) => {
     try {
+      if (chatType === "group") {
+        const targetChat = get().chats.find((chat) => chat.id === chatId);
+        if (targetChat?.isDissolved) {
+          message.warning("该群聊已解散，无法发送消息");
+          return;
+        }
+      }
+
       const createData: MessageCreate = {
         content: messageData.content,
         message_type: messageData.type,
@@ -575,6 +629,14 @@ export const useChatStore = create<ChatState>((set, get) => ({
     chatType: "private" | "group",
     messageData: SendMessageRequest,
   ) => {
+    if (chatType === "group") {
+      const targetChat = get().chats.find((chat) => chat.id === chatId);
+      if (targetChat?.isDissolved) {
+        message.warning("该群聊已解散，无法发送消息");
+        return;
+      }
+    }
+
     const wsManager = getWebSocketManager();
     if (!wsManager || !wsManager.isConnected()) {
       console.warn("⚠️ WebSocket未连接，使用HTTP API发送消息");
@@ -681,6 +743,14 @@ export const useChatStore = create<ChatState>((set, get) => ({
     customContent?: string,
   ) => {
     try {
+      if (chatType === "group") {
+        const targetChat = get().chats.find((chat) => chat.id === chatId);
+        if (targetChat?.isDissolved) {
+          message.warning("该群聊已解散，无法发送消息");
+          return;
+        }
+      }
+
       // 确定消息类型
       let messageType: "image" | "file" | "audio" | "video" = "file";
       if (fileInfo.file_type.startsWith("image/")) {
@@ -772,6 +842,25 @@ export const useChatStore = create<ChatState>((set, get) => ({
   getGroupDetail: async (groupId: string) => {
     try {
       const response = await chatApi.groups.getGroup(groupId);
+      const nextSettings = extractGroupSettings(response.data);
+      const chats = get().chats.map((chat) =>
+        chat.id === groupId
+          ? {
+              ...chat,
+              muted: nextSettings.is_muted,
+              isPinned: nextSettings.is_pinned || chat.isPinned,
+              isDissolved: !!response.data.is_dissolved,
+              dissolvedAt: response.data.dissolved_at,
+            }
+          : chat,
+      );
+      set({
+        chats,
+        groupSettingsMap: {
+          ...get().groupSettingsMap,
+          [groupId]: nextSettings,
+        },
+      });
       return response.data;
     } catch (error) {
       console.error("获取群详情失败:", error);
@@ -782,11 +871,74 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   updateGroupChat: async (groupId: string, payload) => {
     try {
-      await chatApi.groups.update(groupId, payload);
+      const response = await chatApi.groups.update(groupId, payload);
+      const nextSettings = extractGroupSettings(response.data);
+      set({
+        chats: get().chats.map((chat) =>
+          chat.id === groupId
+            ? {
+                ...chat,
+                isDissolved: !!response.data.is_dissolved,
+                dissolvedAt: response.data.dissolved_at,
+              }
+            : chat,
+        ),
+        groupSettingsMap: {
+          ...get().groupSettingsMap,
+          [groupId]: nextSettings,
+        },
+      });
       await get().fetchChatList();
     } catch (error) {
       console.error("更新群信息失败:", error);
       message.error("更新群信息失败");
+      throw error;
+    }
+  },
+
+  dissolveGroupChat: async (groupId: string) => {
+    try {
+      await chatApi.groups.dissolve(groupId);
+      set({
+        chats: get().chats.map((chat) =>
+          chat.id === groupId
+            ? {
+                ...chat,
+                isDissolved: true,
+                dissolvedAt: new Date().toISOString(),
+              }
+            : chat,
+        ),
+      });
+      await get().fetchChatList();
+      if (get().currentChat?.id === groupId) {
+        get().setCurrentChat(groupId);
+      }
+    } catch (error) {
+      console.error("解散群聊失败:", error);
+      message.error("解散群聊失败");
+      throw error;
+    }
+  },
+
+  updateMyGroupSettings: async (groupId: string, payload) => {
+    try {
+      const response = await chatApi.groups.updateMySettings(groupId, payload);
+      const nextSettings = extractGroupSettings(response.data);
+      const chats = get().chats.map((chat) =>
+        chat.id === groupId ? { ...chat, muted: nextSettings.is_muted } : chat,
+      );
+      set({
+        chats,
+        groupSettingsMap: {
+          ...get().groupSettingsMap,
+          [groupId]: nextSettings,
+        },
+      });
+      await get().fetchChatList();
+    } catch (error) {
+      console.error("更新个人群设置失败:", error);
+      message.error("更新个人群设置失败");
       throw error;
     }
   },
@@ -1061,7 +1213,24 @@ export const useChatStore = create<ChatState>((set, get) => ({
       const updatedChats = get().chats.map((item) =>
         item.id === chatId ? { ...item, isPinned: nextPinned } : item,
       );
-      set({ chats: updatedChats });
+      set({
+        chats: updatedChats,
+        groupSettingsMap:
+          chat.type === "group"
+            ? {
+                ...get().groupSettingsMap,
+                [chatId]: {
+                  ...(get().groupSettingsMap[chatId] || {
+                    group_nickname: "",
+                    show_member_nickname: true,
+                    is_muted: chat.muted,
+                    is_pinned: false,
+                  }),
+                  is_pinned: nextPinned,
+                },
+              }
+            : get().groupSettingsMap,
+      });
 
       await chatApi.chatList.pinChat(chatId, chat.type, nextPinned);
       await get().fetchChatList();
@@ -1075,6 +1244,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
   // 静音聊天
   muteChat: async (chatId: string, muted: boolean) => {
     try {
+      const targetChat = get().chats.find((chat) => chat.id === chatId);
+      if (targetChat?.type === "group") {
+        await get().updateMyGroupSettings(chatId, { is_muted: muted });
+        return;
+      }
+
       const { chats } = get();
       const updatedChats = chats.map((chat) =>
         chat.id === chatId ? { ...chat, muted } : chat,

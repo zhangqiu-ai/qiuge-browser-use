@@ -10,6 +10,7 @@ interface MessageListProps {
   messages: Message[];
   currentUserAvatarUrl: string;
   chatType?: "private" | "group";
+  showGroupMemberNickname?: boolean;
   userInfo?: any;
   isCurrentUser?: (senderId: string) => boolean;
   onReplyMessage?: (msg: Message) => void;
@@ -21,6 +22,7 @@ export const MessageList = memo<MessageListProps>(
     messages,
     currentUserAvatarUrl,
     chatType = "private",
+    showGroupMemberNickname = true,
     userInfo,
     isCurrentUser,
     onReplyMessage,
@@ -251,7 +253,9 @@ export const MessageList = memo<MessageListProps>(
             const isMyMessage = checkIsCurrentUser(firstMsg.sender.id);
 
             return (
-              <div key={`group-${firstMsg.localId || firstMsg.id}`}>
+              <div
+                key={`group-${firstMsg.localId || "nolocal"}-${firstMsg.id}`}
+              >
                 {/* 日期分隔符 */}
                 {showDate && formatMessageDate(firstMsg.timestamp) && (
                   <div
@@ -283,6 +287,7 @@ export const MessageList = memo<MessageListProps>(
                   userInfo={userInfo}
                   formatMessageTime={formatMessageTime}
                   chatType={chatType}
+                  showGroupMemberNickname={showGroupMemberNickname}
                   onReply={onReplyMessage}
                   onJumpToMessage={handleJumpToMessage}
                   multiForwardMode={multiForwardMode}

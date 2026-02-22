@@ -58,6 +58,14 @@ export class ChatRoutes {
       apiPaths.chat.updateGroup.replace("{group_id}", ":groupId"),
       this.updateGroup.bind(this),
     );
+    this.router.put(
+      apiPaths.chat.dissolveGroup.replace("{group_id}", ":groupId"),
+      this.dissolveGroup.bind(this),
+    );
+    this.router.put(
+      apiPaths.chat.updateMyGroupSettings.replace("{group_id}", ":groupId"),
+      this.updateMyGroupSettings.bind(this),
+    );
     this.router.post(
       apiPaths.chat.addMembers.replace("{group_id}", ":groupId"),
       this.addMembers.bind(this),
@@ -207,10 +215,54 @@ export class ChatRoutes {
       if (error.message === "group not found") {
         return res.status(404).json({ error: "群聊不存在" });
       }
+      if (error.message === "group dissolved") {
+        return res.status(400).json({ error: "群聊已解散" });
+      }
       if (error.message === "no permission") {
         return res.status(403).json({ error: "无权限修改群聊" });
       }
       res.status(400).json({ error: error.message || "更新群聊失败" });
+    }
+  }
+
+  private async dissolveGroup(req: Request, res: Response) {
+    try {
+      const userId = this.getUserId(req);
+      const groupId = req.params.groupId;
+      const data = await this.chatService.dissolveGroup(userId, groupId);
+      res.json(data);
+    } catch (error: any) {
+      if (error.message === "unauthorized") {
+        return res.status(401).json({ error: "未认证" });
+      }
+      if (error.message === "group not found") {
+        return res.status(404).json({ error: "群聊不存在" });
+      }
+      if (error.message === "no permission") {
+        return res.status(403).json({ error: "无权限解散群聊" });
+      }
+      res.status(400).json({ error: error.message || "解散群聊失败" });
+    }
+  }
+
+  private async updateMyGroupSettings(req: Request, res: Response) {
+    try {
+      const userId = this.getUserId(req);
+      const groupId = req.params.groupId;
+      const data = await this.chatService.updateMyGroupSettings(
+        userId,
+        groupId,
+        req.body || {},
+      );
+      res.json(data);
+    } catch (error: any) {
+      if (error.message === "unauthorized") {
+        return res.status(401).json({ error: "未认证" });
+      }
+      if (error.message === "group not found") {
+        return res.status(404).json({ error: "群聊不存在" });
+      }
+      res.status(400).json({ error: error.message || "更新个人群设置失败" });
     }
   }
 
@@ -299,6 +351,9 @@ export class ChatRoutes {
       if (error.message === "unauthorized") {
         return res.status(401).json({ error: "未认证" });
       }
+      if (error.message === "group dissolved") {
+        return res.status(400).json({ error: "群聊已解散，无法发送消息" });
+      }
       res.status(400).json({ error: error.message || "发送消息失败" });
     }
   }
@@ -324,6 +379,15 @@ export class ChatRoutes {
   private async sendFileMessage(req: Request, res: Response) {
     try {
       const userId = this.getUserId(req);
+      if (req.body?.group_id) {
+        const group = await this.chatService.getGroup(
+          userId,
+          req.body.group_id,
+        );
+        if ((group as any)?.is_dissolved) {
+          return res.status(400).json({ error: "群聊已解散，无法发送消息" });
+        }
+      }
       const uploadedFile = req.file;
       if (!uploadedFile) {
         return res.status(400).json({ error: "文件不能为空" });
@@ -357,6 +421,9 @@ export class ChatRoutes {
       if (error.message === "unauthorized") {
         return res.status(401).json({ error: "未认证" });
       }
+      if (error.message === "group dissolved") {
+        return res.status(400).json({ error: "群聊已解散，无法发送消息" });
+      }
       res.status(400).json({ error: error.message || "发送文件消息失败" });
     }
   }
@@ -364,6 +431,15 @@ export class ChatRoutes {
   private async sendFolderMessage(req: Request, res: Response) {
     try {
       const userId = this.getUserId(req);
+      if (req.body?.group_id) {
+        const group = await this.chatService.getGroup(
+          userId,
+          req.body.group_id,
+        );
+        if ((group as any)?.is_dissolved) {
+          return res.status(400).json({ error: "群聊已解散，无法发送消息" });
+        }
+      }
       const uploadedFiles = (req.files || []) as Express.Multer.File[];
       if (!uploadedFiles.length) {
         return res.status(400).json({ error: "文件夹不能为空" });
@@ -420,6 +496,9 @@ export class ChatRoutes {
     } catch (error: any) {
       if (error.message === "unauthorized") {
         return res.status(401).json({ error: "未认证" });
+      }
+      if (error.message === "group dissolved") {
+        return res.status(400).json({ error: "群聊已解散，无法发送消息" });
       }
       res.status(400).json({ error: error.message || "发送文件夹消息失败" });
     }

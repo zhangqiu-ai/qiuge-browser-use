@@ -95,6 +95,11 @@ export const useChatSocket = () => {
               content: `你已被移出群聊：${groupName}`,
               duration: 3,
             });
+          } else if (reason === "group_dissolved") {
+            message.warning({
+              content: `群聊已解散：${groupName}`,
+              duration: 4,
+            });
           }
 
           void fetchChatList();

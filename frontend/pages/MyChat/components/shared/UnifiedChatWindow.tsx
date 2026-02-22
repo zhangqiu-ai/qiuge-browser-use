@@ -54,7 +54,7 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
     const pendingFoldersRef = useRef<PendingFolder[]>([]);
     const jumpToMessageRef = useRef<((messageId: string) => void) | null>(null);
 
-    const { messages, fetchMessages } = useChatStore();
+    const { messages, fetchMessages, groupSettingsMap } = useChatStore();
     const { userInfo, isLoggedIn } = useAuthStore();
 
     // 初始化WebSocket连接（仅用于接收消息）
@@ -383,6 +383,12 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
 
     const currentChatInfo = getCurrentChat();
     const chatMessages = getChatMessages();
+    const isGroupDissolved =
+      chatType === "group" ? !!currentChatInfo?.isDissolved : false;
+    const showGroupMemberNickname =
+      chatType !== "group"
+        ? true
+        : (groupSettingsMap[chatId]?.show_member_nickname ?? true);
 
     if (!currentChatInfo) {
       return (
@@ -444,6 +450,7 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
           messages={chatMessages}
           currentUserAvatarUrl={currentUserAvatarUrl}
           chatType={chatType}
+          showGroupMemberNickname={showGroupMemberNickname}
           userInfo={userInfo}
           isCurrentUser={(senderId) => senderId === userInfo?.id}
           onReplyMessage={handleReplyMessage}
@@ -456,181 +463,208 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
         <div
           style={{ backgroundColor: "#ffffff", borderTop: "1px solid #e8e8e8" }}
         >
-          {/* 工具栏 */}
-          <Toolbar
-            onFileSelect={handleFileSelect}
-            onFolderSelect={handleFolderSelect}
-            onAddReference={handleAddReference}
-          />
-
-          {/* 待发送引用预览 */}
-          {pendingReferences.length > 0 && (
-            <div style={{ padding: "8px 20px 0 20px" }}>
-              {pendingReferences.map((ref, index) => (
-                <div
-                  key={index}
-                  style={{
-                    position: "relative",
-                    display: "inline-block",
-                    marginRight: 8,
-                    marginBottom: 8,
-                    verticalAlign: "top",
-                  }}
-                >
-                  <ReferenceCard message={ref as Message} compact />
-                  <button
-                    onClick={() => handleRemoveReference(index)}
-                    style={{
-                      position: "absolute",
-                      top: -8,
-                      right: -8,
-                      background: "#ff4d4f",
-                      color: "white",
-                      border: "none",
-                      borderRadius: "50%",
-                      width: 20,
-                      height: 20,
-                      cursor: "pointer",
-                      fontSize: 12,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      zIndex: 10,
-                    }}
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
+          {isGroupDissolved && (
+            <div
+              style={{
+                margin: "10px 16px",
+                padding: "10px 12px",
+                background: "#fff1f0",
+                border: "1px solid #ffccc7",
+                borderRadius: 6,
+                color: "#cf1322",
+                fontSize: 13,
+                fontWeight: 600,
+              }}
+            >
+              该群聊已解散
             </div>
           )}
 
-          {/* 待发送文件预览 */}
-          {pendingFiles.length > 0 && (
-            <FilePreview
-              pendingFiles={pendingFiles}
-              removePendingFile={handleRemoveFile}
-            />
-          )}
+          {!isGroupDissolved && (
+            <>
+              {/* 工具栏 */}
+              <Toolbar
+                onFileSelect={handleFileSelect}
+                onFolderSelect={handleFolderSelect}
+                onAddReference={handleAddReference}
+              />
 
-          {pendingFolders.length > 0 && (
-            <div style={{ padding: "8px 20px 0 20px" }}>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                {pendingFolders.map((folder) => (
+              {/* 待发送引用预览 */}
+              {pendingReferences.length > 0 && (
+                <div style={{ padding: "8px 20px 0 20px" }}>
+                  {pendingReferences.map((ref, index) => (
+                    <div
+                      key={index}
+                      style={{
+                        position: "relative",
+                        display: "inline-block",
+                        marginRight: 8,
+                        marginBottom: 8,
+                        verticalAlign: "top",
+                      }}
+                    >
+                      <ReferenceCard message={ref as Message} compact />
+                      <button
+                        onClick={() => handleRemoveReference(index)}
+                        style={{
+                          position: "absolute",
+                          top: -8,
+                          right: -8,
+                          background: "#ff4d4f",
+                          color: "white",
+                          border: "none",
+                          borderRadius: "50%",
+                          width: 20,
+                          height: 20,
+                          cursor: "pointer",
+                          fontSize: 12,
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          zIndex: 10,
+                        }}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* 待发送文件预览 */}
+              {pendingFiles.length > 0 && (
+                <FilePreview
+                  pendingFiles={pendingFiles}
+                  removePendingFile={handleRemoveFile}
+                />
+              )}
+
+              {pendingFolders.length > 0 && (
+                <div style={{ padding: "8px 20px 0 20px" }}>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    {pendingFolders.map((folder) => (
+                      <div
+                        key={folder.id}
+                        style={{
+                          border: "1px solid #d9d9d9",
+                          borderRadius: 6,
+                          background: "#fff",
+                          padding: "8px 10px",
+                          minWidth: 220,
+                          position: "relative",
+                        }}
+                      >
+                        <div style={{ fontSize: 13, fontWeight: 600 }}>
+                          📁 {folder.folderName}
+                        </div>
+                        <div
+                          style={{
+                            fontSize: 12,
+                            color: "#8c8c8c",
+                            marginTop: 2,
+                          }}
+                        >
+                          {folder.files.length} 个文件 ·{" "}
+                          {(folder.totalSize / 1024 / 1024).toFixed(2)} MB
+                        </div>
+                        <button
+                          onClick={() => handleRemoveFolder(folder.id)}
+                          style={{
+                            position: "absolute",
+                            top: 4,
+                            right: 4,
+                            border: "none",
+                            background: "transparent",
+                            color: "#999",
+                            cursor: "pointer",
+                          }}
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 待回复历史消息预览 */}
+              {pendingReplyMessage && (
+                <div
+                  style={{
+                    padding: "8px 20px 0 20px",
+                  }}
+                >
                   <div
-                    key={folder.id}
                     style={{
-                      border: "1px solid #d9d9d9",
+                      borderLeft: "3px solid #1890ff",
+                      background: "#f5f7fa",
                       borderRadius: 6,
-                      background: "#fff",
-                      padding: "8px 10px",
-                      minWidth: 220,
+                      padding: "6px 8px",
                       position: "relative",
+                      cursor: "pointer",
                     }}
+                    onClick={() => {
+                      if (pendingReplyMessage?.id) {
+                        jumpToMessageRef.current?.(pendingReplyMessage.id);
+                      }
+                    }}
+                    title="点击跳转到历史消息"
                   >
-                    <div style={{ fontSize: 13, fontWeight: 600 }}>
-                      📁 {folder.folderName}
+                    <div
+                      style={{ fontSize: 12, color: "#666", marginBottom: 2 }}
+                    >
+                      回复 {pendingReplyMessage.sender.name || "历史消息"}
                     </div>
                     <div
-                      style={{ fontSize: 12, color: "#8c8c8c", marginTop: 2 }}
+                      style={{
+                        fontSize: 12,
+                        color: "#999",
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        maxWidth: 360,
+                      }}
                     >
-                      {folder.files.length} 个文件 ·{" "}
-                      {(folder.totalSize / 1024 / 1024).toFixed(2)} MB
+                      {pendingReplyMessage.content ||
+                        `[${pendingReplyMessage.type}]`}
                     </div>
                     <button
-                      onClick={() => handleRemoveFolder(folder.id)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setPendingReplyMessage(null);
+                      }}
                       style={{
                         position: "absolute",
-                        top: 4,
-                        right: 4,
+                        right: 8,
+                        top: 6,
                         border: "none",
                         background: "transparent",
                         color: "#999",
                         cursor: "pointer",
                       }}
                     >
-                      ✕
+                      ×
                     </button>
                   </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* 待回复历史消息预览 */}
-          {pendingReplyMessage && (
-            <div
-              style={{
-                padding: "8px 20px 0 20px",
-              }}
-            >
-              <div
-                style={{
-                  borderLeft: "3px solid #1890ff",
-                  background: "#f5f7fa",
-                  borderRadius: 6,
-                  padding: "6px 8px",
-                  position: "relative",
-                  cursor: "pointer",
-                }}
-                onClick={() => {
-                  if (pendingReplyMessage?.id) {
-                    jumpToMessageRef.current?.(pendingReplyMessage.id);
-                  }
-                }}
-                title="点击跳转到历史消息"
-              >
-                <div style={{ fontSize: 12, color: "#666", marginBottom: 2 }}>
-                  回复 {pendingReplyMessage.sender.name || "历史消息"}
                 </div>
-                <div
-                  style={{
-                    fontSize: 12,
-                    color: "#999",
-                    whiteSpace: "nowrap",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    maxWidth: 360,
-                  }}
-                >
-                  {pendingReplyMessage.content ||
-                    `[${pendingReplyMessage.type}]`}
-                </div>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setPendingReplyMessage(null);
-                  }}
-                  style={{
-                    position: "absolute",
-                    right: 8,
-                    top: 6,
-                    border: "none",
-                    background: "transparent",
-                    color: "#999",
-                    cursor: "pointer",
-                  }}
-                >
-                  ×
-                </button>
-              </div>
-            </div>
-          )}
+              )}
 
-          {/* 消息输入框 */}
-          <MessageInput
-            value={messageText}
-            onChange={setMessageText}
-            onSend={(content) => handleSendAll(content)}
-            placeholder={
-              chatType === "group" ? "输入群聊消息..." : "输入消息..."
-            }
-            isComposing={isComposing}
-            onComposingChange={setIsComposing}
-            pendingFilesLength={pendingFiles.length}
-            pendingFoldersLength={pendingFolders.length}
-            pendingReferencesLength={pendingReferences.length}
-          />
+              {/* 消息输入框 */}
+              <MessageInput
+                value={messageText}
+                onChange={setMessageText}
+                onSend={(content) => handleSendAll(content)}
+                placeholder={
+                  chatType === "group" ? "输入群聊消息..." : "输入消息..."
+                }
+                isComposing={isComposing}
+                onComposingChange={setIsComposing}
+                pendingFilesLength={pendingFiles.length}
+                pendingFoldersLength={pendingFolders.length}
+                pendingReferencesLength={pendingReferences.length}
+              />
+            </>
+          )}
         </div>
 
         {/* 数据引用选择弹窗 */}

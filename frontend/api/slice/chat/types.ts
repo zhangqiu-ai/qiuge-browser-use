@@ -101,17 +101,29 @@ export interface GroupMember {
   nickname?: string;
   email: string;
   avatar?: string;
+  group_nickname?: string;
   role?: "owner" | "admin" | "member";
   joined_at?: string;
+}
+
+export interface GroupMySettings {
+  is_pinned: boolean;
+  is_muted: boolean;
+  group_nickname: string;
+  show_member_nickname: boolean;
 }
 
 // 群组接口
 export interface ChatGroup {
   id: string;
   name: string;
+  announcement?: string;
   description?: string;
   avatar?: string;
   owner_id: string;
+  is_dissolved?: boolean;
+  dissolved_at?: string;
+  dissolved_by_id?: string;
   max_members: number;
   is_public: boolean;
   allow_invite: boolean;
@@ -122,6 +134,7 @@ export interface ChatGroup {
   // 扩展字段
   members: GroupMember[];
   member_count: number;
+  current_user_settings?: GroupMySettings;
 }
 
 // 创建群组请求
@@ -129,6 +142,12 @@ export interface GroupCreate {
   name: string;
   description?: string;
   member_ids: string[];
+}
+
+export interface GroupMySettingsUpdate {
+  group_nickname?: string;
+  show_member_nickname?: boolean;
+  is_muted?: boolean;
 }
 
 // 聊天列表项
@@ -142,6 +161,8 @@ export interface ChatListItem {
   unread_count: number;
   is_pinned: boolean;
   is_muted: boolean;
+  is_dissolved?: boolean;
+  dissolved_at?: string;
   member_count?: number;
 }
 

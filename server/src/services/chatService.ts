@@ -353,6 +353,8 @@ export class ChatService {
         unread_count: unreadCount,
         is_pinned: item.is_pinned,
         is_muted: item.is_muted,
+        is_dissolved: !!conversation.is_dissolved,
+        dissolved_at: conversation.dissolved_at?.toISOString(),
         member_count: conversation.members.length,
       });
     }
@@ -419,6 +421,26 @@ export class ChatService {
             )
           ).id
         : (payload.group_id as string);
+
+    if (chatType === "group") {
+      const targetGroup = await this.prisma.chat_conversation.findFirst({
+        where: {
+          id: conversationId,
+          chat_type: "group",
+          is_deleted: false,
+          members: {
+            some: { user_id: currentUserId, left_at: null },
+          },
+        },
+        select: { id: true, is_dissolved: true },
+      });
+      if (!targetGroup) {
+        throw new Error("group not found");
+      }
+      if (targetGroup.is_dissolved) {
+        throw new Error("group dissolved");
+      }
+    }
 
     const now = new Date();
     const created = await this.prisma.chat_message.create({
@@ -717,7 +739,14 @@ export class ChatService {
           include: {
             members: {
               where: { left_at: null },
-              select: { user_id: true, created_at: true },
+              select: {
+                user_id: true,
+                created_at: true,
+                is_pinned: true,
+                is_muted: true,
+                group_nickname: true,
+                show_member_nickname: true,
+              },
             },
           },
         },
@@ -726,7 +755,11 @@ export class ChatService {
     });
     const data = await Promise.all(
       memberships.map((m) =>
-        this.toGroupResponse(m.conversation, m.conversation.members),
+        this.toGroupResponse(
+          m.conversation,
+          m.conversation.members,
+          currentUserId,
+        ),
       ),
     );
     return { data, count: data.length };
@@ -745,20 +778,27 @@ export class ChatService {
       include: {
         members: {
           where: { left_at: null },
-          select: { user_id: true, created_at: true },
+          select: {
+            user_id: true,
+            created_at: true,
+            is_pinned: true,
+            is_muted: true,
+            group_nickname: true,
+            show_member_nickname: true,
+          },
         },
       },
     });
     if (!group) {
       throw new Error("group not found");
     }
-    return this.toGroupResponse(group, group.members);
+    return this.toGroupResponse(group, group.members, currentUserId);
   }
 
   async updateGroup(
     currentUserId: string,
     groupId: string,
-    payload: { name?: string; avatar?: string; description?: string },
+    payload: { name?: string; avatar?: string; announcement?: string },
   ) {
     const group = await this.prisma.chat_conversation.findFirst({
       where: {
@@ -769,27 +809,100 @@ export class ChatService {
       include: {
         members: {
           where: { left_at: null },
-          select: { user_id: true, created_at: true },
+          select: {
+            user_id: true,
+            created_at: true,
+            is_pinned: true,
+            is_muted: true,
+            group_nickname: true,
+            show_member_nickname: true,
+          },
         },
       },
     });
     if (!group) throw new Error("group not found");
-    if (group.created_by_id !== currentUserId) throw new Error("no permission");
+    if (group.is_dissolved) throw new Error("group dissolved");
+    const canManage = await this.canManageGroup(
+      currentUserId,
+      group.created_by_id || undefined,
+    );
+    if (!canManage) throw new Error("no permission");
 
     const updated = await this.prisma.chat_conversation.update({
       where: { id: groupId },
       data: {
         name: payload.name?.trim() || group.name,
         avatar: payload.avatar ?? group.avatar,
+        announcement:
+          payload.announcement !== undefined
+            ? payload.announcement.trim()
+            : group.announcement,
       },
       include: {
         members: {
           where: { left_at: null },
-          select: { user_id: true, created_at: true },
+          select: {
+            user_id: true,
+            created_at: true,
+            is_pinned: true,
+            is_muted: true,
+            group_nickname: true,
+            show_member_nickname: true,
+          },
         },
       },
     });
-    return this.toGroupResponse(updated, updated.members, payload.description);
+    return this.toGroupResponse(updated, updated.members, currentUserId);
+  }
+
+  async dissolveGroup(
+    currentUserId: string,
+    groupId: string,
+  ): Promise<{ message: string }> {
+    const group = await this.prisma.chat_conversation.findFirst({
+      where: {
+        id: groupId,
+        chat_type: "group",
+        is_deleted: false,
+      },
+      include: {
+        members: {
+          where: { left_at: null },
+          select: { user_id: true },
+        },
+      },
+    });
+    if (!group) throw new Error("group not found");
+    if (group.is_dissolved) return { message: "success" };
+
+    const canManage = await this.canManageGroup(
+      currentUserId,
+      group.created_by_id || undefined,
+    );
+    if (!canManage) throw new Error("no permission");
+
+    await this.prisma.chat_conversation.update({
+      where: { id: groupId },
+      data: {
+        is_dissolved: true,
+        dissolved_at: new Date(),
+        dissolved_by_id: currentUserId,
+      },
+    });
+
+    for (const member of group.members) {
+      this.wsHelper?.sendToChatUser(member.user_id, {
+        type: "chat_list_refresh",
+        data: {
+          reason: "group_dissolved",
+          group_id: groupId,
+          group_name: group.name || "群聊",
+          operator_id: currentUserId,
+        },
+      });
+    }
+
+    return { message: "success" };
   }
 
   async addGroupMembers(
@@ -799,10 +912,15 @@ export class ChatService {
   ): Promise<{ message: string }> {
     const group = await this.prisma.chat_conversation.findFirst({
       where: { id: groupId, chat_type: "group", is_deleted: false },
-      select: { id: true, created_by_id: true, name: true },
+      select: { id: true, created_by_id: true, name: true, is_dissolved: true },
     });
     if (!group) throw new Error("group not found");
-    if (group.created_by_id !== currentUserId) throw new Error("no permission");
+    if (group.is_dissolved) throw new Error("group dissolved");
+    const canManage = await this.canManageGroup(
+      currentUserId,
+      group.created_by_id || undefined,
+    );
+    if (!canManage) throw new Error("no permission");
 
     const ids = [...new Set((userIds || []).filter(Boolean))];
     for (const userId of ids) {
@@ -844,10 +962,15 @@ export class ChatService {
   ): Promise<{ message: string }> {
     const group = await this.prisma.chat_conversation.findFirst({
       where: { id: groupId, chat_type: "group", is_deleted: false },
-      select: { id: true, created_by_id: true, name: true },
+      select: { id: true, created_by_id: true, name: true, is_dissolved: true },
     });
     if (!group) throw new Error("group not found");
-    if (group.created_by_id !== currentUserId) throw new Error("no permission");
+    if (group.is_dissolved) throw new Error("group dissolved");
+    const canManage = await this.canManageGroup(
+      currentUserId,
+      group.created_by_id || undefined,
+    );
+    if (!canManage) throw new Error("no permission");
 
     const ids = [...new Set((userIds || []).filter(Boolean))].filter(
       (id) => id !== group.created_by_id,
@@ -877,6 +1000,44 @@ export class ChatService {
       });
     }
     return { message: "success" };
+  }
+
+  async updateMyGroupSettings(
+    currentUserId: string,
+    groupId: string,
+    payload: {
+      group_nickname?: string;
+      show_member_nickname?: boolean;
+      is_muted?: boolean;
+    },
+  ) {
+    const membership = await this.prisma.chat_conversation_member.findFirst({
+      where: {
+        conversation_id: groupId,
+        user_id: currentUserId,
+        left_at: null,
+        conversation: {
+          chat_type: "group",
+          is_deleted: false,
+        },
+      },
+      select: { id: true },
+    });
+    if (!membership) throw new Error("group not found");
+
+    await this.prisma.chat_conversation_member.update({
+      where: { id: membership.id },
+      data: {
+        group_nickname:
+          payload.group_nickname !== undefined
+            ? payload.group_nickname.trim()
+            : undefined,
+        show_member_nickname: payload.show_member_nickname,
+        is_muted: payload.is_muted,
+      },
+    });
+
+    return this.getGroup(currentUserId, groupId);
   }
 
   private async resolveConversationId(
@@ -1023,6 +1184,18 @@ export class ChatService {
         );
       }) || matched[0]
     );
+  }
+
+  private async canManageGroup(
+    currentUserId: string,
+    ownerId?: string,
+  ): Promise<boolean> {
+    if (ownerId && ownerId === currentUserId) return true;
+    const user = await this.prisma.user.findUnique({
+      where: { id: currentUserId },
+      select: { is_admin: true, is_superuser: true },
+    });
+    return !!(user?.is_admin || user?.is_superuser);
   }
 
   private async getUnreadCount(
@@ -1319,12 +1492,23 @@ export class ChatService {
       id: string;
       name: string | null;
       avatar: string | null;
+      announcement?: string | null;
       created_by_id: string | null;
+      is_dissolved?: boolean;
+      dissolved_at?: Date | null;
+      dissolved_by_id?: string | null;
       created_at: Date;
       updated_at: Date;
     },
-    members: Array<{ user_id: string; created_at?: Date }>,
-    description?: string,
+    members: Array<{
+      user_id: string;
+      created_at?: Date;
+      is_pinned?: boolean;
+      is_muted?: boolean;
+      group_nickname?: string | null;
+      show_member_nickname?: boolean;
+    }>,
+    currentUserId?: string,
   ) {
     const memberIds = members.map((m) => m.user_id);
     const users = memberIds.length
@@ -1344,9 +1528,13 @@ export class ChatService {
     return {
       id: group.id,
       name: group.name || "群聊",
-      description: description || "",
+      announcement: group.announcement || "",
+      description: group.announcement || "",
       avatar: this.toAvatarSrc(group.avatar),
       owner_id: group.created_by_id || "",
+      is_dissolved: !!group.is_dissolved,
+      dissolved_at: group.dissolved_at?.toISOString(),
+      dissolved_by_id: group.dissolved_by_id || "",
       max_members: 500,
       is_public: false,
       allow_invite: true,
@@ -1363,9 +1551,22 @@ export class ChatService {
           avatar: this.toAvatarSrc(profile?.avatar),
           role: m.user_id === group.created_by_id ? "owner" : "member",
           joined_at: m.created_at?.toISOString?.(),
+          group_nickname: m.group_nickname || "",
         };
       }),
       member_count: members.length,
+      current_user_settings: (() => {
+        const currentMember = members.find((m) => m.user_id === currentUserId);
+        return {
+          is_pinned: !!currentMember?.is_pinned,
+          is_muted: !!currentMember?.is_muted,
+          group_nickname: currentMember?.group_nickname || "",
+          show_member_nickname:
+            currentMember?.show_member_nickname !== undefined
+              ? !!currentMember.show_member_nickname
+              : true,
+        };
+      })(),
     };
   }
 

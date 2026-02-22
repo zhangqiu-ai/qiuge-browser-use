@@ -6,6 +6,7 @@ import type {
   ChatListItem,
   MessageCreate,
   GroupCreate,
+  GroupMySettingsUpdate,
   FileUploadResponse,
   FolderSendResponse,
   ApiResponse,
@@ -123,10 +124,26 @@ export const chatGroupApi = {
   // 更新群组信息
   update: (
     groupId: string,
-    data: { name?: string; description?: string; avatar?: string },
+    data: { name?: string; announcement?: string; avatar?: string },
   ): Promise<ApiResponse<ChatGroup>> =>
     myAxios.put(
       config.apiPaths.chat.updateGroup.replace("{group_id}", groupId),
+      data,
+    ),
+
+  // 解散群聊
+  dissolve: (groupId: string): Promise<ApiResponse<{ message: string }>> =>
+    myAxios.put(
+      config.apiPaths.chat.dissolveGroup.replace("{group_id}", groupId),
+    ),
+
+  // 更新当前用户在群内的个人设置
+  updateMySettings: (
+    groupId: string,
+    data: GroupMySettingsUpdate,
+  ): Promise<ApiResponse<ChatGroup>> =>
+    myAxios.put(
+      config.apiPaths.chat.updateMyGroupSettings.replace("{group_id}", groupId),
       data,
     ),
 

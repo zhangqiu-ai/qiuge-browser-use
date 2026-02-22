@@ -39,6 +39,7 @@ interface MessageItemProps {
   userInfo: any;
   formatMessageTime: (timestamp: string) => string;
   chatType?: "private" | "group";
+  showGroupMemberNickname?: boolean;
   onReply?: (msg: Message) => void;
   onJumpToMessage?: (messageId: string) => void;
   multiForwardMode?: boolean;
@@ -60,6 +61,7 @@ export const MessageItem = memo<MessageItemProps>(
     userInfo,
     formatMessageTime,
     chatType = "private",
+    showGroupMemberNickname = true,
     onReply,
     onJumpToMessage,
     multiForwardMode = false,
@@ -87,6 +89,8 @@ export const MessageItem = memo<MessageItemProps>(
     const isGroupChecked = selectedCount === msgs.length && msgs.length > 0;
     const isGroupIndeterminate =
       selectedCount > 0 && selectedCount < msgs.length;
+    const shouldShowSenderMeta =
+      !isMyMessage && (chatType !== "group" || showGroupMemberNickname);
     const toggleGroupSelection = () => {
       if (isGroupChecked) {
         msgs
@@ -757,7 +761,7 @@ export const MessageItem = memo<MessageItemProps>(
               alignItems: isMyMessage ? "flex-end" : "flex-start",
             }}
           >
-            {(!isMyMessage || chatType === "group") && !isMyMessage && (
+            {shouldShowSenderMeta && (
               <Text type="secondary" style={{ fontSize: 12, marginBottom: 4 }}>
                 {firstMsg.sender.name} {formatMessageTime(firstMsg.timestamp)}
               </Text>

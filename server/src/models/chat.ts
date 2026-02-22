@@ -39,7 +39,41 @@ export interface ChatListItem {
   unread_count: number;
   is_pinned: boolean;
   is_muted: boolean;
+  is_dissolved?: boolean;
+  dissolved_at?: string;
   member_count?: number;
+}
+
+export interface ChatGroupMember {
+  id: string;
+  username?: string;
+  nickname?: string;
+  email?: string;
+  avatar?: string;
+  role: "owner" | "member";
+  joined_at?: string;
+  group_nickname?: string;
+}
+
+export interface ChatGroupMySettings {
+  is_pinned: boolean;
+  is_muted: boolean;
+  group_nickname: string;
+  show_member_nickname: boolean;
+}
+
+export interface ChatGroupResponse {
+  id: string;
+  name: string;
+  announcement?: string;
+  avatar?: string;
+  owner_id: string;
+  is_dissolved: boolean;
+  dissolved_at?: string;
+  dissolved_by_id?: string;
+  members: ChatGroupMember[];
+  member_count: number;
+  current_user_settings: ChatGroupMySettings;
 }
 
 export interface MarkReadPayload {

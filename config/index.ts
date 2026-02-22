@@ -482,6 +482,8 @@ const config = {
       getUserGroups: "/api/v1/chat/groups",
       getGroup: "/api/v1/chat/groups/{group_id}",
       updateGroup: "/api/v1/chat/groups/{group_id}",
+      dissolveGroup: "/api/v1/chat/groups/{group_id}/dissolve",
+      updateMyGroupSettings: "/api/v1/chat/groups/{group_id}/my-settings",
       addMembers: "/api/v1/chat/groups/{group_id}/members",
       removeMembers: "/api/v1/chat/groups/{group_id}/members",
       markRead: "/api/v1/chat/messages/mark-read",

@@ -651,7 +651,11 @@ model Chat_conversation {
   chat_type     String   @default("private") // private | group
   name          String?
   avatar        String?
+  announcement  String?
   created_by_id String?
+  is_dissolved  Boolean  @default(false)
+  dissolved_at  DateTime?
+  dissolved_by_id String?
   is_deleted    Boolean  @default(false)
   created_at    DateTime @default(now())
   updated_at    DateTime @updatedAt
@@ -662,6 +666,7 @@ model Chat_conversation {
 
   @@index([chat_type])
   @@index([is_deleted])
+  @@index([is_dissolved])
   @@map("chat_conversation")
 }
 
@@ -672,6 +677,8 @@ model Chat_conversation_member {
   user_id         String
   is_pinned       Boolean   @default(false)
   is_muted        Boolean   @default(false)
+  group_nickname  String?
+  show_member_nickname Boolean @default(true)
   last_read_at    DateTime?
   left_at         DateTime?
   created_at      DateTime  @default(now())
