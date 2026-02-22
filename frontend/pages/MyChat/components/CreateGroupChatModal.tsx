@@ -1,4 +1,4 @@
-import { useState, memo, useEffect } from "react";
+import { useState, memo, useEffect, useMemo } from "react";
 import {
   Modal,
   Input,
@@ -48,18 +48,29 @@ export const CreateGroupChatModal = memo<CreateGroupChatModalProps>(
     }, [open, fetchContacts]);
 
     // 过滤联系人（只显示个人联系人，排除群聊、公众号等）
-    const filteredContacts = contacts
-      .filter((contact) => contact.type === "person")
-      .filter(
-        (contact) =>
-          contact.name.toLowerCase().includes(searchText.toLowerCase()) ||
-          contact.remark?.toLowerCase().includes(searchText.toLowerCase()),
+    const filteredContacts = useMemo(() => {
+      const personContacts = contacts.filter(
+        (contact) => contact.type === "person",
       );
+      const deduped = personContacts.filter(
+        (contact, index, arr) =>
+          arr.findIndex((item) => item.id === contact.id) === index,
+      );
+      return deduped.filter((contact) => {
+        const keyword = searchText.toLowerCase();
+        return (
+          contact.name.toLowerCase().includes(keyword) ||
+          contact.remark?.toLowerCase().includes(keyword)
+        );
+      });
+    }, [contacts, searchText]);
 
     // 处理联系人选择
     const handleContactToggle = (contact: Contact, checked: boolean) => {
       if (checked) {
-        setSelectedContacts((prev) => [...prev, contact]);
+        setSelectedContacts((prev) =>
+          prev.some((c) => c.id === contact.id) ? prev : [...prev, contact],
+        );
       } else {
         setSelectedContacts((prev) => prev.filter((c) => c.id !== contact.id));
       }
@@ -82,7 +93,7 @@ export const CreateGroupChatModal = memo<CreateGroupChatModalProps>(
 
         // 调用创建群聊API
         const groupId = await createGroupChat({
-          members: selectedContacts.map((c) => c.id),
+          members: [...new Set(selectedContacts.map((c) => c.id))],
           name: `群聊(${selectedContacts.length + 1})`, // 包含自己
         });
 
@@ -220,6 +231,9 @@ export const CreateGroupChatModal = memo<CreateGroupChatModalProps>(
               </div>
             ) : filteredContacts.length > 0 ? (
               <List
+                rowKey={(contact) =>
+                  `${contact.id}-${contact.email || contact.name}`
+                }
                 dataSource={filteredContacts}
                 renderItem={(contact) => {
                   const isSelected = selectedContacts.some(
@@ -243,9 +257,11 @@ export const CreateGroupChatModal = memo<CreateGroupChatModalProps>(
                       >
                         <Checkbox
                           checked={isSelected}
-                          onChange={(e) =>
-                            handleContactToggle(contact, e.target.checked)
-                          }
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) => {
+                            e.stopPropagation();
+                            handleContactToggle(contact, e.target.checked);
+                          }}
                           style={{ marginRight: 12 }}
                         />
                         <Avatar

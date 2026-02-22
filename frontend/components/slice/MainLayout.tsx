@@ -207,7 +207,10 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
         headerRender={false}
         defaultCollapsed={true}
         style={{
-          height: isElectronEnv ? "calc(100vh - 48px)" : "100vh",
+          // Keep content area below the custom top bar in all environments.
+          // Using 100vh here can push the top bar out of view on web pages
+          // with nested scrolling (e.g. chat).
+          height: "calc(100vh - 48px)",
           ...(isDarkMode ? { background: "#141414" } : {}),
         }}
         token={

@@ -479,6 +479,34 @@ export class ChatService {
         },
       });
     }
+    if (chatType === "group" && payload.group_id) {
+      const groupMembers = await this.prisma.chat_conversation_member.findMany({
+        where: {
+          conversation_id: conversationId,
+          left_at: null,
+          user_id: { not: currentUserId },
+        },
+        select: { user_id: true },
+      });
+
+      for (const member of groupMembers) {
+        const unreadCountForMember = await this.getUnreadCount(
+          conversationId,
+          member.user_id,
+        );
+        this.wsHelper?.sendToChatUser(member.user_id, {
+          type: "new_message",
+          data: apiMessage,
+        });
+        this.wsHelper?.sendToChatUser(member.user_id, {
+          type: "unread_count_update",
+          data: {
+            chat_id: conversationId,
+            unread_count: unreadCountForMember,
+          },
+        });
+      }
+    }
     this.wsHelper?.sendToChatUser(currentUserId, {
       type: "message_sent",
       data: {
