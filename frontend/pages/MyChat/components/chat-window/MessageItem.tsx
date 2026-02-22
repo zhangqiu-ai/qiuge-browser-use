@@ -7,6 +7,7 @@ import {
   Button,
   message,
   Modal,
+  Checkbox,
   Progress,
   Spin,
 } from "antd";
@@ -27,7 +28,6 @@ import {
 } from "../../../../common/utils/slice/fileDownload";
 import { ReferenceCard } from "../ReferenceCard";
 import { ReferenceDetailDrawer } from "../ReferenceDetailDrawer";
-import { ForwardModal } from "./ForwardModal";
 import { useChatStore } from "../../../../stores";
 import type { Message } from "../../../../stores/slice/useChatStore";
 
@@ -42,6 +42,11 @@ interface MessageItemProps {
   chatType?: "private" | "group";
   onReply?: (msg: Message) => void;
   onJumpToMessage?: (messageId: string) => void;
+  multiForwardMode?: boolean;
+  selectedForwardMessageIds?: string[];
+  onSingleForward?: (msg: Message) => void;
+  onStartMultiForward?: (msgs: Message[]) => void;
+  onToggleForwardMessage?: (msg: Message) => void;
   registerMessageNode?: (
     messageId: string,
     node: HTMLDivElement | null,
@@ -58,18 +63,38 @@ export const MessageItem = memo<MessageItemProps>(
     chatType = "private",
     onReply,
     onJumpToMessage,
+    multiForwardMode = false,
+    selectedForwardMessageIds = [],
+    onSingleForward,
+    onStartMultiForward,
+    onToggleForwardMessage,
     registerMessageNode,
   }) => {
     const [showReferenceDetail, setShowReferenceDetail] = useState(false);
     const [selectedReferenceMsg, setSelectedReferenceMsg] =
       useState<Message | null>(null);
-    const [forwardModalOpen, setForwardModalOpen] = useState(false);
-    const [forwardTarget, setForwardTarget] = useState<Message | null>(null);
 
     if (!msgs || msgs.length === 0) return null;
 
     const firstMsg = msgs[0];
     const lastMsg = msgs[msgs.length - 1];
+    const selectedCount = msgs.filter((m) =>
+      selectedForwardMessageIds.includes(m.id),
+    ).length;
+    const isGroupChecked = selectedCount === msgs.length && msgs.length > 0;
+    const isGroupIndeterminate =
+      selectedCount > 0 && selectedCount < msgs.length;
+    const toggleGroupSelection = () => {
+      if (isGroupChecked) {
+        msgs
+          .filter((m) => selectedForwardMessageIds.includes(m.id))
+          .forEach((m) => onToggleForwardMessage?.(m));
+      } else {
+        msgs
+          .filter((m) => !selectedForwardMessageIds.includes(m.id))
+          .forEach((m) => onToggleForwardMessage?.(m));
+      }
+    };
     const bindGroupNode = (node: HTMLDivElement | null) => {
       msgs.forEach((m) => registerMessageNode?.(m.id, node));
     };
@@ -93,6 +118,10 @@ export const MessageItem = memo<MessageItemProps>(
         {
           key: "forward",
           label: "转发",
+          children: [
+            { key: "single-forward", label: "单条转发" },
+            { key: "multi-forward", label: "多条转发" },
+          ],
         },
         ...(isMyMessage
           ? [{ key: "delete", label: "删除", danger: true }]
@@ -108,9 +137,12 @@ export const MessageItem = memo<MessageItemProps>(
           message.success("已复制");
           return;
         }
-        if (e.key === "forward") {
-          setForwardTarget(lastMsg);
-          setForwardModalOpen(true);
+        if (e.key === "single-forward") {
+          onSingleForward?.(lastMsg);
+          return;
+        }
+        if (e.key === "multi-forward") {
+          onStartMultiForward?.(msgs);
           return;
         }
         if (e.key === "delete") {
@@ -186,7 +218,9 @@ export const MessageItem = memo<MessageItemProps>(
           return (
             <div>
               {renderReplyQuote(msg)}
-              <Text style={{ fontSize: 14 }}>{msg.content}</Text>
+              <Text style={{ fontSize: 14, whiteSpace: "pre-wrap" }}>
+                {msg.content}
+              </Text>
             </div>
           );
         case "image": {
@@ -545,7 +579,7 @@ export const MessageItem = memo<MessageItemProps>(
           return (
             <div>
               {renderReplyQuote(msg)}
-              <Text style={{ fontSize: 14 }}>
+              <Text style={{ fontSize: 14, whiteSpace: "pre-wrap" }}>
                 {msg.content || "未知消息类型"}
               </Text>
             </div>
@@ -558,13 +592,28 @@ export const MessageItem = memo<MessageItemProps>(
         <Dropdown trigger={["contextMenu"]} menu={getMessageMenu(lastMsg.id)}>
           <div
             ref={bindGroupNode}
+            onClick={() => {
+              if (multiForwardMode) {
+                toggleGroupSelection();
+              }
+            }}
             style={{
               display: "flex",
               justifyContent: isMyMessage ? "flex-end" : "flex-start",
               alignItems: "flex-start",
               marginBottom: 16,
+              cursor: multiForwardMode ? "pointer" : "default",
             }}
           >
+            {multiForwardMode && (
+              <Checkbox
+                checked={isGroupChecked}
+                indeterminate={isGroupIndeterminate}
+                style={{ marginRight: 10, marginTop: 8 }}
+                onClick={(e) => e.stopPropagation()}
+                onChange={toggleGroupSelection}
+              />
+            )}
             {!isMyMessage && (
               <Avatar
                 size={32}
@@ -662,16 +711,6 @@ export const MessageItem = memo<MessageItemProps>(
           visible={showReferenceDetail}
           onClose={() => setShowReferenceDetail(false)}
           message={selectedReferenceMsg || lastMsg}
-        />
-
-        {/* 转发消息弹窗 */}
-        <ForwardModal
-          open={forwardModalOpen}
-          forwardMessage={forwardTarget}
-          onClose={() => {
-            setForwardModalOpen(false);
-            setForwardTarget(null);
-          }}
         />
       </>
     );

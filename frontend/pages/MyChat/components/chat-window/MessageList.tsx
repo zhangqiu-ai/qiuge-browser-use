@@ -1,6 +1,7 @@
-import { memo, useRef, useEffect, useCallback } from "react";
-import { Typography } from "antd";
+import { memo, useRef, useEffect, useCallback, useState, useMemo } from "react";
+import { Typography, Button } from "antd";
 import { MessageItem } from "./MessageItem";
+import { ForwardModal } from "./ForwardModal";
 import type { Message } from "../../../../stores/slice/useChatStore";
 
 const { Text } = Typography;
@@ -36,6 +37,15 @@ export const MessageList = memo<MessageListProps>(
     const scrollContainerRef = useRef<HTMLDivElement>(null);
     const hasScrolledToInitial = useRef(false);
     const messageNodeMapRef = useRef<Map<string, HTMLDivElement>>(new Map());
+    const [multiForwardMode, setMultiForwardMode] = useState(false);
+    const [selectedForwardMessageIds, setSelectedForwardMessageIds] = useState<
+      string[]
+    >([]);
+    const [forwardModalOpen, setForwardModalOpen] = useState(false);
+    const [forwardMode, setForwardMode] = useState<"single" | "multi">(
+      "single",
+    );
+    const [forwardMessages, setForwardMessages] = useState<Message[]>([]);
 
     // 格式化时间
     const formatMessageTime = (timestamp: string) => {
@@ -190,65 +200,151 @@ export const MessageList = memo<MessageListProps>(
       groupedMessages.push(currentGroup);
     }
 
-    return (
-      <div
-        ref={scrollContainerRef}
-        style={{
-          flex: 1,
-          overflow: "auto",
-          padding: "16px 20px",
-        }}
-      >
-        {groupedMessages.map((group, groupIndex) => {
-          const firstMsg = group[0];
-          const showDate =
-            groupIndex === 0 ||
-            formatMessageDate(firstMsg.timestamp) !==
-              formatMessageDate(groupedMessages[groupIndex - 1][0].timestamp);
-          const isMyMessage = checkIsCurrentUser(firstMsg.sender.id);
+    const selectedForwardMessages = useMemo(
+      () => messages.filter((m) => selectedForwardMessageIds.includes(m.id)),
+      [messages, selectedForwardMessageIds],
+    );
 
-          return (
-            <div key={`group-${firstMsg.localId || firstMsg.id}`}>
-              {/* 日期分隔符 */}
-              {showDate && formatMessageDate(firstMsg.timestamp) && (
-                <div
-                  style={{
-                    textAlign: "center",
-                    margin: "16px 0",
-                  }}
-                >
-                  <Text
-                    type="secondary"
+    const toggleForwardMessage = (msg: Message) => {
+      setSelectedForwardMessageIds((prev) =>
+        prev.includes(msg.id)
+          ? prev.filter((id) => id !== msg.id)
+          : [...prev, msg.id],
+      );
+    };
+
+    const handleSingleForward = (msg: Message) => {
+      setForwardMode("single");
+      setForwardMessages([msg]);
+      setForwardModalOpen(true);
+    };
+
+    const handleStartMultiForward = (seedMsgs: Message[]) => {
+      setMultiForwardMode(true);
+      setForwardMode("multi");
+      setSelectedForwardMessageIds(seedMsgs.map((m) => m.id));
+    };
+
+    const handleOpenMultiForwardModal = () => {
+      if (selectedForwardMessages.length === 0) return;
+      setForwardMode("multi");
+      setForwardMessages(selectedForwardMessages);
+      setForwardModalOpen(true);
+    };
+
+    return (
+      <>
+        <div
+          ref={scrollContainerRef}
+          style={{
+            flex: 1,
+            overflow: "auto",
+            padding: "16px 20px",
+          }}
+        >
+          {groupedMessages.map((group, groupIndex) => {
+            const firstMsg = group[0];
+            const showDate =
+              groupIndex === 0 ||
+              formatMessageDate(firstMsg.timestamp) !==
+                formatMessageDate(groupedMessages[groupIndex - 1][0].timestamp);
+            const isMyMessage = checkIsCurrentUser(firstMsg.sender.id);
+
+            return (
+              <div key={`group-${firstMsg.localId || firstMsg.id}`}>
+                {/* 日期分隔符 */}
+                {showDate && formatMessageDate(firstMsg.timestamp) && (
+                  <div
                     style={{
-                      fontSize: 12,
-                      backgroundColor: "#ffffff",
-                      padding: "4px 12px",
-                      borderRadius: 12,
-                      border: "1px solid #e8e8e8",
+                      textAlign: "center",
+                      margin: "16px 0",
                     }}
                   >
-                    {formatMessageDate(firstMsg.timestamp)}
-                  </Text>
-                </div>
-              )}
+                    <Text
+                      type="secondary"
+                      style={{
+                        fontSize: 12,
+                        backgroundColor: "#ffffff",
+                        padding: "4px 12px",
+                        borderRadius: 12,
+                        border: "1px solid #e8e8e8",
+                      }}
+                    >
+                      {formatMessageDate(firstMsg.timestamp)}
+                    </Text>
+                  </div>
+                )}
 
-              {/* 消息 */}
-              <MessageItem
-                messages={group}
-                isMyMessage={isMyMessage}
-                currentUserAvatarUrl={currentUserAvatarUrl}
-                userInfo={userInfo}
-                formatMessageTime={formatMessageTime}
-                chatType={chatType}
-                onReply={onReplyMessage}
-                onJumpToMessage={handleJumpToMessage}
-                registerMessageNode={registerMessageNode}
-              />
+                {/* 消息 */}
+                <MessageItem
+                  messages={group}
+                  isMyMessage={isMyMessage}
+                  currentUserAvatarUrl={currentUserAvatarUrl}
+                  userInfo={userInfo}
+                  formatMessageTime={formatMessageTime}
+                  chatType={chatType}
+                  onReply={onReplyMessage}
+                  onJumpToMessage={handleJumpToMessage}
+                  multiForwardMode={multiForwardMode}
+                  selectedForwardMessageIds={selectedForwardMessageIds}
+                  onSingleForward={handleSingleForward}
+                  onStartMultiForward={handleStartMultiForward}
+                  onToggleForwardMessage={toggleForwardMessage}
+                  registerMessageNode={registerMessageNode}
+                />
+              </div>
+            );
+          })}
+          <div ref={messagesEndRef} />
+        </div>
+
+        {multiForwardMode && (
+          <div
+            style={{
+              borderTop: "1px solid #f0f0f0",
+              background: "#fff",
+              padding: "10px 16px",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+            }}
+          >
+            <Text>已选 {selectedForwardMessageIds.length} 条消息</Text>
+            <div style={{ display: "flex", gap: 8 }}>
+              <Button
+                onClick={() => {
+                  setMultiForwardMode(false);
+                  setSelectedForwardMessageIds([]);
+                }}
+              >
+                取消多选
+              </Button>
+              <Button
+                type="primary"
+                disabled={selectedForwardMessageIds.length === 0}
+                onClick={handleOpenMultiForwardModal}
+              >
+                转发
+              </Button>
             </div>
-          );
-        })}
-        <div ref={messagesEndRef} />
-      </div>
+          </div>
+        )}
+
+        <ForwardModal
+          open={forwardModalOpen}
+          mode={forwardMode}
+          forwardMessages={forwardMessages}
+          onClose={() => {
+            setForwardModalOpen(false);
+            if (forwardMode === "multi") {
+              setMultiForwardMode(false);
+              setSelectedForwardMessageIds([]);
+            }
+            setForwardMessages([]);
+            setForwardMode("single");
+          }}
+        />
+      </>
     );
   },
 );
