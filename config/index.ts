@@ -500,6 +500,8 @@ const config = {
       moveDir: "moveDir",
       getDirPath: "getDirPath",
       openFileDirectory: "openFileDirectory",
+      openChatFileDirectory: "openChatFileDirectory",
+      openChatFile: "openChatFile",
       getDirList: "getDirList",
     },
     fileKeys: {

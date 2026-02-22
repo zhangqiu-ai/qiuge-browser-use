@@ -17,18 +17,17 @@ import {
   AudioOutlined,
   VideoCameraOutlined,
   EyeOutlined,
-  DownloadOutlined,
   ExclamationCircleOutlined,
 } from "@ant-design/icons";
 import { userService } from "../../../../api/slice/user";
 import {
-  downloadFile,
   previewFile,
   isPreviewableFile,
 } from "../../../../common/utils/slice/fileDownload";
 import { ReferenceCard } from "../ReferenceCard";
 import { ReferenceDetailDrawer } from "../ReferenceDetailDrawer";
 import { useChatStore } from "../../../../stores";
+import { rendererIpc } from "../../../../ipc";
 import type { Message } from "../../../../stores/slice/useChatStore";
 
 const { Text } = Typography;
@@ -73,6 +72,10 @@ export const MessageItem = memo<MessageItemProps>(
     const [showReferenceDetail, setShowReferenceDetail] = useState(false);
     const [selectedReferenceMsg, setSelectedReferenceMsg] =
       useState<Message | null>(null);
+    const [hoveredMessageId, setHoveredMessageId] = useState<string | null>(
+      null,
+    );
+    const [isBubbleHovered, setIsBubbleHovered] = useState(false);
 
     if (!msgs || msgs.length === 0) return null;
 
@@ -99,6 +102,30 @@ export const MessageItem = memo<MessageItemProps>(
       msgs.forEach((m) => registerMessageNode?.(m.id, node));
     };
 
+    const resolveChatFileRelativePath = (fileUrl?: string) => {
+      if (!fileUrl) return "";
+      const apiSegment = "/api/v1/chat/files/messages/";
+      const normalizedUrl = fileUrl.split("?")[0];
+      const idx = normalizedUrl.indexOf(apiSegment);
+      if (idx === -1) return "";
+      const relative = normalizedUrl.slice(idx + apiSegment.length);
+      return decodeURIComponent(relative).replace(/^\/+/, "");
+    };
+    const isOpenableFileMessage = (msg: Message) =>
+      ["file", "image", "audio", "video"].includes(msg.type) && !!msg.imageUrl;
+    const openMessageBySystem = (targetMsg: Message) => {
+      const relativePath = resolveChatFileRelativePath(targetMsg.imageUrl);
+      if (!relativePath) {
+        message.warning("无法定位该文件");
+        return;
+      }
+      rendererIpc.openChatFile(relativePath).then((ok) => {
+        if (!ok) {
+          message.warning("打开文件失败");
+        }
+      });
+    };
+
     // 消息右键菜单
     const getMessageMenu = (messageId: string) => ({
       items: [
@@ -123,26 +150,45 @@ export const MessageItem = memo<MessageItemProps>(
             { key: "multi-forward", label: "多条转发" },
           ],
         },
+        ...(isOpenableFileMessage(
+          msgs.find((m) => m.id === messageId) || lastMsg,
+        )
+          ? [{ key: "open-file-folder", label: "打开所在文件夹" }]
+          : []),
         ...(isMyMessage
           ? [{ key: "delete", label: "删除", danger: true }]
           : []),
       ],
       onClick: (e: any) => {
+        const targetMsg = msgs.find((m) => m.id === messageId) || lastMsg;
         if (e.key === "reply") {
-          onReply?.(lastMsg);
+          onReply?.(targetMsg);
           return;
         }
         if (e.key === "copy") {
-          navigator.clipboard?.writeText(lastMsg.content || "");
+          navigator.clipboard?.writeText(targetMsg.content || "");
           message.success("已复制");
           return;
         }
         if (e.key === "single-forward") {
-          onSingleForward?.(lastMsg);
+          onSingleForward?.(targetMsg);
           return;
         }
         if (e.key === "multi-forward") {
           onStartMultiForward?.(msgs);
+          return;
+        }
+        if (e.key === "open-file-folder") {
+          const relativePath = resolveChatFileRelativePath(targetMsg.imageUrl);
+          if (!relativePath) {
+            message.warning("无法定位该文件");
+            return;
+          }
+          rendererIpc.openChatFileDirectory(relativePath).then((ok) => {
+            if (!ok) {
+              message.warning("打开文件夹失败");
+            }
+          });
           return;
         }
         if (e.key === "delete") {
@@ -316,12 +362,18 @@ export const MessageItem = memo<MessageItemProps>(
 
           return (
             <div
+              onClick={() => {
+                if (!multiForwardMode) {
+                  openMessageBySystem(msg);
+                }
+              }}
               style={{
                 padding: "8px",
                 borderRadius: 4,
                 backgroundColor: "rgba(0,0,0,0.05)",
                 maxWidth: 320,
                 position: "relative",
+                cursor: msg.imageUrl ? "pointer" : "default",
               }}
             >
               <div
@@ -384,6 +436,7 @@ export const MessageItem = memo<MessageItemProps>(
                   <Button
                     size="small"
                     icon={<EyeOutlined />}
+                    onClickCapture={(e) => e.stopPropagation()}
                     onClick={async () => {
                       if (msg.imageUrl) {
                         try {
@@ -397,24 +450,6 @@ export const MessageItem = memo<MessageItemProps>(
                     预览
                   </Button>
                 )}
-                <Button
-                  size="small"
-                  icon={<DownloadOutlined />}
-                  disabled={msg.uploadStatus === "uploading"}
-                  onClick={async () => {
-                    if (msg.imageUrl) {
-                      try {
-                        await downloadFile(msg.imageUrl, {
-                          filename: msg.fileName || "文件",
-                        });
-                      } catch (error) {
-                        message.error("文件下载失败");
-                      }
-                    }
-                  }}
-                >
-                  下载
-                </Button>
               </div>
             </div>
           );
@@ -422,11 +457,17 @@ export const MessageItem = memo<MessageItemProps>(
         case "audio":
           return (
             <div
+              onClick={() => {
+                if (!multiForwardMode) {
+                  openMessageBySystem(msg);
+                }
+              }}
               style={{
                 padding: "8px",
                 borderRadius: 4,
                 backgroundColor: "rgba(0,0,0,0.05)",
                 maxWidth: 320,
+                cursor: msg.imageUrl ? "pointer" : "default",
               }}
             >
               <div
@@ -453,6 +494,7 @@ export const MessageItem = memo<MessageItemProps>(
 
               {msg.imageUrl && (
                 <audio
+                  onClick={(e) => e.stopPropagation()}
                   controls
                   style={{ width: "100%", marginBottom: 8 }}
                   preload="metadata"
@@ -461,36 +503,22 @@ export const MessageItem = memo<MessageItemProps>(
                   您的浏览器不支持音频播放
                 </audio>
               )}
-
-              <div style={{ display: "flex", gap: 8 }}>
-                <Button
-                  size="small"
-                  icon={<DownloadOutlined />}
-                  onClick={async () => {
-                    if (msg.imageUrl) {
-                      try {
-                        await downloadFile(msg.imageUrl, {
-                          filename: msg.fileName || "音频文件",
-                        });
-                      } catch (error) {
-                        message.error("文件下载失败");
-                      }
-                    }
-                  }}
-                >
-                  下载
-                </Button>
-              </div>
             </div>
           );
         case "video":
           return (
             <div
+              onClick={() => {
+                if (!multiForwardMode) {
+                  openMessageBySystem(msg);
+                }
+              }}
               style={{
                 padding: "8px",
                 borderRadius: 4,
                 backgroundColor: "rgba(0,0,0,0.05)",
                 maxWidth: 360,
+                cursor: msg.imageUrl ? "pointer" : "default",
               }}
             >
               <div
@@ -517,6 +545,7 @@ export const MessageItem = memo<MessageItemProps>(
 
               {msg.imageUrl && (
                 <video
+                  onClick={(e) => e.stopPropagation()}
                   controls
                   style={{ width: "100%", maxHeight: 200, marginBottom: 8 }}
                   preload="metadata"
@@ -530,6 +559,7 @@ export const MessageItem = memo<MessageItemProps>(
                 <Button
                   size="small"
                   icon={<EyeOutlined />}
+                  onClickCapture={(e) => e.stopPropagation()}
                   onClick={async () => {
                     if (msg.imageUrl) {
                       try {
@@ -541,23 +571,6 @@ export const MessageItem = memo<MessageItemProps>(
                   }}
                 >
                   全屏
-                </Button>
-                <Button
-                  size="small"
-                  icon={<DownloadOutlined />}
-                  onClick={async () => {
-                    if (msg.imageUrl) {
-                      try {
-                        await downloadFile(msg.imageUrl, {
-                          filename: msg.fileName || "视频文件",
-                        });
-                      } catch (error) {
-                        message.error("文件下载失败");
-                      }
-                    }
-                  }}
-                >
-                  下载
                 </Button>
               </div>
             </div>
@@ -589,74 +602,82 @@ export const MessageItem = memo<MessageItemProps>(
 
     return (
       <>
-        <Dropdown trigger={["contextMenu"]} menu={getMessageMenu(lastMsg.id)}>
-          <div
-            ref={bindGroupNode}
-            onClick={() => {
-              if (multiForwardMode) {
-                toggleGroupSelection();
+        <div
+          ref={bindGroupNode}
+          onClick={() => {
+            if (multiForwardMode) {
+              toggleGroupSelection();
+            }
+          }}
+          style={{
+            display: "flex",
+            justifyContent: isMyMessage ? "flex-end" : "flex-start",
+            alignItems: "flex-start",
+            marginBottom: 16,
+            cursor: multiForwardMode ? "pointer" : "default",
+          }}
+        >
+          {multiForwardMode && (
+            <Checkbox
+              checked={isGroupChecked}
+              indeterminate={isGroupIndeterminate}
+              style={{ marginRight: 10, marginTop: 8 }}
+              onClick={(e) => e.stopPropagation()}
+              onChange={toggleGroupSelection}
+            />
+          )}
+          {!isMyMessage && (
+            <Avatar
+              size={32}
+              src={
+                firstMsg.sender.avatar ||
+                (firstMsg.sender.id
+                  ? userService.getUserAvatarUrl(firstMsg.sender.id)
+                  : undefined)
               }
-            }}
-            style={{
-              display: "flex",
-              justifyContent: isMyMessage ? "flex-end" : "flex-start",
-              alignItems: "flex-start",
-              marginBottom: 16,
-              cursor: multiForwardMode ? "pointer" : "default",
-            }}
-          >
-            {multiForwardMode && (
-              <Checkbox
-                checked={isGroupChecked}
-                indeterminate={isGroupIndeterminate}
-                style={{ marginRight: 10, marginTop: 8 }}
-                onClick={(e) => e.stopPropagation()}
-                onChange={toggleGroupSelection}
-              />
-            )}
-            {!isMyMessage && (
-              <Avatar
-                size={32}
-                src={
-                  firstMsg.sender.avatar ||
-                  (firstMsg.sender.id
-                    ? userService.getUserAvatarUrl(firstMsg.sender.id)
-                    : undefined)
-                }
-                style={{
-                  marginRight: 8,
-                  backgroundColor: firstMsg.sender.avatar
-                    ? "transparent"
-                    : "#52c41a",
-                  color: "#ffffff",
-                }}
-              >
-                {!firstMsg.sender.avatar && firstMsg.sender.name.charAt(0)}
-              </Avatar>
-            )}
-
-            <div
               style={{
-                display: "flex",
-                flexDirection: "column",
-                alignItems: isMyMessage ? "flex-end" : "flex-start",
+                marginRight: 8,
+                backgroundColor: firstMsg.sender.avatar
+                  ? "transparent"
+                  : "#52c41a",
+                color: "#ffffff",
               }}
             >
-              {(!isMyMessage || chatType === "group") && !isMyMessage && (
-                <Text
-                  type="secondary"
-                  style={{ fontSize: 12, marginBottom: 4 }}
-                >
-                  {firstMsg.sender.name} {formatMessageTime(firstMsg.timestamp)}
-                </Text>
-              )}
+              {!firstMsg.sender.avatar && firstMsg.sender.name.charAt(0)}
+            </Avatar>
+          )}
 
-              <div style={{ position: "relative" }}>
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              alignItems: isMyMessage ? "flex-end" : "flex-start",
+            }}
+          >
+            {(!isMyMessage || chatType === "group") && !isMyMessage && (
+              <Text type="secondary" style={{ fontSize: 12, marginBottom: 4 }}>
+                {firstMsg.sender.name} {formatMessageTime(firstMsg.timestamp)}
+              </Text>
+            )}
+
+            <div style={{ position: "relative" }}>
+              <Dropdown
+                trigger={["contextMenu"]}
+                menu={getMessageMenu(lastMsg.id)}
+              >
                 <div
+                  onMouseEnter={() => setIsBubbleHovered(true)}
+                  onMouseLeave={() => setIsBubbleHovered(false)}
                   style={{
                     padding: "8px 12px",
                     borderRadius: 8,
-                    backgroundColor: isMyMessage ? "#95ec69" : "#ffffff",
+                    backgroundColor: isMyMessage
+                      ? isBubbleHovered
+                        ? "#8dde63"
+                        : "#95ec69"
+                      : isBubbleHovered
+                        ? "#f7f7f7"
+                        : "#ffffff",
                     border: isMyMessage ? "none" : "1px solid #e8e8e8",
                     maxWidth: 400,
                     wordBreak: "break-word",
@@ -664,47 +685,73 @@ export const MessageItem = memo<MessageItemProps>(
                     display: "flex",
                     flexDirection: "column",
                     gap: 8,
+                    transition: "background-color 0.15s ease",
                   }}
                 >
                   {msgs.map((m) => (
-                    <div key={m.id}>{renderMessageContent(m)}</div>
+                    <Dropdown
+                      key={m.id}
+                      trigger={["contextMenu"]}
+                      menu={getMessageMenu(m.id)}
+                    >
+                      <div
+                        onMouseEnter={() => setHoveredMessageId(m.id)}
+                        onMouseLeave={() =>
+                          setHoveredMessageId((prev) =>
+                            prev === m.id ? null : prev,
+                          )
+                        }
+                        style={{
+                          width: "100%",
+                          borderRadius: 6,
+                          padding: m.type === "text" ? "4px 6px" : 0,
+                          backgroundColor:
+                            hoveredMessageId === m.id
+                              ? "rgba(0,0,0,0.08)"
+                              : "transparent",
+                          transition: "background-color 0.15s ease",
+                        }}
+                      >
+                        {renderMessageContent(m)}
+                      </div>
+                    </Dropdown>
                   ))}
                 </div>
+              </Dropdown>
 
-                {isMyMessage && (
-                  <Text
-                    type="secondary"
-                    style={{
-                      fontSize: 11,
-                      marginTop: 4,
-                      display: "block",
-                      textAlign: "right",
-                    }}
-                  >
-                    {formatMessageTime(lastMsg.timestamp)}
-                  </Text>
-                )}
-              </div>
+              {isMyMessage && (
+                <Text
+                  type="secondary"
+                  style={{
+                    fontSize: 11,
+                    marginTop: 4,
+                    display: "block",
+                    textAlign: "right",
+                  }}
+                >
+                  {formatMessageTime(lastMsg.timestamp)}
+                </Text>
+              )}
             </div>
-
-            {isMyMessage && (
-              <Avatar
-                size={32}
-                src={currentUserAvatarUrl}
-                style={{
-                  marginLeft: 8,
-                  backgroundColor: currentUserAvatarUrl
-                    ? "transparent"
-                    : "#1890ff",
-                  color: "#ffffff",
-                }}
-              >
-                {!currentUserAvatarUrl &&
-                  (userInfo?.nickname || userInfo?.username || "我").charAt(0)}
-              </Avatar>
-            )}
           </div>
-        </Dropdown>
+
+          {isMyMessage && (
+            <Avatar
+              size={32}
+              src={currentUserAvatarUrl}
+              style={{
+                marginLeft: 8,
+                backgroundColor: currentUserAvatarUrl
+                  ? "transparent"
+                  : "#1890ff",
+                color: "#ffffff",
+              }}
+            >
+              {!currentUserAvatarUrl &&
+                (userInfo?.nickname || userInfo?.username || "我").charAt(0)}
+            </Avatar>
+          )}
+        </div>
 
         {/* 引用详情抽屉 */}
         <ReferenceDetailDrawer

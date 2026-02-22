@@ -64,6 +64,17 @@ const mainHandle = (mainWindow: BrowserWindow) => {
     },
   );
 
+  ipcMain.handle(
+    dirKeys.openChatFileDirectory,
+    async (_event, relativePath: string) => {
+      return await filesHandler.openChatFileDirectory(relativePath);
+    },
+  );
+
+  ipcMain.handle(dirKeys.openChatFile, async (_event, relativePath: string) => {
+    return await filesHandler.openChatFile(relativePath);
+  });
+
   // 文件相关
   ipcMain.handle(fileKeys.getFilePath, async () => {
     return await dialogHandler.getFilePath();

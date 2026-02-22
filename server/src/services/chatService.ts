@@ -1,6 +1,5 @@
 import fs from "fs/promises";
 import path from "path";
-import { v4 as uuidv4 } from "uuid";
 import config from "../../../config";
 import type { ExtendedPrismaClient } from "../lib/prisma";
 import type {
@@ -58,15 +57,26 @@ export class ChatService {
       throw new Error("file is required");
     }
 
-    const storagePath = await this.getFileStoragePath();
-    const fileExt = this.resolveFileExtension(file.originalname, file.mimetype);
-    const storedFileName = `${Date.now()}-${uuidv4()}${fileExt}`;
-    const outputPath = path.join(storagePath, storedFileName);
+    const storageRoot = await this.getFileStoragePath();
+    const datePath = this.getDateFolderPath(new Date());
+    const datedFolder = path.join(storageRoot, datePath);
+    await fs.mkdir(datedFolder, { recursive: true });
+
+    const normalizedOriginalName = this.normalizeIncomingFileName(
+      file.originalname,
+    );
+    const storedFileName = await this.resolveNonConflictingFileName(
+      datedFolder,
+      normalizedOriginalName,
+      file.mimetype,
+    );
+    const outputPath = path.join(datedFolder, storedFileName);
     await fs.writeFile(outputPath, file.buffer);
+    const objectPath = path.posix.join(datePath, storedFileName);
 
     return {
-      file_url: this.buildChatFileUrl(storedFileName),
-      file_name: file.originalname,
+      file_url: this.buildChatFileUrl(objectPath),
+      file_name: storedFileName,
       file_size: file.size,
       file_type: file.mimetype || "application/octet-stream",
     };
@@ -76,28 +86,31 @@ export class ChatService {
     currentUserId: string,
     objectName: string,
   ): Promise<{ buffer: Buffer; mimeType: string; fileName: string } | null> {
-    const safeObjectName = path.basename(objectName || "");
-    if (!safeObjectName || safeObjectName !== objectName) {
+    const safeObjectPath = this.normalizeSafeObjectPath(objectName);
+    if (!safeObjectPath) {
       return null;
     }
 
     const accessInfo = await this.findReadableFileMessage(
       currentUserId,
-      safeObjectName,
+      safeObjectPath,
     );
     if (!accessInfo) {
       return null;
     }
 
     try {
-      const storagePath = await this.getFileStoragePath();
-      const filePath = path.join(storagePath, safeObjectName);
+      const storageRoot = await this.getFileStoragePath();
+      const filePath = path.resolve(path.join(storageRoot, safeObjectPath));
+      if (!filePath.startsWith(path.resolve(storageRoot))) {
+        return null;
+      }
       const buffer = await fs.readFile(filePath);
       return {
         buffer,
         mimeType:
-          accessInfo.file_type || this.resolveMimeTypeFromName(safeObjectName),
-        fileName: accessInfo.file_name || safeObjectName,
+          accessInfo.file_type || this.resolveMimeTypeFromName(safeObjectPath),
+        fileName: accessInfo.file_name || path.basename(safeObjectPath),
       };
     } catch {
       return null;
@@ -705,13 +718,98 @@ export class ChatService {
     return storagePath;
   }
 
-  private buildChatFileUrl(fileName: string): string {
+  private getDateFolderPath(date: Date): string {
+    const year = String(date.getFullYear());
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  }
+
+  private normalizeIncomingFileName(originalName: string): string {
+    const source = (originalName || "").trim();
+    if (!source) return "未命名文件";
+    const decoded = Buffer.from(source, "latin1").toString("utf8");
+    if (
+      this.looksLikeMojibake(source) &&
+      this.containsCjk(decoded) &&
+      !this.looksLikeMojibake(decoded)
+    ) {
+      return decoded.trim() || "未命名文件";
+    }
+    return source;
+  }
+
+  private looksLikeMojibake(value: string): boolean {
+    // Typical UTF-8-as-latin1 mojibake markers.
+    return /[ÃÂÐÑØÞæçåäöü]/.test(value);
+  }
+
+  private containsCjk(value: string): boolean {
+    return /[\u3400-\u9FFF]/.test(value);
+  }
+
+  private sanitizeFileBaseName(name: string): string {
+    const noPathIllegal = (name || "").replace(/[\\/:*?"<>|]+/g, "_");
+    const noControlChars = Array.from(noPathIllegal)
+      .map((char) => (char.charCodeAt(0) < 32 ? "_" : char))
+      .join("");
+    const base = noControlChars
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/[. ]+$/g, "");
+    return base || "未命名文件";
+  }
+
+  private async resolveNonConflictingFileName(
+    folderPath: string,
+    originalName: string,
+    mimeType: string | null | undefined,
+  ): Promise<string> {
+    const originalExt = path.extname(originalName || "");
+    const ext =
+      originalExt || this.resolveFileExtension(originalName, mimeType);
+    const rawBase = originalExt
+      ? path.basename(originalName, originalExt)
+      : path.basename(originalName || "", ext);
+    const baseName = this.sanitizeFileBaseName(rawBase || "未命名文件");
+
+    let index = 0;
+    while (index < 10000) {
+      const candidate =
+        index === 0 ? `${baseName}${ext}` : `${baseName}(${index})${ext}`;
+      const absPath = path.join(folderPath, candidate);
+      try {
+        await fs.access(absPath);
+        index += 1;
+      } catch {
+        return candidate;
+      }
+    }
+    throw new Error("file name conflict limit reached");
+  }
+
+  private normalizeSafeObjectPath(objectPath: string): string | null {
+    if (!objectPath) return null;
+    try {
+      const normalized = path
+        .normalize(objectPath.replace(/\\/g, "/"))
+        .replace(/^[/\\]+/, "");
+      if (!normalized || path.isAbsolute(normalized)) return null;
+      if (normalized.split(path.sep).includes("..")) return null;
+      return normalized;
+    } catch {
+      return null;
+    }
+  }
+
+  private buildChatFileUrl(objectPath: string): string {
     const pathTemplate =
       config.apiPaths.chat.getFile ||
       "/api/v1/chat/files/{bucket_name}/{object_name}";
+    const encodedObjectPath = encodeURIComponent(objectPath);
     return pathTemplate
       .replace("{bucket_name}", "messages")
-      .replace("{object_name}", fileName);
+      .replace("{object_name}", encodedObjectPath);
   }
 
   private resolveFileExtension(
@@ -782,15 +880,18 @@ export class ChatService {
 
   private async findReadableFileMessage(
     currentUserId: string,
-    objectName: string,
+    objectPath: string,
   ) {
-    const expectedPath = this.buildChatFileUrl(objectName);
+    const expectedPath = this.buildChatFileUrl(objectPath);
+    const legacyPath = this.buildChatFileUrl(objectPath.replace(/\\/g, "/"));
+    const baseName = path.basename(objectPath);
     return this.prisma.chat_message.findFirst({
       where: {
         is_deleted: false,
         OR: [
           { file_url: expectedPath },
-          { file_url: { endsWith: `/${objectName}` } },
+          { file_url: legacyPath },
+          { file_url: { endsWith: `/${baseName}` } },
         ],
         AND: [
           {

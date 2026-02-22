@@ -21,6 +21,30 @@ export const dirHandler = {
     }
   },
 
+  // 打开聊天文件所在目录并选中文件
+  openChatFileDirectory: async (relativePath: string) => {
+    try {
+      return await window.ipcRenderer.invoke(
+        dirKeys.openChatFileDirectory,
+        relativePath,
+      );
+    } catch (error) {
+      console.error("Failed to open chat file directory:", error);
+    }
+  },
+
+  // 打开聊天文件（使用系统默认程序）
+  openChatFile: async (relativePath: string) => {
+    try {
+      return await window.ipcRenderer.invoke(
+        dirKeys.openChatFile,
+        relativePath,
+      );
+    } catch (error) {
+      console.error("Failed to open chat file:", error);
+    }
+  },
+
   // 移动目录，将一个文件夹移动到另一个文件夹
   moveDir: async (sourceDir: string, targetDir: string) => {
     return await window.ipcRenderer.invoke(
