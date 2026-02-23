@@ -1,13 +1,13 @@
 // Quotation domain models and enums
 
 export const QuotationStatus = {
-  DRAFT: "draft", // 草稿
-  PENDING: "pending", // 待审核
-  APPROVED: "approved", // 已审核
-  REJECTED: "rejected", // 已拒绝
-  EXPIRED: "expired", // 已过期
-  ACCEPTED: "accepted", // 客户已接受
-  CANCELLED: "cancelled", // 已取消
+  DRAFT: "draft",
+  PENDING: "pending",
+  APPROVED: "approved",
+  REJECTED: "rejected",
+  EXPIRED: "expired",
+  ACCEPTED: "accepted",
+  CANCELLED: "cancelled",
 } as const;
 
 export interface QuotationItem {
@@ -18,6 +18,63 @@ export interface QuotationItem {
   unit_price: number;
   total_price: number;
   description?: string;
+}
+
+export interface QuotationTemplateFieldOption {
+  label: string;
+  value: string;
+}
+
+export interface QuotationTemplateField {
+  id: string;
+  label: string;
+  type: "text" | "number" | "select" | "textarea" | "readonly";
+  group?: string;
+  unit?: string;
+  required?: boolean;
+  default_value?: string | number | null;
+  options?: QuotationTemplateFieldOption[];
+}
+
+export interface QuotationFormula {
+  id: string;
+  target_field_id: string;
+  target_label?: string;
+  expression: string;
+  precision?: number;
+}
+
+export interface QuotationTemplateSchema {
+  name: string;
+  version: number;
+  total_field_id: string;
+  fields: QuotationTemplateField[];
+  formulas: QuotationFormula[];
+}
+
+export interface QuotationTemplateData {
+  scope: "tenant_shared" | "user_only";
+  schema: QuotationTemplateSchema;
+}
+
+export interface QuotationAttachment {
+  id: string;
+  file_url: string;
+  file_name: string;
+  file_size: number;
+  file_type: string;
+  object_path: string;
+  uploaded_at: string;
+  uploaded_by: string;
+}
+
+export interface QuotationAttributes {
+  template_id?: string;
+  template_name?: string;
+  template_version?: number;
+  field_values?: Record<string, string | number | null>;
+  calculated?: Record<string, number>;
+  attachments?: QuotationAttachment[];
 }
 
 export interface Quotation {
@@ -35,7 +92,6 @@ export interface Quotation {
   items: QuotationItem[];
   attributes: Record<string, any>;
   customer_id: string;
-  // 模具技术参数
   mold_type?: string | null;
   requirement_level?: string | null;
   mold_life_shots?: number | null;
@@ -61,7 +117,6 @@ export interface QuotationCreate {
   terms_and_conditions?: string | null;
   items?: QuotationItem[];
   attributes?: Record<string, any>;
-  // 模具技术参数
   mold_type?: string | null;
   requirement_level?: string | null;
   mold_life_shots?: number | null;
@@ -69,6 +124,8 @@ export interface QuotationCreate {
   gate_type?: string | null;
   gate_count?: number | null;
   hot_runner_type?: string | null;
+  template_id?: string;
+  field_values?: Record<string, string | number | null>;
 }
 
 export interface QuotationUpdate extends Partial<QuotationCreate> {
@@ -84,3 +141,212 @@ export interface QuotationQuery {
   start_date?: string;
   end_date?: string;
 }
+
+export interface QuotationStatsSummary {
+  total_count: number;
+  total_amount: number;
+  avg_amount: number;
+  by_status: Array<{ status: string; count: number; amount: number }>;
+  by_template: Array<{
+    template_id: string;
+    template_name: string;
+    count: number;
+  }>;
+}
+
+export interface QuotationTemplateQuery {
+  page?: number;
+  size?: number;
+  keyword?: string;
+  scope?: "tenant_shared" | "user_only";
+}
+
+export interface QuotationTemplateCreate {
+  name: string;
+  description?: string;
+  scope: "tenant_shared" | "user_only";
+  schema: QuotationTemplateSchema;
+}
+
+export interface QuotationTemplateUpdate {
+  name?: string;
+  description?: string;
+  scope?: "tenant_shared" | "user_only";
+  schema?: QuotationTemplateSchema;
+  is_active?: boolean;
+}
+
+export interface QuotationTemplateValidationResult {
+  valid: boolean;
+  errors: string[];
+  warnings: string[];
+}
+
+export interface QuotationCalculatePreviewRequest {
+  template_id: string;
+  field_values: Record<string, string | number | null>;
+}
+
+export const DEFAULT_PLASTIC_MOLD_TEMPLATE: QuotationTemplateData = {
+  scope: "tenant_shared",
+  schema: {
+    name: "塑胶模具报价标准模板",
+    version: 1,
+    total_field_id: "final_quote",
+    fields: [
+      {
+        id: "mold_base_cost",
+        label: "模架价格",
+        type: "number",
+        group: "模具费用",
+        required: true,
+        default_value: 0,
+      },
+      {
+        id: "cavity_cost",
+        label: "模仁费用",
+        type: "number",
+        group: "模具费用",
+        required: true,
+        default_value: 0,
+      },
+      {
+        id: "runner_cost",
+        label: "流道费用",
+        type: "number",
+        group: "模具费用",
+        default_value: 0,
+      },
+      {
+        id: "design_hour",
+        label: "设计工时",
+        type: "number",
+        group: "制造费用",
+        default_value: 0,
+      },
+      {
+        id: "design_rate",
+        label: "设计单价",
+        type: "number",
+        group: "制造费用",
+        default_value: 80,
+      },
+      {
+        id: "cnc_hour",
+        label: "电脑铣加工工时",
+        type: "number",
+        group: "制造费用",
+        default_value: 0,
+      },
+      {
+        id: "cnc_rate",
+        label: "电脑铣加工单价",
+        type: "number",
+        group: "制造费用",
+        default_value: 120,
+      },
+      {
+        id: "edm_hour",
+        label: "电火花加工工时",
+        type: "number",
+        group: "制造费用",
+        default_value: 0,
+      },
+      {
+        id: "edm_rate",
+        label: "电火花加工单价",
+        type: "number",
+        group: "制造费用",
+        default_value: 60,
+      },
+      {
+        id: "management_fee",
+        label: "管理费用",
+        type: "number",
+        group: "管理费用",
+        default_value: 0,
+      },
+      {
+        id: "shipping_fee",
+        label: "运输费用",
+        type: "number",
+        group: "管理费用",
+        default_value: 0,
+      },
+      {
+        id: "other_fee",
+        label: "其他费用",
+        type: "number",
+        group: "管理费用",
+        default_value: 0,
+      },
+      {
+        id: "tax_rate",
+        label: "税率(%)",
+        type: "number",
+        group: "税金",
+        default_value: 13,
+      },
+      {
+        id: "profit_rate",
+        label: "利润率(%)",
+        type: "number",
+        group: "利润",
+        default_value: 15,
+      },
+    ],
+    formulas: [
+      {
+        id: "f1",
+        target_field_id: "material_subtotal",
+        target_label: "模具费用小计",
+        expression: "mold_base_cost + cavity_cost + runner_cost",
+        precision: 2,
+      },
+      {
+        id: "f2",
+        target_field_id: "manufacture_subtotal",
+        target_label: "制造费用小计",
+        expression:
+          "(design_hour * design_rate) + (cnc_hour * cnc_rate) + (edm_hour * edm_rate)",
+        precision: 2,
+      },
+      {
+        id: "f3",
+        target_field_id: "management_subtotal",
+        target_label: "管理费用小计",
+        expression: "management_fee + shipping_fee + other_fee",
+        precision: 2,
+      },
+      {
+        id: "f4",
+        target_field_id: "before_tax_total",
+        target_label: "税前小计",
+        expression:
+          "material_subtotal + manufacture_subtotal + management_subtotal",
+        precision: 2,
+      },
+      {
+        id: "f5",
+        target_field_id: "tax_amount",
+        target_label: "税金",
+        expression: "before_tax_total * (tax_rate / 100)",
+        precision: 2,
+      },
+      {
+        id: "f6",
+        target_field_id: "profit_amount",
+        target_label: "利润",
+        expression: "before_tax_total * (profit_rate / 100)",
+        precision: 2,
+      },
+      {
+        id: "f7",
+        target_field_id: "final_quote",
+        target_label: "最终报价",
+        expression: "before_tax_total + tax_amount + profit_amount",
+        precision: 2,
+      },
+    ],
+  },
+};
