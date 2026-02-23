@@ -1,5 +1,6 @@
 import { memo, useRef, useEffect, useCallback, useState, useMemo } from "react";
 import { Typography, Button } from "antd";
+import { DownOutlined } from "@ant-design/icons";
 import { MessageItem } from "./MessageItem";
 import { ForwardModal } from "./ForwardModal";
 import type { Message } from "../../../../stores/slice/useChatStore";
@@ -45,6 +46,7 @@ export const MessageList = memo<MessageListProps>(
     const scrollContainerRef = useRef<HTMLDivElement>(null);
     const hasScrolledToInitial = useRef(false);
     const messageNodeMapRef = useRef<Map<string, HTMLDivElement>>(new Map());
+    const [showScrollToBottom, setShowScrollToBottom] = useState(false);
     const [multiForwardMode, setMultiForwardMode] = useState(false);
     const [selectedForwardMessageIds, setSelectedForwardMessageIds] = useState<
       string[]
@@ -92,6 +94,10 @@ export const MessageList = memo<MessageListProps>(
       return el.scrollHeight - el.scrollTop - el.clientHeight < 150;
     };
 
+    const syncBottomButtonVisibility = useCallback(() => {
+      setShowScrollToBottom(!isNearBottom());
+    }, []);
+
     useEffect(() => {
       if (messages.length === 0) return;
 
@@ -109,6 +115,7 @@ export const MessageList = memo<MessageListProps>(
         } else {
           scrollToBottom("instant");
         }
+        syncBottomButtonVisibility();
         return;
       }
 
@@ -116,7 +123,8 @@ export const MessageList = memo<MessageListProps>(
       if (isNearBottom()) {
         scrollToBottom("smooth");
       }
-    }, [messages]);
+      syncBottomButtonVisibility();
+    }, [messages, syncBottomButtonVisibility]);
 
     const handleJumpToMessage = useCallback((messageId: string) => {
       const node = messageNodeMapRef.current.get(messageId);
@@ -147,6 +155,10 @@ export const MessageList = memo<MessageListProps>(
       if (!onExposeJumpToMessage) return;
       onExposeJumpToMessage(handleJumpToMessage);
     }, [onExposeJumpToMessage, handleJumpToMessage]);
+
+    useEffect(() => {
+      syncBottomButtonVisibility();
+    }, [syncBottomButtonVisibility]);
 
     useEffect(() => {
       const styleId = "chat-message-jump-highlight-style";
@@ -252,74 +264,99 @@ export const MessageList = memo<MessageListProps>(
 
     return (
       <>
-        <div
-          ref={scrollContainerRef}
-          style={{
-            flex: 1,
-            overflow: "auto",
-            padding: "16px 20px",
-          }}
-        >
-          {groupedMessages.map((group, groupIndex) => {
-            const firstMsg = group[0];
-            const showDate =
-              groupIndex === 0 ||
-              formatMessageDate(firstMsg.timestamp) !==
-                formatMessageDate(groupedMessages[groupIndex - 1][0].timestamp);
-            const isMyMessage = checkIsCurrentUser(firstMsg.sender.id);
+        <div style={{ flex: 1, position: "relative", minHeight: 0 }}>
+          <div
+            ref={scrollContainerRef}
+            onScroll={syncBottomButtonVisibility}
+            style={{
+              height: "100%",
+              overflow: "auto",
+              padding: "16px 20px",
+            }}
+          >
+            {groupedMessages.map((group, groupIndex) => {
+              const firstMsg = group[0];
+              const showDate =
+                groupIndex === 0 ||
+                formatMessageDate(firstMsg.timestamp) !==
+                  formatMessageDate(
+                    groupedMessages[groupIndex - 1][0].timestamp,
+                  );
+              const isMyMessage = checkIsCurrentUser(firstMsg.sender.id);
 
-            return (
-              <div
-                key={`group-${firstMsg.localId || "nolocal"}-${firstMsg.id}`}
-              >
-                {/* 日期分隔符 */}
-                {showDate && formatMessageDate(firstMsg.timestamp) && (
-                  <div
-                    style={{
-                      textAlign: "center",
-                      margin: "16px 0",
-                    }}
-                  >
-                    <Text
-                      type="secondary"
+              return (
+                <div
+                  key={`group-${firstMsg.localId || "nolocal"}-${firstMsg.id}`}
+                >
+                  {/* 日期分隔符 */}
+                  {showDate && formatMessageDate(firstMsg.timestamp) && (
+                    <div
                       style={{
-                        fontSize: 12,
-                        backgroundColor: "#ffffff",
-                        padding: "4px 12px",
-                        borderRadius: 12,
-                        border: "1px solid #e8e8e8",
+                        textAlign: "center",
+                        margin: "16px 0",
                       }}
                     >
-                      {formatMessageDate(firstMsg.timestamp)}
-                    </Text>
-                  </div>
-                )}
+                      <Text
+                        type="secondary"
+                        style={{
+                          fontSize: 12,
+                          backgroundColor: "#ffffff",
+                          padding: "4px 12px",
+                          borderRadius: 12,
+                          border: "1px solid #e8e8e8",
+                        }}
+                      >
+                        {formatMessageDate(firstMsg.timestamp)}
+                      </Text>
+                    </div>
+                  )}
 
-                {/* 消息 */}
-                <MessageItem
-                  messages={group}
-                  isMyMessage={isMyMessage}
-                  currentUserAvatarUrl={currentUserAvatarUrl}
-                  userInfo={userInfo}
-                  formatMessageTime={formatMessageTime}
-                  chatType={chatType}
-                  showGroupMemberNickname={showGroupMemberNickname}
-                  senderAvatarFallbackMap={senderAvatarFallbackMap}
-                  privatePeerAvatar={privatePeerAvatar}
-                  messageMap={resolvedMessageMap}
-                  onReply={onReplyMessage}
-                  onJumpToMessage={handleJumpToMessage}
-                  multiForwardMode={multiForwardMode}
-                  selectedForwardMessageIds={selectedForwardMessageIds}
-                  onSingleForward={handleSingleForward}
-                  onStartMultiForward={handleStartMultiForward}
-                  onToggleForwardMessage={toggleForwardMessage}
-                  registerMessageNode={registerMessageNode}
-                />
-              </div>
-            );
-          })}
-          <div ref={messagesEndRef} />
+                  {/* 消息 */}
+                  <MessageItem
+                    messages={group}
+                    isMyMessage={isMyMessage}
+                    currentUserAvatarUrl={currentUserAvatarUrl}
+                    userInfo={userInfo}
+                    formatMessageTime={formatMessageTime}
+                    chatType={chatType}
+                    showGroupMemberNickname={showGroupMemberNickname}
+                    senderAvatarFallbackMap={senderAvatarFallbackMap}
+                    privatePeerAvatar={privatePeerAvatar}
+                    messageMap={resolvedMessageMap}
+                    onReply={onReplyMessage}
+                    onJumpToMessage={handleJumpToMessage}
+                    multiForwardMode={multiForwardMode}
+                    selectedForwardMessageIds={selectedForwardMessageIds}
+                    onSingleForward={handleSingleForward}
+                    onStartMultiForward={handleStartMultiForward}
+                    onToggleForwardMessage={toggleForwardMessage}
+                    registerMessageNode={registerMessageNode}
+                  />
+                </div>
+              );
+            })}
+            <div ref={messagesEndRef} />
+          </div>
+
+          {showScrollToBottom && (
+            <Button
+              type="primary"
+              shape="circle"
+              icon={<DownOutlined />}
+              title="回到底部"
+              onClick={() => {
+                scrollToBottom("smooth");
+                setShowScrollToBottom(false);
+              }}
+              style={{
+                position: "absolute",
+                right: 20,
+                bottom: 20,
+                zIndex: 20,
+                boxShadow: "0 4px 12px rgba(0, 0, 0, 0.2)",
+              }}
+            />
+          )}
         </div>
 
         {multiForwardMode && (
