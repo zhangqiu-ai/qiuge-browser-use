@@ -75,6 +75,8 @@ import { ChatFileOrphanCleanupTask } from "./services/maintenance/tasks/chatFile
 import { AuthMiddleware } from "./middleware/authMiddleware";
 import { ChatService } from "./services/chatService";
 import { ChatRoutes } from "./routes/chatRoutes";
+import { FavoriteService } from "./services/favoriteService";
+import { FavoriteRoutes } from "./routes/favoriteRoutes";
 import { MaintenanceRoutes } from "./routes/maintenanceRoutes";
 import config from "../../config";
 import { DeadlineScheduler } from "./services/deadlineScheduler";
@@ -116,6 +118,7 @@ class Server {
   private maintenanceTaskScheduler: MaintenanceTaskScheduler | null;
   private chatService: ChatService;
   private chatRoutes: ChatRoutes;
+  private favoriteRoutes: FavoriteRoutes;
   private maintenanceRoutes: MaintenanceRoutes;
   private authMiddleware: AuthMiddleware;
   private deadlineScheduler: DeadlineScheduler | null;
@@ -221,6 +224,10 @@ class Server {
     );
     this.chatService = new ChatService(this.db.getClient());
     this.chatRoutes = new ChatRoutes(this.chatService, this.authMiddleware);
+    this.favoriteRoutes = new FavoriteRoutes(
+      new FavoriteService(this.db.getClient()),
+      this.authMiddleware,
+    );
     this.maintenanceTaskScheduler = new MaintenanceTaskScheduler();
     this.maintenanceRoutes = new MaintenanceRoutes(
       this.maintenanceTaskScheduler,
@@ -352,6 +359,9 @@ class Server {
 
     // 聊天相关路由
     this.app.use(this.chatRoutes.getRouter());
+
+    // 收藏相关路由
+    this.app.use(this.favoriteRoutes.getRouter());
 
     // 维护任务相关路由
     this.app.use(this.maintenanceRoutes.getRouter());

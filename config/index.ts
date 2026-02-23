@@ -494,6 +494,11 @@ const config = {
       sendTaskReference: "/api/v1/chat/messages/task-reference",
       chatWs: "/api/v1/chat/ws",
     },
+    favorite: {
+      createFromMessage: "/api/v1/favorites/from-message/{messageId}",
+      list: "/api/v1/favorites",
+      delete: "/api/v1/favorites/{id}",
+    },
   },
   localStorageKeys: {
     settingsStorage: "settings-storage",

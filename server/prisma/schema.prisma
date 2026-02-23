@@ -727,6 +727,28 @@ model Chat_message {
   @@map("chat_message")
 }
 
+/// Chat favorites
+model Favorite {
+  id              String   @id @default(uuid())
+  user_id         String
+  message_id      String
+  conversation_id String?
+  type            String
+  title           String
+  content         String?
+  file_url        String?
+  file_name       String?
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  @@index([user_id])
+  @@index([type])
+  @@index([message_id])
+  @@index([created_at])
+  @@unique([user_id, message_id])
+  @@map("favorite")
+}
+
 /// Recurring tasks - 循环任务
 model Recurring_task {
   id String @id @default(uuid())

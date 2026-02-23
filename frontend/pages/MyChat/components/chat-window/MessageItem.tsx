@@ -27,6 +27,7 @@ import {
 import { ReferenceCard } from "../ReferenceCard";
 import { ReferenceDetailDrawer } from "../ReferenceDetailDrawer";
 import { useChatStore } from "../../../../stores";
+import { useFavoriteStore } from "../../../../stores/slice/useFavoriteStore";
 import { rendererIpc } from "../../../../ipc";
 import type { Message } from "../../../../stores/slice/useChatStore";
 
@@ -226,6 +227,13 @@ export const MessageItem = memo<MessageItemProps>(
         }
         if (e.key === "single-forward") {
           onSingleForward?.(targetMsg);
+          return;
+        }
+        if (e.key === "favorite") {
+          useFavoriteStore
+            .getState()
+            .addFavoriteFromMessage(targetMsg.id)
+            .catch(() => undefined);
           return;
         }
         if (e.key === "multi-forward") {

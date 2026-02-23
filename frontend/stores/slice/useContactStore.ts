@@ -99,7 +99,7 @@ export const useContactStore = create<ContactState>((set, get) => ({
         return {
           id: user.id,
           name: user.nickname || user.username || user.email || "未知用户",
-          avatar: user.avatar
+          avatar: user.has_avatar
             ? userService.getUserAvatarUrl(user.id)
             : undefined,
           remark: user.nickname !== user.username ? user.username : undefined,
