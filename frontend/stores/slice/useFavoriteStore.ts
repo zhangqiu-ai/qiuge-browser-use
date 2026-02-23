@@ -18,6 +18,8 @@ export interface FavoriteItem {
   fileName?: string;
   senderId?: string;
   senderName?: string;
+  senderAvatar?: string;
+  senderAvatarUrl?: string;
   messageCreatedAt?: string;
   createdAt: string;
   updatedAt: string;
@@ -52,6 +54,8 @@ const toFavoriteItem = (item: FavoriteItemDto): FavoriteItem => ({
   fileName: item.file_name || undefined,
   senderId: item.sender_id || undefined,
   senderName: item.sender_name || undefined,
+  senderAvatar: item.sender_avatar || undefined,
+  senderAvatarUrl: item.sender_avatar_url || undefined,
   messageCreatedAt: item.message_created_at || undefined,
   createdAt: item.created_at,
   updatedAt: item.updated_at,

@@ -1,4 +1,5 @@
 import type { ExtendedPrismaClient } from "../lib/prisma";
+import config from "../../../config";
 
 export interface FavoriteListQuery {
   page?: number;
@@ -107,7 +108,10 @@ export class FavoriteService {
       (item: { message_id: string }) => item.message_id,
     );
     const messageMap = new Map<string, any>();
-    const senderMap = new Map<string, string>();
+    const senderMap = new Map<
+      string,
+      { name: string; avatar?: string; avatar_url?: string }
+    >();
 
     if (messageIds.length > 0) {
       const messages = await this.prisma.chat_message.findMany({
@@ -137,13 +141,17 @@ export class FavoriteService {
             nickname: true,
             username: true,
             email: true,
+            avatar: true,
           },
         });
         users.forEach((user: any) => {
-          senderMap.set(
-            user.id,
-            user.nickname || user.username || user.email || "未知用户",
-          );
+          const senderName =
+            user.nickname || user.username || user.email || "未知用户";
+          senderMap.set(user.id, {
+            name: senderName,
+            avatar: this.toAvatarSrc(user.avatar),
+            avatar_url: this.buildUserAvatarUrl(user.id, user.avatar),
+          });
         });
       }
     }
@@ -151,10 +159,13 @@ export class FavoriteService {
     const enriched = data.map((item: any) => {
       const message = messageMap.get(item.message_id);
       const senderId = message?.sender_id ? String(message.sender_id) : "";
+      const senderInfo = senderMap.get(senderId);
       return {
         ...item,
         sender_id: senderId || undefined,
-        sender_name: senderMap.get(senderId) || undefined,
+        sender_name: senderInfo?.name || undefined,
+        sender_avatar: senderInfo?.avatar,
+        sender_avatar_url: senderInfo?.avatar_url,
         message_created_at: message?.created_at
           ? new Date(message.created_at).toISOString()
           : undefined,
@@ -200,5 +211,22 @@ export class FavoriteService {
     if (type === "folder") return fileName || "文件夹";
     if (type === "file") return fileName || "文件";
     return content || fileName || "收藏消息";
+  }
+
+  private toAvatarSrc(avatar: string | null | undefined): string | undefined {
+    if (!avatar) return undefined;
+    if (avatar.startsWith("data:")) return avatar;
+    if (avatar.startsWith("http://") || avatar.startsWith("https://")) {
+      return avatar;
+    }
+    return `data:image/png;base64,${avatar}`;
+  }
+
+  private buildUserAvatarUrl(
+    userId: string | null | undefined,
+    avatar: string | null | undefined,
+  ): string | undefined {
+    if (!userId || !avatar) return undefined;
+    return config.apiPaths.user.getUserAvatar.replace("{id}", userId);
   }
 }

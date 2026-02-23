@@ -494,16 +494,38 @@ export class UserRoutes {
   private async getUserAvatar(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      const avatar = await this.userService.getUserAvatar(id);
+      const avatarRecord = await this.userService.getUserAvatar(id);
+      const rawAvatar = avatarRecord?.avatar?.trim();
 
-      if (!avatar) {
+      if (!rawAvatar) {
         return res.status(404).json({ error: "用户头像不存在" });
       }
 
-      res.json({
-        message: "success",
-        data: avatar,
+      if (rawAvatar.startsWith("http://") || rawAvatar.startsWith("https://")) {
+        return res.redirect(rawAvatar);
+      }
+
+      let mimeType = "image/png";
+      let base64Payload = rawAvatar;
+      const dataUriMatch = rawAvatar.match(
+        /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/i,
+      );
+      if (dataUriMatch) {
+        mimeType = dataUriMatch[1];
+        base64Payload = dataUriMatch[2];
+      }
+
+      const avatarBuffer = Buffer.from(base64Payload, "base64");
+      if (!avatarBuffer.length) {
+        return res.status(404).json({ error: "用户头像不存在" });
+      }
+
+      res.set({
+        "Content-Type": mimeType,
+        "Content-Length": avatarBuffer.length.toString(),
+        "Cache-Control": "public, max-age=300",
       });
+      res.send(avatarBuffer);
     } catch (error) {
       console.error("获取用户头像错误:", error);
       res.status(500).json({ error: "获取用户头像失败" });

@@ -20,6 +20,8 @@ export interface FavoriteItemDto {
   file_name?: string | null;
   sender_id?: string;
   sender_name?: string;
+  sender_avatar?: string;
+  sender_avatar_url?: string;
   message_created_at?: string;
   created_at: string;
   updated_at: string;

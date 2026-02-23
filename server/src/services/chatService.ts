@@ -390,7 +390,13 @@ export class ChatService {
     const senders = senderIds.length
       ? await this.prisma.user.findMany({
           where: { id: { in: senderIds } },
-          select: { id: true, nickname: true, username: true, email: true },
+          select: {
+            id: true,
+            nickname: true,
+            username: true,
+            email: true,
+            avatar: true,
+          },
         })
       : [];
     const senderMap = new Map(senders.map((s) => [s.id, s]));
@@ -479,7 +485,13 @@ export class ChatService {
 
     const sender = await this.prisma.user.findUnique({
       where: { id: currentUserId },
-      select: { id: true, nickname: true, username: true, email: true },
+      select: {
+        id: true,
+        nickname: true,
+        username: true,
+        email: true,
+        avatar: true,
+      },
     });
 
     const apiMessage = this.toApiMessage(created, sender || undefined);
@@ -1253,6 +1265,8 @@ export class ChatService {
             username: sender.username || undefined,
             nickname: sender.nickname || undefined,
             email: sender.email,
+            avatar: this.toAvatarSrc(sender.avatar),
+            avatar_url: this.buildUserAvatarUrl(sender.id, sender.avatar),
           }
         : undefined,
     };
@@ -1290,6 +1304,14 @@ export class ChatService {
     if (avatar.startsWith("http://") || avatar.startsWith("https://"))
       return avatar;
     return `data:image/png;base64,${avatar}`;
+  }
+
+  private buildUserAvatarUrl(
+    userId: string | null | undefined,
+    avatar: string | null | undefined,
+  ): string | undefined {
+    if (!userId || !avatar) return undefined;
+    return config.apiPaths.user.getUserAvatar.replace("{id}", userId);
   }
 
   private async getFileStoragePath(): Promise<string> {

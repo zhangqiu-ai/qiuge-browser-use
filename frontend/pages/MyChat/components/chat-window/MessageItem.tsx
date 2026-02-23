@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import {
   Avatar,
   Typography,
@@ -100,11 +100,31 @@ export const MessageItem = memo<MessageItemProps>(
       (firstMessageSenderId
         ? userService.getUserAvatarUrl(firstMessageSenderId)
         : undefined);
-    const senderAvatarUrl = firstMessageSenderAvatar || senderAvatarFallbackUrl;
+    // Prefer chat-context avatar sources (group member detail / private header avatar),
+    // then fallback to sender-level avatar from message payload.
+    const senderAvatarCandidates = useMemo(
+      () =>
+        Array.from(
+          new Set(
+            [senderAvatarFallbackUrl, firstMessageSenderAvatar].filter(
+              Boolean,
+            ) as string[],
+          ),
+        ),
+      [senderAvatarFallbackUrl, firstMessageSenderAvatar],
+    );
+    const [senderAvatarCandidateIndex, setSenderAvatarCandidateIndex] =
+      useState(0);
+    const senderAvatarUrl = senderAvatarCandidates[senderAvatarCandidateIndex];
 
     useEffect(() => {
       setSenderAvatarLoadFailed(false);
-    }, [senderAvatarUrl, firstMessageSenderId]);
+      setSenderAvatarCandidateIndex(0);
+    }, [
+      firstMessageSenderId,
+      senderAvatarFallbackUrl,
+      firstMessageSenderAvatar,
+    ]);
 
     if (!msgs || msgs.length === 0) return null;
 
@@ -987,6 +1007,13 @@ export const MessageItem = memo<MessageItemProps>(
               size={32}
               src={senderAvatarLoadFailed ? undefined : senderAvatarUrl}
               onError={() => {
+                if (
+                  senderAvatarCandidateIndex <
+                  senderAvatarCandidates.length - 1
+                ) {
+                  setSenderAvatarCandidateIndex((prev) => prev + 1);
+                  return false;
+                }
                 setSenderAvatarLoadFailed(true);
                 return false;
               }}

@@ -168,6 +168,37 @@ export const FavoriteList = memo(() => {
     rendererIpc.openChatFile(relativePath);
   };
 
+  const resolveDetailAvatarSrc = (item: {
+    senderId?: string;
+    senderAvatar?: string;
+    senderAvatarUrl?: string;
+  }) => {
+    const rawAvatar = (item.senderAvatar || "").trim();
+    if (rawAvatar) {
+      if (rawAvatar.startsWith("data:")) return rawAvatar;
+      if (rawAvatar.startsWith("http://") || rawAvatar.startsWith("https://")) {
+        return appendAuthTokenToUrl(rawAvatar);
+      }
+      return `data:image/png;base64,${rawAvatar}`;
+    }
+
+    const rawAvatarUrl = (item.senderAvatarUrl || "").trim();
+    if (rawAvatarUrl) {
+      if (rawAvatarUrl.startsWith("data:")) return rawAvatarUrl;
+      if (
+        rawAvatarUrl.startsWith("http://") ||
+        rawAvatarUrl.startsWith("https://")
+      ) {
+        return appendAuthTokenToUrl(rawAvatarUrl);
+      }
+      const baseUrl = (getEnvironment.getUrl() || "").replace(/\/$/, "");
+      const normalized = baseUrl ? `${baseUrl}${rawAvatarUrl}` : rawAvatarUrl;
+      return appendAuthTokenToUrl(normalized);
+    }
+
+    return item.senderId ? userService.getUserAvatarUrl(item.senderId) : "";
+  };
+
   // 渲染列表缩略内容
   const renderListContent = (item: any) => {
     switch (item.type) {
@@ -530,11 +561,7 @@ export const FavoriteList = memo(() => {
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <Avatar
                 size={40}
-                src={
-                  detailItem.senderId
-                    ? userService.getUserAvatarUrl(detailItem.senderId)
-                    : undefined
-                }
+                src={resolveDetailAvatarSrc(detailItem) || undefined}
                 style={{
                   backgroundColor: "#52c41a",
                   color: "#fff",
