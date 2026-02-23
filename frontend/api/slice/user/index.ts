@@ -1,4 +1,5 @@
 import { myAxios } from "../../../common/utils";
+import { getEnvironment } from "../../../common/utils/slice/getEnvironment";
 import { ApiResponse, CountResponse } from "../types";
 import { User, UserPermissionSnapshot, UserQuery } from "./types";
 import config from "../../../../config";
@@ -87,9 +88,11 @@ export const userService = {
   // 获取用户头像URL（使用完整的API基础URL）
   getUserAvatarUrl: (id: string): string => {
     const url = userApi.getUserAvatar.replace("{id}", id);
-    // 获取axios实例的baseURL来构建完整URL
-    const baseURL = myAxios.defaults.baseURL || "";
-    const fullUrl = `${baseURL}${url}`;
+    const dynamicBaseUrl = (getEnvironment.getUrl() || "").replace(/\/$/, "");
+    const axiosBaseUrl = (myAxios.defaults.baseURL || "").replace(/\/$/, "");
+    const baseUrl = dynamicBaseUrl || axiosBaseUrl;
+    const fullUrl =
+      baseUrl && !/^https?:\/\//i.test(url) ? `${baseUrl}${url}` : url;
 
     try {
       const rawAuth = localStorage.getItem("auth-storage");
