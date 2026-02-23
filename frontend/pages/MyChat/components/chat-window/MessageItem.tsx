@@ -42,6 +42,7 @@ interface MessageItemProps {
   showGroupMemberNickname?: boolean;
   senderAvatarFallbackMap?: Record<string, string>;
   privatePeerAvatar?: string;
+  messageMap?: Record<string, Message>;
   onReply?: (msg: Message) => void;
   onJumpToMessage?: (messageId: string) => void;
   multiForwardMode?: boolean;
@@ -66,6 +67,7 @@ export const MessageItem = memo<MessageItemProps>(
     showGroupMemberNickname = true,
     senderAvatarFallbackMap = {},
     privatePeerAvatar,
+    messageMap = {},
     onReply,
     onJumpToMessage,
     multiForwardMode = false,
@@ -257,22 +259,98 @@ export const MessageItem = memo<MessageItemProps>(
       },
     });
 
-    const getReplyPreviewText = (msg: Message) => {
-      if (msg.referenceType !== "chat_message") return "";
+    const getReplyPreviewMeta = (msg: Message) => {
+      if (msg.referenceType !== "chat_message") {
+        return { text: "", messageType: "", fileUrl: "", fileName: "" };
+      }
+
       const raw =
         (msg.referenceSnapshot?.data?.content as string | undefined) ||
         msg.content ||
         "";
-      return raw || "[历史消息]";
+      const messageType = String(
+        (msg.referenceSnapshot?.data?.messageType as string | undefined) || "",
+      );
+      const fileUrl = String(
+        (msg.referenceSnapshot?.data?.fileUrl as string | undefined) || "",
+      );
+      const fileName = String(
+        (msg.referenceSnapshot?.data?.fileName as string | undefined) || "",
+      );
+
+      if (messageType === "image") {
+        return { text: raw || "图片", messageType, fileUrl, fileName };
+      }
+      if (messageType === "video") {
+        return {
+          text: fileName || raw || "视频",
+          messageType,
+          fileUrl,
+          fileName,
+        };
+      }
+      if (messageType === "audio") {
+        return {
+          text: fileName || raw || "音频",
+          messageType,
+          fileUrl,
+          fileName,
+        };
+      }
+      if (messageType === "file") {
+        return {
+          text: fileName || raw || "文件",
+          messageType,
+          fileUrl,
+          fileName,
+        };
+      }
+      if (messageType === "folder") {
+        return {
+          text: fileName || raw || "文件夹",
+          messageType,
+          fileUrl,
+          fileName,
+        };
+      }
+
+      return { text: raw || "[历史消息]", messageType, fileUrl, fileName };
+    };
+
+    const normalizeFileNameFromLegacyContent = (text: string) => {
+      if (!text) return "";
+      const match = text.match(/^发送了(?:图片|文件|音频|视频):\s*(.+)$/);
+      if (match?.[1]) return match[1].trim();
+      return text.trim();
+    };
+
+    const formatFileSize = (size?: string) => {
+      if (!size) return "";
+      const bytes = Number(size);
+      if (!Number.isFinite(bytes) || bytes <= 0) return "";
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
     };
 
     const renderReplyQuote = (msg: Message) => {
       if (msg.referenceType !== "chat_message") return null;
-      const previewText = getReplyPreviewText(msg);
-      const senderName =
-        (msg.referenceSnapshot?.data?.senderName as string | undefined) ||
-        "历史消息";
+      const previewMeta = getReplyPreviewMeta(msg);
       const refId = msg.referenceId || "";
+      const sourceMessage = refId ? messageMap[refId] : undefined;
+      const sourceType = sourceMessage?.type || previewMeta.messageType;
+      const sourceImageUrl = sourceMessage?.imageUrl || previewMeta.fileUrl;
+      const sourceFileName = sourceMessage?.fileName || previewMeta.fileName;
+      const sourceFileSize = sourceMessage?.fileSize;
+      const sourceFolderName =
+        (sourceMessage?.referenceSnapshot?.data?.folder_name as
+          | string
+          | undefined) || sourceMessage?.content;
+      const textPreview =
+        sourceMessage?.content ||
+        normalizeFileNameFromLegacyContent(
+          sourceFileName || previewMeta.text,
+        ) ||
+        "[历史消息]";
 
       return (
         <div
@@ -289,22 +367,159 @@ export const MessageItem = memo<MessageItemProps>(
           }}
           title={refId ? "点击跳转到历史消息" : undefined}
         >
-          <Text style={{ fontSize: 12, display: "block", opacity: 0.85 }}>
-            回复 {senderName}
-          </Text>
-          <Text
-            style={{
-              fontSize: 12,
-              display: "block",
-              opacity: 0.75,
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              maxWidth: 320,
-            }}
-          >
-            {previewText}
-          </Text>
+          {sourceType === "image" && sourceImageUrl ? (
+            <Image
+              src={sourceImageUrl}
+              alt="引用图片"
+              preview={false}
+              style={{
+                width: 72,
+                height: 72,
+                objectFit: "cover",
+                borderRadius: 6,
+                border: "1px solid rgba(0,0,0,0.08)",
+              }}
+              fallback="data:image/png;base64,"
+            />
+          ) : sourceType === "file" ? (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                padding: "6px 8px",
+                borderRadius: 6,
+                background: "rgba(0,0,0,0.06)",
+                minWidth: 180,
+                maxWidth: 320,
+              }}
+            >
+              <FileOutlined style={{ fontSize: 18, color: "#1890ff" }} />
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <Text
+                  strong
+                  style={{
+                    fontSize: 12,
+                    display: "block",
+                    whiteSpace: "nowrap",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                  }}
+                >
+                  {normalizeFileNameFromLegacyContent(
+                    sourceFileName || previewMeta.text,
+                  )}
+                </Text>
+                {formatFileSize(sourceFileSize) && (
+                  <Text type="secondary" style={{ fontSize: 11 }}>
+                    {formatFileSize(sourceFileSize)}
+                  </Text>
+                )}
+              </div>
+            </div>
+          ) : sourceType === "audio" ? (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                minWidth: 180,
+                maxWidth: 320,
+              }}
+            >
+              <AudioOutlined style={{ fontSize: 16, color: "#52c41a" }} />
+              <Text
+                style={{
+                  fontSize: 12,
+                  display: "block",
+                  opacity: 0.75,
+                  whiteSpace: "nowrap",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  maxWidth: 280,
+                }}
+              >
+                {normalizeFileNameFromLegacyContent(sourceFileName || "音频")}
+              </Text>
+            </div>
+          ) : sourceType === "video" ? (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                minWidth: 180,
+                maxWidth: 320,
+              }}
+            >
+              <VideoCameraOutlined style={{ fontSize: 16, color: "#fa8c16" }} />
+              <Image
+                src={sourceImageUrl}
+                alt="引用视频"
+                preview={false}
+                style={{
+                  width: 40,
+                  height: 40,
+                  objectFit: "cover",
+                  borderRadius: 6,
+                  border: "1px solid rgba(0,0,0,0.08)",
+                }}
+                fallback="data:image/png;base64,"
+              />
+              <Text
+                style={{
+                  fontSize: 12,
+                  display: "block",
+                  opacity: 0.75,
+                  whiteSpace: "nowrap",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  maxWidth: 220,
+                }}
+              >
+                {normalizeFileNameFromLegacyContent(sourceFileName || "视频")}
+              </Text>
+            </div>
+          ) : sourceType === "folder" ? (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 8,
+                minWidth: 180,
+                maxWidth: 320,
+              }}
+            >
+              <FileOutlined style={{ fontSize: 16, color: "#1890ff" }} />
+              <Text
+                style={{
+                  fontSize: 12,
+                  display: "block",
+                  opacity: 0.75,
+                  whiteSpace: "nowrap",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  maxWidth: 280,
+                }}
+              >
+                {sourceFolderName || "文件夹"}
+              </Text>
+            </div>
+          ) : (
+            <Text
+              style={{
+                fontSize: 12,
+                display: "block",
+                opacity: 0.75,
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                maxWidth: 320,
+              }}
+            >
+              {textPreview}
+            </Text>
+          )}
         </div>
       );
     };

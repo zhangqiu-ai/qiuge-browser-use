@@ -1180,22 +1180,45 @@ export const useChatStore = create<ChatState>((set, get) => ({
         const { userInfo } = useAuthStore.getState();
         const isMyMessage = userInfo && messageData.sender_id === userInfo.id;
 
-        // 如果是自己发送的文件消息，检查是否已经有临时消息
-        if (isMyMessage && messageData.file_name) {
-          // 检查是否有相同文件名的临时或已转换消息
-          const hasExistingFileMessage = messages.some((msg) => {
-            return (
-              msg.fileName === messageData.file_name &&
-              msg.sender.id === userInfo.id &&
-              Math.abs(
-                new Date(msg.timestamp).getTime() -
-                  new Date(messageData.created_at || Date.now()).getTime(),
-              ) < 60000
-            ); // 1分钟内
-          });
+        // 如果是自己发送的文件/媒体消息，尽量通过 local_id / 文件名 做去重
+        if (isMyMessage) {
+          if (messageData.local_id) {
+            const hasExistingLocalIdMessage = messages.some(
+              (msg) =>
+                msg.sender.id === userInfo.id &&
+                msg.localId === messageData.local_id,
+            );
+            if (hasExistingLocalIdMessage) {
+              console.log("📝 跳过自己发送的重复消息（local_id 去重）");
+              return;
+            }
+          }
 
-          if (hasExistingFileMessage) {
-            console.log("📝 跳过自己发送的文件消息，已有临时消息或已存在");
+          if (messageData.file_name) {
+            const hasExistingFileMessage = messages.some((msg) => {
+              return (
+                msg.fileName === messageData.file_name &&
+                msg.sender.id === userInfo.id &&
+                Math.abs(
+                  new Date(msg.timestamp).getTime() -
+                    new Date(messageData.created_at || Date.now()).getTime(),
+                ) < 60000
+              );
+            });
+
+            if (hasExistingFileMessage) {
+              console.log("📝 跳过自己发送的文件消息，已有临时消息或已存在");
+              return;
+            }
+          }
+
+          // 某些拖拽上传路径下 WS 事件可能先到且缺失 file_url，直接跳过这类残缺媒体消息
+          const mediaTypes = ["image", "audio", "video", "file"];
+          if (
+            mediaTypes.includes(messageData.message_type || "") &&
+            !messageData.file_url
+          ) {
+            console.log("📝 跳过缺失 file_url 的媒体 WS 消息");
             return;
           }
         }

@@ -41,6 +41,11 @@ interface GroupMemberAvatar {
   avatar_url?: string;
 }
 
+interface DroppedDirectoryFile {
+  file: File;
+  relativePath: string;
+}
+
 const MESSAGE_INPUT_HEIGHT_STORAGE_KEY = "chat_message_input_height";
 const MESSAGE_INPUT_DEFAULT_HEIGHT = 96;
 const MESSAGE_INPUT_MIN_HEIGHT = 72;
@@ -400,6 +405,8 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
                         `[${pendingReplyMessage.type}]`,
                       senderName: pendingReplyMessage.sender.name || "用户",
                       messageType: pendingReplyMessage.type,
+                      fileUrl: pendingReplyMessage.imageUrl || "",
+                      fileName: pendingReplyMessage.fileName || "",
                       timestamp: pendingReplyMessage.timestamp,
                     },
                     displayFields: ["content"],
@@ -423,13 +430,168 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
     };
 
     // 处理文件拖拽
-    const handleDrop = (e: React.DragEvent) => {
+    const collectEntryFiles = async (
+      entry: any,
+      parentPath = "",
+    ): Promise<DroppedDirectoryFile[]> => {
+      if (!entry) return [];
+
+      if (entry.isFile) {
+        return new Promise((resolve) => {
+          entry.file(
+            (file: File) => {
+              const relativePath = parentPath
+                ? `${parentPath}/${entry.name}`
+                : entry.name;
+              resolve([{ file, relativePath }]);
+            },
+            () => resolve([]),
+          );
+        });
+      }
+
+      if (!entry.isDirectory) return [];
+
+      const readAllChildren = async (): Promise<any[]> => {
+        const reader = entry.createReader();
+        const allChildren: any[] = [];
+        let isDone = false;
+
+        while (!isDone) {
+          const batch = await new Promise<any[]>((resolve) => {
+            reader.readEntries(
+              (entries: any[]) => resolve(entries),
+              () => resolve([]),
+            );
+          });
+          if (batch.length === 0) {
+            isDone = true;
+            continue;
+          }
+          allChildren.push(...batch);
+        }
+
+        return allChildren;
+      };
+
+      const currentPath = parentPath
+        ? `${parentPath}/${entry.name}`
+        : entry.name;
+      const children = await readAllChildren();
+      const nestedResults = await Promise.all(
+        children.map((child) => collectEntryFiles(child, currentPath)),
+      );
+
+      return nestedResults.flat();
+    };
+
+    const pushPendingFolder = (
+      files: File[],
+      folderName: string,
+      relativePaths: string[],
+    ) => {
+      if (!files.length) return;
+      const id = `folder-${Date.now().toString()}-${Math.random().toString(36).slice(2, 6)}`;
+      const totalSize = files.reduce((sum, file) => sum + file.size, 0);
+      const pendingFolder: PendingFolder = {
+        id,
+        folderName,
+        files,
+        relativePaths,
+        totalSize,
+      };
+      setPendingFolders((prev) => [...prev, pendingFolder]);
+      pendingFoldersRef.current = [...pendingFoldersRef.current, pendingFolder];
+    };
+
+    const handleDrop = async (e: React.DragEvent) => {
       e.preventDefault();
       setIsDragOver(false);
 
-      const files = Array.from(e.dataTransfer.files);
-      if (files.length > 0) {
-        handleFileSelect(files);
+      const itemList = Array.from(e.dataTransfer.items || []);
+      const hasDirectoryItem = itemList.some((item) => {
+        const entry = (item as any).webkitGetAsEntry?.();
+        return !!entry?.isDirectory;
+      });
+      const droppedFilesFromItems = itemList
+        .filter((item) => item.kind === "file")
+        .map((item) => item.getAsFile())
+        .filter((file): file is File => !!file);
+
+      if (hasDirectoryItem) {
+        const droppedEntries = itemList
+          .map((item) => (item as any).webkitGetAsEntry?.())
+          .filter(Boolean);
+        const extracted = (
+          await Promise.all(
+            droppedEntries.map((entry) => collectEntryFiles(entry)),
+          )
+        ).flat();
+
+        const groupedByFolder = extracted.reduce(
+          (acc, item) => {
+            const [folderName] = item.relativePath.split("/");
+            if (!folderName) return acc;
+            if (!acc[folderName]) {
+              acc[folderName] = { files: [], relativePaths: [] };
+            }
+            acc[folderName].files.push(item.file);
+            acc[folderName].relativePaths.push(item.relativePath);
+            return acc;
+          },
+          {} as Record<string, { files: File[]; relativePaths: string[] }>,
+        );
+
+        const folderNames = Object.keys(groupedByFolder);
+        if (folderNames.length > 0) {
+          folderNames.forEach((folderName) => {
+            const group = groupedByFolder[folderName];
+            pushPendingFolder(group.files, folderName, group.relativePaths);
+          });
+          return;
+        }
+      }
+
+      const files = droppedFilesFromItems.length
+        ? droppedFilesFromItems
+        : Array.from(e.dataTransfer.files || []);
+      if (files.length === 0) return;
+
+      const folderLikeFiles = files.filter((file) => {
+        const relativePath = ((file as any).webkitRelativePath as string) || "";
+        return relativePath.includes("/");
+      });
+      const normalFiles = files.filter(
+        (file) => !folderLikeFiles.includes(file),
+      );
+
+      if (folderLikeFiles.length > 0) {
+        const groupedByFolder = folderLikeFiles.reduce(
+          (acc, file) => {
+            const relativePath =
+              ((file as any).webkitRelativePath as string) || file.name;
+            const [folderName] = relativePath.split("/");
+            if (!folderName) return acc;
+            if (!acc[folderName]) {
+              acc[folderName] = { files: [], relativePaths: [] };
+            }
+            acc[folderName].files.push(file);
+            acc[folderName].relativePaths.push(relativePath);
+            return acc;
+          },
+          {} as Record<string, { files: File[]; relativePaths: string[] }>,
+        );
+
+        Object.entries(groupedByFolder).forEach(([folderName, group]) => {
+          pushPendingFolder(group.files, folderName, group.relativePaths);
+        });
+      }
+
+      const validNormalFiles = normalFiles.filter(
+        (file) => !(file.size === 0 && !file.type && !file.name.includes(".")),
+      );
+      if (validNormalFiles.length > 0) {
+        handleFileSelect(validNormalFiles);
       }
     };
 
@@ -472,12 +634,18 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
       ];
     };
 
-    const handleFolderSelect = (files: File[], folderName: string) => {
+    const handleFolderSelect = (
+      files: File[],
+      folderName: string,
+      customRelativePaths?: string[],
+    ) => {
       if (!files.length) return;
       const id = `folder-${Date.now().toString()}`;
-      const relativePaths = files.map(
-        (file) => ((file as any).webkitRelativePath as string) || file.name,
-      );
+      const relativePaths =
+        customRelativePaths ||
+        files.map(
+          (file) => ((file as any).webkitRelativePath as string) || file.name,
+        );
       const totalSize = files.reduce((sum, file) => sum + file.size, 0);
       const pendingFolder: PendingFolder = {
         id,

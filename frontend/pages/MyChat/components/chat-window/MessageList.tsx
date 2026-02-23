@@ -13,6 +13,7 @@ interface MessageListProps {
   showGroupMemberNickname?: boolean;
   senderAvatarFallbackMap?: Record<string, string>;
   privatePeerAvatar?: string;
+  messageMap?: Record<string, Message>;
   userInfo?: any;
   isCurrentUser?: (senderId: string) => boolean;
   onReplyMessage?: (msg: Message) => void;
@@ -27,6 +28,7 @@ export const MessageList = memo<MessageListProps>(
     showGroupMemberNickname = true,
     senderAvatarFallbackMap = {},
     privatePeerAvatar,
+    messageMap,
     userInfo,
     isCurrentUser,
     onReplyMessage,
@@ -210,6 +212,16 @@ export const MessageList = memo<MessageListProps>(
       () => messages.filter((m) => selectedForwardMessageIds.includes(m.id)),
       [messages, selectedForwardMessageIds],
     );
+    const resolvedMessageMap = useMemo(() => {
+      if (messageMap) return messageMap;
+      return messages.reduce(
+        (acc, msg) => {
+          acc[msg.id] = msg;
+          return acc;
+        },
+        {} as Record<string, Message>,
+      );
+    }, [messageMap, messages]);
 
     const toggleForwardMessage = (msg: Message) => {
       setSelectedForwardMessageIds((prev) =>
@@ -294,6 +306,7 @@ export const MessageList = memo<MessageListProps>(
                   showGroupMemberNickname={showGroupMemberNickname}
                   senderAvatarFallbackMap={senderAvatarFallbackMap}
                   privatePeerAvatar={privatePeerAvatar}
+                  messageMap={resolvedMessageMap}
                   onReply={onReplyMessage}
                   onJumpToMessage={handleJumpToMessage}
                   multiForwardMode={multiForwardMode}
