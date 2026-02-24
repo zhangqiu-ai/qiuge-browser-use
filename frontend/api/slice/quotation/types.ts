@@ -79,3 +79,70 @@ export interface QuotationQuery {
   start_date?: string;
   end_date?: string;
 }
+
+export interface QuotationTemplateField {
+  id: string;
+  label: string;
+  type: "text" | "number" | "select" | "textarea" | "readonly";
+  group?: string;
+  unit?: string;
+  required?: boolean;
+  default_value?: string | number | null;
+}
+
+export interface QuotationFormula {
+  id: string;
+  target_field_id: string;
+  target_label?: string;
+  expression: string;
+  precision?: number;
+}
+
+export interface QuotationTemplateSchema {
+  name: string;
+  version: number;
+  total_field_id: string;
+  fields: QuotationTemplateField[];
+  formulas: QuotationFormula[];
+}
+
+export interface QuotationTemplate {
+  id: string;
+  name: string;
+  description?: string;
+  category: string;
+  module_type: string;
+  template_data: {
+    scope: "tenant_shared" | "user_only";
+    schema: QuotationTemplateSchema;
+  };
+  is_system: boolean;
+  is_active: boolean;
+  created_by_id?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface QuotationTemplateQuery {
+  page?: number;
+  size?: number;
+  keyword?: string;
+  scope?: "tenant_shared" | "user_only";
+}
+
+export interface QuotationTemplatesResponse {
+  data: QuotationTemplate[];
+  count: number;
+}
+
+export interface CreateQuotationTemplateRequest {
+  name: string;
+  description?: string;
+  scope: "tenant_shared" | "user_only";
+  schema: QuotationTemplateSchema;
+}
+
+export interface UpdateQuotationTemplateRequest
+  extends Partial<CreateQuotationTemplateRequest> {
+  is_active?: boolean;
+}

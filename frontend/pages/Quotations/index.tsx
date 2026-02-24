@@ -13,12 +13,18 @@ import {
   Modal,
   Input,
   InputNumber,
+  Tabs,
   Tag,
   message,
 } from "antd";
 import type { TableProps } from "antd";
 import { useQuotationsStore, useCustomersStore } from "../../stores";
 import type { Quotation } from "../../api/slice/quotation/types";
+import type {
+  CreateQuotationTemplateRequest,
+  QuotationTemplate,
+  QuotationTemplateSchema,
+} from "../../api/slice/quotation/types";
 import type { Customer } from "../../api/slice/customer/types";
 
 const { Option } = Select;
@@ -27,10 +33,16 @@ const { confirm } = Modal;
 export const Quotations = memo(() => {
   const {
     quotations,
+    templates,
     count,
     isLoading,
     error,
     fetchQuotations,
+    fetchTemplates,
+    createTemplate,
+    updateTemplate,
+    deleteTemplate,
+    restoreDefaultTemplates,
     createQuotation,
     updateQuotation,
     deleteQuotation,
@@ -43,12 +55,80 @@ export const Quotations = memo(() => {
 
   const [isDrawerVisible, setIsDrawerVisible] = useState(false);
   const [editingRecord, setEditingRecord] = useState<Quotation | null>(null);
+  const [isTemplateModalVisible, setIsTemplateModalVisible] = useState(false);
+  const [editingTemplate, setEditingTemplate] =
+    useState<QuotationTemplate | null>(null);
   const [form] = Form.useForm();
+  const [templateForm] = Form.useForm();
 
   useEffect(() => {
     fetchQuotations(queryParams);
     fetchCustomers({ page: 1, size: 999 });
-  }, [fetchQuotations, queryParams, fetchCustomers]);
+    fetchTemplates({ page: 1, size: 100 });
+  }, [fetchQuotations, queryParams, fetchCustomers, fetchTemplates]);
+
+  const defaultTemplateSchema: QuotationTemplateSchema = {
+    name: "塑胶模具报价标准模板",
+    version: 1,
+    total_field_id: "final_quote",
+    fields: [
+      {
+        id: "mold_base_cost",
+        label: "模架价格",
+        type: "number",
+        default_value: 0,
+      },
+      {
+        id: "cavity_cost",
+        label: "模仁费用",
+        type: "number",
+        default_value: 0,
+      },
+      {
+        id: "runner_cost",
+        label: "流道费用",
+        type: "number",
+        default_value: 0,
+      },
+      { id: "tax_rate", label: "税率(%)", type: "number", default_value: 13 },
+      {
+        id: "profit_rate",
+        label: "利润率(%)",
+        type: "number",
+        default_value: 15,
+      },
+    ],
+    formulas: [
+      {
+        id: "f1",
+        target_field_id: "material_subtotal",
+        target_label: "模具费用小计",
+        expression: "mold_base_cost + cavity_cost + runner_cost",
+        precision: 2,
+      },
+      {
+        id: "f2",
+        target_field_id: "tax_amount",
+        target_label: "税金",
+        expression: "material_subtotal * (tax_rate / 100)",
+        precision: 2,
+      },
+      {
+        id: "f3",
+        target_field_id: "profit_amount",
+        target_label: "利润",
+        expression: "material_subtotal * (profit_rate / 100)",
+        precision: 2,
+      },
+      {
+        id: "f4",
+        target_field_id: "final_quote",
+        target_label: "最终报价",
+        expression: "material_subtotal + tax_amount + profit_amount",
+        precision: 2,
+      },
+    ],
+  };
 
   const handleTableChange = (pagination: any) => {
     fetchQuotations({
@@ -287,33 +367,186 @@ export const Quotations = memo(() => {
     },
   ];
 
+  const templateColumns: TableProps<QuotationTemplate>["columns"] = [
+    {
+      title: "模板名称",
+      dataIndex: "name",
+      key: "name",
+      ellipsis: true,
+    },
+    {
+      title: "作用域",
+      key: "scope",
+      width: 140,
+      render: (_, record) =>
+        record.template_data?.scope === "user_only" ? "个人私有" : "企业共享",
+    },
+    {
+      title: "系统模板",
+      key: "is_system",
+      width: 120,
+      render: (_, record) => (record.is_system ? "是" : "否"),
+    },
+    {
+      title: "操作",
+      key: "action",
+      width: 220,
+      render: (_, record) => (
+        <Space>
+          <Button
+            type="link"
+            onClick={() => {
+              setEditingTemplate(record);
+              templateForm.setFieldsValue({
+                name: record.name,
+                description: record.description,
+                scope: record.template_data?.scope || "tenant_shared",
+              });
+              setIsTemplateModalVisible(true);
+            }}
+          >
+            编辑
+          </Button>
+          {!record.is_system && (
+            <Button
+              type="link"
+              danger
+              onClick={() => deleteTemplate(record.id)}
+            >
+              删除
+            </Button>
+          )}
+        </Space>
+      ),
+    },
+  ];
+
+  const submitTemplate = async () => {
+    try {
+      const values = await templateForm.validateFields();
+      const payload: CreateQuotationTemplateRequest = {
+        name: values.name,
+        description: values.description,
+        scope: values.scope,
+        schema: editingTemplate?.template_data?.schema || defaultTemplateSchema,
+      };
+      if (editingTemplate) {
+        await updateTemplate(editingTemplate.id, payload);
+      } else {
+        await createTemplate(payload);
+      }
+      setIsTemplateModalVisible(false);
+      setEditingTemplate(null);
+      templateForm.resetFields();
+    } catch (e) {
+      // message is handled by store
+    }
+  };
+
   if (error) {
     return <Alert message="错误" description={error} type="error" showIcon />;
   }
 
   return (
     <div style={{ padding: 24 }}>
-      <Button
-        type="primary"
-        onClick={() => showDrawer(null)}
-        style={{ marginBottom: 16 }}
+      <Tabs
+        items={[
+          {
+            key: "quotation",
+            label: "报价单管理",
+            children: (
+              <>
+                <Button
+                  type="primary"
+                  onClick={() => showDrawer(null)}
+                  style={{ marginBottom: 16 }}
+                >
+                  新建报价单
+                </Button>
+                <Spin spinning={isLoading}>
+                  <Table
+                    columns={columns}
+                    dataSource={quotations}
+                    rowKey="id"
+                    pagination={{
+                      current: queryParams.page,
+                      pageSize: queryParams.size,
+                      total: count,
+                      showSizeChanger: true,
+                    }}
+                    onChange={handleTableChange}
+                  />
+                </Spin>
+              </>
+            ),
+          },
+          {
+            key: "template",
+            label: "模板管理",
+            children: (
+              <>
+                <Space style={{ marginBottom: 16 }}>
+                  <Button
+                    type="primary"
+                    onClick={() => {
+                      setEditingTemplate(null);
+                      templateForm.resetFields();
+                      templateForm.setFieldsValue({
+                        scope: "tenant_shared",
+                      });
+                      setIsTemplateModalVisible(true);
+                    }}
+                  >
+                    新建模板
+                  </Button>
+                  <Button onClick={() => restoreDefaultTemplates()}>
+                    恢复默认模板
+                  </Button>
+                </Space>
+                <Spin spinning={isLoading}>
+                  <Table
+                    columns={templateColumns}
+                    dataSource={templates}
+                    rowKey="id"
+                    pagination={false}
+                  />
+                </Spin>
+              </>
+            ),
+          },
+        ]}
+      />
+
+      <Modal
+        title={editingTemplate ? "编辑模板" : "新建模板"}
+        open={isTemplateModalVisible}
+        onCancel={() => {
+          setIsTemplateModalVisible(false);
+          setEditingTemplate(null);
+          templateForm.resetFields();
+        }}
+        onOk={submitTemplate}
       >
-        新建报价单
-      </Button>
-      <Spin spinning={isLoading}>
-        <Table
-          columns={columns}
-          dataSource={quotations}
-          rowKey="id"
-          pagination={{
-            current: queryParams.page,
-            pageSize: queryParams.size,
-            total: count,
-            showSizeChanger: true,
-          }}
-          onChange={handleTableChange}
-        />
-      </Spin>
+        <Form form={templateForm} layout="vertical">
+          <Form.Item
+            name="name"
+            label="模板名称"
+            rules={[{ required: true, message: "请输入模板名称" }]}
+          >
+            <Input placeholder="请输入模板名称" />
+          </Form.Item>
+          <Form.Item name="scope" label="作用域" initialValue="tenant_shared">
+            <Select>
+              <Option value="tenant_shared">企业共享</Option>
+              <Option value="user_only">个人私有</Option>
+            </Select>
+          </Form.Item>
+          <Form.Item name="description" label="描述">
+            <Input.TextArea rows={3} placeholder="请输入模板描述" />
+          </Form.Item>
+        </Form>
+      </Modal>
+
       <Drawer
         title={editingRecord ? "编辑报价单" : "新建报价单"}
         width={720}

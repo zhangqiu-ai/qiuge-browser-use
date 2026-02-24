@@ -63,6 +63,8 @@ import { CustomerRoutes } from "./routes/customerRoutes";
 import { CustomerService } from "./services/customerService";
 import { QuotationRoutes } from "./routes/quotationRoutes";
 import { QuotationService } from "./services/quotationService";
+import { QuotationTemplateRoutes } from "./routes/quotationTemplateRoutes";
+import { QuotationTemplateService } from "./services/quotationTemplateService";
 import { AssemblyRoutes } from "./routes/assemblyRoutes";
 import { AssemblyService } from "./services/assemblyService";
 import { ProductStyleRoutes } from "./routes/productStyleRoutes";
@@ -110,6 +112,7 @@ class Server {
   private moldModificationRoutes: MoldModificationRoutes;
   private customerRoutes: CustomerRoutes;
   private quotationRoutes: QuotationRoutes;
+  private quotationTemplateRoutes: QuotationTemplateRoutes;
   private assemblyRoutes: AssemblyRoutes;
   private productStyleRoutes: ProductStyleRoutes;
   private recurringTaskRoutes: RecurringTaskRoutes;
@@ -202,6 +205,10 @@ class Server {
     );
     this.quotationRoutes = new QuotationRoutes(
       new QuotationService(this.db.getClient()),
+      this.authMiddleware,
+    );
+    this.quotationTemplateRoutes = new QuotationTemplateRoutes(
+      new QuotationTemplateService(this.db.getClient()),
       this.authMiddleware,
     );
     this.assemblyRoutes = new AssemblyRoutes(
@@ -347,6 +354,7 @@ class Server {
 
     // 报价单相关路由
     this.app.use(this.quotationRoutes.getRouter());
+    this.app.use(this.quotationTemplateRoutes.getRouter());
 
     // 产品组装相关路由
     this.app.use(this.assemblyRoutes.getRouter());

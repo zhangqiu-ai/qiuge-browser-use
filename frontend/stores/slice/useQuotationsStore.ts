@@ -1,22 +1,36 @@
 import { create } from "zustand";
 import { devtools } from "zustand/middleware";
 import { immer } from "zustand/middleware/immer";
-import { quotationService } from "../../api";
+import { quotationService, quotationTemplateService } from "../../api";
 import type {
   Quotation,
   QuotationQuery,
   CreateQuotationRequest,
   UpdateQuotationRequest,
+  QuotationTemplate,
+  QuotationTemplateQuery,
+  CreateQuotationTemplateRequest,
+  UpdateQuotationTemplateRequest,
 } from "../../api/slice/quotation/types";
 import { message } from "antd";
 
 interface QuotationsState {
   quotations: Quotation[];
+  templates: QuotationTemplate[];
+  templateCount: number;
   count: number;
   isLoading: boolean;
   error: string | null;
   queryParams: QuotationQuery;
   fetchQuotations: (params: QuotationQuery) => Promise<void>;
+  fetchTemplates: (params?: QuotationTemplateQuery) => Promise<void>;
+  createTemplate: (payload: CreateQuotationTemplateRequest) => Promise<void>;
+  updateTemplate: (
+    id: string,
+    payload: UpdateQuotationTemplateRequest,
+  ) => Promise<void>;
+  deleteTemplate: (id: string) => Promise<void>;
+  restoreDefaultTemplates: () => Promise<void>;
   createQuotation: (data: CreateQuotationRequest) => Promise<void>;
   updateQuotation: (data: UpdateQuotationRequest) => Promise<void>;
   deleteQuotation: (id: string) => Promise<void>;
@@ -30,6 +44,8 @@ export const useQuotationsStore = create<QuotationsState>()(
     devtools(
       (set, get) => ({
         quotations: [],
+        templates: [],
+        templateCount: 0,
         count: 0,
         isLoading: false,
         error: null,
@@ -53,6 +69,84 @@ export const useQuotationsStore = create<QuotationsState>()(
               error.response?.data?.message || "Failed to fetch quotations";
             set({ error: errorMessage });
             message.error(errorMessage);
+          } finally {
+            set({ isLoading: false });
+          }
+        },
+        fetchTemplates: async (
+          params: QuotationTemplateQuery = { page: 1, size: 100 },
+        ) => {
+          try {
+            const response =
+              await quotationTemplateService.getTemplates(params);
+            set({ templates: response.data, templateCount: response.count });
+          } catch (error: any) {
+            const errorMessage =
+              error.response?.data?.error || "获取报价模板失败";
+            set({ error: errorMessage });
+            message.error(errorMessage);
+          }
+        },
+        createTemplate: async (payload: CreateQuotationTemplateRequest) => {
+          set({ isLoading: true });
+          try {
+            await quotationTemplateService.createTemplate(payload);
+            message.success("模板创建成功");
+            await get().fetchTemplates();
+          } catch (error: any) {
+            const errorMessage = error.response?.data?.error || "模板创建失败";
+            set({ error: errorMessage });
+            message.error(errorMessage);
+            throw error;
+          } finally {
+            set({ isLoading: false });
+          }
+        },
+        updateTemplate: async (
+          id: string,
+          payload: UpdateQuotationTemplateRequest,
+        ) => {
+          set({ isLoading: true });
+          try {
+            await quotationTemplateService.updateTemplate(id, payload);
+            message.success("模板更新成功");
+            await get().fetchTemplates();
+          } catch (error: any) {
+            const errorMessage = error.response?.data?.error || "模板更新失败";
+            set({ error: errorMessage });
+            message.error(errorMessage);
+            throw error;
+          } finally {
+            set({ isLoading: false });
+          }
+        },
+        deleteTemplate: async (id: string) => {
+          set({ isLoading: true });
+          try {
+            await quotationTemplateService.deleteTemplate(id);
+            message.success("模板删除成功");
+            await get().fetchTemplates();
+          } catch (error: any) {
+            const errorMessage = error.response?.data?.error || "模板删除失败";
+            set({ error: errorMessage });
+            message.error(errorMessage);
+            throw error;
+          } finally {
+            set({ isLoading: false });
+          }
+        },
+        restoreDefaultTemplates: async () => {
+          set({ isLoading: true });
+          try {
+            await quotationTemplateService.restoreDefaults();
+            message.success("已恢复默认模板");
+            await get().fetchTemplates();
+          } catch (error: any) {
+            const errorMessage =
+              error.response?.data?.error || "恢复默认模板失败";
+            set({ error: errorMessage });
+            message.error(errorMessage);
+            throw error;
           } finally {
             set({ isLoading: false });
           }
