@@ -45,6 +45,13 @@ export const MessageList = memo<MessageListProps>(
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const scrollContainerRef = useRef<HTMLDivElement>(null);
     const hasScrolledToInitial = useRef(false);
+    const previousMessagesTailRef = useRef<{
+      length: number;
+      lastId: string | null;
+    }>({
+      length: 0,
+      lastId: null,
+    });
     const messageNodeMapRef = useRef<Map<string, HTMLDivElement>>(new Map());
     const [showScrollToBottom, setShowScrollToBottom] = useState(false);
     const [multiForwardMode, setMultiForwardMode] = useState(false);
@@ -99,7 +106,19 @@ export const MessageList = memo<MessageListProps>(
     }, []);
 
     useEffect(() => {
-      if (messages.length === 0) return;
+      if (messages.length === 0) {
+        previousMessagesTailRef.current = { length: 0, lastId: null };
+        return;
+      }
+
+      const lastMessage = messages[messages.length - 1];
+      const previousTail = previousMessagesTailRef.current;
+      const hasNewTailMessage =
+        messages.length > previousTail.length ||
+        lastMessage.id !== previousTail.lastId;
+      const isLastMessageFromCurrentUser = isCurrentUser
+        ? isCurrentUser(lastMessage.sender.id)
+        : userInfo?.id === lastMessage.sender.id;
 
       if (!hasScrolledToInitial.current) {
         // Initial load: jump to first unread message or bottom, no animation.
@@ -116,15 +135,28 @@ export const MessageList = memo<MessageListProps>(
           scrollToBottom("instant");
         }
         syncBottomButtonVisibility();
+        previousMessagesTailRef.current = {
+          length: messages.length,
+          lastId: lastMessage.id,
+        };
         return;
       }
 
-      // Subsequent updates: only auto-scroll when user is near the bottom.
-      if (isNearBottom()) {
+      // Subsequent updates:
+      // - always auto-scroll when I send a new tail message;
+      // - otherwise only auto-scroll when user is near the bottom.
+      if (
+        (hasNewTailMessage && isLastMessageFromCurrentUser) ||
+        isNearBottom()
+      ) {
         scrollToBottom("smooth");
       }
       syncBottomButtonVisibility();
-    }, [messages, syncBottomButtonVisibility]);
+      previousMessagesTailRef.current = {
+        length: messages.length,
+        lastId: lastMessage.id,
+      };
+    }, [messages, syncBottomButtonVisibility, isCurrentUser, userInfo?.id]);
 
     const handleJumpToMessage = useCallback((messageId: string) => {
       const node = messageNodeMapRef.current.get(messageId);

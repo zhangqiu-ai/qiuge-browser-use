@@ -1109,6 +1109,41 @@ export const useChatStore = create<ChatState>((set, get) => ({
   // 处理接收到的消息
   handleIncomingMessage: (messageData: any) => {
     console.log("📩 收到新消息:", messageData);
+    const { userInfo } = useAuthStore.getState();
+    const {
+      messages: existingMessages,
+      currentChat: currentChatSnapshot,
+      chats,
+    } = get();
+    const senderId = messageData.sender_id || "";
+    const isMyMessage = !!userInfo && senderId === userInfo.id;
+
+    // 某些 WS 消息不带 sender 对象，这里做多级兜底，避免昵称显示为“用户”
+    const peerChatName =
+      !messageData.group_id && !isMyMessage
+        ? currentChatSnapshot?.type === "private" &&
+          currentChatSnapshot.id === senderId
+          ? currentChatSnapshot.name
+          : chats.find(
+              (chat) => chat.type === "private" && chat.id === senderId,
+            )?.name
+        : undefined;
+    const historySenderName = existingMessages
+      .slice()
+      .reverse()
+      .find((msg) => msg.sender.id === senderId)?.sender?.name;
+    const senderDisplayName =
+      messageData.sender?.name ||
+      messageData.sender?.nickname ||
+      messageData.sender?.username ||
+      messageData.sender?.email ||
+      messageData.sender_name ||
+      messageData.senderName ||
+      (isMyMessage
+        ? userInfo?.nickname || userInfo?.username || userInfo?.email
+        : peerChatName) ||
+      historySenderName ||
+      "用户";
 
     // 构建消息对象
     const newMessage: Message = {
@@ -1122,8 +1157,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
       content: messageData.content || "",
       timestamp: messageData.created_at || new Date().toISOString(),
       sender: {
-        id: messageData.sender_id,
-        name: messageData.sender?.name || "用户",
+        id: senderId,
+        name: senderDisplayName,
         avatar: resolveUserAvatarUrl(
           messageData.sender_id,
           messageData.sender?.avatar || messageData.sender?.avatar_url,
@@ -1177,15 +1212,16 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
       if (!messageExists) {
         // 检查是否是自己发送的消息（如果是，可能已经有临时消息了）
-        const { userInfo } = useAuthStore.getState();
-        const isMyMessage = userInfo && messageData.sender_id === userInfo.id;
+        const { userInfo: latestUserInfo } = useAuthStore.getState();
+        const isMyMessage =
+          !!latestUserInfo && messageData.sender_id === latestUserInfo.id;
 
         // 如果是自己发送的文件/媒体消息，尽量通过 local_id / 文件名 做去重
         if (isMyMessage) {
           if (messageData.local_id) {
             const hasExistingLocalIdMessage = messages.some(
               (msg) =>
-                msg.sender.id === userInfo.id &&
+                msg.sender.id === latestUserInfo.id &&
                 msg.localId === messageData.local_id,
             );
             if (hasExistingLocalIdMessage) {
@@ -1198,7 +1234,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
             const hasExistingFileMessage = messages.some((msg) => {
               return (
                 msg.fileName === messageData.file_name &&
-                msg.sender.id === userInfo.id &&
+                msg.sender.id === latestUserInfo.id &&
                 Math.abs(
                   new Date(msg.timestamp).getTime() -
                     new Date(messageData.created_at || Date.now()).getTime(),
