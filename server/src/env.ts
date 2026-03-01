@@ -2,6 +2,7 @@
 // 该模块必须在应用的最开始被导入，以确保环境变量在任何其他模块使用前加载
 
 import dotenv from "dotenv";
+import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
@@ -34,9 +35,16 @@ if (isProd) {
   // currentDir (moduleDir) 大概是 .../dist-electron/server/server/src
   // 我们需要去 .../dist-electron/.env
 
-  // 尝试直接定位到 dist-electron 根目录
-  // 注意：__dirname 在 ASAR 中是虚拟路径
-  envPath = path.resolve(currentDir, "../../../.env");
+  // 兼容不同打包结构，优先使用实际存在的 .env 路径
+  // 1) app.asar/dist-electron/.env
+  // 2) app.asar/.env
+  const envCandidates = [
+    path.resolve(currentDir, "../../../.env"),
+    path.resolve(currentDir, "../../../../.env"),
+  ];
+  envPath =
+    envCandidates.find((candidate) => fs.existsSync(candidate)) ||
+    envCandidates[0];
 
   console.log(
     `[EnvLoader] Production mode detected. Calculated envPath: ${envPath}`,

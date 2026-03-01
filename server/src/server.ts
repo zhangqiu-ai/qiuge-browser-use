@@ -8,26 +8,6 @@ import { registerWebSockets } from "./ws";
 import cors from "cors";
 import logger from "./utils/logger";
 
-// 动态导入迁移服务，避免导入失败影响整个应用
-let applyMigrations:
-  | ((databaseUrl: string) => Promise<{
-      success: boolean;
-      applied: string[];
-      failed: string[];
-      skipped: string[];
-    }>)
-  | null = null;
-
-// 异步加载迁移服务
-(async () => {
-  try {
-    const migrationModule = await import("./lib/migrationService");
-    applyMigrations = migrationModule.applyMigrations;
-    logger.info("[Server] 迁移服务加载成功");
-  } catch (err: any) {
-    logger.error("[Server] 迁移服务加载失败: " + err.message);
-  }
-})();
 import { DatabaseConnection } from "./database/connection";
 import { UserService } from "./services/userService";
 import { UserRoutes } from "./routes/userRoutes";
@@ -408,34 +388,30 @@ class Server {
         logger.info("🔄 正在检查并应用数据库迁移...");
         const databaseUrl = process.env.DATABASE_URL;
         if (databaseUrl) {
-          if (applyMigrations) {
-            try {
-              const migrationResult = await applyMigrations(databaseUrl);
-              if (migrationResult.success) {
-                if (migrationResult.applied.length > 0) {
-                  logger.info(
-                    `✅ 成功应用 ${migrationResult.applied.length} 个迁移`,
-                  );
-                  migrationResult.applied.forEach((m) =>
-                    logger.info(`   - ${m}`),
-                  );
-                } else {
-                  logger.info("✅ 数据库已是最新版本，无需迁移");
-                }
-              } else {
-                logger.error("❌ 数据库迁移失败");
-                migrationResult.failed.forEach((m) =>
-                  logger.error(`   - ${m}`),
+          try {
+            const migrationModule = await import("./lib/migrationService");
+            const migrationResult =
+              await migrationModule.applyMigrations(databaseUrl);
+            logger.info("[Server] 迁移服务加载成功");
+            if (migrationResult.success) {
+              if (migrationResult.applied.length > 0) {
+                logger.info(
+                  `✅ 成功应用 ${migrationResult.applied.length} 个迁移`,
                 );
-                // 迁移失败不阻止服务器启动，但记录警告
-                logger.warn("⚠️ 服务器将继续启动，但部分功能可能不可用");
+                migrationResult.applied.forEach((m) =>
+                  logger.info(`   - ${m}`),
+                );
+              } else {
+                logger.info("✅ 数据库已是最新版本，无需迁移");
               }
-            } catch (migrationError: any) {
-              logger.error(`❌ 数据库迁移异常: ${migrationError.message}`);
-              logger.warn("⚠️ 服务器将继续启动，但部分功能可能不可用");
+            } else {
+              logger.error("❌ 数据库迁移失败");
+              migrationResult.failed.forEach((m) => logger.error(`   - ${m}`));
+              throw new Error("数据库迁移失败，已阻止服务器启动");
             }
-          } else {
-            logger.warn("⚠️ 迁移服务未加载，跳过迁移");
+          } catch (migrationError: any) {
+            logger.error(`❌ 数据库迁移异常: ${migrationError.message}`);
+            throw migrationError;
           }
         } else {
           logger.warn("⚠️ DATABASE_URL 未设置，跳过迁移检查");
@@ -444,12 +420,12 @@ class Server {
         logger.info("[Server] 非生产环境，跳过自动迁移");
       }
 
+      await this.assertCoreSchemaReady();
+
       // 初始化数据库
       logger.info("🔄 正在初始化数据库...");
       await this.db.initialize();
       logger.info("✅ 数据库初始化完成");
-      await this.roleService.bootstrapAuthorizationModel();
-      logger.info("✅ 权限模型初始化完成");
 
       // 启动 HTTP 服务器
       const server = this.app.listen(this.port, () => {
@@ -482,6 +458,12 @@ class Server {
       // 优雅关闭处理
       this.setupGracefulShutdown(server);
     } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (message.includes("数据库结构未升级完成")) {
+        logger.error(
+          "💡 请重启应用重试迁移；若仍失败，请备份数据库后联系技术支持",
+        );
+      }
       logger.error("❌ 服务器启动失败", error as Error);
       process.exit(1);
     }
@@ -564,6 +546,31 @@ class Server {
       return fallback;
     }
     return parsed;
+  }
+
+  private async assertCoreSchemaReady(): Promise<void> {
+    const requiredTables = [
+      "permission_definition",
+      "role_permission",
+      "user_permission",
+    ];
+    const rows = await this.db.getClient().$queryRawUnsafe<{ name: string }[]>(
+      `
+      SELECT name
+      FROM sqlite_master
+      WHERE type = 'table'
+        AND name IN ('permission_definition', 'role_permission', 'user_permission')
+      `,
+    );
+    const existing = new Set(rows.map((row) => row.name));
+    const missing = requiredTables.filter(
+      (tableName) => !existing.has(tableName),
+    );
+    if (missing.length > 0) {
+      throw new Error(
+        `数据库结构未升级完成，缺少表: ${missing.join(", ")}。请重启应用后重试`,
+      );
+    }
   }
 }
 

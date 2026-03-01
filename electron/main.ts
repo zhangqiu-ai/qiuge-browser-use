@@ -1,5 +1,5 @@
 // 导入开源组件
-import { app, BrowserWindow } from "electron";
+import { app, BrowserWindow, dialog } from "electron";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import WinState from "electron-win-state";
@@ -202,6 +202,24 @@ if (!gotTheLock) {
 
       if (!serverStarted) {
         log.error("服务器启动失败，应用将继续运行但功能可能受限");
+        if (serverManager.hasNonRetryableFailure()) {
+          const reason = serverManager.getNonRetryableFailureReason();
+          await dialog.showMessageBox({
+            type: "error",
+            title: "数据库升级失败",
+            message: "启动失败：检测到数据库结构未升级完成。",
+            detail:
+              `系统已停止自动重试，避免反复重启。\n\n` +
+              `建议操作：\n` +
+              `1. 关闭并重新打开应用后重试\n` +
+              `2. 若仍失败，请先备份用户数据目录下的 qiuge_helper.db\n` +
+              `3. 将日志和数据库备份提供给技术支持\n\n` +
+              `错误详情：\n${reason || "未知原因"}`,
+            buttons: ["我知道了"],
+            defaultId: 0,
+            noLink: true,
+          });
+        }
       }
     } else {
       log.info("开发模式：服务器由 nodemon 独立管理");

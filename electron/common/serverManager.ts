@@ -13,6 +13,8 @@ class ServerManager {
   private isStarting = false;
   private isRunning = false;
   private isReady = false;
+  private hasNonRetryableStartupFailure = false;
+  private nonRetryableFailureReason = "";
   private maxRetries = 3;
   private retryCount = 0;
   private retryDelay = 2000; // 2秒
@@ -28,6 +30,8 @@ class ServerManager {
 
     this.isStarting = true;
     this.isReady = false;
+    this.hasNonRetryableStartupFailure = false;
+    this.nonRetryableFailureReason = "";
     log.info("=".repeat(60));
     log.info("开始启动 Node.js 后端服务器");
 
@@ -91,6 +95,13 @@ class ServerManager {
       this.isStarting = false;
       this.isRunning = false;
       log.error("❌ 启动服务器失败", error as Error);
+
+      if (this.hasNonRetryableStartupFailure) {
+        log.error(
+          `❌ 检测到不可重试的启动错误，停止自动重试: ${this.nonRetryableFailureReason || "未知原因"}`,
+        );
+        return false;
+      }
 
       // 尝试重试
       if (this.retryCount < this.maxRetries) {
@@ -236,6 +247,14 @@ class ServerManager {
     return this.isRunning;
   }
 
+  hasNonRetryableFailure(): boolean {
+    return this.hasNonRetryableStartupFailure;
+  }
+
+  getNonRetryableFailureReason(): string {
+    return this.nonRetryableFailureReason;
+  }
+
   /**
    * 获取服务器路径
    */
@@ -279,7 +298,10 @@ class ServerManager {
     // 监听标准错误
     this.serverProcess.stderr?.on("data", (data) => {
       const msg = data.toString().trim();
-      if (msg) log.error(`[Server Error] ${msg}`);
+      if (msg) {
+        log.error(`[Server Error] ${msg}`);
+        this.detectNonRetryableStartupFailure(msg);
+      }
     });
 
     this.serverProcess.on("error", (error) => {
@@ -292,6 +314,13 @@ class ServerManager {
       log.info(`服务器进程退出 - 代码: ${code}, 信号: ${signal}`);
       this.isRunning = false;
       this.isStarting = false;
+
+      if (this.hasNonRetryableStartupFailure) {
+        log.error(
+          `检测到不可重试的启动错误，停止自动重启: ${this.nonRetryableFailureReason || "未知原因"}`,
+        );
+        return;
+      }
 
       // 如果是非正常退出，尝试重启
       if (code !== 0 && code !== null && this.retryCount < this.maxRetries) {
@@ -337,6 +366,24 @@ class ServerManager {
    */
   private delay(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  private detectNonRetryableStartupFailure(message: string): void {
+    const normalizedMessage = message.toLowerCase();
+    const nonRetryablePatterns = [
+      "数据库结构未升级完成",
+      "数据库迁移失败",
+      "the table `main.permission_definition` does not exist",
+      "code: 'p2021'",
+    ];
+    const matched = nonRetryablePatterns.some((pattern) =>
+      normalizedMessage.includes(pattern.toLowerCase()),
+    );
+    if (!matched) {
+      return;
+    }
+    this.hasNonRetryableStartupFailure = true;
+    this.nonRetryableFailureReason = message;
   }
 }
 

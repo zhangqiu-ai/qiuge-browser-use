@@ -65,6 +65,7 @@ export class DatabaseConnection {
       console.log("✅ 默认数据插入完成");
     } catch (error) {
       console.error("❌ 插入默认数据错误:", error);
+      throw error;
     }
   }
 
