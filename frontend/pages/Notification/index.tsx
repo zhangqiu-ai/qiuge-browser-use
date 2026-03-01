@@ -50,6 +50,7 @@ const NotificationWindow = () => {
   const [data, setData] = useState<NotificationData | null>(null);
   const [isVisible, setIsVisible] = useState(false);
   const [isLeaving, setIsLeaving] = useState(false);
+  const DEBUG_RUN_ID = "pre-fix";
 
   useEffect(() => {
     console.log(
@@ -57,11 +58,67 @@ const NotificationWindow = () => {
       !!window.ipcRenderer,
     );
 
+    const handleVisibilityChange = () => {
+      // #region agent log
+      fetch(
+        "http://127.0.0.1:7287/ingest/8c38877b-b50e-407c-8bb1-d4cf9113fb90",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Debug-Session-Id": "3324eb",
+          },
+          body: JSON.stringify({
+            sessionId: "3324eb",
+            runId: DEBUG_RUN_ID,
+            hypothesisId: "H6",
+            location:
+              "frontend/pages/Notification/index.tsx:document.visibilitychange",
+            message: "notification renderer visibility changed",
+            data: {
+              visibilityState: document.visibilityState,
+              hidden: document.hidden,
+            },
+            timestamp: Date.now(),
+          }),
+        },
+      ).catch(() => {});
+      // #endregion
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
     const handleNotificationData = (
       _: unknown,
       notificationData: NotificationData,
     ) => {
       console.log("[NotificationWindow] 收到通知数据:", notificationData);
+      // #region agent log
+      fetch(
+        "http://127.0.0.1:7287/ingest/8c38877b-b50e-407c-8bb1-d4cf9113fb90",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Debug-Session-Id": "3324eb",
+          },
+          body: JSON.stringify({
+            sessionId: "3324eb",
+            runId: DEBUG_RUN_ID,
+            hypothesisId: "H2",
+            location:
+              "frontend/pages/Notification/index.tsx:handleNotificationData",
+            message: "notification data received in renderer",
+            data: {
+              id: notificationData?.id,
+              type: notificationData?.type,
+              priority: notificationData?.priority,
+            },
+            timestamp: Date.now(),
+          }),
+        },
+      ).catch(() => {});
+      // #endregion
       setData(notificationData);
       // 重置离开状态，确保新通知能正常显示
       setIsLeaving(false);
@@ -82,35 +139,139 @@ const NotificationWindow = () => {
     }
 
     return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.ipcRenderer?.off("notification-data", handleNotificationData);
     };
   }, []);
 
   const handleClose = useCallback(() => {
     if (isLeaving || !data) return;
+    // #region agent log
+    fetch("http://127.0.0.1:7287/ingest/8c38877b-b50e-407c-8bb1-d4cf9113fb90", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Debug-Session-Id": "3324eb",
+      },
+      body: JSON.stringify({
+        sessionId: "3324eb",
+        runId: DEBUG_RUN_ID,
+        hypothesisId: "H1",
+        location: "frontend/pages/Notification/index.tsx:handleClose",
+        message: "user initiated close in renderer",
+        data: {
+          id: data.id,
+          isLeaving,
+          isVisible,
+        },
+        timestamp: Date.now(),
+      }),
+    }).catch(() => {});
+    // #endregion
     setIsLeaving(true);
     setIsVisible(false);
 
     // 等待动画完成后通知主进程关闭
+    const scheduledAt = Date.now();
     setTimeout(() => {
+      // #region agent log
+      fetch(
+        "http://127.0.0.1:7287/ingest/8c38877b-b50e-407c-8bb1-d4cf9113fb90",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Debug-Session-Id": "3324eb",
+          },
+          body: JSON.stringify({
+            sessionId: "3324eb",
+            runId: DEBUG_RUN_ID,
+            hypothesisId: "H1",
+            location:
+              "frontend/pages/Notification/index.tsx:handleClose:setTimeout",
+            message: "renderer sending notification-close",
+            data: {
+              id: data.id,
+              expectedDelayMs: 300,
+              actualDelayMs: Date.now() - scheduledAt,
+            },
+            timestamp: Date.now(),
+          }),
+        },
+      ).catch(() => {});
+      // #endregion
       window.ipcRenderer?.send("notification-close", data.id);
     }, 300);
-  }, [data, isLeaving]);
+  }, [data, isLeaving, isVisible]);
 
   const handleAction = useCallback(
     (action: "accept" | "complete" | "skip" | "view") => {
       if (!data || isLeaving) return;
+      // #region agent log
+      fetch(
+        "http://127.0.0.1:7287/ingest/8c38877b-b50e-407c-8bb1-d4cf9113fb90",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Debug-Session-Id": "3324eb",
+          },
+          body: JSON.stringify({
+            sessionId: "3324eb",
+            runId: DEBUG_RUN_ID,
+            hypothesisId: "H4",
+            location: "frontend/pages/Notification/index.tsx:handleAction",
+            message: "user initiated action in renderer",
+            data: {
+              id: data.id,
+              action,
+              isLeaving,
+              isVisible,
+            },
+            timestamp: Date.now(),
+          }),
+        },
+      ).catch(() => {});
+      // #endregion
       setIsLeaving(true);
       setIsVisible(false);
 
+      const scheduledAt = Date.now();
       setTimeout(() => {
+        // #region agent log
+        fetch(
+          "http://127.0.0.1:7287/ingest/8c38877b-b50e-407c-8bb1-d4cf9113fb90",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-Debug-Session-Id": "3324eb",
+            },
+            body: JSON.stringify({
+              sessionId: "3324eb",
+              runId: DEBUG_RUN_ID,
+              hypothesisId: "H4",
+              location:
+                "frontend/pages/Notification/index.tsx:handleAction:setTimeout",
+              message: "renderer sending notification-action",
+              data: {
+                id: data.id,
+                action,
+                expectedDelayMs: 200,
+                actualDelayMs: Date.now() - scheduledAt,
+              },
+              timestamp: Date.now(),
+            }),
+          },
+        ).catch(() => {});
+        // #endregion
         window.ipcRenderer?.send("notification-action", {
           id: data.id,
           action,
         });
       }, 200);
     },
-    [data, isLeaving],
+    [data, isLeaving, isVisible],
   );
 
   if (!data) {

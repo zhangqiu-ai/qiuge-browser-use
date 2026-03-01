@@ -374,6 +374,36 @@ export const useJobTaskSocket = () => {
               const duration =
                 autoCloseSeconds === 0 ? 0 : autoCloseSeconds * 1000;
 
+              // #region agent log
+              fetch(
+                "http://127.0.0.1:7287/ingest/8c38877b-b50e-407c-8bb1-d4cf9113fb90",
+                {
+                  method: "POST",
+                  headers: {
+                    "Content-Type": "application/json",
+                    "X-Debug-Session-Id": "3324eb",
+                  },
+                  body: JSON.stringify({
+                    sessionId: "3324eb",
+                    runId: "pre-fix",
+                    hypothesisId: "H9",
+                    location:
+                      "frontend/hooks/slice/useJobTaskSocket.tsx:RECURRING_TASK_REMINDER",
+                    message:
+                      "computed recurring notification duration in renderer",
+                    data: {
+                      taskId: task.id,
+                      instanceId: task.instanceId,
+                      enablePopupReminder: task.enable_popup_reminder,
+                      popupAutoCloseSeconds: task.popup_auto_close_seconds,
+                      computedDuration: duration,
+                    },
+                    timestamp: Date.now(),
+                  }),
+                },
+              ).catch(() => {});
+              // #endregion
+
               notificationIpc.showNotification({
                 id: notificationId,
                 title: task.title,

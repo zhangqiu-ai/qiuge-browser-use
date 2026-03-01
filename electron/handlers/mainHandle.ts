@@ -12,6 +12,8 @@ import {
 import config from "../../config";
 import { NotificationData } from "./notificationHandler";
 
+const DEBUG_RUN_ID = "pre-fix";
+
 // 处理主进程事件
 const mainHandle = (mainWindow: BrowserWindow) => {
   // 设置 notificationHandler 的主窗口引用
@@ -210,6 +212,32 @@ const mainHandle = (mainWindow: BrowserWindow) => {
         actionData?: Record<string, unknown>;
       },
     ) => {
+      // #region agent log
+      fetch(
+        "http://127.0.0.1:7287/ingest/8c38877b-b50e-407c-8bb1-d4cf9113fb90",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Debug-Session-Id": "3324eb",
+          },
+          body: JSON.stringify({
+            sessionId: "3324eb",
+            runId: DEBUG_RUN_ID,
+            hypothesisId: "H4",
+            location:
+              "electron/handlers/mainHandle.ts:ipcMain.on(notification-action)",
+            message: "main process received notification-action",
+            data: {
+              id: payload.id,
+              action: payload.action,
+              hasActionData: !!payload.actionData,
+            },
+            timestamp: Date.now(),
+          }),
+        },
+      ).catch(() => {});
+      // #endregion
       notificationHandler.handleAction(
         payload.id,
         payload.action,
@@ -220,6 +248,25 @@ const mainHandle = (mainWindow: BrowserWindow) => {
 
   // 监听通知窗口关闭事件
   ipcMain.on("notification-close", (_event, id: string) => {
+    // #region agent log
+    fetch("http://127.0.0.1:7287/ingest/8c38877b-b50e-407c-8bb1-d4cf9113fb90", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Debug-Session-Id": "3324eb",
+      },
+      body: JSON.stringify({
+        sessionId: "3324eb",
+        runId: DEBUG_RUN_ID,
+        hypothesisId: "H1",
+        location:
+          "electron/handlers/mainHandle.ts:ipcMain.on(notification-close)",
+        message: "main process received notification-close",
+        data: { id },
+        timestamp: Date.now(),
+      }),
+    }).catch(() => {});
+    // #endregion
     notificationHandler.hide(id);
   });
 

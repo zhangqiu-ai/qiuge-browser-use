@@ -1,7 +1,9 @@
-import { BrowserWindow, screen } from "electron";
+import { BrowserWindow, screen, powerMonitor } from "electron";
 import path from "path";
 import log from "../../common/logger";
 import { MAIN_DIST, RENDERER_DIST, VITE_DEV_SERVER_URL } from "../../main";
+
+const DEBUG_RUN_ID = "pre-fix";
 
 export interface NotificationData {
   id: string;
@@ -29,6 +31,76 @@ class NotificationHandler {
   private readonly WINDOW_HEIGHT = 160;
   private readonly MARGIN = 16;
   private readonly ANIMATION_DURATION = 300;
+
+  constructor() {
+    powerMonitor.on("suspend", () => {
+      // #region agent log
+      fetch(
+        "http://127.0.0.1:7287/ingest/8c38877b-b50e-407c-8bb1-d4cf9113fb90",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Debug-Session-Id": "3324eb",
+          },
+          body: JSON.stringify({
+            sessionId: "3324eb",
+            runId: DEBUG_RUN_ID,
+            hypothesisId: "H8",
+            location:
+              "electron/handlers/notificationHandler/index.ts:powerMonitor.suspend",
+            message: "system suspend with active notifications snapshot",
+            data: {
+              activeCount: this.notifications.size,
+              activeIds: Array.from(this.notifications.keys()),
+            },
+            timestamp: Date.now(),
+          }),
+        },
+      ).catch(() => {});
+      // #endregion
+    });
+
+    powerMonitor.on("resume", () => {
+      const activeWindows = Array.from(this.notifications.entries()).map(
+        ([id, item]) => {
+          const win = item.window;
+          return {
+            id,
+            isDestroyed: win.isDestroyed(),
+            isVisible: !win.isDestroyed() ? win.isVisible() : false,
+            opacity: !win.isDestroyed() ? win.getOpacity() : -1,
+          };
+        },
+      );
+
+      // #region agent log
+      fetch(
+        "http://127.0.0.1:7287/ingest/8c38877b-b50e-407c-8bb1-d4cf9113fb90",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Debug-Session-Id": "3324eb",
+          },
+          body: JSON.stringify({
+            sessionId: "3324eb",
+            runId: DEBUG_RUN_ID,
+            hypothesisId: "H8",
+            location:
+              "electron/handlers/notificationHandler/index.ts:powerMonitor.resume",
+            message: "system resume with active notifications snapshot",
+            data: {
+              activeCount: this.notifications.size,
+              activeWindows,
+            },
+            timestamp: Date.now(),
+          }),
+        },
+      ).catch(() => {});
+      // #endregion
+    });
+  }
 
   setMainWindow(win: BrowserWindow) {
     this.mainWindow = win;
@@ -91,6 +163,31 @@ class NotificationHandler {
         },
       });
 
+      win.on("closed", () => {
+        // #region agent log
+        fetch(
+          "http://127.0.0.1:7287/ingest/8c38877b-b50e-407c-8bb1-d4cf9113fb90",
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "X-Debug-Session-Id": "3324eb",
+            },
+            body: JSON.stringify({
+              sessionId: "3324eb",
+              runId: DEBUG_RUN_ID,
+              hypothesisId: "H3",
+              location:
+                "electron/handlers/notificationHandler/index.ts:win.on(closed)",
+              message: "notification browser window closed event fired",
+              data: { id: data.id },
+              timestamp: Date.now(),
+            }),
+          },
+        ).catch(() => {});
+        // #endregion
+      });
+
       // 监听加载错误
       win.webContents.on("did-fail-load", (_, errorCode, errorDescription) => {
         log.error(
@@ -149,6 +246,37 @@ class NotificationHandler {
         closeTimer,
       });
 
+      // #region agent log
+      fetch(
+        "http://127.0.0.1:7287/ingest/8c38877b-b50e-407c-8bb1-d4cf9113fb90",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Debug-Session-Id": "3324eb",
+          },
+          body: JSON.stringify({
+            sessionId: "3324eb",
+            runId: DEBUG_RUN_ID,
+            hypothesisId: "H2",
+            location: "electron/handlers/notificationHandler/index.ts:show",
+            message: "notification stored in map after show",
+            data: {
+              id: data.id,
+              mapSize: this.notifications.size,
+              type: data.type,
+              priority: data.priority,
+              priorityType: typeof data.priority,
+              duration,
+              durationType: typeof duration,
+              hasTimer: !!closeTimer,
+            },
+            timestamp: Date.now(),
+          }),
+        },
+      ).catch(() => {});
+      // #endregion
+
       log.info(`[Notification] 显示通知: ${data.id} - ${data.title}`);
       return true;
     } catch (error) {
@@ -159,6 +287,28 @@ class NotificationHandler {
 
   async hide(id: string): Promise<void> {
     const notification = this.notifications.get(id);
+    // #region agent log
+    fetch("http://127.0.0.1:7287/ingest/8c38877b-b50e-407c-8bb1-d4cf9113fb90", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Debug-Session-Id": "3324eb",
+      },
+      body: JSON.stringify({
+        sessionId: "3324eb",
+        runId: DEBUG_RUN_ID,
+        hypothesisId: "H2",
+        location: "electron/handlers/notificationHandler/index.ts:hide",
+        message: "hide called for notification id",
+        data: {
+          id,
+          found: !!notification,
+          mapSizeBeforeDelete: this.notifications.size,
+        },
+        timestamp: Date.now(),
+      }),
+    }).catch(() => {});
+    // #endregion
     if (!notification) return;
 
     // 立即从 Map 移除，防止并发调用
@@ -181,6 +331,32 @@ class NotificationHandler {
   private async _closeWindow(notification: NotificationWindow): Promise<void> {
     try {
       const { window: win, closeTimer, data } = notification;
+      // #region agent log
+      fetch(
+        "http://127.0.0.1:7287/ingest/8c38877b-b50e-407c-8bb1-d4cf9113fb90",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Debug-Session-Id": "3324eb",
+          },
+          body: JSON.stringify({
+            sessionId: "3324eb",
+            runId: DEBUG_RUN_ID,
+            hypothesisId: "H3",
+            location:
+              "electron/handlers/notificationHandler/index.ts:_closeWindow:start",
+            message: "close window flow started",
+            data: {
+              id: data.id,
+              hasTimer: !!closeTimer,
+              isDestroyedAtStart: win.isDestroyed(),
+            },
+            timestamp: Date.now(),
+          }),
+        },
+      ).catch(() => {});
+      // #endregion
 
       if (closeTimer) {
         clearTimeout(closeTimer);
@@ -195,6 +371,31 @@ class NotificationHandler {
         }
       }
       log.info(`[Notification] 关闭通知: ${data.id}`);
+      // #region agent log
+      fetch(
+        "http://127.0.0.1:7287/ingest/8c38877b-b50e-407c-8bb1-d4cf9113fb90",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Debug-Session-Id": "3324eb",
+          },
+          body: JSON.stringify({
+            sessionId: "3324eb",
+            runId: DEBUG_RUN_ID,
+            hypothesisId: "H3",
+            location:
+              "electron/handlers/notificationHandler/index.ts:_closeWindow:end",
+            message: "close window flow completed",
+            data: {
+              id: data.id,
+              isDestroyedAtEnd: win.isDestroyed(),
+            },
+            timestamp: Date.now(),
+          }),
+        },
+      ).catch(() => {});
+      // #endregion
     } catch (error) {
       log.error(`[Notification] 关闭窗口失败`, error as Error);
       try {
