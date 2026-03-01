@@ -327,10 +327,21 @@ export class ChatRoutes {
       const chatId = req.params.chatId;
       const chatType =
         (req.query.chat_type as string) === "group" ? "group" : "private";
+      const parsedLimit = Number(req.query.limit);
+      const limit =
+        Number.isFinite(parsedLimit) && parsedLimit > 0
+          ? Math.floor(parsedLimit)
+          : undefined;
+      const before =
+        typeof req.query.before === "string" ? req.query.before : undefined;
       const result = await this.chatService.getMessages(
         userId,
         chatId,
         chatType,
+        {
+          limit,
+          before,
+        },
       );
       res.json(result);
     } catch (error: any) {

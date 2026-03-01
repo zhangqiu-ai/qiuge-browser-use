@@ -2,6 +2,7 @@ import config from "../../../../config";
 import { myAxios } from "../../../common/utils";
 import type {
   ChatMessage,
+  ChatMessagesResponse,
   ChatGroup,
   ChatListItem,
   MessageCreate,
@@ -24,7 +25,7 @@ export const chatMessageApi = {
     chatId: string,
     chatType: "private" | "group",
     params?: PaginationParams,
-  ): Promise<ApiResponse<{ data: ChatMessage[]; count: number }>> =>
+  ): Promise<ApiResponse<ChatMessagesResponse>> =>
     myAxios.get(`${config.apiPaths.chat.getMessages}/${chatId}`, {
       params: { chat_type: chatType, ...params },
     }),

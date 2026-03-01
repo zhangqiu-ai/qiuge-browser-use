@@ -8,6 +8,7 @@ export interface ApiResponse<T = any> {
 export interface PaginationParams {
   skip?: number;
   limit?: number;
+  before?: string;
 }
 
 // 消息类型枚举
@@ -67,6 +68,13 @@ export interface ChatMessage {
     status: string;
     priority: string;
   };
+}
+
+export interface ChatMessagesResponse {
+  data: ChatMessage[];
+  count: number;
+  has_more?: boolean;
+  next_before?: string;
 }
 
 // 创建消息请求

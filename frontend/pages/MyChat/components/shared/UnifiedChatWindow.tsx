@@ -4,7 +4,6 @@ import { useChatStore, useAuthStore } from "../../../../stores";
 import type { Message } from "../../../../stores/slice/useChatStore";
 import { authApi } from "../../../../api";
 import { chatApi } from "../../../../api/slice/chat";
-import { useChatSocket } from "../../../../hooks/slice/useChatSocket";
 import {
   MessageList,
   FilePreview,
@@ -94,12 +93,16 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
     const inputRafIdRef = useRef<number | null>(null);
     const pendingInputHeightRef = useRef<number | null>(null);
 
-    const { messages, fetchMessages, groupSettingsMap, getGroupDetail } =
-      useChatStore();
+    const {
+      messages,
+      fetchMessages,
+      loadMoreMessages,
+      hasMoreMessages,
+      isLoadingMoreMessages,
+      groupSettingsMap,
+      getGroupDetail,
+    } = useChatStore();
     const { userInfo, isLoggedIn } = useAuthStore();
-
-    // 初始化WebSocket连接（仅用于接收消息）
-    useChatSocket();
 
     // 根据聊天类型获取当前聊天
     const getCurrentChat = () => {
@@ -715,6 +718,10 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
 
     const currentChatInfo = getCurrentChat();
     const chatMessages = getChatMessages();
+    const handleLoadMoreHistory = useCallback(() => {
+      if (!chatId) return;
+      void loadMoreMessages(chatId, chatType);
+    }, [chatId, chatType, loadMoreMessages]);
     const isGroupDissolved =
       chatType === "group" ? !!currentChatInfo?.isDissolved : false;
     const showGroupMemberNickname =
@@ -790,6 +797,9 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
           userInfo={userInfo}
           isCurrentUser={(senderId) => senderId === userInfo?.id}
           onReplyMessage={handleReplyMessage}
+          onLoadMoreHistory={handleLoadMoreHistory}
+          hasMoreHistory={hasMoreMessages}
+          isLoadingMoreHistory={isLoadingMoreMessages}
           onExposeJumpToMessage={(jumpFn) => {
             jumpToMessageRef.current = jumpFn;
           }}

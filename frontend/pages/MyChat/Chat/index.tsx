@@ -141,8 +141,7 @@ export const Chat = memo(() => {
     };
   }, [isResizing]);
 
-  const { fetchChatList, chats, currentChat, fetchMessages, setCurrentChat } =
-    useChatStore();
+  const { fetchChatList, chats, currentChat, setCurrentChat } = useChatStore();
 
   const { token } = useAuthStore();
 
@@ -174,10 +173,8 @@ export const Chat = memo(() => {
       console.log("检测到currentChat变化，更新选中的聊天:", currentChat.id);
       setSelectedChatId(currentChat.id);
       setSelectedChatType(currentChat.type);
-      // 获取消息
-      fetchMessages(currentChat.id, currentChat.type);
     }
-  }, [currentChat, selectedChatId, fetchMessages]);
+  }, [currentChat, selectedChatId]);
 
   // 处理聊天选择
   const handleSelectChat = (chatId: string, chatType: "private" | "group") => {
@@ -189,9 +186,6 @@ export const Chat = memo(() => {
     if (selectedChat) {
       setCurrentChat(chatId);
     }
-
-    // 获取消息
-    fetchMessages(chatId, chatType);
   };
 
   // const isGroupChat = selectedChatType === "group"; // 统一组件后不再需要

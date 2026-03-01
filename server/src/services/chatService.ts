@@ -366,10 +366,28 @@ export class ChatService {
     currentUserId: string,
     chatId: string,
     chatType: ChatType,
-  ): Promise<{ data: unknown[]; count: number }> {
+    options?: {
+      limit?: number;
+      before?: string;
+    },
+  ): Promise<{
+    data: unknown[];
+    count: number;
+    has_more: boolean;
+    next_before?: string;
+  }> {
     const normalizedChatType: ChatType =
       chatType === "group" ? "group" : "private";
-    const whereClause =
+    const requestedLimit =
+      typeof options?.limit === "number" && Number.isFinite(options.limit)
+        ? Math.floor(options.limit)
+        : 0;
+    const pageLimit =
+      requestedLimit > 0 ? Math.min(Math.max(requestedLimit, 1), 200) : 0;
+    const beforeDate = options?.before ? new Date(options.before) : null;
+    const isBeforeValid = !!beforeDate && !Number.isNaN(beforeDate.getTime());
+
+    const whereClause: any =
       normalizedChatType === "group"
         ? {
             is_deleted: false,
@@ -380,11 +398,28 @@ export class ChatService {
             sender_id: { in: [currentUserId, chatId] },
             receiver_id: { in: [currentUserId, chatId] },
           };
+    if (isBeforeValid) {
+      whereClause.created_at = { lt: beforeDate };
+    }
 
-    const messages = await this.prisma.chat_message.findMany({
-      where: whereClause,
-      orderBy: { created_at: "asc" },
-    });
+    let messages: DbMessage[] = [];
+    let hasMore = false;
+    if (pageLimit > 0) {
+      const pageRows = await this.prisma.chat_message.findMany({
+        where: whereClause,
+        orderBy: { created_at: "desc" },
+        take: pageLimit + 1,
+      });
+      hasMore = pageRows.length > pageLimit;
+      const normalizedRows = hasMore ? pageRows.slice(0, pageLimit) : pageRows;
+      messages = normalizedRows.reverse();
+    } else {
+      messages = await this.prisma.chat_message.findMany({
+        where: whereClause,
+        orderBy: { created_at: "asc" },
+      });
+      hasMore = false;
+    }
 
     const senderIds = [...new Set(messages.map((m) => m.sender_id))];
     const senders = senderIds.length
@@ -404,7 +439,15 @@ export class ChatService {
     const data = messages.map((msg) =>
       this.toApiMessage(msg, senderMap.get(msg.sender_id)),
     );
-    return { data, count: data.length };
+    return {
+      data,
+      count: data.length,
+      has_more: hasMore,
+      next_before:
+        hasMore && data.length > 0
+          ? messages[0].created_at.toISOString()
+          : undefined,
+    };
   }
 
   async createMessage(

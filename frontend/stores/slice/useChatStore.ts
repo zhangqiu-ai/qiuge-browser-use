@@ -17,6 +17,7 @@ import type {
 } from "../../api/slice/chat/types";
 import { userService } from "../../api/slice/user";
 import { useAuthStore } from "./useAuthStore";
+import { idbManager } from "../../db";
 
 const resolveStoredToken = (): string => {
   const tokenFromStore = useAuthStore.getState().token;
@@ -191,6 +192,10 @@ interface ChatState {
   messages: Message[];
   chatList: ApiChatListItem[];
   isLoading: boolean;
+  isLoadingMoreMessages: boolean;
+  hasMoreMessages: boolean;
+  currentMessagesChatKey: string | null;
+  historyBeforeCursor: string | null;
   error: string | null;
   isConnected: boolean;
   typingUsers: Map<string, UserTypingStatus[]>;
@@ -207,6 +212,10 @@ interface ChatState {
 
   // 消息相关
   fetchMessages: (
+    chatId: string,
+    chatType: "private" | "group",
+  ) => Promise<void>;
+  loadMoreMessages: (
     chatId: string,
     chatType: "private" | "group",
   ) => Promise<void>;
@@ -296,6 +305,115 @@ interface ChatState {
   updateUnreadCount: (chatId: string, unreadCount: number) => void;
 }
 
+const CHAT_MESSAGE_CACHE_PREFIX = "chat_messages_cache_v1";
+const CHAT_MESSAGE_CACHE_LIMIT = 150;
+const CHAT_MESSAGES_PAGE_SIZE = 80;
+let latestFetchMessagesRequestId = 0;
+
+interface ChatMessageCachePayload {
+  version: number;
+  chatId: string;
+  chatType: "private" | "group";
+  updatedAt: string;
+  messages: Message[];
+}
+
+const getChatMessageCacheKey = (
+  chatId: string,
+  chatType: "private" | "group",
+) => `${CHAT_MESSAGE_CACHE_PREFIX}:${chatType}:${chatId}`;
+
+const sanitizeMessageForCache = (msg: Message): Message => ({
+  ...msg,
+  localFile: undefined,
+  uploadProgress: undefined,
+  uploadStatus: undefined,
+});
+
+const readChatMessageCache = async (
+  chatId: string,
+  chatType: "private" | "group",
+): Promise<Message[] | null> => {
+  try {
+    await idbManager.initIDB();
+    const cacheKey = getChatMessageCacheKey(chatId, chatType);
+    const cached = (await idbManager.getData("settings", cacheKey)) as
+      | ChatMessageCachePayload
+      | undefined;
+
+    if (!cached || !Array.isArray(cached.messages)) return null;
+    return cached.messages;
+  } catch {
+    return null;
+  }
+};
+
+const writeChatMessageCache = async (
+  chatId: string,
+  chatType: "private" | "group",
+  messages: Message[],
+): Promise<void> => {
+  try {
+    await idbManager.initIDB();
+    const cacheKey = getChatMessageCacheKey(chatId, chatType);
+    const payload: ChatMessageCachePayload = {
+      version: 1,
+      chatId,
+      chatType,
+      updatedAt: new Date().toISOString(),
+      messages: messages
+        .slice(-CHAT_MESSAGE_CACHE_LIMIT)
+        .map(sanitizeMessageForCache),
+    };
+    await idbManager.putData("settings", cacheKey, payload);
+  } catch {
+    // Ignore cache write failures to avoid影响主流程
+  }
+};
+
+const mapApiMessageToLocal = (
+  msg: ApiChatMessage,
+  chatId: string,
+  chatType: "private" | "group",
+): Message => {
+  const { userInfo } = useAuthStore.getState();
+  const currentUserId = userInfo?.id || "";
+  return {
+    id: msg.id,
+    chatId: chatType === "private" ? chatId : msg.group_id || "",
+    type: msg.message_type,
+    content: msg.content || "",
+    timestamp: msg.created_at,
+    sender: {
+      id: msg.sender_id,
+      name:
+        msg.sender?.nickname || msg.sender?.username || msg.sender?.email || "",
+      avatar: resolveUserAvatarUrl(
+        msg.sender_id,
+        msg.sender?.avatar || msg.sender?.avatar_url,
+      ),
+    },
+    isRead: msg.read_by.includes(currentUserId || ""),
+    imageUrl: toDisplayFileUrl(msg.file_url),
+    fileName: msg.file_name,
+    fileSize: msg.file_size?.toString(),
+    taskId: msg.task_id,
+    isRecalled: msg.is_recalled,
+    localId: msg.local_id,
+    referenceType: msg.reference_type,
+    referenceId: msg.reference_id,
+    referenceSnapshot: msg.reference_data
+      ? {
+          modelName: msg.reference_data.model_name || "",
+          title: msg.reference_data.title || "",
+          data: msg.reference_data.data || {},
+          displayFields: msg.reference_data.display_fields || [],
+          timestamp: msg.reference_data.timestamp || msg.created_at,
+        }
+      : undefined,
+  };
+};
+
 export const useChatStore = create<ChatState>((set, get) => ({
   // 初始状态
   chats: [],
@@ -303,6 +421,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
   messages: [],
   chatList: [],
   isLoading: false,
+  isLoadingMoreMessages: false,
+  hasMoreMessages: false,
+  currentMessagesChatKey: null,
+  historyBeforeCursor: null,
   error: null,
   isConnected: false,
   typingUsers: new Map(),
@@ -470,69 +592,129 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   // 获取消息
   fetchMessages: async (chatId: string, chatType: "private" | "group") => {
+    const requestId = ++latestFetchMessagesRequestId;
+    const targetChatKey = `${chatType}:${chatId}`;
+    const { currentMessagesChatKey: activeChatKey, messages: activeMessages } =
+      get();
     try {
-      set({ isLoading: true, error: null });
-
-      const response = await chatApi.messages.getMessages(chatId, chatType);
-
-      // 转换API消息格式为本地格式
-      const messages = response.data.data.map((msg: ApiChatMessage) => {
-        // 添加日志来检查文件URL
-        // if (msg.file_url) {
-        //   console.log("📸 收到文件消息URL:", msg.file_url);
-        //   console.log("📸 文件名:", msg.file_name);
-        //   console.log("📸 文件类型:", msg.message_type);
-        // }
-
-        const { userInfo } = useAuthStore.getState();
-        const currentUserId = userInfo?.id || "";
-
-        return {
-          id: msg.id,
-          chatId: chatType === "private" ? chatId : msg.group_id || "",
-          type: msg.message_type,
-          content: msg.content || "",
-          timestamp: msg.created_at,
-          sender: {
-            id: msg.sender_id,
-            name:
-              msg.sender?.nickname ||
-              msg.sender?.username ||
-              msg.sender?.email ||
-              "",
-            avatar: resolveUserAvatarUrl(
-              msg.sender_id,
-              msg.sender?.avatar || msg.sender?.avatar_url,
-            ),
-          },
-          isRead: msg.read_by.includes(currentUserId || ""),
-          imageUrl: toDisplayFileUrl(msg.file_url),
-          fileName: msg.file_name,
-          fileSize: msg.file_size?.toString(),
-          taskId: msg.task_id,
-          isRecalled: msg.is_recalled,
-          localId: msg.local_id,
-
-          // 引用字段映射
-          referenceType: msg.reference_type,
-          referenceId: msg.reference_id,
-          referenceSnapshot: msg.reference_data
-            ? {
-                modelName: msg.reference_data.model_name || "",
-                title: msg.reference_data.title || "",
-                data: msg.reference_data.data || {},
-                displayFields: msg.reference_data.display_fields || [],
-                timestamp: msg.reference_data.timestamp || msg.created_at,
-              }
-            : undefined,
-        };
+      set({
+        isLoading: true,
+        error: null,
+        currentMessagesChatKey: targetChatKey,
+        isLoadingMoreMessages: false,
+        hasMoreMessages: false,
+        historyBeforeCursor: null,
+        messages: activeChatKey === targetChatKey ? activeMessages : [],
       });
 
-      set({ messages, isLoading: false });
+      const cachePromise = readChatMessageCache(chatId, chatType);
+      const responsePromise = chatApi.messages.getMessages(chatId, chatType, {
+        limit: CHAT_MESSAGES_PAGE_SIZE,
+      });
+
+      const cachedMessages = await cachePromise;
+      if (
+        requestId === latestFetchMessagesRequestId &&
+        cachedMessages &&
+        cachedMessages.length > 0
+      ) {
+        // 先渲染最近缓存，降低会话打开等待感
+        set({
+          messages: cachedMessages,
+          isLoading: false,
+          currentMessagesChatKey: targetChatKey,
+          historyBeforeCursor: cachedMessages[0]?.timestamp || null,
+        });
+      }
+
+      const response = await responsePromise;
+
+      // 转换API消息格式为本地格式
+      const messages = response.data.data.map((msg: ApiChatMessage) =>
+        mapApiMessageToLocal(msg, chatId, chatType),
+      );
+      const hasMoreFromServer =
+        typeof response.data.has_more === "boolean"
+          ? response.data.has_more
+          : response.data.data.length >= CHAT_MESSAGES_PAGE_SIZE;
+
+      if (requestId !== latestFetchMessagesRequestId) return;
+
+      set({
+        messages,
+        isLoading: false,
+        hasMoreMessages: hasMoreFromServer,
+        historyBeforeCursor: messages[0]?.timestamp || null,
+        currentMessagesChatKey: targetChatKey,
+      });
+      void writeChatMessageCache(chatId, chatType, messages);
     } catch (error) {
+      if (requestId !== latestFetchMessagesRequestId) return;
       console.error("获取消息失败:", error);
       set({ error: "获取消息失败", isLoading: false });
       message.error("获取消息失败");
+    }
+  },
+
+  loadMoreMessages: async (chatId: string, chatType: "private" | "group") => {
+    const {
+      isLoadingMoreMessages,
+      hasMoreMessages,
+      currentMessagesChatKey,
+      historyBeforeCursor,
+      messages,
+    } = get();
+    const targetChatKey = `${chatType}:${chatId}`;
+    if (currentMessagesChatKey !== targetChatKey) return;
+    if (isLoadingMoreMessages || !hasMoreMessages) return;
+
+    const before = historyBeforeCursor || messages[0]?.timestamp;
+    if (!before) {
+      set({ hasMoreMessages: false });
+      return;
+    }
+
+    try {
+      set({ isLoadingMoreMessages: true, error: null });
+      const response = await chatApi.messages.getMessages(chatId, chatType, {
+        limit: CHAT_MESSAGES_PAGE_SIZE,
+        before,
+      });
+      const olderMessages = response.data.data.map((msg: ApiChatMessage) =>
+        mapApiMessageToLocal(msg, chatId, chatType),
+      );
+
+      const latestState = get();
+      if (latestState.currentMessagesChatKey !== targetChatKey) {
+        set({ isLoadingMoreMessages: false });
+        return;
+      }
+
+      const existingIds = new Set(latestState.messages.map((msg) => msg.id));
+      const dedupedOlderMessages = olderMessages.filter(
+        (msg) => !existingIds.has(msg.id),
+      );
+      if (dedupedOlderMessages.length === 0) {
+        set({ isLoadingMoreMessages: false, hasMoreMessages: false });
+        return;
+      }
+
+      const mergedMessages = [...dedupedOlderMessages, ...latestState.messages];
+      const hasMoreFromServer =
+        typeof response.data.has_more === "boolean"
+          ? response.data.has_more
+          : olderMessages.length >= CHAT_MESSAGES_PAGE_SIZE;
+
+      set({
+        messages: mergedMessages,
+        isLoadingMoreMessages: false,
+        hasMoreMessages: hasMoreFromServer,
+        historyBeforeCursor: mergedMessages[0]?.timestamp || null,
+      });
+      void writeChatMessageCache(chatId, chatType, mergedMessages);
+    } catch (error) {
+      console.error("加载更早消息失败:", error);
+      set({ isLoadingMoreMessages: false });
     }
   },
 
@@ -621,7 +803,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
       };
 
       const { messages } = get();
-      set({ messages: [...messages, newMessage] });
+      const nextMessages = [...messages, newMessage];
+      set({ messages: nextMessages });
+      void writeChatMessageCache(chatId, chatType, nextMessages);
 
       // console.log(
       //   "=====================================newMessage: ",
@@ -816,7 +1000,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
       console.log("📸 新消息文件URL:", response.data.file_url);
 
       const { messages } = get();
-      set({ messages: [...messages, newMessage] });
+      const nextMessages = [...messages, newMessage];
+      set({ messages: nextMessages });
+      void writeChatMessageCache(chatId, chatType, nextMessages);
 
       // 刷新聊天列表
       await get().fetchChatList();
@@ -1259,7 +1445,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
           }
         }
 
-        set({ messages: [...messages, newMessage] });
+        const nextMessages = [...messages, newMessage];
+        set({ messages: nextMessages });
+        void writeChatMessageCache(
+          currentChat.id,
+          currentChat.type,
+          nextMessages,
+        );
         console.log("✅ 消息已添加到当前聊天");
       }
     } else {
@@ -1358,6 +1550,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
         chats: updatedChats,
         currentChat: newCurrentChat,
         messages: newCurrentChat ? get().messages : [], // 如果删除当前聊天，清空消息
+        hasMoreMessages: newCurrentChat ? get().hasMoreMessages : false,
+        isLoadingMoreMessages: false,
+        historyBeforeCursor: newCurrentChat ? get().historyBeforeCursor : null,
+        currentMessagesChatKey: newCurrentChat
+          ? `${newCurrentChat.type}:${newCurrentChat.id}`
+          : null,
         isLoading: false,
       });
 

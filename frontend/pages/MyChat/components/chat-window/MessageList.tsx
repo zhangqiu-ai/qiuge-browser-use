@@ -1,11 +1,13 @@
 import { memo, useRef, useEffect, useCallback, useState, useMemo } from "react";
-import { Typography, Button } from "antd";
+import { Typography, Button, Spin } from "antd";
 import { DownOutlined } from "@ant-design/icons";
 import { MessageItem } from "./MessageItem";
 import { ForwardModal } from "./ForwardModal";
 import type { Message } from "../../../../stores/slice/useChatStore";
 
 const { Text } = Typography;
+const VIRTUAL_OVERSCAN_PX = 720;
+const VIRTUAL_GROUP_DEFAULT_HEIGHT = 116;
 
 interface MessageListProps {
   messages: Message[];
@@ -18,7 +20,20 @@ interface MessageListProps {
   userInfo?: any;
   isCurrentUser?: (senderId: string) => boolean;
   onReplyMessage?: (msg: Message) => void;
+  onLoadMoreHistory?: () => void;
+  hasMoreHistory?: boolean;
+  isLoadingMoreHistory?: boolean;
   onExposeJumpToMessage?: (jumpFn: (messageId: string) => void) => void;
+}
+
+interface VirtualLayout {
+  offsets: number[];
+  heights: number[];
+  totalHeight: number;
+  startIndex: number;
+  endIndex: number;
+  topSpacerHeight: number;
+  bottomSpacerHeight: number;
 }
 
 export const MessageList = memo<MessageListProps>(
@@ -33,16 +48,15 @@ export const MessageList = memo<MessageListProps>(
     userInfo,
     isCurrentUser,
     onReplyMessage,
+    onLoadMoreHistory,
+    hasMoreHistory = false,
+    isLoadingMoreHistory = false,
     onExposeJumpToMessage,
   }) => {
-    // 默认的判断当前用户函数
-    const defaultIsCurrentUser = (senderId: string) => {
-      // 这里可以从 useAuthStore 获取当前用户信息
-      return userInfo?.id === senderId;
-    };
-
+    const defaultIsCurrentUser = (senderId: string) =>
+      userInfo?.id === senderId;
     const checkIsCurrentUser = isCurrentUser || defaultIsCurrentUser;
-    const messagesEndRef = useRef<HTMLDivElement>(null);
+
     const scrollContainerRef = useRef<HTMLDivElement>(null);
     const hasScrolledToInitial = useRef(false);
     const previousMessagesTailRef = useRef<{
@@ -53,7 +67,20 @@ export const MessageList = memo<MessageListProps>(
       lastId: null,
     });
     const messageNodeMapRef = useRef<Map<string, HTMLDivElement>>(new Map());
+    const groupNodeMapRef = useRef<Map<string, HTMLDivElement>>(new Map());
+    const prependScrollAdjustRef = useRef<{
+      prevScrollHeight: number;
+      prevScrollTop: number;
+      prevFirstMessageId: string | null;
+    } | null>(null);
+    const pendingLoadMoreRef = useRef(false);
+
     const [showScrollToBottom, setShowScrollToBottom] = useState(false);
+    const [scrollTop, setScrollTop] = useState(0);
+    const [viewportHeight, setViewportHeight] = useState(0);
+    const [groupHeightMap, setGroupHeightMap] = useState<
+      Record<string, number>
+    >({});
     const [multiForwardMode, setMultiForwardMode] = useState(false);
     const [selectedForwardMessageIds, setSelectedForwardMessageIds] = useState<
       string[]
@@ -64,7 +91,6 @@ export const MessageList = memo<MessageListProps>(
     );
     const [forwardMessages, setForwardMessages] = useState<Message[]>([]);
 
-    // 格式化时间
     const formatMessageTime = (timestamp: string) => {
       const date = new Date(timestamp);
       return date.toLocaleTimeString("zh-CN", {
@@ -79,35 +105,248 @@ export const MessageList = memo<MessageListProps>(
       const yesterday = new Date(today);
       yesterday.setDate(yesterday.getDate() - 1);
 
-      if (date.toDateString() === today.toDateString()) {
-        return "";
-      } else if (date.toDateString() === yesterday.toDateString()) {
-        return "昨天";
-      } else {
-        return date.toLocaleDateString("zh-CN", {
-          month: "numeric",
-          day: "numeric",
-        });
-      }
+      if (date.toDateString() === today.toDateString()) return "";
+      if (date.toDateString() === yesterday.toDateString()) return "昨天";
+      return date.toLocaleDateString("zh-CN", {
+        month: "numeric",
+        day: "numeric",
+      });
     };
 
-    const scrollToBottom = (behavior: ScrollBehavior = "smooth") => {
-      messagesEndRef.current?.scrollIntoView({ behavior });
-    };
-
-    const isNearBottom = () => {
-      const el = scrollContainerRef.current;
-      if (!el) return true;
-      return el.scrollHeight - el.scrollTop - el.clientHeight < 150;
+    const isNearBottom = (el?: HTMLDivElement | null) => {
+      const target = el ?? scrollContainerRef.current;
+      if (!target) return true;
+      return target.scrollHeight - target.scrollTop - target.clientHeight < 150;
     };
 
     const syncBottomButtonVisibility = useCallback(() => {
-      setShowScrollToBottom(!isNearBottom());
+      const el = scrollContainerRef.current;
+      setShowScrollToBottom(!isNearBottom(el));
     }, []);
+
+    const syncScrollMetrics = useCallback(() => {
+      const el = scrollContainerRef.current;
+      if (!el) return;
+      setScrollTop(el.scrollTop);
+      setViewportHeight(el.clientHeight);
+    }, []);
+
+    const scrollToBottom = useCallback(
+      (behavior: ScrollBehavior = "smooth") => {
+        const el = scrollContainerRef.current;
+        if (!el) return;
+        el.scrollTo({ top: el.scrollHeight, behavior });
+        window.requestAnimationFrame(() => {
+          syncScrollMetrics();
+          syncBottomButtonVisibility();
+        });
+      },
+      [syncBottomButtonVisibility, syncScrollMetrics],
+    );
+
+    const groupedMessages = useMemo(() => {
+      const groups: Message[][] = [];
+      let currentGroup: Message[] = [];
+
+      messages.forEach((msg) => {
+        if (currentGroup.length === 0) {
+          currentGroup.push(msg);
+          return;
+        }
+
+        const prevMsg = currentGroup[currentGroup.length - 1];
+        const isSameSender = prevMsg.sender.id === msg.sender.id;
+        let isSameBatch = false;
+
+        if (msg.localId && prevMsg.localId && msg.localId === prevMsg.localId) {
+          isSameBatch = true;
+        } else if (!msg.localId && !prevMsg.localId) {
+          // fallback heuristic: 时间差2秒内认为是同一批
+          const timeDiff = Math.abs(
+            new Date(msg.timestamp).getTime() -
+              new Date(prevMsg.timestamp).getTime(),
+          );
+          isSameBatch = timeDiff < 2000;
+        }
+
+        if (isSameSender && isSameBatch) {
+          currentGroup.push(msg);
+        } else {
+          groups.push(currentGroup);
+          currentGroup = [msg];
+        }
+      });
+
+      if (currentGroup.length > 0) groups.push(currentGroup);
+      return groups;
+    }, [messages]);
+
+    const groupKeys = useMemo(
+      () =>
+        groupedMessages.map(
+          (group) => `group-${group[0].localId || "nolocal"}-${group[0].id}`,
+        ),
+      [groupedMessages],
+    );
+
+    const messageToGroupIndexMap = useMemo(() => {
+      const map = new Map<string, number>();
+      groupedMessages.forEach((group, groupIndex) => {
+        group.forEach((msg) => {
+          map.set(msg.id, groupIndex);
+        });
+      });
+      return map;
+    }, [groupedMessages]);
+
+    const virtualLayout = useMemo<VirtualLayout>(() => {
+      const totalGroups = groupedMessages.length;
+      const offsets = new Array<number>(totalGroups);
+      const heights = new Array<number>(totalGroups);
+
+      let totalHeight = 0;
+      for (let i = 0; i < totalGroups; i += 1) {
+        offsets[i] = totalHeight;
+        const groupKey = groupKeys[i];
+        const estimatedHeight =
+          groupHeightMap[groupKey] ?? VIRTUAL_GROUP_DEFAULT_HEIGHT;
+        heights[i] = estimatedHeight;
+        totalHeight += estimatedHeight;
+      }
+
+      if (totalGroups === 0) {
+        return {
+          offsets,
+          heights,
+          totalHeight: 0,
+          startIndex: 0,
+          endIndex: -1,
+          topSpacerHeight: 0,
+          bottomSpacerHeight: 0,
+        };
+      }
+
+      const viewTop = Math.max(0, scrollTop - VIRTUAL_OVERSCAN_PX);
+      const viewBottom = scrollTop + viewportHeight + VIRTUAL_OVERSCAN_PX;
+
+      let startIndex = 0;
+      while (
+        startIndex < totalGroups &&
+        offsets[startIndex] + heights[startIndex] < viewTop
+      ) {
+        startIndex += 1;
+      }
+
+      let endIndex = startIndex;
+      while (endIndex < totalGroups && offsets[endIndex] < viewBottom) {
+        endIndex += 1;
+      }
+      endIndex = Math.max(startIndex, Math.min(totalGroups - 1, endIndex));
+
+      const topSpacerHeight = offsets[startIndex] ?? 0;
+      const lastVisibleBottom =
+        (offsets[endIndex] ?? 0) + (heights[endIndex] ?? 0);
+      const bottomSpacerHeight = Math.max(0, totalHeight - lastVisibleBottom);
+
+      return {
+        offsets,
+        heights,
+        totalHeight,
+        startIndex,
+        endIndex,
+        topSpacerHeight,
+        bottomSpacerHeight,
+      };
+    }, [
+      groupedMessages.length,
+      groupKeys,
+      groupHeightMap,
+      scrollTop,
+      viewportHeight,
+    ]);
+
+    const visibleGroupIndexes = useMemo(() => {
+      if (virtualLayout.endIndex < virtualLayout.startIndex) return [];
+      const indexes: number[] = [];
+      for (
+        let i = virtualLayout.startIndex;
+        i <= virtualLayout.endIndex;
+        i += 1
+      ) {
+        indexes.push(i);
+      }
+      return indexes;
+    }, [virtualLayout.startIndex, virtualLayout.endIndex]);
+
+    const highlightMessageNode = useCallback((node: HTMLDivElement) => {
+      node.classList.remove("chat-message-jump-highlight");
+      // Force reflow so the animation can restart for repeated jumps.
+      void node.offsetWidth;
+      node.classList.add("chat-message-jump-highlight");
+      setTimeout(() => {
+        node.classList.remove("chat-message-jump-highlight");
+      }, 2600);
+    }, []);
+
+    const handleJumpToMessage = useCallback(
+      (messageId: string) => {
+        const node = messageNodeMapRef.current.get(messageId);
+        if (node) {
+          node.scrollIntoView({ behavior: "smooth", block: "center" });
+          highlightMessageNode(node);
+          return;
+        }
+
+        const targetGroupIndex = messageToGroupIndexMap.get(messageId);
+        if (targetGroupIndex === undefined) return;
+
+        const container = scrollContainerRef.current;
+        if (!container) return;
+
+        const targetTop = Math.max(
+          0,
+          virtualLayout.offsets[targetGroupIndex] ?? 0,
+        );
+        container.scrollTo({ top: targetTop, behavior: "smooth" });
+
+        window.setTimeout(() => {
+          const targetNode = messageNodeMapRef.current.get(messageId);
+          if (!targetNode) return;
+          targetNode.scrollIntoView({ behavior: "smooth", block: "center" });
+          highlightMessageNode(targetNode);
+        }, 180);
+      },
+      [highlightMessageNode, messageToGroupIndexMap, virtualLayout.offsets],
+    );
+
+    const registerMessageNode = (
+      messageId: string,
+      node: HTMLDivElement | null,
+    ) => {
+      if (!node) {
+        messageNodeMapRef.current.delete(messageId);
+        return;
+      }
+      messageNodeMapRef.current.set(messageId, node);
+    };
+
+    const registerGroupNode = useCallback(
+      (groupKey: string, node: HTMLDivElement | null) => {
+        if (!node) {
+          groupNodeMapRef.current.delete(groupKey);
+          return;
+        }
+        groupNodeMapRef.current.set(groupKey, node);
+      },
+      [],
+    );
 
     useEffect(() => {
       if (messages.length === 0) {
         previousMessagesTailRef.current = { length: 0, lastId: null };
+        setGroupHeightMap({});
+        prependScrollAdjustRef.current = null;
+        pendingLoadMoreRef.current = false;
         return;
       }
 
@@ -121,19 +360,18 @@ export const MessageList = memo<MessageListProps>(
         : userInfo?.id === lastMessage.sender.id;
 
       if (!hasScrolledToInitial.current) {
-        // Initial load: jump to first unread message or bottom, no animation.
         hasScrolledToInitial.current = true;
         const firstUnread = messages.find((m) => !m.isRead);
+
         if (firstUnread) {
           const node = messageNodeMapRef.current.get(firstUnread.id);
-          if (node) {
+          if (node)
             node.scrollIntoView({ behavior: "instant", block: "start" });
-          } else {
-            scrollToBottom("instant");
-          }
+          else scrollToBottom("instant");
         } else {
           scrollToBottom("instant");
         }
+
         syncBottomButtonVisibility();
         previousMessagesTailRef.current = {
           length: messages.length,
@@ -142,9 +380,6 @@ export const MessageList = memo<MessageListProps>(
         return;
       }
 
-      // Subsequent updates:
-      // - always auto-scroll when I send a new tail message;
-      // - otherwise only auto-scroll when user is near the bottom.
       if (
         (hasNewTailMessage && isLastMessageFromCurrentUser) ||
         isNearBottom()
@@ -156,32 +391,13 @@ export const MessageList = memo<MessageListProps>(
         length: messages.length,
         lastId: lastMessage.id,
       };
-    }, [messages, syncBottomButtonVisibility, isCurrentUser, userInfo?.id]);
-
-    const handleJumpToMessage = useCallback((messageId: string) => {
-      const node = messageNodeMapRef.current.get(messageId);
-      if (!node) return;
-
-      node.scrollIntoView({ behavior: "smooth", block: "center" });
-      node.classList.remove("chat-message-jump-highlight");
-      // Force reflow so the animation can restart for repeated jumps.
-      void node.offsetWidth;
-      node.classList.add("chat-message-jump-highlight");
-      setTimeout(() => {
-        node.classList.remove("chat-message-jump-highlight");
-      }, 2600);
-    }, []);
-
-    const registerMessageNode = (
-      messageId: string,
-      node: HTMLDivElement | null,
-    ) => {
-      if (!node) {
-        messageNodeMapRef.current.delete(messageId);
-        return;
-      }
-      messageNodeMapRef.current.set(messageId, node);
-    };
+    }, [
+      messages,
+      scrollToBottom,
+      syncBottomButtonVisibility,
+      isCurrentUser,
+      userInfo?.id,
+    ]);
 
     useEffect(() => {
       if (!onExposeJumpToMessage) return;
@@ -189,8 +405,105 @@ export const MessageList = memo<MessageListProps>(
     }, [onExposeJumpToMessage, handleJumpToMessage]);
 
     useEffect(() => {
+      const container = scrollContainerRef.current;
+      if (!container) return;
+
+      syncScrollMetrics();
       syncBottomButtonVisibility();
-    }, [syncBottomButtonVisibility]);
+
+      const observer = new ResizeObserver(() => {
+        syncScrollMetrics();
+        syncBottomButtonVisibility();
+      });
+      observer.observe(container);
+
+      return () => observer.disconnect();
+    }, [syncBottomButtonVisibility, syncScrollMetrics]);
+
+    useEffect(() => {
+      const validKeys = new Set(groupKeys);
+      setGroupHeightMap((prev) => {
+        let changed = false;
+        const next: Record<string, number> = {};
+        Object.entries(prev).forEach(([key, value]) => {
+          if (!validKeys.has(key)) {
+            changed = true;
+            return;
+          }
+          next[key] = value;
+        });
+        return changed ? next : prev;
+      });
+    }, [groupKeys]);
+
+    useEffect(() => {
+      if (visibleGroupIndexes.length === 0) return;
+
+      setGroupHeightMap((prev) => {
+        let changed = false;
+        const next = { ...prev };
+
+        visibleGroupIndexes.forEach((groupIndex) => {
+          const groupKey = groupKeys[groupIndex];
+          const node = groupNodeMapRef.current.get(groupKey);
+          if (!node) return;
+
+          const measuredHeight = Math.max(
+            48,
+            Math.ceil(node.getBoundingClientRect().height),
+          );
+          const previousHeight = next[groupKey];
+          // Ignore tiny 1px oscillations from layout measurement jitter.
+          if (
+            typeof previousHeight !== "number" ||
+            Math.abs(previousHeight - measuredHeight) > 1
+          ) {
+            next[groupKey] = measuredHeight;
+            changed = true;
+          }
+        });
+
+        return changed ? next : prev;
+      });
+    }, [visibleGroupIndexes, groupKeys, messages]);
+
+    useEffect(() => {
+      const pendingAdjust = prependScrollAdjustRef.current;
+      if (!pendingAdjust) return;
+
+      if (messages[0]?.id === pendingAdjust.prevFirstMessageId) {
+        if (!isLoadingMoreHistory) {
+          prependScrollAdjustRef.current = null;
+          pendingLoadMoreRef.current = false;
+        }
+        return;
+      }
+
+      const container = scrollContainerRef.current;
+      if (!container) {
+        prependScrollAdjustRef.current = null;
+        pendingLoadMoreRef.current = false;
+        return;
+      }
+
+      window.requestAnimationFrame(() => {
+        const deltaHeight =
+          container.scrollHeight - pendingAdjust.prevScrollHeight;
+        container.scrollTop = Math.max(
+          0,
+          pendingAdjust.prevScrollTop + deltaHeight,
+        );
+        syncScrollMetrics();
+        syncBottomButtonVisibility();
+        prependScrollAdjustRef.current = null;
+        pendingLoadMoreRef.current = false;
+      });
+    }, [
+      messages,
+      isLoadingMoreHistory,
+      syncBottomButtonVisibility,
+      syncScrollMetrics,
+    ]);
 
     useEffect(() => {
       const styleId = "chat-message-jump-highlight-style";
@@ -217,40 +530,35 @@ export const MessageList = memo<MessageListProps>(
       document.head.appendChild(style);
     }, []);
 
-    // 消息分组逻辑
-    const groupedMessages: Message[][] = [];
-    let currentGroup: Message[] = [];
-
-    messages.forEach((msg) => {
-      if (currentGroup.length === 0) {
-        currentGroup.push(msg);
-      } else {
-        const prevMsg = currentGroup[currentGroup.length - 1];
-        const isSameSender = prevMsg.sender.id === msg.sender.id;
-
-        let isSameBatch = false;
-        if (msg.localId && prevMsg.localId && msg.localId === prevMsg.localId) {
-          isSameBatch = true;
-        } else if (!msg.localId && !prevMsg.localId) {
-          // fallback heuristic: 时间差2秒内认为是同一批
-          const timeDiff = Math.abs(
-            new Date(msg.timestamp).getTime() -
-              new Date(prevMsg.timestamp).getTime(),
-          );
-          isSameBatch = timeDiff < 2000;
-        }
-
-        if (isSameSender && isSameBatch) {
-          currentGroup.push(msg);
-        } else {
-          groupedMessages.push(currentGroup);
-          currentGroup = [msg];
-        }
+    const handleScroll = useCallback(() => {
+      const container = scrollContainerRef.current;
+      if (
+        container &&
+        onLoadMoreHistory &&
+        hasMoreHistory &&
+        !isLoadingMoreHistory &&
+        !pendingLoadMoreRef.current &&
+        container.scrollTop <= 120
+      ) {
+        pendingLoadMoreRef.current = true;
+        prependScrollAdjustRef.current = {
+          prevScrollHeight: container.scrollHeight,
+          prevScrollTop: container.scrollTop,
+          prevFirstMessageId: messages[0]?.id || null,
+        };
+        onLoadMoreHistory();
       }
-    });
-    if (currentGroup.length > 0) {
-      groupedMessages.push(currentGroup);
-    }
+
+      syncScrollMetrics();
+      syncBottomButtonVisibility();
+    }, [
+      onLoadMoreHistory,
+      hasMoreHistory,
+      isLoadingMoreHistory,
+      messages,
+      syncBottomButtonVisibility,
+      syncScrollMetrics,
+    ]);
 
     const selectedForwardMessages = useMemo(
       () => messages.filter((m) => selectedForwardMessageIds.includes(m.id)),
@@ -299,28 +607,65 @@ export const MessageList = memo<MessageListProps>(
         <div style={{ flex: 1, position: "relative", minHeight: 0 }}>
           <div
             ref={scrollContainerRef}
-            onScroll={syncBottomButtonVisibility}
+            onScroll={handleScroll}
             style={{
               height: "100%",
               overflow: "auto",
               padding: "16px 20px",
             }}
           >
-            {groupedMessages.map((group, groupIndex) => {
+            {virtualLayout.topSpacerHeight > 0 && (
+              <div style={{ height: virtualLayout.topSpacerHeight }} />
+            )}
+
+            {(isLoadingMoreHistory || hasMoreHistory) && (
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "center",
+                  alignItems: "center",
+                  marginBottom: 12,
+                  color: "#8c8c8c",
+                  fontSize: 12,
+                  minHeight: 24,
+                }}
+              >
+                {isLoadingMoreHistory ? (
+                  <span
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 8,
+                    }}
+                  >
+                    <Spin size="small" />
+                    正在加载更早消息...
+                  </span>
+                ) : (
+                  <span>上滑可加载更早消息</span>
+                )}
+              </div>
+            )}
+
+            {visibleGroupIndexes.map((groupIndex) => {
+              const group = groupedMessages[groupIndex];
               const firstMsg = group[0];
+              const previousFirstMsg =
+                groupIndex > 0 ? groupedMessages[groupIndex - 1][0] : null;
               const showDate =
                 groupIndex === 0 ||
                 formatMessageDate(firstMsg.timestamp) !==
-                  formatMessageDate(
-                    groupedMessages[groupIndex - 1][0].timestamp,
-                  );
+                  formatMessageDate(previousFirstMsg?.timestamp || "");
               const isMyMessage = checkIsCurrentUser(firstMsg.sender.id);
+              const groupKey = groupKeys[groupIndex];
 
               return (
                 <div
-                  key={`group-${firstMsg.localId || "nolocal"}-${firstMsg.id}`}
+                  key={groupKey}
+                  ref={(node) => {
+                    registerGroupNode(groupKey, node);
+                  }}
                 >
-                  {/* 日期分隔符 */}
                   {showDate && formatMessageDate(firstMsg.timestamp) && (
                     <div
                       style={{
@@ -343,7 +688,6 @@ export const MessageList = memo<MessageListProps>(
                     </div>
                   )}
 
-                  {/* 消息 */}
                   <MessageItem
                     messages={group}
                     isMyMessage={isMyMessage}
@@ -367,7 +711,10 @@ export const MessageList = memo<MessageListProps>(
                 </div>
               );
             })}
-            <div ref={messagesEndRef} />
+
+            {virtualLayout.bottomSpacerHeight > 0 && (
+              <div style={{ height: virtualLayout.bottomSpacerHeight }} />
+            )}
           </div>
 
           {showScrollToBottom && (
