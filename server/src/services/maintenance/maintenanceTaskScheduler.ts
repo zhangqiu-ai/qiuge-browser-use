@@ -130,7 +130,7 @@ export class MaintenanceTaskScheduler {
       runtimeTask.lastDurationMs = elapsed;
       runtimeTask.lastSuccess = true;
       runtimeTask.lastResult = result || {};
-      const suffix = result?.summary ? `, ${result.summary}` : "";
+      const suffix = result && result.summary ? `, ${result.summary}` : "";
       const mode = isManualTrigger ? "manually triggered" : "completed";
       logger.info(
         `[MaintenanceTaskScheduler] Task "${runtimeTask.task.name}" ${mode} in ${elapsed}ms${suffix}`,
