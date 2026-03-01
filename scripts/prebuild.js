@@ -279,12 +279,12 @@ if (fs.existsSync(prodDbPath)) {
   }
 }
 
-// 使用 prisma db push 生成新数据库结构
+// 使用 migrate deploy 基于迁移历史生成数据库结构，避免绕过迁移文件
 // 添加 journal_mode=DELETE 参数强制 SQLite 不使用 WAL 模式，确保所有数据写入主 .db 文件
 // 这样我们只需要打包一个文件，避免丢失数据
 const dbUrlWithMode = `${dbUrl}?connection_limit=1&journal_mode=DELETE`;
 
-const initDbCommand = `npx prisma db push --schema="${schemaPath}" --skip-generate --accept-data-loss`;
+const initDbCommand = `npx prisma migrate deploy --schema="${schemaPath}"`;
 
 try {
   console.log(`📦 执行: ${initDbCommand}`);

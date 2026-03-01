@@ -24,6 +24,7 @@
     "server:clean": "powershell -ExecutionPolicy Bypass -File scripts/clean-port.ps1",
     "db:generate": "npx prisma generate && node scripts/sync-json-fields.js",
     "db:migrate": "npx prisma migrate dev && node scripts/sync-json-fields.js",
+    "db:check-drift": "node scripts/check-prisma-drift.js",
     "db:studio": "npx prisma studio",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview",

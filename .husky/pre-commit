@@ -1,4 +1,5 @@
 #!/bin/sh
 
+node scripts/check-prisma-workflow.js
 pnpm run ts:check
 npx lint-staged --config .husky/lintstagedrc.cjs

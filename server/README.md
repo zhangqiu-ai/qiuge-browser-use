@@ -269,14 +269,15 @@ model Job_task {
 
 ### 迁移命令速查
 
-| 命令                        | 说明                                       |
-| --------------------------- | ------------------------------------------ |
-| `npx prisma generate`       | 根据 schema 生成 Prisma Client             |
-| `npx prisma migrate dev`    | 开发环境：创建并应用迁移                   |
-| `npx prisma migrate deploy` | 生产环境：应用待执行的迁移                 |
-| `npx prisma migrate reset`  | 重置数据库（删除所有数据）                 |
-| `npx prisma studio`         | 打开 Prisma Studio 查看/编辑数据           |
-| `npx prisma db push`        | 直接推送 schema 变更（跳过迁移，仅开发用） |
+| 命令                        | 说明                             |
+| --------------------------- | -------------------------------- |
+| `npx prisma generate`       | 根据 schema 生成 Prisma Client   |
+| `npx prisma migrate dev`    | 开发环境：创建并应用迁移         |
+| `npx prisma migrate deploy` | 生产环境：应用待执行的迁移       |
+| `npx prisma migrate reset`  | 重置数据库（删除所有数据）       |
+| `npx prisma studio`         | 打开 Prisma Studio 查看/编辑数据 |
+
+> 团队规范：禁止在提交流程中使用 `prisma db push`。请使用 `npx prisma migrate dev` 生成迁移文件。
 
 ### 故障排查
 
