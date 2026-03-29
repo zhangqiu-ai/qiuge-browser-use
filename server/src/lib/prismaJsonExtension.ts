@@ -30,7 +30,13 @@ const jsonFields: Record<string, string[]> = {
   customer: ["attributes"],
   quotation: ["items", "attributes"],
   product_assembly: ["attributes"],
+  product_style: ["images", "attributes"],
+  product_style_item: ["versions"],
   user_setting: ["setting_value"],
+  chat_message: ["read_by"],
+  recurring_task: ["recurrence_days", "reminder_user_ids"],
+  mold_version: ["changed_fields", "snapshot_data", "images"],
+  product_version: ["changed_fields", "snapshot_data", "images"],
 };
 
 // Helper to safe parse JSON

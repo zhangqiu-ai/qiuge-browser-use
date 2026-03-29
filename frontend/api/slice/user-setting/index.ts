@@ -15,6 +15,7 @@ import type {
   MoldFilterConfig,
   ProductFilterConfig,
   StyleManagementViewConfig,
+  JobTaskViewModeConfig,
 } from "./types";
 import {
   DEFAULT_DEADLINE_REMINDER_CONFIG,
@@ -384,6 +385,42 @@ export const userSettingApi = {
           setting_key: "style_management_view_config",
           setting_value: config,
           description: "款式管理视图配置",
+        });
+      } else {
+        throw error;
+      }
+    }
+  },
+
+  // 获取常规任务视图配置
+  getJobTaskViewModeConfig: async (): Promise<JobTaskViewModeConfig> => {
+    try {
+      const response = await myAxios.get(
+        "/api/v1/user-settings/job_task_table_view_mode",
+      );
+      const config = response.data?.setting_value || response.data || {};
+      return {
+        viewMode: config.viewMode === "table" ? "table" : "card",
+      };
+    } catch {
+      return { viewMode: "card" };
+    }
+  },
+
+  // 更新常规任务视图配置
+  updateJobTaskViewModeConfig: async (
+    config: JobTaskViewModeConfig,
+  ): Promise<void> => {
+    try {
+      await myAxios.put("/api/v1/user-settings/job_task_table_view_mode", {
+        setting_value: config,
+      });
+    } catch (error: any) {
+      if (error?.response?.status === 404) {
+        await myAxios.post("/api/v1/user-settings/", {
+          setting_key: "job_task_table_view_mode",
+          setting_value: config,
+          description: "常规任务视图配置",
         });
       } else {
         throw error;

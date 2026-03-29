@@ -8,3 +8,4 @@ export { ColumnFilterDropdown } from "./ColumnFilterDropdown";
 export { ResizableColumnHeader } from "./ResizableColumnHeader";
 export { TemplateManagement } from "./TemplateManagement";
 export { ReminderSettings } from "./ReminderSettings";
+export { RegularTaskOverview } from "./RegularTaskOverview";

@@ -1,4 +1,5 @@
 import fs from "fs";
+import os from "os";
 import path from "path";
 import { fileURLToPath } from "url";
 
@@ -43,13 +44,7 @@ class Logger {
   private maxLogFiles: number;
 
   constructor() {
-    // 优先使用环境变量中的日志目录（Electron 打包后会注入）
-    if (process.env.LOG_DIR) {
-      this.logDir = process.env.LOG_DIR;
-    } else {
-      // 回退到相对路径（开发模式）
-      this.logDir = path.join(currentDir, "../../../logs");
-    }
+    this.logDir = this.resolveLogDirectory();
 
     this.logFile = path.join(this.logDir, "backend.log");
     this.logLevel = (process.env.LOG_LEVEL as LogLevel) || LogLevel.INFO;
@@ -57,6 +52,31 @@ class Logger {
     this.maxLogFiles = 5; // 保留最近5个日志文件
 
     this.ensureLogDirectory();
+  }
+
+  // 解析日志目录（跨平台，优先可写目录）
+  private resolveLogDirectory(): string {
+    const candidates = [
+      process.env.LOG_DIR,
+      path.join(process.cwd(), "logs"),
+      path.join(currentDir, "../../../logs"),
+      path.join(process.cwd(), "server", "logs"),
+      path.join(os.homedir(), ".qiuge-helper", "logs"),
+    ].filter((candidate): candidate is string => Boolean(candidate));
+
+    for (const candidate of candidates) {
+      try {
+        fs.mkdirSync(candidate, { recursive: true });
+        return candidate;
+      } catch {
+        // 当前候选目录不可写，尝试下一个
+      }
+    }
+
+    // 最后兜底到系统临时目录
+    const fallback = path.join(os.tmpdir(), "qiuge-helper", "logs");
+    fs.mkdirSync(fallback, { recursive: true });
+    return fallback;
   }
 
   // 确保日志目录存在

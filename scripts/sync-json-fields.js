@@ -1,9 +1,11 @@
-/* eslint-disable no-undef */
-/* eslint-disable @typescript-eslint/no-var-requires */
-/* eslint-disable @typescript-eslint/no-unused-vars */
+/* eslint-env node */
 
-const fs = require("fs");
-const path = require("path");
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 const schemaPath = path.join(__dirname, "../server/prisma/schema.prisma");
 const extensionPath = path.join(
@@ -63,7 +65,7 @@ function syncJsonFields() {
 
   // 过滤掉没有 JSON 字段的模型
   const jsonFields = Object.entries(models)
-    .filter(([_, fields]) => fields.length > 0)
+    .filter(([, fields]) => fields.length > 0)
     .reduce((acc, [model, fields]) => {
       acc[model.toLowerCase()] = fields; // Prisma 运行时模型名通常是小写（取决于 prisma.dmmf 但这里我们用小写匹配）
       // 注意：Prisma Client 的 model 属性在 $allOperations 中通常与 schema 中的名称一致（PascalCase），

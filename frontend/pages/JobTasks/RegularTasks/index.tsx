@@ -8,19 +8,23 @@ import {
   message,
   Modal,
   Input,
-  Segmented,
   Select,
-  Switch,
   Tooltip,
+  Dropdown,
 } from "antd";
+import type { MenuProps } from "antd";
 import {
   PlusOutlined,
   SearchOutlined,
   SettingOutlined,
   NodeExpandOutlined,
   NodeCollapseOutlined,
-  EditOutlined,
   ReloadOutlined,
+  MoreOutlined,
+  BgColorsOutlined,
+  TableOutlined,
+  AppstoreOutlined,
+  CheckSquareOutlined,
 } from "@ant-design/icons";
 import {
   useJobTasksStore,
@@ -40,6 +44,7 @@ import {
   JobTaskForm,
   JobTaskModals,
   JobTaskSettings,
+  RegularTaskOverview,
 } from "./components";
 import { SimpleJobTaskForm } from "./components/SimpleJobTaskForm";
 import { StyleToolbar } from "./components/StyleToolbar";
@@ -70,6 +75,8 @@ const STATUS_LABELS: Record<string, string> = {
   discarded: "废弃",
   other: "其它",
 };
+
+type RegularTaskViewMode = "card" | "table";
 
 export const RegularTasks = memo(() => {
   // Store hooks
@@ -256,6 +263,9 @@ export const RegularTasks = memo(() => {
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [isSimpleMode, setIsSimpleMode] = useState(false);
   const [isSettingsVisible, setIsSettingsVisible] = useState(false);
+  const [viewMode, setViewMode] = useState<RegularTaskViewMode>("card");
+  const isViewModeLoadedRef = useRef(false);
+  const saveViewModeTimerRef = useRef<NodeJS.Timeout | null>(null);
   // 工具栏模式: 操作 或 样式
   const [toolbarMode, setToolbarMode] = useState<"operation" | "style">(
     "operation",
@@ -268,6 +278,18 @@ export const RegularTasks = memo(() => {
   // 批量编辑模式
   const [batchEditEnabled, setBatchEditEnabled] = useState(false);
   const [batchSelectedIds, setBatchSelectedIds] = useState<string[]>([]);
+
+  const loadJobTaskViewMode = useCallback(async () => {
+    try {
+      const config = await userSettingApi.getJobTaskViewModeConfig();
+      setViewMode(config.viewMode);
+    } catch (error) {
+      console.error("Failed to load job task view mode:", error);
+      setViewMode("card");
+    } finally {
+      isViewModeLoadedRef.current = true;
+    }
+  }, []);
 
   // 处理数据刷新（用于自动刷新和手动刷新）
   const handleRefreshData = useCallback((isSilent = false) => {
@@ -569,6 +591,8 @@ export const RegularTasks = memo(() => {
     loadRowColorsConfig();
     // 加载树展开配置
     loadTreeExpandConfig();
+    // 加载视图模式配置
+    loadJobTaskViewMode();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // 仅在组件挂载时执行一次
 
@@ -587,6 +611,42 @@ export const RegularTasks = memo(() => {
   useEffect(() => {
     saveStatusFilterConfig(archiveFilter);
   }, [archiveFilter, saveStatusFilterConfig]);
+
+  useEffect(() => {
+    if (!isViewModeLoadedRef.current) return;
+    if (saveViewModeTimerRef.current) {
+      clearTimeout(saveViewModeTimerRef.current);
+    }
+
+    saveViewModeTimerRef.current = setTimeout(async () => {
+      try {
+        await userSettingApi.updateJobTaskViewModeConfig({ viewMode });
+      } catch (error) {
+        console.error("Failed to save job task view mode:", error);
+      }
+    }, 300);
+
+    return () => {
+      if (saveViewModeTimerRef.current) {
+        clearTimeout(saveViewModeTimerRef.current);
+      }
+    };
+  }, [viewMode]);
+
+  useEffect(() => {
+    if (viewMode === "table") return;
+    if (toolbarMode === "style") {
+      setToolbarMode("operation");
+    }
+    if (styleSelectionMode) {
+      setStyleSelectionMode(false);
+      setStyleSelectedTaskIds([]);
+    }
+    if (batchEditEnabled) {
+      setBatchEditEnabled(false);
+      setBatchSelectedIds([]);
+    }
+  }, [batchEditEnabled, styleSelectionMode, toolbarMode, viewMode]);
 
   // 辅助函数：检查模具编号是否存在，不存在则自动创建
   const ensureMoldExists = useCallback(
@@ -1087,268 +1147,281 @@ export const RegularTasks = memo(() => {
     ],
   );
 
+  const archiveFilterValues =
+    archiveFilter === "all"
+      ? []
+      : Array.isArray(archiveFilter)
+        ? archiveFilter
+        : [archiveFilter];
+
+  const handleArchiveFilterChange = useCallback(
+    (values: string[]) => {
+      if (!values || values.length === 0) {
+        setArchiveFilter("all");
+      } else {
+        setArchiveFilter(values as any);
+      }
+    },
+    [setArchiveFilter],
+  );
+
+  const moreActionsItems: MenuProps["items"] = [
+    {
+      key: "style",
+      icon: <BgColorsOutlined />,
+      label: toolbarMode === "style" ? "退出样式模式" : "进入样式模式",
+      disabled: viewMode !== "table",
+      onClick: () =>
+        setToolbarMode((prev) => (prev === "style" ? "operation" : "style")),
+    },
+    {
+      key: "batch",
+      icon: <CheckSquareOutlined />,
+      label: batchEditEnabled ? "退出批量编辑" : "开启批量编辑",
+      disabled: viewMode !== "table",
+      onClick: handleBatchEditToggle,
+    },
+    {
+      key: "expand",
+      icon: expandAll ? <NodeCollapseOutlined /> : <NodeExpandOutlined />,
+      label: expandAll ? "折叠全部任务" : "展开全部任务",
+      disabled: viewMode !== "table",
+      onClick: () => handleExpandAllChange(!expandAll),
+    },
+    { type: "divider" },
+    {
+      key: "settings",
+      icon: <SettingOutlined />,
+      label: "列设置",
+      disabled: viewMode !== "table",
+      onClick: () => setIsSettingsVisible(true),
+    },
+  ];
+
   if (error) {
     return <Alert message="错误" description={error} type="error" showIcon />;
   }
 
   return (
     <div
-      style={{ backgroundColor: "#fafafa", minHeight: "100vh" }}
+      style={{
+        minHeight: "100%",
+        background:
+          "radial-gradient(circle at top left, rgba(255,255,255,0.92) 0%, rgba(244,240,244,0.98) 30%, #f5f2f5 100%)",
+      }}
       onClick={handleWorkspaceClick}
     >
-      {/* 顶部模式切换 */}
-      {/* 统一工具栏容器 */}
       <div
-        className="job-task-toolbar"
         style={{
-          display: "flex",
-          alignItems: "center",
-          marginBottom: "5px",
-          padding: "8px 12px",
-          backgroundColor: "white",
-          borderRadius: "12px",
-          boxShadow: "0 2px 8px rgba(0, 0, 0, 0.05)",
-          border: "1px solid #f0f0f0",
-          minHeight: 48,
-          gap: 12,
+          maxWidth: 1220,
+          margin: "0 auto",
+          padding: "8px 10px 96px",
         }}
       >
-        {/* 模式切换 - 小型按钮组 */}
-        <Segmented
-          size="small"
-          value={toolbarMode}
-          options={[
-            { label: "操作", value: "operation" },
-            { label: "样式", value: "style" },
-          ]}
-          onChange={(value) => setToolbarMode(value as "operation" | "style")}
-          style={{
-            backgroundColor: "#f5f5f5",
-            flexShrink: 0,
-          }}
-        />
-
         <div
+          className="job-task-toolbar"
           style={{
-            width: 1,
-            height: 24,
-            backgroundColor: "#e8e8e8",
-            flexShrink: 0,
+            display: "flex",
+            justifyContent: "flex-end",
+            alignItems: "center",
+            gap: 10,
+            flexWrap: "wrap",
+            marginBottom: 16,
           }}
-        />
+        >
+          <Search
+            placeholder="搜索工作任务..."
+            value={searchText}
+            onChange={(e) => handleSearch(e.target.value)}
+            style={{ width: 300, maxWidth: "100%" }}
+            prefix={<SearchOutlined />}
+            allowClear
+          />
 
-        {/* 操作模式内容 */}
-        {toolbarMode === "operation" && (
+          <Select
+            mode="multiple"
+            value={archiveFilterValues}
+            onChange={handleArchiveFilterChange}
+            showSearch
+            placeholder="筛选状态"
+            optionFilterProp="label"
+            filterOption={(input, option) =>
+              (option?.label ?? "")
+                .toString()
+                .toLowerCase()
+                .includes(input.toLowerCase())
+            }
+            maxTagCount="responsive"
+            style={{ minWidth: 180, maxWidth: 260 }}
+            options={[
+              { value: "in_progress", label: STATUS_LABELS.in_progress },
+              { value: "pending", label: STATUS_LABELS.pending },
+              { value: "paused", label: STATUS_LABELS.paused },
+              { value: "completed", label: STATUS_LABELS.completed },
+              { value: "archived", label: STATUS_LABELS.archived },
+              { value: "discarded", label: STATUS_LABELS.discarded },
+              { value: "other", label: STATUS_LABELS.other },
+            ]}
+          />
+
+          <Tooltip title="刷新数据">
+            <Button
+              style={{ borderRadius: 12 }}
+              icon={<ReloadOutlined spin={isLoading} />}
+              onClick={() => handleRefreshData(false)}
+            />
+          </Tooltip>
+          <Dropdown menu={{ items: moreActionsItems }} trigger={["click"]}>
+            <Button style={{ borderRadius: 12 }} icon={<MoreOutlined />} />
+          </Dropdown>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={handleCreate}
+            style={{
+              borderRadius: 14,
+              height: 44,
+              paddingInline: 22,
+              fontWeight: 700,
+              boxShadow: "0 10px 20px rgba(22,119,255,0.18)",
+            }}
+          >
+            新建任务
+          </Button>
+        </div>
+
+        {viewMode === "card" ? (
+          <Spin spinning={isLoading}>
+            <RegularTaskOverview
+              tasks={jobTasksTree}
+              users={users}
+              onTaskClick={handleShowTaskInfo}
+            />
+          </Spin>
+        ) : (
           <>
+            {toolbarMode === "style" && (
+              <div
+                className="job-task-toolbar"
+                style={{
+                  marginBottom: 12,
+                  padding: "10px 12px",
+                  backgroundColor: "#fff",
+                  borderRadius: 14,
+                  border: "1px solid #e5e7eb",
+                  boxShadow: "0 6px 18px rgba(15,23,42,0.04)",
+                }}
+              >
+                <StyleToolbar
+                  selectedTaskIds={styleSelectedTaskIds}
+                  currentRowColor={
+                    styleSelectedTaskIds.length === 1
+                      ? rowColors[styleSelectedTaskIds[0]]
+                      : undefined
+                  }
+                  onBackgroundColorSelect={handleSelectionBackgroundColorChange}
+                  onTextColorSelect={handleSelectionTextColorChange}
+                  onApplyPreset={handleApplyPresetTemplate}
+                  onClearAll={handleClearSelectionColors}
+                  selectionMode={styleSelectionMode}
+                  onSelectionModeChange={handleStyleSelectionModeChange}
+                  onClearSelection={handleClearStyleSelection}
+                />
+              </div>
+            )}
+
             <div
               style={{
-                display: "flex",
-                gap: 12,
-                alignItems: "center",
-                flex: 1,
+                backgroundColor: "white",
+                borderRadius: "16px",
                 overflow: "hidden",
+                boxShadow: "0 10px 30px rgba(15, 23, 42, 0.06)",
+                border: "1px solid rgba(226, 232, 240, 0.9)",
               }}
             >
-              <Search
-                placeholder="搜索工作任务..."
-                value={searchText}
-                onChange={(e) => handleSearch(e.target.value)}
-                style={{ width: 280, flexShrink: 0 }}
-                prefix={<SearchOutlined />}
-                allowClear
-              />
-
-              <Select
-                mode="multiple"
-                value={
-                  archiveFilter === "all"
-                    ? []
-                    : Array.isArray(archiveFilter)
-                      ? archiveFilter
-                      : [archiveFilter]
-                }
-                onChange={(values) => {
-                  if (!values || values.length === 0) {
-                    setArchiveFilter("all");
-                  } else {
-                    setArchiveFilter(values as any);
-                  }
-                }}
-                showSearch
-                placeholder="筛选状态"
-                optionFilterProp="label"
-                filterOption={(input, option) =>
-                  (option?.label ?? "")
-                    .toString()
-                    .toLowerCase()
-                    .includes(input.toLowerCase())
-                }
-                maxTagCount="responsive"
-                style={{ minWidth: 140, maxWidth: 280, flex: 1 }}
-                options={[
-                  { value: "in_progress", label: STATUS_LABELS.in_progress },
-                  { value: "pending", label: STATUS_LABELS.pending },
-                  { value: "paused", label: STATUS_LABELS.paused },
-                  { value: "completed", label: STATUS_LABELS.completed },
-                  { value: "archived", label: STATUS_LABELS.archived },
-                  { value: "discarded", label: STATUS_LABELS.discarded },
-                  { value: "other", label: STATUS_LABELS.other },
-                ]}
-              />
-              <Tooltip title={expandAll ? "点击折叠全部" : "点击展开全部"}>
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 6,
-                    padding: "4px 8px",
-                    backgroundColor: "#f5f5f5",
-                    borderRadius: 6,
-                    flexShrink: 0,
-                  }}
-                >
-                  <NodeCollapseOutlined
-                    style={{
-                      fontSize: 14,
-                      color: expandAll ? "#bfbfbf" : "#1890ff",
-                    }}
-                  />
-                  <Switch
-                    size="small"
-                    checked={expandAll}
-                    onChange={handleExpandAllChange}
-                  />
-                  <NodeExpandOutlined
-                    style={{
-                      fontSize: 14,
-                      color: expandAll ? "#1890ff" : "#bfbfbf",
-                    }}
+              <Spin spinning={isLoading}>
+                <div className="table-scroll-container">
+                  <JobTaskTable
+                    JobTasks={jobTasksTree}
+                    count={count}
+                    isLoading={isLoading}
+                    queryParams={queryParams}
+                    isTreeView={true}
+                    columnsConfig={columnsConfig}
+                    onColumnsConfigChange={setColumnsConfig}
+                    onShowTaskInfo={handleShowTaskInfo}
+                    onEdit={handleEdit}
+                    onDelete={handleDelete}
+                    molds={molds}
+                    products={products}
+                    users={users}
+                    currentUserId={currentUserId}
+                    onAccept={(id: string) =>
+                      useJobTasksStore.getState().accept(id)
+                    }
+                    onComplete={(id: string) =>
+                      useJobTasksStore.getState().complete(id)
+                    }
+                    onArchive={(id: string) =>
+                      useJobTasksStore.getState().archive(id)
+                    }
+                    selectedTaskId={selectedTaskId}
+                    onSelectTask={handleSelectTask}
+                    searchKeyword={searchText}
+                    initialFilters={tableFilters}
+                    initialSort={tableSort}
+                    onFiltersChange={handleTableFiltersChange}
+                    onSortConfigChange={handleTableSortChange}
+                    rowColors={rowColors}
+                    styleSelectionEnabled={
+                      toolbarMode === "style" && styleSelectionMode
+                    }
+                    styleSelectedRowKeys={styleSelectedTaskIds}
+                    onStyleSelectionToggle={handleStyleSelectionToggle}
+                    expandAll={expandAll}
+                    onExpandAllChange={handleExpandAllChange}
+                    batchEditEnabled={batchEditEnabled}
+                    batchSelectedIds={batchSelectedIds}
+                    onBatchSelectionChange={handleBatchSelectionChange}
                   />
                 </div>
-              </Tooltip>
-            </div>
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-                flexShrink: 0,
-              }}
-            >
-              <Tooltip title="刷新数据">
-                <Button
-                  size="small"
-                  icon={<ReloadOutlined spin={isLoading} />}
-                  onClick={() => handleRefreshData(false)} // 手动刷新显示 loading
-                />
-              </Tooltip>
-              <Tooltip title={batchEditEnabled ? "退出批量编辑" : "批量编辑"}>
-                <Button
-                  size="small"
-                  icon={<EditOutlined />}
-                  type={batchEditEnabled ? "primary" : "default"}
-                  onClick={handleBatchEditToggle}
-                >
-                  {batchEditEnabled && batchSelectedIds.length > 0
-                    ? `已选 ${batchSelectedIds.length}`
-                    : "批量"}
-                </Button>
-              </Tooltip>
-              <Button
-                size="small"
-                icon={<SettingOutlined />}
-                onClick={() => setIsSettingsVisible(true)}
-              ></Button>
-              <Button
-                size="small"
-                type="primary"
-                icon={<PlusOutlined />}
-                onClick={handleCreate}
-              >
-                新建
-              </Button>
+              </Spin>
             </div>
           </>
         )}
-
-        {/* 样式模式内容 */}
-        {toolbarMode === "style" && (
-          <StyleToolbar
-            selectedTaskIds={styleSelectedTaskIds}
-            currentRowColor={
-              styleSelectedTaskIds.length === 1
-                ? rowColors[styleSelectedTaskIds[0]]
-                : undefined
-            }
-            onBackgroundColorSelect={handleSelectionBackgroundColorChange}
-            onTextColorSelect={handleSelectionTextColorChange}
-            onApplyPreset={handleApplyPresetTemplate}
-            onClearAll={handleClearSelectionColors}
-            selectionMode={styleSelectionMode}
-            onSelectionModeChange={handleStyleSelectionModeChange}
-            onClearSelection={handleClearStyleSelection}
-          />
-        )}
       </div>
 
-      <div
+      <button
+        type="button"
+        className="job-task-toolbar"
+        onClick={() =>
+          setViewMode((prev) => (prev === "card" ? "table" : "card"))
+        }
         style={{
-          backgroundColor: "white",
-          borderRadius: "12px",
-          overflow: "hidden",
-          boxShadow: "0 2px 8px rgba(0, 0, 0, 0.05)",
-          border: "1px solid #f0f0f0",
+          position: "fixed",
+          right: 24,
+          bottom: 24,
+          zIndex: 30,
+          border: "none",
+          borderRadius: 999,
+          backgroundColor: "#1677ff",
+          color: "#fff",
+          boxShadow: "0 14px 28px rgba(22,119,255,0.35)",
+          padding: "14px 20px",
+          fontWeight: 700,
+          fontSize: 16,
+          display: "inline-flex",
+          alignItems: "center",
+          gap: 8,
+          cursor: "pointer",
         }}
       >
-        <Spin spinning={isLoading}>
-          <div className="table-scroll-container">
-            <JobTaskTable
-              JobTasks={jobTasksTree}
-              count={count}
-              isLoading={isLoading}
-              queryParams={queryParams}
-              isTreeView={true}
-              columnsConfig={columnsConfig}
-              onColumnsConfigChange={setColumnsConfig}
-              onShowTaskInfo={handleShowTaskInfo}
-              onEdit={handleEdit}
-              onDelete={handleDelete}
-              molds={molds}
-              products={products}
-              users={users}
-              currentUserId={currentUserId}
-              onAccept={(id: string) => useJobTasksStore.getState().accept(id)}
-              onComplete={(id: string) =>
-                useJobTasksStore.getState().complete(id)
-              }
-              onArchive={(id: string) =>
-                useJobTasksStore.getState().archive(id)
-              }
-              selectedTaskId={selectedTaskId}
-              onSelectTask={handleSelectTask}
-              searchKeyword={searchText}
-              initialFilters={tableFilters}
-              initialSort={tableSort}
-              onFiltersChange={handleTableFiltersChange}
-              onSortConfigChange={handleTableSortChange}
-              rowColors={rowColors}
-              styleSelectionEnabled={
-                toolbarMode === "style" && styleSelectionMode
-              }
-              styleSelectedRowKeys={styleSelectedTaskIds}
-              onStyleSelectionToggle={handleStyleSelectionToggle}
-              expandAll={expandAll}
-              onExpandAllChange={handleExpandAllChange}
-              batchEditEnabled={batchEditEnabled}
-              batchSelectedIds={batchSelectedIds}
-              onBatchSelectionChange={handleBatchSelectionChange}
-            />
-          </div>
-        </Spin>
-      </div>
+        {viewMode === "card" ? <TableOutlined /> : <AppstoreOutlined />}
+        {viewMode === "card" ? "切换任务表格" : "切换卡片预览"}
+      </button>
 
       {/* 批量编辑浮动栏 */}
-      {batchEditEnabled && (
+      {viewMode === "table" && batchEditEnabled && (
         <BatchEditBar
           selectedCount={batchSelectedIds.length}
           onClearSelection={handleClearBatchSelection}

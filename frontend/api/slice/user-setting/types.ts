@@ -99,6 +99,10 @@ export interface StyleManagementViewConfig {
   viewMode: "card" | "table";
 }
 
+export interface JobTaskViewModeConfig {
+  viewMode: "card" | "table";
+}
+
 // 工作任务行颜色配置类型
 export interface JobTaskRowColor {
   backgroundColor?: string;
