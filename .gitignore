@@ -59,3 +59,4 @@ dist_electron/
 
 # data
 data/
+.alma-snapshots

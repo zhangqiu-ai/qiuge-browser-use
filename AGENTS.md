@@ -19,6 +19,19 @@
 - Follow `.eslintrc.cjs` defaults, rely on editor-integrated Prettier with two-space indentation, PascalCase React components, camelCase utilities and hooks, kebab-case style classes.
 - Tailwind is enabled through Stylelint (`.stylelintrc.js`); prefer utility classes before custom CSS, and group design tokens in `frontend/styles/tokens.css` if needed.
 
+## Frontend Design Content
+
+- Keep frontend UI copy minimal. Avoid extra prompts, helper text, and headings unless they are necessary for comprehension or task completion.
+- Reduce text that competes for attention. Prefer clean layouts that communicate through structure, spacing, and visual hierarchy instead of explanatory copy.
+- When guidance or labels are necessary, prefer clear icons first and add short text only when the icon alone would be ambiguous.
+
+## Database Migrations
+
+- **NEVER use `prisma db push`** — This command bypasses migration history, directly modifies the database schema, and causes data chain loss
+- Use `prisma migrate dev` for all schema changes in development
+- Use `prisma migrate deploy` for all schema changes in production
+- Every schema change must be tracked as a migration file; no exceptions
+
 ## Testing Guidelines
 
 - Automated tests are not yet configured. Document manual verification for each PR and attach screenshots or screen recordings for UI-facing changes.

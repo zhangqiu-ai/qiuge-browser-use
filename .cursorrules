@@ -93,6 +93,9 @@ Developed on Windows systems.
 - Use Ant Design for UI components
 - Do NOT use `bodyStyle` prop in Card components
 - Optimize images: WebP format, size data, lazy loading
+- Keep frontend copy minimal; avoid extra prompts, descriptions, and titles unless they are required for understanding or completing the task
+- Reduce text that distracts attention; rely on layout, spacing, grouping, and visual hierarchy before adding explanatory wording
+- When UI guidance is necessary, prefer clear icons first and only add short text when the icon alone is not sufficiently clear
 
 ### JavaScript/TypeScript Syntax
 
@@ -124,6 +127,7 @@ Developed on Windows systems.
 
 ### Database & Performance
 
+- **NEVER use `prisma db push` or any direct database push commands** - This bypasses migration history and causes data chain loss; always use `prisma migrate dev` (development) or `prisma migrate deploy` (production) for all schema changes
 - Use async functions for all I/O-bound tasks
 - Implement caching for frequently accessed data (Redis)
 - Optimize data serialization with Pydantic

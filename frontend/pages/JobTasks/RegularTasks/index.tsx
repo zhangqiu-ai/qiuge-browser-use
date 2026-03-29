@@ -264,6 +264,8 @@ export const RegularTasks = memo(() => {
   const [isSimpleMode, setIsSimpleMode] = useState(false);
   const [isSettingsVisible, setIsSettingsVisible] = useState(false);
   const [viewMode, setViewMode] = useState<RegularTaskViewMode>("card");
+  const [isCardTaskTrayOpen, setIsCardTaskTrayOpen] = useState(false);
+  const [isViewToggleHovered, setIsViewToggleHovered] = useState(false);
   const isViewModeLoadedRef = useRef(false);
   const saveViewModeTimerRef = useRef<NodeJS.Timeout | null>(null);
   // 工具栏模式: 操作 或 样式
@@ -634,7 +636,10 @@ export const RegularTasks = memo(() => {
   }, [viewMode]);
 
   useEffect(() => {
-    if (viewMode === "table") return;
+    if (viewMode === "table") {
+      setIsCardTaskTrayOpen(false);
+      return;
+    }
     if (toolbarMode === "style") {
       setToolbarMode("operation");
     }
@@ -790,10 +795,14 @@ export const RegularTasks = memo(() => {
   }, []);
 
   const handleCreate = useCallback(() => {
+    if (viewMode === "card") {
+      setIsCardTaskTrayOpen(true);
+      return;
+    }
     setEditingRecord(null);
     setIsFormVisible(true);
     setIsSimpleMode(true); // 新建时默认使用简单模式
-  }, []);
+  }, [viewMode]);
 
   const handleFormClose = useCallback(() => {
     setIsFormVisible(false);
@@ -1213,9 +1222,10 @@ export const RegularTasks = memo(() => {
     >
       <div
         style={{
-          maxWidth: 1220,
+          maxWidth: 1460,
           margin: "0 auto",
-          padding: "8px 10px 96px",
+          padding: "8px 18px 96px",
+          width: "100%",
         }}
       >
         <div
@@ -1286,7 +1296,7 @@ export const RegularTasks = memo(() => {
               boxShadow: "0 10px 20px rgba(22,119,255,0.18)",
             }}
           >
-            新建任务
+            {viewMode === "card" ? "打开任务池" : "新建任务"}
           </Button>
         </div>
 
@@ -1296,6 +1306,8 @@ export const RegularTasks = memo(() => {
               tasks={jobTasksTree}
               users={users}
               onTaskClick={handleShowTaskInfo}
+              isTaskTrayOpen={isCardTaskTrayOpen}
+              onTaskTrayOpenChange={setIsCardTaskTrayOpen}
             />
           </Spin>
         ) : (
@@ -1397,6 +1409,8 @@ export const RegularTasks = memo(() => {
         onClick={() =>
           setViewMode((prev) => (prev === "card" ? "table" : "card"))
         }
+        onMouseEnter={() => setIsViewToggleHovered(true)}
+        onMouseLeave={() => setIsViewToggleHovered(false)}
         style={{
           position: "fixed",
           right: 24,
@@ -1404,9 +1418,13 @@ export const RegularTasks = memo(() => {
           zIndex: 30,
           border: "none",
           borderRadius: 999,
-          backgroundColor: "#1677ff",
+          backgroundColor: isViewToggleHovered
+            ? "#1677ff"
+            : "rgba(22,119,255,0.62)",
           color: "#fff",
-          boxShadow: "0 14px 28px rgba(22,119,255,0.35)",
+          boxShadow: isViewToggleHovered
+            ? "0 14px 28px rgba(22,119,255,0.35)"
+            : "0 12px 24px rgba(22,119,255,0.18)",
           padding: "14px 20px",
           fontWeight: 700,
           fontSize: 16,
@@ -1414,6 +1432,10 @@ export const RegularTasks = memo(() => {
           alignItems: "center",
           gap: 8,
           cursor: "pointer",
+          backdropFilter: "blur(10px)",
+          opacity: isViewToggleHovered ? 1 : 0.5,
+          transition:
+            "opacity 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease",
         }}
       >
         {viewMode === "card" ? <TableOutlined /> : <AppstoreOutlined />}

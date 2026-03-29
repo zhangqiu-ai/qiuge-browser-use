@@ -92,6 +92,9 @@ This affects routing, UI elements, and API calls throughout the application.
 - Use Zustand for state management, not Redux or Context API
 - Error handling: Use early returns and guard clauses
 - File naming: lowercase-with-dashes for directories, PascalCase for components
+- Keep frontend UI copy concise and minimal; avoid adding extra prompts, helper text, or headings unless they are necessary
+- Prefer visual communication through layout and hierarchy over explanatory text that competes for attention
+- When labels or guidance are required, prefer icons first and add short text only if the icon alone is ambiguous
 
 ### Path Aliases (configured in tsconfig.json)
 
@@ -103,6 +106,13 @@ This affects routing, UI elements, and API calls throughout the application.
 - `@/config` → `config`
 - `@/types` → `frontend/types`
 - `@/utils` → `frontend/common/utils`
+
+### Database Migrations
+
+- **NEVER use `prisma db push`** - This command directly modifies the database without creating migration records, which breaks the migration history chain and causes data loss
+- Always use `prisma migrate dev` for development schema changes
+- Always use `prisma migrate deploy` for production deployments
+- All schema changes must go through migration files to maintain data integrity
 
 ### Git Commit Convention
 
