@@ -6,6 +6,7 @@ const jsonFields: Record<string, string[]> = {
   role: ["permissions"],
   job_task: ["images"],
   job_task_log: ["images"],
+  job_task_card_board: ["board_state"],
   task_template: ["template_data"],
   mold: ["design_files", "attributes", "images"],
   steel: ["attributes"],
@@ -128,6 +129,14 @@ export const jsonExtension = Prisma.defineExtension((client) => {
           needs: { images: true },
           compute(log) {
             return safeParse(log.images);
+          },
+        },
+      },
+      job_task_card_board: {
+        board_state: {
+          needs: { board_state: true },
+          compute(board) {
+            return safeParse(board.board_state);
           },
         },
       },

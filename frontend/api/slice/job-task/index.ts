@@ -2,6 +2,7 @@ import { myAxios } from "../../../common/utils";
 import { ApiResponse, CountResponse } from "../types";
 import type {
   CreateJobTaskRequest,
+  JobTaskCardBoardState,
   JobTask,
   JobTaskQuery,
   JobTaskMoveRequest,
@@ -143,5 +144,22 @@ export const JobTaskService = {
       request,
     );
     return res.data;
+  },
+
+  getJobTaskCardBoardState: async (): Promise<JobTaskCardBoardState | null> => {
+    const response = await myAxios.get<JobTaskCardBoardState | null>(
+      config.apiPaths.jobTaskCardBoard.get,
+    );
+    return response.data;
+  },
+
+  updateJobTaskCardBoardState: async (
+    state: JobTaskCardBoardState,
+  ): Promise<JobTaskCardBoardState> => {
+    const response = await myAxios.put<JobTaskCardBoardState>(
+      config.apiPaths.jobTaskCardBoard.update,
+      state,
+    );
+    return response.data;
   },
 };

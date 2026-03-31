@@ -84,6 +84,18 @@ export interface UpdateJobTaskRequest extends Partial<CreateJobTaskRequest> {
   id: string;
 }
 
+export interface JobTaskCardBoardBuckets {
+  today: string[];
+  tomorrow: string[];
+  dayAfterTomorrow: string[];
+  pool: string[];
+}
+
+export interface JobTaskCardBoardState {
+  version: 1;
+  buckets: JobTaskCardBoardBuckets;
+}
+
 // 任务移动请求
 export interface JobTaskMoveRequest {
   parent_task_id?: string | null;

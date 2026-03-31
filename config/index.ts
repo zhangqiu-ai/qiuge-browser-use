@@ -426,6 +426,10 @@ const config = {
       // 批量更新
       batchUpdate: "/api/v1/job-tasks/batch-update",
     },
+    jobTaskCardBoard: {
+      get: "/api/v1/job-task-card-board",
+      update: "/api/v1/job-task-card-board",
+    },
     taskTemplate: {
       getAll: "/api/v1/task-templates",
       getOne: "/api/v1/task-templates/{id}",

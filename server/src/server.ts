@@ -60,6 +60,8 @@ import { ChatRoutes } from "./routes/chatRoutes";
 import { FavoriteService } from "./services/favoriteService";
 import { FavoriteRoutes } from "./routes/favoriteRoutes";
 import { MaintenanceRoutes } from "./routes/maintenanceRoutes";
+import { JobTaskCardBoardService } from "./services/jobTaskCardBoardService";
+import { JobTaskCardBoardRoutes } from "./routes/jobTaskCardBoardRoutes";
 import config from "../../config";
 import { DeadlineScheduler } from "./services/deadlineScheduler";
 
@@ -103,6 +105,7 @@ class Server {
   private chatRoutes: ChatRoutes;
   private favoriteRoutes: FavoriteRoutes;
   private maintenanceRoutes: MaintenanceRoutes;
+  private jobTaskCardBoardRoutes: JobTaskCardBoardRoutes;
   private authMiddleware: AuthMiddleware;
   private deadlineScheduler: DeadlineScheduler | null;
 
@@ -213,6 +216,10 @@ class Server {
     this.chatRoutes = new ChatRoutes(this.chatService, this.authMiddleware);
     this.favoriteRoutes = new FavoriteRoutes(
       new FavoriteService(this.db.getClient()),
+      this.authMiddleware,
+    );
+    this.jobTaskCardBoardRoutes = new JobTaskCardBoardRoutes(
+      new JobTaskCardBoardService(this.db.getClient()),
       this.authMiddleware,
     );
     this.maintenanceTaskScheduler = new MaintenanceTaskScheduler();
@@ -350,6 +357,9 @@ class Server {
 
     // 收藏相关路由
     this.app.use(this.favoriteRoutes.getRouter());
+
+    // 工作任务卡片看板相关路由
+    this.app.use(this.jobTaskCardBoardRoutes.getRouter());
 
     // 维护任务相关路由
     this.app.use(this.maintenanceRoutes.getRouter());

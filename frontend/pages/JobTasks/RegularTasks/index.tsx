@@ -777,6 +777,22 @@ export const RegularTasks = memo(() => {
     setIsSimpleMode(false); // 编辑时默认使用详细模式
   }, []);
 
+  const handleQuickStatusChange = useCallback(
+    async (record: JobTask, status: string) => {
+      if (record.status === status) return;
+      try {
+        await updateJobTask({
+          id: record.id,
+          status,
+        });
+        message.success(`任务状态已更新为${STATUS_LABELS[status] || status}`);
+      } catch (error) {
+        // store handles error message
+      }
+    },
+    [updateJobTask],
+  );
+
   // 选择任务（单击高亮）
   const handleSelectTask = useCallback((taskId: string | null) => {
     setSelectedTaskId(taskId);
@@ -1162,6 +1178,8 @@ export const RegularTasks = memo(() => {
       : Array.isArray(archiveFilter)
         ? archiveFilter
         : [archiveFilter];
+  const hasActiveCardBoardFilter =
+    Boolean(searchText.trim()) || archiveFilterValues.length > 0;
 
   const handleArchiveFilterChange = useCallback(
     (values: string[]) => {
@@ -1306,8 +1324,12 @@ export const RegularTasks = memo(() => {
               tasks={jobTasksTree}
               users={users}
               onTaskClick={handleShowTaskInfo}
+              onTaskEdit={handleEdit}
+              onTaskStatusChange={handleQuickStatusChange}
+              statuses={statuses}
               isTaskTrayOpen={isCardTaskTrayOpen}
               onTaskTrayOpenChange={setIsCardTaskTrayOpen}
+              preserveUnknownTaskIds={hasActiveCardBoardFilter}
             />
           </Spin>
         ) : (

@@ -34,6 +34,7 @@ model User {
   // Back-relations for new models
   job_task_user_states   Job_task_user_state[]
   job_task_logs          Job_task_log[]
+  job_task_card_board    Job_task_card_board?
   created_task_templates Task_template[]       @relation("UserCreatedTemplates")
 
   @@map("users")
@@ -209,6 +210,20 @@ model Job_task_log {
   user User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
   @@map("job_task_log")
+}
+
+/// Job task card board state per user
+model Job_task_card_board {
+  id          String   @id @default(uuid())
+  user_id     String   @unique
+  board_state String   @default("{}") // JSON string for SQLite
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id])
+  @@map("job_task_card_board")
 }
 
 /// Task templates

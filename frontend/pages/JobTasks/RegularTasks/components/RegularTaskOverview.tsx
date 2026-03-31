@@ -9,25 +9,38 @@ import {
 } from "react";
 import {
   CloseOutlined,
+  EditOutlined,
   InboxOutlined,
   PaperClipOutlined,
 } from "@ant-design/icons";
-import { Avatar, Button, Empty } from "antd";
+import { Avatar, Button, Dropdown, Empty } from "antd";
+import type { MenuProps } from "antd";
 import {
   DndContext,
   DragOverlay,
   PointerSensor,
   closestCorners,
-  useDraggable,
-  useDroppable,
   useSensor,
   useSensors,
   type DragEndEvent,
   type DragStartEvent,
+  useDroppable,
 } from "@dnd-kit/core";
+import {
+  SortableContext,
+  arrayMove,
+  horizontalListSortingStrategy,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import dayjs from "dayjs";
-import type { JobTask } from "../../../../api/slice/job-task/types";
+import { JobTaskService } from "../../../../api/slice/job-task";
+import type {
+  JobTask,
+  JobTaskCardBoardState,
+} from "../../../../api/slice/job-task/types";
+import { getStatusText } from "../utils/statusHelpers";
 
 const overviewScrollStyles = `
   .regular-task-scrollbar-hidden {
@@ -54,6 +67,14 @@ if (
 type CardBucket = "today" | "tomorrow" | "dayAfterTomorrow";
 type PlacementBucket = CardBucket | "pool";
 type CardBucketMap = Record<string, PlacementBucket>;
+type BucketOrderMap = Record<PlacementBucket, string[]>;
+
+const ORDERED_BUCKETS: PlacementBucket[] = [
+  "today",
+  "tomorrow",
+  "dayAfterTomorrow",
+  "pool",
+];
 
 interface RegularTaskOverviewProps {
   tasks: JobTask[];
@@ -64,8 +85,12 @@ interface RegularTaskOverviewProps {
     avatar?: string | null;
   }>;
   onTaskClick: (task: JobTask) => void;
+  onTaskEdit: (task: JobTask) => void;
+  onTaskStatusChange: (task: JobTask, status: string) => void;
+  statuses: Record<string, string>;
   isTaskTrayOpen: boolean;
   onTaskTrayOpenChange: (open: boolean) => void;
+  preserveUnknownTaskIds: boolean;
 }
 
 interface BucketMeta {
@@ -104,6 +129,147 @@ const flattenTasks = (items: JobTask[]): JobTask[] => {
 
   walk(items);
   return result;
+};
+
+const createEmptyBucketOrders = (): BucketOrderMap => ({
+  today: [],
+  tomorrow: [],
+  dayAfterTomorrow: [],
+  pool: [],
+});
+
+const areBucketMapsEqual = (
+  left: CardBucketMap,
+  right: CardBucketMap,
+): boolean => {
+  const leftKeys = Object.keys(left);
+  const rightKeys = Object.keys(right);
+
+  if (leftKeys.length !== rightKeys.length) {
+    return false;
+  }
+
+  return leftKeys.every((key) => left[key] === right[key]);
+};
+
+const areBucketOrdersEqual = (
+  left: BucketOrderMap,
+  right: BucketOrderMap,
+): boolean =>
+  ORDERED_BUCKETS.every((bucket) => {
+    const leftIds = left[bucket] || [];
+    const rightIds = right[bucket] || [];
+    return (
+      leftIds.length === rightIds.length &&
+      leftIds.every((id, index) => id === rightIds[index])
+    );
+  });
+
+const createBoardStateFromOrders = (
+  bucketOrder: BucketOrderMap,
+): JobTaskCardBoardState => ({
+  version: 1,
+  buckets: {
+    today: [...bucketOrder.today],
+    tomorrow: [...bucketOrder.tomorrow],
+    dayAfterTomorrow: [...bucketOrder.dayAfterTomorrow],
+    pool: [...bucketOrder.pool],
+  },
+});
+
+const normalizeBucketOrders = (
+  source?: Partial<BucketOrderMap> | null,
+): BucketOrderMap => {
+  const next = createEmptyBucketOrders();
+  const seen = new Set<string>();
+
+  ORDERED_BUCKETS.forEach((bucket) => {
+    const items = source?.[bucket];
+    if (!Array.isArray(items)) {
+      return;
+    }
+
+    next[bucket] = items
+      .map((id) => String(id || "").trim())
+      .filter(Boolean)
+      .filter((id) => {
+        if (seen.has(id)) {
+          return false;
+        }
+        seen.add(id);
+        return true;
+      });
+  });
+
+  return next;
+};
+
+const reconcileBucketState = ({
+  sourceOrders,
+  tasks,
+  now,
+  preserveUnknownTaskIds,
+}: {
+  sourceOrders?: Partial<BucketOrderMap> | null;
+  tasks: JobTask[];
+  now: dayjs.Dayjs;
+  preserveUnknownTaskIds: boolean;
+}): {
+  bucketMap: CardBucketMap;
+  bucketOrder: BucketOrderMap;
+} => {
+  const nextOrder = createEmptyBucketOrders();
+  const normalizedSource = normalizeBucketOrders(sourceOrders);
+  const visibleTaskIds = new Set(tasks.map((task) => task.id));
+  const seen = new Set<string>();
+
+  ORDERED_BUCKETS.forEach((bucket) => {
+    normalizedSource[bucket].forEach((id) => {
+      if (!preserveUnknownTaskIds && !visibleTaskIds.has(id)) {
+        return;
+      }
+
+      if (seen.has(id)) {
+        return;
+      }
+
+      nextOrder[bucket].push(id);
+      seen.add(id);
+    });
+  });
+
+  const orderedTasks = tasks.slice().sort((a, b) => {
+    const aTime = a.planned_completion_at
+      ? dayjs(a.planned_completion_at).valueOf()
+      : Number.MAX_SAFE_INTEGER;
+    const bTime = b.planned_completion_at
+      ? dayjs(b.planned_completion_at).valueOf()
+      : Number.MAX_SAFE_INTEGER;
+    return aTime - bTime;
+  });
+
+  orderedTasks.forEach((task) => {
+    if (seen.has(task.id)) {
+      return;
+    }
+
+    const bucket = getInitialBucket(task, now) ?? "pool";
+    nextOrder[bucket].push(task.id);
+    seen.add(task.id);
+  });
+
+  const nextMap: CardBucketMap = {};
+
+  ORDERED_BUCKETS.forEach((bucket) => {
+    nextOrder[bucket].forEach((id) => {
+      nextMap[id] = bucket;
+    });
+  });
+
+  return {
+    bucketMap: nextMap,
+    bucketOrder: nextOrder,
+  };
 };
 
 const getPriorityColor = (priority: string): string => {
@@ -372,6 +538,9 @@ const DraggableTaskCard = ({
   assigneeName,
   fileCount,
   onTaskClick,
+  onTaskEdit,
+  onTaskStatusChange,
+  statuses,
   ui,
 }: {
   task: JobTask;
@@ -379,29 +548,61 @@ const DraggableTaskCard = ({
   assigneeName: string;
   fileCount: number;
   onTaskClick: (task: JobTask) => void;
+  onTaskEdit: (task: JobTask) => void;
+  onTaskStatusChange: (task: JobTask, status: string) => void;
+  statuses: Record<string, string>;
   ui: OverviewUi;
 }) => {
-  const { attributes, listeners, setNodeRef, transform, isDragging } =
-    useDraggable({
-      id: `task-${task.id}`,
-    });
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({
+    id: `task-${task.id}`,
+  });
+
+  const contextMenuItems: MenuProps["items"] = [
+    {
+      key: "edit",
+      icon: <EditOutlined />,
+      label: "编辑任务",
+      onClick: () => onTaskEdit(task),
+    },
+    { type: "divider" },
+    {
+      type: "group",
+      label: "快速修改状态",
+      children: Object.values(statuses).map((status) => ({
+        key: `status-${status}`,
+        label: getStatusText(status),
+        disabled: task.status === status,
+        onClick: () => onTaskStatusChange(task, status),
+      })),
+    },
+  ];
 
   return (
-    <button
-      ref={setNodeRef}
-      type="button"
-      {...listeners}
-      {...attributes}
-      onDoubleClick={() => onTaskClick(task)}
-      style={{
-        ...getTaskCardStyle(compact, ui),
-        transform: CSS.Translate.toString(transform),
-        opacity: isDragging ? 0.45 : 1,
-        cursor: isDragging ? "grabbing" : "grab",
-      }}
-    >
-      {renderTaskCardContent(task, compact, assigneeName, fileCount)}
-    </button>
+    <Dropdown trigger={["contextMenu"]} menu={{ items: contextMenuItems }}>
+      <button
+        ref={setNodeRef}
+        type="button"
+        {...listeners}
+        {...attributes}
+        onDoubleClick={() => onTaskClick(task)}
+        style={{
+          ...getTaskCardStyle(compact, ui),
+          transform: CSS.Transform.toString(transform),
+          transition,
+          opacity: isDragging ? 0.45 : 1,
+          cursor: isDragging ? "grabbing" : "default",
+        }}
+      >
+        {renderTaskCardContent(task, compact, assigneeName, fileCount)}
+      </button>
+    </Dropdown>
   );
 };
 
@@ -410,13 +611,32 @@ export const RegularTaskOverview = memo(
     tasks,
     users,
     onTaskClick,
+    onTaskEdit,
+    onTaskStatusChange,
+    statuses,
     isTaskTrayOpen,
     onTaskTrayOpenChange,
+    preserveUnknownTaskIds,
   }: RegularTaskOverviewProps) => {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const [containerWidth, setContainerWidth] = useState(1280);
+    const [containerMetrics, setContainerMetrics] = useState({
+      left: 0,
+      width: 0,
+    });
     const [bucketMap, setBucketMap] = useState<CardBucketMap>({});
+    const [bucketOrder, setBucketOrder] = useState<BucketOrderMap>(
+      createEmptyBucketOrders(),
+    );
     const [draggingTaskId, setDraggingTaskId] = useState<string | null>(null);
+    const [isBoardStateLoaded, setIsBoardStateLoaded] = useState(false);
+    const [savedBoardState, setSavedBoardState] =
+      useState<JobTaskCardBoardState | null>(null);
+    const bucketMapRef = useRef<CardBucketMap>({});
+    const bucketOrderRef = useRef<BucketOrderMap>(createEmptyBucketOrders());
+    const hasHydratedBoardRef = useRef(false);
+    const saveBoardTimerRef = useRef<number | null>(null);
+    const lastSavedBoardStateRef = useRef<string | null>(null);
     const now = useMemo(() => dayjs(), []);
 
     const sensors = useSensors(
@@ -428,53 +648,121 @@ export const RegularTaskOverview = memo(
     const flatTasks = useMemo(() => flattenTasks(tasks), [tasks]);
 
     useEffect(() => {
+      bucketMapRef.current = bucketMap;
+    }, [bucketMap]);
+
+    useEffect(() => {
+      bucketOrderRef.current = bucketOrder;
+    }, [bucketOrder]);
+
+    useEffect(() => {
       const node = containerRef.current;
       if (!node || typeof ResizeObserver === "undefined") return;
 
-      const updateWidth = (width: number) => {
-        setContainerWidth(width);
+      const updateMetrics = () => {
+        const rect = node.getBoundingClientRect();
+        setContainerWidth(rect.width);
+        setContainerMetrics({
+          left: rect.left,
+          width: rect.width,
+        });
       };
 
-      updateWidth(node.getBoundingClientRect().width);
+      updateMetrics();
 
       const observer = new ResizeObserver((entries) => {
         const entry = entries[0];
         if (!entry) return;
-        updateWidth(entry.contentRect.width);
+        setContainerWidth(entry.contentRect.width);
+        updateMetrics();
       });
 
       observer.observe(node);
-      return () => observer.disconnect();
+
+      window.addEventListener("resize", updateMetrics);
+      window.addEventListener("scroll", updateMetrics, true);
+
+      return () => {
+        observer.disconnect();
+        window.removeEventListener("resize", updateMetrics);
+        window.removeEventListener("scroll", updateMetrics, true);
+      };
     }, []);
 
     useEffect(() => {
-      setBucketMap((prev) => {
-        const next: CardBucketMap = {};
+      let cancelled = false;
 
-        flatTasks.forEach((task) => {
-          const previousBucket = prev[task.id];
-          if (previousBucket) {
-            next[task.id] = previousBucket;
-            return;
+      const loadBoardState = async () => {
+        try {
+          const boardState = await JobTaskService.getJobTaskCardBoardState();
+          if (cancelled) return;
+          setSavedBoardState(boardState);
+          lastSavedBoardStateRef.current = boardState
+            ? JSON.stringify(boardState)
+            : null;
+        } catch (error) {
+          if (cancelled) return;
+          console.error("Failed to load job task card board state:", error);
+          setSavedBoardState(null);
+          lastSavedBoardStateRef.current = null;
+        } finally {
+          if (!cancelled) {
+            setIsBoardStateLoaded(true);
           }
+        }
+      };
 
-          const initialBucket = getInitialBucket(task, now);
-          if (initialBucket) {
-            next[task.id] = initialBucket;
-          } else {
-            next[task.id] = "pool";
-          }
-        });
+      loadBoardState();
 
-        return next;
-      });
-    }, [flatTasks, now]);
+      return () => {
+        cancelled = true;
+        if (saveBoardTimerRef.current !== null) {
+          window.clearTimeout(saveBoardTimerRef.current);
+        }
+      };
+    }, []);
 
     const tasksById = useMemo(() => {
       const map = new Map<string, JobTask>();
       flatTasks.forEach((task) => map.set(task.id, task));
       return map;
     }, [flatTasks]);
+
+    useEffect(() => {
+      if (!isBoardStateLoaded) {
+        return;
+      }
+
+      const sourceOrders = hasHydratedBoardRef.current
+        ? bucketOrderRef.current
+        : savedBoardState?.buckets || null;
+
+      const nextState = reconcileBucketState({
+        sourceOrders,
+        tasks: flatTasks,
+        now,
+        preserveUnknownTaskIds,
+      });
+
+      hasHydratedBoardRef.current = true;
+
+      setBucketMap((prev) =>
+        areBucketMapsEqual(prev, nextState.bucketMap)
+          ? prev
+          : nextState.bucketMap,
+      );
+      setBucketOrder((prev) =>
+        areBucketOrdersEqual(prev, nextState.bucketOrder)
+          ? prev
+          : nextState.bucketOrder,
+      );
+    }, [
+      flatTasks,
+      isBoardStateLoaded,
+      now,
+      preserveUnknownTaskIds,
+      savedBoardState,
+    ]);
 
     const getUserName = (userId?: string) => {
       if (!userId) return "";
@@ -488,32 +776,16 @@ export const RegularTaskOverview = memo(
       const dayAfterTomorrow = today.add(2, "day");
 
       const grouped: Record<CardBucket, JobTask[]> = {
-        today: [],
-        tomorrow: [],
-        dayAfterTomorrow: [],
+        today: (bucketOrder.today || [])
+          .map((id) => tasksById.get(id))
+          .filter((task): task is JobTask => Boolean(task)),
+        tomorrow: (bucketOrder.tomorrow || [])
+          .map((id) => tasksById.get(id))
+          .filter((task): task is JobTask => Boolean(task)),
+        dayAfterTomorrow: (bucketOrder.dayAfterTomorrow || [])
+          .map((id) => tasksById.get(id))
+          .filter((task): task is JobTask => Boolean(task)),
       };
-
-      flatTasks.forEach((task) => {
-        const bucket = bucketMap[task.id];
-        if (bucket && bucket !== "pool") {
-          grouped[bucket].push(task);
-        }
-      });
-
-      const sortByOriginalTime = (items: JobTask[]) =>
-        items.slice().sort((a, b) => {
-          const aTime = a.planned_completion_at
-            ? dayjs(a.planned_completion_at).valueOf()
-            : Number.MAX_SAFE_INTEGER;
-          const bTime = b.planned_completion_at
-            ? dayjs(b.planned_completion_at).valueOf()
-            : Number.MAX_SAFE_INTEGER;
-          return aTime - bTime;
-        });
-
-      grouped.today = sortByOriginalTime(grouped.today);
-      grouped.tomorrow = sortByOriginalTime(grouped.tomorrow);
-      grouped.dayAfterTomorrow = sortByOriginalTime(grouped.dayAfterTomorrow);
 
       const meta: BucketMeta[] = [
         {
@@ -537,15 +809,14 @@ export const RegularTaskOverview = memo(
       ];
 
       return { grouped, meta };
-    }, [bucketMap, flatTasks, now]);
+    }, [bucketOrder, now, tasksById]);
 
     const poolTasks = useMemo(
       () =>
-        flatTasks.filter((task) => {
-          const bucket = bucketMap[task.id];
-          return bucket === "pool";
-        }),
-      [bucketMap, flatTasks],
+        (bucketOrder.pool || [])
+          .map((id) => tasksById.get(id))
+          .filter((task): task is JobTask => Boolean(task)),
+      [bucketOrder.pool, tasksById],
     );
 
     const deadlineTask = useMemo(
@@ -579,6 +850,30 @@ export const RegularTaskOverview = memo(
       return "minmax(0, 1.16fr) minmax(0, 0.97fr) minmax(0, 0.87fr)";
     }, [containerWidth]);
 
+    const scheduleBoardStateSave = (nextOrder: BucketOrderMap) => {
+      const nextBoardState = createBoardStateFromOrders(nextOrder);
+      const serializedState = JSON.stringify(nextBoardState);
+
+      if (serializedState === lastSavedBoardStateRef.current) {
+        return;
+      }
+
+      if (saveBoardTimerRef.current !== null) {
+        window.clearTimeout(saveBoardTimerRef.current);
+      }
+
+      saveBoardTimerRef.current = window.setTimeout(async () => {
+        try {
+          const savedState =
+            await JobTaskService.updateJobTaskCardBoardState(nextBoardState);
+          setSavedBoardState(savedState);
+          lastSavedBoardStateRef.current = JSON.stringify(savedState);
+        } catch (error) {
+          console.error("Failed to save job task card board state:", error);
+        }
+      }, 350);
+    };
+
     const handleDragStart = ({ active }: DragStartEvent) => {
       const taskId = String(active.id).replace("task-", "");
       setDraggingTaskId(taskId);
@@ -589,20 +884,82 @@ export const RegularTaskOverview = memo(
       if (!over) return;
 
       const taskId = String(active.id).replace("task-", "");
-      const nextBucket = getDropBucketFromId(String(over.id), bucketMap);
+      const overId = String(over.id);
+      const currentBucketMap = bucketMapRef.current;
+      const currentBucketOrder = bucketOrderRef.current;
+      const activeBucket = currentBucketMap[taskId];
+      const overTaskId = overId.startsWith("task-")
+        ? overId.replace("task-", "")
+        : null;
+      const nextBucket =
+        overTaskId && currentBucketMap[overTaskId]
+          ? currentBucketMap[overTaskId]
+          : getDropBucketFromId(overId, currentBucketMap);
 
-      if (!taskId || !nextBucket) return;
+      if (!taskId || !activeBucket || !nextBucket) return;
 
-      setBucketMap((prev) => {
-        if (prev[taskId] === nextBucket) {
-          return prev;
+      const nextOrder: BucketOrderMap = {
+        today: [...currentBucketOrder.today],
+        tomorrow: [...currentBucketOrder.tomorrow],
+        dayAfterTomorrow: [...currentBucketOrder.dayAfterTomorrow],
+        pool: [...currentBucketOrder.pool],
+      };
+
+      const activeItems = nextOrder[activeBucket];
+      const activeIndex = activeItems.indexOf(taskId);
+
+      if (activeIndex === -1) {
+        return;
+      }
+
+      if (activeBucket === nextBucket) {
+        if (!overTaskId) {
+          const [moved] = activeItems.splice(activeIndex, 1);
+          activeItems.push(moved);
+        } else {
+          const overIndex = activeItems.indexOf(overTaskId);
+          if (overIndex === -1 || overIndex === activeIndex) {
+            return;
+          }
+          nextOrder[activeBucket] = arrayMove(
+            activeItems,
+            activeIndex,
+            overIndex,
+          );
         }
+      } else {
+        const [moved] = activeItems.splice(activeIndex, 1);
+        const targetItems = nextOrder[nextBucket];
+        const targetIndex =
+          overTaskId && targetItems.includes(overTaskId)
+            ? targetItems.indexOf(overTaskId)
+            : targetItems.length;
+        targetItems.splice(targetIndex, 0, moved);
+      }
 
-        return {
-          ...prev,
-          [taskId]: nextBucket,
-        };
+      const nextBucketMap: CardBucketMap = {
+        ...currentBucketMap,
+        [taskId]: nextBucket,
+      };
+
+      ORDERED_BUCKETS.forEach((bucket) => {
+        nextOrder[bucket].forEach((id) => {
+          nextBucketMap[id] = bucket;
+        });
       });
+
+      if (
+        activeBucket === nextBucket &&
+        areBucketOrdersEqual(nextOrder, currentBucketOrder)
+      ) {
+        return;
+      }
+
+      bucketMapRef.current = nextBucketMap;
+      bucketOrderRef.current = nextOrder;
+      setBucketMap(nextBucketMap);
+      setBucketOrder(nextOrder);
+      scheduleBoardStateSave(nextOrder);
     };
 
     const activeTask = draggingTaskId ? tasksById.get(draggingTaskId) : null;
@@ -748,6 +1105,9 @@ export const RegularTaskOverview = memo(
                 assigneeName={getUserName(task.assigned_to_id)}
                 fileCount={task.images?.length || 0}
                 onTaskClick={onTaskClick}
+                onTaskEdit={onTaskEdit}
+                onTaskStatusChange={onTaskStatusChange}
+                statuses={statuses}
                 ui={ui}
               />
             );
@@ -763,9 +1123,11 @@ export const RegularTaskOverview = memo(
       return (
         <div
           style={{
-            position: "sticky",
-            bottom: 18,
-            width: "100%",
+            position: "fixed",
+            left: containerMetrics.left || 24,
+            width: containerMetrics.width || undefined,
+            right: containerMetrics.width ? undefined : 24,
+            bottom: 88,
             zIndex: 12,
             borderRadius: 24,
             border: "1px solid rgba(226,232,240,0.95)",
@@ -893,36 +1255,44 @@ export const RegularTaskOverview = memo(
                 />
               </div>
             ) : (
-              <div
-                className="regular-task-scrollbar-hidden"
-                style={{
-                  display: "flex",
-                  gap: 12,
-                  overflowX: "auto",
-                  overflowY: "hidden",
-                  paddingBottom: 2,
-                  minHeight: taskPoolHeight,
-                }}
+              <SortableContext
+                items={poolTasks.map((task) => `task-${task.id}`)}
+                strategy={horizontalListSortingStrategy}
               >
-                {poolTasks.map((task) => (
-                  <div
-                    key={task.id}
-                    style={{
-                      flex: "0 0 288px",
-                      minWidth: 0,
-                    }}
-                  >
-                    <DraggableTaskCard
-                      task={task}
-                      compact
-                      assigneeName={getUserName(task.assigned_to_id)}
-                      fileCount={task.images?.length || 0}
-                      onTaskClick={onTaskClick}
-                      ui={ui}
-                    />
-                  </div>
-                ))}
-              </div>
+                <div
+                  className="regular-task-scrollbar-hidden"
+                  style={{
+                    display: "flex",
+                    gap: 12,
+                    overflowX: "auto",
+                    overflowY: "hidden",
+                    paddingBottom: 2,
+                    minHeight: taskPoolHeight,
+                  }}
+                >
+                  {poolTasks.map((task) => (
+                    <div
+                      key={task.id}
+                      style={{
+                        flex: "0 0 288px",
+                        minWidth: 0,
+                      }}
+                    >
+                      <DraggableTaskCard
+                        task={task}
+                        compact
+                        assigneeName={getUserName(task.assigned_to_id)}
+                        fileCount={task.images?.length || 0}
+                        onTaskClick={onTaskClick}
+                        onTaskEdit={onTaskEdit}
+                        onTaskStatusChange={onTaskStatusChange}
+                        statuses={statuses}
+                        ui={ui}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </SortableContext>
             )}
           </DroppableColumn>
         </div>
@@ -936,7 +1306,7 @@ export const RegularTaskOverview = memo(
           width: "100%",
           minWidth: 0,
           paddingTop: 6,
-          paddingBottom: isTaskTrayOpen ? 20 : 0,
+          paddingBottom: isTaskTrayOpen ? taskPoolHeight + 132 : 0,
           overflowX: "hidden",
         }}
       >
@@ -978,11 +1348,10 @@ export const RegularTaskOverview = memo(
                 >
                   <div
                     style={{
-                      display: "grid",
-                      gridTemplateColumns: "minmax(0, 1fr) auto",
-                      alignItems: "start",
-                      columnGap: 10,
-                      rowGap: 8,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 10,
                       marginBottom: 12,
                       minWidth: 0,
                       padding: "0 0 6px",
@@ -993,9 +1362,10 @@ export const RegularTaskOverview = memo(
                       style={{
                         display: "flex",
                         alignItems: "center",
-                        flexWrap: "wrap",
-                        gap: 10,
+                        flexWrap: "nowrap",
+                        gap: 8,
                         minWidth: 0,
+                        overflow: "hidden",
                       }}
                     >
                       <h4
@@ -1016,8 +1386,20 @@ export const RegularTaskOverview = memo(
                       </h4>
                       <span
                         style={{
-                          minWidth: 30,
-                          height: 30,
+                          fontSize: ui.headerDateSize,
+                          color: "#64748b",
+                          fontWeight: 600,
+                          lineHeight: 1.2,
+                          whiteSpace: "nowrap",
+                          flexShrink: 0,
+                        }}
+                      >
+                        {column.dateLabel}
+                      </span>
+                      <span
+                        style={{
+                          minWidth: 24,
+                          height: 24,
                           borderRadius: 999,
                           backgroundColor:
                             column.key === "today" ? "#1677ff" : "#e5e7eb",
@@ -1025,46 +1407,40 @@ export const RegularTaskOverview = memo(
                           display: "inline-flex",
                           alignItems: "center",
                           justifyContent: "center",
-                          fontSize: 14,
+                          fontSize: 12,
                           fontWeight: 800,
-                          padding: "0 10px",
+                          padding: "0 8px",
                           flexShrink: 0,
                         }}
                       >
                         {column.count}
                       </span>
                     </div>
+                  </div>
 
-                    <span
+                  <SortableContext
+                    items={columns.grouped[column.key].map(
+                      (task) => `task-${task.id}`,
+                    )}
+                    strategy={verticalListSortingStrategy}
+                  >
+                    <div
+                      className="regular-task-scrollbar-hidden"
                       style={{
-                        fontSize: ui.headerDateSize,
-                        color: "#64748b",
-                        fontWeight: 600,
-                        lineHeight: 1.2,
-                        whiteSpace: "nowrap",
-                        alignSelf: "center",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: ui.gap,
+                        minWidth: 0,
+                        flex: 1,
+                        overflowY: "auto",
+                        overflowX: "hidden",
+                        paddingRight: 4,
+                        paddingBottom: 8,
                       }}
                     >
-                      {column.dateLabel}
-                    </span>
-                  </div>
-
-                  <div
-                    className="regular-task-scrollbar-hidden"
-                    style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: ui.gap,
-                      minWidth: 0,
-                      flex: 1,
-                      overflowY: "auto",
-                      overflowX: "hidden",
-                      paddingRight: 4,
-                      paddingBottom: 8,
-                    }}
-                  >
-                    {renderColumnContent(column.key)}
-                  </div>
+                      {renderColumnContent(column.key)}
+                    </div>
+                  </SortableContext>
                 </section>
               </DroppableColumn>
             ))}
