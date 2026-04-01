@@ -91,6 +91,7 @@ interface RegularTaskOverviewProps {
   isTaskTrayOpen: boolean;
   onTaskTrayOpenChange: (open: boolean) => void;
   preserveUnknownTaskIds: boolean;
+  searchKeyword?: string;
 }
 
 interface BucketMeta {
@@ -384,11 +385,54 @@ const getTaskCardStyle = (compact: boolean, ui: OverviewUi): CSSProperties => ({
   touchAction: "none",
 });
 
+const escapeRegExp = (value: string): string =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const renderHighlightedText = (
+  text: string | null | undefined,
+  keyword: string,
+): ReactNode => {
+  const rawText = text || "";
+  const trimmedKeyword = keyword.trim();
+
+  if (!trimmedKeyword || !rawText) {
+    return rawText;
+  }
+
+  const pattern = new RegExp(`(${escapeRegExp(trimmedKeyword)})`, "gi");
+  const segments = rawText.split(pattern);
+
+  return segments.map((segment, index) => {
+    if (!segment) {
+      return null;
+    }
+
+    if (segment.toLowerCase() === trimmedKeyword.toLowerCase()) {
+      return (
+        <mark
+          key={`${segment}-${index}`}
+          style={{
+            backgroundColor: "rgba(250, 204, 21, 0.55)",
+            color: "#0f172a",
+            padding: "0 2px",
+            borderRadius: 4,
+          }}
+        >
+          {segment}
+        </mark>
+      );
+    }
+
+    return <span key={`${segment}-${index}`}>{segment}</span>;
+  });
+};
+
 const renderTaskCardContent = (
   task: JobTask,
   compact: boolean,
   assigneeName: string,
   fileCount: number,
+  searchKeyword: string,
 ) => {
   const priorityColor = getPriorityColor(task.priority);
 
@@ -442,7 +486,7 @@ const renderTaskCardContent = (
           wordBreak: "break-word",
         }}
       >
-        {task.title}
+        {renderHighlightedText(task.title, searchKeyword)}
       </div>
 
       <div
@@ -458,7 +502,7 @@ const renderTaskCardContent = (
           wordBreak: "break-word",
         }}
       >
-        {task.task_content}
+        {renderHighlightedText(task.task_content, searchKeyword)}
       </div>
 
       {(assigneeName || fileCount > 0) && (
@@ -542,6 +586,7 @@ const DraggableTaskCard = ({
   onTaskStatusChange,
   statuses,
   ui,
+  searchKeyword,
 }: {
   task: JobTask;
   compact: boolean;
@@ -552,6 +597,7 @@ const DraggableTaskCard = ({
   onTaskStatusChange: (task: JobTask, status: string) => void;
   statuses: Record<string, string>;
   ui: OverviewUi;
+  searchKeyword: string;
 }) => {
   const {
     attributes,
@@ -600,7 +646,13 @@ const DraggableTaskCard = ({
           cursor: isDragging ? "grabbing" : "default",
         }}
       >
-        {renderTaskCardContent(task, compact, assigneeName, fileCount)}
+        {renderTaskCardContent(
+          task,
+          compact,
+          assigneeName,
+          fileCount,
+          searchKeyword,
+        )}
       </button>
     </Dropdown>
   );
@@ -617,6 +669,7 @@ export const RegularTaskOverview = memo(
     isTaskTrayOpen,
     onTaskTrayOpenChange,
     preserveUnknownTaskIds,
+    searchKeyword = "",
   }: RegularTaskOverviewProps) => {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const [containerWidth, setContainerWidth] = useState(1280);
@@ -1109,6 +1162,7 @@ export const RegularTaskOverview = memo(
                 onTaskStatusChange={onTaskStatusChange}
                 statuses={statuses}
                 ui={ui}
+                searchKeyword={searchKeyword}
               />
             );
           })}
@@ -1288,6 +1342,7 @@ export const RegularTaskOverview = memo(
                         onTaskStatusChange={onTaskStatusChange}
                         statuses={statuses}
                         ui={ui}
+                        searchKeyword={searchKeyword}
                       />
                     </div>
                   ))}
@@ -1463,6 +1518,7 @@ export const RegularTaskOverview = memo(
                   true,
                   getUserName(activeTask.assigned_to_id),
                   activeTask.images?.length || 0,
+                  searchKeyword,
                 )}
               </div>
             ) : null}

@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, memo, useRef } from "react";
+import { useEffect, useState, useCallback, memo, useRef, useMemo } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import {
   Spin,
@@ -77,6 +77,7 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 type RegularTaskViewMode = "card" | "table";
+const CARD_HIDDEN_STATUSES = new Set(["completed", "archived"]);
 
 export const RegularTasks = memo(() => {
   // Store hooks
@@ -101,6 +102,7 @@ export const RegularTasks = memo(() => {
     fetchTaskTypes,
     // 树形数据
     jobTasksTree,
+    allJobTasksForSelection,
     getAllTasks,
     fetchAllJobTasksForSelection,
     // 状态过滤
@@ -1178,8 +1180,45 @@ export const RegularTasks = memo(() => {
       : Array.isArray(archiveFilter)
         ? archiveFilter
         : [archiveFilter];
+  const cardVisibleStatusFilterValues = archiveFilterValues.filter(
+    (status) => !CARD_HIDDEN_STATUSES.has(status),
+  );
   const hasActiveCardBoardFilter =
     Boolean(searchText.trim()) || archiveFilterValues.length > 0;
+
+  const cardBoardTasks = useMemo(() => {
+    const keyword = searchText.trim().toLowerCase();
+
+    return allJobTasksForSelection.filter((task) => {
+      if (CARD_HIDDEN_STATUSES.has(task.status)) {
+        return false;
+      }
+
+      if (
+        cardVisibleStatusFilterValues.length > 0 &&
+        !cardVisibleStatusFilterValues.includes(task.status)
+      ) {
+        return false;
+      }
+
+      if (!keyword) {
+        return true;
+      }
+
+      const searchableText = [
+        task.title,
+        task.task_content,
+        task.notes,
+        task.mold_id,
+        task.product_id,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+
+      return searchableText.includes(keyword);
+    });
+  }, [allJobTasksForSelection, cardVisibleStatusFilterValues, searchText]);
 
   const handleArchiveFilterChange = useCallback(
     (values: string[]) => {
@@ -1321,7 +1360,7 @@ export const RegularTasks = memo(() => {
         {viewMode === "card" ? (
           <Spin spinning={isLoading}>
             <RegularTaskOverview
-              tasks={jobTasksTree}
+              tasks={cardBoardTasks}
               users={users}
               onTaskClick={handleShowTaskInfo}
               onTaskEdit={handleEdit}
@@ -1330,6 +1369,7 @@ export const RegularTasks = memo(() => {
               isTaskTrayOpen={isCardTaskTrayOpen}
               onTaskTrayOpenChange={setIsCardTaskTrayOpen}
               preserveUnknownTaskIds={hasActiveCardBoardFilter}
+              searchKeyword={searchText}
             />
           </Spin>
         ) : (
