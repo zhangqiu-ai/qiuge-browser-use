@@ -1,4 +1,22 @@
 export type ChatType = "private" | "group";
+export type ChatDeliveryStatus =
+  | "pending"
+  | "in_progress"
+  | "received"
+  | "expired"
+  | "failed";
+
+export interface ChatAttachmentMeta {
+  hash_sha256: string;
+  display_name: string;
+  mime_type: string;
+  size_bytes: number;
+  storage_status: "pending" | "available" | "expired" | "deleted";
+  download_url: string;
+  auto_receive: boolean;
+  delivery_status?: ChatDeliveryStatus;
+  local_path?: string;
+}
 
 export interface ChatMessageCreate {
   receiver_id?: string;
@@ -78,6 +96,11 @@ export interface ChatGroupResponse {
 
 export interface MarkReadPayload {
   message_ids: string[];
+}
+
+export interface ChatDeliveryAckPayload {
+  status: Extract<ChatDeliveryStatus, "received" | "failed">;
+  failure_reason?: string;
 }
 
 export interface ChatWsHelper {

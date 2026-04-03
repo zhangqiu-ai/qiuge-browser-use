@@ -2,7 +2,11 @@ import { Router, type Request, type Response } from "express";
 import multer from "multer";
 import config from "../../../config";
 import type { AuthMiddleware } from "../middleware/authMiddleware";
-import type { ChatMessageCreate, MarkReadPayload } from "../models/chat";
+import type {
+  ChatDeliveryAckPayload,
+  ChatMessageCreate,
+  MarkReadPayload,
+} from "../models/chat";
 import { ChatService } from "../services/chatService";
 
 const apiPaths = config.apiPaths;
@@ -27,11 +31,21 @@ export class ChatRoutes {
   }
 
   private setupRoutes(): void {
+    const blobRoute = (
+      apiPaths.chat.getBlob || "/api/v1/chat/files/blob/{message_id}"
+    ).replace("{message_id}", ":messageId");
     const fileRoute = (
       apiPaths.chat.getFile || "/api/v1/chat/files/{bucket_name}/{object_name}"
     )
       .replace("{bucket_name}", ":bucketName")
       .replace("{object_name}", ":objectName+");
+
+    this.router.get(
+      blobRoute,
+      this.attachQueryToken.bind(this),
+      this.authMiddleware.authenticateToken,
+      this.getBlobFile.bind(this),
+    );
 
     // Chat file stream endpoint (supports query token fallback for <img> src).
     this.router.get(
@@ -96,6 +110,14 @@ export class ChatRoutes {
       apiPaths.chat.sendFolder,
       this.upload.array("files"),
       this.sendFolderMessage.bind(this),
+    );
+    this.router.get(
+      apiPaths.chat.getPendingDeliveries,
+      this.getPendingDeliveries.bind(this),
+    );
+    this.router.post(
+      apiPaths.chat.ackDelivery.replace("{message_id}", ":messageId"),
+      this.acknowledgeDelivery.bind(this),
     );
     this.router.post(apiPaths.chat.markRead, this.markAsRead.bind(this));
     this.router.delete(
@@ -404,29 +426,16 @@ export class ChatRoutes {
         return res.status(400).json({ error: "文件不能为空" });
       }
 
-      const fileInfo = await this.chatService.storeUploadedFile(uploadedFile);
-      const mimeType = fileInfo.file_type;
-
-      const payload: ChatMessageCreate = {
-        receiver_id: req.body?.receiver_id,
-        group_id: req.body?.group_id,
-        content:
-          req.body?.content ||
-          `发送了文件: ${uploadedFile.originalname || "未命名文件"}`,
-        message_type: mimeType.startsWith("image/")
-          ? "image"
-          : mimeType.startsWith("audio/")
-            ? "audio"
-            : mimeType.startsWith("video/")
-              ? "video"
-              : "file",
-        file_url: fileInfo.file_url,
-        file_name: fileInfo.file_name,
-        file_size: fileInfo.file_size,
-        file_type: fileInfo.file_type,
-      };
-
-      const data = await this.chatService.createMessage(userId, payload);
+      const data = await this.chatService.sendUploadedFileMessage(
+        userId,
+        uploadedFile,
+        {
+          receiver_id: req.body?.receiver_id,
+          group_id: req.body?.group_id,
+          content: req.body?.content,
+          local_id: req.body?.local_id,
+        },
+      );
       res.json(data);
     } catch (error: any) {
       if (error.message === "unauthorized") {
@@ -436,6 +445,41 @@ export class ChatRoutes {
         return res.status(400).json({ error: "群聊已解散，无法发送消息" });
       }
       res.status(400).json({ error: error.message || "发送文件消息失败" });
+    }
+  }
+
+  private async getPendingDeliveries(req: Request, res: Response) {
+    try {
+      const userId = this.getUserId(req);
+      const result = await this.chatService.getPendingDeliveries(userId);
+      res.json(result);
+    } catch (error: any) {
+      if (error.message === "unauthorized") {
+        return res.status(401).json({ error: "未认证" });
+      }
+      res.status(400).json({ error: error.message || "获取待接收文件失败" });
+    }
+  }
+
+  private async acknowledgeDelivery(req: Request, res: Response) {
+    try {
+      const userId = this.getUserId(req);
+      const messageId = req.params.messageId;
+      const payload = req.body as ChatDeliveryAckPayload;
+      const result = await this.chatService.acknowledgeDelivery(
+        userId,
+        messageId,
+        payload,
+      );
+      res.json(result);
+    } catch (error: any) {
+      if (error.message === "unauthorized") {
+        return res.status(401).json({ error: "未认证" });
+      }
+      if (error.message === "delivery not found") {
+        return res.status(404).json({ error: "投递记录不存在" });
+      }
+      res.status(400).json({ error: error.message || "更新接收状态失败" });
     }
   }
 
@@ -611,6 +655,16 @@ export class ChatRoutes {
     next();
   }
 
+  private buildInlineDisposition(fileName: string): string {
+    const safeName =
+      (fileName || "file")
+        .replace(/[^\x20-\x7E]+/g, "_")
+        .replace(/["\\]/g, "_")
+        .trim() || "file";
+    const utf8Name = encodeURIComponent(fileName || "file");
+    return `inline; filename="${safeName}"; filename*=UTF-8''${utf8Name}`;
+  }
+
   private async getChatFile(req: Request, res: Response) {
     try {
       const userId = this.getUserId(req);
@@ -628,7 +682,30 @@ export class ChatRoutes {
       res.setHeader("Cache-Control", "private, max-age=86400");
       res.setHeader(
         "Content-Disposition",
-        `inline; filename="${file.fileName.replace(/"/g, "")}"`,
+        this.buildInlineDisposition(file.fileName),
+      );
+      res.send(file.buffer);
+    } catch (error: any) {
+      if (error.message === "unauthorized") {
+        return res.status(401).json({ error: "未认证" });
+      }
+      res.status(500).send("failed");
+    }
+  }
+
+  private async getBlobFile(req: Request, res: Response) {
+    try {
+      const userId = this.getUserId(req);
+      const messageId = req.params.messageId;
+      const file = await this.chatService.getBlobForMessage(userId, messageId);
+      if (!file) {
+        return res.status(404).send("File not found");
+      }
+      res.setHeader("Content-Type", file.mimeType);
+      res.setHeader("Cache-Control", "private, max-age=86400");
+      res.setHeader(
+        "Content-Disposition",
+        this.buildInlineDisposition(file.fileName),
       );
       res.send(file.buffer);
     } catch (error: any) {

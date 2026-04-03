@@ -164,12 +164,34 @@ export const MessageItem = memo<MessageItemProps>(
       const relative = normalizedUrl.slice(idx + apiSegment.length);
       return decodeURIComponent(relative).replace(/^\/+/, "");
     };
+    const toLocalFileUrl = (localPath?: string) => {
+      if (!localPath) return undefined;
+      if (
+        localPath.startsWith("local-media://") ||
+        localPath.startsWith("http://") ||
+        localPath.startsWith("https://") ||
+        localPath.startsWith("data:") ||
+        localPath.startsWith("blob:")
+      ) {
+        return localPath;
+      }
+      return `local-media://${encodeURIComponent(localPath)}`;
+    };
+    const resolveInlineMediaUrl = (msg: Message) => {
+      if (msg.localFile) {
+        return URL.createObjectURL(msg.localFile);
+      }
+      return toLocalFileUrl(msg.localPath) || msg.imageUrl;
+    };
     const isOpenableFileMessage = (msg: Message) =>
       (["file", "image", "audio", "video"].includes(msg.type) &&
-        !!msg.imageUrl) ||
+        (!!msg.localPath || !!resolveChatFileRelativePath(msg.imageUrl))) ||
       (msg.type === "folder" &&
         !!(msg.referenceSnapshot?.data?.root_path as string | undefined));
     const resolveOpenRelativePath = (msg: Message) => {
+      if (msg.localPath) {
+        return msg.localPath;
+      }
       if (["file", "image", "audio", "video"].includes(msg.type)) {
         return resolveChatFileRelativePath(msg.imageUrl);
       }
@@ -184,6 +206,14 @@ export const MessageItem = memo<MessageItemProps>(
       const relativePath = resolveOpenRelativePath(targetMsg);
       if (!relativePath) {
         message.warning("无法定位该文件");
+        return;
+      }
+      if (targetMsg.localPath) {
+        rendererIpc.openFile(targetMsg.localPath).then((ok) => {
+          if (!ok) {
+            message.warning("打开文件失败");
+          }
+        });
         return;
       }
       if (targetMsg.type === "folder") {
@@ -264,6 +294,14 @@ export const MessageItem = memo<MessageItemProps>(
           const relativePath = resolveOpenRelativePath(targetMsg);
           if (!relativePath) {
             message.warning("无法定位该文件");
+            return;
+          }
+          if (targetMsg.localPath) {
+            rendererIpc.openFileDirectory(targetMsg.localPath).then((ok) => {
+              if (!ok) {
+                message.warning("打开文件夹失败");
+              }
+            });
             return;
           }
           rendererIpc.openChatFileDirectory(relativePath).then((ok) => {
@@ -565,9 +603,7 @@ export const MessageItem = memo<MessageItemProps>(
             </div>
           );
         case "image": {
-          const imageUrl = msg.localFile
-            ? URL.createObjectURL(msg.localFile)
-            : msg.imageUrl;
+          const imageUrl = resolveInlineMediaUrl(msg);
 
           return (
             <div
@@ -659,7 +695,16 @@ export const MessageItem = memo<MessageItemProps>(
             <div
               onClick={() => {
                 if (!multiForwardMode) {
-                  openMessageBySystem(msg);
+                  if (msg.localPath) {
+                    openMessageBySystem(msg);
+                  } else {
+                    useChatStore
+                      .getState()
+                      .receiveAttachment(msg, { openAfterSave: true })
+                      .catch(() => {
+                        message.error("文件下载失败");
+                      });
+                  }
                 }
               }}
               style={{
@@ -749,7 +794,8 @@ export const MessageItem = memo<MessageItemProps>(
             </div>
           );
         }
-        case "audio":
+        case "audio": {
+          const audioUrl = resolveInlineMediaUrl(msg);
           return (
             <div
               onClick={() => {
@@ -762,7 +808,7 @@ export const MessageItem = memo<MessageItemProps>(
                 borderRadius: 4,
                 backgroundColor: "rgba(0,0,0,0.05)",
                 maxWidth: 320,
-                cursor: msg.imageUrl ? "pointer" : "default",
+                cursor: audioUrl ? "pointer" : "default",
               }}
             >
               <div
@@ -787,20 +833,22 @@ export const MessageItem = memo<MessageItemProps>(
                 </div>
               </div>
 
-              {msg.imageUrl && (
+              {audioUrl && (
                 <audio
                   onClick={(e) => e.stopPropagation()}
                   controls
                   style={{ width: "100%", marginBottom: 8 }}
                   preload="metadata"
                 >
-                  <source src={msg.imageUrl} />
+                  <source src={audioUrl} />
                   您的浏览器不支持音频播放
                 </audio>
               )}
             </div>
           );
-        case "video":
+        }
+        case "video": {
+          const videoUrl = resolveInlineMediaUrl(msg);
           return (
             <div
               onClick={() => {
@@ -813,7 +861,7 @@ export const MessageItem = memo<MessageItemProps>(
                 borderRadius: 4,
                 backgroundColor: "rgba(0,0,0,0.05)",
                 maxWidth: 360,
-                cursor: msg.imageUrl ? "pointer" : "default",
+                cursor: videoUrl ? "pointer" : "default",
               }}
             >
               <div
@@ -838,14 +886,14 @@ export const MessageItem = memo<MessageItemProps>(
                 </div>
               </div>
 
-              {msg.imageUrl && (
+              {videoUrl && (
                 <video
                   onClick={(e) => e.stopPropagation()}
                   controls
                   style={{ width: "100%", maxHeight: 200, marginBottom: 8 }}
                   preload="metadata"
                 >
-                  <source src={msg.imageUrl} />
+                  <source src={videoUrl} />
                   您的浏览器不支持视频播放
                 </video>
               )}
@@ -856,9 +904,9 @@ export const MessageItem = memo<MessageItemProps>(
                   icon={<EyeOutlined />}
                   onClickCapture={(e) => e.stopPropagation()}
                   onClick={async () => {
-                    if (msg.imageUrl) {
+                    if (videoUrl) {
                       try {
-                        await previewFile(msg.imageUrl, msg.fileName);
+                        await previewFile(videoUrl, msg.fileName);
                       } catch (error) {
                         message.error("视频预览失败");
                       }
@@ -870,6 +918,7 @@ export const MessageItem = memo<MessageItemProps>(
               </div>
             </div>
           );
+        }
         case "reference":
           return (
             <div style={{ maxWidth: 450 }}>

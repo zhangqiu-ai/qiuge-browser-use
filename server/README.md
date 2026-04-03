@@ -178,7 +178,7 @@ npm run dev
 
 ```bash
 # server/.env
-DATABASE_URL="file:./prisma/qiuge_helper.db"
+DATABASE_URL="file:./qiuge_helper.db"
 ```
 
 #### 2. 修改 Schema
@@ -288,7 +288,7 @@ model Job_task {
 **解决**:
 
 - 确保在 `server` 目录下有 `.env` 文件
-- 确保 `.env` 包含 `DATABASE_URL="file:./prisma/qiuge_helper.db"`
+- 确保 `.env` 包含 `DATABASE_URL="file:./qiuge_helper.db"`
 
 #### 问题 2: 文件被占用 (EPERM)
 

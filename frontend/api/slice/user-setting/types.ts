@@ -166,6 +166,7 @@ export const UserSettingKeys = {
   JOB_TASK_DEADLINE_REMINDER: "job_task_deadline_reminder",
   JOB_TASK_TREE_EXPAND: "job_task_tree_expand",
   GENERAL_STORAGE_SETTINGS: "general_storage_settings",
+  CHAT_RECEIVE_ROOT_PATH: "chat_receive_root_path",
   GENERAL_THEME: "general_theme",
   GENERAL_LANGUAGE: "general_language",
   MOLD_FILTER_CONFIG: "mold_filter_config",

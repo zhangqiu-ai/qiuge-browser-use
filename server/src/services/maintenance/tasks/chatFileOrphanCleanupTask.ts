@@ -23,52 +23,85 @@ export class ChatFileOrphanCleanupTask implements MaintenanceTask {
   }
 
   async run(): Promise<MaintenanceTaskResult> {
-    const storagePath = this.getStoragePath();
-    await fs.mkdir(storagePath, { recursive: true });
+    const relayStoragePath = this.getRelayStoragePath();
+    await fs.mkdir(relayStoragePath, { recursive: true });
 
-    const entries = await fs.readdir(storagePath, { withFileTypes: true });
-    const files = entries
-      .filter((item) => item.isFile())
-      .map((item) => item.name);
-    if (files.length === 0) {
-      return { summary: "no files found", scanned: 0, removed: 0 };
-    }
+    const expiredBlobs = await this.prisma.chat_blob.findMany({
+      where: {
+        storage_status: { in: ["available", "pending", "expired"] },
+        cleanup_after: { lte: new Date() },
+      },
+    });
 
-    const referencedFileNames = await this.collectReferencedFileNames();
-    const now = Date.now();
     let removed = 0;
-    let skippedTooNew = 0;
-
-    for (const fileName of files) {
-      if (referencedFileNames.has(fileName)) {
-        continue;
+    let expiredDeliveries = 0;
+    for (const blob of expiredBlobs) {
+      const attachmentRefs = await this.prisma.chat_attachment_ref.findMany({
+        where: { blob_hash_sha256: blob.hash_sha256 },
+      });
+      const messageIds = attachmentRefs.map((item) => item.message_id);
+      if (messageIds.length) {
+        const outstandingDeliveries = await this.prisma.chat_delivery.findMany({
+          where: {
+            message_id: { in: messageIds },
+            status: { in: ["pending", "failed", "in_progress"] },
+          },
+        });
+        if (outstandingDeliveries.length) {
+          expiredDeliveries += outstandingDeliveries.length;
+          await this.prisma.chat_delivery.updateMany({
+            where: { id: { in: outstandingDeliveries.map((item) => item.id) } },
+            data: {
+              status: "expired",
+              failure_reason: "文件已过期",
+              updated_at: new Date(),
+            },
+          });
+        }
       }
 
-      const fullPath = path.join(storagePath, fileName);
-      const stat = await fs.stat(fullPath);
-      if (now - stat.mtimeMs < this.minFileAgeMs) {
-        skippedTooNew += 1;
-        continue;
+      try {
+        const absolutePath = path.resolve(
+          path.join(relayStoragePath, blob.storage_path),
+        );
+        if (absolutePath.startsWith(path.resolve(relayStoragePath))) {
+          await fs.unlink(absolutePath);
+          removed += 1;
+        }
+      } catch {
+        // ignore missing files
       }
 
-      await fs.unlink(fullPath);
-      removed += 1;
+      await this.prisma.chat_blob.update({
+        where: { hash_sha256: blob.hash_sha256 },
+        data: {
+          storage_status: "deleted",
+          available_until: new Date(),
+        },
+      });
     }
 
+    const legacyRemoved = await this.cleanupLegacyChatFiles();
     return {
-      summary: `scanned=${files.length}, removed=${removed}, skippedTooNew=${skippedTooNew}`,
-      scanned: files.length,
-      removed,
-      skippedTooNew,
+      summary: `relayRemoved=${removed}, expiredDeliveries=${expiredDeliveries}, legacyRemoved=${legacyRemoved}`,
+      scanned: expiredBlobs.length,
+      removed: removed + legacyRemoved,
+      expiredDeliveries,
+      legacyRemoved,
     };
   }
 
-  private getStoragePath(): string {
+  private getRelayStoragePath(): string {
     const baseDir = process.env.RESOURCES_PATH || process.cwd();
-    return path.join(baseDir, "data", "uploads", "chat-files");
+    return path.join(baseDir, "data", "chat-relay-blobs");
   }
 
-  private async collectReferencedFileNames(): Promise<Set<string>> {
+  private async cleanupLegacyChatFiles(): Promise<number> {
+    const storagePath = this.getLegacyStoragePath();
+    await fs.mkdir(storagePath, { recursive: true });
+    const files = await this.walkFiles(storagePath);
+    if (!files.length) return 0;
+
     const messages = await this.prisma.chat_message.findMany({
       where: {
         is_deleted: false,
@@ -76,15 +109,50 @@ export class ChatFileOrphanCleanupTask implements MaintenanceTask {
       },
       select: { file_url: true },
     });
-
-    const names = new Set<string>();
+    const referencedNames = new Set<string>();
     for (const item of messages) {
       const fileName = this.extractFileName(item.file_url);
       if (fileName) {
-        names.add(fileName);
+        referencedNames.add(fileName);
       }
     }
-    return names;
+
+    const now = Date.now();
+    let removed = 0;
+    for (const filePath of files) {
+      const fileName = path.basename(filePath);
+      if (referencedNames.has(fileName)) continue;
+      try {
+        const stat = await fs.stat(filePath);
+        if (now - stat.mtimeMs < this.minFileAgeMs) {
+          continue;
+        }
+        await fs.unlink(filePath);
+        removed += 1;
+      } catch {
+        // ignore
+      }
+    }
+    return removed;
+  }
+
+  private getLegacyStoragePath(): string {
+    const baseDir = process.env.RESOURCES_PATH || process.cwd();
+    return path.join(baseDir, "data", "uploads", "chat-files");
+  }
+
+  private async walkFiles(rootPath: string): Promise<string[]> {
+    const entries = await fs.readdir(rootPath, { withFileTypes: true });
+    const results: string[] = [];
+    for (const entry of entries) {
+      const absolutePath = path.join(rootPath, entry.name);
+      if (entry.isDirectory()) {
+        results.push(...(await this.walkFiles(absolutePath)));
+      } else if (entry.isFile()) {
+        results.push(absolutePath);
+      }
+    }
+    return results;
   }
 
   private extractFileName(fileUrl: string | null): string | null {

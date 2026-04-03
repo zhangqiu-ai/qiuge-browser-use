@@ -18,6 +18,25 @@ export const fileHandler = {
     );
   },
 
+  saveBinaryFile: async (
+    rootDir: string,
+    preferredName: string,
+    base64Content: string,
+  ) => {
+    return await window.ipcRenderer.invoke(
+      fileKeys.saveBinaryFile,
+      rootDir,
+      preferredName,
+      base64Content,
+    );
+  },
+
+  getDefaultChatReceiveRootPath: async () => {
+    return await window.ipcRenderer.invoke(
+      fileKeys.getDefaultChatReceiveRootPath,
+    );
+  },
+
   // 读取本地json文件数据
   readLocalFileJson: async (filePath: string | false) => {
     if (!filePath) {

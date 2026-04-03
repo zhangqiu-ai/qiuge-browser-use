@@ -25,6 +25,7 @@ export type MessageType =
 // 聊天消息接口
 export interface ChatMessage {
   id: string;
+  conversation_id?: string;
   sender_id: string;
   receiver_id?: string;
   group_id?: string;
@@ -41,6 +42,23 @@ export interface ChatMessage {
   local_id?: string;
   created_at: string;
   updated_at: string;
+
+  attachment?: {
+    hash_sha256: string;
+    display_name: string;
+    mime_type: string;
+    size_bytes: number;
+    storage_status: "pending" | "available" | "expired" | "deleted";
+    download_url: string;
+    auto_receive: boolean;
+    delivery_status?:
+      | "pending"
+      | "in_progress"
+      | "received"
+      | "expired"
+      | "failed";
+    local_path?: string;
+  };
 
   // 数据引用字段
   reference_type?: string;
@@ -183,6 +201,11 @@ export interface FileUploadResponse {
   file_name: string;
   file_size: number;
   file_type: string;
+}
+
+export interface DeliveryAckPayload {
+  status: "received" | "failed";
+  failure_reason?: string;
 }
 
 export interface FolderSendResponse {

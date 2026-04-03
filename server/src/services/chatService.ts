@@ -1,8 +1,11 @@
 import fs from "fs/promises";
+import { createHash } from "crypto";
 import path from "path";
 import config from "../../../config";
 import type { ExtendedPrismaClient } from "../lib/prisma";
 import type {
+  ChatAttachmentMeta,
+  ChatDeliveryAckPayload,
   ChatListItem,
   ChatMessageCreate,
   ChatType,
@@ -11,6 +14,7 @@ import type {
 
 type DbMessage = {
   id: string;
+  conversation_id: string;
   sender_id: string;
   receiver_id: string | null;
   group_id: string | null;
@@ -27,11 +31,24 @@ type DbMessage = {
   read_by: string;
   is_deleted: boolean;
   is_recalled: boolean;
+  local_id: string | null;
   created_at: Date;
   updated_at: Date;
 };
 
+type AttachmentRefRecord = {
+  message_id: string;
+  display_name: string;
+  mime_type: string;
+  size_bytes: number;
+  blob: {
+    hash_sha256: string;
+    storage_status: string;
+  };
+};
+
 export class ChatService {
+  private static readonly RELAY_TTL_MS = 30 * 24 * 60 * 60 * 1000;
   private prisma: ExtendedPrismaClient;
   private wsHelper: ChatWsHelper | null = null;
 
@@ -45,6 +62,256 @@ export class ChatService {
 
   getConnectedUserIds(): string[] {
     return this.wsHelper?.getConnectedUserIds() || [];
+  }
+
+  async createBlobFromUpload(file: Express.Multer.File): Promise<{
+    hash_sha256: string;
+    file_name: string;
+    file_size: number;
+    file_type: string;
+  }> {
+    if (!file) {
+      throw new Error("file is required");
+    }
+
+    const normalizedOriginalName = this.normalizeIncomingFileName(
+      file.originalname,
+    );
+    const hashSha256 = createHash("sha256").update(file.buffer).digest("hex");
+    const existing = await this.prisma.chat_blob.findUnique({
+      where: { hash_sha256: hashSha256 },
+    });
+
+    if (!existing || existing.storage_status === "deleted") {
+      const relayStorageRoot = await this.getRelayBlobStoragePath();
+      const objectPath = this.buildRelayBlobObjectPath(hashSha256);
+      const absolutePath = path.join(relayStorageRoot, objectPath);
+      await fs.mkdir(path.dirname(absolutePath), { recursive: true });
+      await fs.writeFile(absolutePath, file.buffer);
+      const now = new Date();
+      const ttlAt = new Date(now.getTime() + ChatService.RELAY_TTL_MS);
+      await this.prisma.chat_blob.upsert({
+        where: { hash_sha256: hashSha256 },
+        update: {
+          size_bytes: file.size,
+          mime_type: file.mimetype || "application/octet-stream",
+          canonical_name: normalizedOriginalName,
+          storage_path: objectPath,
+          storage_status: "available",
+          available_until: ttlAt,
+          cleanup_after: ttlAt,
+          source_mode: "relay_frozen",
+        },
+        create: {
+          hash_sha256: hashSha256,
+          size_bytes: file.size,
+          mime_type: file.mimetype || "application/octet-stream",
+          canonical_name: normalizedOriginalName,
+          storage_path: objectPath,
+          storage_status: "available",
+          source_mode: "relay_frozen",
+          available_until: ttlAt,
+          cleanup_after: ttlAt,
+          ref_count: 0,
+        },
+      });
+    }
+
+    return {
+      hash_sha256: hashSha256,
+      file_name: normalizedOriginalName,
+      file_size: file.size,
+      file_type: file.mimetype || "application/octet-stream",
+    };
+  }
+
+  async getPendingDeliveries(currentUserId: string): Promise<{
+    data: unknown[];
+    count: number;
+  }> {
+    const deliveries = await this.prisma.chat_delivery.findMany({
+      where: {
+        recipient_user_id: currentUserId,
+        status: { in: ["pending", "failed", "in_progress"] },
+      },
+      include: {
+        message: true,
+      },
+      orderBy: { created_at: "asc" },
+    });
+    if (!deliveries.length) {
+      return { data: [], count: 0 };
+    }
+
+    const messageIds = deliveries.map((delivery) => delivery.message_id);
+    const attachmentMap = await this.getAttachmentMap(messageIds);
+    const deliveryMap = new Map(
+      deliveries.map((item) => [item.message_id, item]),
+    );
+    const senderIds = [
+      ...new Set(deliveries.map((delivery) => delivery.message.sender_id)),
+    ];
+    const senders = senderIds.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: senderIds } },
+          select: {
+            id: true,
+            username: true,
+            nickname: true,
+            email: true,
+            avatar: true,
+          },
+        })
+      : [];
+    const senderMap = new Map(senders.map((sender) => [sender.id, sender]));
+    const data = deliveries.map((delivery) =>
+      this.toApiMessage(
+        delivery.message as unknown as DbMessage,
+        senderMap.get(delivery.message.sender_id),
+        attachmentMap.get(delivery.message_id),
+        deliveryMap.get(delivery.message_id),
+      ),
+    );
+    return { data, count: data.length };
+  }
+
+  async acknowledgeDelivery(
+    currentUserId: string,
+    messageId: string,
+    payload: ChatDeliveryAckPayload,
+  ): Promise<{ message: string }> {
+    const delivery = await this.prisma.chat_delivery.findUnique({
+      where: {
+        message_id_recipient_user_id: {
+          message_id: messageId,
+          recipient_user_id: currentUserId,
+        },
+      },
+      include: {
+        message: {
+          include: {
+            attachment_refs: true,
+            deliveries: true,
+          },
+        },
+      },
+    });
+
+    if (!delivery) {
+      throw new Error("delivery not found");
+    }
+
+    const nextStatus = payload.status;
+    const now = new Date();
+    await this.prisma.chat_delivery.update({
+      where: { id: delivery.id },
+      data: {
+        status: nextStatus,
+        delivered_at: nextStatus === "received" ? now : null,
+        last_attempt_at: now,
+        failure_reason:
+          nextStatus === "failed" ? payload.failure_reason || "接收失败" : null,
+      },
+    });
+
+    if (nextStatus === "received" && delivery.message.attachment_refs[0]) {
+      const refreshedDeliveries = await this.prisma.chat_delivery.findMany({
+        where: { message_id: messageId },
+      });
+      const allReceived = refreshedDeliveries.every(
+        (item) => item.status === "received",
+      );
+      if (allReceived) {
+        const cleanupAfter = new Date(now.getTime() + ChatService.RELAY_TTL_MS);
+        await this.prisma.chat_blob.update({
+          where: {
+            hash_sha256: delivery.message.attachment_refs[0].blob_hash_sha256,
+          },
+          data: {
+            cleanup_after: cleanupAfter,
+            available_until: cleanupAfter,
+            storage_status: "available",
+          },
+        });
+      }
+    }
+
+    return { message: "success" };
+  }
+
+  async getBlobForMessage(
+    currentUserId: string,
+    messageId: string,
+  ): Promise<{ buffer: Buffer; mimeType: string; fileName: string } | null> {
+    const message = await this.prisma.chat_message.findFirst({
+      where: {
+        id: messageId,
+        is_deleted: false,
+        OR: [
+          { sender_id: currentUserId },
+          { receiver_id: currentUserId },
+          {
+            conversation: {
+              members: {
+                some: {
+                  user_id: currentUserId,
+                  left_at: null,
+                },
+              },
+            },
+          },
+        ],
+      },
+      include: {
+        attachment_refs: {
+          include: { blob: true },
+          take: 1,
+        },
+      },
+    });
+
+    const attachment = message?.attachment_refs?.[0];
+    const blob = attachment?.blob;
+    if (!message || !attachment || !blob) {
+      return null;
+    }
+    if (
+      blob.storage_status === "deleted" ||
+      blob.storage_status === "expired"
+    ) {
+      return null;
+    }
+
+    try {
+      if (message.sender_id !== currentUserId) {
+        await this.prisma.chat_delivery.updateMany({
+          where: {
+            message_id: messageId,
+            recipient_user_id: currentUserId,
+            status: { in: ["pending", "failed"] },
+          },
+          data: {
+            status: "in_progress",
+            last_attempt_at: new Date(),
+          },
+        });
+      }
+      const relayStorageRoot = await this.getRelayBlobStoragePath();
+      const filePath = path.resolve(
+        path.join(relayStorageRoot, blob.storage_path),
+      );
+      if (!filePath.startsWith(path.resolve(relayStorageRoot))) {
+        return null;
+      }
+      const buffer = await fs.readFile(filePath);
+      return {
+        buffer,
+        mimeType: attachment.mime_type || blob.mime_type,
+        fileName: attachment.display_name || blob.canonical_name,
+      };
+    } catch {
+      return null;
+    }
   }
 
   async storeUploadedFile(file: Express.Multer.File): Promise<{
@@ -422,6 +689,13 @@ export class ChatService {
     }
 
     const senderIds = [...new Set(messages.map((m) => m.sender_id))];
+    const attachmentMap = await this.getAttachmentMap(
+      messages.map((m) => m.id),
+    );
+    const deliveryMap = await this.getDeliveryMap(
+      messages.map((m) => m.id),
+      currentUserId,
+    );
     const senders = senderIds.length
       ? await this.prisma.user.findMany({
           where: { id: { in: senderIds } },
@@ -437,7 +711,12 @@ export class ChatService {
     const senderMap = new Map(senders.map((s) => [s.id, s]));
 
     const data = messages.map((msg) =>
-      this.toApiMessage(msg, senderMap.get(msg.sender_id)),
+      this.toApiMessage(
+        msg,
+        senderMap.get(msg.sender_id),
+        attachmentMap.get(msg.id),
+        deliveryMap.get(msg.id),
+      ),
     );
     return {
       data,
@@ -450,9 +729,57 @@ export class ChatService {
     };
   }
 
+  async sendUploadedFileMessage(
+    currentUserId: string,
+    uploadedFile: Express.Multer.File,
+    payload: {
+      receiver_id?: string;
+      group_id?: string;
+      content?: string;
+      local_id?: string;
+    },
+  ): Promise<unknown> {
+    const blobInfo = await this.createBlobFromUpload(uploadedFile);
+    const messageType = this.resolveMediaMessageType(blobInfo.file_type);
+    const defaultContent = `发送了${messageType === "image" ? "图片" : messageType === "audio" ? "音频" : messageType === "video" ? "视频" : "文件"}: ${blobInfo.file_name}`;
+    const createdMessage = await this.createMessage(
+      currentUserId,
+      {
+        receiver_id: payload.receiver_id,
+        group_id: payload.group_id,
+        content: payload.content || defaultContent,
+        message_type: messageType,
+        file_name: blobInfo.file_name,
+        file_size: blobInfo.file_size,
+        file_type: blobInfo.file_type,
+        local_id: payload.local_id,
+      },
+      { skipDispatch: true },
+    );
+    const messageId = (createdMessage as any).id as string;
+
+    await this.attachBlobToMessage(messageId, blobInfo.hash_sha256, {
+      display_name: blobInfo.file_name,
+      mime_type: blobInfo.file_type,
+      size_bytes: blobInfo.file_size,
+    });
+    await this.updateMessageFileUrlToBlob(messageId);
+
+    const enriched = await this.getMessageByIdForUser(currentUserId, messageId);
+    if (!enriched) {
+      return createdMessage;
+    }
+    await this.createDeliveryRecords(enriched as any);
+    await this.dispatchFileDeliveryEvents(enriched as any);
+    return enriched;
+  }
+
   async createMessage(
     currentUserId: string,
     payload: ChatMessageCreate,
+    options?: {
+      skipDispatch?: boolean;
+    },
   ): Promise<unknown> {
     const chatType: ChatType = payload.group_id ? "group" : "private";
     if (chatType === "private" && !payload.receiver_id) {
@@ -539,7 +866,11 @@ export class ChatService {
 
     const apiMessage = this.toApiMessage(created, sender || undefined);
 
-    if (chatType === "private" && payload.receiver_id) {
+    if (
+      !options?.skipDispatch &&
+      chatType === "private" &&
+      payload.receiver_id
+    ) {
       const unreadCountForReceiver = await this.getUnreadCount(
         conversationId,
         payload.receiver_id,
@@ -556,7 +887,7 @@ export class ChatService {
         },
       });
     }
-    if (chatType === "group" && payload.group_id) {
+    if (!options?.skipDispatch && chatType === "group" && payload.group_id) {
       const groupMembers = await this.prisma.chat_conversation_member.findMany({
         where: {
           conversation_id: conversationId,
@@ -584,14 +915,16 @@ export class ChatService {
         });
       }
     }
-    this.wsHelper?.sendToChatUser(currentUserId, {
-      type: "message_sent",
-      data: {
-        local_id: payload.local_id,
-        id: created.id,
-        timestamp: created.created_at.toISOString(),
-      },
-    });
+    if (!options?.skipDispatch) {
+      this.wsHelper?.sendToChatUser(currentUserId, {
+        type: "message_sent",
+        data: {
+          local_id: payload.local_id,
+          id: created.id,
+          timestamp: created.created_at.toISOString(),
+        },
+      });
+    }
 
     return apiMessage;
   }
@@ -672,13 +1005,24 @@ export class ChatService {
   ): Promise<{ message: string }> {
     const msg = await this.prisma.chat_message.findFirst({
       where: { id: messageId, is_deleted: false },
-      select: { id: true, sender_id: true },
+      include: {
+        attachment_refs: true,
+      },
     });
     if (!msg) throw new Error("消息不存在");
     if (msg.sender_id !== currentUserId) throw new Error("无权删除他人消息");
-    await this.prisma.chat_message.update({
-      where: { id: messageId },
-      data: { is_deleted: true },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.chat_message.update({
+        where: { id: messageId },
+        data: { is_deleted: true },
+      });
+      const attachment = msg.attachment_refs[0];
+      if (attachment) {
+        await tx.chat_blob.update({
+          where: { hash_sha256: attachment.blob_hash_sha256 },
+          data: { ref_count: { decrement: 1 } },
+        });
+      }
     });
     return { message: "success" };
   }
@@ -1276,25 +1620,284 @@ export class ChatService {
     });
   }
 
+  private async getAttachmentMap(
+    messageIds: string[],
+  ): Promise<Map<string, AttachmentRefRecord>> {
+    if (!messageIds.length) return new Map();
+    const attachments = await this.prisma.chat_attachment_ref.findMany({
+      where: { message_id: { in: messageIds } },
+      include: {
+        blob: {
+          select: {
+            hash_sha256: true,
+            storage_status: true,
+          },
+        },
+      },
+    });
+    return new Map(
+      attachments.map((attachment) => [attachment.message_id, attachment]),
+    );
+  }
+
+  private async getDeliveryMap(messageIds: string[], currentUserId: string) {
+    if (!messageIds.length) return new Map();
+    const deliveries = await this.prisma.chat_delivery.findMany({
+      where: {
+        message_id: { in: messageIds },
+        recipient_user_id: currentUserId,
+      },
+    });
+    return new Map(
+      deliveries.map((delivery) => [delivery.message_id, delivery]),
+    );
+  }
+
+  private async attachBlobToMessage(
+    messageId: string,
+    hashSha256: string,
+    input: {
+      display_name: string;
+      mime_type: string;
+      size_bytes: number;
+    },
+  ) {
+    await this.prisma.$transaction(async (tx) => {
+      await tx.chat_attachment_ref.upsert({
+        where: { message_id: messageId },
+        update: {
+          blob_hash_sha256: hashSha256,
+          display_name: input.display_name,
+          mime_type: input.mime_type,
+          size_bytes: input.size_bytes,
+          updated_at: new Date(),
+        },
+        create: {
+          message_id: messageId,
+          blob_hash_sha256: hashSha256,
+          display_name: input.display_name,
+          mime_type: input.mime_type,
+          size_bytes: input.size_bytes,
+        },
+      });
+      await tx.chat_blob.update({
+        where: { hash_sha256: hashSha256 },
+        data: {
+          storage_status: "available",
+          ref_count: { increment: 1 },
+        },
+      });
+    });
+  }
+
+  private async updateMessageFileUrlToBlob(messageId: string) {
+    const blobUrl = this.buildChatBlobUrl(messageId);
+    await this.prisma.chat_message.update({
+      where: { id: messageId },
+      data: {
+        file_url: blobUrl,
+      },
+    });
+  }
+
+  private async createDeliveryRecords(message: {
+    id: string;
+    conversation_id: string;
+    sender_id: string;
+    receiver_id?: string | null;
+    group_id?: string | null;
+  }) {
+    const recipients = await this.resolveDeliveryRecipients(
+      message.sender_id,
+      message.receiver_id || null,
+      message.group_id || null,
+      message.conversation_id,
+    );
+    if (!recipients.length) return;
+
+    await this.prisma.$transaction(
+      recipients.map((recipientId) =>
+        this.prisma.chat_delivery.upsert({
+          where: {
+            message_id_recipient_user_id: {
+              message_id: message.id,
+              recipient_user_id: recipientId,
+            },
+          },
+          update: {
+            status: "pending",
+            failure_reason: null,
+            updated_at: new Date(),
+          },
+          create: {
+            message_id: message.id,
+            recipient_user_id: recipientId,
+            status: "pending",
+          },
+        }),
+      ),
+    );
+  }
+
+  private async resolveDeliveryRecipients(
+    senderId: string,
+    receiverId: string | null,
+    groupId: string | null,
+    conversationId: string,
+  ): Promise<string[]> {
+    if (receiverId) return [receiverId];
+    if (!groupId) return [];
+    const members = await this.prisma.chat_conversation_member.findMany({
+      where: {
+        conversation_id: conversationId,
+        left_at: null,
+        user_id: { not: senderId },
+      },
+      select: { user_id: true },
+    });
+    return members.map((member) => member.user_id);
+  }
+
+  private async getMessageByIdForUser(
+    currentUserId: string,
+    messageId: string,
+  ) {
+    const message = await this.prisma.chat_message.findFirst({
+      where: { id: messageId, is_deleted: false },
+    });
+    if (!message) return null;
+    const attachmentMap = await this.getAttachmentMap([messageId]);
+    const deliveryMap = await this.getDeliveryMap([messageId], currentUserId);
+    const sender = await this.prisma.user.findUnique({
+      where: { id: message.sender_id },
+      select: {
+        id: true,
+        username: true,
+        nickname: true,
+        email: true,
+        avatar: true,
+      },
+    });
+    return this.toApiMessage(
+      message as unknown as DbMessage,
+      sender || undefined,
+      attachmentMap.get(messageId),
+      deliveryMap.get(messageId),
+    );
+  }
+
+  private async dispatchFileDeliveryEvents(message: any) {
+    const senderId = String(message.sender_id || "");
+    const receiverId = String(message.receiver_id || "");
+    const groupId = String(message.group_id || "");
+    const conversationId = groupId || receiverId;
+    const attachment = message.attachment;
+    const recipients = await this.resolveDeliveryRecipients(
+      senderId,
+      receiverId || null,
+      groupId || null,
+      message.group_id || message.conversation_id || conversationId,
+    );
+
+    for (const recipientId of recipients) {
+      const unreadCountForRecipient = await this.getUnreadCount(
+        message.group_id || message.conversation_id || conversationId,
+        recipientId,
+      );
+      this.wsHelper?.sendToChatUser(recipientId, {
+        type: "new_message",
+        data: {
+          ...message,
+          attachment: attachment
+            ? {
+                ...attachment,
+                delivery_status: "pending",
+              }
+            : undefined,
+        },
+      });
+      this.wsHelper?.sendToChatUser(recipientId, {
+        type: "file_delivery_pending",
+        data: {
+          message_id: message.id,
+          attachment,
+        },
+      });
+      this.wsHelper?.sendToChatUser(recipientId, {
+        type: "file_delivery_ready",
+        data: {
+          message_id: message.id,
+          attachment,
+        },
+      });
+      this.wsHelper?.sendToChatUser(recipientId, {
+        type: "unread_count_update",
+        data: {
+          chat_id: message.group_id ? message.group_id : senderId,
+          unread_count: unreadCountForRecipient,
+        },
+      });
+    }
+
+    this.wsHelper?.sendToChatUser(senderId, {
+      type: "message_sent",
+      data: {
+        local_id: message.local_id,
+        id: message.id,
+        timestamp: message.created_at,
+      },
+    });
+  }
+
+  private buildAttachmentMeta(
+    attachment: AttachmentRefRecord | undefined,
+    delivery?: { status: string } | null,
+  ): ChatAttachmentMeta | undefined {
+    if (!attachment) return undefined;
+    return {
+      hash_sha256: attachment.blob.hash_sha256,
+      display_name: attachment.display_name,
+      mime_type: attachment.mime_type,
+      size_bytes: attachment.size_bytes,
+      storage_status:
+        (attachment.blob.storage_status as
+          | "pending"
+          | "available"
+          | "expired"
+          | "deleted") || "pending",
+      download_url: this.buildChatBlobUrl(attachment.message_id),
+      auto_receive: this.shouldAutoReceiveMimeType(attachment.mime_type),
+      delivery_status: delivery?.status as any,
+    };
+  }
+
   private toApiMessage(
     message: DbMessage,
     sender?: any,
+    attachment?: AttachmentRefRecord,
+    delivery?: { status: string } | null,
   ): Record<string, unknown> {
+    const attachmentMeta = this.buildAttachmentMeta(attachment, delivery);
     return {
       id: message.id,
+      conversation_id: message.conversation_id,
       sender_id: message.sender_id,
       receiver_id: message.receiver_id || undefined,
       group_id: message.group_id || undefined,
       content: message.content || undefined,
       message_type: message.message_type,
-      file_url: this.normalizeFileUrl(message.file_url) || undefined,
-      file_name: message.file_name || undefined,
-      file_size: message.file_size || undefined,
-      file_type: message.file_type || undefined,
+      file_url:
+        attachmentMeta?.download_url ||
+        this.normalizeFileUrl(message.file_url) ||
+        undefined,
+      file_name: attachmentMeta?.display_name || message.file_name || undefined,
+      file_size: attachmentMeta?.size_bytes || message.file_size || undefined,
+      file_type: attachmentMeta?.mime_type || message.file_type || undefined,
       task_id: message.task_id || undefined,
       read_by: this.safeJsonArray(message.read_by),
       is_deleted: message.is_deleted,
       is_recalled: message.is_recalled,
+      local_id: message.local_id || undefined,
       created_at: message.created_at.toISOString(),
       updated_at: message.updated_at.toISOString(),
       reference_type: message.reference_type || undefined,
@@ -1312,6 +1915,7 @@ export class ChatService {
             avatar_url: this.buildUserAvatarUrl(sender.id, sender.avatar),
           }
         : undefined,
+      attachment: attachmentMeta,
     };
   }
 
@@ -1355,6 +1959,19 @@ export class ChatService {
   ): string | undefined {
     if (!userId || !avatar) return undefined;
     return config.apiPaths.user.getUserAvatar.replace("{id}", userId);
+  }
+
+  private async getRelayBlobStoragePath(): Promise<string> {
+    const baseDir = process.env.RESOURCES_PATH || process.cwd();
+    const storagePath = path.join(baseDir, "data", "chat-relay-blobs");
+    await fs.mkdir(storagePath, { recursive: true });
+    return storagePath;
+  }
+
+  private buildRelayBlobObjectPath(hashSha256: string): string {
+    const first = hashSha256.slice(0, 2) || "00";
+    const second = hashSha256.slice(2, 4) || "00";
+    return path.posix.join(first, second, `${hashSha256}.blob`);
   }
 
   private async getFileStoragePath(): Promise<string> {
@@ -1484,6 +2101,33 @@ export class ChatService {
     return pathTemplate
       .replace("{bucket_name}", "messages")
       .replace("{object_name}", encodedObjectPath);
+  }
+
+  private buildChatBlobUrl(messageId: string): string {
+    return (
+      config.apiPaths.chat.getBlob || "/api/v1/chat/files/blob/{message_id}"
+    ).replace("{message_id}", encodeURIComponent(messageId));
+  }
+
+  private shouldAutoReceiveMimeType(
+    mimeType: string | null | undefined,
+  ): boolean {
+    const normalized = String(mimeType || "");
+    return (
+      normalized.startsWith("image/") ||
+      normalized.startsWith("audio/") ||
+      normalized.startsWith("video/") ||
+      normalized === "application/pdf"
+    );
+  }
+
+  private resolveMediaMessageType(
+    mimeType: string,
+  ): "image" | "file" | "audio" | "video" {
+    if (mimeType.startsWith("image/")) return "image";
+    if (mimeType.startsWith("audio/")) return "audio";
+    if (mimeType.startsWith("video/")) return "video";
+    return "file";
   }
 
   private resolveFileExtension(

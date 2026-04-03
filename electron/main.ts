@@ -1,6 +1,6 @@
 // 导入开源组件
-import { app, BrowserWindow, dialog } from "electron";
-import { fileURLToPath } from "node:url";
+import { app, BrowserWindow, dialog, net, protocol } from "electron";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
 import WinState from "electron-win-state";
 import { autoUpdater } from "electron-updater";
@@ -29,6 +29,19 @@ electronApp.restart = () => {
   app.relaunch();
   app.exit();
 };
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: "local-media",
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      stream: true,
+      corsEnabled: true,
+    },
+  },
+]);
 
 // 初始化退出标志
 electronApp.isQuitting = false;
@@ -193,6 +206,21 @@ if (!gotTheLock) {
   app.whenReady().then(async () => {
     // 处理警告
     handleWarnings();
+
+    protocol.handle("local-media", (request) => {
+      try {
+        const localPath = decodeURIComponent(
+          request.url.replace(/^local-media:\/\//, ""),
+        );
+        if (!localPath) {
+          return new Response("Not found", { status: 404 });
+        }
+        return net.fetch(pathToFileURL(localPath).toString());
+      } catch (error) {
+        log.error("local-media 协议读取失败", error as Error);
+        return new Response("Not found", { status: 404 });
+      }
+    });
 
     // 只在生产模式下启动 Node.js 服务器
     // 开发模式下通过 nodemon 独立启动服务器

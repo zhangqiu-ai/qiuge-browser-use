@@ -90,11 +90,39 @@ const mainHandle = (mainWindow: BrowserWindow) => {
   );
 
   ipcMain.handle(
+    fileKeys.saveBinaryFile,
+    async (
+      _event,
+      rootDir: string,
+      preferredName: string,
+      base64Content: string,
+    ) => {
+      return await filesHandler.saveBinaryFile(
+        rootDir,
+        preferredName,
+        base64Content,
+      );
+    },
+  );
+
+  ipcMain.handle(fileKeys.getDefaultChatReceiveRootPath, async () => {
+    return await filesHandler.getDefaultChatReceiveRootPath();
+  });
+
+  ipcMain.handle(
     fileKeys.readLocalFileJson,
     async (_event, filePath: string) => {
       return await filesHandler.readLocalFileJson(filePath);
     },
   );
+
+  ipcMain.handle(fileKeys.openFile, async (_event, filePath: string) => {
+    return await filesHandler.openFile(filePath);
+  });
+
+  ipcMain.handle(fileKeys.fileExists, async (_event, filePath: string) => {
+    return await filesHandler.fileExists(filePath);
+  });
 
   // 应用相关
   ipcMain.handle(appKeys.getAppVersion, async () => {

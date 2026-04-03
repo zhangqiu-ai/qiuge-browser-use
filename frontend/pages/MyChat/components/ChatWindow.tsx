@@ -315,27 +315,16 @@ export const ChatWindow = memo<ChatWindowProps>(({ chatId }) => {
               await new Promise((resolve) => setTimeout(resolve, 200));
               updateProgress(30);
 
-              // 实际上传文件
+              // 实际上传文件并创建消息
               const { chatApi } = await import("../../../api/slice/chat");
-              const uploadResponse = await chatApi.messages.uploadFile(
-                pendingFile.file,
-              );
 
               updateProgress(80);
               await new Promise((resolve) => setTimeout(resolve, 100));
 
-              // 创建实际的消息到数据库，但不添加到本地列表（因为临时消息已经在显示）
-              const messageData = {
-                receiver_id: chatId,
-                content: `发送了${messageType === "image" ? "图片" : messageType === "audio" ? "音频" : messageType === "video" ? "视频" : "文件"}: ${pendingFile.file.name}`,
-                message_type: messageType,
-                file_url: uploadResponse.data.file_url,
-                file_name: uploadResponse.data.file_name,
-                file_size: uploadResponse.data.file_size,
-                file_type: uploadResponse.data.file_type,
-              };
-
-              const response = await chatApi.messages.create(messageData);
+              const response = await chatApi.messages.sendFileMessage(
+                pendingFile.file,
+                chatId,
+              );
 
               // 更新临时消息为成功状态，使用服务器返回的URL和真实ID
               updateProgress(100);

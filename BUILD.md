@@ -149,7 +149,7 @@ dist_electron/
 
 ```env
 # 数据库配置
-DATABASE_URL="file:./server/prisma/qiuge_helper.db"
+DATABASE_URL="file:./qiuge_helper.db"
 
 # 服务器端口
 BACKEND_PORT=8008

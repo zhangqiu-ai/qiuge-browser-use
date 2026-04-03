@@ -9,8 +9,7 @@ const run = (command) =>
     encoding: "utf8",
     env: {
       ...process.env,
-      DATABASE_URL:
-        process.env.DATABASE_URL || "file:./server/prisma/qiuge_helper.db",
+      DATABASE_URL: process.env.DATABASE_URL || "file:./qiuge_helper.db",
     },
   });
 

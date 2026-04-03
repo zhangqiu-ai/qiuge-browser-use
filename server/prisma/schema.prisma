@@ -733,13 +733,72 @@ model Chat_message {
   updated_at      DateTime @updatedAt
 
   // Relations
-  conversation Chat_conversation @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
+  conversation    Chat_conversation    @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
+  attachment_refs Chat_attachment_ref[]
+  deliveries      Chat_delivery[]
 
   @@index([conversation_id, created_at])
   @@index([sender_id])
   @@index([receiver_id])
   @@index([group_id])
   @@map("chat_message")
+}
+
+model Chat_blob {
+  hash_sha256   String   @id
+  size_bytes    Int
+  mime_type     String
+  canonical_name String
+  storage_path  String
+  storage_status String  @default("pending")
+  source_mode   String   @default("relay_frozen")
+  created_at    DateTime @default(now())
+  available_until DateTime?
+  cleanup_after DateTime?
+  ref_count     Int      @default(0)
+
+  attachment_refs Chat_attachment_ref[]
+
+  @@index([storage_status])
+  @@index([cleanup_after])
+  @@map("chat_blob")
+}
+
+model Chat_attachment_ref {
+  id            String   @id @default(uuid())
+  message_id     String
+  blob_hash_sha256 String
+  display_name  String
+  mime_type     String
+  size_bytes    Int
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  message Chat_message @relation(fields: [message_id], references: [id], onDelete: Cascade)
+  blob    Chat_blob    @relation(fields: [blob_hash_sha256], references: [hash_sha256], onDelete: Cascade)
+
+  @@unique([message_id])
+  @@index([blob_hash_sha256])
+  @@map("chat_attachment_ref")
+}
+
+model Chat_delivery {
+  id                String   @id @default(uuid())
+  message_id         String
+  recipient_user_id  String
+  status             String   @default("pending")
+  delivered_at       DateTime?
+  last_attempt_at    DateTime?
+  failure_reason     String?
+  created_at         DateTime @default(now())
+  updated_at         DateTime @updatedAt
+
+  message Chat_message @relation(fields: [message_id], references: [id], onDelete: Cascade)
+
+  @@unique([message_id, recipient_user_id])
+  @@index([recipient_user_id, status])
+  @@index([message_id])
+  @@map("chat_delivery")
 }
 
 /// Chat favorites

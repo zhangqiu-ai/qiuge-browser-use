@@ -12,6 +12,7 @@ import type {
   FolderSendResponse,
   ApiResponse,
   PaginationParams,
+  DeliveryAckPayload,
 } from "./types";
 
 // 聊天消息API
@@ -63,17 +64,40 @@ export const chatMessageApi = {
     receiverId?: string,
     groupId?: string,
     content?: string,
+    localId?: string,
   ): Promise<ApiResponse<ChatMessage>> => {
     const formData = new FormData();
     formData.append("file", file);
     if (receiverId) formData.append("receiver_id", receiverId);
     if (groupId) formData.append("group_id", groupId);
     if (content) formData.append("content", content);
+    if (localId) formData.append("local_id", localId);
 
     return myAxios.post(config.apiPaths.chat.sendFile, formData, {
       headers: { "Content-Type": "multipart/form-data" },
     });
   },
+
+  getPendingDeliveries: (): Promise<
+    ApiResponse<{ data: ChatMessage[]; count: number }>
+  > => myAxios.get(config.apiPaths.chat.getPendingDeliveries),
+
+  acknowledgeDelivery: (
+    messageId: string,
+    payload: DeliveryAckPayload,
+  ): Promise<ApiResponse<{ message: string }>> =>
+    myAxios.post(
+      config.apiPaths.chat.ackDelivery.replace("{message_id}", messageId),
+      payload,
+    ),
+
+  downloadBlob: (messageId: string) =>
+    myAxios.get(
+      config.apiPaths.chat.getBlob.replace("{message_id}", messageId),
+      {
+        responseType: "arraybuffer",
+      },
+    ),
 
   // 发送文件夹消息（单条消息）
   sendFolderMessage: (

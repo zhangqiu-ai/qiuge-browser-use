@@ -16,6 +16,9 @@ import type {
   UserTypingStatus,
 } from "../../api/slice/chat/types";
 import { userService } from "../../api/slice/user";
+import { userSettingApi } from "../../api/slice/user-setting";
+import { UserSettingKeys } from "../../api/slice/user-setting/types";
+import { rendererIpc } from "../../ipc";
 import { useAuthStore } from "./useAuthStore";
 import { idbManager } from "../../db";
 
@@ -102,6 +105,7 @@ export interface ChatMember {
 
 export interface Message {
   id: string;
+  conversationId?: string;
   chatId: string;
   type:
     | "text"
@@ -130,6 +134,16 @@ export interface Message {
   uploadStatus?: "uploading" | "success" | "failed";
   uploadProgress?: number;
   localFile?: File; // 用于预览本地文件
+  attachmentHash?: string;
+  attachmentStorageStatus?: "pending" | "available" | "expired" | "deleted";
+  deliveryStatus?:
+    | "pending"
+    | "in_progress"
+    | "received"
+    | "expired"
+    | "failed";
+  autoReceive?: boolean;
+  localPath?: string;
 
   // 数据引用字段
   referenceType?: string; // 引用类型 (customer, mold, project, etc.)
@@ -236,16 +250,16 @@ interface ChatState {
   // 文件上传
   uploadFile: (file: File) => Promise<string>;
   sendFileMessage: (
-    fileInfo: {
-      file_url: string;
-      file_name: string;
-      file_size: number;
-      file_type: string;
-      local_id?: string;
-    },
+    file: File,
     chatId: string,
     chatType: "private" | "group",
+    localId?: string,
   ) => Promise<void>;
+  syncPendingDeliveries: () => Promise<void>;
+  receiveAttachment: (
+    messageOrId: Message | string,
+    options?: { openAfterSave?: boolean; force?: boolean },
+  ) => Promise<string | null>;
 
   // 群组管理
   createGroupChat: (groupData: CreateGroupChatRequest) => Promise<string>;
@@ -306,9 +320,11 @@ interface ChatState {
 }
 
 const CHAT_MESSAGE_CACHE_PREFIX = "chat_messages_cache_v1";
+const CHAT_ATTACHMENT_LOCAL_PATH_PREFIX = "chat_attachment_local_path_v1";
 const CHAT_MESSAGE_CACHE_LIMIT = 150;
 const CHAT_MESSAGES_PAGE_SIZE = 80;
 let latestFetchMessagesRequestId = 0;
+const pendingAttachmentDownloads = new Map<string, Promise<string | null>>();
 
 interface ChatMessageCachePayload {
   version: number;
@@ -348,6 +364,77 @@ const readChatMessageCache = async (
   }
 };
 
+const getAttachmentLocalPathKey = (messageId: string) =>
+  `${CHAT_ATTACHMENT_LOCAL_PATH_PREFIX}:${messageId}`;
+
+const readAttachmentLocalPath = async (
+  messageId: string,
+): Promise<string | null> => {
+  try {
+    await idbManager.initIDB();
+    const value = (await idbManager.getData(
+      "settings",
+      getAttachmentLocalPathKey(messageId),
+    )) as { path?: string } | undefined;
+    return value?.path || null;
+  } catch {
+    return null;
+  }
+};
+
+const writeAttachmentLocalPath = async (
+  messageId: string,
+  localPath: string,
+): Promise<void> => {
+  try {
+    await idbManager.initIDB();
+    await idbManager.putData("settings", getAttachmentLocalPathKey(messageId), {
+      path: localPath,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch {
+    // ignore cache write failures
+  }
+};
+
+const hydrateAttachmentLocalPaths = async (
+  messages: Message[],
+): Promise<Message[]> => {
+  const hydrated = await Promise.all(
+    messages.map(async (msg) => {
+      if (!msg.attachmentHash) return msg;
+      const localPath =
+        msg.localPath || (await readAttachmentLocalPath(msg.id));
+      return localPath
+        ? {
+            ...msg,
+            localPath,
+            deliveryStatus: "received" as const,
+          }
+        : msg;
+    }),
+  );
+  return hydrated;
+};
+
+const getChatReceiveRootPath = async (): Promise<string> => {
+  try {
+    const setting = await userSettingApi.getUserSetting(
+      UserSettingKeys.CHAT_RECEIVE_ROOT_PATH,
+    );
+    const configured =
+      (setting?.setting_value?.rootPath as string | undefined) ||
+      (setting?.setting_value?.path as string | undefined) ||
+      "";
+    if (configured) {
+      return configured;
+    }
+  } catch {
+    // ignore and fallback
+  }
+  return rendererIpc.getDefaultChatReceiveRootPath();
+};
+
 const writeChatMessageCache = async (
   chatId: string,
   chatType: "private" | "group",
@@ -380,6 +467,7 @@ const mapApiMessageToLocal = (
   const currentUserId = userInfo?.id || "";
   return {
     id: msg.id,
+    conversationId: msg.conversation_id,
     chatId: chatType === "private" ? chatId : msg.group_id || "",
     type: msg.message_type,
     content: msg.content || "",
@@ -395,11 +483,16 @@ const mapApiMessageToLocal = (
     },
     isRead: msg.read_by.includes(currentUserId || ""),
     imageUrl: toDisplayFileUrl(msg.file_url),
-    fileName: msg.file_name,
-    fileSize: msg.file_size?.toString(),
+    fileName: msg.attachment?.display_name || msg.file_name,
+    fileSize: String(msg.attachment?.size_bytes || msg.file_size || ""),
     taskId: msg.task_id,
     isRecalled: msg.is_recalled,
     localId: msg.local_id,
+    attachmentHash: msg.attachment?.hash_sha256,
+    attachmentStorageStatus: msg.attachment?.storage_status,
+    deliveryStatus: msg.attachment?.delivery_status,
+    autoReceive: msg.attachment?.auto_receive,
+    localPath: msg.attachment?.local_path,
     referenceType: msg.reference_type,
     referenceId: msg.reference_id,
     referenceSnapshot: msg.reference_data
@@ -458,6 +551,16 @@ export const useChatStore = create<ChatState>((set, get) => ({
       wsManager.onMessage("unread_count_update", (data) => {
         console.log("📬 收到未读消息数更新:", data);
         get().updateUnreadCount(data.chat_id, data.unread_count);
+      });
+      wsManager.onMessage("file_delivery_pending", () => {
+        void get().syncPendingDeliveries();
+      });
+      wsManager.onMessage("file_delivery_ready", (data) => {
+        if (data?.message_id) {
+          void get()
+            .receiveAttachment(String(data.message_id))
+            .catch(() => undefined);
+        }
       });
       wsManager.onMessage("chat_list_refresh", (data) => {
         const currentUserId = useAuthStore.getState().userInfo?.id;
@@ -518,6 +621,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       wsManager.onMessage("connection_established", (data) => {
         console.log("🔗 WebSocket连接已建立:", data);
         set({ isConnected: true });
+        void get().syncPendingDeliveries();
       });
       wsManager.onMessage("error", (data) => {
         console.error("❌ WebSocket服务器错误:", data);
@@ -630,8 +734,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
       const response = await responsePromise;
 
       // 转换API消息格式为本地格式
-      const messages = response.data.data.map((msg: ApiChatMessage) =>
-        mapApiMessageToLocal(msg, chatId, chatType),
+      const messages = await hydrateAttachmentLocalPaths(
+        response.data.data.map((msg: ApiChatMessage) =>
+          mapApiMessageToLocal(msg, chatId, chatType),
+        ),
       );
       const hasMoreFromServer =
         typeof response.data.has_more === "boolean"
@@ -648,6 +754,15 @@ export const useChatStore = create<ChatState>((set, get) => ({
         currentMessagesChatKey: targetChatKey,
       });
       void writeChatMessageCache(chatId, chatType, messages);
+      messages
+        .filter(
+          (msg) => msg.autoReceive && msg.attachmentHash && !msg.localPath,
+        )
+        .forEach((msg) => {
+          void get()
+            .receiveAttachment(msg.id)
+            .catch(() => undefined);
+        });
     } catch (error) {
       if (requestId !== latestFetchMessagesRequestId) return;
       console.error("获取消息失败:", error);
@@ -680,8 +795,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
         limit: CHAT_MESSAGES_PAGE_SIZE,
         before,
       });
-      const olderMessages = response.data.data.map((msg: ApiChatMessage) =>
-        mapApiMessageToLocal(msg, chatId, chatType),
+      const olderMessages = await hydrateAttachmentLocalPaths(
+        response.data.data.map((msg: ApiChatMessage) =>
+          mapApiMessageToLocal(msg, chatId, chatType),
+        ),
       );
 
       const latestState = get();
@@ -926,19 +1043,180 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
   },
 
+  syncPendingDeliveries: async () => {
+    try {
+      const response = await chatApi.messages.getPendingDeliveries();
+      const pendingMessages = response.data.data || [];
+      for (const pending of pendingMessages) {
+        if (pending.attachment?.auto_receive) {
+          void get()
+            .receiveAttachment(String(pending.id))
+            .catch(() => undefined);
+        }
+      }
+    } catch (error) {
+      console.error("同步待接收文件失败:", error);
+    }
+  },
+
+  receiveAttachment: async (
+    messageOrId: Message | string,
+    options?: { openAfterSave?: boolean; force?: boolean },
+  ) => {
+    const messageId =
+      typeof messageOrId === "string" ? messageOrId : messageOrId.id;
+    const currentMessages = get().messages;
+    const localMessage =
+      typeof messageOrId === "string"
+        ? currentMessages.find((item) => item.id === messageId)
+        : messageOrId;
+
+    if (!options?.force) {
+      const cachedPath =
+        localMessage?.localPath || (await readAttachmentLocalPath(messageId));
+      if (cachedPath) {
+        if (options?.openAfterSave) {
+          await rendererIpc.openFile(cachedPath);
+        }
+        return cachedPath;
+      }
+    }
+
+    const existingPromise = pendingAttachmentDownloads.get(messageId);
+    if (existingPromise) {
+      return existingPromise;
+    }
+
+    const work = (async () => {
+      try {
+        const pendingResponse = await chatApi.messages.getPendingDeliveries();
+        const apiMessage =
+          pendingResponse.data.data.find((item) => item.id === messageId) ||
+          null;
+        const effectiveMessage =
+          apiMessage ||
+          (localMessage
+            ? {
+                id: localMessage.id,
+                file_name: localMessage.fileName,
+                file_type: localMessage.type,
+                attachment: localMessage.attachmentHash
+                  ? {
+                      display_name: localMessage.fileName || "附件",
+                      mime_type:
+                        localMessage.type === "image"
+                          ? "image/*"
+                          : localMessage.type === "audio"
+                            ? "audio/*"
+                            : localMessage.type === "video"
+                              ? "video/*"
+                              : "application/octet-stream",
+                    }
+                  : undefined,
+              }
+            : null);
+
+        if (!effectiveMessage) {
+          return null;
+        }
+
+        const response = await chatApi.messages.downloadBlob(messageId);
+        const arrayBuffer = response.data as ArrayBuffer;
+        const bytes = new Uint8Array(arrayBuffer);
+        let binary = "";
+        const chunkSize = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunkSize) {
+          binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+        }
+        const base64Content = btoa(binary);
+        const rootDir = await getChatReceiveRootPath();
+        const preferredName =
+          effectiveMessage.attachment?.display_name ||
+          effectiveMessage.file_name ||
+          "附件";
+        const saveResult = await rendererIpc.saveBinaryFile(
+          rootDir,
+          preferredName,
+          base64Content,
+        );
+
+        if (!saveResult?.ok || !saveResult.path) {
+          await chatApi.messages.acknowledgeDelivery(messageId, {
+            status: "failed",
+            failure_reason: saveResult?.error || "保存文件失败",
+          });
+          return null;
+        }
+
+        await writeAttachmentLocalPath(messageId, saveResult.path);
+        await chatApi.messages.acknowledgeDelivery(messageId, {
+          status: "received",
+        });
+
+        const nextMessages = get().messages.map((item) =>
+          item.id === messageId
+            ? {
+                ...item,
+                localPath: saveResult.path,
+                fileName: saveResult.fileName || item.fileName,
+                deliveryStatus: "received" as const,
+              }
+            : item,
+        );
+        set({ messages: nextMessages });
+        const currentChat = get().currentChat;
+        if (currentChat) {
+          void writeChatMessageCache(
+            currentChat.id,
+            currentChat.type,
+            nextMessages,
+          );
+        }
+
+        if (options?.openAfterSave) {
+          await rendererIpc.openFile(saveResult.path);
+        }
+        return saveResult.path as string;
+      } catch (error) {
+        console.error("接收文件失败:", error);
+        try {
+          await chatApi.messages.acknowledgeDelivery(messageId, {
+            status: "failed",
+            failure_reason: "接收文件失败",
+          });
+        } catch {
+          // ignore ack failures
+        }
+        return null;
+      } finally {
+        pendingAttachmentDownloads.delete(messageId);
+      }
+    })();
+
+    pendingAttachmentDownloads.set(messageId, work);
+    return work;
+  },
+
   // 发送文件消息
   sendFileMessage: async (
-    fileInfo: {
-      file_url: string;
-      file_name: string;
-      file_size: number;
-      file_type: string;
-      local_id?: string;
-    },
+    file: File,
     chatId: string,
     chatType: "private" | "group",
-    customContent?: string,
+    localId?: string,
   ) => {
+    const { userInfo } = useAuthStore.getState();
+    const tempMessageId = `temp_file_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const inferredType: Message["type"] = file.type.startsWith("image/")
+      ? "image"
+      : file.type.startsWith("audio/")
+        ? "audio"
+        : file.type.startsWith("video/")
+          ? "video"
+          : "file";
+    const activeChatKey = get().currentMessagesChatKey;
+    const targetChatKey = `${chatType}:${chatId}`;
+    const shouldShowTempMessage = activeChatKey === targetChatKey;
+
     try {
       if (chatType === "group") {
         const targetChat = get().chats.find((chat) => chat.id === chatId);
@@ -948,59 +1226,61 @@ export const useChatStore = create<ChatState>((set, get) => ({
         }
       }
 
-      // 确定消息类型
-      let messageType: "image" | "file" | "audio" | "video" = "file";
-      if (fileInfo.file_type.startsWith("image/")) {
-        messageType = "image";
-      } else if (fileInfo.file_type.startsWith("audio/")) {
-        messageType = "audio";
-      } else if (fileInfo.file_type.startsWith("video/")) {
-        messageType = "video";
+      if (shouldShowTempMessage) {
+        const tempMessage: Message = {
+          id: tempMessageId,
+          chatId,
+          type: inferredType,
+          content:
+            inferredType === "image"
+              ? `发送图片: ${file.name}`
+              : inferredType === "audio"
+                ? `发送音频: ${file.name}`
+                : inferredType === "video"
+                  ? `发送视频: ${file.name}`
+                  : `发送文件: ${file.name}`,
+          imageUrl:
+            inferredType === "image" ? URL.createObjectURL(file) : undefined,
+          fileName: file.name,
+          fileSize: String(file.size),
+          timestamp: new Date().toISOString(),
+          sender: {
+            id: userInfo?.id || "",
+            name:
+              userInfo?.nickname ||
+              userInfo?.username ||
+              userInfo?.email ||
+              "我",
+            avatar: undefined,
+          },
+          isRead: true,
+          localId,
+          uploadStatus: "uploading",
+          uploadProgress: 0,
+          localFile: file,
+        };
+        const tempMessages = [...get().messages, tempMessage];
+        set({ messages: tempMessages });
+        void writeChatMessageCache(chatId, chatType, tempMessages);
       }
 
-      // 创建消息数据 - 直接调用API而不是通过sendMessage
-      const defaultContent = `发送了${messageType === "image" ? "图片" : messageType === "audio" ? "音频" : messageType === "video" ? "视频" : "文件"}: ${fileInfo.file_name}`;
+      const response = await chatApi.messages.sendFileMessage(
+        file,
+        chatType === "private" ? chatId : undefined,
+        chatType === "group" ? chatId : undefined,
+        undefined,
+        localId,
+      );
 
-      const createData: MessageCreate = {
-        receiver_id: chatType === "private" ? chatId : undefined,
-        group_id: chatType === "group" ? chatId : undefined,
-        content: customContent || defaultContent,
-        message_type: messageType,
-        file_url: fileInfo.file_url,
-        file_name: fileInfo.file_name,
-        file_size: fileInfo.file_size,
-        file_type: fileInfo.file_type,
-        local_id: fileInfo.local_id,
-      };
-
-      // 直接调用API创建消息
-      const response = await chatApi.messages.create(createData);
-
-      // 添加到本地消息列表
-      // 后端现在直接返回MinIO预签名URL，无需额外处理
-      const newMessage: Message = {
-        id: response.data.id,
-        chatId,
-        type: response.data.message_type,
-        content: response.data.content || "",
-        timestamp: response.data.created_at,
-        sender: {
-          id: response.data.sender_id,
-          name: "我",
-          avatar: "",
-        },
-        isRead: true,
-        imageUrl: toDisplayFileUrl(response.data.file_url),
-        fileName: response.data.file_name,
-        fileSize: response.data.file_size?.toString(),
-        taskId: response.data.task_id,
-        localId: response.data.local_id,
-      };
-
-      console.log("📸 新消息文件URL:", response.data.file_url);
-
+      const newMessage = mapApiMessageToLocal(response.data, chatId, chatType);
+      newMessage.isRead = true;
+      if (["image", "audio", "video"].includes(inferredType)) {
+        newMessage.localFile = file;
+      }
       const { messages } = get();
-      const nextMessages = [...messages, newMessage];
+      const nextMessages = messages
+        .filter((msg) => msg.id !== newMessage.id && msg.id !== tempMessageId)
+        .concat(newMessage);
       set({ messages: nextMessages });
       void writeChatMessageCache(chatId, chatType, nextMessages);
 
@@ -1009,6 +1289,18 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
       console.log("✅ 文件消息发送成功");
     } catch (error) {
+      if (shouldShowTempMessage) {
+        const failedMessages = get().messages.map((msg) =>
+          msg.id === tempMessageId
+            ? {
+                ...msg,
+                uploadStatus: "failed" as const,
+              }
+            : msg,
+        );
+        set({ messages: failedMessages });
+        void writeChatMessageCache(chatId, chatType, failedMessages);
+      }
       console.error("发送文件消息失败:", error);
       message.error("发送文件消息失败");
       throw error;
@@ -1334,6 +1626,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     // 构建消息对象
     const newMessage: Message = {
       id: messageData.id,
+      conversationId: messageData.conversation_id,
       chatId:
         messageData.group_id ||
         messageData.receiver_id ||
@@ -1352,10 +1645,16 @@ export const useChatStore = create<ChatState>((set, get) => ({
       },
       isRead: false,
       imageUrl: toDisplayFileUrl(messageData.file_url),
-      fileName: messageData.file_name,
-      fileSize: messageData.file_size?.toString(),
+      fileName: messageData.attachment?.display_name || messageData.file_name,
+      fileSize: String(
+        messageData.attachment?.size_bytes || messageData.file_size || "",
+      ),
       taskId: messageData.task_id,
       localId: messageData.local_id,
+      attachmentHash: messageData.attachment?.hash_sha256,
+      attachmentStorageStatus: messageData.attachment?.storage_status,
+      deliveryStatus: messageData.attachment?.delivery_status,
+      autoReceive: messageData.attachment?.auto_receive,
 
       // 引用字段
       referenceType: messageData.reference_type,
@@ -1460,6 +1759,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
     // 刷新聊天列表以更新最后消息和未读数
     get().fetchChatList();
+
+    if (!isMyMessage && newMessage.autoReceive && newMessage.attachmentHash) {
+      void get()
+        .receiveAttachment(newMessage.id)
+        .catch(() => undefined);
+    }
   },
 
   // 处理任务更新
@@ -1609,7 +1914,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
         // 如果上传成功，更新最终的URL并清除本地文件引用
         if (status === "success" && finalUrl) {
           updatedMsg.imageUrl = toDisplayFileUrl(finalUrl);
-          delete updatedMsg.localFile;
+          if (updatedMsg.type !== "image") {
+            delete updatedMsg.localFile;
+          }
 
           // 如果提供了真实消息ID，更新消息ID
           if (realMessageId) {

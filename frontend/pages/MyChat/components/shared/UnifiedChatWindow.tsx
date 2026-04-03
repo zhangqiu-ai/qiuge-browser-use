@@ -371,20 +371,8 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
       // 发送文件
       for (const pendingFile of filesToSend) {
         try {
-          const { uploadFile, sendFileMessage } = useChatStore.getState();
-          const fileUrl = await uploadFile(pendingFile.file);
-
-          await sendFileMessage(
-            {
-              file_url: fileUrl,
-              file_name: pendingFile.file.name,
-              file_size: pendingFile.file.size,
-              file_type: pendingFile.file.type,
-              local_id: localId,
-            },
-            chatId,
-            chatType,
-          );
+          const { sendFileMessage } = useChatStore.getState();
+          await sendFileMessage(pendingFile.file, chatId, chatType, localId);
         } catch (error) {
           console.error("发送文件失败:", error);
           message.error(`发送文件 ${pendingFile.file.name} 失败`);

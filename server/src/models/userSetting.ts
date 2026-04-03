@@ -46,6 +46,7 @@ export const UserSettingKeys = {
   JOB_TASK_TABLE_VIEW_MODE: "job_task_table_view_mode",
   JOB_TASK_REMINDER_SETTINGS: "job_task_reminder_settings",
   GENERAL_STORAGE_SETTINGS: "general_storage_settings",
+  CHAT_RECEIVE_ROOT_PATH: "chat_receive_root_path",
   GENERAL_THEME: "general_theme",
   GENERAL_LANGUAGE: "general_language",
 } as const;

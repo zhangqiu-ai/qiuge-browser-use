@@ -1,6 +1,8 @@
 // Prisma 客户端实例
 
 import { PrismaClient } from "@prisma/client";
+import fs from "fs";
+import path from "path";
 import { jsonExtension } from "./prismaJsonExtension";
 
 // 定义 Extended Client 类型
@@ -16,6 +18,74 @@ const globalForPrisma = globalThis as unknown as {
   prisma: ExtendedPrismaClient | undefined;
 };
 
+const projectRoot = process.cwd();
+const defaultDbPath = path.join(
+  projectRoot,
+  "server",
+  "prisma",
+  "qiuge_helper.db",
+);
+
+const normalizeDatabaseUrl = (rawDatabaseUrl?: string): string | undefined => {
+  const trimmed = rawDatabaseUrl?.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+
+  if (!trimmed.startsWith("file:")) {
+    return trimmed;
+  }
+
+  const urlBody = trimmed.slice(5);
+  if (!urlBody || urlBody === ":memory:") {
+    return trimmed;
+  }
+
+  const suffixIndex = urlBody.search(/[?#]/);
+  const filePath = suffixIndex >= 0 ? urlBody.slice(0, suffixIndex) : urlBody;
+  const suffix = suffixIndex >= 0 ? urlBody.slice(suffixIndex) : "";
+
+  if (!filePath) {
+    return trimmed;
+  }
+
+  const isAbsolutePath =
+    path.isAbsolute(filePath) || /^[A-Za-z]:[\\/]/.test(filePath);
+
+  let resolvedPath: string;
+  if (isAbsolutePath) {
+    resolvedPath = filePath;
+  } else if (
+    filePath.startsWith("./server/prisma/") ||
+    filePath.startsWith("server/prisma/")
+  ) {
+    resolvedPath = path.resolve(projectRoot, filePath.replace(/^\.\//, ""));
+  } else {
+    resolvedPath = path.resolve(projectRoot, "server", "prisma", filePath);
+  }
+
+  return `file:${resolvedPath.replace(/\\/g, "/")}${suffix}`;
+};
+
+const ensureSqliteFileExists = (databaseUrl?: string): void => {
+  if (!databaseUrl?.startsWith("file:")) {
+    return;
+  }
+
+  const urlBody = databaseUrl.slice(5);
+  const suffixIndex = urlBody.search(/[?#]/);
+  const filePath = suffixIndex >= 0 ? urlBody.slice(0, suffixIndex) : urlBody;
+
+  if (!filePath || filePath === ":memory:" || !path.isAbsolute(filePath)) {
+    return;
+  }
+
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  if (!fs.existsSync(filePath)) {
+    fs.closeSync(fs.openSync(filePath, "a"));
+  }
+};
+
 // 获取 Prisma 客户端实例的函数
 // 使用惰性初始化模式，确保调用时环境变量已加载
 export const getPrismaClient = (): ExtendedPrismaClient => {
@@ -23,7 +93,11 @@ export const getPrismaClient = (): ExtendedPrismaClient => {
     return globalForPrisma.prisma;
   }
 
-  const databaseUrl = process.env.DATABASE_URL;
+  const databaseUrl =
+    normalizeDatabaseUrl(process.env.DATABASE_URL) ||
+    `file:${defaultDbPath.replace(/\\/g, "/")}`;
+  process.env.DATABASE_URL = databaseUrl;
+  ensureSqliteFileExists(databaseUrl);
 
   if (!databaseUrl) {
     console.warn(
