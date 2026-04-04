@@ -20,7 +20,10 @@ export class UserSettingRoutes {
 
   private setupRoutes() {
     // All routes require authentication
-    this.router.use(this.authMiddleware.authenticateToken);
+    this.router.use(
+      "/api/v1/user-settings",
+      this.authMiddleware.authenticateToken,
+    );
 
     // CRUD endpoints
     this.router.get(apiPaths.userSetting.getAll, this.getAll.bind(this));

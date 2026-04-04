@@ -239,9 +239,22 @@ export class UserService {
     }
   }
 
+  async getUserByLoginIdentifier(identifier: string): Promise<User | null> {
+    const normalizedIdentifier = identifier.trim();
+    if (!normalizedIdentifier) return null;
+
+    const userByEmail = await this.getUserByEmail(normalizedIdentifier);
+    if (userByEmail) return userByEmail;
+
+    return this.getUserByUsername(normalizedIdentifier);
+  }
+
   // 验证用户密码
-  async verifyPassword(email: string, password: string): Promise<User | null> {
-    const user = await this.getUserByEmail(email);
+  async verifyPassword(
+    identifier: string,
+    password: string,
+  ): Promise<User | null> {
+    const user = await this.getUserByLoginIdentifier(identifier);
     if (!user) return null;
 
     const isValid = await bcrypt.compare(password, user.hashed_password);
@@ -249,8 +262,11 @@ export class UserService {
   }
 
   // 认证用户（用于登录）
-  async authenticate(email: string, password: string): Promise<User | null> {
-    const user = await this.verifyPassword(email, password);
+  async authenticate(
+    identifier: string,
+    password: string,
+  ): Promise<User | null> {
+    const user = await this.verifyPassword(identifier, password);
     if (!user || !user.is_active) return null;
     return user;
   }

@@ -48,6 +48,24 @@
 - Production-facing desktop screens should default to terse UI copy. Do not surface implementation details, migration explanations, developer hints, or instructional paragraphs in the interface unless the user explicitly needs them to complete a risky action.
 - Prefer labels, state chips, and compact section titles over descriptive subtitles. If a screen still works after removing a sentence, remove it.
 - Settings, dialogs, and management panels should feel operational rather than tutorial. Keep helper text to the minimum needed for correctness, and avoid repeating the same meaning in both title and description.
+- Use Ant Design as a baseline, but do not let it constrain the final visual language when a better modern primitive or component library fits the screen.
+- Feel free to combine or replace Ant Design pieces with modern UI primitives when they improve the result, including Radix UI, shadcn/ui-style composition, Headless UI, Ark UI, Framer Motion, Lucide, Embla, cmdk, Recharts, or similar libraries.
+- Aim for a polished, Apple-like product feel: rounded geometry, soft borders, subtle shadows, layered surfaces, calm spacing, and restrained motion.
+- Prefer strong visual narrative over explanatory text when a screen benefits from it. Use hero areas, summary cards, status surfaces, illustrations, diagrams, and staged reveals to carry meaning.
+- Keep interfaces quiet by default. Let composition, hierarchy, and motion do the work before adding copy.
+- Avoid generic stock-dashboard aesthetics, harsh gradients, dense gray tables, and purple-on-white defaults unless the product explicitly calls for them.
+- Preserve functional behavior when redesigning existing screens, but feel free to modernize structure, spacing, color, and component choices so the result feels intentionally designed.
+
+### UI Delivery Checklist
+
+- Start with hierarchy, not component choice: define the primary surface, supporting surface, and action surface first.
+- Keep copy ruthless: delete every sentence, subtitle, or helper line that is not required for the task.
+- Use one clear accent color per screen unless multiple states or brand rules demand more.
+- Prefer rounded corners, soft borders, layered elevation, and spacious padding over dense boxed layouts.
+- Choose modern primitives when they improve the composition, even if Ant Design can technically do the job.
+- Use icons, chips, and compact labels before verbose text in toolbars, lists, drawers, and dialogs.
+- Add motion only when it clarifies state, transition, or affordance.
+- Check both light and dark surfaces for contrast, depth, and visual consistency before shipping.
 
 ## Database Migrations
 

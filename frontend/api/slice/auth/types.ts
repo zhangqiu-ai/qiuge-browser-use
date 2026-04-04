@@ -2,6 +2,7 @@
 export interface UserLoginRequest {
   username: string;
   password: string;
+  invitation_code?: string;
 }
 
 // 用户类型
@@ -28,6 +29,8 @@ export interface UserInfo {
   employee_id?: string | null;
   role_id?: string | null;
   role_name?: string | null;
+  package_key?: string | null;
+  package_name?: string | null;
   permissions: string[];
   allowed_route_keys?: string[];
 }
@@ -144,6 +147,8 @@ export interface CheckAvailabilityResponse {
 export interface ValidateInvitationResponse {
   valid: boolean;
   active: boolean;
-  year: number | null;
+  package_key: string | null;
+  package_name: string | null;
+  granted_modules: string[];
   message: string;
 }

@@ -113,6 +113,8 @@ export const Settings = () => {
     !config.appConfig.requireAuth ||
     !!userInfo?.is_admin ||
     !!userInfo?.is_superuser;
+  const canManageLicenses = !!userInfo?.is_superuser;
+  const licenseManagementPath = config.routeKeys.licenseManagement.path;
 
   const [activeCategory, setActiveCategory] =
     useState<SettingsCategory>("appearance");
@@ -641,6 +643,23 @@ export const Settings = () => {
             </Button>
           </div>
         </div>
+
+        {canManageLicenses && (
+          <div className="mt-5 rounded-2xl border border-black/5 px-5 py-4 flex items-center justify-between gap-4">
+            <div>
+              <Text strong className="block text-base">
+                邀请码授权
+              </Text>
+              <Text type="secondary">查看当前激活码、模块状态与切换记录</Text>
+            </div>
+            <Button
+              icon={<LockOutlined />}
+              onClick={() => navigate(licenseManagementPath)}
+            >
+              打开
+            </Button>
+          </div>
+        )}
       </Card>
     </div>
   );
@@ -654,26 +673,26 @@ export const Settings = () => {
           </div>
           <div>
             <Title level={4} className="!mb-0">
-              共享存储
+              存储
             </Title>
           </div>
         </div>
 
         <div className="rounded-2xl border border-black/5 px-5 py-4">
           <Text strong className="block text-base mb-2">
-            共享文件存储根目录
+            存储根目录
           </Text>
 
           <div className="mb-4">
             <Text type="secondary">
-              当前生效路径：{effectiveStoragePath || "使用系统默认路径"}
+              当前存储路径：{effectiveStoragePath || "使用系统默认路径"}
             </Text>
           </div>
 
           <div className="flex gap-2 flex-wrap">
             <Input
               value={baseStoragePath}
-              placeholder="使用系统默认路径"
+              placeholder="使用默认存储路径"
               readOnly
               className="flex-1 min-w-[320px]"
             />
@@ -689,7 +708,7 @@ export const Settings = () => {
               loading={storageLoading}
               disabled={!canManageStorage}
             >
-              应用设置
+              保存
             </Button>
           </div>
         </div>
@@ -726,11 +745,11 @@ export const Settings = () => {
         open
         onCancel={closeSettings}
         footer={null}
-        width={1000}
+        width={960}
         centered={false}
         destroyOnClose
         closable={false}
-        style={{ top: 56 }}
+        style={{ top: 76 }}
         styles={{
           content: {
             padding: 0,
@@ -747,17 +766,18 @@ export const Settings = () => {
         }}
       >
         <div className={`${isDarkMode ? "bg-[#111827]" : "bg-[#f7f8fb]"}`}>
-          <div className="flex min-h-[620px] max-h-[calc(100vh-132px)]">
+          <div className="flex min-h-[600px] max-h-[calc(100vh-176px)]">
             <aside
-              className={`w-[230px] border-r ${isDarkMode ? "border-white/10 bg-[#0f172a]" : "border-black/5 bg-white/80"} p-5`}
+              className={`w-[220px] border-r ${isDarkMode ? "border-white/10 bg-[#0f172a]" : "border-black/5 bg-white/80"} px-4 py-4`}
             >
-              <div className="mb-6">
+              <div className="mb-4 flex items-center justify-start">
                 <Button
                   type="text"
                   shape="circle"
                   size="large"
                   icon={<CloseOutlined />}
                   onClick={closeSettings}
+                  className="!ml-0 !flex !items-center !justify-center"
                 />
               </div>
 
@@ -801,7 +821,7 @@ export const Settings = () => {
               </div>
             </aside>
 
-            <section className="flex-1 p-6 max-h-[calc(100vh-132px)] overflow-y-auto">
+            <section className="flex-1 p-6 max-h-[calc(100vh-176px)] overflow-y-auto">
               {content}
             </section>
           </div>

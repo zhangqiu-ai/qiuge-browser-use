@@ -37,6 +37,15 @@ interface MainLayoutProps {
   SystemStatus?: React.ReactNode;
 }
 
+const PACKAGE_BADGE_STYLES: Record<
+  string,
+  { label: string; className: string }
+> = {
+  free: { label: "FREE", className: "tier-free" },
+  plus: { label: "PLUS", className: "tier-plus" },
+  pro: { label: "PRO", className: "tier-pro" },
+};
+
 export const MainLayout: React.FC<MainLayoutProps> = ({
   children,
   isDarkMode,
@@ -62,6 +71,20 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
     (state) => state.activateServerProfile,
   );
   const [avatarUrl, setAvatarUrl] = useState<string>("");
+
+  const titleBadge = useMemo(() => {
+    const packageKey = userInfo?.package_key?.toLowerCase();
+    if (!packageKey) return null;
+
+    const badgeConfig = PACKAGE_BADGE_STYLES[packageKey];
+    if (!badgeConfig) return null;
+
+    return (
+      <span className={`license-tier-badge ${badgeConfig.className}`}>
+        {badgeConfig.label}
+      </span>
+    );
+  }, [userInfo?.package_key]);
 
   // Only fetch avatar if authentication is required and user is logged in
   useEffect(() => {
@@ -94,7 +117,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
 
   const openSettingsModal = () => {
     navigate(config.routeKeys.settings.path, {
-      state: { backgroundLocation: location },
+      state: { backgroundLocation: location, overlay: "settings" },
     });
   };
 
@@ -258,6 +281,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
     <div className="flex flex-col h-screen">
       <CustomTitleBar
         title={t("title")}
+        titleBadge={titleBadge}
         isDarkMode={isDarkMode}
         systemStatus={SystemStatus}
         userAction={

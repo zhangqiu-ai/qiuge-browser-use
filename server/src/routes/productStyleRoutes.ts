@@ -26,7 +26,15 @@ export class ProductStyleRoutes {
 
   private setupRoutes() {
     // All routes require authentication
-    this.router.use(this.authMiddleware.authenticateToken);
+    const productStylesBasePath = apiPaths.productStyle.getAll;
+    this.router.use(
+      productStylesBasePath,
+      this.authMiddleware.authenticateToken,
+    );
+    this.router.use(
+      productStylesBasePath,
+      this.authMiddleware.requireLicensedModule("products"),
+    );
 
     // CRUD endpoints
     this.router.get(apiPaths.productStyle.getAll, this.list.bind(this));

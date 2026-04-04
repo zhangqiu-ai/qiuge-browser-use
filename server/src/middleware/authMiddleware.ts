@@ -25,6 +25,8 @@ interface UserCache {
 export class AuthMiddleware {
   private authService: AuthService;
   private userCache: Map<string, UserCache> = new Map();
+  private moduleCache: { enabledKeys: Set<string>; timestamp: number } | null =
+    null;
   private readonly CACHE_TTL = 5000; // 缓存 5 秒
 
   constructor(authService: AuthService) {
@@ -275,6 +277,54 @@ export class AuthMiddleware {
       }
 
       next();
+    };
+  };
+
+  requireLicensedModule = (moduleKey: string) => {
+    return async (req: Request, res: Response, next: NextFunction) => {
+      if (!req.user) {
+        return res.status(401).json({
+          error: "未认证",
+          message: "请先登录",
+        });
+      }
+
+      try {
+        const now = Date.now();
+        if (
+          this.moduleCache &&
+          now - this.moduleCache.timestamp < this.CACHE_TTL
+        ) {
+          if (this.moduleCache.enabledKeys.has(moduleKey)) {
+            return next();
+          }
+          return res.status(403).json({
+            error: "模块未授权",
+            message: `模块 ${moduleKey} 当前未启用`,
+          });
+        }
+
+        const enabledModuleKeys = new Set(
+          await this.authService.getEnabledModuleKeys(),
+        );
+        this.moduleCache = {
+          enabledKeys: enabledModuleKeys,
+          timestamp: now,
+        };
+
+        if (!enabledModuleKeys.has(moduleKey)) {
+          return res.status(403).json({
+            error: "模块未授权",
+            message: `模块 ${moduleKey} 当前未启用`,
+          });
+        }
+        next();
+      } catch (error) {
+        console.error("模块授权校验失败:", error);
+        return res.status(500).json({
+          error: "模块授权校验失败",
+        });
+      }
     };
   };
 }

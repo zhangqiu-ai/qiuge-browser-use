@@ -1,6 +1,7 @@
 import { Request, Response, Router } from "express";
 import { randomUUID } from "crypto";
 import config from "../../../config";
+import { AuthMiddleware } from "../middleware/authMiddleware";
 
 const apiPaths = config.apiPaths;
 
@@ -51,17 +52,28 @@ const defaultTypes = (): PositionTypeItem[] => [
 export class PositionTypeRoutes {
   private router: Router;
   private items: PositionTypeItem[];
+  private authMiddleware: AuthMiddleware;
 
-  constructor() {
+  constructor(authMiddleware: AuthMiddleware) {
     this.router = Router();
     this.items = defaultTypes();
+    this.authMiddleware = authMiddleware;
     this.setupRoutes();
   }
 
   private setupRoutes() {
+    const positionTypesBasePath = apiPaths.positionType.getAll;
     const getOnePath = apiPaths.positionType.getOne.replace("{id}", ":id");
     const updatePath = apiPaths.positionType.update.replace("{id}", ":id");
     const deletePath = apiPaths.positionType.delete.replace("{id}", ":id");
+    this.router.use(
+      positionTypesBasePath,
+      this.authMiddleware.authenticateToken,
+    );
+    this.router.use(
+      positionTypesBasePath,
+      this.authMiddleware.requireLicensedModule("admin_tools"),
+    );
     this.router.get(apiPaths.positionType.getAll, this.getAll.bind(this));
     this.router.get(getOnePath, this.getOne.bind(this));
     this.router.post(apiPaths.positionType.create, this.create.bind(this));

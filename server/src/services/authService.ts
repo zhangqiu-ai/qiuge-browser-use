@@ -3,19 +3,23 @@
 import jwt from "jsonwebtoken";
 import bcrypt from "bcrypt";
 import { UserService } from "./userService";
+import { LicenseService } from "./licenseService";
 import {
   LoginRequest,
   TokenResponse,
   JwtPayload,
   AuthConfig,
 } from "../models/auth";
+import type { InvitationActivationRead } from "../models/license";
 
 export class AuthService {
   private userService: UserService;
+  private licenseService: LicenseService;
   private config: AuthConfig;
 
   constructor(userService: UserService, config: AuthConfig) {
     this.userService = userService;
+    this.licenseService = new LicenseService(userService.getClient());
     this.config = {
       ...config,
       jwtSecret: (config.jwtSecret || "").trim(),
@@ -29,33 +33,35 @@ export class AuthService {
 
   // 用户登录认证
   async authenticate(loginData: LoginRequest): Promise<TokenResponse | null> {
-    try {
-      const user = await this.userService.verifyPassword(
-        loginData.username, // username 对应 email
-        loginData.password,
-      );
+    const user = await this.userService.verifyPassword(
+      loginData.username,
+      loginData.password,
+    );
 
-      if (!user) {
-        return null;
-      }
-
-      if (!user.is_active) {
-        throw new Error("用户账户已被禁用");
-      }
-
-      // 生成 JWT token
-      const token = await this.generateToken(user);
-
-      return {
-        access_token: token,
-        token_type: "bearer",
-        expires_in: this.getTokenExpiration(),
-        user_id: user.id,
-      };
-    } catch (error) {
-      console.error("认证失败:", error);
+    if (!user) {
       return null;
     }
+
+    if (!user.is_active) {
+      throw new Error("用户账户已被禁用");
+    }
+
+    if (loginData.invitation_code?.trim()) {
+      await this.activateInvitationCode(loginData.invitation_code, {
+        userId: user.id,
+        email: user.email,
+      });
+    }
+
+    // 生成 JWT token
+    const token = await this.generateToken(user);
+
+    return {
+      access_token: token,
+      token_type: "bearer",
+      expires_in: this.getTokenExpiration(),
+      user_id: user.id,
+    };
   }
 
   // 生成 JWT token
@@ -169,17 +175,16 @@ export class AuthService {
       }
     }
 
+    const licensedPermissionCodes =
+      await this.licenseService.getLicensedPermissionCodes();
+    if (licensedPermissionCodes.length === 0) return [];
+
     if (isAdmin || isSuperuser) {
-      const allDefinitions = await client.permission_definition.findMany({
-        where: { is_active: true },
-        select: { code: true },
-      });
-      allDefinitions.forEach((item: { code: string }) =>
-        granted.add(item.code),
-      );
+      return Array.from(new Set(licensedPermissionCodes));
     }
 
-    return Array.from(granted);
+    const licensedSet = new Set(licensedPermissionCodes);
+    return Array.from(granted).filter((code) => licensedSet.has(code));
   }
 
   async getAllowedRouteKeys(
@@ -194,6 +199,9 @@ export class AuthService {
       isSuperuser,
     );
     if (permissionCodes.length === 0) return [];
+    const enabledRouteKeys = new Set(
+      await this.licenseService.getEnabledRouteKeys(),
+    );
     const definitions = await client.permission_definition.findMany({
       where: {
         code: { in: permissionCodes },
@@ -209,9 +217,36 @@ export class AuthService {
         .split(",")
         .map((key) => key.trim())
         .filter(Boolean)
+        .filter((key) => enabledRouteKeys.has(key))
         .forEach((key) => routeKeys.add(key));
     });
     return Array.from(routeKeys);
+  }
+
+  async isModuleEnabled(moduleKey: string): Promise<boolean> {
+    return this.licenseService.isModuleEnabled(moduleKey);
+  }
+
+  async getEnabledModuleKeys(): Promise<string[]> {
+    return this.licenseService.getEnabledModuleKeys();
+  }
+
+  async getEnabledRouteKeys(): Promise<string[]> {
+    return this.licenseService.getEnabledRouteKeys();
+  }
+
+  async activateInvitationCode(
+    code: string,
+    operator?: { userId?: string | null; email?: string | null },
+  ): Promise<InvitationActivationRead> {
+    return this.licenseService.activateInvitationCode(
+      { invitation_code: code },
+      operator,
+    );
+  }
+
+  async getCurrentActivation(): Promise<InvitationActivationRead | null> {
+    return this.licenseService.getCurrentActivation();
   }
 
   // 获取 token 过期时间（秒）

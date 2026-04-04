@@ -1,5 +1,6 @@
 import { Request, Response, Router } from "express";
 import config from "../../../config";
+import { AuthMiddleware } from "../middleware/authMiddleware";
 
 const apiPaths = config.apiPaths;
 
@@ -21,17 +22,25 @@ type PositionApiItem = {
 export class PositionRoutes {
   private router: Router;
   private prisma: any;
+  private authMiddleware: AuthMiddleware;
 
-  constructor(prisma: any) {
+  constructor(prisma: any, authMiddleware: AuthMiddleware) {
     this.router = Router();
     this.prisma = prisma;
+    this.authMiddleware = authMiddleware;
     this.setupRoutes();
   }
 
   private setupRoutes() {
+    const positionsBasePath = apiPaths.position.getAll;
     const getOnePath = apiPaths.position.getOne.replace("{id}", ":id");
     const updatePath = apiPaths.position.update.replace("{id}", ":id");
     const deletePath = apiPaths.position.delete.replace("{id}", ":id");
+    this.router.use(positionsBasePath, this.authMiddleware.authenticateToken);
+    this.router.use(
+      positionsBasePath,
+      this.authMiddleware.requireLicensedModule("admin_tools"),
+    );
     this.router.get(apiPaths.position.getAll, this.getAll.bind(this));
     this.router.get(getOnePath, this.getOne.bind(this));
     this.router.post(apiPaths.position.create, this.create.bind(this));

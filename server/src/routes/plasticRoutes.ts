@@ -2,20 +2,30 @@ import { Router, Request, Response } from "express";
 import config from "../../../config";
 import { PlasticService } from "../services/plasticService";
 import { PlasticCreate, PlasticQuery, PlasticUpdate } from "../models/plastic";
+import { AuthMiddleware } from "../middleware/authMiddleware";
 
 const apiPaths = config.apiPaths;
 
 export class PlasticRoutes {
   private router: Router;
   private service: PlasticService;
+  private authMiddleware: AuthMiddleware;
 
-  constructor(service: PlasticService) {
+  constructor(service: PlasticService, authMiddleware: AuthMiddleware) {
     this.router = Router();
     this.service = service;
+    this.authMiddleware = authMiddleware;
     this.setupRoutes();
   }
 
   private setupRoutes() {
+    const plasticsBasePath = apiPaths.plastic.getAll;
+    this.router.use(plasticsBasePath, this.authMiddleware.authenticateToken);
+    this.router.use(
+      plasticsBasePath,
+      this.authMiddleware.requireLicensedModule("materials"),
+    );
+
     // CRUD endpoints
     this.router.get(apiPaths.plastic.getAll, this.list.bind(this));
     this.router.get(

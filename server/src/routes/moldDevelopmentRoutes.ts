@@ -24,7 +24,15 @@ export class MoldDevelopmentRoutes {
 
   private setupRoutes() {
     // All routes require authentication
-    this.router.use(this.authMiddleware.authenticateToken);
+    const moldDevelopmentsBasePath = apiPaths.moldDevelopment.getAll;
+    this.router.use(
+      moldDevelopmentsBasePath,
+      this.authMiddleware.authenticateToken,
+    );
+    this.router.use(
+      moldDevelopmentsBasePath,
+      this.authMiddleware.requireLicensedModule("mold_management"),
+    );
 
     // CRUD endpoints
     this.router.get(apiPaths.moldDevelopment.getAll, this.list.bind(this));

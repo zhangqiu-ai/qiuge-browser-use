@@ -24,7 +24,12 @@ export class CustomerRoutes {
 
   private setupRoutes() {
     // All routes require authentication
-    this.router.use(this.authMiddleware.authenticateToken);
+    const customersBasePath = apiPaths.customer.getCustomers;
+    this.router.use(customersBasePath, this.authMiddleware.authenticateToken);
+    this.router.use(
+      customersBasePath,
+      this.authMiddleware.requireLicensedModule("partners"),
+    );
 
     // CRUD endpoints
     this.router.get(apiPaths.customer.getCustomers, this.list.bind(this));

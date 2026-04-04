@@ -21,7 +21,12 @@ export class FavoriteRoutes {
   }
 
   private setupRoutes() {
-    this.router.use(this.authMiddleware.authenticateToken);
+    const favoritesBasePath = apiPaths.favorite.list;
+    this.router.use(favoritesBasePath, this.authMiddleware.authenticateToken);
+    this.router.use(
+      favoritesBasePath,
+      this.authMiddleware.requireLicensedModule("chat"),
+    );
 
     this.router.post(
       apiPaths.favorite.createFromMessage.replace("{messageId}", ":messageId"),

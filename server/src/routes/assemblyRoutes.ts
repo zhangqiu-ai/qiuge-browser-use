@@ -24,7 +24,12 @@ export class AssemblyRoutes {
 
   private setupRoutes() {
     // All routes require authentication
-    this.router.use(this.authMiddleware.authenticateToken);
+    const assembliesBasePath = apiPaths.assembly.getAll;
+    this.router.use(assembliesBasePath, this.authMiddleware.authenticateToken);
+    this.router.use(
+      assembliesBasePath,
+      this.authMiddleware.requireLicensedModule("products"),
+    );
 
     // CRUD endpoints
     this.router.get(apiPaths.assembly.getAll, this.list.bind(this));

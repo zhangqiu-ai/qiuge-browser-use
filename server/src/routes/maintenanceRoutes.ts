@@ -18,8 +18,13 @@ export class MaintenanceRoutes {
   }
 
   private setupRoutes(): void {
-    this.router.use(this.authMiddleware.authenticateToken);
-    this.router.use(this.authMiddleware.requireAdmin);
+    const maintenanceBasePath = "/api/v1/maintenance";
+    this.router.use(maintenanceBasePath, this.authMiddleware.authenticateToken);
+    this.router.use(maintenanceBasePath, this.authMiddleware.requireAdmin);
+    this.router.use(
+      maintenanceBasePath,
+      this.authMiddleware.requireLicensedModule("backend_scheduler"),
+    );
     this.router.get(
       "/api/v1/maintenance/tasks",
       this.getTasksStatus.bind(this),

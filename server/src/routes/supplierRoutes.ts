@@ -6,20 +6,30 @@ import {
   SupplierQuery,
   SupplierUpdate,
 } from "../models/supplier";
+import { AuthMiddleware } from "../middleware/authMiddleware";
 
 const apiPaths = config.apiPaths;
 
 export class SupplierRoutes {
   private router: Router;
   private service: SupplierService;
+  private authMiddleware: AuthMiddleware;
 
-  constructor(service: SupplierService) {
+  constructor(service: SupplierService, authMiddleware: AuthMiddleware) {
     this.router = Router();
     this.service = service;
+    this.authMiddleware = authMiddleware;
     this.setupRoutes();
   }
 
   private setupRoutes() {
+    const suppliersBasePath = "/api/v1/suppliers";
+    this.router.use(suppliersBasePath, this.authMiddleware.authenticateToken);
+    this.router.use(
+      suppliersBasePath,
+      this.authMiddleware.requireLicensedModule("partners"),
+    );
+
     // CRUD endpoints
     this.router.get(apiPaths.supplier.getAll, this.list.bind(this));
     this.router.get(apiPaths.supplier.getSimple, this.listSimple.bind(this));

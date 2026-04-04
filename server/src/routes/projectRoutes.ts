@@ -20,7 +20,12 @@ export class ProjectRoutes {
 
   private setupRoutes() {
     // All routes require authentication
-    this.router.use(this.authMiddleware.authenticateToken);
+    const projectsBasePath = apiPaths.project.getAll;
+    this.router.use(projectsBasePath, this.authMiddleware.authenticateToken);
+    this.router.use(
+      projectsBasePath,
+      this.authMiddleware.requireLicensedModule("business"),
+    );
 
     // CRUD endpoints
     this.router.get(apiPaths.project.getAll, this.list.bind(this));

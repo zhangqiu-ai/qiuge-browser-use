@@ -66,3 +66,7 @@ export * from "./slice/maintenance/types";
 
 // Favorite
 export * from "./slice/favorite";
+
+// License
+export * from "./slice/license";
+export * from "./slice/license/types";

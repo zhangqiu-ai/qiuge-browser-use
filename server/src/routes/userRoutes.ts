@@ -49,10 +49,20 @@ export class UserRoutes {
     const userAvatarPath = apiPaths.user.getUserAvatar.replace("{id}", ":id");
 
     // 获取所有用户
-    this.router.get(apiPaths.user.getAll, this.getAllUsers.bind(this));
+    this.router.get(
+      apiPaths.user.getAll,
+      this.authMiddleware.authenticateToken,
+      this.authMiddleware.requireLicensedModule("admin_tools"),
+      this.getAllUsers.bind(this),
+    );
 
     // 获取用户基本信息列表
-    this.router.get(apiPaths.user.getBasic, this.getUsersBasic.bind(this));
+    this.router.get(
+      apiPaths.user.getBasic,
+      this.authMiddleware.authenticateToken,
+      this.authMiddleware.requireLicensedModule("admin_tools"),
+      this.getUsersBasic.bind(this),
+    );
 
     // 公开端点（无需认证）需要放在动态 :id 路由之前，避免被 /users/:id 吞掉
     this.router.get(
@@ -63,19 +73,26 @@ export class UserRoutes {
     this.router.get(userAvatarPath, this.getUserAvatar.bind(this));
 
     // 根据ID获取用户
-    this.router.get(userGetOnePath, this.getUserById.bind(this));
+    this.router.get(
+      userGetOnePath,
+      this.authMiddleware.authenticateToken,
+      this.authMiddleware.requireLicensedModule("admin_tools"),
+      this.getUserById.bind(this),
+    );
 
     // 创建用户
     this.router.post(
       apiPaths.user.create,
-      this.authMiddleware.optionalAuth,
+      this.authMiddleware.authenticateToken,
+      this.authMiddleware.requireLicensedModule("admin_tools"),
       this.createUser.bind(this),
     );
 
     // 更新用户
     this.router.put(
       userUpdatePath,
-      this.authMiddleware.optionalAuth,
+      this.authMiddleware.authenticateToken,
+      this.authMiddleware.requireLicensedModule("admin_tools"),
       this.updateUser.bind(this),
     );
 
@@ -86,15 +103,40 @@ export class UserRoutes {
     this.router.put(userUpdatePasswordPath, this.updatePassword.bind(this));
 
     // 删除用户
-    this.router.delete(userDeletePath, this.deleteUser.bind(this));
+    this.router.delete(
+      userDeletePath,
+      this.authMiddleware.authenticateToken,
+      this.authMiddleware.requireLicensedModule("admin_tools"),
+      this.deleteUser.bind(this),
+    );
 
     // 获取用户角色
-    this.router.get(userRolePath, this.getUserRole.bind(this));
+    this.router.get(
+      userRolePath,
+      this.authMiddleware.authenticateToken,
+      this.authMiddleware.requireLicensedModule("admin_tools"),
+      this.getUserRole.bind(this),
+    );
 
     // 获取用户职务
-    this.router.get(userPositionsPath, this.getUserPositions.bind(this));
-    this.router.get(userPermissionsPath, this.getUserPermissions.bind(this));
-    this.router.put(userPermissionsPath, this.setUserPermissions.bind(this));
+    this.router.get(
+      userPositionsPath,
+      this.authMiddleware.authenticateToken,
+      this.authMiddleware.requireLicensedModule("admin_tools"),
+      this.getUserPositions.bind(this),
+    );
+    this.router.get(
+      userPermissionsPath,
+      this.authMiddleware.authenticateToken,
+      this.authMiddleware.requireLicensedModule("admin_tools"),
+      this.getUserPermissions.bind(this),
+    );
+    this.router.put(
+      userPermissionsPath,
+      this.authMiddleware.authenticateToken,
+      this.authMiddleware.requireLicensedModule("admin_tools"),
+      this.setUserPermissions.bind(this),
+    );
   }
 
   // 获取所有用户

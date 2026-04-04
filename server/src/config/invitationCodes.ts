@@ -1,145 +1,174 @@
-/**
- * 邀请码配置（后端验证）
- * 格式：年份(4位) + 随机数字(4位) = 8位
- * 规则：邀请码只能在对应年份内使用
- */
+import { MODULE_CATALOG, type ModuleKey } from "./moduleCatalog";
+import { GENERATED_INVITATION_CODE_GROUPS } from "./generatedInvitationCodes";
 
-// 2025年邀请码 (25个)
-export const INVITATION_CODES_2025 = [
-  "20251001",
-  "20252847",
-  "20253692",
-  "20254138",
-  "20255726",
-  "20256394",
-  "20257052",
-  "20258461",
-  "20259283",
-  "20250174",
-  "20251539",
-  "20252680",
-  "20253917",
-  "20254265",
-  "20255803",
-  "20256471",
-  "20257329",
-  "20258056",
-  "20259642",
-  "20250718",
-  "20251894",
-  "20252306",
-  "20253475",
-  "20254921",
-  "20255687",
-  "20256767",
-];
+export interface InvitationCodeDefinition {
+  code: string;
+  packageKey: string;
+  packageName: string;
+  grantedModules: string[];
+  description?: string;
+}
 
-// 2026年邀请码 (25个)
-export const INVITATION_CODES_2026 = [
-  "20261023",
-  "20262859",
-  "20263471",
-  "20264106",
-  "20265738",
-  "20266392",
-  "20267084",
-  "20268527",
-  "20269150",
-  "20260246",
-  "20261683",
-  "20262917",
-  "20263504",
-  "20264872",
-  "20265319",
-  "20266045",
-  "20267761",
-  "20268293",
-  "20269608",
-  "20260534",
-  "20261976",
-  "20262418",
-  "20263862",
-  "20264597",
-  "20265103",
-  "20266767",
-];
+type PackageModuleSwitches = Record<ModuleKey, boolean>;
 
-// 所有有效邀请码
-export const ALL_INVITATION_CODES = [
-  ...INVITATION_CODES_2025,
-  ...INVITATION_CODES_2026,
-];
+const createModuleSwitches = (
+  overrides: Partial<PackageModuleSwitches>,
+): PackageModuleSwitches => {
+  const baseSwitches = MODULE_CATALOG.reduce<PackageModuleSwitches>(
+    (result, item) => {
+      result[item.key as ModuleKey] = false;
+      return result;
+    },
+    {} as PackageModuleSwitches,
+  );
 
-/**
- * 验证邀请码是否有效
- */
+  return {
+    ...baseSwitches,
+    ...overrides,
+  };
+};
+
+const PACKAGE_CONFIG = {
+  free: {
+    packageName: "免费",
+    description: "可使用仪表盘、工作任务和聊天",
+    modules: createModuleSwitches({
+      dashboard: true,
+      job_tasks: true,
+      mold_management: true,
+      business: true,
+      products: true,
+      partners: true,
+      materials: true,
+      chat: true,
+      admin_tools: true,
+    }),
+  },
+  plus: {
+    packageName: "PLUS",
+    description: "可使用除后台任务调度外的全部功能",
+    modules: createModuleSwitches({
+      dashboard: true,
+      job_tasks: true,
+      mold_management: true,
+      business: true,
+      products: true,
+      partners: true,
+      materials: true,
+      chat: true,
+    }),
+  },
+  pro: {
+    packageName: "PRO",
+    description: "可使用全部功能",
+    modules: createModuleSwitches({
+      dashboard: true,
+      job_tasks: true,
+      mold_management: true,
+      business: true,
+      products: true,
+      partners: true,
+      materials: true,
+      chat: true,
+      admin_tools: true,
+      backend_scheduler: true,
+    }),
+  },
+} satisfies Record<
+  string,
+  {
+    packageName: string;
+    description: string;
+    modules: PackageModuleSwitches;
+  }
+>;
+
+const getGrantedModules = (modules: PackageModuleSwitches): ModuleKey[] =>
+  (Object.entries(modules) as [ModuleKey, boolean][])
+    .filter(([, enabled]) => enabled)
+    .map(([key]) => key);
+
+const getPackageConfig = (packageKey: string) => {
+  const config = PACKAGE_CONFIG[packageKey as keyof typeof PACKAGE_CONFIG];
+  if (!config) return null;
+  return config;
+};
+
+const normalizeInvitationCode = (code: string) => code.trim().toUpperCase();
+
+const buildDefinitions = (): InvitationCodeDefinition[] =>
+  GENERATED_INVITATION_CODE_GROUPS.flatMap((group) => {
+    const packageConfig = getPackageConfig(group.packageKey);
+    const grantedModules = packageConfig
+      ? getGrantedModules(packageConfig.modules)
+      : [];
+
+    return group.codes.map((code) => ({
+      code: normalizeInvitationCode(code),
+      packageKey: group.packageKey,
+      packageName: packageConfig?.packageName || group.packageName,
+      grantedModules,
+      description: packageConfig?.description,
+    }));
+  });
+
+export const INVITATION_CODE_CATALOG: InvitationCodeDefinition[] =
+  buildDefinitions();
+
+const INVITATION_CODE_MAP = new Map(
+  INVITATION_CODE_CATALOG.map((item) => [item.code, item]),
+);
+
+export interface InvitationValidationResult {
+  valid: boolean;
+  active: boolean;
+  message: string;
+  package_key: string | null;
+  package_name: string | null;
+  granted_modules: string[];
+}
+
+export const getInvitationCodeDefinition = (
+  code: string,
+): InvitationCodeDefinition | null => {
+  if (typeof code !== "string") return null;
+  return INVITATION_CODE_MAP.get(normalizeInvitationCode(code)) || null;
+};
+
 export const validateInvitationCode = (
   code: string,
-): {
-  valid: boolean;
-  year: number | null;
-  message: string;
-} => {
-  // 检查格式：必须是8位数字
-  if (!/^\d{8}$/.test(code)) {
+): InvitationValidationResult => {
+  const normalizedCode = normalizeInvitationCode(code);
+
+  if (!/^[A-Z0-9]{12}$/.test(normalizedCode)) {
     return {
       valid: false,
-      year: null,
-      message: "邀请码格式不正确，必须是8位数字",
+      active: false,
+      package_key: null,
+      package_name: null,
+      granted_modules: [],
+      message: "邀请码格式不正确，必须是12位字母或数字",
     };
   }
 
-  // 检查是否在有效邀请码列表中
-  if (!ALL_INVITATION_CODES.includes(code)) {
+  const definition = getInvitationCodeDefinition(normalizedCode);
+  if (!definition) {
     return {
       valid: false,
-      year: null,
+      active: false,
+      package_key: null,
+      package_name: null,
+      granted_modules: [],
       message: "邀请码无效",
     };
   }
 
-  // 提取年份
-  const year = parseInt(code.substring(0, 4), 10);
-
   return {
     valid: true,
-    year,
-    message: `邀请码有效，可在 ${year} 年内使用`,
-  };
-};
-
-/**
- * 检查邀请码是否在有效期内
- */
-export const isInvitationCodeActive = (
-  code: string,
-): {
-  active: boolean;
-  message: string;
-  expiredYear?: number;
-} => {
-  const validation = validateInvitationCode(code);
-
-  if (!validation.valid) {
-    return {
-      active: false,
-      message: validation.message,
-    };
-  }
-
-  const currentYear = new Date().getFullYear();
-  const codeYear = validation.year!;
-
-  if (currentYear > codeYear) {
-    return {
-      active: false,
-      message: `您的邀请码已过期，该邀请码仅在 ${codeYear} 年有效`,
-      expiredYear: codeYear,
-    };
-  }
-
-  return {
     active: true,
-    message: `邀请码有效，可使用至 ${codeYear} 年底`,
+    package_key: definition.packageKey,
+    package_name: definition.packageName,
+    granted_modules: definition.grantedModules,
+    message: `邀请码有效，当前对应${definition.packageName}`,
   };
 };

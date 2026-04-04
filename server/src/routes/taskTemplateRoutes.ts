@@ -7,20 +7,33 @@ import {
   TaskTemplateQuery,
   TaskTemplateUpdate,
 } from "../models/taskTemplate";
+import { AuthMiddleware } from "../middleware/authMiddleware";
 
 const apiPaths = config.apiPaths;
 
 export class TaskTemplateRoutes {
   private router: Router;
   private service: TaskTemplateService;
+  private authMiddleware: AuthMiddleware;
 
-  constructor(service: TaskTemplateService) {
+  constructor(service: TaskTemplateService, authMiddleware: AuthMiddleware) {
     this.router = Router();
     this.service = service;
+    this.authMiddleware = authMiddleware;
     this.setupRoutes();
   }
 
   private setupRoutes() {
+    const taskTemplatesBasePath = apiPaths.taskTemplate.getAll;
+    this.router.use(
+      taskTemplatesBasePath,
+      this.authMiddleware.authenticateToken,
+    );
+    this.router.use(
+      taskTemplatesBasePath,
+      this.authMiddleware.requireLicensedModule("job_tasks"),
+    );
+
     this.router.get(apiPaths.taskTemplate.getAll, this.getAll.bind(this));
     this.router.get(
       apiPaths.taskTemplate.getOne.replace("{id}", ":id"),

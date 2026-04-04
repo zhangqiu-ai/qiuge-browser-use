@@ -20,7 +20,7 @@ import {
   LoadingOutlined,
   GiftOutlined,
 } from "@ant-design/icons";
-import { useAuthStore, useInvitationStore } from "../../../stores";
+import { useAuthStore } from "../../../stores";
 import { SignupRequest } from "../../../api/slice/auth/types";
 import { authApi } from "../../../api";
 
@@ -97,9 +97,6 @@ export const RegisterForm = ({ onSwitchToLogin }: RegisterFormProps) => {
   );
   const register = useAuthStore((state) => state.register);
   const verificationToken = useAuthStore((state) => state.verificationToken);
-  const setInvitationCode = useInvitationStore(
-    (state) => state.setInvitationCode,
-  );
 
   useEffect(() => {
     if (countdown > 0) {
@@ -193,13 +190,13 @@ export const RegisterForm = ({ onSwitchToLogin }: RegisterFormProps) => {
     }
 
     // 前端基础格式验证
-    if (!/^\d{8}$/.test(code)) {
-      if (code.length < 8) {
+    if (!/^[A-Z0-9]{12}$/.test(code)) {
+      if (code.length < 12) {
         setInvitationValidation({ status: "idle", message: "" });
       } else {
         setInvitationValidation({
           status: "error",
-          message: "邀请码格式不正确，必须是8位数字",
+          message: "邀请码格式不正确，必须是12位字母或数字",
         });
       }
       return;
@@ -212,14 +209,6 @@ export const RegisterForm = ({ onSwitchToLogin }: RegisterFormProps) => {
       const result = await authApi.validateInvitationCode(code);
 
       if (!result.valid) {
-        setInvitationValidation({
-          status: "error",
-          message: result.message,
-        });
-        return;
-      }
-
-      if (!result.active) {
         setInvitationValidation({
           status: "error",
           message: result.message,
@@ -375,11 +364,7 @@ export const RegisterForm = ({ onSwitchToLogin }: RegisterFormProps) => {
 
       const success = await register(registerData);
       if (success) {
-        // 注册成功后保存邀请码
-        const invitationResult = setInvitationCode(values.invitationCode);
-        if (invitationResult.success) {
-          message.success("注册成功，邀请码已激活");
-        }
+        message.success("注册成功，邀请码已激活");
         onSwitchToLogin();
       }
     } finally {
@@ -438,12 +423,13 @@ export const RegisterForm = ({ onSwitchToLogin }: RegisterFormProps) => {
                 <GiftOutlined className="site-form-item-icon text-gray-400" />
               }
               suffix={getValidationIcon(invitationValidation)}
-              placeholder="邀请码（8位数字）"
-              maxLength={8}
+              placeholder="邀请码（12位编码）"
+              maxLength={12}
               className="rounded-lg py-2"
               onChange={(e) => {
-                // 只允许输入数字
-                const value = e.target.value.replace(/\D/g, "");
+                const value = e.target.value
+                  .replace(/[^a-zA-Z0-9]/g, "")
+                  .toUpperCase();
                 form.setFieldValue("invitationCode", value);
                 setInvitationInput(value);
               }}

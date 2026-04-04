@@ -19,6 +19,12 @@ export class MoldRoutes {
   }
 
   private setupRoutes() {
+    this.router.use(
+      "/api/v1/molds",
+      this.authMiddleware.authenticateToken,
+      this.authMiddleware.requireLicensedModule("mold_management"),
+    );
+
     const imageRoute = (
       apiPaths.mold.image || "/api/v1/molds/{id}/images/{index}"
     )

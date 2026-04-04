@@ -23,6 +23,7 @@ export class JobTaskRoutes {
   }
 
   private setupRoutes() {
+    const jobTasksBasePath = apiPaths.JobTask.getAll;
     const imageRoute = (
       apiPaths.JobTask.image || "/api/v1/job-tasks/{id}/images/{index}"
     )
@@ -57,7 +58,11 @@ export class JobTaskRoutes {
     );
 
     // All routes below require authentication
-    this.router.use(this.authMiddleware.authenticateToken);
+    this.router.use(jobTasksBasePath, this.authMiddleware.authenticateToken);
+    this.router.use(
+      jobTasksBasePath,
+      this.authMiddleware.requireLicensedModule("job_tasks"),
+    );
 
     // list and tree
     this.router.get(apiPaths.JobTask.getAll, this.list.bind(this));

@@ -25,6 +25,9 @@ export const authApi = {
     const formData = new FormData();
     formData.append("username", data.username);
     formData.append("password", data.password);
+    if (data.invitation_code?.trim()) {
+      formData.append("invitation_code", data.invitation_code.trim());
+    }
 
     const response = await myAxios.post<UserLoginResponse>(
       config.apiPaths.auth.login,

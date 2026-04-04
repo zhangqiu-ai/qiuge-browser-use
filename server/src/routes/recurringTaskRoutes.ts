@@ -22,6 +22,8 @@ export class RecurringTaskRoutes {
   }
 
   private setupRoutes() {
+    const recurringTasksBasePath = apiPaths.RecurringTask.getAll;
+    const recurringTaskInstancesBasePath = "/api/v1/recurring-task-instances";
     // 枚举接口
     this.router.get(
       apiPaths.RecurringTask.getRecurrenceTypes,
@@ -33,7 +35,22 @@ export class RecurringTaskRoutes {
     );
 
     // All routes require authentication
-    this.router.use(this.authMiddleware.authenticateToken);
+    this.router.use(
+      recurringTasksBasePath,
+      this.authMiddleware.authenticateToken,
+    );
+    this.router.use(
+      recurringTasksBasePath,
+      this.authMiddleware.requireLicensedModule("job_tasks"),
+    );
+    this.router.use(
+      recurringTaskInstancesBasePath,
+      this.authMiddleware.authenticateToken,
+    );
+    this.router.use(
+      recurringTaskInstancesBasePath,
+      this.authMiddleware.requireLicensedModule("job_tasks"),
+    );
 
     // 静态路径查询接口（必须放在参数化路由之前）
     this.router.get(

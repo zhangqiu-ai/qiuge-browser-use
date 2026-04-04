@@ -37,7 +37,7 @@ interface AuthState {
   resetPassword: (data: ResetPasswordRequest) => Promise<boolean>;
 
   // User info related actions
-  getUserInfo: () => Promise<void>;
+  getUserInfo: (options?: { silent?: boolean }) => Promise<void>;
 }
 
 export const useAuthStore = create<AuthState>()(
@@ -65,7 +65,7 @@ export const useAuthStore = create<AuthState>()(
               `Bearer ${response.access_token}`;
 
             set({
-              isLoggedIn: true,
+              isLoggedIn: false,
               token: response.access_token,
               userInfo: null, // Will be loaded with getUserInfo
             });
@@ -80,7 +80,13 @@ export const useAuthStore = create<AuthState>()(
 
             // Get user info after successful login
             await get().getUserInfo();
-            return true;
+            const latestState = get();
+            if (latestState.isLoggedIn && latestState.userInfo) {
+              return true;
+            }
+
+            message.error("无法获取用户信息，请检查服务器连接");
+            return false;
           }
 
           message.error("登录失败");
@@ -229,7 +235,7 @@ export const useAuthStore = create<AuthState>()(
         }
       },
 
-      getUserInfo: async () => {
+      getUserInfo: async (options) => {
         try {
           // Skip user info fetching if auth is not required
           if (!config.appConfig.requireAuth) {
@@ -245,12 +251,29 @@ export const useAuthStore = create<AuthState>()(
             });
             await persistActiveAuthToCurrentServer();
           }
-        } catch (error) {
+        } catch (error: any) {
           console.error("Get user info error:", error);
-          message.error("获取用户信息失败");
+          if (!options?.silent) {
+            const errorMessage =
+              error?.code === "ERR_NETWORK"
+                ? "无法连接当前服务器，请检查服务器入口配置"
+                : "获取用户信息失败";
+            message.error(errorMessage);
+          }
 
-          // If getting user info fails, user might not be authenticated
-          set({ isLoggedIn: false });
+          const shouldClearSession =
+            error?.response?.status === 401 || !options?.silent;
+
+          if (shouldClearSession) {
+            set({ isLoggedIn: false, userInfo: null, token: null });
+            delete myAxios.defaults.headers.common["Authorization"];
+            await idbManager.deleteData("settings", "auth_token");
+            await clearAuthSnapshotForProfile(
+              getActiveServerProfileIdFromStorage(),
+            );
+            await clearActiveRuntimeAuth();
+            return;
+          }
         }
       },
     }),

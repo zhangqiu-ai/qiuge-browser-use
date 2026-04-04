@@ -19,6 +19,7 @@ export class ProductRoutes {
   }
 
   private setupRoutes() {
+    const productsBasePath = apiPaths.product.getAll;
     const imageRoute = (
       apiPaths.product.image || "/api/v1/products/{id}/images/{index}"
     )
@@ -42,7 +43,11 @@ export class ProductRoutes {
     );
 
     // All routes require authentication
-    this.router.use(this.authMiddleware.authenticateToken);
+    this.router.use(productsBasePath, this.authMiddleware.authenticateToken);
+    this.router.use(
+      productsBasePath,
+      this.authMiddleware.requireLicensedModule("products"),
+    );
 
     // CRUD endpoints
     this.router.get(apiPaths.product.getAll, this.list.bind(this));

@@ -24,7 +24,12 @@ export class QuotationRoutes {
 
   private setupRoutes() {
     // All routes require authentication
-    this.router.use(this.authMiddleware.authenticateToken);
+    const quotationsBasePath = apiPaths.quotation.getAll;
+    this.router.use(quotationsBasePath, this.authMiddleware.authenticateToken);
+    this.router.use(
+      quotationsBasePath,
+      this.authMiddleware.requireLicensedModule("business"),
+    );
 
     // CRUD endpoints
     this.router.get(apiPaths.quotation.getAll, this.list.bind(this));

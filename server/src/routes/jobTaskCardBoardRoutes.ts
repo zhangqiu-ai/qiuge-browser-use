@@ -21,7 +21,12 @@ export class JobTaskCardBoardRoutes {
   }
 
   private setupRoutes() {
-    this.router.use(this.authMiddleware.authenticateToken);
+    const cardBoardBasePath = apiPaths.jobTaskCardBoard.get;
+    this.router.use(cardBoardBasePath, this.authMiddleware.authenticateToken);
+    this.router.use(
+      cardBoardBasePath,
+      this.authMiddleware.requireLicensedModule("job_tasks"),
+    );
 
     this.router.get(apiPaths.jobTaskCardBoard.get, this.getBoard.bind(this));
     this.router.put(

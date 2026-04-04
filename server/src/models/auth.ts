@@ -1,8 +1,9 @@
 // 认证相关类型定义和接口
 
 export interface LoginRequest {
-  username: string; // 对应 email
+  username: string; // 登录标识，支持邮箱或用户名
   password: string;
+  invitation_code?: string;
 }
 
 export interface TokenResponse {

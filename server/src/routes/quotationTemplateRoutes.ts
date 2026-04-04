@@ -23,7 +23,10 @@ export class QuotationTemplateRoutes {
   }
 
   private setupRoutes() {
-    this.router.use(this.authMiddleware.authenticateToken);
+    this.router.use(
+      "/api/v1/quotation-templates",
+      this.authMiddleware.authenticateToken,
+    );
 
     this.router.get("/api/v1/quotation-templates", this.getAll.bind(this));
     this.router.get("/api/v1/quotation-templates/:id", this.getOne.bind(this));

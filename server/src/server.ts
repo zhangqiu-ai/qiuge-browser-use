@@ -13,6 +13,7 @@ import { UserService } from "./services/userService";
 import { UserRoutes } from "./routes/userRoutes";
 import { RoleService } from "./services/roleService";
 import { RoleRoutes } from "./routes/roleRoutes";
+import { LicenseRoutes } from "./routes/licenseRoutes";
 import { SystemRoutes } from "./routes/systemRoutes";
 import { AuthRoutes } from "./routes/authRoutes";
 import { JobTaskRoutes } from "./routes/jobTaskRoutes";
@@ -59,6 +60,7 @@ import { ChatService } from "./services/chatService";
 import { ChatRoutes } from "./routes/chatRoutes";
 import { FavoriteService } from "./services/favoriteService";
 import { FavoriteRoutes } from "./routes/favoriteRoutes";
+import { LicenseService } from "./services/licenseService";
 import { MaintenanceRoutes } from "./routes/maintenanceRoutes";
 import { JobTaskCardBoardService } from "./services/jobTaskCardBoardService";
 import { JobTaskCardBoardRoutes } from "./routes/jobTaskCardBoardRoutes";
@@ -74,6 +76,7 @@ class Server {
   private userRoutes: UserRoutes;
   private roleService: RoleService;
   private roleRoutes: RoleRoutes;
+  private licenseRoutes: LicenseRoutes;
   private systemRoutes: SystemRoutes;
   private authRoutes: AuthRoutes;
   private jobTaskRoutes: JobTaskRoutes;
@@ -116,13 +119,17 @@ class Server {
     this.db = new DatabaseConnection();
     this.userService = new UserService(this.db.getClient());
     this.roleService = new RoleService(this.db.getClient());
-    this.roleRoutes = new RoleRoutes(this.roleService);
     this.systemRoutes = new SystemRoutes();
     this.authRoutes = new AuthRoutes(this.userService);
 
     // Get authMiddleware from authRoutes
     this.authMiddleware = this.authRoutes.getAuthMiddleware();
+    this.roleRoutes = new RoleRoutes(this.roleService, this.authMiddleware);
     this.userRoutes = new UserRoutes(this.userService, this.authMiddleware);
+    this.licenseRoutes = new LicenseRoutes(
+      new LicenseService(this.db.getClient()),
+      this.authMiddleware,
+    );
 
     this.userSettingService = new UserSettingService(this.db.getClient());
 
@@ -149,21 +156,30 @@ class Server {
     );
     this.taskTemplateRoutes = new TaskTemplateRoutes(
       new TaskTemplateService(this.db.getClient()),
+      this.authMiddleware,
     );
     this.moldRoutes = new MoldRoutes(this.moldService, this.authMiddleware);
-    this.steelRoutes = new SteelRoutes(new SteelService(this.db.getClient()));
+    this.steelRoutes = new SteelRoutes(
+      new SteelService(this.db.getClient()),
+      this.authMiddleware,
+    );
     this.plasticRoutes = new PlasticRoutes(
       new PlasticService(this.db.getClient()),
+      this.authMiddleware,
     );
     this.supplierRoutes = new SupplierRoutes(
       new SupplierService(this.db.getClient()),
+      this.authMiddleware,
     );
     this.userSettingRoutes = new UserSettingRoutes(
       this.userSettingService,
       this.authMiddleware,
     );
-    this.positionRoutes = new PositionRoutes(this.db.getClient());
-    this.positionTypeRoutes = new PositionTypeRoutes();
+    this.positionRoutes = new PositionRoutes(
+      this.db.getClient(),
+      this.authMiddleware,
+    );
+    this.positionTypeRoutes = new PositionTypeRoutes(this.authMiddleware);
     this.productRoutes = new ProductRoutes(
       new ProductService(this.db.getClient(), this.userSettingService),
       this.authMiddleware,
@@ -293,6 +309,9 @@ class Server {
 
     // 角色相关路由
     this.app.use(this.roleRoutes.getRouter());
+
+    // 许可与模块授权相关路由
+    this.app.use(this.licenseRoutes.getRouter());
 
     // 系统相关路由
     this.app.use(this.systemRoutes.getRouter());
@@ -559,7 +578,10 @@ class Server {
   private async assertCoreSchemaReady(): Promise<void> {
     const requiredTables = [
       "permission_definition",
+      "module_definition",
+      "invitation_activation",
       "role_permission",
+      "system_module_state",
       "user_permission",
     ];
     const rows = await this.db.getClient().$queryRawUnsafe<{ name: string }[]>(
@@ -567,7 +589,7 @@ class Server {
       SELECT name
       FROM sqlite_master
       WHERE type = 'table'
-        AND name IN ('permission_definition', 'role_permission', 'user_permission')
+        AND name IN ('permission_definition', 'module_definition', 'invitation_activation', 'role_permission', 'system_module_state', 'user_permission')
       `,
     );
     const existing = new Set(rows.map((row) => row.name));

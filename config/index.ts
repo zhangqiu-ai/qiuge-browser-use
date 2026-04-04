@@ -166,6 +166,11 @@ const config = {
       key: "position-types-management",
       name: "menu.position-types-management",
     },
+    licenseManagement: {
+      path: "/license-management",
+      key: "license-management",
+      name: "menu.licenseManagement",
+    },
     myChat: {
       path: "/my-chat",
       key: "my-chat",
@@ -350,6 +355,12 @@ const config = {
       removePermission: "/api/v1/roles/{id}/permissions",
       setPermissions: "/api/v1/roles/{id}/permissions",
       getValidPermissions: "/api/v1/roles/permissions/valid",
+    },
+    license: {
+      getAll: "/api/v1/admin/licenses",
+      create: "/api/v1/admin/licenses",
+      recalculate: "/api/v1/admin/licenses/recalculate",
+      getModuleStates: "/api/v1/admin/modules/state",
     },
     user: {
       getAll: "/api/v1/users",

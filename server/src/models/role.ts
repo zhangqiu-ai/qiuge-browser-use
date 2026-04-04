@@ -15,6 +15,16 @@ export interface PermissionDefinition {
   is_active: boolean;
 }
 
+export interface ModuleDefinition {
+  key: string;
+  name: string;
+  description?: string;
+  route_keys: string[];
+  permission_codes: string[];
+  default_enabled: boolean;
+  is_active: boolean;
+}
+
 // 角色基础接口
 export interface RoleBase {
   name: string;

@@ -13,6 +13,7 @@ import "./index.css";
 
 interface CustomTitleBarProps {
   title: string;
+  titleBadge?: React.ReactNode;
   isDarkMode: boolean;
   systemStatus?: React.ReactNode;
   userAction?: React.ReactNode;
@@ -24,6 +25,7 @@ interface CustomTitleBarProps {
 
 export const CustomTitleBar: FC<CustomTitleBarProps> = ({
   title,
+  titleBadge,
   isDarkMode,
   systemStatus,
   userAction,
@@ -109,6 +111,7 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
             style={{ ...themeStyles.logoStyle }}
           />
           <h1>{title}</h1>
+          {titleBadge && <div className="title-badge-wrap">{titleBadge}</div>}
         </div>
 
         {systemStatus && (

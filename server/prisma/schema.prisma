@@ -76,6 +76,61 @@ model Permission_definition {
   @@map("permission_definition")
 }
 
+/// Module definition
+model Module_definition {
+  key             String   @id
+  name            String
+  description     String?
+  route_keys      String   @default("[]") // JSON string
+  permission_codes String  @default("[]") // JSON string
+  default_enabled Boolean  @default(true)
+  is_active       Boolean  @default(true)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  states System_module_state[]
+
+  @@map("module_definition")
+}
+
+/// Invitation-code activation history
+model Invitation_activation {
+  id                   String   @id @default(uuid())
+  invitation_code      String
+  package_key          String
+  package_name         String
+  granted_modules      String   @default("[]") // JSON string
+  is_active            Boolean  @default(true)
+  activated_by_user_id String?
+  activated_by_email   String?
+  created_at           DateTime @default(now())
+  updated_at           DateTime @updatedAt
+
+  states System_module_state[]
+
+  @@index([invitation_code])
+  @@index([package_key])
+  @@index([is_active])
+  @@map("invitation_activation")
+}
+
+/// Runtime effective module states
+model System_module_state {
+  module_key            String   @id
+  enabled               Boolean  @default(true)
+  source_activation_id  String?
+  created_at            DateTime @default(now())
+  updated_at            DateTime @updatedAt
+  updated_by            String?
+
+  module            Module_definition      @relation(fields: [module_key], references: [key], onDelete: Cascade)
+  source_activation Invitation_activation? @relation(fields: [source_activation_id], references: [id], onDelete: SetNull)
+
+  @@index([enabled])
+  @@index([source_activation_id])
+  @@map("system_module_state")
+}
+
 /// Role-Permission bindings
 model Role_permission {
   id              String   @id @default(uuid())

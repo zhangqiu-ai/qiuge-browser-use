@@ -4,6 +4,8 @@ import { Prisma } from "@prisma/client";
 const jsonFields: Record<string, string[]> = {
   user: ["permissions"],
   role: ["permissions"],
+  module_definition: ["route_keys", "permission_codes"],
+  invitation_activation: ["granted_modules"],
   job_task: ["images"],
   job_task_log: ["images"],
   job_task_card_board: ["board_state"],
@@ -113,6 +115,28 @@ export const jsonExtension = Prisma.defineExtension((client) => {
           needs: { permissions: true },
           compute(role) {
             return safeParse(role.permissions);
+          },
+        },
+      },
+      module_definition: {
+        route_keys: {
+          needs: { route_keys: true },
+          compute(moduleDefinition) {
+            return safeParse(moduleDefinition.route_keys);
+          },
+        },
+        permission_codes: {
+          needs: { permission_codes: true },
+          compute(moduleDefinition) {
+            return safeParse(moduleDefinition.permission_codes);
+          },
+        },
+      },
+      invitation_activation: {
+        granted_modules: {
+          needs: { granted_modules: true },
+          compute(activation) {
+            return safeParse(activation.granted_modules);
           },
         },
       },

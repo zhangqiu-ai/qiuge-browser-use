@@ -8,10 +8,7 @@ import { AuthMiddleware } from "../middleware/authMiddleware";
 import { LoginRequest } from "../models/auth";
 import config from "../../../config/index";
 import crypto from "crypto";
-import {
-  validateInvitationCode,
-  isInvitationCodeActive,
-} from "../config/invitationCodes";
+import { validateInvitationCode } from "../config/invitationCodes";
 
 const apiPaths = config.apiPaths;
 
@@ -178,7 +175,7 @@ export class AuthRoutes {
       // 验证必填字段
       if (!loginData.username || !loginData.password) {
         return res.status(400).json({
-          error: "邮箱和密码是必填字段",
+          error: "邮箱或用户名和密码是必填字段",
         });
       }
 
@@ -186,13 +183,15 @@ export class AuthRoutes {
 
       if (!result) {
         return res.status(400).json({
-          error: "邮箱或密码错误",
+          error: "邮箱、用户名或密码错误",
         });
       }
 
       // 根据前端期望的响应结构返回字段
       const userService = this.authService.getUserService();
-      const user = await userService.getUserByEmail(loginData.username);
+      const user = await userService.getUserByLoginIdentifier(
+        loginData.username,
+      );
 
       const username = user?.username || user?.email || loginData.username;
       const roleName = "";
@@ -215,6 +214,12 @@ export class AuthRoutes {
       if (error.message === "用户账户已被禁用") {
         return res.status(400).json({
           error: "用户账户已被禁用",
+        });
+      }
+
+      if (error.message?.includes("邀请码")) {
+        return res.status(400).json({
+          error: error.message,
         });
       }
 
@@ -263,6 +268,7 @@ export class AuthRoutes {
         user.is_admin,
         user.is_superuser,
       );
+      const currentActivation = await this.authService.getCurrentActivation();
       const allowedRouteKeys = await this.authService.getAllowedRouteKeys(
         user.id,
         user.is_admin,
@@ -283,6 +289,8 @@ export class AuthRoutes {
         employee_id: user.employee_id || null,
         role_id: (user as any).role_id || null,
         role_name: (user as any).role?.name || null,
+        package_key: currentActivation?.package_key || null,
+        package_name: currentActivation?.package_name || null,
         permissions: mergedPermissions,
         allowed_route_keys: allowedRouteKeys,
       });
@@ -350,6 +358,7 @@ export class AuthRoutes {
         updatedUser.is_admin,
         updatedUser.is_superuser,
       );
+      const currentActivation = await this.authService.getCurrentActivation();
       const allowedRouteKeys = await this.authService.getAllowedRouteKeys(
         updatedUser.id,
         updatedUser.is_admin,
@@ -368,6 +377,8 @@ export class AuthRoutes {
         employee_id: updatedUser.employee_id || null,
         role_id: updatedUser.role_id || null,
         role_name: (updatedUser as any).role?.name || null,
+        package_key: currentActivation?.package_key || null,
+        package_name: currentActivation?.package_name || null,
         permissions,
         allowed_route_keys: allowedRouteKeys,
       });
@@ -567,17 +578,6 @@ export class AuthRoutes {
           });
         }
 
-        const invitationActive = isInvitationCodeActive(
-          signupData.invitation_code,
-        );
-        if (!invitationActive.active) {
-          console.log("邀请码已过期:", signupData.invitation_code);
-          return res.status(400).json({
-            error: invitationActive.message,
-            field: "invitation_code",
-          });
-        }
-
         console.log("邀请码验证通过:", signupData.invitation_code);
       }
 
@@ -631,6 +631,16 @@ export class AuthRoutes {
         is_admin: signupData.is_admin || false,
         role_id: roleId,
       });
+
+      if (signupData.invitation_code) {
+        await this.authService.activateInvitationCode(
+          signupData.invitation_code,
+          {
+            userId: user.id,
+            email: user.email,
+          },
+        );
+      }
 
       console.log("用户创建成功:", user.id);
       res.status(201).json(user);
@@ -870,35 +880,32 @@ export class AuthRoutes {
         return res.status(400).json({
           valid: false,
           active: false,
+          package_key: null,
+          package_name: null,
+          granted_modules: [],
           message: "邀请码是必填字段",
         });
       }
 
       // 验证邀请码格式和有效性
       const validation = validateInvitationCode(code as string);
-      if (!validation.valid) {
-        return res.json({
-          valid: false,
-          active: false,
-          year: null,
-          message: validation.message,
-        });
-      }
-
-      // 检查是否在有效期内
-      const activeCheck = isInvitationCodeActive(code as string);
 
       res.json({
-        valid: true,
-        active: activeCheck.active,
-        year: validation.year,
-        message: activeCheck.message,
+        valid: validation.valid,
+        active: validation.active,
+        package_key: validation.package_key,
+        package_name: validation.package_name,
+        granted_modules: validation.granted_modules,
+        message: validation.message,
       });
     } catch (error) {
       console.error("验证邀请码错误:", error);
       res.status(500).json({
         valid: false,
         active: false,
+        package_key: null,
+        package_name: null,
+        granted_modules: [],
         message: "验证邀请码失败",
       });
     }

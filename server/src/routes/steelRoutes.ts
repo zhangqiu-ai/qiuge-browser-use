@@ -2,20 +2,30 @@ import { Router, Request, Response } from "express";
 import config from "../../../config";
 import { SteelService } from "../services/steelService";
 import { SteelCreate, SteelQuery, SteelUpdate } from "../models/steel";
+import { AuthMiddleware } from "../middleware/authMiddleware";
 
 const apiPaths = config.apiPaths;
 
 export class SteelRoutes {
   private router: Router;
   private service: SteelService;
+  private authMiddleware: AuthMiddleware;
 
-  constructor(service: SteelService) {
+  constructor(service: SteelService, authMiddleware: AuthMiddleware) {
     this.router = Router();
     this.service = service;
+    this.authMiddleware = authMiddleware;
     this.setupRoutes();
   }
 
   private setupRoutes() {
+    const steelsBasePath = "/api/v1/steels";
+    this.router.use(steelsBasePath, this.authMiddleware.authenticateToken);
+    this.router.use(
+      steelsBasePath,
+      this.authMiddleware.requireLicensedModule("materials"),
+    );
+
     // Enum endpoints
     this.router.get(
       apiPaths.steel.getSteelTypes,

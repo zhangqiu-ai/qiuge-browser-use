@@ -31,6 +31,7 @@ export class ChatRoutes {
   }
 
   private setupRoutes(): void {
+    const chatBasePath = "/api/v1/chat";
     const blobRoute = (
       apiPaths.chat.getBlob || "/api/v1/chat/files/blob/{message_id}"
     ).replace("{message_id}", ":messageId");
@@ -55,7 +56,11 @@ export class ChatRoutes {
       this.getChatFile.bind(this),
     );
 
-    this.router.use(this.authMiddleware.authenticateToken);
+    this.router.use(chatBasePath, this.authMiddleware.authenticateToken);
+    this.router.use(
+      chatBasePath,
+      this.authMiddleware.requireLicensedModule("chat"),
+    );
 
     this.router.get(apiPaths.chat.getChatList, this.getChatList.bind(this));
     this.router.post(

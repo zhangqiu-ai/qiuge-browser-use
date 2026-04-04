@@ -64,7 +64,7 @@ Note: The project automatically clears `.vite` cache on each startup, making ini
 
 ### Key Technologies
 
-- **Frontend**: React 18, TypeScript, Ant Design, Tailwind CSS
+- **Frontend**: React 18, TypeScript, Ant Design as the baseline component system, Tailwind CSS, modern UI primitives when needed
 - **State Management**: Zustand
 - **Routing**: React Router DOM v7
 - **Build Tool**: Vite with Electron plugin
@@ -95,6 +95,20 @@ This affects routing, UI elements, and API calls throughout the application.
 - Keep frontend UI copy concise and minimal; avoid adding extra prompts, helper text, or headings unless they are necessary
 - Prefer visual communication through layout and hierarchy over explanatory text that competes for attention
 - When labels or guidance are required, prefer icons first and add short text only if the icon alone is ambiguous
+- Aim for an Apple-like product feel: rounded geometry, soft borders, layered surfaces, calm spacing, and restrained motion
+- Do not default to generic Ant Design compositions when a more intentional layout or modern primitive creates a better experience
+- Favor strong visual narrative for new or redesigned screens: summary cards, staged reveals, imagery/illustrations/diagrams, and clear hierarchy
+
+### UI Delivery Checklist
+
+- Start with hierarchy, not component choice: define the primary surface, supporting surface, and action surface first
+- Keep copy ruthless: delete every sentence, subtitle, or helper line that is not required for the task
+- Use one clear accent color per screen unless multiple states or brand rules demand more
+- Prefer rounded corners, soft borders, layered elevation, and spacious padding over dense boxed layouts
+- Choose modern primitives when they improve the composition, even if Ant Design can technically do the job
+- Use icons, chips, and compact labels before verbose text in toolbars, lists, drawers, and dialogs
+- Add motion only when it clarifies state, transition, or affordance
+- Check both light and dark surfaces for contrast, depth, and visual consistency before shipping
 
 ### Path Aliases (configured in tsconfig.json)
 

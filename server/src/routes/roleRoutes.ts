@@ -3,20 +3,24 @@
 import { Router, Request, Response } from "express";
 import { RoleService } from "../services/roleService";
 import { RoleCreate, RoleUpdate } from "../models/role";
+import { AuthMiddleware } from "../middleware/authMiddleware";
 import config from "../../../config/index";
 
 const apiPaths = config.apiPaths;
 export class RoleRoutes {
   private router: Router;
   private roleService: RoleService;
+  private authMiddleware: AuthMiddleware;
 
-  constructor(roleService: RoleService) {
+  constructor(roleService: RoleService, authMiddleware: AuthMiddleware) {
     this.router = Router();
     this.roleService = roleService;
+    this.authMiddleware = authMiddleware;
     this.setupRoutes();
   }
 
   private setupRoutes() {
+    const rolesBasePath = apiPaths.role.getAll;
     const roleGetOnePath = apiPaths.role.getOne.replace("{id}", ":id");
     const roleGetByNamePath = apiPaths.role.getByName.replace(
       "{name}",
@@ -36,6 +40,12 @@ export class RoleRoutes {
     const roleSetPermissionsPath = apiPaths.role.setPermissions.replace(
       "{id}",
       ":id",
+    );
+
+    this.router.use(rolesBasePath, this.authMiddleware.authenticateToken);
+    this.router.use(
+      rolesBasePath,
+      this.authMiddleware.requireLicensedModule("admin_tools"),
     );
 
     // 获取所有角色

@@ -30,12 +30,6 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
         // Redirect to auth page if not already there
         navigate(config.routeKeys.auth.path);
       }
-    } else {
-      // User is logged in
-      if (location.pathname === config.routeKeys.auth.path) {
-        // Redirect to dashboard if they're on the auth page
-        navigate(config.routeKeys.dashboard.path);
-      }
     }
   }, [isLoggedIn, location.pathname, navigate, requireAuth]);
 

@@ -11,6 +11,7 @@ import {
   message,
 } from "antd";
 import {
+  CheckCircleFilled,
   DeleteOutlined,
   EditOutlined,
   LaptopOutlined,
@@ -214,41 +215,6 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-[22px] border border-blue-200 bg-blue-50 px-4 py-4">
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <Title level={4} className="!mb-1">
-              {activeProfile?.name || "本机服务器"}
-            </Title>
-            <Text type="secondary">
-              {activeProfile
-                ? `${activeProfile.host}:${activeProfile.port}`
-                : "localhost:8008"}
-            </Text>
-          </div>
-          <div className="w-12 h-12 rounded-2xl bg-blue-500 text-white flex items-center justify-center text-xl shadow-[0_12px_24px_rgba(59,130,246,0.2)]">
-            <ThunderboltOutlined />
-          </div>
-        </div>
-      </div>
-
-      {localIPs.length > 0 && (
-        <div className="rounded-[22px] border border-black/5 bg-slate-50 px-4 py-4">
-          <Space wrap>
-            {localIPs.map((ip) => (
-              <Tag
-                key={ip}
-                color="blue"
-                className="cursor-pointer rounded-full px-3 py-1 text-sm"
-                onClick={() => openCreate(ip)}
-              >
-                {ip}
-              </Tag>
-            ))}
-          </Space>
-        </div>
-      )}
-
       <div className="flex justify-between items-center">
         <Title level={5} className="!mb-0">
           服务器
@@ -277,10 +243,10 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
             <Card
               key={profile.id}
               bordered={false}
-              className={`rounded-[24px] border transition-all duration-200 ${
+              className={`rounded-[24px] border-2 transition-all duration-200 ${
                 isActive
-                  ? "border-blue-300 shadow-[0_18px_50px_rgba(59,130,246,0.12)]"
-                  : "border-black/5 shadow-[0_10px_35px_rgba(15,23,42,0.05)]"
+                  ? "border-emerald-400 bg-emerald-50/70 shadow-[0_20px_54px_rgba(16,185,129,0.16)]"
+                  : "border-slate-200 bg-white shadow-[0_10px_35px_rgba(15,23,42,0.05)] hover:border-blue-200 hover:shadow-[0_16px_44px_rgba(59,130,246,0.08)]"
               }`}
             >
               <div className="flex items-start justify-between gap-4 mb-5">
@@ -293,7 +259,14 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
                       {profile.mode === "local" ? "本机" : "远程"}
                     </Tag>
                     {profile.isBuiltIn && <Tag>内置</Tag>}
-                    {isActive && <Tag color="green">已激活</Tag>}
+                    {isActive && (
+                      <Tag
+                        color="success"
+                        className="rounded-full px-3 py-[2px] font-medium"
+                      >
+                        当前使用
+                      </Tag>
+                    )}
                   </div>
                   <Text type="secondary" className="block">
                     {profile.host}:{profile.port}
@@ -313,9 +286,9 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
                   </div>
                 </div>
                 <div
-                  className={`w-12 h-12 rounded-2xl flex items-center justify-center text-lg ${
+                  className={`w-14 h-14 rounded-[18px] flex items-center justify-center text-xl ${
                     isActive
-                      ? "bg-blue-500 text-white"
+                      ? "bg-emerald-500 text-white shadow-[0_14px_26px_rgba(16,185,129,0.22)]"
                       : "bg-slate-100 text-slate-500"
                   }`}
                 >
@@ -337,12 +310,19 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
                   测试
                 </Button>
                 <Button
-                  type={isActive ? "default" : "primary"}
+                  type={isActive ? "primary" : "primary"}
+                  icon={
+                    isActive ? <CheckCircleFilled /> : <ThunderboltOutlined />
+                  }
                   loading={switchingProfileId === profile.id}
                   onClick={() => handleActivate(profile)}
-                  className="rounded-xl"
+                  className={`rounded-xl min-w-[132px] h-11 border-0 font-semibold shadow-none ${
+                    isActive
+                      ? "!bg-emerald-500 hover:!bg-emerald-600"
+                      : "!bg-blue-500 hover:!bg-blue-600"
+                  }`}
                 >
-                  {isActive ? "当前连接" : "激活"}
+                  {isActive ? "当前使用" : "激活连接"}
                 </Button>
                 {!profile.isBuiltIn && (
                   <Button
@@ -380,6 +360,40 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
         footer={null}
         destroyOnClose
       >
+        {!editingProfile && localIPs.length > 0 && (
+          <div className="mb-4 rounded-2xl border border-black/5 bg-slate-50 px-4 py-3">
+            <Text type="secondary" className="block mb-2">
+              快速填入本机地址
+            </Text>
+            <Space wrap>
+              {localIPs.map((ip) => (
+                <Tag
+                  key={ip}
+                  color="blue"
+                  className="cursor-pointer rounded-full px-3 py-1 text-sm"
+                  onClick={() => form.setFieldValue("host", ip)}
+                >
+                  {ip}
+                </Tag>
+              ))}
+            </Space>
+          </div>
+        )}
+
+        <div className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3">
+          <div className="flex items-center gap-2 mb-1">
+            <Tag color="success" className="rounded-full px-3 py-0.5">
+              当前使用
+            </Tag>
+            <Text strong>{activeProfile?.name || "本机服务器"}</Text>
+          </div>
+          <Text type="secondary">
+            {activeProfile
+              ? `${activeProfile.host}:${activeProfile.port}`
+              : "localhost:8008"}
+          </Text>
+        </div>
+
         <Form
           form={form}
           layout="vertical"

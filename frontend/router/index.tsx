@@ -28,6 +28,7 @@ import {
   Chat,
   Contacts,
   Favorites,
+  LicenseManagement,
   Users,
 } from "../pages";
 import config from "../../config";
@@ -61,6 +62,7 @@ export interface AppRoute {
   // Deprecated: kept for compatibility with historical config.
   requiredAnyPermissions?: string[];
   requiredAllPermissions?: string[];
+  requiresSuperuser?: boolean;
 }
 
 export const routes: AppRoute[] = [
@@ -285,6 +287,15 @@ export const routes: AppRoute[] = [
     requiresAuth: true, // Profile should only be accessible when authenticated
   },
   {
+    path: config.routeKeys.licenseManagement.path,
+    key: config.routeKeys.licenseManagement.key,
+    name: config.routeKeys.licenseManagement.name,
+    element: <LicenseManagement />,
+    hideInMenu: true,
+    requiresAuth: true,
+    requiresSuperuser: true,
+  },
+  {
     path: config.routeKeys.materials.path,
     key: config.routeKeys.materials.key,
     name: config.routeKeys.materials.name,
@@ -450,14 +461,9 @@ export const filterRoutesByAllowedRouteKeys = (
   routes: AppRoute[],
   allowedRouteKeys: string[],
   userPermissions: string[] = [],
-  isAdmin?: boolean,
+  _isAdmin?: boolean,
   isSuperuser?: boolean,
 ): AppRoute[] => {
-  // 如果是管理员或超级用户，直接返回所有路由（双重保障）
-  if (isAdmin || isSuperuser) {
-    return routes;
-  }
-
   const routeSet = new Set(allowedRouteKeys || []);
   const permissionSet = new Set(userPermissions || []);
 
@@ -474,9 +480,16 @@ export const filterRoutesByAllowedRouteKeys = (
   };
 
   const canAccess = (route: AppRoute): boolean => {
-    // Auth page and explicit hidden support routes remain accessible.
-    if (route.key === config.routeKeys.auth.key || route.hideInMenu)
+    if (route.key === config.routeKeys.auth.key) return true;
+    if (
+      route.key === config.routeKeys.settings.key ||
+      route.key === config.routeKeys.profile.key
+    ) {
       return true;
+    }
+    if (route.requiresSuperuser) {
+      return Boolean(isSuperuser);
+    }
     // Priority: explicit route-key grant, fallback to permission-rule evaluation.
     if (routeSet.has(route.key)) return true;
     return hasPermissionByRouteRule(route);
@@ -503,4 +516,46 @@ export const filterRoutesByAllowedRouteKeys = (
   };
 
   return walk(routes);
+};
+
+const normalizePath = (path: string): string => {
+  if (!path) return "/";
+  return path.startsWith("/") ? path : `/${path}`;
+};
+
+const joinRoutePath = (parentPath: string, childPath: string): string => {
+  if (!childPath) return normalizePath(parentPath);
+  if (childPath.startsWith("/")) return normalizePath(childPath);
+  const normalizedParent = normalizePath(parentPath).replace(/\/$/, "");
+  return `${normalizedParent}/${childPath}`.replace(/\/+/g, "/");
+};
+
+export const getFirstAccessiblePath = (
+  routes: AppRoute[],
+  parentPath = "",
+): string | null => {
+  for (const route of routes) {
+    if (
+      route.key === config.routeKeys.auth.key ||
+      route.key === config.routeKeys.settings.key ||
+      route.key === config.routeKeys.profile.key ||
+      route.key === config.routeKeys.licenseManagement.key
+    ) {
+      continue;
+    }
+
+    const currentPath = joinRoutePath(parentPath, route.path);
+    if (route.element) {
+      return currentPath;
+    }
+
+    if (route.children?.length) {
+      const childPath = getFirstAccessiblePath(route.children, currentPath);
+      if (childPath) {
+        return childPath;
+      }
+    }
+  }
+
+  return null;
 };

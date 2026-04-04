@@ -1,7 +1,7 @@
 // 导入开源组件
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { ConfigProvider, theme, Modal } from "antd";
+import { ConfigProvider, theme } from "antd";
 import {
   useRoutes,
   Navigate,
@@ -18,36 +18,22 @@ import {
 } from "./components";
 import { Settings } from "./pages/Settings";
 import { useInitApp, useInitAuth, useInitSettings } from "./hooks";
-import {
-  useAuthStore,
-  useSettingsStore,
-  useGlobalStore,
-  useInvitationStore,
-} from "./stores";
+import { useAuthStore, useSettingsStore, useGlobalStore } from "./stores";
 import {
   routes,
   getRouteObjects,
   filterRoutesByAllowedRouteKeys,
+  getFirstAccessiblePath,
 } from "./router";
 import config from "../config";
 import { useJobTaskSocket } from "./hooks/slice/useJobTaskSocket";
 
 const App = () => {
   const { i18n } = useTranslation();
-  const navigate = useNavigate();
-  const [invitationExpired, setInvitationExpired] = useState(false);
-  const [expirationMessage, setExpirationMessage] = useState("");
 
   // Use settings from the settings store
   const isDarkMode = useSettingsStore((state) => state.isDarkMode);
   const language = useSettingsStore((state) => state.language);
-
-  // 邀请码相关
-  const isActivated = useInvitationStore((state) => state.isActivated);
-  const checkInvitationValidity = useInvitationStore(
-    (state) => state.checkInvitationValidity,
-  );
-  const clearInvitation = useInvitationStore((state) => state.clearInvitation);
 
   // 初始化运行环境
   const initRuntimeEnv = useGlobalStore((state) => state.initRuntimeEnv);
@@ -65,32 +51,19 @@ const App = () => {
   } = useInitAuth();
 
   const isLoggedIn = useAuthStore((state) => state.isLoggedIn);
-  const logout = useAuthStore((state) => state.logout);
   const userInfo = useAuthStore((state) => state.userInfo);
+  const getUserInfo = useAuthStore((state) => state.getUserInfo);
   const location = useLocation();
-  const backgroundLocation = (
-    location.state as { backgroundLocation?: Location } | null
-  )?.backgroundLocation;
+  const navigate = useNavigate();
+  const navigationState = location.state as {
+    backgroundLocation?: Location;
+    overlay?: string;
+  } | null;
+  const isSettingsOverlay = navigationState?.overlay === "settings";
+  const backgroundLocation = isSettingsOverlay
+    ? navigationState?.backgroundLocation
+    : undefined;
   const requireAuth = config.appConfig.requireAuth;
-
-  // 检查邀请码有效性
-  useEffect(() => {
-    if (requireAuth && isLoggedIn && isActivated) {
-      const validity = checkInvitationValidity();
-      if (!validity.valid && validity.shouldLogout) {
-        setExpirationMessage(validity.message);
-        setInvitationExpired(true);
-      }
-    }
-  }, [requireAuth, isLoggedIn, isActivated, checkInvitationValidity]);
-
-  // 处理邀请码过期
-  const handleInvitationExpired = async () => {
-    setInvitationExpired(false);
-    clearInvitation();
-    await logout();
-    navigate(config.routeKeys.auth.path, { replace: true });
-  };
 
   // 基于用户权限过滤路由
   const permissionFilteredRoutes = filterRoutesByAllowedRouteKeys(
@@ -100,6 +73,13 @@ const App = () => {
     userInfo?.is_admin,
     userInfo?.is_superuser,
   );
+  const authenticatedHomePath =
+    getFirstAccessiblePath(permissionFilteredRoutes) ||
+    (requireAuth
+      ? isLoggedIn && userInfo
+        ? config.routeKeys.dashboard.path
+        : config.routeKeys.auth.path
+      : config.routeKeys.dashboard.path);
 
   // 构建路由元素，根据 requireAuth 配置处理路由重定向
   const routeObjects = [
@@ -108,25 +88,23 @@ const App = () => {
       path: "/",
       element: requireAuth ? (
         isLoggedIn ? (
-          <Navigate
-            to={`${config.routeKeys.jobTasks.path}/${config.routeKeys.regularTasks.path}`}
-            replace
-          />
+          <Navigate to={authenticatedHomePath} replace />
         ) : (
           <Navigate to={config.routeKeys.auth.path} replace />
         )
       ) : (
-        <Navigate
-          to={`${config.routeKeys.jobTasks.path}/${config.routeKeys.regularTasks.path}`}
-          replace
-        />
+        <Navigate to={authenticatedHomePath} replace />
       ),
     },
     {
       path: "*",
       element: (
         <Navigate
-          to={`${config.routeKeys.jobTasks.path}/${config.routeKeys.regularTasks.path}`}
+          to={
+            requireAuth && !isLoggedIn
+              ? config.routeKeys.auth.path
+              : authenticatedHomePath
+          }
           replace
         />
       ),
@@ -149,10 +127,80 @@ const App = () => {
   // 初始化任务通知WS
   useJobTaskSocket();
 
+  const lastPrivilegeRefreshAt = useRef(0);
+
+  useEffect(() => {
+    const isPrivilegedUser = !!userInfo?.is_admin || !!userInfo?.is_superuser;
+    if (!requireAuth || !isLoggedIn || !isPrivilegedUser) {
+      return;
+    }
+
+    const refreshPrivilegedSession = () => {
+      const now = Date.now();
+      if (now - lastPrivilegeRefreshAt.current < 5000) {
+        return;
+      }
+
+      lastPrivilegeRefreshAt.current = now;
+      void getUserInfo({ silent: true });
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        refreshPrivilegedSession();
+      }
+    };
+
+    refreshPrivilegedSession();
+    window.addEventListener("focus", refreshPrivilegedSession);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      window.removeEventListener("focus", refreshPrivilegedSession);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [
+    getUserInfo,
+    isLoggedIn,
+    requireAuth,
+    userInfo?.id,
+    userInfo?.is_admin,
+    userInfo?.is_superuser,
+  ]);
+
   useEffect(() => {
     // 监听语言变化
     i18n.changeLanguage(language);
   }, [language, i18n]);
+
+  useEffect(() => {
+    if (location.pathname !== config.routeKeys.settings.path) {
+      return;
+    }
+
+    // 设置页只允许作为显式弹层入口打开。只要当前不是带 overlay 标记的进入方式，
+    // 就把它视为残留/异常路由并回到正常入口页。
+    if (isSettingsOverlay) {
+      return;
+    }
+
+    const redirectTarget =
+      requireAuth && (!isLoggedIn || !userInfo)
+        ? config.routeKeys.auth.path
+        : authenticatedHomePath;
+
+    if (redirectTarget !== location.pathname) {
+      navigate(redirectTarget, { replace: true });
+    }
+  }, [
+    authenticatedHomePath,
+    isLoggedIn,
+    isSettingsOverlay,
+    location.pathname,
+    navigate,
+    requireAuth,
+    userInfo,
+  ]);
 
   // 合并错误和加载状态
   const error = authError || appError || settingsError;
@@ -215,20 +263,6 @@ const App = () => {
         algorithm: isDarkMode ? theme.darkAlgorithm : theme.defaultAlgorithm,
       }}
     >
-      {/* 邀请码过期提示 */}
-      <Modal
-        title="邀请码已过期"
-        open={invitationExpired}
-        onOk={handleInvitationExpired}
-        onCancel={handleInvitationExpired}
-        okText="确定"
-        cancelButtonProps={{ style: { display: "none" } }}
-        closable={false}
-        maskClosable={false}
-      >
-        <p>{expirationMessage}</p>
-        <p>请联系管理员获取新的邀请码后重新注册。</p>
-      </Modal>
       <MainLayout isDarkMode={isDarkMode} SystemStatus={statusComponent}>
         {element}
         {settingsOverlay}
