@@ -42,7 +42,7 @@ export const KeyMetricsCards = ({ stats }: KeyMetricsCardsProps) => {
   return (
     <Row gutter={[12, 12]} className="mb-4">
       <Col xs={24} sm={12} md={6} lg={6}>
-        <Card style={cardStyle} bodyStyle={cardBodyStyle}>
+        <Card style={cardStyle} styles={{ body: cardBodyStyle }}>
           <div className="flex justify-between items-start">
             <div>
               <Text type="secondary" className="mb-1 block text-xs">
@@ -74,14 +74,13 @@ export const KeyMetricsCards = ({ stats }: KeyMetricsCardsProps) => {
               strokeColor="#1890ff"
               size="small"
               status="active"
-              strokeWidth={6}
             />
           </div>
         </Card>
       </Col>
 
       <Col xs={24} sm={12} md={6} lg={6}>
-        <Card style={cardStyle} bodyStyle={cardBodyStyle}>
+        <Card style={cardStyle} styles={{ body: cardBodyStyle }}>
           <div className="flex justify-between items-start">
             <div>
               <Text type="secondary" className="mb-1 block text-xs">
@@ -115,7 +114,7 @@ export const KeyMetricsCards = ({ stats }: KeyMetricsCardsProps) => {
       </Col>
 
       <Col xs={24} sm={12} md={6} lg={6}>
-        <Card style={cardStyle} bodyStyle={cardBodyStyle}>
+        <Card style={cardStyle} styles={{ body: cardBodyStyle }}>
           <div className="flex justify-between items-start">
             <div>
               <Text type="secondary" className="mb-1 block text-xs">
@@ -145,7 +144,7 @@ export const KeyMetricsCards = ({ stats }: KeyMetricsCardsProps) => {
       </Col>
 
       <Col xs={24} sm={12} md={6} lg={6}>
-        <Card style={cardStyle} bodyStyle={cardBodyStyle}>
+        <Card style={cardStyle} styles={{ body: cardBodyStyle }}>
           <div className="flex justify-between items-start">
             <div>
               <Text type="secondary" className="mb-1 block text-xs">

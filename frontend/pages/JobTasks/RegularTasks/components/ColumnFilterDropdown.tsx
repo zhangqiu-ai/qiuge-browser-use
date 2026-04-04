@@ -416,14 +416,14 @@ export const ColumnFilterDropdown = memo(
 
     return (
       <Dropdown
-        dropdownRender={() => dropdownContent}
+        popupRender={() => dropdownContent}
         trigger={["click"]}
         open={visible}
         onOpenChange={(open) => {
           setVisible(open);
         }}
         placement="bottomLeft"
-        destroyPopupOnHide={false}
+        destroyOnHidden={false}
       >
         <div
           style={{

@@ -158,7 +158,7 @@ const MaintenanceTaskPanel = ({ isDarkMode }: MaintenanceTaskPanelProps) => {
       className={`shadow-lg overflow-hidden transition-all duration-300 mt-6 ${
         isDarkMode ? "bg-gray-800 border-gray-700 text-gray-100" : "bg-white"
       }`}
-      bordered={false}
+      variant="borderless"
       style={{ borderRadius: "12px" }}
       title="维护任务管理"
       extra={

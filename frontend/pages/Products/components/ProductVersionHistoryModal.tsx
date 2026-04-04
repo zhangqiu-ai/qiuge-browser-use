@@ -264,7 +264,7 @@ export const ProductVersionHistoryModal: React.FC<
       <Card
         size="small"
         style={{ marginBottom: 16 }}
-        bodyStyle={{ padding: 16 }}
+        styles={{ body: { padding: 16 } }}
       >
         <Row gutter={[12, 12]}>
           <Col xs={24} sm={12}>

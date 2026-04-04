@@ -381,7 +381,7 @@ export const BackendCronTask = () => {
               ? "bg-gray-800 border-gray-700 text-gray-100"
               : "bg-white"
           }`}
-          bordered={false}
+          variant="borderless"
           style={{ borderRadius: "12px" }}
         >
           <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-6 gap-4">

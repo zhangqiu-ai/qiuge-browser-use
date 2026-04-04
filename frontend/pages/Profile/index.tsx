@@ -237,7 +237,7 @@ export const Profile = () => {
                   ? "bg-gray-800 border-gray-700 text-gray-100"
                   : "bg-white border-gray-100"
               }`}
-              bordered={false}
+              variant="borderless"
               style={{ borderRadius: "12px" }}
             >
               <div className="flex flex-col md:flex-row gap-6 md:items-start">
@@ -460,7 +460,7 @@ export const Profile = () => {
                   ? "bg-gray-800 border-gray-700 text-gray-100"
                   : "bg-white border-gray-100"
               }`}
-              bordered={false}
+              variant="borderless"
               style={{ borderRadius: "12px" }}
             >
               <Title

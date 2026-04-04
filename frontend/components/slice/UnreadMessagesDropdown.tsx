@@ -215,7 +215,7 @@ export const UnreadMessagesDropdown = memo<UnreadMessagesDropdownProps>(
 
     return (
       <Dropdown
-        overlay={dropdownContent}
+        popupRender={() => dropdownContent}
         trigger={["hover"]}
         placement="bottomRight"
         open={open}

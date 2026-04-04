@@ -210,7 +210,7 @@ export const LoginForm = ({
   return (
     <div className="max-w-md w-full mx-auto">
       <Card
-        bordered={false}
+        variant="borderless"
         className="shadow-xl rounded-lg overflow-hidden backdrop-blur-md bg-white/90"
         styles={{ body: { padding: "30px" } }}
       >

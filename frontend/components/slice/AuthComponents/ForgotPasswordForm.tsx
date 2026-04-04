@@ -270,9 +270,9 @@ export const ForgotPasswordForm = ({
   return (
     <div className="max-w-md w-full mx-auto">
       <Card
-        bordered={false}
+        variant="borderless"
         className="shadow-xl rounded-lg overflow-hidden backdrop-blur-md bg-white/90"
-        bodyStyle={{ padding: "30px" }}
+        styles={{ body: { padding: "30px" } }}
       >
         <div className="text-center mb-4">
           <div className="flex justify-center mb-4">

@@ -369,7 +369,7 @@ export const ColorPickerDropdown = memo(
 
     return (
       <Dropdown
-        dropdownRender={() => content}
+        popupRender={() => content}
         trigger={["click"]}
         open={open}
         onOpenChange={setOpen}

@@ -51,7 +51,9 @@ export const DueSoonList = ({ tasks }: DueSoonListProps) => {
           </Button>
         }
         style={cardStyle}
-        bodyStyle={{ padding: "0 20px", height: "260px", overflowY: "auto" }}
+        styles={{
+          body: { padding: "0 20px", height: "260px", overflowY: "auto" },
+        }}
       >
         <List
           dataSource={tasks}

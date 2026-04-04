@@ -242,7 +242,7 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
           return (
             <Card
               key={profile.id}
-              bordered={false}
+              variant="borderless"
               className={`rounded-[24px] border-2 transition-all duration-200 ${
                 isActive
                   ? "border-emerald-400 bg-emerald-50/70 shadow-[0_20px_54px_rgba(16,185,129,0.16)]"
@@ -358,7 +358,7 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
           form.resetFields();
         }}
         footer={null}
-        destroyOnClose
+        destroyOnHidden
       >
         {!editingProfile && localIPs.length > 0 && (
           <div className="mb-4 rounded-2xl border border-black/5 bg-slate-50 px-4 py-3">
@@ -471,7 +471,7 @@ export const BackendServerSettings = ({
       onCancel={onClose}
       footer={null}
       width={880}
-      destroyOnClose
+      destroyOnHidden
     >
       <Content onClose={onClose} />
     </Modal>

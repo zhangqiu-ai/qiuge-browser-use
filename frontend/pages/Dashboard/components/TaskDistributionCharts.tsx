@@ -43,7 +43,7 @@ export const TaskDistributionCharts = ({
             </Space>
           }
           style={cardStyle}
-          bodyStyle={{ padding: "16px 20px" }}
+          styles={{ body: { padding: "16px 20px" } }}
         >
           <div className="grid grid-cols-2 gap-x-6 gap-y-3">
             {stats.statusDist.map((item) => {
@@ -75,7 +75,6 @@ export const TaskDistributionCharts = ({
                     }
                     showInfo={false}
                     size="small"
-                    strokeWidth={6}
                   />
                 </div>
               );
@@ -102,7 +101,7 @@ export const TaskDistributionCharts = ({
             </Space>
           }
           style={cardStyle}
-          bodyStyle={{ padding: "16px 20px" }}
+          styles={{ body: { padding: "16px 20px" } }}
         >
           <div
             className="flex flex-col justify-center relative"

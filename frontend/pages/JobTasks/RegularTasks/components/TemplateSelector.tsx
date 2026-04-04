@@ -177,7 +177,7 @@ export const TemplateSelector = ({
           maxWidth: simpleMode ? "500px" : "550px",
         }}
         optionLabelProp="label"
-        dropdownRender={
+        popupRender={
           !simpleMode
             ? (menu) => (
                 <div>

@@ -426,7 +426,7 @@ export const Settings = () => {
 
   const renderAppearance = () => (
     <div className="space-y-5">
-      <Card className={sectionCardClassName} bordered={false}>
+      <Card className={sectionCardClassName} variant="borderless">
         <div className="flex items-center gap-3 mb-6">
           <div className="w-12 h-12 rounded-2xl bg-blue-100 text-blue-500 flex items-center justify-center text-xl">
             <BgColorsOutlined />
@@ -476,7 +476,7 @@ export const Settings = () => {
 
   const renderApp = () => (
     <div className="space-y-5">
-      <Card className={sectionCardClassName} bordered={false}>
+      <Card className={sectionCardClassName} variant="borderless">
         <div className="flex items-center gap-3 mb-6">
           <div className="w-12 h-12 rounded-2xl bg-orange-100 text-orange-500 flex items-center justify-center text-xl">
             <PlayCircleOutlined />
@@ -572,7 +572,7 @@ export const Settings = () => {
 
   const renderData = () => (
     <div className="space-y-5">
-      <Card className={sectionCardClassName} bordered={false}>
+      <Card className={sectionCardClassName} variant="borderless">
         <div className="flex items-center gap-3 mb-6">
           <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-500 flex items-center justify-center text-xl">
             <DatabaseOutlined />
@@ -666,7 +666,7 @@ export const Settings = () => {
 
   const renderStorage = () => (
     <div className="space-y-5">
-      <Card className={sectionCardClassName} bordered={false}>
+      <Card className={sectionCardClassName} variant="borderless">
         <div className="flex items-center gap-3 mb-6">
           <div className="w-12 h-12 rounded-2xl bg-blue-100 text-blue-500 flex items-center justify-center text-xl">
             <FolderOpenOutlined />
@@ -714,7 +714,7 @@ export const Settings = () => {
         </div>
       </Card>
 
-      <Card className={sectionCardClassName} bordered={false}>
+      <Card className={sectionCardClassName} variant="borderless">
         <div className="flex items-center gap-3 mb-6">
           <div className="w-12 h-12 rounded-2xl bg-indigo-100 text-indigo-500 flex items-center justify-center text-xl">
             <GlobalOutlined />
@@ -747,7 +747,7 @@ export const Settings = () => {
         footer={null}
         width={960}
         centered={false}
-        destroyOnClose
+        destroyOnHidden
         closable={false}
         style={{ top: 76 }}
         styles={{
