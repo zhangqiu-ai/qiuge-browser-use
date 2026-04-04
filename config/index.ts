@@ -554,6 +554,14 @@ const config = {
       updateError: "updateError",
       downloadProgress: "downloadProgress",
       updateDownloaded: "updateDownloaded",
+      getStorageRootConfig: "getStorageRootConfig",
+      applyStorageRoot: "applyStorageRoot",
+      getServerProfiles: "getServerProfiles",
+      saveServerProfile: "saveServerProfile",
+      deleteServerProfile: "deleteServerProfile",
+      activateServerProfile: "activateServerProfile",
+      testServerProfile: "testServerProfile",
+      getActiveServerProfile: "getActiveServerProfile",
     },
     httpKeys: {
       HTTPRequestStatus: "HTTPRequestStatus",
@@ -586,6 +594,9 @@ const config = {
     debugMode: "debugMode",
     minimizeOnEsc: "minimizeOnEsc",
     mainWindowShortcut: "mainWindowShortcut",
+    sharedStorageRoot: "sharedStorageRoot",
+    serverProfiles: "serverProfiles",
+    activeServerProfileId: "activeServerProfileId",
   },
 };
 

@@ -16,11 +16,10 @@ import type {
   UserTypingStatus,
 } from "../../api/slice/chat/types";
 import { userService } from "../../api/slice/user";
-import { userSettingApi } from "../../api/slice/user-setting";
-import { UserSettingKeys } from "../../api/slice/user-setting/types";
 import { rendererIpc } from "../../ipc";
 import { useAuthStore } from "./useAuthStore";
 import { idbManager } from "../../db";
+import { getActiveServerProfileIdFromStorage } from "../../common/utils/slice/serverSession";
 
 const resolveStoredToken = (): string => {
   const tokenFromStore = useAuthStore.getState().token;
@@ -337,7 +336,8 @@ interface ChatMessageCachePayload {
 const getChatMessageCacheKey = (
   chatId: string,
   chatType: "private" | "group",
-) => `${CHAT_MESSAGE_CACHE_PREFIX}:${chatType}:${chatId}`;
+) =>
+  `${CHAT_MESSAGE_CACHE_PREFIX}:${getActiveServerProfileIdFromStorage()}:${chatType}:${chatId}`;
 
 const sanitizeMessageForCache = (msg: Message): Message => ({
   ...msg,
@@ -365,7 +365,7 @@ const readChatMessageCache = async (
 };
 
 const getAttachmentLocalPathKey = (messageId: string) =>
-  `${CHAT_ATTACHMENT_LOCAL_PATH_PREFIX}:${messageId}`;
+  `${CHAT_ATTACHMENT_LOCAL_PATH_PREFIX}:${getActiveServerProfileIdFromStorage()}:${messageId}`;
 
 const readAttachmentLocalPath = async (
   messageId: string,
@@ -418,20 +418,6 @@ const hydrateAttachmentLocalPaths = async (
 };
 
 const getChatReceiveRootPath = async (): Promise<string> => {
-  try {
-    const setting = await userSettingApi.getUserSetting(
-      UserSettingKeys.CHAT_RECEIVE_ROOT_PATH,
-    );
-    const configured =
-      (setting?.setting_value?.rootPath as string | undefined) ||
-      (setting?.setting_value?.path as string | undefined) ||
-      "";
-    if (configured) {
-      return configured;
-    }
-  } catch {
-    // ignore and fallback
-  }
   return rendererIpc.getDefaultChatReceiveRootPath();
 };
 

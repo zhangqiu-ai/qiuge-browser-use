@@ -1,6 +1,7 @@
 import fs from "fs/promises";
 import path from "path";
 import crypto from "crypto";
+import { getStorageLayout } from "../utils/storagePaths";
 
 export interface StoredQuotationFile {
   object_path: string;
@@ -12,8 +13,7 @@ export interface StoredQuotationFile {
 
 export class QuotationFileService {
   private getStoragePath(): string {
-    const baseDir = process.env.RESOURCES_PATH || process.cwd();
-    return path.join(baseDir, "data", "uploads", "quotation-files");
+    return getStorageLayout().quotationFiles;
   }
 
   private getDateFolderPath(date: Date): string {

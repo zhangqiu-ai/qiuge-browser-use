@@ -5,6 +5,7 @@ import type {
   MaintenanceTask,
   MaintenanceTaskResult,
 } from "../maintenanceTaskScheduler";
+import { getStorageLayout } from "../../../utils/storagePaths";
 
 export class QuotationFileOrphanCleanupTask implements MaintenanceTask {
   name = "quotation-file-orphan-cleanup";
@@ -57,8 +58,7 @@ export class QuotationFileOrphanCleanupTask implements MaintenanceTask {
   }
 
   private getStoragePath(): string {
-    const baseDir = process.env.RESOURCES_PATH || process.cwd();
-    return path.join(baseDir, "data", "uploads", "quotation-files");
+    return getStorageLayout().quotationFiles;
   }
 
   private async walkFiles(dir: string): Promise<string[]> {

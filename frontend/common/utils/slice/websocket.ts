@@ -1,4 +1,5 @@
 import { message as antdMessage } from "antd";
+import { getEnvironment } from "./getEnvironment";
 
 export interface WebSocketMessage {
   type: string;
@@ -278,24 +279,10 @@ export const initWebSocketManager = (
   token: string,
   userId: string,
 ): WebSocketManager => {
-  // 构建WebSocket URL - 采用JobTask的模式
-  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-
-  // 检查当前页面的端口，如果是开发环境则使用后端端口
-  let host: string;
-  if (
-    window.location.hostname === "localhost" ||
-    window.location.hostname === "127.0.0.1"
-  ) {
-    // 开发环境，指向后端端口
-    host = `${window.location.hostname}:8000`;
-  } else {
-    // 生产环境，使用当前主机
-    host = window.location.host;
-  }
-
-  // 使用查询参数方式，类似JobTask
-  const wsUrl = `${protocol}//${host}/api/v1/chat/ws?user_id=${encodeURIComponent(userId)}&token=${encodeURIComponent(token)}`;
+  const wsUrl = getEnvironment.getWebSocketUrl("/api/v1/chat/ws", {
+    user_id: userId,
+    token,
+  });
 
   console.log("🔗 Chat WebSocket URL:", wsUrl);
 

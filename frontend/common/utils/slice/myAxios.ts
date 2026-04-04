@@ -1,5 +1,6 @@
 import axios from "axios";
 import { getEnvironment } from "./getEnvironment";
+import { updateActiveServerScopedToken } from "./serverSession";
 
 const API_ACCESS_KEY = "xxx";
 
@@ -49,6 +50,7 @@ myAxios.interceptors.response.use(
           if (authData?.state) {
             authData.state.token = newToken;
             localStorage.setItem("auth-storage", JSON.stringify(authData));
+            void updateActiveServerScopedToken(newToken);
             console.log("Token 已自动刷新");
           }
         } catch (e) {

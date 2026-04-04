@@ -1,6 +1,34 @@
 import config from "../../../config";
 const { appKeys } = config.ipcKeys;
 
+export interface StorageRootConfigSnapshot {
+  configuredRoot: string;
+  effectiveRoot: string;
+  isUsingDefault: boolean;
+  layout: {
+    root: string;
+    jobTasks: string;
+    molds: string;
+    products: string;
+    quotationFiles: string;
+    chatFiles: string;
+    chatRelayBlobs: string;
+    chatReceived: string;
+  };
+}
+
+export interface ServerProfile {
+  id: string;
+  name: string;
+  mode: "local" | "remote";
+  host: string;
+  port: string;
+  enabled: boolean;
+  isBuiltIn: boolean;
+  lastHealthStatus: "unknown" | "healthy" | "unreachable";
+  lastActivatedAt?: string;
+}
+
 export const appIpc = {
   // 获取 App 版本
   getAppVersion: async () => {
@@ -102,5 +130,46 @@ export const appIpc = {
       appKeys.softwareRunStatus,
       softwareName,
     );
+  },
+
+  getStorageRootConfig: async (): Promise<StorageRootConfigSnapshot> => {
+    return await window.ipcRenderer.invoke(appKeys.getStorageRootConfig);
+  },
+
+  applyStorageRoot: async (rootDir: string) => {
+    return await window.ipcRenderer.invoke(appKeys.applyStorageRoot, rootDir);
+  },
+
+  getServerProfiles: async (): Promise<{
+    profiles: ServerProfile[];
+    activeServerProfileId: string;
+  }> => {
+    return await window.ipcRenderer.invoke(appKeys.getServerProfiles);
+  },
+
+  getActiveServerProfile: async (): Promise<ServerProfile> => {
+    return await window.ipcRenderer.invoke(appKeys.getActiveServerProfile);
+  },
+
+  saveServerProfile: async (profile: Partial<ServerProfile>) => {
+    return await window.ipcRenderer.invoke(appKeys.saveServerProfile, profile);
+  },
+
+  deleteServerProfile: async (profileId: string) => {
+    return await window.ipcRenderer.invoke(
+      appKeys.deleteServerProfile,
+      profileId,
+    );
+  },
+
+  activateServerProfile: async (profileId: string): Promise<ServerProfile> => {
+    return await window.ipcRenderer.invoke(
+      appKeys.activateServerProfile,
+      profileId,
+    );
+  },
+
+  testServerProfile: async (profile: Partial<ServerProfile>) => {
+    return await window.ipcRenderer.invoke(appKeys.testServerProfile, profile);
   },
 };

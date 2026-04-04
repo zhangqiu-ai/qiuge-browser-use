@@ -1,16 +1,22 @@
 import { ProLayout } from "@ant-design/pro-components";
-import { Dropdown, Avatar, Badge, Menu } from "antd";
+import { Dropdown, Avatar, Badge, Menu, message } from "antd";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   UserOutlined,
   LogoutOutlined,
   SettingOutlined,
+  ApiOutlined,
 } from "@ant-design/icons";
 
 import { routes, filterRoutesByAllowedRouteKeys } from "../../router";
 import { processMenuRoutes } from "../../common/utils/slice/routeUtils";
-import { useAuthStore, useGlobalStore } from "../../stores";
+import {
+  useAuthStore,
+  useGlobalStore,
+  useBackendServerStore,
+  useChatStore,
+} from "../../stores";
 import { useMemo, useState, useEffect } from "react";
 import { authApi } from "../../api";
 import config from "../../../config";
@@ -19,6 +25,11 @@ import { NotificationDropdown } from "./NotificationDropdown";
 import { UnreadMessagesDropdown } from "./UnreadMessagesDropdown";
 import { rendererIpc } from "../../ipc";
 import { PromotionalInfo } from "./PromotionalInfo";
+import {
+  persistActiveAuthToCurrentServer,
+  restoreAuthSnapshotForProfile,
+} from "../../common/utils/slice/serverSession";
+import { myAxios } from "../../common/utils";
 
 interface MainLayoutProps {
   children: React.ReactNode;
@@ -40,9 +51,23 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
   const isLoggedIn = useAuthStore((state) => state.isLoggedIn);
   const userInfo = useAuthStore((state) => state.userInfo);
   const logout = useAuthStore((state) => state.logout);
+  const serverProfiles = useBackendServerStore((state) => state.profiles);
+  const activeServerProfileId = useBackendServerStore(
+    (state) => state.activeServerProfileId,
+  );
+  const syncProfilesFromIpc = useBackendServerStore(
+    (state) => state.syncProfilesFromIpc,
+  );
+  const activateServerProfile = useBackendServerStore(
+    (state) => state.activateServerProfile,
+  );
   const [avatarUrl, setAvatarUrl] = useState<string>("");
 
   // Only fetch avatar if authentication is required and user is logged in
+  useEffect(() => {
+    void syncProfilesFromIpc();
+  }, [syncProfilesFromIpc]);
+
   useEffect(() => {
     const fetchAvatar = async () => {
       if (requireAuth && isLoggedIn && userInfo) {
@@ -64,6 +89,38 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
       navigate(config.routeKeys.auth.path);
     } catch (error) {
       console.error("Logout failed:", error);
+    }
+  };
+
+  const openSettingsModal = () => {
+    navigate(config.routeKeys.settings.path, {
+      state: { backgroundLocation: location },
+    });
+  };
+
+  const handleSwitchServer = async (profileId: string) => {
+    if (profileId === activeServerProfileId) {
+      message.info("当前已经连接到这个服务器");
+      return;
+    }
+
+    try {
+      await persistActiveAuthToCurrentServer();
+      useChatStore.getState().disconnectWebSocket();
+      const activated = await activateServerProfile(profileId);
+      const token = activated
+        ? await restoreAuthSnapshotForProfile(activated.id)
+        : null;
+      if (token) {
+        myAxios.defaults.headers.common["Authorization"] = `Bearer ${token}`;
+      } else {
+        delete myAxios.defaults.headers.common["Authorization"];
+      }
+      message.success(`已切换到 ${activated?.name || "目标服务器"}`);
+      window.location.reload();
+    } catch (error) {
+      console.error("Switch server failed:", error);
+      message.error("切换服务器失败");
     }
   };
 
@@ -101,6 +158,29 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
           overlayStyle={{ minWidth: "150px" }}
           menu={{
             items: [
+              {
+                key: "server-switch",
+                icon: <ApiOutlined />,
+                label: "切换服务器",
+                children: serverProfiles.map((profile) => ({
+                  key: `server:${profile.id}`,
+                  label: (
+                    <div className="flex items-center justify-between gap-3 min-w-[180px]">
+                      <span>{profile.name}</span>
+                      <span className="text-xs text-gray-400">
+                        {profile.id === activeServerProfileId ? "当前" : ""}
+                      </span>
+                    </div>
+                  ),
+                  onClick: () => handleSwitchServer(profile.id),
+                })),
+              },
+              {
+                key: "settings",
+                icon: <SettingOutlined />,
+                label: "软件设置",
+                onClick: openSettingsModal,
+              },
               {
                 key: "profile",
                 icon: <UserOutlined />,
@@ -290,7 +370,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
                     key: config.routeKeys.settings.key,
                     icon: settingsRoute.icon || <SettingOutlined />,
                     label: t(settingsRoute.name),
-                    onClick: () => navigate(config.routeKeys.settings.path),
+                    onClick: openSettingsModal,
                   },
                 ]}
                 style={{

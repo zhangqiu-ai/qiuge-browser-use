@@ -5,6 +5,7 @@ import type {
   MaintenanceTask,
   MaintenanceTaskResult,
 } from "../maintenanceTaskScheduler";
+import { getStorageLayout } from "../../../utils/storagePaths";
 
 export class ChatFileOrphanCleanupTask implements MaintenanceTask {
   name = "chat-file-orphan-cleanup";
@@ -92,8 +93,7 @@ export class ChatFileOrphanCleanupTask implements MaintenanceTask {
   }
 
   private getRelayStoragePath(): string {
-    const baseDir = process.env.RESOURCES_PATH || process.cwd();
-    return path.join(baseDir, "data", "chat-relay-blobs");
+    return getStorageLayout().chatRelayBlobs;
   }
 
   private async cleanupLegacyChatFiles(): Promise<number> {
@@ -137,8 +137,7 @@ export class ChatFileOrphanCleanupTask implements MaintenanceTask {
   }
 
   private getLegacyStoragePath(): string {
-    const baseDir = process.env.RESOURCES_PATH || process.cwd();
-    return path.join(baseDir, "data", "uploads", "chat-files");
+    return getStorageLayout().chatFiles;
   }
 
   private async walkFiles(rootPath: string): Promise<string[]> {

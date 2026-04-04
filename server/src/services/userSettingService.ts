@@ -5,8 +5,6 @@ import {
   DEFAULT_JOB_TASK_TABLE_COLUMNS,
   ReminderSettings,
   DEFAULT_REMINDER_SETTINGS,
-  StorageSettings,
-  DEFAULT_STORAGE_SETTINGS,
 } from "../models/userSetting";
 
 export class UserSettingService {
@@ -45,19 +43,6 @@ export class UserSettingService {
           setting_key: settingKey,
           setting_value: DEFAULT_JOB_TASK_TABLE_COLUMNS,
           description: "工作任务表格列配置",
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        };
-      }
-
-      // 如果设置不存在且是存储配置，返回默认值
-      if (!setting && settingKey === UserSettingKeys.GENERAL_STORAGE_SETTINGS) {
-        return {
-          id: "",
-          user_id: userId,
-          setting_key: settingKey,
-          setting_value: DEFAULT_STORAGE_SETTINGS,
-          description: "通用文件存储配置（图片、附件等）",
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
         };
@@ -264,54 +249,6 @@ export class UserSettingService {
 
     return {
       message: "Reminder settings updated successfully",
-    };
-  }
-
-  // 获取存储设置
-  async getStorageSettings(userId: string): Promise<StorageSettings> {
-    const setting = await this.getByKey(
-      userId,
-      UserSettingKeys.GENERAL_STORAGE_SETTINGS,
-    );
-    if (!setting || !setting.setting_value) {
-      return DEFAULT_STORAGE_SETTINGS;
-    }
-    return setting.setting_value as StorageSettings;
-  }
-
-  // 更新存储设置
-  async updateStorageSettings(
-    userId: string,
-    storageSettings: StorageSettings,
-  ) {
-    const existing = await this.getByKey(
-      userId,
-      UserSettingKeys.GENERAL_STORAGE_SETTINGS,
-    );
-
-    if (!existing || !existing.id) {
-      await this.prisma.user_setting.create({
-        data: {
-          user_id: userId,
-          setting_key: UserSettingKeys.GENERAL_STORAGE_SETTINGS,
-          setting_value: storageSettings,
-          description: "通用文件存储配置（图片、附件等）",
-          created_at: new Date(),
-          updated_at: new Date(),
-        },
-      });
-    } else {
-      await this.prisma.user_setting.update({
-        where: { id: existing.id },
-        data: {
-          setting_value: storageSettings,
-          updated_at: new Date(),
-        },
-      });
-    }
-
-    return {
-      message: "Storage settings updated successfully",
     };
   }
 }

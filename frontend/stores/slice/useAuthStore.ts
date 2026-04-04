@@ -11,6 +11,12 @@ import {
 import { idbManager } from "../../db";
 import { myAxios } from "../../common/utils";
 import config from "../../../config";
+import {
+  clearActiveRuntimeAuth,
+  clearAuthSnapshotForProfile,
+  getActiveServerProfileIdFromStorage,
+  persistActiveAuthToCurrentServer,
+} from "../../common/utils/slice/serverSession";
 
 interface AuthState {
   isLoggedIn: boolean;
@@ -70,6 +76,7 @@ export const useAuthStore = create<AuthState>()(
               "auth_token",
               response.access_token,
             );
+            await persistActiveAuthToCurrentServer();
 
             // Get user info after successful login
             await get().getUserInfo();
@@ -110,6 +117,10 @@ export const useAuthStore = create<AuthState>()(
 
           // Remove token from IndexedDB
           await idbManager.deleteData("settings", "auth_token");
+          await clearAuthSnapshotForProfile(
+            getActiveServerProfileIdFromStorage(),
+          );
+          await clearActiveRuntimeAuth();
 
           message.success("已退出登录");
         } catch (error) {
@@ -125,6 +136,10 @@ export const useAuthStore = create<AuthState>()(
             verificationToken: null,
           });
           await idbManager.deleteData("settings", "auth_token");
+          await clearAuthSnapshotForProfile(
+            getActiveServerProfileIdFromStorage(),
+          );
+          await clearActiveRuntimeAuth();
         }
       },
 
@@ -228,6 +243,7 @@ export const useAuthStore = create<AuthState>()(
               userInfo: response,
               isLoggedIn: true, // Ensure user is marked as logged in when we get their info
             });
+            await persistActiveAuthToCurrentServer();
           }
         } catch (error) {
           console.error("Get user info error:", error);

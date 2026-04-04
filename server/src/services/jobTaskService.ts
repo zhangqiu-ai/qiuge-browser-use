@@ -15,6 +15,7 @@ import { UserSettingKeys } from "../models/userSetting";
 import config from "../../../config";
 import logger from "../utils/logger";
 import type { MoldService } from "./moldService";
+import { getStorageLayout } from "../utils/storagePaths";
 
 export class JobTaskService {
   private prisma: any; // Use any to support extended client
@@ -39,9 +40,11 @@ export class JobTaskService {
    * 获取文件存储根路径
    */
   async getStoragePath(userId: string): Promise<string> {
-    let storagePath = "";
+    let storagePath = String(process.env.APP_STORAGE_ROOT || "").trim()
+      ? getStorageLayout().jobTasks
+      : "";
 
-    if (this.userSettingService) {
+    if (!storagePath && this.userSettingService) {
       const setting = await this.userSettingService.getByKey(
         userId,
         UserSettingKeys.GENERAL_STORAGE_SETTINGS,
@@ -56,8 +59,7 @@ export class JobTaskService {
 
     // 兜底默认路径: 生产环境使用 resources 目录, 开发环境使用项目根目录下的 data/uploads
     if (!storagePath) {
-      const baseDir = process.env.RESOURCES_PATH || process.cwd();
-      storagePath = path.join(baseDir, "data", "uploads", "job-tasks");
+      storagePath = getStorageLayout().jobTasks;
     }
 
     // 确保目录存在

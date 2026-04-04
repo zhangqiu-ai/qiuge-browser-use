@@ -1,6 +1,7 @@
 import { mkdir, rename, readFile, writeFile, access } from "fs/promises";
 import path from "path";
-import { app, shell } from "electron";
+import { shell } from "electron";
+import { getStorageRootConfigSnapshot } from "../../common/storageConfig";
 
 const sanitizeFileName = (name: string): string => {
   const cleaned = (name || "")
@@ -58,10 +59,9 @@ export const filesHandler = {
   },
 
   getDefaultChatReceiveRootPath: async () => {
-    const userDataPath = app.getPath("userData");
-    const targetPath = path.join(userDataPath, "chat-received");
-    await mkdir(targetPath, { recursive: true });
-    return targetPath;
+    const snapshot = await getStorageRootConfigSnapshot();
+    await mkdir(snapshot.layout.chatReceived, { recursive: true });
+    return snapshot.layout.chatReceived;
   },
 
   saveBinaryFile: async (
@@ -134,10 +134,8 @@ export const filesHandler = {
         return false;
       }
 
-      const baseDir = process.env.RESOURCES_PATH || process.cwd();
-      const storageRoot = path.resolve(
-        path.join(baseDir, "data", "uploads", "chat-files"),
-      );
+      const snapshot = await getStorageRootConfigSnapshot();
+      const storageRoot = path.resolve(snapshot.layout.chatFiles);
       const absolutePath = path.resolve(
         path.join(storageRoot, normalizedRelative),
       );
@@ -165,10 +163,8 @@ export const filesHandler = {
         return false;
       }
 
-      const baseDir = process.env.RESOURCES_PATH || process.cwd();
-      const storageRoot = path.resolve(
-        path.join(baseDir, "data", "uploads", "chat-files"),
-      );
+      const snapshot = await getStorageRootConfigSnapshot();
+      const storageRoot = path.resolve(snapshot.layout.chatFiles);
       const absolutePath = path.resolve(
         path.join(storageRoot, normalizedRelative),
       );

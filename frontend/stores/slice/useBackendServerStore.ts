@@ -1,74 +1,217 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { systemApi } from "../../api";
-// import { useAuthStore } from "./useAuthStore";
-// import { message } from "antd";
+import { rendererIpc } from "../../ipc";
+import type { ServerProfile } from "../../ipc/appIpc";
+import { getLegacyBackendServerConfig } from "../../common/utils/slice/serverSession";
 
-// 后端服务状态
+const STORE_NAME = "backend-server-storage";
+const LOCAL_SERVER_PROFILE_ID = "local-server";
+
+const getDefaultLocalServerProfile = (): ServerProfile => ({
+  id: LOCAL_SERVER_PROFILE_ID,
+  name: "本机服务器",
+  mode: "local",
+  host: "localhost",
+  port: "8008",
+  enabled: true,
+  isBuiltIn: true,
+  lastHealthStatus: "unknown",
+});
+
+const normalizeProfiles = (profiles: ServerProfile[]): ServerProfile[] => {
+  const localProfile = getDefaultLocalServerProfile();
+  const remoteProfiles = Array.isArray(profiles)
+    ? profiles
+        .filter((profile) => profile.id !== LOCAL_SERVER_PROFILE_ID)
+        .map(
+          (profile): ServerProfile => ({
+            ...profile,
+            mode: profile.mode === "remote" ? "remote" : "local",
+            enabled: profile.enabled !== false,
+            isBuiltIn: !!profile.isBuiltIn,
+            host: profile.host || "localhost",
+            port: profile.port || "8008",
+            lastHealthStatus:
+              profile.lastHealthStatus === "healthy" ||
+              profile.lastHealthStatus === "unreachable"
+                ? profile.lastHealthStatus
+                : "unknown",
+          }),
+        )
+    : [];
+  return [localProfile, ...remoteProfiles];
+};
+
 interface BackendServerStore {
   isStartBackendService: boolean;
-  customBackendIp: string | null;
-  customBackendPort: string | null;
+  isLoaded: boolean;
+  profiles: ServerProfile[];
+  activeServerProfileId: string;
   initBackendServiceStatus: () => Promise<void>;
-  setCustomBackendIp: (ip: string, port?: string) => void;
-  clearCustomBackendIp: () => void;
+  syncProfilesFromIpc: () => Promise<void>;
+  saveServerProfile: (
+    profile: Partial<ServerProfile>,
+  ) => Promise<ServerProfile[]>;
+  deleteServerProfile: (profileId: string) => Promise<ServerProfile[]>;
+  activateServerProfile: (profileId: string) => Promise<ServerProfile | null>;
+  testServerProfile: (profile: Partial<ServerProfile>) => Promise<{
+    ok: boolean;
+    status: number;
+    message: string;
+  }>;
+  getActiveProfile: () => ServerProfile;
   getBackendUrl: () => string;
 }
 
-// 后端服务 Store
 export const useBackendServerStore = create<BackendServerStore>()(
   persist(
     (set, get) => ({
-      // 后端服务状态
       isStartBackendService: false,
-      // 自定义后端IP
-      customBackendIp: null,
-      // 自定义后端端口
-      customBackendPort: null,
+      isLoaded: false,
+      profiles: [getDefaultLocalServerProfile()],
+      activeServerProfileId: LOCAL_SERVER_PROFILE_ID,
 
-      // 初始化后端服务状态
       initBackendServiceStatus: async () => {
         try {
           const status = await systemApi.getPlayActionStatus();
-          set({ isStartBackendService: status });
+          set({ isStartBackendService: !!status });
         } catch (error) {
-          // await useAuthStore.getState().logout();
           console.error("Error getting backend service status:", error);
-          // message.error("获取服务状态失败");
+          set({ isStartBackendService: false });
         }
       },
 
-      // 设置自定义后端IP
-      setCustomBackendIp: (ip: string, port = "8000") => {
-        set({
-          customBackendIp: ip,
-          customBackendPort: port,
-        });
+      syncProfilesFromIpc: async () => {
+        try {
+          const result = await rendererIpc.getServerProfiles();
+          let profiles = normalizeProfiles(result?.profiles || []);
+          let activeServerProfileId =
+            result?.activeServerProfileId || LOCAL_SERVER_PROFILE_ID;
+
+          const legacy = getLegacyBackendServerConfig();
+          const hasLegacyRemote =
+            legacy &&
+            !profiles.some(
+              (profile) =>
+                profile.mode === "remote" &&
+                profile.host === legacy.customBackendIp &&
+                profile.port === legacy.customBackendPort,
+            );
+
+          if (hasLegacyRemote && legacy) {
+            const saved = await rendererIpc.saveServerProfile({
+              name: `远程服务器 ${legacy.customBackendIp}`,
+              mode: "remote",
+              host: legacy.customBackendIp,
+              port: legacy.customBackendPort,
+              enabled: true,
+            });
+            profiles = normalizeProfiles(saved.profiles || []);
+            activeServerProfileId =
+              saved.activeServerProfileId || activeServerProfileId;
+            const migrated = profiles.find(
+              (profile) =>
+                profile.mode === "remote" &&
+                profile.host === legacy.customBackendIp &&
+                profile.port === legacy.customBackendPort,
+            );
+            if (migrated) {
+              const activated = await rendererIpc.activateServerProfile(
+                migrated.id,
+              );
+              activeServerProfileId = activated.id;
+              profiles = profiles.map((profile) =>
+                profile.id === activated.id ? activated : profile,
+              );
+            }
+          }
+
+          set({
+            profiles,
+            activeServerProfileId,
+            isLoaded: true,
+          });
+        } catch (error) {
+          console.error("Failed to sync server profiles:", error);
+          set({
+            profiles: [getDefaultLocalServerProfile()],
+            activeServerProfileId: LOCAL_SERVER_PROFILE_ID,
+            isLoaded: true,
+          });
+        }
       },
 
-      // 清除自定义后端IP
-      clearCustomBackendIp: () => {
+      saveServerProfile: async (profile) => {
+        const result = await rendererIpc.saveServerProfile(profile);
+        const profiles = normalizeProfiles(result.profiles || []);
         set({
-          customBackendIp: null,
-          customBackendPort: null,
+          profiles,
+          activeServerProfileId:
+            result.activeServerProfileId || get().activeServerProfileId,
         });
+        return profiles;
       },
 
-      // 获取后端URL
+      deleteServerProfile: async (profileId) => {
+        const result = await rendererIpc.deleteServerProfile(profileId);
+        const profiles = normalizeProfiles(result.profiles || []);
+        set({
+          profiles,
+          activeServerProfileId:
+            result.activeServerProfileId || LOCAL_SERVER_PROFILE_ID,
+        });
+        return profiles;
+      },
+
+      activateServerProfile: async (profileId) => {
+        const activated = await rendererIpc.activateServerProfile(profileId);
+        set((state) => ({
+          activeServerProfileId: activated.id,
+          profiles: normalizeProfiles(
+            state.profiles.map((profile) =>
+              profile.id === activated.id ? activated : profile,
+            ),
+          ),
+        }));
+        return activated;
+      },
+
+      testServerProfile: async (profile) => {
+        const result = await rendererIpc.testServerProfile(profile);
+        if (profile.id) {
+          set((state) => ({
+            profiles: state.profiles.map((item) =>
+              item.id === profile.id
+                ? {
+                    ...item,
+                    lastHealthStatus: result.ok ? "healthy" : "unreachable",
+                  }
+                : item,
+            ),
+          }));
+        }
+        return result;
+      },
+
+      getActiveProfile: () => {
+        const { profiles, activeServerProfileId } = get();
+        return (
+          profiles.find((profile) => profile.id === activeServerProfileId) ||
+          getDefaultLocalServerProfile()
+        );
+      },
+
       getBackendUrl: () => {
-        const { customBackendIp, customBackendPort } = get();
-        if (customBackendIp) {
-          const port = customBackendPort || "8000";
-          return `http://${customBackendIp}:${port}`;
-        }
-        return "";
+        const active = get().getActiveProfile();
+        return `http://${active.host}:${active.port}`;
       },
     }),
     {
-      name: "backend-server-storage",
+      name: STORE_NAME,
       partialize: (state) => ({
-        customBackendIp: state.customBackendIp,
-        customBackendPort: state.customBackendPort,
+        profiles: state.profiles,
+        activeServerProfileId: state.activeServerProfileId,
       }),
     },
   ),

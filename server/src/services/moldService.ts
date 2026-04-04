@@ -14,6 +14,7 @@ import {
 import { UserSettingKeys } from "../models/userSetting";
 import config from "../../../config";
 import logger from "../utils/logger";
+import { getLegacyUploadsRoot, getStorageLayout } from "../utils/storagePaths";
 
 export class MoldService {
   private prisma: any;
@@ -47,11 +48,13 @@ export class MoldService {
    * 注意：模具图片使用全局存储路径，不区分用户
    */
   async getStoragePath(): Promise<string> {
-    let storagePath = "";
+    let storagePath = String(process.env.APP_STORAGE_ROOT || "").trim()
+      ? getStorageLayout().molds
+      : "";
 
     // 对于模具图片，始终使用系统级别的存储设置，而不是用户特定的设置
     // 这确保所有用户都能访问相同的模具图片
-    if (this.userSettingService) {
+    if (!storagePath && this.userSettingService) {
       try {
         // 尝试获取系统管理员的存储设置作为全局设置
         // 首先尝试 "system" 用户，如果不存在则使用传入的 userId
@@ -72,8 +75,7 @@ export class MoldService {
 
     // 兜底默认路径
     if (!storagePath) {
-      const baseDir = process.env.RESOURCES_PATH || process.cwd();
-      storagePath = path.join(baseDir, "data", "uploads", "molds");
+      storagePath = getStorageLayout().molds;
     }
 
     // 确保目录存在
@@ -94,8 +96,9 @@ export class MoldService {
     try {
       const candidates = new Set<string>();
 
-      const baseDir = process.env.RESOURCES_PATH || process.cwd();
-      candidates.add(path.join(baseDir, "data", "uploads", "molds"));
+      const layout = getStorageLayout();
+      candidates.add(layout.molds);
+      candidates.add(path.join(getLegacyUploadsRoot(), "molds"));
 
       if (this.userSettingService) {
         try {

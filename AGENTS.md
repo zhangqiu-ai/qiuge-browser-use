@@ -45,6 +45,9 @@
 - Keep frontend UI copy minimal. Avoid extra prompts, helper text, and headings unless they are necessary for comprehension or task completion.
 - Reduce text that competes for attention. Prefer clean layouts that communicate through structure, spacing, and visual hierarchy instead of explanatory copy.
 - When guidance or labels are necessary, prefer clear icons first and add short text only when the icon alone would be ambiguous.
+- Production-facing desktop screens should default to terse UI copy. Do not surface implementation details, migration explanations, developer hints, or instructional paragraphs in the interface unless the user explicitly needs them to complete a risky action.
+- Prefer labels, state chips, and compact section titles over descriptive subtitles. If a screen still works after removing a sentence, remove it.
+- Settings, dialogs, and management panels should feel operational rather than tutorial. Keep helper text to the minimum needed for correctness, and avoid repeating the same meaning in both title and description.
 
 ## Database Migrations
 

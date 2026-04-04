@@ -12,11 +12,8 @@ export const getEnvironment = {
    */
   getUrl() {
     try {
-      // 优先使用自定义的后端URL
-      const customUrl = useBackendServerStore.getState().getBackendUrl();
-      if (customUrl) {
-        return customUrl;
-      }
+      const activeUrl = useBackendServerStore.getState().getBackendUrl();
+      if (activeUrl) return activeUrl;
 
       // 否则使用默认配置
       let API_BASE_URL = "";
@@ -38,11 +35,8 @@ export const getEnvironment = {
    */
   getIp() {
     try {
-      // 优先使用自定义的后端IP
-      const customIp = useBackendServerStore.getState().customBackendIp;
-      if (customIp) {
-        return customIp;
-      }
+      const activeProfile = useBackendServerStore.getState().getActiveProfile();
+      if (activeProfile?.host) return activeProfile.host;
 
       // 否则使用默认配置
       let ip = "";
@@ -86,9 +80,9 @@ export const getEnvironment = {
     wsPath: string,
     params?: Record<string, string | number>,
   ): string {
-    const customBackendPort =
-      useBackendServerStore.getState().customBackendPort || "8008";
-    let url = `ws://${this.getIp() || "localhost"}:${customBackendPort}${wsPath}`;
+    const activeProfile = useBackendServerStore.getState().getActiveProfile();
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    let url = `${protocol}//${activeProfile.host || "localhost"}:${activeProfile.port || "8008"}${wsPath}`;
 
     if (params) {
       const searchParams = new URLSearchParams();

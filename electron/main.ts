@@ -91,7 +91,6 @@ if (!gotTheLock) {
   // 创建主窗口
   const createWindow = async () => {
     log.info("开始创建主窗口");
-    await initializeStore(); // 初始化 store
 
     // 创建窗口状态管理器
     const winState = new WinState({
@@ -206,6 +205,7 @@ if (!gotTheLock) {
   app.whenReady().then(async () => {
     // 处理警告
     handleWarnings();
+    await initializeStore();
 
     protocol.handle("local-media", (request) => {
       try {

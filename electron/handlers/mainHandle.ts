@@ -187,6 +187,44 @@ const mainHandle = (mainWindow: BrowserWindow) => {
     },
   );
 
+  ipcMain.handle(appKeys.getStorageRootConfig, async () => {
+    return await appHandler.getStorageRootConfig();
+  });
+
+  ipcMain.handle(appKeys.applyStorageRoot, async (_event, rootDir: string) => {
+    return await appHandler.applyStorageRoot(rootDir);
+  });
+
+  ipcMain.handle(appKeys.getServerProfiles, async () => {
+    return await appHandler.getServerProfiles();
+  });
+
+  ipcMain.handle(appKeys.getActiveServerProfile, async () => {
+    return await appHandler.getActiveServerProfile();
+  });
+
+  ipcMain.handle(appKeys.saveServerProfile, async (_event, profile: any) => {
+    return await appHandler.saveServerProfile(profile);
+  });
+
+  ipcMain.handle(
+    appKeys.deleteServerProfile,
+    async (_event, profileId: string) => {
+      return await appHandler.deleteServerProfile(profileId);
+    },
+  );
+
+  ipcMain.handle(
+    appKeys.activateServerProfile,
+    async (_event, profileId: string) => {
+      return await appHandler.activateServerProfile(profileId);
+    },
+  );
+
+  ipcMain.handle(appKeys.testServerProfile, async (_event, profile: any) => {
+    return await appHandler.testServerProfile(profile);
+  });
+
   ipcMain.handle(sysKeys.openExternalLink, async (_event, url: string) => {
     try {
       await shell.openExternal(url);

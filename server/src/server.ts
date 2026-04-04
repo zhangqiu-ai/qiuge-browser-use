@@ -160,8 +160,6 @@ class Server {
     );
     this.userSettingRoutes = new UserSettingRoutes(
       this.userSettingService,
-      this.jobTaskService,
-      this.moldService,
       this.authMiddleware,
     );
     this.positionRoutes = new PositionRoutes(this.db.getClient());

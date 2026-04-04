@@ -380,13 +380,13 @@ export const LoginForm = ({
               className="p-0 text-gray-500"
               size="small"
             >
-              后端服务器设置
+              服务器入口管理
             </Button>
           </div>
         </div>
       </Card>
 
-      {/* 后端服务器设置弹窗 */}
+      {/* 服务器入口管理弹窗 */}
       <BackendServerSettings
         visible={showServerSettings}
         onClose={() => setShowServerSettings(false)}

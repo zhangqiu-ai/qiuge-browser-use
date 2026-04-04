@@ -1,321 +1,465 @@
-import { useState, useEffect } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
-  Modal,
+  Button,
+  Card,
   Form,
   Input,
-  Button,
+  Modal,
   Space,
+  Tag,
   Typography,
-  Card,
-  Alert,
-  Divider,
+  message,
 } from "antd";
 import {
+  DeleteOutlined,
+  EditOutlined,
+  LaptopOutlined,
+  LinkOutlined,
+  PlusOutlined,
   SaveOutlined,
-  ClearOutlined,
-  CheckCircleOutlined,
-  ExclamationCircleOutlined,
   SettingOutlined,
+  SyncOutlined,
+  ThunderboltOutlined,
 } from "@ant-design/icons";
-import { useBackendServerStore } from "../../../stores";
-import config from "../../../../config";
-import { myAxios } from "../../../common/utils";
+import { useBackendServerStore, useChatStore } from "../../../stores";
+import type { ServerProfile } from "../../../ipc/appIpc";
 import { sysIpc } from "../../../ipc/sysIpc";
+import {
+  persistActiveAuthToCurrentServer,
+  restoreAuthSnapshotForProfile,
+} from "../../../common/utils/slice/serverSession";
+import { myAxios } from "../../../common/utils";
 
-const { Text } = Typography;
+const { Text, Title } = Typography;
 
 interface BackendServerSettingsProps {
-  visible: boolean;
-  onClose: () => void;
+  visible?: boolean;
+  onClose?: () => void;
+  embedded?: boolean;
 }
 
 interface ServerFormData {
-  ip: string;
+  id?: string;
+  name: string;
+  host: string;
   port: string;
 }
 
-export const BackendServerSettings = ({
-  visible,
-  onClose,
-}: BackendServerSettingsProps) => {
+const LOCAL_SERVER_PROFILE_ID = "local-server";
+
+const Content = ({ onClose }: { onClose?: () => void }) => {
   const [form] = Form.useForm<ServerFormData>();
-  const [loading, setLoading] = useState(false);
   const [localIPs, setLocalIPs] = useState<string[]>([]);
-  const [testResult, setTestResult] = useState<{
-    type: "success" | "error" | null;
-    message: string;
-  }>({ type: null, message: "" });
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editingProfile, setEditingProfile] = useState<ServerProfile | null>(
+    null,
+  );
+  const [saving, setSaving] = useState(false);
+  const [testingProfileId, setTestingProfileId] = useState<string>("");
+  const [switchingProfileId, setSwitchingProfileId] = useState<string>("");
 
-  const {
-    customBackendIp,
-    customBackendPort,
-    setCustomBackendIp,
-    clearCustomBackendIp,
-    getBackendUrl,
-  } = useBackendServerStore();
+  const profiles = useBackendServerStore((state) => state.profiles);
+  const activeServerProfileId = useBackendServerStore(
+    (state) => state.activeServerProfileId,
+  );
+  const syncProfilesFromIpc = useBackendServerStore(
+    (state) => state.syncProfilesFromIpc,
+  );
+  const saveServerProfile = useBackendServerStore(
+    (state) => state.saveServerProfile,
+  );
+  const deleteServerProfile = useBackendServerStore(
+    (state) => state.deleteServerProfile,
+  );
+  const activateServerProfile = useBackendServerStore(
+    (state) => state.activateServerProfile,
+  );
+  const testServerProfile = useBackendServerStore(
+    (state) => state.testServerProfile,
+  );
 
-  // 获取本机IP地址
+  const activeProfile = useMemo(
+    () =>
+      profiles.find((profile) => profile.id === activeServerProfileId) ||
+      profiles[0],
+    [activeServerProfileId, profiles],
+  );
+
   useEffect(() => {
-    const fetchLocalIPs = async () => {
+    void syncProfilesFromIpc();
+    void (async () => {
       try {
         const ips = await sysIpc.getLocalIP();
-        setLocalIPs(ips);
+        setLocalIPs(Array.isArray(ips) ? ips : []);
       } catch (error) {
         console.error("获取本机IP地址失败:", error);
         setLocalIPs([]);
       }
-    };
-    if (visible) {
-      fetchLocalIPs();
-    }
-  }, [visible]);
+    })();
+  }, [syncProfilesFromIpc]);
 
-  // 初始化表单数据
-  useEffect(() => {
-    if (visible) {
-      form.setFieldsValue({
-        ip: customBackendIp || "",
-        port: customBackendPort || "8008",
-      });
-      setTestResult({ type: null, message: "" });
-    }
-  }, [visible, customBackendIp, customBackendPort, form]);
-
-  // 测试连接
-  const testConnection = async (values: ServerFormData) => {
-    setLoading(true);
-    setTestResult({ type: null, message: "" });
-
-    try {
-      const testUrl = `http://${values.ip}:${values.port}${config.apiPaths.system.getSystemHealth}`;
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 5000);
-
-      const response = await myAxios.get(testUrl, {
-        signal: controller.signal,
-      });
-
-      clearTimeout(timeoutId);
-
-      if (response.status === 200) {
-        setTestResult({
-          type: "success",
-          message: "连接成功！后端服务可用。",
-        });
-      } else {
-        setTestResult({
-          type: "error",
-          message: "连接失败，请检查IP地址和端口是否正确。",
-        });
-      }
-    } catch (error) {
-      setTestResult({
-        type: "error",
-        message: "无法连接到后端服务，请检查网络和服务器状态。",
-      });
-    } finally {
-      setLoading(false);
-    }
+  const openCreate = (host?: string) => {
+    setEditingProfile(null);
+    form.setFieldsValue({
+      name: host ? `远程服务器 ${host}` : "",
+      host: host || "",
+      port: "8008",
+    });
+    setEditorOpen(true);
   };
 
-  // 保存设置
+  const openEdit = (profile: ServerProfile) => {
+    if (profile.id === LOCAL_SERVER_PROFILE_ID) return;
+    setEditingProfile(profile);
+    form.setFieldsValue({
+      id: profile.id,
+      name: profile.name,
+      host: profile.host,
+      port: profile.port,
+    });
+    setEditorOpen(true);
+  };
+
   const handleSave = async (values: ServerFormData) => {
     try {
-      setCustomBackendIp(values.ip, values.port);
-      setTestResult({
-        type: "success",
-        message: "后端服务器设置已保存！",
+      setSaving(true);
+      await saveServerProfile({
+        id: editingProfile?.id,
+        name: values.name.trim(),
+        mode: "remote",
+        host: values.host.trim(),
+        port: values.port.trim(),
+        enabled: true,
       });
-      setTimeout(() => {
-        onClose();
-      }, 1500);
+      message.success(editingProfile ? "服务器已更新" : "服务器已添加");
+      setEditorOpen(false);
+      setEditingProfile(null);
+      form.resetFields();
     } catch (error) {
-      setTestResult({
-        type: "error",
-        message: "保存设置失败，请重试。",
-      });
+      console.error("保存服务器失败:", error);
+      message.error("保存服务器失败");
+    } finally {
+      setSaving(false);
     }
   };
 
-  // 清除设置
-  const handleClear = () => {
+  const handleDelete = (profile: ServerProfile) => {
     Modal.confirm({
-      title: "确认清除设置",
-      content: "确定要清除自定义后端服务器设置吗？将恢复默认配置。",
-      icon: <ExclamationCircleOutlined />,
-      onOk: () => {
-        clearCustomBackendIp();
-        form.resetFields();
-        setTestResult({
-          type: "success",
-          message: "已清除自定义设置，恢复默认配置。",
-        });
+      title: "删除服务器入口",
+      content: `确定删除“${profile.name}”吗？`,
+      okText: "删除",
+      cancelText: "取消",
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        try {
+          await deleteServerProfile(profile.id);
+          message.success("服务器已删除");
+        } catch (error) {
+          console.error("删除服务器失败:", error);
+          message.error("删除服务器失败");
+        }
       },
     });
   };
+
+  const handleTest = async (profile: ServerProfile) => {
+    try {
+      setTestingProfileId(profile.id);
+      const result = await testServerProfile(profile);
+      if (result.ok) {
+        message.success(result.message);
+      } else {
+        message.error(result.message);
+      }
+    } catch (error) {
+      console.error("测试服务器失败:", error);
+      message.error("测试服务器失败");
+    } finally {
+      setTestingProfileId("");
+    }
+  };
+
+  const handleActivate = async (profile: ServerProfile) => {
+    if (profile.id === activeServerProfileId) {
+      message.info("当前已经是激活服务器");
+      return;
+    }
+
+    try {
+      setSwitchingProfileId(profile.id);
+      await persistActiveAuthToCurrentServer();
+      useChatStore.getState().disconnectWebSocket();
+      const activated = await activateServerProfile(profile.id);
+      const restoredToken = activated
+        ? await restoreAuthSnapshotForProfile(activated.id)
+        : null;
+
+      if (restoredToken) {
+        myAxios.defaults.headers.common["Authorization"] =
+          `Bearer ${restoredToken}`;
+      } else {
+        delete myAxios.defaults.headers.common["Authorization"];
+      }
+
+      message.success(`已切换到 ${profile.name}`);
+      onClose?.();
+      window.location.reload();
+    } catch (error) {
+      console.error("切换服务器失败:", error);
+      message.error("切换服务器失败");
+    } finally {
+      setSwitchingProfileId("");
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-[22px] border border-blue-200 bg-blue-50 px-4 py-4">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <Title level={4} className="!mb-1">
+              {activeProfile?.name || "本机服务器"}
+            </Title>
+            <Text type="secondary">
+              {activeProfile
+                ? `${activeProfile.host}:${activeProfile.port}`
+                : "localhost:8008"}
+            </Text>
+          </div>
+          <div className="w-12 h-12 rounded-2xl bg-blue-500 text-white flex items-center justify-center text-xl shadow-[0_12px_24px_rgba(59,130,246,0.2)]">
+            <ThunderboltOutlined />
+          </div>
+        </div>
+      </div>
+
+      {localIPs.length > 0 && (
+        <div className="rounded-[22px] border border-black/5 bg-slate-50 px-4 py-4">
+          <Space wrap>
+            {localIPs.map((ip) => (
+              <Tag
+                key={ip}
+                color="blue"
+                className="cursor-pointer rounded-full px-3 py-1 text-sm"
+                onClick={() => openCreate(ip)}
+              >
+                {ip}
+              </Tag>
+            ))}
+          </Space>
+        </div>
+      )}
+
+      <div className="flex justify-between items-center">
+        <Title level={5} className="!mb-0">
+          服务器
+        </Title>
+        <Button
+          type="primary"
+          icon={<PlusOutlined />}
+          onClick={() => openCreate()}
+          className="rounded-xl"
+        >
+          新增服务器
+        </Button>
+      </div>
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        {profiles.map((profile) => {
+          const isActive = profile.id === activeServerProfileId;
+          const healthText =
+            profile.lastHealthStatus === "healthy"
+              ? "可连接"
+              : profile.lastHealthStatus === "unreachable"
+                ? "不可达"
+                : "未检测";
+
+          return (
+            <Card
+              key={profile.id}
+              bordered={false}
+              className={`rounded-[24px] border transition-all duration-200 ${
+                isActive
+                  ? "border-blue-300 shadow-[0_18px_50px_rgba(59,130,246,0.12)]"
+                  : "border-black/5 shadow-[0_10px_35px_rgba(15,23,42,0.05)]"
+              }`}
+            >
+              <div className="flex items-start justify-between gap-4 mb-5">
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap mb-2">
+                    <Text strong className="text-[18px]">
+                      {profile.name}
+                    </Text>
+                    <Tag color={profile.mode === "local" ? "gold" : "blue"}>
+                      {profile.mode === "local" ? "本机" : "远程"}
+                    </Tag>
+                    {profile.isBuiltIn && <Tag>内置</Tag>}
+                    {isActive && <Tag color="green">已激活</Tag>}
+                  </div>
+                  <Text type="secondary" className="block">
+                    {profile.host}:{profile.port}
+                  </Text>
+                  <div className="mt-3">
+                    <Tag
+                      color={
+                        profile.lastHealthStatus === "healthy"
+                          ? "green"
+                          : profile.lastHealthStatus === "unreachable"
+                            ? "red"
+                            : "default"
+                      }
+                    >
+                      {healthText}
+                    </Tag>
+                  </div>
+                </div>
+                <div
+                  className={`w-12 h-12 rounded-2xl flex items-center justify-center text-lg ${
+                    isActive
+                      ? "bg-blue-500 text-white"
+                      : "bg-slate-100 text-slate-500"
+                  }`}
+                >
+                  {profile.mode === "local" ? (
+                    <LaptopOutlined />
+                  ) : (
+                    <LinkOutlined />
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                <Button
+                  icon={<SyncOutlined />}
+                  loading={testingProfileId === profile.id}
+                  onClick={() => handleTest(profile)}
+                  className="rounded-xl"
+                >
+                  测试
+                </Button>
+                <Button
+                  type={isActive ? "default" : "primary"}
+                  loading={switchingProfileId === profile.id}
+                  onClick={() => handleActivate(profile)}
+                  className="rounded-xl"
+                >
+                  {isActive ? "当前连接" : "激活"}
+                </Button>
+                {!profile.isBuiltIn && (
+                  <Button
+                    icon={<EditOutlined />}
+                    onClick={() => openEdit(profile)}
+                    className="rounded-xl"
+                  >
+                    编辑
+                  </Button>
+                )}
+                {!profile.isBuiltIn && (
+                  <Button
+                    danger
+                    icon={<DeleteOutlined />}
+                    onClick={() => handleDelete(profile)}
+                    className="rounded-xl"
+                  >
+                    删除
+                  </Button>
+                )}
+              </div>
+            </Card>
+          );
+        })}
+      </div>
+
+      <Modal
+        title={editingProfile ? "编辑服务器" : "新增服务器"}
+        open={editorOpen}
+        onCancel={() => {
+          setEditorOpen(false);
+          setEditingProfile(null);
+          form.resetFields();
+        }}
+        footer={null}
+        destroyOnClose
+      >
+        <Form
+          form={form}
+          layout="vertical"
+          initialValues={{ port: "8008" }}
+          onFinish={handleSave}
+        >
+          <Form.Item
+            label="名称"
+            name="name"
+            rules={[{ required: true, message: "请输入服务器名称" }]}
+          >
+            <Input placeholder="例如：办公室服务器" />
+          </Form.Item>
+          <Form.Item
+            label="主机地址"
+            name="host"
+            rules={[{ required: true, message: "请输入主机地址" }]}
+          >
+            <Input placeholder="例如：192.168.1.10 或 localhost" />
+          </Form.Item>
+          <Form.Item
+            label="端口"
+            name="port"
+            rules={[
+              { required: true, message: "请输入端口" },
+              { pattern: /^[1-9]\d{0,4}$/, message: "请输入有效端口" },
+            ]}
+          >
+            <Input placeholder="8008" maxLength={5} />
+          </Form.Item>
+
+          <div className="flex justify-end gap-2">
+            <Button
+              onClick={() => {
+                setEditorOpen(false);
+                setEditingProfile(null);
+                form.resetFields();
+              }}
+            >
+              取消
+            </Button>
+            <Button
+              type="primary"
+              icon={<SaveOutlined />}
+              htmlType="submit"
+              loading={saving}
+            >
+              保存
+            </Button>
+          </div>
+        </Form>
+      </Modal>
+    </div>
+  );
+};
+
+export const BackendServerSettings = ({
+  visible = true,
+  onClose,
+  embedded = false,
+}: BackendServerSettingsProps) => {
+  if (embedded) {
+    return <Content onClose={onClose} />;
+  }
 
   return (
     <Modal
       title={
         <Space>
           <SettingOutlined />
-          后端服务器设置
+          服务器入口
         </Space>
       }
       open={visible}
       onCancel={onClose}
       footer={null}
-      width={600}
+      width={880}
       destroyOnClose
     >
-      <div className="space-y-6">
-        {/* 当前配置信息 */}
-        <Card size="small" className="bg-gray-50">
-          <div className="space-y-2">
-            <Text strong>当前后端服务器配置：</Text>
-            <div className="pl-4">
-              <Text code>{getBackendUrl() || "使用默认配置"}</Text>
-            </div>
-          </div>
-        </Card>
-
-        {/* 本机IP地址信息 */}
-        {localIPs.length > 0 && (
-          <Card size="small" className="bg-blue-50 border-blue-200">
-            <div className="space-y-2">
-              <Text strong className="text-blue-700">
-                本机IP地址（可点击使用）：
-              </Text>
-              <div className="flex flex-wrap gap-2 pl-4">
-                {localIPs.map((ip) => (
-                  <Button
-                    key={ip}
-                    type="link"
-                    size="small"
-                    className="p-0 h-auto"
-                    onClick={() => {
-                      form.setFieldsValue({ ip });
-                    }}
-                  >
-                    <Text code className="text-blue-600 hover:text-blue-800">
-                      {ip}
-                    </Text>
-                  </Button>
-                ))}
-              </div>
-              <Text type="secondary" className="text-xs pl-4">
-                提示：如果后端服务器在本机运行，可直接点击上述IP地址
-              </Text>
-            </div>
-          </Card>
-        )}
-
-        {/* 设置表单 */}
-        <Form
-          form={form}
-          layout="vertical"
-          onFinish={handleSave}
-          initialValues={{ port: "8008" }}
-        >
-          <Form.Item
-            label="服务器IP地址"
-            name="ip"
-            rules={[
-              { required: true, message: "请输入服务器IP地址" },
-              {
-                pattern: /^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$|^localhost$/,
-                message: "请输入有效的IP地址或localhost",
-              },
-            ]}
-          >
-            <Input
-              placeholder="例如: 192.168.1.100 或 localhost"
-              size="large"
-              prefix={<SettingOutlined className="text-gray-400" />}
-            />
-          </Form.Item>
-
-          <Form.Item
-            label="端口号"
-            name="port"
-            rules={[
-              { required: true, message: "请输入端口号" },
-              {
-                pattern: /^[1-9]\d{0,4}$/,
-                message: "请输入有效的端口号(1-65535)",
-              },
-            ]}
-          >
-            <Input placeholder="例如: 8008" size="large" maxLength={5} />
-          </Form.Item>
-
-          {/* 测试结果显示 */}
-          {testResult.type && (
-            <Alert
-              message={testResult.message}
-              type={testResult.type}
-              showIcon
-              icon={
-                testResult.type === "success" ? (
-                  <CheckCircleOutlined />
-                ) : (
-                  <ExclamationCircleOutlined />
-                )
-              }
-              className="mb-4"
-            />
-          )}
-
-          <Divider />
-
-          {/* 操作按钮 */}
-          <div className="flex justify-between">
-            <Button
-              type="default"
-              icon={<ClearOutlined />}
-              onClick={handleClear}
-              disabled={!customBackendIp}
-            >
-              清除设置
-            </Button>
-
-            <Space>
-              <Button
-                type="default"
-                loading={loading}
-                onClick={() => {
-                  form.validateFields().then(testConnection);
-                }}
-              >
-                测试连接
-              </Button>
-              <Button
-                type="primary"
-                icon={<SaveOutlined />}
-                htmlType="submit"
-                disabled={testResult.type === "error"}
-              >
-                保存设置
-              </Button>
-            </Space>
-          </div>
-        </Form>
-
-        {/* 说明信息 */}
-        <Card size="small" className="bg-blue-50 border-blue-200">
-          <div className="space-y-2">
-            <Text strong className="text-blue-700">
-              使用说明：
-            </Text>
-            <ul className="text-sm text-blue-600 space-y-1 pl-4">
-              <li>• 设置自定义后端服务器IP地址和端口</li>
-              <li>• 点击"测试连接"验证服务器是否可用</li>
-              <li>• 设置将自动保存到本地存储</li>
-              <li>• 清除设置后将恢复默认配置</li>
-            </ul>
-          </div>
-        </Card>
-      </div>
+      <Content onClose={onClose} />
     </Modal>
   );
 };

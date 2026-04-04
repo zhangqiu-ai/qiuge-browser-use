@@ -10,6 +10,7 @@ import {
 import { UserSettingKeys } from "../models/userSetting";
 import config from "../../../config";
 import logger from "../utils/logger";
+import { getLegacyUploadsRoot, getStorageLayout } from "../utils/storagePaths";
 
 export class ProductService {
   private prisma: any;
@@ -43,10 +44,12 @@ export class ProductService {
    * 注意：产品图片使用全局存储路径，不区分用户
    */
   async getStoragePath(): Promise<string> {
-    let storagePath = "";
+    let storagePath = String(process.env.APP_STORAGE_ROOT || "").trim()
+      ? getStorageLayout().products
+      : "";
 
     // 使用系统级别的存储设置
-    if (this.userSettingService) {
+    if (!storagePath && this.userSettingService) {
       try {
         const setting = await this.userSettingService
           .getByKey("system", UserSettingKeys.GENERAL_STORAGE_SETTINGS)
@@ -65,8 +68,7 @@ export class ProductService {
 
     // 兜底默认路径
     if (!storagePath) {
-      const baseDir = process.env.RESOURCES_PATH || process.cwd();
-      storagePath = path.join(baseDir, "data", "uploads", "products");
+      storagePath = getStorageLayout().products;
     }
 
     // 确保目录存在
@@ -87,8 +89,9 @@ export class ProductService {
     try {
       const candidates = new Set<string>();
 
-      const baseDir = process.env.RESOURCES_PATH || process.cwd();
-      candidates.add(path.join(baseDir, "data", "uploads", "products"));
+      const layout = getStorageLayout();
+      candidates.add(layout.products);
+      candidates.add(path.join(getLegacyUploadsRoot(), "products"));
 
       if (this.userSettingService) {
         try {

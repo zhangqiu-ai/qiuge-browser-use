@@ -16,6 +16,7 @@ import {
   ErrorScreen,
   SystemStatus,
 } from "./components";
+import { Settings } from "./pages/Settings";
 import { useInitApp, useInitAuth, useInitSettings } from "./hooks";
 import {
   useAuthStore,
@@ -67,6 +68,9 @@ const App = () => {
   const logout = useAuthStore((state) => state.logout);
   const userInfo = useAuthStore((state) => state.userInfo);
   const location = useLocation();
+  const backgroundLocation = (
+    location.state as { backgroundLocation?: Location } | null
+  )?.backgroundLocation;
   const requireAuth = config.appConfig.requireAuth;
 
   // 检查邀请码有效性
@@ -98,7 +102,7 @@ const App = () => {
   );
 
   // 构建路由元素，根据 requireAuth 配置处理路由重定向
-  const element = useRoutes([
+  const routeObjects = [
     ...getRouteObjects(permissionFilteredRoutes),
     {
       path: "/",
@@ -127,7 +131,14 @@ const App = () => {
         />
       ),
     },
-  ]);
+  ];
+
+  const element = useRoutes(routeObjects, backgroundLocation || location);
+  const settingsOverlay =
+    backgroundLocation &&
+    location.pathname === config.routeKeys.settings.path ? (
+      <Settings />
+    ) : null;
   const {
     isInitialized,
     isLoading: isLoadingApp,
@@ -220,6 +231,7 @@ const App = () => {
       </Modal>
       <MainLayout isDarkMode={isDarkMode} SystemStatus={statusComponent}>
         {element}
+        {settingsOverlay}
       </MainLayout>
     </ConfigProvider>
   );

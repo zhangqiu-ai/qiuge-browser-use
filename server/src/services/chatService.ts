@@ -3,6 +3,7 @@ import { createHash } from "crypto";
 import path from "path";
 import config from "../../../config";
 import type { ExtendedPrismaClient } from "../lib/prisma";
+import { getStorageLayout } from "../utils/storagePaths";
 import type {
   ChatAttachmentMeta,
   ChatDeliveryAckPayload,
@@ -1962,8 +1963,7 @@ export class ChatService {
   }
 
   private async getRelayBlobStoragePath(): Promise<string> {
-    const baseDir = process.env.RESOURCES_PATH || process.cwd();
-    const storagePath = path.join(baseDir, "data", "chat-relay-blobs");
+    const storagePath = getStorageLayout().chatRelayBlobs;
     await fs.mkdir(storagePath, { recursive: true });
     return storagePath;
   }
@@ -1975,8 +1975,7 @@ export class ChatService {
   }
 
   private async getFileStoragePath(): Promise<string> {
-    const baseDir = process.env.RESOURCES_PATH || process.cwd();
-    const storagePath = path.join(baseDir, "data", "uploads", "chat-files");
+    const storagePath = getStorageLayout().chatFiles;
     await fs.mkdir(storagePath, { recursive: true });
     return storagePath;
   }

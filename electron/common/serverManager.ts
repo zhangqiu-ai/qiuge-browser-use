@@ -3,6 +3,8 @@ import path from "path";
 import fs from "fs";
 import log from "./logger";
 import { app } from "electron";
+import { appStore, initializeStore } from "../stores";
+import config from "../../config";
 
 /**
  * 服务器管理器
@@ -36,6 +38,8 @@ class ServerManager {
     log.info("开始启动 Node.js 后端服务器");
 
     try {
+      await initializeStore();
+
       // 初始化数据库
       if (app.isPackaged) {
         await this.initDatabase();
@@ -64,6 +68,10 @@ class ServerManager {
         dbUrl = `file:${normalizedPath}`;
       }
 
+      const configuredStorageRoot = String(
+        appStore?.get?.(config.appStoreKeys.sharedStorageRoot, "") || "",
+      ).trim();
+
       // 启动服务器进程
       // 使用 'pipe' 模式以捕获输出
       this.serverProcess = fork(serverPath, [], {
@@ -75,6 +83,7 @@ class ServerManager {
           LOG_DIR: logDir,
           DATABASE_URL: dbUrl, // 覆盖数据库连接字符串
           RESOURCES_PATH: process.resourcesPath, // 传递资源路径给子进程
+          APP_STORAGE_ROOT: configuredStorageRoot,
         },
       });
 
