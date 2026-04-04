@@ -79,6 +79,22 @@ const STATUS_LABELS: Record<string, string> = {
 type RegularTaskViewMode = "card" | "table";
 const CARD_HIDDEN_STATUSES = new Set(["completed", "archived"]);
 
+const flattenJobTasks = (items: JobTask[]): JobTask[] => {
+  const result: JobTask[] = [];
+
+  const walk = (taskList: JobTask[]) => {
+    taskList.forEach((task) => {
+      result.push(task);
+      if (task.sub_tasks?.length) {
+        walk(task.sub_tasks);
+      }
+    });
+  };
+
+  walk(items);
+  return result;
+};
+
 export const RegularTasks = memo(() => {
   // Store hooks
   const {
@@ -282,6 +298,7 @@ export const RegularTasks = memo(() => {
   // 批量编辑模式
   const [batchEditEnabled, setBatchEditEnabled] = useState(false);
   const [batchSelectedIds, setBatchSelectedIds] = useState<string[]>([]);
+  const hasRefetchedAfterAuthReadyRef = useRef(false);
 
   const loadJobTaskViewMode = useCallback(async () => {
     try {
@@ -599,6 +616,19 @@ export const RegularTasks = memo(() => {
     loadJobTaskViewMode();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // 仅在组件挂载时执行一次
+
+  useEffect(() => {
+    if (!currentUserId || hasRefetchedAfterAuthReadyRef.current) {
+      return;
+    }
+
+    hasRefetchedAfterAuthReadyRef.current = true;
+
+    void Promise.allSettled([
+      useJobTasksStore.getState().fetchJobTasksTreeWithArchived(true),
+      fetchAllJobTasksForSelection(),
+    ]);
+  }, [currentUserId, fetchAllJobTasksForSelection]);
 
   // 处理状态过滤变化时的数据获取
   useEffect(() => {
@@ -1185,11 +1215,19 @@ export const RegularTasks = memo(() => {
   );
   const hasActiveCardBoardFilter =
     Boolean(searchText.trim()) || archiveFilterValues.length > 0;
+  const flattenedTreeTasks = useMemo(
+    () => flattenJobTasks(jobTasksTree),
+    [jobTasksTree],
+  );
+  const cardTaskSource =
+    allJobTasksForSelection.length > 0
+      ? allJobTasksForSelection
+      : flattenedTreeTasks;
 
   const cardBoardTasks = useMemo(() => {
     const keyword = searchText.trim().toLowerCase();
 
-    return allJobTasksForSelection.filter((task) => {
+    return cardTaskSource.filter((task) => {
       if (CARD_HIDDEN_STATUSES.has(task.status)) {
         return false;
       }
@@ -1218,7 +1256,7 @@ export const RegularTasks = memo(() => {
 
       return searchableText.includes(keyword);
     });
-  }, [allJobTasksForSelection, cardVisibleStatusFilterValues, searchText]);
+  }, [cardTaskSource, cardVisibleStatusFilterValues, searchText]);
 
   const handleArchiveFilterChange = useCallback(
     (values: string[]) => {

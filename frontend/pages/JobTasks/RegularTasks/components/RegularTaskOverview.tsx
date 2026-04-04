@@ -371,19 +371,43 @@ const getOverviewUi = (containerWidth: number): OverviewUi => {
   };
 };
 
-const getTaskCardStyle = (compact: boolean, ui: OverviewUi): CSSProperties => ({
-  width: "100%",
-  minWidth: 0,
-  textAlign: "left",
-  borderRadius: compact ? 18 : 22,
-  border: "1px solid rgba(15,23,42,0.04)",
-  backgroundColor: "#ffffff",
-  padding: compact ? ui.compactCardPadding : ui.regularCardPadding,
-  boxShadow: "0 10px 28px rgba(15,23,42,0.045)",
-  transition: "box-shadow 0.18s ease, transform 0.18s ease",
-  userSelect: "none",
-  touchAction: "none",
-});
+const getTaskCardStyle = (
+  compact: boolean,
+  ui: OverviewUi,
+  options?: {
+    isHovered?: boolean;
+    isDragging?: boolean;
+  },
+): CSSProperties => {
+  const isHovered = options?.isHovered ?? false;
+  const isDragging = options?.isDragging ?? false;
+
+  return {
+    width: "100%",
+    minWidth: 0,
+    textAlign: "left",
+    borderRadius: compact ? 18 : 22,
+    border: isHovered
+      ? "1px solid rgba(37,99,235,0.34)"
+      : "1px solid rgba(15,23,42,0.04)",
+    backgroundColor: "#ffffff",
+    padding: compact ? ui.compactCardPadding : ui.regularCardPadding,
+    boxShadow: isDragging
+      ? "0 16px 34px rgba(15,23,42,0.16)"
+      : isHovered
+        ? "0 16px 34px rgba(37,99,235,0.14)"
+        : "0 10px 28px rgba(15,23,42,0.045)",
+    transform: isDragging
+      ? "scale(0.995)"
+      : isHovered
+        ? "translateY(-2px)"
+        : "translateY(0)",
+    transition:
+      "border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease",
+    userSelect: "none",
+    touchAction: "none",
+  };
+};
 
 const escapeRegExp = (value: string): string =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -599,6 +623,7 @@ const DraggableTaskCard = ({
   ui: OverviewUi;
   searchKeyword: string;
 }) => {
+  const [isHovered, setIsHovered] = useState(false);
   const {
     attributes,
     listeners,
@@ -638,10 +663,17 @@ const DraggableTaskCard = ({
         {...listeners}
         {...attributes}
         onDoubleClick={() => onTaskClick(task)}
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
         style={{
-          ...getTaskCardStyle(compact, ui),
+          ...getTaskCardStyle(compact, ui, {
+            isHovered: isHovered && !isDragging,
+            isDragging,
+          }),
           transform: CSS.Transform.toString(transform),
-          transition,
+          transition: transition
+            ? `${transition}, border-color 0.18s ease, box-shadow 0.18s ease`
+            : "border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease",
           opacity: isDragging ? 0.45 : 1,
           cursor: isDragging ? "grabbing" : "default",
         }}
@@ -1507,7 +1539,10 @@ export const RegularTaskOverview = memo(
             {activeTask ? (
               <div
                 style={{
-                  ...getTaskCardStyle(true, ui),
+                  ...getTaskCardStyle(true, ui, {
+                    isHovered: true,
+                    isDragging: true,
+                  }),
                   boxShadow: "0 20px 40px rgba(15,23,42,0.16)",
                   cursor: "grabbing",
                   transform: "rotate(2deg)",

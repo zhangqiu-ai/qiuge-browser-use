@@ -16,7 +16,7 @@ import {
   ErrorScreen,
   SystemStatus,
 } from "./components";
-import { useInitApp, useInitSettings } from "./hooks";
+import { useInitApp, useInitAuth, useInitSettings } from "./hooks";
 import {
   useAuthStore,
   useSettingsStore,
@@ -57,6 +57,11 @@ const App = () => {
   // 初始化设置
   const { isLoading: isLoadingSettings, error: settingsError } =
     useInitSettings();
+  const {
+    isInitialized: isAuthInitialized,
+    isLoading: isLoadingAuth,
+    error: authError,
+  } = useInitAuth();
 
   const isLoggedIn = useAuthStore((state) => state.isLoggedIn);
   const logout = useAuthStore((state) => state.logout);
@@ -139,8 +144,13 @@ const App = () => {
   }, [language, i18n]);
 
   // 合并错误和加载状态
-  const error = appError || settingsError;
-  const isLoading = isLoadingApp || isLoadingSettings || !isInitialized;
+  const error = authError || appError || settingsError;
+  const isLoading =
+    isLoadingApp ||
+    isLoadingSettings ||
+    isLoadingAuth ||
+    !isInitialized ||
+    !isAuthInitialized;
 
   // 如果是加载或错误状态，返回全屏组件
   if (error)
