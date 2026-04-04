@@ -17,7 +17,7 @@
 
 - Treat requests like `发布版本`, `发版`, `cut a release`, or `publish a version` as an AI-executed workflow, not as a reminder to the user to run commands manually.
 - For this repository, use the release entry points in `package.json`: `npm run release:patch`, `npm run release:minor`, `npm run release:major`, `npm run release:prepare -- <version>`, and `npm run release:publish`.
-- The AI should perform the full flow when the user asks to release: inspect git status, determine the intended bump, run the appropriate release script, update `docs/releases/<version>.md`, run validation, commit release files, push the branch and tag, and publish the GitHub Release.
+- The AI should perform the full flow when the user asks to release: inspect git status, determine the intended bump, run the appropriate release script, update `docs/app-changes/<version>.md` in Chinese for user-visible app changes, update `docs/releases/<version>.md` for internal release details, run validation, commit release files, push the branch and tag, and publish the GitHub Release.
 - Pause only when the release scope is ambiguous or risky, especially if the worktree is dirty and it is unclear whether local changes belong in the release.
 
 ## Coding Style & Naming Conventions

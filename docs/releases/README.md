@@ -1,6 +1,6 @@
-# Release Notes
+# Engineering Release Notes
 
-Store one Markdown file per shipped version in this directory.
+Store one Markdown file per shipped version in this directory for internal release tracking.
 
 File naming convention:
 
@@ -20,6 +20,7 @@ The release script creates the file automatically during `npm run release:patch`
 
 Before publishing:
 
-- Replace the `TODO` summary with shipped changes only
+- Replace the `TODO` summary with internal release details
 - Keep the verification checklist accurate
 - Confirm the file matches the version in `package.json`
+- This file may include engineering context, validation notes, and commit-level details

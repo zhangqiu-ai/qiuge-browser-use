@@ -17,16 +17,18 @@ npm run release:publish
 
 1. Start from a clean worktree.
 2. Prepare the next version.
-3. Review and edit `docs/releases/<version>.md`.
-4. Run validation commands such as `npm run ts:check`, `npm run lint`, and `npm run electron:build`.
-5. Commit the release files with a message like `release: v0.2.16`.
-6. Run `npm run release:publish`.
+3. Review and edit `docs/app-changes/<version>.md` in Chinese for user-visible app changes only.
+4. Review and edit `docs/releases/<version>.md` for internal release details and verification.
+5. Run validation commands such as `npm run ts:check`, `npm run lint`, and `npm run electron:build`.
+6. Commit the release files with a message like `release: v0.2.16`.
+7. Run `npm run release:publish`.
 
 ## What `release:prepare` does
 
 - Bumps `package.json` and `package-lock.json` without creating a git tag
-- Creates `docs/releases/<version>.md` if it does not exist yet
-- Seeds the release notes with commits since the latest git tag
+- Creates `docs/releases/<version>.md` for internal release tracking if it does not exist yet
+- Creates `docs/app-changes/<version>.md` for user-facing feature changes if it does not exist yet
+- Seeds the internal release notes with commits since the latest git tag
 
 If the target version already matches `package.json`, `release:prepare` only creates the release notes file.
 
@@ -36,9 +38,11 @@ If the target version already matches `package.json`, `release:prepare` only cre
 - Requires GitHub CLI (`gh`) to be installed and authenticated
 - Creates an annotated git tag named `v<version>`
 - Pushes the current branch and the tag to `origin`
-- Creates a GitHub Release from `docs/releases/<version>.md`
+- Creates a GitHub Release from `docs/app-changes/<version>.md`
 
 ## Notes
 
-- Release notes live in [docs/releases/README.md](./releases/README.md).
+- Internal release notes live in [docs/releases/README.md](./releases/README.md).
+- User-facing change logs live in [docs/app-changes/README.md](./app-changes/README.md).
+- User-facing change logs must be written in Chinese and should only describe user-visible application changes.
 - The script derives the GitHub repository from `origin`, so it works with `git@github.com:zhangqiu-ai/mold-erp.git`.

@@ -11,7 +11,8 @@ const __dirname = path.dirname(__filename);
 const rootDir = path.join(__dirname, "..");
 
 const packageJsonPath = path.join(rootDir, "package.json");
-const releaseNotesDir = path.join(rootDir, "docs", "releases");
+const engineeringReleaseNotesDir = path.join(rootDir, "docs", "releases");
+const userFacingChangeLogDir = path.join(rootDir, "docs", "app-changes");
 const ghFallbackPath = "/opt/homebrew/bin/gh";
 
 const RELEASE_VERSION_REGEX = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
@@ -48,8 +49,12 @@ function getCurrentVersion() {
   return readPackageJson().version;
 }
 
-function getReleaseNotesPath(version) {
-  return path.join(releaseNotesDir, `${version}.md`);
+function getEngineeringReleaseNotesPath(version) {
+  return path.join(engineeringReleaseNotesDir, `${version}.md`);
+}
+
+function getUserFacingChangeLogPath(version) {
+  return path.join(userFacingChangeLogDir, `${version}.md`);
 }
 
 function ensureCleanWorktree() {
@@ -120,7 +125,7 @@ function ensureDir(dirPath) {
   }
 }
 
-function buildReleaseNotes(version) {
+function buildEngineeringReleaseNotes(version) {
   const previousTag = getLatestTag();
   const commits = getCommitsSince(previousTag);
   const repoSlug = getRepoSlug();
@@ -161,23 +166,62 @@ function buildReleaseNotes(version) {
   return lines.join("\n");
 }
 
-function ensureReleaseNotes(version) {
-  ensureDir(releaseNotesDir);
+function buildUserFacingChangeLog(version) {
+  const today = new Date().toISOString().slice(0, 10);
 
-  const releaseNotesPath = getReleaseNotesPath(version);
-  if (fs.existsSync(releaseNotesPath)) {
-    return {
+  return [
+    `# v${version}`,
+    "",
+    `发布日期：${today}`,
+    "",
+    "## 新功能",
+    "- 待补充",
+    "",
+    "## 功能优化",
+    "- 待补充",
+    "",
+    "## 问题修复",
+    "- 待补充",
+    "",
+    "## 使用说明",
+    "- 仅记录用户可见的应用功能变化，不记录开发流程、构建流程或内部工程调整。",
+    "",
+  ].join("\n");
+}
+
+function ensureReleaseDocuments(version) {
+  ensureDir(engineeringReleaseNotesDir);
+  ensureDir(userFacingChangeLogDir);
+
+  const engineeringPath = getEngineeringReleaseNotesPath(version);
+  const userFacingPath = getUserFacingChangeLogPath(version);
+
+  const result = {
+    engineering: {
       created: false,
-      path: releaseNotesPath,
-    };
+      path: engineeringPath,
+    },
+    userFacing: {
+      created: false,
+      path: userFacingPath,
+    },
+  };
+
+  if (!fs.existsSync(engineeringPath)) {
+    fs.writeFileSync(
+      engineeringPath,
+      buildEngineeringReleaseNotes(version),
+      "utf8",
+    );
+    result.engineering.created = true;
   }
 
-  fs.writeFileSync(releaseNotesPath, buildReleaseNotes(version), "utf8");
+  if (!fs.existsSync(userFacingPath)) {
+    fs.writeFileSync(userFacingPath, buildUserFacingChangeLog(version), "utf8");
+    result.userFacing.created = true;
+  }
 
-  return {
-    created: true,
-    path: releaseNotesPath,
-  };
+  return result;
 }
 
 function bumpVersion(target) {
@@ -200,7 +244,7 @@ function prepareRelease(target) {
     }
   }
 
-  const notesResult = ensureReleaseNotes(nextVersion);
+  const documents = ensureReleaseDocuments(nextVersion);
   console.log(`Prepared release files for v${nextVersion}`);
   console.log(`- package.json version: ${nextVersion}`);
 
@@ -209,20 +253,28 @@ function prepareRelease(target) {
   }
 
   console.log(
-    notesResult.created
-      ? `- release notes created: ${notesResult.path}`
-      : `- release notes already exist: ${notesResult.path}`,
+    documents.engineering.created
+      ? `- engineering release notes created: ${documents.engineering.path}`
+      : `- engineering release notes already exist: ${documents.engineering.path}`,
+  );
+  console.log(
+    documents.userFacing.created
+      ? `- user-facing changelog created: ${documents.userFacing.path}`
+      : `- user-facing changelog already exist: ${documents.userFacing.path}`,
   );
   console.log("");
   console.log("Next steps:");
   console.log(
-    `1. Update ${path.relative(rootDir, notesResult.path)} with shipped changes.`,
+    `1. Update ${path.relative(rootDir, documents.userFacing.path)} in Chinese with user-visible app changes only.`,
   );
   console.log(
-    `2. git add package.json package-lock.json ${path.relative(rootDir, notesResult.path)}`,
+    `2. Update ${path.relative(rootDir, documents.engineering.path)} with internal release details and verification.`,
   );
-  console.log(`3. git commit -m "release: v${nextVersion}"`);
-  console.log("4. npm run release:publish");
+  console.log(
+    `3. git add package.json package-lock.json ${path.relative(rootDir, documents.userFacing.path)} ${path.relative(rootDir, documents.engineering.path)}`,
+  );
+  console.log(`4. git commit -m "release: v${nextVersion}"`);
+  console.log("5. npm run release:publish");
 }
 
 function resolveGhBinary() {
@@ -329,11 +381,18 @@ function publishRelease({ dryRun }) {
   const repoSlug = getRepoSlug();
   const branch = getCurrentBranch();
   const tagName = `v${version}`;
-  const notesPath = getReleaseNotesPath(version);
+  const engineeringNotesPath = getEngineeringReleaseNotesPath(version);
+  const userFacingChangeLogPath = getUserFacingChangeLogPath(version);
 
-  if (!fs.existsSync(notesPath)) {
+  if (!fs.existsSync(engineeringNotesPath)) {
     throw new Error(
-      `Release notes not found: ${notesPath}. Run \`npm run release:prepare -- ${version}\` or create the file manually.`,
+      `Engineering release notes not found: ${engineeringNotesPath}. Run \`npm run release:prepare -- ${version}\` or create the file manually.`,
+    );
+  }
+
+  if (!fs.existsSync(userFacingChangeLogPath)) {
+    throw new Error(
+      `User-facing changelog not found: ${userFacingChangeLogPath}. Run \`npm run release:prepare -- ${version}\` or create the file manually.`,
     );
   }
 
@@ -345,11 +404,12 @@ function publishRelease({ dryRun }) {
     console.log(`- branch: ${branch}`);
     console.log(`- tag: ${tagName}`);
     console.log(`- repo: ${repoSlug}`);
-    console.log(`- notes: ${notesPath}`);
+    console.log(`- engineering notes: ${engineeringNotesPath}`);
+    console.log(`- user-facing changelog: ${userFacingChangeLogPath}`);
     console.log(`- push command: git push origin HEAD:${branch}`);
     console.log(`- tag command: git push origin ${tagName}`);
     console.log(
-      `- release command: ${resolveGhBinary()} release create ${tagName} --repo ${repoSlug} --verify-tag --title ${tagName} --notes-file ${notesPath}`,
+      `- release command: ${resolveGhBinary()} release create ${tagName} --repo ${repoSlug} --verify-tag --title ${tagName} --notes-file ${userFacingChangeLogPath}`,
     );
     return;
   }
@@ -370,7 +430,7 @@ function publishRelease({ dryRun }) {
       "--title",
       tagName,
       "--notes-file",
-      notesPath,
+      userFacingChangeLogPath,
     ],
     {
       cwd: rootDir,
