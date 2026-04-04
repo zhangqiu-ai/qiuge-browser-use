@@ -96,6 +96,15 @@ npm run build
 
 # 生产模式启动（包含编译后的服务器）
 npm run electron:start
+
+# 准备补丁版本
+npm run release:patch
+
+# 准备指定版本
+npm run release:prepare -- 0.2.16
+
+# 推送 tag 并自动创建 GitHub Release
+npm run release:publish
 ```
 
 因为每次启动都会自动清除 node_modules/.vite 缓存，所以不需要手动清除，缺点是第一次启动较慢
@@ -152,6 +161,7 @@ npm run electron:start
 - `mod` 不确定分类的变更
 - `wip` 开发中
 - `types` 类型定义文件更改
+- `release` 版本发布
 
 ### 规范说明
 
