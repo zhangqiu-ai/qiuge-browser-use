@@ -3,32 +3,45 @@
 This document is the source of truth for visual design, interaction, and motion rules in this repository.
 Read it before building or redesigning any user-facing screen.
 
-## Design North Star
+## North Star
 
-- Aim for a polished macOS-like product feel: calm, spacious, refined, tactile, and highly intentional.
-- Favor rounded geometry, soft borders, subtle shadows, layered surfaces, and balanced negative space.
-- Keep interfaces quiet by default and let composition, hierarchy, and motion carry meaning.
-- Prefer strong visual narrative when a screen benefits from it: hero areas, summary cards, status surfaces, illustrations, diagrams, and staged reveals.
-- Avoid generic stock-dashboard aesthetics, dense gray tables, harsh gradients, and purple-on-white defaults unless the product explicitly calls for them.
+- Build with a macOS-inspired product feel: calm, polished, tactile, spatial, and intentionally understated.
+- Treat the interface like a stage that frames the work, not like a chrome-heavy control panel.
+- Prefer quiet confidence over ornament. Every pixel should support clarity, status, or action.
+- Use strong visual narrative when it helps comprehension: hero sections, summary cards, status panels, diagrams, and staged reveals.
+- Avoid generic SaaS-dashboard visuals, noisy gradients, dense gray tables, and decorative clutter.
 
 ## Content Rules
 
-- Keep frontend UI copy minimal. Avoid extra prompts, helper text, and headings unless they are necessary for comprehension or task completion.
-- Reduce text that competes for attention. Prefer structure, spacing, grouping, and visual hierarchy over explanatory copy.
-- Production-facing desktop screens should default to terse UI copy. Do not surface implementation details, migration explanations, developer hints, or instructional paragraphs unless the user explicitly needs them to complete a risky action.
-- Prefer labels, state chips, and compact section titles over descriptive subtitles. If a screen still works after removing a sentence, remove it.
-- When guidance or labels are necessary, prefer clear icons first and add short text only when the icon alone would be ambiguous.
-- Settings, dialogs, and management panels should feel operational rather than tutorial. Keep helper text to the minimum needed for correctness, and avoid repeating the same meaning in both title and description.
+- Keep UI copy minimal. Remove prompts, helper text, and headings unless they are truly required.
+- Prefer structure, spacing, grouping, and hierarchy over explanatory paragraphs.
+- Production-facing screens should default to terse copy. Never surface implementation details, migration explanations, or developer hints unless the user explicitly needs them.
+- Prefer labels, chips, and compact section titles over descriptive subtitles.
+- When guidance is necessary, prefer icons first and add short text only if the icon alone would be ambiguous.
+- Settings, dialogs, and management panels should feel operational rather than tutorial.
 
 ## Visual Language
 
-- Use one clear accent color per screen unless multiple states or brand rules demand more.
-- Prefer rounded corners, soft borders, layered elevation, and spacious padding over dense boxed layouts.
-- Use subtle translucency and material effects only when they support depth or focus. Do not overuse glassmorphism.
-- Favor clear contrast and simple color relationships over noisy palettes.
-- Use typography and spacing to signal hierarchy before introducing extra visual flourishes.
-- When redesigning an existing screen, preserve functional behavior but modernize structure, spacing, color, and component choices so the result feels intentionally designed.
+- Use a restrained color palette built from neutral surfaces plus one clear accent color per screen.
+- In Apple-inspired areas, prefer binary contrast: near-black on dark surfaces and soft light gray on light surfaces.
+- Keep accent blue reserved for interactive states, links, and primary actions.
+- Use rounded geometry, soft borders, layered elevation, and spacious padding instead of dense boxed layouts.
+- Use translucency and blur only when they add depth or separation. Do not overuse glass effects.
+- Favor clear contrast and clean color relationships over highly saturated palettes.
+- Let typography and spacing do most of the hierarchy work before adding decoration.
+- Preserve functional behavior when redesigning existing screens, but modernize structure, spacing, color, and component choices so the result feels intentionally designed.
+- Use Apple-like chrome where it helps: subtle translucency in top bars, soft separators, pill-shaped primary actions, and minimal ornamental borders.
+- Keep dark sections cinematic and light sections airy when a screen benefits from narrative pacing, but keep data-heavy management views grounded and readable.
+- Treat empty states, onboarding, and splash moments as the best place for stronger visual storytelling.
 - Theme behavior must follow `docs/theme-system.md`. Do not hardcode theme colors in page code, and do not create page-local dark/light logic outside the root theme system.
+
+## Typography
+
+- Prefer the macOS system stack when available, with `SF Pro Display` for larger display text and `SF Pro Text` for body text.
+- Use tight but readable line heights for headings, and slightly looser body rhythm for scanning and comfort.
+- Keep letter-spacing subtle and negative where it improves visual density, but do not squeeze body text into illegibility.
+- Use typography weight sparingly. Most text should live in regular or semibold weights.
+- Let size, weight, and spacing define hierarchy before adding extra styling.
 
 ## Component Strategy
 
@@ -40,8 +53,8 @@ Read it before building or redesigning any user-facing screen.
 ## Motion & Interaction
 
 - Add motion to clarify state changes, transitions, and affordances, not for decoration.
-- Use UI interaction motion for hover, press, drawer open/close, modal transitions, list insert/remove, and page-to-page changes.
-- Prefer Motion (motion.dev, the current successor to Framer Motion) as the default animation library for React UI transitions and layout motion.
+- Use motion for hover, press, drawer open/close, modal transitions, list insert/remove, and page-to-page changes.
+- Prefer Motion (`motion.dev`) as the default animation library for React UI transitions and layout motion.
 - Use AutoAnimate when you want low-friction list and content reflow animations with minimal setup.
 - Use React Spring when you need spring physics or highly interactive, physically grounded motion.
 - Use CSS transitions only for simple color, opacity, or shadow feedback.
@@ -72,6 +85,6 @@ Read it before building or redesigning any user-facing screen.
 - [Apple Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines)
 - [Designing for macOS](https://developer.apple.com/design/human-interface-guidelines/designing-for-macos)
 - [Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility)
-- [Motion for React](https://motion.dev/docs/react)
+- [Motion](https://motion.dev/docs/react)
 - [AutoAnimate](https://auto-animate.formkit.com/)
 - [React Spring](https://www.react-spring.dev/docs)
