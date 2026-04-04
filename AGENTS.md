@@ -20,6 +20,20 @@
 - The AI should perform the full flow when the user asks to release: inspect git status, determine the intended bump, run the appropriate release script, update `docs/app-changes/<version>.md` in Chinese for user-visible app changes, update `docs/releases/<version>.md` for internal release details, run validation, commit release files, push the branch and tag, and publish the GitHub Release.
 - Pause only when the release scope is ambiguous or risky, especially if the worktree is dirty and it is unclear whether local changes belong in the release.
 
+## Documentation Workflow
+
+- Before making any code edit, always read the relevant documentation under `docs/` first. Do not start editing code until the applicable docs have been reviewed.
+- When the code change affects product behavior, user flows, interaction rules, release behavior, build behavior, data structures, or implementation constraints, treat `docs/` review as mandatory rather than optional.
+- After every code change, explicitly check whether any file under `docs/` needs to be updated. If a doc is affected, update it in the same task and do not leave the documentation stale.
+- Documentation updates are required whenever behavior, scope, constraints, flows, setup steps, release output, or user-visible functionality have changed, even if the code change is small.
+- At minimum, consider these targets after each code change:
+- `docs/prd/` for product scope, implemented features, pending features, and acceptance rules
+- `docs/app-changes/` for user-visible release notes written in Chinese
+- `docs/releases/` for internal engineering release records
+- `docs/release-process.md` for release workflow changes
+- `docs/electron-prisma-build-guide.md` and other setup/design docs for build, packaging, schema, or architecture changes
+- If no documentation update is needed, make that decision only after checking the relevant `docs/` files against the change you made.
+
 ## Coding Style & Naming Conventions
 
 - Write new modules in TypeScript. Avoid `any` unless isolating legacy data; centralize shared types under `frontend/types/`.
