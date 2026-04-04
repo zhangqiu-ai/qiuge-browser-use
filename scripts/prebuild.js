@@ -17,47 +17,6 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const rootDir = path.join(__dirname, "..");
 
-// 0. 临时重命名 prisma.config.ts 以避免干扰
-const prismaConfigPath = path.join(rootDir, "prisma.config.ts");
-const prismaConfigBakPath = path.join(rootDir, "prisma.config.ts.bak");
-let prismaConfigRenamed = false;
-
-if (fs.existsSync(prismaConfigPath)) {
-  try {
-    fs.renameSync(prismaConfigPath, prismaConfigBakPath);
-    prismaConfigRenamed = true;
-    console.log("✅ 临时禁用 prisma.config.ts");
-  } catch (e) {
-    console.warn("⚠️ 无法重命名 prisma.config.ts", e);
-  }
-}
-
-function restorePrismaConfig() {
-  if (prismaConfigRenamed && fs.existsSync(prismaConfigBakPath)) {
-    try {
-      fs.renameSync(prismaConfigBakPath, prismaConfigPath);
-      console.log("✅ 恢复 prisma.config.ts");
-      prismaConfigRenamed = false;
-    } catch (e) {
-      console.error("❌ 恢复 prisma.config.ts 失败", e);
-    }
-  }
-}
-
-// 注册退出钩子，确保异常退出也能恢复文件
-// eslint-disable-next-line no-undef
-process.on("exit", restorePrismaConfig);
-// eslint-disable-next-line no-undef
-process.on("SIGINT", () => process.exit(1));
-// eslint-disable-next-line no-undef
-process.on("SIGTERM", () => process.exit(1));
-// eslint-disable-next-line no-undef
-process.on("uncaughtException", (err) => {
-  console.error("Uncaught Exception:", err);
-  // eslint-disable-next-line no-undef
-  process.exit(1);
-});
-
 // 设置数据库路径环境变量
 const dbPath = path.join(rootDir, "server", "prisma", "qiuge_helper.db");
 // eslint-disable-next-line no-undef
@@ -264,9 +223,9 @@ dbFilesToCheck.forEach((file) => {
 // 7.2 生成生产环境空数据库模板
 console.log("\n🆕 生成生产环境空数据库模板...");
 const prodDbPath = path.join(prismaDestDir, "qiuge_helper.db");
-// 使用相对路径避免 Windows 绝对路径问题 (os error 161)
-// Prisma 会相对于 schema.prisma 解析 file:./
-const dbUrl = "file:./qiuge_helper.db";
+// 在此处显式传递绝对 file URL，避免临时禁用 prisma.config.ts 后
+// schema engine 对相对 SQLite 路径解析不一致，导致 migrate deploy 失败。
+const dbUrl = `file:${prodDbPath.replace(/\\/g, "/")}`;
 const schemaPath = path.join(prismaDestDir, "schema.prisma");
 
 // 确保在生成新数据库之前删除可能存在的旧文件
@@ -279,9 +238,9 @@ if (fs.existsSync(prodDbPath)) {
   }
 }
 
-// 使用 migrate deploy 基于迁移历史生成数据库结构，避免绕过迁移文件
-// 添加 journal_mode=DELETE 参数强制 SQLite 不使用 WAL 模式，确保所有数据写入主 .db 文件
-// 这样我们只需要打包一个文件，避免丢失数据
+// 使用 migrate deploy 基于迁移历史生成数据库结构，避免绕过迁移文件。
+// 添加 journal_mode=DELETE 参数强制 SQLite 不使用 WAL 模式，确保所有数据写入主 .db 文件。
+// 这样我们只需要打包一个文件，避免丢失数据。
 const dbUrlWithMode = `${dbUrl}?connection_limit=1&journal_mode=DELETE`;
 
 const initDbCommand = `npx prisma migrate deploy --schema="${schemaPath}"`;
@@ -303,8 +262,6 @@ try {
   console.error("❌ 数据库模板生成失败", e);
   // eslint-disable-next-line no-undef
   process.exit(1);
-} finally {
-  restorePrismaConfig();
 }
 
 console.log("\n" + "=".repeat(60));
