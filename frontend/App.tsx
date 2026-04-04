@@ -1,7 +1,7 @@
 // 导入开源组件
-import { CSSProperties, useEffect, useRef, useState } from "react";
+import { CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ConfigProvider, theme } from "antd";
+import { ConfigProvider } from "antd";
 import {
   useRoutes,
   Navigate,
@@ -27,6 +27,7 @@ import {
 } from "./router";
 import config from "../config";
 import { useJobTaskSocket } from "./hooks/slice/useJobTaskSocket";
+import { getAppThemeConfig } from "./styles/antTheme";
 
 const MIN_WELCOME_SCREEN_MS = 2000;
 const WELCOME_EXIT_DURATION_MS = 600;
@@ -211,6 +212,15 @@ const App = () => {
   }, [language, i18n]);
 
   useEffect(() => {
+    const root = document.documentElement;
+    const themeMode = isDarkMode ? "dark" : "light";
+
+    root.setAttribute("data-theme", themeMode);
+    root.classList.toggle("dark", isDarkMode);
+    root.style.colorScheme = themeMode;
+  }, [isDarkMode]);
+
+  useEffect(() => {
     if (location.pathname !== config.routeKeys.settings.path) {
       return;
     }
@@ -248,16 +258,16 @@ const App = () => {
       !isWelcomeExiting &&
       isWelcomeScreenReady &&
       !isLoading);
+  const appThemeConfig = useMemo(
+    () => getAppThemeConfig(isDarkMode),
+    [isDarkMode],
+  );
 
   // 如果是加载或错误状态，返回全屏组件
   if (error)
     return (
-      <ConfigProvider
-        theme={{
-          algorithm: isDarkMode ? theme.darkAlgorithm : theme.defaultAlgorithm,
-        }}
-      >
-        <div className="w-screen h-screen">
+      <ConfigProvider theme={appThemeConfig}>
+        <div className="w-screen h-screen theme-app-shell">
           <ErrorScreen error={new Error("初始化失败")} />
         </div>
       </ConfigProvider>
@@ -265,12 +275,8 @@ const App = () => {
 
   if (shouldRenderWelcomeOnly)
     return (
-      <ConfigProvider
-        theme={{
-          algorithm: isDarkMode ? theme.darkAlgorithm : theme.defaultAlgorithm,
-        }}
-      >
-        <div className="w-screen h-screen">
+      <ConfigProvider theme={appThemeConfig}>
+        <div className="w-screen h-screen theme-app-shell">
           <LoadingScreen status={status} />
         </div>
       </ConfigProvider>
@@ -294,24 +300,18 @@ const App = () => {
   // 如果是认证页面，直接渲染路由内容，不使用MainLayout
   if (isAuthPage)
     return (
-      <ConfigProvider
-        theme={{
-          algorithm: isDarkMode ? theme.darkAlgorithm : theme.defaultAlgorithm,
-        }}
-      >
-        <div style={appShellStyle}>{element}</div>
+      <ConfigProvider theme={appThemeConfig}>
+        <div style={appShellStyle} className="theme-app-shell">
+          {element}
+        </div>
         {isWelcomeExiting && <LoadingScreen status={status} isExiting />}
       </ConfigProvider>
     );
 
   // 对已认证的路由使用MainLayout
   return (
-    <ConfigProvider
-      theme={{
-        algorithm: isDarkMode ? theme.darkAlgorithm : theme.defaultAlgorithm,
-      }}
-    >
-      <div style={appShellStyle}>
+    <ConfigProvider theme={appThemeConfig}>
+      <div style={appShellStyle} className="theme-app-shell">
         <MainLayout isDarkMode={isDarkMode} SystemStatus={statusComponent}>
           {element}
           {settingsOverlay}

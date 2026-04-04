@@ -59,22 +59,20 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
 
   const themeStyles = {
     titleBar: {
-      backgroundColor: isDarkMode ? "#141414" : "#fff",
-      color: isDarkMode ? "#fff" : "#000",
-      borderBottom: `1px solid ${isDarkMode ? "#303030" : "#f0f0f0"}`,
+      backgroundColor: "var(--surface-1)",
+      color: "var(--text-primary)",
+      borderBottom: "1px solid var(--border-default)",
       height: "48px",
       display: "flex",
       alignItems: "center",
       justifyContent: "space-between",
       WebkitAppRegion: isElectronEnv ? ("drag" as const) : undefined,
       padding: "0 16px 0 12px",
-      boxShadow: isDarkMode
-        ? "0 2px 8px rgba(0, 0, 0, 0.5)"
-        : "0 2px 8px rgba(0, 0, 0, 0.05)",
+      boxShadow: "var(--shadow-soft)",
       transition: "all 0.3s",
     } as CSSProperties,
     logoStyle: {
-      color: isDarkMode ? "#fff" : "#1890ff",
+      color: "var(--accent)",
       fontWeight: "bold",
       fontSize: "24px",
       transition: "all 0.3s",

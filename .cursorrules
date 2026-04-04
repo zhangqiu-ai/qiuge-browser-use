@@ -119,6 +119,7 @@ Developed on Windows systems.
 - Use icons, chips, and compact labels before verbose text in toolbars, lists, drawers, and dialogs
 - Add motion only when it clarifies state, transition, or affordance
 - Check both light and dark surfaces for contrast, depth, and visual consistency before shipping
+- Follow `docs/theme-system.md` for all theme work: use semantic tokens, keep theme state at the root, and do not add new hardcoded theme colors or page-level dark/light branches
 
 ### JavaScript/TypeScript Syntax
 

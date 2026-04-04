@@ -243,10 +243,8 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
             <Card
               key={profile.id}
               variant="borderless"
-              className={`rounded-[24px] border-2 transition-all duration-200 ${
-                isActive
-                  ? "border-emerald-400 bg-emerald-50/70 shadow-[0_20px_54px_rgba(16,185,129,0.16)]"
-                  : "border-slate-200 bg-white shadow-[0_10px_35px_rgba(15,23,42,0.05)] hover:border-blue-200 hover:shadow-[0_16px_44px_rgba(59,130,246,0.08)]"
+              className={`theme-server-card rounded-[24px] border transition-all duration-200 ${
+                isActive ? "is-active" : ""
               }`}
             >
               <div className="flex items-start justify-between gap-4 mb-5">
@@ -285,13 +283,7 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
                     </Tag>
                   </div>
                 </div>
-                <div
-                  className={`w-14 h-14 rounded-[18px] flex items-center justify-center text-xl ${
-                    isActive
-                      ? "bg-emerald-500 text-white shadow-[0_14px_26px_rgba(16,185,129,0.22)]"
-                      : "bg-slate-100 text-slate-500"
-                  }`}
-                >
+                <div className="theme-server-card__icon w-14 h-14 rounded-[18px] flex items-center justify-center text-xl">
                   {profile.mode === "local" ? (
                     <LaptopOutlined />
                   ) : (
@@ -361,7 +353,7 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
         destroyOnHidden
       >
         {!editingProfile && localIPs.length > 0 && (
-          <div className="mb-4 rounded-2xl border border-black/5 bg-slate-50 px-4 py-3">
+          <div className="theme-panel-subtle mb-4 rounded-2xl px-4 py-3">
             <Text type="secondary" className="block mb-2">
               快速填入本机地址
             </Text>
@@ -380,7 +372,7 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
           </div>
         )}
 
-        <div className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3">
+        <div className="theme-success-surface mb-4 rounded-2xl border px-4 py-3">
           <div className="flex items-center gap-2 mb-1">
             <Tag color="success" className="rounded-full px-3 py-0.5">
               当前使用

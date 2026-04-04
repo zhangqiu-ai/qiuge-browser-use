@@ -315,32 +315,20 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
           // Using 100vh here can push the top bar out of view on web pages
           // with nested scrolling (e.g. chat).
           height: "calc(100vh - 48px)",
-          ...(isDarkMode ? { background: "#141414" } : {}),
+          background: "var(--app-bg)",
         }}
-        token={
-          isDarkMode
-            ? {
-                header: {
-                  colorBgHeader: "#141414",
-                  colorHeaderTitle: "#fff",
-                  heightLayoutHeader: 0,
-                },
-                sider: {
-                  colorMenuBackground: isDarkMode ? "#141414" : "#fff",
-                  paddingInlineLayoutMenu: 8,
-                  paddingBlockLayoutMenu: 0,
-                },
-              }
-            : {
-                header: {
-                  heightLayoutHeader: 0,
-                },
-                sider: {
-                  paddingInlineLayoutMenu: 8,
-                  paddingBlockLayoutMenu: 0,
-                },
-              }
-        }
+        token={{
+          header: {
+            colorBgHeader: "var(--surface-1)",
+            colorHeaderTitle: "var(--text-primary)",
+            heightLayoutHeader: 0,
+          },
+          sider: {
+            colorMenuBackground: "var(--surface-1)",
+            paddingInlineLayoutMenu: 8,
+            paddingBlockLayoutMenu: 0,
+          },
+        }}
         siderWidth={160}
         menuItemRender={(item, dom) => (
           <div
@@ -357,7 +345,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
         route={{ routes: mainMenuRoutes }}
         links={[]}
         contentStyle={{
-          backgroundColor: isDarkMode ? "#141414" : "#f5f5f5",
+          backgroundColor: "var(--app-bg)",
           padding: "16px 16px",
           transition: "all 0.3s",
           overflow: "auto",
@@ -374,15 +362,11 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
 
           return (
             <div
-              className={`absolute bottom-0 left-0 right-0 py-3 border-t ${
-                isDarkMode
-                  ? "border-gray-700 bg-[#1f1f1f]"
-                  : "border-gray-200 bg-white"
-              }`}
+              className="absolute bottom-0 left-0 right-0 py-3 border-t"
               style={{
-                boxShadow: isDarkMode
-                  ? "0 -2px 6px rgba(0,0,0,0.2)"
-                  : "0 -2px 6px rgba(0,0,0,0.05)",
+                background: "var(--surface-1)",
+                borderColor: "var(--border-default)",
+                boxShadow: "var(--shadow-soft)",
                 zIndex: 100,
               }}
             >

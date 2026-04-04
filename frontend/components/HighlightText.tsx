@@ -27,9 +27,10 @@ export const HighlightText = memo(
     const parts = text.split(regex);
     const defaultHighlightStyle: React.CSSProperties = {
       fontWeight: "bold",
-      backgroundColor: "#fff566",
-      color: "#262626",
+      backgroundColor: "var(--highlight-bg)",
+      color: "var(--highlight-text)",
       padding: "0 2px",
+      borderRadius: "4px",
     };
 
     return (

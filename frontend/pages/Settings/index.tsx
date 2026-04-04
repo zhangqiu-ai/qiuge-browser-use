@@ -83,8 +83,11 @@ const validateShortcut = (shortcut: string): boolean => {
   return hasModifier && hasMain && parts.length >= 2;
 };
 
-const sectionCardClassName =
-  "rounded-[24px] border border-black/5 shadow-[0_14px_40px_rgba(15,23,42,0.05)]";
+const sectionCardClassName = "theme-panel rounded-[24px]";
+const sectionIconClassName =
+  "theme-icon-chip w-12 h-12 rounded-2xl flex items-center justify-center text-xl";
+const settingRowClassName =
+  "theme-setting-row flex items-center justify-between rounded-2xl px-5 py-4";
 
 export const Settings = () => {
   const { i18n } = useTranslation();
@@ -428,7 +431,7 @@ export const Settings = () => {
     <div className="space-y-5">
       <Card className={sectionCardClassName} variant="borderless">
         <div className="flex items-center gap-3 mb-6">
-          <div className="w-12 h-12 rounded-2xl bg-blue-100 text-blue-500 flex items-center justify-center text-xl">
+          <div className={sectionIconClassName}>
             <BgColorsOutlined />
           </div>
           <div>
@@ -439,7 +442,7 @@ export const Settings = () => {
         </div>
 
         <div className="space-y-5">
-          <div className="flex items-center justify-between rounded-2xl border border-black/5 px-5 py-4">
+          <div className={settingRowClassName}>
             <div>
               <Text strong className="block text-base">
                 深色模式
@@ -453,7 +456,7 @@ export const Settings = () => {
             />
           </div>
 
-          <div className="flex items-center justify-between rounded-2xl border border-black/5 px-5 py-4">
+          <div className={settingRowClassName}>
             <div>
               <Text strong className="block text-base">
                 显示语言
@@ -478,7 +481,7 @@ export const Settings = () => {
     <div className="space-y-5">
       <Card className={sectionCardClassName} variant="borderless">
         <div className="flex items-center gap-3 mb-6">
-          <div className="w-12 h-12 rounded-2xl bg-orange-100 text-orange-500 flex items-center justify-center text-xl">
+          <div className={sectionIconClassName}>
             <PlayCircleOutlined />
           </div>
           <div>
@@ -489,7 +492,7 @@ export const Settings = () => {
         </div>
 
         <div className="space-y-5">
-          <div className="rounded-2xl border border-black/5 px-5 py-4">
+          <div className="theme-setting-row rounded-2xl px-5 py-4">
             <div className="mb-3">
               <Text strong className="block text-base">
                 主窗口快捷键
@@ -536,7 +539,7 @@ export const Settings = () => {
             )}
           </div>
 
-          <div className="flex items-center justify-between rounded-2xl border border-black/5 px-5 py-4">
+          <div className={settingRowClassName}>
             <div>
               <Text strong className="block text-base">
                 ESC 最小化窗口
@@ -548,7 +551,7 @@ export const Settings = () => {
             />
           </div>
 
-          <div className="flex items-center justify-between rounded-2xl border border-black/5 px-5 py-4">
+          <div className={settingRowClassName}>
             <div>
               <Text strong className="block text-base">
                 开机启动
@@ -557,7 +560,7 @@ export const Settings = () => {
             <Switch checked={autoLaunch} onChange={handleAutoLaunchChange} />
           </div>
 
-          <div className="flex items-center justify-between rounded-2xl border border-black/5 px-5 py-4">
+          <div className={settingRowClassName}>
             <div>
               <Text strong className="block text-base">
                 调试模式
@@ -574,7 +577,7 @@ export const Settings = () => {
     <div className="space-y-5">
       <Card className={sectionCardClassName} variant="borderless">
         <div className="flex items-center gap-3 mb-6">
-          <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-500 flex items-center justify-center text-xl">
+          <div className={sectionIconClassName}>
             <DatabaseOutlined />
           </div>
           <div>
@@ -584,7 +587,7 @@ export const Settings = () => {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-black/5 px-5 py-4 mb-5">
+        <div className="theme-setting-row rounded-2xl px-5 py-4 mb-5">
           <div className="flex items-start justify-between gap-4">
             <div>
               <Text strong className="block text-base">
@@ -616,7 +619,7 @@ export const Settings = () => {
         </div>
 
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-          <div className="rounded-2xl border border-black/5 px-5 py-4">
+          <div className="theme-setting-row rounded-2xl px-5 py-4">
             <Text strong className="block text-base">
               备份数据库
             </Text>
@@ -630,7 +633,7 @@ export const Settings = () => {
             </Button>
           </div>
 
-          <div className="rounded-2xl border border-black/5 px-5 py-4">
+          <div className="theme-setting-row rounded-2xl px-5 py-4">
             <Text strong className="block text-base">
               恢复数据库
             </Text>
@@ -645,7 +648,7 @@ export const Settings = () => {
         </div>
 
         {canManageLicenses && (
-          <div className="mt-5 rounded-2xl border border-black/5 px-5 py-4 flex items-center justify-between gap-4">
+          <div className="theme-setting-row mt-5 rounded-2xl px-5 py-4 flex items-center justify-between gap-4">
             <div>
               <Text strong className="block text-base">
                 邀请码授权
@@ -668,7 +671,7 @@ export const Settings = () => {
     <div className="space-y-5">
       <Card className={sectionCardClassName} variant="borderless">
         <div className="flex items-center gap-3 mb-6">
-          <div className="w-12 h-12 rounded-2xl bg-blue-100 text-blue-500 flex items-center justify-center text-xl">
+          <div className={sectionIconClassName}>
             <FolderOpenOutlined />
           </div>
           <div>
@@ -678,7 +681,7 @@ export const Settings = () => {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-black/5 px-5 py-4">
+        <div className="theme-setting-row rounded-2xl px-5 py-4">
           <Text strong className="block text-base mb-2">
             存储根目录
           </Text>
@@ -716,7 +719,7 @@ export const Settings = () => {
 
       <Card className={sectionCardClassName} variant="borderless">
         <div className="flex items-center gap-3 mb-6">
-          <div className="w-12 h-12 rounded-2xl bg-indigo-100 text-indigo-500 flex items-center justify-center text-xl">
+          <div className={sectionIconClassName}>
             <GlobalOutlined />
           </div>
           <div>
@@ -755,7 +758,9 @@ export const Settings = () => {
             padding: 0,
             borderRadius: 28,
             overflow: "hidden",
-            background: isDarkMode ? "#111827" : "#f7f8fb",
+            background: "var(--surface-overlay)",
+            border: "1px solid var(--border-default)",
+            boxShadow: "var(--shadow-elevated)",
           },
           body: {
             padding: 0,
@@ -765,10 +770,14 @@ export const Settings = () => {
           },
         }}
       >
-        <div className={`${isDarkMode ? "bg-[#111827]" : "bg-[#f7f8fb]"}`}>
+        <div className="theme-app-shell">
           <div className="flex min-h-[600px] max-h-[calc(100vh-176px)]">
             <aside
-              className={`w-[220px] border-r ${isDarkMode ? "border-white/10 bg-[#0f172a]" : "border-black/5 bg-white/80"} px-4 py-4`}
+              className="w-[220px] border-r px-4 py-4"
+              style={{
+                background: "var(--surface-1)",
+                borderColor: "var(--border-default)",
+              }}
             >
               <div className="mb-4 flex items-center justify-start">
                 <Button
@@ -789,24 +798,12 @@ export const Settings = () => {
                       key={item.key}
                       type="button"
                       onClick={() => setActiveCategory(item.key)}
-                      className={`w-full text-left rounded-2xl px-4 py-4 transition-all duration-200 cursor-pointer ${
-                        active
-                          ? "bg-[#eaf2ff] text-slate-900 shadow-[0_10px_25px_rgba(59,130,246,0.12)]"
-                          : isDarkMode
-                            ? "text-slate-200 hover:bg-white/5"
-                            : "text-slate-700 hover:bg-slate-100"
+                      className={`theme-settings-nav-item w-full text-left rounded-2xl px-4 py-4 transition-all duration-200 cursor-pointer ${
+                        active ? "is-active" : ""
                       }`}
                     >
                       <div className="flex items-center gap-3">
-                        <div
-                          className={`w-11 h-11 rounded-2xl flex items-center justify-center text-lg ${
-                            active
-                              ? "bg-white text-blue-500"
-                              : isDarkMode
-                                ? "bg-white/5 text-slate-300"
-                                : "bg-white text-slate-500"
-                          }`}
-                        >
+                        <div className="theme-settings-nav-icon w-11 h-11 rounded-2xl flex items-center justify-center text-lg">
                           {item.icon}
                         </div>
                         <div>

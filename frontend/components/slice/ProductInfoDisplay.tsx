@@ -226,8 +226,8 @@ export const ProductInfoDisplay: React.FC<ProductInfoDisplayProps> = ({
                     Object.keys(product.specifications).length > 0 && (
                       <Descriptions.Item label="产品规格" span={2}>
                         <pre
+                          className="theme-preformatted"
                           style={{
-                            background: "#fafafa",
                             padding: 8,
                             borderRadius: 4,
                             margin: 0,
@@ -244,8 +244,8 @@ export const ProductInfoDisplay: React.FC<ProductInfoDisplayProps> = ({
                     Object.keys(product.technical_parameters).length > 0 && (
                       <Descriptions.Item label="技术参数" span={2}>
                         <pre
+                          className="theme-preformatted"
                           style={{
-                            background: "#fafafa",
                             padding: 8,
                             borderRadius: 4,
                             margin: 0,
@@ -266,8 +266,8 @@ export const ProductInfoDisplay: React.FC<ProductInfoDisplayProps> = ({
                     Object.keys(product.packaging_info).length > 0 && (
                       <Descriptions.Item label="包装信息" span={2}>
                         <pre
+                          className="theme-preformatted"
                           style={{
-                            background: "#fafafa",
                             padding: 8,
                             borderRadius: 4,
                             margin: 0,
@@ -342,7 +342,7 @@ export const ProductInfoDisplay: React.FC<ProductInfoDisplayProps> = ({
                                     <Tag color="blue">v{version.version}</Tag>
                                     <Tag>修订 #{version.revision}</Tag>
                                   </div>
-                                  <div style={{ color: "#666" }}>
+                                  <div className="theme-secondary">
                                     {version.change_description || "无变更说明"}
                                   </div>
                                   {version.images &&
@@ -368,13 +368,13 @@ export const ProductInfoDisplay: React.FC<ProductInfoDisplayProps> = ({
                                             ))}
                                           {version.images.length > 4 && (
                                             <div
+                                              className="theme-preformatted"
                                               style={{
                                                 width: 50,
                                                 height: 50,
                                                 display: "flex",
                                                 alignItems: "center",
                                                 justifyContent: "center",
-                                                background: "#f0f0f0",
                                                 borderRadius: 4,
                                                 fontSize: 12,
                                               }}
@@ -391,7 +391,7 @@ export const ProductInfoDisplay: React.FC<ProductInfoDisplayProps> = ({
                                 span={8}
                                 style={{
                                   textAlign: "right",
-                                  color: "#999",
+                                  color: "var(--text-muted)",
                                   fontSize: 12,
                                 }}
                               >

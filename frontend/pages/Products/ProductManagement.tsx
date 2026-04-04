@@ -312,11 +312,10 @@ export const ProductManagement = memo(() => {
         afterSearchContent={
           isTypeFilterVisible ? (
             <div
+              className="theme-tab-strip"
               style={{
-                background: "#f5f7fa",
                 borderRadius: 10,
                 padding: "8px 12px",
-                border: "1px solid #e6e8ec",
                 overflowX: "auto",
               }}
             >

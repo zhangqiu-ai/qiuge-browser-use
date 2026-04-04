@@ -412,7 +412,7 @@ export const ProductTable = memo(
       (value: Record<string, any>) => {
         try {
           if (!value || Object.keys(value).length === 0) {
-            return <span style={{ color: "#999" }}>-</span>;
+            return <span className="theme-muted">-</span>;
           }
           const text = Object.entries(value)
             .map(
@@ -432,7 +432,7 @@ export const ProductTable = memo(
             "[ProductTable] Failed to render specifications:",
             error,
           );
-          return <span style={{ color: "#999" }}>-</span>;
+          return <span className="theme-muted">-</span>;
         }
       },
       [formatSpecificationValue],
@@ -476,7 +476,7 @@ export const ProductTable = memo(
                   : [];
 
             if (images.length === 0) {
-              return <span style={{ color: "#999" }}>无图片</span>;
+              return <span className="theme-muted">无图片</span>;
             }
 
             const previewItems = images
@@ -490,8 +490,16 @@ export const ProductTable = memo(
             if (previewItems.length === 0) {
               return (
                 <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                  <span style={{ color: "#1890ff", fontSize: "12px" }}>📎</span>
-                  <span style={{ color: "#666", fontSize: "12px" }}>
+                  <span
+                    className="theme-accent-text"
+                    style={{ fontSize: "12px" }}
+                  >
+                    📎
+                  </span>
+                  <span
+                    className="theme-secondary"
+                    style={{ fontSize: "12px" }}
+                  >
                     {images.length}个文件
                   </span>
                 </div>
@@ -519,12 +527,11 @@ export const ProductTable = memo(
                 </Image.PreviewGroup>
                 {images.length > 1 && (
                   <span
+                    className="theme-image-count"
                     style={{
                       position: "absolute",
                       top: 2,
                       right: 2,
-                      background: "rgba(0,0,0,0.6)",
-                      color: "white",
                       fontSize: "10px",
                       padding: "1px 4px",
                       borderRadius: 2,
@@ -629,11 +636,11 @@ export const ProductTable = memo(
           render: (_: unknown, record: Product) => {
             const moldId = record.mold_id;
             if (!moldId) {
-              return <span style={{ color: "#999" }}>-</span>;
+              return <span className="theme-muted">-</span>;
             }
             const mold = moldMap.get(moldId);
             if (!mold) {
-              return <span style={{ color: "#999" }}>未找到</span>;
+              return <span className="theme-muted">未找到</span>;
             }
             return (
               <Button
@@ -803,11 +810,11 @@ export const ProductTable = memo(
       <div style={{ padding: isCompact ? 16 : 24 }}>
         {/* 搜索和操作区域 */}
         <div
+          className="theme-toolbar"
           style={{
             marginBottom: searchBottomSpacing,
-            background: "#fafafa",
             padding: isCompact ? 12 : 16,
-            borderRadius: 6,
+            borderRadius: 16,
           }}
         >
           <Row gutter={isCompact ? 8 : 16} align="middle">
@@ -886,21 +893,20 @@ export const ProductTable = memo(
               onClick={hideContextMenu}
             />
             <div
+              className="theme-context-menu"
               style={{
                 position: "fixed",
                 left: contextMenu.x,
                 top: contextMenu.y,
                 zIndex: 1000,
-                background: "#fff",
-                boxShadow: "0 3px 6px rgba(0, 0, 0, 0.15)",
-                borderRadius: 6,
+                borderRadius: 12,
                 padding: 4,
                 minWidth: 120,
-                border: "1px solid #d9d9d9",
               }}
               onClick={(e) => e.stopPropagation()}
             >
               <div
+                className="theme-context-menu-item"
                 style={{
                   padding: "8px 12px",
                   cursor: "pointer",
@@ -908,12 +914,6 @@ export const ProductTable = memo(
                   display: "flex",
                   alignItems: "center",
                   gap: 8,
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = "#f5f5f5";
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = "transparent";
                 }}
                 onClick={() => handleMenuClick("edit")}
               >
@@ -921,6 +921,7 @@ export const ProductTable = memo(
                 编辑
               </div>
               <div
+                className="theme-context-menu-item theme-accent-text"
                 style={{
                   padding: "8px 12px",
                   cursor: "pointer",
@@ -928,13 +929,6 @@ export const ProductTable = memo(
                   display: "flex",
                   alignItems: "center",
                   gap: 8,
-                  color: "#1890ff",
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = "#e6f7ff";
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = "transparent";
                 }}
                 onClick={() => handleMenuClick("version")}
               >
@@ -942,6 +936,7 @@ export const ProductTable = memo(
                 版本历史
               </div>
               <div
+                className="theme-context-menu-item theme-danger-text"
                 style={{
                   padding: "8px 12px",
                   cursor: "pointer",
@@ -949,13 +944,6 @@ export const ProductTable = memo(
                   display: "flex",
                   alignItems: "center",
                   gap: 8,
-                  color: "#ff4d4f",
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = "#fff2f0";
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = "transparent";
                 }}
                 onClick={() => handleMenuClick("delete")}
               >

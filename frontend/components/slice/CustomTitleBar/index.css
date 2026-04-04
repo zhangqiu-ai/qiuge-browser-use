@@ -13,12 +13,12 @@
 
 /* Improve divider visibility */
 .title-bar .ant-divider-vertical {
-  border-color: rgba(0, 0, 0, 0.15);
+  border-color: var(--border-default);
   border-width: 1px;
 }
 
 .title-bar.dark .ant-divider-vertical {
-  border-color: rgba(255, 255, 255, 0.25);
+  border-color: var(--border-strong);
 }
 
 /* Make avatar area more clickable */
@@ -29,11 +29,11 @@
 }
 
 .ant-dropdown-trigger:hover {
-  background-color: rgba(0, 0, 0, 0.05);
+  background-color: var(--surface-2);
 }
 
 .dark .ant-dropdown-trigger:hover {
-  background-color: rgba(255, 255, 255, 0.1);
+  background-color: var(--surface-2);
 }
 
 /* Improve dropdown menu styling */
@@ -92,14 +92,14 @@
 
 .title-bar .license-tier-badge.tier-free {
   color: #475569;
-  background: rgba(148, 163, 184, 0.14);
-  border-color: rgba(148, 163, 184, 0.26);
+  background: color-mix(in srgb, var(--surface-2) 84%, transparent);
+  border-color: color-mix(in srgb, #94a3b8 26%, var(--border-default));
 }
 
 .title-bar .license-tier-badge.tier-plus {
   color: #2563eb;
-  background: rgba(59, 130, 246, 0.12);
-  border-color: rgba(59, 130, 246, 0.2);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 20%, var(--border-default));
 }
 
 .title-bar .license-tier-badge.tier-pro {
@@ -110,14 +110,18 @@
 
 .title-bar.dark .license-tier-badge.tier-free {
   color: #cbd5e1;
-  background: rgba(148, 163, 184, 0.18);
-  border-color: rgba(148, 163, 184, 0.28);
+  background: color-mix(in srgb, var(--surface-2) 88%, transparent);
+  border-color: color-mix(in srgb, #94a3b8 28%, var(--border-default));
 }
 
 .title-bar.dark .license-tier-badge.tier-plus {
   color: #93c5fd;
-  background: rgba(37, 99, 235, 0.22);
-  border-color: rgba(96, 165, 250, 0.28);
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+  border-color: color-mix(
+    in srgb,
+    var(--accent-hover) 28%,
+    var(--border-default)
+  );
 }
 
 .title-bar.dark .license-tier-badge.tier-pro {

@@ -98,6 +98,7 @@ This affects routing, UI elements, and API calls throughout the application.
 - Aim for an Apple-like product feel: rounded geometry, soft borders, layered surfaces, calm spacing, and restrained motion
 - Do not default to generic Ant Design compositions when a more intentional layout or modern primitive creates a better experience
 - Favor strong visual narrative for new or redesigned screens: summary cards, staged reveals, imagery/illustrations/diagrams, and clear hierarchy
+- Follow `docs/theme-system.md` for theme changes: root-driven theme state only, semantic tokens first, and no hardcoded dark/light color branches in page code
 
 ### UI Delivery Checklist
 
