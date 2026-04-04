@@ -50,6 +50,20 @@ export const getCurrentAuthSnapshot = (): string | null => {
   return localStorage.getItem(ACTIVE_AUTH_STORAGE_KEY);
 };
 
+const buildAuthSnapshot = (
+  token: string,
+  extras?: Record<string, unknown>,
+): string =>
+  JSON.stringify({
+    state: {
+      isLoggedIn: false,
+      token,
+      userInfo: null,
+      ...extras,
+    },
+    version: 0,
+  });
+
 export const persistAuthSnapshotForProfile = (profileId: string): void => {
   const current = getCurrentAuthSnapshot();
   if (!current || !profileId) return;
@@ -73,7 +87,24 @@ export const restoreAuthSnapshotForProfile = async (
 ): Promise<string | null> => {
   await idbManager.initIDB();
   const scopedKey = getServerScopedAuthStorageKey(profileId);
-  const snapshot = localStorage.getItem(scopedKey);
+  const scopedSnapshot = localStorage.getItem(scopedKey);
+  const activeSnapshot = getCurrentAuthSnapshot();
+  const scopedToken =
+    (await idbManager.getData(
+      "settings",
+      getServerScopedAuthTokenKey(profileId),
+    )) || null;
+  const activeToken =
+    (await idbManager.getData("settings", "auth_token")) || null;
+
+  let snapshot = scopedSnapshot || activeSnapshot;
+
+  if (!snapshot) {
+    const fallbackToken = scopedToken || activeToken;
+    if (fallbackToken) {
+      snapshot = buildAuthSnapshot(fallbackToken);
+    }
+  }
 
   if (!snapshot) {
     localStorage.removeItem(ACTIVE_AUTH_STORAGE_KEY);
@@ -82,8 +113,9 @@ export const restoreAuthSnapshotForProfile = async (
   }
 
   localStorage.setItem(ACTIVE_AUTH_STORAGE_KEY, snapshot);
+  localStorage.setItem(scopedKey, snapshot);
   const parsed = safeParse<{ state?: { token?: string | null } }>(snapshot);
-  const token = parsed?.state?.token || null;
+  const token = parsed?.state?.token || scopedToken || activeToken || null;
   if (token) {
     await idbManager.putData("settings", "auth_token", token);
     await idbManager.putData(
@@ -99,12 +131,24 @@ export const restoreAuthSnapshotForProfile = async (
 
 export const persistActiveAuthToCurrentServer = async (): Promise<void> => {
   const profileId = getActiveServerProfileIdFromStorage();
-  persistAuthSnapshotForProfile(profileId);
-  const snapshot = safeParse<{ state?: { token?: string | null } }>(
-    getCurrentAuthSnapshot(),
-  );
-  const token = snapshot?.state?.token || null;
   await idbManager.initIDB();
+  let current = getCurrentAuthSnapshot();
+  let snapshot = safeParse<{ state?: { token?: string | null } }>(current);
+  let token = snapshot?.state?.token || null;
+
+  if (!current || !token) {
+    token = (await idbManager.getData("settings", "auth_token")) || null;
+    if (token) {
+      current = buildAuthSnapshot(token);
+      localStorage.setItem(ACTIVE_AUTH_STORAGE_KEY, current);
+      snapshot = safeParse<{ state?: { token?: string | null } }>(current);
+    }
+  }
+
+  if (current) {
+    localStorage.setItem(getServerScopedAuthStorageKey(profileId), current);
+  }
+
   if (token) {
     await idbManager.putData(
       "settings",

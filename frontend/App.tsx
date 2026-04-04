@@ -1,5 +1,5 @@
 // 导入开源组件
-import { useEffect, useRef } from "react";
+import { CSSProperties, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ConfigProvider, theme } from "antd";
 import {
@@ -28,8 +28,14 @@ import {
 import config from "../config";
 import { useJobTaskSocket } from "./hooks/slice/useJobTaskSocket";
 
+const MIN_WELCOME_SCREEN_MS = 2000;
+const WELCOME_EXIT_DURATION_MS = 600;
+
 const App = () => {
   const { i18n } = useTranslation();
+  const [isWelcomeScreenReady, setIsWelcomeScreenReady] = useState(false);
+  const [isWelcomeExiting, setIsWelcomeExiting] = useState(false);
+  const [hasWelcomeDismissed, setHasWelcomeDismissed] = useState(false);
 
   // Use settings from the settings store
   const isDarkMode = useSettingsStore((state) => state.isDarkMode);
@@ -130,6 +136,37 @@ const App = () => {
   const lastPrivilegeRefreshAt = useRef(0);
 
   useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setIsWelcomeScreenReady(true);
+    }, MIN_WELCOME_SCREEN_MS);
+
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  // 合并错误和加载状态
+  const error = authError || appError || settingsError;
+  const isLoading =
+    isLoadingApp ||
+    isLoadingSettings ||
+    isLoadingAuth ||
+    !isInitialized ||
+    !isAuthInitialized;
+
+  useEffect(() => {
+    if (error || isLoading || !isWelcomeScreenReady || hasWelcomeDismissed) {
+      return;
+    }
+
+    setIsWelcomeExiting(true);
+    const timer = window.setTimeout(() => {
+      setHasWelcomeDismissed(true);
+      setIsWelcomeExiting(false);
+    }, WELCOME_EXIT_DURATION_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [error, hasWelcomeDismissed, isLoading, isWelcomeScreenReady]);
+
+  useEffect(() => {
     const isPrivilegedUser = !!userInfo?.is_admin || !!userInfo?.is_superuser;
     if (!requireAuth || !isLoggedIn || !isPrivilegedUser) {
       return;
@@ -202,14 +239,15 @@ const App = () => {
     userInfo,
   ]);
 
-  // 合并错误和加载状态
-  const error = authError || appError || settingsError;
-  const isLoading =
-    isLoadingApp ||
-    isLoadingSettings ||
-    isLoadingAuth ||
-    !isInitialized ||
-    !isAuthInitialized;
+  const shouldShowWelcomeScreen =
+    !error && (!isWelcomeScreenReady || isLoading);
+  const shouldRenderWelcomeOnly =
+    shouldShowWelcomeScreen ||
+    (!error &&
+      !hasWelcomeDismissed &&
+      !isWelcomeExiting &&
+      isWelcomeScreenReady &&
+      !isLoading);
 
   // 如果是加载或错误状态，返回全屏组件
   if (error)
@@ -225,7 +263,7 @@ const App = () => {
       </ConfigProvider>
     );
 
-  if (isLoading)
+  if (shouldRenderWelcomeOnly)
     return (
       <ConfigProvider
         theme={{
@@ -237,6 +275,15 @@ const App = () => {
         </div>
       </ConfigProvider>
     );
+
+  const appShellStyle: CSSProperties = {
+    width: "100%",
+    height: "100%",
+    opacity: isWelcomeExiting ? 0.92 : 1,
+    transform: isWelcomeExiting ? "scale(0.996)" : "scale(1)",
+    transition:
+      "opacity 360ms ease, transform 420ms cubic-bezier(0.22, 1, 0.36, 1)",
+  };
 
   // 检查当前路径是否为认证页面
   const isAuthPage = location.pathname === config.routeKeys.auth.path;
@@ -252,7 +299,8 @@ const App = () => {
           algorithm: isDarkMode ? theme.darkAlgorithm : theme.defaultAlgorithm,
         }}
       >
-        {element}
+        <div style={appShellStyle}>{element}</div>
+        {isWelcomeExiting && <LoadingScreen status={status} isExiting />}
       </ConfigProvider>
     );
 
@@ -263,10 +311,13 @@ const App = () => {
         algorithm: isDarkMode ? theme.darkAlgorithm : theme.defaultAlgorithm,
       }}
     >
-      <MainLayout isDarkMode={isDarkMode} SystemStatus={statusComponent}>
-        {element}
-        {settingsOverlay}
-      </MainLayout>
+      <div style={appShellStyle}>
+        <MainLayout isDarkMode={isDarkMode} SystemStatus={statusComponent}>
+          {element}
+          {settingsOverlay}
+        </MainLayout>
+      </div>
+      {isWelcomeExiting && <LoadingScreen status={status} isExiting />}
     </ConfigProvider>
   );
 };

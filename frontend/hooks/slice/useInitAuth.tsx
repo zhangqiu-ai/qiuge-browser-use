@@ -25,9 +25,35 @@ export const useInitAuth = () => {
         const activeProfileId = getActiveServerProfileIdFromStorage();
         const restoredToken =
           await restoreAuthSnapshotForProfile(activeProfileId);
-        if (restoredToken) {
-          myAxios.defaults.headers.common["Authorization"] =
-            `Bearer ${restoredToken}`;
+        const token =
+          restoredToken || (await idbManager.getData("settings", "auth_token"));
+
+        if (token) {
+          myAxios.defaults.headers.common["Authorization"] = `Bearer ${token}`;
+          useAuthStore.setState({
+            token,
+            isLoggedIn: false,
+            userInfo: null,
+          });
+
+          const maxAttempts = 6;
+          for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+            const ok = await getUserInfo({
+              silent: true,
+              preserveSessionOnNetworkError: true,
+            });
+            if (ok) {
+              break;
+            }
+
+            if (!useAuthStore.getState().token) {
+              break;
+            }
+
+            if (attempt < maxAttempts - 1) {
+              await new Promise((resolve) => setTimeout(resolve, 800));
+            }
+          }
         } else {
           useAuthStore.setState({
             isLoggedIn: !config.appConfig.requireAuth,
@@ -38,27 +64,12 @@ export const useInitAuth = () => {
           delete myAxios.defaults.headers.common["Authorization"];
         }
 
-        // Check if there's a token in IndexedDB
-        const token = await idbManager.getData("settings", "auth_token");
-
-        if (token) {
-          // Set token in axios headers for future requests
-          myAxios.defaults.headers.common["Authorization"] = `Bearer ${token}`;
-
-          // If token exists, get user info
-          await getUserInfo();
-        }
-
         setIsInitialized(true);
       } catch (err) {
         console.error("Error initializing auth:", err);
         setError(
           err instanceof Error ? err : new Error("Failed to initialize auth"),
         );
-
-        // Clear token if authentication fails
-        await idbManager.deleteData("settings", "auth_token");
-        delete myAxios.defaults.headers.common["Authorization"];
       } finally {
         setIsLoading(false);
       }

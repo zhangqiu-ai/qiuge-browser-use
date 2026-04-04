@@ -101,6 +101,8 @@ if (!gotTheLock) {
     win = new BrowserWindow({
       ...winState.winOptions, // 使用窗口状态
       icon: path.join(process.env.VITE_PUBLIC, "icon.png"),
+      show: false,
+      backgroundColor: "#0b1220",
       autoHideMenuBar: false, // 隐藏菜单栏
       frame: false, // 移除标题栏
       webPreferences: {
@@ -113,6 +115,10 @@ if (!gotTheLock) {
     });
 
     log.info("主窗口创建成功");
+
+    win.once("ready-to-show", () => {
+      win?.show();
+    });
 
     // 仅在开发模式下打开调试工具
     if (VITE_DEV_SERVER_URL) {

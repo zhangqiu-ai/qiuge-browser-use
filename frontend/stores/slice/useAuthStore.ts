@@ -37,7 +37,10 @@ interface AuthState {
   resetPassword: (data: ResetPasswordRequest) => Promise<boolean>;
 
   // User info related actions
-  getUserInfo: (options?: { silent?: boolean }) => Promise<void>;
+  getUserInfo: (options?: {
+    silent?: boolean;
+    preserveSessionOnNetworkError?: boolean;
+  }) => Promise<boolean>;
 }
 
 export const useAuthStore = create<AuthState>()(
@@ -239,7 +242,7 @@ export const useAuthStore = create<AuthState>()(
         try {
           // Skip user info fetching if auth is not required
           if (!config.appConfig.requireAuth) {
-            return;
+            return true;
           }
 
           const response = await authApi.getUserInfoApi();
@@ -250,7 +253,9 @@ export const useAuthStore = create<AuthState>()(
               isLoggedIn: true, // Ensure user is marked as logged in when we get their info
             });
             await persistActiveAuthToCurrentServer();
+            return true;
           }
+          return false;
         } catch (error: any) {
           console.error("Get user info error:", error);
           if (!options?.silent) {
@@ -261,8 +266,14 @@ export const useAuthStore = create<AuthState>()(
             message.error(errorMessage);
           }
 
+          const isUnauthorized =
+            error?.response?.status === 401 || error?.response?.status === 403;
+          const isNetworkError = error?.code === "ERR_NETWORK";
           const shouldClearSession =
-            error?.response?.status === 401 || !options?.silent;
+            isUnauthorized ||
+            (!options?.silent &&
+              !isNetworkError &&
+              !options?.preserveSessionOnNetworkError);
 
           if (shouldClearSession) {
             set({ isLoggedIn: false, userInfo: null, token: null });
@@ -272,8 +283,10 @@ export const useAuthStore = create<AuthState>()(
               getActiveServerProfileIdFromStorage(),
             );
             await clearActiveRuntimeAuth();
-            return;
+            return false;
           }
+
+          return false;
         }
       },
     }),
