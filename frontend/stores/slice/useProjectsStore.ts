@@ -8,6 +8,12 @@ import {
   UpdateProjectRequest,
 } from "../../api/slice/project/types";
 
+const getErrorMessage = (error: any, fallback: string) =>
+  error?.response?.data?.message ||
+  error?.response?.data?.error ||
+  error?.response?.data?.detail ||
+  fallback;
+
 interface ProjectsState {
   projects: Project[];
   count: number;
@@ -39,8 +45,7 @@ export const useProjectsStore = create<ProjectsState>((set, get) => ({
       const { data, count } = await projectService.getProjects(params);
       set({ projects: data, count, isLoading: false });
     } catch (error: any) {
-      const errorMessage =
-        error.response?.data?.detail || "Failed to fetch projects";
+      const errorMessage = getErrorMessage(error, "获取项目列表失败");
       message.error(errorMessage);
       set({ error: errorMessage, isLoading: false });
     }
@@ -49,11 +54,10 @@ export const useProjectsStore = create<ProjectsState>((set, get) => ({
   createProject: async (data) => {
     try {
       await projectService.createProject(data);
-      message.success("Project created successfully");
+      message.success("项目创建成功");
       await get().fetchProjects(get().queryParams);
     } catch (error: any) {
-      const errorMessage =
-        error.response?.data?.detail || "Failed to create project";
+      const errorMessage = getErrorMessage(error, "创建项目失败");
       message.error(errorMessage);
       throw new Error(errorMessage);
     }
@@ -62,11 +66,10 @@ export const useProjectsStore = create<ProjectsState>((set, get) => ({
   updateProject: async (data) => {
     try {
       await projectService.updateProject(data);
-      message.success("Project updated successfully");
+      message.success("项目更新成功");
       await get().fetchProjects(get().queryParams);
     } catch (error: any) {
-      const errorMessage =
-        error.response?.data?.detail || "Failed to update project";
+      const errorMessage = getErrorMessage(error, "更新项目失败");
       message.error(errorMessage);
       throw new Error(errorMessage);
     }
@@ -75,11 +78,10 @@ export const useProjectsStore = create<ProjectsState>((set, get) => ({
   deleteProject: async (id) => {
     try {
       await projectService.deleteProject(id);
-      message.success("Project deleted successfully");
+      message.success("项目删除成功");
       await get().fetchProjects(get().queryParams);
     } catch (error: any) {
-      const errorMessage =
-        error.response?.data?.detail || "Failed to delete project";
+      const errorMessage = getErrorMessage(error, "删除项目失败");
       message.error(errorMessage);
       throw new Error(errorMessage);
     }
@@ -90,7 +92,7 @@ export const useProjectsStore = create<ProjectsState>((set, get) => ({
       const statuses = await projectService.getProjectStatuses();
       set({ projectStatuses: statuses });
     } catch (error: any) {
-      message.error("Failed to fetch project statuses");
+      message.error(getErrorMessage(error, "获取项目状态失败"));
     }
   },
 
@@ -99,7 +101,7 @@ export const useProjectsStore = create<ProjectsState>((set, get) => ({
       const types = await projectService.getProjectTypes();
       set({ projectTypes: types });
     } catch (error: any) {
-      message.error("Failed to fetch project types");
+      message.error(getErrorMessage(error, "获取项目类型失败"));
     }
   },
 }));

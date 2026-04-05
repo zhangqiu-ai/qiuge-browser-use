@@ -3,6 +3,7 @@ import config from "../../../config";
 import { ProjectService } from "../services/projectService";
 import { ProjectCreate, ProjectQuery, ProjectUpdate } from "../models/project";
 import { AuthMiddleware } from "../middleware/authMiddleware";
+import { getServiceErrorPayload } from "../utils/serviceError";
 
 const apiPaths = config.apiPaths;
 
@@ -28,24 +29,41 @@ export class ProjectRoutes {
     );
 
     // CRUD endpoints
-    this.router.get(apiPaths.project.getAll, this.list.bind(this));
+    this.router.get(
+      apiPaths.project.getAll,
+      this.authMiddleware.requirePermission("data:view"),
+      this.list.bind(this),
+    );
+    this.router.get(
+      apiPaths.project.getStatuses,
+      this.authMiddleware.requirePermission("data:view"),
+      this.getStatuses.bind(this),
+    );
+    this.router.get(
+      apiPaths.project.getTypes,
+      this.authMiddleware.requirePermission("data:view"),
+      this.getTypes.bind(this),
+    );
     this.router.get(
       apiPaths.project.getOne.replace("{id}", ":id"),
+      this.authMiddleware.requirePermission("data:view"),
       this.getOne.bind(this),
     );
-    this.router.post(apiPaths.project.create, this.create.bind(this));
+    this.router.post(
+      apiPaths.project.create,
+      this.authMiddleware.requirePermission("data:manage"),
+      this.create.bind(this),
+    );
     this.router.put(
       apiPaths.project.update.replace("{id}", ":id"),
+      this.authMiddleware.requirePermission("data:manage"),
       this.update.bind(this),
     );
     this.router.delete(
       apiPaths.project.delete.replace("{id}", ":id"),
+      this.authMiddleware.requirePermission("data:manage"),
       this.remove.bind(this),
     );
-
-    // Statuses and Types endpoints
-    this.router.get(apiPaths.project.getStatuses, this.getStatuses.bind(this));
-    this.router.get(apiPaths.project.getTypes, this.getTypes.bind(this));
   }
 
   private async list(req: Request, res: Response) {
@@ -67,7 +85,8 @@ export class ProjectRoutes {
       res.json(result);
     } catch (e: any) {
       console.error("List projects error:", e);
-      res.status(500).json({ error: e.message || "failed" });
+      const { statusCode, payload } = getServiceErrorPayload(e);
+      res.status(statusCode).json(payload);
     }
   }
 
@@ -78,7 +97,8 @@ export class ProjectRoutes {
       if (!data) return res.status(404).json({ error: "not found" });
       res.json(data);
     } catch (e: any) {
-      res.status(500).json({ error: e.message || "failed" });
+      const { statusCode, payload } = getServiceErrorPayload(e);
+      res.status(statusCode).json(payload);
     }
   }
 
@@ -89,7 +109,8 @@ export class ProjectRoutes {
       res.status(201).json(data);
     } catch (e: any) {
       console.error("Create project error:", e);
-      res.status(400).json({ error: e.message || "create failed" });
+      const { statusCode, payload } = getServiceErrorPayload(e);
+      res.status(statusCode).json(payload);
     }
   }
 
@@ -101,7 +122,8 @@ export class ProjectRoutes {
       res.json(data);
     } catch (e: any) {
       console.error("Update project error:", e);
-      res.status(400).json({ error: e.message || "update failed" });
+      const { statusCode, payload } = getServiceErrorPayload(e);
+      res.status(statusCode).json(payload);
     }
   }
 
@@ -112,7 +134,8 @@ export class ProjectRoutes {
       res.status(204).send();
     } catch (e: any) {
       console.error("Delete project error:", e);
-      res.status(400).json({ error: e.message || "delete failed" });
+      const { statusCode, payload } = getServiceErrorPayload(e);
+      res.status(statusCode).json(payload);
     }
   }
 
@@ -122,7 +145,8 @@ export class ProjectRoutes {
       res.json(data);
     } catch (e: any) {
       console.error("Get project statuses error:", e);
-      res.status(500).json({ error: e.message || "failed" });
+      const { statusCode, payload } = getServiceErrorPayload(e);
+      res.status(statusCode).json(payload);
     }
   }
 
@@ -132,7 +156,8 @@ export class ProjectRoutes {
       res.json(data);
     } catch (e: any) {
       console.error("Get project types error:", e);
-      res.status(500).json({ error: e.message || "failed" });
+      const { statusCode, payload } = getServiceErrorPayload(e);
+      res.status(statusCode).json(payload);
     }
   }
 

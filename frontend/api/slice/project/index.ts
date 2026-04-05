@@ -1,5 +1,5 @@
 import { myAxios } from "../../../common/utils";
-import { ApiResponse, CountResponse } from "../types";
+import { CountResponse } from "../types";
 import {
   CreateProjectRequest,
   Project,
@@ -25,27 +25,24 @@ export const projectService = {
 
   getProject: async (id: string) => {
     const url = projectApi.getOne.replace("{id}", id);
-    const data = await myAxios.get<ApiResponse<Project>>(url);
-    return data.data;
+    const response = await myAxios.get<Project>(url);
+    return response.data;
   },
 
   createProject: async (data: CreateProjectRequest) => {
-    const res = await myAxios.post<ApiResponse<Project>>(
-      projectApi.create,
-      data,
-    );
+    const res = await myAxios.post<Project>(projectApi.create, data);
     return res.data;
   },
 
   updateProject: async (data: UpdateProjectRequest) => {
     const url = projectApi.update.replace("{id}", data.id);
-    const res = await myAxios.put<ApiResponse<Project>>(url, data);
+    const res = await myAxios.put<Project>(url, data);
     return res.data;
   },
 
   deleteProject: async (id: string) => {
     const url = projectApi.delete.replace("{id}", id);
-    const res = await myAxios.delete<ApiResponse<null>>(url);
+    const res = await myAxios.delete<null>(url);
     return res.data;
   },
 
