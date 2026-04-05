@@ -3,7 +3,7 @@
 # 配置变量 - 请根据实际情况修改
 $SERVER_USER = "ecs-suer"  # 服务器用户名
 $SERVER_HOST = "47.116.21.233"  # 服务器IP或域名
-$SERVER_PATH = "/opt/mold-erp/docs-website"  # 服务器上的项目路径
+$SERVER_PATH = "/opt/qiuge-helper/docs-website"  # 服务器上的项目路径
 $IMAGE_NAME = "qiuge-helper-docs"
 $VERSION = if ($args[0]) { $args[0] } else { "latest" }
 $TAR_FILE = "${IMAGE_NAME}-${VERSION}.tar"
@@ -33,4 +33,3 @@ Write-Host "  cd ${SERVER_PATH}" -ForegroundColor Yellow
 Write-Host "  docker load -i $TAR_FILE" -ForegroundColor Yellow
 Write-Host "  docker-compose down" -ForegroundColor Yellow
 Write-Host "  docker-compose up -d" -ForegroundColor Yellow
-

@@ -6,8 +6,8 @@
 - 角色权限和用户权限覆盖继续存在，但最终生效权限会受当前已授权模块限制。
 - 登录后返回的 `permissions` 与 `allowed_route_keys` 已经是授权过滤后的结果，前端只按后端结果渲染。
 - 后端模块鉴权与超级管理员鉴权只作用于各自模块接口前缀，不会再跨路由误拦截其他业务接口。
-- 模块授权改为由 [server/src/config/invitationCodes.ts](/Users/feature/code/mold-erp/server/src/config/invitationCodes.ts) 中的邀请码配置决定，每个邀请码映射一个模块包。
-- 实际邀请码码值由脚本生成并落盘到 [generatedInvitationCodes.ts](/Users/feature/code/mold-erp/server/src/config/generatedInvitationCodes.ts)，业务配置文件只维护 `free / plus / pro` 三档套餐的模块开关。
+- 模块授权改为由 [server/src/config/invitationCodes.ts](/Users/feature/code/qiuge-helper/server/src/config/invitationCodes.ts) 中的邀请码配置决定，每个邀请码映射一个模块包。
+- 实际邀请码码值由脚本生成并落盘到 [generatedInvitationCodes.ts](/Users/feature/code/qiuge-helper/server/src/config/generatedInvitationCodes.ts)，业务配置文件只维护 `free / plus / pro` 三档套餐的模块开关。
 - 本地数据库保存邀请码激活历史与当前生效状态，用于核对当前安装实例启用了哪个邀请码、对应哪些模块。
 - 当前安装实例的模块启用状态由系统根据当前生效的邀请码自动汇总到运行时快照表，不再人工逐项维护。
 

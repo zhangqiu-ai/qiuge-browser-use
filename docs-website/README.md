@@ -74,7 +74,7 @@ Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
 ssh user@server
 
 # 进入项目目录
-cd /opt/mold-erp/docs-website
+cd /opt/qiuge-helper/docs-website
 
 # 方式 A: 使用部署脚本（推荐）
 chmod +x deploy-on-server.sh

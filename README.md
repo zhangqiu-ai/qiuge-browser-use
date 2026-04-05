@@ -38,7 +38,7 @@
 
 ```bash
 git clone <repository-url>
-cd mold-erp
+cd qiuge-helper
 ```
 
 2. **安装依赖**

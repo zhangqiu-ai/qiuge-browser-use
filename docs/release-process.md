@@ -45,4 +45,4 @@ If the target version already matches `package.json`, `release:prepare` only cre
 - Internal release notes live in [docs/releases/README.md](./releases/README.md).
 - User-facing change logs live in [docs/app-changes/README.md](./app-changes/README.md).
 - User-facing change logs must be written in Chinese and should only describe user-visible application changes.
-- The script derives the GitHub repository from `origin`, so it works with `git@github.com:zhangqiu-ai/mold-erp.git`.
+- The script derives the GitHub repository from `origin`, so it works with `git@github.com:zhangqiu-ai/qiuge-helper.git`.

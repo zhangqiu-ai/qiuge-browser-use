@@ -69,5 +69,5 @@ sidebar_position: 1
 
 如果您在使用过程中遇到问题，可以：
 
-- 📝 提交 [问题反馈](https://github.com/qiuge/mold-erp/issues)
-- 💬 参与 [讨论交流](https://github.com/qiuge/mold-erp/discussions)
+- 📝 提交 [问题反馈](https://github.com/zhangqiu-ai/qiuge-helper/issues)
+- 💬 参与 [讨论交流](https://github.com/zhangqiu-ai/qiuge-helper/discussions)
