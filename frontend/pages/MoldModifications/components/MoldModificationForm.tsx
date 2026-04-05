@@ -158,7 +158,7 @@ export const MoldModificationForm = memo(
                 <div style={{ display: "grid", gap: 12 }}>
                   {editingRecord?.modification_number ? (
                     <Typography.Text type="secondary">
-                      修模单号：{editingRecord.modification_number}
+                      改模单号：{editingRecord.modification_number}
                     </Typography.Text>
                   ) : null}
                   <Row gutter={12}>

@@ -22,7 +22,7 @@ export class MoldRoutes {
     this.router.use(
       "/api/v1/molds",
       this.authMiddleware.authenticateToken,
-      this.authMiddleware.requireLicensedModule("mold_management"),
+      this.authMiddleware.requireLicensedModule("mold_list"),
     );
 
     const imageRoute = (
@@ -36,6 +36,7 @@ export class MoldRoutes {
       imageRoute,
       this.attachQueryToken.bind(this),
       this.authMiddleware.authenticateToken,
+      this.authMiddleware.requireLicensedModule("mold_list"),
       this.getImage.bind(this),
     );
 
@@ -44,6 +45,7 @@ export class MoldRoutes {
       "/api/v1/molds/:id/versions/images/:filename",
       this.attachQueryToken.bind(this),
       this.authMiddleware.authenticateToken,
+      this.authMiddleware.requireLicensedModule("mold_list"),
       this.getVersionImage.bind(this),
     );
 

@@ -20,6 +20,11 @@ import { useTranslation } from "react-i18next";
 import { usePositionsStore } from "../../stores/slice/usePositionsStore";
 import { usePositionTypesStore } from "../../stores/slice/usePositionTypesStore";
 import type { Position, PositionCreate } from "../../api/slice/position/types";
+import {
+  constrainedFormDrawerStyles,
+  formOverlayTitleTextStyle,
+  overlayActionButtonStyle,
+} from "../../components/slice/modalViewport";
 
 const { confirm } = Modal;
 const { TextArea } = Input;
@@ -204,19 +209,28 @@ export const PositionsManagement = memo(() => {
 
       <Drawer
         title={
-          editingPosition
-            ? t("positions.editPosition")
-            : t("positions.addPosition")
+          <div style={formOverlayTitleTextStyle}>
+            {editingPosition
+              ? t("positions.editPosition")
+              : t("positions.addPosition")}
+          </div>
         }
         width={600}
         onClose={onDrawerClose}
         open={isDrawerVisible}
         maskClosable={false}
         getContainer={false}
+        styles={constrainedFormDrawerStyles}
         extra={
           <Space>
-            <Button onClick={onDrawerClose}>{t("cancel")}</Button>
-            <Button onClick={() => form.submit()} type="primary">
+            <Button onClick={onDrawerClose} style={overlayActionButtonStyle}>
+              {t("cancel")}
+            </Button>
+            <Button
+              onClick={() => form.submit()}
+              type="primary"
+              style={overlayActionButtonStyle}
+            >
               Submit
             </Button>
           </Space>

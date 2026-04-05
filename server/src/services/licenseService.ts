@@ -9,6 +9,25 @@ import {
   validateInvitationCode,
 } from "../config/invitationCodes";
 
+const LEGACY_AGGREGATE_MODULE_ALIASES: Record<string, string[]> = {
+  job_tasks: ["regular_tasks", "recurring_tasks"],
+  mold_management: ["mold_list", "mold_developments", "mold_modifications"],
+  business: ["projects_management", "quotations_management"],
+  products: ["product_management", "assembly_management", "style_management"],
+  partners: ["customers_management", "suppliers_management"],
+  materials: ["plastics_management", "steels_management"],
+  admin_tools: [
+    "roles_management",
+    "users_management",
+    "positions_management",
+    "position_types_management",
+  ],
+};
+
+const LEGACY_SPLIT_COMPAT_ALIASES: Record<string, string[]> = {
+  chat: ["chat", "contacts", "favorites"],
+};
+
 export class LicenseService {
   private prisma: any;
 
@@ -47,15 +66,80 @@ export class LicenseService {
     return JSON.stringify(values);
   }
 
+  private expandLegacyModuleKeys(moduleKeys: string[]): string[] {
+    const hasLegacyAggregateKey = moduleKeys.some(
+      (key) => key in LEGACY_AGGREGATE_MODULE_ALIASES,
+    );
+
+    return moduleKeys.flatMap((key) => {
+      if (key in LEGACY_AGGREGATE_MODULE_ALIASES) {
+        return LEGACY_AGGREGATE_MODULE_ALIASES[key];
+      }
+
+      if (hasLegacyAggregateKey && key in LEGACY_SPLIT_COMPAT_ALIASES) {
+        return LEGACY_SPLIT_COMPAT_ALIASES[key];
+      }
+
+      return [key];
+    });
+  }
+
   private normalizeModuleKeys(moduleKeys: unknown): string[] {
     const validKeys = new Set(MODULE_CATALOG.map((module) => module.key));
     return Array.from(
       new Set(
-        this.parseStringArray(moduleKeys)
+        this.expandLegacyModuleKeys(this.parseStringArray(moduleKeys))
           .map((item) => item.trim())
           .filter((item) => item.length > 0 && validKeys.has(item)),
       ),
     );
+  }
+
+  private async syncActivationWithCurrentDefinition(row: any): Promise<any> {
+    if (!row?.invitation_code) {
+      return row;
+    }
+
+    const definition = getInvitationCodeDefinition(row.invitation_code);
+    if (!definition) {
+      return row;
+    }
+
+    const nextGrantedModules = this.normalizeModuleKeys(
+      definition.grantedModules,
+    );
+    const currentGrantedModules = this.normalizeModuleKeys(row.granted_modules);
+    const nextGrantedModulesSnapshot =
+      this.serializeStringArray(nextGrantedModules);
+    const currentGrantedModulesSnapshot = this.serializeStringArray(
+      currentGrantedModules,
+    );
+
+    const packageKeyChanged = row.package_key !== definition.packageKey;
+    const packageNameChanged = row.package_name !== definition.packageName;
+    const grantedModulesChanged =
+      nextGrantedModulesSnapshot !== currentGrantedModulesSnapshot;
+
+    if (!packageKeyChanged && !packageNameChanged && !grantedModulesChanged) {
+      return {
+        ...row,
+        granted_modules: nextGrantedModules,
+      };
+    }
+
+    const updated = await this.prisma.invitation_activation.update({
+      where: { id: row.id },
+      data: {
+        package_key: definition.packageKey,
+        package_name: definition.packageName,
+        granted_modules: nextGrantedModulesSnapshot,
+      },
+    });
+
+    return {
+      ...updated,
+      granted_modules: nextGrantedModules,
+    };
   }
 
   private toActivationRead(row: any): InvitationActivationRead {
@@ -74,6 +158,8 @@ export class LicenseService {
   }
 
   async ensureModuleDefinitions(): Promise<void> {
+    const activeModuleKeys = new Set(MODULE_CATALOG.map((item) => item.key));
+
     for (const item of MODULE_CATALOG) {
       await this.prisma.module_definition.upsert({
         where: { key: item.key },
@@ -96,6 +182,14 @@ export class LicenseService {
         },
       });
     }
+
+    await this.prisma.module_definition.deleteMany({
+      where: {
+        key: {
+          notIn: Array.from(activeModuleKeys),
+        },
+      },
+    });
   }
 
   async bootstrapLicenseModel(): Promise<void> {
@@ -107,7 +201,10 @@ export class LicenseService {
     const rows = await this.prisma.invitation_activation.findMany({
       orderBy: [{ is_active: "desc" }, { created_at: "desc" }],
     });
-    return rows.map((row: any) => this.toActivationRead(row));
+    const syncedRows = await Promise.all(
+      rows.map((row: any) => this.syncActivationWithCurrentDefinition(row)),
+    );
+    return syncedRows.map((row: any) => this.toActivationRead(row));
   }
 
   async getCurrentActivation(): Promise<InvitationActivationRead | null> {
@@ -115,7 +212,9 @@ export class LicenseService {
       where: { is_active: true },
       orderBy: { created_at: "desc" },
     });
-    return row ? this.toActivationRead(row) : null;
+    if (!row) return null;
+    const syncedRow = await this.syncActivationWithCurrentDefinition(row);
+    return this.toActivationRead(syncedRow);
   }
 
   async activateInvitationCode(
@@ -167,16 +266,22 @@ export class LicenseService {
       this.prisma.module_definition.findMany({
         orderBy: { key: "asc" },
       }),
-      this.prisma.invitation_activation.findFirst({
-        where: { is_active: true },
-        orderBy: { created_at: "desc" },
-      }),
+      this.prisma.invitation_activation
+        .findFirst({
+          where: { is_active: true },
+          orderBy: { created_at: "desc" },
+        })
+        .then((row: any) =>
+          row ? this.syncActivationWithCurrentDefinition(row) : null,
+        ),
     ]);
 
+    const normalizedActiveModules = activeActivation
+      ? this.normalizeModuleKeys(activeActivation.granted_modules || [])
+      : [];
+
     const enabledModuleKeys = activeActivation
-      ? new Set(
-          this.normalizeModuleKeys(activeActivation.granted_modules || []),
-        )
+      ? new Set(normalizedActiveModules)
       : new Set(
           modules
             .filter((module: any) => Boolean(module.default_enabled))

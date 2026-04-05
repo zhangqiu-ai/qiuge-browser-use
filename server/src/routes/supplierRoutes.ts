@@ -27,7 +27,7 @@ export class SupplierRoutes {
     this.router.use(suppliersBasePath, this.authMiddleware.authenticateToken);
     this.router.use(
       suppliersBasePath,
-      this.authMiddleware.requireLicensedModule("partners"),
+      this.authMiddleware.requireLicensedModule("suppliers_management"),
     );
 
     // CRUD endpoints

@@ -6,6 +6,11 @@ import {
   DeleteOutlined,
   EditOutlined,
 } from "@ant-design/icons";
+import {
+  constrainedWorkspaceModalRootStyle,
+  constrainedWorkspaceModalStyles,
+  constrainedWorkspaceScrollAreaStyle,
+} from "./modalViewport";
 
 export type ManagementWorkspaceMode = "create" | "view" | "edit";
 
@@ -63,21 +68,10 @@ export function ManagementWorkspaceModal({
       onCancel={onClose}
       footer={null}
       width={width}
-      destroyOnHidden
+      style={constrainedWorkspaceModalRootStyle}
       maskClosable={isView}
       closeIcon={null}
-      styles={{
-        content: {
-          padding: 0,
-          overflow: "hidden",
-          background: "var(--surface-1)",
-        },
-        body: {
-          padding: 0,
-          maxHeight: "calc(100vh - 132px)",
-          overflow: "auto",
-        },
-      }}
+      styles={constrainedWorkspaceModalStyles}
       title={
         <div
           style={{
@@ -179,7 +173,12 @@ export function ManagementWorkspaceModal({
         </div>
       }
     >
-      <div style={{ padding: "20px 24px 24px" }}>
+      <div
+        style={{
+          ...constrainedWorkspaceScrollAreaStyle,
+          padding: "20px 24px 24px",
+        }}
+      >
         {onBack && backLabel ? (
           <Typography.Text
             style={{

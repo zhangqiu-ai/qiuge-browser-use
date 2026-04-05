@@ -23,7 +23,7 @@ export class PlasticRoutes {
     this.router.use(plasticsBasePath, this.authMiddleware.authenticateToken);
     this.router.use(
       plasticsBasePath,
-      this.authMiddleware.requireLicensedModule("materials"),
+      this.authMiddleware.requireLicensedModule("plastics_management"),
     );
 
     // CRUD endpoints

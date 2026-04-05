@@ -16,6 +16,11 @@ import type { TableProps } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
 import { useCustomerStore } from "../../stores/slice/useCustomerStore";
 import { Customer } from "../../api/slice/customer/types";
+import {
+  constrainedFormDrawerStyles,
+  formOverlayTitleTextStyle,
+  overlayActionButtonStyle,
+} from "../../components/slice/modalViewport";
 
 const { confirm } = Modal;
 
@@ -213,17 +218,27 @@ export const Customers = memo(() => {
         />
       </Spin>
       <Drawer
-        title={editingCustomer ? "编辑客户" : "添加客户"}
+        title={
+          <div style={formOverlayTitleTextStyle}>
+            {editingCustomer ? "编辑客户" : "添加客户"}
+          </div>
+        }
         width={720}
         onClose={onDrawerClose}
         open={isDrawerVisible}
-        styles={{ body: { paddingBottom: 80 } }}
+        styles={constrainedFormDrawerStyles}
         getContainer={false}
         maskClosable={false}
         extra={
           <Space>
-            <Button onClick={onDrawerClose}>取消</Button>
-            <Button onClick={() => form.submit()} type="primary">
+            <Button onClick={onDrawerClose} style={overlayActionButtonStyle}>
+              取消
+            </Button>
+            <Button
+              onClick={() => form.submit()}
+              type="primary"
+              style={overlayActionButtonStyle}
+            >
               提交
             </Button>
           </Space>

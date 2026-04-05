@@ -31,7 +31,7 @@ export class TaskTemplateRoutes {
     );
     this.router.use(
       taskTemplatesBasePath,
-      this.authMiddleware.requireLicensedModule("job_tasks"),
+      this.authMiddleware.requireLicensedModule("regular_tasks"),
     );
 
     this.router.get(apiPaths.taskTemplate.getAll, this.getAll.bind(this));

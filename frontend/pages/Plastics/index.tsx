@@ -18,6 +18,11 @@ import type { TableProps } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
 import { usePlasticsStore } from "../../stores/slice/usePlasticsStore";
 import { Plastic } from "../../api/slice/plastic/types";
+import {
+  constrainedFormDrawerStyles,
+  formOverlayTitleTextStyle,
+  overlayActionButtonStyle,
+} from "../../components/slice/modalViewport";
 
 const { Option } = Select;
 const { confirm } = Modal;
@@ -210,17 +215,27 @@ export const Plastics = memo(() => {
         />
       </Spin>
       <Drawer
-        title={editingPlastic ? "编辑塑料" : "添加塑料"}
+        title={
+          <div style={formOverlayTitleTextStyle}>
+            {editingPlastic ? "编辑塑料" : "添加塑料"}
+          </div>
+        }
         width={720}
         onClose={onDrawerClose}
         open={isDrawerVisible}
-        styles={{ body: { paddingBottom: 80 } }}
+        styles={constrainedFormDrawerStyles}
         getContainer={false}
         maskClosable={false}
         extra={
           <Space>
-            <Button onClick={onDrawerClose}>取消</Button>
-            <Button onClick={() => form.submit()} type="primary">
+            <Button onClick={onDrawerClose} style={overlayActionButtonStyle}>
+              取消
+            </Button>
+            <Button
+              onClick={() => form.submit()}
+              type="primary"
+              style={overlayActionButtonStyle}
+            >
               提交
             </Button>
           </Space>

@@ -23,6 +23,11 @@ import type {
   PositionType,
   PositionTypeCreate,
 } from "../../api/slice/position-type/types";
+import {
+  constrainedFormDrawerStyles,
+  formOverlayTitleTextStyle,
+  overlayActionButtonStyle,
+} from "../../components/slice/modalViewport";
 const { confirm } = Modal;
 const { TextArea } = Input;
 
@@ -214,19 +219,28 @@ export const PositionTypesManagement = memo(() => {
 
       <Drawer
         title={
-          editingPositionType
-            ? t("positions.editPositionType")
-            : t("positions.addPositionType")
+          <div style={formOverlayTitleTextStyle}>
+            {editingPositionType
+              ? t("positions.editPositionType")
+              : t("positions.addPositionType")}
+          </div>
         }
         width={500}
         onClose={onDrawerClose}
         open={isDrawerVisible}
         maskClosable={false}
         getContainer={false}
+        styles={constrainedFormDrawerStyles}
         extra={
           <Space>
-            <Button onClick={onDrawerClose}>{t("cancel")}</Button>
-            <Button onClick={() => form.submit()} type="primary">
+            <Button onClick={onDrawerClose} style={overlayActionButtonStyle}>
+              {t("cancel")}
+            </Button>
+            <Button
+              onClick={() => form.submit()}
+              type="primary"
+              style={overlayActionButtonStyle}
+            >
               Submit
             </Button>
           </Space>

@@ -26,6 +26,11 @@ import type {
   QuotationTemplateSchema,
 } from "../../api/slice/quotation/types";
 import type { Customer } from "../../api/slice/customer/types";
+import {
+  constrainedFormDrawerStyles,
+  formOverlayTitleTextStyle,
+  overlayActionButtonStyle,
+} from "../../components/slice/modalViewport";
 
 const { Option } = Select;
 const { confirm } = Modal;
@@ -548,17 +553,27 @@ export const Quotations = memo(() => {
       </Modal>
 
       <Drawer
-        title={editingRecord ? "编辑报价单" : "新建报价单"}
+        title={
+          <div style={formOverlayTitleTextStyle}>
+            {editingRecord ? "编辑报价单" : "新建报价单"}
+          </div>
+        }
         width={720}
         onClose={onDrawerClose}
         open={isDrawerVisible}
-        styles={{ body: { paddingBottom: 80 } }}
+        styles={constrainedFormDrawerStyles}
         getContainer={false}
         maskClosable={false}
         extra={
           <Space>
-            <Button onClick={onDrawerClose}>取消</Button>
-            <Button onClick={() => form.submit()} type="primary">
+            <Button onClick={onDrawerClose} style={overlayActionButtonStyle}>
+              取消
+            </Button>
+            <Button
+              onClick={() => form.submit()}
+              type="primary"
+              style={overlayActionButtonStyle}
+            >
               提交
             </Button>
           </Space>

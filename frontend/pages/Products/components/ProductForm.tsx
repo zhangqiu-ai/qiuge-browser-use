@@ -7,6 +7,11 @@ import {
   normalizeProductStatusOptions,
   resolveProductStatusCode,
 } from "../../../common/constants/productStatus";
+import {
+  constrainedFormDrawerStyles,
+  formOverlayTitleTextStyle,
+  overlayActionButtonStyle,
+} from "../../../components/slice/modalViewport";
 
 const { confirm } = Modal;
 
@@ -218,22 +223,36 @@ export const ProductForm = memo(
 
     return (
       <Drawer
-        title={editingProduct ? "编辑产品" : "添加产品"}
+        title={
+          <div style={formOverlayTitleTextStyle}>
+            {editingProduct ? "编辑产品" : "添加产品"}
+          </div>
+        }
         width={800}
         onClose={handleClose}
         open={visible}
-        styles={{ body: { paddingBottom: 80 } }}
+        styles={constrainedFormDrawerStyles}
         getContainer={false}
         maskClosable={false}
         extra={
           <Space>
-            <Button onClick={handleClose}>取消</Button>
+            <Button onClick={handleClose} style={overlayActionButtonStyle}>
+              取消
+            </Button>
             {editingProduct && onDelete && (
-              <Button danger onClick={handleDelete}>
+              <Button
+                danger
+                onClick={handleDelete}
+                style={overlayActionButtonStyle}
+              >
                 删除
               </Button>
             )}
-            <Button onClick={() => form.submit()} type="primary">
+            <Button
+              onClick={() => form.submit()}
+              type="primary"
+              style={overlayActionButtonStyle}
+            >
               提交
             </Button>
           </Space>

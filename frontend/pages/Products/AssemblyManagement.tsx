@@ -24,7 +24,6 @@ import {
   UnorderedListOutlined,
   EditOutlined,
   DeleteOutlined,
-  ToolOutlined,
   PlusOutlined,
   MinusCircleOutlined,
 } from "@ant-design/icons";
@@ -33,6 +32,11 @@ import { useProductsStore } from "../../stores/slice/useProductsStore";
 import { ProductInfoDisplay } from "../../components";
 import { Assembly } from "../../api/slice/assembly/types";
 import type { Key } from "react";
+import {
+  constrainedFormDrawerStyles,
+  formOverlayTitleTextStyle,
+  overlayActionButtonStyle,
+} from "../../components/slice/modalViewport";
 
 const { Option } = Select;
 const { confirm } = Modal;
@@ -464,20 +468,26 @@ export const AssemblyManagement = memo(() => {
       </Spin>
       <Drawer
         title={
-          <>
-            <ToolOutlined /> {editingAssembly ? "编辑组装关系" : "添加组装关系"}
-          </>
+          <div style={formOverlayTitleTextStyle}>
+            {editingAssembly ? "编辑组装关系" : "添加组装关系"}
+          </div>
         }
         width={600}
         onClose={onDrawerClose}
         open={isDrawerVisible}
-        styles={{ body: { paddingBottom: 80 } }}
+        styles={constrainedFormDrawerStyles}
         getContainer={false}
         maskClosable={false}
         extra={
           <Space>
-            <Button onClick={onDrawerClose}>取消</Button>
-            <Button onClick={() => form.submit()} type="primary">
+            <Button onClick={onDrawerClose} style={overlayActionButtonStyle}>
+              取消
+            </Button>
+            <Button
+              onClick={() => form.submit()}
+              type="primary"
+              style={overlayActionButtonStyle}
+            >
               提交
             </Button>
           </Space>

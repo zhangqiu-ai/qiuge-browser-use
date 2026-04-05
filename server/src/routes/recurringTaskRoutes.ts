@@ -41,7 +41,7 @@ export class RecurringTaskRoutes {
     );
     this.router.use(
       recurringTasksBasePath,
-      this.authMiddleware.requireLicensedModule("job_tasks"),
+      this.authMiddleware.requireLicensedModule("recurring_tasks"),
     );
     this.router.use(
       recurringTaskInstancesBasePath,
@@ -49,7 +49,7 @@ export class RecurringTaskRoutes {
     );
     this.router.use(
       recurringTaskInstancesBasePath,
-      this.authMiddleware.requireLicensedModule("job_tasks"),
+      this.authMiddleware.requireLicensedModule("recurring_tasks"),
     );
 
     // 静态路径查询接口（必须放在参数化路由之前）

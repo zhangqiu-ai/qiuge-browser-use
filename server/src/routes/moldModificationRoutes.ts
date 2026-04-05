@@ -33,7 +33,7 @@ export class MoldModificationRoutes {
     this.router.use(
       basePath,
       this.authMiddleware.authenticateToken,
-      this.authMiddleware.requireLicensedModule("mold_management"),
+      this.authMiddleware.requireLicensedModule("mold_modifications"),
     );
 
     this.router.get(

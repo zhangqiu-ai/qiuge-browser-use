@@ -42,6 +42,11 @@ import {
 import { getEnvironment } from "../../../../common/utils/slice/getEnvironment";
 import { useAuthStore } from "../../../../stores/slice/useAuthStore";
 import { buildImageSrc, myAxios } from "../../../../common/utils";
+import {
+  constrainedWorkspaceModalRootStyle,
+  constrainedWorkspaceModalStyles,
+  constrainedWorkspaceScrollAreaStyle,
+} from "../../../../components/slice/modalViewport";
 
 const { Option } = Select;
 const { TextArea } = Input;
@@ -1002,30 +1007,28 @@ export const JobTaskForm = memo(
         onCancel={onClose}
         footer={null}
         closable={false}
-        destroyOnClose
         width={980}
-        styles={{
-          body: {
-            paddingTop: 12,
-            paddingBottom: 24,
-          },
-        }}
+        style={constrainedWorkspaceModalRootStyle}
+        styles={constrainedWorkspaceModalStyles}
         title={
           <div
             style={{
+              padding: "20px 24px",
+              borderBottom: "1px solid var(--border-default)",
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
               gap: 16,
-              paddingRight: 8,
+              background: "var(--surface-1)",
             }}
           >
             <div>
               <div
                 style={{
-                  fontSize: 16,
+                  fontSize: 22,
+                  lineHeight: 1.2,
                   fontWeight: 700,
-                  color: "var(--text-primary, #0f172a)",
+                  color: "var(--text-primary)",
                 }}
               >
                 {titleText}
@@ -1035,7 +1038,7 @@ export const JobTaskForm = memo(
                   style={{
                     marginTop: 4,
                     fontSize: 12,
-                    color: "var(--text-secondary, #64748b)",
+                    color: "var(--text-secondary)",
                     maxWidth: 420,
                     overflow: "hidden",
                     textOverflow: "ellipsis",
@@ -1050,23 +1053,30 @@ export const JobTaskForm = memo(
           </div>
         }
       >
-        {isEditable ? (
-          <Form layout="vertical" form={form} onFinish={handleSubmit}>
+        <div
+          style={{
+            ...constrainedWorkspaceScrollAreaStyle,
+            padding: "12px 24px 24px",
+          }}
+        >
+          {isEditable ? (
+            <Form layout="vertical" form={form} onFinish={handleSubmit}>
+              <Tabs
+                activeKey={activeTab}
+                onChange={setActiveTab}
+                items={tabItems}
+                destroyInactiveTabPane={false}
+              />
+            </Form>
+          ) : (
             <Tabs
               activeKey={activeTab}
               onChange={setActiveTab}
               items={tabItems}
               destroyInactiveTabPane={false}
             />
-          </Form>
-        ) : (
-          <Tabs
-            activeKey={activeTab}
-            onChange={setActiveTab}
-            items={tabItems}
-            destroyInactiveTabPane={false}
-          />
-        )}
+          )}
+        </div>
       </Modal>
     );
   },

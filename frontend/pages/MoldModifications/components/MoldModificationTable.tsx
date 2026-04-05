@@ -192,7 +192,7 @@ export const MoldModificationTable = memo(
           title: (
             <ColumnFilterDropdown
               column={{
-                title: "修模单号",
+                title: "改模单号",
                 dataIndex: "modification_number",
                 key: "modification_number",
                 sortable: true,
@@ -204,7 +204,7 @@ export const MoldModificationTable = memo(
               currentFilter={tableFilters.modification_number || []}
               currentSort={tableSort}
             >
-              <span>修模单号</span>
+              <span>改模单号</span>
             </ColumnFilterDropdown>
           ),
           dataIndex: "modification_number",
@@ -443,7 +443,7 @@ export const MoldModificationTable = memo(
         >
           <Input.Search
             allowClear
-            placeholder="搜索修模单号或原因"
+            placeholder="搜索改模单号或原因"
             value={searchText}
             onChange={(event) => onSearchChange(event.target.value || "")}
             onSearch={(value) => onSearch(value || "")}

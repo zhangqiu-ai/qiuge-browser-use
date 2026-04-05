@@ -43,6 +43,11 @@ import TaskForm from "./components/TaskForm";
 import TaskDetail from "./components/TaskDetail";
 import StatusBadge from "./components/StatusBadge";
 import MaintenanceTaskPanel from "./components/MaintenanceTaskPanel";
+import {
+  constrainedFormDrawerStyles,
+  formOverlayTitleTextStyle,
+  overlayActionButtonStyle,
+} from "../../components/slice/modalViewport";
 
 const { Title, Text } = Typography;
 const { Option } = Select;
@@ -489,31 +494,25 @@ export const BackendCronTask = () => {
 
         {/* Task form drawer */}
         <Drawer
-          title={
-            <div className="flex items-center">
-              {drawerTitle === t("backendCronTask.createTask") ? (
-                <PlusOutlined className="mr-2" />
-              ) : (
-                <EditOutlined className="mr-2" />
-              )}
-              {drawerTitle}
-            </div>
-          }
+          title={<div style={formOverlayTitleTextStyle}>{drawerTitle}</div>}
           placement="right"
           width={600}
           onClose={() => setDrawerVisible(false)}
           open={drawerVisible}
           styles={{
+            ...(constrainedFormDrawerStyles || {}),
             body: {
-              paddingBottom: 80,
+              ...(constrainedFormDrawerStyles?.body || {}),
               background: isDarkMode ? "#1f1f1f" : "#fff",
               color: isDarkMode ? "#fff" : "rgba(0, 0, 0, 0.85)",
             },
             header: {
+              ...(constrainedFormDrawerStyles?.header || {}),
               background: isDarkMode ? "#141414" : "#fff",
               color: isDarkMode ? "#fff" : "rgba(0, 0, 0, 0.85)",
             },
             footer: {
+              ...(constrainedFormDrawerStyles?.footer || {}),
               background: isDarkMode ? "#141414" : "#fff",
               borderTop: isDarkMode ? "1px solid #303030" : "1px solid #f0f0f0",
             },
@@ -524,6 +523,7 @@ export const BackendCronTask = () => {
               <Button
                 onClick={() => setDrawerVisible(false)}
                 icon={<CloseOutlined />}
+                style={overlayActionButtonStyle}
                 className={
                   isDarkMode ? "border-gray-600 text-gray-300 mr-2" : "mr-2"
                 }
@@ -534,6 +534,7 @@ export const BackendCronTask = () => {
                 type="primary"
                 onClick={() => form.submit()}
                 icon={<SaveOutlined />}
+                style={overlayActionButtonStyle}
               >
                 {t("backendCronTask.saveTask")}
               </Button>

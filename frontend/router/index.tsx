@@ -460,24 +460,11 @@ export const getRouteObjects = (routes: AppRoute[]): RouteObject[] => {
 export const filterRoutesByAllowedRouteKeys = (
   routes: AppRoute[],
   allowedRouteKeys: string[],
-  userPermissions: string[] = [],
+  _userPermissions?: string[],
   _isAdmin?: boolean,
   isSuperuser?: boolean,
 ): AppRoute[] => {
   const routeSet = new Set(allowedRouteKeys || []);
-  const permissionSet = new Set(userPermissions || []);
-
-  const hasPermissionByRouteRule = (route: AppRoute): boolean => {
-    const anyPerms = route.requiredAnyPermissions || [];
-    const allPerms = route.requiredAllPermissions || [];
-    if (anyPerms.length === 0 && allPerms.length === 0) return false;
-    const anyOk =
-      anyPerms.length === 0 || anyPerms.some((perm) => permissionSet.has(perm));
-    const allOk =
-      allPerms.length === 0 ||
-      allPerms.every((perm) => permissionSet.has(perm));
-    return anyOk && allOk;
-  };
 
   const canAccess = (route: AppRoute): boolean => {
     if (route.key === config.routeKeys.auth.key) return true;
@@ -490,9 +477,7 @@ export const filterRoutesByAllowedRouteKeys = (
     if (route.requiresSuperuser) {
       return Boolean(isSuperuser);
     }
-    // Priority: explicit route-key grant, fallback to permission-rule evaluation.
-    if (routeSet.has(route.key)) return true;
-    return hasPermissionByRouteRule(route);
+    return routeSet.has(route.key);
   };
 
   const walk = (list: AppRoute[]): AppRoute[] => {

@@ -28,7 +28,7 @@ export class CustomerRoutes {
     this.router.use(customersBasePath, this.authMiddleware.authenticateToken);
     this.router.use(
       customersBasePath,
-      this.authMiddleware.requireLicensedModule("partners"),
+      this.authMiddleware.requireLicensedModule("customers_management"),
     );
 
     // CRUD endpoints

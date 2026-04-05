@@ -31,6 +31,7 @@ export class ProductRoutes {
       imageRoute,
       this.attachQueryToken.bind(this),
       this.authMiddleware.authenticateToken,
+      this.authMiddleware.requireLicensedModule("product_management"),
       this.getImage.bind(this),
     );
 
@@ -39,6 +40,7 @@ export class ProductRoutes {
       "/api/v1/products/:id/versions/images/:filename",
       this.attachQueryToken.bind(this),
       this.authMiddleware.authenticateToken,
+      this.authMiddleware.requireLicensedModule("product_management"),
       this.getVersionImage.bind(this),
     );
 
@@ -46,7 +48,7 @@ export class ProductRoutes {
     this.router.use(productsBasePath, this.authMiddleware.authenticateToken);
     this.router.use(
       productsBasePath,
-      this.authMiddleware.requireLicensedModule("products"),
+      this.authMiddleware.requireLicensedModule("product_management"),
     );
 
     // CRUD endpoints

@@ -20,6 +20,11 @@ import type { TableProps } from "antd";
 import { PlusOutlined, EditOutlined, DeleteOutlined } from "@ant-design/icons";
 import { useSteelsStore } from "../../stores/slice/useSteelsStore";
 import type { Steel, SteelCreate } from "../../api/slice/steel/types";
+import {
+  constrainedFormDrawerStyles,
+  formOverlayTitleTextStyle,
+  overlayActionButtonStyle,
+} from "../../components/slice/modalViewport";
 
 const { confirm } = Modal;
 const { TextArea } = Input;
@@ -382,16 +387,27 @@ export const Steels = memo(() => {
       />
 
       <Drawer
-        title={editingSteel ? "编辑钢料" : "添加钢料"}
+        title={
+          <div style={formOverlayTitleTextStyle}>
+            {editingSteel ? "编辑钢料" : "添加钢料"}
+          </div>
+        }
         width={600}
         onClose={onDrawerClose}
         open={isDrawerVisible}
         maskClosable={false}
         getContainer={false}
+        styles={constrainedFormDrawerStyles}
         extra={
           <Space>
-            <Button onClick={onDrawerClose}>取消</Button>
-            <Button onClick={() => form.submit()} type="primary">
+            <Button onClick={onDrawerClose} style={overlayActionButtonStyle}>
+              取消
+            </Button>
+            <Button
+              onClick={() => form.submit()}
+              type="primary"
+              style={overlayActionButtonStyle}
+            >
               提交
             </Button>
           </Space>

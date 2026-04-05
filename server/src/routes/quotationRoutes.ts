@@ -28,7 +28,7 @@ export class QuotationRoutes {
     this.router.use(quotationsBasePath, this.authMiddleware.authenticateToken);
     this.router.use(
       quotationsBasePath,
-      this.authMiddleware.requireLicensedModule("business"),
+      this.authMiddleware.requireLicensedModule("quotations_management"),
     );
 
     // CRUD endpoints

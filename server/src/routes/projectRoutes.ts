@@ -25,7 +25,7 @@ export class ProjectRoutes {
     this.router.use(projectsBasePath, this.authMiddleware.authenticateToken);
     this.router.use(
       projectsBasePath,
-      this.authMiddleware.requireLicensedModule("business"),
+      this.authMiddleware.requireLicensedModule("projects_management"),
     );
 
     // CRUD endpoints

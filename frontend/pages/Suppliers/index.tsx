@@ -18,6 +18,11 @@ import type { TableProps } from "antd";
 import { PlusOutlined, EditOutlined, DeleteOutlined } from "@ant-design/icons";
 import { useSuppliersStore } from "../../stores/slice/useSuppliersStore";
 import type { Supplier, SupplierCreate } from "../../api/slice/supplier/types";
+import {
+  constrainedFormDrawerStyles,
+  formOverlayTitleTextStyle,
+  overlayActionButtonStyle,
+} from "../../components/slice/modalViewport";
 
 const { confirm } = Modal;
 const { TextArea } = Input;
@@ -294,15 +299,26 @@ export const Suppliers = memo(() => {
 
       {/* 编辑/新增抽屉 */}
       <Drawer
-        title={editingSupplier ? "编辑供应商" : "添加供应商"}
+        title={
+          <div style={formOverlayTitleTextStyle}>
+            {editingSupplier ? "编辑供应商" : "添加供应商"}
+          </div>
+        }
         width={600}
         onClose={onDrawerClose}
         open={isDrawerVisible}
+        styles={constrainedFormDrawerStyles}
         getContainer={false}
         extra={
           <Space>
-            <Button onClick={onDrawerClose}>取消</Button>
-            <Button type="primary" onClick={() => form.submit()}>
+            <Button onClick={onDrawerClose} style={overlayActionButtonStyle}>
+              取消
+            </Button>
+            <Button
+              type="primary"
+              onClick={() => form.submit()}
+              style={overlayActionButtonStyle}
+            >
               提交
             </Button>
           </Space>

@@ -33,7 +33,7 @@ export class ProductStyleRoutes {
     );
     this.router.use(
       productStylesBasePath,
-      this.authMiddleware.requireLicensedModule("products"),
+      this.authMiddleware.requireLicensedModule("style_management"),
     );
 
     // CRUD endpoints

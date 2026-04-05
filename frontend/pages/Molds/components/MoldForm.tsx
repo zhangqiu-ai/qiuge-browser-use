@@ -20,6 +20,11 @@ import dayjs from "dayjs";
 import type { Mold, MoldImage } from "../../../api/slice/mold/types";
 import { moldService } from "../../../api/slice/mold";
 import { ImageListUploader } from "../../../components/ImageListUploader";
+import {
+  constrainedFormDrawerStyles,
+  formOverlayTitleTextStyle,
+  overlayActionButtonStyle,
+} from "../../../components/slice/modalViewport";
 import { MoldVersionPanel } from "./VersionHistoryModal";
 
 const { Option } = Select;
@@ -651,22 +656,36 @@ export const MoldForm = memo(
 
     return (
       <Drawer
-        title={editingMold ? "编辑模具" : "添加模具"}
+        title={
+          <div style={formOverlayTitleTextStyle}>
+            {editingMold ? "编辑模具" : "添加模具"}
+          </div>
+        }
         width={900}
         onClose={handleClose}
         open={visible}
-        styles={{ body: { paddingBottom: 80 } }}
+        styles={constrainedFormDrawerStyles}
         getContainer={false}
         maskClosable={false}
         extra={
           <Space>
-            <Button onClick={handleClose}>取消</Button>
+            <Button onClick={handleClose} style={overlayActionButtonStyle}>
+              取消
+            </Button>
             {editingMold && onDelete && (
-              <Button danger onClick={handleDelete}>
+              <Button
+                danger
+                onClick={handleDelete}
+                style={overlayActionButtonStyle}
+              >
                 删除
               </Button>
             )}
-            <Button onClick={() => form.submit()} type="primary">
+            <Button
+              onClick={() => form.submit()}
+              type="primary"
+              style={overlayActionButtonStyle}
+            >
               提交
             </Button>
           </Space>

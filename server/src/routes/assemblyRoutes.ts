@@ -28,7 +28,7 @@ export class AssemblyRoutes {
     this.router.use(assembliesBasePath, this.authMiddleware.authenticateToken);
     this.router.use(
       assembliesBasePath,
-      this.authMiddleware.requireLicensedModule("products"),
+      this.authMiddleware.requireLicensedModule("assembly_management"),
     );
 
     // CRUD endpoints

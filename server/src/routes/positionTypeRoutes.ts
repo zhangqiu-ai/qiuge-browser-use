@@ -72,7 +72,7 @@ export class PositionTypeRoutes {
     );
     this.router.use(
       positionTypesBasePath,
-      this.authMiddleware.requireLicensedModule("admin_tools"),
+      this.authMiddleware.requireLicensedModule("position_types_management"),
     );
     this.router.get(apiPaths.positionType.getAll, this.getAll.bind(this));
     this.router.get(getOnePath, this.getOne.bind(this));

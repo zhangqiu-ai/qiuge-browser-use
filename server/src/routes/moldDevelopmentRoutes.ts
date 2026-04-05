@@ -28,7 +28,7 @@ export class MoldDevelopmentRoutes {
     this.router.use(
       basePath,
       this.authMiddleware.authenticateToken,
-      this.authMiddleware.requireLicensedModule("mold_management"),
+      this.authMiddleware.requireLicensedModule("mold_developments"),
     );
 
     this.router.get(

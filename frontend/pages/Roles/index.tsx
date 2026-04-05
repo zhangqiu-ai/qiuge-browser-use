@@ -20,6 +20,11 @@ import type { TableProps } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
 import { useRolesStore } from "../../stores/slice/useRolesStore";
 import { Permission, Role, RoleUpdate } from "../../api/slice/role/types";
+import {
+  constrainedFormDrawerStyles,
+  formOverlayTitleTextStyle,
+  overlayActionButtonStyle,
+} from "../../components/slice/modalViewport";
 
 const { confirm } = Modal;
 const { Text } = Typography;
@@ -318,17 +323,27 @@ export const Roles = memo(() => {
         />
       </Spin>
       <Drawer
-        title={editingRole ? "编辑角色" : "添加角色"}
+        title={
+          <div style={formOverlayTitleTextStyle}>
+            {editingRole ? "编辑角色" : "添加角色"}
+          </div>
+        }
         width={720}
         onClose={onDrawerClose}
         open={isDrawerVisible}
-        styles={{ body: { paddingBottom: 80 } }}
+        styles={constrainedFormDrawerStyles}
         getContainer={false}
         maskClosable={false}
         extra={
           <Space>
-            <Button onClick={onDrawerClose}>取消</Button>
-            <Button onClick={() => form.submit()} type="primary">
+            <Button onClick={onDrawerClose} style={overlayActionButtonStyle}>
+              取消
+            </Button>
+            <Button
+              onClick={() => form.submit()}
+              type="primary"
+              style={overlayActionButtonStyle}
+            >
               提交
             </Button>
           </Space>

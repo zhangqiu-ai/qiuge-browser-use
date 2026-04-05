@@ -23,7 +23,7 @@ export class SteelRoutes {
     this.router.use(steelsBasePath, this.authMiddleware.authenticateToken);
     this.router.use(
       steelsBasePath,
-      this.authMiddleware.requireLicensedModule("materials"),
+      this.authMiddleware.requireLicensedModule("steels_management"),
     );
 
     // Enum endpoints

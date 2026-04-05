@@ -35,6 +35,7 @@ export class JobTaskRoutes {
       imageRoute,
       this.attachQueryToken.bind(this),
       this.authMiddleware.authenticateToken,
+      this.authMiddleware.requireLicensedModule("regular_tasks"),
       this.getImage.bind(this),
     );
 
@@ -61,7 +62,7 @@ export class JobTaskRoutes {
     this.router.use(jobTasksBasePath, this.authMiddleware.authenticateToken);
     this.router.use(
       jobTasksBasePath,
-      this.authMiddleware.requireLicensedModule("job_tasks"),
+      this.authMiddleware.requireLicensedModule("regular_tasks"),
     );
 
     // list and tree

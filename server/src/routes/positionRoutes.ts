@@ -39,7 +39,7 @@ export class PositionRoutes {
     this.router.use(positionsBasePath, this.authMiddleware.authenticateToken);
     this.router.use(
       positionsBasePath,
-      this.authMiddleware.requireLicensedModule("admin_tools"),
+      this.authMiddleware.requireLicensedModule("positions_management"),
     );
     this.router.get(apiPaths.position.getAll, this.getAll.bind(this));
     this.router.get(getOnePath, this.getOne.bind(this));

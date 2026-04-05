@@ -52,7 +52,7 @@ export class UserRoutes {
     this.router.get(
       apiPaths.user.getAll,
       this.authMiddleware.authenticateToken,
-      this.authMiddleware.requireLicensedModule("admin_tools"),
+      this.authMiddleware.requireLicensedModule("users_management"),
       this.getAllUsers.bind(this),
     );
 
@@ -60,7 +60,7 @@ export class UserRoutes {
     this.router.get(
       apiPaths.user.getBasic,
       this.authMiddleware.authenticateToken,
-      this.authMiddleware.requireLicensedModule("admin_tools"),
+      this.authMiddleware.requireLicensedModule("users_management"),
       this.getUsersBasic.bind(this),
     );
 
@@ -76,7 +76,7 @@ export class UserRoutes {
     this.router.get(
       userGetOnePath,
       this.authMiddleware.authenticateToken,
-      this.authMiddleware.requireLicensedModule("admin_tools"),
+      this.authMiddleware.requireLicensedModule("users_management"),
       this.getUserById.bind(this),
     );
 
@@ -84,7 +84,7 @@ export class UserRoutes {
     this.router.post(
       apiPaths.user.create,
       this.authMiddleware.authenticateToken,
-      this.authMiddleware.requireLicensedModule("admin_tools"),
+      this.authMiddleware.requireLicensedModule("users_management"),
       this.createUser.bind(this),
     );
 
@@ -92,7 +92,7 @@ export class UserRoutes {
     this.router.put(
       userUpdatePath,
       this.authMiddleware.authenticateToken,
-      this.authMiddleware.requireLicensedModule("admin_tools"),
+      this.authMiddleware.requireLicensedModule("users_management"),
       this.updateUser.bind(this),
     );
 
@@ -106,7 +106,7 @@ export class UserRoutes {
     this.router.delete(
       userDeletePath,
       this.authMiddleware.authenticateToken,
-      this.authMiddleware.requireLicensedModule("admin_tools"),
+      this.authMiddleware.requireLicensedModule("users_management"),
       this.deleteUser.bind(this),
     );
 
@@ -114,7 +114,7 @@ export class UserRoutes {
     this.router.get(
       userRolePath,
       this.authMiddleware.authenticateToken,
-      this.authMiddleware.requireLicensedModule("admin_tools"),
+      this.authMiddleware.requireLicensedModule("users_management"),
       this.getUserRole.bind(this),
     );
 
@@ -122,19 +122,19 @@ export class UserRoutes {
     this.router.get(
       userPositionsPath,
       this.authMiddleware.authenticateToken,
-      this.authMiddleware.requireLicensedModule("admin_tools"),
+      this.authMiddleware.requireLicensedModule("positions_management"),
       this.getUserPositions.bind(this),
     );
     this.router.get(
       userPermissionsPath,
       this.authMiddleware.authenticateToken,
-      this.authMiddleware.requireLicensedModule("admin_tools"),
+      this.authMiddleware.requireLicensedModule("users_management"),
       this.getUserPermissions.bind(this),
     );
     this.router.put(
       userPermissionsPath,
       this.authMiddleware.authenticateToken,
-      this.authMiddleware.requireLicensedModule("admin_tools"),
+      this.authMiddleware.requireLicensedModule("users_management"),
       this.setUserPermissions.bind(this),
     );
   }

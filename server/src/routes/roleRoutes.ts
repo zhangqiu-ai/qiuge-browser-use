@@ -45,7 +45,7 @@ export class RoleRoutes {
     this.router.use(rolesBasePath, this.authMiddleware.authenticateToken);
     this.router.use(
       rolesBasePath,
-      this.authMiddleware.requireLicensedModule("admin_tools"),
+      this.authMiddleware.requireLicensedModule("roles_management"),
     );
 
     // 获取所有角色

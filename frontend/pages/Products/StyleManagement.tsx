@@ -51,6 +51,11 @@ import { HighlightText } from "../../components/HighlightText";
 import { ColumnFilterDropdown } from "../JobTasks/RegularTasks/components/ColumnFilterDropdown";
 import { buildImageSrc, myAxios } from "../../common/utils";
 import { getEnvironment } from "../../common/utils/slice/getEnvironment";
+import {
+  constrainedFormDrawerStyles,
+  formOverlayTitleTextStyle,
+  overlayActionButtonStyle,
+} from "../../components/slice/modalViewport";
 
 const { Option } = Select;
 const { confirm } = Modal;
@@ -1258,17 +1263,27 @@ export const StyleManagement = memo(() => {
 
       {/* 创建/编辑款式抽屉 */}
       <Drawer
-        title={editingStyle ? "编辑款式" : "新建款式"}
+        title={
+          <div style={formOverlayTitleTextStyle}>
+            {editingStyle ? "编辑款式" : "新建款式"}
+          </div>
+        }
         width={500}
         onClose={onDrawerClose}
         open={isDrawerVisible}
-        styles={{ body: { paddingBottom: 80 } }}
+        styles={constrainedFormDrawerStyles}
         getContainer={false}
         maskClosable={false}
         extra={
           <Space>
-            <Button onClick={onDrawerClose}>取消</Button>
-            <Button onClick={() => form.submit()} type="primary">
+            <Button onClick={onDrawerClose} style={overlayActionButtonStyle}>
+              取消
+            </Button>
+            <Button
+              onClick={() => form.submit()}
+              type="primary"
+              style={overlayActionButtonStyle}
+            >
               提交
             </Button>
           </Space>

@@ -25,7 +25,7 @@ export class FavoriteRoutes {
     this.router.use(favoritesBasePath, this.authMiddleware.authenticateToken);
     this.router.use(
       favoritesBasePath,
-      this.authMiddleware.requireLicensedModule("chat"),
+      this.authMiddleware.requireLicensedModule("favorites"),
     );
 
     this.router.post(

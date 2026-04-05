@@ -204,7 +204,8 @@ html[data-theme] .ant-modal-root .ant-modal-mask {
 
 html[data-theme] .ant-modal-root .ant-modal-wrap,
 html[data-theme] .ant-drawer-content-wrapper {
-  backdrop-filter: blur(10px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 html[data-theme] .ant-card,

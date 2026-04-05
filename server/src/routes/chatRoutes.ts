@@ -45,6 +45,7 @@ export class ChatRoutes {
       blobRoute,
       this.attachQueryToken.bind(this),
       this.authMiddleware.authenticateToken,
+      this.authMiddleware.requireLicensedModule("chat"),
       this.getBlobFile.bind(this),
     );
 
@@ -53,6 +54,7 @@ export class ChatRoutes {
       fileRoute,
       this.attachQueryToken.bind(this),
       this.authMiddleware.authenticateToken,
+      this.authMiddleware.requireLicensedModule("chat"),
       this.getChatFile.bind(this),
     );
 

@@ -29,6 +29,11 @@ import type {
 } from "../../api/slice/user/types";
 import * as roleApi from "../../api/slice/role";
 import type { Permission, Role } from "../../api/slice/role/types";
+import {
+  constrainedFormDrawerStyles,
+  formOverlayTitleTextStyle,
+  overlayActionButtonStyle,
+} from "../../components/slice/modalViewport";
 
 const { confirm } = Modal;
 const { Text } = Typography;
@@ -381,16 +386,27 @@ export const Users = memo(() => {
       />
 
       <Drawer
-        title={editingUser ? "编辑用户" : "添加用户"}
+        title={
+          <div style={formOverlayTitleTextStyle}>
+            {editingUser ? "编辑用户" : "添加用户"}
+          </div>
+        }
         width={640}
         onClose={onDrawerClose}
         open={isDrawerVisible}
         maskClosable={false}
         getContainer={false}
+        styles={constrainedFormDrawerStyles}
         extra={
           <Space>
-            <Button onClick={onDrawerClose}>取消</Button>
-            <Button onClick={() => form.submit()} type="primary">
+            <Button onClick={onDrawerClose} style={overlayActionButtonStyle}>
+              取消
+            </Button>
+            <Button
+              onClick={() => form.submit()}
+              type="primary"
+              style={overlayActionButtonStyle}
+            >
               保存
             </Button>
           </Space>
@@ -518,7 +534,11 @@ export const Users = memo(() => {
       </Drawer>
 
       <Drawer
-        title={`用户权限设置：${selectedUser?.nickname || selectedUser?.username || ""}`}
+        title={
+          <div style={formOverlayTitleTextStyle}>
+            {`用户权限设置：${selectedUser?.nickname || selectedUser?.username || ""}`}
+          </div>
+        }
         width={760}
         onClose={() => {
           setPermissionDrawerOpen(false);
@@ -529,10 +549,20 @@ export const Users = memo(() => {
         open={permissionDrawerOpen}
         maskClosable={false}
         getContainer={false}
+        styles={constrainedFormDrawerStyles}
         extra={
           <Space>
-            <Button onClick={() => setPermissionDrawerOpen(false)}>取消</Button>
-            <Button type="primary" onClick={saveUserPermissionOverrides}>
+            <Button
+              onClick={() => setPermissionDrawerOpen(false)}
+              style={overlayActionButtonStyle}
+            >
+              取消
+            </Button>
+            <Button
+              type="primary"
+              onClick={saveUserPermissionOverrides}
+              style={overlayActionButtonStyle}
+            >
               保存覆盖
             </Button>
           </Space>
