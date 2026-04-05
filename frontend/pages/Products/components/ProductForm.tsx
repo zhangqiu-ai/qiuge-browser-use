@@ -2,6 +2,7 @@ import { memo, useState, useEffect } from "react";
 import { Drawer, Form, Button, Space, Modal, message } from "antd";
 import type { Product, ProductImage } from "../../../api/slice/product/types";
 import { ProductFormTabs } from "./";
+import { ProductVersionPanel } from "./ProductVersionHistoryModal";
 import {
   normalizeProductStatusOptions,
   resolveProductStatusCode,
@@ -12,6 +13,8 @@ const { confirm } = Modal;
 interface ProductFormProps {
   visible: boolean;
   editingProduct: Product | null;
+  form?: any;
+  variant?: "drawer" | "embedded";
   customers: any[];
   molds: any[];
   plastics: any[];
@@ -20,12 +23,16 @@ interface ProductFormProps {
   onClose: () => void;
   onSubmit: (values: any) => Promise<void>;
   onDelete?: (id: string) => void;
+  onSubmitSuccess?: () => void;
+  onVersionChanged?: () => void;
 }
 
 export const ProductForm = memo(
   ({
     visible,
     editingProduct,
+    form: providedForm,
+    variant = "drawer",
     customers,
     molds,
     plastics,
@@ -34,8 +41,12 @@ export const ProductForm = memo(
     onClose,
     onSubmit,
     onDelete,
+    onSubmitSuccess,
+    onVersionChanged,
   }: ProductFormProps) => {
-    const [form] = Form.useForm();
+    const [innerForm] = Form.useForm();
+    const form = providedForm || innerForm;
+    const isEmbedded = variant === "embedded";
 
     // JSON 字段的状态
     const [specifications, setSpecifications] = useState<Record<string, any>>(
@@ -146,8 +157,12 @@ export const ProductForm = memo(
         };
 
         await onSubmit(submitData);
-        handleClose();
-        message.success(editingProduct ? "产品更新成功" : "产品创建成功");
+        if (isEmbedded) {
+          onSubmitSuccess?.();
+        } else {
+          handleClose();
+          message.success(editingProduct ? "产品更新成功" : "产品创建成功");
+        }
       } catch (e) {
         message.error("操作失败，请重试");
       }
@@ -166,6 +181,40 @@ export const ProductForm = memo(
         });
       }
     };
+
+    const formContent = (
+      <Form layout="vertical" form={form} onFinish={onFinish}>
+        <ProductFormTabs
+          customers={customers}
+          molds={molds}
+          plastics={plastics}
+          quotations={quotations}
+          productStatuses={productStatuses}
+          specifications={specifications}
+          onSpecificationsChange={setSpecifications}
+          technicalParameters={technicalParameters}
+          onTechnicalParametersChange={setTechnicalParameters}
+          packagingInfo={packagingInfo}
+          onPackagingInfoChange={setPackagingInfo}
+          designFiles={designFiles}
+          onDesignFilesChange={setDesignFiles}
+          attributes={attributes}
+          onAttributesChange={setAttributes}
+          versionPanel={
+            editingProduct ? (
+              <ProductVersionPanel
+                product={editingProduct}
+                onVersionRestored={() => void onVersionChanged?.()}
+              />
+            ) : null
+          }
+        />
+      </Form>
+    );
+
+    if (isEmbedded) {
+      return formContent;
+    }
 
     return (
       <Drawer
@@ -190,25 +239,7 @@ export const ProductForm = memo(
           </Space>
         }
       >
-        <Form layout="vertical" form={form} onFinish={onFinish}>
-          <ProductFormTabs
-            customers={customers}
-            molds={molds}
-            plastics={plastics}
-            quotations={quotations}
-            productStatuses={productStatuses}
-            specifications={specifications}
-            onSpecificationsChange={setSpecifications}
-            technicalParameters={technicalParameters}
-            onTechnicalParametersChange={setTechnicalParameters}
-            packagingInfo={packagingInfo}
-            onPackagingInfoChange={setPackagingInfo}
-            designFiles={designFiles}
-            onDesignFilesChange={setDesignFiles}
-            attributes={attributes}
-            onAttributesChange={setAttributes}
-          />
-        </Form>
+        {formContent}
       </Drawer>
     );
   },

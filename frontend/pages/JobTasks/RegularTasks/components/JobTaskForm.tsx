@@ -1,6 +1,6 @@
-import { useEffect, memo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import {
-  Drawer,
+  Modal,
   Form,
   Input,
   Select,
@@ -9,13 +9,18 @@ import {
   Button,
   Space,
   DatePicker,
-  Switch,
+  Tabs,
+  Tag,
+  Card,
+  Checkbox,
   Typography,
+  Image,
 } from "antd";
 import {
+  CloseOutlined,
   DeleteOutlined,
-  AppstoreOutlined,
-  FileTextOutlined,
+  EditOutlined,
+  BranchesOutlined,
 } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { JobTask } from "../../../../api/slice/job-task/types";
@@ -26,6 +31,7 @@ import {
   TaskTemplate,
   TEMPLATE_CATEGORIES,
 } from "../../../../api/slice/task-template/types";
+import { getJobTaskTemplates } from "../utils/templateInitializer";
 import {
   getStatusText,
   getProductUpdateStatusText,
@@ -33,17 +39,23 @@ import {
   getPriorityText,
   getTaskTypeText,
 } from "../utils/statusHelpers";
+import { getEnvironment } from "../../../../common/utils/slice/getEnvironment";
+import { useAuthStore } from "../../../../stores/slice/useAuthStore";
+import { buildImageSrc, myAxios } from "../../../../common/utils";
 
 const { Option } = Select;
 const { TextArea } = Input;
 const { Text } = Typography;
 
+export type JobTaskModalMode = "create" | "view" | "edit";
+
 interface JobTaskFormProps {
-  visible: boolean;
-  editingRecord: JobTask | null;
+  open: boolean;
+  mode: JobTaskModalMode | null;
+  task: JobTask | null;
   form: any;
   onClose: () => void;
-  onFinish: (values: any) => void;
+  onFinish: (values: any) => Promise<void> | void;
   molds: any[];
   products: any[];
   users: any[];
@@ -53,16 +65,94 @@ interface JobTaskFormProps {
   priorities: Record<string, string>;
   taskTypes: Record<string, string>;
   onDelete?: (id: string) => void;
-  availableParentTasks?: JobTask[]; // 可选的父任务列表
-  isSimpleMode?: boolean; // 是否为简单模式
-  onModeChange?: (isSimple: boolean) => void; // 模式切换回调
+  onBatchCreate?: (mainTask: any, subTasks: TaskTemplate[]) => Promise<void>;
+  availableParentTasks?: JobTask[];
   onRefreshUsers?: () => void;
+  onRequestEdit?: () => void;
+  onCancelEdit?: () => void;
 }
+
+const surfaceStyles = {
+  backgroundColor: "var(--surface-2, #f8fafc)",
+  border: "1px solid var(--border-default, #e5e7eb)",
+  borderRadius: 18,
+};
+
+const renderEmptyValue = () => (
+  <span style={{ color: "var(--text-muted, #94a3b8)" }}>未设置</span>
+);
+
+const ReadonlyField = ({
+  label,
+  value,
+  span = 12,
+}: {
+  label: string;
+  value: React.ReactNode;
+  span?: number;
+}) => (
+  <Col xs={24} sm={span}>
+    <div
+      style={{
+        ...surfaceStyles,
+        padding: "14px 16px",
+        minHeight: 88,
+      }}
+    >
+      <div
+        style={{
+          color: "var(--text-secondary, #64748b)",
+          fontSize: 12,
+          marginBottom: 8,
+        }}
+      >
+        {label}
+      </div>
+      <div
+        style={{
+          color: "var(--text-primary, #0f172a)",
+          fontSize: 14,
+          lineHeight: 1.6,
+          wordBreak: "break-word",
+        }}
+      >
+        {value || renderEmptyValue()}
+      </div>
+    </div>
+  </Col>
+);
+
+const getStatusColor = (status: string): string => {
+  const colorMap: Record<string, string> = {
+    in_progress: "blue",
+    pending: "orange",
+    paused: "red",
+    completed: "green",
+    archived: "default",
+    discarded: "default",
+    other: "purple",
+  };
+  return colorMap[status] || "default";
+};
+
+const getPriorityColor = (priority: string): string => {
+  const colorMap: Record<string, string> = {
+    low: "default",
+    medium: "blue",
+    high: "orange",
+    urgent: "red",
+  };
+  return colorMap[priority] || "default";
+};
+
+const formatDateTime = (value?: string | null, format = "YYYY-MM-DD HH:mm") =>
+  value ? dayjs(value).format(format) : null;
 
 export const JobTaskForm = memo(
   ({
-    visible,
-    editingRecord,
+    open,
+    mode,
+    task,
     form,
     onClose,
     onFinish,
@@ -75,502 +165,909 @@ export const JobTaskForm = memo(
     priorities,
     taskTypes,
     onDelete,
+    onBatchCreate,
     availableParentTasks = [],
-    isSimpleMode = true,
-    onModeChange,
     onRefreshUsers,
+    onRequestEdit,
+    onCancelEdit,
   }: JobTaskFormProps) => {
-    const [currentParentTaskId, setCurrentParentTaskId] = useState<
-      string | null
-    >(null);
-    const [moldNumber, setMoldNumber] = useState<string>("");
+    const [activeTab, setActiveTab] = useState("overview");
+    const [selectedTemplate, setSelectedTemplate] =
+      useState<TaskTemplate | null>(null);
+    const [subTaskTemplates, setSubTaskTemplates] = useState<TaskTemplate[]>(
+      [],
+    );
+    const [selectedSubTasks, setSelectedSubTasks] = useState<string[]>([]);
+    const [moldNumber, setMoldNumber] = useState("");
+
+    const tokenFromStore = useAuthStore((state) => state.token);
+    const token =
+      tokenFromStore ||
+      (() => {
+        try {
+          const raw = localStorage.getItem("auth-storage");
+          if (!raw) return "";
+          const parsed = JSON.parse(raw);
+          return parsed?.state?.token || "";
+        } catch {
+          return "";
+        }
+      })();
+
+    const apiBaseUrl = useMemo(() => {
+      const axiosBase = myAxios.defaults.baseURL;
+      const envBase = getEnvironment.getUrl();
+      const winBase =
+        typeof window !== "undefined" ? window.location.origin : undefined;
+      const base = axiosBase || envBase || winBase || "";
+      return base.replace(/\/$/, "");
+    }, []);
+
+    const isCreate = mode === "create";
+    const isView = mode === "view";
+    const isEdit = mode === "edit";
+    const isEditable = isCreate || isEdit;
 
     useEffect(() => {
-      if (visible && editingRecord) {
-        const formData = {
-          ...editingRecord,
-          task_type: editingRecord.task_type || "other",
-          accepted_at: editingRecord.accepted_at
-            ? dayjs(editingRecord.accepted_at)
-            : null,
-          required_completion_at: editingRecord.required_completion_at
-            ? dayjs(editingRecord.required_completion_at)
-            : null,
-          planned_completion_at: editingRecord.planned_completion_at
-            ? dayjs(editingRecord.planned_completion_at)
-            : null,
-          actual_completion_at: editingRecord.actual_completion_at
-            ? dayjs(editingRecord.actual_completion_at)
-            : null,
-          parent_task_id: editingRecord.parent_task_id || null, // 确保父任务ID被正确设置
-        };
-        console.log("📝 Setting form data:", formData);
-        console.log(
-          "📝 Parent task ID in editing record:",
-          editingRecord.parent_task_id,
-        );
-        form.setFieldsValue(formData);
-        setCurrentParentTaskId(editingRecord.parent_task_id || null);
-        setMoldNumber("");
-        // 验证表单值是否正确设置
-        setTimeout(() => {
-          const currentValue = form.getFieldValue("parent_task_id");
-          console.log("📝 Form value after setFieldsValue:", currentValue);
-          // 强制更新 Select 组件的显示
-          if (currentValue) {
-            form.setFieldsValue({ parent_task_id: currentValue });
-          }
-        }, 100);
-      } else if (visible && !editingRecord) {
-        // 新建任务时重置所有状态和表单
-        form.resetFields();
-        // 确保新建时父任务字段为null
-        form.setFieldsValue({ parent_task_id: null });
-        setMoldNumber("");
-      } else if (!visible) {
-        // 表单关闭时清除所有状态
-        setMoldNumber("");
+      if (!open || !mode) {
+        return;
       }
-    }, [visible, editingRecord, form]);
 
-    const handleDelete = () => {
-      if (editingRecord && onDelete) {
-        onDelete(editingRecord.id);
+      setActiveTab("overview");
+      setSelectedTemplate(null);
+      setSubTaskTemplates([]);
+      setSelectedSubTasks([]);
+      setMoldNumber("");
+
+      if (task) {
+        form.setFieldsValue({
+          ...task,
+          task_type: task.task_type || "other",
+          priority: task.priority || "medium",
+          accepted_at: task.accepted_at ? dayjs(task.accepted_at) : null,
+          required_completion_at: task.required_completion_at
+            ? dayjs(task.required_completion_at)
+            : null,
+          planned_completion_at: task.planned_completion_at
+            ? dayjs(task.planned_completion_at)
+            : null,
+          actual_completion_at: task.actual_completion_at
+            ? dayjs(task.actual_completion_at)
+            : null,
+          parent_task_id: task.parent_task_id || null,
+          images: task.images || [],
+        });
+        return;
       }
-    };
 
-    // 根据模板获取对应的任务类型
+      form.resetFields();
+      form.setFieldsValue({
+        accepted_at: dayjs(),
+        status: "pending",
+        product_update_status: "pending",
+        drawing_upload_status: "pending",
+        task_type: "other",
+        priority: "medium",
+        parent_task_id: null,
+        images: [],
+      });
+    }, [open, mode, task, form]);
+
+    useEffect(() => {
+      const loadSubTaskTemplates = async () => {
+        if (!selectedTemplate || selectedTemplate.name !== "新模设计") {
+          setSubTaskTemplates([]);
+          setSelectedSubTasks([]);
+          return;
+        }
+
+        try {
+          const templates = await getJobTaskTemplates();
+          const moldDesignTemplates = templates.filter(
+            (item) =>
+              item.category === TEMPLATE_CATEGORIES.MOLD_DESIGN &&
+              item.name !== "新模设计",
+          );
+          setSubTaskTemplates(moldDesignTemplates);
+        } catch (error) {
+          console.error("加载子任务模板失败:", error);
+          setSubTaskTemplates([]);
+          setSelectedSubTasks([]);
+        }
+      };
+
+      loadSubTaskTemplates();
+    }, [selectedTemplate]);
+
     const getTaskTypeFromTemplate = (template: TaskTemplate): string => {
-      const templateName = template.name;
-      const templateCategory = template.category;
-
-      // 改模相关模板 → mold_modification
-      if (templateName.includes("改模")) {
+      if (template.name.includes("改模")) {
         return "mold_modification";
       }
-
-      // 产品设计类模板 → product
-      if (templateCategory === TEMPLATE_CATEGORIES.PRODUCT_DESIGN) {
+      if (template.category === TEMPLATE_CATEGORIES.PRODUCT_DESIGN) {
         return "product";
       }
-
-      // 模具设计类模板（新模设计等） → new_mold
-      if (templateCategory === TEMPLATE_CATEGORIES.MOLD_DESIGN) {
+      if (template.category === TEMPLATE_CATEGORIES.MOLD_DESIGN) {
         return "new_mold";
       }
-
-      // 默认为其它
       return "other";
     };
 
     const handleTemplateSelected = (template: TaskTemplate | null) => {
-      // 自动设置任务类型
+      setSelectedTemplate(template);
       if (template) {
-        const taskType = getTaskTypeFromTemplate(template);
-        form.setFieldsValue({ task_type: taskType });
+        form.setFieldsValue({ task_type: getTaskTypeFromTemplate(template) });
       }
     };
 
-    return (
-      <Drawer
-        title={
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <span>{editingRecord ? "编辑任务" : "新建任务"}</span>
-            {!editingRecord && onModeChange && (
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <Switch
-                  checked={isSimpleMode}
-                  onChange={onModeChange}
-                  checkedChildren={<AppstoreOutlined />}
-                  unCheckedChildren={<FileTextOutlined />}
-                  size="small"
-                />
-              </div>
-            )}
+    const handleSubmit = async (values: any) => {
+      const titleWithPrefix = moldNumber.trim()
+        ? `[${moldNumber.trim()}] ${values.title}`
+        : values.title;
+
+      const normalizedValues = {
+        ...values,
+        title: titleWithPrefix,
+        priority: values.priority || "medium",
+        drawing_upload_status: values.drawing_upload_status || "pending",
+        images: values.images || [],
+        moldNumber: moldNumber.trim(),
+      };
+
+      if (isCreate && selectedSubTasks.length > 0 && onBatchCreate) {
+        const selectedTemplates = subTaskTemplates.filter((item) =>
+          selectedSubTasks.includes(item.id),
+        );
+        await onBatchCreate(normalizedValues, selectedTemplates);
+        return;
+      }
+
+      await onFinish(normalizedValues);
+    };
+
+    const mold = task ? molds.find((item) => item.id === task.mold_id) : null;
+    const product = task
+      ? products.find((item) => item.id === task.product_id)
+      : null;
+    const assignedUser = task
+      ? users.find((item) => item.id === task.assigned_to_id)
+      : null;
+    const handoverUser = task
+      ? users.find((item) => item.id === task.handover_user_id)
+      : null;
+
+    const getImageSrc = (img: any) =>
+      buildImageSrc({ img, apiBaseUrl, token: token || undefined });
+
+    const renderImageGallery = (images?: JobTask["images"]) => {
+      if (!images || images.length === 0) {
+        return (
+          <div
+            style={{
+              ...surfaceStyles,
+              padding: "18px 16px",
+              color: "var(--text-secondary, #64748b)",
+            }}
+          >
+            暂无附件
           </div>
-        }
-        width={isSimpleMode ? 480 : 720}
-        onClose={onClose}
-        open={visible}
-        styles={{ body: { paddingBottom: 80 } }}
-        getContainer={false}
-        maskClosable={false}
-        extra={
-          <Space>
-            {editingRecord && onDelete && (
-              <Button danger icon={<DeleteOutlined />} onClick={handleDelete}>
-                删除
-              </Button>
-            )}
-            <Button onClick={onClose}>取消</Button>
-            <Button
-              onClick={() => {
-                console.log("🔘 Submit button clicked");
-                console.log("🔘 Current form values:", form.getFieldsValue());
-                form.submit();
-              }}
-              type="primary"
-            >
-              提交
-            </Button>
-          </Space>
-        }
-      >
-        <Form
-          layout="vertical"
-          form={form}
-          onFinish={(values) => {
-            console.log("🎯 Form onFinish called with values:", values);
-            console.log(
-              "🎯 Parent task ID in onFinish:",
-              values.parent_task_id,
-            );
-            // 添加模具编号前缀到标题
-            const titleWithPrefix = moldNumber.trim()
-              ? `[${moldNumber.trim()}] ${values.title}`
-              : values.title;
-            onFinish({ ...values, title: titleWithPrefix });
+        );
+      }
+
+      const items = images
+        .map((img) => {
+          const src = getImageSrc(img);
+          if (!src) return null;
+          return { ...img, src };
+        })
+        .filter(Boolean) as Array<JobTask["images"][number] & { src: string }>;
+
+      if (items.length === 0) {
+        return renderEmptyValue();
+      }
+
+      return (
+        <Image.PreviewGroup>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))",
+              gap: 12,
+            }}
+          >
+            {items.map((img, index) => (
+              <div
+                key={`${img.name}-${index}`}
+                style={{
+                  ...surfaceStyles,
+                  padding: 10,
+                }}
+              >
+                <Image
+                  width="100%"
+                  height={112}
+                  src={img.src}
+                  style={{ objectFit: "cover", borderRadius: 12 }}
+                />
+                <div
+                  style={{
+                    marginTop: 10,
+                    fontSize: 12,
+                    color: "var(--text-secondary, #64748b)",
+                    lineHeight: 1.5,
+                    wordBreak: "break-all",
+                  }}
+                >
+                  <div>{img.name}</div>
+                  <div>{`${(img.size / 1024).toFixed(1)}KB`}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Image.PreviewGroup>
+      );
+    };
+
+    const renderOverviewView = () => (
+      <Space direction="vertical" size={16} style={{ width: "100%" }}>
+        <Card
+          bordered={false}
+          bodyStyle={{ padding: 20 }}
+          style={{
+            ...surfaceStyles,
+            backgroundColor: "var(--surface-1, #ffffff)",
           }}
         >
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "flex-start",
+              gap: 12,
+              flexWrap: "wrap",
+            }}
+          >
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div
+                style={{
+                  fontSize: 20,
+                  fontWeight: 700,
+                  color: "var(--text-primary, #0f172a)",
+                  marginBottom: 8,
+                }}
+              >
+                {task?.title || renderEmptyValue()}
+              </div>
+              <div
+                style={{
+                  color: "var(--text-secondary, #475569)",
+                  lineHeight: 1.7,
+                  whiteSpace: "pre-wrap",
+                }}
+              >
+                {task?.task_content || renderEmptyValue()}
+              </div>
+            </div>
+            <Space wrap>
+              <Tag color={getStatusColor(task?.status || "")}>
+                {getStatusText(task?.status || "")}
+              </Tag>
+              <Tag color={getPriorityColor(task?.priority || "")}>
+                {getPriorityText(task?.priority || "")}
+              </Tag>
+            </Space>
+          </div>
+        </Card>
+
+        <Row gutter={[16, 16]}>
+          <ReadonlyField
+            label="负责人"
+            value={assignedUser?.nickname || assignedUser?.username || "未分配"}
+          />
+          <ReadonlyField
+            label="要求完成时间"
+            value={formatDateTime(task?.required_completion_at, "YYYY-MM-DD")}
+          />
+          <ReadonlyField
+            label="接手时间"
+            value={formatDateTime(task?.accepted_at)}
+          />
+          <ReadonlyField
+            label="附件"
+            value={`${task?.images?.length || 0} 个文件`}
+          />
+        </Row>
+
+        <div>
+          <div
+            style={{
+              fontSize: 13,
+              fontWeight: 600,
+              color: "var(--text-secondary, #64748b)",
+              marginBottom: 10,
+            }}
+          >
+            相关文件
+          </div>
+          {renderImageGallery(task?.images)}
+        </div>
+      </Space>
+    );
+
+    const renderBusinessView = () => (
+      <Row gutter={[16, 16]}>
+        <ReadonlyField
+          label="模具"
+          value={mold ? `${mold.mold_name} (${mold.mold_number})` : null}
+        />
+        <ReadonlyField
+          label="产品"
+          value={
+            product
+              ? `${product.product_name} (${product.product_number})`
+              : null
+          }
+        />
+        <ReadonlyField
+          label="任务类型"
+          value={getTaskTypeText(task?.task_type || "")}
+        />
+        <ReadonlyField
+          label="是否更新产品"
+          value={getProductUpdateStatusText(task?.product_update_status || "")}
+        />
+        <ReadonlyField
+          label="是否上传图纸"
+          value={getDrawingUploadStatusText(task?.drawing_upload_status || "")}
+        />
+      </Row>
+    );
+
+    const renderCollaborationView = () => (
+      <Row gutter={[16, 16]}>
+        <ReadonlyField
+          label="父任务"
+          value={
+            task?.parent_task_id
+              ? availableParentTasks.find(
+                  (item) => item.id === task.parent_task_id,
+                )?.title || task.parent_task_id
+              : null
+          }
+        />
+        <ReadonlyField
+          label="交接人"
+          value={handoverUser?.nickname || handoverUser?.username || null}
+        />
+        <ReadonlyField
+          label="计划完成时间"
+          value={formatDateTime(task?.planned_completion_at, "YYYY-MM-DD")}
+        />
+        <ReadonlyField
+          label="实际完成时间"
+          value={formatDateTime(task?.actual_completion_at, "YYYY-MM-DD")}
+        />
+        <ReadonlyField label="备注" value={task?.notes} span={24} />
+      </Row>
+    );
+
+    const renderSystemView = () => (
+      <Row gutter={[16, 16]}>
+        <ReadonlyField
+          label="创建时间"
+          value={formatDateTime(task?.created_at)}
+        />
+        <ReadonlyField
+          label="更新时间"
+          value={formatDateTime(task?.updated_at)}
+        />
+      </Row>
+    );
+
+    const renderOverviewEdit = () => (
+      <Space direction="vertical" size={16} style={{ width: "100%" }}>
+        {isCreate && (
           <TemplateSelector
             form={form}
-            editingRecord={editingRecord}
-            simpleMode={isSimpleMode}
-            visible={visible}
+            editingRecord={null}
+            simpleMode={false}
+            visible={open}
             onTemplateSelected={handleTemplateSelected}
           />
+        )}
 
-          {!isSimpleMode && (
-            <>
-              <Row gutter={16}>
-                <Col span={12}>
-                  <Form.Item name="mold_id" label="模具">
-                    <Select
-                      placeholder="选择模具"
-                      allowClear
-                      showSearch
-                      optionFilterProp="children"
-                    >
-                      {molds.map((mold) => (
-                        <Option key={mold.id} value={mold.id}>
-                          {mold.mold_name} ({mold.mold_number})
-                        </Option>
-                      ))}
-                    </Select>
-                  </Form.Item>
-                </Col>
-                <Col span={12}>
-                  <Form.Item name="product_id" label="产品">
-                    <Select
-                      placeholder="选择产品"
-                      allowClear
-                      showSearch
-                      optionFilterProp="children"
-                    >
-                      {products.map((product) => (
-                        <Option key={product.id} value={product.id}>
-                          {product.product_name} ({product.product_number})
-                        </Option>
-                      ))}
-                    </Select>
-                  </Form.Item>
-                </Col>
-              </Row>
-
-              <Row gutter={16}>
-                <Col span={12}>
-                  <Form.Item name="assigned_to_id" label="负责人">
-                    <Select
-                      placeholder="选择负责人"
-                      allowClear
-                      showSearch
-                      optionFilterProp="children"
-                      onDropdownVisibleChange={(open) => {
-                        if (open && onRefreshUsers) {
-                          onRefreshUsers();
-                        }
-                      }}
-                    >
-                      {users.map((user) => (
-                        <Option key={user.id} value={user.id}>
-                          {user.nickname || user.username || user.full_name}
-                        </Option>
-                      ))}
-                    </Select>
-                  </Form.Item>
-                </Col>
-                <Col span={12}>
-                  <Form.Item name="handover_user_id" label="交接人">
-                    <Select
-                      placeholder="选择交接人"
-                      allowClear
-                      showSearch
-                      optionFilterProp="children"
-                      onDropdownVisibleChange={(open) => {
-                        if (open && onRefreshUsers) {
-                          onRefreshUsers();
-                        }
-                      }}
-                    >
-                      {users.map((user) => (
-                        <Option key={user.id} value={user.id}>
-                          {user.nickname || user.username || user.full_name}
-                        </Option>
-                      ))}
-                    </Select>
-                  </Form.Item>
-                </Col>
-              </Row>
-
-              <Row gutter={16}>
-                <Col span={24}>
-                  <Form.Item name="parent_task_id" label="父任务">
-                    <Select
-                      placeholder="选择父任务（可选）"
-                      allowClear
-                      showSearch
-                      optionFilterProp="children"
-                      value={currentParentTaskId}
-                      // 编辑时允许修改父任务，但需要防止循环引用
-                      onChange={(value) => {
-                        console.log("🔍 Parent task selected:", value);
-                        setCurrentParentTaskId(value);
-                        // 手动更新表单值
-                        form.setFieldsValue({ parent_task_id: value });
-                        // 验证表单值是否正确设置
-                        setTimeout(() => {
-                          const currentValue =
-                            form.getFieldValue("parent_task_id");
-                          console.log(
-                            "🔍 Current form value after set:",
-                            currentValue,
-                          );
-                        }, 100);
-                      }}
-                    >
-                      {availableParentTasks
-                        .filter(
-                          (task) =>
-                            !editingRecord || task.id !== editingRecord.id,
-                        ) // 防止选择自己作为父任务
-                        .map((task) => (
-                          <Option key={task.id} value={task.id}>
-                            {task.task_level > 0
-                              ? "  ".repeat(task.task_level) + "└ "
-                              : ""}
-                            {task.title}
-                            {task.task_level > 0 && ` (层级${task.task_level})`}
-                          </Option>
-                        ))}
-                    </Select>
-                    {/* 调试信息：显示可用父任务数量和当前选中值 */}
-                    <div
-                      style={{
-                        fontSize: "12px",
-                        color: "#999",
-                        marginTop: "4px",
-                      }}
-                    >
-                      可用父任务数量: {availableParentTasks.length} | 当前选中:{" "}
-                      {currentParentTaskId ? "有值" : "无"}
-                    </div>
-                  </Form.Item>
-                </Col>
-              </Row>
-            </>
-          )}
-
-          <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item
-                label="模具编号"
-                tooltip="选填，输入后将自动添加到任务标题前缀"
-              >
-                <Input
-                  placeholder="如：A1234"
-                  value={moldNumber}
-                  onChange={(e) => setMoldNumber(e.target.value)}
-                  prefix={
-                    <span style={{ color: "#1890ff", fontWeight: "bold" }}>
-                      #
-                    </span>
-                  }
-                />
-              </Form.Item>
-            </Col>
-            {!isSimpleMode && (
-              <Col span={12}>
-                <Form.Item name="task_type" label="任务类型">
-                  <Select placeholder="选择任务类型" defaultValue="other">
-                    {Object.values(taskTypes).map((type) => (
-                      <Option key={type} value={type}>
-                        {getTaskTypeText(type)}
-                      </Option>
-                    ))}
-                  </Select>
-                </Form.Item>
-              </Col>
-            )}
-          </Row>
-
-          <Row gutter={16}>
-            <Col span={24}>
-              <Form.Item
-                name="title"
-                label={
-                  <span>
-                    任务标题
-                    {moldNumber.trim() && (
-                      <Text
-                        type="secondary"
-                        style={{ fontSize: "12px", marginLeft: "8px" }}
-                      >
-                        （将自动添加前缀：[{moldNumber.trim()}]）
-                      </Text>
-                    )}
-                  </span>
+        <Row gutter={[16, 0]}>
+          <Col xs={24} sm={12}>
+            <Form.Item
+              label="模具编号"
+              tooltip="选填，输入后将自动添加到任务标题前缀"
+            >
+              <Input
+                placeholder="如：A1234"
+                value={moldNumber}
+                onChange={(event) => setMoldNumber(event.target.value)}
+                prefix={
+                  <span style={{ color: "var(--accent, #1677ff)" }}>#</span>
                 }
-                rules={[{ required: true, message: "请输入任务标题" }]}
+              />
+            </Form.Item>
+          </Col>
+          <Col xs={24} sm={12}>
+            <Form.Item name="task_type" label="任务类型">
+              <Select placeholder="选择任务类型">
+                {Object.values(taskTypes).map((value) => (
+                  <Option key={value} value={value}>
+                    {getTaskTypeText(value)}
+                  </Option>
+                ))}
+              </Select>
+            </Form.Item>
+          </Col>
+        </Row>
+
+        <Form.Item
+          name="title"
+          label={
+            <span>
+              任务标题
+              {moldNumber.trim() && (
+                <Text type="secondary" style={{ fontSize: 12, marginLeft: 8 }}>
+                  （保存时追加前缀：[{moldNumber.trim()}]）
+                </Text>
+              )}
+            </span>
+          }
+          rules={[{ required: true, message: "请输入任务标题" }]}
+        >
+          <Input placeholder="请输入任务标题" />
+        </Form.Item>
+
+        <Row gutter={[16, 0]}>
+          <Col xs={24} md={18}>
+            <Form.Item
+              name="task_content"
+              label="任务内容"
+              rules={[{ required: true, message: "请输入任务内容" }]}
+            >
+              <TextArea rows={5} placeholder="请描述任务内容" />
+            </Form.Item>
+          </Col>
+          <Col xs={24} md={6}>
+            <Form.Item name="priority" label="优先级">
+              <Select placeholder="选择优先级">
+                {Object.values(priorities).map((value) => (
+                  <Option key={value} value={value}>
+                    {getPriorityText(value)}
+                  </Option>
+                ))}
+              </Select>
+            </Form.Item>
+          </Col>
+        </Row>
+
+        <Row gutter={[16, 0]}>
+          <Col xs={24} sm={12}>
+            <Form.Item
+              name="accepted_at"
+              label="接手时间"
+              rules={[{ required: true, message: "请选择接手时间" }]}
+            >
+              <DatePicker
+                showTime
+                style={{ width: "100%" }}
+                placeholder="选择接手时间"
+              />
+            </Form.Item>
+          </Col>
+          <Col xs={24} sm={12}>
+            <CompletionTimeInput form={form} simpleMode={false} />
+          </Col>
+        </Row>
+
+        <Row gutter={[16, 0]}>
+          <Col xs={24} sm={12}>
+            <Form.Item
+              name="status"
+              label="状态"
+              rules={[{ required: true, message: "请选择状态" }]}
+            >
+              <Select placeholder="选择状态">
+                {Object.values(statuses).map((value) => (
+                  <Option key={value} value={value}>
+                    {getStatusText(value)}
+                  </Option>
+                ))}
+              </Select>
+            </Form.Item>
+          </Col>
+          <Col xs={24} sm={12}>
+            <Form.Item
+              name="product_update_status"
+              label="是否更新产品"
+              rules={[{ required: true, message: "请选择是否更新产品" }]}
+            >
+              <Select placeholder="选择状态">
+                {Object.values(productUpdateStatuses).map((value) => (
+                  <Option key={value} value={value}>
+                    {getProductUpdateStatusText(value)}
+                  </Option>
+                ))}
+              </Select>
+            </Form.Item>
+          </Col>
+        </Row>
+
+        {isCreate && subTaskTemplates.length > 0 && (
+          <Card
+            size="small"
+            style={{
+              ...surfaceStyles,
+              backgroundColor: "var(--surface-1, #ffffff)",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+                marginBottom: 12,
+                flexWrap: "wrap",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <BranchesOutlined style={{ color: "var(--accent, #1677ff)" }} />
+                <Text strong>子任务选项</Text>
+                <Text type="secondary">可一次性创建多个子任务</Text>
+              </div>
+              <Space size="small">
+                <Button
+                  size="small"
+                  type="link"
+                  onClick={() =>
+                    setSelectedSubTasks(subTaskTemplates.map((item) => item.id))
+                  }
+                >
+                  全选
+                </Button>
+                <Button
+                  size="small"
+                  type="link"
+                  onClick={() => setSelectedSubTasks([])}
+                >
+                  清空
+                </Button>
+              </Space>
+            </div>
+            <Checkbox.Group
+              value={selectedSubTasks}
+              onChange={(values) => setSelectedSubTasks(values as string[])}
+              style={{ width: "100%" }}
+            >
+              <Row gutter={[8, 8]}>
+                {subTaskTemplates.map((item) => (
+                  <Col xs={24} sm={12} key={item.id}>
+                    <Checkbox value={item.id}>{item.name}</Checkbox>
+                  </Col>
+                ))}
+              </Row>
+            </Checkbox.Group>
+          </Card>
+        )}
+      </Space>
+    );
+
+    const renderBusinessEdit = () => (
+      <Row gutter={[16, 0]}>
+        <Col xs={24} sm={12}>
+          <Form.Item name="mold_id" label="模具">
+            <Select
+              placeholder="选择模具"
+              allowClear
+              showSearch
+              optionFilterProp="children"
+            >
+              {molds.map((item) => (
+                <Option key={item.id} value={item.id}>
+                  {item.mold_name} ({item.mold_number})
+                </Option>
+              ))}
+            </Select>
+          </Form.Item>
+        </Col>
+        <Col xs={24} sm={12}>
+          <Form.Item name="product_id" label="产品">
+            <Select
+              placeholder="选择产品"
+              allowClear
+              showSearch
+              optionFilterProp="children"
+            >
+              {products.map((item) => (
+                <Option key={item.id} value={item.id}>
+                  {item.product_name} ({item.product_number})
+                </Option>
+              ))}
+            </Select>
+          </Form.Item>
+        </Col>
+        <Col xs={24} sm={12}>
+          <Form.Item name="drawing_upload_status" label="是否上传图纸">
+            <Select placeholder="选择上传状态">
+              {Object.values(drawingUploadStatuses).map((value) => (
+                <Option key={value} value={value}>
+                  {getDrawingUploadStatusText(value)}
+                </Option>
+              ))}
+            </Select>
+          </Form.Item>
+        </Col>
+      </Row>
+    );
+
+    const renderCollaborationEdit = () => (
+      <>
+        <Row gutter={[16, 0]}>
+          <Col xs={24} sm={12}>
+            <Form.Item name="assigned_to_id" label="负责人">
+              <Select
+                placeholder="选择负责人"
+                allowClear
+                showSearch
+                optionFilterProp="children"
+                onDropdownVisibleChange={(visible) => {
+                  if (visible && onRefreshUsers) {
+                    onRefreshUsers();
+                  }
+                }}
               >
-                <Input placeholder="请输入任务标题" />
-              </Form.Item>
-            </Col>
-          </Row>
-
-          <Row gutter={16}>
-            <Col span={isSimpleMode ? 24 : 18}>
-              <Form.Item
-                name="task_content"
-                label="任务内容"
-                rules={[{ required: true, message: "请输入任务内容" }]}
+                {users.map((item) => (
+                  <Option key={item.id} value={item.id}>
+                    {item.nickname || item.username || item.full_name}
+                  </Option>
+                ))}
+              </Select>
+            </Form.Item>
+          </Col>
+          <Col xs={24} sm={12}>
+            <Form.Item name="handover_user_id" label="交接人">
+              <Select
+                placeholder="选择交接人"
+                allowClear
+                showSearch
+                optionFilterProp="children"
+                onDropdownVisibleChange={(visible) => {
+                  if (visible && onRefreshUsers) {
+                    onRefreshUsers();
+                  }
+                }}
               >
-                <TextArea rows={4} placeholder="请详细描述任务内容" />
-              </Form.Item>
-            </Col>
-            {!isSimpleMode && (
-              <Col span={6}>
-                <Form.Item name="priority" label="优先级">
-                  <Select placeholder="选择优先级" defaultValue="medium">
-                    {Object.values(priorities).map((priority) => (
-                      <Option key={priority} value={priority}>
-                        {getPriorityText(priority)}
-                      </Option>
-                    ))}
-                  </Select>
-                </Form.Item>
-              </Col>
-            )}
-          </Row>
+                {users.map((item) => (
+                  <Option key={item.id} value={item.id}>
+                    {item.nickname || item.username || item.full_name}
+                  </Option>
+                ))}
+              </Select>
+            </Form.Item>
+          </Col>
+        </Row>
 
-          {!isSimpleMode && (
-            <Row gutter={16}>
-              <Col span={24}>
-                <Form.Item name="notes" label="备注">
-                  <TextArea rows={3} placeholder="可选择添加备注信息" />
-                </Form.Item>
-              </Col>
-            </Row>
-          )}
-
-          <Row gutter={16}>
-            <Col span={12}>
-              <Form.Item
-                name="accepted_at"
-                label="接手时间"
-                rules={[{ required: true, message: "请选择接手时间" }]}
+        <Row gutter={[16, 0]}>
+          <Col xs={24}>
+            <Form.Item name="parent_task_id" label="父任务">
+              <Select
+                placeholder="选择父任务（可选）"
+                allowClear
+                showSearch
+                optionFilterProp="children"
               >
-                <DatePicker
-                  showTime
-                  style={{ width: "100%" }}
-                  placeholder="选择接手时间"
-                />
-              </Form.Item>
-            </Col>
-            {!isSimpleMode && (
-              <Col span={12}>
-                <CompletionTimeInput form={form} simpleMode={false} />
-              </Col>
-            )}
-          </Row>
-
-          {!isSimpleMode && (
-            <Row gutter={16}>
-              <Col span={12}>
-                <Form.Item name="planned_completion_at" label="计划完成时间">
-                  <DatePicker
-                    style={{ width: "100%" }}
-                    placeholder="选择计划完成时间"
-                  />
-                </Form.Item>
-              </Col>
-              <Col span={12}>
-                <Form.Item name="actual_completion_at" label="实际完成时间">
-                  <DatePicker
-                    style={{ width: "100%" }}
-                    placeholder="选择实际完成时间"
-                  />
-                </Form.Item>
-              </Col>
-            </Row>
-          )}
-
-          <Row gutter={16}>
-            <Col span={isSimpleMode ? 12 : 8}>
-              <Form.Item
-                name="status"
-                label="状态"
-                rules={[{ required: true, message: "请选择状态" }]}
-              >
-                <Select placeholder="选择状态">
-                  {Object.values(statuses).map((status) => (
-                    <Option key={status} value={status}>
-                      {getStatusText(status)}
+                {availableParentTasks
+                  .filter((item) => !task || item.id !== task.id)
+                  .map((item) => (
+                    <Option key={item.id} value={item.id}>
+                      {item.task_level > 0
+                        ? `${"  ".repeat(item.task_level)}└ `
+                        : ""}
+                      {item.title}
+                      {item.task_level > 0 ? ` (层级${item.task_level})` : ""}
                     </Option>
                   ))}
-                </Select>
-              </Form.Item>
-            </Col>
-            <Col span={isSimpleMode ? 12 : 8}>
-              <Form.Item
-                name="product_update_status"
-                label="是否更新产品"
-                rules={[{ required: true, message: "请选择是否更新产品" }]}
-              >
-                <Select placeholder="选择更新状态">
-                  {Object.values(productUpdateStatuses).map((status) => (
-                    <Option key={status} value={status}>
-                      {getProductUpdateStatusText(status)}
-                    </Option>
-                  ))}
-                </Select>
-              </Form.Item>
-            </Col>
-            {!isSimpleMode && (
-              <Col span={8}>
-                <Form.Item name="drawing_upload_status" label="是否上传图纸">
-                  <Select placeholder="选择上传状态">
-                    {Object.values(drawingUploadStatuses).map((status) => (
-                      <Option key={status} value={status}>
-                        {getDrawingUploadStatusText(status)}
-                      </Option>
-                    ))}
-                  </Select>
-                </Form.Item>
-              </Col>
-            )}
-          </Row>
+              </Select>
+            </Form.Item>
+          </Col>
+        </Row>
 
-          {!isSimpleMode && (
-            <Row gutter={16}>
-              <Col span={24}>
-                <Form.Item name="images" label="图片列表">
-                  <ImageListUploader max={10} />
-                </Form.Item>
-              </Col>
-            </Row>
+        <Row gutter={[16, 0]}>
+          <Col xs={24} sm={12}>
+            <Form.Item name="planned_completion_at" label="计划完成时间">
+              <DatePicker
+                style={{ width: "100%" }}
+                placeholder="选择计划完成时间"
+              />
+            </Form.Item>
+          </Col>
+          <Col xs={24} sm={12}>
+            <Form.Item name="actual_completion_at" label="实际完成时间">
+              <DatePicker
+                style={{ width: "100%" }}
+                placeholder="选择实际完成时间"
+              />
+            </Form.Item>
+          </Col>
+        </Row>
+
+        <Form.Item name="notes" label="备注">
+          <TextArea rows={4} placeholder="补充备注信息" />
+        </Form.Item>
+      </>
+    );
+
+    const renderSystemEdit = () => (
+      <Row gutter={[16, 16]}>
+        <ReadonlyField
+          label="创建时间"
+          value={formatDateTime(task?.created_at)}
+        />
+        <ReadonlyField
+          label="更新时间"
+          value={formatDateTime(task?.updated_at)}
+        />
+      </Row>
+    );
+
+    const renderAttachmentPane = () =>
+      isEditable ? (
+        <Form.Item name="images" label="相关文件">
+          <ImageListUploader max={10} />
+        </Form.Item>
+      ) : (
+        renderImageGallery(task?.images)
+      );
+
+    const tabItems = [
+      {
+        key: "overview",
+        label: "概览",
+        children: isView ? renderOverviewView() : renderOverviewEdit(),
+      },
+      {
+        key: "business",
+        label: "业务关联",
+        children: isView ? renderBusinessView() : renderBusinessEdit(),
+      },
+      {
+        key: "collaboration",
+        label: "协作与计划",
+        children: isView
+          ? renderCollaborationView()
+          : renderCollaborationEdit(),
+      },
+      {
+        key: "attachments",
+        label: "附件",
+        children: renderAttachmentPane(),
+      },
+      ...(!isCreate
+        ? [
+            {
+              key: "system",
+              label: "系统信息",
+              children: isView ? renderSystemView() : renderSystemEdit(),
+            },
+          ]
+        : []),
+    ];
+
+    const titleText = isCreate ? "新建任务" : isEdit ? "编辑任务" : "任务详情";
+
+    const renderHeaderActions = () => {
+      if (isView) {
+        return (
+          <Space>
+            <Button icon={<CloseOutlined />} onClick={onClose}>
+              关闭
+            </Button>
+            <Button
+              type="primary"
+              icon={<EditOutlined />}
+              onClick={onRequestEdit}
+            >
+              编辑
+            </Button>
+          </Space>
+        );
+      }
+
+      return (
+        <Space>
+          {task && onDelete && (
+            <Button
+              danger
+              icon={<DeleteOutlined />}
+              onClick={() => onDelete(task.id)}
+            >
+              删除
+            </Button>
           )}
-        </Form>
-      </Drawer>
+          <Button onClick={task ? onCancelEdit : onClose}>取消</Button>
+          <Button type="primary" onClick={() => form.submit()}>
+            {isCreate ? "创建" : "保存"}
+          </Button>
+        </Space>
+      );
+    };
+
+    return (
+      <Modal
+        open={open}
+        onCancel={onClose}
+        footer={null}
+        closable={false}
+        destroyOnClose
+        width={980}
+        styles={{
+          body: {
+            paddingTop: 12,
+            paddingBottom: 24,
+          },
+        }}
+        title={
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 16,
+              paddingRight: 8,
+            }}
+          >
+            <div>
+              <div
+                style={{
+                  fontSize: 16,
+                  fontWeight: 700,
+                  color: "var(--text-primary, #0f172a)",
+                }}
+              >
+                {titleText}
+              </div>
+              {task && (
+                <div
+                  style={{
+                    marginTop: 4,
+                    fontSize: 12,
+                    color: "var(--text-secondary, #64748b)",
+                    maxWidth: 420,
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {task.title}
+                </div>
+              )}
+            </div>
+            {renderHeaderActions()}
+          </div>
+        }
+      >
+        {isEditable ? (
+          <Form layout="vertical" form={form} onFinish={handleSubmit}>
+            <Tabs
+              activeKey={activeTab}
+              onChange={setActiveTab}
+              items={tabItems}
+              destroyInactiveTabPane={false}
+            />
+          </Form>
+        ) : (
+          <Tabs
+            activeKey={activeTab}
+            onChange={setActiveTab}
+            items={tabItems}
+            destroyInactiveTabPane={false}
+          />
+        )}
+      </Modal>
     );
   },
 );

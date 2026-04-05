@@ -42,11 +42,9 @@ import { JobTaskService, moldService } from "../../../api";
 import {
   JobTaskTable,
   JobTaskForm,
-  JobTaskModals,
   JobTaskSettings,
   RegularTaskOverview,
 } from "./components";
-import { SimpleJobTaskForm } from "./components/SimpleJobTaskForm";
 import { StyleToolbar } from "./components/StyleToolbar";
 import { BatchEditBar } from "./components/BatchEditBar";
 import { userSettingApi } from "../../../api/slice/user-setting";
@@ -273,13 +271,12 @@ export const RegularTasks = memo(() => {
   );
 
   // State
-  const [isFormVisible, setIsFormVisible] = useState(false);
-  const [editingRecord, setEditingRecord] = useState<JobTask | null>(null);
+  const [taskModalMode, setTaskModalMode] = useState<
+    "create" | "view" | "edit" | null
+  >(null);
+  const [activeTask, setActiveTask] = useState<JobTask | null>(null);
   const [searchText, setSearchText] = useState("");
-  const [isTaskModalVisible, setIsTaskModalVisible] = useState(false);
-  const [selectedTask, setSelectedTask] = useState<JobTask | null>(null);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
-  const [isSimpleMode, setIsSimpleMode] = useState(false);
   const [isSettingsVisible, setIsSettingsVisible] = useState(false);
   const [viewMode, setViewMode] = useState<RegularTaskViewMode>("card");
   const [isCardTaskTrayOpen, setIsCardTaskTrayOpen] = useState(false);
@@ -327,14 +324,13 @@ export const RegularTasks = memo(() => {
   // 1. 自动轮询 (每60秒)
   useEffect(() => {
     const intervalId = setInterval(() => {
-      // 如果当前正在编辑表单，暂时不自动刷新，以免影响操作
-      if (!isFormVisible && !isTaskModalVisible) {
+      if (!taskModalMode) {
         handleRefreshData(true); // 静默刷新
       }
     }, 60000); // 60秒刷新一次
 
     return () => clearInterval(intervalId);
-  }, [handleRefreshData, isFormVisible, isTaskModalVisible]);
+  }, [handleRefreshData, taskModalMode]);
 
   // 2. 窗口聚焦时刷新
   useEffect(() => {
@@ -342,14 +338,14 @@ export const RegularTasks = memo(() => {
       // 用户回到页面时，立即刷新一次
       // 增加一个小的延迟，确保状态已稳定
       setTimeout(() => {
-        if (!isFormVisible && !isTaskModalVisible) {
+        if (!taskModalMode) {
           handleRefreshData(true); // 静默刷新
         }
       }, 500);
     };
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
-  }, [handleRefreshData, isFormVisible, isTaskModalVisible]);
+  }, [handleRefreshData, taskModalMode]);
 
   const handleStyleSelectionModeChange = useCallback(
     (enabled: boolean) => {
@@ -792,21 +788,13 @@ export const RegularTasks = memo(() => {
   }, []);
 
   const handleShowTaskInfo = useCallback((record: JobTask) => {
-    setSelectedTask(record);
-    setIsTaskModalVisible(true);
-  }, []);
-
-  const handleCloseTaskModal = useCallback(() => {
-    setIsTaskModalVisible(false);
-    setSelectedTask(null);
+    setActiveTask(record);
+    setTaskModalMode("view");
   }, []);
 
   const handleEdit = useCallback((record: JobTask) => {
-    console.log("📝 Editing record:", record);
-    console.log("📝 Parent task ID in editing record:", record.parent_task_id);
-    setEditingRecord(record);
-    setIsFormVisible(true);
-    setIsSimpleMode(false); // 编辑时默认使用详细模式
+    setActiveTask(record);
+    setTaskModalMode("edit");
   }, []);
 
   const handleQuickStatusChange = useCallback(
@@ -843,21 +831,29 @@ export const RegularTasks = memo(() => {
   }, []);
 
   const handleCreate = useCallback(() => {
-    if (viewMode === "card") {
-      setIsCardTaskTrayOpen(true);
-      return;
-    }
-    setEditingRecord(null);
-    setIsFormVisible(true);
-    setIsSimpleMode(true); // 新建时默认使用简单模式
-  }, [viewMode]);
+    setActiveTask(null);
+    setTaskModalMode("create");
+  }, []);
 
-  const handleFormClose = useCallback(() => {
-    setIsFormVisible(false);
-    setEditingRecord(null);
-    setIsSimpleMode(true); // 关闭时重置为简单模式
+  const handleTaskModalClose = useCallback(() => {
+    setTaskModalMode(null);
+    setActiveTask(null);
     form.resetFields();
   }, [form]);
+
+  const handleRequestEdit = useCallback(() => {
+    if (activeTask) {
+      setTaskModalMode("edit");
+    }
+  }, [activeTask]);
+
+  const handleCancelEdit = useCallback(() => {
+    if (activeTask) {
+      setTaskModalMode("view");
+      return;
+    }
+    handleTaskModalClose();
+  }, [activeTask, handleTaskModalClose]);
 
   const handleFormSubmit = useCallback(
     async (values: any) => {
@@ -917,35 +913,47 @@ export const RegularTasks = memo(() => {
 
         console.log("🚀 Sending to backend:", transformedValues);
 
-        if (editingRecord) {
-          // 更新时发送所有字段，包括可能为null的字段
+        if (taskModalMode === "edit" && activeTask) {
           const updateData = {
             ...transformedValues,
-            id: editingRecord.id,
+            id: activeTask.id,
           };
-
-          console.log("🚀 Sending to backend:", updateData);
 
           await updateJobTask(updateData);
           message.success("任务更新成功");
+          const refreshedTask =
+            useJobTasksStore
+              .getState()
+              .getAllTasks()
+              .find((item) => item.id === activeTask.id) ||
+            ({
+              ...activeTask,
+              ...transformedValues,
+              id: activeTask.id,
+              accepted_at: transformedValues.accepted_at,
+              required_completion_at: transformedValues.required_completion_at,
+              planned_completion_at: transformedValues.planned_completion_at,
+              actual_completion_at: transformedValues.actual_completion_at,
+              created_at: activeTask.created_at,
+              updated_at: new Date().toISOString(),
+            } as JobTask);
+          setActiveTask(refreshedTask);
+          setTaskModalMode("view");
         } else {
           await createJobTask(transformedValues);
           message.success("任务创建成功");
+          handleTaskModalClose();
         }
-
-        handleFormClose();
-        // 刷新树形数据（带状态过滤）
-        await fetchJobTasksTreeWithArchived();
       } catch (e) {
         // Error is already handled by the store
       }
     },
     [
-      editingRecord,
+      activeTask,
+      taskModalMode,
       createJobTask,
       updateJobTask,
-      handleFormClose,
-      fetchJobTasksTreeWithArchived,
+      handleTaskModalClose,
       ensureMoldExists,
     ],
   );
@@ -1107,16 +1115,14 @@ export const RegularTasks = memo(() => {
         console.log("✅ All sub tasks created successfully");
         message.success(`成功创建 ${subTaskTemplates.length} 个子任务`);
 
-        handleFormClose();
-        // 刷新树形数据
-        await fetchJobTasksTreeWithArchived();
+        handleTaskModalClose();
       } catch (e) {
         // Error is already handled by the store
         console.error("❌ Batch create error:", e);
         message.error("批量创建失败，请查看控制台日志");
       }
     },
-    [handleFormClose, fetchJobTasksTreeWithArchived, ensureMoldExists],
+    [handleTaskModalClose, ensureMoldExists],
   );
 
   const handleDelete = useCallback(
@@ -1128,24 +1134,16 @@ export const RegularTasks = memo(() => {
           try {
             await deleteJobTask(id);
             message.success("任务删除成功");
-            // 如果当前在编辑这条记录，关闭表单
-            if (editingRecord && editingRecord.id === id) {
-              handleFormClose();
+            if (activeTask && activeTask.id === id) {
+              handleTaskModalClose();
             }
-            // 刷新树形数据
-            await fetchJobTasksTreeWithArchived();
           } catch (e) {
             // Error is already handled by the store
           }
         },
       });
     },
-    [
-      deleteJobTask,
-      editingRecord,
-      handleFormClose,
-      fetchJobTasksTreeWithArchived,
-    ],
+    [deleteJobTask, activeTask, handleTaskModalClose],
   );
 
   // 批量编辑模式切换
@@ -1306,41 +1304,46 @@ export const RegularTasks = memo(() => {
     return <Alert message="错误" description={error} type="error" showIcon />;
   }
 
+  const pageSurfaceStyle = {
+    backgroundColor: "var(--surface-1)",
+    border: "1px solid var(--border-default)",
+    borderRadius: 20,
+    boxShadow: "var(--shadow-soft)",
+    overflow: "hidden" as const,
+  };
+
+  const toolbarStripStyle = {
+    display: "flex",
+    justifyContent: "flex-end",
+    alignItems: "center",
+    gap: 10,
+    flexWrap: "wrap" as const,
+    marginBottom: 14,
+  };
+
   return (
     <div
       style={{
         minHeight: "100%",
-        background:
-          "radial-gradient(circle at top left, rgba(255,255,255,0.92) 0%, rgba(244,240,244,0.98) 30%, #f5f2f5 100%)",
+        backgroundColor: "var(--app-bg)",
       }}
       onClick={handleWorkspaceClick}
     >
       <div
         style={{
-          maxWidth: 1460,
-          margin: "0 auto",
-          padding: "8px 18px 96px",
           width: "100%",
+          paddingBottom: 72,
         }}
       >
-        <div
-          className="job-task-toolbar"
-          style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            alignItems: "center",
-            gap: 10,
-            flexWrap: "wrap",
-            marginBottom: 16,
-          }}
-        >
+        <div className="job-task-toolbar" style={toolbarStripStyle}>
           <Search
             placeholder="搜索工作任务..."
             value={searchText}
             onChange={(e) => handleSearch(e.target.value)}
-            style={{ width: 300, maxWidth: "100%" }}
+            style={{ width: 280, maxWidth: "100%" }}
             prefix={<SearchOutlined />}
             allowClear
+            size="middle"
           />
 
           <Select
@@ -1357,7 +1360,8 @@ export const RegularTasks = memo(() => {
                 .includes(input.toLowerCase())
             }
             maxTagCount="responsive"
-            style={{ minWidth: 180, maxWidth: 260 }}
+            size="middle"
+            style={{ minWidth: 170, maxWidth: 240 }}
             options={[
               { value: "in_progress", label: STATUS_LABELS.in_progress },
               { value: "pending", label: STATUS_LABELS.pending },
@@ -1371,136 +1375,154 @@ export const RegularTasks = memo(() => {
 
           <Tooltip title="刷新数据">
             <Button
-              style={{ borderRadius: 12 }}
+              size="middle"
+              style={{ borderRadius: 12, height: 36, minWidth: 36 }}
               icon={<ReloadOutlined spin={isLoading} />}
               onClick={() => handleRefreshData(false)}
             />
           </Tooltip>
           <Dropdown menu={{ items: moreActionsItems }} trigger={["click"]}>
-            <Button style={{ borderRadius: 12 }} icon={<MoreOutlined />} />
+            <Button
+              size="middle"
+              style={{ borderRadius: 12, height: 36, minWidth: 36 }}
+              icon={<MoreOutlined />}
+            />
           </Dropdown>
+          {viewMode === "card" && (
+            <Button
+              icon={<AppstoreOutlined />}
+              onClick={() => setIsCardTaskTrayOpen(true)}
+              style={{ borderRadius: 12, height: 36, paddingInline: 14 }}
+            >
+              任务池
+            </Button>
+          )}
           <Button
             type="primary"
             icon={<PlusOutlined />}
             onClick={handleCreate}
             style={{
-              borderRadius: 14,
-              height: 44,
-              paddingInline: 22,
+              borderRadius: 12,
+              height: 38,
+              paddingInline: 16,
               fontWeight: 700,
-              boxShadow: "0 10px 20px rgba(22,119,255,0.18)",
+              boxShadow: "none",
             }}
           >
-            {viewMode === "card" ? "打开任务池" : "新建任务"}
+            新建任务
           </Button>
         </div>
 
-        {viewMode === "card" ? (
-          <Spin spinning={isLoading}>
-            <RegularTaskOverview
-              tasks={cardBoardTasks}
-              users={users}
-              onTaskClick={handleShowTaskInfo}
-              onTaskEdit={handleEdit}
-              onTaskStatusChange={handleQuickStatusChange}
-              statuses={statuses}
-              isTaskTrayOpen={isCardTaskTrayOpen}
-              onTaskTrayOpenChange={setIsCardTaskTrayOpen}
-              preserveUnknownTaskIds={hasActiveCardBoardFilter}
-              searchKeyword={searchText}
-            />
-          </Spin>
-        ) : (
-          <>
-            {toolbarMode === "style" && (
-              <div
-                className="job-task-toolbar"
-                style={{
-                  marginBottom: 12,
-                  padding: "10px 12px",
-                  backgroundColor: "#fff",
-                  borderRadius: 14,
-                  border: "1px solid #e5e7eb",
-                  boxShadow: "0 6px 18px rgba(15,23,42,0.04)",
-                }}
-              >
-                <StyleToolbar
-                  selectedTaskIds={styleSelectedTaskIds}
-                  currentRowColor={
-                    styleSelectedTaskIds.length === 1
-                      ? rowColors[styleSelectedTaskIds[0]]
-                      : undefined
-                  }
-                  onBackgroundColorSelect={handleSelectionBackgroundColorChange}
-                  onTextColorSelect={handleSelectionTextColorChange}
-                  onApplyPreset={handleApplyPresetTemplate}
-                  onClearAll={handleClearSelectionColors}
-                  selectionMode={styleSelectionMode}
-                  onSelectionModeChange={handleStyleSelectionModeChange}
-                  onClearSelection={handleClearStyleSelection}
-                />
-              </div>
-            )}
-
-            <div
-              style={{
-                backgroundColor: "white",
-                borderRadius: "16px",
-                overflow: "hidden",
-                boxShadow: "0 10px 30px rgba(15, 23, 42, 0.06)",
-                border: "1px solid rgba(226, 232, 240, 0.9)",
-              }}
-            >
+        <div
+          className="job-task-toolbar"
+          style={{
+            ...pageSurfaceStyle,
+            marginBottom: 12,
+          }}
+        >
+          <div
+            style={{
+              padding: viewMode === "card" ? "10px 12px 14px" : "0",
+              backgroundColor: "var(--surface-1)",
+            }}
+          >
+            {viewMode === "card" ? (
               <Spin spinning={isLoading}>
-                <div className="table-scroll-container">
-                  <JobTaskTable
-                    JobTasks={jobTasksTree}
-                    count={count}
-                    isLoading={isLoading}
-                    queryParams={queryParams}
-                    isTreeView={true}
-                    columnsConfig={columnsConfig}
-                    onColumnsConfigChange={setColumnsConfig}
-                    onShowTaskInfo={handleShowTaskInfo}
-                    onEdit={handleEdit}
-                    onDelete={handleDelete}
-                    molds={molds}
-                    products={products}
-                    users={users}
-                    currentUserId={currentUserId}
-                    onAccept={(id: string) =>
-                      useJobTasksStore.getState().accept(id)
-                    }
-                    onComplete={(id: string) =>
-                      useJobTasksStore.getState().complete(id)
-                    }
-                    onArchive={(id: string) =>
-                      useJobTasksStore.getState().archive(id)
-                    }
-                    selectedTaskId={selectedTaskId}
-                    onSelectTask={handleSelectTask}
-                    searchKeyword={searchText}
-                    initialFilters={tableFilters}
-                    initialSort={tableSort}
-                    onFiltersChange={handleTableFiltersChange}
-                    onSortConfigChange={handleTableSortChange}
-                    rowColors={rowColors}
-                    styleSelectionEnabled={
-                      toolbarMode === "style" && styleSelectionMode
-                    }
-                    styleSelectedRowKeys={styleSelectedTaskIds}
-                    onStyleSelectionToggle={handleStyleSelectionToggle}
-                    expandAll={expandAll}
-                    onExpandAllChange={handleExpandAllChange}
-                    batchEditEnabled={batchEditEnabled}
-                    batchSelectedIds={batchSelectedIds}
-                    onBatchSelectionChange={handleBatchSelectionChange}
-                  />
-                </div>
+                <RegularTaskOverview
+                  tasks={cardBoardTasks}
+                  users={users}
+                  onTaskClick={handleShowTaskInfo}
+                  onTaskEdit={handleEdit}
+                  onTaskStatusChange={handleQuickStatusChange}
+                  statuses={statuses}
+                  isTaskTrayOpen={isCardTaskTrayOpen}
+                  onTaskTrayOpenChange={setIsCardTaskTrayOpen}
+                  preserveUnknownTaskIds={hasActiveCardBoardFilter}
+                  searchKeyword={searchText}
+                />
               </Spin>
-            </div>
-          </>
-        )}
+            ) : (
+              <>
+                {toolbarMode === "style" && (
+                  <div
+                    className="job-task-toolbar"
+                    style={{
+                      padding: "8px 12px",
+                      backgroundColor: "var(--surface-2)",
+                      borderBottom: "1px solid var(--border-default)",
+                    }}
+                  >
+                    <StyleToolbar
+                      selectedTaskIds={styleSelectedTaskIds}
+                      currentRowColor={
+                        styleSelectedTaskIds.length === 1
+                          ? rowColors[styleSelectedTaskIds[0]]
+                          : undefined
+                      }
+                      onBackgroundColorSelect={
+                        handleSelectionBackgroundColorChange
+                      }
+                      onTextColorSelect={handleSelectionTextColorChange}
+                      onApplyPreset={handleApplyPresetTemplate}
+                      onClearAll={handleClearSelectionColors}
+                      selectionMode={styleSelectionMode}
+                      onSelectionModeChange={handleStyleSelectionModeChange}
+                      onClearSelection={handleClearStyleSelection}
+                    />
+                  </div>
+                )}
+
+                <Spin spinning={isLoading}>
+                  <div className="table-scroll-container">
+                    <JobTaskTable
+                      JobTasks={jobTasksTree}
+                      count={count}
+                      isLoading={isLoading}
+                      queryParams={queryParams}
+                      isTreeView={true}
+                      columnsConfig={columnsConfig}
+                      onColumnsConfigChange={setColumnsConfig}
+                      onShowTaskInfo={handleShowTaskInfo}
+                      onEdit={handleEdit}
+                      onDelete={handleDelete}
+                      molds={molds}
+                      products={products}
+                      users={users}
+                      currentUserId={currentUserId}
+                      onAccept={(id: string) =>
+                        useJobTasksStore.getState().accept(id)
+                      }
+                      onComplete={(id: string) =>
+                        useJobTasksStore.getState().complete(id)
+                      }
+                      onArchive={(id: string) =>
+                        useJobTasksStore.getState().archive(id)
+                      }
+                      selectedTaskId={selectedTaskId}
+                      onSelectTask={handleSelectTask}
+                      searchKeyword={searchText}
+                      initialFilters={tableFilters}
+                      initialSort={tableSort}
+                      onFiltersChange={handleTableFiltersChange}
+                      onSortConfigChange={handleTableSortChange}
+                      rowColors={rowColors}
+                      styleSelectionEnabled={
+                        toolbarMode === "style" && styleSelectionMode
+                      }
+                      styleSelectedRowKeys={styleSelectedTaskIds}
+                      onStyleSelectionToggle={handleStyleSelectionToggle}
+                      expandAll={expandAll}
+                      onExpandAllChange={handleExpandAllChange}
+                      batchEditEnabled={batchEditEnabled}
+                      batchSelectedIds={batchSelectedIds}
+                      onBatchSelectionChange={handleBatchSelectionChange}
+                    />
+                  </div>
+                </Spin>
+              </>
+            )}
+          </div>
+        </div>
       </div>
 
       <button
@@ -1555,60 +1577,27 @@ export const RegularTasks = memo(() => {
         />
       )}
 
-      {isSimpleMode ? (
-        <SimpleJobTaskForm
-          visible={isFormVisible}
-          editingRecord={editingRecord}
-          form={form}
-          onClose={handleFormClose}
-          onFinish={handleFormSubmit}
-          statuses={statuses}
-          productUpdateStatuses={productUpdateStatuses}
-          taskTypes={taskTypes}
-          users={users}
-          onDelete={handleDelete}
-          onSwitchToDetailed={() => setIsSimpleMode(false)}
-          availableParentTasks={(() => {
-            const tasks = getAllTasks();
-            console.log("📋 Available parent tasks (simple):", tasks);
-            return tasks;
-          })()} // 简单模式同样传入可选父任务
-          onBatchCreate={handleBatchCreate} // 批量创建回调
-          onRefreshUsers={handleRefreshUsers}
-        />
-      ) : (
-        <JobTaskForm
-          visible={isFormVisible}
-          editingRecord={editingRecord}
-          form={form}
-          onClose={handleFormClose}
-          onFinish={handleFormSubmit}
-          molds={molds}
-          products={products}
-          users={users}
-          statuses={statuses}
-          productUpdateStatuses={productUpdateStatuses}
-          drawingUploadStatuses={drawingUploadStatuses}
-          priorities={priorities}
-          taskTypes={taskTypes}
-          onDelete={handleDelete}
-          availableParentTasks={(() => {
-            const tasks = getAllTasks();
-            return tasks;
-          })()} // 传入所有任务作为可选父任务，因为任何任务都可以成为父任务
-          isSimpleMode={isSimpleMode}
-          onModeChange={setIsSimpleMode}
-          onRefreshUsers={handleRefreshUsers}
-        />
-      )}
-
-      <JobTaskModals
-        isTaskModalVisible={isTaskModalVisible}
-        selectedTask={selectedTask}
-        onCloseTaskModal={handleCloseTaskModal}
+      <JobTaskForm
+        open={taskModalMode !== null}
+        mode={taskModalMode}
+        task={activeTask}
+        form={form}
+        onClose={handleTaskModalClose}
+        onFinish={handleFormSubmit}
         molds={molds}
         products={products}
         users={users}
+        statuses={statuses}
+        productUpdateStatuses={productUpdateStatuses}
+        drawingUploadStatuses={drawingUploadStatuses}
+        priorities={priorities}
+        taskTypes={taskTypes}
+        onDelete={handleDelete}
+        onBatchCreate={handleBatchCreate}
+        availableParentTasks={getAllTasks()}
+        onRefreshUsers={handleRefreshUsers}
+        onRequestEdit={handleRequestEdit}
+        onCancelEdit={handleCancelEdit}
       />
 
       <JobTaskSettings

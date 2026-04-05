@@ -60,6 +60,8 @@ interface ProductTableProps {
   afterSearchContent?: ReactNode;
   actionExtras?: ReactNode;
   productStatuses?: Record<string, string>;
+  openOnDoubleClick?: boolean;
+  onShowRelatedMold?: (mold: Mold) => void;
 }
 
 export const ProductTable = memo(
@@ -87,19 +89,13 @@ export const ProductTable = memo(
     afterSearchContent,
     actionExtras,
     productStatuses = {},
+    openOnDoubleClick = false,
+    onShowRelatedMold,
   }: ProductTableProps) => {
     const isActionsEnabled = showActions !== false;
     const isResetEnabled = showReset !== false;
     const isCompact = density === "compact";
     const hasAfterSearchContent = Boolean(afterSearchContent);
-    const searchBottomSpacing = hasAfterSearchContent
-      ? isCompact
-        ? 6
-        : 10
-      : isCompact
-        ? 8
-        : 16;
-    const afterSearchSpacing = isCompact ? 8 : 12;
     const tokenFromStore = useAuthStore((state) => state.token);
     const token =
       tokenFromStore ||
@@ -154,6 +150,7 @@ export const ProductTable = memo(
       useState<Product | null>(null);
     const [isMoldModalVisible, setIsMoldModalVisible] = useState(false);
     const [selectedMold, setSelectedMold] = useState<Mold | null>(null);
+    const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
 
     const [tableFilters, setTableFilters] = useState<Record<string, any[]>>({});
     const [tableSort, setTableSort] = useState<{
@@ -315,7 +312,23 @@ export const ProductTable = memo(
     }, [filteredProducts, getSortValue, tableSort]);
 
     const handleRowClick = (record: Product, event?: React.MouseEvent) => {
-      // 如果点击的是图片相关元素，不触发行点击事件
+      if (event) {
+        const target = event.target as HTMLElement;
+        const isImageClick =
+          target.closest(".ant-image") ||
+          target.tagName === "IMG" ||
+          target.closest("[data-image-container]");
+        if (isImageClick) {
+          return;
+        }
+      }
+      setSelectedRowId(record.id);
+    };
+
+    const handleRowDoubleClick = (
+      record: Product,
+      event?: React.MouseEvent,
+    ) => {
       if (event) {
         const target = event.target as HTMLElement;
         const isImageClick =
@@ -375,6 +388,10 @@ export const ProductTable = memo(
       (mold: Mold, event?: React.MouseEvent) => {
         try {
           if (event) event.stopPropagation();
+          if (onShowRelatedMold) {
+            onShowRelatedMold(mold);
+            return mold;
+          }
           setSelectedMold(mold);
           setIsMoldModalVisible(true);
           return mold;
@@ -383,7 +400,7 @@ export const ProductTable = memo(
           return mold;
         }
       },
-      [],
+      [onShowRelatedMold],
     );
 
     const formatSpecificationValue = useCallback((value: any) => {
@@ -807,14 +824,17 @@ export const ProductTable = memo(
     ]);
 
     return (
-      <div style={{ padding: isCompact ? 16 : 24 }}>
-        {/* 搜索和操作区域 */}
+      <div
+        className="theme-panel"
+        style={{
+          borderRadius: 22,
+          overflow: "hidden",
+        }}
+      >
         <div
-          className="theme-toolbar"
           style={{
-            marginBottom: searchBottomSpacing,
-            padding: isCompact ? 12 : 16,
-            borderRadius: 16,
+            padding: isCompact ? "10px 12px" : "12px 14px",
+            borderBottom: "1px solid var(--border-default)",
           }}
         >
           <Row gutter={isCompact ? 8 : 16} align="middle">
@@ -822,6 +842,7 @@ export const ProductTable = memo(
               <Input.Search
                 placeholder="搜索产品编号、名称、类型等"
                 allowClear
+                size={isCompact ? "middle" : "large"}
                 value={searchText}
                 onChange={(e) => handleSearchChange(e.target.value)}
                 onSearch={onSearch}
@@ -836,23 +857,24 @@ export const ProductTable = memo(
                     type="primary"
                     icon={<PlusOutlined />}
                     onClick={onAdd}
+                    size={isCompact ? "middle" : "large"}
                   >
-                    添加产品
+                    新建产品
                   </Button>
                 )}
               </Space>
             </Col>
           </Row>
+          {hasAfterSearchContent && (
+            <div style={{ marginTop: isCompact ? 8 : 10 }}>
+              {afterSearchContent}
+            </div>
+          )}
         </div>
-        {hasAfterSearchContent && (
-          <div style={{ marginBottom: afterSearchSpacing }}>
-            {afterSearchContent}
-          </div>
-        )}
 
-        {/* 表格 */}
         <Spin spinning={isLoading}>
           <Table
+            className="theme-entity-table"
             columns={visibleColumns}
             dataSource={sortedProducts}
             rowKey="id"
@@ -868,8 +890,14 @@ export const ProductTable = memo(
                 `第 ${range[0]}-${range[1]} 条/共 ${total} 条`,
             }}
             onChange={onTableChange}
+            rowClassName={(record) =>
+              record.id === selectedRowId ? "row-selected" : ""
+            }
             onRow={(record) => ({
               onClick: (e) => handleRowClick(record, e),
+              onDoubleClick: openOnDoubleClick
+                ? (e) => handleRowDoubleClick(record, e)
+                : undefined,
               onContextMenu: isActionsEnabled
                 ? (e) => handleContextMenu(e, record)
                 : undefined,
@@ -967,16 +995,18 @@ export const ProductTable = memo(
           }}
         />
 
-        <Modal
-          title={selectedMold?.mold_name || "模具详情"}
-          open={isMoldModalVisible}
-          onCancel={() => setIsMoldModalVisible(false)}
-          footer={null}
-          width={900}
-          destroyOnHidden
-        >
-          {selectedMold ? <MoldInfoDisplay mold={selectedMold} /> : null}
-        </Modal>
+        {!onShowRelatedMold && (
+          <Modal
+            title={selectedMold?.mold_name || "模具详情"}
+            open={isMoldModalVisible}
+            onCancel={() => setIsMoldModalVisible(false)}
+            footer={null}
+            width={900}
+            destroyOnHidden
+          >
+            {selectedMold ? <MoldInfoDisplay mold={selectedMold} /> : null}
+          </Modal>
+        )}
       </div>
     );
   },

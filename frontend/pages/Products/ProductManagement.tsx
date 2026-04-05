@@ -1,5 +1,5 @@
 import { useEffect, useState, memo, useCallback, useRef, useMemo } from "react";
-import { Alert, Switch, Tabs, message } from "antd";
+import { Alert, Form, Modal, Switch, Tabs } from "antd";
 import type { TabsProps } from "antd";
 import { FilterOutlined } from "@ant-design/icons";
 import { useProductsStore } from "../../stores/slice/useProductsStore";
@@ -8,12 +8,15 @@ import { useMoldsStore } from "../../stores/slice/useMoldsStore";
 import { usePlasticsStore } from "../../stores/slice/usePlasticsStore";
 import { useQuotationsStore } from "../../stores/slice/useQuotationsStore";
 import { Product } from "../../api/slice/product/types";
+import type { Mold } from "../../api/slice/mold/types";
 import { userSettingApi } from "../../api/slice/user-setting";
 import { type ProductFilterConfig } from "../../api/slice/user-setting/types";
-import { ProductTable, ProductForm, ProductModals } from "./components";
+import { ProductTable, ProductWorkspaceModal } from "./components";
 import { debounce, type DebouncedFunction } from "../../common/utils/debounce";
+import type { ManagementWorkspaceMode } from "../../components/slice/ManagementWorkspaceModal";
 
 export const ProductManagement = memo(() => {
+  const [modalForm] = Form.useForm();
   const {
     products,
     count,
@@ -33,18 +36,14 @@ export const ProductManagement = memo(() => {
   const { plastics, fetchPlastics } = usePlasticsStore();
   const { quotations, fetchQuotations } = useQuotationsStore();
 
-  // 产品表单状态
-  const [isFormVisible, setIsFormVisible] = useState(false);
-  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
-
-  // 搜索状态
   const [searchText, setSearchText] = useState("");
   const [isTypeFilterVisible, setIsTypeFilterVisible] = useState(false);
   const [activeType, setActiveType] = useState("");
-
-  // Modal状态
-  const [isProductModalVisible, setIsProductModalVisible] = useState(false);
-  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [modalMode, setModalMode] = useState<ManagementWorkspaceMode | null>(
+    null,
+  );
+  const [activeProduct, setActiveProduct] = useState<Product | null>(null);
+  const [relatedMold, setRelatedMold] = useState<Mold | null>(null);
   const isFilterLoadedRef = useRef(false);
   const saveFilterTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const debouncedSearchRef = useRef<DebouncedFunction<
@@ -129,7 +128,6 @@ export const ProductManagement = memo(() => {
     };
   }, [searchText]);
 
-  // 表格相关处理
   const handleTableChange = (pagination: any) => {
     setQueryParams({
       page: pagination.current,
@@ -137,34 +135,123 @@ export const ProductManagement = memo(() => {
     });
   };
 
-  // 表单相关处理
-  const handleShowForm = (product: Product | null = null) => {
-    setEditingProduct(product);
-    setIsFormVisible(true);
-  };
+  const closeWorkspaceModal = useCallback(() => {
+    setModalMode(null);
+    setActiveProduct(null);
+    setRelatedMold(null);
+    modalForm.resetFields();
+  }, [modalForm]);
 
-  const handleFormClose = () => {
-    setIsFormVisible(false);
-    setEditingProduct(null);
-  };
+  const handleOpenCreate = useCallback(() => {
+    setActiveProduct(null);
+    setRelatedMold(null);
+    setModalMode("create");
+  }, []);
 
-  const handleFormSubmit = async (submitData: any) => {
-    try {
-      const previousMoldId = editingProduct?.mold_id || null;
-      if (editingProduct) {
-        await updateProduct({ ...submitData, id: editingProduct.id });
-      } else {
-        await createProduct(submitData);
+  const handleOpenView = useCallback((product: Product) => {
+    setActiveProduct(product);
+    setRelatedMold(null);
+    setModalMode("view");
+  }, []);
+
+  const handleOpenEdit = useCallback((product: Product) => {
+    setActiveProduct(product);
+    setRelatedMold(null);
+    setModalMode("edit");
+  }, []);
+
+  const handleOpenRelatedMold = useCallback((mold: Mold) => {
+    setRelatedMold(mold);
+    setModalMode("view");
+  }, []);
+
+  const handleBackFromRelatedMold = useCallback(() => {
+    setRelatedMold(null);
+    setModalMode("view");
+  }, []);
+
+  const normalizeProductForView = useCallback(
+    (base: Product | null, submitData: any, productId: string): Product => ({
+      ...(base || ({} as Product)),
+      ...submitData,
+      id: productId,
+      customer_id: submitData.customer_id ?? base?.customer_id ?? "",
+      quotation_id: submitData.quotation_id ?? base?.quotation_id,
+      mold_id: submitData.mold_id ?? base?.mold_id ?? null,
+      plastic_id: submitData.plastic_id ?? base?.plastic_id,
+      is_active: submitData.is_active ?? base?.is_active ?? true,
+      status: submitData.status ?? base?.status ?? "planning",
+      images: submitData.images ?? base?.images ?? [],
+      specifications: submitData.specifications ?? base?.specifications ?? {},
+      technical_parameters:
+        submitData.technical_parameters ?? base?.technical_parameters ?? {},
+      packaging_info: submitData.packaging_info ?? base?.packaging_info ?? {},
+      design_files: submitData.design_files ?? base?.design_files ?? [],
+      attributes: submitData.attributes ?? base?.attributes ?? {},
+    }),
+    [],
+  );
+
+  const handleWorkspaceSubmit = useCallback(
+    async (submitData: any) => {
+      try {
+        const previousMoldId = activeProduct?.mold_id || null;
+        let persistedProduct: Product | null = null;
+
+        if (activeProduct) {
+          const updatedProduct = await updateProduct({
+            ...submitData,
+            id: activeProduct.id,
+          });
+          persistedProduct = normalizeProductForView(
+            updatedProduct || activeProduct,
+            submitData,
+            activeProduct.id,
+          );
+        } else {
+          await createProduct(submitData);
+          const refreshedProductsState = useProductsStore.getState().products;
+          const createdProduct = [...refreshedProductsState]
+            .reverse()
+            .find(
+              (product) =>
+                product.product_number === submitData.product_number &&
+                product.product_name === submitData.product_name,
+            );
+          if (createdProduct) {
+            persistedProduct = normalizeProductForView(
+              createdProduct,
+              submitData,
+              createdProduct.id,
+            );
+          }
+        }
+
+        const nextMoldId = submitData?.mold_id ?? null;
+        if (previousMoldId !== nextMoldId) {
+          await fetchMolds({ page: 1, size: 999 });
+        }
+        if (persistedProduct) {
+          setActiveProduct(persistedProduct);
+          setRelatedMold(null);
+          setModalMode("view");
+        } else {
+          closeWorkspaceModal();
+        }
+      } catch (e) {
+        console.error("提交失败:", e);
+        throw e;
       }
-      const nextMoldId = submitData?.mold_id ?? null;
-      if (previousMoldId !== nextMoldId) {
-        await fetchMolds({ page: 1, size: 999 });
-      }
-    } catch (e) {
-      console.error("提交失败:", e);
-      throw e;
-    }
-  };
+    },
+    [
+      activeProduct,
+      closeWorkspaceModal,
+      createProduct,
+      fetchMolds,
+      normalizeProductForView,
+      updateProduct,
+    ],
+  );
 
   // 搜索相关处理
   const handleSearch = useCallback(() => {
@@ -261,20 +348,41 @@ export const ProductManagement = memo(() => {
     [setQueryParams],
   );
 
-  // Modal相关处理
-  const handleShowProductInfo = (product: Product) => {
-    setSelectedProduct(product);
-    setIsProductModalVisible(true);
-  };
+  const handleRequestEdit = useCallback(() => {
+    if (!activeProduct || relatedMold) return;
+    setModalMode("edit");
+  }, [activeProduct, relatedMold]);
 
-  const handleDelete = async (id: string) => {
-    try {
-      await deleteProduct(id);
-      message.success("产品删除成功");
-    } catch (e) {
-      message.error("删除失败，请重试");
+  const handleVersionChanged = useCallback(async () => {
+    if (!activeProduct) return;
+    await fetchProducts(queryParams);
+    const refreshedProduct = useProductsStore
+      .getState()
+      .products.find((item) => item.id === activeProduct.id);
+    if (refreshedProduct) {
+      setActiveProduct(refreshedProduct);
     }
-  };
+  }, [activeProduct, fetchProducts, queryParams]);
+
+  const handleCancelEdit = useCallback(() => {
+    if (!activeProduct) {
+      closeWorkspaceModal();
+      return;
+    }
+    setModalMode("view");
+  }, [activeProduct, closeWorkspaceModal]);
+
+  const handleWorkspaceDelete = useCallback(() => {
+    if (!activeProduct) return;
+    Modal.confirm({
+      title: "确定要删除此产品吗？",
+      content: "此操作无法撤销。",
+      onOk: async () => {
+        await deleteProduct(activeProduct.id);
+        closeWorkspaceModal();
+      },
+    });
+  }, [activeProduct, closeWorkspaceModal, deleteProduct]);
 
   if (error) {
     return <Alert message="错误" description={error} type="error" showIcon />;
@@ -292,14 +400,17 @@ export const ProductManagement = memo(() => {
         onSearchChange={handleSearchChange}
         onSearch={handleSearch}
         onReset={handleReset}
-        onShowProductInfo={handleShowProductInfo}
-        onEdit={handleShowForm}
-        onDelete={handleDelete}
-        onAdd={() => handleShowForm()}
+        onShowProductInfo={handleOpenView}
+        onEdit={handleOpenEdit}
+        onDelete={deleteProduct}
+        onAdd={handleOpenCreate}
         onTableChange={handleTableChange}
         showReset={false}
         showSpecificationsColumn={true}
         hiddenColumns={["annual_demand", "unit_cost"]}
+        density="compact"
+        openOnDoubleClick={true}
+        onShowRelatedMold={handleOpenRelatedMold}
         actionExtras={
           <Switch
             checked={isTypeFilterVisible}
@@ -331,23 +442,26 @@ export const ProductManagement = memo(() => {
         }
       />
 
-      <ProductForm
-        visible={isFormVisible}
-        editingProduct={editingProduct}
+      <ProductWorkspaceModal
+        open={Boolean(modalMode)}
+        mode={modalMode}
+        product={activeProduct}
+        relatedMold={relatedMold}
+        form={modalForm}
         customers={customers}
         molds={molds}
         plastics={plastics}
         quotations={quotations}
         productStatuses={productStatuses}
-        onClose={handleFormClose}
-        onSubmit={handleFormSubmit}
-        onDelete={handleDelete}
-      />
-
-      <ProductModals
-        isProductModalVisible={isProductModalVisible}
-        selectedProduct={selectedProduct}
-        onProductModalClose={() => setIsProductModalVisible(false)}
+        onClose={closeWorkspaceModal}
+        onRequestEdit={handleRequestEdit}
+        onCancelEdit={handleCancelEdit}
+        onDelete={handleWorkspaceDelete}
+        onSubmit={handleWorkspaceSubmit}
+        onAfterSubmit={() => undefined}
+        onVersionChanged={handleVersionChanged}
+        onOpenMold={handleOpenRelatedMold}
+        onBack={relatedMold ? handleBackFromRelatedMold : undefined}
       />
     </>
   );

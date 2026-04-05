@@ -346,7 +346,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
         links={[]}
         contentStyle={{
           backgroundColor: "var(--app-bg)",
-          padding: "16px 16px",
+          padding: "8px 10px",
           transition: "all 0.3s",
           overflow: "auto",
           height: "100%",

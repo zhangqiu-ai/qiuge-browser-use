@@ -24,10 +24,11 @@ export const DevelopmentStatus = {
 
 export interface MoldDevelopment {
   id: string;
+  development_number: string;
   stage: string;
   status: string;
   mold_id: string;
-  project_id: string;
+  project_id?: string | null;
   assigned_to_id?: string | null;
   planned_start_date?: string | null;
   planned_end_date?: string | null;
@@ -41,33 +42,45 @@ export interface MoldDevelopment {
   attributes: Record<string, any>;
   created_at: string;
   updated_at: string;
+  history?: MoldDevelopmentHistory[];
 }
 
 export interface MoldDevelopmentCreate {
   stage: string;
   mold_id: string;
-  project_id: string;
+  project_id?: string | null;
   status?: string;
   assigned_to_id?: string | null;
   planned_start_date?: string | null;
   planned_end_date?: string | null;
-  notes?: string | null;
-}
-
-export interface MoldDevelopmentUpdate extends Partial<MoldDevelopmentCreate> {
-  id?: string;
   actual_start_date?: string | null;
   actual_end_date?: string | null;
   progress?: number;
   delay_days?: number;
   issues?: Record<string, any>[];
   attachments?: Record<string, any>[];
+  notes?: string | null;
   attributes?: Record<string, any>;
+}
+
+export interface MoldDevelopmentUpdate extends Partial<MoldDevelopmentCreate> {
+  id?: string;
+}
+
+export interface MoldDevelopmentHistory {
+  id: string;
+  development_id: string;
+  action: string;
+  summary: string;
+  actor_id?: string | null;
+  details: Record<string, any>;
+  created_at: string;
 }
 
 export interface MoldDevelopmentQuery {
   skip?: number;
   limit?: number;
+  keyword?: string;
   mold_id?: string;
   project_id?: string;
   stage?: string;

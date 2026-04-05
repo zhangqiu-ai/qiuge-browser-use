@@ -491,10 +491,11 @@ model Project {
 /// Mold developments
 model Mold_development {
   id                 String    @id @default(uuid())
+  development_number String
   stage              String
   status             String    @default("not_started")
   mold_id            String // Will add foreign key when Mold model exists
-  project_id         String // Will add foreign key when Project model exists
+  project_id         String? // Will add foreign key when Project model exists
   assigned_to_id     String?
   planned_start_date DateTime?
   planned_end_date   DateTime?
@@ -509,6 +510,7 @@ model Mold_development {
   created_at         DateTime  @default(now())
   updated_at         DateTime  @updatedAt
 
+  @@unique([development_number])
   @@index([mold_id])
   @@index([project_id])
   @@index([stage])
@@ -545,6 +547,7 @@ model Mold_modification {
   created_at             DateTime  @default(now())
   updated_at             DateTime  @updatedAt
 
+  @@unique([modification_number])
   @@index([modification_number])
   @@index([mold_id])
   @@index([development_id])
@@ -565,10 +568,39 @@ model Mold_modification_assignee {
   created_at      DateTime @default(now())
   updated_at      DateTime @updatedAt
 
+  @@unique([modification_id, user_id, position_id])
   @@index([modification_id])
   @@index([user_id])
   @@index([position_id])
   @@map("mold_modification_assignee")
+}
+
+model Mold_development_history {
+  id             String   @id @default(uuid())
+  development_id String
+  action         String
+  summary        String
+  actor_id       String?
+  details        String   @default("{}") // JSON string for SQLite
+  created_at     DateTime @default(now())
+
+  @@index([development_id, created_at])
+  @@index([actor_id])
+  @@map("mold_development_history")
+}
+
+model Mold_modification_history {
+  id              String   @id @default(uuid())
+  modification_id String
+  action          String
+  summary         String
+  actor_id        String?
+  details         String   @default("{}") // JSON string for SQLite
+  created_at      DateTime @default(now())
+
+  @@index([modification_id, created_at])
+  @@index([actor_id])
+  @@map("mold_modification_history")
 }
 
 /// Customers

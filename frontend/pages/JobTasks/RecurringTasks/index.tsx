@@ -372,59 +372,94 @@ export const RecurringTasks = memo(() => {
     return <Alert message="错误" description={error} type="error" showIcon />;
   }
 
+  const summaryCardStyle = {
+    backgroundColor: "var(--surface-1)",
+    border: "1px solid var(--border-default)",
+    borderRadius: 18,
+    boxShadow: "var(--shadow-soft)",
+  };
+
+  const pageSurfaceStyle = {
+    backgroundColor: "var(--surface-1)",
+    border: "1px solid var(--border-default)",
+    borderRadius: 20,
+    boxShadow: "var(--shadow-soft)",
+    overflow: "hidden" as const,
+  };
+
   return (
     <div
-      style={{ padding: 24, backgroundColor: "#fafafa", minHeight: "100vh" }}
+      style={{
+        backgroundColor: "var(--app-bg)",
+        minHeight: "100%",
+        paddingBottom: 72,
+      }}
     >
       {/* 统计卡片 */}
       <Row gutter={16} style={{ marginBottom: 16 }}>
         <Col xs={12} sm={6}>
-          <Card size="small" loading={statisticsLoading}>
+          <Card
+            size="small"
+            loading={statisticsLoading}
+            style={summaryCardStyle}
+            styles={{ body: { padding: "14px 18px" } }}
+          >
             <Statistic
               title="全部任务"
               value={statistics?.total || 0}
               prefix={<SyncOutlined style={{ color: "#1890ff" }} />}
+              valueStyle={{ fontSize: 22 }}
             />
           </Card>
         </Col>
         <Col xs={12} sm={6}>
-          <Card size="small" loading={statisticsLoading}>
+          <Card
+            size="small"
+            loading={statisticsLoading}
+            style={summaryCardStyle}
+            styles={{ body: { padding: "14px 18px" } }}
+          >
             <Statistic
               title="活跃中"
               value={statistics?.active || 0}
               prefix={<ClockCircleOutlined style={{ color: "#52c41a" }} />}
-              valueStyle={{ color: "#52c41a" }}
+              valueStyle={{ color: "#52c41a", fontSize: 22 }}
             />
           </Card>
         </Col>
         <Col xs={12} sm={6}>
-          <Card size="small" loading={statisticsLoading}>
+          <Card
+            size="small"
+            loading={statisticsLoading}
+            style={summaryCardStyle}
+            styles={{ body: { padding: "14px 18px" } }}
+          >
             <Statistic
               title="已暂停"
               value={statistics?.paused || 0}
               prefix={<PauseCircleOutlined style={{ color: "#faad14" }} />}
-              valueStyle={{ color: "#faad14" }}
+              valueStyle={{ color: "#faad14", fontSize: 22 }}
             />
           </Card>
         </Col>
         <Col xs={12} sm={6}>
-          <Card size="small" loading={statisticsLoading}>
+          <Card
+            size="small"
+            loading={statisticsLoading}
+            style={summaryCardStyle}
+            styles={{ body: { padding: "14px 18px" } }}
+          >
             <Statistic
               title="今日执行"
               value={statistics?.today_executions || 0}
               prefix={<CheckCircleOutlined style={{ color: "#722ed1" }} />}
-              valueStyle={{ color: "#722ed1" }}
+              valueStyle={{ color: "#722ed1", fontSize: 22 }}
             />
           </Card>
         </Col>
       </Row>
 
-      {/* 工具栏 */}
-      <Card
-        size="small"
-        style={{ marginBottom: 16 }}
-        styles={{ body: { padding: "12px 16px" } }}
-      >
+      <div style={pageSurfaceStyle}>
         <div
           style={{
             display: "flex",
@@ -432,13 +467,16 @@ export const RecurringTasks = memo(() => {
             justifyContent: "space-between",
             flexWrap: "wrap",
             gap: 12,
+            padding: "12px 14px",
+            backgroundColor: "var(--surface-1)",
+            borderBottom: "1px solid var(--border-default)",
           }}
         >
           <Space wrap>
-            {/* 视图模式切换 */}
             <Segmented
               value={viewMode}
               onChange={handleViewModeChange}
+              size="middle"
               options={[
                 {
                   value: "all",
@@ -456,17 +494,19 @@ export const RecurringTasks = memo(() => {
               placeholder="搜索任务标题、内容..."
               value={searchText}
               onChange={(e) => handleSearch(e.target.value)}
-              style={{ width: 260 }}
+              style={{ width: 240 }}
               prefix={<SearchOutlined />}
               allowClear
               onClear={() => handleSearch("")}
+              size="middle"
             />
             <Select
               placeholder="状态筛选"
               value={statusFilter}
               onChange={handleStatusChange}
               allowClear
-              style={{ width: 100 }}
+              size="middle"
+              style={{ width: 96 }}
               options={Object.entries(RECURRING_TASK_STATUS_LABELS).map(
                 ([value, label]) => ({ value, label }),
               )}
@@ -476,27 +516,36 @@ export const RecurringTasks = memo(() => {
               value={recurrenceTypeFilter}
               onChange={handleRecurrenceTypeChange}
               allowClear
-              style={{ width: 110 }}
+              size="middle"
+              style={{ width: 106 }}
               options={Object.entries(RECURRENCE_TYPE_LABELS).map(
                 ([value, label]) => ({ value, label }),
               )}
             />
           </Space>
           <Space>
-            <Button icon={<ReloadOutlined />} onClick={handleRefresh}></Button>
+            <Button
+              size="middle"
+              style={{ height: 36, minWidth: 36 }}
+              icon={<ReloadOutlined />}
+              onClick={handleRefresh}
+            ></Button>
             <Button
               type="primary"
               icon={<PlusOutlined />}
               onClick={handleCreate}
+              style={{
+                boxShadow: "none",
+                height: 38,
+                paddingInline: 16,
+                borderRadius: 12,
+              }}
             >
               新建循环任务
             </Button>
           </Space>
         </div>
-      </Card>
 
-      {/* 表格 */}
-      <Card styles={{ body: { padding: 0 } }}>
         <Spin spinning={isLoading}>
           <RecurringTaskTable
             dataSource={recurringTasks}
@@ -517,7 +566,7 @@ export const RecurringTasks = memo(() => {
             searchKeyword={searchText}
           />
         </Spin>
-      </Card>
+      </div>
 
       {/* 表单弹窗 */}
       <RecurringTaskForm

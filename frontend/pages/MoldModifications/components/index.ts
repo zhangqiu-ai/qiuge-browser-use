@@ -1,3 +1,4 @@
 export { MoldModificationTable } from "./MoldModificationTable";
 export { MoldModificationForm } from "./MoldModificationForm";
-export { MoldModificationModals } from "./MoldModificationModals";
+export { MoldModificationInfoPanel } from "./MoldModificationInfoPanel";
+export { MoldModificationWorkspaceModal } from "./MoldModificationWorkspaceModal";

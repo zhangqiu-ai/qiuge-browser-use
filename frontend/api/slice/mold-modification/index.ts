@@ -1,6 +1,12 @@
 import { myAxios } from "../../../common/utils";
 import { ApiResponse, CountResponse } from "../types";
-import { MoldModification, MoldModificationQuery } from "./types";
+import {
+  MoldModification,
+  MoldModificationQuery,
+  AssigneeInput,
+  CreateMoldModificationRequest,
+  UpdateMoldModificationRequest,
+} from "./types";
 import config from "../../../../config";
 
 const { moldModification: moldModificationApi } = config.apiPaths;
@@ -18,12 +24,14 @@ export const moldModificationService = {
 
   getMoldModification: async (id: string) => {
     const url = moldModificationApi.getOne.replace("{id}", id);
-    const response = await myAxios.get<ApiResponse<MoldModification>>(url);
+    const response = await myAxios.get<MoldModification>(url);
     return response.data;
   },
 
-  createMoldModification: async (data: Partial<MoldModification>) => {
-    const response = await myAxios.post<ApiResponse<MoldModification>>(
+  createMoldModification: async (
+    data: CreateMoldModificationRequest & { assignees?: AssigneeInput[] },
+  ) => {
+    const response = await myAxios.post<MoldModification>(
       moldModificationApi.create,
       data,
     );
@@ -32,19 +40,37 @@ export const moldModificationService = {
 
   updateMoldModification: async (
     id: string,
-    data: Partial<MoldModification>,
+    data: UpdateMoldModificationRequest & { assignees?: AssigneeInput[] },
   ) => {
     const url = moldModificationApi.update.replace("{id}", id);
-    const response = await myAxios.put<ApiResponse<MoldModification>>(
-      url,
-      data,
-    );
+    const response = await myAxios.put<MoldModification>(url, data);
     return response.data;
   },
 
   deleteMoldModification: async (id: string) => {
     const url = moldModificationApi.delete.replace("{id}", id);
     const response = await myAxios.delete<ApiResponse<null>>(url);
+    return response.data;
+  },
+
+  getStatuses: async (): Promise<Record<string, string>> => {
+    const response = await myAxios.get<Record<string, string>>(
+      moldModificationApi.getStatuses,
+    );
+    return response.data;
+  },
+
+  getReasonTypes: async (): Promise<Record<string, string>> => {
+    const response = await myAxios.get<Record<string, string>>(
+      moldModificationApi.getReasonTypes,
+    );
+    return response.data;
+  },
+
+  getRoleTypes: async (): Promise<Record<string, string>> => {
+    const response = await myAxios.get<Record<string, string>>(
+      moldModificationApi.getRoleTypes,
+    );
     return response.data;
   },
 };

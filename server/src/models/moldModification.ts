@@ -67,10 +67,11 @@ export interface MoldModification {
   updated_at: string;
   // Assignees will be loaded separately
   assignees?: MoldModificationAssignee[];
+  history?: MoldModificationHistory[];
 }
 
 export interface MoldModificationCreate {
-  modification_number: string;
+  modification_number?: string;
   reason_type: string;
   reason_description: string;
   mold_id: string;
@@ -82,21 +83,22 @@ export interface MoldModificationCreate {
   estimated_cost?: number | null;
   priority?: number;
   notes?: string | null;
-}
-
-export interface MoldModificationUpdate
-  extends Partial<MoldModificationCreate> {
-  id?: string;
+  status?: string;
   actual_start_date?: string | null;
   actual_end_date?: string | null;
   actual_cost?: number | null;
-  status?: string;
   verification_method?: string | null;
   verification_result?: Record<string, any> | null;
   attachments?: Record<string, any>[];
   technical_requirements?: string | null;
   quality_standards?: string | null;
   attributes?: Record<string, any>;
+  assignees?: AssigneeCreate[];
+}
+
+export interface MoldModificationUpdate
+  extends Partial<MoldModificationCreate> {
+  id?: string;
 }
 
 export interface MoldModificationQuery {
@@ -107,6 +109,8 @@ export interface MoldModificationQuery {
   development_id?: string;
   reason_type?: string;
   status?: string;
+  priority?: number;
+  assigned_to_id?: string;
   start_date?: string;
   end_date?: string;
 }
@@ -122,4 +126,14 @@ export interface AssigneeUpdate {
   position_id?: string;
   is_primary?: boolean;
   notes?: string | null;
+}
+
+export interface MoldModificationHistory {
+  id: string;
+  modification_id: string;
+  action: string;
+  summary: string;
+  actor_id?: string | null;
+  details: Record<string, any>;
+  created_at: string;
 }

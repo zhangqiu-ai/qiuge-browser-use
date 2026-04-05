@@ -9,6 +9,7 @@ import {
   AssigneeUpdate,
 } from "../models/moldModification";
 import { AuthMiddleware } from "../middleware/authMiddleware";
+import { getServiceErrorPayload } from "../utils/serviceError";
 
 const apiPaths = config.apiPaths;
 
@@ -28,58 +29,67 @@ export class MoldModificationRoutes {
   }
 
   private setupRoutes() {
-    // All routes require authentication
-    const moldModificationsBasePath = apiPaths.moldModification.getAll;
+    const basePath = apiPaths.moldModification.getAll;
     this.router.use(
-      moldModificationsBasePath,
+      basePath,
       this.authMiddleware.authenticateToken,
-    );
-    this.router.use(
-      moldModificationsBasePath,
       this.authMiddleware.requireLicensedModule("mold_management"),
     );
 
-    // CRUD endpoints
-    this.router.get(apiPaths.moldModification.getAll, this.list.bind(this));
+    this.router.get(
+      apiPaths.moldModification.getAll,
+      this.authMiddleware.requirePermission("mold:modification:read"),
+      this.list.bind(this),
+    );
+    this.router.get(
+      apiPaths.moldModification.getStatuses,
+      this.authMiddleware.requirePermission("mold:modification:read"),
+      this.getStatuses.bind(this),
+    );
+    this.router.get(
+      apiPaths.moldModification.getReasonTypes,
+      this.authMiddleware.requirePermission("mold:modification:read"),
+      this.getReasonTypes.bind(this),
+    );
+    this.router.get(
+      apiPaths.moldModification.getRoleTypes,
+      this.authMiddleware.requirePermission("mold:modification:read"),
+      this.getRoleTypes.bind(this),
+    );
     this.router.get(
       apiPaths.moldModification.getOne.replace("{id}", ":id"),
+      this.authMiddleware.requirePermission("mold:modification:read"),
       this.getOne.bind(this),
     );
-    this.router.post(apiPaths.moldModification.create, this.create.bind(this));
+    this.router.post(
+      apiPaths.moldModification.create,
+      this.authMiddleware.requirePermission("mold:modification:create"),
+      this.create.bind(this),
+    );
     this.router.put(
       apiPaths.moldModification.update.replace("{id}", ":id"),
+      this.authMiddleware.requirePermission("mold:modification:update"),
       this.update.bind(this),
     );
     this.router.delete(
       apiPaths.moldModification.delete.replace("{id}", ":id"),
+      this.authMiddleware.requirePermission("mold:modification:delete"),
       this.remove.bind(this),
     );
 
-    // Statuses, reason types, and role types endpoints
-    this.router.get(
-      "/api/v1/mold-modifications/statuses",
-      this.getStatuses.bind(this),
-    );
-    this.router.get(
-      "/api/v1/mold-modifications/reason-types",
-      this.getReasonTypes.bind(this),
-    );
-    this.router.get(
-      "/api/v1/mold-modifications/role-types",
-      this.getRoleTypes.bind(this),
-    );
-
-    // Assignee management endpoints
     this.router.post(
       "/api/v1/mold-modifications/:id/assignees",
+      this.authMiddleware.requirePermission("mold:modification:update"),
       this.addAssignee.bind(this),
     );
     this.router.put(
       "/api/v1/mold-modifications/:id/assignees/:assigneeId",
+      this.authMiddleware.requirePermission("mold:modification:update"),
       this.updateAssignee.bind(this),
     );
     this.router.delete(
       "/api/v1/mold-modifications/:id/assignees/:assigneeId",
+      this.authMiddleware.requirePermission("mold:modification:update"),
       this.removeAssignee.bind(this),
     );
   }
@@ -94,6 +104,10 @@ export class MoldModificationRoutes {
         development_id: (req.query.development_id as string) || undefined,
         reason_type: (req.query.reason_type as string) || undefined,
         status: (req.query.status as string) || undefined,
+        priority: req.query.priority
+          ? parseInt(String(req.query.priority), 10)
+          : undefined,
+        assigned_to_id: (req.query.assigned_to_id as string) || undefined,
         start_date: (req.query.start_date as string) || undefined,
         end_date: (req.query.end_date as string) || undefined,
       };
@@ -101,7 +115,8 @@ export class MoldModificationRoutes {
       res.json(result);
     } catch (e: any) {
       console.error("List mold modifications error:", e);
-      res.status(500).json({ error: e.message || "failed" });
+      const { statusCode, payload } = getServiceErrorPayload(e);
+      res.status(statusCode).json(payload);
     }
   }
 
@@ -109,21 +124,26 @@ export class MoldModificationRoutes {
     try {
       const { id } = req.params;
       const data = await this.service.getById(id);
-      if (!data) return res.status(404).json({ error: "not found" });
+      if (!data) {
+        res.status(404).json({ error: "记录不存在", message: "记录不存在" });
+        return;
+      }
       res.json(data);
     } catch (e: any) {
-      res.status(500).json({ error: e.message || "failed" });
+      const { statusCode, payload } = getServiceErrorPayload(e);
+      res.status(statusCode).json(payload);
     }
   }
 
   private async create(req: Request, res: Response) {
     try {
       const body: MoldModificationCreate = req.body;
-      const data = await this.service.create(body);
+      const data = await this.service.create(body, req.user?.sub);
       res.status(201).json(data);
     } catch (e: any) {
       console.error("Create mold modification error:", e);
-      res.status(400).json({ error: e.message || "create failed" });
+      const { statusCode, payload } = getServiceErrorPayload(e);
+      res.status(statusCode).json(payload);
     }
   }
 
@@ -131,22 +151,24 @@ export class MoldModificationRoutes {
     try {
       const { id } = req.params;
       const body: MoldModificationUpdate = req.body;
-      const data = await this.service.update(id, body);
+      const data = await this.service.update(id, body, req.user?.sub);
       res.json(data);
     } catch (e: any) {
       console.error("Update mold modification error:", e);
-      res.status(400).json({ error: e.message || "update failed" });
+      const { statusCode, payload } = getServiceErrorPayload(e);
+      res.status(statusCode).json(payload);
     }
   }
 
   private async remove(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      await this.service.remove(id);
+      await this.service.remove(id, req.user?.sub);
       res.status(204).send();
     } catch (e: any) {
       console.error("Delete mold modification error:", e);
-      res.status(400).json({ error: e.message || "delete failed" });
+      const { statusCode, payload } = getServiceErrorPayload(e);
+      res.status(statusCode).json(payload);
     }
   }
 
@@ -156,7 +178,8 @@ export class MoldModificationRoutes {
       res.json(data);
     } catch (e: any) {
       console.error("Get modification statuses error:", e);
-      res.status(500).json({ error: e.message || "failed" });
+      const { statusCode, payload } = getServiceErrorPayload(e);
+      res.status(statusCode).json(payload);
     }
   }
 
@@ -166,7 +189,8 @@ export class MoldModificationRoutes {
       res.json(data);
     } catch (e: any) {
       console.error("Get modification reason types error:", e);
-      res.status(500).json({ error: e.message || "failed" });
+      const { statusCode, payload } = getServiceErrorPayload(e);
+      res.status(statusCode).json(payload);
     }
   }
 
@@ -176,7 +200,8 @@ export class MoldModificationRoutes {
       res.json(data);
     } catch (e: any) {
       console.error("Get modification role types error:", e);
-      res.status(500).json({ error: e.message || "failed" });
+      const { statusCode, payload } = getServiceErrorPayload(e);
+      res.status(statusCode).json(payload);
     }
   }
 
@@ -184,11 +209,12 @@ export class MoldModificationRoutes {
     try {
       const { id } = req.params;
       const body: AssigneeCreate = req.body;
-      const data = await this.service.addAssignee(id, body);
+      const data = await this.service.addAssignee(id, body, req.user?.sub);
       res.json(data);
     } catch (e: any) {
       console.error("Add assignee error:", e);
-      res.status(400).json({ error: e.message || "add assignee failed" });
+      const { statusCode, payload } = getServiceErrorPayload(e);
+      res.status(statusCode).json(payload);
     }
   }
 
@@ -196,22 +222,33 @@ export class MoldModificationRoutes {
     try {
       const { id, assigneeId } = req.params;
       const body: AssigneeUpdate = req.body;
-      const data = await this.service.updateAssignee(id, assigneeId, body);
+      const data = await this.service.updateAssignee(
+        id,
+        assigneeId,
+        body,
+        req.user?.sub,
+      );
       res.json(data);
     } catch (e: any) {
       console.error("Update assignee error:", e);
-      res.status(400).json({ error: e.message || "update assignee failed" });
+      const { statusCode, payload } = getServiceErrorPayload(e);
+      res.status(statusCode).json(payload);
     }
   }
 
   private async removeAssignee(req: Request, res: Response) {
     try {
       const { id, assigneeId } = req.params;
-      const data = await this.service.removeAssignee(id, assigneeId);
+      const data = await this.service.removeAssignee(
+        id,
+        assigneeId,
+        req.user?.sub,
+      );
       res.json(data);
     } catch (e: any) {
       console.error("Remove assignee error:", e);
-      res.status(400).json({ error: e.message || "remove assignee failed" });
+      const { statusCode, payload } = getServiceErrorPayload(e);
+      res.status(statusCode).json(payload);
     }
   }
 

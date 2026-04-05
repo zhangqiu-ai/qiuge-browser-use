@@ -126,6 +126,35 @@ body {
   background: var(--surface-2);
 }
 
+.theme-entity-table .ant-table {
+  background: transparent;
+}
+
+.theme-entity-table .ant-table-thead > tr > th {
+  background: var(--surface-2) !important;
+  color: var(--text-primary) !important;
+}
+
+.theme-entity-table .ant-table-tbody > tr.row-selected > td {
+  background: color-mix(
+    in srgb,
+    var(--accent) 14%,
+    var(--surface-1)
+  ) !important;
+}
+
+.theme-entity-table .ant-table-tbody > tr.row-selected:hover > td {
+  background: color-mix(
+    in srgb,
+    var(--accent) 18%,
+    var(--surface-1)
+  ) !important;
+}
+
+.theme-entity-table .ant-table-tbody > tr:not(.row-selected):hover > td {
+  background: var(--surface-2) !important;
+}
+
 .theme-preformatted {
   background: var(--surface-2);
   border: 1px solid var(--border-default);
@@ -216,4 +245,12 @@ html[data-theme] .ant-typography.ant-typography-secondary {
 
 html[data-theme] .ant-tag {
   border-radius: 999px;
+}
+
+html[data-theme] .workspace-row-selected > td {
+  background: color-mix(
+    in srgb,
+    var(--accent) 10%,
+    var(--surface-1)
+  ) !important;
 }

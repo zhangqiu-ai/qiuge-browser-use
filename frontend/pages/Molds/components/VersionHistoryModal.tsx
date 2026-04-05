@@ -24,6 +24,12 @@ import { useAuthStore } from "../../../stores/slice/useAuthStore";
 import { buildImageSrc, myAxios } from "../../../common/utils";
 import { getEnvironment } from "../../../common/utils/slice/getEnvironment";
 
+interface MoldVersionPanelProps {
+  mold: Mold | null;
+  onVersionRestored: () => void;
+  onAfterRestore?: () => void;
+}
+
 interface VersionHistoryModalProps {
   visible: boolean;
   mold: Mold | null;
@@ -31,11 +37,10 @@ interface VersionHistoryModalProps {
   onVersionRestored: () => void;
 }
 
-export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
-  visible,
+export const MoldVersionPanel: React.FC<MoldVersionPanelProps> = ({
   mold,
-  onClose,
   onVersionRestored,
+  onAfterRestore,
 }) => {
   const [versions, setVersions] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -66,14 +71,13 @@ export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
   }, []);
 
   const buildVersionImageUrl = useCallback(
-    (imagePath: string) => {
-      return buildImageSrc({
+    (imagePath: string) =>
+      buildImageSrc({
         img: { path: imagePath },
         apiBaseUrl,
         token: token || undefined,
         path: imagePath,
-      });
-    },
+      }),
     [apiBaseUrl, token],
   );
 
@@ -83,7 +87,7 @@ export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
     try {
       const data = await moldService.getVersionHistory(mold.id);
       setVersions(data);
-    } catch (error) {
+    } catch {
       message.error("加载版本历史失败");
     } finally {
       setLoading(false);
@@ -91,26 +95,22 @@ export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
   }, [mold?.id]);
 
   useEffect(() => {
-    if (visible && mold) {
-      loadVersions();
-    }
-  }, [visible, mold, loadVersions]);
+    if (!mold) return;
+    loadVersions();
+  }, [mold, loadVersions]);
 
   const handleCreateVersion = async () => {
     if (!mold?.id) return;
     setCreateLoading(true);
     try {
-      // 将图片转换为base64
       const images = await Promise.all(
         fileList.map(async (file) => {
-          if (file.originFileObj) {
-            return new Promise<string>((resolve) => {
-              const reader = new FileReader();
-              reader.onload = (e) => resolve(e.target?.result as string);
-              reader.readAsDataURL(file.originFileObj as Blob);
-            });
-          }
-          return null;
+          if (!file.originFileObj) return null;
+          return new Promise<string>((resolve) => {
+            const reader = new FileReader();
+            reader.onload = (e) => resolve(e.target?.result as string);
+            reader.readAsDataURL(file.originFileObj as Blob);
+          });
         }),
       );
 
@@ -120,12 +120,14 @@ export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
         custom_version: customVersion || undefined,
         images: images.filter((img) => img !== null) as any,
       } as any);
+
       message.success("版本创建成功");
       setDescription("");
       setCustomVersion("");
       setFileList([]);
       loadVersions();
-    } catch (error) {
+      onVersionRestored();
+    } catch {
       message.error("创建版本失败");
     } finally {
       setCreateLoading(false);
@@ -141,9 +143,10 @@ export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
         try {
           await moldService.restoreVersion(mold.id, versionId);
           message.success("版本恢复成功");
+          await loadVersions();
           onVersionRestored();
-          onClose();
-        } catch (error) {
+          onAfterRestore?.();
+        } catch {
           message.error("恢复版本失败");
         }
       },
@@ -175,8 +178,9 @@ export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
       key: "images",
       width: 200,
       render: (images: any[]) => {
-        if (!images || images.length === 0)
-          return <span style={{ color: "#999" }}>无附件</span>;
+        if (!images || images.length === 0) {
+          return <span className="theme-muted">无附件</span>;
+        }
 
         const displayImages = images.slice(0, 3);
         const remainingCount = images.length - 3;
@@ -193,29 +197,22 @@ export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
                     alt={`附件${index + 1}`}
                     width={40}
                     height={40}
-                    style={{
-                      objectFit: "cover",
-                      borderRadius: 4,
-                      cursor: "pointer",
-                    }}
-                    preview={{
-                      src: imageUrl,
-                    }}
+                    style={{ objectFit: "cover", borderRadius: 4 }}
+                    preview={{ src: imageUrl }}
                   />
                 );
               })}
               {remainingCount > 0 && (
                 <div
+                  className="theme-preformatted"
                   style={{
                     width: 40,
                     height: 40,
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    background: "#f0f0f0",
                     borderRadius: 4,
                     fontSize: 12,
-                    color: "#666",
                   }}
                 >
                   +{remainingCount}
@@ -250,32 +247,18 @@ export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
     },
   ];
 
+  if (!mold) return null;
+
   return (
-    <Modal
-      title={
-        <Space>
-          <HistoryOutlined />
-          版本历史 - {mold?.mold_number}
-        </Space>
-      }
-      open={visible}
-      onCancel={onClose}
-      width={1000}
-      footer={null}
-      destroyOnHidden
-    >
-      <Card
-        size="small"
-        style={{ marginBottom: 16 }}
-        styles={{ body: { padding: 16 } }}
-      >
+    <div style={{ display: "grid", gap: 16 }}>
+      <Card className="theme-panel-subtle" styles={{ body: { padding: 16 } }}>
         <Row gutter={[12, 12]}>
           <Col xs={24} sm={12}>
             <Input
               placeholder="自定义版本号（留空自动递增，如：2.0）"
               value={customVersion}
               onChange={(e) => setCustomVersion(e.target.value)}
-              prefix={<HistoryOutlined style={{ color: "#1890ff" }} />}
+              prefix={<HistoryOutlined className="theme-accent-text" />}
             />
           </Col>
           <Col xs={24} sm={12}>
@@ -283,7 +266,6 @@ export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
               placeholder="输入版本说明（可选）"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              prefix={<span style={{ color: "#1890ff" }}>📝</span>}
             />
           </Col>
           <Col span={24}>
@@ -308,7 +290,6 @@ export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
               loading={createLoading}
               onClick={handleCreateVersion}
               block
-              size="large"
             >
               创建新版本
             </Button>
@@ -322,8 +303,35 @@ export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
         loading={loading}
         rowKey="id"
         pagination={false}
-        scroll={{ y: 400 }}
+        scroll={{ y: 360 }}
       />
-    </Modal>
+    </div>
   );
 };
+
+export const VersionHistoryModal: React.FC<VersionHistoryModalProps> = ({
+  visible,
+  mold,
+  onClose,
+  onVersionRestored,
+}) => (
+  <Modal
+    title={
+      <Space>
+        <HistoryOutlined />
+        版本历史 - {mold?.mold_number}
+      </Space>
+    }
+    open={visible}
+    onCancel={onClose}
+    width={1000}
+    footer={null}
+    destroyOnHidden
+  >
+    <MoldVersionPanel
+      mold={mold}
+      onVersionRestored={onVersionRestored}
+      onAfterRestore={onClose}
+    />
+  </Modal>
+);

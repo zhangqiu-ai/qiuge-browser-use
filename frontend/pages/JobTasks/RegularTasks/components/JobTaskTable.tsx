@@ -51,15 +51,15 @@ const debounce = <T extends (...args: any[]) => any>(
 // 添加表格的全局样式
 const tableStyles = `
   .modern-task-table .ant-table-thead > tr > th {
-    background-color: #fafafa !important;
+    background-color: var(--surface-2) !important;
     border-bottom: 2px solid #f0f0f0;
     font-weight: 600;
     color: #262626;
-    padding: 16px 12px;
+    padding: 12px 10px;
   }
   
   .modern-task-table .ant-table-tbody > tr > td {
-    padding: 12px;
+    padding: 9px 10px;
     border-bottom: 1px solid #f5f5f5;
     transition: background-color 0.2s ease, color 0.2s ease;
   }
@@ -2035,8 +2035,8 @@ export const JobTaskTable = memo(
                   showTotal: (total, range) =>
                     `第 ${range[0]}-${range[1]} 条，共 ${total} 条`,
                   style: {
-                    padding: "16px 24px",
-                    backgroundColor: "#fafafa",
+                    padding: "10px 16px",
+                    backgroundColor: "var(--surface-2)",
                     borderTop: "1px solid #f0f0f0",
                   },
                 }
@@ -2123,7 +2123,7 @@ export const JobTaskTable = memo(
           }}
           scroll={{ x: 1400, y: 600 }}
           className="modern-task-table"
-          size="middle"
+          size="small"
           bordered={false}
           sticky
         />

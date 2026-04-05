@@ -30,6 +30,8 @@ const jsonFields: Record<string, string[]> = {
     "attachments",
     "attributes",
   ],
+  mold_development_history: ["details"],
+  mold_modification_history: ["details"],
   customer: ["attributes"],
   quotation: ["items", "attributes"],
   product_assembly: ["attributes"],
@@ -317,6 +319,22 @@ export const jsonExtension = Prisma.defineExtension((client) => {
           needs: { attributes: true },
           compute(m) {
             return safeParse(m.attributes);
+          },
+        },
+      },
+      mold_development_history: {
+        details: {
+          needs: { details: true },
+          compute(history) {
+            return safeParse(history.details);
+          },
+        },
+      },
+      mold_modification_history: {
+        details: {
+          needs: { details: true },
+          compute(history) {
+            return safeParse(history.details);
           },
         },
       },

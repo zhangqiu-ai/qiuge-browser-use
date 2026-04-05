@@ -12,12 +12,9 @@ import {
   Space,
   Empty,
 } from "antd";
-import {
-  HistoryOutlined,
-  PictureOutlined,
-  InfoCircleOutlined,
-} from "@ant-design/icons";
+import { HistoryOutlined, InfoCircleOutlined } from "@ant-design/icons";
 import { Product } from "../../api/slice/product/types";
+import type { Mold } from "../../api/slice/mold/types";
 import { productService } from "../../api/slice/product";
 import { useAuthStore } from "../../stores/slice/useAuthStore";
 import { buildImageSrc, myAxios } from "../../common/utils";
@@ -37,6 +34,9 @@ interface ProductInfoDisplayProps {
   showPackagingInfo?: boolean;
   showDesignFiles?: boolean;
   showAttributes?: boolean;
+  embedded?: boolean;
+  relatedMold?: Mold | null;
+  onOpenMold?: (mold: Mold) => void;
 }
 
 export const ProductInfoDisplay: React.FC<ProductInfoDisplayProps> = ({
@@ -46,6 +46,9 @@ export const ProductInfoDisplay: React.FC<ProductInfoDisplayProps> = ({
   showSpecifications = true,
   showTechnicalParams = true,
   showPackagingInfo = true,
+  embedded = false,
+  relatedMold = null,
+  onOpenMold,
 }) => {
   const [versions, setVersions] = useState<any[]>([]);
   const [versionsLoading, setVersionsLoading] = useState(false);
@@ -136,283 +139,300 @@ export const ProductInfoDisplay: React.FC<ProductInfoDisplayProps> = ({
     })
     .filter(Boolean) as { src: string; alt: string }[];
 
+  const tabContent = (
+    <Tabs
+      defaultActiveKey="basic"
+      items={[
+        {
+          key: "basic",
+          label: (
+            <span>
+              <InfoCircleOutlined />
+              基本信息
+            </span>
+          ),
+          children: (
+            <div style={{ display: "grid", gap: 16 }}>
+              <Descriptions bordered column={2} size="small">
+                <Descriptions.Item label="产品编号">
+                  {product.product_number}
+                </Descriptions.Item>
+                <Descriptions.Item label="产品名称">
+                  {product.product_name}
+                </Descriptions.Item>
+                <Descriptions.Item label="关联模具">
+                  {relatedMold ? (
+                    onOpenMold ? (
+                      <Button
+                        type="link"
+                        size="small"
+                        onClick={() => onOpenMold(relatedMold)}
+                        style={{ paddingInline: 0 }}
+                      >
+                        {relatedMold.mold_number} {relatedMold.mold_name}
+                      </Button>
+                    ) : (
+                      `${relatedMold.mold_number} ${relatedMold.mold_name}`
+                    )
+                  ) : (
+                    "未关联"
+                  )}
+                </Descriptions.Item>
+                <Descriptions.Item label="产品类型">
+                  {product.product_type}
+                </Descriptions.Item>
+                <Descriptions.Item label="状态">
+                  <Tag color={getProductStatusColor(product.status)}>
+                    {getProductStatusLabel(product.status)}
+                  </Tag>
+                </Descriptions.Item>
+                <Descriptions.Item label="是否激活">
+                  <Tag color={product.is_active ? "green" : "red"}>
+                    {product.is_active ? "是" : "否"}
+                  </Tag>
+                </Descriptions.Item>
+                <Descriptions.Item label="当前版本">
+                  <Tag color="blue">{product.current_version || "1.0"}</Tag>
+                </Descriptions.Item>
+                <Descriptions.Item label="修订号">
+                  {product.revision || 1}
+                </Descriptions.Item>
+                <Descriptions.Item label="生产周期">
+                  {product.production_cycle
+                    ? `${product.production_cycle}天`
+                    : "未设置"}
+                </Descriptions.Item>
+                <Descriptions.Item label="最小订单量">
+                  {product.min_order_quantity || "未设置"}
+                </Descriptions.Item>
+                <Descriptions.Item label="年需求量">
+                  {product.annual_demand || "未设置"}
+                </Descriptions.Item>
+                <Descriptions.Item label="单位成本">
+                  {product.unit_cost ? `¥${product.unit_cost}` : "未设置"}
+                </Descriptions.Item>
+                <Descriptions.Item label="目标价格">
+                  {product.target_price ? `¥${product.target_price}` : "未设置"}
+                </Descriptions.Item>
+                <Descriptions.Item label="创建时间">
+                  {new Date(product.created_at).toLocaleString("zh-CN")}
+                </Descriptions.Item>
+                <Descriptions.Item label="更新时间">
+                  {new Date(product.updated_at).toLocaleString("zh-CN")}
+                </Descriptions.Item>
+                <Descriptions.Item label="质量要求" span={2}>
+                  {product.quality_requirements || "无"}
+                </Descriptions.Item>
+                <Descriptions.Item label="备注" span={2}>
+                  {product.notes || "无"}
+                </Descriptions.Item>
+                {showSpecifications &&
+                  product.specifications &&
+                  Object.keys(product.specifications).length > 0 && (
+                    <Descriptions.Item label="产品规格" span={2}>
+                      <pre
+                        className="theme-preformatted"
+                        style={{
+                          padding: 8,
+                          borderRadius: 4,
+                          margin: 0,
+                          maxHeight: 150,
+                          overflow: "auto",
+                        }}
+                      >
+                        {JSON.stringify(product.specifications, null, 2)}
+                      </pre>
+                    </Descriptions.Item>
+                  )}
+                {showTechnicalParams &&
+                  product.technical_parameters &&
+                  Object.keys(product.technical_parameters).length > 0 && (
+                    <Descriptions.Item label="技术参数" span={2}>
+                      <pre
+                        className="theme-preformatted"
+                        style={{
+                          padding: 8,
+                          borderRadius: 4,
+                          margin: 0,
+                          maxHeight: 150,
+                          overflow: "auto",
+                        }}
+                      >
+                        {JSON.stringify(product.technical_parameters, null, 2)}
+                      </pre>
+                    </Descriptions.Item>
+                  )}
+                {showPackagingInfo &&
+                  product.packaging_info &&
+                  Object.keys(product.packaging_info).length > 0 && (
+                    <Descriptions.Item label="包装信息" span={2}>
+                      <pre
+                        className="theme-preformatted"
+                        style={{
+                          padding: 8,
+                          borderRadius: 4,
+                          margin: 0,
+                          maxHeight: 150,
+                          overflow: "auto",
+                        }}
+                      >
+                        {JSON.stringify(product.packaging_info, null, 2)}
+                      </pre>
+                    </Descriptions.Item>
+                  )}
+              </Descriptions>
+              <div>
+                <div
+                  style={{
+                    color: "var(--text-secondary)",
+                    fontSize: 13,
+                    marginBottom: 10,
+                  }}
+                >
+                  产品图片 ({imageList.length})
+                </div>
+                {imageList.length > 0 ? (
+                  <Image.PreviewGroup>
+                    <Row gutter={[16, 16]}>
+                      {imageList.map((item, index) => (
+                        <Col key={index} xs={12} sm={8} md={6} lg={4}>
+                          <Image
+                            src={item.src}
+                            alt={item.alt}
+                            style={{
+                              width: "100%",
+                              height: 150,
+                              objectFit: "cover",
+                              borderRadius: 8,
+                            }}
+                          />
+                        </Col>
+                      ))}
+                    </Row>
+                  </Image.PreviewGroup>
+                ) : (
+                  <Empty description="暂无图片" />
+                )}
+              </div>
+            </div>
+          ),
+        },
+        {
+          key: "versions",
+          label: (
+            <span>
+              <HistoryOutlined />
+              版本历史 ({versions.length})
+            </span>
+          ),
+          children: (
+            <div style={{ padding: "16px 0" }}>
+              {versionsLoading ? (
+                <Empty description="加载中..." />
+              ) : versions.length > 0 ? (
+                <Timeline
+                  mode="left"
+                  items={versions.map((version: any) => ({
+                    children: (
+                      <Card size="small" style={{ marginBottom: 8 }}>
+                        <Row gutter={16}>
+                          <Col span={16}>
+                            <Space direction="vertical" size={4}>
+                              <div>
+                                <Tag color="blue">v{version.version}</Tag>
+                                <Tag>修订 #{version.revision}</Tag>
+                              </div>
+                              <div className="theme-secondary">
+                                {version.change_description || "无变更说明"}
+                              </div>
+                              {version.images && version.images.length > 0 && (
+                                <Image.PreviewGroup>
+                                  <Space size={4}>
+                                    {version.images
+                                      .slice(0, 4)
+                                      .map((img: any, idx: number) => (
+                                        <Image
+                                          key={idx}
+                                          src={buildVersionImageUrl(img.path)}
+                                          alt={`版本图片${idx + 1}`}
+                                          width={50}
+                                          height={50}
+                                          style={{
+                                            objectFit: "cover",
+                                            borderRadius: 4,
+                                          }}
+                                        />
+                                      ))}
+                                    {version.images.length > 4 && (
+                                      <div
+                                        className="theme-preformatted"
+                                        style={{
+                                          width: 50,
+                                          height: 50,
+                                          display: "flex",
+                                          alignItems: "center",
+                                          justifyContent: "center",
+                                          borderRadius: 4,
+                                          fontSize: 12,
+                                        }}
+                                      >
+                                        +{version.images.length - 4}
+                                      </div>
+                                    )}
+                                  </Space>
+                                </Image.PreviewGroup>
+                              )}
+                            </Space>
+                          </Col>
+                          <Col
+                            span={8}
+                            style={{
+                              textAlign: "right",
+                              color: "var(--text-muted)",
+                              fontSize: 12,
+                            }}
+                          >
+                            {new Date(version.created_at).toLocaleString(
+                              "zh-CN",
+                            )}
+                          </Col>
+                        </Row>
+                      </Card>
+                    ),
+                  }))}
+                />
+              ) : (
+                <Empty description="暂无版本历史" />
+              )}
+            </div>
+          ),
+        },
+      ]}
+    />
+  );
+
   return (
     <div>
       {showBackButton && onBack && (
         <Button type="link" onClick={onBack} style={{ marginBottom: 16 }}>
-          ← 返回产品列表
+          ← 返回上一级
         </Button>
       )}
 
-      <Card
-        title={
-          <Space>
-            <InfoCircleOutlined />
-            {`产品详情 - ${product.product_number}`}
-          </Space>
-        }
-      >
-        <Tabs
-          defaultActiveKey="basic"
-          items={[
-            {
-              key: "basic",
-              label: (
-                <span>
-                  <InfoCircleOutlined />
-                  基本信息
-                </span>
-              ),
-              children: (
-                <Descriptions bordered column={2} size="small">
-                  <Descriptions.Item label="产品编号">
-                    {product.product_number}
-                  </Descriptions.Item>
-                  <Descriptions.Item label="产品名称">
-                    {product.product_name}
-                  </Descriptions.Item>
-                  <Descriptions.Item label="产品类型">
-                    {product.product_type}
-                  </Descriptions.Item>
-                  <Descriptions.Item label="状态">
-                    <Tag color={getProductStatusColor(product.status)}>
-                      {getProductStatusLabel(product.status)}
-                    </Tag>
-                  </Descriptions.Item>
-                  <Descriptions.Item label="是否激活">
-                    <Tag color={product.is_active ? "green" : "red"}>
-                      {product.is_active ? "是" : "否"}
-                    </Tag>
-                  </Descriptions.Item>
-                  <Descriptions.Item label="当前版本">
-                    <Tag color="blue">{product.current_version || "1.0"}</Tag>
-                  </Descriptions.Item>
-                  <Descriptions.Item label="修订号">
-                    {product.revision || 1}
-                  </Descriptions.Item>
-                  <Descriptions.Item label="生产周期">
-                    {product.production_cycle
-                      ? `${product.production_cycle}天`
-                      : "未设置"}
-                  </Descriptions.Item>
-                  <Descriptions.Item label="最小订单量">
-                    {product.min_order_quantity || "未设置"}
-                  </Descriptions.Item>
-                  <Descriptions.Item label="年需求量">
-                    {product.annual_demand || "未设置"}
-                  </Descriptions.Item>
-                  <Descriptions.Item label="单位成本">
-                    {product.unit_cost ? `¥${product.unit_cost}` : "未设置"}
-                  </Descriptions.Item>
-                  <Descriptions.Item label="目标价格">
-                    {product.target_price
-                      ? `¥${product.target_price}`
-                      : "未设置"}
-                  </Descriptions.Item>
-                  <Descriptions.Item label="创建时间">
-                    {new Date(product.created_at).toLocaleString("zh-CN")}
-                  </Descriptions.Item>
-                  <Descriptions.Item label="更新时间">
-                    {new Date(product.updated_at).toLocaleString("zh-CN")}
-                  </Descriptions.Item>
-                  <Descriptions.Item label="质量要求" span={2}>
-                    {product.quality_requirements || "无"}
-                  </Descriptions.Item>
-                  <Descriptions.Item label="备注" span={2}>
-                    {product.notes || "无"}
-                  </Descriptions.Item>
-                  {showSpecifications &&
-                    product.specifications &&
-                    Object.keys(product.specifications).length > 0 && (
-                      <Descriptions.Item label="产品规格" span={2}>
-                        <pre
-                          className="theme-preformatted"
-                          style={{
-                            padding: 8,
-                            borderRadius: 4,
-                            margin: 0,
-                            maxHeight: 150,
-                            overflow: "auto",
-                          }}
-                        >
-                          {JSON.stringify(product.specifications, null, 2)}
-                        </pre>
-                      </Descriptions.Item>
-                    )}
-                  {showTechnicalParams &&
-                    product.technical_parameters &&
-                    Object.keys(product.technical_parameters).length > 0 && (
-                      <Descriptions.Item label="技术参数" span={2}>
-                        <pre
-                          className="theme-preformatted"
-                          style={{
-                            padding: 8,
-                            borderRadius: 4,
-                            margin: 0,
-                            maxHeight: 150,
-                            overflow: "auto",
-                          }}
-                        >
-                          {JSON.stringify(
-                            product.technical_parameters,
-                            null,
-                            2,
-                          )}
-                        </pre>
-                      </Descriptions.Item>
-                    )}
-                  {showPackagingInfo &&
-                    product.packaging_info &&
-                    Object.keys(product.packaging_info).length > 0 && (
-                      <Descriptions.Item label="包装信息" span={2}>
-                        <pre
-                          className="theme-preformatted"
-                          style={{
-                            padding: 8,
-                            borderRadius: 4,
-                            margin: 0,
-                            maxHeight: 150,
-                            overflow: "auto",
-                          }}
-                        >
-                          {JSON.stringify(product.packaging_info, null, 2)}
-                        </pre>
-                      </Descriptions.Item>
-                    )}
-                </Descriptions>
-              ),
-            },
-            {
-              key: "images",
-              label: (
-                <span>
-                  <PictureOutlined />
-                  产品图片 ({imageList.length})
-                </span>
-              ),
-              children: (
-                <div style={{ padding: "16px 0" }}>
-                  {imageList.length > 0 ? (
-                    <Image.PreviewGroup>
-                      <Row gutter={[16, 16]}>
-                        {imageList.map((item, index) => (
-                          <Col key={index} xs={12} sm={8} md={6} lg={4}>
-                            <Image
-                              src={item.src}
-                              alt={item.alt}
-                              style={{
-                                width: "100%",
-                                height: 150,
-                                objectFit: "cover",
-                                borderRadius: 8,
-                              }}
-                            />
-                          </Col>
-                        ))}
-                      </Row>
-                    </Image.PreviewGroup>
-                  ) : (
-                    <Empty description="暂无图片" />
-                  )}
-                </div>
-              ),
-            },
-            {
-              key: "versions",
-              label: (
-                <span>
-                  <HistoryOutlined />
-                  版本历史 ({versions.length})
-                </span>
-              ),
-              children: (
-                <div style={{ padding: "16px 0" }}>
-                  {versionsLoading ? (
-                    <Empty description="加载中..." />
-                  ) : versions.length > 0 ? (
-                    <Timeline
-                      mode="left"
-                      items={versions.map((version: any) => ({
-                        children: (
-                          <Card size="small" style={{ marginBottom: 8 }}>
-                            <Row gutter={16}>
-                              <Col span={16}>
-                                <Space direction="vertical" size={4}>
-                                  <div>
-                                    <Tag color="blue">v{version.version}</Tag>
-                                    <Tag>修订 #{version.revision}</Tag>
-                                  </div>
-                                  <div className="theme-secondary">
-                                    {version.change_description || "无变更说明"}
-                                  </div>
-                                  {version.images &&
-                                    version.images.length > 0 && (
-                                      <Image.PreviewGroup>
-                                        <Space size={4}>
-                                          {version.images
-                                            .slice(0, 4)
-                                            .map((img: any, idx: number) => (
-                                              <Image
-                                                key={idx}
-                                                src={buildVersionImageUrl(
-                                                  img.path,
-                                                )}
-                                                alt={`版本图片${idx + 1}`}
-                                                width={50}
-                                                height={50}
-                                                style={{
-                                                  objectFit: "cover",
-                                                  borderRadius: 4,
-                                                }}
-                                              />
-                                            ))}
-                                          {version.images.length > 4 && (
-                                            <div
-                                              className="theme-preformatted"
-                                              style={{
-                                                width: 50,
-                                                height: 50,
-                                                display: "flex",
-                                                alignItems: "center",
-                                                justifyContent: "center",
-                                                borderRadius: 4,
-                                                fontSize: 12,
-                                              }}
-                                            >
-                                              +{version.images.length - 4}
-                                            </div>
-                                          )}
-                                        </Space>
-                                      </Image.PreviewGroup>
-                                    )}
-                                </Space>
-                              </Col>
-                              <Col
-                                span={8}
-                                style={{
-                                  textAlign: "right",
-                                  color: "var(--text-muted)",
-                                  fontSize: 12,
-                                }}
-                              >
-                                {new Date(version.created_at).toLocaleString(
-                                  "zh-CN",
-                                )}
-                              </Col>
-                            </Row>
-                          </Card>
-                        ),
-                      }))}
-                    />
-                  ) : (
-                    <Empty description="暂无版本历史" />
-                  )}
-                </div>
-              ),
-            },
-          ]}
-        />
-      </Card>
+      {embedded ? (
+        tabContent
+      ) : (
+        <Card
+          title={
+            <Space>
+              <InfoCircleOutlined />
+              {`产品详情 - ${product.product_number}`}
+            </Space>
+          }
+        >
+          {tabContent}
+        </Card>
+      )}
     </div>
   );
 };

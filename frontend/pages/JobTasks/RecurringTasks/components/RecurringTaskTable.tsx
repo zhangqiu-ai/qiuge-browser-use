@@ -349,10 +349,11 @@ export const RecurringTaskTable = memo(
           showSizeChanger: true,
           showQuickJumper: true,
           showTotal: (total) => `共 ${total} 条`,
+          size: "small",
         }}
         onChange={onTableChange}
         scroll={{ x: 1100 }}
-        size="middle"
+        size="small"
       />
     );
   },

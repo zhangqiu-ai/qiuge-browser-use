@@ -7,6 +7,7 @@ import {
   MoldDevelopmentUpdate,
 } from "../models/moldDevelopment";
 import { AuthMiddleware } from "../middleware/authMiddleware";
+import { getServiceErrorPayload } from "../utils/serviceError";
 
 const apiPaths = config.apiPaths;
 
@@ -23,41 +24,47 @@ export class MoldDevelopmentRoutes {
   }
 
   private setupRoutes() {
-    // All routes require authentication
-    const moldDevelopmentsBasePath = apiPaths.moldDevelopment.getAll;
+    const basePath = apiPaths.moldDevelopment.getAll;
     this.router.use(
-      moldDevelopmentsBasePath,
+      basePath,
       this.authMiddleware.authenticateToken,
-    );
-    this.router.use(
-      moldDevelopmentsBasePath,
       this.authMiddleware.requireLicensedModule("mold_management"),
     );
 
-    // CRUD endpoints
-    this.router.get(apiPaths.moldDevelopment.getAll, this.list.bind(this));
     this.router.get(
-      apiPaths.moldDevelopment.getOne.replace("{id}", ":id"),
-      this.getOne.bind(this),
+      apiPaths.moldDevelopment.getAll,
+      this.authMiddleware.requirePermission("mold:development:read"),
+      this.list.bind(this),
     );
-    this.router.post(apiPaths.moldDevelopment.create, this.create.bind(this));
-    this.router.put(
-      apiPaths.moldDevelopment.update.replace("{id}", ":id"),
-      this.update.bind(this),
-    );
-    this.router.delete(
-      apiPaths.moldDevelopment.delete.replace("{id}", ":id"),
-      this.remove.bind(this),
-    );
-
-    // Stages and Statuses endpoints
     this.router.get(
       apiPaths.moldDevelopment.getStages,
+      this.authMiddleware.requirePermission("mold:development:read"),
       this.getStages.bind(this),
     );
     this.router.get(
       apiPaths.moldDevelopment.getStatuses,
+      this.authMiddleware.requirePermission("mold:development:read"),
       this.getStatuses.bind(this),
+    );
+    this.router.get(
+      apiPaths.moldDevelopment.getOne.replace("{id}", ":id"),
+      this.authMiddleware.requirePermission("mold:development:read"),
+      this.getOne.bind(this),
+    );
+    this.router.post(
+      apiPaths.moldDevelopment.create,
+      this.authMiddleware.requirePermission("mold:development:create"),
+      this.create.bind(this),
+    );
+    this.router.put(
+      apiPaths.moldDevelopment.update.replace("{id}", ":id"),
+      this.authMiddleware.requirePermission("mold:development:update"),
+      this.update.bind(this),
+    );
+    this.router.delete(
+      apiPaths.moldDevelopment.delete.replace("{id}", ":id"),
+      this.authMiddleware.requirePermission("mold:development:delete"),
+      this.remove.bind(this),
     );
   }
 
@@ -66,6 +73,7 @@ export class MoldDevelopmentRoutes {
       const params: MoldDevelopmentQuery = {
         skip: req.query.skip ? parseInt(String(req.query.skip)) : undefined,
         limit: req.query.limit ? parseInt(String(req.query.limit)) : undefined,
+        keyword: (req.query.keyword as string) || undefined,
         mold_id: (req.query.mold_id as string) || undefined,
         project_id: (req.query.project_id as string) || undefined,
         stage: (req.query.stage as string) || undefined,
@@ -78,7 +86,8 @@ export class MoldDevelopmentRoutes {
       res.json(result);
     } catch (e: any) {
       console.error("List mold developments error:", e);
-      res.status(500).json({ error: e.message || "failed" });
+      const { statusCode, payload } = getServiceErrorPayload(e);
+      res.status(statusCode).json(payload);
     }
   }
 
@@ -86,21 +95,26 @@ export class MoldDevelopmentRoutes {
     try {
       const { id } = req.params;
       const data = await this.service.getById(id);
-      if (!data) return res.status(404).json({ error: "not found" });
+      if (!data) {
+        res.status(404).json({ error: "记录不存在", message: "记录不存在" });
+        return;
+      }
       res.json(data);
     } catch (e: any) {
-      res.status(500).json({ error: e.message || "failed" });
+      const { statusCode, payload } = getServiceErrorPayload(e);
+      res.status(statusCode).json(payload);
     }
   }
 
   private async create(req: Request, res: Response) {
     try {
       const body: MoldDevelopmentCreate = req.body;
-      const data = await this.service.create(body);
+      const data = await this.service.create(body, req.user?.sub);
       res.status(201).json(data);
     } catch (e: any) {
       console.error("Create mold development error:", e);
-      res.status(400).json({ error: e.message || "create failed" });
+      const { statusCode, payload } = getServiceErrorPayload(e);
+      res.status(statusCode).json(payload);
     }
   }
 
@@ -108,22 +122,24 @@ export class MoldDevelopmentRoutes {
     try {
       const { id } = req.params;
       const body: MoldDevelopmentUpdate = req.body;
-      const data = await this.service.update(id, body);
+      const data = await this.service.update(id, body, req.user?.sub);
       res.json(data);
     } catch (e: any) {
       console.error("Update mold development error:", e);
-      res.status(400).json({ error: e.message || "update failed" });
+      const { statusCode, payload } = getServiceErrorPayload(e);
+      res.status(statusCode).json(payload);
     }
   }
 
   private async remove(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      await this.service.remove(id);
+      await this.service.remove(id, req.user?.sub);
       res.status(204).send();
     } catch (e: any) {
       console.error("Delete mold development error:", e);
-      res.status(400).json({ error: e.message || "delete failed" });
+      const { statusCode, payload } = getServiceErrorPayload(e);
+      res.status(statusCode).json(payload);
     }
   }
 
@@ -133,7 +149,8 @@ export class MoldDevelopmentRoutes {
       res.json(data);
     } catch (e: any) {
       console.error("Get development stages error:", e);
-      res.status(500).json({ error: e.message || "failed" });
+      const { statusCode, payload } = getServiceErrorPayload(e);
+      res.status(statusCode).json(payload);
     }
   }
 
@@ -143,7 +160,8 @@ export class MoldDevelopmentRoutes {
       res.json(data);
     } catch (e: any) {
       console.error("Get development statuses error:", e);
-      res.status(500).json({ error: e.message || "failed" });
+      const { statusCode, payload } = getServiceErrorPayload(e);
+      res.status(statusCode).json(payload);
     }
   }
 

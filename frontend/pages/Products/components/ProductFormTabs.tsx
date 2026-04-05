@@ -1,4 +1,4 @@
-import { memo, useMemo } from "react";
+import { memo, useMemo, type ReactNode } from "react";
 import { Form, Input, Select, Row, Col, InputNumber, Switch, Tabs } from "antd";
 import { JsonFieldEditor, DesignFilesEditor } from "./";
 import { ImageListUploader } from "../../../components/ImageListUploader";
@@ -40,6 +40,7 @@ interface ProductFormTabsProps {
   ) => void;
   attributes: Record<string, any>;
   onAttributesChange: (value: Record<string, any>) => void;
+  versionPanel?: ReactNode;
 }
 
 export const ProductFormTabs = memo(
@@ -59,6 +60,7 @@ export const ProductFormTabs = memo(
     onDesignFilesChange,
     attributes,
     onAttributesChange,
+    versionPanel,
   }: ProductFormTabsProps) => {
     const statusOptions = useMemo(
       () => normalizeProductStatusOptions(productStatuses),
@@ -313,6 +315,12 @@ export const ProductFormTabs = memo(
             placeholder='{"自定义字段1": "值1", "自定义字段2": "值2"}'
           />
         </TabPane>
+
+        {versionPanel ? (
+          <TabPane tab="版本" key="9">
+            {versionPanel}
+          </TabPane>
+        ) : null}
       </Tabs>
     );
   },

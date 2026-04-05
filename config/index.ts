@@ -277,6 +277,9 @@ const config = {
       create: "/api/v1/mold-modifications",
       update: "/api/v1/mold-modifications/{id}",
       delete: "/api/v1/mold-modifications/{id}",
+      getStatuses: "/api/v1/mold-modifications/statuses",
+      getReasonTypes: "/api/v1/mold-modifications/reason-types",
+      getRoleTypes: "/api/v1/mold-modifications/role-types",
     },
     plastic: {
       getAll: "/api/v1/plastics",

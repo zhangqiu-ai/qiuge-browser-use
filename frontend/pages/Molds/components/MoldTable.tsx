@@ -125,6 +125,7 @@ export const MoldTable = memo(
     const [versionModalVisible, setVersionModalVisible] = useState(false);
     const [selectedMoldForVersion, setSelectedMoldForVersion] =
       useState<Mold | null>(null);
+    const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
 
     const [tableFilters, setTableFilters] = useState<Record<string, any[]>>({});
     const [tableSort, setTableSort] = useState<{
@@ -303,7 +304,20 @@ export const MoldTable = memo(
     }, [filteredMolds, getSortValue, tableSort]);
 
     const handleRowClick = (record: Mold, event?: React.MouseEvent) => {
-      // 如果点击的是图片相关元素，不触发行点击事件
+      if (event) {
+        const target = event.target as HTMLElement;
+        const isImageClick =
+          target.closest(".ant-image") ||
+          target.tagName === "IMG" ||
+          target.closest("[data-image-container]");
+        if (isImageClick) {
+          return;
+        }
+      }
+      setSelectedRowId(record.id);
+    };
+
+    const handleRowDoubleClick = (record: Mold, event?: React.MouseEvent) => {
       if (event) {
         const target = event.target as HTMLElement;
         const isImageClick =
@@ -382,7 +396,7 @@ export const MoldTable = memo(
                 : [];
 
           if (images.length === 0) {
-            return <span style={{ color: "#999" }}>无图片</span>;
+            return <span className="theme-muted">无图片</span>;
           }
 
           const previewItems = images
@@ -396,8 +410,13 @@ export const MoldTable = memo(
           if (previewItems.length === 0) {
             return (
               <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                <span style={{ color: "#1890ff", fontSize: "12px" }}>📎</span>
-                <span style={{ color: "#666", fontSize: "12px" }}>
+                <span
+                  className="theme-accent-text"
+                  style={{ fontSize: "12px" }}
+                >
+                  附件
+                </span>
+                <span className="theme-secondary" style={{ fontSize: "12px" }}>
                   {images.length}个文件
                 </span>
               </div>
@@ -523,7 +542,7 @@ export const MoldTable = memo(
             (p) => p.mold_id === record.id,
           );
           if (relatedProducts.length === 0) {
-            return <span style={{ color: "#999" }}>无关联产品</span>;
+            return <span className="theme-muted">无关联产品</span>;
           }
           return (
             <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
@@ -632,14 +651,17 @@ export const MoldTable = memo(
     ];
 
     return (
-      <div style={{ padding: 24 }}>
-        {/* 搜索和操作区域 */}
+      <div
+        className="theme-panel"
+        style={{
+          borderRadius: 22,
+          overflow: "hidden",
+        }}
+      >
         <div
           style={{
-            marginBottom: 16,
-            background: "#fafafa",
-            padding: 16,
-            borderRadius: 6,
+            padding: "10px 12px",
+            borderBottom: "1px solid var(--border-default)",
           }}
         >
           <Row gutter={16} align="middle">
@@ -647,6 +669,7 @@ export const MoldTable = memo(
               <Input.Search
                 placeholder="搜索模具编号、名称、类型、位置等"
                 allowClear
+                size="middle"
                 value={searchText}
                 onChange={(e) => handleSearchChange(e.target.value)}
                 onSearch={onSearch}
@@ -656,20 +679,21 @@ export const MoldTable = memo(
               <Space>
                 <Button onClick={handleReset}>重置</Button>
                 <Button type="primary" icon={<PlusOutlined />} onClick={onAdd}>
-                  添加模具
+                  新建模具
                 </Button>
               </Space>
             </Col>
           </Row>
         </div>
 
-        {/* 表格 */}
         <Spin spinning={isLoading}>
           <Table
+            className="theme-entity-table"
             columns={columns}
             dataSource={sortedMolds}
             rowKey="id"
             scroll={{ x: 1000 }}
+            size="small"
             pagination={{
               current: queryParams.page,
               pageSize: queryParams.size,
@@ -680,8 +704,12 @@ export const MoldTable = memo(
                 `第 ${range[0]}-${range[1]} 条/共 ${total} 条`,
             }}
             onChange={onTableChange}
+            rowClassName={(record) =>
+              record.id === selectedRowId ? "row-selected" : ""
+            }
             onRow={(record) => ({
               onClick: (e) => handleRowClick(record, e),
+              onDoubleClick: (e) => handleRowDoubleClick(record, e),
               onContextMenu: (e) => handleContextMenu(e, record),
               style: { cursor: "pointer" },
             })}
@@ -703,21 +731,20 @@ export const MoldTable = memo(
               onClick={hideContextMenu}
             />
             <div
+              className="theme-context-menu"
               style={{
                 position: "fixed",
                 left: contextMenu.x,
                 top: contextMenu.y,
                 zIndex: 1000,
-                background: "#fff",
-                boxShadow: "0 3px 6px rgba(0, 0, 0, 0.15)",
-                borderRadius: 6,
+                borderRadius: 12,
                 padding: 4,
                 minWidth: 120,
-                border: "1px solid #d9d9d9",
               }}
               onClick={(e) => e.stopPropagation()}
             >
               <div
+                className="theme-context-menu-item"
                 style={{
                   padding: "8px 12px",
                   cursor: "pointer",
@@ -725,12 +752,6 @@ export const MoldTable = memo(
                   display: "flex",
                   alignItems: "center",
                   gap: 8,
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = "#f5f5f5";
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = "transparent";
                 }}
                 onClick={() => handleMenuClick("edit")}
               >
@@ -738,6 +759,7 @@ export const MoldTable = memo(
                 编辑
               </div>
               <div
+                className="theme-context-menu-item theme-accent-text"
                 style={{
                   padding: "8px 12px",
                   cursor: "pointer",
@@ -745,13 +767,6 @@ export const MoldTable = memo(
                   display: "flex",
                   alignItems: "center",
                   gap: 8,
-                  color: "#1890ff",
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = "#e6f7ff";
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = "transparent";
                 }}
                 onClick={() => handleMenuClick("version")}
               >
@@ -759,6 +774,7 @@ export const MoldTable = memo(
                 版本历史
               </div>
               <div
+                className="theme-context-menu-item theme-danger-text"
                 style={{
                   padding: "8px 12px",
                   cursor: "pointer",
@@ -766,13 +782,6 @@ export const MoldTable = memo(
                   display: "flex",
                   alignItems: "center",
                   gap: 8,
-                  color: "#ff4d4f",
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.backgroundColor = "#fff2f0";
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.backgroundColor = "transparent";
                 }}
                 onClick={() => handleMenuClick("delete")}
               >

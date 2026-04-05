@@ -1,16 +1,25 @@
-import { useEffect, useState, memo, useCallback } from "react";
-import { Alert, message } from "antd";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import { Alert, Form, Modal } from "antd";
 import { useMoldDevelopmentsStore } from "../../stores/slice/useMoldDevelopmentsStore";
 import { useMoldsStore } from "../../stores/slice/useMoldsStore";
 import { useUsersStore } from "../../stores/slice/useUsersStore";
-import { MoldDevelopment } from "../../api/slice/mold-development/types";
+import { useProjectsStore } from "../../stores/slice/useProjectsStore";
+import { useAuthStore } from "../../stores/slice/useAuthStore";
+import { moldDevelopmentService } from "../../api/slice/mold-development";
+import type { MoldDevelopment } from "../../api/slice/mold-development/types";
+import type { Mold } from "../../api/slice/mold/types";
+import type { ManagementWorkspaceMode } from "../../components/slice/ManagementWorkspaceModal";
 import {
   MoldDevelopmentTable,
-  MoldDevelopmentForm,
-  MoldDevelopmentModals,
+  MoldDevelopmentWorkspaceModal,
 } from "./components";
 
+type WorkspaceEntry =
+  | { kind: "development"; data: MoldDevelopment }
+  | { kind: "mold"; data: Mold };
+
 export const MoldDevelopments = memo(() => {
+  const [modalForm] = Form.useForm();
   const {
     moldDevelopments,
     count,
@@ -28,105 +37,187 @@ export const MoldDevelopments = memo(() => {
   } = useMoldDevelopmentsStore();
   const { molds, fetchMolds } = useMoldsStore();
   const { users, fetchUsers } = useUsersStore();
-
-  // 表单状态
-  const [isFormVisible, setIsFormVisible] = useState(false);
-  const [editingRecord, setEditingRecord] = useState<MoldDevelopment | null>(
-    null,
+  const { projects, fetchProjects } = useProjectsStore();
+  const permissions = useAuthStore(
+    (state) => state.userInfo?.permissions || [],
   );
 
-  // 搜索状态
-  const [searchText, setSearchText] = useState("");
+  const canCreate = permissions.includes("mold:development:create");
+  const canEdit = permissions.includes("mold:development:update");
+  const canDelete = permissions.includes("mold:development:delete");
 
-  // Modal状态
-  const [isDevelopmentModalVisible, setIsDevelopmentModalVisible] =
-    useState(false);
-  const [selectedDevelopment, setSelectedDevelopment] =
-    useState<MoldDevelopment | null>(null);
+  const [modalMode, setModalMode] = useState<ManagementWorkspaceMode | null>(
+    null,
+  );
+  const [workspaceStack, setWorkspaceStack] = useState<WorkspaceEntry[]>([]);
+  const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
+  const [searchText, setSearchText] = useState("");
+  const [appliedKeyword, setAppliedKeyword] = useState("");
+
+  const activeEntry = workspaceStack[workspaceStack.length - 1] || null;
+  const activeDevelopment =
+    activeEntry?.kind === "development" ? activeEntry.data : null;
+  const relatedMold = activeEntry?.kind === "mold" ? activeEntry.data : null;
 
   useEffect(() => {
-    fetchMoldDevelopments(queryParams);
     fetchDevelopmentStages();
     fetchDevelopmentStatuses();
     fetchMolds({ page: 1, size: 999 });
     fetchUsers({ page: 1, size: 999 });
+    fetchProjects({ page: 1, size: 999 });
   }, [
-    fetchMoldDevelopments,
-    queryParams,
     fetchDevelopmentStages,
     fetchDevelopmentStatuses,
     fetchMolds,
     fetchUsers,
+    fetchProjects,
   ]);
 
-  // 表格相关处理
-  const handleTableChange = (pagination: any) => {
+  useEffect(() => {
     fetchMoldDevelopments({
-      ...queryParams,
-      page: pagination.current,
-      size: pagination.pageSize,
+      page: 1,
+      size: queryParams.size || 10,
     });
-  };
+  }, [fetchMoldDevelopments, queryParams.size]);
 
-  // 表单相关处理
-  const handleShowForm = (record: MoldDevelopment | null = null) => {
-    setEditingRecord(record);
-    setIsFormVisible(true);
-  };
+  const closeWorkspace = useCallback(() => {
+    setModalMode(null);
+    setWorkspaceStack([]);
+    modalForm.resetFields();
+  }, [modalForm]);
 
-  const handleFormClose = () => {
-    setIsFormVisible(false);
-    setEditingRecord(null);
-  };
+  const openCreate = useCallback(() => {
+    setWorkspaceStack([]);
+    setModalMode("create");
+  }, []);
 
-  const handleFormSubmit = async (transformedValues: any) => {
-    try {
-      if (editingRecord) {
-        await updateMoldDevelopment({
-          ...transformedValues,
-          id: editingRecord.id,
-        });
+  const openView = useCallback(async (record: MoldDevelopment) => {
+    const fullRecord = await moldDevelopmentService.getMoldDevelopment(
+      record.id,
+    );
+    setWorkspaceStack([{ kind: "development", data: fullRecord }]);
+    setSelectedRowId(fullRecord.id);
+    setModalMode("view");
+  }, []);
+
+  const openEdit = useCallback(async (record: MoldDevelopment) => {
+    const fullRecord = await moldDevelopmentService.getMoldDevelopment(
+      record.id,
+    );
+    setWorkspaceStack([{ kind: "development", data: fullRecord }]);
+    setSelectedRowId(fullRecord.id);
+    setModalMode("edit");
+  }, []);
+
+  const handleRequestEdit = useCallback(() => {
+    if (!activeDevelopment || relatedMold) return;
+    setModalMode("edit");
+  }, [activeDevelopment, relatedMold]);
+
+  const handleCancelEdit = useCallback(() => {
+    if (!activeDevelopment) {
+      closeWorkspace();
+      return;
+    }
+    setModalMode("view");
+  }, [activeDevelopment, closeWorkspace]);
+
+  const handleOpenRelatedMold = useCallback((mold: Mold) => {
+    setWorkspaceStack((prev) => [...prev, { kind: "mold", data: mold }]);
+    setModalMode("view");
+  }, []);
+
+  const handleBack = useCallback(() => {
+    setWorkspaceStack((prev) => prev.slice(0, -1));
+    setModalMode("view");
+  }, []);
+
+  const handleSubmit = useCallback(
+    async (values: any) => {
+      if (activeDevelopment) {
+        await updateMoldDevelopment({ ...values, id: activeDevelopment.id });
+        const refreshed = await moldDevelopmentService.getMoldDevelopment(
+          activeDevelopment.id,
+        );
+        setWorkspaceStack([{ kind: "development", data: refreshed }]);
+        setModalMode("view");
       } else {
-        await createMoldDevelopment(transformedValues);
+        await createMoldDevelopment(values);
+        closeWorkspace();
       }
-    } catch (e) {
-      console.error("提交失败:", e);
-      throw e;
-    }
-  };
+    },
+    [
+      activeDevelopment,
+      closeWorkspace,
+      createMoldDevelopment,
+      updateMoldDevelopment,
+    ],
+  );
 
-  // 搜索相关处理
-  const handleSearch = useCallback(() => {
-    // 这里可以根据需要添加搜索逻辑
-    fetchMoldDevelopments({
-      ...queryParams,
-      // 可以添加模具ID或项目ID的搜索参数
-    });
-  }, [queryParams, fetchMoldDevelopments]);
+  const handleDelete = useCallback(
+    (id: string) => {
+      Modal.confirm({
+        title: "确定要删除这条模具开发记录吗？",
+        content: "此操作无法撤销。",
+        onOk: async () => {
+          await deleteMoldDevelopment(id);
+          if (activeDevelopment?.id === id) {
+            closeWorkspace();
+          }
+        },
+      });
+    },
+    [activeDevelopment?.id, closeWorkspace, deleteMoldDevelopment],
+  );
 
-  const handleSearchChange = (value: string) => {
-    setSearchText(value);
-  };
+  const handleWorkspaceDelete = useCallback(() => {
+    if (!activeDevelopment) return;
+    handleDelete(activeDevelopment.id);
+  }, [activeDevelopment, handleDelete]);
 
-  const handleReset = () => {
+  const handleTableChange = useCallback(
+    (pagination: { current?: number; pageSize?: number }) => {
+      fetchMoldDevelopments({
+        page: pagination.current || 1,
+        size: pagination.pageSize || queryParams.size || 10,
+        keyword: appliedKeyword || undefined,
+      });
+    },
+    [appliedKeyword, fetchMoldDevelopments, queryParams.size],
+  );
+
+  const handleSearch = useCallback(
+    (value?: string) => {
+      const keyword = typeof value === "string" ? value : searchText;
+      const trimmed = keyword.trim();
+      setSearchText(keyword);
+      setAppliedKeyword(trimmed);
+      fetchMoldDevelopments({
+        page: 1,
+        size: queryParams.size || 10,
+        keyword: trimmed || undefined,
+      });
+    },
+    [fetchMoldDevelopments, queryParams.size, searchText],
+  );
+
+  const handleResetFilters = useCallback(() => {
     setSearchText("");
-    fetchMoldDevelopments(queryParams);
-  };
+    setAppliedKeyword("");
+    fetchMoldDevelopments({
+      page: 1,
+      size: queryParams.size || 10,
+    });
+  }, [fetchMoldDevelopments, queryParams.size]);
 
-  // Modal相关处理
-  const handleShowDevelopmentInfo = (development: MoldDevelopment) => {
-    setSelectedDevelopment(development);
-    setIsDevelopmentModalVisible(true);
-  };
-
-  const handleDelete = async (id: string) => {
-    try {
-      await deleteMoldDevelopment(id);
-      message.success("开发记录删除成功");
-    } catch (e) {
-      message.error("删除失败，请重试");
-    }
-  };
+  const workspaceTitleData = useMemo(
+    () => ({
+      molds,
+      projects,
+      users,
+    }),
+    [molds, projects, users],
+  );
 
   if (error) {
     return <Alert message="错误" description={error} type="error" showIcon />;
@@ -140,36 +231,51 @@ export const MoldDevelopments = memo(() => {
         isLoading={isLoading}
         queryParams={queryParams}
         molds={molds}
+        projects={projects}
         users={users}
         searchText={searchText}
-        onSearchChange={handleSearchChange}
+        selectedRowId={selectedRowId}
+        canCreate={canCreate}
+        canEdit={canEdit}
+        canDelete={canDelete}
+        onSearchChange={setSearchText}
         onSearch={handleSearch}
-        onReset={handleReset}
-        onShowDevelopmentInfo={handleShowDevelopmentInfo}
-        onEdit={handleShowForm}
+        onReset={handleResetFilters}
+        onRefresh={() =>
+          fetchMoldDevelopments({
+            page: queryParams.page || 1,
+            size: queryParams.size || 10,
+            keyword: appliedKeyword || undefined,
+          })
+        }
+        onAdd={openCreate}
+        onEdit={openEdit}
         onDelete={handleDelete}
-        onAdd={() => handleShowForm()}
+        onSelect={(record) => setSelectedRowId(record.id)}
+        onOpenView={openView}
         onTableChange={handleTableChange}
       />
 
-      <MoldDevelopmentForm
-        visible={isFormVisible}
-        editingRecord={editingRecord}
-        molds={molds}
-        users={users}
+      <MoldDevelopmentWorkspaceModal
+        open={Boolean(modalMode)}
+        mode={modalMode}
+        development={activeDevelopment}
+        relatedMold={relatedMold}
+        form={modalForm}
+        molds={workspaceTitleData.molds}
+        projects={workspaceTitleData.projects}
+        users={workspaceTitleData.users}
         developmentStages={developmentStages}
         developmentStatuses={developmentStatuses}
-        onClose={handleFormClose}
-        onSubmit={handleFormSubmit}
-        onDelete={handleDelete}
-      />
-
-      <MoldDevelopmentModals
-        isDevelopmentModalVisible={isDevelopmentModalVisible}
-        selectedDevelopment={selectedDevelopment}
-        molds={molds}
-        users={users}
-        onDevelopmentModalClose={() => setIsDevelopmentModalVisible(false)}
+        canEdit={canEdit}
+        canDelete={canDelete}
+        onClose={closeWorkspace}
+        onRequestEdit={handleRequestEdit}
+        onCancelEdit={handleCancelEdit}
+        onDelete={handleWorkspaceDelete}
+        onSubmit={handleSubmit}
+        onOpenMold={handleOpenRelatedMold}
+        onBack={workspaceStack.length > 1 ? handleBack : undefined}
       />
     </>
   );
