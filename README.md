@@ -94,6 +94,12 @@ npm run electron:watch
 # 生产构建
 npm run build
 
+# 仅打包 macOS 安装包
+npm run electron:build:mac
+
+# 仅打包 Windows 安装包
+npm run electron:build:win
+
 # 生产模式启动（包含编译后的服务器）
 npm run electron:start
 

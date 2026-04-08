@@ -42,6 +42,12 @@ npm run electron:dev  # 启动 Electron 开发模式
 ```bash
 # 完整打包（推荐）
 npm run electron:build
+
+# 仅打包 macOS 安装包
+npm run electron:build:mac
+
+# 仅打包 Windows 安装包（建议在 Windows 机器上执行）
+npm run electron:build:win
 ```
 
 打包步骤详解：
@@ -59,6 +65,12 @@ npm run electron:build
    - 打包 Electron 应用
    - 包含所有依赖
    - 生成安装程序
+
+说明：
+
+- `npm run electron:build` 默认按当前运行平台出包。
+- 在 macOS 上执行时通常只会生成 macOS 产物。
+- Windows 安装包建议在 Windows 机器上执行 `npm run electron:build:win`，这样可以避免跨平台 native 依赖和签名环境差异带来的不稳定问题。
 
 ### 3. 构建产物
 
