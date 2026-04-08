@@ -59,6 +59,8 @@ Error: Cannot find module '.prisma/client/default'
 
 - 确保在打包前运行了 `prisma generate`。
 - 之前尝试的将 `.prisma` 复制到 `dist-electron` 的步骤可以移除，因为我们现在直接引用 `node_modules` 中的源文件。
+- `prebuild.js` 会删除 `dist-electron/prisma/qiuge_helper.db`，并基于 `server/prisma/migrations/` 重新执行 `prisma migrate deploy` 生成一个全新的空数据库模板。
+- 当前仓库已在首个公开版本前将迁移历史重置为单一初始基线迁移，安装包内置数据库因此不会携带旧的历史迁移链或测试数据。
 
 ### 3. 服务器代码调整 (已完成)
 
@@ -72,3 +74,9 @@ Error: Cannot find module '.prisma/client/default'
 
 - **生成 Prisma Client**: `npm run db:generate`
 - **打包应用**: `npm run electron:build`
+
+## 当前迁移基线约束
+
+- 当前 `server/prisma/migrations/` 目录以单一初始基线迁移为起点，用于首个公开版本前的数据库初始化。
+- 后续 schema 变更必须继续使用 `npm run db:migrate -- --name <migration-name>` 追加新迁移，不能在已有真实用户后再次重写迁移历史。
+- 如果只是希望安装包从零开始，不需要手工清空表；打包流程本身会重新生成空数据库模板。
