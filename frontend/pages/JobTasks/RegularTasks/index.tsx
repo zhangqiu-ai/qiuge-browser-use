@@ -280,6 +280,9 @@ export const RegularTasks = memo(() => {
   const [isSettingsVisible, setIsSettingsVisible] = useState(false);
   const [viewMode, setViewMode] = useState<RegularTaskViewMode>("card");
   const [isCardTaskTrayOpen, setIsCardTaskTrayOpen] = useState(false);
+  const [preferredCardBucketTaskId, setPreferredCardBucketTaskId] = useState<
+    string | null
+  >(null);
   const [isViewToggleHovered, setIsViewToggleHovered] = useState(false);
   const isViewModeLoadedRef = useRef(false);
   const saveViewModeTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -841,6 +844,10 @@ export const RegularTasks = memo(() => {
     form.resetFields();
   }, [form]);
 
+  const handlePreferredCardTaskPlaced = useCallback(() => {
+    setPreferredCardBucketTaskId(null);
+  }, []);
+
   const handleRequestEdit = useCallback(() => {
     if (activeTask) {
       setTaskModalMode("edit");
@@ -940,7 +947,10 @@ export const RegularTasks = memo(() => {
           setActiveTask(refreshedTask);
           setTaskModalMode("view");
         } else {
-          await createJobTask(transformedValues);
+          const createdTask = await createJobTask(transformedValues);
+          if (viewMode === "card" && createdTask?.id) {
+            setPreferredCardBucketTaskId(createdTask.id);
+          }
           message.success("任务创建成功");
           handleTaskModalClose();
         }
@@ -952,6 +962,7 @@ export const RegularTasks = memo(() => {
       activeTask,
       taskModalMode,
       createJobTask,
+      viewMode,
       updateJobTask,
       handleTaskModalClose,
       ensureMoldExists,
@@ -1115,6 +1126,15 @@ export const RegularTasks = memo(() => {
         console.log("✅ All sub tasks created successfully");
         message.success(`成功创建 ${subTaskTemplates.length} 个子任务`);
 
+        if (viewMode === "card" && createdMainTask.id) {
+          setPreferredCardBucketTaskId(createdMainTask.id);
+        }
+
+        await Promise.allSettled([
+          useJobTasksStore.getState().fetchJobTasksTreeWithArchived(),
+          fetchAllJobTasksForSelection(),
+        ]);
+
         handleTaskModalClose();
       } catch (e) {
         // Error is already handled by the store
@@ -1122,7 +1142,12 @@ export const RegularTasks = memo(() => {
         message.error("批量创建失败，请查看控制台日志");
       }
     },
-    [handleTaskModalClose, ensureMoldExists],
+    [
+      ensureMoldExists,
+      fetchAllJobTasksForSelection,
+      handleTaskModalClose,
+      viewMode,
+    ],
   );
 
   const handleDelete = useCallback(
@@ -1439,6 +1464,8 @@ export const RegularTasks = memo(() => {
                   onTaskTrayOpenChange={setIsCardTaskTrayOpen}
                   preserveUnknownTaskIds={hasActiveCardBoardFilter}
                   searchKeyword={searchText}
+                  preferredCreateTaskId={preferredCardBucketTaskId}
+                  onPreferredTaskPlaced={handlePreferredCardTaskPlaced}
                 />
               </Spin>
             ) : (

@@ -701,6 +701,51 @@ export const JobTaskForm = memo(
           </Col>
         </Row>
 
+        <Card
+          size="small"
+          style={{
+            ...surfaceStyles,
+            backgroundColor: "var(--surface-1, #ffffff)",
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: 12,
+              marginBottom: 12,
+              flexWrap: "wrap",
+            }}
+          >
+            <div>
+              <Text strong>附件</Text>
+              <div
+                style={{
+                  marginTop: 4,
+                  fontSize: 12,
+                  color: "var(--text-secondary)",
+                }}
+              >
+                附件已合并到概览，可直接上传任务图片
+              </div>
+            </div>
+            <Form.Item
+              noStyle
+              shouldUpdate={(prev, next) => prev.images !== next.images}
+            >
+              {() => (
+                <Text type="secondary">
+                  {(form.getFieldValue("images") || []).length || 0} 个文件
+                </Text>
+              )}
+            </Form.Item>
+          </div>
+          <Form.Item name="images" style={{ marginBottom: 0 }}>
+            <ImageListUploader max={10} />
+          </Form.Item>
+        </Card>
+
         {isCreate && subTaskTemplates.length > 0 && (
           <Card
             size="small"
@@ -919,15 +964,6 @@ export const JobTaskForm = memo(
       </Row>
     );
 
-    const renderAttachmentPane = () =>
-      isEditable ? (
-        <Form.Item name="images" label="相关文件">
-          <ImageListUploader max={10} />
-        </Form.Item>
-      ) : (
-        renderImageGallery(task?.images)
-      );
-
     const tabItems = [
       {
         key: "overview",
@@ -945,11 +981,6 @@ export const JobTaskForm = memo(
         children: isView
           ? renderCollaborationView()
           : renderCollaborationEdit(),
-      },
-      {
-        key: "attachments",
-        label: "附件",
-        children: renderAttachmentPane(),
       },
       ...(!isCreate
         ? [

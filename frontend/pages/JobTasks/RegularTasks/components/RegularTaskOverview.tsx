@@ -13,7 +13,7 @@ import {
   InboxOutlined,
   PaperClipOutlined,
 } from "@ant-design/icons";
-import { Avatar, Button, Dropdown, Empty } from "antd";
+import { Avatar, Button, Dropdown, Empty, Modal, Tooltip } from "antd";
 import type { MenuProps } from "antd";
 import {
   DndContext,
@@ -36,6 +36,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import dayjs from "dayjs";
 import { JobTaskService } from "../../../../api/slice/job-task";
+import { buildImageSrc, getEnvironment } from "../../../../common/utils";
 import type {
   JobTask,
   JobTaskCardBoardState,
@@ -92,6 +93,8 @@ interface RegularTaskOverviewProps {
   onTaskTrayOpenChange: (open: boolean) => void;
   preserveUnknownTaskIds: boolean;
   searchKeyword?: string;
+  preferredCreateTaskId?: string | null;
+  onPreferredTaskPlaced?: () => void;
 }
 
 interface BucketMeta {
@@ -240,11 +243,13 @@ const reconcileBucketState = ({
   });
 
   const orderedTasks = tasks.slice().sort((a, b) => {
-    const aTime = a.planned_completion_at
-      ? dayjs(a.planned_completion_at).valueOf()
+    const aScheduleDate = getTaskScheduleDate(a);
+    const bScheduleDate = getTaskScheduleDate(b);
+    const aTime = aScheduleDate
+      ? dayjs(aScheduleDate).valueOf()
       : Number.MAX_SAFE_INTEGER;
-    const bTime = b.planned_completion_at
-      ? dayjs(b.planned_completion_at).valueOf()
+    const bTime = bScheduleDate
+      ? dayjs(bScheduleDate).valueOf()
       : Number.MAX_SAFE_INTEGER;
     return aTime - bTime;
   });
@@ -284,18 +289,38 @@ const getPriorityColor = (priority: string): string => {
   return colorMap[priority] || "#cbd5e1";
 };
 
+const getTaskScheduleDate = (task: JobTask): string | null =>
+  task.required_completion_at || task.planned_completion_at || null;
+
 const getTaskTimeLabel = (task: JobTask): string => {
-  if (!task.planned_completion_at) return "NO TIME";
-  return dayjs(task.planned_completion_at).format("hh:mm A");
+  const scheduleDate = getTaskScheduleDate(task);
+  if (!scheduleDate) return "NO TIME";
+  return dayjs(scheduleDate).format("HH:mm");
+};
+
+const getTaskPreviewImageSrc = (
+  task: JobTask,
+  apiBaseUrl: string,
+): string | null => {
+  const previewImage = task.images?.[0];
+  if (!previewImage) return null;
+
+  const src = buildImageSrc({
+    img: previewImage,
+    apiBaseUrl,
+  });
+
+  return src || null;
 };
 
 const getInitialBucket = (
   task: JobTask,
   now: dayjs.Dayjs,
 ): CardBucket | null => {
-  if (!task.planned_completion_at) return null;
+  const scheduleDate = getTaskScheduleDate(task);
+  if (!scheduleDate) return null;
 
-  const target = dayjs(task.planned_completion_at).startOf("day");
+  const target = dayjs(scheduleDate).startOf("day");
   const diff = target.diff(now.startOf("day"), "day");
 
   if (diff === 0) return "today";
@@ -325,16 +350,16 @@ const getOverviewUi = (containerWidth: number): OverviewUi => {
     return {
       titleSize: 76,
       subtitleSize: 30,
-      headingSize: 30,
-      gap: 18,
-      columnGap: 26,
-      headerDateSize: 15,
+      headingSize: 26,
+      gap: 9,
+      columnGap: 22,
+      headerDateSize: 14,
       compactThirdColumn: false,
-      emptyCardMinHeight: 162,
-      compactCardPadding: "16px 16px 14px",
-      regularCardPadding: "18px 18px 16px",
-      footerSize: 13,
-      deadlineMinHeight: 164,
+      emptyCardMinHeight: 128,
+      compactCardPadding: "10px 10px 9px",
+      regularCardPadding: "11px 11px 10px",
+      footerSize: 12,
+      deadlineMinHeight: 148,
     };
   }
 
@@ -342,32 +367,32 @@ const getOverviewUi = (containerWidth: number): OverviewUi => {
     return {
       titleSize: 64,
       subtitleSize: 24,
-      headingSize: 24,
-      gap: 16,
-      columnGap: 20,
-      headerDateSize: 14,
+      headingSize: 22,
+      gap: 8,
+      columnGap: 18,
+      headerDateSize: 13,
       compactThirdColumn: true,
-      emptyCardMinHeight: 150,
-      compactCardPadding: "15px 15px 13px",
-      regularCardPadding: "17px 17px 15px",
-      footerSize: 12,
-      deadlineMinHeight: 156,
+      emptyCardMinHeight: 120,
+      compactCardPadding: "9px 9px 8px",
+      regularCardPadding: "10px 10px 9px",
+      footerSize: 11,
+      deadlineMinHeight: 138,
     };
   }
 
   return {
     titleSize: 56,
     subtitleSize: 20,
-    headingSize: 19,
-    gap: 14,
-    columnGap: 16,
-    headerDateSize: 13,
+    headingSize: 18,
+    gap: 7,
+    columnGap: 14,
+    headerDateSize: 12,
     compactThirdColumn: true,
-    emptyCardMinHeight: 138,
-    compactCardPadding: "14px 14px 12px",
-    regularCardPadding: "16px 16px 14px",
-    footerSize: 12,
-    deadlineMinHeight: 148,
+    emptyCardMinHeight: 112,
+    compactCardPadding: "8px 8px 7px",
+    regularCardPadding: "9px 9px 8px",
+    footerSize: 11,
+    deadlineMinHeight: 128,
   };
 };
 
@@ -386,7 +411,7 @@ const getTaskCardStyle = (
     width: "100%",
     minWidth: 0,
     textAlign: "left",
-    borderRadius: compact ? 18 : 22,
+    borderRadius: compact ? 16 : 18,
     border: isHovered
       ? "1px solid rgba(37,99,235,0.34)"
       : "1px solid rgba(15,23,42,0.04)",
@@ -457,118 +482,203 @@ const renderTaskCardContent = (
   assigneeName: string,
   fileCount: number,
   searchKeyword: string,
+  previewImageSrc?: string | null,
+  onPreviewImage?: (src: string, title: string) => void,
 ) => {
   const priorityColor = getPriorityColor(task.priority);
+  const previewSize = compact ? 54 : 62;
+  const contentLineClamp = 2;
 
   return (
-    <>
+    <div
+      style={{
+        display: "grid",
+        gridTemplateColumns: previewImageSrc
+          ? `minmax(0, 1fr) ${previewSize}px`
+          : "minmax(0, 1fr)",
+        gap: previewImageSrc ? (compact ? 12 : 14) : 0,
+        alignItems: "stretch",
+      }}
+    >
       <div
         style={{
+          minWidth: 0,
           display: "flex",
-          justifyContent: "space-between",
-          alignItems: "flex-start",
-          marginBottom: 14,
-          gap: 10,
+          flexDirection: "column",
         }}
       >
-        <span
-          style={{
-            width: 10,
-            height: 10,
-            marginTop: 4,
-            borderRadius: 999,
-            backgroundColor: priorityColor,
-            display: "inline-block",
-            flexShrink: 0,
-          }}
-        />
-        <span
-          style={{
-            fontSize: compact ? 10 : 11,
-            color: "#475569",
-            fontWeight: 700,
-            letterSpacing: compact ? 0.55 : 0.7,
-            marginLeft: "auto",
-            whiteSpace: "nowrap",
-          }}
-        >
-          {getTaskTimeLabel(task)}
-        </span>
-      </div>
-
-      <div
-        style={{
-          fontSize: compact ? 15 : 17,
-          lineHeight: compact ? "21px" : "24px",
-          fontWeight: 800,
-          color: "#111827",
-          marginBottom: 8,
-          display: "-webkit-box",
-          WebkitLineClamp: 2,
-          WebkitBoxOrient: "vertical",
-          overflow: "hidden",
-          wordBreak: "break-word",
-        }}
-      >
-        {renderHighlightedText(task.title, searchKeyword)}
-      </div>
-
-      <div
-        style={{
-          fontSize: compact ? 12 : 13,
-          lineHeight: 1.55,
-          color: "#475569",
-          marginBottom: assigneeName || fileCount > 0 ? 16 : 0,
-          display: "-webkit-box",
-          WebkitLineClamp: compact ? 2 : 3,
-          WebkitBoxOrient: "vertical",
-          overflow: "hidden",
-          wordBreak: "break-word",
-        }}
-      >
-        {renderHighlightedText(task.task_content, searchKeyword)}
-      </div>
-
-      {(assigneeName || fileCount > 0) && (
         <div
           style={{
             display: "flex",
-            alignItems: "center",
-            gap: 12,
-            flexWrap: "wrap",
+            justifyContent: "space-between",
+            alignItems: "flex-start",
+            marginBottom: 8,
+            gap: 8,
           }}
         >
-          {assigneeName && (
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <Avatar
-                size={23}
-                style={{ backgroundColor: "#0f5dc7", fontSize: 11 }}
-              >
-                {assigneeName.slice(0, 1)}
-              </Avatar>
-              <span style={{ fontSize: 12, color: "#334155", fontWeight: 700 }}>
-                {assigneeName}
-              </span>
-            </div>
-          )}
-          {fileCount > 0 && (
-            <span
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 6,
-                fontSize: 12,
-                color: "#1e293b",
-                fontWeight: 700,
-              }}
-            >
-              <PaperClipOutlined />
-              {fileCount} Files
-            </span>
-          )}
+          <span
+            style={{
+              width: 9,
+              height: 9,
+              marginTop: 3,
+              borderRadius: 999,
+              backgroundColor: priorityColor,
+              display: "inline-block",
+              flexShrink: 0,
+            }}
+          />
+          <span
+            style={{
+              fontSize: 10,
+              color: "#475569",
+              fontWeight: 700,
+              letterSpacing: 0.45,
+              marginLeft: "auto",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {getTaskTimeLabel(task)}
+          </span>
         </div>
-      )}
-    </>
+
+        <div
+          style={{
+            fontSize: compact ? 13 : 14,
+            lineHeight: compact ? "18px" : "19px",
+            fontWeight: 800,
+            color: "#111827",
+            marginBottom: 4,
+            display: "-webkit-box",
+            WebkitLineClamp: 2,
+            WebkitBoxOrient: "vertical",
+            overflow: "hidden",
+            wordBreak: "break-word",
+          }}
+        >
+          {renderHighlightedText(task.title, searchKeyword)}
+        </div>
+
+        <Tooltip
+          title={
+            task.task_content ? (
+              <div
+                style={{
+                  maxWidth: 360,
+                  whiteSpace: "pre-wrap",
+                  lineHeight: 1.65,
+                }}
+              >
+                {task.task_content}
+              </div>
+            ) : null
+          }
+          placement="topLeft"
+          mouseEnterDelay={0.18}
+        >
+          <div
+            style={{
+              fontSize: 11,
+              lineHeight: 1.35,
+              color: "#475569",
+              marginBottom: assigneeName || fileCount > 0 ? 8 : 0,
+              display: "-webkit-box",
+              WebkitLineClamp: contentLineClamp,
+              WebkitBoxOrient: "vertical",
+              overflow: "hidden",
+              wordBreak: "break-word",
+              cursor: task.task_content ? "help" : "default",
+            }}
+          >
+            {renderHighlightedText(task.task_content, searchKeyword)}
+          </div>
+        </Tooltip>
+
+        {(assigneeName || fileCount > 0) && (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              flexWrap: "wrap",
+              marginTop: "auto",
+            }}
+          >
+            {assigneeName && (
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <Avatar
+                  size={19}
+                  style={{ backgroundColor: "#0f5dc7", fontSize: 10 }}
+                >
+                  {assigneeName.slice(0, 1)}
+                </Avatar>
+                <span
+                  style={{ fontSize: 11, color: "#334155", fontWeight: 700 }}
+                >
+                  {assigneeName}
+                </span>
+              </div>
+            )}
+            {fileCount > 0 && (
+              <span
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 5,
+                  fontSize: 10,
+                  color: "#1e293b",
+                  fontWeight: 700,
+                }}
+              >
+                <PaperClipOutlined />
+                {fileCount} 附件
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+      {previewImageSrc ? (
+        <div
+          style={{
+            width: previewSize,
+            minWidth: previewSize,
+            display: "flex",
+            alignItems: "flex-start",
+            justifyContent: "flex-end",
+          }}
+        >
+          <div
+            style={{
+              width: previewSize,
+              height: previewSize,
+              borderRadius: compact ? 12 : 14,
+              overflow: "hidden",
+              background:
+                "linear-gradient(180deg, rgba(241,245,249,0.92) 0%, rgba(226,232,240,0.9) 100%)",
+              border: "1px solid rgba(148,163,184,0.18)",
+              boxShadow: "inset 0 1px 0 rgba(255,255,255,0.55)",
+            }}
+          >
+            <img
+              src={previewImageSrc}
+              alt={task.title}
+              draggable={false}
+              onClick={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                onPreviewImage?.(previewImageSrc, task.title);
+              }}
+              style={{
+                width: "100%",
+                height: "100%",
+                objectFit: "cover",
+                display: "block",
+                cursor: "zoom-in",
+              }}
+            />
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 };
 
@@ -611,6 +721,8 @@ const DraggableTaskCard = ({
   statuses,
   ui,
   searchKeyword,
+  previewImageSrc,
+  onPreviewImage,
 }: {
   task: JobTask;
   compact: boolean;
@@ -622,6 +734,8 @@ const DraggableTaskCard = ({
   statuses: Record<string, string>;
   ui: OverviewUi;
   searchKeyword: string;
+  previewImageSrc?: string | null;
+  onPreviewImage?: (src: string, title: string) => void;
 }) => {
   const [isHovered, setIsHovered] = useState(false);
   const {
@@ -684,6 +798,8 @@ const DraggableTaskCard = ({
           assigneeName,
           fileCount,
           searchKeyword,
+          previewImageSrc,
+          onPreviewImage,
         )}
       </button>
     </Dropdown>
@@ -702,6 +818,8 @@ export const RegularTaskOverview = memo(
     onTaskTrayOpenChange,
     preserveUnknownTaskIds,
     searchKeyword = "",
+    preferredCreateTaskId = null,
+    onPreferredTaskPlaced,
   }: RegularTaskOverviewProps) => {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const [containerWidth, setContainerWidth] = useState(1280);
@@ -714,6 +832,10 @@ export const RegularTaskOverview = memo(
       createEmptyBucketOrders(),
     );
     const [draggingTaskId, setDraggingTaskId] = useState<string | null>(null);
+    const [previewImage, setPreviewImage] = useState<{
+      src: string;
+      title: string;
+    } | null>(null);
     const [isBoardStateLoaded, setIsBoardStateLoaded] = useState(false);
     const [savedBoardState, setSavedBoardState] =
       useState<JobTaskCardBoardState | null>(null);
@@ -723,6 +845,7 @@ export const RegularTaskOverview = memo(
     const saveBoardTimerRef = useRef<number | null>(null);
     const lastSavedBoardStateRef = useRef<string | null>(null);
     const now = useMemo(() => dayjs(), []);
+    const apiBaseUrl = useMemo(() => getEnvironment.getUrl() || "", []);
 
     const sensors = useSensors(
       useSensor(PointerSensor, {
@@ -813,6 +936,10 @@ export const RegularTaskOverview = memo(
       return map;
     }, [flatTasks]);
 
+    const handlePreviewImage = (src: string, title: string) => {
+      setPreviewImage({ src, title });
+    };
+
     useEffect(() => {
       if (!isBoardStateLoaded) {
         return;
@@ -847,6 +974,68 @@ export const RegularTaskOverview = memo(
       now,
       preserveUnknownTaskIds,
       savedBoardState,
+    ]);
+
+    useEffect(() => {
+      if (!preferredCreateTaskId || !isBoardStateLoaded) {
+        return;
+      }
+
+      if (!tasksById.has(preferredCreateTaskId)) {
+        return;
+      }
+
+      const currentBucket = bucketMapRef.current[preferredCreateTaskId];
+      if (currentBucket === "today") {
+        onPreferredTaskPlaced?.();
+        return;
+      }
+
+      const nextOrder: BucketOrderMap = {
+        today: [preferredCreateTaskId],
+        tomorrow: [...bucketOrderRef.current.tomorrow],
+        dayAfterTomorrow: [...bucketOrderRef.current.dayAfterTomorrow],
+        pool: [...bucketOrderRef.current.pool],
+      };
+
+      ORDERED_BUCKETS.forEach((bucket) => {
+        if (bucket === "today") {
+          nextOrder.today = [
+            preferredCreateTaskId,
+            ...bucketOrderRef.current.today.filter(
+              (id) => id !== preferredCreateTaskId,
+            ),
+          ];
+          return;
+        }
+
+        nextOrder[bucket] = nextOrder[bucket].filter(
+          (id) => id !== preferredCreateTaskId,
+        );
+      });
+
+      const nextBucketMap: CardBucketMap = {
+        ...bucketMapRef.current,
+        [preferredCreateTaskId]: "today",
+      };
+
+      ORDERED_BUCKETS.forEach((bucket) => {
+        nextOrder[bucket].forEach((id) => {
+          nextBucketMap[id] = bucket;
+        });
+      });
+
+      bucketMapRef.current = nextBucketMap;
+      bucketOrderRef.current = nextOrder;
+      setBucketMap(nextBucketMap);
+      setBucketOrder(nextOrder);
+      scheduleBoardStateSave(nextOrder);
+      onPreferredTaskPlaced?.();
+    }, [
+      isBoardStateLoaded,
+      onPreferredTaskPlaced,
+      preferredCreateTaskId,
+      tasksById,
     ]);
 
     const getUserName = (userId?: string) => {
@@ -907,11 +1096,11 @@ export const RegularTaskOverview = memo(
     const deadlineTask = useMemo(
       () =>
         flatTasks
-          .filter((task) => task.planned_completion_at)
+          .filter((task) => getTaskScheduleDate(task))
           .sort(
             (a, b) =>
-              dayjs(a.planned_completion_at).valueOf() -
-              dayjs(b.planned_completion_at).valueOf(),
+              dayjs(getTaskScheduleDate(a)!).valueOf() -
+              dayjs(getTaskScheduleDate(b)!).valueOf(),
           )[0],
       [flatTasks],
     );
@@ -1053,7 +1242,7 @@ export const RegularTaskOverview = memo(
       <div
         style={{
           minHeight: ui.emptyCardMinHeight,
-          borderRadius: 22,
+          borderRadius: 18,
           border: "2px dashed #d7dee8",
           backgroundColor: "#ffffff",
           display: "flex",
@@ -1061,9 +1250,9 @@ export const RegularTaskOverview = memo(
           justifyContent: "center",
           textAlign: "center",
           color: "#a0aec0",
-          fontSize: isTight ? 14 : 15,
+          fontSize: isTight ? 13 : 14,
           fontWeight: 700,
-          padding: "18px 18px",
+          padding: "14px 14px",
         }}
       >
         {label}
@@ -1074,8 +1263,8 @@ export const RegularTaskOverview = memo(
       <div
         style={{
           minHeight: ui.deadlineMinHeight,
-          borderRadius: 24,
-          padding: "20px 18px",
+          borderRadius: 20,
+          padding: "16px 14px",
           border: "1px solid rgba(148,163,184,0.22)",
           backgroundColor: "rgba(244,245,248,0.8)",
           minWidth: 0,
@@ -1083,22 +1272,22 @@ export const RegularTaskOverview = memo(
       >
         <div
           style={{
-            fontSize: 11,
+            fontSize: 10,
             fontWeight: 900,
-            letterSpacing: 1.6,
+            letterSpacing: 1.4,
             color: "#475569",
-            marginBottom: 18,
+            marginBottom: 12,
           }}
         >
           UPCOMING DEADLINE
         </div>
 
         {deadlineTask ? (
-          <div style={{ display: "flex", gap: 14, alignItems: "center" }}>
+          <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
             <div
               style={{
-                width: 54,
-                height: 54,
+                width: 46,
+                height: 46,
                 borderRadius: "50%",
                 border: "4px solid #0f5dc7",
                 borderTopColor: "transparent",
@@ -1107,7 +1296,7 @@ export const RegularTaskOverview = memo(
                 justifyContent: "center",
                 fontWeight: 800,
                 color: "#334155",
-                fontSize: 12,
+                fontSize: 11,
                 flexShrink: 0,
               }}
             >
@@ -1116,8 +1305,8 @@ export const RegularTaskOverview = memo(
             <div style={{ minWidth: 0 }}>
               <div
                 style={{
-                  fontSize: isTight ? 15 : 17,
-                  lineHeight: "24px",
+                  fontSize: isTight ? 14 : 15,
+                  lineHeight: "20px",
                   fontWeight: 800,
                   color: "#111827",
                   display: "-webkit-box",
@@ -1132,14 +1321,14 @@ export const RegularTaskOverview = memo(
               <div
                 style={{
                   marginTop: 4,
-                  fontSize: 12,
+                  fontSize: 11,
                   color: "#64748b",
                 }}
               >
                 剩余{" "}
                 {Math.max(
                   0,
-                  dayjs(deadlineTask.planned_completion_at).diff(
+                  dayjs(getTaskScheduleDate(deadlineTask)!).diff(
                     dayjs().startOf("day"),
                     "day",
                   ),
@@ -1189,6 +1378,8 @@ export const RegularTaskOverview = memo(
                 compact={compact}
                 assigneeName={getUserName(task.assigned_to_id)}
                 fileCount={task.images?.length || 0}
+                previewImageSrc={getTaskPreviewImageSrc(task, apiBaseUrl)}
+                onPreviewImage={handlePreviewImage}
                 onTaskClick={onTaskClick}
                 onTaskEdit={onTaskEdit}
                 onTaskStatusChange={onTaskStatusChange}
@@ -1215,13 +1406,13 @@ export const RegularTaskOverview = memo(
             right: containerMetrics.width ? undefined : 24,
             bottom: 88,
             zIndex: 12,
-            borderRadius: 24,
+            borderRadius: 20,
             border: "1px solid rgba(226,232,240,0.95)",
             background:
               "linear-gradient(180deg, rgba(255,255,255,0.98) 0%, rgba(248,250,252,0.98) 100%)",
             boxShadow: "0 22px 50px rgba(15,23,42,0.14)",
             backdropFilter: "blur(16px)",
-            padding: "14px 16px 14px",
+            padding: "12px 14px 12px",
             overflow: "hidden",
           }}
         >
@@ -1231,7 +1422,7 @@ export const RegularTaskOverview = memo(
               justifyContent: "space-between",
               alignItems: "center",
               gap: 16,
-              marginBottom: 12,
+              marginBottom: 8,
             }}
           >
             <Button
@@ -1252,13 +1443,13 @@ export const RegularTaskOverview = memo(
             bucket="pool"
             style={{
               minWidth: 0,
-              borderRadius: 20,
+              borderRadius: 18,
               border:
                 poolTasks.length > 0
                   ? "1px solid rgba(226,232,240,0.9)"
                   : "2px dashed #d7dee8",
               backgroundColor: "rgba(248,250,252,0.92)",
-              padding: "14px",
+              padding: "12px",
             }}
           >
             <div
@@ -1266,16 +1457,16 @@ export const RegularTaskOverview = memo(
                 display: "flex",
                 justifyContent: "space-between",
                 alignItems: "center",
-                gap: 12,
-                marginBottom: 12,
+                gap: 10,
+                marginBottom: 8,
               }}
             >
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <div
                   style={{
-                    width: 32,
-                    height: 32,
-                    borderRadius: 12,
+                    width: 28,
+                    height: 28,
+                    borderRadius: 10,
                     backgroundColor: "#e8f0ff",
                     color: "#0f5dc7",
                     display: "inline-flex",
@@ -1288,7 +1479,7 @@ export const RegularTaskOverview = memo(
                 <div>
                   <div
                     style={{
-                      fontSize: 14,
+                      fontSize: 13,
                       fontWeight: 800,
                       color: "#0f172a",
                     }}
@@ -1297,7 +1488,7 @@ export const RegularTaskOverview = memo(
                   </div>
                   <div
                     style={{
-                      fontSize: 12,
+                      fontSize: 11,
                       color: "#64748b",
                     }}
                   >
@@ -1307,16 +1498,16 @@ export const RegularTaskOverview = memo(
               </div>
               <span
                 style={{
-                  minWidth: 28,
-                  height: 28,
+                  minWidth: 24,
+                  height: 24,
                   borderRadius: 999,
                   backgroundColor: "#e2e8f0",
                   color: "#334155",
                   display: "inline-flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  padding: "0 10px",
-                  fontSize: 13,
+                  padding: "0 8px",
+                  fontSize: 12,
                   fontWeight: 800,
                 }}
               >
@@ -1349,7 +1540,7 @@ export const RegularTaskOverview = memo(
                   className="regular-task-scrollbar-hidden"
                   style={{
                     display: "flex",
-                    gap: 12,
+                    gap: 10,
                     overflowX: "auto",
                     overflowY: "hidden",
                     paddingBottom: 2,
@@ -1360,7 +1551,7 @@ export const RegularTaskOverview = memo(
                     <div
                       key={task.id}
                       style={{
-                        flex: "0 0 288px",
+                        flex: "0 0 252px",
                         minWidth: 0,
                       }}
                     >
@@ -1369,6 +1560,11 @@ export const RegularTaskOverview = memo(
                         compact
                         assigneeName={getUserName(task.assigned_to_id)}
                         fileCount={task.images?.length || 0}
+                        previewImageSrc={getTaskPreviewImageSrc(
+                          task,
+                          apiBaseUrl,
+                        )}
+                        onPreviewImage={handlePreviewImage}
                         onTaskClick={onTaskClick}
                         onTaskEdit={onTaskEdit}
                         onTaskStatusChange={onTaskStatusChange}
@@ -1392,7 +1588,7 @@ export const RegularTaskOverview = memo(
         style={{
           width: "100%",
           minWidth: 0,
-          paddingTop: 6,
+          paddingTop: 2,
           paddingBottom: isTaskTrayOpen ? taskPoolHeight + 132 : 0,
           overflowX: "hidden",
         }}
@@ -1439,9 +1635,9 @@ export const RegularTaskOverview = memo(
                       alignItems: "center",
                       justifyContent: "space-between",
                       gap: 10,
-                      marginBottom: 12,
+                      marginBottom: 8,
                       minWidth: 0,
-                      padding: "0 0 6px",
+                      padding: "0 0 2px",
                       flexShrink: 0,
                     }}
                   >
@@ -1486,7 +1682,7 @@ export const RegularTaskOverview = memo(
                       <span
                         style={{
                           minWidth: 24,
-                          height: 24,
+                          height: 22,
                           borderRadius: 999,
                           backgroundColor:
                             column.key === "today" ? "#1677ff" : "#e5e7eb",
@@ -1494,9 +1690,9 @@ export const RegularTaskOverview = memo(
                           display: "inline-flex",
                           alignItems: "center",
                           justifyContent: "center",
-                          fontSize: 12,
+                          fontSize: 11,
                           fontWeight: 800,
-                          padding: "0 8px",
+                          padding: "0 7px",
                           flexShrink: 0,
                         }}
                       >
@@ -1554,11 +1750,42 @@ export const RegularTaskOverview = memo(
                   getUserName(activeTask.assigned_to_id),
                   activeTask.images?.length || 0,
                   searchKeyword,
+                  getTaskPreviewImageSrc(activeTask, apiBaseUrl),
+                  handlePreviewImage,
                 )}
               </div>
             ) : null}
           </DragOverlay>
         </DndContext>
+        <Modal
+          open={Boolean(previewImage)}
+          footer={null}
+          onCancel={() => setPreviewImage(null)}
+          width={920}
+          centered
+          styles={{
+            body: {
+              padding: 16,
+              background: "var(--surface-1)",
+            },
+          }}
+          title={previewImage?.title || "附件预览"}
+        >
+          {previewImage ? (
+            <img
+              src={previewImage.src}
+              alt={previewImage.title}
+              style={{
+                width: "100%",
+                maxHeight: "72vh",
+                objectFit: "contain",
+                display: "block",
+                borderRadius: 16,
+                background: "var(--surface-2)",
+              }}
+            />
+          ) : null}
+        </Modal>
       </div>
     );
   },

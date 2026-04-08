@@ -33,7 +33,7 @@ interface JobTasksState {
   allJobTasksForSelection: JobTask[];
 
   fetchJobTasks: (params: JobTaskQuery) => Promise<void>;
-  createJobTask: (data: CreateJobTaskRequest) => Promise<void>;
+  createJobTask: (data: CreateJobTaskRequest) => Promise<JobTask>;
   updateJobTask: (data: UpdateJobTaskRequest) => Promise<void>;
   deleteJobTask: (id: string) => Promise<void>;
   fetchStatuses: () => Promise<void>;
@@ -116,6 +116,7 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
       }
       // 刷新父任务选择列表
       await get().fetchAllJobTasksForSelection();
+      return result;
     } catch (error: any) {
       console.error("❌ Store create error:", error);
       const errorMessage =
