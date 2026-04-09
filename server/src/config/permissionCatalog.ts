@@ -367,6 +367,18 @@ export const PERMISSION_CATALOG: Array<
   },
 ];
 
+const NON_ADMIN_DEFAULT_PERMISSION_CODES = PERMISSION_CATALOG.filter(
+  (item) =>
+    ![
+      "roles:manage",
+      "users:manage",
+      "backend_cron_task:access",
+      "tasks:view",
+      "tasks:manage",
+      "tasks:execute",
+    ].includes(item.code),
+).map((item) => item.code);
+
 export const DEFAULT_ROLE_PERMISSION_CODES: Record<RoleType, string[]> = {
   superadmin: PERMISSION_CATALOG.map((item) => item.code),
   admin: [
@@ -383,11 +395,6 @@ export const DEFAULT_ROLE_PERMISSION_CODES: Record<RoleType, string[]> = {
     "recurring_task:read",
     "recurring_task:update",
   ],
-  user: [
-    "dashboard:view",
-    // "chat:access",
-    // "regular_task:read",
-    "recurring_task:read",
-  ],
+  user: [...NON_ADMIN_DEFAULT_PERMISSION_CODES],
   guest: ["dashboard:view"],
 };

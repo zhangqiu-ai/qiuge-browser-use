@@ -178,7 +178,10 @@ export const useAuthStore = create<AuthState>()(
         try {
           const response = await authApi.signupApi(data);
 
-          if (response && response.id) {
+          if (
+            response &&
+            (response.id || response.email || response.username)
+          ) {
             message.success("注册成功，请登录");
             return true;
           }

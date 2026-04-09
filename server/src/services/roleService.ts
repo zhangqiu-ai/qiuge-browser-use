@@ -12,6 +12,11 @@ import {
   PERMISSION_CATALOG,
 } from "../config/permissionCatalog";
 
+const LEGACY_USER_PERMISSION_CODES = new Set([
+  "dashboard:view",
+  "recurring_task:read",
+]);
+
 export class RoleService {
   private prisma: any;
 
@@ -53,6 +58,16 @@ export class RoleService {
     }
   }
 
+  private shouldRepairLegacyUserRole(permissionCodes: string[]): boolean {
+    if (permissionCodes.length === 0) {
+      return false;
+    }
+
+    return permissionCodes.every((code) =>
+      LEGACY_USER_PERMISSION_CODES.has(code),
+    );
+  }
+
   async bootstrapAuthorizationModel(): Promise<void> {
     await this.ensurePermissionDefinitions();
     for (const roleType of this.defaultRoleTypes) {
@@ -73,6 +88,17 @@ export class RoleService {
         await this.syncRolePermissions(
           roleId,
           DEFAULT_ROLE_PERMISSION_CODES[roleType],
+        );
+        continue;
+      }
+
+      if (
+        roleType === "user" &&
+        this.shouldRepairLegacyUserRole(existingCodes)
+      ) {
+        await this.syncRolePermissions(
+          roleId,
+          DEFAULT_ROLE_PERMISSION_CODES.user,
         );
       }
     }

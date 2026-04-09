@@ -524,6 +524,7 @@ export class AuthRoutes {
 
   // 用户注册
   private async signup(req: Request, res: Response) {
+    let createdUserId: string | null = null;
     try {
       const signupData = req.body;
       console.log("注册请求数据:", signupData);
@@ -631,6 +632,7 @@ export class AuthRoutes {
         is_admin: signupData.is_admin || false,
         role_id: roleId,
       });
+      createdUserId = user.id;
 
       if (signupData.invitation_code) {
         await this.authService.activateInvitationCode(
@@ -644,10 +646,28 @@ export class AuthRoutes {
 
       console.log("用户创建成功:", user.id);
       res.status(201).json(user);
-    } catch (error) {
+    } catch (error: any) {
       console.error("用户注册错误:", error);
+
+      if (createdUserId) {
+        try {
+          const userService = this.authService.getUserService();
+          await userService.deleteUser(createdUserId);
+          console.warn(`注册流程失败，已回滚已创建用户: ${createdUserId}`);
+        } catch (rollbackError) {
+          console.error("注册回滚失败:", rollbackError);
+        }
+      }
+
+      if (error?.message?.includes("邀请码")) {
+        return res.status(400).json({
+          error: error.message,
+          field: "invitation_code",
+        });
+      }
+
       res.status(500).json({
-        error: "用户注册失败",
+        error: "用户注册失败，请稍后重试",
       });
     }
   }
