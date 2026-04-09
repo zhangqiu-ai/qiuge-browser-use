@@ -66,6 +66,8 @@ Error: Cannot find module '.prisma/client/default'
 
 确保后端代码能适配 CommonJS 环境（即使项目是 ESM）。我们在 `dist-electron` 下生成了特定的 `package.json` (`{"type": "commonjs"}`) 来强制 Node.js 以 CommonJS 模式加载服务器代码。
 
+另外，Prisma Client 在 Electron 打包后的生产进程中必须保持**进程级单例**。如果在生产环境按属性访问反复创建新的 Prisma Client，会导致交互式事务跨实例失效，出现 `Transaction not found` 之类的错误。当前实现已改为无论开发还是生产环境都复用同一个 Prisma Client 实例。
+
 ## 验证结果
 
 通过上述配置，打包后的应用结构中，`resources` 目录下会出现 `node_modules/.prisma` 和 `node_modules/@prisma/client`。Electron 运行时的 Node.js 进程能够成功解析这些外部模块，从而正常启动后端服务器。

@@ -132,9 +132,7 @@ export const getPrismaClient = (): ExtendedPrismaClient => {
 
   const extendedClient = createExtendedClient(client);
 
-  if (process.env.NODE_ENV !== "production") {
-    globalForPrisma.prisma = extendedClient;
-  }
+  globalForPrisma.prisma = extendedClient;
 
   return extendedClient;
 };
