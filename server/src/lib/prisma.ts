@@ -67,9 +67,9 @@ const normalizeDatabaseUrl = (rawDatabaseUrl?: string): string | undefined => {
   return `file:${resolvedPath.replace(/\\/g, "/")}${suffix}`;
 };
 
-const ensureSqliteFileExists = (databaseUrl?: string): void => {
+const getAbsoluteSqliteFilePath = (databaseUrl?: string): string | null => {
   if (!databaseUrl?.startsWith("file:")) {
-    return;
+    return null;
   }
 
   const urlBody = databaseUrl.slice(5);
@@ -77,12 +77,62 @@ const ensureSqliteFileExists = (databaseUrl?: string): void => {
   const filePath = suffixIndex >= 0 ? urlBody.slice(0, suffixIndex) : urlBody;
 
   if (!filePath || filePath === ":memory:" || !path.isAbsolute(filePath)) {
+    return null;
+  }
+
+  return filePath;
+};
+
+const ensureSqliteFileExists = (databaseUrl?: string): void => {
+  const filePath = getAbsoluteSqliteFilePath(databaseUrl);
+  if (!filePath) {
     return;
   }
 
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   if (!fs.existsSync(filePath)) {
     fs.closeSync(fs.openSync(filePath, "a"));
+  }
+};
+
+const ensureSqliteFileWritable = (databaseUrl?: string): void => {
+  const filePath = getAbsoluteSqliteFilePath(databaseUrl);
+  if (!filePath) {
+    return;
+  }
+
+  const dbDir = path.dirname(filePath);
+
+  fs.mkdirSync(dbDir, { recursive: true });
+
+  try {
+    fs.chmodSync(dbDir, 0o755);
+  } catch (error) {
+    console.warn(
+      `[Prisma] Failed to repair sqlite directory permissions: ${dbDir}`,
+      error,
+    );
+  }
+
+  if (!fs.existsSync(filePath)) {
+    fs.closeSync(fs.openSync(filePath, "a"));
+  }
+
+  try {
+    fs.chmodSync(filePath, 0o644);
+  } catch (error) {
+    console.warn(
+      `[Prisma] Failed to repair sqlite file permissions: ${filePath}`,
+      error,
+    );
+  }
+
+  try {
+    fs.accessSync(filePath, fs.constants.R_OK | fs.constants.W_OK);
+  } catch (error) {
+    throw new Error(
+      `SQLite database is not writable: ${filePath}. ${(error as Error).message}`,
+    );
   }
 };
 
@@ -98,6 +148,7 @@ export const getPrismaClient = (): ExtendedPrismaClient => {
     `file:${defaultDbPath.replace(/\\/g, "/")}`;
   process.env.DATABASE_URL = databaseUrl;
   ensureSqliteFileExists(databaseUrl);
+  ensureSqliteFileWritable(databaseUrl);
 
   if (!databaseUrl) {
     console.warn(

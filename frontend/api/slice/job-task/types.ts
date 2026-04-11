@@ -93,6 +93,7 @@ export interface JobTaskCardBoardBuckets {
 
 export interface JobTaskCardBoardState {
   version: 1;
+  referenceDate?: string;
   buckets: JobTaskCardBoardBuckets;
 }
 

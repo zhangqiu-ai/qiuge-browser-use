@@ -9,6 +9,7 @@ export interface JobTaskCardBoardBuckets {
 
 export interface JobTaskCardBoardState {
   version: 1;
+  referenceDate?: string;
   buckets: JobTaskCardBoardBuckets;
 }
 
@@ -18,6 +19,19 @@ const createEmptyBuckets = (): JobTaskCardBoardBuckets => ({
   dayAfterTomorrow: [],
   pool: [],
 });
+
+const normalizeReferenceDate = (value: unknown): string | undefined => {
+  const rawValue = String(value || "").trim();
+  if (!rawValue) {
+    return undefined;
+  }
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(rawValue)) {
+    return undefined;
+  }
+
+  return rawValue;
+};
 
 const sanitizeBucketIds = (value: unknown): string[] => {
   if (!Array.isArray(value)) return [];
@@ -54,8 +68,13 @@ export const normalizeJobTaskCardBoardState = (
     return null;
   }
 
+  const referenceDate = normalizeReferenceDate(
+    (value as { referenceDate?: unknown }).referenceDate,
+  );
+
   return {
     version: 1,
+    referenceDate,
     buckets: {
       today: sanitizeBucketIds(buckets.today),
       tomorrow: sanitizeBucketIds(buckets.tomorrow),

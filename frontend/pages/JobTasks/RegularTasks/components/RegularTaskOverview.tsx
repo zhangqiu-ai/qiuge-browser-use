@@ -1,4 +1,5 @@
 import {
+  useCallback,
   memo,
   useEffect,
   useMemo,
@@ -76,6 +77,7 @@ const ORDERED_BUCKETS: PlacementBucket[] = [
   "dayAfterTomorrow",
   "pool",
 ];
+const BOARD_REFERENCE_DATE_FORMAT = "YYYY-MM-DD";
 
 interface RegularTaskOverviewProps {
   tasks: JobTask[];
@@ -171,8 +173,10 @@ const areBucketOrdersEqual = (
 
 const createBoardStateFromOrders = (
   bucketOrder: BucketOrderMap,
+  referenceDate: string,
 ): JobTaskCardBoardState => ({
   version: 1,
+  referenceDate,
   buckets: {
     today: [...bucketOrder.today],
     tomorrow: [...bucketOrder.tomorrow],
@@ -180,6 +184,60 @@ const createBoardStateFromOrders = (
     pool: [...bucketOrder.pool],
   },
 });
+
+const getBoardReferenceDate = (value?: dayjs.ConfigType): string =>
+  dayjs(value).format(BOARD_REFERENCE_DATE_FORMAT);
+
+const shiftRelativeBucket = (
+  bucket: PlacementBucket,
+  dayOffset: number,
+): PlacementBucket => {
+  if (dayOffset <= 0 || bucket === "pool" || bucket === "today") {
+    return bucket;
+  }
+
+  if (bucket === "tomorrow") {
+    return "today";
+  }
+
+  if (bucket === "dayAfterTomorrow") {
+    return dayOffset === 1 ? "tomorrow" : "today";
+  }
+
+  return bucket;
+};
+
+const resolveTaskBucket = ({
+  task,
+  fallbackBucket,
+  now,
+  dayOffset,
+}: {
+  task?: JobTask;
+  fallbackBucket: PlacementBucket;
+  now: dayjs.Dayjs;
+  dayOffset: number;
+}): PlacementBucket => {
+  if (!task) {
+    return shiftRelativeBucket(fallbackBucket, dayOffset);
+  }
+
+  const scheduleDate = getTaskScheduleDate(task);
+  if (!scheduleDate) {
+    return shiftRelativeBucket(fallbackBucket, dayOffset);
+  }
+
+  const scheduledBucket = getInitialBucket(task, now);
+  if (scheduledBucket) {
+    return scheduledBucket;
+  }
+
+  if (dayjs(scheduleDate).startOf("day").isBefore(now.startOf("day"))) {
+    return "today";
+  }
+
+  return shiftRelativeBucket(fallbackBucket, dayOffset);
+};
 
 const normalizeBucketOrders = (
   source?: Partial<BucketOrderMap> | null,
@@ -210,11 +268,13 @@ const normalizeBucketOrders = (
 
 const reconcileBucketState = ({
   sourceOrders,
+  sourceReferenceDate,
   tasks,
   now,
   preserveUnknownTaskIds,
 }: {
   sourceOrders?: Partial<BucketOrderMap> | null;
+  sourceReferenceDate?: string | null;
   tasks: JobTask[];
   now: dayjs.Dayjs;
   preserveUnknownTaskIds: boolean;
@@ -225,7 +285,11 @@ const reconcileBucketState = ({
   const nextOrder = createEmptyBucketOrders();
   const normalizedSource = normalizeBucketOrders(sourceOrders);
   const visibleTaskIds = new Set(tasks.map((task) => task.id));
+  const tasksById = new Map(tasks.map((task) => [task.id, task]));
   const seen = new Set<string>();
+  const dayOffset = sourceReferenceDate
+    ? now.startOf("day").diff(dayjs(sourceReferenceDate).startOf("day"), "day")
+    : 0;
 
   ORDERED_BUCKETS.forEach((bucket) => {
     normalizedSource[bucket].forEach((id) => {
@@ -237,7 +301,14 @@ const reconcileBucketState = ({
         return;
       }
 
-      nextOrder[bucket].push(id);
+      const targetBucket = resolveTaskBucket({
+        task: tasksById.get(id),
+        fallbackBucket: bucket,
+        now,
+        dayOffset,
+      });
+
+      nextOrder[targetBucket].push(id);
       seen.add(id);
     });
   });
@@ -259,7 +330,12 @@ const reconcileBucketState = ({
       return;
     }
 
-    const bucket = getInitialBucket(task, now) ?? "pool";
+    const bucket = resolveTaskBucket({
+      task,
+      fallbackBucket: "pool",
+      now,
+      dayOffset,
+    });
     nextOrder[bucket].push(task.id);
     seen.add(task.id);
   });
@@ -406,6 +482,9 @@ const getTaskCardStyle = (
 ): CSSProperties => {
   const isHovered = options?.isHovered ?? false;
   const isDragging = options?.isDragging ?? false;
+  const defaultBorderColor = "var(--border-strong)";
+  const hoveredBorderColor =
+    "color-mix(in srgb, var(--accent) 26%, var(--border-strong))";
 
   return {
     width: "100%",
@@ -413,15 +492,15 @@ const getTaskCardStyle = (
     textAlign: "left",
     borderRadius: compact ? 16 : 18,
     border: isHovered
-      ? "1px solid rgba(37,99,235,0.34)"
-      : "1px solid rgba(15,23,42,0.04)",
-    backgroundColor: "#ffffff",
+      ? `2px solid ${hoveredBorderColor}`
+      : `2px solid ${defaultBorderColor}`,
+    background: "var(--surface-1)",
     padding: compact ? ui.compactCardPadding : ui.regularCardPadding,
     boxShadow: isDragging
-      ? "0 16px 34px rgba(15,23,42,0.16)"
+      ? "var(--shadow-elevated)"
       : isHovered
-        ? "0 16px 34px rgba(37,99,235,0.14)"
-        : "0 10px 28px rgba(15,23,42,0.045)",
+        ? "var(--shadow-soft)"
+        : "var(--shadow-soft)",
     transform: isDragging
       ? "scale(0.995)"
       : isHovered
@@ -839,12 +918,14 @@ export const RegularTaskOverview = memo(
     const [isBoardStateLoaded, setIsBoardStateLoaded] = useState(false);
     const [savedBoardState, setSavedBoardState] =
       useState<JobTaskCardBoardState | null>(null);
+    const [dayKey, setDayKey] = useState(() => getBoardReferenceDate());
     const bucketMapRef = useRef<CardBucketMap>({});
     const bucketOrderRef = useRef<BucketOrderMap>(createEmptyBucketOrders());
+    const boardReferenceDateRef = useRef(dayKey);
     const hasHydratedBoardRef = useRef(false);
     const saveBoardTimerRef = useRef<number | null>(null);
     const lastSavedBoardStateRef = useRef<string | null>(null);
-    const now = useMemo(() => dayjs(), []);
+    const now = useMemo(() => dayjs(dayKey), [dayKey]);
     const apiBaseUrl = useMemo(() => getEnvironment.getUrl() || "", []);
 
     const sensors = useSensors(
@@ -898,6 +979,48 @@ export const RegularTaskOverview = memo(
     }, []);
 
     useEffect(() => {
+      let timerId: number | null = null;
+
+      const clearTimer = () => {
+        if (timerId !== null) {
+          window.clearTimeout(timerId);
+        }
+      };
+
+      const syncDayKey = () => {
+        const nextDayKey = getBoardReferenceDate();
+        setDayKey((prev) => (prev === nextDayKey ? prev : nextDayKey));
+
+        clearTimer();
+        timerId = window.setTimeout(
+          () => {
+            syncDayKey();
+          },
+          Math.max(1000, dayjs().add(1, "day").startOf("day").diff(dayjs())),
+        );
+      };
+
+      const handleVisibilityChange = () => {
+        if (document.visibilityState === "visible") {
+          syncDayKey();
+        }
+      };
+
+      syncDayKey();
+      window.addEventListener("focus", syncDayKey);
+      document.addEventListener("visibilitychange", handleVisibilityChange);
+
+      return () => {
+        clearTimer();
+        window.removeEventListener("focus", syncDayKey);
+        document.removeEventListener(
+          "visibilitychange",
+          handleVisibilityChange,
+        );
+      };
+    }, []);
+
+    useEffect(() => {
       let cancelled = false;
 
       const loadBoardState = async () => {
@@ -905,6 +1028,8 @@ export const RegularTaskOverview = memo(
           const boardState = await JobTaskService.getJobTaskCardBoardState();
           if (cancelled) return;
           setSavedBoardState(boardState);
+          boardReferenceDateRef.current =
+            boardState?.referenceDate || getBoardReferenceDate();
           lastSavedBoardStateRef.current = boardState
             ? JSON.stringify(boardState)
             : null;
@@ -912,6 +1037,7 @@ export const RegularTaskOverview = memo(
           if (cancelled) return;
           console.error("Failed to load job task card board state:", error);
           setSavedBoardState(null);
+          boardReferenceDateRef.current = getBoardReferenceDate();
           lastSavedBoardStateRef.current = null;
         } finally {
           if (!cancelled) {
@@ -940,6 +1066,34 @@ export const RegularTaskOverview = memo(
       setPreviewImage({ src, title });
     };
 
+    const scheduleBoardStateSave = useCallback(
+      (nextOrder: BucketOrderMap) => {
+        const nextBoardState = createBoardStateFromOrders(nextOrder, dayKey);
+        const serializedState = JSON.stringify(nextBoardState);
+
+        if (serializedState === lastSavedBoardStateRef.current) {
+          return;
+        }
+
+        if (saveBoardTimerRef.current !== null) {
+          window.clearTimeout(saveBoardTimerRef.current);
+        }
+
+        saveBoardTimerRef.current = window.setTimeout(async () => {
+          try {
+            const savedState =
+              await JobTaskService.updateJobTaskCardBoardState(nextBoardState);
+            setSavedBoardState(savedState);
+            boardReferenceDateRef.current = savedState.referenceDate || dayKey;
+            lastSavedBoardStateRef.current = JSON.stringify(savedState);
+          } catch (error) {
+            console.error("Failed to save job task card board state:", error);
+          }
+        }, 350);
+      },
+      [dayKey],
+    );
+
     useEffect(() => {
       if (!isBoardStateLoaded) {
         return;
@@ -948,15 +1102,20 @@ export const RegularTaskOverview = memo(
       const sourceOrders = hasHydratedBoardRef.current
         ? bucketOrderRef.current
         : savedBoardState?.buckets || null;
+      const sourceReferenceDate = hasHydratedBoardRef.current
+        ? boardReferenceDateRef.current
+        : savedBoardState?.referenceDate || null;
 
       const nextState = reconcileBucketState({
         sourceOrders,
+        sourceReferenceDate,
         tasks: flatTasks,
         now,
         preserveUnknownTaskIds,
       });
 
       hasHydratedBoardRef.current = true;
+      boardReferenceDateRef.current = dayKey;
 
       setBucketMap((prev) =>
         areBucketMapsEqual(prev, nextState.bucketMap)
@@ -969,6 +1128,7 @@ export const RegularTaskOverview = memo(
           : nextState.bucketOrder,
       );
     }, [
+      dayKey,
       flatTasks,
       isBoardStateLoaded,
       now,
@@ -1035,6 +1195,7 @@ export const RegularTaskOverview = memo(
       isBoardStateLoaded,
       onPreferredTaskPlaced,
       preferredCreateTaskId,
+      scheduleBoardStateSave,
       tasksById,
     ]);
 
@@ -1124,29 +1285,13 @@ export const RegularTaskOverview = memo(
       return "minmax(0, 1.16fr) minmax(0, 0.97fr) minmax(0, 0.87fr)";
     }, [containerWidth]);
 
-    const scheduleBoardStateSave = (nextOrder: BucketOrderMap) => {
-      const nextBoardState = createBoardStateFromOrders(nextOrder);
-      const serializedState = JSON.stringify(nextBoardState);
-
-      if (serializedState === lastSavedBoardStateRef.current) {
+    useEffect(() => {
+      if (!isBoardStateLoaded || !hasHydratedBoardRef.current) {
         return;
       }
 
-      if (saveBoardTimerRef.current !== null) {
-        window.clearTimeout(saveBoardTimerRef.current);
-      }
-
-      saveBoardTimerRef.current = window.setTimeout(async () => {
-        try {
-          const savedState =
-            await JobTaskService.updateJobTaskCardBoardState(nextBoardState);
-          setSavedBoardState(savedState);
-          lastSavedBoardStateRef.current = JSON.stringify(savedState);
-        } catch (error) {
-          console.error("Failed to save job task card board state:", error);
-        }
-      }, 350);
-    };
+      scheduleBoardStateSave(bucketOrder);
+    }, [bucketOrder, dayKey, isBoardStateLoaded, scheduleBoardStateSave]);
 
     const handleDragStart = ({ active }: DragStartEvent) => {
       const taskId = String(active.id).replace("task-", "");

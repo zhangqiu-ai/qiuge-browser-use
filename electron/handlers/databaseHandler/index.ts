@@ -25,6 +25,30 @@ const getDatabasePath = (): string => {
   }
 };
 
+const ensureDatabaseWritable = (dbPath: string): void => {
+  const dbDir = path.dirname(dbPath);
+
+  fs.mkdirSync(dbDir, { recursive: true });
+
+  try {
+    fs.chmodSync(dbDir, 0o755);
+  } catch (error) {
+    log.warn(`修复数据库目录权限失败: ${dbDir}`, error as Error);
+  }
+
+  if (!fs.existsSync(dbPath)) {
+    fs.closeSync(fs.openSync(dbPath, "a"));
+  }
+
+  try {
+    fs.chmodSync(dbPath, 0o644);
+  } catch (error) {
+    log.warn(`修复数据库文件权限失败: ${dbPath}`, error as Error);
+  }
+
+  fs.accessSync(dbPath, fs.constants.R_OK | fs.constants.W_OK);
+};
+
 /**
  * 获取数据库文件大小
  */
@@ -196,6 +220,7 @@ const restoreDatabase = async (): Promise<{
 
     // 复制备份文件覆盖当前数据库
     fs.copyFileSync(backupFile, dbPath);
+    ensureDatabaseWritable(dbPath);
 
     log.info(`✅ 数据库恢复成功: ${backupFile} -> ${dbPath}`);
     return {

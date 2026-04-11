@@ -21,6 +21,74 @@ class ServerManager {
   private retryCount = 0;
   private retryDelay = 2000; // 2秒
 
+  private markNonRetryableFailure(message: string): void {
+    this.hasNonRetryableStartupFailure = true;
+    this.nonRetryableFailureReason = message;
+  }
+
+  private assertExistingDatabaseSafe(dbPath: string): void {
+    const sidecarPaths = [
+      `${dbPath}-wal`,
+      `${dbPath}-shm`,
+      `${dbPath}-journal`,
+    ];
+
+    let header = "";
+    try {
+      const fileBuffer = Buffer.alloc(16);
+      const fd = fs.openSync(dbPath, "r");
+      fs.readSync(fd, fileBuffer, 0, 16, 0);
+      fs.closeSync(fd);
+      header = fileBuffer.toString("utf8", 0, 15);
+    } catch (error) {
+      const message = `读取现有数据库失败，已停止自动初始化以避免覆盖用户数据: ${dbPath}. ${(error as Error).message}`;
+      this.markNonRetryableFailure(message);
+      throw new Error(message);
+    }
+
+    if (header.startsWith("SQLite format 3")) {
+      return;
+    }
+
+    const existingSidecars = sidecarPaths.filter((filePath) =>
+      fs.existsSync(filePath),
+    );
+
+    const message =
+      existingSidecars.length > 0
+        ? `检测到现有数据库主文件异常，但存在事务日志文件，已停止自动初始化以避免覆盖用户数据: ${dbPath}`
+        : `检测到现有数据库文件异常，已停止自动初始化以避免覆盖用户数据: ${dbPath}`;
+
+    this.markNonRetryableFailure(message);
+    throw new Error(message);
+  }
+
+  private ensureDatabaseWritable(dbPath: string): void {
+    const dbDir = path.dirname(dbPath);
+
+    fs.mkdirSync(dbDir, { recursive: true });
+
+    try {
+      fs.chmodSync(dbDir, 0o755);
+    } catch (error) {
+      log.warn(`修复数据库目录权限失败: ${dbDir}, ${(error as Error).message}`);
+    }
+
+    if (!fs.existsSync(dbPath)) {
+      fs.closeSync(fs.openSync(dbPath, "a"));
+    }
+
+    try {
+      fs.chmodSync(dbPath, 0o644);
+    } catch (error) {
+      log.warn(
+        `修复数据库文件权限失败: ${dbPath}, ${(error as Error).message}`,
+      );
+    }
+
+    fs.accessSync(dbPath, fs.constants.R_OK | fs.constants.W_OK);
+  }
+
   /**
    * 启动服务器
    */
@@ -135,33 +203,10 @@ class ServerManager {
     try {
       const userDataPath = app.getPath("userData");
       const dbTarget = path.join(userDataPath, "qiuge_helper.db");
-
-      // 如果目标数据库不存在，则复制
-      // 即使文件存在，如果大小为0（可能是之前创建失败的空文件），也强制覆盖
-      let shouldCopy = !fs.existsSync(dbTarget);
-      if (!shouldCopy) {
-        try {
-          const stats = fs.statSync(dbTarget);
-          // 4096 bytes = 4KB，一个初始化的 SQLite 空数据库通常大于这个大小（包含 header 和 page）
-          // 即使是完全空的 SQLite 文件也至少是 0 bytes，但 Prisma 初始化可能会留下一些半成品
-          // 为了安全起见，如果文件小于 20KB (20 * 1024)，我们认为它是未初始化的或损坏的
-          // 一个只有 schema 的空 qiuge_helper.db 大约是 368KB
-          if (stats.size < 20 * 1024) {
-            log.warn(
-              `检测到数据库文件可能损坏或未完全初始化 (size: ${stats.size} bytes)，将重新初始化`,
-            );
-            shouldCopy = true;
-          }
-        } catch (e) {
-          log.warn(
-            `检查数据库文件状态失败，将尝试重新初始化: ${(e as Error).message}`,
-          );
-          shouldCopy = true;
-        }
-      }
+      const shouldCopy = !fs.existsSync(dbTarget);
 
       if (shouldCopy) {
-        log.info("首次运行或数据库无效，正在初始化数据库...");
+        log.info("首次运行，正在初始化数据库...");
 
         // 源数据库路径（在 resources 目录下）
         // 在 electron-builder 打包后，dist-electron 目录会被打包进 app.asar
@@ -175,6 +220,15 @@ class ServerManager {
         );
 
         if (fs.existsSync(dbSource)) {
+          if (fs.existsSync(dbTarget)) {
+            try {
+              fs.chmodSync(dbTarget, 0o644);
+            } catch (error) {
+              log.warn(
+                `覆盖数据库前修复目标文件权限失败: ${(error as Error).message}`,
+              );
+            }
+          }
           fs.copyFileSync(dbSource, dbTarget);
           log.info(`✅ 数据库已复制到: ${dbTarget}`);
         } else {
@@ -188,13 +242,26 @@ class ServerManager {
             "qiuge_helper.db",
           );
           if (fs.existsSync(dbSourceAlt)) {
+            if (fs.existsSync(dbTarget)) {
+              try {
+                fs.chmodSync(dbTarget, 0o644);
+              } catch (error) {
+                log.warn(
+                  `覆盖数据库前修复目标文件权限失败: ${(error as Error).message}`,
+                );
+              }
+            }
             fs.copyFileSync(dbSourceAlt, dbTarget);
             log.info(`✅ 数据库已复制到(备用路径): ${dbTarget}`);
           }
         }
       } else {
+        this.assertExistingDatabaseSafe(dbTarget);
         log.info(`使用现有数据库: ${dbTarget}`);
       }
+
+      this.ensureDatabaseWritable(dbTarget);
+      log.info(`✅ 数据库文件可写性检查通过: ${dbTarget}`);
     } catch (error) {
       log.error("数据库初始化失败", error as Error);
       throw error;
