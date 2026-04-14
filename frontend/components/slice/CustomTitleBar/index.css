@@ -3,6 +3,15 @@
   -webkit-app-region: drag;
 }
 
+.title-bar.title-bar--utility {
+  justify-content: flex-end !important;
+  padding-left: 12px !important;
+}
+
+.title-bar.title-bar--utility > div:first-child {
+  display: none;
+}
+
 .title-bar button,
 .title-bar a,
 .title-bar .ant-dropdown-trigger,
@@ -13,7 +22,7 @@
 
 /* Improve divider visibility */
 .title-bar .ant-divider-vertical {
-  border-color: var(--border-default);
+  border-color: color-mix(in srgb, var(--border-default) 42%, transparent);
   border-width: 1px;
 }
 
@@ -25,11 +34,11 @@
 .ant-dropdown-trigger {
   cursor: pointer;
   padding: 4px 8px;
-  border-radius: 4px;
+  border-radius: 8px;
 }
 
 .ant-dropdown-trigger:hover {
-  background-color: var(--surface-2);
+  background-color: color-mix(in srgb, var(--surface-2) 82%, transparent);
 }
 
 .dark .ant-dropdown-trigger:hover {
@@ -51,20 +60,21 @@
 
 .title-bar h1 {
   font-size: 15px;
-  font-weight: 500;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   margin: 0;
   padding: 0;
 }
 
 .title-bar .app-icon {
   font-size: 18px;
-  margin-right: 10px;
+  margin-right: 12px;
 }
 
 .title-bar .title-badge-wrap {
   display: inline-flex;
   align-items: center;
-  margin-left: 10px;
+  margin-left: 12px;
 }
 
 .title-bar .license-tier-badge {
@@ -143,7 +153,9 @@
 
 /* Fade animation for title bar buttons */
 .title-bar button:hover {
-  transition: background-color 0.2s ease-in-out;
+  transition:
+    background-color 0.2s ease-in-out,
+    border-color 0.2s ease-in-out;
 }
 
 /* Fix for click-through issues */

@@ -568,20 +568,18 @@ export const JobTaskForm = memo(
       </Row>
     );
 
-    const renderOverviewEdit = () => (
-      <Space direction="vertical" size={16} style={{ width: "100%" }}>
-        {isCreate && (
-          <TemplateSelector
-            form={form}
-            editingRecord={null}
-            simpleMode={false}
-            visible={open}
-            onTemplateSelected={handleTemplateSelected}
-          />
-        )}
+    const renderCreateOverviewEdit = () => (
+      <Space direction="vertical" size={12} style={{ width: "100%" }}>
+        <TemplateSelector
+          form={form}
+          editingRecord={null}
+          simpleMode
+          visible={open}
+          onTemplateSelected={handleTemplateSelected}
+        />
 
         <Row gutter={[16, 0]}>
-          <Col xs={24} sm={12}>
+          <Col xs={24} md={8}>
             <Form.Item
               label="模具编号"
               tooltip="选填，输入后将自动添加到任务标题前缀"
@@ -596,266 +594,370 @@ export const JobTaskForm = memo(
               />
             </Form.Item>
           </Col>
-          <Col xs={24} sm={12}>
-            <Form.Item name="task_type" label="任务类型">
-              <Select placeholder="选择任务类型">
-                {Object.values(taskTypes).map((value) => (
-                  <Option key={value} value={value}>
-                    {getTaskTypeText(value)}
-                  </Option>
-                ))}
-              </Select>
+          <Col xs={24} md={16}>
+            <Form.Item
+              name="title"
+              label={
+                <span>
+                  任务标题
+                  {moldNumber.trim() && (
+                    <Text
+                      type="secondary"
+                      style={{ fontSize: 12, marginLeft: 8 }}
+                    >
+                      （保存时追加前缀：[{moldNumber.trim()}]）
+                    </Text>
+                  )}
+                </span>
+              }
+              rules={[{ required: true, message: "请输入任务标题" }]}
+            >
+              <Input placeholder="请输入任务标题" />
             </Form.Item>
           </Col>
         </Row>
 
-        <Form.Item
-          name="title"
-          label={
-            <span>
-              任务标题
-              {moldNumber.trim() && (
-                <Text type="secondary" style={{ fontSize: 12, marginLeft: 8 }}>
-                  （保存时追加前缀：[{moldNumber.trim()}]）
-                </Text>
-              )}
-            </span>
-          }
-          rules={[{ required: true, message: "请输入任务标题" }]}
-        >
-          <Input placeholder="请输入任务标题" />
-        </Form.Item>
-
-        <Row gutter={[16, 0]}>
-          <Col xs={24} md={18}>
-            <Form.Item
-              name="task_content"
-              label="任务内容"
-              rules={[{ required: true, message: "请输入任务内容" }]}
-            >
-              <TextArea rows={5} placeholder="请描述任务内容" />
-            </Form.Item>
-          </Col>
-          <Col xs={24} md={6}>
-            <Form.Item name="priority" label="优先级">
-              <Select placeholder="选择优先级">
-                {Object.values(priorities).map((value) => (
-                  <Option key={value} value={value}>
-                    {getPriorityText(value)}
-                  </Option>
-                ))}
-              </Select>
-            </Form.Item>
-          </Col>
-        </Row>
-
-        <Row gutter={[16, 0]}>
-          <Col xs={24} sm={12}>
-            <Form.Item
-              name="accepted_at"
-              label="接手时间"
-              rules={[{ required: true, message: "请选择接手时间" }]}
-            >
-              <DatePicker
-                showTime
-                style={{ width: "100%" }}
-                placeholder="选择接手时间"
+        <Row gutter={[16, 0]} align="stretch">
+          <Col xs={24} lg={15}>
+            <Form.Item name="task_content" label="任务内容">
+              <TextArea
+                rows={8}
+                placeholder="请描述任务内容"
+                style={{ resize: "none" }}
               />
             </Form.Item>
           </Col>
-          <Col xs={24} sm={12}>
-            <CompletionTimeInput form={form} simpleMode={false} />
-          </Col>
-        </Row>
-
-        <Row gutter={[16, 0]}>
-          <Col xs={24} sm={12}>
-            <Form.Item
-              name="status"
-              label="状态"
-              rules={[{ required: true, message: "请选择状态" }]}
-            >
-              <Select placeholder="选择状态">
-                {Object.values(statuses).map((value) => (
-                  <Option key={value} value={value}>
-                    {getStatusText(value)}
-                  </Option>
-                ))}
-              </Select>
-            </Form.Item>
-          </Col>
-          <Col xs={24} sm={12}>
-            <Form.Item
-              name="product_update_status"
-              label="是否更新产品"
-              rules={[{ required: true, message: "请选择是否更新产品" }]}
-            >
-              <Select placeholder="选择状态">
-                {Object.values(productUpdateStatuses).map((value) => (
-                  <Option key={value} value={value}>
-                    {getProductUpdateStatusText(value)}
-                  </Option>
-                ))}
-              </Select>
-            </Form.Item>
-          </Col>
-        </Row>
-
-        <Card
-          size="small"
-          style={{
-            ...surfaceStyles,
-            backgroundColor: "var(--surface-1, #ffffff)",
-          }}
-        >
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: 12,
-              marginBottom: 12,
-              flexWrap: "wrap",
-            }}
-          >
-            <div>
-              <Text strong>附件</Text>
-              <div
+          <Col xs={24} lg={9}>
+            <Form.Item label="附件" style={{ marginBottom: 0 }}>
+              <Card
+                size="small"
+                bodyStyle={{ padding: 14 }}
                 style={{
-                  marginTop: 4,
-                  fontSize: 12,
-                  color: "var(--text-secondary)",
+                  ...surfaceStyles,
+                  backgroundColor: "var(--surface-1, #ffffff)",
                 }}
               >
-                附件已合并到概览，可直接上传任务图片
-              </div>
-            </div>
-            <Form.Item
-              noStyle
-              shouldUpdate={(prev, next) => prev.images !== next.images}
-            >
-              {() => (
-                <Text type="secondary">
-                  {(form.getFieldValue("images") || []).length || 0} 个文件
-                </Text>
-              )}
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "flex-end",
+                    alignItems: "center",
+                    gap: 12,
+                    marginBottom: 12,
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <Form.Item
+                    noStyle
+                    shouldUpdate={(prev, next) => prev.images !== next.images}
+                  >
+                    {() => (
+                      <Text type="secondary">
+                        {(form.getFieldValue("images") || []).length || 0}{" "}
+                        个文件
+                      </Text>
+                    )}
+                  </Form.Item>
+                </div>
+                <Form.Item name="images" style={{ marginBottom: 0 }}>
+                  <ImageListUploader max={10} />
+                </Form.Item>
+              </Card>
             </Form.Item>
-          </div>
-          <Form.Item name="images" style={{ marginBottom: 0 }}>
-            <ImageListUploader max={10} />
-          </Form.Item>
-        </Card>
-
-        {isCreate && subTaskTemplates.length > 0 && (
-          <Card
-            size="small"
-            style={{
-              ...surfaceStyles,
-              backgroundColor: "var(--surface-1, #ffffff)",
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: 12,
-                marginBottom: 12,
-                flexWrap: "wrap",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <BranchesOutlined style={{ color: "var(--accent, #1677ff)" }} />
-                <Text strong>子任务选项</Text>
-                <Text type="secondary">可一次性创建多个子任务</Text>
-              </div>
-              <Space size="small">
-                <Button
-                  size="small"
-                  type="link"
-                  onClick={() =>
-                    setSelectedSubTasks(subTaskTemplates.map((item) => item.id))
-                  }
-                >
-                  全选
-                </Button>
-                <Button
-                  size="small"
-                  type="link"
-                  onClick={() => setSelectedSubTasks([])}
-                >
-                  清空
-                </Button>
-              </Space>
-            </div>
-            <Checkbox.Group
-              value={selectedSubTasks}
-              onChange={(values) => setSelectedSubTasks(values as string[])}
-              style={{ width: "100%" }}
-            >
-              <Row gutter={[8, 8]}>
-                {subTaskTemplates.map((item) => (
-                  <Col xs={24} sm={12} key={item.id}>
-                    <Checkbox value={item.id}>{item.name}</Checkbox>
-                  </Col>
-                ))}
-              </Row>
-            </Checkbox.Group>
-          </Card>
-        )}
+          </Col>
+        </Row>
       </Space>
     );
 
+    const renderOverviewEdit = () => (
+      <>
+        {isCreate ? (
+          renderCreateOverviewEdit()
+        ) : (
+          <Space direction="vertical" size={16} style={{ width: "100%" }}>
+            <Row gutter={[16, 0]}>
+              <Col xs={24} sm={12}>
+                <Form.Item
+                  label="模具编号"
+                  tooltip="选填，输入后将自动添加到任务标题前缀"
+                >
+                  <Input
+                    placeholder="如：A1234"
+                    value={moldNumber}
+                    onChange={(event) => setMoldNumber(event.target.value)}
+                    prefix={
+                      <span style={{ color: "var(--accent, #1677ff)" }}>#</span>
+                    }
+                  />
+                </Form.Item>
+              </Col>
+              <Col xs={24} sm={12}>
+                <Form.Item name="task_type" label="任务类型">
+                  <Select placeholder="选择任务类型">
+                    {Object.values(taskTypes).map((value) => (
+                      <Option key={value} value={value}>
+                        {getTaskTypeText(value)}
+                      </Option>
+                    ))}
+                  </Select>
+                </Form.Item>
+              </Col>
+            </Row>
+
+            <Form.Item
+              name="title"
+              label={
+                <span>
+                  任务标题
+                  {moldNumber.trim() && (
+                    <Text
+                      type="secondary"
+                      style={{ fontSize: 12, marginLeft: 8 }}
+                    >
+                      （保存时追加前缀：[{moldNumber.trim()}]）
+                    </Text>
+                  )}
+                </span>
+              }
+              rules={[{ required: true, message: "请输入任务标题" }]}
+            >
+              <Input placeholder="请输入任务标题" />
+            </Form.Item>
+
+            <Row gutter={[16, 0]}>
+              <Col xs={24} md={18}>
+                <Form.Item name="task_content" label="任务内容">
+                  <TextArea rows={5} placeholder="请描述任务内容" />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={6}>
+                <Form.Item name="priority" label="优先级">
+                  <Select placeholder="选择优先级">
+                    {Object.values(priorities).map((value) => (
+                      <Option key={value} value={value}>
+                        {getPriorityText(value)}
+                      </Option>
+                    ))}
+                  </Select>
+                </Form.Item>
+              </Col>
+            </Row>
+
+            <Row gutter={[16, 0]}>
+              <Col xs={24} sm={12}>
+                <Form.Item
+                  name="accepted_at"
+                  label="接手时间"
+                  rules={[{ required: true, message: "请选择接手时间" }]}
+                >
+                  <DatePicker
+                    showTime
+                    style={{ width: "100%" }}
+                    placeholder="选择接手时间"
+                  />
+                </Form.Item>
+              </Col>
+              <Col xs={24} sm={12}>
+                <CompletionTimeInput form={form} simpleMode={false} />
+              </Col>
+            </Row>
+
+            <Row gutter={[16, 0]}>
+              <Col xs={24} sm={12}>
+                <Form.Item
+                  name="status"
+                  label="状态"
+                  rules={[{ required: true, message: "请选择状态" }]}
+                >
+                  <Select placeholder="选择状态">
+                    {Object.values(statuses).map((value) => (
+                      <Option key={value} value={value}>
+                        {getStatusText(value)}
+                      </Option>
+                    ))}
+                  </Select>
+                </Form.Item>
+              </Col>
+              <Col xs={24} sm={12}>
+                <Form.Item
+                  name="product_update_status"
+                  label="是否更新产品"
+                  rules={[{ required: true, message: "请选择是否更新产品" }]}
+                >
+                  <Select placeholder="选择状态">
+                    {Object.values(productUpdateStatuses).map((value) => (
+                      <Option key={value} value={value}>
+                        {getProductUpdateStatusText(value)}
+                      </Option>
+                    ))}
+                  </Select>
+                </Form.Item>
+              </Col>
+            </Row>
+
+            <Card
+              size="small"
+              style={{
+                ...surfaceStyles,
+                backgroundColor: "var(--surface-1, #ffffff)",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: 12,
+                  marginBottom: 12,
+                  flexWrap: "wrap",
+                }}
+              >
+                <div>
+                  <Text strong>附件</Text>
+                </div>
+                <Form.Item
+                  noStyle
+                  shouldUpdate={(prev, next) => prev.images !== next.images}
+                >
+                  {() => (
+                    <Text type="secondary">
+                      {(form.getFieldValue("images") || []).length || 0} 个文件
+                    </Text>
+                  )}
+                </Form.Item>
+              </div>
+              <Form.Item name="images" style={{ marginBottom: 0 }}>
+                <ImageListUploader max={10} />
+              </Form.Item>
+            </Card>
+          </Space>
+        )}
+      </>
+    );
+
     const renderBusinessEdit = () => (
-      <Row gutter={[16, 0]}>
-        <Col xs={24} sm={12}>
-          <Form.Item name="mold_id" label="模具">
-            <Select
-              placeholder="选择模具"
-              allowClear
-              showSearch
-              optionFilterProp="children"
-            >
-              {molds.map((item) => (
-                <Option key={item.id} value={item.id}>
-                  {item.mold_name} ({item.mold_number})
-                </Option>
-              ))}
-            </Select>
-          </Form.Item>
-        </Col>
-        <Col xs={24} sm={12}>
-          <Form.Item name="product_id" label="产品">
-            <Select
-              placeholder="选择产品"
-              allowClear
-              showSearch
-              optionFilterProp="children"
-            >
-              {products.map((item) => (
-                <Option key={item.id} value={item.id}>
-                  {item.product_name} ({item.product_number})
-                </Option>
-              ))}
-            </Select>
-          </Form.Item>
-        </Col>
-        <Col xs={24} sm={12}>
-          <Form.Item name="drawing_upload_status" label="是否上传图纸">
-            <Select placeholder="选择上传状态">
-              {Object.values(drawingUploadStatuses).map((value) => (
-                <Option key={value} value={value}>
-                  {getDrawingUploadStatusText(value)}
-                </Option>
-              ))}
-            </Select>
-          </Form.Item>
-        </Col>
-      </Row>
+      <>
+        <Row gutter={[16, 0]}>
+          {isCreate && (
+            <>
+              <Col xs={24} sm={12}>
+                <Form.Item name="task_type" label="任务类型">
+                  <Select placeholder="选择任务类型">
+                    {Object.values(taskTypes).map((value) => (
+                      <Option key={value} value={value}>
+                        {getTaskTypeText(value)}
+                      </Option>
+                    ))}
+                  </Select>
+                </Form.Item>
+              </Col>
+              <Col xs={24} sm={12}>
+                <Form.Item name="product_update_status" label="是否更新产品">
+                  <Select placeholder="选择状态">
+                    {Object.values(productUpdateStatuses).map((value) => (
+                      <Option key={value} value={value}>
+                        {getProductUpdateStatusText(value)}
+                      </Option>
+                    ))}
+                  </Select>
+                </Form.Item>
+              </Col>
+            </>
+          )}
+
+          <Col xs={24} sm={12}>
+            <Form.Item name="mold_id" label="模具">
+              <Select
+                placeholder="选择模具"
+                allowClear
+                showSearch
+                optionFilterProp="children"
+              >
+                {molds.map((item) => (
+                  <Option key={item.id} value={item.id}>
+                    {item.mold_name} ({item.mold_number})
+                  </Option>
+                ))}
+              </Select>
+            </Form.Item>
+          </Col>
+          <Col xs={24} sm={12}>
+            <Form.Item name="product_id" label="产品">
+              <Select
+                placeholder="选择产品"
+                allowClear
+                showSearch
+                optionFilterProp="children"
+              >
+                {products.map((item) => (
+                  <Option key={item.id} value={item.id}>
+                    {item.product_name} ({item.product_number})
+                  </Option>
+                ))}
+              </Select>
+            </Form.Item>
+          </Col>
+          <Col xs={24} sm={12}>
+            <Form.Item name="drawing_upload_status" label="是否上传图纸">
+              <Select placeholder="选择上传状态">
+                {Object.values(drawingUploadStatuses).map((value) => (
+                  <Option key={value} value={value}>
+                    {getDrawingUploadStatusText(value)}
+                  </Option>
+                ))}
+              </Select>
+            </Form.Item>
+          </Col>
+        </Row>
+      </>
     );
 
     const renderCollaborationEdit = () => (
       <>
+        {isCreate && (
+          <>
+            <Row gutter={[16, 0]}>
+              <Col xs={24} sm={12}>
+                <Form.Item name="priority" label="优先级">
+                  <Select placeholder="选择优先级">
+                    {Object.values(priorities).map((value) => (
+                      <Option key={value} value={value}>
+                        {getPriorityText(value)}
+                      </Option>
+                    ))}
+                  </Select>
+                </Form.Item>
+              </Col>
+              <Col xs={24} sm={12}>
+                <Form.Item name="status" label="状态">
+                  <Select placeholder="选择状态">
+                    {Object.values(statuses).map((value) => (
+                      <Option key={value} value={value}>
+                        {getStatusText(value)}
+                      </Option>
+                    ))}
+                  </Select>
+                </Form.Item>
+              </Col>
+            </Row>
+
+            <Row gutter={[16, 0]}>
+              <Col xs={24} sm={12}>
+                <Form.Item name="accepted_at" label="接手时间">
+                  <DatePicker
+                    showTime
+                    style={{ width: "100%" }}
+                    placeholder="选择接手时间"
+                  />
+                </Form.Item>
+              </Col>
+              <Col xs={24} sm={12}>
+                <CompletionTimeInput form={form} simpleMode={false} />
+              </Col>
+            </Row>
+          </>
+        )}
+
         <Row gutter={[16, 0]}>
           <Col xs={24} sm={12}>
             <Form.Item name="assigned_to_id" label="负责人">
@@ -948,6 +1050,64 @@ export const JobTaskForm = memo(
         <Form.Item name="notes" label="备注">
           <TextArea rows={4} placeholder="补充备注信息" />
         </Form.Item>
+
+        {isCreate && subTaskTemplates.length > 0 && (
+          <Card
+            size="small"
+            style={{
+              ...surfaceStyles,
+              backgroundColor: "var(--surface-1, #ffffff)",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+                marginBottom: 12,
+                flexWrap: "wrap",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <BranchesOutlined style={{ color: "var(--accent, #1677ff)" }} />
+                <Text strong>子任务选项</Text>
+                <Text type="secondary">可一次性创建多个子任务</Text>
+              </div>
+              <Space size="small">
+                <Button
+                  size="small"
+                  type="link"
+                  onClick={() =>
+                    setSelectedSubTasks(subTaskTemplates.map((item) => item.id))
+                  }
+                >
+                  全选
+                </Button>
+                <Button
+                  size="small"
+                  type="link"
+                  onClick={() => setSelectedSubTasks([])}
+                >
+                  清空
+                </Button>
+              </Space>
+            </div>
+            <Checkbox.Group
+              value={selectedSubTasks}
+              onChange={(values) => setSelectedSubTasks(values as string[])}
+              style={{ width: "100%" }}
+            >
+              <Row gutter={[8, 8]}>
+                {subTaskTemplates.map((item) => (
+                  <Col xs={24} sm={12} key={item.id}>
+                    <Checkbox value={item.id}>{item.name}</Checkbox>
+                  </Col>
+                ))}
+              </Row>
+            </Checkbox.Group>
+          </Card>
+        )}
       </>
     );
 

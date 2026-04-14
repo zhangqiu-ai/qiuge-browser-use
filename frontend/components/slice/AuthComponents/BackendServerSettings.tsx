@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import {
   Button,
   Card,
@@ -7,6 +7,7 @@ import {
   Modal,
   Space,
   Tag,
+  Tooltip,
   Typography,
   message,
 } from "antd";
@@ -14,24 +15,30 @@ import {
   CheckCircleFilled,
   DeleteOutlined,
   EditOutlined,
-  LaptopOutlined,
-  LinkOutlined,
   PlusOutlined,
   SaveOutlined,
   SettingOutlined,
   SyncOutlined,
   ThunderboltOutlined,
 } from "@ant-design/icons";
+import { useTranslation } from "react-i18next";
+
 import { useBackendServerStore, useChatStore } from "../../../stores";
 import type { ServerProfile } from "../../../ipc/appIpc";
 import { sysIpc } from "../../../ipc/sysIpc";
+import {
+  getServerProfileIconOption,
+  getServerProfileIconStyle,
+  SERVER_PROFILE_ICON_OPTIONS,
+  type ServerProfileIconKey,
+} from "../../../common/constants/serverProfileIcons";
 import {
   persistActiveAuthToCurrentServer,
   restoreAuthSnapshotForProfile,
 } from "../../../common/utils/slice/serverSession";
 import { myAxios } from "../../../common/utils";
 
-const { Text, Title } = Typography;
+const { Text } = Typography;
 
 interface BackendServerSettingsProps {
   visible?: boolean;
@@ -44,11 +51,13 @@ interface ServerFormData {
   name: string;
   host: string;
   port: string;
+  iconKey: ServerProfileIconKey;
 }
 
 const LOCAL_SERVER_PROFILE_ID = "local-server";
 
 const Content = ({ onClose }: { onClose?: () => void }) => {
+  const { t } = useTranslation();
   const [form] = Form.useForm<ServerFormData>();
   const [localIPs, setLocalIPs] = useState<string[]>([]);
   const [editorOpen, setEditorOpen] = useState(false);
@@ -79,12 +88,21 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
     (state) => state.testServerProfile,
   );
 
-  const activeProfile = useMemo(
-    () =>
-      profiles.find((profile) => profile.id === activeServerProfileId) ||
-      profiles[0],
-    [activeServerProfileId, profiles],
-  );
+  const orderedProfiles = useMemo(() => {
+    if (!profiles.length) return [];
+
+    const activeIndex = profiles.findIndex(
+      (profile) => profile.id === activeServerProfileId,
+    );
+
+    if (activeIndex <= 0) return profiles;
+
+    return [
+      profiles[activeIndex],
+      ...profiles.slice(0, activeIndex),
+      ...profiles.slice(activeIndex + 1),
+    ];
+  }, [activeServerProfileId, profiles]);
 
   useEffect(() => {
     void syncProfilesFromIpc();
@@ -99,12 +117,21 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
     })();
   }, [syncProfilesFromIpc]);
 
+  const resetEditor = () => {
+    setEditorOpen(false);
+    setEditingProfile(null);
+    form.resetFields();
+  };
+
   const openCreate = (host?: string) => {
     setEditingProfile(null);
     form.setFieldsValue({
-      name: host ? `远程服务器 ${host}` : "",
+      name: host
+        ? `${t("settingsPage.serverEntry.defaults.remoteName")} ${host}`
+        : "",
       host: host || "",
       port: "8008",
+      iconKey: "global",
     });
     setEditorOpen(true);
   };
@@ -117,6 +144,7 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
       name: profile.name,
       host: profile.host,
       port: profile.port,
+      iconKey: (profile.iconKey as ServerProfileIconKey) || "global",
     });
     setEditorOpen(true);
   };
@@ -128,17 +156,20 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
         id: editingProfile?.id,
         name: values.name.trim(),
         mode: "remote",
+        iconKey: values.iconKey,
         host: values.host.trim(),
         port: values.port.trim(),
         enabled: true,
       });
-      message.success(editingProfile ? "服务器已更新" : "服务器已添加");
-      setEditorOpen(false);
-      setEditingProfile(null);
-      form.resetFields();
+      message.success(
+        editingProfile
+          ? t("settingsPage.serverEntry.messages.updated")
+          : t("settingsPage.serverEntry.messages.created"),
+      );
+      resetEditor();
     } catch (error) {
       console.error("保存服务器失败:", error);
-      message.error("保存服务器失败");
+      message.error(t("settingsPage.serverEntry.messages.saveFailed"));
     } finally {
       setSaving(false);
     }
@@ -146,18 +177,20 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
 
   const handleDelete = (profile: ServerProfile) => {
     Modal.confirm({
-      title: "删除服务器入口",
-      content: `确定删除“${profile.name}”吗？`,
-      okText: "删除",
-      cancelText: "取消",
+      title: t("settingsPage.serverEntry.confirmDelete.title"),
+      content: t("settingsPage.serverEntry.confirmDelete.content", {
+        name: profile.name,
+      }),
+      okText: t("common.actions.delete"),
+      cancelText: t("common.actions.cancel"),
       okButtonProps: { danger: true },
       onOk: async () => {
         try {
           await deleteServerProfile(profile.id);
-          message.success("服务器已删除");
+          message.success(t("settingsPage.serverEntry.messages.deleted"));
         } catch (error) {
           console.error("删除服务器失败:", error);
-          message.error("删除服务器失败");
+          message.error(t("settingsPage.serverEntry.messages.deleteFailed"));
         }
       },
     });
@@ -168,13 +201,17 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
       setTestingProfileId(profile.id);
       const result = await testServerProfile(profile);
       if (result.ok) {
-        message.success(result.message);
+        message.success(t("settingsPage.serverEntry.messages.testSuccess"));
       } else {
-        message.error(result.message);
+        message.error(
+          t("settingsPage.serverEntry.messages.testFailed", {
+            message: result.message,
+          }),
+        );
       }
     } catch (error) {
       console.error("测试服务器失败:", error);
-      message.error("测试服务器失败");
+      message.error(t("settingsPage.serverEntry.messages.testRequestFailed"));
     } finally {
       setTestingProfileId("");
     }
@@ -182,7 +219,7 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
 
   const handleActivate = async (profile: ServerProfile) => {
     if (profile.id === activeServerProfileId) {
-      message.info("当前已经是激活服务器");
+      message.info(t("workspaceShell.serverAlreadyActive"));
       return;
     }
 
@@ -202,139 +239,161 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
         delete myAxios.defaults.headers.common["Authorization"];
       }
 
-      message.success(`已切换到 ${profile.name}`);
+      message.success(
+        t("workspaceShell.serverSwitched", { name: profile.name }),
+      );
       onClose?.();
       window.location.reload();
     } catch (error) {
       console.error("切换服务器失败:", error);
-      message.error("切换服务器失败");
+      message.error(t("workspaceShell.serverSwitchFailed"));
     } finally {
       setSwitchingProfileId("");
     }
   };
 
+  const renderProfileTags = (profile: ServerProfile, isActive: boolean) => {
+    const healthStatus =
+      profile.lastHealthStatus === "healthy"
+        ? "healthy"
+        : profile.lastHealthStatus === "unreachable"
+          ? "unreachable"
+          : "unknown";
+
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <Tag color={profile.mode === "local" ? "gold" : "blue"}>
+          {profile.mode === "local"
+            ? t("settingsPage.serverEntry.profile.local")
+            : t("settingsPage.serverEntry.profile.remote")}
+        </Tag>
+        {profile.isBuiltIn ? (
+          <Tag>{t("settingsPage.serverEntry.profile.builtIn")}</Tag>
+        ) : null}
+        <Tag
+          color={
+            healthStatus === "healthy"
+              ? "green"
+              : healthStatus === "unreachable"
+                ? "red"
+                : "default"
+          }
+        >
+          {t(`workspaceShell.health.${healthStatus}`)}
+        </Tag>
+        {isActive ? (
+          <Tag color="success">
+            {t("settingsPage.serverEntry.profile.active")}
+          </Tag>
+        ) : null}
+      </div>
+    );
+  };
+
   return (
-    <div className="space-y-4">
-      <div className="flex justify-between items-center">
-        <Title level={5} className="!mb-0">
-          服务器
-        </Title>
+    <div className="space-y-6">
+      <div className="flex justify-end">
         <Button
           type="primary"
           icon={<PlusOutlined />}
           onClick={() => openCreate()}
-          className="rounded-xl"
+          className="h-11 rounded-2xl px-5 font-semibold"
         >
-          新增服务器
+          {t("settingsPage.serverEntry.actions.add")}
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        {profiles.map((profile) => {
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        {orderedProfiles.map((profile) => {
           const isActive = profile.id === activeServerProfileId;
-          const healthText =
-            profile.lastHealthStatus === "healthy"
-              ? "可连接"
-              : profile.lastHealthStatus === "unreachable"
-                ? "不可达"
-                : "未检测";
+          const iconOption = getServerProfileIconOption(
+            profile.iconKey,
+            profile.mode,
+          );
 
           return (
             <Card
               key={profile.id}
               variant="borderless"
-              className={`theme-server-card rounded-[24px] border transition-all duration-200 ${
+              className={`theme-panel theme-server-profile-card rounded-[28px] ${
                 isActive ? "is-active" : ""
-              }`}
+              } ${!isActive ? "is-inactive" : ""}`}
+              style={getServerProfileIconStyle(profile.iconKey, profile.mode)}
             >
-              <div className="flex items-start justify-between gap-4 mb-5">
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap mb-2">
-                    <Text strong className="text-[18px]">
+              <div className="flex items-start gap-4">
+                <div className="theme-server-profile-card__icon">
+                  {switchingProfileId === profile.id ? (
+                    <SyncOutlined spin />
+                  ) : (
+                    iconOption.icon
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="mb-2 flex flex-wrap items-center gap-2">
+                    <Text strong className="truncate text-[18px]">
                       {profile.name}
                     </Text>
-                    <Tag color={profile.mode === "local" ? "gold" : "blue"}>
-                      {profile.mode === "local" ? "本机" : "远程"}
-                    </Tag>
-                    {profile.isBuiltIn && <Tag>内置</Tag>}
-                    {isActive && (
-                      <Tag
-                        color="success"
-                        className="rounded-full px-3 py-[2px] font-medium"
-                      >
-                        当前使用
+                    {isActive ? (
+                      <Tag color="success">
+                        {t("settingsPage.serverEntry.profile.active")}
                       </Tag>
-                    )}
+                    ) : null}
                   </div>
-                  <Text type="secondary" className="block">
+                  <Text type="secondary" className="block text-[15px]">
                     {profile.host}:{profile.port}
                   </Text>
                   <div className="mt-3">
-                    <Tag
-                      color={
-                        profile.lastHealthStatus === "healthy"
-                          ? "green"
-                          : profile.lastHealthStatus === "unreachable"
-                            ? "red"
-                            : "default"
-                      }
-                    >
-                      {healthText}
-                    </Tag>
+                    {renderProfileTags(profile, false)}
                   </div>
-                </div>
-                <div className="theme-server-card__icon w-14 h-14 rounded-[18px] flex items-center justify-center text-xl">
-                  {profile.mode === "local" ? (
-                    <LaptopOutlined />
-                  ) : (
-                    <LinkOutlined />
-                  )}
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 flex-wrap">
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
                 <Button
-                  icon={<SyncOutlined />}
-                  loading={testingProfileId === profile.id}
-                  onClick={() => handleTest(profile)}
-                  className="rounded-xl"
-                >
-                  测试
-                </Button>
-                <Button
-                  type={isActive ? "primary" : "primary"}
+                  type={isActive ? "default" : "primary"}
                   icon={
                     isActive ? <CheckCircleFilled /> : <ThunderboltOutlined />
                   }
                   loading={switchingProfileId === profile.id}
-                  onClick={() => handleActivate(profile)}
-                  className={`rounded-xl min-w-[132px] h-11 border-0 font-semibold shadow-none ${
-                    isActive
-                      ? "!bg-emerald-500 hover:!bg-emerald-600"
-                      : "!bg-blue-500 hover:!bg-blue-600"
+                  disabled={isActive}
+                  onClick={() => void handleActivate(profile)}
+                  className={`h-10 rounded-2xl px-4 font-semibold ${
+                    isActive ? "" : "border-0"
                   }`}
                 >
-                  {isActive ? "当前使用" : "激活连接"}
+                  {isActive
+                    ? t("settingsPage.serverEntry.actions.active")
+                    : t("settingsPage.serverEntry.actions.activate")}
                 </Button>
-                {!profile.isBuiltIn && (
-                  <Button
-                    icon={<EditOutlined />}
-                    onClick={() => openEdit(profile)}
-                    className="rounded-xl"
-                  >
-                    编辑
-                  </Button>
-                )}
-                {!profile.isBuiltIn && (
-                  <Button
-                    danger
-                    icon={<DeleteOutlined />}
-                    onClick={() => handleDelete(profile)}
-                    className="rounded-xl"
-                  >
-                    删除
-                  </Button>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <Tooltip title={t("settingsPage.serverEntry.actions.test")}>
+                    <Button
+                      shape="circle"
+                      icon={<SyncOutlined />}
+                      loading={testingProfileId === profile.id}
+                      onClick={() => void handleTest(profile)}
+                    />
+                  </Tooltip>
+                  {!profile.isBuiltIn ? (
+                    <Tooltip title={t("common.actions.edit")}>
+                      <Button
+                        shape="circle"
+                        icon={<EditOutlined />}
+                        onClick={() => openEdit(profile)}
+                      />
+                    </Tooltip>
+                  ) : null}
+                  {!profile.isBuiltIn ? (
+                    <Tooltip title={t("common.actions.delete")}>
+                      <Button
+                        danger
+                        shape="circle"
+                        icon={<DeleteOutlined />}
+                        onClick={() => handleDelete(profile)}
+                      />
+                    </Tooltip>
+                  ) : null}
+                </div>
               </div>
             </Card>
           );
@@ -342,20 +401,21 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
       </div>
 
       <Modal
-        title={editingProfile ? "编辑服务器" : "新增服务器"}
+        title={
+          editingProfile
+            ? t("settingsPage.serverEntry.dialog.editTitle")
+            : t("settingsPage.serverEntry.dialog.createTitle")
+        }
         open={editorOpen}
-        onCancel={() => {
-          setEditorOpen(false);
-          setEditingProfile(null);
-          form.resetFields();
-        }}
+        onCancel={resetEditor}
         footer={null}
         destroyOnHidden
+        width={680}
       >
-        {!editingProfile && localIPs.length > 0 && (
+        {!editingProfile && localIPs.length > 0 ? (
           <div className="theme-panel-subtle mb-4 rounded-2xl px-4 py-3">
-            <Text type="secondary" className="block mb-2">
-              快速填入本机地址
+            <Text type="secondary" className="mb-2 block">
+              {t("settingsPage.serverEntry.localIps")}
             </Text>
             <Space wrap>
               {localIPs.map((ip) => (
@@ -370,70 +430,120 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
               ))}
             </Space>
           </div>
-        )}
-
-        <div className="theme-success-surface mb-4 rounded-2xl border px-4 py-3">
-          <div className="flex items-center gap-2 mb-1">
-            <Tag color="success" className="rounded-full px-3 py-0.5">
-              当前使用
-            </Tag>
-            <Text strong>{activeProfile?.name || "本机服务器"}</Text>
-          </div>
-          <Text type="secondary">
-            {activeProfile
-              ? `${activeProfile.host}:${activeProfile.port}`
-              : "localhost:8008"}
-          </Text>
-        </div>
+        ) : null}
 
         <Form
           form={form}
           layout="vertical"
-          initialValues={{ port: "8008" }}
+          initialValues={{ port: "8008", iconKey: "global" }}
           onFinish={handleSave}
         >
           <Form.Item
-            label="名称"
+            label={t("settingsPage.serverEntry.form.name")}
             name="name"
-            rules={[{ required: true, message: "请输入服务器名称" }]}
-          >
-            <Input placeholder="例如：办公室服务器" />
-          </Form.Item>
-          <Form.Item
-            label="主机地址"
-            name="host"
-            rules={[{ required: true, message: "请输入主机地址" }]}
-          >
-            <Input placeholder="例如：192.168.1.10 或 localhost" />
-          </Form.Item>
-          <Form.Item
-            label="端口"
-            name="port"
             rules={[
-              { required: true, message: "请输入端口" },
-              { pattern: /^[1-9]\d{0,4}$/, message: "请输入有效端口" },
+              {
+                required: true,
+                message: t("settingsPage.serverEntry.validation.name"),
+              },
             ]}
           >
-            <Input placeholder="8008" maxLength={5} />
+            <Input
+              placeholder={t("settingsPage.serverEntry.form.namePlaceholder")}
+            />
           </Form.Item>
 
-          <div className="flex justify-end gap-2">
-            <Button
-              onClick={() => {
-                setEditorOpen(false);
-                setEditingProfile(null);
-                form.resetFields();
-              }}
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <Form.Item
+              label={t("settingsPage.serverEntry.form.host")}
+              name="host"
+              rules={[
+                {
+                  required: true,
+                  message: t("settingsPage.serverEntry.validation.host"),
+                },
+              ]}
             >
-              取消
-            </Button>
+              <Input
+                placeholder={t("settingsPage.serverEntry.form.hostPlaceholder")}
+              />
+            </Form.Item>
+            <Form.Item
+              label={t("settingsPage.serverEntry.form.port")}
+              name="port"
+              rules={[
+                {
+                  required: true,
+                  message: t("settingsPage.serverEntry.validation.port"),
+                },
+                {
+                  pattern: /^[1-9]\d{0,4}$/,
+                  message: t("settingsPage.serverEntry.validation.portFormat"),
+                },
+              ]}
+            >
+              <Input placeholder="8008" maxLength={5} />
+            </Form.Item>
+          </div>
+
+          <Form.Item
+            label={t("settingsPage.serverEntry.form.icon")}
+            name="iconKey"
+            rules={[
+              {
+                required: true,
+                message: t("settingsPage.serverEntry.validation.icon"),
+              },
+            ]}
+          >
+            <div className="grid grid-cols-4 gap-3 sm:grid-cols-6">
+              {SERVER_PROFILE_ICON_OPTIONS.map((option) => (
+                <Form.Item
+                  key={option.key}
+                  noStyle
+                  shouldUpdate={(prevValues, currentValues) =>
+                    prevValues.iconKey !== currentValues.iconKey
+                  }
+                >
+                  {({ getFieldValue, setFieldValue }) => {
+                    const isSelected = getFieldValue("iconKey") === option.key;
+                    return (
+                      <Tooltip key={option.key} title={t(option.labelKey)}>
+                        <button
+                          type="button"
+                          aria-label={t(option.labelKey)}
+                          className={`theme-server-icon-option min-h-[84px] justify-center ${
+                            isSelected ? "is-selected" : ""
+                          }`}
+                          style={
+                            {
+                              "--workspace-chip-accent": option.accent,
+                            } as CSSProperties
+                          }
+                          onClick={() => setFieldValue("iconKey", option.key)}
+                        >
+                          <span className="theme-server-icon-option__icon">
+                            {option.icon}
+                          </span>
+                          <span className="sr-only">{t(option.labelKey)}</span>
+                        </button>
+                      </Tooltip>
+                    );
+                  }}
+                </Form.Item>
+              ))}
+            </div>
+          </Form.Item>
+
+          <div className="mt-6 flex justify-end gap-2">
+            <Button onClick={resetEditor}>{t("common.actions.cancel")}</Button>
             <Button
               type="primary"
               icon={<SaveOutlined />}
               htmlType="submit"
               loading={saving}
             >
-              保存
+              {t("common.actions.save")}
             </Button>
           </div>
         </Form>
@@ -447,6 +557,8 @@ export const BackendServerSettings = ({
   onClose,
   embedded = false,
 }: BackendServerSettingsProps) => {
+  const { t } = useTranslation();
+
   if (embedded) {
     return <Content onClose={onClose} />;
   }
@@ -456,13 +568,13 @@ export const BackendServerSettings = ({
       title={
         <Space>
           <SettingOutlined />
-          服务器入口
+          {t("settingsPage.workspace.title")}
         </Space>
       }
       open={visible}
       onCancel={onClose}
       footer={null}
-      width={880}
+      width={960}
       destroyOnHidden
     >
       <Content onClose={onClose} />

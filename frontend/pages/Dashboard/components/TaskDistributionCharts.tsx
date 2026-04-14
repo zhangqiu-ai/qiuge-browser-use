@@ -1,5 +1,6 @@
 import { Card, Col, Empty, Progress, Space, Typography } from "antd";
 import { PieChartOutlined, BarChartOutlined } from "@ant-design/icons";
+import { useTranslation } from "react-i18next";
 
 const { Text } = Typography;
 
@@ -7,13 +8,13 @@ interface TaskDistributionChartsProps {
   stats: {
     statusDist: {
       key: string;
-      label: string;
+      labelKey: string;
       color: string;
       count: number;
     }[];
     priorityDist: {
       key: string;
-      label: string;
+      labelKey: string;
       color: string;
       count: number;
     }[];
@@ -24,25 +25,19 @@ interface TaskDistributionChartsProps {
 export const TaskDistributionCharts = ({
   stats,
 }: TaskDistributionChartsProps) => {
-  const cardStyle = {
-    borderRadius: "12px",
-    boxShadow: "0 1px 3px 0 rgba(0, 0, 0, 0.02), 0 0 0 1px rgba(0, 0, 0, 0.02)",
-    height: "100%",
-    border: "none",
-  };
+  const { t } = useTranslation();
 
   return (
     <>
-      {/* 状态分布 */}
       <Col xs={24} lg={12} xl={8}>
         <Card
+          className="theme-page-panel"
           title={
             <Space>
               <PieChartOutlined />
-              任务状态分布
+              {t("dashboard.sections.statusDistribution")}
             </Space>
           }
-          style={cardStyle}
           styles={{ body: { padding: "16px 20px" } }}
         >
           <div className="grid grid-cols-2 gap-x-6 gap-y-3">
@@ -51,10 +46,14 @@ export const TaskDistributionCharts = ({
               return (
                 <div key={item.key} className="w-full">
                   <div className="flex justify-between mb-1">
-                    <Text style={{ fontSize: "12px" }}>{item.label}</Text>
-                    <Text type="secondary" style={{ fontSize: "12px" }}>
+                    <Text style={{ fontSize: "12px" }}>{t(item.labelKey)}</Text>
+                    <Text
+                      style={{ fontSize: "12px", color: "var(--text-muted)" }}
+                    >
                       {item.count}{" "}
-                      <span style={{ fontSize: "10px", color: "#999" }}>
+                      <span
+                        style={{ fontSize: "10px", color: "var(--text-muted)" }}
+                      >
                         ({percent}%)
                       </span>
                     </Text>
@@ -62,17 +61,7 @@ export const TaskDistributionCharts = ({
                   <Progress
                     percent={percent}
                     status="active"
-                    strokeColor={
-                      item.key === "in_progress"
-                        ? "#1890ff"
-                        : item.key === "completed"
-                          ? "#52c41a"
-                          : item.key === "pending"
-                            ? "#faad14"
-                            : item.key === "overdue"
-                              ? "#ff4d4f"
-                              : "#d9d9d9"
-                    }
+                    strokeColor={item.color}
                     showInfo={false}
                     size="small"
                   />
@@ -83,7 +72,7 @@ export const TaskDistributionCharts = ({
               <div className="col-span-2">
                 <Empty
                   image={Empty.PRESENTED_IMAGE_SIMPLE}
-                  description="暂无数据"
+                  description={t("dashboard.empty.noData")}
                 />
               </div>
             )}
@@ -91,16 +80,15 @@ export const TaskDistributionCharts = ({
         </Card>
       </Col>
 
-      {/* 优先级分布 (模拟柱状图) */}
       <Col xs={24} lg={12} xl={8}>
         <Card
+          className="theme-page-panel"
           title={
             <Space>
               <BarChartOutlined />
-              优先级分布
+              {t("dashboard.sections.priorityDistribution")}
             </Space>
           }
-          style={cardStyle}
           styles={{ body: { padding: "16px 20px" } }}
         >
           <div
@@ -152,10 +140,16 @@ export const TaskDistributionCharts = ({
 
                         {/* 柱状图背景槽 */}
                         <div
-                          className="w-full h-full bg-gray-50 rounded-lg overflow-hidden relative"
+                          className="w-full h-full rounded-lg overflow-hidden relative"
                           style={{ borderRadius: "8px" }}
                         >
-                          {/* 进度条 */}
+                          <div
+                            className="absolute inset-0"
+                            style={{
+                              background:
+                                "color-mix(in srgb, var(--surface-2) 94%, transparent)",
+                            }}
+                          />
                           <div
                             className="w-full absolute bottom-0 transition-all duration-500 ease-out"
                             style={{
@@ -178,11 +172,11 @@ export const TaskDistributionCharts = ({
                           style={{
                             fontSize: 14,
                             fontWeight: 500,
-                            color: "#595959",
+                            color: "var(--text-secondary)",
                             textAlign: "center",
                           }}
                         >
-                          {item.label}
+                          {t(item.labelKey)}
                         </Text>
                       </div>
                     </div>
@@ -192,7 +186,7 @@ export const TaskDistributionCharts = ({
             ) : (
               <Empty
                 image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description="暂无数据"
+                description={t("dashboard.empty.noData")}
               />
             )}
           </div>

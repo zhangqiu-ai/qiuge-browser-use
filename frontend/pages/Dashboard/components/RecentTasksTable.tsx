@@ -2,7 +2,8 @@ import { Button, Card, Table, Tag, Typography } from "antd";
 import { ArrowRightOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { useNavigate } from "react-router-dom";
-import { STATUS_LABELS, PRIORITY_LABELS } from "../constants";
+import { useTranslation } from "react-i18next";
+import { STATUS_META, PRIORITY_META } from "../constants";
 import { JobTask } from "../../../api/slice/job-task/types";
 
 const { Text } = Typography;
@@ -12,25 +13,18 @@ interface RecentTasksTableProps {
 }
 
 export const RecentTasksTable = ({ tasks }: RecentTasksTableProps) => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
-
-  const cardStyle = {
-    borderRadius: "12px",
-    boxShadow: "0 1px 3px 0 rgba(0, 0, 0, 0.02), 0 0 0 1px rgba(0, 0, 0, 0.02)",
-    height: "100%",
-    border: "none",
-  };
 
   return (
     <Card
-      title="最近更新任务"
+      title={t("dashboard.sections.recentTasks")}
       extra={
         <Button type="link" onClick={() => navigate("/job-tasks/regular")}>
-          进入任务管理 <ArrowRightOutlined />
+          {t("dashboard.navigateToTasks")} <ArrowRightOutlined />
         </Button>
       }
-      style={cardStyle}
-      className="mb-6"
+      className="theme-page-panel mb-6"
     >
       <Table
         dataSource={tasks}
@@ -38,33 +32,35 @@ export const RecentTasksTable = ({ tasks }: RecentTasksTableProps) => {
         pagination={false}
         columns={[
           {
-            title: "任务标题",
+            title: t("dashboard.table.taskTitle"),
             dataIndex: "title",
             key: "title",
             render: (text) => <Text strong>{text}</Text>,
           },
           {
-            title: "状态",
+            title: t("dashboard.table.status"),
             dataIndex: "status",
             key: "status",
             render: (status) => (
-              <Tag color={STATUS_LABELS[status]?.color || "default"}>
-                {STATUS_LABELS[status]?.text || status}
+              <Tag color={STATUS_META[status]?.tagColor || "default"}>
+                {t(STATUS_META[status]?.labelKey || "common.status.other")}
               </Tag>
             ),
           },
           {
-            title: "优先级",
+            title: t("dashboard.table.priority"),
             dataIndex: "priority",
             key: "priority",
             render: (priority) => (
-              <Tag color={PRIORITY_LABELS[priority]?.color || "default"}>
-                {PRIORITY_LABELS[priority]?.text || priority}
+              <Tag color={PRIORITY_META[priority]?.tagColor || "default"}>
+                {t(
+                  PRIORITY_META[priority]?.labelKey || "common.priority.medium",
+                )}
               </Tag>
             ),
           },
           {
-            title: "要求完成时间",
+            title: t("dashboard.table.requiredCompletionAt"),
             dataIndex: "required_completion_at",
             key: "required_completion_at",
             render: (date) =>
@@ -72,7 +68,7 @@ export const RecentTasksTable = ({ tasks }: RecentTasksTableProps) => {
             responsive: ["md"],
           },
           {
-            title: "更新时间",
+            title: t("dashboard.table.updatedAt"),
             dataIndex: "updated_at",
             key: "updated_at",
             render: (date) => dayjs(date).format("MM-DD HH:mm"),

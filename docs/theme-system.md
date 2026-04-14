@@ -37,7 +37,47 @@
 
 允许扩展语义 token，但不允许新增“页面专用色”绕过这套体系。
 
-## 3. 组件层使用规则
+页面表面 contract：
+
+- `--page-canvas-management`
+- `--page-canvas-overview`
+- `--page-toolbar-bg`
+- `--page-panel-bg`
+- `--page-panel-muted-bg`
+- `--page-empty-bg`
+- `--page-stat-bg`
+- `--page-stat-border`
+- `--theme-status-*`
+- `--theme-priority-*`
+- `--theme-deadline-*`
+
+页面必须优先通过共享页面原语消费这些语义表面，而不是在业务页里继续拼接 `#fff / rgba / linear-gradient`。
+
+## 3. 页面家族与共享原语
+
+新增页面前必须先声明页面家族：
+
+- `management`
+- `overview`
+
+共享页面原语：
+
+- `.theme-page`
+- `.theme-page--management`
+- `.theme-page--overview`
+- `.theme-page-toolbar`
+- `.theme-page-panel`
+- `.theme-page-panel--muted`
+- `.theme-page-empty`
+- `.theme-stat-card`
+
+推荐映射：
+
+- 管理/列表页：搜索区、筛选区、表格外壳、空态、抽屉、详情模态统一对齐 `management`
+- 概览/总览页：指标卡、图表卡、即将到期、最近任务、概览列统一对齐 `overview`
+- 聊天/通知/授权等非典型页面不单独新建第三套家族；列表、弹层、详情面板继续收敛到上述 contract，只有消息气泡、在线状态等允许保留语义强调色
+
+## 4. 组件层使用规则
 
 - 页面和组件禁止新增 `isDarkMode ? '#xxx' : '#yyy'` 形式的整块主题分支
 - 优先顺序：
@@ -46,14 +86,17 @@
   - 已封装的主题类
 - Tailwind `dark:` 只能消费根节点 `.dark`，不能假设系统深色模式就是应用深色模式
 - 右键菜单、弹窗、抽屉、表格、空态、滚动条、悬浮层都必须同时验证浅色和深色表面色
+- 新增页面文案必须先进入 locale 资源树，组件里只能消费 `t(...)` 或共享翻译 helper
 
-## 4. 禁止事项
+## 5. 禁止事项
 
 - 禁止在新代码里写死 `#fff`、`#111827`、`#f5f5f5`、`bg-white/80` 这类主题相关颜色
 - 禁止保留 Vite 默认 `prefers-color-scheme` 背景逻辑
 - 禁止只改页面主体而遗漏浮层、输入框、分页、上下文菜单等次级表面
+- 禁止新增页面本地 dark/light 颜色分叉
+- 禁止在新页面里保留未国际化的中文或英文硬编码
 
-## 5. 验收要求
+## 6. 验收要求
 
 每次主题相关改动至少检查：
 
@@ -62,3 +105,6 @@
 - 根节点 `data-theme` 与 `.dark` 已同步
 - `npm run ts:check`
 - `npm run lint`
+- `npm run i18n:check`
+- `npm run ui:text-check`
+- `npm run ui:theme-check`

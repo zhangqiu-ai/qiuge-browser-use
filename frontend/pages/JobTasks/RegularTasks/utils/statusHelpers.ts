@@ -1,5 +1,6 @@
 // 状态中文映射工具函数
 import dayjs from "dayjs";
+import { i18n } from "../../../../i18n";
 
 // ==================== 截止日期状态相关 ====================
 
@@ -87,9 +88,9 @@ export function getRemainingDaysText(
   if (daysRemaining < 0) {
     const overdueDays = Math.abs(Math.floor(daysRemaining));
     if (overdueDays === 0) {
-      return "今日已过期";
+      return i18n.t("jobTasks.deadline.expiredToday");
     }
-    return `已过期${overdueDays}天`;
+    return i18n.t("jobTasks.deadline.expiredDays", { count: overdueDays });
   }
 
   // 今天到期（24小时内）
@@ -98,19 +99,23 @@ export function getRemainingDaysText(
     if (hoursRemaining <= 0) {
       const minutesRemaining = deadline.diff(now, "minute");
       if (minutesRemaining <= 0) {
-        return "即将到期";
+        return i18n.t("jobTasks.deadline.dueSoon");
       }
-      return `剩余${minutesRemaining}分钟`;
+      return i18n.t("jobTasks.deadline.remainingMinutes", {
+        count: minutesRemaining,
+      });
     }
-    return `剩余${hoursRemaining}小时`;
+    return i18n.t("jobTasks.deadline.remainingHours", {
+      count: hoursRemaining,
+    });
   }
 
   // 剩余天数
   const days = Math.floor(daysRemaining);
   if (days === 1) {
-    return "剩余1天";
+    return i18n.t("jobTasks.deadline.remainingOneDay");
   }
-  return `剩余${days}天`;
+  return i18n.t("jobTasks.deadline.remainingDays", { count: days });
 }
 
 /**
@@ -136,28 +141,34 @@ export const DEADLINE_STATUS_CONFIG: Record<
     label: "",
   },
   approaching: {
-    color: "#fa8c16", // 橙色
-    backgroundColor: "rgba(250, 140, 22, 0.08)",
-    borderColor: "rgba(250, 140, 22, 0.3)",
+    color: "var(--theme-deadline-approaching)",
+    backgroundColor:
+      "color-mix(in srgb, var(--theme-deadline-approaching) 10%, transparent)",
+    borderColor:
+      "color-mix(in srgb, var(--theme-deadline-approaching) 32%, transparent)",
     tagColor: "orange",
     icon: "⏳",
-    label: "临近",
+    label: i18n.t("common.status.approaching"),
   },
   urgent: {
-    color: "#fa541c", // 深橙/红橙
-    backgroundColor: "rgba(250, 84, 28, 0.08)",
-    borderColor: "rgba(250, 84, 28, 0.3)",
+    color: "var(--theme-deadline-urgent)",
+    backgroundColor:
+      "color-mix(in srgb, var(--theme-deadline-urgent) 10%, transparent)",
+    borderColor:
+      "color-mix(in srgb, var(--theme-deadline-urgent) 32%, transparent)",
     tagColor: "volcano",
     icon: "⚠️",
-    label: "紧急",
+    label: i18n.t("common.status.urgent"),
   },
   overdue: {
-    color: "#f5222d", // 红色
-    backgroundColor: "rgba(245, 34, 45, 0.08)",
-    borderColor: "rgba(245, 34, 45, 0.3)",
+    color: "var(--theme-deadline-overdue)",
+    backgroundColor:
+      "color-mix(in srgb, var(--theme-deadline-overdue) 10%, transparent)",
+    borderColor:
+      "color-mix(in srgb, var(--theme-deadline-overdue) 32%, transparent)",
     tagColor: "red",
     icon: "🔴",
-    label: "已过期",
+    label: i18n.t("common.status.overdue"),
   },
 };
 
@@ -175,50 +186,50 @@ export function getDeadlineStatusClassName(status: DeadlineStatus): string {
 
 export const getStatusText = (status: string): string => {
   const statusMap: Record<string, string> = {
-    in_progress: "进行中",
-    pending: "等待中",
-    paused: "暂停中",
-    completed: "完成",
-    archived: "已归档",
-    discarded: "废弃",
-    other: "其它",
+    in_progress: i18n.t("jobTasks.status.inProgress"),
+    pending: i18n.t("jobTasks.status.pending"),
+    paused: i18n.t("jobTasks.status.paused"),
+    completed: i18n.t("jobTasks.status.completed"),
+    archived: i18n.t("jobTasks.status.archived"),
+    discarded: i18n.t("jobTasks.status.discarded"),
+    other: i18n.t("jobTasks.status.other"),
   };
   return statusMap[status] || status;
 };
 
 export const getProductUpdateStatusText = (status: string): string => {
   const statusMap: Record<string, string> = {
-    updated: "已更新",
-    not_required: "无需更新",
-    pending: "待更新",
+    updated: i18n.t("jobTasks.productUpdate.updated"),
+    not_required: i18n.t("jobTasks.productUpdate.notRequired"),
+    pending: i18n.t("jobTasks.productUpdate.pending"),
   };
   return statusMap[status] || status;
 };
 
 export const getDrawingUploadStatusText = (status: string): string => {
   const statusMap: Record<string, string> = {
-    pending: "待上传",
-    uploaded: "已上传",
+    pending: i18n.t("jobTasks.drawingUpload.pending"),
+    uploaded: i18n.t("jobTasks.drawingUpload.uploaded"),
   };
   return statusMap[status] || status;
 };
 
 export const getPriorityText = (priority: string): string => {
   const priorityMap: Record<string, string> = {
-    low: "低",
-    medium: "中",
-    high: "高",
-    urgent: "紧急",
+    low: i18n.t("common.priority.low"),
+    medium: i18n.t("common.priority.medium"),
+    high: i18n.t("common.priority.high"),
+    urgent: i18n.t("common.priority.urgent"),
   };
   return priorityMap[priority] || priority;
 };
 
 export const getTaskTypeText = (taskType: string): string => {
   const taskTypeMap: Record<string, string> = {
-    mold_modification: "改模",
-    new_mold: "新模",
-    product: "产品",
-    other: "其它",
+    mold_modification: i18n.t("jobTasks.taskType.moldModification"),
+    new_mold: i18n.t("jobTasks.taskType.newMold"),
+    product: i18n.t("jobTasks.taskType.product"),
+    other: i18n.t("jobTasks.taskType.other"),
   };
   return taskTypeMap[taskType] || taskType;
 };

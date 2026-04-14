@@ -3,9 +3,39 @@ import {
   UserSettingUpdate,
   UserSettingKeys,
   DEFAULT_JOB_TASK_TABLE_COLUMNS,
+  DEFAULT_JOB_TASK_TABLE_FILTER_SORT,
+  DEFAULT_JOB_TASK_ROW_COLORS,
+  DEFAULT_JOB_TASK_TREE_EXPAND,
   ReminderSettings,
   DEFAULT_REMINDER_SETTINGS,
 } from "../models/userSetting";
+
+const getDefaultUserSettingValue = (settingKey: string) => {
+  switch (settingKey) {
+    case UserSettingKeys.JOB_TASK_TABLE_COLUMNS:
+      return {
+        setting_value: DEFAULT_JOB_TASK_TABLE_COLUMNS,
+        description: "工作任务表格列配置",
+      };
+    case UserSettingKeys.JOB_TASK_TABLE_FILTER_SORT:
+      return {
+        setting_value: DEFAULT_JOB_TASK_TABLE_FILTER_SORT,
+        description: "工作任务表格筛选和排序配置",
+      };
+    case UserSettingKeys.JOB_TASK_ROW_COLORS:
+      return {
+        setting_value: DEFAULT_JOB_TASK_ROW_COLORS,
+        description: "工作任务行颜色配置",
+      };
+    case UserSettingKeys.JOB_TASK_TREE_EXPAND:
+      return {
+        setting_value: DEFAULT_JOB_TASK_TREE_EXPAND,
+        description: "任务树展开配置",
+      };
+    default:
+      return null;
+  }
+};
 
 export class UserSettingService {
   private prisma: any;
@@ -35,14 +65,14 @@ export class UserSettingService {
         },
       });
 
-      // 如果设置不存在且是工作任务表格列配置，返回默认值
-      if (!setting && settingKey === UserSettingKeys.JOB_TASK_TABLE_COLUMNS) {
+      const defaultSetting = getDefaultUserSettingValue(settingKey);
+      if (!setting && defaultSetting) {
         return {
           id: "",
           user_id: userId,
           setting_key: settingKey,
-          setting_value: DEFAULT_JOB_TASK_TABLE_COLUMNS,
-          description: "工作任务表格列配置",
+          setting_value: defaultSetting.setting_value,
+          description: defaultSetting.description,
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
         };

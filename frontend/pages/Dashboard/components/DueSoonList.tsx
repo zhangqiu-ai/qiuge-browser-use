@@ -13,7 +13,8 @@ import {
 import { ClockCircleOutlined, UserOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { useNavigate } from "react-router-dom";
-import { PRIORITY_LABELS } from "../constants";
+import { useTranslation } from "react-i18next";
+import { PRIORITY_META } from "../constants";
 import { JobTask } from "../../../api/slice/job-task/types";
 
 const { Text } = Typography;
@@ -23,22 +24,17 @@ interface DueSoonListProps {
 }
 
 export const DueSoonList = ({ tasks }: DueSoonListProps) => {
+  const { t } = useTranslation();
   const navigate = useNavigate();
-
-  const cardStyle = {
-    borderRadius: "12px",
-    boxShadow: "0 1px 3px 0 rgba(0, 0, 0, 0.02), 0 0 0 1px rgba(0, 0, 0, 0.02)",
-    height: "100%",
-    border: "none",
-  };
 
   return (
     <Col xs={24} xl={8}>
       <Card
+        className="theme-page-panel"
         title={
           <Space>
             <ClockCircleOutlined />
-            即将到期
+            {t("dashboard.sections.dueSoon")}
           </Space>
         }
         extra={
@@ -47,10 +43,9 @@ export const DueSoonList = ({ tasks }: DueSoonListProps) => {
             size="small"
             onClick={() => navigate("/job-tasks/regular")}
           >
-            查看全部
+            {t("common.actions.viewAll")}
           </Button>
         }
-        style={cardStyle}
         styles={{
           body: { padding: "0 20px", height: "260px", overflowY: "auto" },
         }}
@@ -91,7 +86,9 @@ export const DueSoonList = ({ tasks }: DueSoonListProps) => {
                 description={
                   <Space size="small">
                     <Tag
-                      color={PRIORITY_LABELS[item.priority]?.color || "default"}
+                      color={
+                        PRIORITY_META[item.priority]?.tagColor || "default"
+                      }
                       style={{
                         marginRight: 0,
                         fontSize: 10,
@@ -99,23 +96,26 @@ export const DueSoonList = ({ tasks }: DueSoonListProps) => {
                         padding: "0 4px",
                       }}
                     >
-                      {PRIORITY_LABELS[item.priority]?.text}
+                      {t(
+                        PRIORITY_META[item.priority]?.labelKey ||
+                          "common.priority.medium",
+                      )}
                     </Tag>
-                    <Text type="secondary" style={{ fontSize: 11 }}>
+                    <Text style={{ fontSize: 11, color: "var(--text-muted)" }}>
                       {item.required_completion_at || item.planned_completion_at
                         ? dayjs(
                             item.required_completion_at ||
                               item.planned_completion_at,
                           ).format("MM-DD HH:mm")
-                        : "无截止日期"}
+                        : t("common.time.noDeadline")}
                     </Text>
                   </Space>
                 }
               />
               {item.assigned_to_id && (
-                <Tooltip title="负责人">
+                <Tooltip title={t("common.fields.contactName")}>
                   <UserOutlined
-                    style={{ color: "#bfbfbf", fontSize: "12px" }}
+                    style={{ color: "var(--text-muted)", fontSize: "12px" }}
                   />
                 </Tooltip>
               )}
@@ -125,7 +125,7 @@ export const DueSoonList = ({ tasks }: DueSoonListProps) => {
             emptyText: (
               <Empty
                 image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description="没有即将到期的任务"
+                description={t("dashboard.empty.noDueSoon")}
                 style={{ margin: "16px 0" }}
               />
             ),

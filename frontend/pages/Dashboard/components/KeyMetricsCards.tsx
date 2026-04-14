@@ -9,6 +9,7 @@ import {
   WarningOutlined,
   ExclamationCircleOutlined,
 } from "@ant-design/icons";
+import { useTranslation } from "react-i18next";
 
 const { Text, Title } = Typography;
 
@@ -24,12 +25,7 @@ interface KeyMetricsCardsProps {
 }
 
 export const KeyMetricsCards = ({ stats }: KeyMetricsCardsProps) => {
-  const cardStyle = {
-    borderRadius: "12px",
-    boxShadow: "0 1px 3px 0 rgba(0, 0, 0, 0.02), 0 0 0 1px rgba(0, 0, 0, 0.02)",
-    height: "100%",
-    border: "none",
-  };
+  const { t } = useTranslation();
 
   const cardBodyStyle = {
     padding: "16px 20px",
@@ -42,36 +38,54 @@ export const KeyMetricsCards = ({ stats }: KeyMetricsCardsProps) => {
   return (
     <Row gutter={[12, 12]} className="mb-4">
       <Col xs={24} sm={12} md={6} lg={6}>
-        <Card style={cardStyle} styles={{ body: cardBodyStyle }}>
+        <Card className="theme-stat-card" styles={{ body: cardBodyStyle }}>
           <div className="flex justify-between items-start">
             <div>
-              <Text type="secondary" className="mb-1 block text-xs">
-                总任务数
+              <Text
+                className="mb-1 block text-xs"
+                style={{ color: "var(--text-muted)" }}
+              >
+                {t("dashboard.metrics.totalTasks")}
               </Text>
-              <Title level={2} style={{ margin: 0, fontSize: "24px" }}>
+              <Title
+                level={2}
+                style={{
+                  margin: 0,
+                  fontSize: "24px",
+                  color: "var(--text-primary)",
+                }}
+              >
                 {stats.total}
               </Title>
             </div>
-            <div className="p-1.5 rounded-full bg-blue-50 text-blue-500">
+            <div className="theme-icon-chip p-1.5 rounded-full">
               <UnorderedListOutlined style={{ fontSize: 16 }} />
             </div>
           </div>
-          <div className="mt-3 pt-2 border-t border-gray-100">
+          <div
+            className="mt-3 pt-2"
+            style={{ borderTop: "1px solid var(--border-default)" }}
+          >
             <div className="flex justify-between items-center mb-1">
               <Space size={4}>
-                <CheckCircleOutlined className="text-gray-400 text-xs" />
-                <Text type="secondary" style={{ fontSize: 12 }}>
-                  完成率
+                <CheckCircleOutlined
+                  style={{ color: "var(--text-muted)", fontSize: 12 }}
+                />
+                <Text style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                  {t("dashboard.metrics.completionRate")}
                 </Text>
               </Space>
-              <Text strong style={{ fontSize: 12 }}>
+              <Text
+                strong
+                style={{ fontSize: 12, color: "var(--text-primary)" }}
+              >
                 {stats.completionRate}%
               </Text>
             </div>
             <Progress
               percent={stats.completionRate}
               showInfo={false}
-              strokeColor="#1890ff"
+              strokeColor="var(--theme-status-progress)"
               size="small"
               status="active"
             />
@@ -80,33 +94,46 @@ export const KeyMetricsCards = ({ stats }: KeyMetricsCardsProps) => {
       </Col>
 
       <Col xs={24} sm={12} md={6} lg={6}>
-        <Card style={cardStyle} styles={{ body: cardBodyStyle }}>
+        <Card className="theme-stat-card" styles={{ body: cardBodyStyle }}>
           <div className="flex justify-between items-start">
             <div>
-              <Text type="secondary" className="mb-1 block text-xs">
-                进行中
+              <Text
+                className="mb-1 block text-xs"
+                style={{ color: "var(--text-muted)" }}
+              >
+                {t("dashboard.metrics.inProgress")}
               </Text>
               <Title
                 level={2}
-                style={{ margin: 0, color: "#1890ff", fontSize: "24px" }}
+                style={{
+                  margin: 0,
+                  color: "var(--theme-status-progress)",
+                  fontSize: "24px",
+                }}
               >
                 {stats.inProgress}
               </Title>
             </div>
-            <div className="p-1.5 rounded-full bg-blue-50 text-blue-500">
+            <div className="theme-icon-chip p-1.5 rounded-full">
               <ClockCircleOutlined style={{ fontSize: 16 }} />
             </div>
           </div>
-          <div className="mt-3 pt-2 border-t border-gray-100 flex justify-between items-center">
+          <div
+            className="mt-3 pt-2 flex justify-between items-center"
+            style={{ borderTop: "1px solid var(--border-default)" }}
+          >
             <Space size={4}>
               <PauseCircleOutlined
-                style={{ color: "#faad14", fontSize: "12px" }}
+                style={{ color: "var(--theme-status-pending)", fontSize: 12 }}
               />
-              <Text type="secondary" style={{ fontSize: 12 }}>
-                等待中
+              <Text style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                {t("dashboard.metrics.pending")}
               </Text>
             </Space>
-            <Text strong style={{ fontSize: 12, color: "#faad14" }}>
+            <Text
+              strong
+              style={{ fontSize: 12, color: "var(--theme-status-pending)" }}
+            >
               {stats.pending}
             </Text>
           </div>
@@ -114,28 +141,40 @@ export const KeyMetricsCards = ({ stats }: KeyMetricsCardsProps) => {
       </Col>
 
       <Col xs={24} sm={12} md={6} lg={6}>
-        <Card style={cardStyle} styles={{ body: cardBodyStyle }}>
+        <Card className="theme-stat-card" styles={{ body: cardBodyStyle }}>
           <div className="flex justify-between items-start">
             <div>
-              <Text type="secondary" className="mb-1 block text-xs">
-                本周即将到期
+              <Text
+                className="mb-1 block text-xs"
+                style={{ color: "var(--text-muted)" }}
+              >
+                {t("dashboard.metrics.upcomingDeadline")}
               </Text>
               <Title
                 level={2}
-                style={{ margin: 0, color: "#faad14", fontSize: "24px" }}
+                style={{
+                  margin: 0,
+                  color: "var(--theme-status-pending)",
+                  fontSize: "24px",
+                }}
               >
                 {stats.upcomingDeadline}
               </Title>
             </div>
-            <div className="p-1.5 rounded-full bg-orange-50 text-orange-500">
+            <div className="theme-icon-chip p-1.5 rounded-full">
               <CalendarOutlined style={{ fontSize: 16 }} />
             </div>
           </div>
-          <div className="mt-3 pt-2 border-t border-gray-100 flex justify-between items-center">
+          <div
+            className="mt-3 pt-2 flex justify-between items-center"
+            style={{ borderTop: "1px solid var(--border-default)" }}
+          >
             <Space size={4}>
-              <InfoCircleOutlined className="text-gray-400 text-xs" />
-              <Text type="secondary" style={{ fontSize: 12 }}>
-                需优先处理
+              <InfoCircleOutlined
+                style={{ color: "var(--text-muted)", fontSize: 12 }}
+              />
+              <Text style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                {t("dashboard.metrics.needsAttention")}
               </Text>
             </Space>
             {stats.upcomingDeadline > 0 && <Badge status="warning" />}
@@ -144,30 +183,43 @@ export const KeyMetricsCards = ({ stats }: KeyMetricsCardsProps) => {
       </Col>
 
       <Col xs={24} sm={12} md={6} lg={6}>
-        <Card style={cardStyle} styles={{ body: cardBodyStyle }}>
+        <Card className="theme-stat-card" styles={{ body: cardBodyStyle }}>
           <div className="flex justify-between items-start">
             <div>
-              <Text type="secondary" className="mb-1 block text-xs">
-                已逾期
+              <Text
+                className="mb-1 block text-xs"
+                style={{ color: "var(--text-muted)" }}
+              >
+                {t("dashboard.metrics.overdue")}
               </Text>
               <Title
                 level={2}
-                style={{ margin: 0, color: "#ff4d4f", fontSize: "24px" }}
+                style={{
+                  margin: 0,
+                  color: "var(--theme-status-overdue)",
+                  fontSize: "24px",
+                }}
               >
                 {stats.overdue}
               </Title>
             </div>
-            <div className="p-1.5 rounded-full bg-red-50 text-red-500">
+            <div className="theme-icon-chip p-1.5 rounded-full">
               <WarningOutlined style={{ fontSize: 16 }} />
             </div>
           </div>
-          <div className="mt-3 pt-2 border-t border-gray-100 flex justify-between items-center">
+          <div
+            className="mt-3 pt-2 flex justify-between items-center"
+            style={{ borderTop: "1px solid var(--border-default)" }}
+          >
             <Space size={4}>
               <ExclamationCircleOutlined
-                style={{ color: "#ff4d4f", fontSize: "12px" }}
+                style={{
+                  color: "var(--theme-status-overdue)",
+                  fontSize: "12px",
+                }}
               />
-              <Text type="secondary" style={{ fontSize: 12 }}>
-                请立即跟进
+              <Text style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                {t("dashboard.metrics.followUpNow")}
               </Text>
             </Space>
             {stats.overdue > 0 && <Badge status="error" />}

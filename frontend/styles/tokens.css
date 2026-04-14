@@ -26,6 +26,38 @@ html[data-theme="light"] {
   --image-counter-text: #f8fafc;
   --highlight-bg: #fff2a8;
   --highlight-text: #1f2937;
+  --page-canvas-management: color-mix(
+    in srgb,
+    var(--surface-1) 88%,
+    var(--app-bg)
+  );
+  --page-canvas-overview: color-mix(
+    in srgb,
+    var(--surface-2) 82%,
+    var(--app-bg)
+  );
+  --page-toolbar-bg: color-mix(in srgb, var(--surface-1) 94%, transparent);
+  --page-panel-bg: color-mix(in srgb, var(--surface-1) 97%, transparent);
+  --page-panel-muted-bg: color-mix(in srgb, var(--surface-2) 94%, transparent);
+  --page-empty-bg: color-mix(in srgb, var(--surface-2) 96%, transparent);
+  --page-stat-bg: color-mix(in srgb, var(--surface-1) 98%, transparent);
+  --page-stat-border: color-mix(
+    in srgb,
+    var(--border-default) 92%,
+    transparent
+  );
+  --theme-status-progress: var(--accent);
+  --theme-status-pending: #f59e0b;
+  --theme-status-completed: var(--success);
+  --theme-status-overdue: var(--danger);
+  --theme-status-neutral: var(--text-muted);
+  --theme-priority-urgent: #ef4444;
+  --theme-priority-high: #f97316;
+  --theme-priority-medium: #f59e0b;
+  --theme-priority-low: #22c55e;
+  --theme-deadline-approaching: #f59e0b;
+  --theme-deadline-urgent: #f97316;
+  --theme-deadline-overdue: #ef4444;
 }
 
 html[data-theme="dark"] {
@@ -55,4 +87,36 @@ html[data-theme="dark"] {
   --image-counter-text: #f8fafc;
   --highlight-bg: rgba(250, 204, 21, 0.3);
   --highlight-text: #fef3c7;
+  --page-canvas-management: color-mix(
+    in srgb,
+    var(--surface-2) 94%,
+    var(--app-bg)
+  );
+  --page-canvas-overview: color-mix(
+    in srgb,
+    var(--surface-2) 90%,
+    var(--app-bg)
+  );
+  --page-toolbar-bg: color-mix(in srgb, var(--surface-1) 94%, transparent);
+  --page-panel-bg: color-mix(in srgb, var(--surface-1) 96%, transparent);
+  --page-panel-muted-bg: color-mix(in srgb, var(--surface-2) 92%, transparent);
+  --page-empty-bg: color-mix(in srgb, var(--surface-2) 96%, transparent);
+  --page-stat-bg: color-mix(in srgb, var(--surface-1) 98%, transparent);
+  --page-stat-border: color-mix(
+    in srgb,
+    var(--border-default) 88%,
+    transparent
+  );
+  --theme-status-progress: #60a5fa;
+  --theme-status-pending: #fbbf24;
+  --theme-status-completed: #34d399;
+  --theme-status-overdue: #f87171;
+  --theme-status-neutral: var(--text-muted);
+  --theme-priority-urgent: #f87171;
+  --theme-priority-high: #fb923c;
+  --theme-priority-medium: #fbbf24;
+  --theme-priority-low: #4ade80;
+  --theme-deadline-approaching: #fbbf24;
+  --theme-deadline-urgent: #fb923c;
+  --theme-deadline-overdue: #f87171;
 }

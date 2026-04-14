@@ -191,7 +191,7 @@ export const PERMISSION_CATALOG: Array<
     action: "read",
     scope: "all",
     route_key:
-      "mold-list,product-management,assembly-management,projects-management,customers-management,suppliers-management",
+      "mold-list,product-management,projects-management,customers-management,suppliers-management",
   },
   {
     code: "data:manage",
@@ -201,7 +201,7 @@ export const PERMISSION_CATALOG: Array<
     action: "manage",
     scope: "all",
     route_key:
-      "mold-list,product-management,assembly-management,projects-management,customers-management,suppliers-management",
+      "mold-list,product-management,projects-management,customers-management,suppliers-management",
   },
   {
     code: "mold:development:read",

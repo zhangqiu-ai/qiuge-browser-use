@@ -13,7 +13,7 @@ const LEGACY_AGGREGATE_MODULE_ALIASES: Record<string, string[]> = {
   job_tasks: ["regular_tasks", "recurring_tasks"],
   mold_management: ["mold_list", "mold_developments", "mold_modifications"],
   business: ["projects_management", "quotations_management"],
-  products: ["product_management", "assembly_management", "style_management"],
+  products: ["product_management", "style_management"],
   partners: ["customers_management", "suppliers_management"],
   materials: ["plastics_management", "steels_management"],
   admin_tools: [

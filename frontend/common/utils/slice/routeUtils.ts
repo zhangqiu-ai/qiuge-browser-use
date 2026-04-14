@@ -41,7 +41,6 @@ export const processRoutes = (routes: AppRoute[]): AppRoute[] => {
 export const processMenuRoutes = (routes: AppRoute[]): AppRoute[] => {
   return routes.map((route) => ({
     ...route,
-    name: i18next.t(route.name),
     children: route.children ? processMenuRoutes(route.children) : undefined,
   }));
 };

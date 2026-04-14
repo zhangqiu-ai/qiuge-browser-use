@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import dayjs from "dayjs";
 import { useJobTasksStore } from "../../../stores";
-import { STATUS_LABELS, PRIORITY_LABELS } from "../constants";
+import { STATUS_META, PRIORITY_META } from "../constants";
 
 export const useDashboardStats = () => {
   const { allJobTasksForSelection } = useJobTasksStore();
@@ -47,20 +47,20 @@ export const useDashboardStats = () => {
       total > 0 ? Math.round((completed / total) * 100) : 0;
 
     // 状态分布
-    const statusDist = Object.keys(STATUS_LABELS)
+    const statusDist = Object.keys(STATUS_META)
       .map((key) => ({
         key,
-        label: STATUS_LABELS[key].text,
-        color: STATUS_LABELS[key].color,
+        labelKey: STATUS_META[key].labelKey,
+        color: STATUS_META[key].chartColor,
         count: tasks.filter((t) => t.status === key).length,
       }))
       .sort((a, b) => b.count - a.count);
 
     // 优先级分布
-    const priorityDist = Object.keys(PRIORITY_LABELS).map((key) => ({
+    const priorityDist = Object.keys(PRIORITY_META).map((key) => ({
       key,
-      label: PRIORITY_LABELS[key].text,
-      color: PRIORITY_LABELS[key].color,
+      labelKey: PRIORITY_META[key].labelKey,
+      color: PRIORITY_META[key].chartColor,
       count: tasks.filter((t) => t.priority === key).length,
     }));
 

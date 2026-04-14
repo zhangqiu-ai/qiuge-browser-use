@@ -10,12 +10,14 @@ import {
 } from "react";
 import {
   CloseOutlined,
+  DeleteOutlined,
   EditOutlined,
   InboxOutlined,
   PaperClipOutlined,
 } from "@ant-design/icons";
 import { Avatar, Button, Dropdown, Empty, Modal, Tooltip } from "antd";
 import type { MenuProps } from "antd";
+import { useTranslation } from "react-i18next";
 import {
   DndContext,
   DragOverlay,
@@ -38,11 +40,12 @@ import { CSS } from "@dnd-kit/utilities";
 import dayjs from "dayjs";
 import { JobTaskService } from "../../../../api/slice/job-task";
 import { buildImageSrc, getEnvironment } from "../../../../common/utils";
+import { i18n } from "../../../../i18n";
 import type {
   JobTask,
   JobTaskCardBoardState,
 } from "../../../../api/slice/job-task/types";
-import { getStatusText } from "../utils/statusHelpers";
+import { getRemainingDaysText, getStatusText } from "../utils/statusHelpers";
 
 const overviewScrollStyles = `
   .regular-task-scrollbar-hidden {
@@ -89,11 +92,13 @@ interface RegularTaskOverviewProps {
   }>;
   onTaskClick: (task: JobTask) => void;
   onTaskEdit: (task: JobTask) => void;
+  onTaskDelete: (taskId: string) => void;
   onTaskStatusChange: (task: JobTask, status: string) => void;
   statuses: Record<string, string>;
   isTaskTrayOpen: boolean;
   onTaskTrayOpenChange: (open: boolean) => void;
   preserveUnknownTaskIds: boolean;
+  boardPersistenceKey?: string;
   searchKeyword?: string;
   preferredCreateTaskId?: string | null;
   onPreferredTaskPlaced?: () => void;
@@ -174,19 +179,128 @@ const areBucketOrdersEqual = (
 const createBoardStateFromOrders = (
   bucketOrder: BucketOrderMap,
   referenceDate: string,
-): JobTaskCardBoardState => ({
-  version: 1,
-  referenceDate,
-  buckets: {
-    today: [...bucketOrder.today],
-    tomorrow: [...bucketOrder.tomorrow],
-    dayAfterTomorrow: [...bucketOrder.dayAfterTomorrow],
-    pool: [...bucketOrder.pool],
-  },
-});
+  updatedAt?: string,
+): JobTaskCardBoardState => {
+  const state: JobTaskCardBoardState = {
+    version: 1,
+    referenceDate,
+    buckets: {
+      today: [...bucketOrder.today],
+      tomorrow: [...bucketOrder.tomorrow],
+      dayAfterTomorrow: [...bucketOrder.dayAfterTomorrow],
+      pool: [...bucketOrder.pool],
+    },
+  };
+
+  if (updatedAt) {
+    state.updatedAt = updatedAt;
+  }
+
+  return state;
+};
+
+const getBoardStateSignature = (state: JobTaskCardBoardState): string =>
+  JSON.stringify({
+    version: state.version,
+    referenceDate: state.referenceDate || "",
+    buckets: normalizeBucketOrders(state.buckets),
+  });
+
+const getBoardStateTimestamp = (
+  state?: JobTaskCardBoardState | null,
+): number | null => {
+  if (!state?.updatedAt) {
+    return null;
+  }
+
+  const value = new Date(state.updatedAt).getTime();
+  return Number.isNaN(value) ? null : value;
+};
+
+const selectPreferredBoardState = (
+  remoteBoardState: JobTaskCardBoardState | null,
+  localBoardState: JobTaskCardBoardState | null,
+): JobTaskCardBoardState | null => {
+  if (remoteBoardState && !localBoardState) {
+    return remoteBoardState;
+  }
+
+  if (!remoteBoardState && localBoardState) {
+    return localBoardState;
+  }
+
+  if (!remoteBoardState && !localBoardState) {
+    return null;
+  }
+
+  const remoteTimestamp = getBoardStateTimestamp(remoteBoardState);
+  const localTimestamp = getBoardStateTimestamp(localBoardState);
+
+  if (remoteTimestamp !== null && localTimestamp !== null) {
+    return localTimestamp >= remoteTimestamp
+      ? localBoardState
+      : remoteBoardState;
+  }
+
+  if (localTimestamp !== null) {
+    return localBoardState;
+  }
+
+  if (remoteTimestamp !== null) {
+    return remoteBoardState;
+  }
+
+  return localBoardState || remoteBoardState;
+};
 
 const getBoardReferenceDate = (value?: dayjs.ConfigType): string =>
   dayjs(value).format(BOARD_REFERENCE_DATE_FORMAT);
+
+const readLocalBoardState = (
+  storageKey?: string,
+): JobTaskCardBoardState | null => {
+  if (!storageKey || typeof window === "undefined") {
+    return null;
+  }
+
+  try {
+    const raw = window.localStorage.getItem(storageKey);
+    if (!raw) {
+      return null;
+    }
+
+    const parsed = JSON.parse(raw) as Partial<JobTaskCardBoardState>;
+    if (!parsed?.buckets || typeof parsed.buckets !== "object") {
+      return null;
+    }
+
+    return createBoardStateFromOrders(
+      normalizeBucketOrders(parsed.buckets),
+      typeof parsed.referenceDate === "string"
+        ? parsed.referenceDate
+        : getBoardReferenceDate(),
+      typeof parsed.updatedAt === "string" ? parsed.updatedAt : undefined,
+    );
+  } catch (error) {
+    console.error("Failed to read local job task card board state:", error);
+    return null;
+  }
+};
+
+const writeLocalBoardState = (
+  storageKey: string | undefined,
+  state: JobTaskCardBoardState,
+) => {
+  if (!storageKey || typeof window === "undefined") {
+    return;
+  }
+
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify(state));
+  } catch (error) {
+    console.error("Failed to persist local job task card board state:", error);
+  }
+};
 
 const shiftRelativeBucket = (
   bucket: PlacementBucket,
@@ -208,36 +322,12 @@ const shiftRelativeBucket = (
 };
 
 const resolveTaskBucket = ({
-  task,
   fallbackBucket,
-  now,
   dayOffset,
 }: {
-  task?: JobTask;
   fallbackBucket: PlacementBucket;
-  now: dayjs.Dayjs;
   dayOffset: number;
-}): PlacementBucket => {
-  if (!task) {
-    return shiftRelativeBucket(fallbackBucket, dayOffset);
-  }
-
-  const scheduleDate = getTaskScheduleDate(task);
-  if (!scheduleDate) {
-    return shiftRelativeBucket(fallbackBucket, dayOffset);
-  }
-
-  const scheduledBucket = getInitialBucket(task, now);
-  if (scheduledBucket) {
-    return scheduledBucket;
-  }
-
-  if (dayjs(scheduleDate).startOf("day").isBefore(now.startOf("day"))) {
-    return "today";
-  }
-
-  return shiftRelativeBucket(fallbackBucket, dayOffset);
-};
+}): PlacementBucket => shiftRelativeBucket(fallbackBucket, dayOffset);
 
 const normalizeBucketOrders = (
   source?: Partial<BucketOrderMap> | null,
@@ -285,7 +375,6 @@ const reconcileBucketState = ({
   const nextOrder = createEmptyBucketOrders();
   const normalizedSource = normalizeBucketOrders(sourceOrders);
   const visibleTaskIds = new Set(tasks.map((task) => task.id));
-  const tasksById = new Map(tasks.map((task) => [task.id, task]));
   const seen = new Set<string>();
   const dayOffset = sourceReferenceDate
     ? now.startOf("day").diff(dayjs(sourceReferenceDate).startOf("day"), "day")
@@ -302,9 +391,7 @@ const reconcileBucketState = ({
       }
 
       const targetBucket = resolveTaskBucket({
-        task: tasksById.get(id),
         fallbackBucket: bucket,
-        now,
         dayOffset,
       });
 
@@ -331,9 +418,7 @@ const reconcileBucketState = ({
     }
 
     const bucket = resolveTaskBucket({
-      task,
       fallbackBucket: "pool",
-      now,
       dayOffset,
     });
     nextOrder[bucket].push(task.id);
@@ -356,13 +441,13 @@ const reconcileBucketState = ({
 
 const getPriorityColor = (priority: string): string => {
   const colorMap: Record<string, string> = {
-    low: "#cbd5e1",
-    medium: "#2563eb",
-    high: "#15803d",
-    urgent: "#dc2626",
+    low: "var(--theme-priority-low)",
+    medium: "var(--theme-priority-medium)",
+    high: "var(--theme-priority-high)",
+    urgent: "var(--theme-priority-urgent)",
   };
 
-  return colorMap[priority] || "#cbd5e1";
+  return colorMap[priority] || "var(--theme-priority-low)";
 };
 
 const getTaskScheduleDate = (task: JobTask): string | null =>
@@ -370,7 +455,7 @@ const getTaskScheduleDate = (task: JobTask): string | null =>
 
 const getTaskTimeLabel = (task: JobTask): string => {
   const scheduleDate = getTaskScheduleDate(task);
-  if (!scheduleDate) return "NO TIME";
+  if (!scheduleDate) return "--:--";
   return dayjs(scheduleDate).format("HH:mm");
 };
 
@@ -387,23 +472,6 @@ const getTaskPreviewImageSrc = (
   });
 
   return src || null;
-};
-
-const getInitialBucket = (
-  task: JobTask,
-  now: dayjs.Dayjs,
-): CardBucket | null => {
-  const scheduleDate = getTaskScheduleDate(task);
-  if (!scheduleDate) return null;
-
-  const target = dayjs(scheduleDate).startOf("day");
-  const diff = target.diff(now.startOf("day"), "day");
-
-  if (diff === 0) return "today";
-  if (diff === 1) return "tomorrow";
-  if (diff >= 2) return "dayAfterTomorrow";
-
-  return null;
 };
 
 const getDropBucketFromId = (
@@ -426,9 +494,9 @@ const getOverviewUi = (containerWidth: number): OverviewUi => {
     return {
       titleSize: 76,
       subtitleSize: 30,
-      headingSize: 26,
+      headingSize: 24,
       gap: 9,
-      columnGap: 22,
+      columnGap: 12,
       headerDateSize: 14,
       compactThirdColumn: false,
       emptyCardMinHeight: 128,
@@ -443,9 +511,9 @@ const getOverviewUi = (containerWidth: number): OverviewUi => {
     return {
       titleSize: 64,
       subtitleSize: 24,
-      headingSize: 22,
+      headingSize: 20,
       gap: 8,
-      columnGap: 18,
+      columnGap: 10,
       headerDateSize: 13,
       compactThirdColumn: true,
       emptyCardMinHeight: 120,
@@ -459,9 +527,9 @@ const getOverviewUi = (containerWidth: number): OverviewUi => {
   return {
     titleSize: 56,
     subtitleSize: 20,
-    headingSize: 18,
+    headingSize: 16,
     gap: 7,
-    columnGap: 14,
+    columnGap: 8,
     headerDateSize: 12,
     compactThirdColumn: true,
     emptyCardMinHeight: 112,
@@ -540,8 +608,8 @@ const renderHighlightedText = (
         <mark
           key={`${segment}-${index}`}
           style={{
-            backgroundColor: "rgba(250, 204, 21, 0.55)",
-            color: "#0f172a",
+            backgroundColor: "var(--highlight-bg)",
+            color: "var(--highlight-text)",
             padding: "0 2px",
             borderRadius: 4,
           }}
@@ -609,7 +677,7 @@ const renderTaskCardContent = (
           <span
             style={{
               fontSize: 10,
-              color: "#475569",
+              color: "var(--text-secondary)",
               fontWeight: 700,
               letterSpacing: 0.45,
               marginLeft: "auto",
@@ -625,7 +693,7 @@ const renderTaskCardContent = (
             fontSize: compact ? 13 : 14,
             lineHeight: compact ? "18px" : "19px",
             fontWeight: 800,
-            color: "#111827",
+            color: "var(--text-primary)",
             marginBottom: 4,
             display: "-webkit-box",
             WebkitLineClamp: 2,
@@ -658,7 +726,7 @@ const renderTaskCardContent = (
             style={{
               fontSize: 11,
               lineHeight: 1.35,
-              color: "#475569",
+              color: "var(--text-secondary)",
               marginBottom: assigneeName || fileCount > 0 ? 8 : 0,
               display: "-webkit-box",
               WebkitLineClamp: contentLineClamp,
@@ -686,12 +754,20 @@ const renderTaskCardContent = (
               <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <Avatar
                   size={19}
-                  style={{ backgroundColor: "#0f5dc7", fontSize: 10 }}
+                  style={{
+                    backgroundColor: "var(--accent)",
+                    color: "#eff6ff",
+                    fontSize: 10,
+                  }}
                 >
                   {assigneeName.slice(0, 1)}
                 </Avatar>
                 <span
-                  style={{ fontSize: 11, color: "#334155", fontWeight: 700 }}
+                  style={{
+                    fontSize: 11,
+                    color: "var(--text-secondary)",
+                    fontWeight: 700,
+                  }}
                 >
                   {assigneeName}
                 </span>
@@ -704,12 +780,12 @@ const renderTaskCardContent = (
                   alignItems: "center",
                   gap: 5,
                   fontSize: 10,
-                  color: "#1e293b",
+                  color: "var(--text-primary)",
                   fontWeight: 700,
                 }}
               >
                 <PaperClipOutlined />
-                {fileCount} 附件
+                {fileCount} {i18n.t("jobTasks.overview.attachments")}
               </span>
             )}
           </div>
@@ -731,10 +807,10 @@ const renderTaskCardContent = (
               height: previewSize,
               borderRadius: compact ? 12 : 14,
               overflow: "hidden",
-              background:
-                "linear-gradient(180deg, rgba(241,245,249,0.92) 0%, rgba(226,232,240,0.9) 100%)",
-              border: "1px solid rgba(148,163,184,0.18)",
-              boxShadow: "inset 0 1px 0 rgba(255,255,255,0.55)",
+              background: "var(--page-panel-muted-bg)",
+              border: "1px solid var(--border-default)",
+              boxShadow:
+                "inset 0 1px 0 color-mix(in srgb, var(--surface-1) 40%, transparent)",
             }}
           >
             <img
@@ -796,6 +872,7 @@ const DraggableTaskCard = ({
   fileCount,
   onTaskClick,
   onTaskEdit,
+  onTaskDelete,
   onTaskStatusChange,
   statuses,
   ui,
@@ -809,6 +886,7 @@ const DraggableTaskCard = ({
   fileCount: number;
   onTaskClick: (task: JobTask) => void;
   onTaskEdit: (task: JobTask) => void;
+  onTaskDelete: (taskId: string) => void;
   onTaskStatusChange: (task: JobTask, status: string) => void;
   statuses: Record<string, string>;
   ui: OverviewUi;
@@ -816,6 +894,7 @@ const DraggableTaskCard = ({
   previewImageSrc?: string | null;
   onPreviewImage?: (src: string, title: string) => void;
 }) => {
+  const { t } = useTranslation();
   const [isHovered, setIsHovered] = useState(false);
   const {
     attributes,
@@ -832,13 +911,20 @@ const DraggableTaskCard = ({
     {
       key: "edit",
       icon: <EditOutlined />,
-      label: "编辑任务",
+      label: t("common.actions.edit"),
       onClick: () => onTaskEdit(task),
+    },
+    {
+      key: "delete",
+      icon: <DeleteOutlined />,
+      label: t("common.actions.delete"),
+      danger: true,
+      onClick: () => onTaskDelete(task.id),
     },
     { type: "divider" },
     {
       type: "group",
-      label: "快速修改状态",
+      label: t("jobTasks.actions.quickStatus"),
       children: Object.values(statuses).map((status) => ({
         key: `status-${status}`,
         label: getStatusText(status),
@@ -891,15 +977,18 @@ export const RegularTaskOverview = memo(
     users,
     onTaskClick,
     onTaskEdit,
+    onTaskDelete,
     onTaskStatusChange,
     statuses,
     isTaskTrayOpen,
     onTaskTrayOpenChange,
     preserveUnknownTaskIds,
+    boardPersistenceKey,
     searchKeyword = "",
     preferredCreateTaskId = null,
     onPreferredTaskPlaced,
   }: RegularTaskOverviewProps) => {
+    const { t } = useTranslation();
     const containerRef = useRef<HTMLDivElement | null>(null);
     const [containerWidth, setContainerWidth] = useState(1280);
     const [containerMetrics, setContainerMetrics] = useState({
@@ -923,7 +1012,9 @@ export const RegularTaskOverview = memo(
     const bucketOrderRef = useRef<BucketOrderMap>(createEmptyBucketOrders());
     const boardReferenceDateRef = useRef(dayKey);
     const hasHydratedBoardRef = useRef(false);
+    const canAutoPersistBoardStateRef = useRef(false);
     const saveBoardTimerRef = useRef<number | null>(null);
+    const pendingBoardStateRef = useRef<JobTaskCardBoardState | null>(null);
     const lastSavedBoardStateRef = useRef<string | null>(null);
     const now = useMemo(() => dayjs(dayKey), [dayKey]);
     const apiBaseUrl = useMemo(() => getEnvironment.getUrl() || "", []);
@@ -1022,23 +1113,54 @@ export const RegularTaskOverview = memo(
 
     useEffect(() => {
       let cancelled = false;
+      const emptyOrders = createEmptyBucketOrders();
+
+      hasHydratedBoardRef.current = false;
+      bucketMapRef.current = {};
+      bucketOrderRef.current = emptyOrders;
+      boardReferenceDateRef.current = getBoardReferenceDate();
+      canAutoPersistBoardStateRef.current = false;
+      pendingBoardStateRef.current = null;
+      lastSavedBoardStateRef.current = null;
+      setSavedBoardState(null);
+      setBucketMap({});
+      setBucketOrder(emptyOrders);
+      setIsBoardStateLoaded(false);
 
       const loadBoardState = async () => {
+        const localBoardState = readLocalBoardState(boardPersistenceKey);
+
         try {
-          const boardState = await JobTaskService.getJobTaskCardBoardState();
+          const remoteBoardState =
+            await JobTaskService.getJobTaskCardBoardState();
+          const boardState = selectPreferredBoardState(
+            remoteBoardState,
+            localBoardState,
+          );
           if (cancelled) return;
+          canAutoPersistBoardStateRef.current = Boolean(boardState);
           setSavedBoardState(boardState);
           boardReferenceDateRef.current =
             boardState?.referenceDate || getBoardReferenceDate();
           lastSavedBoardStateRef.current = boardState
-            ? JSON.stringify(boardState)
+            ? getBoardStateSignature(boardState)
             : null;
+          if (boardState) {
+            writeLocalBoardState(boardPersistenceKey, boardState);
+          }
         } catch (error) {
           if (cancelled) return;
           console.error("Failed to load job task card board state:", error);
-          setSavedBoardState(null);
-          boardReferenceDateRef.current = getBoardReferenceDate();
-          lastSavedBoardStateRef.current = null;
+          canAutoPersistBoardStateRef.current = Boolean(localBoardState);
+          setSavedBoardState(localBoardState);
+          boardReferenceDateRef.current =
+            localBoardState?.referenceDate || getBoardReferenceDate();
+          lastSavedBoardStateRef.current = localBoardState
+            ? getBoardStateSignature(localBoardState)
+            : null;
+          if (localBoardState) {
+            writeLocalBoardState(boardPersistenceKey, localBoardState);
+          }
         } finally {
           if (!cancelled) {
             setIsBoardStateLoaded(true);
@@ -1052,9 +1174,20 @@ export const RegularTaskOverview = memo(
         cancelled = true;
         if (saveBoardTimerRef.current !== null) {
           window.clearTimeout(saveBoardTimerRef.current);
+          saveBoardTimerRef.current = null;
+        }
+        if (pendingBoardStateRef.current) {
+          void JobTaskService.updateJobTaskCardBoardState(
+            pendingBoardStateRef.current,
+          ).catch((error) => {
+            console.error(
+              "Failed to flush pending job task card board state:",
+              error,
+            );
+          });
         }
       };
-    }, []);
+    }, [boardPersistenceKey]);
 
     const tasksById = useMemo(() => {
       const map = new Map<string, JobTask>();
@@ -1067,13 +1200,30 @@ export const RegularTaskOverview = memo(
     };
 
     const scheduleBoardStateSave = useCallback(
-      (nextOrder: BucketOrderMap) => {
-        const nextBoardState = createBoardStateFromOrders(nextOrder, dayKey);
-        const serializedState = JSON.stringify(nextBoardState);
+      (
+        nextOrder: BucketOrderMap,
+        options?: {
+          force?: boolean;
+        },
+      ) => {
+        if (!options?.force && !canAutoPersistBoardStateRef.current) {
+          return;
+        }
+
+        canAutoPersistBoardStateRef.current = true;
+        const nextBoardState = createBoardStateFromOrders(
+          nextOrder,
+          dayKey,
+          new Date().toISOString(),
+        );
+        const serializedState = getBoardStateSignature(nextBoardState);
 
         if (serializedState === lastSavedBoardStateRef.current) {
           return;
         }
+
+        pendingBoardStateRef.current = nextBoardState;
+        writeLocalBoardState(boardPersistenceKey, nextBoardState);
 
         if (saveBoardTimerRef.current !== null) {
           window.clearTimeout(saveBoardTimerRef.current);
@@ -1085,13 +1235,15 @@ export const RegularTaskOverview = memo(
               await JobTaskService.updateJobTaskCardBoardState(nextBoardState);
             setSavedBoardState(savedState);
             boardReferenceDateRef.current = savedState.referenceDate || dayKey;
-            lastSavedBoardStateRef.current = JSON.stringify(savedState);
+            lastSavedBoardStateRef.current = getBoardStateSignature(savedState);
+            pendingBoardStateRef.current = null;
+            writeLocalBoardState(boardPersistenceKey, savedState);
           } catch (error) {
             console.error("Failed to save job task card board state:", error);
           }
         }, 350);
       },
-      [dayKey],
+      [boardPersistenceKey, dayKey],
     );
 
     useEffect(() => {
@@ -1111,7 +1263,9 @@ export const RegularTaskOverview = memo(
         sourceReferenceDate,
         tasks: flatTasks,
         now,
-        preserveUnknownTaskIds,
+        preserveUnknownTaskIds:
+          preserveUnknownTaskIds ||
+          (!hasHydratedBoardRef.current && flatTasks.length === 0),
       });
 
       hasHydratedBoardRef.current = true;
@@ -1189,7 +1343,7 @@ export const RegularTaskOverview = memo(
       bucketOrderRef.current = nextOrder;
       setBucketMap(nextBucketMap);
       setBucketOrder(nextOrder);
-      scheduleBoardStateSave(nextOrder);
+      scheduleBoardStateSave(nextOrder, { force: true });
       onPreferredTaskPlaced?.();
     }, [
       isBoardStateLoaded,
@@ -1225,26 +1379,28 @@ export const RegularTaskOverview = memo(
       const meta: BucketMeta[] = [
         {
           key: "today",
-          label: "今天",
+          label: t("jobTasks.overview.today"),
           dateLabel: today.format("MM月DD日"),
           count: grouped.today.length,
         },
         {
           key: "tomorrow",
-          label: "明天",
+          label: t("jobTasks.overview.tomorrow"),
           dateLabel: tomorrow.format("MM月DD日"),
           count: grouped.tomorrow.length,
         },
         {
           key: "dayAfterTomorrow",
-          label: "后续",
-          dateLabel: `${dayAfterTomorrow.format("MM月DD日")}后`,
+          label: t("jobTasks.overview.later"),
+          dateLabel: t("jobTasks.overview.afterDate", {
+            date: dayAfterTomorrow.format("MM月DD日"),
+          }),
           count: grouped.dayAfterTomorrow.length,
         },
       ];
 
       return { grouped, meta };
-    }, [bucketOrder, now, tasksById]);
+    }, [bucketOrder, now, t, tasksById]);
 
     const poolTasks = useMemo(
       () =>
@@ -1284,14 +1440,6 @@ export const RegularTaskOverview = memo(
 
       return "minmax(0, 1.16fr) minmax(0, 0.97fr) minmax(0, 0.87fr)";
     }, [containerWidth]);
-
-    useEffect(() => {
-      if (!isBoardStateLoaded || !hasHydratedBoardRef.current) {
-        return;
-      }
-
-      scheduleBoardStateSave(bucketOrder);
-    }, [bucketOrder, dayKey, isBoardStateLoaded, scheduleBoardStateSave]);
 
     const handleDragStart = ({ active }: DragStartEvent) => {
       const taskId = String(active.id).replace("task-", "");
@@ -1378,7 +1526,7 @@ export const RegularTaskOverview = memo(
       bucketOrderRef.current = nextOrder;
       setBucketMap(nextBucketMap);
       setBucketOrder(nextOrder);
-      scheduleBoardStateSave(nextOrder);
+      scheduleBoardStateSave(nextOrder, { force: true });
     };
 
     const activeTask = draggingTaskId ? tasksById.get(draggingTaskId) : null;
@@ -1388,13 +1536,15 @@ export const RegularTaskOverview = memo(
         style={{
           minHeight: ui.emptyCardMinHeight,
           borderRadius: 18,
-          border: "2px dashed #d7dee8",
-          backgroundColor: "#ffffff",
+          border:
+            "1px dashed color-mix(in srgb, var(--border-strong) 70%, transparent)",
+          backgroundColor:
+            "color-mix(in srgb, var(--surface-1) 52%, transparent)",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
           textAlign: "center",
-          color: "#a0aec0",
+          color: "var(--text-muted)",
           fontSize: isTight ? 13 : 14,
           fontWeight: 700,
           padding: "14px 14px",
@@ -1410,8 +1560,10 @@ export const RegularTaskOverview = memo(
           minHeight: ui.deadlineMinHeight,
           borderRadius: 20,
           padding: "16px 14px",
-          border: "1px solid rgba(148,163,184,0.22)",
-          backgroundColor: "rgba(244,245,248,0.8)",
+          border:
+            "1px solid color-mix(in srgb, var(--border-default) 72%, transparent)",
+          backgroundColor:
+            "color-mix(in srgb, var(--surface-1) 68%, transparent)",
           minWidth: 0,
         }}
       >
@@ -1420,11 +1572,11 @@ export const RegularTaskOverview = memo(
             fontSize: 10,
             fontWeight: 900,
             letterSpacing: 1.4,
-            color: "#475569",
+            color: "var(--text-secondary)",
             marginBottom: 12,
           }}
         >
-          UPCOMING DEADLINE
+          {t("jobTasks.overview.upcomingDeadlineTitle")}
         </div>
 
         {deadlineTask ? (
@@ -1434,13 +1586,13 @@ export const RegularTaskOverview = memo(
                 width: 46,
                 height: 46,
                 borderRadius: "50%",
-                border: "4px solid #0f5dc7",
+                border: "4px solid var(--accent)",
                 borderTopColor: "transparent",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
                 fontWeight: 800,
-                color: "#334155",
+                color: "var(--text-secondary)",
                 fontSize: 11,
                 flexShrink: 0,
               }}
@@ -1453,7 +1605,7 @@ export const RegularTaskOverview = memo(
                   fontSize: isTight ? 14 : 15,
                   lineHeight: "20px",
                   fontWeight: 800,
-                  color: "#111827",
+                  color: "var(--text-primary)",
                   display: "-webkit-box",
                   WebkitLineClamp: 2,
                   WebkitBoxOrient: "vertical",
@@ -1467,24 +1619,22 @@ export const RegularTaskOverview = memo(
                 style={{
                   marginTop: 4,
                   fontSize: 11,
-                  color: "#64748b",
+                  color: "var(--text-muted)",
                 }}
               >
-                剩余{" "}
-                {Math.max(
-                  0,
-                  dayjs(getTaskScheduleDate(deadlineTask)!).diff(
-                    dayjs().startOf("day"),
-                    "day",
-                  ),
-                )}{" "}
-                天
+                {getRemainingDaysText(getTaskScheduleDate(deadlineTask)!)}
               </div>
             </div>
           </div>
         ) : (
-          <div style={{ fontSize: 14, color: "#94a3b8", lineHeight: 1.7 }}>
-            暂无即将到期任务
+          <div
+            style={{
+              fontSize: 14,
+              color: "var(--text-muted)",
+              lineHeight: 1.7,
+            }}
+          >
+            {t("jobTasks.overview.emptyUpcomingDeadline")}
           </div>
         )}
       </div>
@@ -1499,10 +1649,10 @@ export const RegularTaskOverview = memo(
           <>
             {renderEmptyCard(
               bucket === "today"
-                ? "今日暂无计划任务"
+                ? t("jobTasks.overview.emptyToday")
                 : bucket === "tomorrow"
-                  ? "明日暂无计划任务"
-                  : "后续暂无计划任务",
+                  ? t("jobTasks.overview.emptyTomorrow")
+                  : t("jobTasks.overview.emptyLater"),
             )}
             {isDayAfterTomorrow && renderDeadlineCard()}
           </>
@@ -1527,6 +1677,7 @@ export const RegularTaskOverview = memo(
                 onPreviewImage={handlePreviewImage}
                 onTaskClick={onTaskClick}
                 onTaskEdit={onTaskEdit}
+                onTaskDelete={onTaskDelete}
                 onTaskStatusChange={onTaskStatusChange}
                 statuses={statuses}
                 ui={ui}
@@ -1552,10 +1703,9 @@ export const RegularTaskOverview = memo(
             bottom: 88,
             zIndex: 12,
             borderRadius: 20,
-            border: "1px solid rgba(226,232,240,0.95)",
-            background:
-              "linear-gradient(180deg, rgba(255,255,255,0.98) 0%, rgba(248,250,252,0.98) 100%)",
-            boxShadow: "0 22px 50px rgba(15,23,42,0.14)",
+            border: "1px solid var(--border-default)",
+            background: "var(--surface-overlay)",
+            boxShadow: "var(--shadow-elevated)",
             backdropFilter: "blur(16px)",
             padding: "12px 14px 12px",
             overflow: "hidden",
@@ -1578,7 +1728,7 @@ export const RegularTaskOverview = memo(
                 width: 38,
                 height: 38,
                 borderRadius: 999,
-                color: "#475569",
+                color: "var(--text-secondary)",
                 flexShrink: 0,
               }}
             />
@@ -1591,9 +1741,9 @@ export const RegularTaskOverview = memo(
               borderRadius: 18,
               border:
                 poolTasks.length > 0
-                  ? "1px solid rgba(226,232,240,0.9)"
-                  : "2px dashed #d7dee8",
-              backgroundColor: "rgba(248,250,252,0.92)",
+                  ? "1px solid var(--border-default)"
+                  : "2px dashed color-mix(in srgb, var(--border-strong) 90%, transparent)",
+              backgroundColor: "var(--page-panel-muted-bg)",
               padding: "12px",
             }}
           >
@@ -1612,8 +1762,8 @@ export const RegularTaskOverview = memo(
                     width: 28,
                     height: 28,
                     borderRadius: 10,
-                    backgroundColor: "#e8f0ff",
-                    color: "#0f5dc7",
+                    backgroundColor: "var(--surface-accent)",
+                    color: "var(--accent)",
                     display: "inline-flex",
                     alignItems: "center",
                     justifyContent: "center",
@@ -1626,18 +1776,18 @@ export const RegularTaskOverview = memo(
                     style={{
                       fontSize: 13,
                       fontWeight: 800,
-                      color: "#0f172a",
+                      color: "var(--text-primary)",
                     }}
                   >
-                    未安排任务
+                    {t("jobTasks.overview.taskPoolTitle")}
                   </div>
                   <div
                     style={{
                       fontSize: 11,
-                      color: "#64748b",
+                      color: "var(--text-muted)",
                     }}
                   >
-                    左右滑动浏览，拖到目标列即可
+                    {t("jobTasks.overview.taskPoolHint")}
                   </div>
                 </div>
               </div>
@@ -1646,8 +1796,8 @@ export const RegularTaskOverview = memo(
                   minWidth: 24,
                   height: 24,
                   borderRadius: 999,
-                  backgroundColor: "#e2e8f0",
-                  color: "#334155",
+                  backgroundColor: "var(--surface-3)",
+                  color: "var(--text-secondary)",
                   display: "inline-flex",
                   alignItems: "center",
                   justifyContent: "center",
@@ -1673,7 +1823,7 @@ export const RegularTaskOverview = memo(
               >
                 <Empty
                   image={Empty.PRESENTED_IMAGE_SIMPLE}
-                  description="当前筛选结果里的任务都已经进入三列了"
+                  description={t("jobTasks.overview.taskPoolEmpty")}
                 />
               </div>
             ) : (
@@ -1712,6 +1862,7 @@ export const RegularTaskOverview = memo(
                         onPreviewImage={handlePreviewImage}
                         onTaskClick={onTaskClick}
                         onTaskEdit={onTaskEdit}
+                        onTaskDelete={onTaskDelete}
                         onTaskStatusChange={onTaskStatusChange}
                         statuses={statuses}
                         ui={ui}
@@ -1733,7 +1884,7 @@ export const RegularTaskOverview = memo(
         style={{
           width: "100%",
           minWidth: 0,
-          paddingTop: 2,
+          paddingTop: 8,
           paddingBottom: isTaskTrayOpen ? taskPoolHeight + 132 : 0,
           overflowX: "hidden",
         }}
@@ -1770,14 +1921,15 @@ export const RegularTaskOverview = memo(
                     display: "flex",
                     flexDirection: "column",
                     borderRadius: 24,
-                    backgroundColor: "rgba(255,255,255,0.36)",
-                    padding: "0 0 8px",
+                    backgroundColor: "transparent",
+                    border: "none",
+                    padding: "12px 8px 6px",
                   }}
                 >
                   <div
                     style={{
                       display: "flex",
-                      alignItems: "center",
+                      alignItems: "flex-start",
                       justifyContent: "space-between",
                       gap: 10,
                       marginBottom: 8,
@@ -1789,7 +1941,7 @@ export const RegularTaskOverview = memo(
                     <div
                       style={{
                         display: "flex",
-                        alignItems: "center",
+                        alignItems: "flex-start",
                         flexWrap: "nowrap",
                         gap: 8,
                         minWidth: 0,
@@ -1801,8 +1953,8 @@ export const RegularTaskOverview = memo(
                           margin: 0,
                           fontSize: ui.headingSize,
                           fontWeight: 900,
-                          color: "#0f172a",
-                          lineHeight: 1.12,
+                          color: "var(--text-primary)",
+                          lineHeight: 1.02,
                           minWidth: 0,
                           flex: "1 1 auto",
                           whiteSpace: "nowrap",
@@ -1815,7 +1967,7 @@ export const RegularTaskOverview = memo(
                       <span
                         style={{
                           fontSize: ui.headerDateSize,
-                          color: "#64748b",
+                          color: "var(--text-muted)",
                           fontWeight: 600,
                           lineHeight: 1.2,
                           whiteSpace: "nowrap",
@@ -1830,8 +1982,13 @@ export const RegularTaskOverview = memo(
                           height: 22,
                           borderRadius: 999,
                           backgroundColor:
-                            column.key === "today" ? "#1677ff" : "#e5e7eb",
-                          color: column.key === "today" ? "#fff" : "#334155",
+                            column.key === "today"
+                              ? "var(--accent)"
+                              : "var(--surface-3)",
+                          color:
+                            column.key === "today"
+                              ? "#eff6ff"
+                              : "var(--text-secondary)",
                           display: "inline-flex",
                           alignItems: "center",
                           justifyContent: "center",

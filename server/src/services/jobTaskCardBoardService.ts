@@ -10,6 +10,7 @@ export interface JobTaskCardBoardBuckets {
 export interface JobTaskCardBoardState {
   version: 1;
   referenceDate?: string;
+  updatedAt?: string;
   buckets: JobTaskCardBoardBuckets;
 }
 
@@ -31,6 +32,20 @@ const normalizeReferenceDate = (value: unknown): string | undefined => {
   }
 
   return rawValue;
+};
+
+const normalizeUpdatedAt = (value: unknown): string | undefined => {
+  const rawValue = String(value || "").trim();
+  if (!rawValue) {
+    return undefined;
+  }
+
+  const parsed = new Date(rawValue);
+  if (Number.isNaN(parsed.getTime())) {
+    return undefined;
+  }
+
+  return parsed.toISOString();
 };
 
 const sanitizeBucketIds = (value: unknown): string[] => {
@@ -71,10 +86,14 @@ export const normalizeJobTaskCardBoardState = (
   const referenceDate = normalizeReferenceDate(
     (value as { referenceDate?: unknown }).referenceDate,
   );
+  const updatedAt = normalizeUpdatedAt(
+    (value as { updatedAt?: unknown }).updatedAt,
+  );
 
   return {
     version: 1,
     referenceDate,
+    updatedAt,
     buckets: {
       today: sanitizeBucketIds(buckets.today),
       tomorrow: sanitizeBucketIds(buckets.tomorrow),
@@ -116,15 +135,20 @@ export class JobTaskCardBoardService {
       throw new Error("invalid board state");
     }
 
+    const stateToSave: JobTaskCardBoardState = {
+      ...normalizedState,
+      updatedAt: normalizedState.updatedAt || new Date().toISOString(),
+    };
+
     const savedBoard = await this.prisma.job_task_card_board.upsert({
       where: { user_id: userId },
       update: {
-        board_state: JSON.stringify(normalizedState),
+        board_state: JSON.stringify(stateToSave),
         updated_at: new Date(),
       },
       create: {
         user_id: userId,
-        board_state: JSON.stringify(normalizedState),
+        board_state: JSON.stringify(stateToSave),
         created_at: new Date(),
         updated_at: new Date(),
       },

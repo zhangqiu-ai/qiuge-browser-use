@@ -13,12 +13,12 @@ import {
 } from "antd";
 import type { InputRef } from "antd";
 import {
+  AppstoreOutlined,
   BgColorsOutlined,
   DatabaseOutlined,
   DownloadOutlined,
   ExclamationCircleOutlined,
   FolderOpenOutlined,
-  GlobalOutlined,
   LockOutlined,
   CloseOutlined,
   PlayCircleOutlined,
@@ -28,7 +28,12 @@ import {
 import { useTranslation } from "react-i18next";
 
 import config from "../../../config";
-import { useAppStore, useAuthStore, useSettingsStore } from "../../stores";
+import {
+  useAppStore,
+  useAuthStore,
+  useBackendServerStore,
+  useSettingsStore,
+} from "../../stores";
 import { rendererIpc } from "../../ipc";
 import { BackendServerSettings } from "../../components/slice/AuthComponents/BackendServerSettings";
 
@@ -40,7 +45,7 @@ interface DatabaseSizeInfo {
   sizeFormatted: string;
 }
 
-type SettingsCategory = "appearance" | "app" | "data" | "storage";
+type SettingsCategory = "appearance" | "workspace" | "app" | "data" | "storage";
 
 const MODIFIERS = ["CTRL", "ALT", "SHIFT", "META"];
 const MAIN_KEYS = [
@@ -90,7 +95,7 @@ const settingRowClassName =
   "theme-setting-row flex items-center justify-between rounded-2xl px-5 py-4";
 
 export const Settings = () => {
-  const { i18n } = useTranslation();
+  const { i18n, t } = useTranslation();
   const navigate = useNavigate();
 
   const isDarkMode = useSettingsStore((state) => state.isDarkMode);
@@ -112,6 +117,9 @@ export const Settings = () => {
   );
 
   const userInfo = useAuthStore((state) => state.userInfo);
+  const syncProfilesFromIpc = useBackendServerStore(
+    (state) => state.syncProfilesFromIpc,
+  );
   const canManageStorage =
     !config.appConfig.requireAuth ||
     !!userInfo?.is_admin ||
@@ -148,25 +156,30 @@ export const Settings = () => {
       {
         key: "appearance" as const,
         icon: <BgColorsOutlined />,
-        title: "外观与语言",
+        title: t("settingsPage.sidebar.appearance"),
+      },
+      {
+        key: "workspace" as const,
+        icon: <AppstoreOutlined />,
+        title: t("settingsPage.sidebar.workspace"),
       },
       {
         key: "app" as const,
         icon: <PlayCircleOutlined />,
-        title: "应用",
+        title: t("settingsPage.sidebar.app"),
       },
       {
         key: "data" as const,
         icon: <DatabaseOutlined />,
-        title: "数据",
+        title: t("settingsPage.sidebar.data"),
       },
       {
         key: "storage" as const,
         icon: <FolderOpenOutlined />,
-        title: "连接与存储",
+        title: t("settingsPage.sidebar.storage"),
       },
     ],
-    [],
+    [t],
   );
 
   useEffect(() => {
@@ -193,6 +206,7 @@ export const Settings = () => {
     };
 
     void fetchInitialData();
+    void syncProfilesFromIpc();
     void getAutoLaunch();
     void getDebugMode();
     void (async () => {
@@ -208,7 +222,7 @@ export const Settings = () => {
       setShortcutInput(shortcut);
       setShortcutError(null);
     })();
-  }, [getAutoLaunch, getDebugMode, getMainWindowShortcut]);
+  }, [getAutoLaunch, getDebugMode, getMainWindowShortcut, syncProfilesFromIpc]);
 
   const showSavedIndicator = () => undefined;
 
@@ -257,7 +271,7 @@ export const Settings = () => {
       showSavedIndicator();
       return;
     }
-    setPasswordError("密码不正确，请重试");
+    setPasswordError(t("settingsPage.messages.debugPasswordIncorrect"));
   };
 
   const handleBackupDatabase = async () => {
@@ -265,13 +279,17 @@ export const Settings = () => {
       setBackupLoading(true);
       const result = await rendererIpc.backupDatabase();
       if (result.success) {
-        message.success(`数据库备份成功: ${result.filePath}`);
+        message.success(
+          t("settingsPage.messages.backupDatabaseSuccess", {
+            path: result.filePath,
+          }),
+        );
       } else if (!result.message.includes("取消")) {
         message.warning(result.message);
       }
     } catch (error) {
       console.error("备份数据库失败:", error);
-      message.error("备份数据库失败");
+      message.error(t("settingsPage.messages.backupDatabaseFailed"));
     } finally {
       setBackupLoading(false);
     }
@@ -279,21 +297,23 @@ export const Settings = () => {
 
   const handleRestoreDatabase = () => {
     confirm({
-      title: "确认恢复数据库",
+      title: t("settingsPage.confirmRestore.title"),
       icon: <ExclamationCircleOutlined />,
       content: (
         <div>
-          <p>恢复操作将会：</p>
+          <p>{t("settingsPage.confirmRestore.intro")}</p>
           <ul className="list-disc pl-5 mt-2">
-            <li>自动备份当前数据库</li>
-            <li>用选择的备份文件替换当前数据库</li>
-            <li>需要重启应用以使更改生效</li>
+            <li>{t("settingsPage.confirmRestore.steps.backupCurrent")}</li>
+            <li>{t("settingsPage.confirmRestore.steps.replaceCurrent")}</li>
+            <li>{t("settingsPage.confirmRestore.steps.restartRequired")}</li>
           </ul>
-          <p className="mt-2 text-orange-500">此操作不可撤销，是否继续？</p>
+          <p className="mt-2 text-orange-500">
+            {t("settingsPage.confirmRestore.irreversible")}
+          </p>
         </div>
       ),
-      okText: "继续恢复",
-      cancelText: "取消",
+      okText: t("settingsPage.confirmRestore.confirm"),
+      cancelText: t("common.actions.cancel"),
       onOk: async () => {
         try {
           setRestoreLoading(true);
@@ -302,12 +322,11 @@ export const Settings = () => {
             message.success(result.message);
             if (result.requiresRestart) {
               confirm({
-                title: "需要重启应用",
+                title: t("settingsPage.confirmRestart.title"),
                 icon: <ExclamationCircleOutlined />,
-                content:
-                  "数据库已恢复，需要重启应用以加载新数据。是否立即重启？",
-                okText: "立即重启",
-                cancelText: "稍后重启",
+                content: t("settingsPage.confirmRestart.content"),
+                okText: t("settingsPage.confirmRestart.restartNow"),
+                cancelText: t("settingsPage.confirmRestart.restartLater"),
                 onOk: async () => {
                   await rendererIpc.restartApp();
                 },
@@ -318,7 +337,7 @@ export const Settings = () => {
           }
         } catch (error) {
           console.error("恢复数据库失败:", error);
-          message.error("恢复数据库失败");
+          message.error(t("settingsPage.messages.restoreDatabaseFailed"));
         } finally {
           setRestoreLoading(false);
         }
@@ -333,7 +352,7 @@ export const Settings = () => {
       }
     } catch (error) {
       console.error("打开数据库目录失败:", error);
-      message.error("打开数据库目录失败");
+      message.error(t("settingsPage.messages.openDatabaseDirectoryFailed"));
     }
   };
 
@@ -345,10 +364,10 @@ export const Settings = () => {
       ]);
       setDatabaseSize(sizeInfo);
       setDatabasePath(dbPath);
-      message.success("数据库信息已刷新");
+      message.success(t("settingsPage.messages.refreshDatabaseInfoSuccess"));
     } catch (error) {
       console.error("刷新数据库信息失败:", error);
-      message.error("刷新数据库信息失败");
+      message.error(t("settingsPage.messages.refreshDatabaseInfoFailed"));
     }
   };
 
@@ -357,12 +376,12 @@ export const Settings = () => {
       await rendererIpc.updateMinimizeOnEsc(checked);
       setMinimizeOnEsc(checked);
       showSavedIndicator();
-      message.success("设置已保存，应用将在 3 秒后重启");
+      message.success(t("settingsPage.messages.settingsSavedRestart"));
       setTimeout(async () => {
         await rendererIpc.restartApp();
       }, 3000);
     } catch {
-      message.error("保存设置失败");
+      message.error(t("settingsPage.messages.saveSettingsFailed"));
     }
   };
 
@@ -375,17 +394,17 @@ export const Settings = () => {
 
   const handleShortcutSave = async () => {
     if (!validateShortcut(shortcutInput)) {
-      setShortcutError("请输入有效的组合快捷键（如 CTRL+ALT+X）");
+      setShortcutError(t("settingsPage.messages.shortcutInvalid"));
       return;
     }
     try {
       setShortcutLoading(true);
       await setMainWindowShortcut(shortcutInput);
       showSavedIndicator();
-      message.success("快捷键已保存，立即生效");
+      message.success(t("settingsPage.messages.shortcutSaved"));
       setShortcutError(null);
     } catch {
-      message.error("保存快捷键失败");
+      message.error(t("settingsPage.messages.shortcutSaveFailed"));
     } finally {
       setShortcutLoading(false);
     }
@@ -401,13 +420,13 @@ export const Settings = () => {
         setBaseStoragePath(nextPath);
       }
     } catch {
-      message.error("选择目录失败");
+      message.error(t("settingsPage.messages.selectDirectoryFailed"));
     }
   };
 
   const handleSaveStoragePath = async () => {
     if (!canManageStorage) {
-      message.warning("只有管理员可以修改共享存储根目录");
+      message.warning(t("settingsPage.messages.storageAdminOnly"));
       return;
     }
     try {
@@ -416,11 +435,13 @@ export const Settings = () => {
       setBaseStoragePath(result.rootDir || baseStoragePath);
       setEffectiveStoragePath(result.rootDir || baseStoragePath);
       showSavedIndicator();
-      message.success("共享存储根目录已应用");
+      message.success(t("settingsPage.messages.storagePathSaved"));
     } catch (error) {
       console.error("保存存储路径失败:", error);
       message.error(
-        error instanceof Error ? error.message : "应用共享存储根目录失败",
+        error instanceof Error
+          ? error.message
+          : t("settingsPage.messages.applyStorageRootFailed"),
       );
     } finally {
       setStorageLoading(false);
@@ -436,7 +457,7 @@ export const Settings = () => {
           </div>
           <div>
             <Title level={4} className="!mb-0">
-              外观
+              {t("appearance")}
             </Title>
           </div>
         </div>
@@ -445,21 +466,21 @@ export const Settings = () => {
           <div className={settingRowClassName}>
             <div>
               <Text strong className="block text-base">
-                深色模式
+                {t("darkMode")}
               </Text>
             </div>
             <Switch
               checked={isDarkMode}
               onChange={handleDarkModeChange}
-              checkedChildren="夜"
-              unCheckedChildren="日"
+              checkedChildren={t("settingsPage.appearance.darkShort")}
+              unCheckedChildren={t("settingsPage.appearance.lightShort")}
             />
           </div>
 
           <div className={settingRowClassName}>
             <div>
               <Text strong className="block text-base">
-                显示语言
+                {t("settingsPage.appearance.displayLanguage")}
               </Text>
             </div>
             <Select
@@ -467,8 +488,14 @@ export const Settings = () => {
               onChange={handleLanguageChange}
               style={{ width: 160 }}
               options={[
-                { label: "中文", value: "zh-CN" },
-                { label: "English", value: "en-US" },
+                {
+                  label: t("settingsPage.appearance.languages.zhCN"),
+                  value: "zh-CN",
+                },
+                {
+                  label: t("settingsPage.appearance.languages.enUS"),
+                  value: "en-US",
+                },
               ]}
             />
           </div>
@@ -486,7 +513,7 @@ export const Settings = () => {
           </div>
           <div>
             <Title level={4} className="!mb-0">
-              应用
+              {t("settingsPage.app.title")}
             </Title>
           </div>
         </div>
@@ -495,7 +522,7 @@ export const Settings = () => {
           <div className="theme-setting-row rounded-2xl px-5 py-4">
             <div className="mb-3">
               <Text strong className="block text-base">
-                主窗口快捷键
+                {t("settingsPage.app.mainWindowShortcut")}
               </Text>
             </div>
             <div className="flex items-center gap-2 flex-wrap">
@@ -508,11 +535,11 @@ export const Settings = () => {
                 onBlur={handleShortcutSave}
                 style={{ width: 220 }}
                 status={shortcutError ? "error" : ""}
-                placeholder="如 CTRL+ALT+X"
+                placeholder={t("settingsPage.app.shortcutPlaceholder")}
                 disabled={shortcutLoading}
               />
               <Button onClick={() => setShortcutInput("ALT+SPACE")}>
-                重置默认
+                {t("settingsPage.app.resetDefault")}
               </Button>
               <Button
                 onClick={() => {
@@ -521,7 +548,7 @@ export const Settings = () => {
                   shortcutInputRef.current?.focus();
                 }}
               >
-                清空
+                {t("settingsPage.app.clearShortcut")}
               </Button>
               <Button
                 type="primary"
@@ -529,7 +556,7 @@ export const Settings = () => {
                 loading={shortcutLoading}
                 onClick={handleShortcutSave}
               >
-                保存
+                {t("common.actions.save")}
               </Button>
             </div>
             {shortcutError && (
@@ -542,7 +569,7 @@ export const Settings = () => {
           <div className={settingRowClassName}>
             <div>
               <Text strong className="block text-base">
-                ESC 最小化窗口
+                {t("settingsPage.app.minimizeOnEsc")}
               </Text>
             </div>
             <Switch
@@ -554,7 +581,7 @@ export const Settings = () => {
           <div className={settingRowClassName}>
             <div>
               <Text strong className="block text-base">
-                开机启动
+                {t("settingsPage.app.launchOnStartup")}
               </Text>
             </div>
             <Switch checked={autoLaunch} onChange={handleAutoLaunchChange} />
@@ -563,7 +590,7 @@ export const Settings = () => {
           <div className={settingRowClassName}>
             <div>
               <Text strong className="block text-base">
-                调试模式
+                {t("settingsPage.app.debugMode")}
               </Text>
             </div>
             <Switch checked={debugMode} onChange={handleDebugModeChange} />
@@ -582,7 +609,7 @@ export const Settings = () => {
           </div>
           <div>
             <Title level={4} className="!mb-0">
-              数据
+              {t("settingsPage.data.title")}
             </Title>
           </div>
         </div>
@@ -591,13 +618,14 @@ export const Settings = () => {
           <div className="flex items-start justify-between gap-4">
             <div>
               <Text strong className="block text-base">
-                数据库信息
+                {t("settingsPage.data.databaseInfo")}
               </Text>
               <Text type="secondary" className="block mt-2">
-                {databaseSize?.sizeFormatted || "加载中..."}
+                {databaseSize?.sizeFormatted ||
+                  t("settingsPage.data.loadingDatabaseInfo")}
               </Text>
             </div>
-            <Tooltip title="刷新数据库信息">
+            <Tooltip title={t("settingsPage.data.refreshDatabaseInfo")}>
               <Button
                 icon={<ReloadOutlined />}
                 type="text"
@@ -613,7 +641,7 @@ export const Settings = () => {
               onClick={handleOpenDatabaseDirectory}
               disabled={!databasePath}
             >
-              打开数据库目录
+              {t("settingsPage.data.openDatabaseDirectory")}
             </Button>
           </div>
         </div>
@@ -621,7 +649,7 @@ export const Settings = () => {
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
           <div className="theme-setting-row rounded-2xl px-5 py-4">
             <Text strong className="block text-base">
-              备份数据库
+              {t("settingsPage.data.backupDatabase")}
             </Text>
             <Button
               type="primary"
@@ -629,20 +657,20 @@ export const Settings = () => {
               onClick={handleBackupDatabase}
               loading={backupLoading}
             >
-              备份
+              {t("settingsPage.data.backup")}
             </Button>
           </div>
 
           <div className="theme-setting-row rounded-2xl px-5 py-4">
             <Text strong className="block text-base">
-              恢复数据库
+              {t("settingsPage.data.restoreDatabase")}
             </Text>
             <Button
               icon={<ReloadOutlined />}
               onClick={handleRestoreDatabase}
               loading={restoreLoading}
             >
-              恢复
+              {t("settingsPage.data.restore")}
             </Button>
           </div>
         </div>
@@ -651,21 +679,44 @@ export const Settings = () => {
           <div className="theme-setting-row mt-5 rounded-2xl px-5 py-4 flex items-center justify-between gap-4">
             <div>
               <Text strong className="block text-base">
-                邀请码授权
+                {t("settingsPage.data.licenseManagement")}
               </Text>
-              <Text type="secondary">查看当前激活码、模块状态与切换记录</Text>
+              <Text type="secondary">
+                {t("settingsPage.data.licenseDescription")}
+              </Text>
             </div>
             <Button
               icon={<LockOutlined />}
               onClick={() => navigate(licenseManagementPath)}
             >
-              打开
+              {t("settingsPage.data.open")}
             </Button>
           </div>
         )}
       </Card>
     </div>
   );
+
+  const renderWorkspace = () => {
+    return (
+      <div className="space-y-5">
+        <Card className={sectionCardClassName} variant="borderless">
+          <div className="mb-6 flex items-center gap-3">
+            <div className={sectionIconClassName}>
+              <AppstoreOutlined />
+            </div>
+            <div>
+              <Title level={4} className="!mb-0">
+                {t("settingsPage.workspace.title")}
+              </Title>
+            </div>
+          </div>
+
+          <BackendServerSettings embedded />
+        </Card>
+      </div>
+    );
+  };
 
   const renderStorage = () => (
     <div className="space-y-5">
@@ -676,26 +727,30 @@ export const Settings = () => {
           </div>
           <div>
             <Title level={4} className="!mb-0">
-              存储
+              {t("settingsPage.storage.title")}
             </Title>
           </div>
         </div>
 
         <div className="theme-setting-row rounded-2xl px-5 py-4">
           <Text strong className="block text-base mb-2">
-            存储根目录
+            {t("settingsPage.storage.storageRoot")}
           </Text>
 
           <div className="mb-4">
             <Text type="secondary">
-              当前存储路径：{effectiveStoragePath || "使用系统默认路径"}
+              {t("settingsPage.storage.currentStoragePath", {
+                path:
+                  effectiveStoragePath ||
+                  t("settingsPage.storage.defaultStoragePath"),
+              })}
             </Text>
           </div>
 
           <div className="flex gap-2 flex-wrap">
             <Input
               value={baseStoragePath}
-              placeholder="使用默认存储路径"
+              placeholder={t("settingsPage.storage.defaultStoragePath")}
               readOnly
               className="flex-1 min-w-[320px]"
             />
@@ -703,7 +758,7 @@ export const Settings = () => {
               onClick={handleSelectStoragePath}
               disabled={!canManageStorage}
             >
-              选择目录
+              {t("settingsPage.storage.selectDirectory")}
             </Button>
             <Button
               type="primary"
@@ -711,31 +766,17 @@ export const Settings = () => {
               loading={storageLoading}
               disabled={!canManageStorage}
             >
-              保存
+              {t("common.actions.save")}
             </Button>
           </div>
         </div>
-      </Card>
-
-      <Card className={sectionCardClassName} variant="borderless">
-        <div className="flex items-center gap-3 mb-6">
-          <div className={sectionIconClassName}>
-            <GlobalOutlined />
-          </div>
-          <div>
-            <Title level={4} className="!mb-0">
-              服务器入口
-            </Title>
-          </div>
-        </div>
-
-        <BackendServerSettings embedded />
       </Card>
     </div>
   );
 
   const content = {
     appearance: renderAppearance(),
+    workspace: renderWorkspace(),
     app: renderApp(),
     data: renderData(),
     storage: renderStorage(),
@@ -826,19 +867,21 @@ export const Settings = () => {
       </Modal>
 
       <Modal
-        title="调试模式密码验证"
+        title={t("settingsPage.debugPasswordModal.title")}
         open={debugPasswordModalVisible}
         onOk={handleDebugPasswordSubmit}
         onCancel={() => setDebugPasswordModalVisible(false)}
-        okText="确认"
-        cancelText="取消"
+        okText={t("common.actions.confirm")}
+        cancelText={t("common.actions.cancel")}
         maskClosable={false}
       >
         <div className="mb-4">
-          <p>请输入调试模式密码：</p>
+          <p>{t("settingsPage.debugPasswordModal.prompt")}</p>
           <Input.Password
             prefix={<LockOutlined />}
-            placeholder="请输入密码"
+            placeholder={t(
+              "settingsPage.debugPasswordModal.passwordPlaceholder",
+            )}
             value={debugPassword}
             onChange={(e) => setDebugPassword(e.target.value)}
             onPressEnter={handleDebugPasswordSubmit}
@@ -850,7 +893,7 @@ export const Settings = () => {
         </div>
         <p className="text-yellow-500">
           <ExclamationCircleOutlined className="mr-1" />
-          开启调试模式可能影响应用性能，请谨慎使用。
+          {t("settingsPage.debugPasswordModal.warning")}
         </p>
       </Modal>
     </>

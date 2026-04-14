@@ -59,19 +59,23 @@ import {
   debounce,
   type DebouncedFunction,
 } from "../../../common/utils/debounce";
+import { useTranslation } from "react-i18next";
+import { i18n } from "../../../i18n";
 
 const { confirm } = Modal;
 const { Search } = Input;
 
-// 状态标签映射（与表单中的状态选项保持一致）
-const STATUS_LABELS: Record<string, string> = {
-  in_progress: "进行中",
-  pending: "等待中",
-  paused: "暂停中",
-  completed: "完成",
-  archived: "已归档",
-  discarded: "废弃",
-  other: "其它",
+const getStatusLabel = (status: string) => {
+  const statusMap: Record<string, string> = {
+    in_progress: i18n.t("jobTasks.status.inProgress"),
+    pending: i18n.t("jobTasks.status.pending"),
+    paused: i18n.t("jobTasks.status.paused"),
+    completed: i18n.t("jobTasks.status.completed"),
+    archived: i18n.t("jobTasks.status.archived"),
+    discarded: i18n.t("jobTasks.status.discarded"),
+    other: i18n.t("jobTasks.status.other"),
+  };
+  return statusMap[status] || status;
 };
 
 type RegularTaskViewMode = "card" | "table";
@@ -94,6 +98,11 @@ const flattenJobTasks = (items: JobTask[]): JobTask[] => {
 };
 
 export const RegularTasks = memo(() => {
+  const { t } = useTranslation();
+  const initialSearchText = useJobTasksStore(
+    (state) => state.queryParams.search || "",
+  );
+
   // Store hooks
   const {
     count,
@@ -275,7 +284,7 @@ export const RegularTasks = memo(() => {
     "create" | "view" | "edit" | null
   >(null);
   const [activeTask, setActiveTask] = useState<JobTask | null>(null);
-  const [searchText, setSearchText] = useState("");
+  const [searchText, setSearchText] = useState(initialSearchText);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [isSettingsVisible, setIsSettingsVisible] = useState(false);
   const [viewMode, setViewMode] = useState<RegularTaskViewMode>("card");
@@ -299,6 +308,7 @@ export const RegularTasks = memo(() => {
   const [batchEditEnabled, setBatchEditEnabled] = useState(false);
   const [batchSelectedIds, setBatchSelectedIds] = useState<string[]>([]);
   const hasRefetchedAfterAuthReadyRef = useRef(false);
+  const hasRecoveredEmptyCardDataRef = useRef(false);
 
   const loadJobTaskViewMode = useCallback(async () => {
     try {
@@ -780,6 +790,12 @@ export const RegularTasks = memo(() => {
       if (debouncedSearchRef.current?.cancel) {
         debouncedSearchRef.current.cancel();
       }
+      useJobTasksStore.setState((state) => ({
+        queryParams: {
+          ...state.queryParams,
+          search: undefined,
+        },
+      }));
     };
   }, []);
 
@@ -808,7 +824,11 @@ export const RegularTasks = memo(() => {
           id: record.id,
           status,
         });
-        message.success(`任务状态已更新为${STATUS_LABELS[status] || status}`);
+        message.success(
+          i18n.t("jobTasks.taskStatusUpdatedTo", {
+            status: getStatusLabel(status),
+          }),
+        );
       } catch (error) {
         // store handles error message
       }
@@ -855,28 +875,12 @@ export const RegularTasks = memo(() => {
   }, [activeTask]);
 
   const handleCancelEdit = useCallback(() => {
-    if (activeTask) {
-      setTaskModalMode("view");
-      return;
-    }
     handleTaskModalClose();
-  }, [activeTask, handleTaskModalClose]);
+  }, [handleTaskModalClose]);
 
   const handleFormSubmit = useCallback(
     async (values: any) => {
       try {
-        // 确保必填字段存在
-        if (
-          !values.title ||
-          !values.task_content ||
-          !values.accepted_at ||
-          !values.status ||
-          !values.product_update_status
-        ) {
-          message.error("请填写所有必填字段");
-          return;
-        }
-
         console.log("📝 Form submission values:", values);
         console.log("🔍 Parent task ID from form:", values.parent_task_id);
         console.log("🔍 Parent task ID type:", typeof values.parent_task_id);
@@ -894,10 +898,11 @@ export const RegularTasks = memo(() => {
         const transformedValues = {
           // 必填字段
           title: values.title,
-          task_content: values.task_content,
-          accepted_at: values.accepted_at?.toISOString(),
-          status: values.status,
-          product_update_status: values.product_update_status,
+          task_content: values.task_content?.trim() || "",
+          accepted_at:
+            values.accepted_at?.toISOString() || new Date().toISOString(),
+          status: values.status || "pending",
+          product_update_status: values.product_update_status || "pending",
           // 可选字段
           task_type: values.task_type || "other",
           priority: values.priority || "medium",
@@ -972,18 +977,6 @@ export const RegularTasks = memo(() => {
   const handleBatchCreate = useCallback(
     async (mainTaskValues: any, subTaskTemplates: any[]) => {
       try {
-        // 确保必填字段存在
-        if (
-          !mainTaskValues.title ||
-          !mainTaskValues.task_content ||
-          !mainTaskValues.accepted_at ||
-          !mainTaskValues.status ||
-          !mainTaskValues.product_update_status
-        ) {
-          message.error("请填写所有必填字段");
-          return;
-        }
-
         console.log("📝 Batch create - main task values:", mainTaskValues);
         console.log("📝 Batch create - sub task templates:", subTaskTemplates);
 
@@ -1010,10 +1003,13 @@ export const RegularTasks = memo(() => {
         // 转换主任务数据
         const mainTaskData = {
           title: mainTaskValues.title,
-          task_content: mainTaskValues.task_content,
-          accepted_at: toISOStringSafe(mainTaskValues.accepted_at),
-          status: mainTaskValues.status,
-          product_update_status: mainTaskValues.product_update_status,
+          task_content: mainTaskValues.task_content?.trim() || "",
+          accepted_at:
+            toISOStringSafe(mainTaskValues.accepted_at) ||
+            new Date().toISOString(),
+          status: mainTaskValues.status || "pending",
+          product_update_status:
+            mainTaskValues.product_update_status || "pending",
           task_type: mainTaskValues.task_type || "other",
           priority: mainTaskValues.priority || "medium",
           notes: mainTaskValues.notes || null,
@@ -1076,8 +1072,10 @@ export const RegularTasks = memo(() => {
           const subTaskData: CreateJobTaskRequest = {
             title: subTaskTitleWithPrefix,
             task_content:
-              templateData.task_content || `${template.name}相关任务`,
-            accepted_at: toISOStringSafe(mainTaskValues.accepted_at) || "",
+              templateData.task_content?.trim() || `${template.name}相关任务`,
+            accepted_at:
+              toISOStringSafe(mainTaskValues.accepted_at) ||
+              new Date().toISOString(),
             status: templateData.status || "pending",
             product_update_status:
               templateData.product_update_status || "pending",
@@ -1153,12 +1151,14 @@ export const RegularTasks = memo(() => {
   const handleDelete = useCallback(
     (id: string) => {
       confirm({
-        title: "确认删除",
-        content: "您确定要删除这条任务吗？此操作无法撤销。",
+        title: t("jobTasks.confirm.deleteTitle"),
+        content: t("jobTasks.confirm.deleteContent"),
+        okText: t("common.actions.delete"),
+        cancelText: t("common.actions.cancel"),
         onOk: async () => {
           try {
             await deleteJobTask(id);
-            message.success("任务删除成功");
+            message.success(t("jobTasks.feedback.deleteSuccess"));
             if (activeTask && activeTask.id === id) {
               handleTaskModalClose();
             }
@@ -1168,7 +1168,7 @@ export const RegularTasks = memo(() => {
         },
       });
     },
-    [deleteJobTask, activeTask, handleTaskModalClose],
+    [deleteJobTask, activeTask, handleTaskModalClose, t],
   );
 
   // 批量编辑模式切换
@@ -1281,6 +1281,33 @@ export const RegularTasks = memo(() => {
     });
   }, [cardTaskSource, cardVisibleStatusFilterValues, searchText]);
 
+  useEffect(() => {
+    if (viewMode !== "card" || isLoading) {
+      return;
+    }
+
+    if (allJobTasksForSelection.length > 0 || flattenedTreeTasks.length > 0) {
+      hasRecoveredEmptyCardDataRef.current = false;
+      return;
+    }
+
+    if (hasRecoveredEmptyCardDataRef.current) {
+      return;
+    }
+
+    hasRecoveredEmptyCardDataRef.current = true;
+    void Promise.allSettled([
+      useJobTasksStore.getState().fetchJobTasksTreeWithArchived(true),
+      fetchAllJobTasksForSelection(),
+    ]);
+  }, [
+    allJobTasksForSelection.length,
+    fetchAllJobTasksForSelection,
+    flattenedTreeTasks.length,
+    isLoading,
+    viewMode,
+  ]);
+
   const handleArchiveFilterChange = useCallback(
     (values: string[]) => {
       if (!values || values.length === 0) {
@@ -1330,10 +1357,10 @@ export const RegularTasks = memo(() => {
   }
 
   const pageSurfaceStyle = {
-    backgroundColor: "var(--surface-1)",
-    border: "1px solid var(--border-default)",
+    backgroundColor: viewMode === "card" ? "transparent" : "var(--surface-1)",
+    border: viewMode === "card" ? "none" : "1px solid var(--border-default)",
     borderRadius: 20,
-    boxShadow: "var(--shadow-soft)",
+    boxShadow: viewMode === "card" ? "none" : "var(--shadow-soft)",
     overflow: "hidden" as const,
   };
 
@@ -1350,7 +1377,7 @@ export const RegularTasks = memo(() => {
     <div
       style={{
         minHeight: "100%",
-        backgroundColor: "var(--app-bg)",
+        backgroundColor: "transparent",
       }}
       onClick={handleWorkspaceClick}
     >
@@ -1388,13 +1415,13 @@ export const RegularTasks = memo(() => {
             size="middle"
             style={{ minWidth: 170, maxWidth: 240 }}
             options={[
-              { value: "in_progress", label: STATUS_LABELS.in_progress },
-              { value: "pending", label: STATUS_LABELS.pending },
-              { value: "paused", label: STATUS_LABELS.paused },
-              { value: "completed", label: STATUS_LABELS.completed },
-              { value: "archived", label: STATUS_LABELS.archived },
-              { value: "discarded", label: STATUS_LABELS.discarded },
-              { value: "other", label: STATUS_LABELS.other },
+              { value: "in_progress", label: getStatusLabel("in_progress") },
+              { value: "pending", label: getStatusLabel("pending") },
+              { value: "paused", label: getStatusLabel("paused") },
+              { value: "completed", label: getStatusLabel("completed") },
+              { value: "archived", label: getStatusLabel("archived") },
+              { value: "discarded", label: getStatusLabel("discarded") },
+              { value: "other", label: getStatusLabel("other") },
             ]}
           />
 
@@ -1416,10 +1443,11 @@ export const RegularTasks = memo(() => {
           {viewMode === "card" && (
             <Button
               icon={<AppstoreOutlined />}
-              onClick={() => setIsCardTaskTrayOpen(true)}
+              onClick={() => setIsCardTaskTrayOpen((prevIsOpen) => !prevIsOpen)}
+              aria-pressed={isCardTaskTrayOpen}
               style={{ borderRadius: 12, height: 36, paddingInline: 14 }}
             >
-              任务池
+              {t("jobTasks.actions.taskPool")}
             </Button>
           )}
           <Button
@@ -1447,8 +1475,9 @@ export const RegularTasks = memo(() => {
         >
           <div
             style={{
-              padding: viewMode === "card" ? "10px 12px 14px" : "0",
-              backgroundColor: "var(--surface-1)",
+              padding: viewMode === "card" ? "4px 4px 10px" : "0",
+              backgroundColor:
+                viewMode === "card" ? "transparent" : "var(--surface-1)",
             }}
           >
             {viewMode === "card" ? (
@@ -1458,11 +1487,17 @@ export const RegularTasks = memo(() => {
                   users={users}
                   onTaskClick={handleShowTaskInfo}
                   onTaskEdit={handleEdit}
+                  onTaskDelete={handleDelete}
                   onTaskStatusChange={handleQuickStatusChange}
                   statuses={statuses}
                   isTaskTrayOpen={isCardTaskTrayOpen}
                   onTaskTrayOpenChange={setIsCardTaskTrayOpen}
                   preserveUnknownTaskIds={hasActiveCardBoardFilter}
+                  boardPersistenceKey={
+                    currentUserId
+                      ? `job-task-card-board:${currentUserId}`
+                      : undefined
+                  }
                   searchKeyword={searchText}
                   preferredCreateTaskId={preferredCardBucketTaskId}
                   onPreferredTaskPlaced={handlePreferredCardTaskPlaced}
@@ -1568,12 +1603,12 @@ export const RegularTasks = memo(() => {
           border: "none",
           borderRadius: 999,
           backgroundColor: isViewToggleHovered
-            ? "#1677ff"
-            : "rgba(22,119,255,0.62)",
-          color: "#fff",
+            ? "var(--accent)"
+            : "color-mix(in srgb, var(--accent) 78%, transparent)",
+          color: "#eff6ff",
           boxShadow: isViewToggleHovered
-            ? "0 14px 28px rgba(22,119,255,0.35)"
-            : "0 12px 24px rgba(22,119,255,0.18)",
+            ? "0 14px 28px color-mix(in srgb, var(--accent) 35%, transparent)"
+            : "0 12px 24px color-mix(in srgb, var(--accent) 18%, transparent)",
           padding: "14px 20px",
           fontWeight: 700,
           fontSize: 16,
@@ -1582,13 +1617,15 @@ export const RegularTasks = memo(() => {
           gap: 8,
           cursor: "pointer",
           backdropFilter: "blur(10px)",
-          opacity: isViewToggleHovered ? 1 : 0.5,
+          opacity: isViewToggleHovered ? 1 : 0.86,
           transition:
             "opacity 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease",
         }}
       >
         {viewMode === "card" ? <TableOutlined /> : <AppstoreOutlined />}
-        {viewMode === "card" ? "切换任务表格" : "切换卡片预览"}
+        {viewMode === "card"
+          ? t("jobTasks.overview.switchToTable")
+          : t("jobTasks.overview.switchToCards")}
       </button>
 
       {/* 批量编辑浮动栏 */}

@@ -62,7 +62,7 @@ export interface CreateJobTaskRequest {
   parent_task_id?: string | null;
 
   title: string;
-  task_content: string;
+  task_content?: string | null;
   task_type?: string;
   priority?: string;
   notes?: string;
@@ -94,6 +94,7 @@ export interface JobTaskCardBoardBuckets {
 export interface JobTaskCardBoardState {
   version: 1;
   referenceDate?: string;
+  updatedAt?: string;
   buckets: JobTaskCardBoardBuckets;
 }
 

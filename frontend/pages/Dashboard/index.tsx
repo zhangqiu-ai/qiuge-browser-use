@@ -28,20 +28,17 @@ export const Dashboard = () => {
   const { stats, recentTasks, dueSoonTasks } = useDashboardStats();
 
   return (
-    <div className="p-4 bg-gray-50 min-h-screen">
+    <div className="theme-page theme-page--overview">
       <DashboardHeader refreshing={refreshing} onRefresh={handleRefresh} />
 
       <Spin spinning={isLoading && !allJobTasksForSelection.length}>
-        {/* 关键指标卡片 */}
         <KeyMetricsCards stats={stats} />
 
-        {/* 图表分析区域 */}
         <Row gutter={[12, 12]} className="mb-4">
           <TaskDistributionCharts stats={stats} />
           <DueSoonList tasks={dueSoonTasks} />
         </Row>
 
-        {/* 最近更新任务表格 */}
         <RecentTasksTable tasks={recentTasks} />
       </Spin>
     </div>

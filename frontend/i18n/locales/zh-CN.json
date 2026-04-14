@@ -13,7 +13,6 @@
     "business": "业务管理",
     "products": "产品管理",
     "product-management": "产品管理",
-    "assembly-management": "组装管理",
     "style-management": "款式管理",
     "mold-developments": "模具开发",
     "positions": "职务管理",
@@ -30,6 +29,7 @@
     "job-tasks": "工作任务",
     "regular-tasks": "常规任务",
     "recurring-tasks": "循环任务",
+    "discover": "发现",
     "settings": "设置",
     "backendCronTask": "后台定时任务",
     "profile": "个人资料",
@@ -38,6 +38,76 @@
     "contacts": "通讯录",
     "favorites": "收藏",
     "logout": "退出"
+  },
+  "workspaceShell": {
+    "workspaceLabel": "当前工作台",
+    "defaultWorkspace": "本机服务器",
+    "localDescription": "本机服务与业务路由共用这一套工作台。",
+    "workspaceNavigation": "工作台导航",
+    "globalSection": "独立模块",
+    "quickSwitch": "快速切换工作台",
+    "serverAlreadyActive": "当前已经在这个工作台中",
+    "serverSwitched": "已切换到 {{name}}",
+    "serverSwitchFailed": "工作台切换失败",
+    "switchingTo": "正在切换到 {{name}}",
+    "expandGroup": "展开分组",
+    "collapseGroup": "收起分组",
+    "expandSidebar": "展开侧边栏",
+    "collapseSidebar": "收起侧边栏",
+    "health": {
+      "unknown": "待检查",
+      "healthy": "连接正常",
+      "unreachable": "连接异常"
+    }
+  },
+  "discover": {
+    "hero": {
+      "eyebrow": "发现 / 全局工具",
+      "title": "把不依赖服务器的常用能力收进一个独立模块。",
+      "description": "这里不跟随任何工作台切换，适合承载内置工具、下载入口和外部链接。第一期先搭建通用卡片结构和一个内置计算器。"
+    },
+    "grid": {
+      "title": "功能入口",
+      "description": "发现页的内容用统一卡片模型组织，后续新增内置页或外链都可以沿用这里的结构。"
+    },
+    "cardStatus": {
+      "builtIn": "内置功能",
+      "external": "外部链接",
+      "comingSoon": "即将开放"
+    },
+    "cards": {
+      "calculator": {
+        "title": "计算器",
+        "description": "一个轻量内置工具，适合第一期验证发现模块的独立交互和卡片入口模型。",
+        "action": "打开工具"
+      },
+      "downloads": {
+        "title": "软件下载",
+        "description": "保留给后续软件包、升级包和依赖工具的统一下载入口，当前先接入现有发布地址。",
+        "action": "打开下载页"
+      },
+      "toolbox": {
+        "title": "更多工具箱",
+        "description": "后续可以继续接入换算、临时查询、效率工具或面向不同团队的外部站点。",
+        "action": "即将开放"
+      }
+    },
+    "calculator": {
+      "title": "快速计算器",
+      "description": "内置工具先从简单、可靠、低依赖的能力开始。",
+      "leftOperand": "数值 A",
+      "rightOperand": "数值 B",
+      "result": "计算结果",
+      "invalidNumber": "请输入有效数字",
+      "divideByZero": "除数不能为 0",
+      "actions": {
+        "add": "相加",
+        "subtract": "相减",
+        "multiply": "相乘",
+        "divide": "相除"
+      }
+    },
+    "openLinkFailed": "打开外部链接失败"
   },
   "settings": "软件设置",
   "theme": "主题",
@@ -54,7 +124,184 @@
   "security": "安全设置",
   "user": "用户",
   "appearance": "外观",
+  "settingsPage": {
+    "sidebar": {
+      "appearance": "外观与语言",
+      "workspace": "工作台",
+      "serverEntry": "服务器入口",
+      "app": "应用",
+      "data": "数据",
+      "storage": "存储"
+    },
+    "workspace": {
+      "title": "工作台",
+      "subtitle": "一个工作台对应一套连接与业务入口。",
+      "manageServerEntries": "管理服务器入口",
+      "current": "当前工作台",
+      "description": "工作台会承载当前服务器的全部业务导航。顶部侧边栏入口与这里使用同一套图标与状态标识，便于用户快速辨认。",
+      "activeTag": "当前使用",
+      "stats": {
+        "total": "工作台总数",
+        "local": "本机工作台",
+        "remote": "远程工作台"
+      }
+    },
+    "serverEntry": {
+      "title": "工作台连接",
+      "subtitle": "一个工作台对应一个连接。",
+      "currentWorkspace": "当前工作台",
+      "localIps": "快速填入地址",
+      "defaults": {
+        "remoteName": "远程工作台"
+      },
+      "actions": {
+        "add": "新增工作台",
+        "active": "使用中",
+        "activate": "切换",
+        "test": "测试连接"
+      },
+      "profile": {
+        "local": "本机",
+        "remote": "远程",
+        "builtIn": "默认",
+        "active": "当前使用"
+      },
+      "dialog": {
+        "createTitle": "新增工作台",
+        "editTitle": "编辑工作台"
+      },
+      "form": {
+        "name": "工作台名称",
+        "namePlaceholder": "例如：办公室",
+        "host": "地址",
+        "hostPlaceholder": "例如：192.168.1.10 或 localhost",
+        "port": "端口",
+        "icon": "图标"
+      },
+      "validation": {
+        "name": "请输入工作台名称",
+        "host": "请输入地址",
+        "port": "请输入端口",
+        "portFormat": "请输入有效端口",
+        "icon": "请选择图标"
+      },
+      "confirmDelete": {
+        "title": "删除工作台",
+        "content": "确定删除“{{name}}”吗？"
+      },
+      "messages": {
+        "created": "工作台已添加",
+        "updated": "工作台已更新",
+        "saveFailed": "保存工作台失败",
+        "deleted": "工作台已删除",
+        "deleteFailed": "删除工作台失败",
+        "testSuccess": "连接成功，后端服务可用",
+        "testFailed": "连接失败：{{message}}",
+        "testRequestFailed": "测试连接失败"
+      },
+      "icons": {
+        "desktop": "桌面",
+        "global": "全球",
+        "cloud": "云端",
+        "database": "数据",
+        "api": "接口",
+        "shield": "安全",
+        "thunderbolt": "极速",
+        "appgrid": "矩阵"
+      }
+    },
+    "appearance": {
+      "displayLanguage": "显示语言",
+      "darkShort": "夜",
+      "lightShort": "日",
+      "languages": {
+        "zhCN": "中文",
+        "enUS": "English"
+      }
+    },
+    "app": {
+      "title": "应用",
+      "mainWindowShortcut": "主窗口快捷键",
+      "shortcutPlaceholder": "如 CTRL+ALT+X",
+      "resetDefault": "重置默认",
+      "clearShortcut": "清空",
+      "minimizeOnEsc": "ESC 最小化窗口",
+      "launchOnStartup": "开机启动",
+      "debugMode": "调试模式"
+    },
+    "data": {
+      "title": "数据",
+      "databaseInfo": "数据库信息",
+      "loadingDatabaseInfo": "加载中...",
+      "refreshDatabaseInfo": "刷新数据库信息",
+      "openDatabaseDirectory": "打开数据库目录",
+      "backupDatabase": "备份数据库",
+      "backup": "备份",
+      "restoreDatabase": "恢复数据库",
+      "restore": "恢复",
+      "licenseManagement": "邀请码授权",
+      "licenseDescription": "查看当前激活码、模块状态与切换记录",
+      "open": "打开"
+    },
+    "storage": {
+      "title": "存储",
+      "storageRoot": "存储根目录",
+      "currentStoragePath": "当前存储路径：{{path}}",
+      "defaultStoragePath": "使用系统默认路径",
+      "selectDirectory": "选择目录",
+      "serverEntry": "服务器入口"
+    },
+    "confirmRestore": {
+      "title": "确认恢复数据库",
+      "intro": "恢复操作将会：",
+      "steps": {
+        "backupCurrent": "自动备份当前数据库",
+        "replaceCurrent": "用选择的备份文件替换当前数据库",
+        "restartRequired": "需要重启应用以使更改生效"
+      },
+      "irreversible": "此操作不可撤销，是否继续？",
+      "confirm": "继续恢复"
+    },
+    "confirmRestart": {
+      "title": "需要重启应用",
+      "content": "数据库已恢复，需要重启应用以加载新数据。是否立即重启？",
+      "restartNow": "立即重启",
+      "restartLater": "稍后重启"
+    },
+    "debugPasswordModal": {
+      "title": "调试模式密码验证",
+      "prompt": "请输入调试模式密码：",
+      "passwordPlaceholder": "请输入密码",
+      "warning": "开启调试模式可能影响应用性能，请谨慎使用。"
+    },
+    "messages": {
+      "debugPasswordIncorrect": "密码不正确，请重试",
+      "backupDatabaseSuccess": "数据库备份成功: {{path}}",
+      "backupDatabaseFailed": "备份数据库失败",
+      "restoreDatabaseFailed": "恢复数据库失败",
+      "openDatabaseDirectoryFailed": "打开数据库目录失败",
+      "refreshDatabaseInfoSuccess": "数据库信息已刷新",
+      "refreshDatabaseInfoFailed": "刷新数据库信息失败",
+      "settingsSavedRestart": "设置已保存，应用将在 3 秒后重启",
+      "saveSettingsFailed": "保存设置失败",
+      "shortcutInvalid": "请输入有效的组合快捷键（如 CTRL+ALT+X）",
+      "shortcutSaved": "快捷键已保存，立即生效",
+      "shortcutSaveFailed": "保存快捷键失败",
+      "selectDirectoryFailed": "选择目录失败",
+      "storageAdminOnly": "只有管理员可以修改共享存储根目录",
+      "storagePathSaved": "共享存储根目录已应用",
+      "applyStorageRootFailed": "应用共享存储根目录失败"
+    }
+  },
   "profileInformation": "个人资料信息",
+  "profilePage": {
+    "accountTier": "账号档位",
+    "tierDescriptions": {
+      "free": "免费档适合轻量使用，保留基础工作台与常规业务能力。",
+      "plus": "PLUS 档面向进阶团队，提供更完整的模块覆盖与更高效的协作体验。",
+      "pro": "PRO 档提供最完整的授权能力，适合需要全量模块与高级管理能力的团队。"
+    }
+  },
   "edit": "编辑",
   "cancel": "取消",
   "changeAvatar": "更改头像",
@@ -92,6 +339,210 @@
   "passwordUpdateFailed": "密码更新失败",
   "verificationCodeSent": "验证码已发送到您的邮箱",
   "sendCodeFailed": "发送验证码失败",
+  "common": {
+    "actions": {
+      "add": "添加",
+      "create": "新建",
+      "edit": "编辑",
+      "delete": "删除",
+      "reset": "重置",
+      "search": "搜索",
+      "save": "保存",
+      "submit": "提交",
+      "cancel": "取消",
+      "refresh": "刷新",
+      "confirm": "确认",
+      "close": "关闭",
+      "viewAll": "查看全部",
+      "manage": "管理"
+    },
+    "empty": {
+      "noData": "暂无数据",
+      "noResults": "暂无结果",
+      "noUpcomingTasks": "暂无即将到期任务",
+      "noRecentTasks": "暂无最近任务"
+    },
+    "validation": {
+      "required": "此项为必填项",
+      "pleaseEnter": "请输入{{field}}",
+      "pleaseSelect": "请选择{{field}}"
+    },
+    "status": {
+      "inProgress": "进行中",
+      "pending": "等待中",
+      "paused": "暂停中",
+      "completed": "已完成",
+      "archived": "已归档",
+      "discarded": "废弃",
+      "other": "其它",
+      "available": "可用",
+      "reserved": "预留",
+      "used": "已使用",
+      "scrapped": "报废",
+      "maintenance": "维护中",
+      "active": "启用",
+      "inactive": "停用",
+      "yes": "是",
+      "no": "否",
+      "updated": "已更新",
+      "notRequired": "无需更新",
+      "uploaded": "已上传",
+      "overdue": "已逾期",
+      "approaching": "临近",
+      "urgent": "紧急"
+    },
+    "priority": {
+      "low": "低",
+      "medium": "中",
+      "high": "高",
+      "urgent": "紧急"
+    },
+    "fields": {
+      "title": "标题",
+      "description": "描述",
+      "name": "名称",
+      "status": "状态",
+      "actions": "操作",
+      "address": "地址",
+      "notes": "备注",
+      "email": "邮箱",
+      "phone": "电话",
+      "contactName": "联系人",
+      "customerName": "客户名称",
+      "materialCode": "材料编码",
+      "materialName": "材料名称",
+      "steelType": "钢材类型",
+      "materialStandard": "材质标准",
+      "surfaceTreatment": "表面处理",
+      "density": "密度",
+      "unitPrice": "单价",
+      "supplier": "供应商",
+      "updatedAt": "更新时间",
+      "requiredCompletionAt": "要求完成时间",
+      "lastUpdated": "上次更新"
+    },
+    "time": {
+      "noDeadline": "无截止日期"
+    }
+  },
+  "dashboard": {
+    "title": "工作任务概览",
+    "subtitle": "实时监控任务进度、状态分布及预警信息",
+    "lastUpdated": "上次更新",
+    "navigateToTasks": "任务管理",
+    "sections": {
+      "statusDistribution": "任务状态分布",
+      "priorityDistribution": "优先级分布",
+      "dueSoon": "即将到期",
+      "recentTasks": "最近更新任务"
+    },
+    "metrics": {
+      "totalTasks": "总任务数",
+      "completionRate": "完成率",
+      "inProgress": "进行中",
+      "pending": "等待中",
+      "upcomingDeadline": "本周即将到期",
+      "needsAttention": "需优先处理",
+      "overdue": "已逾期",
+      "followUpNow": "请立即跟进"
+    },
+    "empty": {
+      "noData": "暂无数据",
+      "noDueSoon": "没有即将到期的任务"
+    },
+    "table": {
+      "taskTitle": "任务标题",
+      "status": "状态",
+      "priority": "优先级",
+      "requiredCompletionAt": "要求完成时间",
+      "updatedAt": "更新时间"
+    }
+  },
+  "customers": {
+    "searchPlaceholder": "搜索客户名称或联系人",
+    "addCustomer": "添加客户",
+    "editCustomer": "编辑客户",
+    "deleteTitle": "确定要删除此客户吗？",
+    "deleteContent": "此操作无法撤销。"
+  },
+  "jobTasks": {
+    "taskStatusUpdatedTo": "任务状态已更新为{status}",
+    "actions": {
+      "taskPool": "任务池",
+      "quickStatus": "快速修改状态"
+    },
+    "confirm": {
+      "deleteTitle": "确认删除",
+      "deleteContent": "您确定要删除这条任务吗？此操作无法撤销。"
+    },
+    "feedback": {
+      "deleteSuccess": "任务删除成功"
+    },
+    "overview": {
+      "today": "今天",
+      "tomorrow": "明天",
+      "later": "后续",
+      "afterDate": "{{date}}后",
+      "upcomingDeadlineTitle": "即将到期",
+      "emptyUpcomingDeadline": "暂无即将到期任务",
+      "emptyToday": "今日暂无计划任务",
+      "emptyTomorrow": "明日暂无计划任务",
+      "emptyLater": "后续暂无计划任务",
+      "taskPoolTitle": "未安排任务",
+      "taskPoolHint": "左右滑动浏览，拖到目标列即可",
+      "taskPoolEmpty": "当前筛选结果里的任务都已经进入三列了",
+      "attachments": "附件",
+      "switchToTable": "切换任务表格",
+      "switchToCards": "切换卡片预览"
+    },
+    "deadline": {
+      "expiredToday": "今日已过期",
+      "expiredDays": "已过期{count}天",
+      "remainingMinutes": "剩余{count}分钟",
+      "remainingHours": "剩余{count}小时",
+      "remainingOneDay": "剩余1天",
+      "remainingDays": "剩余{count}天",
+      "dueSoon": "即将到期"
+    },
+    "status": {
+      "inProgress": "进行中",
+      "pending": "等待中",
+      "paused": "暂停中",
+      "completed": "完成",
+      "archived": "已归档",
+      "discarded": "废弃",
+      "other": "其它"
+    },
+    "productUpdate": {
+      "updated": "已更新",
+      "notRequired": "无需更新",
+      "pending": "待更新"
+    },
+    "drawingUpload": {
+      "pending": "待上传",
+      "uploaded": "已上传"
+    },
+    "taskType": {
+      "moldModification": "改模",
+      "newMold": "新模",
+      "product": "产品",
+      "other": "其它"
+    }
+  },
+  "steels": {
+    "title": "钢料管理",
+    "searchPlaceholder": "搜索材料编码或名称",
+    "addSteel": "添加钢料",
+    "editSteel": "编辑钢料",
+    "deleteTitle": "确定要删除此钢料吗？",
+    "deleteContent": "此操作无法撤销。",
+    "selectSteelType": "选择或输入钢材类型",
+    "selectStatus": "请选择状态",
+    "selectSupplier": "请选择供应商",
+    "densityUnit": "密度 (g/cm³)",
+    "unitPriceUnit": "单价 (¥)",
+    "surfaceTreatmentPlaceholder": "请输入表面处理方式"
+  },
   "backendCronTask": {
     "taskName": "任务名称",
     "pleaseEnterTaskName": "请输入任务名称",
@@ -235,35 +686,6 @@
     "pleaseEnterCategory": "请输入分类",
     "pleaseSelectCategory": "请选择分类",
     "unknown": "未知"
-  },
-  "steels": {
-    "title": "钢料管理",
-    "materialCode": "材料编码",
-    "materialName": "材料名称",
-    "steelType": "钢材类型",
-    "density": "密度",
-    "materialStandard": "材质标准",
-    "surfaceTreatment": "表面处理",
-    "unitPrice": "单价",
-    "status": "状态",
-    "notes": "备注",
-    "active": "启用",
-    "inactive": "停用",
-    "supplier": "供应商",
-    "addSteel": "添加钢料",
-    "editSteel": "编辑钢料",
-    "deleteSteel": "删除钢料",
-    "confirmDeleteSteel": "确定要删除此钢料吗？",
-    "steelCreated": "钢料创建成功",
-    "steelUpdated": "钢料更新成功",
-    "steelDeleted": "钢料删除成功",
-    "pleaseEnterMaterialCode": "请输入材料编码",
-    "pleaseEnterMaterialName": "请输入材料名称",
-    "available": "可用",
-    "reserved": "预留",
-    "used": "已使用",
-    "scrapped": "报废",
-    "maintenance": "维护中"
   },
   "suppliers": {
     "title": "供应商管理",

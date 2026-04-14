@@ -15,6 +15,7 @@ interface CustomTitleBarProps {
   title: string;
   titleBadge?: React.ReactNode;
   isDarkMode: boolean;
+  hideBrand?: boolean;
   systemStatus?: React.ReactNode;
   userAction?: React.ReactNode;
   onElectronMinimize?: () => void;
@@ -27,6 +28,7 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
   title,
   titleBadge,
   isDarkMode,
+  hideBrand,
   systemStatus,
   userAction,
   onElectronMinimize,
@@ -59,22 +61,25 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
 
   const themeStyles = {
     titleBar: {
-      backgroundColor: "var(--surface-1)",
+      backgroundColor: "color-mix(in srgb, var(--surface-1) 76%, transparent)",
       color: "var(--text-primary)",
-      borderBottom: "1px solid var(--border-default)",
-      height: "48px",
+      borderBottom:
+        "1px solid color-mix(in srgb, var(--border-default) 34%, transparent)",
+      height: "52px",
       display: "flex",
       alignItems: "center",
       justifyContent: "space-between",
       WebkitAppRegion: isElectronEnv ? ("drag" as const) : undefined,
-      padding: "0 16px 0 12px",
-      boxShadow: "var(--shadow-soft)",
+      padding: "0 18px 0 14px",
+      boxShadow: "none",
+      backdropFilter: "blur(14px)",
+      WebkitBackdropFilter: "blur(14px)",
       transition: "all 0.3s",
     } as CSSProperties,
     logoStyle: {
       color: "var(--accent)",
       fontWeight: "bold",
-      fontSize: "24px",
+      fontSize: "20px",
       transition: "all 0.3s",
     } as CSSProperties,
     windowControls: {
@@ -82,14 +87,16 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
       display: "flex",
     } as CSSProperties,
     controlButton: {
-      width: "40px",
-      height: "40px",
+      width: "34px",
+      height: "34px",
       display: "flex",
       alignItems: "center",
       justifyContent: "center",
       WebkitAppRegion: isElectronEnv ? ("no-drag" as const) : undefined,
       background: "transparent",
-      border: "none",
+      border:
+        "1px solid color-mix(in srgb, var(--border-default) 62%, transparent)",
+      borderRadius: "10px",
       outline: "none",
       cursor: "pointer",
       transition: "background-color 0.2s",
@@ -100,19 +107,23 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
     <div
       style={themeStyles.titleBar}
       onDoubleClick={isElectronEnv ? onElectronMaximize : undefined}
-      className={`title-bar ${isDarkMode ? "dark" : ""}`}
+      className={`title-bar ${hideBrand ? "title-bar--utility" : ""} ${
+        isDarkMode ? "dark" : ""
+      }`}
     >
-      <div className="flex items-center">
-        <div className="flex items-center" style={{ marginRight: "12px" }}>
-          <AppstoreOutlined
-            className="app-icon"
-            style={{ ...themeStyles.logoStyle }}
-          />
-          <h1>{title}</h1>
-          {titleBadge && <div className="title-badge-wrap">{titleBadge}</div>}
-        </div>
+      <div className="flex min-w-0 items-center">
+        {!hideBrand ? (
+          <div className="flex items-center" style={{ marginRight: "12px" }}>
+            <AppstoreOutlined
+              className="app-icon"
+              style={{ ...themeStyles.logoStyle }}
+            />
+            <h1>{title}</h1>
+            {titleBadge && <div className="title-badge-wrap">{titleBadge}</div>}
+          </div>
+        ) : null}
 
-        {systemStatus && (
+        {!hideBrand && systemStatus ? (
           <div className="flex items-center ml-4">
             <Badge
               status="processing"
@@ -121,7 +132,7 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
             />
             {systemStatus}
           </div>
-        )}
+        ) : null}
       </div>
 
       <div className="flex items-center">

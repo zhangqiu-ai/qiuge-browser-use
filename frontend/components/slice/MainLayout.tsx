@@ -1,40 +1,62 @@
-import { ProLayout } from "@ant-design/pro-components";
-import { Dropdown, Avatar, Badge, Menu, message } from "antd";
+import {
+  startTransition,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
+import { Avatar, Badge, Dropdown, Popover, Tooltip, message } from "antd";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
-  UserOutlined,
+  CompassOutlined,
+  LoadingOutlined,
   LogoutOutlined,
+  MenuFoldOutlined,
+  MenuUnfoldOutlined,
+  RightOutlined,
   SettingOutlined,
-  ApiOutlined,
+  UserOutlined,
 } from "@ant-design/icons";
 
-import { routes, filterRoutesByAllowedRouteKeys } from "../../router";
+import {
+  routes,
+  filterRoutesByAllowedRouteKeys,
+  findRouteMatchByPathname,
+  getFirstAccessiblePath,
+  getRoutesByNavScope,
+  type AppRoute,
+} from "../../router";
 import { processMenuRoutes } from "../../common/utils/slice/routeUtils";
 import {
   useAuthStore,
-  useGlobalStore,
   useBackendServerStore,
   useChatStore,
+  useGlobalStore,
+  useWorkspaceStore,
 } from "../../stores";
-import { useMemo, useState, useEffect } from "react";
 import { authApi } from "../../api";
 import config from "../../../config";
 import { CustomTitleBar } from "./CustomTitleBar";
 import { NotificationDropdown } from "./NotificationDropdown";
 import { UnreadMessagesDropdown } from "./UnreadMessagesDropdown";
 import { rendererIpc } from "../../ipc";
-import { PromotionalInfo } from "./PromotionalInfo";
 import {
   persistActiveAuthToCurrentServer,
   restoreAuthSnapshotForProfile,
 } from "../../common/utils/slice/serverSession";
 import { myAxios } from "../../common/utils";
+import {
+  getServerProfileIconOption,
+  getServerProfileIconStyle,
+} from "../../common/constants/serverProfileIcons";
 
 interface MainLayoutProps {
-  children: React.ReactNode;
+  children: ReactNode;
   isDarkMode: boolean;
-  SystemStatus?: React.ReactNode;
+  contentResetKey?: string;
 }
 
 const PACKAGE_BADGE_STYLES: Record<
@@ -46,13 +68,54 @@ const PACKAGE_BADGE_STYLES: Record<
   pro: { label: "PRO", className: "tier-pro" },
 };
 
+const MIN_SIDEBAR_WIDTH = 140;
+const MAX_SIDEBAR_WIDTH = 420;
+const COLLAPSED_SIDEBAR_WIDTH = 78;
+
+const clampSidebarWidth = (width: number) =>
+  Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, Math.round(width)));
+
+const uniqueKeys = (keys: string[]) => Array.from(new Set(keys));
+
+const getSingleExpandedKey = (keys: string[]) => {
+  const [firstKey] = uniqueKeys(keys);
+  return firstKey || null;
+};
+
+const resolveRoutePath = (route: AppRoute, parentPath = ""): string => {
+  if (route.path.startsWith("/")) return route.path;
+  const normalizedParent = parentPath.endsWith("/")
+    ? parentPath.slice(0, -1)
+    : parentPath;
+  return `${normalizedParent}/${route.path}`.replace(/\/+/g, "/");
+};
+
+const getRouteEntryPath = (route: AppRoute, parentPath = ""): string => {
+  if (route.element) {
+    return resolveRoutePath(route, parentPath);
+  }
+  return (
+    getFirstAccessiblePath([route], parentPath) ||
+    resolveRoutePath(route, parentPath)
+  );
+};
+
 export const MainLayout: React.FC<MainLayoutProps> = ({
   children,
   isDarkMode,
-  SystemStatus,
+  contentResetKey,
 }) => {
   const { t } = useTranslation();
   const location = useLocation();
+  const navigationState = location.state as {
+    backgroundLocation?: Location;
+    overlay?: string;
+  } | null;
+  const shellLocation =
+    navigationState?.overlay === "settings" &&
+    navigationState.backgroundLocation
+      ? navigationState.backgroundLocation
+      : location;
   const navigate = useNavigate();
   const requireAuth = config.appConfig.requireAuth;
   const isElectronEnv = useGlobalStore((state) => state.runtimeEnv.isElectron);
@@ -70,12 +133,36 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
   const activateServerProfile = useBackendServerStore(
     (state) => state.activateServerProfile,
   );
+  const lastVisitedPathByProfile = useWorkspaceStore(
+    (state) => state.lastVisitedPathByProfile,
+  );
+  const expandedKeysByProfile = useWorkspaceStore(
+    (state) => state.expandedKeysByProfile,
+  );
+  const saveLastVisitedPath = useWorkspaceStore(
+    (state) => state.saveLastVisitedPath,
+  );
+  const saveExpandedKeys = useWorkspaceStore((state) => state.saveExpandedKeys);
+  const sidebarWidth = useWorkspaceStore((state) => state.sidebarWidth);
+  const sidebarCollapsed = useWorkspaceStore((state) => state.sidebarCollapsed);
+  const setSidebarWidth = useWorkspaceStore((state) => state.setSidebarWidth);
+  const setSidebarCollapsed = useWorkspaceStore(
+    (state) => state.setSidebarCollapsed,
+  );
   const [avatarUrl, setAvatarUrl] = useState<string>("");
+  const [switchingProfileId, setSwitchingProfileId] = useState<string | null>(
+    null,
+  );
+  const [isResizingSidebar, setIsResizingSidebar] = useState(false);
+  const [draftSidebarWidth, setDraftSidebarWidth] = useState(() =>
+    clampSidebarWidth(sidebarWidth),
+  );
+  const draftSidebarWidthRef = useRef(clampSidebarWidth(sidebarWidth));
+  const isSwitchingWorkspace = Boolean(switchingProfileId);
 
   const titleBadge = useMemo(() => {
     const packageKey = userInfo?.package_key?.toLowerCase();
     if (!packageKey) return null;
-
     const badgeConfig = PACKAGE_BADGE_STYLES[packageKey];
     if (!badgeConfig) return null;
 
@@ -86,25 +173,156 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
     );
   }, [userInfo?.package_key]);
 
-  // Only fetch avatar if authentication is required and user is logged in
   useEffect(() => {
     void syncProfilesFromIpc();
   }, [syncProfilesFromIpc]);
 
   useEffect(() => {
     const fetchAvatar = async () => {
-      if (requireAuth && isLoggedIn && userInfo) {
-        try {
-          const url = await authApi.getAvatarApi();
-          setAvatarUrl(url);
-        } catch (error) {
-          console.error("Failed to load avatar in layout:", error);
-        }
+      if (!requireAuth || !isLoggedIn || !userInfo) return;
+      try {
+        const url = await authApi.getAvatarApi();
+        setAvatarUrl(url);
+      } catch (error) {
+        console.error("Failed to load avatar in layout:", error);
       }
     };
 
-    fetchAvatar();
-  }, [isLoggedIn, userInfo, requireAuth]);
+    void fetchAvatar();
+  }, [isLoggedIn, requireAuth, userInfo]);
+
+  const processedRoutes = useMemo(() => {
+    const allowedRouteKeys = userInfo?.allowed_route_keys || [];
+    const permissionFiltered = filterRoutesByAllowedRouteKeys(
+      routes,
+      allowedRouteKeys,
+      userInfo?.permissions || [],
+      userInfo?.is_admin,
+      userInfo?.is_superuser,
+    );
+    return processMenuRoutes(permissionFiltered);
+  }, [
+    userInfo?.allowed_route_keys,
+    userInfo?.permissions,
+    userInfo?.is_admin,
+    userInfo?.is_superuser,
+  ]);
+
+  const workspaceRoutes = useMemo(
+    () =>
+      getRoutesByNavScope(processedRoutes, "workspace").filter(
+        (route) => !route.hideInMenu,
+      ),
+    [processedRoutes],
+  );
+  const globalRoutes = useMemo(
+    () =>
+      getRoutesByNavScope(processedRoutes, "global").filter(
+        (route) => !route.hideInMenu,
+      ),
+    [processedRoutes],
+  );
+  const settingsRoute = useMemo(
+    () =>
+      processedRoutes.find(
+        (route) => route.key === config.routeKeys.settings.key,
+      ),
+    [processedRoutes],
+  );
+  const currentMatch = useMemo(
+    () => findRouteMatchByPathname(processedRoutes, shellLocation.pathname),
+    [processedRoutes, shellLocation.pathname],
+  );
+  const currentRoute = currentMatch?.route || null;
+  const currentNavScope = currentRoute?.navScope || "workspace";
+  const activeWorkspaceAncestors = useMemo(
+    () =>
+      currentNavScope === "workspace"
+        ? currentMatch?.ancestors.map((route) => route.key) || []
+        : [],
+    [currentMatch, currentNavScope],
+  );
+  const expandableWorkspaceKeys = useMemo(
+    () =>
+      new Set(
+        workspaceRoutes
+          .filter((route) => (route.children || []).length > 1)
+          .map((route) => route.key),
+      ),
+    [workspaceRoutes],
+  );
+  const activeExpandedKey = useMemo(
+    () =>
+      activeWorkspaceAncestors.find((key) =>
+        expandableWorkspaceKeys.has(key),
+      ) || null,
+    [activeWorkspaceAncestors, expandableWorkspaceKeys],
+  );
+
+  const storedExpandedKeys = useMemo(
+    () =>
+      activeServerProfileId
+        ? expandedKeysByProfile[activeServerProfileId] || []
+        : [],
+    [activeServerProfileId, expandedKeysByProfile],
+  );
+  const storedExpandedKey = useMemo(
+    () =>
+      storedExpandedKeys.find((key) => expandableWorkspaceKeys.has(key)) ||
+      null,
+    [expandableWorkspaceKeys, storedExpandedKeys],
+  );
+  const effectiveExpandedKeys = useMemo(
+    () =>
+      storedExpandedKey
+        ? [storedExpandedKey]
+        : activeExpandedKey
+          ? [activeExpandedKey]
+          : [],
+    [activeExpandedKey, storedExpandedKey],
+  );
+  const switchingProfile = useMemo(
+    () =>
+      serverProfiles.find((profile) => profile.id === switchingProfileId) ||
+      null,
+    [serverProfiles, switchingProfileId],
+  );
+
+  useEffect(() => {
+    const normalizedWidth = clampSidebarWidth(sidebarWidth);
+    draftSidebarWidthRef.current = normalizedWidth;
+    if (!isResizingSidebar) {
+      setDraftSidebarWidth(normalizedWidth);
+    }
+  }, [isResizingSidebar, sidebarWidth]);
+
+  useEffect(() => {
+    if (currentNavScope !== "workspace" || !activeServerProfileId) return;
+    saveLastVisitedPath(activeServerProfileId, shellLocation.pathname);
+  }, [
+    activeServerProfileId,
+    currentNavScope,
+    saveLastVisitedPath,
+    shellLocation.pathname,
+  ]);
+
+  useEffect(() => {
+    if (!activeServerProfileId || !activeExpandedKey) return;
+    saveExpandedKeys(activeServerProfileId, [activeExpandedKey]);
+  }, [activeServerProfileId, activeExpandedKey, saveExpandedKeys]);
+
+  const workspaceHomePath = useMemo(
+    () =>
+      getFirstAccessiblePath(workspaceRoutes) ||
+      config.routeKeys.dashboard.path,
+    [workspaceRoutes],
+  );
+
+  const openSettingsModal = () => {
+    navigate(config.routeKeys.settings.path, {
+      state: { backgroundLocation: location, overlay: "settings" },
+    });
+  };
 
   const handleLogout = async () => {
     try {
@@ -115,61 +333,143 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
     }
   };
 
-  const openSettingsModal = () => {
-    navigate(config.routeKeys.settings.path, {
-      state: { backgroundLocation: location, overlay: "settings" },
-    });
+  const toggleWorkspaceSection = (routeKey: string) => {
+    if (!activeServerProfileId) return;
+    const currentExpandedKey = getSingleExpandedKey(effectiveExpandedKeys);
+    saveExpandedKeys(
+      activeServerProfileId,
+      currentExpandedKey === routeKey ? [] : [routeKey],
+    );
   };
 
-  const handleSwitchServer = async (profileId: string) => {
-    if (profileId === activeServerProfileId) {
-      message.info("当前已经连接到这个服务器");
+  const handleSwitchWorkspace = async (profileId: string) => {
+    if (isSwitchingWorkspace) {
       return;
     }
 
+    if (profileId === activeServerProfileId) {
+      message.info(t("workspaceShell.serverAlreadyActive"));
+      return;
+    }
+
+    setSwitchingProfileId(profileId);
+
     try {
+      if (activeServerProfileId && currentNavScope === "workspace") {
+        saveLastVisitedPath(activeServerProfileId, shellLocation.pathname);
+      }
+
       await persistActiveAuthToCurrentServer();
       useChatStore.getState().disconnectWebSocket();
+
       const activated = await activateServerProfile(profileId);
       const token = activated
         ? await restoreAuthSnapshotForProfile(activated.id)
         : null;
+
       if (token) {
-        myAxios.defaults.headers.common["Authorization"] = `Bearer ${token}`;
+        myAxios.defaults.headers.common.Authorization = `Bearer ${token}`;
       } else {
-        delete myAxios.defaults.headers.common["Authorization"];
+        delete myAxios.defaults.headers.common.Authorization;
       }
-      message.success(`已切换到 ${activated?.name || "目标服务器"}`);
-      window.location.reload();
+
+      useAuthStore.setState((state) => ({
+        ...state,
+        isLoggedIn: requireAuth ? !!token || state.isLoggedIn : true,
+        token,
+      }));
+
+      let nextPath =
+        currentNavScope === "workspace"
+          ? lastVisitedPathByProfile[profileId] || workspaceHomePath
+          : shellLocation.pathname;
+
+      const hasToken = Boolean(token) || !requireAuth;
+      const authReady = hasToken
+        ? await useAuthStore
+            .getState()
+            .getUserInfo({ silent: true, preserveSessionOnNetworkError: true })
+        : false;
+
+      if (!hasToken || !authReady) {
+        nextPath = config.routeKeys.auth.path;
+        useAuthStore.setState({
+          isLoggedIn: false,
+          userInfo: null,
+          token: null,
+          verificationToken: null,
+        });
+      }
+
+      startTransition(() => {
+        navigate(nextPath, { replace: true });
+      });
+      message.success(
+        t("workspaceShell.serverSwitched", {
+          name: activated?.name || t("workspaceShell.defaultWorkspace"),
+        }),
+      );
     } catch (error) {
-      console.error("Switch server failed:", error);
-      message.error("切换服务器失败");
+      console.error("Switch workspace failed:", error);
+      message.error(t("workspaceShell.serverSwitchFailed"));
+    } finally {
+      setSwitchingProfileId(null);
     }
   };
 
-  // Render user action based on auth mode
-  const renderUserAction = () => {
-    // If auth is not required, don't show the user action section
-    if (!requireAuth) {
-      return null;
+  const startSidebarResize = (
+    event: React.MouseEvent<HTMLDivElement, MouseEvent>,
+  ) => {
+    if (sidebarCollapsed) {
+      return;
     }
 
-    // If auth is required but user is not logged in, show login button
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = draftSidebarWidthRef.current;
+
+    setIsResizingSidebar(true);
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+
+    const handleMouseMove = (moveEvent: MouseEvent) => {
+      const nextWidth = clampSidebarWidth(
+        startWidth + moveEvent.clientX - startX,
+      );
+      draftSidebarWidthRef.current = nextWidth;
+      setDraftSidebarWidth(nextWidth);
+    };
+
+    const handleMouseUp = () => {
+      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("mouseup", handleMouseUp);
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      setIsResizingSidebar(false);
+      setSidebarWidth(draftSidebarWidthRef.current);
+    };
+
+    window.addEventListener("mousemove", handleMouseMove);
+    window.addEventListener("mouseup", handleMouseUp);
+  };
+
+  const renderUserAction = () => {
+    if (!requireAuth) return null;
+
     if (!isLoggedIn) {
       return (
         <div
-          className="cursor-pointer hover:opacity-80 transition-all interactive"
+          className="cursor-pointer transition-all hover:opacity-80 interactive"
           onClick={() => navigate(config.routeKeys.auth.path)}
         >
           <Badge dot={false}>
-            <UserOutlined className="text-lg mr-1" />
+            <UserOutlined className="mr-1 text-lg" />
             <span className="text-sm font-medium">{t("login")}</span>
           </Badge>
         </div>
       );
     }
 
-    // User is logged in, show user dropdown with notifications
     return (
       <div className="flex items-center gap-2">
         <UnreadMessagesDropdown isDarkMode={isDarkMode} />
@@ -177,38 +477,21 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
 
         <Dropdown
           trigger={["click"]}
-          placement="top"
-          overlayStyle={{ minWidth: "150px" }}
+          placement="bottomRight"
+          overlayStyle={{ minWidth: "168px" }}
           menu={{
             items: [
-              {
-                key: "server-switch",
-                icon: <ApiOutlined />,
-                label: "切换服务器",
-                children: serverProfiles.map((profile) => ({
-                  key: `server:${profile.id}`,
-                  label: (
-                    <div className="flex items-center justify-between gap-3 min-w-[180px]">
-                      <span>{profile.name}</span>
-                      <span className="text-xs text-gray-400">
-                        {profile.id === activeServerProfileId ? "当前" : ""}
-                      </span>
-                    </div>
-                  ),
-                  onClick: () => handleSwitchServer(profile.id),
-                })),
-              },
-              {
-                key: "settings",
-                icon: <SettingOutlined />,
-                label: "软件设置",
-                onClick: openSettingsModal,
-              },
               {
                 key: "profile",
                 icon: <UserOutlined />,
                 label: t("profile"),
                 onClick: () => navigate(config.routeKeys.profile.path),
+              },
+              {
+                key: "settings",
+                icon: <SettingOutlined />,
+                label: t("settings"),
+                onClick: openSettingsModal,
               },
               {
                 type: "divider",
@@ -223,17 +506,17 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
             ],
           }}
         >
-          <div className="flex items-center cursor-pointer hover:opacity-80 transition-all px-2 py-1.5 rounded hover:bg-gray-100 dark:hover:bg-gray-800 interactive">
+          <div className="flex cursor-pointer items-center rounded-full border border-[var(--border-default)] bg-[var(--surface-1)] px-2 py-1.5 transition-all hover:border-[var(--border-strong)] hover:shadow-[var(--shadow-soft)] interactive">
             <Badge dot={false} offset={[-2, 2]}>
               <Avatar
                 icon={<UserOutlined />}
                 src={avatarUrl}
-                className="mr-1 shadow-sm"
+                className="shadow-sm"
                 size="small"
                 style={{ width: 28, height: 28 }}
               />
             </Badge>
-            <span className="text-sm font-medium ml-1.5">
+            <span className="ml-2 text-sm font-medium text-[var(--text-primary)]">
               {userInfo?.nickname || userInfo?.username || t("user")}
             </span>
           </div>
@@ -242,157 +525,412 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
     );
   };
 
-  // 处理分离常规菜单项和设置项
-  const { mainMenuRoutes, settingsRoute } = useMemo(() => {
-    // 基于用户权限过滤菜单
-    const allowedRouteKeys = userInfo?.allowed_route_keys || [];
-    const permissionFiltered = filterRoutesByAllowedRouteKeys(
-      routes,
-      allowedRouteKeys,
-      userInfo?.permissions || [],
-      userInfo?.is_admin,
-      userInfo?.is_superuser,
-    );
-    const processedRoutes = processMenuRoutes(permissionFiltered);
-    const settings = processedRoutes.find(
-      (route) => route.key === config.routeKeys.settings.key,
-    );
-    const mainRoutes = processedRoutes.filter(
-      (route) => route.key !== config.routeKeys.settings.key,
-    );
+  const renderWorkspaceRoute = (route: AppRoute, parentPath = "") => {
+    const routeBasePath = resolveRoutePath(route, parentPath);
+    const childRoutes = route.children || [];
+    const isFlattenedSingleRoute = !route.element && childRoutes.length === 1;
+    const routePath = isFlattenedSingleRoute
+      ? getRouteEntryPath(childRoutes[0], routeBasePath)
+      : getRouteEntryPath(route, parentPath);
+    const isSelected =
+      currentMatch?.route.key === route.key ||
+      activeWorkspaceAncestors.includes(route.key) ||
+      (isFlattenedSingleRoute &&
+        currentMatch?.route.key === childRoutes[0]?.key);
+    const hasChildren = childRoutes.length > 1;
+    const isExpanded = effectiveExpandedKeys.includes(route.key);
+    const collapsedChildRoutes = childRoutes.map((child) => ({
+      key: child.key,
+      name: t(child.name),
+      path: getRouteEntryPath(child, routeBasePath),
+      isActive: currentMatch?.route.key === child.key,
+    }));
+    const routeLabel = t(route.name);
 
-    return {
-      mainMenuRoutes: mainRoutes,
-      settingsRoute: settings,
+    const handleRouteClick = () => {
+      navigate(routePath);
     };
-  }, [
-    userInfo?.allowed_route_keys,
-    userInfo?.permissions,
-    userInfo?.is_admin,
-    userInfo?.is_superuser,
-  ]);
 
-  // Skip layout for Auth page
+    const navItem = (
+      <div className="space-y-1">
+        <div
+          className={`theme-shell-nav-item ${isSelected ? "is-active" : ""} ${
+            sidebarCollapsed ? "is-collapsed" : ""
+          }`}
+        >
+          <button
+            type="button"
+            className="theme-shell-nav-item__main"
+            onClick={handleRouteClick}
+            title={sidebarCollapsed ? routeLabel : undefined}
+          >
+            <span className="theme-shell-nav-item__icon">{route.icon}</span>
+            <span className="theme-shell-nav-item__label min-w-0 flex-1 truncate text-left">
+              {routeLabel}
+            </span>
+          </button>
+
+          {!sidebarCollapsed && hasChildren ? (
+            <button
+              type="button"
+              className={`theme-shell-nav-item__toggle ${
+                isExpanded ? "is-expanded" : ""
+              }`}
+              onClick={() => toggleWorkspaceSection(route.key)}
+              aria-label={
+                isExpanded
+                  ? t("workspaceShell.collapseGroup")
+                  : t("workspaceShell.expandGroup")
+              }
+            >
+              <RightOutlined />
+            </button>
+          ) : null}
+        </div>
+
+        {!sidebarCollapsed && hasChildren ? (
+          <div
+            className={`theme-shell-subnav ${isExpanded ? "is-expanded" : ""}`}
+          >
+            <div className="theme-shell-subnav__inner space-y-0.5 pl-3.5">
+              {childRoutes.map((child) => {
+                const childPath = getRouteEntryPath(child, routeBasePath);
+                const isChildSelected = currentMatch?.route.key === child.key;
+                const childLabel = t(child.name);
+
+                return (
+                  <button
+                    key={child.key}
+                    type="button"
+                    className={`theme-shell-subnav-item ${isChildSelected ? "is-active" : ""}`}
+                    onClick={() => navigate(childPath)}
+                  >
+                    <span className="truncate">{childLabel}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+      </div>
+    );
+
+    if (!sidebarCollapsed) {
+      return <div key={route.key}>{navItem}</div>;
+    }
+
+    return (
+      <Popover
+        key={route.key}
+        trigger={["hover"]}
+        placement="rightTop"
+        mouseEnterDelay={0.05}
+        mouseLeaveDelay={0.12}
+        overlayClassName="theme-shell-nav-flyout-popover"
+        content={
+          <div className="theme-shell-nav-flyout">
+            <button
+              type="button"
+              className={`theme-shell-nav-flyout__primary ${
+                isSelected && !hasChildren ? "is-active" : ""
+              }`}
+              onClick={() => navigate(routePath)}
+            >
+              <span className="truncate">{routeLabel}</span>
+            </button>
+
+            {hasChildren ? (
+              <div className="theme-shell-nav-flyout__children">
+                {collapsedChildRoutes.map((child) => (
+                  <button
+                    key={child.key}
+                    type="button"
+                    className={`theme-shell-nav-flyout__child ${
+                      child.isActive ? "is-active" : ""
+                    }`}
+                    onClick={() => navigate(child.path)}
+                  >
+                    <span className="truncate">{child.name}</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        }
+      >
+        {navItem}
+      </Popover>
+    );
+  };
+
+  const renderUtilityRoute = ({
+    key,
+    name,
+    icon,
+    isActive,
+    onClick,
+  }: {
+    key: string;
+    name: string;
+    icon?: ReactNode;
+    isActive: boolean;
+    onClick: () => void;
+  }) => {
+    const label = t(name);
+    const navItem = (
+      <div
+        className={`theme-shell-nav-item ${isActive ? "is-active" : ""} ${
+          sidebarCollapsed ? "is-collapsed" : ""
+        }`}
+      >
+        <button
+          type="button"
+          className="theme-shell-nav-item__main"
+          onClick={onClick}
+          title={sidebarCollapsed ? label : undefined}
+        >
+          <span className="theme-shell-nav-item__icon">
+            {icon || <CompassOutlined />}
+          </span>
+          <span className="theme-shell-nav-item__label min-w-0 flex-1 truncate text-left">
+            {label}
+          </span>
+        </button>
+      </div>
+    );
+
+    if (!sidebarCollapsed) {
+      return <div key={key}>{navItem}</div>;
+    }
+
+    return (
+      <Popover
+        key={key}
+        trigger={["hover"]}
+        placement="rightTop"
+        mouseEnterDelay={0.05}
+        mouseLeaveDelay={0.12}
+        overlayClassName="theme-shell-nav-flyout-popover"
+        content={
+          <div className="theme-shell-nav-flyout">
+            <button
+              type="button"
+              className={`theme-shell-nav-flyout__primary ${
+                isActive ? "is-active" : ""
+              }`}
+              onClick={onClick}
+            >
+              <span className="truncate">{label}</span>
+            </button>
+          </div>
+        }
+      >
+        {navItem}
+      </Popover>
+    );
+  };
+
   if (location.pathname === config.routeKeys.auth.path) {
     return <>{children}</>;
   }
 
+  const sidebarDesktopWidth = sidebarCollapsed
+    ? COLLAPSED_SIDEBAR_WIDTH
+    : draftSidebarWidth;
+  const sidebarStyle = {
+    "--theme-sidebar-width": `${sidebarDesktopWidth}px`,
+  } as CSSProperties;
   return (
-    <div className="flex flex-col h-screen">
-      <CustomTitleBar
-        title={t("title")}
-        titleBadge={titleBadge}
-        isDarkMode={isDarkMode}
-        systemStatus={SystemStatus}
-        userAction={
-          <div className="flex items-center space-x-2">
-            <PromotionalInfo isDarkMode={isDarkMode} />
-            {renderUserAction()}
-          </div>
-        }
-        onElectronMinimize={
-          isElectronEnv ? rendererIpc.minimizeWindow : undefined
-        }
-        onElectronMaximize={
-          isElectronEnv ? rendererIpc.maximizeWindow : undefined
-        }
-        onElectronClose={isElectronEnv ? rendererIpc.closeWindow : undefined}
-        isElectronMaximized={
-          isElectronEnv ? rendererIpc.isMaximized : undefined
-        }
-      />
-
-      <ProLayout
-        title=""
-        layout="mix"
-        location={location}
-        fixedHeader
-        fixSiderbar
-        headerRender={false}
-        defaultCollapsed={true}
-        style={{
-          // Keep content area below the custom top bar in all environments.
-          // Using 100vh here can push the top bar out of view on web pages
-          // with nested scrolling (e.g. chat).
-          height: "calc(100vh - 48px)",
-          background: "var(--app-bg)",
-        }}
-        token={{
-          header: {
-            colorBgHeader: "var(--surface-1)",
-            colorHeaderTitle: "var(--text-primary)",
-            heightLayoutHeader: 0,
-          },
-          sider: {
-            colorMenuBackground: "var(--surface-1)",
-            paddingInlineLayoutMenu: 8,
-            paddingBlockLayoutMenu: 0,
-          },
-        }}
-        siderWidth={160}
-        menuItemRender={(item, dom) => (
+    <div className="theme-shell-stage flex h-screen flex-col">
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <aside
+          className={`theme-shell-sidebar w-full shrink-0 px-0 py-0 ${
+            sidebarCollapsed ? "is-collapsed" : ""
+          }`}
+          style={sidebarStyle}
+        >
           <div
-            onClick={() => navigate(item.path || "/")}
-            style={{
-              transition: "all 0.3s",
-              padding: "0 4px",
-            }}
+            className={`theme-shell-panel theme-shell-panel--sidebar flex h-full flex-col py-3 ${
+              sidebarCollapsed ? "px-2" : "px-3"
+            }`}
           >
-            {dom}
-          </div>
-        )}
-        actionsRender={() => []}
-        route={{ routes: mainMenuRoutes }}
-        links={[]}
-        contentStyle={{
-          backgroundColor: "var(--app-bg)",
-          padding: "8px 10px",
-          transition: "all 0.3s",
-          overflow: "auto",
-          height: "100%",
-        }}
-        menuProps={{
-          style: {
-            padding: "0px 0",
-            paddingBottom: "60px",
-          },
-        }}
-        menuExtraRender={() => {
-          if (!settingsRoute) return null;
+            <div className="theme-shell-sidebar__toolbar">
+              {!sidebarCollapsed ? (
+                <div className="theme-shell-sidebar__switcher">
+                  <div className="theme-shell-sidebar__switcher-track">
+                    {serverProfiles.map((profile) => {
+                      const isActive = profile.id === activeServerProfileId;
+                      const isPending = profile.id === switchingProfileId;
+                      const iconOption = getServerProfileIconOption(
+                        profile.iconKey,
+                        profile.mode,
+                      );
 
-          return (
-            <div
-              className="absolute bottom-0 left-0 right-0 py-3 border-t"
-              style={{
-                background: "var(--surface-1)",
-                borderColor: "var(--border-default)",
-                boxShadow: "var(--shadow-soft)",
-                zIndex: 100,
-              }}
-            >
-              <Menu
-                mode="inline"
-                selectedKeys={[location.pathname]}
-                items={[
-                  {
-                    key: config.routeKeys.settings.key,
-                    icon: settingsRoute.icon || <SettingOutlined />,
-                    label: t(settingsRoute.name),
-                    onClick: openSettingsModal,
-                  },
-                ]}
-                style={{
-                  border: "none",
-                  background: "transparent",
-                }}
-                className={isDarkMode ? "ant-menu-dark" : ""}
-              />
+                      return (
+                        <Tooltip key={profile.id} title={profile.name}>
+                          <span className="inline-flex">
+                            <button
+                              type="button"
+                              className={`theme-workspace-chip ${
+                                isActive ? "is-active" : ""
+                              } ${isPending ? "is-pending" : ""}`}
+                              onClick={() =>
+                                void handleSwitchWorkspace(profile.id)
+                              }
+                              disabled={isSwitchingWorkspace}
+                              aria-label={profile.name}
+                              style={getServerProfileIconStyle(
+                                profile.iconKey,
+                                profile.mode,
+                              )}
+                            >
+                              <span className="theme-workspace-chip__avatar">
+                                {isPending ? (
+                                  <LoadingOutlined spin />
+                                ) : (
+                                  iconOption.icon
+                                )}
+                              </span>
+                              <span
+                                className={`theme-workspace-chip__status ${
+                                  isActive ? "is-active" : "is-inactive"
+                                }`}
+                              />
+                            </button>
+                          </span>
+                        </Tooltip>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
+
+              <button
+                type="button"
+                className="theme-shell-sidebar__control"
+                onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+                title={
+                  sidebarCollapsed
+                    ? t("workspaceShell.expandSidebar")
+                    : t("workspaceShell.collapseSidebar")
+                }
+              >
+                {sidebarCollapsed ? (
+                  <MenuUnfoldOutlined />
+                ) : (
+                  <MenuFoldOutlined />
+                )}
+              </button>
             </div>
-          );
-        }}
-      >
-        {children}
-      </ProLayout>
+
+            <div
+              className={`theme-shell-sidebar__nav mt-3 flex-1 overflow-y-auto ${
+                sidebarCollapsed ? "pr-0" : "pr-1"
+              }`}
+            >
+              <div className="space-y-1">
+                {workspaceRoutes.map((route) => renderWorkspaceRoute(route))}
+              </div>
+            </div>
+
+            {globalRoutes.length > 0 || settingsRoute ? (
+              <div className="theme-shell-sidebar__divider mt-3 shrink-0 pt-3">
+                <div className="space-y-1">
+                  {globalRoutes.length > 0
+                    ? globalRoutes.map((route) => {
+                        const routePath = getRouteEntryPath(route);
+                        const isActive = currentMatch?.route.key === route.key;
+
+                        return renderUtilityRoute({
+                          key: route.key,
+                          name: route.name,
+                          icon: route.icon,
+                          isActive,
+                          onClick: () => navigate(routePath),
+                        });
+                      })
+                    : null}
+
+                  {settingsRoute
+                    ? renderUtilityRoute({
+                        key: settingsRoute.key,
+                        name: settingsRoute.name,
+                        icon: settingsRoute.icon || <SettingOutlined />,
+                        isActive:
+                          location.pathname === config.routeKeys.settings.path,
+                        onClick: openSettingsModal,
+                      })
+                    : null}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </aside>
+
+        <div className="theme-shell-main-column flex min-h-0 flex-1 flex-col">
+          <CustomTitleBar
+            title={t("title")}
+            titleBadge={titleBadge}
+            isDarkMode={isDarkMode}
+            hideBrand
+            userAction={
+              <div className="flex items-center">{renderUserAction()}</div>
+            }
+            onElectronMinimize={
+              isElectronEnv ? rendererIpc.minimizeWindow : undefined
+            }
+            onElectronMaximize={
+              isElectronEnv ? rendererIpc.maximizeWindow : undefined
+            }
+            onElectronClose={
+              isElectronEnv ? rendererIpc.closeWindow : undefined
+            }
+            isElectronMaximized={
+              isElectronEnv ? rendererIpc.isMaximized : undefined
+            }
+          />
+
+          <div className="theme-shell-body flex min-h-0 flex-1">
+            <div
+              className={`theme-shell-sidebar__resizer ${
+                sidebarCollapsed ? "is-collapsed" : ""
+              } ${isResizingSidebar ? "is-dragging" : ""}`}
+              onMouseDown={startSidebarResize}
+              aria-hidden="true"
+            />
+
+            <main className="theme-shell-main min-w-0 flex-1 overflow-hidden pr-0 pb-3 pt-0 lg:pr-0 lg:pb-4 lg:pt-0">
+              <div className="theme-shell-content relative h-full overflow-auto px-3 py-4 md:px-4 md:py-5">
+                {isSwitchingWorkspace ? (
+                  <div className="theme-shell-content__overlay">
+                    <LoadingOutlined spin />
+                    <span>
+                      {t("workspaceShell.switchingTo", {
+                        name:
+                          switchingProfile?.name ||
+                          t("workspaceShell.defaultWorkspace"),
+                      })}
+                    </span>
+                  </div>
+                ) : null}
+                <div
+                  className={
+                    isSwitchingWorkspace
+                      ? "pointer-events-none opacity-70 transition-opacity duration-200"
+                      : "transition-opacity duration-200"
+                  }
+                  key={
+                    contentResetKey ||
+                    `${activeServerProfileId}:${shellLocation.pathname}`
+                  }
+                >
+                  {children}
+                </div>
+              </div>
+            </main>
+          </div>
+        </div>
+      </div>
     </div>
   );
 };

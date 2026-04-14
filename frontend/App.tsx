@@ -10,17 +10,18 @@ import {
 } from "react-router-dom";
 
 // 导入自定义组件
-import {
-  MainLayout,
-  LoadingScreen,
-  ErrorScreen,
-  SystemStatus,
-} from "./components";
+import { MainLayout, LoadingScreen, ErrorScreen } from "./components";
 import { Settings } from "./pages/Settings";
 import { useInitApp, useInitAuth, useInitSettings } from "./hooks";
-import { useAuthStore, useSettingsStore, useGlobalStore } from "./stores";
+import {
+  useAuthStore,
+  useBackendServerStore,
+  useSettingsStore,
+  useGlobalStore,
+} from "./stores";
 import {
   routes,
+  findRouteMatchByPathname,
   getRouteObjects,
   filterRoutesByAllowedRouteKeys,
   getFirstAccessiblePath,
@@ -60,6 +61,9 @@ const App = () => {
   const isLoggedIn = useAuthStore((state) => state.isLoggedIn);
   const userInfo = useAuthStore((state) => state.userInfo);
   const getUserInfo = useAuthStore((state) => state.getUserInfo);
+  const activeServerProfileId = useBackendServerStore(
+    (state) => state.activeServerProfileId,
+  );
   const location = useLocation();
   const navigate = useNavigate();
   const navigationState = location.state as {
@@ -119,6 +123,14 @@ const App = () => {
   ];
 
   const element = useRoutes(routeObjects, backgroundLocation || location);
+  const contentRouteMatch = findRouteMatchByPathname(
+    permissionFilteredRoutes,
+    (backgroundLocation || location).pathname,
+  );
+  const contentResetKey =
+    (contentRouteMatch?.route.navScope || "workspace") === "workspace"
+      ? `${activeServerProfileId}:${(backgroundLocation || location).pathname}`
+      : (backgroundLocation || location).pathname;
   const settingsOverlay =
     backgroundLocation &&
     location.pathname === config.routeKeys.settings.path ? (
@@ -294,9 +306,6 @@ const App = () => {
   // 检查当前路径是否为认证页面
   const isAuthPage = location.pathname === config.routeKeys.auth.path;
 
-  // 只在requireAuth为true时显示SystemStatus组件
-  const statusComponent = requireAuth ? <SystemStatus /> : null;
-
   // 如果是认证页面，直接渲染路由内容，不使用MainLayout
   if (isAuthPage)
     return (
@@ -312,7 +321,7 @@ const App = () => {
   return (
     <ConfigProvider theme={appThemeConfig}>
       <div style={appShellStyle} className="theme-app-shell">
-        <MainLayout isDarkMode={isDarkMode} SystemStatus={statusComponent}>
+        <MainLayout isDarkMode={isDarkMode} contentResetKey={contentResetKey}>
           {element}
           {settingsOverlay}
         </MainLayout>

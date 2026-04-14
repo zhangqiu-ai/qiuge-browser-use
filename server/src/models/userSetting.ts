@@ -40,9 +40,33 @@ export interface JobTaskTableColumnsConfig {
   [key: string]: JobTaskTableColumnConfig;
 }
 
+export interface JobTaskTableFilterSortConfig {
+  filters: Record<string, any[]>;
+  sort: {
+    column: string | null;
+    direction: "asc" | "desc" | null;
+  };
+}
+
+export interface JobTaskRowColor {
+  backgroundColor?: string;
+  textColor?: string;
+}
+
+export interface JobTaskRowColorsConfig {
+  [taskId: string]: JobTaskRowColor;
+}
+
+export interface JobTaskTreeExpandConfig {
+  defaultExpandAll: boolean;
+}
+
 // 预定义的设置键名常量
 export const UserSettingKeys = {
   JOB_TASK_TABLE_COLUMNS: "job_task_table_columns",
+  JOB_TASK_TABLE_FILTER_SORT: "job_task_table_filter_sort",
+  JOB_TASK_ROW_COLORS: "job_task_row_colors",
+  JOB_TASK_TREE_EXPAND: "job_task_tree_expand",
   JOB_TASK_TABLE_VIEW_MODE: "job_task_table_view_mode",
   JOB_TASK_REMINDER_SETTINGS: "job_task_reminder_settings",
   GENERAL_STORAGE_SETTINGS: "general_storage_settings",
@@ -209,4 +233,19 @@ export const DEFAULT_JOB_TASK_TABLE_COLUMNS: JobTaskTableColumnsConfig = {
     sortable: true,
     filterable: true,
   },
+};
+
+export const DEFAULT_JOB_TASK_TABLE_FILTER_SORT: JobTaskTableFilterSortConfig =
+  {
+    filters: {},
+    sort: {
+      column: null,
+      direction: null,
+    },
+  };
+
+export const DEFAULT_JOB_TASK_ROW_COLORS: JobTaskRowColorsConfig = {};
+
+export const DEFAULT_JOB_TASK_TREE_EXPAND: JobTaskTreeExpandConfig = {
+  defaultExpandAll: true,
 };

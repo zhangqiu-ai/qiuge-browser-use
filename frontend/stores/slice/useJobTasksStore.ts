@@ -65,6 +65,10 @@ interface JobTasksState {
   fetchJobTasksTreeWithArchived: (isSilent?: boolean) => Promise<void>;
 }
 
+let jobTasksRequestVersion = 0;
+let jobTasksTreeRequestVersion = 0;
+let allJobTasksRequestVersion = 0;
+
 export const useJobTasksStore = create<JobTasksState>((set, get) => ({
   JobTasks: [],
   count: 0,
@@ -89,11 +93,18 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
   allJobTasksForSelection: [],
 
   fetchJobTasks: async (params) => {
+    const requestVersion = ++jobTasksRequestVersion;
     set({ isLoading: true, error: null, queryParams: params });
     try {
       const { data, count } = await JobTaskService.getJobTasks(params);
+      if (requestVersion !== jobTasksRequestVersion) {
+        return;
+      }
       set({ JobTasks: data, count, isLoading: false });
     } catch (error: any) {
+      if (requestVersion !== jobTasksRequestVersion) {
+        return;
+      }
       const errorMessage =
         error?.response?.data?.detail || "Failed to fetch personal tasks";
       message.error(errorMessage);
@@ -330,13 +341,20 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
 
   // 获取所有任务用于父任务选择（无分页限制）
   fetchAllJobTasksForSelection: async () => {
+    const requestVersion = ++allJobTasksRequestVersion;
     try {
       const { data } = await JobTaskService.getJobTasks({
         page: 1,
         size: 9999,
       });
+      if (requestVersion !== allJobTasksRequestVersion) {
+        return;
+      }
       set({ allJobTasksForSelection: data });
     } catch (error: any) {
+      if (requestVersion !== allJobTasksRequestVersion) {
+        return;
+      }
       console.error("Failed to fetch all tasks for selection:", error);
     }
   },
@@ -348,6 +366,7 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
 
   // 带状态过滤的获取方法（支持多选）
   fetchJobTasksWithArchived: async (params, isSilent = false) => {
+    const requestVersion = ++jobTasksRequestVersion;
     const state = get();
     const paramsWithStatus = { ...params };
 
@@ -373,6 +392,9 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
     }
     try {
       const { data } = await JobTaskService.getJobTasks(paramsWithStatus);
+      if (requestVersion !== jobTasksRequestVersion) {
+        return;
+      }
 
       // 如果是多选状态，在前端过滤
       let filteredData = data;
@@ -391,6 +413,9 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
         isLoading: false,
       });
     } catch (error: any) {
+      if (requestVersion !== jobTasksRequestVersion) {
+        return;
+      }
       const errorMessage =
         error?.response?.data?.detail || "Failed to fetch personal tasks";
       message.error(errorMessage);
@@ -399,6 +424,7 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
   },
 
   fetchJobTasksTreeWithArchived: async (isSilent = false) => {
+    const requestVersion = ++jobTasksTreeRequestVersion;
     const state = get();
     const treeParams: any = {
       search: state.queryParams.search,
@@ -424,6 +450,9 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
     }
     try {
       const { data } = await JobTaskService.getJobTasksTree(treeParams);
+      if (requestVersion !== jobTasksTreeRequestVersion) {
+        return;
+      }
 
       // 如果是多选状态，在前端过滤树形数据
       let filteredData = data;
@@ -448,6 +477,9 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
         isLoading: false,
       });
     } catch (error: any) {
+      if (requestVersion !== jobTasksTreeRequestVersion) {
+        return;
+      }
       const errorMessage =
         error?.response?.data?.detail || "Failed to fetch task tree";
       message.error(errorMessage);

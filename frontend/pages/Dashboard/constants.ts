@@ -1,19 +1,66 @@
-// 状态标签映射
-export const STATUS_LABELS: Record<string, { text: string; color: string }> = {
-  in_progress: { text: "进行中", color: "processing" },
-  pending: { text: "等待中", color: "warning" },
-  paused: { text: "暂停中", color: "default" },
-  completed: { text: "已完成", color: "success" },
-  archived: { text: "已归档", color: "purple" },
-  discarded: { text: "废弃", color: "error" },
-  other: { text: "其它", color: "default" },
+export const STATUS_META: Record<
+  string,
+  { labelKey: string; tagColor: string; chartColor: string }
+> = {
+  in_progress: {
+    labelKey: "common.status.inProgress",
+    tagColor: "processing",
+    chartColor: "var(--theme-status-progress)",
+  },
+  pending: {
+    labelKey: "common.status.pending",
+    tagColor: "warning",
+    chartColor: "var(--theme-status-pending)",
+  },
+  paused: {
+    labelKey: "common.status.paused",
+    tagColor: "default",
+    chartColor: "var(--theme-status-neutral)",
+  },
+  completed: {
+    labelKey: "common.status.completed",
+    tagColor: "success",
+    chartColor: "var(--theme-status-completed)",
+  },
+  archived: {
+    labelKey: "common.status.archived",
+    tagColor: "purple",
+    chartColor: "var(--theme-status-neutral)",
+  },
+  discarded: {
+    labelKey: "common.status.discarded",
+    tagColor: "error",
+    chartColor: "var(--theme-status-overdue)",
+  },
+  other: {
+    labelKey: "common.status.other",
+    tagColor: "default",
+    chartColor: "var(--theme-status-neutral)",
+  },
 };
 
-// 优先级映射
-export const PRIORITY_LABELS: Record<string, { text: string; color: string }> =
-  {
-    urgent: { text: "紧急", color: "#f5222d" },
-    high: { text: "高", color: "#fa541c" },
-    medium: { text: "中", color: "#fa8c16" },
-    low: { text: "低", color: "#52c41a" },
-  };
+export const PRIORITY_META: Record<
+  string,
+  { labelKey: string; tagColor: string; chartColor: string }
+> = {
+  urgent: {
+    labelKey: "common.priority.urgent",
+    tagColor: "error",
+    chartColor: "var(--theme-priority-urgent)",
+  },
+  high: {
+    labelKey: "common.priority.high",
+    tagColor: "volcano",
+    chartColor: "var(--theme-priority-high)",
+  },
+  medium: {
+    labelKey: "common.priority.medium",
+    tagColor: "warning",
+    chartColor: "var(--theme-priority-medium)",
+  },
+  low: {
+    labelKey: "common.priority.low",
+    tagColor: "success",
+    chartColor: "var(--theme-priority-low)",
+  },
+};

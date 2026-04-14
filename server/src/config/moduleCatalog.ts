@@ -71,13 +71,6 @@ const MODULE_CATALOG_SOURCE = [
     defaultEnabled: false,
   },
   {
-    key: "assembly_management",
-    name: "装配管理",
-    routeKeys: ["products", "assembly-management"],
-    permissionCodes: permissionCodesByResource(["data"]),
-    defaultEnabled: false,
-  },
-  {
     key: "style_management",
     name: "款式管理",
     routeKeys: ["products", "style-management"],

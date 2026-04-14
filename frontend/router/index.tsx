@@ -1,5 +1,5 @@
 // 导入开源组件
-import { RouteObject } from "react-router-dom";
+import { matchPath, RouteObject } from "react-router-dom";
 import { ReactNode } from "react";
 import {
   DashboardOutlined,
@@ -16,6 +16,7 @@ import {
   MessageOutlined,
   ContactsOutlined,
   StarOutlined,
+  CompassOutlined,
 } from "@ant-design/icons";
 
 // 导入自定义组件
@@ -28,6 +29,7 @@ import {
   Chat,
   Contacts,
   Favorites,
+  Discover,
   LicenseManagement,
   Users,
 } from "../pages";
@@ -44,7 +46,6 @@ import { PositionsManagement } from "../pages/Positions/PositionsManagement";
 import { PositionTypesManagement } from "../pages/Positions/PositionTypesManagement";
 import { Steels } from "../pages/Steels";
 import { Suppliers } from "../pages/Suppliers";
-import { AssemblyManagement } from "../pages/Products/AssemblyManagement";
 import { StyleManagement } from "../pages/Products/StyleManagement";
 import { ProductManagement } from "../pages/Products/ProductManagement";
 import { RegularTasks, RecurringTasks } from "../pages/JobTasks";
@@ -57,6 +58,7 @@ export interface AppRoute {
   element?: ReactNode;
   children?: AppRoute[];
   hideInMenu?: boolean;
+  navScope?: "workspace" | "global" | "utility";
   // Add a flag to mark routes that should only be accessible when authenticated
   requiresAuth?: boolean;
   // Deprecated: kept for compatibility with historical config.
@@ -73,6 +75,7 @@ export const routes: AppRoute[] = [
     icon: <DashboardOutlined />,
     element: <Dashboard />,
     hideInMenu: false,
+    navScope: "workspace",
     requiredAnyPermissions: ["dashboard:view"],
   },
   {
@@ -81,6 +84,7 @@ export const routes: AppRoute[] = [
     name: config.routeKeys.jobTasks.name,
     icon: <UserOutlined />,
     hideInMenu: false,
+    navScope: "workspace",
     requiredAnyPermissions: [
       "job_task:read",
       "job_task:create",
@@ -102,6 +106,7 @@ export const routes: AppRoute[] = [
         name: config.routeKeys.regularTasks.name,
         element: <RegularTasks />,
         hideInMenu: false,
+        navScope: "workspace",
         requiredAnyPermissions: [
           "regular_task:read",
           "regular_task:create",
@@ -115,6 +120,7 @@ export const routes: AppRoute[] = [
         name: config.routeKeys.recurringTasks.name,
         element: <RecurringTasks />,
         hideInMenu: false,
+        navScope: "workspace",
         requiredAnyPermissions: [
           "recurring_task:read",
           "recurring_task:create",
@@ -130,6 +136,7 @@ export const routes: AppRoute[] = [
     name: config.routeKeys.moldManagement.name,
     icon: <ToolOutlined />,
     hideInMenu: false,
+    navScope: "workspace",
     children: [
       {
         path: config.routeKeys.moldList.path,
@@ -137,6 +144,7 @@ export const routes: AppRoute[] = [
         name: config.routeKeys.moldList.name,
         element: <Molds />,
         hideInMenu: false,
+        navScope: "workspace",
         requiredAnyPermissions: ["mold:development:read", "data:view"],
       },
       {
@@ -145,6 +153,7 @@ export const routes: AppRoute[] = [
         name: config.routeKeys.moldDevelopments.name,
         element: <MoldDevelopments />,
         hideInMenu: false,
+        navScope: "workspace",
         requiredAnyPermissions: [
           "mold:development:read",
           "mold:development:create",
@@ -158,6 +167,7 @@ export const routes: AppRoute[] = [
         name: config.routeKeys.moldModifications.name,
         element: <MoldModifications />,
         hideInMenu: false,
+        navScope: "workspace",
         requiredAnyPermissions: [
           "mold:modification:read",
           "mold:modification:create",
@@ -173,6 +183,7 @@ export const routes: AppRoute[] = [
     name: config.routeKeys.products.name,
     icon: <AppstoreOutlined />,
     hideInMenu: false,
+    navScope: "workspace",
     children: [
       {
         path: config.routeKeys.productManagement.path,
@@ -180,14 +191,7 @@ export const routes: AppRoute[] = [
         name: config.routeKeys.productManagement.name,
         element: <ProductManagement />,
         hideInMenu: false,
-        requiredAnyPermissions: ["data:view", "data:manage"],
-      },
-      {
-        path: config.routeKeys.assemblyManagement.path,
-        key: config.routeKeys.assemblyManagement.key,
-        name: config.routeKeys.assemblyManagement.name,
-        element: <AssemblyManagement />,
-        hideInMenu: false,
+        navScope: "workspace",
         requiredAnyPermissions: ["data:view", "data:manage"],
       },
       {
@@ -196,6 +200,7 @@ export const routes: AppRoute[] = [
         name: config.routeKeys.styleManagement.name,
         element: <StyleManagement />,
         hideInMenu: false,
+        navScope: "workspace",
         requiredAnyPermissions: [
           "product_style:read",
           "product_style:create",
@@ -211,6 +216,7 @@ export const routes: AppRoute[] = [
     name: config.routeKeys.business.name,
     icon: <ProjectOutlined />,
     hideInMenu: false,
+    navScope: "workspace",
     children: [
       {
         path: config.routeKeys.projectsManagement.path,
@@ -218,6 +224,7 @@ export const routes: AppRoute[] = [
         name: config.routeKeys.projectsManagement.name,
         element: <Projects />,
         hideInMenu: false,
+        navScope: "workspace",
         requiredAnyPermissions: ["data:view", "data:manage"],
       },
       {
@@ -226,6 +233,7 @@ export const routes: AppRoute[] = [
         name: config.routeKeys.quotationsManagement.name,
         element: <Quotations />,
         hideInMenu: false,
+        navScope: "workspace",
         requiredAnyPermissions: [
           "mold:quotation:read",
           "mold:quotation:create",
@@ -241,6 +249,7 @@ export const routes: AppRoute[] = [
     name: config.routeKeys.partners.name,
     icon: <TeamOutlined />,
     hideInMenu: false,
+    navScope: "workspace",
     children: [
       {
         path: config.routeKeys.customersManagement.path,
@@ -248,6 +257,7 @@ export const routes: AppRoute[] = [
         name: config.routeKeys.customersManagement.name,
         element: <Customers />,
         hideInMenu: false,
+        navScope: "workspace",
         requiredAnyPermissions: ["data:view", "data:manage"],
       },
       {
@@ -256,9 +266,20 @@ export const routes: AppRoute[] = [
         name: config.routeKeys.suppliersManagement.name,
         element: <Suppliers />,
         hideInMenu: false,
+        navScope: "workspace",
         requiredAnyPermissions: ["data:view", "data:manage"],
       },
     ],
+  },
+  {
+    path: config.routeKeys.discover.path,
+    key: config.routeKeys.discover.key,
+    name: config.routeKeys.discover.name,
+    icon: <CompassOutlined />,
+    element: <Discover />,
+    hideInMenu: false,
+    navScope: "global",
+    requiresAuth: true,
   },
   {
     path: config.routeKeys.auth.path,
@@ -267,6 +288,7 @@ export const routes: AppRoute[] = [
     icon: <LoginOutlined />,
     element: <Auth />,
     hideInMenu: true,
+    navScope: "utility",
   },
   {
     path: config.routeKeys.settings.path,
@@ -275,6 +297,7 @@ export const routes: AppRoute[] = [
     icon: <SettingOutlined />,
     element: <Settings />,
     hideInMenu: false,
+    navScope: "utility",
     requiresAuth: true,
   },
   {
@@ -284,6 +307,7 @@ export const routes: AppRoute[] = [
     icon: <UserOutlined />,
     element: <Profile />,
     hideInMenu: true,
+    navScope: "utility",
     requiresAuth: true, // Profile should only be accessible when authenticated
   },
   {
@@ -292,6 +316,7 @@ export const routes: AppRoute[] = [
     name: config.routeKeys.licenseManagement.name,
     element: <LicenseManagement />,
     hideInMenu: true,
+    navScope: "utility",
     requiresAuth: true,
     requiresSuperuser: true,
   },
@@ -301,6 +326,7 @@ export const routes: AppRoute[] = [
     name: config.routeKeys.materials.name,
     icon: <CodeSandboxOutlined />,
     hideInMenu: false,
+    navScope: "workspace",
     requiredAnyPermissions: [
       "plastics_management:read",
       "steel_management:read",
@@ -312,6 +338,7 @@ export const routes: AppRoute[] = [
         name: config.routeKeys.plasticsManagement.name,
         element: <Plastics />,
         hideInMenu: false,
+        navScope: "workspace",
         requiredAnyPermissions: ["plastics_management:read"],
       },
       {
@@ -321,6 +348,7 @@ export const routes: AppRoute[] = [
         requiredAnyPermissions: ["steel_management:read"],
         element: <Steels />,
         hideInMenu: false,
+        navScope: "workspace",
       },
     ],
   },
@@ -330,6 +358,7 @@ export const routes: AppRoute[] = [
     name: config.routeKeys.admin.name,
     icon: <SettingOutlined />,
     hideInMenu: false,
+    navScope: "workspace",
     requiredAnyPermissions: [
       "roles:manage",
       "users:manage",
@@ -346,6 +375,7 @@ export const routes: AppRoute[] = [
         icon: <ScheduleOutlined />,
         element: <BackendCronTask />,
         hideInMenu: false,
+        navScope: "workspace",
         requiresAuth: true,
         requiredAnyPermissions: [
           "backend_cron_task:access",
@@ -360,6 +390,7 @@ export const routes: AppRoute[] = [
         name: config.routeKeys.rolesManagement.name,
         element: <Roles />,
         hideInMenu: false,
+        navScope: "workspace",
         requiredAnyPermissions: ["roles:manage"],
       },
       {
@@ -368,6 +399,7 @@ export const routes: AppRoute[] = [
         name: config.routeKeys.usersManagement.name,
         element: <Users />,
         hideInMenu: false,
+        navScope: "workspace",
         requiredAnyPermissions: ["users:manage"],
       },
       {
@@ -376,6 +408,7 @@ export const routes: AppRoute[] = [
         name: config.routeKeys.positionsManagement.name,
         element: <PositionsManagement />,
         hideInMenu: false,
+        navScope: "workspace",
         requiredAnyPermissions: ["users:manage"],
       },
       {
@@ -384,6 +417,7 @@ export const routes: AppRoute[] = [
         name: config.routeKeys.positionTypesManagement.name,
         element: <PositionTypesManagement />,
         hideInMenu: false,
+        navScope: "workspace",
         requiredAnyPermissions: ["users:manage"],
       },
     ],
@@ -394,6 +428,7 @@ export const routes: AppRoute[] = [
     name: config.routeKeys.myChat.name,
     icon: <WechatOutlined />,
     hideInMenu: false,
+    navScope: "workspace",
     requiredAnyPermissions: ["chat:access"],
     children: [
       {
@@ -403,6 +438,7 @@ export const routes: AppRoute[] = [
         icon: <MessageOutlined />,
         element: <Chat />,
         hideInMenu: false,
+        navScope: "workspace",
         requiredAnyPermissions: ["chat:access"],
       },
       {
@@ -412,6 +448,7 @@ export const routes: AppRoute[] = [
         icon: <ContactsOutlined />,
         element: <Contacts />,
         hideInMenu: false,
+        navScope: "workspace",
         requiredAnyPermissions: ["chat:access"],
       },
       {
@@ -421,6 +458,7 @@ export const routes: AppRoute[] = [
         icon: <StarOutlined />,
         element: <Favorites />,
         hideInMenu: false,
+        navScope: "workspace",
         requiredAnyPermissions: ["chat:access"],
       },
     ],
@@ -469,6 +507,7 @@ export const filterRoutesByAllowedRouteKeys = (
   const canAccess = (route: AppRoute): boolean => {
     if (route.key === config.routeKeys.auth.key) return true;
     if (
+      route.key === config.routeKeys.discover.key ||
       route.key === config.routeKeys.settings.key ||
       route.key === config.routeKeys.profile.key
     ) {
@@ -538,6 +577,52 @@ export const getFirstAccessiblePath = (
       const childPath = getFirstAccessiblePath(route.children, currentPath);
       if (childPath) {
         return childPath;
+      }
+    }
+  }
+
+  return null;
+};
+
+export const getRoutesByNavScope = (
+  routeList: AppRoute[],
+  navScope: NonNullable<AppRoute["navScope"]>,
+): AppRoute[] =>
+  routeList.filter((route) => (route.navScope || "workspace") === navScope);
+
+interface AppRouteMatch {
+  route: AppRoute;
+  fullPath: string;
+  ancestors: AppRoute[];
+}
+
+export const findRouteMatchByPathname = (
+  routeList: AppRoute[],
+  pathname: string,
+  parentPath = "",
+  ancestors: AppRoute[] = [],
+): AppRouteMatch | null => {
+  for (const route of routeList) {
+    const fullPath = joinRoutePath(parentPath, route.path);
+
+    if (
+      matchPath({ path: fullPath, end: true }, pathname) ||
+      matchPath({ path: `${fullPath}/*`, end: false }, pathname)
+    ) {
+      if (route.element) {
+        return { route, fullPath, ancestors };
+      }
+    }
+
+    if (route.children?.length) {
+      const childMatch = findRouteMatchByPathname(
+        route.children,
+        pathname,
+        fullPath,
+        [...ancestors, route],
+      );
+      if (childMatch) {
+        return childMatch;
       }
     }
   }

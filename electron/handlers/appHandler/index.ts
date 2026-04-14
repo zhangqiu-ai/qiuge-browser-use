@@ -18,6 +18,7 @@ interface ServerProfile {
   id: string;
   name: string;
   mode: "local" | "remote";
+  iconKey?: string;
   host: string;
   port: string;
   enabled: boolean;
@@ -35,8 +36,9 @@ const LOCAL_SERVER_PROFILE_ID = "local-server";
 
 const getDefaultLocalServerProfile = (): ServerProfile => ({
   id: LOCAL_SERVER_PROFILE_ID,
-  name: "本机服务器",
+  name: "默认工作台",
   mode: "local",
+  iconKey: "desktop",
   host: "localhost",
   port: "8008",
   enabled: true,
@@ -52,6 +54,13 @@ const normalizeServerProfiles = (profiles: any[]): ServerProfile[] => {
             id: String(profile?.id || "").trim(),
             name: String(profile?.name || "").trim(),
             mode: profile?.mode === "remote" ? "remote" : "local",
+            iconKey:
+              typeof profile?.iconKey === "string" &&
+              profile.iconKey.trim().length > 0
+                ? profile.iconKey.trim()
+                : profile?.mode === "remote"
+                  ? "global"
+                  : "desktop",
             host: String(profile?.host || "localhost").trim() || "localhost",
             port: String(profile?.port || "8008").trim() || "8008",
             enabled: profile?.enabled !== false,
@@ -274,6 +283,12 @@ export const appHandler = {
           (profile.mode === "remote" ? "远程服务器" : "本机服务器"),
       ).trim(),
       mode: profile.mode === "remote" ? "remote" : "local",
+      iconKey:
+        typeof profile.iconKey === "string" && profile.iconKey.trim().length > 0
+          ? profile.iconKey.trim()
+          : profile.mode === "remote"
+            ? "global"
+            : "desktop",
       host: String(profile.host || "localhost").trim() || "localhost",
       port: String(profile.port || "8008").trim() || "8008",
       enabled: profile.enabled !== false,

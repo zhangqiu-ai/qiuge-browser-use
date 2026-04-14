@@ -23,6 +23,9 @@ export const useJobTaskSocket = () => {
   const currentUserId = useAuthStore((state) => state.userInfo?.id);
   const fetchJobTasks = useJobTasksStore((state) => state.fetchJobTasks);
   const fetchUnread = useJobTasksStore((state) => state.fetchUnread);
+  const fetchJobTasksTreeWithArchived = useJobTasksStore(
+    (state) => state.fetchJobTasksTreeWithArchived,
+  );
   const queryParams = useJobTasksStore((state) => state.queryParams);
   const { addNotification, updateWebSocketStatus } = useNotificationStore();
 
@@ -34,6 +37,9 @@ export const useJobTaskSocket = () => {
 
   // 使用 ref 保存最新的 reminderSettings，避免作为依赖导致 WebSocket 重连
   const reminderSettingsRef = useRef(reminderSettings);
+  const queryParamsRef = useRef(queryParams);
+  const reconnectTimerRef = useRef<number | null>(null);
+  const intentionalCloseRef = useRef(false);
 
   // 初始化时加载提醒设置
   useEffect(() => {
@@ -45,6 +51,16 @@ export const useJobTaskSocket = () => {
     reminderSettingsRef.current = reminderSettings;
     console.log("[JobTaskSocket] reminderSettings 已更新:", reminderSettings);
   }, [reminderSettings]);
+
+  useEffect(() => {
+    queryParamsRef.current = queryParams;
+  }, [queryParams]);
+
+  const refreshTaskData = useCallback(() => {
+    void fetchJobTasks(queryParamsRef.current);
+    void fetchJobTasksTreeWithArchived(true);
+    void fetchUnread();
+  }, [fetchJobTasks, fetchJobTasksTreeWithArchived, fetchUnread]);
 
   // 防止短时间内重复处理同一个提醒
   const lastDeadlineReminderRef = useRef<{
@@ -115,13 +131,27 @@ export const useJobTaskSocket = () => {
       return;
     }
 
+    if (reconnectTimerRef.current !== null) {
+      window.clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
+
+    intentionalCloseRef.current = false;
+
+    if (
+      wsRef.current &&
+      (wsRef.current.readyState === WebSocket.OPEN ||
+        wsRef.current.readyState === WebSocket.CONNECTING)
+    ) {
+      return;
+    }
+
     const wsUrl = getEnvironment.getWebSocketUrl(
       config.apiPaths.JobTask.jobTaskWs || "",
       { user_id: currentUserId },
     );
     // console.log("WebSocket URL:", wsUrl);
     wsRef.current = new WebSocket(wsUrl);
-
     wsRef.current.onopen = () => {
       // console.log("WebSocket connected for user:", currentUserId);
       // message.success("任务通知服务已连接");
@@ -160,8 +190,7 @@ export const useJobTaskSocket = () => {
             },
           });
 
-          fetchJobTasks(queryParams); // Refresh task list
-          fetchUnread(); // Refresh unread count
+          refreshTaskData();
         } else if (msg.type === "JOB_TASK_UPDATED") {
           const payload = msg.payload;
 
@@ -184,8 +213,7 @@ export const useJobTaskSocket = () => {
             },
           });
 
-          fetchJobTasks(queryParams); // Refresh task list
-          fetchUnread(); // Refresh unread count
+          refreshTaskData();
         } else if (msg.type === "JOB_TASK_REASSIGNED") {
           const payload = msg.payload;
 
@@ -210,8 +238,7 @@ export const useJobTaskSocket = () => {
             },
           });
 
-          fetchJobTasks(queryParams); // Refresh task list
-          fetchUnread(); // Refresh unread count
+          refreshTaskData();
         } else if (msg.type === "JOB_TASK_STATUS_UPDATE") {
           const { taskId, newStatus, oldStatus, updaterName } = msg.payload;
 
@@ -230,8 +257,7 @@ export const useJobTaskSocket = () => {
             duration: 5,
           });
 
-          fetchJobTasks(queryParams); // Refresh task list
-          fetchUnread(); // Refresh unread count
+          refreshTaskData();
         } else if (msg.type === "DEADLINE_REMINDER") {
           // 处理截止日期提醒
           const { tasks, summary, timestamp } = msg.payload;
@@ -456,13 +482,17 @@ export const useJobTaskSocket = () => {
 
     wsRef.current.onclose = (event) => {
       console.log("WebSocket disconnected:", event.code, event.reason);
+      wsRef.current = null;
       // message.warning("任务通知服务已断开，尝试重连...");
       updateWebSocketStatus({
         connected: false,
         lastDisconnected: new Date().toISOString(),
       });
+      if (intentionalCloseRef.current) {
+        return;
+      }
       // Reconnect after a delay
-      setTimeout(() => {
+      reconnectTimerRef.current = window.setTimeout(() => {
         updateWebSocketStatus({
           reconnectAttempts:
             (useNotificationStore.getState().wsStatus.reconnectAttempts || 0) +
@@ -483,13 +513,12 @@ export const useJobTaskSocket = () => {
     };
   }, [
     currentUserId,
-    fetchJobTasks,
     fetchUnread,
-    queryParams,
     addNotification,
     updateWebSocketStatus,
     playNotificationSound,
     showAntdDeadlineNotification,
+    refreshTaskData,
   ]);
 
   // 监听通知操作回调
@@ -517,20 +546,25 @@ export const useJobTaskSocket = () => {
       }
 
       // 刷新数据
-      fetchJobTasks(queryParams);
-      fetchUnread();
+      refreshTaskData();
     });
 
     return () => {
       unsubscribe?.();
     };
-  }, [fetchJobTasks, fetchUnread, queryParams, navigate]);
+  }, [fetchUnread, navigate, refreshTaskData]);
 
   useEffect(() => {
     connectWebSocket();
 
     return () => {
+      intentionalCloseRef.current = true;
+      if (reconnectTimerRef.current !== null) {
+        window.clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
       wsRef.current?.close();
+      wsRef.current = null;
     };
   }, [connectWebSocket]);
 };

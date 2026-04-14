@@ -128,7 +128,7 @@ export class JobTaskService {
 
     const safe: JobTaskCreate = {
       title: data.title,
-      task_content: data.task_content,
+      task_content: data.task_content?.trim() || "",
       task_type: data.task_type || JobTaskType.OTHER,
       priority: data.priority || JobTaskPriority.MEDIUM,
       notes: data.notes,
@@ -295,7 +295,8 @@ export class JobTaskService {
     };
 
     if ("title" in data) updateData.title = data.title;
-    if ("task_content" in data) updateData.task_content = data.task_content;
+    if ("task_content" in data)
+      updateData.task_content = data.task_content?.trim() || "";
     if ("task_type" in data) updateData.task_type = data.task_type;
     if ("priority" in data) updateData.priority = data.priority;
     if ("notes" in data) updateData.notes = data.notes ?? null;

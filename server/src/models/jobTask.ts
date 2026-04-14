@@ -51,7 +51,7 @@ export interface JobTaskCreate {
   parent_task_id?: string | null;
 
   title: string;
-  task_content: string;
+  task_content?: string | null;
   task_type?: string;
   priority?: string;
   notes?: string;

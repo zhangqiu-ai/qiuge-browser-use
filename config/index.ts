@@ -18,6 +18,11 @@ const config = {
       key: "dashboard",
       name: "menu.dashboard",
     },
+    discover: {
+      path: "/discover",
+      key: "discover",
+      name: "menu.discover",
+    },
 
     partners: {
       path: "/partners",
@@ -94,11 +99,6 @@ const config = {
       path: "/products",
       key: "products",
       name: "menu.products",
-    },
-    assemblyManagement: {
-      path: "assembly-management",
-      key: "assembly-management",
-      name: "menu.assembly-management",
     },
     styleManagement: {
       path: "style-management",

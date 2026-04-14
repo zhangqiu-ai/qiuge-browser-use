@@ -69,6 +69,28 @@ Read it before building or redesigning any user-facing screen.
 - Make transitions between major screens feel continuous and spatially coherent.
 - When a screen has a lot of structure, use cards, sections, tabs, drawers, and overlays to separate intent instead of adding more text.
 
+## 页面配色规则
+
+- 新页面必须先归类为 `management` 或 `overview`，禁止页面自行发明第三种页面基线。
+- `management` 页面用于列表、表格、筛选、抽屉、模态、详情等业务管理场景；主画布、工具栏、主面板、空态面板都必须消费共享语义表面。
+- `overview` 页面用于仪表盘、统计总览、任务概览、跨模块摘要等场景；允许保留更强的层级变化，但仍只能使用共享 token 和共享页面原语。
+- 页面代码只能消费根主题 token、Ant Design token 或共享主题类，禁止在页面内继续写死自己的背景层级、渐变层级和暗色分支。
+- 允许保留的视觉特例只有三类：启动/欢迎类插画页、非业务语义的品牌映射色、聊天气泡等交互语义色；其余例外都必须进入显式 allowlist。
+- 页面交付时必须同时检查主画布、工具栏、表格头、空态、抽屉、弹层、下拉层和滚动条，不能只改主体区域。
+
+## 中英文与文案规则
+
+- 所有用户可见文案必须先建 `zh-CN` / `en-US` key，再进入组件实现；禁止先写死中文或英文，后续再补。
+- 路由与菜单继续使用 `menu.*`；页面正文、按钮、表头、空态、提示、校验、确认框、通知文案必须进入业务 namespace 或 `common.*`。
+- 共享动作、状态、空态、校验词必须优先复用：
+  - `common.actions.*`
+  - `common.status.*`
+  - `common.empty.*`
+  - `common.validation.*`
+- 中文默认使用简洁业务表达，不写口语化解释；英文使用产品化 UI 文案，不做逐字硬翻。
+- 同一语义只保留一套 key，不允许页面各自维护“重置 / Reset / 清空”这类并行叫法。
+- 新增页面或新弹层时，中英文必须同步补齐；语言适配不是后补任务，而是页面交付的一部分。
+
 ## UI Delivery Checklist
 
 - Start by defining the main surface, secondary surface, and action surface.

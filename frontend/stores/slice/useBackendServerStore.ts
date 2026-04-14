@@ -10,8 +10,9 @@ const LOCAL_SERVER_PROFILE_ID = "local-server";
 
 const getDefaultLocalServerProfile = (): ServerProfile => ({
   id: LOCAL_SERVER_PROFILE_ID,
-  name: "本机服务器",
+  name: "默认工作台",
   mode: "local",
+  iconKey: "desktop",
   host: "localhost",
   port: "8008",
   enabled: true,
@@ -28,6 +29,12 @@ const normalizeProfiles = (profiles: ServerProfile[]): ServerProfile[] => {
           (profile): ServerProfile => ({
             ...profile,
             mode: profile.mode === "remote" ? "remote" : "local",
+            iconKey:
+              typeof profile.iconKey === "string" && profile.iconKey.trim()
+                ? profile.iconKey.trim()
+                : profile.mode === "remote"
+                  ? "global"
+                  : "desktop",
             enabled: profile.enabled !== false,
             isBuiltIn: !!profile.isBuiltIn,
             host: profile.host || "localhost",

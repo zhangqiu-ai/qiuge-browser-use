@@ -21,6 +21,7 @@ export interface ServerProfile {
   id: string;
   name: string;
   mode: "local" | "remote";
+  iconKey?: string;
   host: string;
   port: string;
   enabled: boolean;

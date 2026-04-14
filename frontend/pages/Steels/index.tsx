@@ -1,4 +1,5 @@
 import { useEffect, useState, memo, useCallback } from "react";
+import type { CSSProperties } from "react";
 import {
   Table,
   Alert,
@@ -18,6 +19,7 @@ import {
 } from "antd";
 import type { TableProps } from "antd";
 import { PlusOutlined, EditOutlined, DeleteOutlined } from "@ant-design/icons";
+import { useTranslation } from "react-i18next";
 import { useSteelsStore } from "../../stores/slice/useSteelsStore";
 import type { Steel, SteelCreate } from "../../api/slice/steel/types";
 import {
@@ -30,6 +32,7 @@ const { confirm } = Modal;
 const { TextArea } = Input;
 
 export const Steels = memo(() => {
+  const { t } = useTranslation();
   const {
     steels,
     isLoading,
@@ -124,7 +127,11 @@ export const Steels = memo(() => {
 
       // 确保必需字段存在
       if (!cleanData.material_code || !cleanData.material_name) {
-        message.error("Material code and name are required");
+        message.error(
+          t("common.validation.pleaseEnter", {
+            field: `${t("common.fields.materialCode")} / ${t("common.fields.materialName")}`,
+          }),
+        );
         return;
       }
 
@@ -148,11 +155,11 @@ export const Steels = memo(() => {
 
   const handleDelete = (id: string) => {
     confirm({
-      title: "Are you sure you want to delete this steel?",
-      content: "This action cannot be undone.",
-      okText: "Yes",
+      title: t("steels.deleteTitle"),
+      content: t("steels.deleteContent"),
+      okText: t("common.status.yes"),
       okType: "danger",
-      cancelText: "No",
+      cancelText: t("common.status.no"),
       onOk() {
         deleteSteel(id);
       },
@@ -192,19 +199,19 @@ export const Steels = memo(() => {
 
   const columns: TableProps<Steel>["columns"] = [
     {
-      title: "材料编码",
+      title: t("common.fields.materialCode"),
       dataIndex: "material_code",
       key: "material_code",
       width: 120,
     },
     {
-      title: "材料名称",
+      title: t("common.fields.materialName"),
       dataIndex: "material_name",
       key: "material_name",
       width: 200,
     },
     {
-      title: "钢材类型",
+      title: t("common.fields.steelType"),
       dataIndex: "steel_type",
       key: "steel_type",
       width: 120,
@@ -212,56 +219,66 @@ export const Steels = memo(() => {
         steelType ? <Tag color="blue">{steelType}</Tag> : "-",
     },
     {
-      title: "材质标准",
+      title: t("common.fields.materialStandard"),
       dataIndex: "material_standard",
       key: "material_standard",
       width: 120,
     },
     {
-      title: "密度",
+      title: t("common.fields.density"),
       dataIndex: "density",
       key: "density",
       width: 100,
       render: (density: number) => (density ? `${density} g/cm³` : "-"),
     },
     {
-      title: "单价",
+      title: t("common.fields.unitPrice"),
       dataIndex: "unit_price",
       key: "unit_price",
       width: 120,
       render: (price: number) => (price ? `¥${price.toFixed(2)}` : "-"),
     },
     {
-      title: "状态",
+      title: t("common.fields.status"),
       dataIndex: "status",
       key: "status",
       width: 100,
       render: (status: string) => {
-        const statusConfig: Record<string, { color: string; text: string }> = {
-          available: { color: "green", text: "可用" },
-          reserved: { color: "orange", text: "预留" },
-          used: { color: "red", text: "已使用" },
-          scrapped: { color: "gray", text: "报废" },
-          maintenance: { color: "blue", text: "维护中" },
-        };
+        const statusConfig: Record<string, { color: string; textKey: string }> =
+          {
+            available: { color: "green", textKey: "common.status.available" },
+            reserved: { color: "orange", textKey: "common.status.reserved" },
+            used: { color: "red", textKey: "common.status.used" },
+            scrapped: { color: "default", textKey: "common.status.scrapped" },
+            maintenance: {
+              color: "blue",
+              textKey: "common.status.maintenance",
+            },
+          };
         const config = statusConfig[status] || {
           color: "default",
-          text: status,
+          textKey: status,
         };
-        return <Tag color={config.color}>{config.text}</Tag>;
+        return (
+          <Tag color={config.color}>
+            {config.textKey.includes(".") ? t(config.textKey) : config.textKey}
+          </Tag>
+        );
       },
     },
     {
-      title: "启用状态",
+      title: t("common.status.active"),
       dataIndex: "is_active",
       key: "is_active",
       width: 80,
       render: (isActive: boolean) => (
-        <Tag color={isActive ? "green" : "red"}>{isActive ? "是" : "否"}</Tag>
+        <Tag color={isActive ? "green" : "red"}>
+          {isActive ? t("common.status.yes") : t("common.status.no")}
+        </Tag>
       ),
     },
     {
-      title: "操作",
+      title: t("common.fields.actions"),
       key: "actions",
       width: 150,
       fixed: "right",
@@ -272,7 +289,7 @@ export const Steels = memo(() => {
             icon={<EditOutlined />}
             onClick={() => showDrawer(record)}
           >
-            编辑
+            {t("common.actions.edit")}
           </Button>
           <Button
             type="link"
@@ -280,7 +297,7 @@ export const Steels = memo(() => {
             icon={<DeleteOutlined />}
             onClick={() => handleDelete(record.id)}
           >
-            删除
+            {t("common.actions.delete")}
           </Button>
         </Space>
       ),
@@ -288,24 +305,25 @@ export const Steels = memo(() => {
   ];
 
   if (error) {
-    return <Alert message="错误" description={error} type="error" showIcon />;
+    return (
+      <Alert
+        message={t("backendCronTask.error")}
+        description={error}
+        type="error"
+        showIcon
+      />
+    );
   }
 
+  const toolbarColStyle: CSSProperties = { textAlign: "right" };
+
   return (
-    <div style={{ padding: 24 }}>
-      {/* Search and Filter */}
-      <div
-        style={{
-          marginBottom: 16,
-          background: "#fafafa",
-          padding: 16,
-          borderRadius: 6,
-        }}
-      >
+    <div className="theme-page theme-page--management">
+      <div className="theme-page-toolbar">
         <Row gutter={16} align="middle">
           <Col span={8}>
             <Input
-              placeholder="搜索材料编码或名称"
+              placeholder={t("steels.searchPlaceholder")}
               value={searchText}
               onChange={(e) => handleSearchChange(e.target.value)}
               onPressEnter={handleSearch}
@@ -313,7 +331,7 @@ export const Steels = memo(() => {
           </Col>
           <Col span={4}>
             <Select
-              placeholder="钢材类型"
+              placeholder={t("common.fields.steelType")}
               value={filterSteelType}
               onChange={(value) => {
                 setFilterSteelType(value);
@@ -332,7 +350,7 @@ export const Steels = memo(() => {
           </Col>
           <Col span={4}>
             <Select
-              placeholder="状态"
+              placeholder={t("common.fields.status")}
               value={filterStatus}
               onChange={(value) => {
                 setFilterStatus(value);
@@ -349,18 +367,18 @@ export const Steels = memo(() => {
               ))}
             </Select>
           </Col>
-          <Col span={8} style={{ textAlign: "right" }}>
+          <Col span={8} style={toolbarColStyle}>
             <Space>
               <Button type="primary" onClick={handleSearch}>
-                搜索
+                {t("common.actions.search")}
               </Button>
-              <Button onClick={handleReset}>重置</Button>
+              <Button onClick={handleReset}>{t("common.actions.reset")}</Button>
               <Button
                 type="primary"
                 icon={<PlusOutlined />}
                 onClick={() => showDrawer(null)}
               >
-                添加钢料
+                {t("steels.addSteel")}
               </Button>
             </Space>
           </Col>
@@ -368,6 +386,7 @@ export const Steels = memo(() => {
       </div>
 
       <Table
+        className="theme-page-panel theme-entity-table"
         columns={columns}
         dataSource={steels}
         loading={isLoading}
@@ -379,8 +398,7 @@ export const Steels = memo(() => {
           total: pagination.total,
           showSizeChanger: true,
           showQuickJumper: true,
-          showTotal: (total, range) =>
-            `${range[0]}-${range[1]} of ${total} items`,
+          showTotal: (total, range) => `${range[0]}-${range[1]} / ${total}`,
           onChange: setPage,
           onShowSizeChange: (size) => setPageSize(size),
         }}
@@ -389,7 +407,7 @@ export const Steels = memo(() => {
       <Drawer
         title={
           <div style={formOverlayTitleTextStyle}>
-            {editingSteel ? "编辑钢料" : "添加钢料"}
+            {editingSteel ? t("steels.editSteel") : t("steels.addSteel")}
           </div>
         }
         width={600}
@@ -401,14 +419,14 @@ export const Steels = memo(() => {
         extra={
           <Space>
             <Button onClick={onDrawerClose} style={overlayActionButtonStyle}>
-              取消
+              {t("common.actions.cancel")}
             </Button>
             <Button
               onClick={() => form.submit()}
               type="primary"
               style={overlayActionButtonStyle}
             >
-              提交
+              {t("common.actions.submit")}
             </Button>
           </Space>
         }
@@ -418,28 +436,50 @@ export const Steels = memo(() => {
             <Col span={12}>
               <Form.Item
                 name="material_code"
-                label="材料编码"
-                rules={[{ required: true, message: "请输入材料编码" }]}
+                label={t("common.fields.materialCode")}
+                rules={[
+                  {
+                    required: true,
+                    message: t("common.validation.pleaseEnter", {
+                      field: t("common.fields.materialCode"),
+                    }),
+                  },
+                ]}
               >
-                <Input placeholder="请输入材料编码" />
+                <Input
+                  placeholder={t("common.validation.pleaseEnter", {
+                    field: t("common.fields.materialCode"),
+                  })}
+                />
               </Form.Item>
             </Col>
             <Col span={12}>
               <Form.Item
                 name="material_name"
-                label="材料名称"
-                rules={[{ required: true, message: "请输入材料名称" }]}
+                label={t("common.fields.materialName")}
+                rules={[
+                  {
+                    required: true,
+                    message: t("common.validation.pleaseEnter", {
+                      field: t("common.fields.materialName"),
+                    }),
+                  },
+                ]}
               >
-                <Input placeholder="请输入材料名称" />
+                <Input
+                  placeholder={t("common.validation.pleaseEnter", {
+                    field: t("common.fields.materialName"),
+                  })}
+                />
               </Form.Item>
             </Col>
           </Row>
 
           <Row gutter={16}>
             <Col span={12}>
-              <Form.Item name="steel_type" label="钢材类型">
+              <Form.Item name="steel_type" label={t("common.fields.steelType")}>
                 <Select
-                  placeholder="选择或输入钢材类型"
+                  placeholder={t("steels.selectSteelType")}
                   allowClear
                   showSearch
                   mode="tags"
@@ -456,17 +496,26 @@ export const Steels = memo(() => {
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item name="material_standard" label="材质标准">
-                <Input placeholder="请输入材质标准" />
+              <Form.Item
+                name="material_standard"
+                label={t("common.fields.materialStandard")}
+              >
+                <Input
+                  placeholder={t("common.validation.pleaseEnter", {
+                    field: t("common.fields.materialStandard"),
+                  })}
+                />
               </Form.Item>
             </Col>
           </Row>
 
           <Row gutter={16}>
             <Col span={12}>
-              <Form.Item name="density" label="密度 (g/cm³)">
+              <Form.Item name="density" label={t("steels.densityUnit")}>
                 <InputNumber
-                  placeholder="请输入密度"
+                  placeholder={t("common.validation.pleaseEnter", {
+                    field: t("common.fields.density"),
+                  })}
                   style={{ width: "100%" }}
                   min={0}
                   step={0.01}
@@ -475,9 +524,11 @@ export const Steels = memo(() => {
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item name="unit_price" label="单价 (¥)">
+              <Form.Item name="unit_price" label={t("steels.unitPriceUnit")}>
                 <InputNumber
-                  placeholder="请输入单价"
+                  placeholder={t("common.validation.pleaseEnter", {
+                    field: t("common.fields.unitPrice"),
+                  })}
                   style={{ width: "100%" }}
                   min={0}
                   step={0.01}
@@ -489,13 +540,20 @@ export const Steels = memo(() => {
 
           <Row gutter={16}>
             <Col span={12}>
-              <Form.Item name="surface_treatment" label="表面处理">
-                <Input placeholder="请输入表面处理方式" />
+              <Form.Item
+                name="surface_treatment"
+                label={t("common.fields.surfaceTreatment")}
+              >
+                <Input placeholder={t("steels.surfaceTreatmentPlaceholder")} />
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item name="status" label="状态" initialValue="available">
-                <Select placeholder="请选择状态" allowClear>
+              <Form.Item
+                name="status"
+                label={t("common.fields.status")}
+                initialValue="available"
+              >
+                <Select placeholder={t("steels.selectStatus")} allowClear>
                   {steelStatuses.map((status) => (
                     <Select.Option key={status.value} value={status.value}>
                       {status.label}
@@ -508,9 +566,9 @@ export const Steels = memo(() => {
 
           <Row gutter={16}>
             <Col span={12}>
-              <Form.Item name="supplier_id" label="供应商">
+              <Form.Item name="supplier_id" label={t("common.fields.supplier")}>
                 <Select
-                  placeholder="请选择供应商"
+                  placeholder={t("steels.selectSupplier")}
                   allowClear
                   showSearch
                   loading={isLoadingSuppliers}
@@ -532,8 +590,13 @@ export const Steels = memo(() => {
 
           <Row gutter={16}>
             <Col span={24}>
-              <Form.Item name="notes" label="备注">
-                <TextArea rows={3} placeholder="请输入备注信息" />
+              <Form.Item name="notes" label={t("common.fields.notes")}>
+                <TextArea
+                  rows={3}
+                  placeholder={t("common.validation.pleaseEnter", {
+                    field: t("common.fields.notes"),
+                  })}
+                />
               </Form.Item>
             </Col>
           </Row>
@@ -542,11 +605,14 @@ export const Steels = memo(() => {
             <Col span={12}>
               <Form.Item
                 name="is_active"
-                label="启用状态"
+                label={t("common.status.active")}
                 valuePropName="checked"
                 initialValue={true}
               >
-                <Switch checkedChildren="启用" unCheckedChildren="停用" />
+                <Switch
+                  checkedChildren={t("common.status.active")}
+                  unCheckedChildren={t("common.status.inactive")}
+                />
               </Form.Item>
             </Col>
           </Row>

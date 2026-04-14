@@ -1,4 +1,5 @@
 import { useEffect, useState, memo, useCallback } from "react";
+import type { CSSProperties } from "react";
 import {
   Table,
   Spin,
@@ -14,6 +15,7 @@ import {
 } from "antd";
 import type { TableProps } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
+import { useTranslation } from "react-i18next";
 import { useCustomerStore } from "../../stores/slice/useCustomerStore";
 import { Customer } from "../../api/slice/customer/types";
 import {
@@ -25,6 +27,7 @@ import {
 const { confirm } = Modal;
 
 export const Customers = memo(() => {
+  const { t } = useTranslation();
   const {
     customers,
     count,
@@ -80,20 +83,20 @@ export const Customers = memo(() => {
         await createCustomer(values);
       }
       onDrawerClose();
-    } catch (e) {
-      // Error is already handled by the store
+    } catch {
+      return;
     }
   };
 
   const handleDelete = (id: string) => {
     confirm({
-      title: "确定要删除此客户吗？",
-      content: "此操作无法撤销。",
+      title: t("customers.deleteTitle"),
+      content: t("customers.deleteContent"),
       onOk: async () => {
         try {
           await deleteCustomer(id);
-        } catch (e) {
-          // Error is already handled by the store
+        } catch {
+          return;
         }
       },
     });
@@ -129,35 +132,35 @@ export const Customers = memo(() => {
 
   const columns: TableProps<Customer>["columns"] = [
     {
-      title: "客户名称",
+      title: t("common.fields.customerName"),
       dataIndex: "name",
       key: "name",
     },
     {
-      title: "联系人",
+      title: t("common.fields.contactName"),
       dataIndex: "contact_name",
       key: "contact_name",
     },
     {
-      title: "邮箱",
+      title: t("common.fields.email"),
       dataIndex: "email",
       key: "email",
     },
     {
-      title: "电话",
+      title: t("common.fields.phone"),
       dataIndex: "phone",
       key: "phone",
     },
     {
-      title: "操作",
+      title: t("common.fields.actions"),
       key: "action",
       render: (_, record) => (
         <Space size="middle">
           <Button type="link" onClick={() => showDrawer(record)}>
-            编辑
+            {t("common.actions.edit")}
           </Button>
           <Button type="link" danger onClick={() => handleDelete(record.id)}>
-            删除
+            {t("common.actions.delete")}
           </Button>
         </Space>
       ),
@@ -165,39 +168,40 @@ export const Customers = memo(() => {
   ];
 
   if (error) {
-    return <Alert message="错误" description={error} type="error" showIcon />;
+    return (
+      <Alert
+        message={t("backendCronTask.error")}
+        description={error}
+        type="error"
+        showIcon
+      />
+    );
   }
 
+  const toolbarColStyle: CSSProperties = { textAlign: "right" };
+
   return (
-    <div style={{ padding: 24 }}>
-      {/* 搜索和操作区域 */}
-      <div
-        style={{
-          marginBottom: 16,
-          background: "#fafafa",
-          padding: 16,
-          borderRadius: 6,
-        }}
-      >
+    <div className="theme-page theme-page--management">
+      <div className="theme-page-toolbar">
         <Row gutter={16} align="middle">
           <Col span={16}>
             <Input.Search
-              placeholder="搜索客户名称或联系人"
+              placeholder={t("customers.searchPlaceholder")}
               allowClear
               value={searchText}
               onChange={(e) => handleSearchChange(e.target.value)}
               onSearch={handleSearch}
             />
           </Col>
-          <Col span={8} style={{ textAlign: "right" }}>
+          <Col span={8} style={toolbarColStyle}>
             <Space>
-              <Button onClick={handleReset}>重置</Button>
+              <Button onClick={handleReset}>{t("common.actions.reset")}</Button>
               <Button
                 type="primary"
                 icon={<PlusOutlined />}
                 onClick={() => showDrawer(null)}
               >
-                添加客户
+                {t("customers.addCustomer")}
               </Button>
             </Space>
           </Col>
@@ -205,6 +209,7 @@ export const Customers = memo(() => {
       </div>
       <Spin spinning={isLoading}>
         <Table
+          className="theme-page-panel theme-entity-table"
           columns={columns}
           dataSource={customers}
           rowKey="id"
@@ -220,7 +225,9 @@ export const Customers = memo(() => {
       <Drawer
         title={
           <div style={formOverlayTitleTextStyle}>
-            {editingCustomer ? "编辑客户" : "添加客户"}
+            {editingCustomer
+              ? t("customers.editCustomer")
+              : t("customers.addCustomer")}
           </div>
         }
         width={720}
@@ -232,14 +239,14 @@ export const Customers = memo(() => {
         extra={
           <Space>
             <Button onClick={onDrawerClose} style={overlayActionButtonStyle}>
-              取消
+              {t("common.actions.cancel")}
             </Button>
             <Button
               onClick={() => form.submit()}
               type="primary"
               style={overlayActionButtonStyle}
             >
-              提交
+              {t("common.actions.submit")}
             </Button>
           </Space>
         }
@@ -249,19 +256,41 @@ export const Customers = memo(() => {
             <Col span={12}>
               <Form.Item
                 name="name"
-                label="客户名称"
-                rules={[{ required: true, message: "请输入客户名称" }]}
+                label={t("common.fields.customerName")}
+                rules={[
+                  {
+                    required: true,
+                    message: t("common.validation.pleaseEnter", {
+                      field: t("common.fields.customerName"),
+                    }),
+                  },
+                ]}
               >
-                <Input placeholder="请输入客户名称" />
+                <Input
+                  placeholder={t("common.validation.pleaseEnter", {
+                    field: t("common.fields.customerName"),
+                  })}
+                />
               </Form.Item>
             </Col>
             <Col span={12}>
               <Form.Item
                 name="contact_name"
-                label="联系人"
-                rules={[{ required: true, message: "请输入联系人姓名" }]}
+                label={t("common.fields.contactName")}
+                rules={[
+                  {
+                    required: true,
+                    message: t("common.validation.pleaseEnter", {
+                      field: t("common.fields.contactName"),
+                    }),
+                  },
+                ]}
               >
-                <Input placeholder="请输入联系人姓名" />
+                <Input
+                  placeholder={t("common.validation.pleaseEnter", {
+                    field: t("common.fields.contactName"),
+                  })}
+                />
               </Form.Item>
             </Col>
           </Row>
@@ -269,29 +298,47 @@ export const Customers = memo(() => {
             <Col span={12}>
               <Form.Item
                 name="email"
-                label="邮箱地址"
-                rules={[{ type: "email", message: "邮箱格式不正确" }]}
+                label={t("common.fields.email")}
+                rules={[{ type: "email", message: t("invalidEmail") }]}
               >
-                <Input placeholder="请输入邮箱地址" />
+                <Input
+                  placeholder={t("common.validation.pleaseEnter", {
+                    field: t("common.fields.email"),
+                  })}
+                />
               </Form.Item>
             </Col>
             <Col span={12}>
-              <Form.Item name="phone" label="联系电话">
-                <Input placeholder="请输入联系电话" />
+              <Form.Item name="phone" label={t("common.fields.phone")}>
+                <Input
+                  placeholder={t("common.validation.pleaseEnter", {
+                    field: t("common.fields.phone"),
+                  })}
+                />
               </Form.Item>
             </Col>
           </Row>
           <Row gutter={16}>
             <Col span={24}>
-              <Form.Item name="address" label="客户地址">
-                <Input.TextArea rows={4} placeholder="请输入客户地址" />
+              <Form.Item name="address" label={t("common.fields.address")}>
+                <Input.TextArea
+                  rows={4}
+                  placeholder={t("common.validation.pleaseEnter", {
+                    field: t("common.fields.address"),
+                  })}
+                />
               </Form.Item>
             </Col>
           </Row>
           <Row gutter={16}>
             <Col span={24}>
-              <Form.Item name="notes" label="备注信息">
-                <Input.TextArea rows={4} placeholder="请输入备注信息" />
+              <Form.Item name="notes" label={t("common.fields.notes")}>
+                <Input.TextArea
+                  rows={4}
+                  placeholder={t("common.validation.pleaseEnter", {
+                    field: t("common.fields.notes"),
+                  })}
+                />
               </Form.Item>
             </Col>
           </Row>

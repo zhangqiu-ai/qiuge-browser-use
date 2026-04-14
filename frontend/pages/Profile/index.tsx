@@ -32,6 +32,27 @@ import type { UpdateUserInfo } from "../../api/slice/auth/types";
 const { Title, Text } = Typography;
 const { TabPane } = Tabs;
 
+const PROFILE_TIER_STYLES: Record<
+  string,
+  { label: string; className: string; descriptionKey: string }
+> = {
+  free: {
+    label: "FREE",
+    className: "is-free",
+    descriptionKey: "profilePage.tierDescriptions.free",
+  },
+  plus: {
+    label: "PLUS",
+    className: "is-plus",
+    descriptionKey: "profilePage.tierDescriptions.plus",
+  },
+  pro: {
+    label: "PRO",
+    className: "is-pro",
+    descriptionKey: "profilePage.tierDescriptions.pro",
+  },
+};
+
 export const Profile = () => {
   const { t } = useTranslation();
   const userInfo = useAuthStore((state) => state.userInfo);
@@ -46,6 +67,10 @@ export const Profile = () => {
   const [sendingCode, setSendingCode] = useState(false);
   const [countdown, setCountdown] = useState(0);
   const [resetPasswordLoading, setResetPasswordLoading] = useState(false);
+
+  const packageKey = userInfo?.package_key?.toLowerCase() || "free";
+  const packageMeta =
+    PROFILE_TIER_STYLES[packageKey] || PROFILE_TIER_STYLES.free;
 
   useEffect(() => {
     let timer: NodeJS.Timeout;
@@ -295,6 +320,28 @@ export const Profile = () => {
                   >
                     {userInfo.nickname || userInfo.username}
                   </Title>
+                  <div
+                    className={`profile-tier-showcase mt-4 w-full ${packageMeta.className}`}
+                  >
+                    <Text className="profile-tier-showcase__eyebrow">
+                      {t("profilePage.accountTier")}
+                    </Text>
+                    <div className="profile-tier-showcase__header">
+                      <span
+                        className={`profile-tier-showcase__badge ${packageMeta.className}`}
+                      >
+                        {userInfo.package_name || packageMeta.label}
+                      </span>
+                      {userInfo.role_name ? (
+                        <span className="profile-tier-showcase__role">
+                          {userInfo.role_name}
+                        </span>
+                      ) : null}
+                    </div>
+                    <Text className="profile-tier-showcase__description">
+                      {t(packageMeta.descriptionKey)}
+                    </Text>
+                  </div>
                 </div>
 
                 <div className="flex-1">
