@@ -30,6 +30,10 @@ export interface ServerProfile {
   lastActivatedAt?: string;
 }
 
+interface TestServerProfileOptions {
+  timeoutMs?: number;
+}
+
 export const appIpc = {
   // 获取 App 版本
   getAppVersion: async () => {
@@ -170,7 +174,14 @@ export const appIpc = {
     );
   },
 
-  testServerProfile: async (profile: Partial<ServerProfile>) => {
-    return await window.ipcRenderer.invoke(appKeys.testServerProfile, profile);
+  testServerProfile: async (
+    profile: Partial<ServerProfile>,
+    options?: TestServerProfileOptions,
+  ) => {
+    return await window.ipcRenderer.invoke(
+      appKeys.testServerProfile,
+      profile,
+      options,
+    );
   },
 };

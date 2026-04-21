@@ -8,6 +8,7 @@ import {
   jobTaskHandler,
   notificationHandler,
   databaseHandler,
+  fileAssistantHandler,
 } from ".";
 import config from "../../config";
 import { NotificationData } from "./notificationHandler";
@@ -29,6 +30,7 @@ const mainHandle = (mainWindow: BrowserWindow) => {
     sysKeys,
     jobTaskKeys,
     notificationKeys,
+    fileAssistantKeys,
     databaseKeys,
   } = config.ipcKeys;
   [
@@ -40,6 +42,7 @@ const mainHandle = (mainWindow: BrowserWindow) => {
     ...Object.values(sysKeys),
     ...Object.values(jobTaskKeys),
     ...Object.values(notificationKeys),
+    ...Object.values(fileAssistantKeys),
     ...Object.values(databaseKeys),
   ].forEach((key) => {
     if (typeof key === "string") {
@@ -58,6 +61,10 @@ const mainHandle = (mainWindow: BrowserWindow) => {
       return await filesHandler.moveDir(sourceDir, targetDir);
     },
   );
+
+  ipcMain.handle(dirKeys.getDirList, async (_event, dirPath: string) => {
+    return await filesHandler.getDirList(dirPath);
+  });
 
   ipcMain.handle(
     dirKeys.openFileDirectory,
@@ -221,9 +228,18 @@ const mainHandle = (mainWindow: BrowserWindow) => {
     },
   );
 
-  ipcMain.handle(appKeys.testServerProfile, async (_event, profile: any) => {
-    return await appHandler.testServerProfile(profile);
-  });
+  ipcMain.handle(
+    appKeys.testServerProfile,
+    async (
+      _event,
+      profile: any,
+      options?: {
+        timeoutMs?: number;
+      },
+    ) => {
+      return await appHandler.testServerProfile(profile, options);
+    },
+  );
 
   ipcMain.handle(sysKeys.openExternalLink, async (_event, url: string) => {
     try {
@@ -352,6 +368,171 @@ const mainHandle = (mainWindow: BrowserWindow) => {
   ipcMain.handle(databaseKeys.getDatabaseSize, async () => {
     return await databaseHandler.getDatabaseSize();
   });
+
+  ipcMain.handle(
+    fileAssistantKeys.testConnection,
+    async (_event, site: any) => {
+      return await fileAssistantHandler.testConnection(site);
+    },
+  );
+
+  ipcMain.handle(fileAssistantKeys.connect, async (_event, site: any) => {
+    return await fileAssistantHandler.connect(site);
+  });
+
+  ipcMain.handle(
+    fileAssistantKeys.disconnect,
+    async (_event, siteId: string) => {
+      return await fileAssistantHandler.disconnect(siteId);
+    },
+  );
+
+  ipcMain.handle(
+    fileAssistantKeys.listLocal,
+    async (_event, localPath?: string) => {
+      return await fileAssistantHandler.listLocal(localPath);
+    },
+  );
+
+  ipcMain.handle(
+    fileAssistantKeys.copyLocalEntriesToDirectory,
+    async (_event, sourcePaths: string[], targetDirectory: string) => {
+      return await fileAssistantHandler.copyLocalEntriesToDirectory(
+        sourcePaths,
+        targetDirectory,
+      );
+    },
+  );
+
+  ipcMain.handle(
+    fileAssistantKeys.listRemote,
+    async (_event, siteId: string, remotePath?: string) => {
+      return await fileAssistantHandler.listRemote(siteId, remotePath);
+    },
+  );
+
+  ipcMain.handle(fileAssistantKeys.selectLocalDirectory, async () => {
+    return await fileAssistantHandler.selectLocalDirectory();
+  });
+
+  ipcMain.handle(
+    fileAssistantKeys.mkdir,
+    async (
+      _event,
+      siteId: string,
+      target: "local" | "remote",
+      targetPath: string,
+    ) => {
+      return await fileAssistantHandler.mkdir(siteId, target, targetPath);
+    },
+  );
+
+  ipcMain.handle(
+    fileAssistantKeys.rename,
+    async (
+      _event,
+      siteId: string,
+      target: "local" | "remote",
+      fromPath: string,
+      toPath: string,
+    ) => {
+      return await fileAssistantHandler.rename(
+        siteId,
+        target,
+        fromPath,
+        toPath,
+      );
+    },
+  );
+
+  ipcMain.handle(
+    fileAssistantKeys.copy,
+    async (
+      _event,
+      siteId: string,
+      target: "local" | "remote",
+      sourcePath: string,
+    ) => {
+      return await fileAssistantHandler.copy(siteId, target, sourcePath);
+    },
+  );
+
+  ipcMain.handle(
+    fileAssistantKeys.delete,
+    async (
+      _event,
+      siteId: string,
+      target: "local" | "remote",
+      targets: Array<{ path: string; kind: "file" | "directory" }>,
+    ) => {
+      return await fileAssistantHandler.delete(siteId, target, targets);
+    },
+  );
+
+  ipcMain.handle(
+    fileAssistantKeys.enqueueUpload,
+    async (
+      _event,
+      site: any,
+      sourcePaths: string[],
+      targetDirectory: string,
+    ) => {
+      return await fileAssistantHandler.enqueueUpload(
+        site,
+        sourcePaths,
+        targetDirectory,
+      );
+    },
+  );
+
+  ipcMain.handle(
+    fileAssistantKeys.enqueueDownload,
+    async (
+      _event,
+      site: any,
+      sourcePaths: Array<{ path: string; kind: "file" | "directory" }>,
+      targetDirectory: string,
+    ) => {
+      return await fileAssistantHandler.enqueueDownload(
+        site,
+        sourcePaths,
+        targetDirectory,
+      );
+    },
+  );
+
+  ipcMain.handle(fileAssistantKeys.getQueue, async () => {
+    return fileAssistantHandler.getQueue();
+  });
+
+  ipcMain.handle(
+    fileAssistantKeys.cancelQueueItem,
+    async (_event, queueItemId: string) => {
+      return await fileAssistantHandler.cancelQueueItem(queueItemId);
+    },
+  );
+
+  ipcMain.handle(
+    fileAssistantKeys.retryQueueItem,
+    async (_event, queueItemId: string, site?: any) => {
+      return await fileAssistantHandler.retryQueueItem(queueItemId, site);
+    },
+  );
+
+  ipcMain.handle(fileAssistantKeys.getTrustedHosts, async () => {
+    return fileAssistantHandler.getTrustedHosts();
+  });
+
+  ipcMain.handle(fileAssistantKeys.trustHost, async (_event, record: any) => {
+    return fileAssistantHandler.trustHost(record);
+  });
+
+  ipcMain.handle(
+    fileAssistantKeys.getConnectionState,
+    async (_event, siteId: string) => {
+      return await fileAssistantHandler.getConnectionState(siteId);
+    },
+  );
 };
 
 export { mainHandle };

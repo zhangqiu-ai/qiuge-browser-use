@@ -7,6 +7,7 @@ import { getLegacyBackendServerConfig } from "../../common/utils/slice/serverSes
 
 const STORE_NAME = "backend-server-storage";
 const LOCAL_SERVER_PROFILE_ID = "local-server";
+const STARTUP_STATUS_TIMEOUT_MS = 2500;
 
 const getDefaultLocalServerProfile = (): ServerProfile => ({
   id: LOCAL_SERVER_PROFILE_ID,
@@ -62,7 +63,10 @@ interface BackendServerStore {
   ) => Promise<ServerProfile[]>;
   deleteServerProfile: (profileId: string) => Promise<ServerProfile[]>;
   activateServerProfile: (profileId: string) => Promise<ServerProfile | null>;
-  testServerProfile: (profile: Partial<ServerProfile>) => Promise<{
+  testServerProfile: (
+    profile: Partial<ServerProfile>,
+    options?: { timeoutMs?: number },
+  ) => Promise<{
     ok: boolean;
     status: number;
     message: string;
@@ -81,7 +85,9 @@ export const useBackendServerStore = create<BackendServerStore>()(
 
       initBackendServiceStatus: async () => {
         try {
-          const status = await systemApi.getPlayActionStatus();
+          const status = await systemApi.getPlayActionStatus({
+            timeoutMs: STARTUP_STATUS_TIMEOUT_MS,
+          });
           set({ isStartBackendService: !!status });
         } catch (error) {
           console.error("Error getting backend service status:", error);
@@ -184,8 +190,8 @@ export const useBackendServerStore = create<BackendServerStore>()(
         return activated;
       },
 
-      testServerProfile: async (profile) => {
-        const result = await rendererIpc.testServerProfile(profile);
+      testServerProfile: async (profile, options) => {
+        const result = await rendererIpc.testServerProfile(profile, options);
         if (profile.id) {
           set((state) => ({
             profiles: state.profiles.map((item) =>

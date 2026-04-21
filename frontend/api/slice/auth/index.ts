@@ -43,9 +43,12 @@ export const authApi = {
   },
 
   // 获取用户信息
-  getUserInfoApi: async () => {
+  getUserInfoApi: async (options?: { timeoutMs?: number }) => {
     const response = await myAxios.get<UserInfo>(
       config.apiPaths.auth.getUserInfo,
+      {
+        timeout: options?.timeoutMs,
+      },
     );
     return response.data;
   },

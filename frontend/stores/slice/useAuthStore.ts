@@ -40,6 +40,7 @@ interface AuthState {
   getUserInfo: (options?: {
     silent?: boolean;
     preserveSessionOnNetworkError?: boolean;
+    timeoutMs?: number;
   }) => Promise<boolean>;
 }
 
@@ -248,7 +249,9 @@ export const useAuthStore = create<AuthState>()(
             return true;
           }
 
-          const response = await authApi.getUserInfoApi();
+          const response = await authApi.getUserInfoApi({
+            timeoutMs: options?.timeoutMs,
+          });
 
           if (response) {
             set({

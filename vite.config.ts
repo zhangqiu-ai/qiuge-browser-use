@@ -36,6 +36,13 @@ export default defineConfig(({ mode }) => {
           main: {
             entry: "electron/main.ts",
             vite: {
+              build: {
+                rollupOptions: {
+                  // ssh2 会在运行时按需尝试加载可选原生绑定 sshcrypto.node。
+                  // 开发构建阶段必须将其外置，否则 Rollup 会直接解析 .node 文件并中断主进程热更新。
+                  external: ["ssh2"],
+                },
+              },
               resolve: {
                 alias: {
                   "@": path.resolve(__dirname, "./frontend"),

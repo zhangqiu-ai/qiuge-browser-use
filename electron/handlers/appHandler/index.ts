@@ -375,13 +375,22 @@ export const appHandler = {
     );
   },
 
-  testServerProfile: async (profile: Partial<ServerProfile>) => {
+  testServerProfile: async (
+    profile: Partial<ServerProfile>,
+    options?: { timeoutMs?: number },
+  ) => {
     const host = String(profile.host || "localhost").trim() || "localhost";
     const port = String(profile.port || "8008").trim() || "8008";
     const url = `http://${host}:${port}${config.apiPaths.system.getSystemHealth}`;
+    const timeoutMs = Math.max(500, options?.timeoutMs ?? 3000);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
-      const response = await fetch(url, { method: "GET" });
+      const response = await fetch(url, {
+        method: "GET",
+        signal: controller.signal,
+      });
       const ok = response.ok;
       if (profile.id) {
         updateServerProfileHealth(profile.id, ok ? "healthy" : "unreachable");
@@ -402,8 +411,15 @@ export const appHandler = {
       return {
         ok: false,
         status: 0,
-        message: error instanceof Error ? error.message : "无法连接到后端服务",
+        message:
+          error instanceof Error
+            ? error.name === "AbortError"
+              ? `连接超时（>${timeoutMs}ms）`
+              : error.message
+            : "无法连接到后端服务",
       };
+    } finally {
+      clearTimeout(timeout);
     }
   },
 };

@@ -8,3 +8,4 @@ export * from "./sysHandler";
 export * from "./jobTaskHandler";
 export * from "./notificationHandler";
 export * from "./databaseHandler";
+export * from "./fileAssistantHandler";

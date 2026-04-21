@@ -10,6 +10,10 @@ import {
 } from "../../common/utils/slice/serverSession";
 import config from "../../../config";
 
+const REMOTE_STARTUP_HEALTH_TIMEOUT_MS = 2500;
+const STARTUP_AUTH_REQUEST_TIMEOUT_MS = 2500;
+const LOCAL_SERVER_PROFILE_ID = "local-server";
+
 export const useInitAuth = () => {
   const [isInitialized, setIsInitialized] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -21,8 +25,31 @@ export const useInitAuth = () => {
     const init = async () => {
       try {
         setIsLoading(true);
-        await useBackendServerStore.getState().syncProfilesFromIpc();
-        const activeProfileId = getActiveServerProfileIdFromStorage();
+        const backendServerStore = useBackendServerStore.getState();
+        await backendServerStore.syncProfilesFromIpc();
+
+        let activeProfile = backendServerStore.getActiveProfile();
+        if (activeProfile.mode === "remote") {
+          const reachability = await backendServerStore.testServerProfile(
+            activeProfile,
+            {
+              timeoutMs: REMOTE_STARTUP_HEALTH_TIMEOUT_MS,
+            },
+          );
+
+          if (!reachability.ok) {
+            console.warn(
+              `[useInitAuth] Active remote profile ${activeProfile.host}:${activeProfile.port} unreachable during startup, falling back to local server.`,
+            );
+            await backendServerStore.activateServerProfile(
+              LOCAL_SERVER_PROFILE_ID,
+            );
+            activeProfile = backendServerStore.getActiveProfile();
+          }
+        }
+
+        const activeProfileId =
+          activeProfile.id || getActiveServerProfileIdFromStorage();
         const restoredToken =
           await restoreAuthSnapshotForProfile(activeProfileId);
         const token =
@@ -41,6 +68,7 @@ export const useInitAuth = () => {
             const ok = await getUserInfo({
               silent: true,
               preserveSessionOnNetworkError: true,
+              timeoutMs: STARTUP_AUTH_REQUEST_TIMEOUT_MS,
             });
             if (ok) {
               break;

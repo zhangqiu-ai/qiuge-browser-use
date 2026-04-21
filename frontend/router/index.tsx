@@ -30,6 +30,7 @@ import {
   Contacts,
   Favorites,
   Discover,
+  Tools,
   LicenseManagement,
   Users,
 } from "../pages";
@@ -282,6 +283,16 @@ export const routes: AppRoute[] = [
     requiresAuth: true,
   },
   {
+    path: config.routeKeys.tools.path,
+    key: config.routeKeys.tools.key,
+    name: config.routeKeys.tools.name,
+    icon: <ToolOutlined />,
+    element: <Tools />,
+    hideInMenu: false,
+    navScope: "global",
+    requiresAuth: true,
+  },
+  {
     path: config.routeKeys.auth.path,
     key: config.routeKeys.auth.key,
     name: config.routeKeys.auth.name,
@@ -508,6 +519,7 @@ export const filterRoutesByAllowedRouteKeys = (
     if (route.key === config.routeKeys.auth.key) return true;
     if (
       route.key === config.routeKeys.discover.key ||
+      route.key === config.routeKeys.tools.key ||
       route.key === config.routeKeys.settings.key ||
       route.key === config.routeKeys.profile.key
     ) {

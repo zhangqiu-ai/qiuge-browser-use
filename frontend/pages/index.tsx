@@ -17,3 +17,4 @@ export { Contacts } from "./MyChat/Contacts";
 export { Favorites } from "./MyChat/Favorites";
 export { Users } from "./Users";
 export { Discover } from "./Discover";
+export { Tools } from "./Tools";

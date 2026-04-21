@@ -30,6 +30,7 @@
     "regular-tasks": "Regular Tasks",
     "recurring-tasks": "Recurring Tasks",
     "discover": "Discover",
+    "tools": "Tools",
     "settings": "Settings",
     "backendCronTask": "Backend Cron Task",
     "profile": "Profile",
@@ -49,6 +50,7 @@
     "serverAlreadyActive": "This workspace is already active",
     "serverSwitched": "Switched to {{name}}",
     "serverSwitchFailed": "Failed to switch workspace",
+    "serverUnavailable": "{{name}} is unreachable. Kept the current workspace",
     "switchingTo": "Switching to {{name}}",
     "expandGroup": "Expand group",
     "collapseGroup": "Collapse group",
@@ -64,16 +66,15 @@
     "hero": {
       "eyebrow": "Discover / Global Tools",
       "title": "Collect server-independent capabilities in one dedicated module.",
-      "description": "This area does not follow workspace switching. It is meant for built-in tools, download hubs, and external links. Phase one ships the shared card structure and a built-in calculator."
+      "description": "This area does not follow workspace switching. It is meant for downloads, external links, and lightweight built-in utilities. It currently keeps the download hub and calculator."
     },
     "grid": {
       "title": "Capabilities",
-      "description": "The discover home uses one card model so future built-in pages and external links can plug into the same structure."
+      "description": "Discover remains a lightweight hub for server-independent entry points and no longer acts as the dedicated tools module."
     },
     "cardStatus": {
       "builtIn": "Built-in",
-      "external": "External Link",
-      "comingSoon": "Coming Soon"
+      "external": "External Link"
     },
     "cards": {
       "calculator": {
@@ -85,11 +86,6 @@
         "title": "Software Downloads",
         "description": "Reserved for installers, update packages, and dependency tools. Phase one connects the current release endpoint.",
         "action": "Open Download Page"
-      },
-      "toolbox": {
-        "title": "More Toolkits",
-        "description": "Future utilities, quick references, and team-specific external sites can be added here without touching workspace navigation.",
-        "action": "Coming Soon"
       }
     },
     "calculator": {
@@ -108,6 +104,253 @@
       }
     },
     "openLinkFailed": "Failed to open external link"
+  },
+  "tools": {
+    "title": "Tools",
+    "description": "Real protocol connections, local browsing, and transfer queues now live in one dedicated module.",
+    "tabs": {
+      "fileAssistant": "File Assistant",
+      "comingSoon": "More Tools"
+    },
+    "empty": {
+      "comingSoon": "More tools will be added here later."
+    },
+    "fileAssistant": {
+      "hero": {
+        "title": "LAN Assistant",
+        "searchPlaceholder": "Search files or sites...",
+        "syncBrowse": "Sync Browse",
+        "siteManager": "LAN Site Manager"
+      },
+      "sidebar": {
+        "title": "Sites",
+        "searchPlaceholder": "Search sites or hosts",
+        "sortByName": "Sort by name",
+        "sortByRecent": "Sort by recent use"
+      },
+      "siteManager": {
+        "title": "Site Manager",
+        "searchPlaceholder": "Search sites...",
+        "myComputer": "My Computer",
+        "quickConnect": "Quick Connect",
+        "footer": {
+          "newSite": "New Site (S)",
+          "newGroup": "New Group (G)",
+          "apply": "Apply (A)",
+          "connect": "Connect (C)"
+        }
+      },
+      "settings": {
+        "title": "Site Settings"
+      },
+      "panels": {
+        "local": "Local",
+        "remote": "Remote"
+      },
+      "paneActions": {
+        "expand": "Expand",
+        "collapse": "Collapse"
+      },
+      "statusHint": {
+        "watching": "Listening for shared devices on the LAN...",
+        "notConnected": "Connect to browse remote files"
+      },
+      "configTabs": {
+        "general": "General",
+        "options": "Options",
+        "connection": "Connection",
+        "transfer": "Transfer",
+        "ftp": "FTP",
+        "bookmarks": "Bookmarks",
+        "stats": "Stats"
+      },
+      "fields": {
+        "siteName": "Site Name",
+        "connectionType": "Connection Type",
+        "host": "Host",
+        "port": "Port",
+        "loginType": "Login Type",
+        "username": "Username",
+        "password": "Password",
+        "remotePath": "Remote Path",
+        "localPath": "Local Path",
+        "proxyMode": "Proxy",
+        "timezone": "Timezone",
+        "comment": "Comment",
+        "encoding": "Encoding",
+        "retryCount": "Retry Count",
+        "readyTimeoutMs": "Handshake Timeout (ms)",
+        "concurrentTransfers": "Concurrent Transfers",
+        "keepAliveSeconds": "Keepalive Seconds",
+        "connectTimeoutMs": "Connect Timeout (ms)",
+        "initialDirectory": "Initial Directory",
+        "transferMode": "Transfer Mode"
+      },
+      "loginType": {
+        "normal": "Normal",
+        "anonymous": "Anonymous",
+        "askPassword": "Ask Password"
+      },
+      "proxyMode": {
+        "global": "Use Global Settings",
+        "direct": "Direct Connection"
+      },
+      "actions": {
+        "connect": "Connect",
+        "disconnect": "Disconnect",
+        "testConnection": "Test Connection",
+        "openLocalDirectory": "Open Folder",
+        "revealLocalEntry": "Reveal File",
+        "upload": "Upload",
+        "download": "Download",
+        "newDirectory": "New Directory",
+        "newLocalDirectory": "New Local Directory",
+        "newRemoteDirectory": "New Remote Directory",
+        "rename": "Rename",
+        "renameLocal": "Rename Local",
+        "renameRemote": "Rename Remote",
+        "delete": "Delete",
+        "deleteLocal": "Delete Local",
+        "deleteRemote": "Delete Remote",
+        "chooseLocal": "Choose Local Directory",
+        "browse": "Browse",
+        "goUp": "Up",
+        "useCurrentLocal": "Use Current",
+        "useCurrentRemote": "Use Current",
+        "addBookmark": "Add Bookmark",
+        "showHiddenFiles": "Show Hidden Files",
+        "hideHiddenFiles": "Hide Hidden Files",
+        "enableTimestampPreserve": "Enable Timestamp Preserve",
+        "disableTimestampPreserve": "Disable Timestamp Preserve"
+      },
+      "favorites": {
+        "title": "Saved",
+        "count": "{{count}} favorites",
+        "sections": {
+          "pinned": "Pinned",
+          "recent": "Recently Added",
+          "folders": "Folders",
+          "files": "Files"
+        },
+        "status": {
+          "missing": "Missing"
+        },
+        "actions": {
+          "open": "Open",
+          "pin": "Pin",
+          "unpin": "Unpin",
+          "reveal": "Reveal in Local Panel",
+          "copyToCurrent": "Copy to Current Folder",
+          "renameAlias": "Rename Alias",
+          "remove": "Remove Favorite",
+          "menu": "More Actions"
+        },
+        "empty": {
+          "title": "Drop files or folders here to favorite them",
+          "description": "Drag from the local panel or drop directly from the system.",
+          "noPinnedItems": "No pinned favorites",
+          "noRecentItems": "No recent favorites",
+          "noFolderItems": "No favorited folders",
+          "noFileItems": "No favorited files"
+        },
+        "messages": {
+          "added": "Added {{count}} favorites",
+          "missing": "The local path for this favorite no longer exists",
+          "copiedToCurrent": "Copied {{count}} favorites to the current folder",
+          "partiallyCopied": "Copied {{copied}} items, {{failed}} failed",
+          "copyFailed": "Failed to copy favorites to the current folder",
+          "enterAlias": "Enter a favorite alias"
+        }
+      },
+      "contextMenu": {
+        "open": "Open",
+        "reveal": "Reveal in Folder",
+        "copy": "Duplicate",
+        "rename": "Rename",
+        "delete": "Delete",
+        "copyPath": "Copy Path",
+        "download": "Download"
+      },
+      "table": {
+        "name": "Name",
+        "size": "Size",
+        "modifiedAt": "Modified",
+        "actions": "Actions"
+      },
+      "entry": {
+        "directory": "Directory",
+        "file": "File"
+      },
+      "queue": {
+        "title": "Transfer Log",
+        "expand": "Expand Log",
+        "collapse": "Collapse Log",
+        "direction": "Direction",
+        "source": "Source",
+        "target": "Target",
+        "status": "Status",
+        "progress": "Progress",
+        "operationTime": "Time",
+        "taskName": "Task",
+        "transferSize": "Size",
+        "currentStatus": "Current Status",
+        "upload": "Upload",
+        "download": "Download",
+        "uploadTask": "Uploading {{name}} to remote host",
+        "downloadTask": "Downloading {{name}} from remote host",
+        "statuses": {
+          "pending": "Pending",
+          "running": "Running",
+          "completed": "Completed",
+          "failed": "Failed",
+          "cancelled": "Cancelled",
+          "interrupted": "Interrupted"
+        }
+      },
+      "trust": {
+        "title": "Confirm Host Fingerprint",
+        "description": "The certificate or host fingerprint for {{host}} is not trusted yet. Accepting it will store the trust record locally."
+      },
+      "bookmarks": {
+        "defaultName": "Bookmark {{count}}"
+      },
+      "stats": {
+        "createdAt": "Created At",
+        "updatedAt": "Updated At",
+        "lastConnectedAt": "Last Connected",
+        "connectCount": "Connect Count"
+      },
+      "messages": {
+        "selectSiteFirst": "Select a site first",
+        "connectFailed": "Connection failed: {{message}}",
+        "connected": "Connected",
+        "disconnected": "Disconnected",
+        "testSuccess": "Connection test succeeded",
+        "testFailed": "Connection test failed: {{message}}",
+        "saved": "Configuration saved",
+        "queueCreated": "Added to transfer queue",
+        "selectEntryFirst": "Select at least one entry first",
+        "openLocalFailed": "Failed to open the local file or folder",
+        "revealLocalFailed": "Failed to reveal the local file",
+        "localCopyCreated": "Local duplicate created",
+        "localCopyFailed": "Failed to duplicate the local entry: {{message}}",
+        "pathCopied": "Path copied",
+        "pathCopyFailed": "Failed to copy path",
+        "navigateFailed": "Failed to navigate to path: {{message}}",
+        "enterDirectoryName": "Enter a directory name",
+        "enterNewName": "Enter a new name",
+        "confirmDelete": "Delete the selected {{count}} entries?",
+        "noHost": "Host not set"
+      },
+      "empty": {
+        "title": "File Assistant",
+        "description": "Create or select a site first, then start a real FTP / FTPS / SFTP connection.",
+        "sites": "No sites yet",
+        "selectSite": "Select a site to view its settings",
+        "connectFirst": "Connect to the site before browsing remote directories",
+        "bookmarks": "No bookmarks yet"
+      }
+    }
   },
   "settings": "Software Settings",
   "theme": "Theme",
@@ -350,6 +593,7 @@
       "save": "Save",
       "submit": "Submit",
       "cancel": "Cancel",
+      "retry": "Retry",
       "refresh": "Refresh",
       "confirm": "Confirm",
       "close": "Close",

@@ -300,7 +300,7 @@ export class AuthMiddleware {
           }
           return res.status(403).json({
             error: "模块未授权",
-            message: `模块 ${moduleKey} 当前未启用`,
+            // log: `模块 ${moduleKey} 当前未启用`,
           });
         }
 
@@ -315,7 +315,7 @@ export class AuthMiddleware {
         if (!enabledModuleKeys.has(moduleKey)) {
           return res.status(403).json({
             error: "模块未授权",
-            message: `模块 ${moduleKey} 当前未启用`,
+            // log: `模块 ${moduleKey} 当前未启用`,
           });
         }
         next();

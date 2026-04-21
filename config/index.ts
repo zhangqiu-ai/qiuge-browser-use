@@ -23,6 +23,11 @@ const config = {
       key: "discover",
       name: "menu.discover",
     },
+    tools: {
+      path: "/tools",
+      key: "tools",
+      name: "menu.tools",
+    },
 
     partners: {
       path: "/partners",
@@ -597,6 +602,27 @@ const config = {
       hideAllNotifications: "hideAllNotifications",
       notificationAction: "notificationAction",
     },
+    fileAssistantKeys: {
+      testConnection: "fileAssistant:testConnection",
+      connect: "fileAssistant:connect",
+      disconnect: "fileAssistant:disconnect",
+      listLocal: "fileAssistant:listLocal",
+      copyLocalEntriesToDirectory: "fileAssistant:copyLocalEntriesToDirectory",
+      listRemote: "fileAssistant:listRemote",
+      selectLocalDirectory: "fileAssistant:selectLocalDirectory",
+      mkdir: "fileAssistant:mkdir",
+      rename: "fileAssistant:rename",
+      copy: "fileAssistant:copy",
+      delete: "fileAssistant:delete",
+      enqueueUpload: "fileAssistant:enqueueUpload",
+      enqueueDownload: "fileAssistant:enqueueDownload",
+      getQueue: "fileAssistant:getQueue",
+      cancelQueueItem: "fileAssistant:cancelQueueItem",
+      retryQueueItem: "fileAssistant:retryQueueItem",
+      trustHost: "fileAssistant:trustHost",
+      getTrustedHosts: "fileAssistant:getTrustedHosts",
+      getConnectionState: "fileAssistant:getConnectionState",
+    },
     databaseKeys: {
       backupDatabase: "backupDatabase",
       restoreDatabase: "restoreDatabase",
@@ -611,6 +637,9 @@ const config = {
     sharedStorageRoot: "sharedStorageRoot",
     serverProfiles: "serverProfiles",
     activeServerProfileId: "activeServerProfileId",
+    fileAssistantTrustedHosts: "fileAssistantTrustedHosts",
+    fileAssistantTransferQueue: "fileAssistantTransferQueue",
+    fileAssistantRecentConnections: "fileAssistantRecentConnections",
   },
 };
 

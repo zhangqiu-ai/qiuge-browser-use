@@ -95,6 +95,18 @@ Error: Cannot find module '.prisma/client/default'
 - **生成 Prisma Client**: `npm run db:generate`
 - **打包应用**: `npm run electron:build`
 
+## 文件助手协议依赖打包约束
+
+- 文件助手的 SFTP 能力依赖 `ssh2`，该库会在运行时尝试按需加载可选原生绑定 `sshcrypto.node`。
+- 开发模式下，Electron 主进程构建必须将 `ssh2` 标记为外部依赖；否则 Vite / Rollup 会直接解析 `.node` 文件并导致主进程 bundle 更新失败，进一步表现为新加的 IPC handler 看起来“未注册”。
+- 当前仓库已经在 `vite.config.ts` 中将 `ssh2` 外置，并在 `package.json` 的 `build.files` 中显式保留：
+  - `node_modules/ssh2/**/*`
+  - `node_modules/asn1/**/*`
+  - `node_modules/bcrypt-pbkdf/**/*`
+- 如果后续再新增依赖可选原生绑定的 Electron 主进程库，必须先确认：
+  - 开发构建是否需要 external
+  - 打包文件列表是否已把运行时依赖完整带入安装包
+
 ## 当前迁移基线约束
 
 - 当前 `server/prisma/migrations/` 目录以单一初始基线迁移为起点，用于首个公开版本前的数据库初始化。

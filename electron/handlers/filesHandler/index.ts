@@ -1,4 +1,12 @@
-import { mkdir, rename, readFile, writeFile, access } from "fs/promises";
+import {
+  mkdir,
+  rename,
+  readFile,
+  writeFile,
+  access,
+  readdir,
+  stat,
+} from "fs/promises";
 import path from "path";
 import { shell } from "electron";
 import { getStorageRootConfigSnapshot } from "../../common/storageConfig";
@@ -120,6 +128,36 @@ export const filesHandler = {
       return true;
     } catch {
       return false;
+    }
+  },
+
+  getDirList: async (dirPath: string) => {
+    try {
+      const resolvedPath = path.resolve(dirPath);
+      const entries = await readdir(resolvedPath, { withFileTypes: true });
+      const rows = await Promise.all(
+        entries.map(async (entry) => {
+          const targetPath = path.join(resolvedPath, entry.name);
+          const info = await stat(targetPath);
+          return {
+            name: entry.name,
+            path: targetPath,
+            isDirectory: entry.isDirectory(),
+            size: entry.isDirectory() ? 0 : info.size,
+            modifiedAt: info.mtime.toISOString(),
+          };
+        }),
+      );
+
+      return rows.sort((left, right) => {
+        if (left.isDirectory === right.isDirectory) {
+          return left.name.localeCompare(right.name, "zh-CN");
+        }
+        return left.isDirectory ? -1 : 1;
+      });
+    } catch (error) {
+      console.error("Failed to list directory:", error);
+      return [];
     }
   },
 

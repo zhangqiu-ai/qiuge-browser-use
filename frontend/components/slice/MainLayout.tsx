@@ -69,11 +69,21 @@ const PACKAGE_BADGE_STYLES: Record<
 };
 
 const MIN_SIDEBAR_WIDTH = 140;
-const MAX_SIDEBAR_WIDTH = 420;
+const MAX_SIDEBAR_WIDTH = 360;
 const COLLAPSED_SIDEBAR_WIDTH = 78;
+const WORKSPACE_SWITCH_HEALTH_TIMEOUT_MS = 2500;
+const WORKSPACE_SWITCH_AUTH_TIMEOUT_MS = 2500;
 
 const clampSidebarWidth = (width: number) =>
   Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, Math.round(width)));
+
+const applySidebarWidthStyle = (
+  element: HTMLElement | null,
+  width: number,
+): void => {
+  if (!element) return;
+  element.style.setProperty("--theme-sidebar-width", `${width}px`);
+};
 
 const uniqueKeys = (keys: string[]) => Array.from(new Set(keys));
 
@@ -116,6 +126,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
     navigationState.backgroundLocation
       ? navigationState.backgroundLocation
       : location;
+  const isToolsRoute = shellLocation.pathname === config.routeKeys.tools.path;
   const navigate = useNavigate();
   const requireAuth = config.appConfig.requireAuth;
   const isElectronEnv = useGlobalStore((state) => state.runtimeEnv.isElectron);
@@ -154,10 +165,9 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
     null,
   );
   const [isResizingSidebar, setIsResizingSidebar] = useState(false);
-  const [draftSidebarWidth, setDraftSidebarWidth] = useState(() =>
-    clampSidebarWidth(sidebarWidth),
-  );
+  const sidebarRef = useRef<HTMLElement | null>(null);
   const draftSidebarWidthRef = useRef(clampSidebarWidth(sidebarWidth));
+  const sidebarResizeRafRef = useRef<number | null>(null);
   const isSwitchingWorkspace = Boolean(switchingProfileId);
 
   const titleBadge = useMemo(() => {
@@ -291,10 +301,25 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
   useEffect(() => {
     const normalizedWidth = clampSidebarWidth(sidebarWidth);
     draftSidebarWidthRef.current = normalizedWidth;
-    if (!isResizingSidebar) {
-      setDraftSidebarWidth(normalizedWidth);
+    if (sidebarResizeRafRef.current !== null) {
+      window.cancelAnimationFrame(sidebarResizeRafRef.current);
+      sidebarResizeRafRef.current = null;
     }
-  }, [isResizingSidebar, sidebarWidth]);
+
+    applySidebarWidthStyle(
+      sidebarRef.current,
+      sidebarCollapsed ? COLLAPSED_SIDEBAR_WIDTH : normalizedWidth,
+    );
+  }, [isResizingSidebar, sidebarCollapsed, sidebarWidth]);
+
+  useEffect(
+    () => () => {
+      if (sidebarResizeRafRef.current !== null) {
+        window.cancelAnimationFrame(sidebarResizeRafRef.current);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     if (currentNavScope !== "workspace" || !activeServerProfileId) return;
@@ -355,12 +380,33 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
     setSwitchingProfileId(profileId);
 
     try {
+      const previousProfileId = activeServerProfileId;
+      const targetProfile =
+        serverProfiles.find((profile) => profile.id === profileId) || null;
+
       if (activeServerProfileId && currentNavScope === "workspace") {
         saveLastVisitedPath(activeServerProfileId, shellLocation.pathname);
       }
 
       await persistActiveAuthToCurrentServer();
       useChatStore.getState().disconnectWebSocket();
+
+      if (targetProfile?.mode === "remote") {
+        const reachability = await useBackendServerStore
+          .getState()
+          .testServerProfile(targetProfile, {
+            timeoutMs: WORKSPACE_SWITCH_HEALTH_TIMEOUT_MS,
+          });
+
+        if (!reachability.ok) {
+          message.error(
+            t("workspaceShell.serverUnavailable", {
+              name: targetProfile.name,
+            }),
+          );
+          return;
+        }
+      }
 
       const activated = await activateServerProfile(profileId);
       const token = activated
@@ -386,19 +432,59 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
 
       const hasToken = Boolean(token) || !requireAuth;
       const authReady = hasToken
-        ? await useAuthStore
-            .getState()
-            .getUserInfo({ silent: true, preserveSessionOnNetworkError: true })
+        ? await useAuthStore.getState().getUserInfo({
+            silent: true,
+            preserveSessionOnNetworkError: true,
+            timeoutMs: WORKSPACE_SWITCH_AUTH_TIMEOUT_MS,
+          })
         : false;
 
       if (!hasToken || !authReady) {
-        nextPath = config.routeKeys.auth.path;
-        useAuthStore.setState({
-          isLoggedIn: false,
-          userInfo: null,
-          token: null,
-          verificationToken: null,
-        });
+        if (previousProfileId) {
+          const rolledBack = await activateServerProfile(previousProfileId);
+          const rollbackToken = rolledBack
+            ? await restoreAuthSnapshotForProfile(rolledBack.id)
+            : null;
+
+          if (rollbackToken) {
+            myAxios.defaults.headers.common.Authorization = `Bearer ${rollbackToken}`;
+          } else {
+            delete myAxios.defaults.headers.common.Authorization;
+          }
+
+          useAuthStore.setState((state) => ({
+            ...state,
+            isLoggedIn: requireAuth
+              ? !!rollbackToken || state.isLoggedIn
+              : true,
+            userInfo: null,
+            token: rollbackToken,
+            verificationToken: null,
+          }));
+
+          if (rollbackToken && requireAuth) {
+            await useAuthStore.getState().getUserInfo({
+              silent: true,
+              preserveSessionOnNetworkError: true,
+              timeoutMs: WORKSPACE_SWITCH_AUTH_TIMEOUT_MS,
+            });
+          }
+        } else {
+          nextPath = config.routeKeys.auth.path;
+          useAuthStore.setState({
+            isLoggedIn: false,
+            userInfo: null,
+            token: null,
+            verificationToken: null,
+          });
+        }
+
+        message.error(
+          t("workspaceShell.serverUnavailable", {
+            name: activated?.name || t("workspaceShell.defaultWorkspace"),
+          }),
+        );
+        return;
       }
 
       startTransition(() => {
@@ -437,7 +523,18 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
         startWidth + moveEvent.clientX - startX,
       );
       draftSidebarWidthRef.current = nextWidth;
-      setDraftSidebarWidth(nextWidth);
+
+      if (sidebarResizeRafRef.current !== null) {
+        return;
+      }
+
+      sidebarResizeRafRef.current = window.requestAnimationFrame(() => {
+        applySidebarWidthStyle(
+          sidebarRef.current,
+          draftSidebarWidthRef.current,
+        );
+        sidebarResizeRafRef.current = null;
+      });
     };
 
     const handleMouseUp = () => {
@@ -446,6 +543,13 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
       setIsResizingSidebar(false);
+
+      if (sidebarResizeRafRef.current !== null) {
+        window.cancelAnimationFrame(sidebarResizeRafRef.current);
+        sidebarResizeRafRef.current = null;
+      }
+
+      applySidebarWidthStyle(sidebarRef.current, draftSidebarWidthRef.current);
       setSidebarWidth(draftSidebarWidthRef.current);
     };
 
@@ -736,17 +840,28 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
 
   const sidebarDesktopWidth = sidebarCollapsed
     ? COLLAPSED_SIDEBAR_WIDTH
-    : draftSidebarWidth;
+    : clampSidebarWidth(sidebarWidth);
   const sidebarStyle = {
     "--theme-sidebar-width": `${sidebarDesktopWidth}px`,
   } as CSSProperties;
   return (
-    <div className="theme-shell-stage flex h-screen flex-col">
-      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+    <div
+      className={`theme-shell-stage flex h-screen flex-col ${
+        isElectronEnv ? "theme-shell-stage--electron" : ""
+      }`}
+    >
+      <div
+        className={`theme-shell-frame flex min-h-0 flex-1 flex-col md:flex-row ${
+          isElectronEnv ? "theme-shell-frame--electron" : ""
+        }`}
+      >
         <aside
           className={`theme-shell-sidebar w-full shrink-0 px-0 py-0 ${
             sidebarCollapsed ? "is-collapsed" : ""
-          }`}
+          } ${isResizingSidebar ? "is-resizing" : ""}`}
+          ref={(node) => {
+            sidebarRef.current = node;
+          }}
           style={sidebarStyle}
         >
           <div
@@ -899,8 +1014,14 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
               aria-hidden="true"
             />
 
-            <main className="theme-shell-main min-w-0 flex-1 overflow-hidden pr-0 pb-3 pt-0 lg:pr-0 lg:pb-4 lg:pt-0">
-              <div className="theme-shell-content relative h-full overflow-auto px-3 py-4 md:px-4 md:py-5">
+            <main className="theme-shell-main min-w-0 flex-1 overflow-hidden pr-0 pb-3 pt-0 md:pr-0 md:pb-4 md:pt-0">
+              <div
+                className={`theme-shell-content relative h-full overflow-x-hidden px-3 py-4 md:px-4 md:py-5 ${
+                  isToolsRoute
+                    ? "theme-shell-content--tools overflow-y-hidden"
+                    : "overflow-y-auto"
+                }`}
+              >
                 {isSwitchingWorkspace ? (
                   <div className="theme-shell-content__overlay">
                     <LoadingOutlined spin />
@@ -914,11 +1035,11 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
                   </div>
                 ) : null}
                 <div
-                  className={
+                  className={`${
                     isSwitchingWorkspace
                       ? "pointer-events-none opacity-70 transition-opacity duration-200"
                       : "transition-opacity duration-200"
-                  }
+                  } ${isToolsRoute ? "h-full" : ""}`}
                   key={
                     contentResetKey ||
                     `${activeServerProfileId}:${shellLocation.pathname}`

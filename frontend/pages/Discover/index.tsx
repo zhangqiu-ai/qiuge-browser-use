@@ -5,7 +5,6 @@ import {
   ExportOutlined,
   LinkOutlined,
   RocketOutlined,
-  ToolOutlined,
 } from "@ant-design/icons";
 import { Button, Input, message } from "antd";
 import { useTranslation } from "react-i18next";
@@ -29,14 +28,6 @@ type DiscoveryCard =
       descriptionKey: string;
       actionKey: string;
       href: string;
-    }
-  | {
-      key: string;
-      type: "coming-soon";
-      icon: ReactNode;
-      titleKey: string;
-      descriptionKey: string;
-      actionKey: string;
     };
 
 const formatCalculatorValue = (value: number): string => {
@@ -71,14 +62,6 @@ export const Discover = () => {
         descriptionKey: "discover.cards.downloads.description",
         actionKey: "discover.cards.downloads.action",
         href: "http://47.116.21.233:9000/qiuge-helper/",
-      },
-      {
-        key: "toolbox",
-        type: "coming-soon",
-        icon: <ToolOutlined />,
-        titleKey: "discover.cards.toolbox.title",
-        descriptionKey: "discover.cards.toolbox.description",
-        actionKey: "discover.cards.toolbox.action",
       },
     ],
     [],
@@ -158,11 +141,9 @@ export const Discover = () => {
                   {t(card.titleKey)}
                 </div>
                 <div className="mt-1 text-[12px] leading-6 text-[var(--text-muted)]">
-                  {card.type === "coming-soon"
-                    ? t("discover.cardStatus.comingSoon")
-                    : card.type === "external"
-                      ? t("discover.cardStatus.external")
-                      : t("discover.cardStatus.builtIn")}
+                  {card.type === "external"
+                    ? t("discover.cardStatus.external")
+                    : t("discover.cardStatus.builtIn")}
                 </div>
               </div>
             ))}
@@ -185,13 +166,12 @@ export const Discover = () => {
 
           <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {cards.map((card) => {
-              const isComingSoon = card.type === "coming-soon";
               const actionProps =
                 card.type === "internal"
                   ? { onClick: () => handleScrollTo(card.targetId) }
                   : card.type === "external"
                     ? { onClick: () => void handleOpenExternal(card.href) }
-                    : { disabled: true };
+                    : {};
 
               return (
                 <article
@@ -206,8 +186,8 @@ export const Discover = () => {
                     {t(card.descriptionKey)}
                   </p>
                   <Button
-                    type={isComingSoon ? "default" : "primary"}
-                    className={`mt-5 !h-10 !rounded-full !px-4 ${isComingSoon ? "" : "theme-discovery-card__action"}`}
+                    type="primary"
+                    className="mt-5 !h-10 !rounded-full !px-4 theme-discovery-card__action"
                     icon={
                       card.type === "external" ? (
                         <ExportOutlined />

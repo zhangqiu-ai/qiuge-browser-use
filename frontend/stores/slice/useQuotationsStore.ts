@@ -66,9 +66,9 @@ export const useQuotationsStore = create<QuotationsState>()(
             }
           } catch (error: any) {
             const errorMessage =
-              error.response?.data?.message || "Failed to fetch quotations";
+              error.response?.data?.log || "Failed to fetch quotations";
             set({ error: errorMessage });
-            message.error(errorMessage);
+            console.error(errorMessage);
           } finally {
             set({ isLoading: false });
           }
@@ -82,9 +82,9 @@ export const useQuotationsStore = create<QuotationsState>()(
             set({ templates: response.data, templateCount: response.count });
           } catch (error: any) {
             const errorMessage =
-              error.response?.data?.error || "获取报价模板失败";
+              error.response?.data?.log || "获取报价模板失败";
             set({ error: errorMessage });
-            message.error(errorMessage);
+            console.error(errorMessage);
           }
         },
         createTemplate: async (payload: CreateQuotationTemplateRequest) => {

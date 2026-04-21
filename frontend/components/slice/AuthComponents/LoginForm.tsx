@@ -342,7 +342,7 @@ export const LoginForm = ({
               className="p-0 text-gray-500"
               size="small"
             >
-              服务器入口管理
+              工作台管理
             </Button>
           </div>
         </div>

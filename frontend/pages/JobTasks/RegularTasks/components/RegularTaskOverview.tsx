@@ -306,18 +306,9 @@ const shiftRelativeBucket = (
   bucket: PlacementBucket,
   dayOffset: number,
 ): PlacementBucket => {
-  if (dayOffset <= 0 || bucket === "pool" || bucket === "today") {
-    return bucket;
-  }
-
-  if (bucket === "tomorrow") {
-    return "today";
-  }
-
-  if (bucket === "dayAfterTomorrow") {
-    return dayOffset === 1 ? "tomorrow" : "today";
-  }
-
+  // Column placement is user-owned. Date rollover should only refresh labels,
+  // not silently remap cards across buckets.
+  void dayOffset;
   return bucket;
 };
 
