@@ -97,10 +97,11 @@ Error: Cannot find module '.prisma/client/default'
 
 ## 文件助手协议依赖打包约束
 
-- 文件助手的 SFTP 能力依赖 `ssh2`，该库会在运行时尝试按需加载可选原生绑定 `sshcrypto.node`。
-- 开发模式下，Electron 主进程构建必须将 `ssh2` 标记为外部依赖；否则 Vite / Rollup 会直接解析 `.node` 文件并导致主进程 bundle 更新失败，进一步表现为新加的 IPC handler 看起来“未注册”。
-- 当前仓库已经在 `vite.config.ts` 中将 `ssh2` 外置，并在 `package.json` 的 `build.files` 中显式保留：
+- 文件助手的 SFTP 能力依赖 `ssh2` 与 `ssh2-sftp-client`；其中 `ssh2` 会在运行时按需加载可选原生绑定 `sshcrypto.node`，`ssh2-sftp-client` 则是主进程访问 SFTP 的直接入口。
+- 开发模式下，Electron 主进程构建必须将 `ssh2` 与 `ssh2-sftp-client` 标记为外部依赖；否则 Vite / Rollup 可能直接解析原生绑定或在 Windows 环境下报 `Rollup failed to resolve import "ssh2-sftp-client"`，进一步表现为新加的 IPC handler 看起来“未注册”或构建直接中断。
+- 当前仓库已经在 `vite.config.ts` 中将这两个依赖外置，并在 `package.json` 的 `build.files` 中显式保留：
   - `node_modules/ssh2/**/*`
+  - `node_modules/ssh2-sftp-client/**/*`
   - `node_modules/asn1/**/*`
   - `node_modules/bcrypt-pbkdf/**/*`
 - 如果后续再新增依赖可选原生绑定的 Electron 主进程库，必须先确认：

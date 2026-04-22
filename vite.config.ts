@@ -39,9 +39,11 @@ export default defineConfig(({ mode }) => {
               build: {
                 rollupOptions: {
                   // ssh2 会在运行时按需尝试加载可选原生绑定 sshcrypto.node。
-                  // basic-ftp 在部分 Windows + bundler 模式下也会出现主进程构建期解析失败。
-                  // 这两个依赖都应保持运行时加载，避免 Rollup 在 Electron main 构建阶段误解析。
-                  external: ["ssh2", "basic-ftp"],
+                  // ssh2-sftp-client 与 basic-ftp 在部分 Windows + bundler 模式下
+                  // 也会出现主进程构建期解析失败。
+                  // 这几个依赖都应保持运行时加载，避免 Rollup 在 Electron main
+                  // 构建阶段误解析。
+                  external: ["ssh2", "ssh2-sftp-client", "basic-ftp"],
                 },
               },
               resolve: {
