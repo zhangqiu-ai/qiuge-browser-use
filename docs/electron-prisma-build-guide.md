@@ -108,6 +108,8 @@ Error: Cannot find module '.prisma/client/default'
   - 打包文件列表是否已把运行时依赖完整带入安装包
 - 文件助手的 FTP / FTPS 能力依赖 `basic-ftp`。该包在部分 Windows + TypeScript `moduleResolution: "bundler"` 环境下可能出现类型入口解析不稳定，导致 `Cannot find module "basic-ftp"` 或 FTP 适配器返回类型被错误推断。
 - 当前仓库已在 [frontend/types/basic-ftp.d.ts](/Users/feature/code/qiuge-helper/frontend/types/basic-ftp.d.ts) 提供最小声明兜底，并在 [electron/handlers/fileAssistantHandler/index.ts](/Users/feature/code/qiuge-helper/electron/handlers/fileAssistantHandler/index.ts) 中对 FTP 列表和进度回调使用显式类型标注；后续若升级 `basic-ftp` 或调整 TS 模块解析配置，不要直接移除这层兼容，除非已在 Windows 构建链路验证通过。
+- 生产构建阶段，Electron main 的 Rollup 配置还必须将 `basic-ftp` 标记为 external；否则部分 Windows 环境会在 `vite build` 阶段直接报 `Rollup failed to resolve import "basic-ftp"`。
+- 对应地，安装包文件清单也必须显式保留 `node_modules/basic-ftp/**/*`，避免构建期 external 之后在运行期又找不到模块。
 
 ## 当前迁移基线约束
 

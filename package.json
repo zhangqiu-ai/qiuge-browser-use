@@ -85,6 +85,7 @@
       "server/prisma/**/*",
       "node_modules/.prisma/**/*",
       "node_modules/@prisma/client/**/*",
+      "node_modules/basic-ftp/**/*",
       "node_modules/ssh2/**/*",
       "node_modules/asn1/**/*",
       "node_modules/bcrypt-pbkdf/**/*",
