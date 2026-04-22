@@ -95,6 +95,15 @@ Error: Cannot find module '.prisma/client/default'
 - **生成 Prisma Client**: `npm run db:generate`
 - **打包应用**: `npm run electron:build`
 
+## electron-builder 版本约束
+
+- 当前仓库的 Electron 打包链最低要求为 `electron-builder 26.0.13` 与 `app-builder-lib 26.0.13`。
+- `26.0.12` 在部分 Windows 项目结构下存在已知缺陷：如果 `node_modules` 位于仓库根目录，而实际待打包内容位于 `dist` / `dist-electron`，依赖收集阶段可能直接抛出 `dependency path is undefined`，即使前面的 `vite build` 已经完成。
+- 因此遇到这类错误时，优先检查：
+  - `package-lock.json` 是否已经锁定到 `26.0.13` 或更高版本
+  - 本地 `node_modules/electron-builder/package.json` 与 `node_modules/app-builder-lib/package.json` 是否和锁文件一致
+  - 如果版本已更新但本地仍报旧错误，先执行一次 `npm install` 以刷新依赖树，再重新运行 `npm run electron:build:win`
+
 ## 文件助手协议依赖打包约束
 
 - 文件助手的 SFTP 能力依赖 `ssh2` 与 `ssh2-sftp-client`；其中 `ssh2` 会在运行时按需加载可选原生绑定 `sshcrypto.node`，`ssh2-sftp-client` 则是主进程访问 SFTP 的直接入口。

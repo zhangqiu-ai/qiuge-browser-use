@@ -71,6 +71,7 @@ npm run electron:build:win
 - `npm run electron:build` 默认按当前运行平台出包。
 - 在 macOS 上执行时通常只会生成 macOS 产物。
 - Windows 安装包建议在 Windows 机器上执行 `npm run electron:build:win`，这样可以避免跨平台 native 依赖和签名环境差异带来的不稳定问题。
+- 当前仓库要求 `electron-builder` / `app-builder-lib` 至少为 `26.0.13`。`26.0.12` 在部分 Windows 环境会命中已知的 `dependency path is undefined` 依赖收集缺陷，即使前面的 Vite 构建已经成功，也会在最终打包阶段失败。
 
 ### 3. 构建产物
 
