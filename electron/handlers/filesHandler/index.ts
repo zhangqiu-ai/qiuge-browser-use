@@ -5,10 +5,11 @@ import {
   writeFile,
   access,
   readdir,
+  rm,
   stat,
 } from "fs/promises";
 import path from "path";
-import { shell } from "electron";
+import { BrowserWindow, shell } from "electron";
 import { getStorageRootConfigSnapshot } from "../../common/storageConfig";
 
 const sanitizeFileName = (name: string): string => {
@@ -119,6 +120,76 @@ export const filesHandler = {
     } catch (error) {
       console.error("Failed to open file:", error);
       return false;
+    }
+  },
+
+  previewLocalFile: async (
+    mainWindow: BrowserWindow,
+    filePath: string,
+    displayName?: string,
+  ) => {
+    try {
+      if (process.platform !== "darwin") {
+        return {
+          ok: false as const,
+          mode: "unsupported" as const,
+        };
+      }
+
+      if (!mainWindow || mainWindow.isDestroyed()) {
+        return {
+          ok: false as const,
+          mode: "error" as const,
+          message: "Main window is not available",
+        };
+      }
+
+      mainWindow.previewFile(filePath, displayName);
+      return {
+        ok: true as const,
+        mode: "native" as const,
+      };
+    } catch (error) {
+      console.error("Failed to preview local file:", error);
+      return {
+        ok: false as const,
+        mode: "error" as const,
+        message: error instanceof Error ? error.message : "Preview failed",
+      };
+    }
+  },
+
+  closeFilePreview: async (mainWindow: BrowserWindow) => {
+    try {
+      if (!mainWindow || mainWindow.isDestroyed()) {
+        return { ok: true };
+      }
+      mainWindow.closeFilePreview();
+      return { ok: true };
+    } catch (error) {
+      console.error("Failed to close file preview:", error);
+      return {
+        ok: false,
+        message:
+          error instanceof Error ? error.message : "Close preview failed",
+      };
+    }
+  },
+
+  cleanupPreviewTemp: async (tempPath: string) => {
+    try {
+      if (!tempPath) {
+        return { ok: true };
+      }
+      await rm(tempPath, { recursive: true, force: true });
+      return { ok: true };
+    } catch (error) {
+      console.error("Failed to cleanup preview temp:", error);
+      return {
+        ok: false,
+        message:
+          error instanceof Error ? error.message : "Cleanup preview failed",
+      };
     }
   },
 

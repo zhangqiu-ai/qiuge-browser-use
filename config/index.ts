@@ -547,6 +547,10 @@ const config = {
       readLocalFileJson: "readLocalFileJson",
       openFile: "openFile",
       fileExists: "fileExists",
+      previewLocalFile: "previewLocalFile",
+      closeFilePreview: "closeFilePreview",
+      prepareRemotePreview: "prepareRemotePreview",
+      cleanupPreviewTemp: "cleanupPreviewTemp",
     },
     appKeys: {
       getAppVersion: "getAppVersion",

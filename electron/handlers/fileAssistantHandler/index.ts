@@ -1,5 +1,4 @@
-import { dialog } from "electron";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   access,
   cp,
@@ -25,6 +24,7 @@ import type {
   FileAssistantConnectionType,
   FileAssistantSite,
   LocalEntry,
+  RemoteFilePreviewResult,
   RemoteEntry,
   TransferQueueItem,
   TransferQueueStatus,
@@ -63,6 +63,16 @@ type RenameTarget = {
 type InternalTransferQueueItem = TransferQueueItem & {
   siteSnapshot?: ConnectionSitePayload;
   parentId?: string;
+};
+
+type BrowseConnection = {
+  adapter: ProtocolAdapter;
+  state: FileAssistantConnectionState;
+};
+
+type QueueConnection = {
+  adapter: ProtocolAdapter;
+  site: ConnectionSitePayload;
 };
 
 type FileAssistantTrustRequest = {
@@ -152,6 +162,57 @@ const pathExists = async (targetPath: string) => {
   } catch {
     return false;
   }
+};
+
+const getMimeTypeFromFileName = (fileName: string) => {
+  const extension = path.extname(fileName || "").toLowerCase();
+  const mimeTypes: Record<string, string> = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+    ".svg": "image/svg+xml",
+    ".pdf": "application/pdf",
+    ".txt": "text/plain",
+    ".md": "text/markdown",
+    ".json": "application/json",
+    ".xml": "application/xml",
+    ".html": "text/html",
+    ".htm": "text/html",
+    ".css": "text/css",
+    ".js": "text/javascript",
+    ".mjs": "text/javascript",
+    ".ts": "text/plain",
+    ".tsx": "text/plain",
+    ".jsx": "text/javascript",
+    ".mp4": "video/mp4",
+    ".webm": "video/webm",
+    ".mov": "video/quicktime",
+    ".mp3": "audio/mpeg",
+    ".wav": "audio/wav",
+    ".ogg": "audio/ogg",
+    ".m4a": "audio/mp4",
+  };
+  return mimeTypes[extension];
+};
+
+const getPreviewCacheRoot = () =>
+  path.join(os.tmpdir(), "qiuge-helper", "file-assistant-preview");
+
+const buildPreviewFilePath = (
+  siteId: string,
+  remotePath: string,
+  fileName: string,
+) => {
+  const hash = createHash("sha1")
+    .update(`${siteId}:${remotePath}`)
+    .digest("hex")
+    .slice(0, 12);
+  const ext = path.extname(fileName || remotePath);
+  const base = path.basename(fileName || remotePath, ext) || "preview";
+  const safeBase = base.replace(/[\\/:*?"<>|]+/g, "_").trim() || "preview";
+  return path.join(getPreviewCacheRoot(), siteId, `${safeBase}-${hash}${ext}`);
 };
 
 const ensureLocalDirectory = async (targetPath: string) => {
@@ -682,15 +743,16 @@ class TrustedHostStore {
   }
 }
 
-class FileAssistantHandler {
+export class FileAssistantHandler {
   private trustStore = new TrustedHostStore();
-  private connections = new Map<
-    string,
-    { adapter: ProtocolAdapter; state: FileAssistantConnectionState }
-  >();
+  private connections = new Map<string, BrowseConnection>();
+  private queueConnections = new Map<string, QueueConnection>();
   private queue: InternalTransferQueueItem[] = [];
   private cancelledQueueIds = new Set<string>();
   private isProcessingQueue = false;
+  private remotePreviewCache = new Map<string, string>();
+  private activeQueueTransfer: { queueItemId: string; siteId: string } | null =
+    null;
 
   constructor() {
     this.queue = this.loadQueueSnapshot();
@@ -729,6 +791,7 @@ class FileAssistantHandler {
       const existing = this.connections.get(site.id);
       if (existing) {
         await existing.adapter.disconnect();
+        this.connections.delete(site.id);
       }
 
       const adapter = this.createAdapter(site.connectionType);
@@ -763,6 +826,7 @@ class FileAssistantHandler {
       };
     } catch (error) {
       if (error instanceof FileAssistantTrustError) {
+        this.persistDisconnectedConnection(site.id);
         return {
           ok: false,
           error: "Trust confirmation required",
@@ -770,6 +834,7 @@ class FileAssistantHandler {
         };
       }
 
+      this.persistDisconnectedConnection(site.id);
       return {
         ok: false,
         error: toErrorMessage(error),
@@ -784,7 +849,12 @@ class FileAssistantHandler {
       connection.state.connected = false;
       this.persistRecentConnection(connection.state);
       this.connections.delete(siteId);
+    } else {
+      this.persistDisconnectedConnection(siteId);
     }
+
+    await this.releaseQueueConnection(siteId);
+
     return {
       ok: true,
     };
@@ -803,16 +873,20 @@ class FileAssistantHandler {
   }
 
   async getConnectionState(siteId: string) {
-    return (
-      this.connections.get(siteId)?.state ||
-      (
-        (appStore?.get?.(fileAssistantRecentConnections, {}) || {}) as Record<
-          string,
-          FileAssistantConnectionState
-        >
-      )[siteId] ||
-      null
-    );
+    const liveState = this.connections.get(siteId)?.state;
+    if (liveState) {
+      return liveState;
+    }
+
+    const storedState = this.getStoredConnectionState(siteId);
+    if (!storedState) {
+      return null;
+    }
+
+    return {
+      ...storedState,
+      connected: false,
+    };
   }
 
   async copyLocalEntriesToDirectory(
@@ -848,6 +922,7 @@ class FileAssistantHandler {
   }
 
   async selectLocalDirectory() {
+    const { dialog } = await import("electron");
     const result = await dialog.showOpenDialog({
       properties: ["openDirectory"],
     });
@@ -936,6 +1011,11 @@ class FileAssistantHandler {
       return { ok: true };
     }
     this.cancelledQueueIds.add(queueItemId);
+    item.updatedAt = new Date().toISOString();
+    this.persistQueueSnapshot();
+    if (this.activeQueueTransfer?.queueItemId === queueItemId) {
+      await this.releaseQueueConnection(item.siteId);
+    }
     return { ok: true };
   }
 
@@ -989,6 +1069,72 @@ class FileAssistantHandler {
     this.persistQueueSnapshot();
     void this.processQueue();
     return created;
+  }
+
+  async prepareRemotePreview(
+    site: ConnectionSitePayload,
+    remotePath: string,
+    fileName: string,
+  ): Promise<RemoteFilePreviewResult> {
+    const cacheKey = `${site.id}:${remotePath}`;
+    const targetPath = buildPreviewFilePath(site.id, remotePath, fileName);
+
+    try {
+      const previousPath = this.remotePreviewCache.get(cacheKey);
+      if (
+        previousPath === targetPath &&
+        previousPath &&
+        (await pathExists(previousPath))
+      ) {
+        return {
+          ok: true,
+          localPath: targetPath,
+          previewUrl: `local-media://${encodeURIComponent(targetPath)}`,
+          mimeType: getMimeTypeFromFileName(fileName || remotePath),
+        };
+      }
+
+      await ensureLocalDirectory(path.dirname(targetPath));
+
+      if (previousPath && previousPath !== targetPath) {
+        await rm(previousPath, { recursive: true, force: true });
+      }
+
+      const adapter = this.createAdapter(site.connectionType);
+      try {
+        await adapter.connect(site);
+        await adapter.downloadFile(remotePath, targetPath);
+      } finally {
+        await adapter.disconnect();
+      }
+      this.remotePreviewCache.set(cacheKey, targetPath);
+
+      return {
+        ok: true,
+        localPath: targetPath,
+        previewUrl: `local-media://${encodeURIComponent(targetPath)}`,
+        mimeType: getMimeTypeFromFileName(fileName || remotePath),
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        message: toErrorMessage(error),
+      };
+    }
+  }
+
+  async cleanupPreviewTemp(tempPath: string) {
+    if (!tempPath) {
+      return { ok: true };
+    }
+
+    await rm(tempPath, { recursive: true, force: true });
+    for (const [cacheKey, cachedPath] of this.remotePreviewCache.entries()) {
+      if (cachedPath === tempPath) {
+        this.remotePreviewCache.delete(cacheKey);
+      }
+    }
+    return { ok: true };
   }
 
   private async createTransferTasks(
@@ -1201,25 +1347,32 @@ class FileAssistantHandler {
           next.error = "Missing site configuration for transfer";
           next.updatedAt = new Date().toISOString();
           this.persistQueueSnapshot();
+          next = this.queue.find((item) => item.status === "pending");
           continue;
         }
 
-        const connection = await this.ensureQueueConnection(site);
         const currentTask = next;
-        next.status = "running";
-        next.updatedAt = new Date().toISOString();
-        this.persistQueueSnapshot();
 
         try {
-          if (this.cancelledQueueIds.has(next.id)) {
-            this.cancelledQueueIds.delete(next.id);
-            next.status = "cancelled";
-            next.updatedAt = new Date().toISOString();
+          if (this.cancelledQueueIds.has(currentTask.id)) {
+            this.cancelledQueueIds.delete(currentTask.id);
+            currentTask.status = "cancelled";
+            currentTask.updatedAt = new Date().toISOString();
             this.persistQueueSnapshot();
+            next = this.queue.find((item) => item.status === "pending");
             continue;
           }
 
-          if (next.direction === "upload") {
+          const connection = await this.ensureQueueConnection(site);
+          this.activeQueueTransfer = {
+            queueItemId: currentTask.id,
+            siteId: currentTask.siteId,
+          };
+          currentTask.status = "running";
+          currentTask.updatedAt = new Date().toISOString();
+          this.persistQueueSnapshot();
+
+          if (currentTask.direction === "upload") {
             await this.ensureRemoteParentDirectory(
               connection.adapter,
               path.posix.dirname(currentTask.targetPath),
@@ -1262,22 +1415,29 @@ class FileAssistantHandler {
             );
           }
 
-          next.status = "completed";
-          next.progress = 100;
-          next.updatedAt = new Date().toISOString();
+          currentTask.status = "completed";
+          currentTask.progress = 100;
+          currentTask.error = undefined;
+          currentTask.updatedAt = new Date().toISOString();
           this.persistQueueSnapshot();
-          this.updateParentProgress(next.parentId);
+          this.updateParentProgress(currentTask.parentId);
         } catch (error) {
-          next.status = this.cancelledQueueIds.has(next.id)
-            ? "cancelled"
-            : "failed";
-          next.error = toErrorMessage(error);
-          next.updatedAt = new Date().toISOString();
+          const wasCancelled = this.cancelledQueueIds.delete(currentTask.id);
+          currentTask.status = wasCancelled ? "cancelled" : "failed";
+          currentTask.error = wasCancelled ? undefined : toErrorMessage(error);
+          currentTask.updatedAt = new Date().toISOString();
           this.persistQueueSnapshot();
+          await this.releaseQueueConnection(currentTask.siteId);
+        } finally {
+          if (this.activeQueueTransfer?.queueItemId === currentTask.id) {
+            this.activeQueueTransfer = null;
+          }
         }
         next = this.queue.find((item) => item.status === "pending");
       }
     } finally {
+      this.activeQueueTransfer = null;
+      await this.disconnectAllQueueConnections();
       this.isProcessingQueue = false;
     }
   }
@@ -1317,15 +1477,20 @@ class FileAssistantHandler {
   }
 
   private async ensureQueueConnection(site: ConnectionSitePayload) {
-    const existing = this.connections.get(site.id);
+    const existing = this.queueConnections.get(site.id);
     if (existing) {
       return existing;
     }
-    const result = await this.connect(site);
-    if (!result.ok) {
-      throw new Error(result.error);
-    }
-    return this.requireConnection(site.id);
+
+    const adapter = this.createAdapter(site.connectionType);
+    await adapter.connect(site);
+
+    const connection: QueueConnection = {
+      adapter,
+      site,
+    };
+    this.queueConnections.set(site.id, connection);
+    return connection;
   }
 
   private requireConnection(siteId: string) {
@@ -1368,6 +1533,51 @@ class FileAssistantHandler {
       {}) as Record<string, FileAssistantConnectionState>;
     snapshot[state.siteId] = state;
     appStore?.set?.(fileAssistantRecentConnections, snapshot);
+  }
+
+  private getStoredConnectionState(siteId: string) {
+    return (
+      (
+        (appStore?.get?.(fileAssistantRecentConnections, {}) || {}) as Record<
+          string,
+          FileAssistantConnectionState
+        >
+      )[siteId] || null
+    );
+  }
+
+  private persistDisconnectedConnection(siteId: string) {
+    const currentState =
+      this.connections.get(siteId)?.state ||
+      this.getStoredConnectionState(siteId);
+    if (!currentState) {
+      return;
+    }
+
+    this.persistRecentConnection({
+      ...currentState,
+      connected: false,
+    });
+  }
+
+  private async releaseQueueConnection(siteId: string) {
+    const connection = this.queueConnections.get(siteId);
+    if (!connection) {
+      return;
+    }
+
+    try {
+      await connection.adapter.disconnect();
+    } finally {
+      this.queueConnections.delete(siteId);
+    }
+  }
+
+  private async disconnectAllQueueConnections() {
+    const siteIds = [...this.queueConnections.keys()];
+    for (const siteId of siteIds) {
+      await this.releaseQueueConnection(siteId);
+    }
   }
 }
 

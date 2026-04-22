@@ -281,6 +281,38 @@
         "directory": "Directory",
         "file": "File"
       },
+      "preview": {
+        "title": "Quick Look",
+        "loadingText": "Loading preview content...",
+        "emptyText": "No text content is available for this file.",
+        "fields": {
+          "source": "Source",
+          "path": "Path",
+          "size": "Size",
+          "type": "Type"
+        },
+        "kind": {
+          "directory": "Folder",
+          "image": "Image",
+          "pdf": "PDF Document",
+          "text": "Text Content",
+          "audio": "Audio",
+          "video": "Video",
+          "unsupported": "Preview Not Supported"
+        },
+        "actions": {
+          "openDefault": "Open with Default App"
+        },
+        "directory": {
+          "title": "This item is a folder",
+          "localDescription": "Folder content preview is not available on this platform. You can open it with the default app or enter the folder directly.",
+          "remoteDescription": "Quick preview is not available for remote folders. Open the folder to browse its contents."
+        },
+        "unsupported": {
+          "title": "This format cannot be previewed here yet",
+          "description": "You can still open it with the system default application."
+        }
+      },
       "queue": {
         "title": "Transfer Log",
         "expand": "Expand Log",
@@ -336,7 +368,9 @@
         "localCopyFailed": "Failed to duplicate the local entry: {{message}}",
         "pathCopied": "Path copied",
         "pathCopyFailed": "Failed to copy path",
+        "remotePreviewFailed": "Failed to prepare remote preview: {{message}}",
         "navigateFailed": "Failed to navigate to path: {{message}}",
+        "directoryCreated": "Directory created",
         "enterDirectoryName": "Enter a directory name",
         "enterNewName": "Enter a new name",
         "confirmDelete": "Delete the selected {{count}} entries?",

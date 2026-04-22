@@ -127,9 +127,43 @@ const mainHandle = (mainWindow: BrowserWindow) => {
     return await filesHandler.openFile(filePath);
   });
 
+  ipcMain.handle(
+    fileKeys.previewLocalFile,
+    async (_event, filePath: string, displayName?: string) => {
+      return await filesHandler.previewLocalFile(
+        mainWindow,
+        filePath,
+        displayName,
+      );
+    },
+  );
+
+  ipcMain.handle(fileKeys.closeFilePreview, async () => {
+    return await filesHandler.closeFilePreview(mainWindow);
+  });
+
+  ipcMain.handle(
+    fileKeys.cleanupPreviewTemp,
+    async (_event, tempPath: string) => {
+      await fileAssistantHandler.cleanupPreviewTemp(tempPath);
+      return await filesHandler.cleanupPreviewTemp(tempPath);
+    },
+  );
+
   ipcMain.handle(fileKeys.fileExists, async (_event, filePath: string) => {
     return await filesHandler.fileExists(filePath);
   });
+
+  ipcMain.handle(
+    fileKeys.prepareRemotePreview,
+    async (_event, site, remotePath: string, fileName: string) => {
+      return await fileAssistantHandler.prepareRemotePreview(
+        site,
+        remotePath,
+        fileName,
+      );
+    },
+  );
 
   // 应用相关
   ipcMain.handle(appKeys.getAppVersion, async () => {

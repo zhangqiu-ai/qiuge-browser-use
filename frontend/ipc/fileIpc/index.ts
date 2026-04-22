@@ -53,6 +53,38 @@ export const fileHandler = {
     return await window.ipcRenderer.invoke(fileKeys.openFile, filePath);
   },
 
+  previewLocalFile: async (filePath: string, displayName?: string) => {
+    return await window.ipcRenderer.invoke(
+      fileKeys.previewLocalFile,
+      filePath,
+      displayName,
+    );
+  },
+
+  closeFilePreview: async () => {
+    return await window.ipcRenderer.invoke(fileKeys.closeFilePreview);
+  },
+
+  prepareRemotePreview: async (
+    site: import("../../types").FileAssistantSite,
+    remotePath: string,
+    fileName: string,
+  ) => {
+    return await window.ipcRenderer.invoke(
+      fileKeys.prepareRemotePreview,
+      site,
+      remotePath,
+      fileName,
+    );
+  },
+
+  cleanupPreviewTemp: async (tempPath: string) => {
+    return await window.ipcRenderer.invoke(
+      fileKeys.cleanupPreviewTemp,
+      tempPath,
+    );
+  },
+
   // 检查文件是否存在
   fileExists: async (filePath: string) => {
     return await window.ipcRenderer.invoke(fileKeys.fileExists, filePath);

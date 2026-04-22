@@ -198,3 +198,31 @@ export type CopyLocalEntriesResult = {
     error: string;
   }>;
 };
+
+export type LocalFilePreviewResult =
+  | {
+      ok: true;
+      mode: "native";
+    }
+  | {
+      ok: false;
+      mode: "unsupported";
+      message?: string;
+    }
+  | {
+      ok: false;
+      mode: "error";
+      message: string;
+    };
+
+export type RemoteFilePreviewResult =
+  | {
+      ok: true;
+      localPath: string;
+      mimeType?: string;
+      previewUrl?: string;
+    }
+  | {
+      ok: false;
+      message: string;
+    };
