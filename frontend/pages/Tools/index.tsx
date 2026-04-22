@@ -19,21 +19,20 @@ import {
   CheckCircleFilled,
   ClockCircleFilled,
   CloudDownloadOutlined,
-  CloudUploadOutlined,
   CloseOutlined,
   CodeOutlined,
   CopyOutlined,
   DeleteOutlined,
   DesktopOutlined,
-  DownOutlined,
   EditOutlined,
   ExclamationCircleFilled,
   FileFilled,
   FileImageFilled,
   FileTextFilled,
-  FolderAddOutlined,
   FolderFilled,
   FolderOpenOutlined,
+  FullscreenExitOutlined,
+  FullscreenOutlined,
   LinkOutlined,
   PlusOutlined,
   PushpinFilled,
@@ -41,10 +40,7 @@ import {
   ScissorOutlined,
   SearchOutlined,
   SettingOutlined,
-  ShrinkOutlined,
-  SwapOutlined,
   SyncOutlined,
-  UpOutlined,
 } from "@ant-design/icons";
 import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -480,7 +476,6 @@ export const Tools = () => {
   const [isTestingConnection, setIsTestingConnection] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
   const [isSiteManagerOpen, setIsSiteManagerOpen] = useState(false);
-  const [isActionMenuOpen, setIsActionMenuOpen] = useState(false);
   const [expandedPane, setExpandedPane] = useState<
     "local" | "remote" | "favorite" | null
   >(null);
@@ -1310,31 +1305,6 @@ export const Tools = () => {
     );
   };
 
-  const handleCreateDirectory = (target: "local" | "remote") => {
-    if (!activeSite && target === "remote") return;
-    const basePath =
-      target === "local"
-        ? localPathRef.current
-        : remotePathRef.current || activeSite?.remotePath || "/";
-    if (!basePath) return;
-    promptForText({
-      title: t("tools.fileAssistant.actions.newDirectory"),
-      placeholder: t("tools.fileAssistant.messages.enterDirectoryName"),
-      onSubmit: async (name) => {
-        const nextPath =
-          target === "local"
-            ? joinLocalPath(basePath, name)
-            : `${basePath.replace(/\/$/, "")}/${name}`.replace(/\/+/g, "/");
-        await fileAssistantIpc.mkdir(activeSite?.id || "", target, nextPath);
-        if (target === "local") {
-          await loadLocal(localPathRef.current || undefined);
-        } else {
-          await loadRemote(remotePathRef.current || undefined);
-        }
-      },
-    });
-  };
-
   const handleRename = (target: "local" | "remote") => {
     if (!activeSite && target === "remote") return;
     const selected =
@@ -1401,25 +1371,6 @@ export const Tools = () => {
     });
   };
 
-  const handleEnqueueUpload = async () => {
-    if (
-      !activeSite ||
-      !connectionState?.connected ||
-      !selectedLocalEntries.length
-    ) {
-      message.warning(t("tools.fileAssistant.messages.selectEntryFirst"));
-      return;
-    }
-    await fileAssistantIpc.enqueueUpload(
-      activeSite,
-      selectedLocalEntries.map((entry) => entry.path),
-      remotePathRef.current || activeSite.remotePath,
-    );
-    await loadQueue();
-    setIsActionMenuOpen(false);
-    message.success(t("tools.fileAssistant.messages.queueCreated"));
-  };
-
   const handleEnqueueDownload = async () => {
     if (
       !activeSite ||
@@ -1438,7 +1389,6 @@ export const Tools = () => {
       localPathRef.current || activeSite.localPath,
     );
     await loadQueue();
-    setIsActionMenuOpen(false);
     message.success(t("tools.fileAssistant.messages.queueCreated"));
   };
 
@@ -2330,7 +2280,6 @@ export const Tools = () => {
     onUp,
     onRefresh,
     onToggleExpand,
-    headerActions,
     pathInputValue,
     onPathInputChange,
     onPathInputSubmit,
@@ -2359,7 +2308,6 @@ export const Tools = () => {
     onUp: () => Promise<void> | void;
     onRefresh: () => Promise<void> | void;
     onToggleExpand: () => void;
-    headerActions?: ReactNode;
     pathInputValue: string;
     onPathInputChange: (value: string) => void;
     onPathInputSubmit: () => Promise<void> | void;
@@ -2415,7 +2363,6 @@ export const Tools = () => {
               <h2>{title}</h2>
             </div>
             <div className="tools-proto-panel__heading-actions">
-              {headerActions}
               <button
                 type="button"
                 className="tools-proto-text-button"
@@ -2426,7 +2373,11 @@ export const Tools = () => {
                     : t("tools.fileAssistant.paneActions.expand")
                 }
               >
-                {isExpanded ? <ShrinkOutlined /> : <FolderOpenOutlined />}
+                {isExpanded ? (
+                  <FullscreenExitOutlined />
+                ) : (
+                  <FullscreenOutlined />
+                )}
               </button>
             </div>
           </div>
@@ -2797,9 +2748,9 @@ export const Tools = () => {
               }
             >
               {expandedPane === "favorite" ? (
-                <ShrinkOutlined />
+                <FullscreenExitOutlined />
               ) : (
-                <FolderOpenOutlined />
+                <FullscreenOutlined />
               )}
             </button>
           </div>
@@ -2888,11 +2839,6 @@ export const Tools = () => {
       </div>
     </section>
   );
-
-  const primaryFabDisabled =
-    !activeSite &&
-    !selectedLocalEntries.length &&
-    !selectedRemoteEntries.length;
 
   return (
     <div
@@ -2991,26 +2937,6 @@ export const Tools = () => {
                 await loadLocal(localPathRef.current || undefined);
               },
               onToggleExpand: () => togglePane("local"),
-              headerActions: (
-                <>
-                  <button
-                    type="button"
-                    className="tools-proto-text-button"
-                    onClick={() => void handleOpenCurrentLocalDirectory()}
-                    title={t("tools.fileAssistant.actions.openLocalDirectory")}
-                  >
-                    <FolderOpenOutlined />
-                  </button>
-                  <button
-                    type="button"
-                    className="tools-proto-text-button"
-                    onClick={() => void handleRevealLocalEntry()}
-                    title={t("tools.fileAssistant.actions.revealLocalEntry")}
-                  >
-                    <LinkOutlined />
-                  </button>
-                </>
-              ),
               pathInputValue: localPathInput,
               onPathInputChange: setLocalPathInput,
               onPathInputSubmit: async () => {
@@ -3125,26 +3051,6 @@ export const Tools = () => {
                 await loadLocal(localPathRef.current || undefined);
               },
               onToggleExpand: () => togglePane("local"),
-              headerActions: (
-                <>
-                  <button
-                    type="button"
-                    className="tools-proto-text-button"
-                    onClick={() => void handleOpenCurrentLocalDirectory()}
-                    title={t("tools.fileAssistant.actions.openLocalDirectory")}
-                  >
-                    <FolderOpenOutlined />
-                  </button>
-                  <button
-                    type="button"
-                    className="tools-proto-text-button"
-                    onClick={() => void handleRevealLocalEntry()}
-                    title={t("tools.fileAssistant.actions.revealLocalEntry")}
-                  >
-                    <LinkOutlined />
-                  </button>
-                </>
-              ),
               pathInputValue: localPathInput,
               onPathInputChange: setLocalPathInput,
               onPathInputSubmit: async () => {
@@ -3240,27 +3146,25 @@ export const Tools = () => {
               lanAssistantQueueCollapsed ? "is-collapsed" : ""
             }`}
           >
-            <header className="tools-proto-queue__header">
+            <button
+              type="button"
+              className="tools-proto-queue__header tools-proto-queue__header-button"
+              onClick={() =>
+                setLanAssistantQueueCollapsed(!lanAssistantQueueCollapsed)
+              }
+              aria-expanded={!lanAssistantQueueCollapsed}
+              title={
+                lanAssistantQueueCollapsed
+                  ? t("tools.fileAssistant.queue.expand")
+                  : t("tools.fileAssistant.queue.collapse")
+              }
+            >
               <div className="tools-proto-queue__title">
                 <ClockCircleFilled />
                 <span>{t("tools.fileAssistant.queue.title")}</span>
                 <em>{sortedQueueItems.length}</em>
               </div>
-              <button
-                type="button"
-                className="tools-proto-text-button"
-                onClick={() =>
-                  setLanAssistantQueueCollapsed(!lanAssistantQueueCollapsed)
-                }
-              >
-                {lanAssistantQueueCollapsed ? <DownOutlined /> : <UpOutlined />}
-                <span>
-                  {lanAssistantQueueCollapsed
-                    ? t("tools.fileAssistant.queue.expand")
-                    : t("tools.fileAssistant.queue.collapse")}
-                </span>
-              </button>
-            </header>
+            </button>
 
             {!lanAssistantQueueCollapsed ? (
               <div
@@ -3562,66 +3466,6 @@ export const Tools = () => {
             </>
           )}
         </div>
-      ) : null}
-
-      {activeTool === "lan-assistant" && isActionMenuOpen ? (
-        <div className="tools-proto-fab-menu">
-          <button type="button" onClick={() => void handleEnqueueUpload()}>
-            <CloudUploadOutlined />
-            <span>{t("tools.fileAssistant.actions.upload")}</span>
-          </button>
-          <button type="button" onClick={() => void handleEnqueueDownload()}>
-            <CloudDownloadOutlined />
-            <span>{t("tools.fileAssistant.actions.download")}</span>
-          </button>
-          <button type="button" onClick={() => handleCreateDirectory("local")}>
-            <FolderAddOutlined />
-            <span>{t("tools.fileAssistant.actions.newLocalDirectory")}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleCreateDirectory("remote")}
-            disabled={!connectionState?.connected}
-          >
-            <FolderAddOutlined />
-            <span>{t("tools.fileAssistant.actions.newRemoteDirectory")}</span>
-          </button>
-          <button type="button" onClick={() => handleRename("local")}>
-            <LinkOutlined />
-            <span>{t("tools.fileAssistant.actions.renameLocal")}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleRename("remote")}
-            disabled={!connectionState?.connected}
-          >
-            <LinkOutlined />
-            <span>{t("tools.fileAssistant.actions.renameRemote")}</span>
-          </button>
-          <button type="button" onClick={() => handleDelete("local")}>
-            <DeleteOutlined />
-            <span>{t("tools.fileAssistant.actions.deleteLocal")}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleDelete("remote")}
-            disabled={!connectionState?.connected}
-          >
-            <DeleteOutlined />
-            <span>{t("tools.fileAssistant.actions.deleteRemote")}</span>
-          </button>
-        </div>
-      ) : null}
-
-      {activeTool === "lan-assistant" ? (
-        <button
-          type="button"
-          className="tools-proto-fab"
-          disabled={primaryFabDisabled}
-          onClick={() => setIsActionMenuOpen((current) => !current)}
-        >
-          <SwapOutlined />
-        </button>
       ) : null}
 
       {activeTool === "lan-assistant" && isSiteManagerOpen ? (

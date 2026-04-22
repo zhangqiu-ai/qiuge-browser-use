@@ -2308,6 +2308,18 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   background: color-mix(in srgb, var(--surface-1) 96%, transparent);
 }
 
+.tools-proto-queue__header-button {
+  width: 100%;
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+}
+
+.tools-proto-queue__header-button:hover {
+  background: color-mix(in srgb, var(--surface-2) 54%, var(--surface-1));
+}
+
 .tools-proto-queue.is-collapsed .tools-proto-queue__header {
   border-bottom: none;
 }
@@ -2822,67 +2834,6 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   justify-content: center;
   min-height: 180px;
   color: var(--text-muted);
-}
-
-.tools-proto-fab {
-  position: fixed;
-  right: 32px;
-  bottom: 32px;
-  z-index: 2;
-  width: 68px;
-  height: 68px;
-  border-radius: 22px;
-  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border-strong));
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--accent) 100%, white),
-    color-mix(in srgb, var(--accent) 92%, black)
-  );
-  color: white;
-  box-shadow:
-    0 20px 40px color-mix(in srgb, var(--accent) 26%, transparent),
-    inset 0 1px 0 color-mix(in srgb, white 34%, transparent);
-  font-size: 24px;
-}
-
-.tools-proto-fab:disabled {
-  opacity: 0.58;
-  cursor: not-allowed;
-}
-
-.tools-proto-fab-menu {
-  position: fixed;
-  right: 32px;
-  bottom: 114px;
-  z-index: 2;
-  width: 256px;
-  display: grid;
-  gap: 10px;
-  padding: 14px;
-  border-radius: 22px;
-  border: 1px solid color-mix(in srgb, var(--border-default) 78%, transparent);
-  background: color-mix(in srgb, var(--surface-overlay) 96%, var(--surface-1));
-  box-shadow: 0 24px 48px
-    color-mix(in srgb, var(--text-primary) 16%, transparent);
-  backdrop-filter: blur(18px);
-}
-
-.tools-proto-fab-menu button {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 40px;
-  padding: 0 12px;
-  border-radius: 12px;
-  border: 1px solid color-mix(in srgb, var(--border-default) 70%, transparent);
-  background: color-mix(in srgb, var(--surface-1) 98%, transparent);
-  color: var(--text-primary);
-  text-align: left;
-}
-
-.tools-proto-fab-menu button:disabled {
-  opacity: 0.48;
-  cursor: not-allowed;
 }
 
 @media (width <= 960px) {
