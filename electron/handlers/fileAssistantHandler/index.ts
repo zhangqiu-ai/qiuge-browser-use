@@ -11,7 +11,11 @@ import {
 import os from "node:os";
 import path from "node:path";
 import type { TLSSocket } from "node:tls";
-import { Client, type FileInfo } from "basic-ftp";
+import {
+  Client,
+  type FileInfo,
+  type ProgressInfo as FtpProgressInfo,
+} from "basic-ftp";
 import SftpClient, {
   type SftpListItem,
   type SftpFastTransferOptions,
@@ -423,9 +427,9 @@ class FtpProtocolAdapter implements ProtocolAdapter {
     return this.currentPath;
   }
 
-  async list(remotePath?: string) {
+  async list(remotePath?: string): Promise<ListEntriesResult<RemoteEntry>> {
     const nextPath = remotePath?.trim() || (await this.pwd());
-    const files = await this.client.list(nextPath);
+    const files: FileInfo[] = await this.client.list(nextPath);
     if (remotePath?.trim()) {
       this.currentPath = nextPath;
     } else {
@@ -472,7 +476,7 @@ class FtpProtocolAdapter implements ProtocolAdapter {
     onProgress?: ProgressHandler,
   ) {
     const localStats = await stat(localPath);
-    this.client.trackProgress((info) => {
+    this.client.trackProgress((info: FtpProgressInfo) => {
       onProgress?.(info.bytesOverall, localStats.size);
     });
     await this.client.uploadFrom(localPath, remotePath);
@@ -485,7 +489,7 @@ class FtpProtocolAdapter implements ProtocolAdapter {
     onProgress?: ProgressHandler,
   ) {
     const remoteStats = await this.stat(remotePath);
-    this.client.trackProgress((info) => {
+    this.client.trackProgress((info: FtpProgressInfo) => {
       onProgress?.(info.bytesOverall, remoteStats.size);
     });
     await ensureLocalDirectory(path.dirname(localPath));
