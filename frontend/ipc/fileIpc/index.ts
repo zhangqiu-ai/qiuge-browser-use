@@ -65,6 +65,13 @@ export const fileHandler = {
     return await window.ipcRenderer.invoke(fileKeys.closeFilePreview);
   },
 
+  loadPreviewPayload: async (filePath: string) => {
+    return await window.ipcRenderer.invoke(
+      fileKeys.loadPreviewPayload,
+      filePath,
+    );
+  },
+
   prepareRemotePreview: async (
     site: import("../../types").FileAssistantSite,
     remotePath: string,
@@ -82,6 +89,17 @@ export const fileHandler = {
     return await window.ipcRenderer.invoke(
       fileKeys.cleanupPreviewTemp,
       tempPath,
+    );
+  },
+
+  previewRemoteDirectory: async (
+    site: import("../../types").FileAssistantSite,
+    remotePath: string,
+  ) => {
+    return await window.ipcRenderer.invoke(
+      fileKeys.previewRemoteDirectory,
+      site,
+      remotePath,
     );
   },
 

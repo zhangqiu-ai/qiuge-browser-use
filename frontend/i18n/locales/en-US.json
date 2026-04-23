@@ -133,6 +133,14 @@
         "searchPlaceholder": "Search sites...",
         "myComputer": "My Computer",
         "quickConnect": "Quick Connect",
+        "quickConnectEntry": "Quick Connect Site",
+        "recentSites": "Recent Sites",
+        "continueSetup": "Continue Setup",
+        "emptyQuickConnect": "No sites are ready for quick connect yet",
+        "groupSiteCount": "{{count}} sites",
+        "emptyGroup": "No sites in this group yet",
+        "newGroupTitle": "New Group",
+        "groupNamePlaceholder": "Enter a group name",
         "footer": {
           "newSite": "New Site (S)",
           "newGroup": "New Group (G)",
@@ -262,9 +270,22 @@
           "enterAlias": "Enter a favorite alias"
         }
       },
+      "localPathMenu": {
+        "pinCurrent": "Pin Current Path",
+        "systemDrives": "System Drives",
+        "shortcutSection": "Saved Shortcuts",
+        "emptyDrives": "No drives detected",
+        "emptyShortcuts": "No pinned paths yet",
+        "messages": {
+          "shortcutAdded": "Current path pinned",
+          "shortcutExists": "This path is already pinned",
+          "shortcutRemoved": "Pinned path removed"
+        }
+      },
       "contextMenu": {
         "open": "Open",
         "reveal": "Reveal in Folder",
+        "pinToShortcut": "Pin to Shortcuts",
         "copy": "Duplicate",
         "rename": "Rename",
         "delete": "Delete",
@@ -296,21 +317,41 @@
           "image": "Image",
           "pdf": "PDF Document",
           "text": "Text Content",
+          "spreadsheet": "Spreadsheet",
+          "document": "Word Document",
           "audio": "Audio",
           "video": "Video",
-          "unsupported": "Preview Not Supported"
+          "binary": "Binary File"
         },
         "actions": {
-          "openDefault": "Open with Default App"
+          "openDefault": "Open with Default App",
+          "enterDirectory": "Enter Directory"
         },
         "directory": {
           "title": "This item is a folder",
           "localDescription": "Folder content preview is not available on this platform. You can open it with the default app or enter the folder directly.",
-          "remoteDescription": "Quick preview is not available for remote folders. Open the folder to browse its contents."
+          "remoteDescription": "Quick preview is not available for remote folders. Open the folder to browse its contents.",
+          "count": "{{count}} items",
+          "empty": "No files or folders are available to preview in this directory.",
+          "truncated": "Showing the first 200 items only"
         },
-        "unsupported": {
-          "title": "This format cannot be previewed here yet",
-          "description": "You can still open it with the system default application."
+        "spreadsheet": {
+          "range": "{{rows}} rows · {{columns}} columns",
+          "truncated": "Preview was truncated to the safe limit",
+          "empty": "This spreadsheet does not contain previewable data."
+        },
+        "document": {
+          "empty": "No readable body content was extracted from this document."
+        },
+        "binary": {
+          "extractedText": "Recognized text snippets",
+          "hex": "Hex Preview"
+        },
+        "messages": {
+          "loadFailed": "Failed to load preview",
+          "missingLocalFile": "No local file is available for preview.",
+          "missingRemoteSite": "Remote preview is missing site information.",
+          "pdfFallback": "The embedded PDF viewer is unavailable in this environment. Open it with the system default app instead."
         }
       },
       "queue": {

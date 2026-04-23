@@ -51,13 +51,18 @@ import { fileAssistantIpc } from "../../ipc/fileAssistantIpc";
 import { useToolsStore } from "../../stores";
 import type {
   CopyLocalEntriesResult,
+  FilePreviewPayload,
+  FilePreviewPayloadResult,
   FileAssistantColumnKey,
   FileAssistantConnectionResult,
   FileAssistantGroup,
   FileAssistantSite,
+  LocalDriveItem,
   LocalFilePreviewResult,
   LocalEntry,
   LocalFavoriteItem,
+  LocalPathShortcutItem,
+  RemoteDirectoryPreviewResult,
   RemoteFilePreviewResult,
   RemoteEntry,
   TransferQueueItem,
@@ -170,27 +175,25 @@ const getEntrySizeLabel = (
   entry: Pick<LocalEntry, "kind" | "size"> | Pick<RemoteEntry, "kind" | "size">,
 ) => (entry.kind === "directory" ? "—" : formatBytes(entry.size));
 
-const getLocalMediaUrl = (localPath: string) =>
-  `local-media://${encodeURIComponent(localPath)}`;
-
 type ActivePaneKey = "local" | "remote" | "favorite";
 type PreviewMode = "native-quick-look" | "modal";
 type PreviewContentKind =
   | "image"
   | "pdf"
   | "text"
+  | "spreadsheet"
+  | "document"
   | "audio"
   | "video"
   | "directory"
-  | "unsupported";
+  | "binary";
 
 type ToolsPreviewSession = {
   sourceType: ActivePaneKey;
   previewMode: PreviewMode;
   contentKind: PreviewContentKind;
   displayName: string;
-  localPath: string;
-  previewUrl: string;
+  localPath?: string;
   entryKind:
     | LocalEntry["kind"]
     | LocalFavoriteItem["kind"]
@@ -199,6 +202,7 @@ type ToolsPreviewSession = {
   fileSize?: number;
   originalPath: string;
   cleanupPath?: string;
+  previewSite?: FileAssistantSite;
 };
 
 const getPreviewMimeType = (fileName: string) => {
@@ -210,10 +214,16 @@ const getPreviewMimeType = (fileName: string) => {
     gif: "image/gif",
     webp: "image/webp",
     svg: "image/svg+xml",
+    bmp: "image/bmp",
+    ico: "image/x-icon",
+    avif: "image/avif",
+    tif: "image/tiff",
+    tiff: "image/tiff",
     pdf: "application/pdf",
     txt: "text/plain",
     md: "text/markdown",
     json: "application/json",
+    jsonc: "application/json",
     xml: "application/xml",
     html: "text/html",
     htm: "text/html",
@@ -223,9 +233,18 @@ const getPreviewMimeType = (fileName: string) => {
     jsx: "text/javascript",
     ts: "text/plain",
     tsx: "text/plain",
+    yaml: "text/yaml",
+    yml: "text/yaml",
+    csv: "text/csv",
+    tsv: "text/tab-separated-values",
+    xls: "application/vnd.ms-excel",
+    xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    docm: "application/vnd.ms-word.document.macroEnabled.12",
     mp4: "video/mp4",
     webm: "video/webm",
     mov: "video/quicktime",
+    mkv: "video/x-matroska",
     mp3: "audio/mpeg",
     wav: "audio/wav",
     ogg: "audio/ogg",
@@ -251,7 +270,19 @@ const getPreviewContentKind = (
 
   if (
     normalizedMimeType.startsWith("image/") ||
-    ["png", "jpg", "jpeg", "webp", "gif", "svg"].includes(extension)
+    [
+      "png",
+      "jpg",
+      "jpeg",
+      "webp",
+      "gif",
+      "svg",
+      "bmp",
+      "ico",
+      "avif",
+      "tif",
+      "tiff",
+    ].includes(extension)
   ) {
     return "image";
   }
@@ -269,9 +300,17 @@ const getPreviewContentKind = (
 
   if (
     normalizedMimeType.startsWith("video/") ||
-    ["mp4", "webm", "mov"].includes(extension)
+    ["mp4", "webm", "mov", "mkv"].includes(extension)
   ) {
     return "video";
+  }
+
+  if (["xls", "xlsx", "csv", "tsv", "ods"].includes(extension)) {
+    return "spreadsheet";
+  }
+
+  if (["docx", "docm"].includes(extension)) {
+    return "document";
   }
 
   if (
@@ -280,6 +319,7 @@ const getPreviewContentKind = (
       "txt",
       "md",
       "json",
+      "jsonc",
       "xml",
       "html",
       "htm",
@@ -289,12 +329,35 @@ const getPreviewContentKind = (
       "jsx",
       "ts",
       "tsx",
+      "yaml",
+      "yml",
+      "log",
+      "ini",
+      "env",
+      "sql",
+      "py",
+      "java",
+      "c",
+      "cc",
+      "cpp",
+      "h",
+      "hpp",
+      "cs",
+      "go",
+      "rs",
+      "sh",
+      "bat",
+      "ps1",
+      "vue",
+      "svelte",
+      "rtf",
+      "dxf",
     ].includes(extension)
   ) {
     return "text";
   }
 
-  return "unsupported";
+  return "binary";
 };
 
 const getPreviewKindLabelKey = (contentKind: PreviewContentKind) => {
@@ -314,6 +377,14 @@ const getPreviewKindLabelKey = (contentKind: PreviewContentKind) => {
     return "tools.fileAssistant.preview.kind.text";
   }
 
+  if (contentKind === "spreadsheet") {
+    return "tools.fileAssistant.preview.kind.spreadsheet";
+  }
+
+  if (contentKind === "document") {
+    return "tools.fileAssistant.preview.kind.document";
+  }
+
   if (contentKind === "audio") {
     return "tools.fileAssistant.preview.kind.audio";
   }
@@ -322,7 +393,46 @@ const getPreviewKindLabelKey = (contentKind: PreviewContentKind) => {
     return "tools.fileAssistant.preview.kind.video";
   }
 
-  return "tools.fileAssistant.preview.kind.unsupported";
+  return "tools.fileAssistant.preview.kind.binary";
+};
+
+const getPreviewContentKindFromPayload = (
+  payload: FilePreviewPayload,
+  fallback: PreviewContentKind,
+): PreviewContentKind => {
+  if (payload.kind === "media") {
+    if (payload.mimeType.startsWith("image/")) {
+      return "image";
+    }
+    if (payload.mimeType === "application/pdf") {
+      return "pdf";
+    }
+    if (payload.mimeType.startsWith("audio/")) {
+      return "audio";
+    }
+    if (payload.mimeType.startsWith("video/")) {
+      return "video";
+    }
+    return fallback;
+  }
+
+  if (payload.kind === "text") {
+    return "text";
+  }
+
+  if (payload.kind === "spreadsheet") {
+    return "spreadsheet";
+  }
+
+  if (payload.kind === "document") {
+    return "document";
+  }
+
+  if (payload.kind === "directory") {
+    return "directory";
+  }
+
+  return "binary";
 };
 
 const getFileExtension = (name: string) => {
@@ -332,6 +442,35 @@ const getFileExtension = (name: string) => {
 
 const getPathLeafName = (value: string) =>
   value.split(/[\\/]/).filter(Boolean).pop() || value;
+
+const isWindowsPath = (value: string) => /^[A-Za-z]:[\\/]?/.test(value);
+
+const normalizeLocalNavigationPath = (value: string) => {
+  if (!value) return "";
+  const normalized = value.replace(/\//g, "\\");
+  if (/^[A-Za-z]:\\?$/.test(normalized)) {
+    return `${normalized.slice(0, 2)}\\`;
+  }
+  return normalized.replace(/\\+$/, "");
+};
+
+const normalizeRemoteNavigationPath = (value: string) => {
+  if (!value || value === "/") return "/";
+  return value.replace(/\/+$/, "") || "/";
+};
+
+const getShortcutLabelFromPath = (value: string) => {
+  if (!value) return "--";
+  if (isWindowsPath(value)) {
+    const normalized = value.replace(/\//g, "\\");
+    if (/^[A-Za-z]:\\?$/.test(normalized)) {
+      return normalized.slice(0, 2);
+    }
+  }
+
+  const leafName = getPathLeafName(value);
+  return leafName || value;
+};
 
 const isSupportedTool = (value: string | null): value is ToolKey =>
   value === "file-assistant" || value === "lan-assistant";
@@ -607,6 +746,7 @@ export const Tools = () => {
     groups,
     sites,
     fileAssistantFavorites,
+    localPathShortcuts,
     fileAssistantPaneRatio,
     lanAssistantPaneRatio,
     lanAssistantQueueCollapsed,
@@ -626,12 +766,14 @@ export const Tools = () => {
     addFileAssistantFavorite,
     updateFileAssistantFavorite,
     deleteFileAssistantFavorite,
+    addLocalPathShortcut,
+    deleteLocalPathShortcut,
     ensureSeedData,
     addGroup,
+    addSite,
     updateSite,
     updateSiteField,
     deleteSite,
-    deleteGroup,
     addBookmark,
     updateBookmark,
     deleteBookmark,
@@ -694,10 +836,17 @@ export const Tools = () => {
   >({});
   const [previewSession, setPreviewSession] =
     useState<ToolsPreviewSession | null>(null);
-  const [previewTextContent, setPreviewTextContent] = useState("");
-  const [isPreviewTextLoading, setIsPreviewTextLoading] = useState(false);
+  const [previewPayload, setPreviewPayload] =
+    useState<FilePreviewPayload | null>(null);
+  const [isPreviewPayloadLoading, setIsPreviewPayloadLoading] = useState(false);
+  const [previewPayloadError, setPreviewPayloadError] = useState("");
+  const [activePreviewSheetIndex, setActivePreviewSheetIndex] = useState(0);
+  const [localDrives, setLocalDrives] = useState<LocalDriveItem[]>([]);
+  const [isLocalDrivesLoading, setIsLocalDrivesLoading] = useState(false);
+  const [isLocalPathMenuOpen, setIsLocalPathMenuOpen] = useState(false);
   const pendingFavoriteRevealRef = useRef<string | null>(null);
   const previewSessionRef = useRef<ToolsPreviewSession | null>(null);
+  const localPathMenuCloseTimerRef = useRef<number | null>(null);
   const scrollActivityTimeoutsRef = useRef<
     Partial<Record<"local" | "remote" | "favorite" | "queue", number>>
   >({});
@@ -706,6 +855,12 @@ export const Tools = () => {
   const favoritesWorkspaceRef = useRef<HTMLDivElement | null>(null);
   const lanWorkspaceRef = useRef<HTMLDivElement | null>(null);
   const toolsPageRef = useRef<HTMLDivElement | null>(null);
+  const isWindowsPlatform = useMemo(
+    () =>
+      typeof navigator !== "undefined" &&
+      navigator.userAgent.toLowerCase().includes("windows"),
+    [],
+  );
 
   useEffect(() => {
     ensureSeedData();
@@ -803,6 +958,19 @@ export const Tools = () => {
     >;
   }, [groups, searchKeyword, sites, sortMode]);
 
+  const recentSites = useMemo(
+    () =>
+      [...sites]
+        .sort((left, right) => {
+          const leftValue = left.stats.lastConnectedAt || left.stats.updatedAt;
+          const rightValue =
+            right.stats.lastConnectedAt || right.stats.updatedAt;
+          return rightValue.localeCompare(leftValue);
+        })
+        .slice(0, 4),
+    [sites],
+  );
+
   const searchTokens = useMemo(
     () => normalizeSearchTokens(searchKeyword),
     [searchKeyword],
@@ -864,6 +1032,79 @@ export const Tools = () => {
       toolsPageRef.current?.focus();
     });
   }, []);
+
+  const handleOpenSiteManager = useCallback(
+    (siteId?: string | null) => {
+      if (siteId) {
+        setActiveSiteId(siteId);
+      }
+      setConfigTab("general");
+      setIsSiteManagerOpen(true);
+      focusToolsPage();
+    },
+    [focusToolsPage, setActiveSiteId, setConfigTab],
+  );
+
+  const handleCreateSite = useCallback(
+    (groupId?: string) => {
+      const siteId = addSite(groupId || activeSite?.groupId);
+      setConfigTab("general");
+      setIsSiteManagerOpen(true);
+      focusToolsPage();
+      return siteId;
+    },
+    [activeSite?.groupId, addSite, focusToolsPage, setConfigTab],
+  );
+
+  const handleCreateGroup = useCallback(() => {
+    promptForText({
+      title: t("tools.fileAssistant.siteManager.newGroupTitle"),
+      placeholder: t("tools.fileAssistant.siteManager.groupNamePlaceholder"),
+      onSubmit: (value) => {
+        const groupId = addGroup(value);
+        handleCreateSite(groupId);
+      },
+    });
+  }, [addGroup, handleCreateSite, t]);
+
+  const loadLocalDrives = useCallback(async () => {
+    if (!isWindowsPlatform) {
+      setLocalDrives([]);
+      return;
+    }
+
+    setIsLocalDrivesLoading(true);
+    try {
+      const drives = await fileAssistantIpc.listLocalDrives();
+      setLocalDrives(drives);
+    } catch (error) {
+      console.error("Failed to load local drives:", error);
+      setLocalDrives([]);
+    } finally {
+      setIsLocalDrivesLoading(false);
+    }
+  }, [isWindowsPlatform]);
+
+  const cancelLocalPathMenuClose = useCallback(() => {
+    if (localPathMenuCloseTimerRef.current !== null) {
+      window.clearTimeout(localPathMenuCloseTimerRef.current);
+      localPathMenuCloseTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleLocalPathMenuClose = useCallback(() => {
+    cancelLocalPathMenuClose();
+    localPathMenuCloseTimerRef.current = window.setTimeout(() => {
+      setIsLocalPathMenuOpen(false);
+      localPathMenuCloseTimerRef.current = null;
+    }, 120);
+  }, [cancelLocalPathMenuClose]);
+
+  const openLocalPathMenu = useCallback(() => {
+    cancelLocalPathMenuClose();
+    setIsLocalPathMenuOpen(true);
+    void loadLocalDrives();
+  }, [cancelLocalPathMenuClose, loadLocalDrives]);
 
   const clampFavoritePaneRatio = useCallback(
     (ratio: number) => Math.min(0.58, Math.max(0.2, ratio)),
@@ -1004,48 +1245,91 @@ export const Tools = () => {
 
   useEffect(() => {
     const currentPreview = previewSession;
-    if (
-      !currentPreview ||
-      currentPreview.previewMode !== "modal" ||
-      currentPreview.contentKind !== "text"
-    ) {
-      setPreviewTextContent("");
-      setIsPreviewTextLoading(false);
+    if (!currentPreview || currentPreview.previewMode !== "modal") {
+      setPreviewPayload(null);
+      setPreviewPayloadError("");
+      setIsPreviewPayloadLoading(false);
+      setActivePreviewSheetIndex(0);
       return;
     }
 
     let cancelled = false;
-    setIsPreviewTextLoading(true);
-    setPreviewTextContent("");
+    setPreviewPayload(null);
+    setPreviewPayloadError("");
+    setIsPreviewPayloadLoading(true);
+    setActivePreviewSheetIndex(0);
 
-    fetch(currentPreview.previewUrl)
-      .then(async (response) => {
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
+    const loadPreviewPayload = async () => {
+      try {
+        if (
+          currentPreview.sourceType === "remote" &&
+          currentPreview.entryKind === "directory"
+        ) {
+          if (!currentPreview.previewSite) {
+            throw new Error(
+              t("tools.fileAssistant.preview.messages.missingRemoteSite"),
+            );
+          }
+
+          const result = (await rendererIpc.previewRemoteDirectory(
+            currentPreview.previewSite,
+            currentPreview.originalPath,
+          )) as RemoteDirectoryPreviewResult;
+
+          if (!result.ok) {
+            throw new Error(result.message);
+          }
+
+          if (!cancelled) {
+            setPreviewPayload({
+              kind: "directory",
+              entries: result.entries,
+              totalCount: result.totalCount,
+              truncated: result.truncated,
+            });
+          }
+          return;
         }
-        return await response.text();
-      })
-      .then((content) => {
+
+        if (!currentPreview.localPath) {
+          throw new Error(
+            t("tools.fileAssistant.preview.messages.missingLocalFile"),
+          );
+        }
+
+        const result = (await rendererIpc.loadPreviewPayload(
+          currentPreview.localPath,
+        )) as FilePreviewPayloadResult;
+
+        if (!result.ok) {
+          throw new Error(result.message);
+        }
+
         if (!cancelled) {
-          setPreviewTextContent(content);
+          setPreviewPayload(result.payload);
         }
-      })
-      .catch((error) => {
+      } catch (error) {
         if (!cancelled) {
-          console.error("Failed to load preview text content:", error);
-          setPreviewTextContent("");
+          console.error("Failed to load preview payload:", error);
+          setPreviewPayloadError(
+            error instanceof Error
+              ? error.message
+              : t("tools.fileAssistant.preview.messages.loadFailed"),
+          );
         }
-      })
-      .finally(() => {
+      } finally {
         if (!cancelled) {
-          setIsPreviewTextLoading(false);
+          setIsPreviewPayloadLoading(false);
         }
-      });
+      }
+    };
+
+    void loadPreviewPayload();
 
     return () => {
       cancelled = true;
     };
-  }, [previewSession]);
+  }, [previewSession, t]);
 
   useEffect(
     () => () => {
@@ -1054,9 +1338,18 @@ export const Tools = () => {
           window.clearTimeout(timeoutId);
         }
       });
+      if (localPathMenuCloseTimerRef.current !== null) {
+        window.clearTimeout(localPathMenuCloseTimerRef.current);
+      }
     },
     [],
   );
+
+  useEffect(() => {
+    if (isWindowsPlatform) {
+      void loadLocalDrives();
+    }
+  }, [isWindowsPlatform, loadLocalDrives]);
 
   const handleColumnResizeStart = useCallback(
     (
@@ -1121,8 +1414,10 @@ export const Tools = () => {
     const currentPreview = previewSessionRef.current;
     previewSessionRef.current = null;
     setPreviewSession(null);
-    setPreviewTextContent("");
-    setIsPreviewTextLoading(false);
+    setPreviewPayload(null);
+    setPreviewPayloadError("");
+    setIsPreviewPayloadLoading(false);
+    setActivePreviewSheetIndex(0);
 
     try {
       await rendererIpc.closeFilePreview();
@@ -1183,7 +1478,6 @@ export const Tools = () => {
           contentKind,
           displayName,
           localPath,
-          previewUrl: getLocalMediaUrl(localPath),
           entryKind,
           mimeType,
           fileSize,
@@ -1203,7 +1497,6 @@ export const Tools = () => {
         contentKind,
         displayName,
         localPath,
-        previewUrl: getLocalMediaUrl(localPath),
         entryKind,
         mimeType,
         fileSize,
@@ -1226,6 +1519,8 @@ export const Tools = () => {
         currentPath: string;
         entries: LocalEntry[];
       };
+      localPathRef.current = result.currentPath;
+      setLocalPathInput(result.currentPath);
       setLocalEntries(result.entries);
       setConnectionState((current) => ({
         connected: current?.connected || false,
@@ -1247,6 +1542,8 @@ export const Tools = () => {
         currentPath: string;
         entries: RemoteEntry[];
       };
+      remotePathRef.current = result.currentPath;
+      setRemotePathInput(result.currentPath);
       setRemoteEntries(result.entries);
       setConnectionState((current) => ({
         connected: current?.connected || false,
@@ -1395,63 +1692,107 @@ export const Tools = () => {
     [t],
   );
 
+  const connectToSite = useCallback(
+    async (site: FileAssistantSite) => {
+      if (!site.host.trim()) {
+        message.warning(t("tools.fileAssistant.messages.selectSiteFirst"));
+        handleOpenSiteManager(site.id);
+        return;
+      }
+
+      setActiveSiteId(site.id);
+      setIsConnecting(true);
+      try {
+        const result = (await fileAssistantIpc.connect(
+          site,
+        )) as FileAssistantConnectionResult;
+        if (!result.ok) {
+          markSiteError(site.id, result.error);
+          if (result.trustRequest) {
+            await handleTrustRequest(result.trustRequest, () =>
+              connectToSite(site),
+            );
+            return;
+          }
+          message.error(
+            t("tools.fileAssistant.messages.connectFailed", {
+              message: result.error,
+            }),
+          );
+          return;
+        }
+
+        markSiteConnected(site.id);
+        updateSite(site.id, {
+          localPath: result.state.localPath,
+          remotePath: result.state.remotePath,
+        });
+        localPathRef.current = result.state.localPath;
+        remotePathRef.current = result.state.remotePath;
+        setLocalPathInput(result.state.localPath);
+        setRemotePathInput(result.state.remotePath);
+        setConnectionState({
+          connected: true,
+          localPath: result.state.localPath,
+          remotePath: result.state.remotePath,
+        });
+        setLocalEntries(result.localEntries);
+        setRemoteEntries(result.remoteEntries);
+        setRemoteBackStack([]);
+        setRemoteForwardStack([]);
+        message.success(t("tools.fileAssistant.messages.connected"));
+      } catch (error) {
+        console.error("Failed to connect file assistant site:", error);
+        message.error(
+          t("tools.fileAssistant.messages.connectFailed", {
+            message: error instanceof Error ? error.message : "Unknown error",
+          }),
+        );
+      } finally {
+        setIsConnecting(false);
+      }
+    },
+    [
+      handleOpenSiteManager,
+      handleTrustRequest,
+      markSiteConnected,
+      markSiteError,
+      setActiveSiteId,
+      t,
+      updateSite,
+    ],
+  );
+
   const handleConnect = useCallback(async () => {
     if (!activeSite) {
       message.warning(t("tools.fileAssistant.messages.selectSiteFirst"));
       return;
     }
-    setIsConnecting(true);
-    try {
-      const result = (await fileAssistantIpc.connect(
-        activeSite,
-      )) as FileAssistantConnectionResult;
-      if (!result.ok) {
-        markSiteError(activeSite.id, result.error);
-        if (result.trustRequest) {
-          await handleTrustRequest(result.trustRequest, handleConnect);
-          return;
-        }
-        message.error(
-          t("tools.fileAssistant.messages.connectFailed", {
-            message: result.error,
-          }),
-        );
+    await connectToSite(activeSite);
+  }, [activeSite, connectToSite, t]);
+
+  const handleQuickConnectSite = useCallback(
+    async (site: FileAssistantSite) => {
+      if (!site.host.trim()) {
+        handleOpenSiteManager(site.id);
         return;
       }
+      await connectToSite(site);
+    },
+    [connectToSite, handleOpenSiteManager],
+  );
 
-      markSiteConnected(activeSite.id);
-      updateSite(activeSite.id, {
-        localPath: result.state.localPath,
-        remotePath: result.state.remotePath,
-      });
-      setConnectionState({
-        connected: true,
-        localPath: result.state.localPath,
-        remotePath: result.state.remotePath,
-      });
-      setLocalEntries(result.localEntries);
-      setRemoteEntries(result.remoteEntries);
-      setRemoteBackStack([]);
-      setRemoteForwardStack([]);
-      message.success(t("tools.fileAssistant.messages.connected"));
-    } catch (error) {
-      console.error("Failed to connect file assistant site:", error);
-      message.error(
-        t("tools.fileAssistant.messages.connectFailed", {
-          message: error instanceof Error ? error.message : "Unknown error",
-        }),
-      );
-    } finally {
-      setIsConnecting(false);
+  const handleRemoteQuickConnectEntry = useCallback(() => {
+    if (activeSite?.host.trim()) {
+      void handleConnect();
+      return;
     }
-  }, [
-    activeSite,
-    handleTrustRequest,
-    markSiteConnected,
-    markSiteError,
-    t,
-    updateSite,
-  ]);
+    if (activeSite) {
+      handleOpenSiteManager(activeSite.id);
+      return;
+    }
+    handleCreateSite();
+  }, [activeSite, handleConnect, handleCreateSite, handleOpenSiteManager]);
 
   const handleDisconnect = async () => {
     if (!activeSite) return;
@@ -1523,10 +1864,14 @@ export const Tools = () => {
   };
 
   useEffect(() => {
-    const handleWindowClick = () => setContextMenu(null);
+    const handleWindowClick = () => {
+      setContextMenu(null);
+      setIsLocalPathMenuOpen(false);
+    };
     const handleWindowKeydown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setContextMenu(null);
+        setIsLocalPathMenuOpen(false);
         const target = event.target as HTMLElement | null;
         const tagName = target?.tagName?.toLowerCase();
         if (
@@ -1555,7 +1900,11 @@ export const Tools = () => {
   const navigateLocalDirectory = useCallback(
     async (targetPath: string) => {
       const currentPath = localPathRef.current;
-      if (currentPath && currentPath !== targetPath) {
+      if (
+        currentPath &&
+        normalizeLocalNavigationPath(currentPath) !==
+          normalizeLocalNavigationPath(targetPath)
+      ) {
         setLocalBackStack((previous) => [...previous, currentPath]);
         setLocalForwardStack([]);
       }
@@ -1568,7 +1917,11 @@ export const Tools = () => {
     async (targetPath: string) => {
       if (!activeSite || !connectionState?.connected) return;
       const currentPath = remotePathRef.current;
-      if (currentPath && currentPath !== targetPath) {
+      if (
+        currentPath &&
+        normalizeRemoteNavigationPath(currentPath) !==
+          normalizeRemoteNavigationPath(targetPath)
+      ) {
         setRemoteBackStack((previous) => [...previous, currentPath]);
         setRemoteForwardStack([]);
       }
@@ -1925,6 +2278,59 @@ export const Tools = () => {
     [addFileAssistantFavorite],
   );
 
+  const handleAddLocalShortcut = useCallback(
+    (targetPath: string) => {
+      const currentPath = targetPath.trim();
+      if (!currentPath) {
+        return;
+      }
+
+      const added = addLocalPathShortcut({
+        path: currentPath,
+        label: getShortcutLabelFromPath(currentPath),
+      });
+
+      if (added) {
+        message.success(
+          t("tools.fileAssistant.localPathMenu.messages.shortcutAdded"),
+        );
+        return;
+      }
+
+      message.info(
+        t("tools.fileAssistant.localPathMenu.messages.shortcutExists"),
+      );
+    },
+    [addLocalPathShortcut, t],
+  );
+
+  const handleAddCurrentLocalShortcut = useCallback(() => {
+    const currentPath =
+      localPathRef.current || connectionState?.localPath || "";
+    if (!currentPath) {
+      return;
+    }
+    handleAddLocalShortcut(currentPath);
+  }, [connectionState?.localPath, handleAddLocalShortcut]);
+
+  const handleOpenLocalShortcut = useCallback(
+    async (targetPath: string) => {
+      setIsLocalPathMenuOpen(false);
+      await navigateLocalDirectory(targetPath);
+    },
+    [navigateLocalDirectory],
+  );
+
+  const handleRemoveLocalShortcut = useCallback(
+    (shortcut: LocalPathShortcutItem) => {
+      deleteLocalPathShortcut(shortcut.id);
+      message.success(
+        t("tools.fileAssistant.localPathMenu.messages.shortcutRemoved"),
+      );
+    },
+    [deleteLocalPathShortcut, t],
+  );
+
   const handleFavoriteDrop = useCallback(
     async (event: DragEvent<HTMLElement>) => {
       event.preventDefault();
@@ -2085,12 +2491,22 @@ export const Tools = () => {
 
   const handleQuickPreviewRemoteEntry = useCallback(
     async (entry: RemoteEntry) => {
-      if (entry.kind !== "file") {
+      if (!activeSite || !connectionState?.connected) {
+        message.warning(t("tools.fileAssistant.statusHint.notConnected"));
         return;
       }
 
-      if (!activeSite || !connectionState?.connected) {
-        message.warning(t("tools.fileAssistant.statusHint.notConnected"));
+      if (entry.kind === "directory") {
+        await closePreviewSession();
+        setPreviewSession({
+          sourceType: "remote",
+          previewMode: "modal",
+          contentKind: "directory",
+          displayName: entry.name,
+          entryKind: entry.kind,
+          originalPath: entry.path,
+          previewSite: activeSite,
+        });
         return;
       }
 
@@ -2120,7 +2536,13 @@ export const Tools = () => {
         cleanupPath: result.localPath,
       });
     },
-    [activeSite, connectionState?.connected, openResolvedPreview, t],
+    [
+      activeSite,
+      closePreviewSession,
+      connectionState?.connected,
+      openResolvedPreview,
+      t,
+    ],
   );
 
   const handleCopyFavoritesToCurrentDirectory = useCallback(
@@ -2349,9 +2771,7 @@ export const Tools = () => {
       deleteSite(activeSite.id);
       return;
     }
-    if (groups.length === 1 && groups[0]) {
-      deleteGroup(groups[0].id);
-    }
+    message.warning(t("tools.fileAssistant.messages.selectSiteFirst"));
   };
 
   const togglePane = (pane: "local" | "remote") => {
@@ -2362,10 +2782,20 @@ export const Tools = () => {
     if (!activeSite) {
       return (
         <div className="tools-proto-modal__empty">
-          <Empty
-            image={Empty.PRESENTED_IMAGE_SIMPLE}
-            description={t("tools.fileAssistant.empty.selectSite")}
-          />
+          <div className="tools-proto-modal__empty-stack">
+            <Empty
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description={t("tools.fileAssistant.empty.selectSite")}
+            />
+            <button
+              type="button"
+              className="tools-proto-primary-button"
+              onClick={() => handleCreateSite()}
+            >
+              <PlusOutlined />
+              <span>{t("tools.fileAssistant.siteManager.footer.newSite")}</span>
+            </button>
+          </div>
         </div>
       );
     }
@@ -2844,6 +3274,113 @@ export const Tools = () => {
     );
   };
 
+  const renderLocalPathMenu = () => {
+    if (!isLocalPathMenuOpen) {
+      return null;
+    }
+
+    return (
+      <div
+        className="tools-proto-local-path-menu"
+        onClick={(event) => event.stopPropagation()}
+        onMouseEnter={cancelLocalPathMenuClose}
+        onMouseLeave={scheduleLocalPathMenuClose}
+      >
+        <button
+          type="button"
+          className="tools-proto-local-path-menu__action"
+          onClick={() => handleAddCurrentLocalShortcut()}
+        >
+          <PushpinFilled />
+          <span>{t("tools.fileAssistant.localPathMenu.pinCurrent")}</span>
+        </button>
+
+        {isWindowsPlatform ? (
+          <>
+            <div className="tools-proto-local-path-menu__section-title">
+              {t("tools.fileAssistant.localPathMenu.systemDrives")}
+            </div>
+            <div className="tools-proto-local-path-menu__list">
+              {isLocalDrivesLoading ? (
+                <div className="tools-proto-local-path-menu__empty">
+                  {t("common.status.inProgress")}
+                </div>
+              ) : localDrives.length > 0 ? (
+                localDrives.map((drive) => (
+                  <button
+                    key={drive.path}
+                    type="button"
+                    className="tools-proto-local-path-menu__item"
+                    title={drive.path}
+                    onClick={() => void handleOpenLocalShortcut(drive.path)}
+                  >
+                    <span className="tools-proto-local-path-menu__item-icon">
+                      <DesktopOutlined />
+                    </span>
+                    <span className="tools-proto-local-path-menu__item-text">
+                      {drive.label}
+                    </span>
+                  </button>
+                ))
+              ) : (
+                <div className="tools-proto-local-path-menu__empty">
+                  {t("tools.fileAssistant.localPathMenu.emptyDrives")}
+                </div>
+              )}
+            </div>
+          </>
+        ) : null}
+
+        {isWindowsPlatform && localPathShortcuts.length > 0 ? (
+          <div className="tools-proto-local-path-menu__divider" />
+        ) : null}
+
+        <div className="tools-proto-local-path-menu__section-title">
+          {t("tools.fileAssistant.localPathMenu.shortcutSection")}
+        </div>
+        <div className="tools-proto-local-path-menu__list">
+          {localPathShortcuts.length > 0 ? (
+            localPathShortcuts.map((shortcut) => (
+              <div
+                key={shortcut.id}
+                className="tools-proto-local-path-menu__item-row"
+              >
+                <button
+                  type="button"
+                  className="tools-proto-local-path-menu__item"
+                  title={shortcut.path}
+                  onClick={() => void handleOpenLocalShortcut(shortcut.path)}
+                >
+                  <span className="tools-proto-local-path-menu__item-icon">
+                    <FolderFilled />
+                  </span>
+                  <span className="tools-proto-local-path-menu__item-text">
+                    {shortcut.label}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="tools-proto-local-path-menu__remove"
+                  title={t("common.actions.delete")}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    handleRemoveLocalShortcut(shortcut);
+                  }}
+                >
+                  <CloseOutlined />
+                </button>
+              </div>
+            ))
+          ) : (
+            <div className="tools-proto-local-path-menu__empty">
+              {t("tools.fileAssistant.localPathMenu.emptyShortcuts")}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   const renderFilePanel = ({
     title,
     icon,
@@ -2873,6 +3410,8 @@ export const Tools = () => {
     enableRowDrag = false,
     onRowDragStart,
     headerActions,
+    emptyState,
+    emptyPathAction,
   }: {
     title: string;
     icon: ReactNode;
@@ -2911,6 +3450,12 @@ export const Tools = () => {
       event: DragEvent<HTMLTableRowElement>,
     ) => void;
     headerActions?: ReactNode;
+    emptyState?: ReactNode;
+    emptyPathAction?: {
+      icon?: ReactNode;
+      label: string;
+      onClick: () => void;
+    };
   }) => {
     const isExpanded = expandedPane === target;
     const isCollapsed = expandedPane && expandedPane !== target;
@@ -2928,6 +3473,12 @@ export const Tools = () => {
     );
     const isPathHovered = hoveredPathTarget === target;
     const scrollAreaActive = Boolean(activeScrollAreas[target]);
+    const shouldShowPathMenu = target === "local" && isLocalPathMenuOpen;
+    const shouldShowBreadcrumbs =
+      !isPathEditing &&
+      isPathHovered &&
+      pathSegments.length > 0 &&
+      !shouldShowPathMenu;
 
     return (
       <section
@@ -3003,10 +3554,39 @@ export const Tools = () => {
               }
               onDoubleClick={() => setEditingPathTarget(target)}
             >
-              <span className="tools-proto-panel__path-icon">
-                {target === "local" ? <FolderFilled /> : <ApartmentOutlined />}
-              </span>
-              {!isPathEditing && isPathHovered && pathSegments.length > 0 ? (
+              {target === "local" ? (
+                <button
+                  type="button"
+                  className={`tools-proto-panel__path-icon tools-proto-panel__path-icon-button ${
+                    shouldShowPathMenu ? "is-active" : ""
+                  }`}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setActivePane("local");
+                    if (isLocalPathMenuOpen) {
+                      setIsLocalPathMenuOpen(false);
+                    } else {
+                      openLocalPathMenu();
+                    }
+                  }}
+                  onMouseEnter={() => {
+                    setActivePane("local");
+                    openLocalPathMenu();
+                  }}
+                  onMouseLeave={() => {
+                    scheduleLocalPathMenuClose();
+                  }}
+                >
+                  <FolderFilled />
+                </button>
+              ) : (
+                <span className="tools-proto-panel__path-icon">
+                  <ApartmentOutlined />
+                </span>
+              )}
+              {shouldShowPathMenu ? renderLocalPathMenu() : null}
+              {shouldShowBreadcrumbs ? (
                 <div
                   className="tools-proto-panel__breadcrumbs"
                   onClick={(event) => event.stopPropagation()}
@@ -3060,6 +3640,22 @@ export const Tools = () => {
                         }
                       }}
                     />
+                  ) : !currentPath && emptyPathAction ? (
+                    <button
+                      type="button"
+                      className="tools-proto-panel__path-text tools-proto-panel__path-text--action"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        emptyPathAction.onClick();
+                      }}
+                    >
+                      {emptyPathAction.icon ? (
+                        <span className="tools-proto-panel__path-text-icon">
+                          {emptyPathAction.icon}
+                        </span>
+                      ) : null}
+                      <span>{emptyPathAction.label}</span>
+                    </button>
                   ) : (
                     <button
                       type="button"
@@ -3176,18 +3772,20 @@ export const Tools = () => {
             </tbody>
           </table>
 
-          {entries.length === 0 ? (
-            <div className="tools-proto-panel__hint">
-              <ApartmentOutlined />
-              <p>
-                {target === "remote"
-                  ? connectionState?.connected
-                    ? t("common.empty.noData")
-                    : t("tools.fileAssistant.statusHint.watching")
-                  : t("common.empty.noData")}
-              </p>
-            </div>
-          ) : null}
+          {entries.length === 0
+            ? emptyState || (
+                <div className="tools-proto-panel__hint">
+                  <ApartmentOutlined />
+                  <p>
+                    {target === "remote"
+                      ? connectionState?.connected
+                        ? t("common.empty.noData")
+                        : t("tools.fileAssistant.statusHint.watching")
+                      : t("common.empty.noData")}
+                  </p>
+                </div>
+              )
+            : null}
         </div>
       </section>
     );
@@ -3434,6 +4032,393 @@ export const Tools = () => {
       </div>
     </section>
   );
+
+  const renderRemoteQuickConnectState = () => (
+    <div className="tools-proto-panel__hint tools-proto-panel__hint--remote-connect">
+      <ApartmentOutlined />
+      <p>{t("tools.fileAssistant.empty.connectFirst")}</p>
+
+      {recentSites.length > 0 ? (
+        <div className="tools-proto-remote-connect__list">
+          <div className="tools-proto-remote-connect__title-bar">
+            <div className="tools-proto-remote-connect__title">
+              {t("tools.fileAssistant.siteManager.recentSites")}
+            </div>
+            <button
+              type="button"
+              className="tools-proto-text-button"
+              onClick={() => handleOpenSiteManager(activeSite?.id)}
+            >
+              <SettingOutlined />
+              <span>{t("tools.fileAssistant.hero.siteManager")}</span>
+            </button>
+          </div>
+          {recentSites.map((site) => {
+            const canConnect = Boolean(site.host.trim());
+            const displayName =
+              site.name ||
+              site.host ||
+              t("tools.fileAssistant.messages.noHost");
+            const metaLine = [
+              site.connectionType.toUpperCase(),
+              site.host || t("tools.fileAssistant.messages.noHost"),
+            ].join(" · ");
+
+            return (
+              <button
+                key={site.id}
+                type="button"
+                className="tools-proto-remote-connect__item"
+                onClick={() =>
+                  canConnect
+                    ? void handleQuickConnectSite(site)
+                    : handleOpenSiteManager(site.id)
+                }
+              >
+                <div className="tools-proto-remote-connect__item-copy">
+                  <strong>{displayName}</strong>
+                  <span>{metaLine}</span>
+                </div>
+                <span className="tools-proto-remote-connect__item-state">
+                  {canConnect
+                    ? t("tools.fileAssistant.siteManager.footer.connect")
+                    : t("tools.fileAssistant.siteManager.continueSetup")}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <>
+          <div className="tools-proto-remote-connect__empty">
+            {t("tools.fileAssistant.siteManager.emptyQuickConnect")}
+          </div>
+          <button
+            type="button"
+            className="tools-proto-primary-button"
+            onClick={() => handleCreateSite()}
+          >
+            <PlusOutlined />
+            <span>{t("tools.fileAssistant.siteManager.footer.newSite")}</span>
+          </button>
+        </>
+      )}
+    </div>
+  );
+
+  const resolvedPreviewContentKind = useMemo(() => {
+    if (!previewSession) {
+      return "binary" as PreviewContentKind;
+    }
+
+    if (!previewPayload) {
+      return previewSession.contentKind;
+    }
+
+    return getPreviewContentKindFromPayload(
+      previewPayload,
+      previewSession.contentKind,
+    );
+  }, [previewPayload, previewSession]);
+
+  const previewSheet =
+    previewPayload?.kind === "spreadsheet"
+      ? previewPayload.sheets[
+          Math.min(
+            activePreviewSheetIndex,
+            Math.max(previewPayload.sheets.length - 1, 0),
+          )
+        ] || null
+      : null;
+
+  const handlePreviewPrimaryAction = useCallback(async () => {
+    if (!previewSession) {
+      return;
+    }
+
+    if (
+      previewSession.sourceType === "remote" &&
+      previewSession.entryKind === "directory"
+    ) {
+      await closePreviewSession();
+      await navigateRemoteDirectory(previewSession.originalPath);
+      return;
+    }
+
+    if (!previewSession.localPath) {
+      return;
+    }
+
+    const opened = await rendererIpc.openFile(previewSession.localPath);
+    if (!opened) {
+      message.error(t("tools.fileAssistant.messages.openLocalFailed"));
+    }
+  }, [closePreviewSession, navigateRemoteDirectory, previewSession, t]);
+
+  const renderPreviewStage = (): ReactNode => {
+    if (isPreviewPayloadLoading) {
+      return (
+        <div className="tools-proto-preview__placeholder">
+          <LoadingOutlined />
+          <p>{t("tools.fileAssistant.preview.loadingText")}</p>
+        </div>
+      );
+    }
+
+    if (previewPayloadError) {
+      return (
+        <div className="tools-proto-preview__placeholder">
+          <ExclamationCircleFilled />
+          <h4>{t("tools.fileAssistant.preview.messages.loadFailed")}</h4>
+          <p>{previewPayloadError}</p>
+        </div>
+      );
+    }
+
+    if (!previewPayload) {
+      return (
+        <div className="tools-proto-preview__placeholder">
+          <FileFilled />
+          <p>{t("tools.fileAssistant.preview.emptyText")}</p>
+        </div>
+      );
+    }
+
+    if (previewPayload.kind === "media") {
+      if (previewPayload.mimeType.startsWith("image/")) {
+        return (
+          <img
+            className="tools-proto-preview__image"
+            src={previewPayload.dataUrl}
+            alt={previewSession?.displayName || ""}
+          />
+        );
+      }
+
+      if (previewPayload.mimeType === "application/pdf") {
+        return (
+          <object
+            className="tools-proto-preview__frame"
+            data={previewPayload.dataUrl}
+            type={previewPayload.mimeType}
+            aria-label={previewSession?.displayName}
+          >
+            <div className="tools-proto-preview__placeholder">
+              <FileTextFilled />
+              <p>{t("tools.fileAssistant.preview.messages.pdfFallback")}</p>
+            </div>
+          </object>
+        );
+      }
+
+      if (previewPayload.mimeType.startsWith("video/")) {
+        return (
+          <video
+            className="tools-proto-preview__media"
+            src={previewPayload.dataUrl}
+            controls
+            autoPlay
+          />
+        );
+      }
+
+      if (previewPayload.mimeType.startsWith("audio/")) {
+        return (
+          <div className="tools-proto-preview__audio-shell">
+            <audio
+              className="tools-proto-preview__audio"
+              src={previewPayload.dataUrl}
+              controls
+              autoPlay
+            />
+          </div>
+        );
+      }
+    }
+
+    if (previewPayload.kind === "text") {
+      return (
+        <div className="tools-proto-preview__text-shell">
+          <pre className="tools-proto-preview__text">
+            {previewPayload.text || t("tools.fileAssistant.preview.emptyText")}
+          </pre>
+        </div>
+      );
+    }
+
+    if (previewPayload.kind === "spreadsheet") {
+      return (
+        <div className="tools-proto-preview__sheet-shell">
+          <div className="tools-proto-preview__sheet-tabs">
+            {previewPayload.sheets.map((sheet, index) => (
+              <button
+                key={sheet.name}
+                type="button"
+                className={`tools-proto-preview__sheet-tab ${
+                  index === activePreviewSheetIndex ? "is-active" : ""
+                }`}
+                onClick={() => setActivePreviewSheetIndex(index)}
+              >
+                {sheet.name}
+              </button>
+            ))}
+          </div>
+          {previewSheet ? (
+            <>
+              <div className="tools-proto-preview__sheet-meta">
+                <span>
+                  {t("tools.fileAssistant.preview.spreadsheet.range", {
+                    rows: previewSheet.rowCount,
+                    columns: previewSheet.columnCount,
+                  })}
+                </span>
+                {previewSheet.truncatedRows || previewSheet.truncatedColumns ? (
+                  <strong>
+                    {t("tools.fileAssistant.preview.spreadsheet.truncated")}
+                  </strong>
+                ) : null}
+              </div>
+              <div className="tools-proto-preview__sheet-table-wrap">
+                <table className="tools-proto-preview__sheet-table">
+                  <tbody>
+                    {previewSheet.rows.map((row, rowIndex) => (
+                      <tr key={`${previewSheet.name}-${rowIndex}`}>
+                        {row.map((cell, cellIndex) => (
+                          <td
+                            key={`${previewSheet.name}-${rowIndex}-${cellIndex}`}
+                          >
+                            {cell || "—"}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : (
+            <div className="tools-proto-preview__placeholder">
+              <FileTextFilled />
+              <p>{t("tools.fileAssistant.preview.spreadsheet.empty")}</p>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    if (previewPayload.kind === "document") {
+      return (
+        <div className="tools-proto-preview__document-shell">
+          {previewPayload.html ? (
+            <article
+              className="tools-proto-preview__document-content"
+              dangerouslySetInnerHTML={{ __html: previewPayload.html }}
+            />
+          ) : (
+            <div className="tools-proto-preview__placeholder">
+              <FileTextFilled />
+              <p>{t("tools.fileAssistant.preview.document.empty")}</p>
+            </div>
+          )}
+          {previewPayload.warnings?.length ? (
+            <div className="tools-proto-preview__document-notes">
+              {previewPayload.warnings.map((warning, index) => (
+                <p key={`${warning}-${index}`}>{warning}</p>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      );
+    }
+
+    if (previewPayload.kind === "directory") {
+      return (
+        <div className="tools-proto-preview__directory-shell">
+          <div className="tools-proto-preview__directory-meta">
+            <span>
+              {t("tools.fileAssistant.preview.directory.count", {
+                count: previewPayload.totalCount,
+              })}
+            </span>
+            {previewPayload.truncated ? (
+              <strong>
+                {t("tools.fileAssistant.preview.directory.truncated")}
+              </strong>
+            ) : null}
+          </div>
+          {previewPayload.entries.length > 0 ? (
+            <div className="tools-proto-preview__directory-table-wrap">
+              <table className="tools-proto-preview__directory-table">
+                <thead>
+                  <tr>
+                    <th>{t("tools.fileAssistant.table.name")}</th>
+                    <th>{t("tools.fileAssistant.table.modifiedAt")}</th>
+                    <th>{t("tools.fileAssistant.table.size")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {previewPayload.entries.map((entry) => (
+                    <tr key={entry.path}>
+                      <td>
+                        <span className="tools-proto-preview__directory-name">
+                          {entry.kind === "directory" ? (
+                            <FolderFilled />
+                          ) : (
+                            <FileFilled />
+                          )}
+                          <strong>{entry.name}</strong>
+                        </span>
+                      </td>
+                      <td>{formatDateTime(entry.modifiedAt)}</td>
+                      <td>
+                        {entry.kind === "directory"
+                          ? "—"
+                          : formatBytes(entry.size)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="tools-proto-preview__placeholder">
+              <FolderFilled />
+              <p>{t("tools.fileAssistant.preview.directory.empty")}</p>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    if (previewPayload.kind === "binary") {
+      return (
+        <div className="tools-proto-preview__binary-shell">
+          <div className="tools-proto-preview__binary-summary">
+            <strong>
+              {previewPayload.data.detectedLabel || previewPayload.data.summary}
+            </strong>
+            <p>{previewPayload.data.summary}</p>
+          </div>
+          {previewPayload.data.extractedText ? (
+            <section className="tools-proto-preview__binary-section">
+              <h4>{t("tools.fileAssistant.preview.binary.extractedText")}</h4>
+              <pre className="tools-proto-preview__text">
+                {previewPayload.data.extractedText}
+              </pre>
+            </section>
+          ) : null}
+          <section className="tools-proto-preview__binary-section">
+            <h4>{t("tools.fileAssistant.preview.binary.hex")}</h4>
+            <pre className="tools-proto-preview__binary-hex">
+              {previewPayload.data.hexPreview}
+            </pre>
+          </section>
+        </div>
+      );
+    }
+
+    return null;
+  };
 
   return (
     <div
@@ -3754,17 +4739,14 @@ export const Tools = () => {
               onRowOpen: async (entry) => {
                 await handleOpenRemoteEntry(entry as RemoteEntry);
               },
-              headerActions: (
+              headerActions: connectionState?.connected ? (
                 <>
                   <button
                     type="button"
                     className="tools-proto-icon-button"
                     title={t("tools.fileAssistant.actions.download")}
                     onClick={() => void handleEnqueueDownload()}
-                    disabled={
-                      !connectionState?.connected ||
-                      !selectedRemoteEntries.length
-                    }
+                    disabled={!selectedRemoteEntries.length}
                   >
                     <CloudDownloadOutlined />
                   </button>
@@ -3773,12 +4755,23 @@ export const Tools = () => {
                     className="tools-proto-icon-button"
                     title={t("tools.fileAssistant.actions.newRemoteDirectory")}
                     onClick={() => handleCreateDirectory("remote")}
-                    disabled={!connectionState?.connected}
                   >
                     <PlusOutlined />
                   </button>
                 </>
-              ),
+              ) : null,
+              emptyPathAction: !connectionState?.connected
+                ? {
+                    icon: <LinkOutlined />,
+                    label: t(
+                      "tools.fileAssistant.siteManager.quickConnectEntry",
+                    ),
+                    onClick: handleRemoteQuickConnectEntry,
+                  }
+                : undefined,
+              emptyState: !connectionState?.connected
+                ? renderRemoteQuickConnectState()
+                : undefined,
             })}
           </div>
         )}
@@ -3929,93 +4922,19 @@ export const Tools = () => {
 
             <div className="tools-proto-preview">
               <div className="tools-proto-preview__stage">
-                {previewSession.contentKind === "image" ? (
-                  <img
-                    className="tools-proto-preview__image"
-                    src={previewSession.previewUrl}
-                    alt={previewSession.displayName}
-                  />
-                ) : null}
-
-                {previewSession.contentKind === "pdf" ? (
-                  <iframe
-                    className="tools-proto-preview__frame"
-                    src={previewSession.previewUrl}
-                    title={previewSession.displayName}
-                  />
-                ) : null}
-
-                {previewSession.contentKind === "video" ? (
-                  <video
-                    className="tools-proto-preview__media"
-                    src={previewSession.previewUrl}
-                    controls
-                    autoPlay
-                  />
-                ) : null}
-
-                {previewSession.contentKind === "audio" ? (
-                  <div className="tools-proto-preview__audio-shell">
-                    <audio
-                      className="tools-proto-preview__audio"
-                      src={previewSession.previewUrl}
-                      controls
-                      autoPlay
-                    />
-                  </div>
-                ) : null}
-
-                {previewSession.contentKind === "text" ? (
-                  <div className="tools-proto-preview__text-shell">
-                    {isPreviewTextLoading ? (
-                      <div className="tools-proto-preview__placeholder">
-                        <LoadingOutlined />
-                        <p>{t("tools.fileAssistant.preview.loadingText")}</p>
-                      </div>
-                    ) : (
-                      <pre className="tools-proto-preview__text">
-                        {previewTextContent ||
-                          t("tools.fileAssistant.preview.emptyText")}
-                      </pre>
-                    )}
-                  </div>
-                ) : null}
-
-                {previewSession.contentKind === "directory" ? (
-                  <div className="tools-proto-preview__placeholder">
-                    <FolderFilled />
-                    <h4>{t("tools.fileAssistant.preview.directory.title")}</h4>
-                    <p>
-                      {t(
-                        previewSession.sourceType === "remote"
-                          ? "tools.fileAssistant.preview.directory.remoteDescription"
-                          : "tools.fileAssistant.preview.directory.localDescription",
-                      )}
-                    </p>
-                  </div>
-                ) : null}
-
-                {previewSession.contentKind === "unsupported" ? (
-                  <div className="tools-proto-preview__placeholder">
-                    <FileTextFilled />
-                    <h4>
-                      {t("tools.fileAssistant.preview.unsupported.title")}
-                    </h4>
-                    <p>
-                      {t("tools.fileAssistant.preview.unsupported.description")}
-                    </p>
-                  </div>
-                ) : null}
+                {renderPreviewStage()}
               </div>
 
               <aside className="tools-proto-preview__meta">
                 <div className="tools-proto-preview__meta-header">
                   <span className="tools-proto-preview__meta-icon">
-                    {previewSession.contentKind === "directory" ? (
+                    {resolvedPreviewContentKind === "directory" ? (
                       <FolderFilled />
-                    ) : previewSession.contentKind === "image" ? (
+                    ) : resolvedPreviewContentKind === "image" ? (
                       <FileImageFilled />
-                    ) : previewSession.contentKind === "text" ? (
+                    ) : resolvedPreviewContentKind === "text" ||
+                      resolvedPreviewContentKind === "spreadsheet" ||
+                      resolvedPreviewContentKind === "document" ? (
                       <CodeOutlined />
                     ) : (
                       <FileFilled />
@@ -4024,7 +4943,7 @@ export const Tools = () => {
                   <div className="tools-proto-preview__meta-text">
                     <strong>{previewSession.displayName}</strong>
                     <span>
-                      {t(getPreviewKindLabelKey(previewSession.contentKind))}
+                      {t(getPreviewKindLabelKey(resolvedPreviewContentKind))}
                     </span>
                   </div>
                 </div>
@@ -4065,18 +4984,25 @@ export const Tools = () => {
                 </div>
 
                 <div className="tools-proto-preview__actions">
-                  <button
-                    type="button"
-                    className="tools-proto-primary-button"
-                    onClick={() =>
-                      void rendererIpc.openFile(previewSession.localPath)
-                    }
-                  >
-                    <FolderOpenOutlined />
-                    <span>
-                      {t("tools.fileAssistant.preview.actions.openDefault")}
-                    </span>
-                  </button>
+                  {(previewSession.sourceType !== "remote" ||
+                    previewSession.entryKind !== "directory" ||
+                    connectionState?.connected) && (
+                    <button
+                      type="button"
+                      className="tools-proto-primary-button"
+                      onClick={() => void handlePreviewPrimaryAction()}
+                    >
+                      <FolderOpenOutlined />
+                      <span>
+                        {t(
+                          previewSession.sourceType === "remote" &&
+                            previewSession.entryKind === "directory"
+                            ? "tools.fileAssistant.preview.actions.enterDirectory"
+                            : "tools.fileAssistant.preview.actions.openDefault",
+                        )}
+                      </span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="tools-proto-text-button"
@@ -4098,96 +5024,113 @@ export const Tools = () => {
           onClick={(event) => event.stopPropagation()}
         >
           {contextMenu.pane === "local" ? (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  void handleOpenLocalEntry(contextMenu.entry as LocalEntry);
-                  setContextMenu(null);
-                }}
-              >
-                <FolderOpenOutlined />
-                <span>{t("tools.fileAssistant.contextMenu.open")}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  void handleRevealLocalEntry();
-                  setContextMenu(null);
-                }}
-              >
-                <ScissorOutlined />
-                <span>{t("tools.fileAssistant.contextMenu.reveal")}</span>
-              </button>
-              {activeTool === "lan-assistant" ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    void handleEnqueueUpload([contextMenu.entry as LocalEntry]);
-                    setContextMenu(null);
-                  }}
-                >
-                  <CloudUploadOutlined />
-                  <span>{t("tools.fileAssistant.actions.upload")}</span>
-                </button>
-              ) : null}
-              {activeTool === "lan-assistant" ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleCreateDirectory("local");
-                    setContextMenu(null);
-                  }}
-                >
-                  <PlusOutlined />
-                  <span>
-                    {t("tools.fileAssistant.actions.newLocalDirectory")}
-                  </span>
-                </button>
-              ) : null}
-              <button
-                type="button"
-                onClick={() => {
-                  void handleDuplicateLocalEntry(
-                    contextMenu.entry as LocalEntry,
-                  );
-                  setContextMenu(null);
-                }}
-              >
-                <CopyOutlined />
-                <span>{t("tools.fileAssistant.contextMenu.copy")}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  handleRename("local");
-                  setContextMenu(null);
-                }}
-              >
-                <EditOutlined />
-                <span>{t("tools.fileAssistant.contextMenu.rename")}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  handleDelete("local");
-                  setContextMenu(null);
-                }}
-              >
-                <DeleteOutlined />
-                <span>{t("tools.fileAssistant.contextMenu.delete")}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  void handleCopyPath(contextMenu.entry as LocalEntry);
-                  setContextMenu(null);
-                }}
-              >
-                <LinkOutlined />
-                <span>{t("tools.fileAssistant.contextMenu.copyPath")}</span>
-              </button>
-            </>
+            (() => {
+              const localEntry = contextMenu.entry as LocalEntry;
+              return (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void handleOpenLocalEntry(localEntry);
+                      setContextMenu(null);
+                    }}
+                  >
+                    <FolderOpenOutlined />
+                    <span>{t("tools.fileAssistant.contextMenu.open")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void handleRevealLocalEntry();
+                      setContextMenu(null);
+                    }}
+                  >
+                    <ScissorOutlined />
+                    <span>{t("tools.fileAssistant.contextMenu.reveal")}</span>
+                  </button>
+                  {activeTool === "lan-assistant" ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void handleEnqueueUpload([localEntry]);
+                        setContextMenu(null);
+                      }}
+                    >
+                      <CloudUploadOutlined />
+                      <span>{t("tools.fileAssistant.actions.upload")}</span>
+                    </button>
+                  ) : null}
+                  {activeTool === "lan-assistant" ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleCreateDirectory("local");
+                        setContextMenu(null);
+                      }}
+                    >
+                      <PlusOutlined />
+                      <span>
+                        {t("tools.fileAssistant.actions.newLocalDirectory")}
+                      </span>
+                    </button>
+                  ) : null}
+                  {localEntry.kind === "directory" ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleAddLocalShortcut(localEntry.path);
+                        setContextMenu(null);
+                      }}
+                    >
+                      <PushpinFilled />
+                      <span>
+                        {t("tools.fileAssistant.contextMenu.pinToShortcut")}
+                      </span>
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void handleDuplicateLocalEntry(localEntry);
+                      setContextMenu(null);
+                    }}
+                  >
+                    <CopyOutlined />
+                    <span>{t("tools.fileAssistant.contextMenu.copy")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleRename("local");
+                      setContextMenu(null);
+                    }}
+                  >
+                    <EditOutlined />
+                    <span>{t("tools.fileAssistant.contextMenu.rename")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleDelete("local");
+                      setContextMenu(null);
+                    }}
+                  >
+                    <DeleteOutlined />
+                    <span>{t("tools.fileAssistant.contextMenu.delete")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void handleCopyPath(localEntry);
+                      setContextMenu(null);
+                    }}
+                  >
+                    <LinkOutlined />
+                    <span>{t("tools.fileAssistant.contextMenu.copyPath")}</span>
+                  </button>
+                </>
+              );
+            })()
           ) : contextMenu.pane === "remote" ? (
             <>
               <button
@@ -4375,23 +5318,37 @@ export const Tools = () => {
                 </label>
 
                 <div className="tools-proto-modal__nav-list">
-                  <div className="tools-proto-modal__nav-item">
-                    <DesktopOutlined />
-                    <span>
-                      {t("tools.fileAssistant.siteManager.myComputer")}
-                    </span>
-                  </div>
-                  <div className="tools-proto-modal__nav-item">
-                    <LinkOutlined />
-                    <span>
-                      {t("tools.fileAssistant.siteManager.quickConnect")}
-                    </span>
-                  </div>
-
                   {visibleGroups.map((group) => (
                     <div key={group.id} className="tools-proto-modal__group">
-                      <div className="tools-proto-modal__group-name">
-                        {group.name}
+                      <div className="tools-proto-modal__group-header">
+                        <div>
+                          <div className="tools-proto-modal__group-name">
+                            {group.name}
+                          </div>
+                          <div className="tools-proto-modal__group-meta">
+                            {t(
+                              "tools.fileAssistant.siteManager.groupSiteCount",
+                              {
+                                count: group.sites.length,
+                              },
+                            )}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="tools-proto-text-button"
+                          onClick={() => handleCreateSite(group.id)}
+                          title={t(
+                            "tools.fileAssistant.siteManager.footer.newSite",
+                          )}
+                        >
+                          <PlusOutlined />
+                          <span>
+                            {t(
+                              "tools.fileAssistant.siteManager.footer.newSite",
+                            )}
+                          </span>
+                        </button>
                       </div>
                       {group.sites.map((site) => (
                         <button
@@ -4408,15 +5365,48 @@ export const Tools = () => {
                           </span>
                         </button>
                       ))}
+                      {group.sites.length === 0 ? (
+                        <div className="tools-proto-modal__group-empty">
+                          <span>
+                            {t("tools.fileAssistant.siteManager.emptyGroup")}
+                          </span>
+                          <button
+                            type="button"
+                            className="tools-proto-secondary-button"
+                            onClick={() => handleCreateSite(group.id)}
+                          >
+                            <PlusOutlined />
+                            <span>
+                              {t(
+                                "tools.fileAssistant.siteManager.footer.newSite",
+                              )}
+                            </span>
+                          </button>
+                        </div>
+                      ) : null}
                     </div>
                   ))}
 
                   {visibleGroups.length === 0 ? (
                     <div className="tools-proto-modal__empty">
-                      <Empty
-                        image={Empty.PRESENTED_IMAGE_SIMPLE}
-                        description={t("tools.fileAssistant.empty.sites")}
-                      />
+                      <div className="tools-proto-modal__empty-stack">
+                        <Empty
+                          image={Empty.PRESENTED_IMAGE_SIMPLE}
+                          description={t("tools.fileAssistant.empty.sites")}
+                        />
+                        <button
+                          type="button"
+                          className="tools-proto-primary-button"
+                          onClick={() => handleCreateSite()}
+                        >
+                          <PlusOutlined />
+                          <span>
+                            {t(
+                              "tools.fileAssistant.siteManager.footer.newSite",
+                            )}
+                          </span>
+                        </button>
+                      </div>
                     </div>
                   ) : null}
                 </div>
@@ -4424,8 +5414,15 @@ export const Tools = () => {
                 <div className="tools-proto-modal__sidebar-footer">
                   <button
                     type="button"
+                    className="tools-proto-primary-button"
+                    onClick={() => handleCreateSite()}
+                  >
+                    {t("tools.fileAssistant.siteManager.footer.newSite")}
+                  </button>
+                  <button
+                    type="button"
                     className="tools-proto-secondary-button"
-                    onClick={() => addGroup()}
+                    onClick={handleCreateGroup}
                   >
                     {t("tools.fileAssistant.siteManager.footer.newGroup")}
                   </button>
@@ -4433,6 +5430,7 @@ export const Tools = () => {
                     type="button"
                     className="tools-proto-secondary-button tools-proto-secondary-button--danger"
                     onClick={handleDeleteSelectedSite}
+                    disabled={!activeSite}
                   >
                     {t("common.actions.delete")}
                   </button>
@@ -4479,7 +5477,7 @@ export const Tools = () => {
                         type="button"
                         className="tools-proto-primary-button"
                         onClick={() => void handleConnect()}
-                        disabled={!activeSite}
+                        disabled={!activeSite || !activeSite.host.trim()}
                       >
                         {isConnecting
                           ? t("common.status.inProgress")
@@ -4499,6 +5497,7 @@ export const Tools = () => {
                       type="button"
                       className="tools-proto-text-button"
                       onClick={() => void handleTestConnection()}
+                      disabled={!activeSite || !activeSite.host.trim()}
                     >
                       <LinkOutlined />
                       <span>

@@ -1,6 +1,7 @@
 import config from "../../../config";
 import type {
   CopyLocalEntriesResult,
+  LocalDriveItem,
   FileAssistantSite,
   TrustedHostRecord,
 } from "../../types";
@@ -19,6 +20,11 @@ export const fileAssistantIpc = {
 
   listLocal: async (localPath?: string) =>
     await window.ipcRenderer.invoke(fileAssistantKeys.listLocal, localPath),
+
+  listLocalDrives: async () =>
+    (await window.ipcRenderer.invoke(
+      fileAssistantKeys.listLocalDrives,
+    )) as LocalDriveItem[],
 
   copyLocalEntriesToDirectory: async (
     sourcePaths: string[],

@@ -5,6 +5,14 @@ export const getLegacyUploadsRoot = (): string => {
   return path.resolve(path.join(baseDir, "data", "uploads"));
 };
 
+export const getDefaultUploadsRoot = (): string => {
+  const userDataPath = String(process.env.APP_USER_DATA_PATH || "").trim();
+  if (userDataPath) {
+    return path.resolve(path.join(userDataPath, "data", "uploads"));
+  }
+  return getLegacyUploadsRoot();
+};
+
 export const getLegacyChatRelayBlobsRoot = (): string => {
   const baseDir = process.env.RESOURCES_PATH || process.cwd();
   return path.resolve(path.join(baseDir, "data", "chat-relay-blobs"));
@@ -12,7 +20,7 @@ export const getLegacyChatRelayBlobsRoot = (): string => {
 
 export const getAppStorageRoot = (): string => {
   const configured = String(process.env.APP_STORAGE_ROOT || "").trim();
-  return path.resolve(configured || getLegacyUploadsRoot());
+  return path.resolve(configured || getDefaultUploadsRoot());
 };
 
 export const getStorageLayout = () => {

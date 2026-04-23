@@ -28,6 +28,15 @@ const getConfiguredStorageRoot = (): string =>
     appStore?.get?.(config.appStoreKeys.sharedStorageRoot, "") || "",
   ).trim();
 
+export const getDefaultStorageRoot = (): string => {
+  if (app.isPackaged) {
+    return path.resolve(path.join(app.getPath("userData"), "data", "uploads"));
+  }
+
+  const baseDir = process.env.RESOURCES_PATH || process.cwd();
+  return path.resolve(path.join(baseDir, "data", "uploads"));
+};
+
 export const getLegacyStorageRoot = (): string => {
   const baseDir = app.isPackaged
     ? process.env.RESOURCES_PATH || process.resourcesPath || process.cwd()
@@ -36,7 +45,7 @@ export const getLegacyStorageRoot = (): string => {
 };
 
 export const getEffectiveStorageRoot = (): string => {
-  return path.resolve(getConfiguredStorageRoot() || getLegacyStorageRoot());
+  return path.resolve(getConfiguredStorageRoot() || getDefaultStorageRoot());
 };
 
 export const buildStorageLayout = (rootDir: string): StorageLayout => {
@@ -160,8 +169,20 @@ const getMigrationMappings = (
       target: targetLayout.chatFiles,
     },
     {
+      source: path.join(legacyRoot, "chat", "files"),
+      target: targetLayout.chatFiles,
+    },
+    {
       source: path.join(legacyRoot, "..", "chat-relay-blobs"),
       target: targetLayout.chatRelayBlobs,
+    },
+    {
+      source: path.join(legacyRoot, "chat", "relay-blobs"),
+      target: targetLayout.chatRelayBlobs,
+    },
+    {
+      source: path.join(legacyRoot, "chat", "received"),
+      target: targetLayout.chatReceived,
     },
     {
       source: path.join(legacyUserDataRoot, "job-tasks"),
@@ -183,10 +204,39 @@ const getMigrationMappings = (
       source: path.join(legacyUserDataRoot, "chat-files"),
       target: targetLayout.chatFiles,
     },
+    {
+      source: path.join(legacyUserDataRoot, "chat", "files"),
+      target: targetLayout.chatFiles,
+    },
+    {
+      source: path.join(legacyUserDataRoot, "chat", "relay-blobs"),
+      target: targetLayout.chatRelayBlobs,
+    },
+    {
+      source: path.join(legacyUserDataRoot, "chat", "received"),
+      target: targetLayout.chatReceived,
+    },
     { source: legacyChatRoot, target: targetLayout.chatReceived },
   ];
 
   return mappings;
+};
+
+const migrateIntoLayout = async (
+  currentRoot: string,
+  targetLayout: StorageLayout,
+): Promise<void> => {
+  const mappings = getMigrationMappings(currentRoot, targetLayout);
+  const seen = new Set<string>();
+
+  for (const mapping of mappings) {
+    const source = path.resolve(mapping.source);
+    const target = path.resolve(mapping.target);
+    const key = `${source}=>${target}`;
+    if (seen.has(key) || source === target) continue;
+    seen.add(key);
+    await mergeDirectory(source, target);
+  }
 };
 
 export const validateStorageRoot = async (
@@ -239,19 +289,25 @@ export const applyStorageRootMigration = async (
     return nextLayout;
   }
 
-  const mappings = getMigrationMappings(currentRoot, nextLayout);
-  const seen = new Set<string>();
-
-  for (const mapping of mappings) {
-    const source = path.resolve(mapping.source);
-    const target = path.resolve(mapping.target);
-    const key = `${source}=>${target}`;
-    if (seen.has(key) || source === target) continue;
-    seen.add(key);
-    await mergeDirectory(source, target);
-  }
+  await migrateIntoLayout(currentRoot, nextLayout);
 
   return nextLayout;
+};
+
+export const initializeStorageRoot = async () => {
+  const configuredRoot = getConfiguredStorageRoot();
+  const effectiveRoot = getEffectiveStorageRoot();
+  const layout = await ensureStorageLayout(effectiveRoot);
+
+  // 默认存储根目录从安装目录迁到 userData 后，启动时自动吸收旧版本遗留文件。
+  await migrateIntoLayout(effectiveRoot, layout);
+
+  return {
+    configuredRoot,
+    effectiveRoot,
+    isUsingDefault: !configuredRoot,
+    layout,
+  };
 };
 
 export const getStorageRootConfigSnapshot = async () => {

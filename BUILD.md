@@ -86,6 +86,11 @@ dist_electron/
 └── qiuge_helper-Setup-x.x.x.exe  # 安装程序
 ```
 
+说明：
+
+- `resources/` 仅用于安装包内置程序资源，不再作为生产环境业务上传文件的默认保存位置。
+- 生产环境默认会把数据库与上传文件都落到 `app.getPath("userData")` 体系下，避免升级安装包时覆盖业务数据。
+
 ## 服务器管理
 
 ### 自动启动

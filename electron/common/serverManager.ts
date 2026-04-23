@@ -5,6 +5,7 @@ import log from "./logger";
 import { app } from "electron";
 import { appStore, initializeStore } from "../stores";
 import config from "../../config";
+import { initializeStorageRoot } from "./storageConfig";
 
 /**
  * 服务器管理器
@@ -108,6 +109,9 @@ class ServerManager {
     try {
       await initializeStore();
 
+      const storageSnapshot = await initializeStorageRoot();
+      log.info(`文件存储根目录: ${storageSnapshot.effectiveRoot}`);
+
       // 初始化数据库
       if (app.isPackaged) {
         await this.initDatabase();
@@ -125,8 +129,8 @@ class ServerManager {
 
       // 确定数据库路径（用于后端连接）
       let dbUrl = process.env.DATABASE_URL;
+      const userDataPath = app.getPath("userData");
       if (app.isPackaged) {
-        const userDataPath = app.getPath("userData");
         const dbPath = path.join(userDataPath, "qiuge_helper.db");
         // 规范化路径分隔符，确保在 Windows 上也能正确被 Prisma 识别
         // Prisma 在 Windows 上通常需要 file:C:/path/to/db
@@ -152,6 +156,7 @@ class ServerManager {
           DATABASE_URL: dbUrl, // 覆盖数据库连接字符串
           RESOURCES_PATH: process.resourcesPath, // 传递资源路径给子进程
           APP_STORAGE_ROOT: configuredStorageRoot,
+          APP_USER_DATA_PATH: userDataPath,
         },
       });
 

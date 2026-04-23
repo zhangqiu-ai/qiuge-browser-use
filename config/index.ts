@@ -550,6 +550,8 @@ const config = {
       previewLocalFile: "previewLocalFile",
       closeFilePreview: "closeFilePreview",
       prepareRemotePreview: "prepareRemotePreview",
+      loadPreviewPayload: "loadPreviewPayload",
+      previewRemoteDirectory: "previewRemoteDirectory",
       cleanupPreviewTemp: "cleanupPreviewTemp",
     },
     appKeys: {
@@ -611,6 +613,7 @@ const config = {
       connect: "fileAssistant:connect",
       disconnect: "fileAssistant:disconnect",
       listLocal: "fileAssistant:listLocal",
+      listLocalDrives: "fileAssistant:listLocalDrives",
       copyLocalEntriesToDirectory: "fileAssistant:copyLocalEntriesToDirectory",
       listRemote: "fileAssistant:listRemote",
       selectLocalDirectory: "fileAssistant:selectLocalDirectory",

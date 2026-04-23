@@ -57,7 +57,7 @@ export class JobTaskService {
       }
     }
 
-    // 兜底默认路径: 生产环境使用 resources 目录, 开发环境使用项目根目录下的 data/uploads
+    // 兜底默认路径: 生产环境使用 userData 持久化目录
     if (!storagePath) {
       storagePath = getStorageLayout().jobTasks;
     }

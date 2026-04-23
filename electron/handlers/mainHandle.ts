@@ -143,6 +143,13 @@ const mainHandle = (mainWindow: BrowserWindow) => {
   });
 
   ipcMain.handle(
+    fileKeys.loadPreviewPayload,
+    async (_event, filePath: string) => {
+      return await filesHandler.loadPreviewPayload(filePath);
+    },
+  );
+
+  ipcMain.handle(
     fileKeys.cleanupPreviewTemp,
     async (_event, tempPath: string) => {
       await fileAssistantHandler.cleanupPreviewTemp(tempPath);
@@ -161,6 +168,16 @@ const mainHandle = (mainWindow: BrowserWindow) => {
         site,
         remotePath,
         fileName,
+      );
+    },
+  );
+
+  ipcMain.handle(
+    fileKeys.previewRemoteDirectory,
+    async (_event, site, remotePath: string) => {
+      return await fileAssistantHandler.previewRemoteDirectory(
+        site,
+        remotePath,
       );
     },
   );
@@ -427,6 +444,10 @@ const mainHandle = (mainWindow: BrowserWindow) => {
       return await fileAssistantHandler.listLocal(localPath);
     },
   );
+
+  ipcMain.handle(fileAssistantKeys.listLocalDrives, async () => {
+    return await fileAssistantHandler.listLocalDrives();
+  });
 
   ipcMain.handle(
     fileAssistantKeys.copyLocalEntriesToDirectory,

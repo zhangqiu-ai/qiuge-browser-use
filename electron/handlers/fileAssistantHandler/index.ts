@@ -27,8 +27,11 @@ import type {
   FileAssistantConnectionState,
   FileAssistantConnectionType,
   FileAssistantSite,
+  LocalDriveItem,
   LocalEntry,
+  PreviewDirectoryEntry,
   RemoteFilePreviewResult,
+  RemoteDirectoryPreviewResult,
   RemoteEntry,
   TransferQueueItem,
   TransferQueueStatus,
@@ -159,6 +162,34 @@ const formatFsPermissions = (mode: number) =>
 
 const defaultLocalPath = () => os.homedir();
 
+const getLocalDriveEntries = async (): Promise<LocalDriveItem[]> => {
+  if (process.platform !== "win32") {
+    return [];
+  }
+
+  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+  const results = await Promise.all(
+    letters.map(async (letter) => {
+      const drivePath = `${letter}:\\`;
+      try {
+        await access(drivePath);
+        const driveStat = await stat(drivePath);
+        if (!driveStat.isDirectory()) {
+          return null;
+        }
+        return {
+          path: drivePath,
+          label: `${letter}:`,
+        } satisfies LocalDriveItem;
+      } catch {
+        return null;
+      }
+    }),
+  );
+
+  return results.filter(Boolean) as LocalDriveItem[];
+};
+
 const pathExists = async (targetPath: string) => {
   try {
     await access(targetPath);
@@ -203,6 +234,21 @@ const getMimeTypeFromFileName = (fileName: string) => {
 
 const getPreviewCacheRoot = () =>
   path.join(os.tmpdir(), "qiuge-helper", "file-assistant-preview");
+
+const REMOTE_DIRECTORY_PREVIEW_LIMIT = 200;
+
+const toPreviewDirectoryEntries = (
+  entries: RemoteEntry[],
+): PreviewDirectoryEntry[] =>
+  sortEntries(
+    entries.slice(0, REMOTE_DIRECTORY_PREVIEW_LIMIT).map((entry) => ({
+      name: entry.name,
+      path: entry.path,
+      kind: entry.kind === "directory" ? "directory" : "file",
+      size: entry.size,
+      modifiedAt: entry.modifiedAt,
+    })),
+  );
 
 const buildPreviewFilePath = (
   siteId: string,
@@ -868,6 +914,10 @@ export class FileAssistantHandler {
     return await getLocalEntries(localPath);
   }
 
+  async listLocalDrives() {
+    return await getLocalDriveEntries();
+  }
+
   async listRemote(siteId: string, remotePath?: string) {
     const connection = this.requireConnection(siteId);
     const result = await connection.adapter.list(remotePath);
@@ -1119,6 +1169,32 @@ export class FileAssistantHandler {
         previewUrl: `local-media://${encodeURIComponent(targetPath)}`,
         mimeType: getMimeTypeFromFileName(fileName || remotePath),
       };
+    } catch (error) {
+      return {
+        ok: false,
+        message: toErrorMessage(error),
+      };
+    }
+  }
+
+  async previewRemoteDirectory(
+    site: ConnectionSitePayload,
+    remotePath: string,
+  ): Promise<RemoteDirectoryPreviewResult> {
+    try {
+      const adapter = this.createAdapter(site.connectionType);
+      try {
+        await adapter.connect(site);
+        const result = await adapter.list(remotePath);
+        return {
+          ok: true,
+          entries: toPreviewDirectoryEntries(result.entries),
+          totalCount: result.entries.length,
+          truncated: result.entries.length > REMOTE_DIRECTORY_PREVIEW_LIMIT,
+        };
+      } finally {
+        await adapter.disconnect();
+      }
     } catch (error) {
       return {
         ok: false,

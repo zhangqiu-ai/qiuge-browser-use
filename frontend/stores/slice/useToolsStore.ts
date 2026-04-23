@@ -7,6 +7,7 @@ import type {
   FileAssistantGroup,
   FileAssistantSite,
   LocalFavoriteItem,
+  LocalPathShortcutItem,
   ToolKey,
 } from "../../types";
 
@@ -93,6 +94,7 @@ type ToolsState = {
   groups: FileAssistantGroup[];
   sites: FileAssistantSite[];
   fileAssistantFavorites: LocalFavoriteItem[];
+  localPathShortcuts: LocalPathShortcutItem[];
   fileAssistantPaneRatio: number;
   lanAssistantPaneRatio: number;
   lanAssistantQueueCollapsed: boolean;
@@ -122,6 +124,10 @@ type ToolsState = {
     patch: Partial<Omit<LocalFavoriteItem, "id" | "sourcePath" | "createdAt">>,
   ) => void;
   deleteFileAssistantFavorite: (favoriteId: string) => void;
+  addLocalPathShortcut: (
+    shortcut: Omit<LocalPathShortcutItem, "id" | "createdAt">,
+  ) => boolean;
+  deleteLocalPathShortcut: (shortcutId: string) => void;
   ensureSeedData: () => void;
   addGroup: (name?: string) => string;
   updateGroup: (groupId: string, patch: Partial<FileAssistantGroup>) => void;
@@ -155,6 +161,7 @@ export const useToolsStore = create<ToolsState>()(
       groups: [],
       sites: [],
       fileAssistantFavorites: [],
+      localPathShortcuts: [],
       fileAssistantPaneRatio: 0.36,
       lanAssistantPaneRatio: 0.5,
       lanAssistantQueueCollapsed: true,
@@ -222,6 +229,37 @@ export const useToolsStore = create<ToolsState>()(
         set((state) => ({
           fileAssistantFavorites: state.fileAssistantFavorites.filter(
             (item) => item.id !== favoriteId,
+          ),
+        }));
+      },
+      addLocalPathShortcut: (shortcut) => {
+        let added = false;
+        set((state) => {
+          const normalizedTarget = shortcut.path.trim().toLowerCase();
+          const exists = state.localPathShortcuts.some(
+            (item) => item.path.trim().toLowerCase() === normalizedTarget,
+          );
+          if (exists) {
+            return {};
+          }
+          added = true;
+          return {
+            localPathShortcuts: [
+              ...state.localPathShortcuts,
+              {
+                ...shortcut,
+                id: createId(),
+                createdAt: now(),
+              },
+            ],
+          };
+        });
+        return added;
+      },
+      deleteLocalPathShortcut: (shortcutId) => {
+        set((state) => ({
+          localPathShortcuts: state.localPathShortcuts.filter(
+            (item) => item.id !== shortcutId,
           ),
         }));
       },
@@ -437,6 +475,7 @@ export const useToolsStore = create<ToolsState>()(
         groups: state.groups,
         sites: state.sites,
         fileAssistantFavorites: state.fileAssistantFavorites,
+        localPathShortcuts: state.localPathShortcuts,
         fileAssistantPaneRatio: state.fileAssistantPaneRatio,
         lanAssistantPaneRatio: state.lanAssistantPaneRatio,
         lanAssistantQueueCollapsed: state.lanAssistantQueueCollapsed,

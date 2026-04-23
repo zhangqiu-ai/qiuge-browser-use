@@ -10,7 +10,370 @@ import {
 } from "fs/promises";
 import path from "path";
 import { BrowserWindow, shell } from "electron";
+import mammoth from "mammoth";
+import * as XLSX from "xlsx";
 import { getStorageRootConfigSnapshot } from "../../common/storageConfig";
+
+type PreviewDirectoryEntry = {
+  name: string;
+  path: string;
+  kind: "file" | "directory";
+  size: number;
+  modifiedAt?: string;
+};
+
+const MEDIA_PREVIEW_LIMIT = 32 * 1024 * 1024;
+const TEXT_PREVIEW_LIMIT = 4 * 1024 * 1024;
+const DOCUMENT_PREVIEW_LIMIT = 16 * 1024 * 1024;
+const DIRECTORY_PREVIEW_LIMIT = 200;
+const SHEET_PREVIEW_LIMIT = 5;
+const SHEET_ROW_LIMIT = 120;
+const SHEET_COLUMN_LIMIT = 24;
+const BINARY_PREVIEW_LIMIT = 64 * 1024;
+
+const imagePreviewExtensions = new Set([
+  "png",
+  "jpg",
+  "jpeg",
+  "webp",
+  "gif",
+  "svg",
+  "bmp",
+  "ico",
+  "avif",
+  "tif",
+  "tiff",
+]);
+
+const audioPreviewExtensions = new Set(["mp3", "wav", "ogg", "m4a"]);
+const videoPreviewExtensions = new Set(["mp4", "webm", "mov", "mkv"]);
+const spreadsheetPreviewExtensions = new Set([
+  "xls",
+  "xlsx",
+  "csv",
+  "tsv",
+  "ods",
+]);
+const documentPreviewExtensions = new Set(["docx", "docm"]);
+const textPreviewExtensions = new Set([
+  "txt",
+  "md",
+  "json",
+  "jsonc",
+  "xml",
+  "html",
+  "htm",
+  "css",
+  "js",
+  "mjs",
+  "jsx",
+  "ts",
+  "tsx",
+  "yaml",
+  "yml",
+  "log",
+  "ini",
+  "env",
+  "sql",
+  "py",
+  "java",
+  "c",
+  "cc",
+  "cpp",
+  "h",
+  "hpp",
+  "cs",
+  "go",
+  "rs",
+  "sh",
+  "bat",
+  "ps1",
+  "vue",
+  "svelte",
+  "rtf",
+  "dxf",
+]);
+
+const previewMimeTypes: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  gif: "image/gif",
+  svg: "image/svg+xml",
+  bmp: "image/bmp",
+  ico: "image/x-icon",
+  avif: "image/avif",
+  tif: "image/tiff",
+  tiff: "image/tiff",
+  pdf: "application/pdf",
+  txt: "text/plain",
+  md: "text/markdown",
+  json: "application/json",
+  jsonc: "application/json",
+  xml: "application/xml",
+  html: "text/html",
+  htm: "text/html",
+  css: "text/css",
+  js: "text/javascript",
+  mjs: "text/javascript",
+  jsx: "text/javascript",
+  ts: "text/plain",
+  tsx: "text/plain",
+  yaml: "text/yaml",
+  yml: "text/yaml",
+  csv: "text/csv",
+  tsv: "text/tab-separated-values",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  mov: "video/quicktime",
+  mkv: "video/x-matroska",
+  mp3: "audio/mpeg",
+  wav: "audio/wav",
+  ogg: "audio/ogg",
+  m4a: "audio/mp4",
+  xls: "application/vnd.ms-excel",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  docm: "application/vnd.ms-word.document.macroEnabled.12",
+};
+
+const dwgVersionMap: Record<string, string> = {
+  AC1012: "AutoCAD R13",
+  AC1014: "AutoCAD R14",
+  AC1015: "AutoCAD 2000",
+  AC1018: "AutoCAD 2004",
+  AC1021: "AutoCAD 2007",
+  AC1024: "AutoCAD 2010",
+  AC1027: "AutoCAD 2013",
+  AC1032: "AutoCAD 2018+",
+};
+
+const getPreviewExtension = (filePath: string) =>
+  path.extname(filePath).replace(/^\./, "").toLowerCase();
+
+const getPreviewMimeType = (filePath: string) => {
+  const extension = getPreviewExtension(filePath);
+  return previewMimeTypes[extension] || "application/octet-stream";
+};
+
+const toDataUrl = (buffer: Buffer, mimeType: string) =>
+  `data:${mimeType};base64,${buffer.toString("base64")}`;
+
+const formatPreviewDate = (value?: Date) => value?.toISOString();
+
+const sortPreviewEntries = (entries: PreviewDirectoryEntry[]) =>
+  [...entries].sort((left, right) => {
+    if (left.kind === right.kind) {
+      return left.name.localeCompare(right.name, "zh-CN");
+    }
+    return left.kind === "directory" ? -1 : 1;
+  });
+
+const decodeUtf16Be = (buffer: Buffer) => {
+  const normalized = Buffer.from(buffer);
+  for (let index = 0; index < normalized.length - 1; index += 2) {
+    const current = normalized[index];
+    normalized[index] = normalized[index + 1];
+    normalized[index + 1] = current;
+  }
+  return normalized.toString("utf16le");
+};
+
+const decodeTextBuffer = (buffer: Buffer) => {
+  if (
+    buffer.length >= 3 &&
+    buffer[0] === 0xef &&
+    buffer[1] === 0xbb &&
+    buffer[2] === 0xbf
+  ) {
+    return buffer.subarray(3).toString("utf8");
+  }
+  if (buffer.length >= 2 && buffer[0] === 0xff && buffer[1] === 0xfe) {
+    return buffer.subarray(2).toString("utf16le");
+  }
+  if (buffer.length >= 2 && buffer[0] === 0xfe && buffer[1] === 0xff) {
+    return decodeUtf16Be(buffer.subarray(2));
+  }
+
+  const utf8Text = buffer.toString("utf8");
+  const replacementCount = (utf8Text.match(/\uFFFD/g) || []).length;
+  if (
+    replacementCount > 0 &&
+    replacementCount / Math.max(utf8Text.length, 1) > 0.02
+  ) {
+    const looksUtf16Le =
+      buffer.length > 4 &&
+      buffer.subarray(1, Math.min(buffer.length, 80)).includes(0x00);
+    if (looksUtf16Le) {
+      return buffer.toString("utf16le").split("\u0000").join("");
+    }
+  }
+
+  return utf8Text;
+};
+
+const normalizeTextPreview = (filePath: string, text: string) => {
+  const extension = getPreviewExtension(filePath);
+  if (extension === "json" || extension === "jsonc") {
+    try {
+      return JSON.stringify(JSON.parse(text), null, 2);
+    } catch {
+      return text;
+    }
+  }
+  return text;
+};
+
+const getTextLanguage = (filePath: string) => {
+  const extension = getPreviewExtension(filePath);
+  if (!extension) return undefined;
+  if (extension === "json" || extension === "jsonc") return "json";
+  if (extension === "md") return "markdown";
+  if (extension === "yml" || extension === "yaml") return "yaml";
+  if (extension === "xml") return "xml";
+  if (extension === "html" || extension === "htm") return "html";
+  if (extension === "css") return "css";
+  if (["js", "mjs", "jsx"].includes(extension)) return "javascript";
+  if (["ts", "tsx"].includes(extension)) return "typescript";
+  if (extension === "sql") return "sql";
+  return extension;
+};
+
+const stringifyCell = (value: unknown) => {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
+  return String(value);
+};
+
+const loadSpreadsheetPreview = (buffer: Buffer) => {
+  const workbook = XLSX.read(buffer, {
+    type: "buffer",
+    cellDates: true,
+    raw: false,
+  });
+
+  return workbook.SheetNames.slice(0, SHEET_PREVIEW_LIMIT).map((sheetName) => {
+    const sheet = workbook.Sheets[sheetName];
+    const matrix = XLSX.utils.sheet_to_json(sheet, {
+      header: 1,
+      raw: false,
+      defval: "",
+      blankrows: false,
+    }) as unknown[][];
+    const rowCount = matrix.length;
+    const columnCount = matrix.reduce(
+      (max, row) => Math.max(max, Array.isArray(row) ? row.length : 0),
+      0,
+    );
+    const rows = matrix
+      .slice(0, SHEET_ROW_LIMIT)
+      .map((row) =>
+        (Array.isArray(row) ? row : [])
+          .slice(0, SHEET_COLUMN_LIMIT)
+          .map((cell) => stringifyCell(cell)),
+      );
+
+    return {
+      name: sheetName,
+      rows,
+      rowCount,
+      columnCount,
+      truncatedRows: rowCount > SHEET_ROW_LIMIT,
+      truncatedColumns: columnCount > SHEET_COLUMN_LIMIT,
+    };
+  });
+};
+
+const loadDirectoryPreview = async (dirPath: string) => {
+  const entries = await readdir(dirPath, { withFileTypes: true });
+  const rows = await Promise.all(
+    entries.slice(0, DIRECTORY_PREVIEW_LIMIT).map(async (entry) => {
+      const targetPath = path.join(dirPath, entry.name);
+      const info = await stat(targetPath);
+      return {
+        name: entry.name,
+        path: targetPath,
+        kind: entry.isDirectory() ? "directory" : "file",
+        size: entry.isDirectory() ? 0 : info.size,
+        modifiedAt: formatPreviewDate(info.mtime),
+      } satisfies PreviewDirectoryEntry;
+    }),
+  );
+
+  return {
+    entries: sortPreviewEntries(rows),
+    totalCount: entries.length,
+    truncated: entries.length > DIRECTORY_PREVIEW_LIMIT,
+  };
+};
+
+const extractAsciiPreview = (buffer: Buffer) => {
+  const asciiText = buffer
+    .toString("latin1")
+    .replace(/[^\x20-\x7e]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return asciiText.slice(0, 400);
+};
+
+const toHexPreview = (buffer: Buffer) => {
+  const target = buffer.subarray(0, Math.min(buffer.length, 256));
+  const lines: string[] = [];
+  for (let index = 0; index < target.length; index += 16) {
+    const chunk = target.subarray(index, index + 16);
+    const hex = Array.from(chunk)
+      .map((value) => value.toString(16).padStart(2, "0"))
+      .join(" ");
+    const ascii = Array.from(chunk)
+      .map((value) =>
+        value >= 32 && value <= 126 ? String.fromCharCode(value) : ".",
+      )
+      .join("");
+    lines.push(
+      `${index.toString(16).padStart(4, "0")}  ${hex.padEnd(47, " ")}  ${ascii}`,
+    );
+  }
+  return lines.join("\n");
+};
+
+const detectBinaryLabel = (filePath: string, buffer: Buffer) => {
+  const extension = getPreviewExtension(filePath);
+  if (extension === "dwg") {
+    const signature = buffer.subarray(0, 6).toString("ascii");
+    return dwgVersionMap[signature]
+      ? `DWG 图纸 (${dwgVersionMap[signature]})`
+      : "DWG 图纸";
+  }
+  if (extension === "doc") return "Word 文档 (.doc)";
+  if (extension === "ppt" || extension === "pptx") {
+    return "PowerPoint 演示文稿";
+  }
+  if (extension === "zip" || extension === "7z" || extension === "rar") {
+    return "压缩文件";
+  }
+  return undefined;
+};
+
+const buildBinarySummary = (filePath: string, buffer: Buffer) => {
+  const extension = getPreviewExtension(filePath);
+  if (extension === "dwg") {
+    const signature = buffer.subarray(0, 6).toString("ascii");
+    return dwgVersionMap[signature]
+      ? `检测到 DWG 文件头 ${signature}，对应 ${dwgVersionMap[signature]}。`
+      : "检测到 DWG 二进制文件，当前以内置摘要方式展示。";
+  }
+  if (extension === "doc") {
+    return "检测到旧版 Word 文档，当前以内置二进制摘要方式展示。";
+  }
+  return "当前文件格式暂不支持完整内嵌预览，以下展示文件头摘要与可提取文本片段。";
+};
 
 const sanitizeFileName = (name: string): string => {
   const cleaned = (name || "")
@@ -172,6 +535,122 @@ export const filesHandler = {
         ok: false,
         message:
           error instanceof Error ? error.message : "Close preview failed",
+      };
+    }
+  },
+
+  loadPreviewPayload: async (filePath: string) => {
+    try {
+      const targetPath = path.resolve(filePath);
+      const info = await stat(targetPath);
+
+      if (info.isDirectory()) {
+        const payload = await loadDirectoryPreview(targetPath);
+        return {
+          ok: true as const,
+          payload: {
+            kind: "directory" as const,
+            ...payload,
+          },
+        };
+      }
+
+      const extension = getPreviewExtension(targetPath);
+      const mimeType = getPreviewMimeType(targetPath);
+
+      if (
+        (imagePreviewExtensions.has(extension) ||
+          audioPreviewExtensions.has(extension) ||
+          videoPreviewExtensions.has(extension) ||
+          extension === "pdf") &&
+        info.size <= MEDIA_PREVIEW_LIMIT
+      ) {
+        const buffer = await readFile(targetPath);
+        return {
+          ok: true as const,
+          payload: {
+            kind: "media" as const,
+            mimeType,
+            dataUrl: toDataUrl(buffer, mimeType),
+          },
+        };
+      }
+
+      if (spreadsheetPreviewExtensions.has(extension)) {
+        const buffer = await readFile(targetPath);
+        return {
+          ok: true as const,
+          payload: {
+            kind: "spreadsheet" as const,
+            sheets: loadSpreadsheetPreview(buffer),
+          },
+        };
+      }
+
+      if (
+        documentPreviewExtensions.has(extension) &&
+        info.size <= DOCUMENT_PREVIEW_LIMIT
+      ) {
+        const buffer = await readFile(targetPath);
+        const result = await mammoth.convertToHtml({ buffer });
+        return {
+          ok: true as const,
+          payload: {
+            kind: "document" as const,
+            html: result.value,
+            warnings: result.messages
+              .map((message) => message.message)
+              .filter(Boolean),
+          },
+        };
+      }
+
+      if (
+        textPreviewExtensions.has(extension) ||
+        mimeType.startsWith("text/") ||
+        mimeType === "application/json" ||
+        mimeType === "application/xml"
+      ) {
+        const buffer = await readFile(targetPath);
+        const slicedBuffer =
+          buffer.length > TEXT_PREVIEW_LIMIT
+            ? buffer.subarray(0, TEXT_PREVIEW_LIMIT)
+            : buffer;
+        return {
+          ok: true as const,
+          payload: {
+            kind: "text" as const,
+            text: normalizeTextPreview(
+              targetPath,
+              decodeTextBuffer(slicedBuffer),
+            ),
+            language: getTextLanguage(targetPath),
+          },
+        };
+      }
+
+      const buffer = await readFile(targetPath);
+      const previewBuffer =
+        buffer.length > BINARY_PREVIEW_LIMIT
+          ? buffer.subarray(0, BINARY_PREVIEW_LIMIT)
+          : buffer;
+      return {
+        ok: true as const,
+        payload: {
+          kind: "binary" as const,
+          data: {
+            summary: buildBinarySummary(targetPath, previewBuffer),
+            detectedLabel: detectBinaryLabel(targetPath, previewBuffer),
+            extractedText: extractAsciiPreview(previewBuffer),
+            hexPreview: toHexPreview(previewBuffer),
+          },
+        },
+      };
+    } catch (error) {
+      console.error("Failed to load preview payload:", error);
+      return {
+        ok: false as const,
+        message: error instanceof Error ? error.message : "Load preview failed",
       };
     }
   },

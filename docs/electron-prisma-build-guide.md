@@ -86,6 +86,15 @@ Error: Cannot find module '.prisma/client/default'
   - 只要用户数据库文件已经存在，就不再因为大小、读取异常或怀疑损坏而自动覆盖。
   - 如果现有数据库文件校验异常，应用会停止启动并保留原文件，避免静默重置用户数据。
 
+### 6. 上传文件默认存储目录迁移到 `userData` (已完成)
+
+- 生产环境下，业务上传文件与聊天附件的默认根目录已统一迁移到 `app.getPath("userData")/data/uploads`，不再写入安装目录下的 `resources/data/uploads`。
+- 原因是安装目录会在升级、重装或卸载时被整体替换；如果仍把业务文件保存在 `resources` 下，升级后即使数据库记录还在，文件本体也可能丢失。
+- 当前实现包含两层保护：
+  - 新写入文件默认直接落到 `userData` 持久化目录。
+  - 应用启动时会自动扫描旧版本残留的 `resources/data/uploads`，并把其中的文件迁移到新的默认目录。
+- 因此后续如果继续沿用“默认存储根目录”，升级过程也不应再丢失上传文件。
+
 ## 验证结果
 
 通过上述配置，打包后的应用结构中，`resources` 目录下会出现 `node_modules/.prisma` 和 `node_modules/@prisma/client`。Electron 运行时的 Node.js 进程能够成功解析这些外部模块，从而正常启动后端服务器。

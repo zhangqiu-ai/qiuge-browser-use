@@ -122,6 +122,18 @@ export type LocalFavoriteCollection = {
   items: LocalFavoriteItem[];
 };
 
+export type LocalPathShortcutItem = {
+  id: string;
+  path: string;
+  label: string;
+  createdAt: string;
+};
+
+export type LocalDriveItem = {
+  path: string;
+  label: string;
+};
+
 export type TrustedHostRecord = {
   id: string;
   protocol: FileAssistantConnectionType;
@@ -221,6 +233,83 @@ export type RemoteFilePreviewResult =
       localPath: string;
       mimeType?: string;
       previewUrl?: string;
+    }
+  | {
+      ok: false;
+      message: string;
+    };
+
+export type PreviewDirectoryEntry = {
+  name: string;
+  path: string;
+  kind: "file" | "directory";
+  size: number;
+  modifiedAt?: string;
+};
+
+export type PreviewSpreadsheetSheet = {
+  name: string;
+  rows: string[][];
+  rowCount: number;
+  columnCount: number;
+  truncatedRows: boolean;
+  truncatedColumns: boolean;
+};
+
+export type PreviewBinaryData = {
+  summary: string;
+  detectedLabel?: string;
+  extractedText?: string;
+  hexPreview: string;
+};
+
+export type FilePreviewPayload =
+  | {
+      kind: "media";
+      mimeType: string;
+      dataUrl: string;
+    }
+  | {
+      kind: "text";
+      text: string;
+      language?: string;
+    }
+  | {
+      kind: "spreadsheet";
+      sheets: PreviewSpreadsheetSheet[];
+    }
+  | {
+      kind: "document";
+      html: string;
+      warnings?: string[];
+    }
+  | {
+      kind: "directory";
+      entries: PreviewDirectoryEntry[];
+      totalCount: number;
+      truncated: boolean;
+    }
+  | {
+      kind: "binary";
+      data: PreviewBinaryData;
+    };
+
+export type FilePreviewPayloadResult =
+  | {
+      ok: true;
+      payload: FilePreviewPayload;
+    }
+  | {
+      ok: false;
+      message: string;
+    };
+
+export type RemoteDirectoryPreviewResult =
+  | {
+      ok: true;
+      entries: PreviewDirectoryEntry[];
+      totalCount: number;
+      truncated: boolean;
     }
   | {
       ok: false;
