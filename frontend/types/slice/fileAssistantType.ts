@@ -230,9 +230,7 @@ export type LocalFilePreviewResult =
 export type RemoteFilePreviewResult =
   | {
       ok: true;
-      localPath: string;
-      mimeType?: string;
-      previewUrl?: string;
+      descriptor: FilePreviewDescriptor;
     }
   | {
       ok: false;
@@ -249,9 +247,10 @@ export type PreviewDirectoryEntry = {
 
 export type PreviewSpreadsheetSheet = {
   name: string;
-  rows: string[][];
+  html: string;
   rowCount: number;
   columnCount: number;
+  truncated: boolean;
   truncatedRows: boolean;
   truncatedColumns: boolean;
 };
@@ -265,14 +264,16 @@ export type PreviewBinaryData = {
 
 export type FilePreviewPayload =
   | {
-      kind: "media";
-      mimeType: string;
-      dataUrl: string;
-    }
-  | {
       kind: "text";
       text: string;
       language?: string;
+      isTruncated: boolean;
+    }
+  | {
+      kind: "json";
+      text: string;
+      parsed: unknown | null;
+      isTruncated: boolean;
     }
   | {
       kind: "spreadsheet";
@@ -294,6 +295,43 @@ export type FilePreviewPayload =
       data: PreviewBinaryData;
     };
 
+export type FilePreviewViewerType =
+  | "image"
+  | "pdf"
+  | "text"
+  | "code"
+  | "json"
+  | "spreadsheet"
+  | "document"
+  | "audio"
+  | "video"
+  | "directory"
+  | "binary"
+  | "fallback";
+
+export type FilePreviewDescriptor = {
+  viewerType: FilePreviewViewerType;
+  displayName: string;
+  localPath?: string;
+  previewUrl?: string;
+  mimeType?: string;
+  fileSize?: number;
+  extension?: string;
+  isTruncated?: boolean;
+  supportsSystemOpen: boolean;
+  fallbackReason?: string;
+};
+
+export type FilePreviewDescriptorResult =
+  | {
+      ok: true;
+      descriptor: FilePreviewDescriptor;
+    }
+  | {
+      ok: false;
+      message: string;
+    };
+
 export type FilePreviewPayloadResult =
   | {
       ok: true;
@@ -302,6 +340,40 @@ export type FilePreviewPayloadResult =
   | {
       ok: false;
       message: string;
+    };
+
+export type FileAssistantSessionSnapshot = {
+  siteId: string;
+  localPath: string;
+  remotePath: string;
+  syncBrowseEnabled: boolean;
+  manualDisconnect: boolean;
+  updatedAt: string;
+};
+
+export type FileAssistantSessionRestoreResult =
+  | {
+      ok: true;
+      restored: true;
+      state: FileAssistantConnectionState;
+      session: FileAssistantSessionSnapshot;
+      localEntries: LocalEntry[];
+      remoteEntries: RemoteEntry[];
+    }
+  | {
+      ok: true;
+      restored: false;
+      session: FileAssistantSessionSnapshot | null;
+    }
+  | {
+      ok: false;
+      error: string;
+      trustRequest?: {
+        protocol: FileAssistantConnectionType;
+        host: string;
+        port: number;
+        fingerprint: string;
+      };
     };
 
 export type RemoteDirectoryPreviewResult =

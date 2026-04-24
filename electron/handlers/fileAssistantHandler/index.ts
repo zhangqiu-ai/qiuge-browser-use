@@ -22,7 +22,10 @@ import SftpClient, {
 } from "ssh2-sftp-client";
 import config from "../../../config";
 import { appStore } from "../../stores";
+import { filesHandler } from "../filesHandler";
 import type {
+  FileAssistantSessionRestoreResult,
+  FileAssistantSessionSnapshot,
   FileAssistantConnectionResult,
   FileAssistantConnectionState,
   FileAssistantConnectionType,
@@ -75,6 +78,7 @@ type InternalTransferQueueItem = TransferQueueItem & {
 type BrowseConnection = {
   adapter: ProtocolAdapter;
   state: FileAssistantConnectionState;
+  site: ConnectionSitePayload;
 };
 
 type QueueConnection = {
@@ -125,6 +129,7 @@ interface ProtocolAdapter {
 
 const {
   appStoreKeys: {
+    fileAssistantLastSession,
     fileAssistantRecentConnections,
     fileAssistantTransferQueue,
     fileAssistantTrustedHosts,
@@ -199,39 +204,6 @@ const pathExists = async (targetPath: string) => {
   }
 };
 
-const getMimeTypeFromFileName = (fileName: string) => {
-  const extension = path.extname(fileName || "").toLowerCase();
-  const mimeTypes: Record<string, string> = {
-    ".jpg": "image/jpeg",
-    ".jpeg": "image/jpeg",
-    ".png": "image/png",
-    ".gif": "image/gif",
-    ".webp": "image/webp",
-    ".svg": "image/svg+xml",
-    ".pdf": "application/pdf",
-    ".txt": "text/plain",
-    ".md": "text/markdown",
-    ".json": "application/json",
-    ".xml": "application/xml",
-    ".html": "text/html",
-    ".htm": "text/html",
-    ".css": "text/css",
-    ".js": "text/javascript",
-    ".mjs": "text/javascript",
-    ".ts": "text/plain",
-    ".tsx": "text/plain",
-    ".jsx": "text/javascript",
-    ".mp4": "video/mp4",
-    ".webm": "video/webm",
-    ".mov": "video/quicktime",
-    ".mp3": "audio/mpeg",
-    ".wav": "audio/wav",
-    ".ogg": "audio/ogg",
-    ".m4a": "audio/mp4",
-  };
-  return mimeTypes[extension];
-};
-
 const getPreviewCacheRoot = () =>
   path.join(os.tmpdir(), "qiuge-helper", "file-assistant-preview");
 
@@ -264,6 +236,18 @@ const buildPreviewFilePath = (
   const safeBase = base.replace(/[\\/:*?"<>|]+/g, "_").trim() || "preview";
   return path.join(getPreviewCacheRoot(), siteId, `${safeBase}-${hash}${ext}`);
 };
+
+const buildRemotePreviewCacheKey = (
+  siteId: string,
+  remotePath: string,
+  metadata?: { size?: number; modifiedAt?: string },
+) =>
+  [
+    siteId,
+    remotePath,
+    metadata?.size ?? "size-unknown",
+    metadata?.modifiedAt ?? "mtime-unknown",
+  ].join(":");
 
 const ensureLocalDirectory = async (targetPath: string) => {
   await mkdir(targetPath, { recursive: true });
@@ -800,7 +784,10 @@ export class FileAssistantHandler {
   private queue: InternalTransferQueueItem[] = [];
   private cancelledQueueIds = new Set<string>();
   private isProcessingQueue = false;
-  private remotePreviewCache = new Map<string, string>();
+  private remotePreviewCache = new Map<
+    string,
+    { targetPath: string; touchedAt: string }
+  >();
   private activeQueueTransfer: { queueItemId: string; siteId: string } | null =
     null;
 
@@ -865,8 +852,16 @@ export class FileAssistantHandler {
         connectedAt: new Date().toISOString(),
       };
 
-      this.connections.set(site.id, { adapter, state });
+      this.connections.set(site.id, { adapter, state, site });
       this.persistRecentConnection(state);
+      this.persistSessionSnapshot({
+        siteId: site.id,
+        localPath: state.localPath,
+        remotePath: state.remotePath,
+        syncBrowseEnabled: false,
+        manualDisconnect: false,
+        updatedAt: new Date().toISOString(),
+      });
 
       return {
         ok: true,
@@ -904,6 +899,7 @@ export class FileAssistantHandler {
     }
 
     await this.releaseQueueConnection(siteId);
+    this.markSessionManuallyDisconnected(siteId);
 
     return {
       ok: true,
@@ -919,10 +915,32 @@ export class FileAssistantHandler {
   }
 
   async listRemote(siteId: string, remotePath?: string) {
-    const connection = this.requireConnection(siteId);
-    const result = await connection.adapter.list(remotePath);
-    connection.state.remotePath = result.currentPath;
-    this.persistRecentConnection(connection.state);
+    const connection = await this.withBrowseConnection(
+      siteId,
+      async (currentConnection) => {
+        const result = await currentConnection.adapter.list(remotePath);
+        currentConnection.state.remotePath = result.currentPath;
+        currentConnection.site = {
+          ...currentConnection.site,
+          remotePath: result.currentPath,
+        };
+        return {
+          connection: currentConnection,
+          result,
+        };
+      },
+      remotePath,
+    );
+    const { connection: activeConnection, result } = connection;
+    this.persistRecentConnection(activeConnection.state);
+    this.persistSessionSnapshot({
+      siteId,
+      localPath: activeConnection.state.localPath,
+      remotePath: result.currentPath,
+      syncBrowseEnabled: this.getSessionSnapshot()?.syncBrowseEnabled || false,
+      manualDisconnect: false,
+      updatedAt: new Date().toISOString(),
+    });
     return result;
   }
 
@@ -941,6 +959,74 @@ export class FileAssistantHandler {
       ...storedState,
       connected: false,
     };
+  }
+
+  async saveSessionSnapshot(snapshot: FileAssistantSessionSnapshot) {
+    this.persistSessionSnapshot(snapshot);
+
+    const connection = this.connections.get(snapshot.siteId);
+    if (connection) {
+      connection.state.localPath = snapshot.localPath;
+      connection.state.remotePath = snapshot.remotePath;
+      connection.site = {
+        ...connection.site,
+        localPath: snapshot.localPath,
+        remotePath: snapshot.remotePath,
+      };
+      this.persistRecentConnection(connection.state);
+    }
+
+    return { ok: true };
+  }
+
+  async restoreLastSession(
+    site: ConnectionSitePayload,
+  ): Promise<FileAssistantSessionRestoreResult> {
+    const snapshot = this.getSessionSnapshot();
+    if (!snapshot || snapshot.siteId !== site.id || snapshot.manualDisconnect) {
+      return {
+        ok: true,
+        restored: false,
+        session: snapshot || null,
+      };
+    }
+
+    const result = await this.connect({
+      ...site,
+      localPath: snapshot.localPath || site.localPath,
+      remotePath: snapshot.remotePath || site.remotePath,
+    });
+
+    if (!result.ok) {
+      return {
+        ok: false,
+        error: result.error,
+        trustRequest: result.trustRequest,
+      };
+    }
+
+    const restoredSession = {
+      ...snapshot,
+      localPath: result.state.localPath,
+      remotePath: result.state.remotePath,
+      manualDisconnect: false,
+      updatedAt: new Date().toISOString(),
+    };
+    this.persistSessionSnapshot(restoredSession);
+
+    return {
+      ok: true,
+      restored: true,
+      state: result.state,
+      session: restoredSession,
+      localEntries: result.localEntries,
+      remoteEntries: result.remoteEntries,
+    };
+  }
+
+  async clearSessionRestore(siteId: string) {
+    this.markSessionManuallyDisconnected(siteId);
+    return { ok: true };
   }
 
   async copyLocalEntriesToDirectory(
@@ -988,8 +1074,17 @@ export class FileAssistantHandler {
       await ensureLocalDirectory(targetPath);
       return { ok: true };
     }
-    const connection = this.requireConnection(siteId);
-    await connection.adapter.mkdir(targetPath);
+    const connection = await this.withBrowseConnection(
+      siteId,
+      async (currentConnection) => {
+        await currentConnection.adapter.mkdir(targetPath);
+        currentConnection.state.remotePath =
+          currentConnection.state.remotePath || targetPath;
+        return currentConnection;
+      },
+      targetPath,
+    );
+    this.persistRecentConnection(connection.state);
     return { ok: true };
   }
 
@@ -1003,8 +1098,15 @@ export class FileAssistantHandler {
       await renamePath(fromPath, toPath);
       return { ok: true };
     }
-    const connection = this.requireConnection(siteId);
-    await connection.adapter.rename(fromPath, toPath);
+    const connection = await this.withBrowseConnection(
+      siteId,
+      async (currentConnection) => {
+        await currentConnection.adapter.rename(fromPath, toPath);
+        return currentConnection;
+      },
+      path.posix.dirname(fromPath),
+    );
+    this.persistRecentConnection(connection.state);
     return { ok: true };
   }
 
@@ -1036,8 +1138,15 @@ export class FileAssistantHandler {
       }
       return { ok: true };
     }
-    const connection = this.requireConnection(siteId);
-    await connection.adapter.delete(targets);
+    const connection = await this.withBrowseConnection(
+      siteId,
+      async (currentConnection) => {
+        await currentConnection.adapter.delete(targets);
+        return currentConnection;
+      },
+      path.posix.dirname(targets[0]?.path || "/"),
+    );
+    this.persistRecentConnection(connection.state);
     return { ok: true };
   }
 
@@ -1129,30 +1238,39 @@ export class FileAssistantHandler {
     site: ConnectionSitePayload,
     remotePath: string,
     fileName: string,
+    metadata?: { size?: number; modifiedAt?: string },
   ): Promise<RemoteFilePreviewResult> {
-    const cacheKey = `${site.id}:${remotePath}`;
+    const cacheKey = buildRemotePreviewCacheKey(site.id, remotePath, metadata);
     const targetPath = buildPreviewFilePath(site.id, remotePath, fileName);
 
     try {
-      const previousPath = this.remotePreviewCache.get(cacheKey);
+      const previousPath = this.remotePreviewCache.get(cacheKey)?.targetPath;
       if (
         previousPath === targetPath &&
         previousPath &&
         (await pathExists(previousPath))
       ) {
+        this.remotePreviewCache.set(cacheKey, {
+          targetPath,
+          touchedAt: new Date().toISOString(),
+        });
+        const descriptor = await filesHandler.resolvePreviewDescriptor(
+          targetPath,
+          fileName,
+        );
+        if (!descriptor.ok) {
+          return {
+            ok: false,
+            message: descriptor.message,
+          };
+        }
         return {
           ok: true,
-          localPath: targetPath,
-          previewUrl: `local-media://${encodeURIComponent(targetPath)}`,
-          mimeType: getMimeTypeFromFileName(fileName || remotePath),
+          descriptor: descriptor.descriptor,
         };
       }
 
       await ensureLocalDirectory(path.dirname(targetPath));
-
-      if (previousPath && previousPath !== targetPath) {
-        await rm(previousPath, { recursive: true, force: true });
-      }
 
       const adapter = this.createAdapter(site.connectionType);
       try {
@@ -1161,13 +1279,25 @@ export class FileAssistantHandler {
       } finally {
         await adapter.disconnect();
       }
-      this.remotePreviewCache.set(cacheKey, targetPath);
+      this.remotePreviewCache.set(cacheKey, {
+        targetPath,
+        touchedAt: new Date().toISOString(),
+      });
+      await this.evictRemotePreviewCache();
+      const descriptor = await filesHandler.resolvePreviewDescriptor(
+        targetPath,
+        fileName,
+      );
+      if (!descriptor.ok) {
+        return {
+          ok: false,
+          message: descriptor.message,
+        };
+      }
 
       return {
         ok: true,
-        localPath: targetPath,
-        previewUrl: `local-media://${encodeURIComponent(targetPath)}`,
-        mimeType: getMimeTypeFromFileName(fileName || remotePath),
+        descriptor: descriptor.descriptor,
       };
     } catch (error) {
       return {
@@ -1209,8 +1339,8 @@ export class FileAssistantHandler {
     }
 
     await rm(tempPath, { recursive: true, force: true });
-    for (const [cacheKey, cachedPath] of this.remotePreviewCache.entries()) {
-      if (cachedPath === tempPath) {
+    for (const [cacheKey, cachedEntry] of this.remotePreviewCache.entries()) {
+      if (cachedEntry.targetPath === tempPath) {
         this.remotePreviewCache.delete(cacheKey);
       }
     }
@@ -1573,6 +1703,75 @@ export class FileAssistantHandler {
     return connection;
   }
 
+  private async withBrowseConnection<T>(
+    siteId: string,
+    execute: (connection: BrowseConnection) => Promise<T>,
+    requestedRemotePath?: string,
+  ) {
+    let connection = this.requireConnection(siteId);
+
+    try {
+      return await execute(connection);
+    } catch (error) {
+      if (error instanceof FileAssistantTrustError) {
+        throw error;
+      }
+
+      connection = await this.reconnectBrowseConnection(
+        siteId,
+        requestedRemotePath || connection.state.remotePath,
+      );
+      return await execute(connection);
+    }
+  }
+
+  private async reconnectBrowseConnection(
+    siteId: string,
+    requestedRemotePath?: string,
+  ) {
+    const existing = this.requireConnection(siteId);
+
+    try {
+      await existing.adapter.disconnect();
+    } catch {
+      // ignore reconnect close errors
+    } finally {
+      this.connections.delete(siteId);
+    }
+
+    const reconnectSite: ConnectionSitePayload = {
+      ...existing.site,
+      localPath: existing.state.localPath || existing.site.localPath,
+      remotePath:
+        requestedRemotePath ||
+        existing.state.remotePath ||
+        existing.site.remotePath,
+    };
+
+    const adapter = this.createAdapter(reconnectSite.connectionType);
+    const { currentPath } = await adapter.connect(reconnectSite);
+    const state: FileAssistantConnectionState = {
+      ...existing.state,
+      connected: true,
+      localPath: reconnectSite.localPath,
+      remotePath: currentPath,
+      connectedAt: new Date().toISOString(),
+    };
+    const connection: BrowseConnection = {
+      adapter,
+      state,
+      site: {
+        ...reconnectSite,
+        remotePath: currentPath,
+      },
+    };
+
+    this.connections.set(siteId, connection);
+    this.persistRecentConnection(state);
+
+    return connection;
+  }
+
   private requireConnection(siteId: string) {
     const connection = this.connections.get(siteId);
     if (!connection) {
@@ -1608,6 +1807,29 @@ export class FileAssistantHandler {
     appStore?.set?.(fileAssistantTransferQueue, this.queue);
   }
 
+  private persistSessionSnapshot(snapshot: FileAssistantSessionSnapshot) {
+    appStore?.set?.(fileAssistantLastSession, snapshot);
+  }
+
+  private getSessionSnapshot() {
+    return (
+      ((appStore?.get?.(fileAssistantLastSession, null) ||
+        null) as FileAssistantSessionSnapshot | null) || null
+    );
+  }
+
+  private markSessionManuallyDisconnected(siteId: string) {
+    const current = this.getSessionSnapshot();
+    if (!current || current.siteId !== siteId) {
+      return;
+    }
+    this.persistSessionSnapshot({
+      ...current,
+      manualDisconnect: true,
+      updatedAt: new Date().toISOString(),
+    });
+  }
+
   private persistRecentConnection(state: FileAssistantConnectionState) {
     const snapshot = (appStore?.get?.(fileAssistantRecentConnections, {}) ||
       {}) as Record<string, FileAssistantConnectionState>;
@@ -1638,6 +1860,22 @@ export class FileAssistantHandler {
       ...currentState,
       connected: false,
     });
+  }
+
+  private async evictRemotePreviewCache(maxEntries = 24) {
+    const sortedEntries = [...this.remotePreviewCache.entries()].sort(
+      (left, right) => left[1].touchedAt.localeCompare(right[1].touchedAt),
+    );
+
+    while (sortedEntries.length > maxEntries) {
+      const next = sortedEntries.shift();
+      if (!next) {
+        break;
+      }
+      const [cacheKey, cacheEntry] = next;
+      await rm(cacheEntry.targetPath, { recursive: true, force: true });
+      this.remotePreviewCache.delete(cacheKey);
+    }
   }
 
   private async releaseQueueConnection(siteId: string) {

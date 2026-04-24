@@ -10,7 +10,6 @@ import {
 } from "fs/promises";
 import path from "path";
 import { BrowserWindow, shell } from "electron";
-import mammoth from "mammoth";
 import * as XLSX from "xlsx";
 import { getStorageRootConfigSnapshot } from "../../common/storageConfig";
 
@@ -22,13 +21,13 @@ type PreviewDirectoryEntry = {
   modifiedAt?: string;
 };
 
-const MEDIA_PREVIEW_LIMIT = 32 * 1024 * 1024;
 const TEXT_PREVIEW_LIMIT = 4 * 1024 * 1024;
-const DOCUMENT_PREVIEW_LIMIT = 16 * 1024 * 1024;
+const JSON_PREVIEW_LIMIT = 2 * 1024 * 1024;
+const DOCUMENT_PREVIEW_LIMIT = 24 * 1024 * 1024;
 const DIRECTORY_PREVIEW_LIMIT = 200;
 const SHEET_PREVIEW_LIMIT = 5;
-const SHEET_ROW_LIMIT = 120;
-const SHEET_COLUMN_LIMIT = 24;
+const SHEET_ROW_LIMIT = 160;
+const SHEET_COLUMN_LIMIT = 32;
 const BINARY_PREVIEW_LIMIT = 64 * 1024;
 
 const imagePreviewExtensions = new Set([
@@ -55,6 +54,7 @@ const spreadsheetPreviewExtensions = new Set([
   "ods",
 ]);
 const documentPreviewExtensions = new Set(["docx", "docm"]);
+const fallbackSystemOpenExtensions = new Set(["doc", "ppt", "pptx"]);
 const textPreviewExtensions = new Set([
   "txt",
   "md",
@@ -92,6 +92,38 @@ const textPreviewExtensions = new Set([
   "svelte",
   "rtf",
   "dxf",
+]);
+
+const codePreviewExtensions = new Set([
+  "js",
+  "mjs",
+  "jsx",
+  "ts",
+  "tsx",
+  "css",
+  "scss",
+  "less",
+  "html",
+  "htm",
+  "xml",
+  "sql",
+  "py",
+  "java",
+  "c",
+  "cc",
+  "cpp",
+  "h",
+  "hpp",
+  "cs",
+  "go",
+  "rs",
+  "sh",
+  "bat",
+  "ps1",
+  "vue",
+  "svelte",
+  "yaml",
+  "yml",
 ]);
 
 const previewMimeTypes: Record<string, string> = {
@@ -157,8 +189,8 @@ const getPreviewMimeType = (filePath: string) => {
   return previewMimeTypes[extension] || "application/octet-stream";
 };
 
-const toDataUrl = (buffer: Buffer, mimeType: string) =>
-  `data:${mimeType};base64,${buffer.toString("base64")}`;
+const toLocalMediaUrl = (filePath: string) =>
+  `local-media://${encodeURIComponent(filePath)}`;
 
 const formatPreviewDate = (value?: Date) => value?.toISOString();
 
@@ -240,16 +272,45 @@ const getTextLanguage = (filePath: string) => {
   return extension;
 };
 
-const stringifyCell = (value: unknown) => {
-  if (value === null || value === undefined) return "";
-  if (typeof value === "string") return value;
-  if (typeof value === "number" || typeof value === "boolean") {
-    return String(value);
+const getPreviewViewerType = (
+  filePath: string,
+  mimeType: string,
+): import("../../../frontend/types").FilePreviewDescriptor["viewerType"] => {
+  const extension = getPreviewExtension(filePath);
+
+  if (imagePreviewExtensions.has(extension) || mimeType.startsWith("image/")) {
+    return "image";
   }
-  if (value instanceof Date) {
-    return value.toISOString();
+  if (extension === "pdf" || mimeType === "application/pdf") {
+    return "pdf";
   }
-  return String(value);
+  if (audioPreviewExtensions.has(extension) || mimeType.startsWith("audio/")) {
+    return "audio";
+  }
+  if (videoPreviewExtensions.has(extension) || mimeType.startsWith("video/")) {
+    return "video";
+  }
+  if (spreadsheetPreviewExtensions.has(extension)) {
+    return "spreadsheet";
+  }
+  if (documentPreviewExtensions.has(extension)) {
+    return "document";
+  }
+  if (extension === "json" || extension === "jsonc") {
+    return "json";
+  }
+  if (
+    textPreviewExtensions.has(extension) ||
+    mimeType.startsWith("text/") ||
+    mimeType === "application/json" ||
+    mimeType === "application/xml"
+  ) {
+    return codePreviewExtensions.has(extension) ? "code" : "text";
+  }
+  if (fallbackSystemOpenExtensions.has(extension)) {
+    return "fallback";
+  }
+  return "binary";
 };
 
 const loadSpreadsheetPreview = (buffer: Buffer) => {
@@ -261,32 +322,34 @@ const loadSpreadsheetPreview = (buffer: Buffer) => {
 
   return workbook.SheetNames.slice(0, SHEET_PREVIEW_LIMIT).map((sheetName) => {
     const sheet = workbook.Sheets[sheetName];
-    const matrix = XLSX.utils.sheet_to_json(sheet, {
-      header: 1,
-      raw: false,
-      defval: "",
-      blankrows: false,
-    }) as unknown[][];
-    const rowCount = matrix.length;
-    const columnCount = matrix.reduce(
-      (max, row) => Math.max(max, Array.isArray(row) ? row.length : 0),
-      0,
-    );
-    const rows = matrix
-      .slice(0, SHEET_ROW_LIMIT)
-      .map((row) =>
-        (Array.isArray(row) ? row : [])
-          .slice(0, SHEET_COLUMN_LIMIT)
-          .map((cell) => stringifyCell(cell)),
-      );
+    const sheetRange = XLSX.utils.decode_range(sheet["!ref"] || "A1:A1");
+    const rowCount = sheetRange.e.r - sheetRange.s.r + 1;
+    const columnCount = sheetRange.e.c - sheetRange.s.c + 1;
+    const truncatedRows = rowCount > SHEET_ROW_LIMIT;
+    const truncatedColumns = columnCount > SHEET_COLUMN_LIMIT;
+    const previewRange = XLSX.utils.encode_range({
+      s: sheetRange.s,
+      e: {
+        r: Math.min(sheetRange.e.r, sheetRange.s.r + SHEET_ROW_LIMIT - 1),
+        c: Math.min(sheetRange.e.c, sheetRange.s.c + SHEET_COLUMN_LIMIT - 1),
+      },
+    });
+    const previewSheet = {
+      ...sheet,
+      "!ref": previewRange,
+    };
+    const html = XLSX.utils.sheet_to_html(previewSheet, {
+      id: `tools-preview-${sheetName}`,
+    });
 
     return {
       name: sheetName,
-      rows,
+      html,
       rowCount,
       columnCount,
-      truncatedRows: rowCount > SHEET_ROW_LIMIT,
-      truncatedColumns: columnCount > SHEET_COLUMN_LIMIT,
+      truncated: truncatedRows || truncatedColumns,
+      truncatedRows,
+      truncatedColumns,
     };
   });
 };
@@ -539,6 +602,84 @@ export const filesHandler = {
     }
   },
 
+  resolvePreviewDescriptor: async (filePath: string, displayName?: string) => {
+    try {
+      const targetPath = path.resolve(filePath);
+      const info = await stat(targetPath);
+      const nextDisplayName = displayName || path.basename(targetPath);
+
+      if (info.isDirectory()) {
+        return {
+          ok: true as const,
+          descriptor: {
+            viewerType: "directory" as const,
+            displayName: nextDisplayName,
+            localPath: targetPath,
+            fileSize: 0,
+            supportsSystemOpen: true,
+          },
+        };
+      }
+
+      const mimeType = getPreviewMimeType(targetPath);
+      const extension = getPreviewExtension(targetPath);
+      const viewerType = getPreviewViewerType(targetPath, mimeType);
+
+      if (viewerType === "fallback") {
+        return {
+          ok: true as const,
+          descriptor: {
+            viewerType,
+            displayName: nextDisplayName,
+            localPath: targetPath,
+            mimeType,
+            fileSize: info.size,
+            extension,
+            supportsSystemOpen: true,
+            fallbackReason:
+              "当前格式暂不提供应用内生产级预览，请使用系统默认程序打开。",
+          },
+        };
+      }
+
+      return {
+        ok: true as const,
+        descriptor: {
+          viewerType,
+          displayName: nextDisplayName,
+          localPath: targetPath,
+          previewUrl:
+            viewerType === "image" ||
+            viewerType === "audio" ||
+            viewerType === "video" ||
+            viewerType === "pdf" ||
+            viewerType === "document"
+              ? toLocalMediaUrl(targetPath)
+              : undefined,
+          mimeType,
+          fileSize: info.size,
+          extension,
+          supportsSystemOpen: true,
+          isTruncated:
+            viewerType === "document"
+              ? info.size > DOCUMENT_PREVIEW_LIMIT
+              : viewerType === "text" || viewerType === "code"
+                ? info.size > TEXT_PREVIEW_LIMIT
+                : viewerType === "json"
+                  ? info.size > JSON_PREVIEW_LIMIT
+                  : false,
+        },
+      };
+    } catch (error) {
+      console.error("Failed to resolve preview descriptor:", error);
+      return {
+        ok: false as const,
+        message:
+          error instanceof Error ? error.message : "Resolve preview failed",
+      };
+    }
+  },
+
   loadPreviewPayload: async (filePath: string) => {
     try {
       const targetPath = path.resolve(filePath);
@@ -558,24 +699,6 @@ export const filesHandler = {
       const extension = getPreviewExtension(targetPath);
       const mimeType = getPreviewMimeType(targetPath);
 
-      if (
-        (imagePreviewExtensions.has(extension) ||
-          audioPreviewExtensions.has(extension) ||
-          videoPreviewExtensions.has(extension) ||
-          extension === "pdf") &&
-        info.size <= MEDIA_PREVIEW_LIMIT
-      ) {
-        const buffer = await readFile(targetPath);
-        return {
-          ok: true as const,
-          payload: {
-            kind: "media" as const,
-            mimeType,
-            dataUrl: toDataUrl(buffer, mimeType),
-          },
-        };
-      }
-
       if (spreadsheetPreviewExtensions.has(extension)) {
         const buffer = await readFile(targetPath);
         return {
@@ -587,20 +710,31 @@ export const filesHandler = {
         };
       }
 
-      if (
-        documentPreviewExtensions.has(extension) &&
-        info.size <= DOCUMENT_PREVIEW_LIMIT
-      ) {
+      if (extension === "json" || extension === "jsonc") {
         const buffer = await readFile(targetPath);
-        const result = await mammoth.convertToHtml({ buffer });
+        const slicedBuffer =
+          buffer.length > JSON_PREVIEW_LIMIT
+            ? buffer.subarray(0, JSON_PREVIEW_LIMIT)
+            : buffer;
+        const normalizedText = normalizeTextPreview(
+          targetPath,
+          decodeTextBuffer(slicedBuffer),
+        );
+        let parsed: unknown | null = null;
+        if (buffer.length <= JSON_PREVIEW_LIMIT) {
+          try {
+            parsed = JSON.parse(normalizedText);
+          } catch {
+            parsed = null;
+          }
+        }
         return {
           ok: true as const,
           payload: {
-            kind: "document" as const,
-            html: result.value,
-            warnings: result.messages
-              .map((message) => message.message)
-              .filter(Boolean),
+            kind: "json" as const,
+            text: normalizedText,
+            parsed,
+            isTruncated: buffer.length > JSON_PREVIEW_LIMIT,
           },
         };
       }
@@ -608,7 +742,6 @@ export const filesHandler = {
       if (
         textPreviewExtensions.has(extension) ||
         mimeType.startsWith("text/") ||
-        mimeType === "application/json" ||
         mimeType === "application/xml"
       ) {
         const buffer = await readFile(targetPath);
@@ -625,6 +758,7 @@ export const filesHandler = {
               decodeTextBuffer(slicedBuffer),
             ),
             language: getTextLanguage(targetPath),
+            isTruncated: buffer.length > TEXT_PREVIEW_LIMIT,
           },
         };
       }

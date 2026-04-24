@@ -130,6 +130,14 @@ Error: Cannot find module '.prisma/client/default'
 - 生产构建阶段，Electron main 的 Rollup 配置还必须将 `basic-ftp` 标记为 external；否则部分 Windows 环境会在 `vite build` 阶段直接报 `Rollup failed to resolve import "basic-ftp"`。
 - 对应地，安装包文件清单也必须显式保留 `node_modules/basic-ftp/**/*`，避免构建期 external 之后在运行期又找不到模块。
 
+## 快速预览前端依赖约束
+
+- 工具页的 Windows-first 快速预览当前依赖 `pdfjs-dist`、`docx-preview` 与 `react-syntax-highlighter`。
+- `pdfjs-dist` 的 worker 通过 renderer 侧 `?url` 方式引入，要求 Vite 在构建时继续产出对应静态资源；如果后续调整资源路径、`base`、或 Electron 自定义协议映射，必须重新验证 PDF 预览在打包版可正常翻页、缩放和选中文本。
+- `docx-preview` 仅在 renderer 中消费本地缓存文件 URL，不依赖主进程额外解包资源；但若后续引入新的 Office 预览库，需要优先确认 Windows 打包体积、启动速度和授权兼容性。
+- 快速预览的重型格式不得再走“主进程读完整文件后转 base64 回传”的旧链路。PDF、Word、音视频和远端临时缓存文件都应优先走本地文件 URL 或 Electron 自定义协议，避免大文件在 Windows 上造成明显卡顿。
+- 远端预览缓存当前按 `siteId + remotePath + size/mtime` 复用，并在主进程内做上限淘汰；如果后续修改缓存目录或清理策略，必须验证切换预览、重复打开同一远端文件、以及 Windows 重启后的残留缓存不会导致预览错乱。
+
 ## 当前迁移基线约束
 
 - 当前 `server/prisma/migrations/` 目录以单一初始基线迁移为起点，用于首个公开版本前的数据库初始化。

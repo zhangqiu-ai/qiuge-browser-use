@@ -65,6 +65,14 @@ export const fileHandler = {
     return await window.ipcRenderer.invoke(fileKeys.closeFilePreview);
   },
 
+  resolvePreviewDescriptor: async (filePath: string, displayName?: string) => {
+    return await window.ipcRenderer.invoke(
+      fileKeys.resolvePreviewDescriptor,
+      filePath,
+      displayName,
+    );
+  },
+
   loadPreviewPayload: async (filePath: string) => {
     return await window.ipcRenderer.invoke(
       fileKeys.loadPreviewPayload,
@@ -76,12 +84,14 @@ export const fileHandler = {
     site: import("../../types").FileAssistantSite,
     remotePath: string,
     fileName: string,
+    metadata?: { size?: number; modifiedAt?: string },
   ) => {
     return await window.ipcRenderer.invoke(
       fileKeys.prepareRemotePreview,
       site,
       remotePath,
       fileName,
+      metadata,
     );
   },
 

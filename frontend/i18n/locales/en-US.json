@@ -322,17 +322,21 @@
           "source": "Source",
           "path": "Path",
           "size": "Size",
-          "type": "Type"
+          "type": "Type",
+          "preview": "Preview"
         },
         "kind": {
           "directory": "Folder",
           "image": "Image",
           "pdf": "PDF Document",
           "text": "Text Content",
+          "code": "Code File",
+          "json": "JSON Data",
           "spreadsheet": "Spreadsheet",
           "document": "Word Document",
           "audio": "Audio",
           "video": "Video",
+          "fallback": "System Open",
           "binary": "Binary File"
         },
         "actions": {
@@ -355,15 +359,33 @@
         "document": {
           "empty": "No readable body content was extracted from this document."
         },
+        "json": {
+          "tree": "Tree",
+          "code": "Code",
+          "searchPlaceholder": "Search keys or values",
+          "truncated": "This JSON file is too large for tree mode. Read-only source preview is shown instead.",
+          "empty": "No JSON content matches the current filter."
+        },
         "binary": {
           "extractedText": "Recognized text snippets",
           "hex": "Hex Preview"
+        },
+        "pdf": {
+          "previousPage": "Previous Page",
+          "nextPage": "Next Page",
+          "zoomIn": "Zoom In",
+          "zoomOut": "Zoom Out",
+          "page": "Page"
         },
         "messages": {
           "loadFailed": "Failed to load preview",
           "missingLocalFile": "No local file is available for preview.",
           "missingRemoteSite": "Remote preview is missing site information.",
-          "pdfFallback": "The embedded PDF viewer is unavailable in this environment. Open it with the system default app instead."
+          "pdfFallback": "The embedded PDF viewer is unavailable in this environment. Open it with the system default app instead.",
+          "truncated": "The preview was truncated to the safe limit",
+          "systemOpenTitle": "This format currently opens with the system default app",
+          "systemOpenOnly": "The current release embeds previews for common Windows production formats first. Legacy binary Office formats fall back to the system default app.",
+          "textTruncated": "Only the first portion of the text is shown to keep quick preview responsive."
         }
       },
       "queue": {

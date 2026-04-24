@@ -98,6 +98,7 @@ type ToolsState = {
   fileAssistantPaneRatio: number;
   lanAssistantPaneRatio: number;
   lanAssistantQueueCollapsed: boolean;
+  lanAssistantSyncBrowseEnabled: boolean;
   fileAssistantColumnWidths: FileAssistantColumnWidthState;
   activeSiteId: string | null;
   searchKeyword: string;
@@ -111,6 +112,7 @@ type ToolsState = {
   setFileAssistantPaneRatio: (ratio: number) => void;
   setLanAssistantPaneRatio: (ratio: number) => void;
   setLanAssistantQueueCollapsed: (collapsed: boolean) => void;
+  setLanAssistantSyncBrowseEnabled: (enabled: boolean) => void;
   setFileAssistantColumnWidth: (
     target: "local" | "remote",
     column: FileAssistantColumnKey,
@@ -165,6 +167,7 @@ export const useToolsStore = create<ToolsState>()(
       fileAssistantPaneRatio: 0.36,
       lanAssistantPaneRatio: 0.5,
       lanAssistantQueueCollapsed: true,
+      lanAssistantSyncBrowseEnabled: false,
       fileAssistantColumnWidths: DEFAULT_FILE_ASSISTANT_COLUMN_WIDTHS,
       activeSiteId: null,
       searchKeyword: "",
@@ -181,6 +184,8 @@ export const useToolsStore = create<ToolsState>()(
         set({ lanAssistantPaneRatio }),
       setLanAssistantQueueCollapsed: (lanAssistantQueueCollapsed) =>
         set({ lanAssistantQueueCollapsed }),
+      setLanAssistantSyncBrowseEnabled: (lanAssistantSyncBrowseEnabled) =>
+        set({ lanAssistantSyncBrowseEnabled }),
       setFileAssistantColumnWidth: (target, column, width) => {
         if (!Number.isFinite(width)) return;
         set((state) => ({
@@ -479,6 +484,7 @@ export const useToolsStore = create<ToolsState>()(
         fileAssistantPaneRatio: state.fileAssistantPaneRatio,
         lanAssistantPaneRatio: state.lanAssistantPaneRatio,
         lanAssistantQueueCollapsed: state.lanAssistantQueueCollapsed,
+        lanAssistantSyncBrowseEnabled: state.lanAssistantSyncBrowseEnabled,
         fileAssistantColumnWidths: state.fileAssistantColumnWidths,
         activeSiteId: state.activeSiteId,
         searchKeyword: state.searchKeyword,

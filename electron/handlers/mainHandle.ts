@@ -143,6 +143,13 @@ const mainHandle = (mainWindow: BrowserWindow) => {
   });
 
   ipcMain.handle(
+    fileKeys.resolvePreviewDescriptor,
+    async (_event, filePath: string, displayName?: string) => {
+      return await filesHandler.resolvePreviewDescriptor(filePath, displayName);
+    },
+  );
+
+  ipcMain.handle(
     fileKeys.loadPreviewPayload,
     async (_event, filePath: string) => {
       return await filesHandler.loadPreviewPayload(filePath);
@@ -163,11 +170,18 @@ const mainHandle = (mainWindow: BrowserWindow) => {
 
   ipcMain.handle(
     fileKeys.prepareRemotePreview,
-    async (_event, site, remotePath: string, fileName: string) => {
+    async (
+      _event,
+      site,
+      remotePath: string,
+      fileName: string,
+      metadata?: { size?: number; modifiedAt?: string },
+    ) => {
       return await fileAssistantHandler.prepareRemotePreview(
         site,
         remotePath,
         fileName,
+        metadata,
       );
     },
   );
@@ -586,6 +600,27 @@ const mainHandle = (mainWindow: BrowserWindow) => {
     fileAssistantKeys.getConnectionState,
     async (_event, siteId: string) => {
       return await fileAssistantHandler.getConnectionState(siteId);
+    },
+  );
+
+  ipcMain.handle(
+    fileAssistantKeys.saveSessionSnapshot,
+    async (_event, snapshot: any) => {
+      return await fileAssistantHandler.saveSessionSnapshot(snapshot);
+    },
+  );
+
+  ipcMain.handle(
+    fileAssistantKeys.restoreLastSession,
+    async (_event, site: any) => {
+      return await fileAssistantHandler.restoreLastSession(site);
+    },
+  );
+
+  ipcMain.handle(
+    fileAssistantKeys.clearSessionRestore,
+    async (_event, siteId: string) => {
+      return await fileAssistantHandler.clearSessionRestore(siteId);
     },
   );
 };

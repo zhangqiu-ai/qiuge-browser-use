@@ -45,6 +45,12 @@
 - Design-related rules live in [DESIGN.md](DESIGN.md). Read that file before any UI, interaction, or motion change.
 - Theme-system rules live in [docs/theme-system.md](docs/theme-system.md). For theme-related work, use semantic tokens and the root theme contract instead of page-local color branching or hardcoded theme colors.
 
+## Windows-First Delivery
+
+- This repository serves a predominantly Windows user base. For filesystem, preview, packaging, protocol, shortcut, and shell-integration work, Windows behavior is the primary acceptance target.
+- Do not treat macOS-only behavior such as Quick Look as the default product baseline. If a feature behaves differently by platform, the Windows path must still provide a production-grade first-party experience or an explicit fallback.
+- When adding dependencies, build hooks, viewers, or native integrations, verify that `npm run build`, `npm run electron:build`, and runtime packaging assumptions remain valid for Windows before considering the task complete.
+
 ## Database Migrations
 
 - **NEVER use `prisma db push`** — This command bypasses migration history, directly modifies the database schema, and causes data chain loss

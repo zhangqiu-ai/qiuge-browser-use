@@ -2480,6 +2480,10 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   overflow: auto;
 }
 
+.tools-proto-preview__syntax-shell {
+  padding: 18px 20px;
+}
+
 .tools-proto-preview__text {
   margin: 0;
   min-height: 100%;
@@ -2491,6 +2495,12 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   overflow-wrap: anywhere;
   font-family:
     SFMono-Regular, "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+}
+
+.tools-proto-preview__note {
+  padding: 0 20px 18px;
+  color: var(--text-secondary);
+  font-size: 12px;
 }
 
 .tools-proto-preview__document-shell,
@@ -2544,6 +2554,29 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 .tools-proto-preview__document-content th {
   padding: 8px 10px;
   border: 1px solid color-mix(in srgb, var(--border-default) 68%, transparent);
+}
+
+.tools-proto-preview__docx-shell {
+  padding: 0;
+  overflow: auto;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--surface-2) 88%, transparent),
+    color-mix(in srgb, var(--surface-1) 96%, transparent)
+  );
+}
+
+.tools-proto-preview__docx-content {
+  padding: 28px 24px 40px;
+}
+
+.tools-proto-preview__docx-content .docx-wrapper {
+  padding: 16px 0 32px;
+  background: transparent;
+}
+
+.tools-proto-preview__docx-content .docx {
+  color: var(--text-primary);
 }
 
 .tools-proto-preview__document-notes {
@@ -2608,6 +2641,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 }
 
 .tools-proto-preview__sheet-table,
+.tools-proto-preview__sheet-html table,
 .tools-proto-preview__directory-table {
   width: 100%;
   border-collapse: collapse;
@@ -2615,6 +2649,8 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 }
 
 .tools-proto-preview__sheet-table td,
+.tools-proto-preview__sheet-html td,
+.tools-proto-preview__sheet-html th,
 .tools-proto-preview__directory-table th,
 .tools-proto-preview__directory-table td {
   padding: 10px 12px;
@@ -2625,6 +2661,25 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   line-height: 1.6;
   vertical-align: top;
   overflow-wrap: anywhere;
+}
+
+.tools-proto-preview__sheet-html table {
+  min-width: 100%;
+}
+
+.tools-proto-preview__sheet-html th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: color-mix(in srgb, var(--surface-2) 94%, transparent);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.tools-proto-preview__sheet-html td,
+.tools-proto-preview__sheet-html th {
+  border: 1px solid color-mix(in srgb, var(--border-default) 56%, transparent);
 }
 
 .tools-proto-preview__directory-table th {
@@ -2684,6 +2739,144 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   overflow-wrap: anywhere;
   font-family:
     SFMono-Regular, "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+}
+
+.tools-proto-preview__json-shell {
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tools-proto-preview__json-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.tools-proto-preview__json-modes {
+  display: inline-flex;
+  gap: 10px;
+}
+
+.tools-proto-preview__json-search {
+  min-width: min(320px, 100%);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--surface-2) 84%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border-default) 56%, transparent);
+  color: var(--text-secondary);
+}
+
+.tools-proto-preview__json-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12px;
+}
+
+.tools-proto-preview__json-note,
+.tools-proto-preview__json-empty {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.tools-proto-preview__json-tree {
+  flex: 1;
+  overflow: auto;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--border-default) 64%, transparent);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--surface-1) 92%, transparent);
+}
+
+.tools-proto-preview__json-line,
+.tools-proto-preview__json-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tools-proto-preview__json-row + .tools-proto-preview__json-row {
+  margin-top: 6px;
+}
+
+.tools-proto-preview__json-key {
+  color: var(--accent);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.tools-proto-preview__json-separator {
+  color: var(--text-secondary);
+}
+
+.tools-proto-preview__json-value,
+.tools-proto-preview__json-scalar {
+  min-width: 0;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.tools-proto-preview__pdf-shell {
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tools-proto-preview__pdf-toolbar,
+.tools-proto-preview__pdf-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tools-proto-preview__pdf-toolbar {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.tools-proto-preview__pdf-page {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.tools-proto-preview__pdf-container {
+  flex: 1;
+  overflow: auto;
+  border: 1px solid color-mix(in srgb, var(--border-default) 64%, transparent);
+  border-radius: 18px;
+  background:
+    radial-gradient(
+      circle at top,
+      color-mix(in srgb, var(--accent) 8%, transparent),
+      transparent 52%
+    ),
+    color-mix(in srgb, var(--surface-1) 96%, transparent);
+}
+
+.tools-proto-preview__pdf-container .pdfViewer {
+  padding: 18px 0 28px;
+}
+
+.tools-proto-preview__pdf-container .pdfViewer .page {
+  margin: 0 auto 18px;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 14px 32px color-mix(in srgb, black 8%, transparent);
 }
 
 .tools-proto-preview__meta {

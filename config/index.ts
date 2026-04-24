@@ -549,6 +549,7 @@ const config = {
       fileExists: "fileExists",
       previewLocalFile: "previewLocalFile",
       closeFilePreview: "closeFilePreview",
+      resolvePreviewDescriptor: "resolvePreviewDescriptor",
       prepareRemotePreview: "prepareRemotePreview",
       loadPreviewPayload: "loadPreviewPayload",
       previewRemoteDirectory: "previewRemoteDirectory",
@@ -629,6 +630,9 @@ const config = {
       trustHost: "fileAssistant:trustHost",
       getTrustedHosts: "fileAssistant:getTrustedHosts",
       getConnectionState: "fileAssistant:getConnectionState",
+      saveSessionSnapshot: "fileAssistant:saveSessionSnapshot",
+      restoreLastSession: "fileAssistant:restoreLastSession",
+      clearSessionRestore: "fileAssistant:clearSessionRestore",
     },
     databaseKeys: {
       backupDatabase: "backupDatabase",
@@ -647,6 +651,7 @@ const config = {
     fileAssistantTrustedHosts: "fileAssistantTrustedHosts",
     fileAssistantTransferQueue: "fileAssistantTransferQueue",
     fileAssistantRecentConnections: "fileAssistantRecentConnections",
+    fileAssistantLastSession: "fileAssistantLastSession",
   },
 };
 

@@ -1,6 +1,7 @@
 import config from "../../../config";
 import type {
   CopyLocalEntriesResult,
+  FileAssistantSessionSnapshot,
   LocalDriveItem,
   FileAssistantSite,
   TrustedHostRecord,
@@ -146,6 +147,21 @@ export const fileAssistantIpc = {
   getConnectionState: async (siteId: string) =>
     await window.ipcRenderer.invoke(
       fileAssistantKeys.getConnectionState,
+      siteId,
+    ),
+
+  saveSessionSnapshot: async (snapshot: FileAssistantSessionSnapshot) =>
+    await window.ipcRenderer.invoke(
+      fileAssistantKeys.saveSessionSnapshot,
+      snapshot,
+    ),
+
+  restoreLastSession: async (site: FileAssistantSite) =>
+    await window.ipcRenderer.invoke(fileAssistantKeys.restoreLastSession, site),
+
+  clearSessionRestore: async (siteId: string) =>
+    await window.ipcRenderer.invoke(
+      fileAssistantKeys.clearSessionRestore,
       siteId,
     ),
 };

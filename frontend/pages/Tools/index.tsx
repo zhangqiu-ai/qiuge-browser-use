@@ -51,7 +51,11 @@ import { fileAssistantIpc } from "../../ipc/fileAssistantIpc";
 import { useToolsStore } from "../../stores";
 import type {
   CopyLocalEntriesResult,
+  FileAssistantSessionRestoreResult,
+  FileAssistantSessionSnapshot,
   FilePreviewPayload,
+  FilePreviewDescriptor,
+  FilePreviewDescriptorResult,
   FilePreviewPayloadResult,
   FileAssistantColumnKey,
   FileAssistantConnectionResult,
@@ -69,6 +73,10 @@ import type {
   ToolKey,
 } from "../../types";
 import { shouldHandleQuickPreviewSpace } from "./quickPreview";
+import { CodePreview } from "./preview/CodePreview";
+import { DocxPreview } from "./preview/DocxPreview";
+import { JsonPreview } from "./preview/JsonPreview";
+import { PdfPreview } from "./preview/PdfPreview";
 
 const CONFIG_TABS = [
   { key: "general", labelKey: "tools.fileAssistant.configTabs.general" },
@@ -177,187 +185,18 @@ const getEntrySizeLabel = (
 
 type ActivePaneKey = "local" | "remote" | "favorite";
 type PreviewMode = "native-quick-look" | "modal";
-type PreviewContentKind =
-  | "image"
-  | "pdf"
-  | "text"
-  | "spreadsheet"
-  | "document"
-  | "audio"
-  | "video"
-  | "directory"
-  | "binary";
+type PreviewContentKind = FilePreviewDescriptor["viewerType"];
 
 type ToolsPreviewSession = {
   sourceType: ActivePaneKey;
   previewMode: PreviewMode;
-  contentKind: PreviewContentKind;
-  displayName: string;
-  localPath?: string;
+  descriptor: FilePreviewDescriptor;
   entryKind:
     | LocalEntry["kind"]
     | LocalFavoriteItem["kind"]
     | RemoteEntry["kind"];
-  mimeType?: string;
-  fileSize?: number;
   originalPath: string;
-  cleanupPath?: string;
   previewSite?: FileAssistantSite;
-};
-
-const getPreviewMimeType = (fileName: string) => {
-  const extension = getFileExtension(fileName);
-  const mimeTypes: Record<string, string> = {
-    jpg: "image/jpeg",
-    jpeg: "image/jpeg",
-    png: "image/png",
-    gif: "image/gif",
-    webp: "image/webp",
-    svg: "image/svg+xml",
-    bmp: "image/bmp",
-    ico: "image/x-icon",
-    avif: "image/avif",
-    tif: "image/tiff",
-    tiff: "image/tiff",
-    pdf: "application/pdf",
-    txt: "text/plain",
-    md: "text/markdown",
-    json: "application/json",
-    jsonc: "application/json",
-    xml: "application/xml",
-    html: "text/html",
-    htm: "text/html",
-    css: "text/css",
-    js: "text/javascript",
-    mjs: "text/javascript",
-    jsx: "text/javascript",
-    ts: "text/plain",
-    tsx: "text/plain",
-    yaml: "text/yaml",
-    yml: "text/yaml",
-    csv: "text/csv",
-    tsv: "text/tab-separated-values",
-    xls: "application/vnd.ms-excel",
-    xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    docm: "application/vnd.ms-word.document.macroEnabled.12",
-    mp4: "video/mp4",
-    webm: "video/webm",
-    mov: "video/quicktime",
-    mkv: "video/x-matroska",
-    mp3: "audio/mpeg",
-    wav: "audio/wav",
-    ogg: "audio/ogg",
-    m4a: "audio/mp4",
-  };
-  return mimeTypes[extension];
-};
-
-const getPreviewContentKind = (
-  entryKind:
-    | LocalEntry["kind"]
-    | LocalFavoriteItem["kind"]
-    | RemoteEntry["kind"],
-  fileName: string,
-  mimeType?: string,
-): PreviewContentKind => {
-  if (entryKind === "directory") {
-    return "directory";
-  }
-
-  const extension = getFileExtension(fileName);
-  const normalizedMimeType = mimeType?.toLowerCase() || "";
-
-  if (
-    normalizedMimeType.startsWith("image/") ||
-    [
-      "png",
-      "jpg",
-      "jpeg",
-      "webp",
-      "gif",
-      "svg",
-      "bmp",
-      "ico",
-      "avif",
-      "tif",
-      "tiff",
-    ].includes(extension)
-  ) {
-    return "image";
-  }
-
-  if (normalizedMimeType === "application/pdf" || extension === "pdf") {
-    return "pdf";
-  }
-
-  if (
-    normalizedMimeType.startsWith("audio/") ||
-    ["mp3", "wav", "ogg", "m4a"].includes(extension)
-  ) {
-    return "audio";
-  }
-
-  if (
-    normalizedMimeType.startsWith("video/") ||
-    ["mp4", "webm", "mov", "mkv"].includes(extension)
-  ) {
-    return "video";
-  }
-
-  if (["xls", "xlsx", "csv", "tsv", "ods"].includes(extension)) {
-    return "spreadsheet";
-  }
-
-  if (["docx", "docm"].includes(extension)) {
-    return "document";
-  }
-
-  if (
-    normalizedMimeType.startsWith("text/") ||
-    [
-      "txt",
-      "md",
-      "json",
-      "jsonc",
-      "xml",
-      "html",
-      "htm",
-      "css",
-      "js",
-      "mjs",
-      "jsx",
-      "ts",
-      "tsx",
-      "yaml",
-      "yml",
-      "log",
-      "ini",
-      "env",
-      "sql",
-      "py",
-      "java",
-      "c",
-      "cc",
-      "cpp",
-      "h",
-      "hpp",
-      "cs",
-      "go",
-      "rs",
-      "sh",
-      "bat",
-      "ps1",
-      "vue",
-      "svelte",
-      "rtf",
-      "dxf",
-    ].includes(extension)
-  ) {
-    return "text";
-  }
-
-  return "binary";
 };
 
 const getPreviewKindLabelKey = (contentKind: PreviewContentKind) => {
@@ -377,6 +216,14 @@ const getPreviewKindLabelKey = (contentKind: PreviewContentKind) => {
     return "tools.fileAssistant.preview.kind.text";
   }
 
+  if (contentKind === "code") {
+    return "tools.fileAssistant.preview.kind.code";
+  }
+
+  if (contentKind === "json") {
+    return "tools.fileAssistant.preview.kind.json";
+  }
+
   if (contentKind === "spreadsheet") {
     return "tools.fileAssistant.preview.kind.spreadsheet";
   }
@@ -393,46 +240,11 @@ const getPreviewKindLabelKey = (contentKind: PreviewContentKind) => {
     return "tools.fileAssistant.preview.kind.video";
   }
 
+  if (contentKind === "fallback") {
+    return "tools.fileAssistant.preview.kind.fallback";
+  }
+
   return "tools.fileAssistant.preview.kind.binary";
-};
-
-const getPreviewContentKindFromPayload = (
-  payload: FilePreviewPayload,
-  fallback: PreviewContentKind,
-): PreviewContentKind => {
-  if (payload.kind === "media") {
-    if (payload.mimeType.startsWith("image/")) {
-      return "image";
-    }
-    if (payload.mimeType === "application/pdf") {
-      return "pdf";
-    }
-    if (payload.mimeType.startsWith("audio/")) {
-      return "audio";
-    }
-    if (payload.mimeType.startsWith("video/")) {
-      return "video";
-    }
-    return fallback;
-  }
-
-  if (payload.kind === "text") {
-    return "text";
-  }
-
-  if (payload.kind === "spreadsheet") {
-    return "spreadsheet";
-  }
-
-  if (payload.kind === "document") {
-    return "document";
-  }
-
-  if (payload.kind === "directory") {
-    return "directory";
-  }
-
-  return "binary";
 };
 
 const getFileExtension = (name: string) => {
@@ -798,6 +610,7 @@ export const Tools = () => {
     fileAssistantPaneRatio,
     lanAssistantPaneRatio,
     lanAssistantQueueCollapsed,
+    lanAssistantSyncBrowseEnabled,
     fileAssistantColumnWidths,
     activeSiteId,
     searchKeyword,
@@ -810,6 +623,7 @@ export const Tools = () => {
     setFileAssistantPaneRatio,
     setLanAssistantPaneRatio,
     setLanAssistantQueueCollapsed,
+    setLanAssistantSyncBrowseEnabled,
     setFileAssistantColumnWidth,
     addFileAssistantFavorite,
     updateFileAssistantFavorite,
@@ -894,7 +708,6 @@ export const Tools = () => {
   const [isLocalDrivesLoading, setIsLocalDrivesLoading] = useState(false);
   const [isLocalPathMenuOpen, setIsLocalPathMenuOpen] = useState(false);
   const [isSiteSwitcherOpen, setIsSiteSwitcherOpen] = useState(false);
-  const [isSyncBrowseEnabled, setIsSyncBrowseEnabled] = useState(false);
   const pendingFavoriteRevealRef = useRef<string | null>(null);
   const previewSessionRef = useRef<ToolsPreviewSession | null>(null);
   const localPathMenuCloseTimerRef = useRef<number | null>(null);
@@ -921,6 +734,7 @@ export const Tools = () => {
       navigator.userAgent.toLowerCase().includes("windows"),
     [],
   );
+  const isSyncBrowseEnabled = lanAssistantSyncBrowseEnabled;
 
   useEffect(() => {
     ensureSeedData();
@@ -980,6 +794,34 @@ export const Tools = () => {
       setRemotePathInput(activeSite?.remotePath || "");
     }
   }, [activeSite?.remotePath, connectionState?.remotePath]);
+
+  useEffect(() => {
+    if (!activeSite || !connectionState?.connected) {
+      return;
+    }
+
+    const snapshot: FileAssistantSessionSnapshot = {
+      siteId: activeSite.id,
+      localPath: connectionState.localPath || activeSite.localPath,
+      remotePath: connectionState.remotePath || activeSite.remotePath,
+      syncBrowseEnabled: isSyncBrowseEnabled,
+      manualDisconnect: false,
+      updatedAt: new Date().toISOString(),
+    };
+
+    void fileAssistantIpc.saveSessionSnapshot(snapshot).catch((error) => {
+      console.error(
+        "Failed to persist file assistant session snapshot:",
+        error,
+      );
+    });
+  }, [
+    activeSite,
+    connectionState?.connected,
+    connectionState?.localPath,
+    connectionState?.remotePath,
+    isSyncBrowseEnabled,
+  ]);
 
   const visibleGroups = useMemo(() => {
     const searchTokens = normalizeSearchTokens(searchKeyword);
@@ -1351,14 +1193,25 @@ export const Tools = () => {
           return;
         }
 
-        if (!currentPreview.localPath) {
+        if (
+          ["image", "audio", "video", "pdf", "document", "fallback"].includes(
+            currentPreview.descriptor.viewerType,
+          )
+        ) {
+          if (!cancelled) {
+            setPreviewPayload(null);
+          }
+          return;
+        }
+
+        if (!currentPreview.descriptor.localPath) {
           throw new Error(
             t("tools.fileAssistant.preview.messages.missingLocalFile"),
           );
         }
 
         const result = (await rendererIpc.loadPreviewPayload(
-          currentPreview.localPath,
+          currentPreview.descriptor.localPath,
         )) as FilePreviewPayloadResult;
 
         if (!result.ok) {
@@ -1474,7 +1327,6 @@ export const Tools = () => {
   }, []);
 
   const closePreviewSession = useCallback(async () => {
-    const currentPreview = previewSessionRef.current;
     previewSessionRef.current = null;
     setPreviewSession(null);
     setPreviewPayload(null);
@@ -1488,14 +1340,6 @@ export const Tools = () => {
       console.error("Failed to close preview:", error);
     }
 
-    if (currentPreview?.cleanupPath) {
-      try {
-        await rendererIpc.cleanupPreviewTemp(currentPreview.cleanupPath);
-      } catch (error) {
-        console.error("Failed to cleanup preview temp:", error);
-      }
-    }
-
     focusToolsPage();
   }, [focusToolsPage]);
 
@@ -1503,68 +1347,50 @@ export const Tools = () => {
     async ({
       sourceType,
       entryKind,
-      displayName,
-      localPath,
+      descriptor,
       originalPath,
-      mimeType,
-      fileSize,
-      cleanupPath,
     }: {
       sourceType: ActivePaneKey;
       entryKind:
         | LocalEntry["kind"]
         | LocalFavoriteItem["kind"]
         | RemoteEntry["kind"];
-      displayName: string;
-      localPath: string;
+      descriptor: FilePreviewDescriptor;
       originalPath: string;
-      mimeType?: string;
-      fileSize?: number;
-      cleanupPath?: string;
     }) => {
       await closePreviewSession();
 
-      const previewResult = (await rendererIpc.previewLocalFile(
-        localPath,
-        displayName,
-      )) as LocalFilePreviewResult;
-      const contentKind = getPreviewContentKind(
-        entryKind,
-        displayName,
-        mimeType || getPreviewMimeType(displayName),
-      );
+      const previewResult =
+        descriptor.localPath &&
+        descriptor.viewerType !== "fallback" &&
+        descriptor.viewerType !== "directory"
+          ? ((await rendererIpc.previewLocalFile(
+              descriptor.localPath,
+              descriptor.displayName,
+            )) as LocalFilePreviewResult)
+          : null;
 
-      if (previewResult.ok) {
+      if (previewResult?.ok) {
         setPreviewSession({
           sourceType,
           previewMode: "native-quick-look",
-          contentKind,
-          displayName,
-          localPath,
+          descriptor,
           entryKind,
-          mimeType,
-          fileSize,
           originalPath,
-          cleanupPath,
         });
         return;
       }
 
-      if (previewResult.mode === "error" && previewResult.message) {
+      if (previewResult?.mode === "error" && previewResult.message) {
         message.warning(previewResult.message);
       }
 
       setPreviewSession({
         sourceType,
         previewMode: "modal",
-        contentKind,
-        displayName,
-        localPath,
+        descriptor,
         entryKind,
-        mimeType,
-        fileSize,
         originalPath,
-        cleanupPath,
       });
     },
     [closePreviewSession],
@@ -1660,12 +1486,29 @@ export const Tools = () => {
         setConnectionState(storedConnection);
         await loadRemote(storedConnection.remotePath);
       } else {
-        setConnectionState({
-          connected: false,
-          localPath: nextLocalPath || localPathRef.current,
-          remotePath: activeSite.remotePath || "/",
-        });
-        setRemoteEntries([]);
+        const restoreResult = (await fileAssistantIpc.restoreLastSession(
+          activeSite,
+        )) as FileAssistantSessionRestoreResult;
+
+        if (restoreResult.ok && restoreResult.restored) {
+          localPathRef.current = restoreResult.state.localPath;
+          remotePathRef.current = restoreResult.state.remotePath;
+          setLocalPathInput(restoreResult.state.localPath);
+          setRemotePathInput(restoreResult.state.remotePath);
+          setConnectionState(restoreResult.state);
+          setLocalEntries(restoreResult.localEntries);
+          setRemoteEntries(restoreResult.remoteEntries);
+          setLanAssistantSyncBrowseEnabled(
+            restoreResult.session.syncBrowseEnabled,
+          );
+        } else {
+          setConnectionState({
+            connected: false,
+            localPath: nextLocalPath || localPathRef.current,
+            remotePath: activeSite.remotePath || "/",
+          });
+          setRemoteEntries([]);
+        }
       }
 
       await loadQueue();
@@ -1674,7 +1517,13 @@ export const Tools = () => {
     } finally {
       setIsLoadingPanels(false);
     }
-  }, [activeSite, loadLocal, loadQueue, loadRemote]);
+  }, [
+    activeSite,
+    loadLocal,
+    loadQueue,
+    loadRemote,
+    setLanAssistantSyncBrowseEnabled,
+  ]);
 
   useEffect(() => {
     resetNavigationStacks();
@@ -1861,6 +1710,7 @@ export const Tools = () => {
 
   const handleDisconnect = async () => {
     if (!activeSite) return;
+    await fileAssistantIpc.clearSessionRestore(activeSite.id);
     await fileAssistantIpc.disconnect(activeSite.id);
     setConnectionState((current) =>
       current
@@ -1870,6 +1720,7 @@ export const Tools = () => {
           }
         : null,
     );
+    setLanAssistantSyncBrowseEnabled(false);
     setRemoteEntries([]);
     setSelectedRemoteEntries([]);
     message.success(t("tools.fileAssistant.messages.disconnected"));
@@ -1983,7 +1834,7 @@ export const Tools = () => {
           content: t("tools.fileAssistant.syncBrowse.pathMismatchDescription"),
           okText: t("tools.fileAssistant.syncBrowse.closeSync"),
           cancelText: t("common.actions.cancel"),
-          onOk: () => setIsSyncBrowseEnabled(false),
+          onOk: () => setLanAssistantSyncBrowseEnabled(false),
         });
         return;
       }
@@ -2019,7 +1870,7 @@ export const Tools = () => {
               await loadLocal(counterpart.path);
             }
           },
-          onCancel: () => setIsSyncBrowseEnabled(false),
+          onCancel: () => setLanAssistantSyncBrowseEnabled(false),
         });
       } finally {
         syncBrowseGuardRef.current = false;
@@ -2032,6 +1883,7 @@ export const Tools = () => {
       loadLocal,
       loadRemote,
       resolveSyncedCounterpartPath,
+      setLanAssistantSyncBrowseEnabled,
       t,
     ],
   );
@@ -2678,14 +2530,20 @@ export const Tools = () => {
 
   const handleQuickPreviewLocalEntry = useCallback(
     async (entry: LocalEntry) => {
+      const result = (await rendererIpc.resolvePreviewDescriptor(
+        entry.path,
+        entry.name,
+      )) as FilePreviewDescriptorResult;
+      if (!result.ok) {
+        message.error(result.message);
+        return;
+      }
+
       await openResolvedPreview({
         sourceType: "local",
         entryKind: entry.kind,
-        displayName: entry.name,
-        localPath: entry.path,
+        descriptor: result.descriptor,
         originalPath: entry.path,
-        mimeType: getPreviewMimeType(entry.name),
-        fileSize: entry.kind === "directory" ? undefined : entry.size,
       });
     },
     [openResolvedPreview],
@@ -2703,13 +2561,20 @@ export const Tools = () => {
         lastUsedAt: new Date().toISOString(),
       });
 
+      const result = (await rendererIpc.resolvePreviewDescriptor(
+        favorite.sourcePath,
+        favorite.alias || favorite.name,
+      )) as FilePreviewDescriptorResult;
+      if (!result.ok) {
+        message.error(result.message);
+        return;
+      }
+
       await openResolvedPreview({
         sourceType: "favorite",
         entryKind: favorite.kind,
-        displayName: favorite.alias || favorite.name,
-        localPath: favorite.sourcePath,
+        descriptor: result.descriptor,
         originalPath: favorite.sourcePath,
-        mimeType: getPreviewMimeType(favorite.name),
       });
     },
     [openResolvedPreview, t, updateFileAssistantFavorite],
@@ -2727,8 +2592,12 @@ export const Tools = () => {
         setPreviewSession({
           sourceType: "remote",
           previewMode: "modal",
-          contentKind: "directory",
-          displayName: entry.name,
+          descriptor: {
+            viewerType: "directory",
+            displayName: entry.name,
+            fileSize: 0,
+            supportsSystemOpen: false,
+          },
           entryKind: entry.kind,
           originalPath: entry.path,
           previewSite: activeSite,
@@ -2740,6 +2609,10 @@ export const Tools = () => {
         activeSite,
         entry.path,
         entry.name,
+        {
+          size: entry.size,
+          modifiedAt: entry.modifiedAt,
+        },
       )) as RemoteFilePreviewResult;
 
       if (!result.ok) {
@@ -2754,12 +2627,8 @@ export const Tools = () => {
       await openResolvedPreview({
         sourceType: "remote",
         entryKind: entry.kind,
-        displayName: entry.name,
-        localPath: result.localPath,
+        descriptor: result.descriptor,
         originalPath: entry.path,
-        mimeType: result.mimeType || getPreviewMimeType(entry.name),
-        fileSize: entry.size,
-        cleanupPath: result.localPath,
       });
     },
     [
@@ -3130,6 +2999,7 @@ export const Tools = () => {
 
   const handleDeleteSelectedSite = () => {
     if (activeSite) {
+      void fileAssistantIpc.clearSessionRestore(activeSite.id);
       deleteSite(activeSite.id);
       return;
     }
@@ -4595,13 +4465,18 @@ export const Tools = () => {
     }
 
     if (!previewPayload) {
-      return previewSession.contentKind;
+      return previewSession.descriptor.viewerType;
     }
 
-    return getPreviewContentKindFromPayload(
-      previewPayload,
-      previewSession.contentKind,
-    );
+    if (previewPayload.kind === "json") {
+      return "json";
+    }
+
+    if (previewPayload.kind === "text") {
+      return previewSession.descriptor.viewerType === "code" ? "code" : "text";
+    }
+
+    return previewSession.descriptor.viewerType;
   }, [previewPayload, previewSession]);
 
   const previewSheet =
@@ -4628,17 +4503,66 @@ export const Tools = () => {
       return;
     }
 
-    if (!previewSession.localPath) {
+    if (!previewSession.descriptor.localPath) {
       return;
     }
 
-    const opened = await rendererIpc.openFile(previewSession.localPath);
+    const opened = await rendererIpc.openFile(
+      previewSession.descriptor.localPath,
+    );
     if (!opened) {
       message.error(t("tools.fileAssistant.messages.openLocalFailed"));
     }
   }, [closePreviewSession, navigateRemoteDirectory, previewSession, t]);
 
   const renderPreviewStage = (): ReactNode => {
+    if (previewSession?.descriptor.viewerType === "fallback") {
+      return (
+        <div className="tools-proto-preview__placeholder">
+          <FileTextFilled />
+          <h4>{t("tools.fileAssistant.preview.messages.systemOpenTitle")}</h4>
+          <p>
+            {previewSession.descriptor.fallbackReason ||
+              t("tools.fileAssistant.preview.messages.systemOpenOnly")}
+          </p>
+        </div>
+      );
+    }
+
+    if (
+      previewSession?.descriptor.viewerType === "pdf" &&
+      previewSession.descriptor.previewUrl
+    ) {
+      return (
+        <PdfPreview
+          previewUrl={previewSession.descriptor.previewUrl}
+          labels={{
+            loading: t("tools.fileAssistant.preview.loadingText"),
+            failed: t("tools.fileAssistant.preview.messages.loadFailed"),
+            previousPage: t("tools.fileAssistant.preview.pdf.previousPage"),
+            nextPage: t("tools.fileAssistant.preview.pdf.nextPage"),
+            zoomIn: t("tools.fileAssistant.preview.pdf.zoomIn"),
+            zoomOut: t("tools.fileAssistant.preview.pdf.zoomOut"),
+            page: t("tools.fileAssistant.preview.pdf.page"),
+          }}
+        />
+      );
+    }
+
+    if (
+      previewSession?.descriptor.viewerType === "document" &&
+      previewSession.descriptor.previewUrl
+    ) {
+      return (
+        <DocxPreview
+          previewUrl={previewSession.descriptor.previewUrl}
+          loadingText={t("tools.fileAssistant.preview.loadingText")}
+          emptyText={t("tools.fileAssistant.preview.document.empty")}
+          failedText={t("tools.fileAssistant.preview.messages.loadFailed")}
+        />
+      );
+    }
+
     if (isPreviewPayloadLoading) {
       return (
         <div className="tools-proto-preview__placeholder">
@@ -4667,50 +4591,38 @@ export const Tools = () => {
       );
     }
 
-    if (previewPayload.kind === "media") {
-      if (previewPayload.mimeType.startsWith("image/")) {
+    if (previewSession?.descriptor.viewerType === "image") {
+      if (previewSession.descriptor.previewUrl) {
         return (
           <img
             className="tools-proto-preview__image"
-            src={previewPayload.dataUrl}
-            alt={previewSession?.displayName || ""}
+            src={previewSession.descriptor.previewUrl}
+            alt={previewSession?.descriptor.displayName || ""}
           />
         );
       }
+    }
 
-      if (previewPayload.mimeType === "application/pdf") {
-        return (
-          <object
-            className="tools-proto-preview__frame"
-            data={previewPayload.dataUrl}
-            type={previewPayload.mimeType}
-            aria-label={previewSession?.displayName}
-          >
-            <div className="tools-proto-preview__placeholder">
-              <FileTextFilled />
-              <p>{t("tools.fileAssistant.preview.messages.pdfFallback")}</p>
-            </div>
-          </object>
-        );
-      }
-
-      if (previewPayload.mimeType.startsWith("video/")) {
+    if (previewSession?.descriptor.viewerType === "video") {
+      if (previewSession.descriptor.previewUrl) {
         return (
           <video
             className="tools-proto-preview__media"
-            src={previewPayload.dataUrl}
+            src={previewSession.descriptor.previewUrl}
             controls
             autoPlay
           />
         );
       }
+    }
 
-      if (previewPayload.mimeType.startsWith("audio/")) {
+    if (previewSession?.descriptor.viewerType === "audio") {
+      if (previewSession.descriptor.previewUrl) {
         return (
           <div className="tools-proto-preview__audio-shell">
             <audio
               className="tools-proto-preview__audio"
-              src={previewPayload.dataUrl}
+              src={previewSession.descriptor.previewUrl}
               controls
               autoPlay
             />
@@ -4719,13 +4631,51 @@ export const Tools = () => {
       }
     }
 
-    if (previewPayload.kind === "text") {
+    if (!previewPayload) {
       return (
+        <div className="tools-proto-preview__placeholder">
+          <FileFilled />
+          <p>{t("tools.fileAssistant.preview.emptyText")}</p>
+        </div>
+      );
+    }
+
+    if (previewPayload.kind === "text") {
+      return previewSession?.descriptor.viewerType === "code" ? (
+        <CodePreview
+          code={previewPayload.text}
+          language={previewPayload.language}
+        />
+      ) : (
         <div className="tools-proto-preview__text-shell">
           <pre className="tools-proto-preview__text">
             {previewPayload.text || t("tools.fileAssistant.preview.emptyText")}
           </pre>
+          {previewPayload.isTruncated ? (
+            <div className="tools-proto-preview__note">
+              {t("tools.fileAssistant.preview.messages.textTruncated")}
+            </div>
+          ) : null}
         </div>
+      );
+    }
+
+    if (previewPayload.kind === "json") {
+      return (
+        <JsonPreview
+          text={previewPayload.text}
+          parsed={previewPayload.parsed}
+          isTruncated={previewPayload.isTruncated}
+          labels={{
+            tree: t("tools.fileAssistant.preview.json.tree"),
+            code: t("tools.fileAssistant.preview.json.code"),
+            searchPlaceholder: t(
+              "tools.fileAssistant.preview.json.searchPlaceholder",
+            ),
+            truncated: t("tools.fileAssistant.preview.json.truncated"),
+            empty: t("tools.fileAssistant.preview.json.empty"),
+          }}
+        />
       );
     }
 
@@ -4762,21 +4712,10 @@ export const Tools = () => {
                 ) : null}
               </div>
               <div className="tools-proto-preview__sheet-table-wrap">
-                <table className="tools-proto-preview__sheet-table">
-                  <tbody>
-                    {previewSheet.rows.map((row, rowIndex) => (
-                      <tr key={`${previewSheet.name}-${rowIndex}`}>
-                        {row.map((cell, cellIndex) => (
-                          <td
-                            key={`${previewSheet.name}-${rowIndex}-${cellIndex}`}
-                          >
-                            {cell || "—"}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <div
+                  className="tools-proto-preview__sheet-table tools-proto-preview__sheet-html"
+                  dangerouslySetInnerHTML={{ __html: previewSheet.html }}
+                />
               </div>
             </>
           ) : (
@@ -4785,31 +4724,6 @@ export const Tools = () => {
               <p>{t("tools.fileAssistant.preview.spreadsheet.empty")}</p>
             </div>
           )}
-        </div>
-      );
-    }
-
-    if (previewPayload.kind === "document") {
-      return (
-        <div className="tools-proto-preview__document-shell">
-          {previewPayload.html ? (
-            <article
-              className="tools-proto-preview__document-content"
-              dangerouslySetInnerHTML={{ __html: previewPayload.html }}
-            />
-          ) : (
-            <div className="tools-proto-preview__placeholder">
-              <FileTextFilled />
-              <p>{t("tools.fileAssistant.preview.document.empty")}</p>
-            </div>
-          )}
-          {previewPayload.warnings?.length ? (
-            <div className="tools-proto-preview__document-notes">
-              {previewPayload.warnings.map((warning, index) => (
-                <p key={`${warning}-${index}`}>{warning}</p>
-              ))}
-            </div>
-          ) : null}
         </div>
       );
     }
@@ -4961,7 +4875,9 @@ export const Tools = () => {
                 className={`tools-proto-pill-button ${
                   isSyncBrowseEnabled ? "is-active" : ""
                 }`}
-                onClick={() => setIsSyncBrowseEnabled((current) => !current)}
+                onClick={() =>
+                  setLanAssistantSyncBrowseEnabled(!isSyncBrowseEnabled)
+                }
               >
                 <SyncOutlined spin={isLoadingPanels} />
                 <span>{t("tools.fileAssistant.hero.syncBrowse")}</span>
@@ -5420,15 +5336,19 @@ export const Tools = () => {
                     ) : resolvedPreviewContentKind === "image" ? (
                       <FileImageFilled />
                     ) : resolvedPreviewContentKind === "text" ||
+                      resolvedPreviewContentKind === "code" ||
+                      resolvedPreviewContentKind === "json" ||
                       resolvedPreviewContentKind === "spreadsheet" ||
                       resolvedPreviewContentKind === "document" ? (
                       <CodeOutlined />
+                    ) : resolvedPreviewContentKind === "fallback" ? (
+                      <FileTextFilled />
                     ) : (
                       <FileFilled />
                     )}
                   </span>
                   <div className="tools-proto-preview__meta-text">
-                    <strong>{previewSession.displayName}</strong>
+                    <strong>{previewSession.descriptor.displayName}</strong>
                     <span>
                       {t(getPreviewKindLabelKey(resolvedPreviewContentKind))}
                     </span>
@@ -5452,20 +5372,32 @@ export const Tools = () => {
                     <span>{t("tools.fileAssistant.preview.fields.path")}</span>
                     <code>{previewSession.originalPath}</code>
                   </div>
-                  {previewSession.fileSize !== undefined ? (
+                  {previewSession.descriptor.fileSize !== undefined ? (
                     <div className="tools-proto-preview__meta-item">
                       <span>
                         {t("tools.fileAssistant.preview.fields.size")}
                       </span>
-                      <strong>{formatBytes(previewSession.fileSize)}</strong>
+                      <strong>
+                        {formatBytes(previewSession.descriptor.fileSize)}
+                      </strong>
                     </div>
                   ) : null}
-                  {previewSession.mimeType ? (
+                  {previewSession.descriptor.mimeType ? (
                     <div className="tools-proto-preview__meta-item">
                       <span>
                         {t("tools.fileAssistant.preview.fields.type")}
                       </span>
-                      <strong>{previewSession.mimeType}</strong>
+                      <strong>{previewSession.descriptor.mimeType}</strong>
+                    </div>
+                  ) : null}
+                  {previewSession.descriptor.isTruncated ? (
+                    <div className="tools-proto-preview__meta-item">
+                      <span>
+                        {t("tools.fileAssistant.preview.fields.preview")}
+                      </span>
+                      <strong>
+                        {t("tools.fileAssistant.preview.messages.truncated")}
+                      </strong>
                     </div>
                   ) : null}
                 </div>
