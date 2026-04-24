@@ -120,6 +120,7 @@
         "title": "LAN Assistant",
         "searchPlaceholder": "Search files or sites...",
         "syncBrowse": "Sync Browse",
+        "switchSite": "Switch Site",
         "siteManager": "LAN Site Manager"
       },
       "sidebar": {
@@ -141,6 +142,9 @@
         "emptyGroup": "No sites in this group yet",
         "newGroupTitle": "New Group",
         "groupNamePlaceholder": "Enter a group name",
+        "deleteGroup": "Delete Group",
+        "deleteGroupTitle": "Delete Site Group",
+        "deleteGroupDescription": "Deleting \"{{name}}\" will also delete every site in this group.",
         "footer": {
           "newSite": "New Site (S)",
           "newGroup": "New Group (G)",
@@ -150,6 +154,14 @@
       },
       "settings": {
         "title": "Site Settings"
+      },
+      "syncBrowse": {
+        "pathMismatchTitle": "Cannot Sync This Path",
+        "pathMismatchDescription": "The current directory is outside the configured sync roots. Turn off sync browse to continue browsing separately.",
+        "createMissingTitle": "Synced Directory Missing",
+        "createMissingDescription": "The target path {{path}} does not exist. Create the folder and continue syncing?",
+        "createFolder": "Create Folder",
+        "closeSync": "Turn Off Sync"
       },
       "panels": {
         "local": "Local",

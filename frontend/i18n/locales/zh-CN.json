@@ -120,6 +120,7 @@
         "title": "局域网助手",
         "searchPlaceholder": "搜索文件或站点...",
         "syncBrowse": "同步浏览",
+        "switchSite": "切换站点",
         "siteManager": "局域网站点管理"
       },
       "sidebar": {
@@ -141,6 +142,9 @@
         "emptyGroup": "该分组下还没有站点",
         "newGroupTitle": "新建分组",
         "groupNamePlaceholder": "请输入分组名称",
+        "deleteGroup": "删除组",
+        "deleteGroupTitle": "删除站点组",
+        "deleteGroupDescription": "删除“{{name}}”会同时删除该组下的全部站点。",
         "footer": {
           "newSite": "新建站点(S)",
           "newGroup": "新建组(G)",
@@ -150,6 +154,14 @@
       },
       "settings": {
         "title": "站点配置"
+      },
+      "syncBrowse": {
+        "pathMismatchTitle": "路径无法同步",
+        "pathMismatchDescription": "当前目录不在站点配置的同步路径下，可关闭同步浏览后继续单独浏览。",
+        "createMissingTitle": "同步目录不存在",
+        "createMissingDescription": "目标路径 {{path}} 不存在，是否创建该文件夹并继续同步？",
+        "createFolder": "创建文件夹",
+        "closeSync": "关闭同步"
       },
       "panels": {
         "local": "本地文件",

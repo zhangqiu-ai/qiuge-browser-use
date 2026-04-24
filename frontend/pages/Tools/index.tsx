@@ -459,6 +459,54 @@ const normalizeRemoteNavigationPath = (value: string) => {
   return value.replace(/\/+$/, "") || "/";
 };
 
+const getPathRelativeSegments = (
+  basePath: string,
+  targetPath: string,
+  target: "local" | "remote",
+) => {
+  const normalize =
+    target === "local"
+      ? normalizeLocalNavigationPath
+      : normalizeRemoteNavigationPath;
+  const normalizedBase = normalize(basePath);
+  const normalizedTarget = normalize(targetPath);
+
+  if (!normalizedBase || !normalizedTarget) {
+    return null;
+  }
+
+  if (normalizedBase === normalizedTarget) {
+    return [];
+  }
+
+  const separator = target === "local" ? "\\" : "/";
+  const baseWithSeparator = normalizedBase.endsWith(separator)
+    ? normalizedBase
+    : `${normalizedBase}${separator}`;
+
+  if (!normalizedTarget.startsWith(baseWithSeparator)) {
+    return null;
+  }
+
+  return normalizedTarget
+    .slice(baseWithSeparator.length)
+    .split(/[\\/]+/)
+    .filter(Boolean);
+};
+
+const joinPathSegments = (
+  basePath: string,
+  segments: string[],
+  target: "local" | "remote",
+) =>
+  segments.reduce(
+    (currentPath, segment) =>
+      target === "local"
+        ? joinLocalPath(currentPath, segment)
+        : joinRemotePath(currentPath, segment),
+    basePath,
+  );
+
 const getShortcutLabelFromPath = (value: string) => {
   if (!value) return "--";
   if (isWindowsPath(value)) {
@@ -770,6 +818,7 @@ export const Tools = () => {
     deleteLocalPathShortcut,
     ensureSeedData,
     addGroup,
+    deleteGroup,
     addSite,
     updateSite,
     updateSiteField,
@@ -844,9 +893,20 @@ export const Tools = () => {
   const [localDrives, setLocalDrives] = useState<LocalDriveItem[]>([]);
   const [isLocalDrivesLoading, setIsLocalDrivesLoading] = useState(false);
   const [isLocalPathMenuOpen, setIsLocalPathMenuOpen] = useState(false);
+  const [isSiteSwitcherOpen, setIsSiteSwitcherOpen] = useState(false);
+  const [isSyncBrowseEnabled, setIsSyncBrowseEnabled] = useState(false);
   const pendingFavoriteRevealRef = useRef<string | null>(null);
   const previewSessionRef = useRef<ToolsPreviewSession | null>(null);
   const localPathMenuCloseTimerRef = useRef<number | null>(null);
+  const quickLocateBufferRef = useRef("");
+  const quickLocateTimerRef = useRef<number | null>(null);
+  const localEntryRowRefsRef = useRef<
+    Record<string, HTMLTableRowElement | null>
+  >({});
+  const remoteEntryRowRefsRef = useRef<
+    Record<string, HTMLTableRowElement | null>
+  >({});
+  const syncBrowseGuardRef = useRef(false);
   const scrollActivityTimeoutsRef = useRef<
     Partial<Record<"local" | "remote" | "favorite" | "queue", number>>
   >({});
@@ -1341,6 +1401,9 @@ export const Tools = () => {
       if (localPathMenuCloseTimerRef.current !== null) {
         window.clearTimeout(localPathMenuCloseTimerRef.current);
       }
+      if (quickLocateTimerRef.current !== null) {
+        window.clearTimeout(quickLocateTimerRef.current);
+      }
     },
     [],
   );
@@ -1738,6 +1801,8 @@ export const Tools = () => {
         });
         setLocalEntries(result.localEntries);
         setRemoteEntries(result.remoteEntries);
+        setLocalBackStack([]);
+        setLocalForwardStack([]);
         setRemoteBackStack([]);
         setRemoteForwardStack([]);
         message.success(t("tools.fileAssistant.messages.connected"));
@@ -1853,6 +1918,124 @@ export const Tools = () => {
     }
   };
 
+  const resolveSyncedCounterpartPath = useCallback(
+    (source: "local" | "remote", targetPath: string) => {
+      if (!activeSite) {
+        return null;
+      }
+
+      const localRoot =
+        activeSite.localPath ||
+        connectionState?.localPath ||
+        localPathRef.current;
+      const remoteRoot =
+        activeSite.remotePath ||
+        connectionState?.remotePath ||
+        remotePathRef.current ||
+        "/";
+
+      if (source === "local") {
+        const relativeSegments = getPathRelativeSegments(
+          localRoot,
+          targetPath,
+          "local",
+        );
+        if (!relativeSegments) {
+          return null;
+        }
+        return {
+          target: "remote" as const,
+          path: joinPathSegments(remoteRoot, relativeSegments, "remote"),
+        };
+      }
+
+      const relativeSegments = getPathRelativeSegments(
+        remoteRoot,
+        targetPath,
+        "remote",
+      );
+      if (!relativeSegments) {
+        return null;
+      }
+      return {
+        target: "local" as const,
+        path: joinPathSegments(localRoot, relativeSegments, "local"),
+      };
+    },
+    [activeSite, connectionState?.localPath, connectionState?.remotePath],
+  );
+
+  const syncCounterpartDirectory = useCallback(
+    async (source: "local" | "remote", targetPath: string) => {
+      if (
+        !isSyncBrowseEnabled ||
+        syncBrowseGuardRef.current ||
+        !activeSite ||
+        !connectionState?.connected
+      ) {
+        return;
+      }
+
+      const counterpart = resolveSyncedCounterpartPath(source, targetPath);
+      if (!counterpart) {
+        Modal.confirm({
+          title: t("tools.fileAssistant.syncBrowse.pathMismatchTitle"),
+          content: t("tools.fileAssistant.syncBrowse.pathMismatchDescription"),
+          okText: t("tools.fileAssistant.syncBrowse.closeSync"),
+          cancelText: t("common.actions.cancel"),
+          onOk: () => setIsSyncBrowseEnabled(false),
+        });
+        return;
+      }
+
+      syncBrowseGuardRef.current = true;
+      try {
+        if (counterpart.target === "remote") {
+          await loadRemote(counterpart.path);
+        } else {
+          await loadLocal(counterpart.path);
+        }
+      } catch (error) {
+        console.error("Failed to sync browse counterpart:", error);
+        Modal.confirm({
+          title: t("tools.fileAssistant.syncBrowse.createMissingTitle"),
+          content: t(
+            "tools.fileAssistant.syncBrowse.createMissingDescription",
+            {
+              path: counterpart.path,
+            },
+          ),
+          okText: t("tools.fileAssistant.syncBrowse.createFolder"),
+          cancelText: t("tools.fileAssistant.syncBrowse.closeSync"),
+          onOk: async () => {
+            await fileAssistantIpc.mkdir(
+              activeSite.id,
+              counterpart.target,
+              counterpart.path,
+            );
+            if (counterpart.target === "remote") {
+              await loadRemote(counterpart.path);
+            } else {
+              await loadLocal(counterpart.path);
+            }
+          },
+          onCancel: () => setIsSyncBrowseEnabled(false),
+        });
+      } finally {
+        syncBrowseGuardRef.current = false;
+      }
+    },
+    [
+      activeSite,
+      connectionState?.connected,
+      isSyncBrowseEnabled,
+      loadLocal,
+      loadRemote,
+      resolveSyncedCounterpartPath,
+      t,
+    ],
+  );
+
   const handleChooseLocalDirectory = async () => {
     const selectedPath = await fileAssistantIpc.selectLocalDirectory();
     if (!selectedPath) return;
@@ -1863,10 +2046,28 @@ export const Tools = () => {
     await loadLocal(selectedPath);
   };
 
+  const handleUseCurrentRemoteDirectory = () => {
+    if (!activeSite) {
+      message.warning(t("tools.fileAssistant.messages.selectSiteFirst"));
+      return;
+    }
+
+    const nextPath = remotePathRef.current || connectionState?.remotePath || "";
+    if (!connectionState?.connected || !nextPath) {
+      message.warning(t("tools.fileAssistant.statusHint.notConnected"));
+      return;
+    }
+
+    updateSite(activeSite.id, { remotePath: nextPath });
+    setRemotePathInput(nextPath);
+    message.success(t("tools.fileAssistant.messages.saved"));
+  };
+
   useEffect(() => {
     const handleWindowClick = () => {
       setContextMenu(null);
       setIsLocalPathMenuOpen(false);
+      setIsSiteSwitcherOpen(false);
     };
     const handleWindowKeydown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -1908,9 +2109,10 @@ export const Tools = () => {
         setLocalBackStack((previous) => [...previous, currentPath]);
         setLocalForwardStack([]);
       }
-      await loadLocal(targetPath);
+      const nextPath = await loadLocal(targetPath);
+      await syncCounterpartDirectory("local", nextPath);
     },
-    [loadLocal],
+    [loadLocal, syncCounterpartDirectory],
   );
 
   const navigateRemoteDirectory = useCallback(
@@ -1925,9 +2127,17 @@ export const Tools = () => {
         setRemoteBackStack((previous) => [...previous, currentPath]);
         setRemoteForwardStack([]);
       }
-      await loadRemote(targetPath);
+      const nextPath = await loadRemote(targetPath);
+      if (nextPath) {
+        await syncCounterpartDirectory("remote", nextPath);
+      }
     },
-    [activeSite, connectionState?.connected, loadRemote],
+    [
+      activeSite,
+      connectionState?.connected,
+      loadRemote,
+      syncCounterpartDirectory,
+    ],
   );
 
   const handleLocalBack = async () => {
@@ -1938,7 +2148,8 @@ export const Tools = () => {
     if (currentPath) {
       setLocalForwardStack((previous) => [currentPath, ...previous]);
     }
-    await loadLocal(targetPath);
+    const nextPath = await loadLocal(targetPath);
+    await syncCounterpartDirectory("local", nextPath);
   };
 
   const handleLocalForward = async () => {
@@ -1949,7 +2160,8 @@ export const Tools = () => {
     if (currentPath) {
       setLocalBackStack((previous) => [...previous, currentPath]);
     }
-    await loadLocal(targetPath);
+    const nextPath = await loadLocal(targetPath);
+    await syncCounterpartDirectory("local", nextPath);
   };
 
   const handleRemoteBack = async () => {
@@ -1960,7 +2172,10 @@ export const Tools = () => {
     if (currentPath) {
       setRemoteForwardStack((previous) => [currentPath, ...previous]);
     }
-    await loadRemote(targetPath);
+    const nextPath = await loadRemote(targetPath);
+    if (nextPath) {
+      await syncCounterpartDirectory("remote", nextPath);
+    }
   };
 
   const handleRemoteForward = async () => {
@@ -1971,7 +2186,10 @@ export const Tools = () => {
     if (currentPath) {
       setRemoteBackStack((previous) => [...previous, currentPath]);
     }
-    await loadRemote(targetPath);
+    const nextPath = await loadRemote(targetPath);
+    if (nextPath) {
+      await syncCounterpartDirectory("remote", nextPath);
+    }
   };
 
   const handleLocalUp = async () => {
@@ -2316,9 +2534,17 @@ export const Tools = () => {
   const handleOpenLocalShortcut = useCallback(
     async (targetPath: string) => {
       setIsLocalPathMenuOpen(false);
-      await navigateLocalDirectory(targetPath);
+      try {
+        await navigateLocalDirectory(targetPath);
+      } catch (error) {
+        message.error(
+          t("tools.fileAssistant.messages.navigateFailed", {
+            message: error instanceof Error ? error.message : "Unknown error",
+          }),
+        );
+      }
     },
-    [navigateLocalDirectory],
+    [navigateLocalDirectory, t],
   );
 
   const handleRemoveLocalShortcut = useCallback(
@@ -2692,6 +2918,142 @@ export const Tools = () => {
   ]);
 
   useEffect(() => {
+    const handleGlobalBackspace = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const tagName = target?.tagName?.toLowerCase();
+      if (
+        event.key !== "Backspace" ||
+        contextMenu !== null ||
+        isSiteManagerOpen ||
+        editingPathTarget !== null ||
+        isLocalPathMenuOpen ||
+        previewSessionRef.current !== null ||
+        tagName === "input" ||
+        tagName === "textarea" ||
+        tagName === "select" ||
+        tagName === "button" ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+
+      if (activePane === "local") {
+        event.preventDefault();
+        void navigateLocalDirectory(
+          getParentPath(localPathRef.current, "local"),
+        );
+        return;
+      }
+
+      if (activePane === "remote" && connectionState?.connected) {
+        event.preventDefault();
+        void navigateRemoteDirectory(
+          getParentPath(remotePathRef.current, "remote"),
+        );
+      }
+    };
+
+    window.addEventListener("keydown", handleGlobalBackspace);
+    return () => {
+      window.removeEventListener("keydown", handleGlobalBackspace);
+    };
+  }, [
+    activePane,
+    connectionState?.connected,
+    contextMenu,
+    editingPathTarget,
+    isLocalPathMenuOpen,
+    isSiteManagerOpen,
+    navigateLocalDirectory,
+    navigateRemoteDirectory,
+  ]);
+
+  useEffect(() => {
+    const handleQuickLocate = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const tagName = target?.tagName?.toLowerCase();
+      if (
+        event.key.length !== 1 ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        event.key === " " ||
+        contextMenu !== null ||
+        isSiteManagerOpen ||
+        editingPathTarget !== null ||
+        isLocalPathMenuOpen ||
+        previewSessionRef.current !== null ||
+        tagName === "input" ||
+        tagName === "textarea" ||
+        tagName === "select" ||
+        tagName === "button" ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+
+      const entries =
+        activePane === "local"
+          ? filteredLocalEntries
+          : activePane === "remote"
+            ? filteredRemoteEntries
+            : [];
+      if (entries.length === 0) {
+        return;
+      }
+
+      if (quickLocateTimerRef.current !== null) {
+        window.clearTimeout(quickLocateTimerRef.current);
+      }
+
+      quickLocateBufferRef.current =
+        `${quickLocateBufferRef.current}${event.key}`.toLowerCase();
+      quickLocateTimerRef.current = window.setTimeout(() => {
+        quickLocateBufferRef.current = "";
+        quickLocateTimerRef.current = null;
+      }, 900);
+
+      const keyword = quickLocateBufferRef.current;
+      const matchedEntry =
+        entries.find((entry) => entry.name.toLowerCase().startsWith(keyword)) ||
+        entries.find((entry) => entry.name.toLowerCase().includes(keyword));
+
+      if (!matchedEntry) {
+        return;
+      }
+
+      event.preventDefault();
+      if (activePane === "local") {
+        setSelectedLocalEntries([matchedEntry as LocalEntry]);
+        localEntryRowRefsRef.current[matchedEntry.path]?.scrollIntoView({
+          block: "center",
+          behavior: "smooth",
+        });
+        return;
+      }
+
+      setSelectedRemoteEntries([matchedEntry as RemoteEntry]);
+      remoteEntryRowRefsRef.current[matchedEntry.path]?.scrollIntoView({
+        block: "center",
+        behavior: "smooth",
+      });
+    };
+
+    window.addEventListener("keydown", handleQuickLocate);
+    return () => {
+      window.removeEventListener("keydown", handleQuickLocate);
+    };
+  }, [
+    activePane,
+    contextMenu,
+    editingPathTarget,
+    filteredLocalEntries,
+    filteredRemoteEntries,
+    isLocalPathMenuOpen,
+    isSiteManagerOpen,
+  ]);
+
+  useEffect(() => {
     const handleQuickPreviewKeydown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       const tagName = target?.tagName?.toLowerCase();
@@ -2772,6 +3134,21 @@ export const Tools = () => {
       return;
     }
     message.warning(t("tools.fileAssistant.messages.selectSiteFirst"));
+  };
+
+  const handleDeleteGroup = (group: FileAssistantGroup) => {
+    Modal.confirm({
+      title: t("tools.fileAssistant.siteManager.deleteGroupTitle"),
+      content: t("tools.fileAssistant.siteManager.deleteGroupDescription", {
+        name: group.name,
+      }),
+      okText: t("common.actions.delete"),
+      okButtonProps: { danger: true },
+      cancelText: t("common.actions.cancel"),
+      onOk: () => {
+        deleteGroup(group.id);
+      },
+    });
   };
 
   const togglePane = (pane: "local" | "remote") => {
@@ -2918,12 +3295,8 @@ export const Tools = () => {
               <button
                 type="button"
                 className="tools-proto-form__addon"
-                onClick={() =>
-                  remotePathRef.current &&
-                  updateSite(activeSite.id, {
-                    remotePath: remotePathRef.current,
-                  })
-                }
+                title={t("tools.fileAssistant.actions.useCurrentRemote")}
+                onClick={handleUseCurrentRemoteDirectory}
               >
                 <FolderOpenOutlined />
               </button>
@@ -2946,6 +3319,7 @@ export const Tools = () => {
               <button
                 type="button"
                 className="tools-proto-form__addon"
+                title={t("tools.fileAssistant.actions.chooseLocal")}
                 onClick={() => void handleChooseLocalDirectory()}
               >
                 <DesktopOutlined />
@@ -3283,13 +3657,22 @@ export const Tools = () => {
       <div
         className="tools-proto-local-path-menu"
         onClick={(event) => event.stopPropagation()}
+        onMouseDown={(event) => event.stopPropagation()}
         onMouseEnter={cancelLocalPathMenuClose}
         onMouseLeave={scheduleLocalPathMenuClose}
       >
         <button
           type="button"
           className="tools-proto-local-path-menu__action"
-          onClick={() => handleAddCurrentLocalShortcut()}
+          onMouseDown={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+          }}
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            handleAddCurrentLocalShortcut();
+          }}
         >
           <PushpinFilled />
           <span>{t("tools.fileAssistant.localPathMenu.pinCurrent")}</span>
@@ -3312,7 +3695,15 @@ export const Tools = () => {
                     type="button"
                     className="tools-proto-local-path-menu__item"
                     title={drive.path}
-                    onClick={() => void handleOpenLocalShortcut(drive.path)}
+                    onMouseDown={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                    }}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      void handleOpenLocalShortcut(drive.path);
+                    }}
                   >
                     <span className="tools-proto-local-path-menu__item-icon">
                       <DesktopOutlined />
@@ -3349,7 +3740,15 @@ export const Tools = () => {
                   type="button"
                   className="tools-proto-local-path-menu__item"
                   title={shortcut.path}
-                  onClick={() => void handleOpenLocalShortcut(shortcut.path)}
+                  onMouseDown={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                  }}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    void handleOpenLocalShortcut(shortcut.path);
+                  }}
                 >
                   <span className="tools-proto-local-path-menu__item-icon">
                     <FolderFilled />
@@ -3362,7 +3761,12 @@ export const Tools = () => {
                   type="button"
                   className="tools-proto-local-path-menu__remove"
                   title={t("common.actions.delete")}
+                  onMouseDown={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                  }}
                   onClick={(event) => {
+                    event.preventDefault();
                     event.stopPropagation();
                     handleRemoveLocalShortcut(shortcut);
                   }}
@@ -3479,10 +3883,12 @@ export const Tools = () => {
       isPathHovered &&
       pathSegments.length > 0 &&
       !shouldShowPathMenu;
+    const isActivePanel = activePane === target;
 
     return (
       <section
-        className={`tools-proto-panel ${isExpanded ? "is-expanded" : ""} ${isCollapsed ? "is-collapsed" : ""} ${isDropActive ? "is-drop-active" : ""}`}
+        className={`tools-proto-panel ${isExpanded ? "is-expanded" : ""} ${isCollapsed ? "is-collapsed" : ""} ${isDropActive ? "is-drop-active" : ""} ${isActivePanel ? "is-active" : ""}`}
+        onMouseEnter={() => setActivePane(target)}
         onClick={() => {
           setActivePane(target);
           focusToolsPage();
@@ -3733,6 +4139,17 @@ export const Tools = () => {
                 return (
                   <tr
                     key={entry.path}
+                    ref={(node) => {
+                      const refs =
+                        target === "local"
+                          ? localEntryRowRefsRef.current
+                          : remoteEntryRowRefsRef.current;
+                      if (node) {
+                        refs[entry.path] = node;
+                      } else {
+                        delete refs[entry.path];
+                      }
+                    }}
                     className={isSelected ? "is-selected" : ""}
                     draggable={enableRowDrag}
                     onClick={(event) => onRowSelect(entry, event)}
@@ -3892,7 +4309,8 @@ export const Tools = () => {
         expandedPane === "favorite" ? "is-expanded" : ""
       } ${expandedPane && expandedPane !== "favorite" ? "is-collapsed" : ""} ${
         isFavoriteDropActive ? "is-drop-active" : ""
-      }`}
+      } ${activePane === "favorite" ? "is-active" : ""}`}
+      onMouseEnter={() => setActivePane("favorite")}
       onClick={() => {
         setActivePane("favorite");
         focusToolsPage();
@@ -4103,6 +4521,71 @@ export const Tools = () => {
           </button>
         </>
       )}
+    </div>
+  );
+
+  const renderSiteSwitcher = () => (
+    <div
+      className="tools-proto-site-switcher"
+      onClick={(event) => event.stopPropagation()}
+    >
+      <button
+        type="button"
+        className={`tools-proto-pill-button ${
+          isSiteSwitcherOpen ? "is-active" : ""
+        }`}
+        onClick={(event) => {
+          event.stopPropagation();
+          setIsSiteSwitcherOpen((current) => !current);
+        }}
+      >
+        <ApartmentOutlined />
+        <span>{t("tools.fileAssistant.hero.switchSite")}</span>
+      </button>
+
+      {isSiteSwitcherOpen ? (
+        <div className="tools-proto-site-switcher__menu">
+          {sites.length > 0 ? (
+            sites.map((site) => {
+              const canConnect = Boolean(site.host.trim());
+              return (
+                <button
+                  key={site.id}
+                  type="button"
+                  className={`tools-proto-site-switcher__item ${
+                    site.id === activeSiteId ? "is-active" : ""
+                  }`}
+                  onClick={() => {
+                    setIsSiteSwitcherOpen(false);
+                    if (canConnect) {
+                      void handleQuickConnectSite(site);
+                    } else {
+                      handleOpenSiteManager(site.id);
+                    }
+                  }}
+                >
+                  <ApartmentOutlined />
+                  <span>
+                    <strong>
+                      {site.name ||
+                        site.host ||
+                        t("tools.fileAssistant.messages.noHost")}
+                    </strong>
+                    <em>
+                      {site.connectionType.toUpperCase()} ·{" "}
+                      {site.host || t("tools.fileAssistant.messages.noHost")}
+                    </em>
+                  </span>
+                </button>
+              );
+            })
+          ) : (
+            <div className="tools-proto-site-switcher__empty">
+              {t("tools.fileAssistant.siteManager.emptyQuickConnect")}
+            </div>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 
@@ -4475,12 +4958,16 @@ export const Tools = () => {
             <>
               <button
                 type="button"
-                className="tools-proto-pill-button"
-                onClick={() => void refreshPanels()}
+                className={`tools-proto-pill-button ${
+                  isSyncBrowseEnabled ? "is-active" : ""
+                }`}
+                onClick={() => setIsSyncBrowseEnabled((current) => !current)}
               >
                 <SyncOutlined spin={isLoadingPanels} />
                 <span>{t("tools.fileAssistant.hero.syncBrowse")}</span>
               </button>
+
+              {renderSiteSwitcher()}
 
               <button
                 type="button"
@@ -5334,21 +5821,36 @@ export const Tools = () => {
                             )}
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          className="tools-proto-text-button"
-                          onClick={() => handleCreateSite(group.id)}
-                          title={t(
-                            "tools.fileAssistant.siteManager.footer.newSite",
-                          )}
-                        >
-                          <PlusOutlined />
-                          <span>
-                            {t(
+                        <div className="tools-proto-modal__group-actions">
+                          <button
+                            type="button"
+                            className="tools-proto-text-button"
+                            onClick={() => handleCreateSite(group.id)}
+                            title={t(
                               "tools.fileAssistant.siteManager.footer.newSite",
                             )}
-                          </span>
-                        </button>
+                          >
+                            <PlusOutlined />
+                            <span>
+                              {t(
+                                "tools.fileAssistant.siteManager.footer.newSite",
+                              )}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            className="tools-proto-text-button tools-proto-text-button--danger"
+                            onClick={() => handleDeleteGroup(group)}
+                            title={t(
+                              "tools.fileAssistant.siteManager.deleteGroup",
+                            )}
+                          >
+                            <DeleteOutlined />
+                            <span>
+                              {t("tools.fileAssistant.siteManager.deleteGroup")}
+                            </span>
+                          </button>
+                        </div>
                       </div>
                       {group.sites.map((site) => (
                         <button
