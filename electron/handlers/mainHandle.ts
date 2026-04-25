@@ -12,6 +12,7 @@ import {
 } from ".";
 import config from "../../config";
 import { NotificationData } from "./notificationHandler";
+import log from "../common/logger";
 
 const DEBUG_RUN_ID = "pre-fix";
 
@@ -49,6 +50,8 @@ const mainHandle = (mainWindow: BrowserWindow) => {
       ipcMain.removeHandler(key);
     }
   });
+
+  ipcMain.removeAllListeners(appKeys.reportRendererRuntimeError);
 
   // 目录相关
   ipcMain.handle(dirKeys.getDirPath, async () => {
@@ -200,6 +203,40 @@ const mainHandle = (mainWindow: BrowserWindow) => {
   ipcMain.handle(appKeys.getAppVersion, async () => {
     return await appHandler.getAppVersion();
   });
+
+  ipcMain.on(
+    appKeys.reportRendererRuntimeError,
+    (
+      _event,
+      payload: {
+        scope?: string;
+        message?: string;
+        stack?: string;
+        filename?: string;
+        lineno?: number;
+        colno?: number;
+        reason?: string;
+      },
+    ) => {
+      log.error(
+        `[Renderer Runtime Error] ${payload?.scope || "unknown"}: ${payload?.message || payload?.reason || "unknown error"}`,
+      );
+
+      if (payload?.filename) {
+        log.error(
+          `[Renderer Runtime Error] source=${payload.filename}:${payload.lineno || 0}:${payload.colno || 0}`,
+        );
+      }
+
+      if (payload?.reason) {
+        log.error(`[Renderer Runtime Error] reason=${payload.reason}`);
+      }
+
+      if (payload?.stack) {
+        log.error(payload.stack);
+      }
+    },
+  );
 
   ipcMain.handle(appKeys.getAutoLaunch, async () => {
     return await appHandler.getAutoLaunch();
@@ -545,11 +582,13 @@ const mainHandle = (mainWindow: BrowserWindow) => {
       site: any,
       sourcePaths: string[],
       targetDirectory: string,
+      resolution?: any,
     ) => {
       return await fileAssistantHandler.enqueueUpload(
         site,
         sourcePaths,
         targetDirectory,
+        resolution,
       );
     },
   );
@@ -561,11 +600,13 @@ const mainHandle = (mainWindow: BrowserWindow) => {
       site: any,
       sourcePaths: Array<{ path: string; kind: "file" | "directory" }>,
       targetDirectory: string,
+      resolution?: any,
     ) => {
       return await fileAssistantHandler.enqueueDownload(
         site,
         sourcePaths,
         targetDirectory,
+        resolution,
       );
     },
   );
@@ -611,6 +652,13 @@ const mainHandle = (mainWindow: BrowserWindow) => {
   );
 
   ipcMain.handle(
+    fileAssistantKeys.getSessionSnapshot,
+    async (_event, siteId?: string) => {
+      return await fileAssistantHandler.getSessionSnapshot(siteId);
+    },
+  );
+
+  ipcMain.handle(
     fileAssistantKeys.restoreLastSession,
     async (_event, site: any) => {
       return await fileAssistantHandler.restoreLastSession(site);
@@ -621,6 +669,54 @@ const mainHandle = (mainWindow: BrowserWindow) => {
     fileAssistantKeys.clearSessionRestore,
     async (_event, siteId: string) => {
       return await fileAssistantHandler.clearSessionRestore(siteId);
+    },
+  );
+
+  ipcMain.handle(
+    fileAssistantKeys.checkPathExists,
+    async (
+      _event,
+      siteId: string,
+      target: "local" | "remote",
+      targetPath: string,
+    ) => {
+      return await fileAssistantHandler.checkPathExists(
+        siteId,
+        target,
+        targetPath,
+      );
+    },
+  );
+
+  ipcMain.handle(
+    fileAssistantKeys.inspectUploadConflicts,
+    async (
+      _event,
+      site: any,
+      sourcePaths: string[],
+      targetDirectory: string,
+    ) => {
+      return await fileAssistantHandler.inspectUploadConflicts(
+        site,
+        sourcePaths,
+        targetDirectory,
+      );
+    },
+  );
+
+  ipcMain.handle(
+    fileAssistantKeys.inspectDownloadConflicts,
+    async (
+      _event,
+      site: any,
+      sourcePaths: Array<{ path: string; kind: "file" | "directory" }>,
+      targetDirectory: string,
+    ) => {
+      return await fileAssistantHandler.inspectDownloadConflicts(
+        site,
+        sourcePaths,
+        targetDirectory,
+      );
     },
   );
 };

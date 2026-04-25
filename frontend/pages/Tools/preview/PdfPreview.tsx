@@ -10,6 +10,7 @@ import {
 import {
   getDocument,
   GlobalWorkerOptions,
+  type PDFDocumentLoadingTask,
   type PDFDocumentProxy,
 } from "pdfjs-dist";
 import {
@@ -40,6 +41,7 @@ export const PdfPreview = ({ previewUrl, labels }: PdfPreviewProps) => {
   const viewerRef = useRef<HTMLDivElement | null>(null);
   const viewerInstanceRef = useRef<PDFViewer | null>(null);
   const pdfDocumentRef = useRef<PDFDocumentProxy | null>(null);
+  const loadingTaskRef = useRef<PDFDocumentLoadingTask | null>(null);
 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
@@ -95,12 +97,25 @@ export const PdfPreview = ({ previewUrl, labels }: PdfPreviewProps) => {
     const loadPdf = async () => {
       setIsLoading(true);
       setError("");
+      setCurrentPage(1);
+      setPageCount(0);
+      setScalePercent(100);
 
       try {
-        const loadingTask = getDocument(previewUrl);
+        const loadingTask = getDocument({
+          url: previewUrl,
+          isOffscreenCanvasSupported: false,
+          canvasMaxAreaInBytes: 64 * 1024 * 1024,
+          stopAtErrors: true,
+          disableFontFace: false,
+          disableAutoFetch: true,
+          enableHWA: false,
+          useWasm: false,
+        });
+        loadingTaskRef.current = loadingTask;
         const pdfDocument = await loadingTask.promise;
         if (cancelled) {
-          await pdfDocument.destroy();
+          await loadingTask.destroy();
           return;
         }
         pdfDocumentRef.current = pdfDocument;
@@ -124,7 +139,9 @@ export const PdfPreview = ({ previewUrl, labels }: PdfPreviewProps) => {
       eventBus.off("pagechanging", onPageChanging);
       eventBus.off("scalechanging", onScaleChanging);
       pdfViewer.cleanup();
-      void pdfDocumentRef.current?.destroy();
+      const loadingTask = loadingTaskRef.current;
+      loadingTaskRef.current = null;
+      void loadingTask?.destroy();
       pdfDocumentRef.current = null;
       viewerInstanceRef.current = null;
       viewerElement.innerHTML = "";

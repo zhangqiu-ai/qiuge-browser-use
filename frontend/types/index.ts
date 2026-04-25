@@ -10,3 +10,4 @@ export * from "./slice/backendApiType";
 export * from "./slice/platformInfo";
 export * from "./slice/notificationType";
 export * from "./slice/fileAssistantType";
+export * from "./slice/runtimeType";

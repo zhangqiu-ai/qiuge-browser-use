@@ -1,6 +1,8 @@
 import {
+  Suspense,
   useCallback,
   useEffect,
+  lazy,
   useMemo,
   useRef,
   useState,
@@ -9,7 +11,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
-import { Empty, Modal, message } from "antd";
+import { Button, Empty, Modal, message } from "antd";
 import type { ModalFuncProps } from "antd";
 import {
   ApartmentOutlined,
@@ -53,6 +55,7 @@ import type {
   CopyLocalEntriesResult,
   FileAssistantSessionRestoreResult,
   FileAssistantSessionSnapshot,
+  FileAssistantPathExistsResult,
   FilePreviewPayload,
   FilePreviewDescriptor,
   FilePreviewDescriptorResult,
@@ -69,14 +72,34 @@ import type {
   RemoteDirectoryPreviewResult,
   RemoteFilePreviewResult,
   RemoteEntry,
+  TransferConflictAction,
+  TransferConflictDecision,
+  TransferConflictEntry,
+  TransferConflictResolution,
   TransferQueueItem,
   ToolKey,
 } from "../../types";
 import { shouldHandleQuickPreviewSpace } from "./quickPreview";
-import { CodePreview } from "./preview/CodePreview";
-import { DocxPreview } from "./preview/DocxPreview";
-import { JsonPreview } from "./preview/JsonPreview";
-import { PdfPreview } from "./preview/PdfPreview";
+
+const CodePreview = lazy(async () => {
+  const module = await import("./preview/CodePreview");
+  return { default: module.CodePreview };
+});
+
+const DocxPreview = lazy(async () => {
+  const module = await import("./preview/DocxPreview");
+  return { default: module.DocxPreview };
+});
+
+const JsonPreview = lazy(async () => {
+  const module = await import("./preview/JsonPreview");
+  return { default: module.JsonPreview };
+});
+
+const PdfPreview = lazy(async () => {
+  const module = await import("./preview/PdfPreview");
+  return { default: module.PdfPreview };
+});
 
 const CONFIG_TABS = [
   { key: "general", labelKey: "tools.fileAssistant.configTabs.general" },
@@ -578,6 +601,11 @@ const QueueStatusIcon = ({
       <CheckCircleFilled className="tools-proto-queue__status-icon tools-proto-queue__status-icon--completed" />
     );
   }
+  if (status === "skipped") {
+    return (
+      <ClockCircleFilled className="tools-proto-queue__status-icon tools-proto-queue__status-icon--pending" />
+    );
+  }
   if (status === "failed" || status === "interrupted") {
     return (
       <ExclamationCircleFilled className="tools-proto-queue__status-icon tools-proto-queue__status-icon--failed" />
@@ -595,10 +623,94 @@ type ContextMenuState = {
   entry: LocalEntry | RemoteEntry | LocalFavoriteItem;
 };
 
+const INTERNAL_TRANSFER_ENTRY_MIME = "application/x-qiuge-transfer-entry";
+
+type InternalTransferDragPayload = {
+  source: "local" | "remote";
+  entries: Array<{
+    name: string;
+    path: string;
+    kind: LocalEntry["kind"] | RemoteEntry["kind"];
+  }>;
+};
+
+type SyncBrowsePromptAction = "create" | "parent" | "disable";
+
+type SyncBrowsePromptState = {
+  source: "local" | "remote";
+  sourcePath: string;
+  counterpart: {
+    target: "local" | "remote";
+    path: string;
+  };
+};
+
+type TransferConflictPromptState = {
+  conflict: TransferConflictEntry;
+  remainingCount: number;
+};
+
+const parseInternalTransferPayload = (
+  payload: string,
+): InternalTransferDragPayload | null => {
+  if (!payload) {
+    return null;
+  }
+
+  try {
+    return JSON.parse(payload) as InternalTransferDragPayload;
+  } catch (error) {
+    console.error("Failed to parse transfer payload:", error);
+    return null;
+  }
+};
+
+const getDroppedLocalEntries = (dataTransfer: DataTransfer) =>
+  Array.from(dataTransfer.items || [])
+    .map((item) => {
+      const entry = (
+        item as DataTransferItem & {
+          webkitGetAsEntry?: () => {
+            isDirectory: boolean;
+            isFile: boolean;
+          } | null;
+        }
+      ).webkitGetAsEntry?.();
+      const file = item.getAsFile() as (File & { path?: string }) | null;
+
+      if (!file?.path) {
+        return null;
+      }
+
+      return {
+        name: file.name || getPathLeafName(file.path),
+        path: file.path,
+        kind: entry?.isDirectory
+          ? "directory"
+          : entry?.isFile
+            ? "file"
+            : "unknown",
+      } satisfies Pick<LocalEntry, "name" | "path" | "kind">;
+    })
+    .filter(Boolean) as Array<Pick<LocalEntry, "name" | "path" | "kind">>;
+
+const dataTransferHasType = (dataTransfer: DataTransfer, mimeType: string) =>
+  Array.from(dataTransfer.types || []).includes(mimeType);
+
 export const Tools = () => {
   const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
   const queuePollerRef = useRef<number | null>(null);
+  const previousQueueStateRef = useRef<
+    Record<string, { status: TransferQueueItem["status"]; progress: number }>
+  >({});
+  const syncBrowsePromptResolverRef = useRef<
+    ((action: SyncBrowsePromptAction) => void) | null
+  >(null);
+  const transferConflictPromptResolverRef = useRef<
+    ((decision: TransferConflictDecision) => void) | null
+  >(null);
+  const isTransferRefreshRunningRef = useRef(false);
   const localPathRef = useRef("");
   const remotePathRef = useRef("");
   const {
@@ -688,6 +800,8 @@ export const Tools = () => {
   const [isFavoriteDropActive, setIsFavoriteDropActive] = useState(false);
   const [isLocalFavoriteDropActive, setIsLocalFavoriteDropActive] =
     useState(false);
+  const [isRemoteTransferDropActive, setIsRemoteTransferDropActive] =
+    useState(false);
   const [isDraggingFavoritesResizer, setIsDraggingFavoritesResizer] =
     useState(false);
   const [isDraggingLanResizer, setIsDraggingLanResizer] = useState(false);
@@ -699,6 +813,10 @@ export const Tools = () => {
   >({});
   const [previewSession, setPreviewSession] =
     useState<ToolsPreviewSession | null>(null);
+  const [syncBrowsePrompt, setSyncBrowsePrompt] =
+    useState<SyncBrowsePromptState | null>(null);
+  const [transferConflictPrompt, setTransferConflictPrompt] =
+    useState<TransferConflictPromptState | null>(null);
   const [previewPayload, setPreviewPayload] =
     useState<FilePreviewPayload | null>(null);
   const [isPreviewPayloadLoading, setIsPreviewPayloadLoading] = useState(false);
@@ -741,6 +859,13 @@ export const Tools = () => {
   }, [ensureSeedData]);
 
   useEffect(() => {
+    return () => {
+      syncBrowsePromptResolverRef.current?.("disable");
+      transferConflictPromptResolverRef.current?.("cancel");
+    };
+  }, []);
+
+  useEffect(() => {
     const toolFromUrl = resolveToolFromSearchParam(searchParams.get("tool"));
     const normalizedActiveTool =
       activeTool === "lan-assistant" ? "lan-assistant" : "file-assistant";
@@ -774,6 +899,45 @@ export const Tools = () => {
       fileAssistantFavorites.find((item) => item.id === selectedFavoriteId) ||
       null,
     [fileAssistantFavorites, selectedFavoriteId],
+  );
+
+  const settleSyncBrowsePrompt = useCallback(
+    (action: SyncBrowsePromptAction) => {
+      syncBrowsePromptResolverRef.current?.(action);
+      syncBrowsePromptResolverRef.current = null;
+      setSyncBrowsePrompt(null);
+    },
+    [],
+  );
+
+  const requestSyncBrowseResolution = useCallback(
+    (request: SyncBrowsePromptState) =>
+      new Promise<SyncBrowsePromptAction>((resolve) => {
+        syncBrowsePromptResolverRef.current = resolve;
+        setSyncBrowsePrompt(request);
+      }),
+    [],
+  );
+
+  const settleTransferConflictPrompt = useCallback(
+    (decision: TransferConflictDecision) => {
+      transferConflictPromptResolverRef.current?.(decision);
+      transferConflictPromptResolverRef.current = null;
+      setTransferConflictPrompt(null);
+    },
+    [],
+  );
+
+  const requestTransferConflictDecision = useCallback(
+    (conflict: TransferConflictEntry, remainingCount: number) =>
+      new Promise<TransferConflictDecision>((resolve) => {
+        transferConflictPromptResolverRef.current = resolve;
+        setTransferConflictPrompt({
+          conflict,
+          remainingCount,
+        });
+      }),
+    [],
   );
 
   useEffect(() => {
@@ -1455,6 +1619,7 @@ export const Tools = () => {
     setIsLoadingPanels(true);
     try {
       if (!activeSite) {
+        setLanAssistantSyncBrowseEnabled(false);
         await loadLocal(localPathRef.current || undefined);
         setRemoteEntries([]);
         setConnectionState((current) => ({
@@ -1465,6 +1630,13 @@ export const Tools = () => {
         await loadQueue();
         return;
       }
+
+      const sessionSnapshot = (await fileAssistantIpc.getSessionSnapshot(
+        activeSite.id,
+      )) as FileAssistantSessionSnapshot | null;
+      setLanAssistantSyncBrowseEnabled(
+        Boolean(sessionSnapshot?.syncBrowseEnabled),
+      );
 
       const storedConnection = (await fileAssistantIpc.getConnectionState(
         activeSite.id,
@@ -1569,6 +1741,83 @@ export const Tools = () => {
     };
   }, [loadQueue]);
 
+  useEffect(() => {
+    const previousState = previousQueueStateRef.current;
+    const nextState = Object.fromEntries(
+      queueItems.map((item) => [
+        item.id,
+        {
+          status: item.status,
+          progress: item.progress,
+        },
+      ]),
+    );
+
+    const completedRootItems = queueItems.filter((item) => {
+      const previous = previousState[item.id];
+      const hasChildren = queueItems.some(
+        (child) => child.parentId === item.id,
+      );
+      const shouldWatchRoot =
+        !item.parentId && (item.itemType === "file" || hasChildren);
+      if (!shouldWatchRoot || item.status !== "completed") {
+        return false;
+      }
+      if (hasChildren) {
+        return (
+          previous?.status !== "completed" ||
+          previous?.progress !== item.progress
+        );
+      }
+      return previous?.status !== "completed";
+    });
+
+    previousQueueStateRef.current = nextState;
+
+    if (!completedRootItems.length || isTransferRefreshRunningRef.current) {
+      return;
+    }
+
+    const activeSiteIdForRefresh = activeSite?.id;
+    const shouldRefreshLocal = completedRootItems.some(
+      (item) =>
+        item.direction === "download" &&
+        (!activeSiteIdForRefresh || item.siteId === activeSiteIdForRefresh),
+    );
+    const shouldRefreshRemote = completedRootItems.some(
+      (item) =>
+        item.direction === "upload" &&
+        activeSiteIdForRefresh &&
+        item.siteId === activeSiteIdForRefresh,
+    );
+
+    if (!shouldRefreshLocal && !shouldRefreshRemote) {
+      return;
+    }
+
+    isTransferRefreshRunningRef.current = true;
+    void (async () => {
+      try {
+        await Promise.allSettled([
+          shouldRefreshLocal
+            ? loadLocal(localPathRef.current || undefined)
+            : Promise.resolve(null),
+          shouldRefreshRemote && activeSite && connectionState?.connected
+            ? loadRemote(remotePathRef.current || activeSite.remotePath)
+            : Promise.resolve(null),
+        ]);
+      } finally {
+        isTransferRefreshRunningRef.current = false;
+      }
+    })();
+  }, [
+    activeSite,
+    connectionState?.connected,
+    loadLocal,
+    loadRemote,
+    queueItems,
+  ]);
+
   const handleTrustRequest = useCallback(
     async (
       trustRequest: NonNullable<
@@ -1648,6 +1897,12 @@ export const Tools = () => {
           localPath: result.state.localPath,
           remotePath: result.state.remotePath,
         });
+        const sessionSnapshot = (await fileAssistantIpc.getSessionSnapshot(
+          site.id,
+        )) as FileAssistantSessionSnapshot | null;
+        setLanAssistantSyncBrowseEnabled(
+          Boolean(sessionSnapshot?.syncBrowseEnabled),
+        );
         setLocalEntries(result.localEntries);
         setRemoteEntries(result.remoteEntries);
         setLocalBackStack([]);
@@ -1672,6 +1927,7 @@ export const Tools = () => {
       markSiteConnected,
       markSiteError,
       setActiveSiteId,
+      setLanAssistantSyncBrowseEnabled,
       t,
       updateSite,
     ],
@@ -1769,25 +2025,34 @@ export const Tools = () => {
     }
   };
 
-  const resolveSyncedCounterpartPath = useCallback(
-    (source: "local" | "remote", targetPath: string) => {
-      if (!activeSite) {
-        return null;
-      }
+  const getSyncRoots = useCallback(() => {
+    if (!activeSite) {
+      return null;
+    }
 
-      const localRoot =
+    return {
+      localRoot:
         activeSite.localPath ||
         connectionState?.localPath ||
-        localPathRef.current;
-      const remoteRoot =
+        localPathRef.current,
+      remoteRoot:
         activeSite.remotePath ||
         connectionState?.remotePath ||
         remotePathRef.current ||
-        "/";
+        "/",
+    };
+  }, [activeSite, connectionState?.localPath, connectionState?.remotePath]);
+
+  const resolveSyncedCounterpartPath = useCallback(
+    (source: "local" | "remote", targetPath: string) => {
+      const roots = getSyncRoots();
+      if (!roots) {
+        return null;
+      }
 
       if (source === "local") {
         const relativeSegments = getPathRelativeSegments(
-          localRoot,
+          roots.localRoot,
           targetPath,
           "local",
         );
@@ -1796,12 +2061,12 @@ export const Tools = () => {
         }
         return {
           target: "remote" as const,
-          path: joinPathSegments(remoteRoot, relativeSegments, "remote"),
+          path: joinPathSegments(roots.remoteRoot, relativeSegments, "remote"),
         };
       }
 
       const relativeSegments = getPathRelativeSegments(
-        remoteRoot,
+        roots.remoteRoot,
         targetPath,
         "remote",
       );
@@ -1810,10 +2075,83 @@ export const Tools = () => {
       }
       return {
         target: "local" as const,
-        path: joinPathSegments(localRoot, relativeSegments, "local"),
+        path: joinPathSegments(roots.localRoot, relativeSegments, "local"),
       };
     },
-    [activeSite, connectionState?.localPath, connectionState?.remotePath],
+    [getSyncRoots],
+  );
+
+  const loadSynchronizedPair = useCallback(
+    async (source: "local" | "remote", sourcePath: string) => {
+      const counterpart = resolveSyncedCounterpartPath(source, sourcePath);
+      if (!counterpart) {
+        return;
+      }
+
+      if (source === "local") {
+        await loadLocal(sourcePath);
+        await loadRemote(counterpart.path);
+        return;
+      }
+
+      const nextRemotePath = await loadRemote(sourcePath);
+      if (nextRemotePath) {
+        await loadLocal(counterpart.path);
+      }
+    },
+    [loadLocal, loadRemote, resolveSyncedCounterpartPath],
+  );
+
+  const findNearestSyncedParentPath = useCallback(
+    async (source: "local" | "remote", sourcePath: string) => {
+      if (!activeSite) {
+        return null;
+      }
+
+      const roots = getSyncRoots();
+      if (!roots) {
+        return null;
+      }
+
+      const sourceRoot =
+        source === "local" ? roots.localRoot : roots.remoteRoot;
+      const relativeSegments = getPathRelativeSegments(
+        sourceRoot,
+        sourcePath,
+        source,
+      );
+
+      if (!relativeSegments) {
+        return null;
+      }
+
+      for (let depth = relativeSegments.length - 1; depth >= 0; depth -= 1) {
+        const candidateSourcePath = joinPathSegments(
+          sourceRoot,
+          relativeSegments.slice(0, depth),
+          source,
+        );
+        const counterpart = resolveSyncedCounterpartPath(
+          source,
+          candidateSourcePath,
+        );
+        if (!counterpart) {
+          continue;
+        }
+
+        const targetInfo = (await fileAssistantIpc.checkPathExists(
+          activeSite.id,
+          counterpart.target,
+          counterpart.path,
+        )) as FileAssistantPathExistsResult;
+        if (targetInfo.exists) {
+          return candidateSourcePath;
+        }
+      }
+
+      return sourceRoot;
+    },
+    [activeSite, getSyncRoots, resolveSyncedCounterpartPath],
   );
 
   const syncCounterpartDirectory = useCallback(
@@ -1841,6 +2179,44 @@ export const Tools = () => {
 
       syncBrowseGuardRef.current = true;
       try {
+        const targetInfo = (await fileAssistantIpc.checkPathExists(
+          activeSite.id,
+          counterpart.target,
+          counterpart.path,
+        )) as FileAssistantPathExistsResult;
+
+        if (!targetInfo.exists) {
+          const resolution = await requestSyncBrowseResolution({
+            source,
+            sourcePath: targetPath,
+            counterpart,
+          });
+
+          if (resolution === "create") {
+            await fileAssistantIpc.mkdir(
+              activeSite.id,
+              counterpart.target,
+              counterpart.path,
+            );
+            await loadSynchronizedPair(source, targetPath);
+            return;
+          }
+
+          if (resolution === "parent") {
+            const fallbackPath = await findNearestSyncedParentPath(
+              source,
+              targetPath,
+            );
+            if (fallbackPath) {
+              await loadSynchronizedPair(source, fallbackPath);
+            }
+            return;
+          }
+
+          setLanAssistantSyncBrowseEnabled(false);
+          return;
+        }
+
         if (counterpart.target === "remote") {
           await loadRemote(counterpart.path);
         } else {
@@ -1848,30 +2224,11 @@ export const Tools = () => {
         }
       } catch (error) {
         console.error("Failed to sync browse counterpart:", error);
-        Modal.confirm({
-          title: t("tools.fileAssistant.syncBrowse.createMissingTitle"),
-          content: t(
-            "tools.fileAssistant.syncBrowse.createMissingDescription",
-            {
-              path: counterpart.path,
-            },
-          ),
-          okText: t("tools.fileAssistant.syncBrowse.createFolder"),
-          cancelText: t("tools.fileAssistant.syncBrowse.closeSync"),
-          onOk: async () => {
-            await fileAssistantIpc.mkdir(
-              activeSite.id,
-              counterpart.target,
-              counterpart.path,
-            );
-            if (counterpart.target === "remote") {
-              await loadRemote(counterpart.path);
-            } else {
-              await loadLocal(counterpart.path);
-            }
-          },
-          onCancel: () => setLanAssistantSyncBrowseEnabled(false),
-        });
+        message.error(
+          t("tools.fileAssistant.messages.navigateFailed", {
+            message: error instanceof Error ? error.message : "Unknown error",
+          }),
+        );
       } finally {
         syncBrowseGuardRef.current = false;
       }
@@ -1879,9 +2236,12 @@ export const Tools = () => {
     [
       activeSite,
       connectionState?.connected,
+      findNearestSyncedParentPath,
       isSyncBrowseEnabled,
       loadLocal,
       loadRemote,
+      loadSynchronizedPair,
+      requestSyncBrowseResolution,
       resolveSyncedCounterpartPath,
       setLanAssistantSyncBrowseEnabled,
       t,
@@ -2145,52 +2505,177 @@ export const Tools = () => {
     });
   };
 
-  const handleEnqueueDownload = async (entries = selectedRemoteEntries) => {
-    if (!activeSite) {
-      message.warning(t("tools.fileAssistant.messages.selectSiteFirst"));
-      return;
-    }
-    if (!connectionState?.connected) {
-      message.warning(t("tools.fileAssistant.empty.connectFirst"));
-      return;
-    }
-    if (!entries.length) {
-      message.warning(t("tools.fileAssistant.messages.selectEntryFirst"));
-      return;
-    }
-    await fileAssistantIpc.enqueueDownload(
-      activeSite,
-      entries.map((entry) => ({
+  const resolveTransferConflictResolution = useCallback(
+    async (conflicts: TransferConflictEntry[]) => {
+      if (!conflicts.length) {
+        return undefined;
+      }
+
+      const actions: Record<string, TransferConflictAction> = {};
+      let defaultAction: TransferConflictResolution["defaultAction"];
+
+      for (let index = 0; index < conflicts.length; index += 1) {
+        const conflict = conflicts[index];
+
+        if (defaultAction) {
+          actions[conflict.targetPath] = defaultAction;
+          continue;
+        }
+
+        const decision = await requestTransferConflictDecision(
+          conflict,
+          conflicts.length - index - 1,
+        );
+
+        if (decision === "cancel") {
+          return null;
+        }
+
+        if (decision === "overwriteAll") {
+          defaultAction = "overwrite";
+          actions[conflict.targetPath] = "overwrite";
+          continue;
+        }
+
+        if (decision === "skipAll") {
+          defaultAction = "skip";
+          actions[conflict.targetPath] = "skip";
+          continue;
+        }
+
+        actions[conflict.targetPath] = decision;
+      }
+
+      return {
+        defaultAction,
+        actions,
+      } satisfies TransferConflictResolution;
+    },
+    [requestTransferConflictDecision],
+  );
+
+  const enqueueDownloadEntries = useCallback(
+    async (
+      entries: Array<Pick<RemoteEntry, "path" | "kind">>,
+      options?: {
+        silentSuccess?: boolean;
+      },
+    ) => {
+      if (!activeSite) {
+        message.warning(t("tools.fileAssistant.messages.selectSiteFirst"));
+        return false;
+      }
+      if (!connectionState?.connected) {
+        message.warning(t("tools.fileAssistant.empty.connectFirst"));
+        return false;
+      }
+      if (!entries.length) {
+        message.warning(t("tools.fileAssistant.messages.selectEntryFirst"));
+        return false;
+      }
+
+      const normalizedEntries: Array<{
+        path: string;
+        kind: "file" | "directory";
+      }> = entries.map((entry) => ({
         path: entry.path,
         kind: entry.kind === "directory" ? "directory" : "file",
-      })),
-      localPathRef.current || activeSite.localPath,
-    );
-    await loadQueue();
-    message.success(t("tools.fileAssistant.messages.queueCreated"));
+      }));
+      const targetDirectory = localPathRef.current || activeSite.localPath;
+      const inspection = await fileAssistantIpc.inspectDownloadConflicts(
+        activeSite,
+        normalizedEntries,
+        targetDirectory,
+      );
+      const resolution = await resolveTransferConflictResolution(
+        inspection.conflicts,
+      );
+      if (inspection.conflicts.length > 0 && resolution === null) {
+        return false;
+      }
+
+      await fileAssistantIpc.enqueueDownloadWithResolution(
+        activeSite,
+        normalizedEntries,
+        targetDirectory,
+        resolution || undefined,
+      );
+      await loadQueue();
+      if (!options?.silentSuccess) {
+        message.success(t("tools.fileAssistant.messages.queueCreated"));
+      }
+      return true;
+    },
+    [
+      activeSite,
+      connectionState?.connected,
+      loadQueue,
+      resolveTransferConflictResolution,
+      t,
+    ],
+  );
+
+  const enqueueUploadEntries = useCallback(
+    async (
+      entries: Array<Pick<LocalEntry, "path" | "kind">>,
+      options?: {
+        silentSuccess?: boolean;
+      },
+    ) => {
+      if (!activeSite) {
+        message.warning(t("tools.fileAssistant.messages.selectSiteFirst"));
+        return false;
+      }
+      if (!connectionState?.connected) {
+        message.warning(t("tools.fileAssistant.empty.connectFirst"));
+        return false;
+      }
+      if (!entries.length) {
+        message.warning(t("tools.fileAssistant.messages.selectEntryFirst"));
+        return false;
+      }
+
+      const sourcePaths = entries.map((entry) => entry.path);
+      const targetDirectory = remotePathRef.current || activeSite.remotePath;
+      const inspection = await fileAssistantIpc.inspectUploadConflicts(
+        activeSite,
+        sourcePaths,
+        targetDirectory,
+      );
+      const resolution = await resolveTransferConflictResolution(
+        inspection.conflicts,
+      );
+      if (inspection.conflicts.length > 0 && resolution === null) {
+        return false;
+      }
+
+      await fileAssistantIpc.enqueueUploadWithResolution(
+        activeSite,
+        sourcePaths,
+        targetDirectory,
+        resolution || undefined,
+      );
+      await loadQueue();
+      if (!options?.silentSuccess) {
+        message.success(t("tools.fileAssistant.messages.queueCreated"));
+      }
+      return true;
+    },
+    [
+      activeSite,
+      connectionState?.connected,
+      loadQueue,
+      resolveTransferConflictResolution,
+      t,
+    ],
+  );
+
+  const handleEnqueueDownload = async (entries = selectedRemoteEntries) => {
+    await enqueueDownloadEntries(entries);
   };
 
   const handleEnqueueUpload = async (entries = selectedLocalEntries) => {
-    if (!activeSite) {
-      message.warning(t("tools.fileAssistant.messages.selectSiteFirst"));
-      return;
-    }
-    if (!connectionState?.connected) {
-      message.warning(t("tools.fileAssistant.empty.connectFirst"));
-      return;
-    }
-    if (!entries.length) {
-      message.warning(t("tools.fileAssistant.messages.selectEntryFirst"));
-      return;
-    }
-
-    await fileAssistantIpc.enqueueUpload(
-      activeSite,
-      entries.map((entry) => entry.path),
-      remotePathRef.current || activeSite.remotePath,
-    );
-    await loadQueue();
-    message.success(t("tools.fileAssistant.messages.queueCreated"));
+    await enqueueUploadEntries(entries);
   };
 
   const handleCreateDirectory = useCallback(
@@ -2274,28 +2759,26 @@ export const Tools = () => {
         return;
       }
 
-      if (!activeSite || !connectionState?.connected) {
+      if (!connectionState?.connected) {
         message.warning(t("tools.fileAssistant.empty.connectFirst"));
         return;
       }
 
-      await fileAssistantIpc.enqueueDownload(
-        activeSite,
+      await enqueueDownloadEntries(
         [
           {
             path: entry.path,
             kind: "file",
           },
         ],
-        localPathRef.current || activeSite.localPath,
+        {
+          silentSuccess: false,
+        },
       );
-      await loadQueue();
-      message.success(t("tools.fileAssistant.messages.queueCreated"));
     },
     [
-      activeSite,
       connectionState?.connected,
-      loadQueue,
+      enqueueDownloadEntries,
       navigateRemoteDirectory,
       t,
     ],
@@ -2442,34 +2925,7 @@ export const Tools = () => {
         }
       }
 
-      const externalEntries = Array.from(event.dataTransfer.items || [])
-        .map((item) => {
-          const entry = (
-            item as DataTransferItem & {
-              webkitGetAsEntry?: () => {
-                isDirectory: boolean;
-                isFile: boolean;
-                fullPath?: string;
-              } | null;
-            }
-          ).webkitGetAsEntry?.();
-          const file = item.getAsFile() as (File & { path?: string }) | null;
-
-          if (!file?.path) {
-            return null;
-          }
-
-          return {
-            name: file.name || getPathLeafName(file.path),
-            path: file.path,
-            kind: entry?.isDirectory
-              ? "directory"
-              : entry?.isFile
-                ? "file"
-                : "unknown",
-          } satisfies Pick<LocalEntry, "name" | "path" | "kind">;
-        })
-        .filter(Boolean) as Array<Pick<LocalEntry, "name" | "path" | "kind">>;
+      const externalEntries = getDroppedLocalEntries(event.dataTransfer);
 
       externalEntries.forEach((entry) => handleAddFavorite(entry));
       if (externalEntries.length > 0) {
@@ -2680,6 +3136,144 @@ export const Tools = () => {
       message.error(t("tools.fileAssistant.favorites.messages.copyFailed"));
     },
     [loadLocal, t],
+  );
+
+  const handleLocalRowDragStart = useCallback(
+    (entry: LocalEntry, event: DragEvent<HTMLTableRowElement>) => {
+      const draggingEntries = selectedLocalEntries.some(
+        (item) => item.path === entry.path,
+      )
+        ? selectedLocalEntries
+        : [entry];
+
+      event.dataTransfer.effectAllowed = "copy";
+      event.dataTransfer.setData(
+        "application/x-qiuge-local-entry",
+        JSON.stringify(
+          draggingEntries.map((item) => ({
+            name: item.name,
+            path: item.path,
+            kind: item.kind,
+          })),
+        ),
+      );
+      event.dataTransfer.setData(
+        INTERNAL_TRANSFER_ENTRY_MIME,
+        JSON.stringify({
+          source: "local",
+          entries: draggingEntries.map((item) => ({
+            name: item.name,
+            path: item.path,
+            kind: item.kind,
+          })),
+        } satisfies InternalTransferDragPayload),
+      );
+    },
+    [selectedLocalEntries],
+  );
+
+  const handleRemoteRowDragStart = useCallback(
+    (entry: RemoteEntry, event: DragEvent<HTMLTableRowElement>) => {
+      const draggingEntries = selectedRemoteEntries.some(
+        (item) => item.path === entry.path,
+      )
+        ? selectedRemoteEntries
+        : [entry];
+
+      event.dataTransfer.effectAllowed = "copy";
+      event.dataTransfer.setData(
+        INTERNAL_TRANSFER_ENTRY_MIME,
+        JSON.stringify({
+          source: "remote",
+          entries: draggingEntries.map((item) => ({
+            name: item.name,
+            path: item.path,
+            kind: item.kind,
+          })),
+        } satisfies InternalTransferDragPayload),
+      );
+    },
+    [selectedRemoteEntries],
+  );
+
+  const handleLocalPanelDrop = useCallback(
+    async (event: DragEvent<HTMLElement>) => {
+      event.preventDefault();
+      setIsLocalFavoriteDropActive(false);
+
+      const transferPayload = parseInternalTransferPayload(
+        event.dataTransfer.getData(INTERNAL_TRANSFER_ENTRY_MIME),
+      );
+
+      if (transferPayload?.source === "remote") {
+        await enqueueDownloadEntries(transferPayload.entries);
+        return;
+      }
+
+      const favoritePayload = event.dataTransfer.getData(
+        "application/x-qiuge-favorite-entry",
+      );
+      if (!favoritePayload) {
+        return;
+      }
+
+      try {
+        const sourcePaths = JSON.parse(favoritePayload) as string[];
+        const favorites = fileAssistantFavorites.filter((item) =>
+          sourcePaths.includes(item.sourcePath),
+        );
+        await handleCopyFavoritesToCurrentDirectory(favorites);
+      } catch (error) {
+        console.error("Failed to parse favorite drop payload:", error);
+      }
+    },
+    [
+      enqueueDownloadEntries,
+      fileAssistantFavorites,
+      handleCopyFavoritesToCurrentDirectory,
+    ],
+  );
+
+  const handleRemotePanelDrop = useCallback(
+    async (event: DragEvent<HTMLElement>) => {
+      event.preventDefault();
+      setIsRemoteTransferDropActive(false);
+
+      const transferPayload = parseInternalTransferPayload(
+        event.dataTransfer.getData(INTERNAL_TRANSFER_ENTRY_MIME),
+      );
+      if (transferPayload?.source === "local") {
+        await enqueueUploadEntries(transferPayload.entries);
+        return;
+      }
+
+      const favoritePayload = event.dataTransfer.getData(
+        "application/x-qiuge-favorite-entry",
+      );
+      if (favoritePayload) {
+        try {
+          const sourcePaths = JSON.parse(favoritePayload) as string[];
+          const favorites = fileAssistantFavorites.filter((item) =>
+            sourcePaths.includes(item.sourcePath),
+          );
+          await enqueueUploadEntries(
+            favorites.map((item) => ({
+              path: item.sourcePath,
+              kind: item.kind,
+            })),
+          );
+          return;
+        } catch (error) {
+          console.error("Failed to parse favorite drop payload:", error);
+        }
+      }
+
+      const externalEntries = getDroppedLocalEntries(event.dataTransfer);
+      if (externalEntries.length > 0) {
+        await enqueueUploadEntries(externalEntries);
+      }
+    },
+    [enqueueUploadEntries, fileAssistantFavorites],
   );
 
   const handleRenameFavorite = useCallback(
@@ -4515,6 +5109,13 @@ export const Tools = () => {
     }
   }, [closePreviewSession, navigateRemoteDirectory, previewSession, t]);
 
+  const renderPreviewLoadingPlaceholder = () => (
+    <div className="tools-proto-preview__placeholder">
+      <LoadingOutlined />
+      <p>{t("tools.fileAssistant.preview.loadingText")}</p>
+    </div>
+  );
+
   const renderPreviewStage = (): ReactNode => {
     if (previewSession?.descriptor.viewerType === "fallback") {
       return (
@@ -4534,18 +5135,20 @@ export const Tools = () => {
       previewSession.descriptor.previewUrl
     ) {
       return (
-        <PdfPreview
-          previewUrl={previewSession.descriptor.previewUrl}
-          labels={{
-            loading: t("tools.fileAssistant.preview.loadingText"),
-            failed: t("tools.fileAssistant.preview.messages.loadFailed"),
-            previousPage: t("tools.fileAssistant.preview.pdf.previousPage"),
-            nextPage: t("tools.fileAssistant.preview.pdf.nextPage"),
-            zoomIn: t("tools.fileAssistant.preview.pdf.zoomIn"),
-            zoomOut: t("tools.fileAssistant.preview.pdf.zoomOut"),
-            page: t("tools.fileAssistant.preview.pdf.page"),
-          }}
-        />
+        <Suspense fallback={renderPreviewLoadingPlaceholder()}>
+          <PdfPreview
+            previewUrl={previewSession.descriptor.previewUrl}
+            labels={{
+              loading: t("tools.fileAssistant.preview.loadingText"),
+              failed: t("tools.fileAssistant.preview.messages.loadFailed"),
+              previousPage: t("tools.fileAssistant.preview.pdf.previousPage"),
+              nextPage: t("tools.fileAssistant.preview.pdf.nextPage"),
+              zoomIn: t("tools.fileAssistant.preview.pdf.zoomIn"),
+              zoomOut: t("tools.fileAssistant.preview.pdf.zoomOut"),
+              page: t("tools.fileAssistant.preview.pdf.page"),
+            }}
+          />
+        </Suspense>
       );
     }
 
@@ -4554,22 +5157,19 @@ export const Tools = () => {
       previewSession.descriptor.previewUrl
     ) {
       return (
-        <DocxPreview
-          previewUrl={previewSession.descriptor.previewUrl}
-          loadingText={t("tools.fileAssistant.preview.loadingText")}
-          emptyText={t("tools.fileAssistant.preview.document.empty")}
-          failedText={t("tools.fileAssistant.preview.messages.loadFailed")}
-        />
+        <Suspense fallback={renderPreviewLoadingPlaceholder()}>
+          <DocxPreview
+            previewUrl={previewSession.descriptor.previewUrl}
+            loadingText={t("tools.fileAssistant.preview.loadingText")}
+            emptyText={t("tools.fileAssistant.preview.document.empty")}
+            failedText={t("tools.fileAssistant.preview.messages.loadFailed")}
+          />
+        </Suspense>
       );
     }
 
     if (isPreviewPayloadLoading) {
-      return (
-        <div className="tools-proto-preview__placeholder">
-          <LoadingOutlined />
-          <p>{t("tools.fileAssistant.preview.loadingText")}</p>
-        </div>
-      );
+      return renderPreviewLoadingPlaceholder();
     }
 
     if (previewPayloadError) {
@@ -4642,10 +5242,12 @@ export const Tools = () => {
 
     if (previewPayload.kind === "text") {
       return previewSession?.descriptor.viewerType === "code" ? (
-        <CodePreview
-          code={previewPayload.text}
-          language={previewPayload.language}
-        />
+        <Suspense fallback={renderPreviewLoadingPlaceholder()}>
+          <CodePreview
+            code={previewPayload.text}
+            language={previewPayload.language}
+          />
+        </Suspense>
       ) : (
         <div className="tools-proto-preview__text-shell">
           <pre className="tools-proto-preview__text">
@@ -4662,20 +5264,22 @@ export const Tools = () => {
 
     if (previewPayload.kind === "json") {
       return (
-        <JsonPreview
-          text={previewPayload.text}
-          parsed={previewPayload.parsed}
-          isTruncated={previewPayload.isTruncated}
-          labels={{
-            tree: t("tools.fileAssistant.preview.json.tree"),
-            code: t("tools.fileAssistant.preview.json.code"),
-            searchPlaceholder: t(
-              "tools.fileAssistant.preview.json.searchPlaceholder",
-            ),
-            truncated: t("tools.fileAssistant.preview.json.truncated"),
-            empty: t("tools.fileAssistant.preview.json.empty"),
-          }}
-        />
+        <Suspense fallback={renderPreviewLoadingPlaceholder()}>
+          <JsonPreview
+            text={previewPayload.text}
+            parsed={previewPayload.parsed}
+            isTruncated={previewPayload.isTruncated}
+            labels={{
+              tree: t("tools.fileAssistant.preview.json.tree"),
+              code: t("tools.fileAssistant.preview.json.code"),
+              searchPlaceholder: t(
+                "tools.fileAssistant.preview.json.searchPlaceholder",
+              ),
+              truncated: t("tools.fileAssistant.preview.json.truncated"),
+              empty: t("tools.fileAssistant.preview.json.empty"),
+            }}
+          />
+        </Suspense>
       );
     }
 
@@ -5065,6 +5669,35 @@ export const Tools = () => {
               onRowOpen: async (entry) => {
                 await handleOpenLocalEntry(entry as LocalEntry);
               },
+              onPanelDragOver: (event) => {
+                const acceptsFavorite = dataTransferHasType(
+                  event.dataTransfer,
+                  "application/x-qiuge-favorite-entry",
+                );
+                const acceptsRemoteTransfer = dataTransferHasType(
+                  event.dataTransfer,
+                  INTERNAL_TRANSFER_ENTRY_MIME,
+                );
+                if (!acceptsFavorite && !acceptsRemoteTransfer) {
+                  return;
+                }
+                event.preventDefault();
+                event.dataTransfer.dropEffect = "copy";
+                setIsLocalFavoriteDropActive(true);
+              },
+              onPanelDragLeave: (event) => {
+                if (
+                  event.currentTarget.contains(
+                    event.relatedTarget as Node | null,
+                  )
+                ) {
+                  return;
+                }
+                setIsLocalFavoriteDropActive(false);
+              },
+              onPanelDrop: (event) => {
+                void handleLocalPanelDrop(event);
+              },
               headerActions:
                 activeTool === "lan-assistant" ? (
                   <>
@@ -5086,6 +5719,11 @@ export const Tools = () => {
                     </button>
                   </>
                 ) : null,
+              isDropActive: isLocalFavoriteDropActive,
+              enableRowDrag: true,
+              onRowDragStart: (entry, event) => {
+                handleLocalRowDragStart(entry as LocalEntry, event);
+              },
             })}
             <div
               className={`tools-proto__favorites-resizer ${
@@ -5142,6 +5780,37 @@ export const Tools = () => {
               onRowOpen: async (entry) => {
                 await handleOpenRemoteEntry(entry as RemoteEntry);
               },
+              onPanelDragOver: (event) => {
+                const acceptsTransfer =
+                  dataTransferHasType(
+                    event.dataTransfer,
+                    INTERNAL_TRANSFER_ENTRY_MIME,
+                  ) ||
+                  dataTransferHasType(
+                    event.dataTransfer,
+                    "application/x-qiuge-favorite-entry",
+                  ) ||
+                  (event.dataTransfer.items?.length || 0) > 0;
+                if (!acceptsTransfer) {
+                  return;
+                }
+                event.preventDefault();
+                event.dataTransfer.dropEffect = "copy";
+                setIsRemoteTransferDropActive(true);
+              },
+              onPanelDragLeave: (event) => {
+                if (
+                  event.currentTarget.contains(
+                    event.relatedTarget as Node | null,
+                  )
+                ) {
+                  return;
+                }
+                setIsRemoteTransferDropActive(false);
+              },
+              onPanelDrop: (event) => {
+                void handleRemotePanelDrop(event);
+              },
               headerActions: connectionState?.connected ? (
                 <>
                   <button
@@ -5175,6 +5844,11 @@ export const Tools = () => {
               emptyState: !connectionState?.connected
                 ? renderRemoteQuickConnectState()
                 : undefined,
+              isDropActive: isRemoteTransferDropActive,
+              enableRowDrag: Boolean(connectionState?.connected),
+              onRowDragStart: (entry, event) => {
+                handleRemoteRowDragStart(entry as RemoteEntry, event);
+              },
             })}
           </div>
         )}
@@ -5701,6 +6375,101 @@ export const Tools = () => {
           )}
         </div>
       ) : null}
+
+      <Modal
+        open={Boolean(syncBrowsePrompt)}
+        title={t("tools.fileAssistant.syncBrowse.createMissingTitle")}
+        onCancel={() => settleSyncBrowsePrompt("disable")}
+        footer={[
+          <Button
+            key="disable"
+            onClick={() => settleSyncBrowsePrompt("disable")}
+          >
+            {t("tools.fileAssistant.syncBrowse.closeSync")}
+          </Button>,
+          <Button key="parent" onClick={() => settleSyncBrowsePrompt("parent")}>
+            {t("tools.fileAssistant.syncBrowse.goToParent")}
+          </Button>,
+          <Button
+            key="create"
+            type="primary"
+            onClick={() => settleSyncBrowsePrompt("create")}
+          >
+            {t("tools.fileAssistant.syncBrowse.createFolder")}
+          </Button>,
+        ]}
+        destroyOnClose
+      >
+        <p className="m-0 text-[13px] leading-6 text-[var(--text-secondary)]">
+          {t("tools.fileAssistant.syncBrowse.createMissingDescription", {
+            path: syncBrowsePrompt?.counterpart.path || "",
+          })}
+        </p>
+      </Modal>
+
+      <Modal
+        open={Boolean(transferConflictPrompt)}
+        title={t("tools.fileAssistant.transferConflict.title")}
+        onCancel={() => settleTransferConflictPrompt("cancel")}
+        footer={[
+          <Button
+            key="cancel"
+            onClick={() => settleTransferConflictPrompt("cancel")}
+          >
+            {t("common.actions.cancel")}
+          </Button>,
+          <Button
+            key="skip"
+            onClick={() => settleTransferConflictPrompt("skip")}
+          >
+            {t("tools.fileAssistant.transferConflict.skip")}
+          </Button>,
+          <Button
+            key="skipAll"
+            onClick={() => settleTransferConflictPrompt("skipAll")}
+          >
+            {t("tools.fileAssistant.transferConflict.skipAll")}
+          </Button>,
+          <Button
+            key="overwrite"
+            type="primary"
+            onClick={() => settleTransferConflictPrompt("overwrite")}
+          >
+            {t("tools.fileAssistant.transferConflict.overwrite")}
+          </Button>,
+          <Button
+            key="overwriteAll"
+            type="primary"
+            onClick={() => settleTransferConflictPrompt("overwriteAll")}
+          >
+            {t("tools.fileAssistant.transferConflict.overwriteAll")}
+          </Button>,
+        ]}
+        destroyOnClose
+      >
+        <div className="space-y-2">
+          <p className="m-0 text-[13px] leading-6 text-[var(--text-secondary)]">
+            {t(
+              transferConflictPrompt?.conflict.direction === "upload"
+                ? "tools.fileAssistant.transferConflict.uploadDescription"
+                : "tools.fileAssistant.transferConflict.downloadDescription",
+              {
+                path: transferConflictPrompt?.conflict.targetPath || "",
+              },
+            )}
+          </p>
+          <code className="block break-all rounded-xl bg-[var(--surface-2)] px-3 py-2 text-[12px] text-[var(--text-primary)]">
+            {transferConflictPrompt?.conflict.targetPath}
+          </code>
+          {transferConflictPrompt?.remainingCount ? (
+            <p className="m-0 text-[12px] text-[var(--text-tertiary)]">
+              {t("tools.fileAssistant.transferConflict.remaining", {
+                count: transferConflictPrompt.remainingCount,
+              })}
+            </p>
+          ) : null}
+        </div>
+      </Modal>
 
       {activeTool === "lan-assistant" && isSiteManagerOpen ? (
         <div className="tools-proto-modal">

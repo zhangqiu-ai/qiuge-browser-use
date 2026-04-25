@@ -12,15 +12,20 @@ import "./styles/layout.css"; // Import layout CSS
 // 导入自定义组件
 import App from "./App";
 import { i18n } from "./i18n";
-import { AuthGuard } from "./components";
+import { AppRuntimeErrorBoundary, AuthGuard } from "./components";
+import { installRendererRuntimeMonitoring } from "./common/runtime/reportRendererRuntimeError";
+
+installRendererRuntimeMonitoring();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <I18nextProvider i18n={i18n}>
     <HashRouter>
       <AntApp>
-        <AuthGuard>
-          <App />
-        </AuthGuard>
+        <AppRuntimeErrorBoundary>
+          <AuthGuard>
+            <App />
+          </AuthGuard>
+        </AppRuntimeErrorBoundary>
       </AntApp>
     </HashRouter>
   </I18nextProvider>,

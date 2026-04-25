@@ -159,9 +159,20 @@
         "pathMismatchTitle": "路径无法同步",
         "pathMismatchDescription": "当前目录不在站点配置的同步路径下，可关闭同步浏览后继续单独浏览。",
         "createMissingTitle": "同步目录不存在",
-        "createMissingDescription": "目标路径 {{path}} 不存在，是否创建该文件夹并继续同步？",
+        "createMissingDescription": "目标路径 {{path}} 不存在。你可以直接创建文件夹、返回到最近可同步的上级目录，或者关闭同步浏览。",
         "createFolder": "创建文件夹",
+        "goToParent": "返回上级目录",
         "closeSync": "关闭同步"
+      },
+      "transferConflict": {
+        "title": "发现同名文件",
+        "uploadDescription": "远端已存在同名文件：{{path}}。请选择本次传输的处理方式。",
+        "downloadDescription": "本地已存在同名文件：{{path}}。请选择本次传输的处理方式。",
+        "overwrite": "覆盖",
+        "overwriteAll": "全部覆盖",
+        "skip": "跳过",
+        "skipAll": "全部跳过",
+        "remaining": "后续还有 {{count}} 个冲突文件可沿用该决定。"
       },
       "panels": {
         "local": "本地文件",
@@ -409,6 +420,7 @@
           "pending": "等待中",
           "running": "传输中",
           "completed": "已完成",
+          "skipped": "已跳过",
           "failed": "失败",
           "cancelled": "已取消",
           "interrupted": "已中断"

@@ -159,9 +159,20 @@
         "pathMismatchTitle": "Cannot Sync This Path",
         "pathMismatchDescription": "The current directory is outside the configured sync roots. Turn off sync browse to continue browsing separately.",
         "createMissingTitle": "Synced Directory Missing",
-        "createMissingDescription": "The target path {{path}} does not exist. Create the folder and continue syncing?",
+        "createMissingDescription": "The target path {{path}} does not exist. You can create it now, go back to the nearest synced parent folder, or turn off sync browse.",
         "createFolder": "Create Folder",
+        "goToParent": "Go to Parent",
         "closeSync": "Turn Off Sync"
+      },
+      "transferConflict": {
+        "title": "Duplicate File Detected",
+        "uploadDescription": "A file already exists on the remote side: {{path}}. Choose how this transfer should proceed.",
+        "downloadDescription": "A file already exists on the local side: {{path}}. Choose how this transfer should proceed.",
+        "overwrite": "Overwrite",
+        "overwriteAll": "Overwrite All",
+        "skip": "Skip",
+        "skipAll": "Skip All",
+        "remaining": "{{count}} more conflicts can reuse this decision."
       },
       "panels": {
         "local": "Local",
@@ -409,6 +420,7 @@
           "pending": "Pending",
           "running": "Running",
           "completed": "Completed",
+          "skipped": "Skipped",
           "failed": "Failed",
           "cancelled": "Cancelled",
           "interrupted": "Interrupted"

@@ -133,8 +133,10 @@ Error: Cannot find module '.prisma/client/default'
 ## 快速预览前端依赖约束
 
 - 工具页的 Windows-first 快速预览当前依赖 `pdfjs-dist`、`docx-preview` 与 `react-syntax-highlighter`。
+- 这些重型预览依赖必须继续保持按需加载，不允许再通过静态顶层 import 把它们直接拉进主 renderer 启动包；否则在 Windows 生产环境中容易放大长期运行下的 renderer 内存压力，最终表现为黑屏或 renderer 丢失。
 - `pdfjs-dist` 的 worker 通过 renderer 侧 `?url` 方式引入，要求 Vite 在构建时继续产出对应静态资源；如果后续调整资源路径、`base`、或 Electron 自定义协议映射，必须重新验证 PDF 预览在打包版可正常翻页、缩放和选中文本。
 - `docx-preview` 仅在 renderer 中消费本地缓存文件 URL，不依赖主进程额外解包资源；但若后续引入新的 Office 预览库，需要优先确认 Windows 打包体积、启动速度和授权兼容性。
+- `docx-preview` 不应再启用 `useBase64URL: true` 作为默认路径。该选项会把图片、字体等资源直接展开到 DOM/CSS 中，明显放大 Word 预览的内存占用；当前实现已回退为对象 URL，并在关闭预览时主动回收。
 - 快速预览的重型格式不得再走“主进程读完整文件后转 base64 回传”的旧链路。PDF、Word、音视频和远端临时缓存文件都应优先走本地文件 URL 或 Electron 自定义协议，避免大文件在 Windows 上造成明显卡顿。
 - 远端预览缓存当前按 `siteId + remotePath + size/mtime` 复用，并在主进程内做上限淘汰；如果后续修改缓存目录或清理策略，必须验证切换预览、重复打开同一远端文件、以及 Windows 重启后的残留缓存不会导致预览错乱。
 

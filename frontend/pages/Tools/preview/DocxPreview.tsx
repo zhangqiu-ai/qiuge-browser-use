@@ -4,7 +4,6 @@ import {
   FileTextFilled,
   LoadingOutlined,
 } from "@ant-design/icons";
-import { renderAsync } from "docx-preview";
 
 type DocxPreviewProps = {
   previewUrl: string;
@@ -29,6 +28,37 @@ export const DocxPreview = ({
     let cancelled = false;
     const bodyContainer = bodyContainerRef.current;
     const styleContainer = styleContainerRef.current;
+    const revokeObjectUrls = (target: HTMLElement | null) => {
+      if (!target) {
+        return;
+      }
+
+      const objectUrls = new Set<string>();
+      const objectUrlPattern = /blob:[^"')\s]+/g;
+
+      target.querySelectorAll<HTMLElement>("[src], [href]").forEach((node) => {
+        const src = node.getAttribute("src");
+        const href = node.getAttribute("href");
+        if (src?.startsWith("blob:")) {
+          objectUrls.add(src);
+        }
+        if (href?.startsWith("blob:")) {
+          objectUrls.add(href);
+        }
+      });
+
+      for (const match of target.innerHTML.match(objectUrlPattern) || []) {
+        objectUrls.add(match);
+      }
+
+      for (const objectUrl of objectUrls) {
+        try {
+          URL.revokeObjectURL(objectUrl);
+        } catch {
+          // ignore invalid object URLs during cleanup
+        }
+      }
+    };
 
     const loadDocument = async () => {
       setIsLoading(true);
@@ -36,6 +66,7 @@ export const DocxPreview = ({
       setHasContent(false);
 
       try {
+        const { renderAsync } = await import("docx-preview");
         const response = await fetch(previewUrl);
         if (!response.ok) {
           throw new Error(`Failed to fetch document: ${response.status}`);
@@ -52,7 +83,7 @@ export const DocxPreview = ({
           className: "tools-proto-docx",
           inWrapper: true,
           breakPages: true,
-          useBase64URL: true,
+          useBase64URL: false,
           renderFootnotes: true,
           renderEndnotes: true,
           renderHeaders: true,
@@ -77,6 +108,8 @@ export const DocxPreview = ({
 
     return () => {
       cancelled = true;
+      revokeObjectUrls(bodyContainer);
+      revokeObjectUrls(styleContainer);
       if (bodyContainer) {
         bodyContainer.innerHTML = "";
       }

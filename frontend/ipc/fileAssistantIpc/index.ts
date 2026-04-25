@@ -1,9 +1,13 @@
 import config from "../../../config";
 import type {
   CopyLocalEntriesResult,
+  FileAssistantPathExistsResult,
   FileAssistantSessionSnapshot,
+  FileAssistantSessionRestoreResult,
   LocalDriveItem,
   FileAssistantSite,
+  TransferConflictInspectionResult,
+  TransferConflictResolution,
   TrustedHostRecord,
 } from "../../types";
 
@@ -156,12 +160,85 @@ export const fileAssistantIpc = {
       snapshot,
     ),
 
+  getSessionSnapshot: async (siteId?: string) =>
+    await window.ipcRenderer.invoke(
+      fileAssistantKeys.getSessionSnapshot,
+      siteId,
+    ),
+
   restoreLastSession: async (site: FileAssistantSite) =>
-    await window.ipcRenderer.invoke(fileAssistantKeys.restoreLastSession, site),
+    (await window.ipcRenderer.invoke(
+      fileAssistantKeys.restoreLastSession,
+      site,
+    )) as FileAssistantSessionRestoreResult,
 
   clearSessionRestore: async (siteId: string) =>
     await window.ipcRenderer.invoke(
       fileAssistantKeys.clearSessionRestore,
       siteId,
+    ),
+
+  checkPathExists: async (
+    siteId: string,
+    target: "local" | "remote",
+    targetPath: string,
+  ) =>
+    (await window.ipcRenderer.invoke(
+      fileAssistantKeys.checkPathExists,
+      siteId,
+      target,
+      targetPath,
+    )) as FileAssistantPathExistsResult,
+
+  inspectUploadConflicts: async (
+    site: FileAssistantSite,
+    sourcePaths: string[],
+    targetDirectory: string,
+  ) =>
+    (await window.ipcRenderer.invoke(
+      fileAssistantKeys.inspectUploadConflicts,
+      site,
+      sourcePaths,
+      targetDirectory,
+    )) as TransferConflictInspectionResult,
+
+  inspectDownloadConflicts: async (
+    site: FileAssistantSite,
+    sourcePaths: Array<{ path: string; kind: "file" | "directory" }>,
+    targetDirectory: string,
+  ) =>
+    (await window.ipcRenderer.invoke(
+      fileAssistantKeys.inspectDownloadConflicts,
+      site,
+      sourcePaths,
+      targetDirectory,
+    )) as TransferConflictInspectionResult,
+
+  enqueueUploadWithResolution: async (
+    site: FileAssistantSite,
+    sourcePaths: string[],
+    targetDirectory: string,
+    resolution?: TransferConflictResolution,
+  ) =>
+    await window.ipcRenderer.invoke(
+      fileAssistantKeys.enqueueUpload,
+      site,
+      sourcePaths,
+      targetDirectory,
+      resolution,
+    ),
+
+  enqueueDownloadWithResolution: async (
+    site: FileAssistantSite,
+    sourcePaths: Array<{ path: string; kind: "file" | "directory" }>,
+    targetDirectory: string,
+    resolution?: TransferConflictResolution,
+  ) =>
+    await window.ipcRenderer.invoke(
+      fileAssistantKeys.enqueueDownload,
+      site,
+      sourcePaths,
+      targetDirectory,
+      resolution,
     ),
 };

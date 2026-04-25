@@ -150,9 +150,34 @@ export type TransferQueueStatus =
   | "pending"
   | "running"
   | "completed"
+  | "skipped"
   | "failed"
   | "cancelled"
   | "interrupted";
+
+export type TransferConflictAction = "overwrite" | "skip";
+
+export type TransferConflictDecision =
+  | TransferConflictAction
+  | "overwriteAll"
+  | "skipAll"
+  | "cancel";
+
+export type TransferConflictEntry = {
+  direction: TransferQueueDirection;
+  sourcePath: string;
+  targetPath: string;
+  targetKind: FileEntryKind;
+};
+
+export type TransferConflictInspectionResult = {
+  conflicts: TransferConflictEntry[];
+};
+
+export type TransferConflictResolution = {
+  defaultAction?: TransferConflictAction;
+  actions?: Record<string, TransferConflictAction>;
+};
 
 export type TransferQueueItem = {
   id: string;
@@ -349,6 +374,11 @@ export type FileAssistantSessionSnapshot = {
   syncBrowseEnabled: boolean;
   manualDisconnect: boolean;
   updatedAt: string;
+};
+
+export type FileAssistantPathExistsResult = {
+  exists: boolean;
+  kind?: FileEntryKind;
 };
 
 export type FileAssistantSessionRestoreResult =

@@ -69,6 +69,51 @@ process.env.VITE_PUBLIC = VITE_DEV_SERVER_URL
   : RENDERER_DIST;
 
 let win: BrowserWindow | null;
+let mainWindowRecoveryAttempt = 0;
+let lastMainWindowRecoveryAt = 0;
+
+const loadMainWindowContent = async (targetWindow: BrowserWindow) => {
+  if (VITE_DEV_SERVER_URL) {
+    await targetWindow.loadURL(VITE_DEV_SERVER_URL);
+    return;
+  }
+
+  await targetWindow.loadFile(path.join(RENDERER_DIST, "index.html"));
+};
+
+const recoverMainWindow = async (
+  reason: string,
+  details?: Record<string, unknown>,
+) => {
+  if (!win || win.isDestroyed()) {
+    log.error("主窗口恢复失败：窗口不存在或已销毁");
+    return;
+  }
+
+  const now = Date.now();
+  if (now - lastMainWindowRecoveryAt > 60_000) {
+    mainWindowRecoveryAttempt = 0;
+  }
+
+  lastMainWindowRecoveryAt = now;
+  mainWindowRecoveryAttempt += 1;
+
+  log.error(
+    `检测到主窗口渲染异常，开始恢复。reason=${reason} attempt=${mainWindowRecoveryAttempt}`,
+    details || {},
+  );
+
+  try {
+    await loadMainWindowContent(win);
+    if (!win.isVisible()) {
+      win.show();
+    }
+    win.focus();
+    log.info("主窗口渲染恢复完成");
+  } catch (error) {
+    log.error("主窗口恢复失败", error as Error);
+  }
+};
 
 // 防止应用多开
 const gotTheLock = app.requestSingleInstanceLock();
@@ -86,6 +131,12 @@ if (!gotTheLock) {
       if (!win.isVisible()) win.show();
       win.focus();
     }
+  });
+
+  app.on("child-process-gone", (_event, details) => {
+    log.error(
+      `Electron 子进程退出: type=${details.type} reason=${details.reason} exitCode=${details.exitCode}`,
+    );
   });
 
   // 创建主窗口
@@ -136,12 +187,56 @@ if (!gotTheLock) {
       );
     });
 
+    win.webContents.on(
+      "render-process-gone",
+      (_event, details: Electron.RenderProcessGoneDetails) => {
+        log.error(
+          `主窗口 renderer 进程退出: reason=${details.reason} exitCode=${details.exitCode}`,
+        );
+
+        if (details.reason === "clean-exit") {
+          return;
+        }
+
+        void recoverMainWindow("render-process-gone", {
+          reason: details.reason,
+          exitCode: details.exitCode,
+        });
+      },
+    );
+
+    win.webContents.on(
+      "did-fail-load",
+      (_event, errorCode, errorDescription, validatedURL) => {
+        log.error(
+          `主窗口加载失败: errorCode=${errorCode} url=${validatedURL} error=${errorDescription}`,
+        );
+      },
+    );
+
+    win.webContents.on(
+      "console-message",
+      (_event, level, message, line, sourceId) => {
+        if (level < 3) {
+          return;
+        }
+
+        log.error(
+          `[Renderer Console] level=${level} ${sourceId}:${line} ${message}`,
+        );
+      },
+    );
+
+    win.on("unresponsive", () => {
+      log.error("主窗口无响应");
+    });
+
+    win.on("responsive", () => {
+      log.info("主窗口恢复响应");
+    });
+
     // 加载前端页面
-    if (VITE_DEV_SERVER_URL) {
-      win.loadURL(VITE_DEV_SERVER_URL);
-    } else {
-      win.loadFile(path.join(RENDERER_DIST, "index.html"));
-    }
+    await loadMainWindowContent(win);
 
     createTray(electronApp, win);
 

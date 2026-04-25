@@ -26,6 +26,7 @@ import { filesHandler } from "../filesHandler";
 import type {
   FileAssistantSessionRestoreResult,
   FileAssistantSessionSnapshot,
+  FileAssistantPathExistsResult,
   FileAssistantConnectionResult,
   FileAssistantConnectionState,
   FileAssistantConnectionType,
@@ -36,6 +37,9 @@ import type {
   RemoteFilePreviewResult,
   RemoteDirectoryPreviewResult,
   RemoteEntry,
+  TransferConflictAction,
+  TransferConflictInspectionResult,
+  TransferConflictResolution,
   TransferQueueItem,
   TransferQueueStatus,
   TrustedHostRecord,
@@ -73,6 +77,7 @@ type RenameTarget = {
 type InternalTransferQueueItem = TransferQueueItem & {
   siteSnapshot?: ConnectionSitePayload;
   parentId?: string;
+  conflictAction?: TransferConflictAction;
 };
 
 type BrowseConnection = {
@@ -253,6 +258,77 @@ const ensureLocalDirectory = async (targetPath: string) => {
   await mkdir(targetPath, { recursive: true });
 };
 
+const isPermissionDeniedError = (error: unknown) => {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+
+  return (
+    "code" in error &&
+    (error.code === "EPERM" ||
+      error.code === "EACCES" ||
+      error.code === "EISDIR")
+  );
+};
+
+const isMissingPathError = (error: unknown) => {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+
+  if ("code" in error && error.code === "ENOENT") {
+    return true;
+  }
+
+  const message = error.message.toLowerCase();
+  return (
+    message.includes("no such file") ||
+    message.includes("not found") ||
+    message.includes("does not exist") ||
+    message.includes("not exist") ||
+    message.includes("enoent")
+  );
+};
+
+const getLocalPathInfo = async (
+  targetPath: string,
+): Promise<FileAssistantPathExistsResult> => {
+  try {
+    const targetStat = await stat(targetPath);
+    return {
+      exists: true,
+      kind: targetStat.isDirectory()
+        ? "directory"
+        : targetStat.isSymbolicLink()
+          ? "symlink"
+          : targetStat.isFile()
+            ? "file"
+            : "unknown",
+    };
+  } catch (error) {
+    if (isMissingPathError(error) || isPermissionDeniedError(error)) {
+      return {
+        exists: false,
+      };
+    }
+    throw error;
+  }
+};
+
+const getRemoteParentPath = (targetPath: string) => {
+  const normalized = toPosixPath(targetPath || "/") || "/";
+  if (normalized === "/") {
+    return {
+      parentPath: "/",
+      name: "",
+    };
+  }
+  return {
+    parentPath: path.posix.dirname(normalized) || "/",
+    name: path.posix.basename(normalized),
+  };
+};
+
 const resolveCopyTargetPath = async (sourcePath: string) => {
   const parsed = path.parse(sourcePath);
   let index = 1;
@@ -308,26 +384,35 @@ const getLocalEntries = async (
     ? resolvedPath
     : defaultLocalPath();
   const dirEntries = await readdir(currentPath, { withFileTypes: true });
-  const entries = await Promise.all(
-    dirEntries.map(async (entry) => {
-      const entryPath = path.join(currentPath, entry.name);
-      const entryStat = await stat(entryPath);
-      return {
-        name: entry.name,
-        path: entryPath,
-        kind: entry.isDirectory()
-          ? "directory"
-          : entry.isSymbolicLink()
-            ? "symlink"
-            : entry.isFile()
-              ? "file"
-              : "unknown",
-        size: entryStat.isDirectory() ? 0 : entryStat.size,
-        modifiedAt: entryStat.mtime.toISOString(),
-        permissionsSummary: formatFsPermissions(entryStat.mode),
-      } satisfies LocalEntry;
-    }),
-  );
+  const entries = (
+    await Promise.all(
+      dirEntries.map(async (entry) => {
+        const entryPath = path.join(currentPath, entry.name);
+        try {
+          const entryStat = await stat(entryPath);
+          return {
+            name: entry.name,
+            path: entryPath,
+            kind: entry.isDirectory()
+              ? "directory"
+              : entry.isSymbolicLink()
+                ? "symlink"
+                : entry.isFile()
+                  ? "file"
+                  : "unknown",
+            size: entryStat.isDirectory() ? 0 : entryStat.size,
+            modifiedAt: entryStat.mtime.toISOString(),
+            permissionsSummary: formatFsPermissions(entryStat.mode),
+          } satisfies LocalEntry;
+        } catch (error) {
+          if (isPermissionDeniedError(error) || isMissingPathError(error)) {
+            return null;
+          }
+          throw error;
+        }
+      }),
+    )
+  ).filter(Boolean) as LocalEntry[];
 
   return {
     currentPath,
@@ -854,11 +939,15 @@ export class FileAssistantHandler {
 
       this.connections.set(site.id, { adapter, state, site });
       this.persistRecentConnection(state);
+      const existingSession = this.readSessionSnapshot();
       this.persistSessionSnapshot({
         siteId: site.id,
         localPath: state.localPath,
         remotePath: state.remotePath,
-        syncBrowseEnabled: false,
+        syncBrowseEnabled:
+          existingSession?.siteId === site.id
+            ? existingSession.syncBrowseEnabled
+            : false,
         manualDisconnect: false,
         updatedAt: new Date().toISOString(),
       });
@@ -933,11 +1022,15 @@ export class FileAssistantHandler {
     );
     const { connection: activeConnection, result } = connection;
     this.persistRecentConnection(activeConnection.state);
+    const currentSession = this.readSessionSnapshot();
     this.persistSessionSnapshot({
       siteId,
       localPath: activeConnection.state.localPath,
       remotePath: result.currentPath,
-      syncBrowseEnabled: this.getSessionSnapshot()?.syncBrowseEnabled || false,
+      syncBrowseEnabled:
+        currentSession?.siteId === siteId
+          ? currentSession.syncBrowseEnabled
+          : false,
       manualDisconnect: false,
       updatedAt: new Date().toISOString(),
     });
@@ -979,10 +1072,23 @@ export class FileAssistantHandler {
     return { ok: true };
   }
 
+  async getSessionSnapshot(siteId?: string) {
+    const snapshot = this.readSessionSnapshot();
+    if (!snapshot) {
+      return null;
+    }
+
+    if (siteId && snapshot.siteId !== siteId) {
+      return null;
+    }
+
+    return snapshot;
+  }
+
   async restoreLastSession(
     site: ConnectionSitePayload,
   ): Promise<FileAssistantSessionRestoreResult> {
-    const snapshot = this.getSessionSnapshot();
+    const snapshot = this.readSessionSnapshot();
     if (!snapshot || snapshot.siteId !== site.id || snapshot.manualDisconnect) {
       return {
         ok: true,
@@ -1027,6 +1133,24 @@ export class FileAssistantHandler {
   async clearSessionRestore(siteId: string) {
     this.markSessionManuallyDisconnected(siteId);
     return { ok: true };
+  }
+
+  async checkPathExists(
+    siteId: string,
+    target: "local" | "remote",
+    targetPath: string,
+  ): Promise<FileAssistantPathExistsResult> {
+    if (target === "local") {
+      return await getLocalPathInfo(targetPath);
+    }
+
+    return await this.withBrowseConnection(
+      siteId,
+      async (connection) => {
+        return await this.getRemotePathInfo(connection.adapter, targetPath);
+      },
+      getRemoteParentPath(targetPath).parentPath,
+    );
   }
 
   async copyLocalEntriesToDirectory(
@@ -1204,12 +1328,14 @@ export class FileAssistantHandler {
     site: ConnectionSitePayload,
     sourcePaths: string[],
     targetDirectory: string,
+    resolution?: TransferConflictResolution,
   ) {
     const created = await this.createTransferTasks(
       "upload",
       site,
       sourcePaths,
       targetDirectory,
+      resolution,
     );
     this.queue.push(...created);
     this.persistQueueSnapshot();
@@ -1221,17 +1347,63 @@ export class FileAssistantHandler {
     site: ConnectionSitePayload,
     sourcePaths: RenameTarget[],
     targetDirectory: string,
+    resolution?: TransferConflictResolution,
   ) {
     const created = await this.createTransferTasks(
       "download",
       site,
       sourcePaths,
       targetDirectory,
+      resolution,
     );
     this.queue.push(...created);
     this.persistQueueSnapshot();
     void this.processQueue();
     return created;
+  }
+
+  async inspectUploadConflicts(
+    site: ConnectionSitePayload,
+    sourcePaths: string[],
+    targetDirectory: string,
+  ): Promise<TransferConflictInspectionResult> {
+    const tasks = await this.createTransferTasks(
+      "upload",
+      site,
+      sourcePaths,
+      targetDirectory,
+    );
+    const adapter = this.createAdapter(site.connectionType);
+
+    try {
+      await adapter.connect(site);
+      return await this.inspectConflictsForTasks("upload", tasks, adapter);
+    } finally {
+      await adapter.disconnect();
+    }
+  }
+
+  async inspectDownloadConflicts(
+    site: ConnectionSitePayload,
+    sourcePaths: RenameTarget[],
+    targetDirectory: string,
+  ): Promise<TransferConflictInspectionResult> {
+    const adapter = this.createAdapter(site.connectionType);
+
+    try {
+      await adapter.connect(site);
+      const tasks = await this.createTransferTasks(
+        "download",
+        site,
+        sourcePaths,
+        targetDirectory,
+        undefined,
+        adapter,
+      );
+      return await this.inspectConflictsForTasks("download", tasks);
+    } finally {
+      await adapter.disconnect();
+    }
   }
 
   async prepareRemotePreview(
@@ -1352,9 +1524,13 @@ export class FileAssistantHandler {
     site: ConnectionSitePayload,
     source: string[] | RenameTarget[],
     targetDirectory: string,
+    resolution?: TransferConflictResolution,
+    remoteAdapter?: ProtocolAdapter,
   ): Promise<InternalTransferQueueItem[]> {
     const createdAt = new Date().toISOString();
     const items: InternalTransferQueueItem[] = [];
+    const resolveConflictAction = (targetPath: string) =>
+      resolution?.actions?.[targetPath] || resolution?.defaultAction;
 
     if (direction === "upload") {
       for (const sourcePath of source as string[]) {
@@ -1381,33 +1557,37 @@ export class FileAssistantHandler {
               continue;
             }
             const relative = path.relative(sourcePath, item.sourcePath);
+            const targetPath = joinRemotePath(
+              joinRemotePath(targetDirectory, path.basename(sourcePath)),
+              toPosixPath(relative),
+            );
             items.push(
               this.createQueueItem({
                 site,
                 direction,
                 sourcePath: item.sourcePath,
-                targetPath: joinRemotePath(
-                  joinRemotePath(targetDirectory, path.basename(sourcePath)),
-                  toPosixPath(relative),
-                ),
+                targetPath,
                 itemType: "file",
                 createdAt,
                 parentId,
+                conflictAction: resolveConflictAction(targetPath),
               }),
             );
           }
         } else {
+          const targetPath = joinRemotePath(
+            targetDirectory,
+            path.basename(sourcePath),
+          );
           items.push(
             this.createQueueItem({
               site,
               direction,
               sourcePath,
-              targetPath: joinRemotePath(
-                targetDirectory,
-                path.basename(sourcePath),
-              ),
+              targetPath,
               itemType: "file",
               createdAt,
+              conflictAction: resolveConflictAction(targetPath),
             }),
           );
         }
@@ -1415,45 +1595,50 @@ export class FileAssistantHandler {
       return items;
     }
 
-    const connection = await this.ensureQueueConnection(site);
+    const adapter =
+      remoteAdapter || (await this.ensureQueueConnection(site)).adapter;
     for (const sourcePath of source as RenameTarget[]) {
       if (sourcePath.kind === "directory") {
         const parentId = randomUUID();
+        const targetPath = path.join(
+          targetDirectory,
+          path.posix.basename(sourcePath.path),
+        );
         items.push(
           this.createQueueItem({
             id: parentId,
             site,
             direction,
             sourcePath: sourcePath.path,
-            targetPath: path.join(
-              targetDirectory,
-              path.posix.basename(sourcePath.path),
-            ),
+            targetPath,
             itemType: "directory",
             createdAt,
           }),
         );
         await this.expandRemoteDirectoryTasks(
-          connection.adapter,
+          adapter,
           site,
           sourcePath.path,
-          path.join(targetDirectory, path.posix.basename(sourcePath.path)),
+          targetPath,
           parentId,
           items,
           createdAt,
+          resolveConflictAction,
         );
       } else {
+        const targetPath = path.join(
+          targetDirectory,
+          path.posix.basename(sourcePath.path),
+        );
         items.push(
           this.createQueueItem({
             site,
             direction,
             sourcePath: sourcePath.path,
-            targetPath: path.join(
-              targetDirectory,
-              path.posix.basename(sourcePath.path),
-            ),
+            targetPath,
             itemType: "file",
             createdAt,
+            conflictAction: resolveConflictAction(targetPath),
           }),
         );
       }
@@ -1470,6 +1655,7 @@ export class FileAssistantHandler {
     itemType,
     createdAt,
     parentId,
+    conflictAction,
   }: {
     id?: string;
     site: ConnectionSitePayload;
@@ -1479,6 +1665,7 @@ export class FileAssistantHandler {
     itemType: "file" | "directory";
     createdAt: string;
     parentId?: string;
+    conflictAction?: TransferConflictAction;
   }): InternalTransferQueueItem {
     return {
       id: id || randomUUID(),
@@ -1495,6 +1682,7 @@ export class FileAssistantHandler {
       createdAt,
       updatedAt: createdAt,
       siteSnapshot: site,
+      conflictAction,
     };
   }
 
@@ -1506,6 +1694,9 @@ export class FileAssistantHandler {
     parentId: string,
     items: InternalTransferQueueItem[],
     createdAt: string,
+    resolveConflictAction?: (
+      targetPath: string,
+    ) => TransferConflictAction | undefined,
   ) {
     const list = await adapter.list(remoteDirectory);
     for (const entry of list.entries) {
@@ -1518,21 +1709,142 @@ export class FileAssistantHandler {
           parentId,
           items,
           createdAt,
+          resolveConflictAction,
         );
       } else if (entry.kind === "file") {
+        const targetPath = path.join(localDirectory, entry.name);
         items.push(
           this.createQueueItem({
             site,
             direction: "download",
             sourcePath: entry.path,
-            targetPath: path.join(localDirectory, entry.name),
+            targetPath,
             itemType: "file",
             createdAt,
             parentId,
+            conflictAction: resolveConflictAction?.(targetPath),
           }),
         );
       }
     }
+  }
+
+  private async inspectConflictsForTasks(
+    direction: "upload" | "download",
+    tasks: InternalTransferQueueItem[],
+    remoteAdapter?: ProtocolAdapter,
+  ): Promise<TransferConflictInspectionResult> {
+    const conflicts: TransferConflictInspectionResult["conflicts"] = [];
+
+    for (const task of tasks) {
+      if (task.itemType !== "file") {
+        continue;
+      }
+
+      const targetInfo =
+        direction === "upload"
+          ? await this.getRemotePathInfo(remoteAdapter, task.targetPath)
+          : await getLocalPathInfo(task.targetPath);
+
+      if (!targetInfo.exists || targetInfo.kind === "directory") {
+        continue;
+      }
+
+      conflicts.push({
+        direction,
+        sourcePath: task.sourcePath,
+        targetPath: task.targetPath,
+        targetKind: targetInfo.kind || "unknown",
+      });
+    }
+
+    return { conflicts };
+  }
+
+  private async getRemotePathInfo(
+    adapter: ProtocolAdapter | undefined,
+    targetPath: string,
+  ): Promise<FileAssistantPathExistsResult> {
+    if (!adapter) {
+      return {
+        exists: false,
+      };
+    }
+
+    const { parentPath, name } = getRemoteParentPath(targetPath);
+    if (!name) {
+      return {
+        exists: true,
+        kind: "directory",
+      };
+    }
+
+    const previousPath = await adapter.pwd().catch(() => parentPath);
+
+    try {
+      const list = await adapter.list(parentPath);
+      const match = list.entries.find((entry) => entry.name === name);
+      return match
+        ? {
+            exists: true,
+            kind: match.kind,
+          }
+        : {
+            exists: false,
+          };
+    } catch (error) {
+      if (isMissingPathError(error) || isPermissionDeniedError(error)) {
+        return {
+          exists: false,
+        };
+      }
+      throw error;
+    } finally {
+      if (previousPath && previousPath !== parentPath) {
+        try {
+          await adapter.list(previousPath);
+        } catch {
+          // ignore restore failures for metadata probes
+        }
+      }
+    }
+  }
+
+  private async resolveFileConflict(
+    task: InternalTransferQueueItem,
+    adapter: ProtocolAdapter,
+  ): Promise<"overwrite" | "skip" | "none"> {
+    const targetInfo =
+      task.direction === "upload"
+        ? await this.getRemotePathInfo(adapter, task.targetPath)
+        : await getLocalPathInfo(task.targetPath);
+
+    if (!targetInfo.exists) {
+      return "none";
+    }
+
+    if (targetInfo.kind === "directory") {
+      throw new Error(
+        `Target path already exists and is a directory: ${task.targetPath}`,
+      );
+    }
+
+    if (task.conflictAction === "skip" || !task.conflictAction) {
+      return "skip";
+    }
+
+    if (task.direction === "upload") {
+      await adapter.delete([
+        {
+          path: task.targetPath,
+          kind: "file",
+        },
+      ]);
+      return "overwrite";
+    }
+
+    await rm(task.targetPath, { force: true });
+    return "overwrite";
   }
 
   private async processQueue() {
@@ -1544,10 +1856,59 @@ export class FileAssistantHandler {
       let next = this.queue.find((item) => item.status === "pending");
       while (next) {
         if (next.itemType === "directory") {
-          next.status = "completed";
-          next.progress = 100;
-          next.updatedAt = new Date().toISOString();
-          this.persistQueueSnapshot();
+          const site = next.siteSnapshot;
+          if (!site) {
+            next.status = "failed";
+            next.error = "Missing site configuration for transfer";
+            next.updatedAt = new Date().toISOString();
+            this.persistQueueSnapshot();
+            this.updateParentProgress(next.parentId);
+            next = this.queue.find((item) => item.status === "pending");
+            continue;
+          }
+
+          try {
+            const connection = await this.ensureQueueConnection(site);
+            next.status = "running";
+            next.progress = 0;
+            next.updatedAt = new Date().toISOString();
+            this.persistQueueSnapshot();
+
+            if (next.direction === "upload") {
+              await this.ensureRemoteParentDirectory(
+                connection.adapter,
+                path.posix.dirname(next.targetPath),
+              );
+              await connection.adapter.mkdir(next.targetPath);
+            } else {
+              const targetInfo = await getLocalPathInfo(next.targetPath);
+              if (targetInfo.exists && targetInfo.kind !== "directory") {
+                throw new Error(
+                  `Target path already exists and is not a directory: ${next.targetPath}`,
+                );
+              }
+              await ensureLocalDirectory(next.targetPath);
+            }
+
+            const hasChildren = this.queue.some(
+              (item) => item.parentId === next?.id,
+            );
+            next.status = hasChildren ? "running" : "completed";
+            next.progress = hasChildren ? 0 : 100;
+            next.error = undefined;
+            next.updatedAt = new Date().toISOString();
+            this.persistQueueSnapshot();
+            if (!hasChildren) {
+              this.updateParentProgress(next.parentId);
+            }
+          } catch (error) {
+            next.status = "failed";
+            next.error = toErrorMessage(error);
+            next.updatedAt = new Date().toISOString();
+            this.persistQueueSnapshot();
+            this.updateParentProgress(next.parentId);
+            await this.releaseQueueConnection(next.siteId);
+          }
           next = this.queue.find((item) => item.status === "pending");
           continue;
         }
@@ -1557,6 +1918,7 @@ export class FileAssistantHandler {
           next.error = "Missing site configuration for transfer";
           next.updatedAt = new Date().toISOString();
           this.persistQueueSnapshot();
+          this.updateParentProgress(next.parentId);
           next = this.queue.find((item) => item.status === "pending");
           continue;
         }
@@ -1569,6 +1931,7 @@ export class FileAssistantHandler {
             currentTask.status = "cancelled";
             currentTask.updatedAt = new Date().toISOString();
             this.persistQueueSnapshot();
+            this.updateParentProgress(currentTask.parentId);
             next = this.queue.find((item) => item.status === "pending");
             continue;
           }
@@ -1583,6 +1946,19 @@ export class FileAssistantHandler {
           this.persistQueueSnapshot();
 
           if (currentTask.direction === "upload") {
+            const uploadConflict = await this.resolveFileConflict(
+              currentTask,
+              connection.adapter,
+            );
+            if (uploadConflict === "skip") {
+              currentTask.status = "skipped";
+              currentTask.error = undefined;
+              currentTask.updatedAt = new Date().toISOString();
+              this.persistQueueSnapshot();
+              this.updateParentProgress(currentTask.parentId);
+              next = this.queue.find((item) => item.status === "pending");
+              continue;
+            }
             await this.ensureRemoteParentDirectory(
               connection.adapter,
               path.posix.dirname(currentTask.targetPath),
@@ -1605,6 +1981,19 @@ export class FileAssistantHandler {
               },
             );
           } else {
+            const downloadConflict = await this.resolveFileConflict(
+              currentTask,
+              connection.adapter,
+            );
+            if (downloadConflict === "skip") {
+              currentTask.status = "skipped";
+              currentTask.error = undefined;
+              currentTask.updatedAt = new Date().toISOString();
+              this.persistQueueSnapshot();
+              this.updateParentProgress(currentTask.parentId);
+              next = this.queue.find((item) => item.status === "pending");
+              continue;
+            }
             await ensureLocalDirectory(path.dirname(currentTask.targetPath));
             await connection.adapter.downloadFile(
               currentTask.sourcePath,
@@ -1637,6 +2026,7 @@ export class FileAssistantHandler {
           currentTask.error = wasCancelled ? undefined : toErrorMessage(error);
           currentTask.updatedAt = new Date().toISOString();
           this.persistQueueSnapshot();
+          this.updateParentProgress(currentTask.parentId);
           await this.releaseQueueConnection(currentTask.siteId);
         } finally {
           if (this.activeQueueTransfer?.queueItemId === currentTask.id) {
@@ -1658,20 +2048,28 @@ export class FileAssistantHandler {
     if (!parent) return;
     const children = this.queue.filter((item) => item.parentId === parentId);
     if (children.length === 0) return;
-    const completed = children.filter(
-      (item) => item.status === "completed",
-    ).length;
+    const completed = children.filter((item) => item.status === "completed");
+    const skipped = children.filter((item) => item.status === "skipped");
+    const terminal = children.filter((item) =>
+      ["completed", "failed", "cancelled", "interrupted", "skipped"].includes(
+        item.status,
+      ),
+    );
     const failed = children.filter((item) => item.status === "failed").length;
-    parent.progress = Math.round((completed / children.length) * 100);
+    parent.progress = Math.round((terminal.length / children.length) * 100);
     parent.updatedAt = new Date().toISOString();
-    if (completed === children.length) {
-      parent.status = "completed";
-      parent.progress = 100;
-    } else if (failed > 0) {
+    parent.error = undefined;
+    if (failed > 0) {
       parent.status = "failed";
       parent.error = "Some child transfers failed";
+    } else if (terminal.length === children.length) {
+      parent.status =
+        completed.length === 0 && skipped.length > 0 ? "skipped" : "completed";
+      parent.progress = 100;
     } else if (children.some((item) => item.status === "running")) {
       parent.status = "running";
+    } else if (children.some((item) => item.status === "pending")) {
+      parent.status = "pending";
     }
     this.persistQueueSnapshot();
   }
@@ -1811,7 +2209,7 @@ export class FileAssistantHandler {
     appStore?.set?.(fileAssistantLastSession, snapshot);
   }
 
-  private getSessionSnapshot() {
+  private readSessionSnapshot() {
     return (
       ((appStore?.get?.(fileAssistantLastSession, null) ||
         null) as FileAssistantSessionSnapshot | null) || null
@@ -1819,7 +2217,7 @@ export class FileAssistantHandler {
   }
 
   private markSessionManuallyDisconnected(siteId: string) {
-    const current = this.getSessionSnapshot();
+    const current = this.readSessionSnapshot();
     if (!current || current.siteId !== siteId) {
       return;
     }
