@@ -2248,7 +2248,7 @@ export const Tools = () => {
     ],
   );
 
-  const handleChooseLocalDirectory = async () => {
+  const handleChooseLocalDirectory = useCallback(async () => {
     const selectedPath = await fileAssistantIpc.selectLocalDirectory();
     if (!selectedPath) return;
     if (activeSite) {
@@ -2256,7 +2256,12 @@ export const Tools = () => {
     }
     resetNavigationStacks();
     await loadLocal(selectedPath);
-  };
+  }, [activeSite, loadLocal, resetNavigationStacks, updateSite]);
+
+  const handleChooseLocalDirectoryFromMenu = useCallback(async () => {
+    setIsLocalPathMenuOpen(false);
+    await handleChooseLocalDirectory();
+  }, [handleChooseLocalDirectory]);
 
   const handleUseCurrentRemoteDirectory = () => {
     if (!activeSite) {
@@ -4140,6 +4145,23 @@ export const Tools = () => {
         >
           <PushpinFilled />
           <span>{t("tools.fileAssistant.localPathMenu.pinCurrent")}</span>
+        </button>
+
+        <button
+          type="button"
+          className="tools-proto-local-path-menu__action"
+          onMouseDown={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+          }}
+          onClick={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            void handleChooseLocalDirectoryFromMenu();
+          }}
+        >
+          <FolderOpenOutlined />
+          <span>{t("tools.fileAssistant.localPathMenu.chooseDirectory")}</span>
         </button>
 
         {isWindowsPlatform ? (

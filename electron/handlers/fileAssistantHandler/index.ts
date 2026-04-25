@@ -267,6 +267,7 @@ const isPermissionDeniedError = (error: unknown) => {
     "code" in error &&
     (error.code === "EPERM" ||
       error.code === "EACCES" ||
+      error.code === "EBUSY" ||
       error.code === "EISDIR")
   );
 };

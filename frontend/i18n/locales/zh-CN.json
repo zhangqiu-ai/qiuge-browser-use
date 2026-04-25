@@ -295,6 +295,7 @@
       },
       "localPathMenu": {
         "pinCurrent": "固定当前路径",
+        "chooseDirectory": "系统选择目录",
         "systemDrives": "系统盘符",
         "shortcutSection": "我的快捷路径",
         "emptyDrives": "未检测到可用盘符",

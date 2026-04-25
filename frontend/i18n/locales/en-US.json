@@ -295,6 +295,7 @@
       },
       "localPathMenu": {
         "pinCurrent": "Pin Current Path",
+        "chooseDirectory": "Choose Folder",
         "systemDrives": "System Drives",
         "shortcutSection": "Saved Shortcuts",
         "emptyDrives": "No drives detected",
