@@ -18,6 +18,8 @@ import {
   ArrowLeftOutlined,
   ArrowRightOutlined,
   ArrowUpOutlined,
+  CaretDownOutlined,
+  CaretUpOutlined,
   CheckCircleFilled,
   ClockCircleFilled,
   CloudDownloadOutlined,
@@ -267,6 +269,66 @@ const reconcileFileEntrySelection = <T extends LocalEntry | RemoteEntry>(
     ? selectedEntries
     : nextSelectedEntries;
 };
+
+type FilePanelKey = "local" | "remote";
+type FilePanelSortDirection = "asc" | "desc";
+type FilePanelSortState = {
+  column: FileAssistantColumnKey;
+  direction: FilePanelSortDirection;
+};
+
+const getEntrySortValue = (
+  entry: LocalEntry | RemoteEntry,
+  column: FileAssistantColumnKey,
+) => {
+  if (column === "modifiedAt") {
+    const modifiedAt = entry.modifiedAt ? Date.parse(entry.modifiedAt) : 0;
+    return Number.isNaN(modifiedAt) ? 0 : modifiedAt;
+  }
+
+  if (column === "size") {
+    return entry.kind === "directory" ? -1 : entry.size || 0;
+  }
+
+  return entry.name;
+};
+
+const compareFileEntries = (
+  left: LocalEntry | RemoteEntry,
+  right: LocalEntry | RemoteEntry,
+  sortState: FilePanelSortState,
+) => {
+  const leftValue = getEntrySortValue(left, sortState.column);
+  const rightValue = getEntrySortValue(right, sortState.column);
+  const direction = sortState.direction === "asc" ? 1 : -1;
+  let result = 0;
+
+  if (typeof leftValue === "number" && typeof rightValue === "number") {
+    result = leftValue - rightValue;
+  } else {
+    result = String(leftValue).localeCompare(String(rightValue), "zh-CN", {
+      numeric: true,
+      sensitivity: "base",
+    });
+  }
+
+  if (result === 0 && sortState.column !== "name") {
+    result = left.name.localeCompare(right.name, "zh-CN", {
+      numeric: true,
+      sensitivity: "base",
+    });
+  }
+
+  return result * direction;
+};
+
+const sortFileEntries = <T extends LocalEntry | RemoteEntry>(
+  entries: T[],
+  sortState: FilePanelSortState,
+) =>
+  [...entries].sort((left, right) =>
+    compareFileEntries(left, right, sortState),
+  );
 
 type ActivePaneKey = "local" | "remote" | "favorite";
 type PreviewMode = "native-quick-look" | "modal";
@@ -842,6 +904,12 @@ export const Tools = () => {
   } | null>(null);
   const [localEntries, setLocalEntries] = useState<LocalEntry[]>([]);
   const [remoteEntries, setRemoteEntries] = useState<RemoteEntry[]>([]);
+  const [filePanelSort, setFilePanelSort] = useState<
+    Record<FilePanelKey, FilePanelSortState>
+  >({
+    local: { column: "name", direction: "asc" },
+    remote: { column: "name", direction: "asc" },
+  });
   const [selectedLocalEntries, setSelectedLocalEntries] = useState<
     LocalEntry[]
   >([]);
@@ -1123,18 +1191,24 @@ export const Tools = () => {
 
   const filteredLocalEntries = useMemo(
     () =>
-      localEntries.filter((entry) =>
-        matchesSearch(searchTokens, entry.name, entry.path),
+      sortFileEntries(
+        localEntries.filter((entry) =>
+          matchesSearch(searchTokens, entry.name, entry.path),
+        ),
+        filePanelSort.local,
       ),
-    [localEntries, searchTokens],
+    [filePanelSort.local, localEntries, searchTokens],
   );
 
   const filteredRemoteEntries = useMemo(
     () =>
-      remoteEntries.filter((entry) =>
-        matchesSearch(searchTokens, entry.name, entry.path),
+      sortFileEntries(
+        remoteEntries.filter((entry) =>
+          matchesSearch(searchTokens, entry.name, entry.path),
+        ),
+        filePanelSort.remote,
       ),
-    [remoteEntries, searchTokens],
+    [filePanelSort.remote, remoteEntries, searchTokens],
   );
 
   const sortedQueueItems = useMemo(
@@ -1572,6 +1646,27 @@ export const Tools = () => {
       window.addEventListener("mouseup", handleMouseUp);
     },
     [clampColumnWidth, fileAssistantColumnWidths, setFileAssistantColumnWidth],
+  );
+
+  const handleFilePanelSort = useCallback(
+    (target: FilePanelKey, column: FileAssistantColumnKey) => {
+      setFilePanelSort((current) => {
+        const currentSort = current[target];
+        const nextDirection: FilePanelSortDirection =
+          currentSort.column === column && currentSort.direction === "asc"
+            ? "desc"
+            : "asc";
+
+        return {
+          ...current,
+          [target]: {
+            column,
+            direction: nextDirection,
+          },
+        };
+      });
+    },
+    [],
   );
 
   const markScrollActivity = useCallback(
@@ -4664,6 +4759,7 @@ export const Tools = () => {
       pathSegments.length > 0 &&
       !shouldShowPathMenu;
     const isActivePanel = activePane === target;
+    const currentSort = filePanelSort[target];
 
     return (
       <section
@@ -4885,15 +4981,39 @@ export const Tools = () => {
                   <th
                     key={column}
                     className={`tools-proto-table__head tools-proto-table__head--${column}`}
+                    aria-sort={
+                      currentSort.column === column
+                        ? currentSort.direction === "asc"
+                          ? "ascending"
+                          : "descending"
+                        : "none"
+                    }
                   >
                     <div className="tools-proto-table__head-inner">
-                      <span>
-                        {column === "name"
-                          ? t("tools.fileAssistant.table.name")
-                          : column === "modifiedAt"
-                            ? t("tools.fileAssistant.table.modifiedAt")
-                            : t("tools.fileAssistant.table.size")}
-                      </span>
+                      <button
+                        type="button"
+                        className={`tools-proto-table__sort-button ${
+                          currentSort.column === column ? "is-active" : ""
+                        }`}
+                        onClick={() => handleFilePanelSort(target, column)}
+                      >
+                        <span>
+                          {column === "name"
+                            ? t("tools.fileAssistant.table.name")
+                            : column === "modifiedAt"
+                              ? t("tools.fileAssistant.table.modifiedAt")
+                              : t("tools.fileAssistant.table.size")}
+                        </span>
+                        <span className="tools-proto-table__sort-icon">
+                          {currentSort.column === column ? (
+                            currentSort.direction === "asc" ? (
+                              <CaretUpOutlined />
+                            ) : (
+                              <CaretDownOutlined />
+                            )
+                          ) : null}
+                        </span>
+                      </button>
                       <span
                         className="tools-proto-table__resizer"
                         onMouseDown={(event) =>

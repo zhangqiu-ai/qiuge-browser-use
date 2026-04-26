@@ -1,5 +1,10 @@
-import { useEffect, useRef, useState } from "react";
-import OpenSeadragon from "openseadragon";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+  type WheelEvent,
+} from "react";
 import FilerobotImageEditor, {
   TABS,
   TOOLS,
@@ -29,39 +34,32 @@ export const ImageWorkbenchEditor = ({
   onSaveDataUrl,
   labels,
 }: ImageWorkbenchEditorProps) => {
-  const viewerRef = useRef<HTMLDivElement | null>(null);
   const getCurrentImgDataFnRef = useRef<getCurrentImgDataFunction | undefined>(
     undefined,
   );
+  const imageDragStartRef = useRef<{
+    pointerId: number;
+    clientX: number;
+    clientY: number;
+    offsetX: number;
+    offsetY: number;
+  } | null>(null);
   const [mode, setMode] = useState<"view" | "edit">("view");
   const [error, setError] = useState("");
+  const [viewScale, setViewScale] = useState(1);
+  const [viewOffset, setViewOffset] = useState({ x: 0, y: 0 });
+  const [isImageDragging, setIsImageDragging] = useState(false);
   const extension = displayName.split(".").pop()?.toLowerCase() || "png";
-  const useNativeImage = /\.(gif|svg)($|\?)/i.test(displayName);
   const canOverwriteEditedImage = ["png", "jpg", "jpeg", "webp"].includes(
     extension,
   );
 
   useEffect(() => {
-    if (mode !== "view" || !viewerRef.current || useNativeImage) return;
-    const viewer = OpenSeadragon({
-      element: viewerRef.current,
-      prefixUrl: "",
-      showNavigationControl: true,
-      gestureSettingsMouse: {
-        clickToZoom: true,
-        dblClickToZoom: true,
-        scrollToZoom: true,
-      },
-      tileSources: {
-        type: "image",
-        url: previewUrl,
-      },
-    });
-
-    return () => {
-      viewer.destroy();
-    };
-  }, [mode, previewUrl, useNativeImage]);
+    setViewScale(1);
+    setViewOffset({ x: 0, y: 0 });
+    setIsImageDragging(false);
+    imageDragStartRef.current = null;
+  }, [previewUrl]);
 
   const saveImage = async (saveAs = false) => {
     const getCurrentImgData = getCurrentImgDataFnRef.current;
@@ -90,6 +88,46 @@ export const ImageWorkbenchEditor = ({
       return;
     }
     await onSaveDataUrl(dataUrl, saveAs || !canOverwriteEditedImage);
+  };
+
+  const handleViewerWheel = (event: WheelEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    const nextScaleDelta = event.deltaY < 0 ? 0.16 : -0.16;
+    setViewScale((currentScale) =>
+      Math.min(8, Math.max(0.2, currentScale + nextScaleDelta)),
+    );
+  };
+
+  const handleViewerPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    event.currentTarget.setPointerCapture(event.pointerId);
+    imageDragStartRef.current = {
+      pointerId: event.pointerId,
+      clientX: event.clientX,
+      clientY: event.clientY,
+      offsetX: viewOffset.x,
+      offsetY: viewOffset.y,
+    };
+    setIsImageDragging(true);
+  };
+
+  const handleViewerPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    const dragStart = imageDragStartRef.current;
+    if (!dragStart || dragStart.pointerId !== event.pointerId) {
+      return;
+    }
+
+    setViewOffset({
+      x: dragStart.offsetX + event.clientX - dragStart.clientX,
+      y: dragStart.offsetY + event.clientY - dragStart.clientY,
+    });
+  };
+
+  const handleViewerPointerEnd = (event: PointerEvent<HTMLDivElement>) => {
+    const dragStart = imageDragStartRef.current;
+    if (dragStart?.pointerId === event.pointerId) {
+      imageDragStartRef.current = null;
+      setIsImageDragging(false);
+    }
   };
 
   return (
@@ -166,14 +204,27 @@ export const ImageWorkbenchEditor = ({
             previewPixelRatio={window.devicePixelRatio || 1}
           />
         </div>
-      ) : useNativeImage ? (
-        <img
-          className="tools-proto-preview__image"
-          src={previewUrl}
-          alt={displayName}
-        />
       ) : (
-        <div ref={viewerRef} className="tools-workbench-editor__image-viewer" />
+        <div
+          className={`tools-workbench-editor__image-viewer ${
+            isImageDragging ? "is-dragging" : ""
+          }`}
+          onWheel={handleViewerWheel}
+          onPointerDown={handleViewerPointerDown}
+          onPointerMove={handleViewerPointerMove}
+          onPointerUp={handleViewerPointerEnd}
+          onPointerCancel={handleViewerPointerEnd}
+        >
+          <img
+            className="tools-workbench-editor__image-viewer-image"
+            src={previewUrl}
+            alt={displayName}
+            draggable={false}
+            style={{
+              transform: `translate(${viewOffset.x}px, ${viewOffset.y}px) scale(${viewScale})`,
+            }}
+          />
+        </div>
       )}
     </div>
   );

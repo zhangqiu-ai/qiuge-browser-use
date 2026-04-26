@@ -133,7 +133,7 @@ Error: Cannot find module '.prisma/client/default'
 ## 快速预览前端依赖约束
 
 - 工具页的 Windows-first 快速预览当前依赖 `pdfjs-dist`、`docx-preview` 与 `react-syntax-highlighter`。
-- 文件工作台新增依赖 `@monaco-editor/react`、`monaco-editor`、`markdown-it`、`openseadragon`、`react-filerobot-image-editor`、`react-konva`、`video.js` 与 `wavesurfer.js`。这些依赖必须保持在工作台组件中按需加载，不能回到 Tools 页顶层静态引入，否则会重新放大 renderer 启动包和 Windows 长时间运行内存压力。
+- 文件工作台新增依赖 `@monaco-editor/react`、`monaco-editor`、`markdown-it`、`react-filerobot-image-editor`、`react-konva`、`video.js` 与 `wavesurfer.js`。这些依赖必须保持在工作台组件中按需加载，不能回到 Tools 页顶层静态引入，否则会重新放大 renderer 启动包和 Windows 长时间运行内存压力。
 - Monaco 必须使用本地打包的 worker 资源，不能依赖默认远程加载器；`local-media` 协议 URL 必须使用 `local-media://file/<encoded-path>` 形态，避免 Windows 盘符被解析为非法 host 导致 PDF、DOCX、图片和媒体文件在 packaged 环境中无法读取。
 - 音视频基础修整通过运行时 `ffmpeg` 命令执行。若要在 Windows 安装包中内置 FFmpeg，必须先锁定许可证可接受的构建，并把可执行文件作为 sidecar 资源纳入打包清单；在未内置前，媒体导出只应在检测到系统可用 FFmpeg 时启用。
 - 这些重型预览依赖必须继续保持按需加载，不允许再通过静态顶层 import 把它们直接拉进主 renderer 启动包；否则在 Windows 生产环境中容易放大长期运行下的 renderer 内存压力，最终表现为黑屏或 renderer 丢失。

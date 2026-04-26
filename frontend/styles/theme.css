@@ -2626,7 +2626,26 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 }
 
 .tools-workbench-editor__image-viewer {
+  display: grid;
+  overflow: hidden;
+  place-items: center;
   background: color-mix(in srgb, var(--surface-2) 72%, transparent);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.tools-workbench-editor__image-viewer.is-dragging {
+  cursor: grabbing;
+}
+
+.tools-workbench-editor__image-viewer-image {
+  max-width: 100%;
+  max-height: min(62vh, 680px);
+  object-fit: contain;
+  transform-origin: center;
+  transition: transform 120ms ease-out;
+  will-change: transform;
 }
 
 .tools-workbench-editor__image-editor {
@@ -3285,6 +3304,34 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   min-height: 18px;
   padding-right: 12px;
   white-space: nowrap;
+}
+
+.tools-proto-table__sort-button {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+  border: none;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.tools-proto-table__sort-button:hover,
+.tools-proto-table__sort-button.is-active {
+  color: var(--text-primary);
+}
+
+.tools-proto-table__sort-icon {
+  display: inline-flex;
+  width: 12px;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  font-size: 10px;
 }
 
 .tools-proto-table__resizer {
