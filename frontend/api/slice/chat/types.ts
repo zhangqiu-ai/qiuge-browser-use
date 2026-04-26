@@ -11,6 +11,13 @@ export interface PaginationParams {
   before?: string;
 }
 
+export interface ChatSearchParams {
+  query: string;
+  limit?: number;
+  chat_id?: string;
+  chat_type?: "private" | "group";
+}
+
 // 消息类型枚举
 export type MessageType =
   | "text"
@@ -193,6 +200,55 @@ export interface ChatListItem {
   is_dissolved?: boolean;
   dissolved_at?: string;
   member_count?: number;
+}
+
+export interface ChatSearchConversationResult {
+  chat_id: string;
+  chat_type: "private" | "group";
+  name: string;
+  avatar?: string;
+  last_message?: string;
+  last_message_time?: string;
+  unread_count: number;
+  is_pinned: boolean;
+  is_muted: boolean;
+  member_count?: number;
+}
+
+export interface ChatSearchContactResult {
+  user_id: string;
+  name: string;
+  avatar?: string;
+  username?: string;
+  employee_id?: string;
+}
+
+export interface ChatSearchGroupResult {
+  group_id: string;
+  name: string;
+  avatar?: string;
+  member_count: number;
+  announcement?: string;
+}
+
+export interface ChatSearchMessageResult {
+  message_id: string;
+  chat_id: string;
+  chat_type: "private" | "group";
+  chat_name: string;
+  chat_avatar?: string;
+  sender_name: string;
+  sender_avatar?: string;
+  content: string;
+  created_at: string;
+  matched_text: string;
+}
+
+export interface ChatSearchResponse {
+  conversations: ChatSearchConversationResult[];
+  contacts: ChatSearchContactResult[];
+  groups: ChatSearchGroupResult[];
+  messages: ChatSearchMessageResult[];
 }
 
 // 文件上传响应

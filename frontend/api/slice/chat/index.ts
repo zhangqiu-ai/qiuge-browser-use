@@ -13,6 +13,8 @@ import type {
   ApiResponse,
   PaginationParams,
   DeliveryAckPayload,
+  ChatSearchParams,
+  ChatSearchResponse,
 } from "./types";
 
 // 聊天消息API
@@ -29,6 +31,13 @@ export const chatMessageApi = {
   ): Promise<ApiResponse<ChatMessagesResponse>> =>
     myAxios.get(`${config.apiPaths.chat.getMessages}/${chatId}`, {
       params: { chat_type: chatType, ...params },
+    }),
+
+  search: (
+    params: ChatSearchParams,
+  ): Promise<ApiResponse<ChatSearchResponse>> =>
+    myAxios.get(config.apiPaths.chat.search, {
+      params,
     }),
 
   // 标记消息已读

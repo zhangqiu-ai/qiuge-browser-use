@@ -1,7 +1,6 @@
-import { Tray, Menu, BrowserWindow } from "electron";
+import { BrowserWindow, Menu, Tray, nativeImage } from "electron";
 import path from "path";
 
-// 定义扩展的App类型
 interface ElectronApp {
   isQuitting: boolean;
   quit: () => void;
@@ -10,14 +9,81 @@ interface ElectronApp {
 }
 
 let tray: Tray | null = null;
+let trayIconImage: Electron.NativeImage | null = null;
+let trayBlankImage: Electron.NativeImage | null = null;
+let trackedWindow: BrowserWindow | null = null;
+let unreadBlinkTimer: NodeJS.Timeout | null = null;
+let unreadVisible = true;
+
+const BLANK_ICON_DATA_URL =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAQAAAC1+jfqAAAADElEQVR42mP8z8AARMAAAX8AAl8kY5QAAAAASUVORK5CYII=";
+
+const stopTrayBlinking = () => {
+  if (unreadBlinkTimer) {
+    clearInterval(unreadBlinkTimer);
+    unreadBlinkTimer = null;
+  }
+  unreadVisible = true;
+};
+
+const applyTrayImage = () => {
+  if (!tray || !trayIconImage || !trayBlankImage) {
+    return;
+  }
+  tray.setImage(unreadVisible ? trayIconImage : trayBlankImage);
+};
+
+export const syncChatUnreadState = (payload: {
+  totalUnreadCount: number;
+  mutedUnreadCount: number;
+}) => {
+  if (!tray) {
+    return { success: false };
+  }
+
+  const totalUnreadCount = Math.max(0, payload.totalUnreadCount || 0);
+  const mutedUnreadCount = Math.max(0, payload.mutedUnreadCount || 0);
+
+  tray.setToolTip(
+    totalUnreadCount > 0
+      ? `秋割助手 · ${totalUnreadCount} 条未读消息`
+      : "秋割助手",
+  );
+
+  if (trackedWindow && process.platform === "win32") {
+    trackedWindow.flashFrame(totalUnreadCount > 0);
+  }
+
+  stopTrayBlinking();
+
+  if (mutedUnreadCount > 0) {
+    unreadBlinkTimer = setInterval(() => {
+      unreadVisible = !unreadVisible;
+      applyTrayImage();
+    }, 700);
+  } else {
+    unreadVisible = true;
+    applyTrayImage();
+  }
+
+  return {
+    success: true,
+    totalUnreadCount,
+    mutedUnreadCount,
+  };
+};
 
 export const createTray = (app: ElectronApp, mainWindow: BrowserWindow) => {
   if (tray) {
     tray.destroy();
+    stopTrayBlinking();
   }
 
-  const trayIcon = path.join(app.getAppPath(), "icon.png");
-  tray = new Tray(trayIcon);
+  const trayIconPath = path.join(app.getAppPath(), "icon.png");
+  trayIconImage = nativeImage.createFromPath(trayIconPath);
+  trayBlankImage = nativeImage.createFromDataURL(BLANK_ICON_DATA_URL);
+  tray = new Tray(trayIconImage);
+  trackedWindow = mainWindow;
 
   const updateContextMenu = () => {
     const contextMenu = Menu.buildFromTemplate([
@@ -36,31 +102,21 @@ export const createTray = (app: ElectronApp, mainWindow: BrowserWindow) => {
         },
       },
     ]);
-    if (tray) {
-      tray.setContextMenu(contextMenu);
-    }
+    tray?.setContextMenu(contextMenu);
   };
 
   updateContextMenu();
-
   tray.setToolTip("秋割助手");
 
   tray.on("click", () => {
-    if (
-      mainWindow &&
-      typeof mainWindow.hide === "function" &&
-      typeof mainWindow.show === "function"
-    ) {
-      if (mainWindow.isVisible()) {
-        mainWindow.hide();
-      } else {
-        mainWindow.show();
-        mainWindow.focus();
-      }
-    } else {
-      console.error(
-        "mainWindow is not defined or is not a valid BrowserWindow instance",
-      );
+    if (!trackedWindow) {
+      return;
     }
+    if (trackedWindow.isVisible()) {
+      trackedWindow.hide();
+      return;
+    }
+    trackedWindow.show();
+    trackedWindow.focus();
   });
 };

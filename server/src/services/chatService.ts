@@ -8,6 +8,7 @@ import type {
   ChatAttachmentMeta,
   ChatDeliveryAckPayload,
   ChatListItem,
+  ChatSearchResponse,
   ChatMessageCreate,
   ChatType,
   ChatWsHelper,
@@ -628,6 +629,307 @@ export class ChatService {
     }
 
     return { data, count: data.length };
+  }
+
+  async search(
+    currentUserId: string,
+    query: string,
+    options?: {
+      limit?: number;
+      chatId?: string;
+      chatType?: ChatType;
+    },
+  ): Promise<ChatSearchResponse> {
+    const normalizedQuery = this.normalizeSearchQuery(query);
+    if (!normalizedQuery) {
+      return {
+        conversations: [],
+        contacts: [],
+        groups: [],
+        messages: [],
+      };
+    }
+
+    const limit = Math.min(Math.max(options?.limit || 6, 1), 20);
+    const scopedChatId = options?.chatId;
+    const scopedChatType =
+      options?.chatType === "group" || options?.chatType === "private"
+        ? options.chatType
+        : undefined;
+    const isScopedSearch = Boolean(scopedChatId && scopedChatType);
+
+    const conversationsPromise = isScopedSearch
+      ? Promise.resolve<{ data: ChatListItem[]; count: number }>({
+          data: [],
+          count: 0,
+        })
+      : this.getChatList(currentUserId);
+
+    const contactsPromise = isScopedSearch
+      ? Promise.resolve([])
+      : this.prisma.user.findMany({
+          where: {
+            is_active: true,
+            id: { not: currentUserId },
+            OR: [
+              { nickname: { contains: query } },
+              { username: { contains: query } },
+              { employee_id: { contains: query } },
+            ],
+          },
+          select: {
+            id: true,
+            nickname: true,
+            username: true,
+            avatar: true,
+            employee_id: true,
+          },
+          take: limit,
+          orderBy: { created_at: "desc" },
+        });
+
+    const groupsPromise = isScopedSearch
+      ? Promise.resolve([])
+      : this.prisma.chat_conversation.findMany({
+          where: {
+            chat_type: "group",
+            is_deleted: false,
+            members: {
+              some: {
+                user_id: currentUserId,
+                left_at: null,
+              },
+            },
+            OR: [
+              { name: { contains: query } },
+              { announcement: { contains: query } },
+            ],
+          },
+          select: {
+            id: true,
+            name: true,
+            avatar: true,
+            announcement: true,
+            members: {
+              where: { left_at: null },
+              select: { id: true },
+            },
+          },
+          take: limit,
+          orderBy: { updated_at: "desc" },
+        });
+
+    const messageWhere: Record<string, unknown> = {
+      is_deleted: false,
+      is_recalled: false,
+      OR: [
+        { content: { contains: query } },
+        { file_name: { contains: query } },
+        { reference_data: { contains: query } },
+      ],
+    };
+
+    if (isScopedSearch && scopedChatId && scopedChatType) {
+      if (scopedChatType === "group") {
+        messageWhere.conversation_id = scopedChatId;
+        messageWhere.conversation = {
+          members: {
+            some: {
+              user_id: currentUserId,
+              left_at: null,
+            },
+          },
+        };
+      } else {
+        messageWhere.sender_id = { in: [currentUserId, scopedChatId] };
+        messageWhere.receiver_id = { in: [currentUserId, scopedChatId] };
+      }
+    } else {
+      messageWhere.conversation = {
+        members: {
+          some: {
+            user_id: currentUserId,
+            left_at: null,
+          },
+        },
+      };
+    }
+
+    const messageRowsPromise = this.prisma.chat_message.findMany({
+      where: messageWhere,
+      select: {
+        id: true,
+        conversation_id: true,
+        sender_id: true,
+        receiver_id: true,
+        group_id: true,
+        content: true,
+        message_type: true,
+        file_url: true,
+        file_name: true,
+        file_size: true,
+        file_type: true,
+        task_id: true,
+        reference_type: true,
+        reference_id: true,
+        reference_data: true,
+        read_by: true,
+        is_deleted: true,
+        is_recalled: true,
+        local_id: true,
+        created_at: true,
+        updated_at: true,
+      },
+      orderBy: { created_at: "desc" },
+      take: limit * 3,
+    }) as Promise<DbMessage[]>;
+
+    const [conversationResult, contactUsers, groups, messageRows] =
+      await Promise.all([
+        conversationsPromise,
+        contactsPromise,
+        groupsPromise,
+        messageRowsPromise,
+      ]);
+
+    const conversations = conversationResult.data
+      .filter((item) =>
+        this.matchesSearchText(
+          normalizedQuery,
+          item.name,
+          item.last_message,
+          item.chat_type,
+        ),
+      )
+      .slice(0, limit);
+
+    const contactResults = contactUsers.map((user: any) => ({
+      user_id: user.id,
+      name: user.nickname || user.username || "用户",
+      avatar: this.toAvatarSrc(user.avatar),
+      username: user.username || undefined,
+      employee_id: user.employee_id || undefined,
+    }));
+
+    const groupResults = groups
+      .map((group: any) => ({
+        group_id: group.id,
+        name: group.name || "群聊",
+        avatar: this.toAvatarSrc(group.avatar),
+        member_count: Array.isArray(group.members) ? group.members.length : 0,
+        announcement: group.announcement || undefined,
+      }))
+      .slice(0, limit);
+
+    const conversationIds = [
+      ...new Set(messageRows.map((item) => item.conversation_id)),
+    ];
+    const userIds = [
+      ...new Set(
+        messageRows.flatMap(
+          (item) =>
+            [item.sender_id, item.receiver_id].filter(Boolean) as string[],
+        ),
+      ),
+    ];
+
+    const [conversationRecords, users] = await Promise.all([
+      conversationIds.length
+        ? this.prisma.chat_conversation.findMany({
+            where: {
+              id: { in: conversationIds },
+            },
+            select: {
+              id: true,
+              chat_type: true,
+              name: true,
+              avatar: true,
+              members: {
+                where: { left_at: null },
+                select: { user_id: true },
+              },
+            },
+          })
+        : Promise.resolve([]),
+      userIds.length
+        ? this.prisma.user.findMany({
+            where: { id: { in: userIds } },
+            select: {
+              id: true,
+              nickname: true,
+              username: true,
+              email: true,
+              avatar: true,
+            },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const userMap = new Map(users.map((user: any) => [user.id, user]));
+    const conversationMap = new Map(
+      conversationRecords.map((conversation: any) => [
+        conversation.id,
+        conversation,
+      ]),
+    );
+
+    const messageResults = messageRows
+      .map((messageRow) => {
+        const conversation = conversationMap.get(messageRow.conversation_id);
+        if (!conversation) return null;
+
+        const sender = userMap.get(messageRow.sender_id);
+        const privatePeerId =
+          conversation.chat_type === "private"
+            ? conversation.members.find(
+                (member: { user_id: string }) =>
+                  member.user_id !== currentUserId,
+              )?.user_id || currentUserId
+            : null;
+        const privatePeer = privatePeerId ? userMap.get(privatePeerId) : null;
+        const preview = this.formatMessageSearchPreview(messageRow);
+        const matchedText = this.extractSearchMatch(
+          normalizedQuery,
+          messageRow.content,
+          messageRow.file_name,
+          preview,
+        );
+
+        return {
+          message_id: messageRow.id,
+          chat_id:
+            conversation.chat_type === "private"
+              ? privatePeerId || messageRow.conversation_id
+              : messageRow.conversation_id,
+          chat_type: conversation.chat_type === "group" ? "group" : "private",
+          chat_name:
+            conversation.chat_type === "group"
+              ? conversation.name || "群聊"
+              : privatePeer?.nickname ||
+                privatePeer?.username ||
+                privatePeer?.email ||
+                "用户",
+          chat_avatar:
+            conversation.chat_type === "group"
+              ? this.toAvatarSrc(conversation.avatar)
+              : this.toAvatarSrc(privatePeer?.avatar),
+          sender_name:
+            sender?.nickname || sender?.username || sender?.email || "用户",
+          sender_avatar: this.toAvatarSrc(sender?.avatar),
+          content: preview,
+          created_at: messageRow.created_at.toISOString(),
+          matched_text: matchedText,
+        };
+      })
+      .filter(Boolean)
+      .slice(0, limit) as ChatSearchResponse["messages"];
+
+    return {
+      conversations,
+      contacts: contactResults,
+      groups: groupResults,
+      messages: messageResults,
+    };
   }
 
   async getMessages(
@@ -1925,6 +2227,57 @@ export class ChatService {
     if (message.content) return message.content;
     if (message.file_name) return `[文件] ${message.file_name}`;
     return `[${message.message_type}]`;
+  }
+
+  private normalizeSearchQuery(query: string): string {
+    return query.trim().toLowerCase();
+  }
+
+  private matchesSearchText(
+    normalizedQuery: string,
+    ...values: Array<string | null | undefined>
+  ): boolean {
+    return values.some((value) =>
+      String(value || "")
+        .toLowerCase()
+        .includes(normalizedQuery),
+    );
+  }
+
+  private formatMessageSearchPreview(message: DbMessage): string {
+    if (message.content?.trim()) {
+      return message.content.trim();
+    }
+    if (message.file_name?.trim()) {
+      return `[文件] ${message.file_name.trim()}`;
+    }
+    if (message.reference_data) {
+      const referenceData = this.safeJsonObject(message.reference_data);
+      const title = String(referenceData.title || "").trim();
+      const modelName = String(referenceData.model_name || "").trim();
+      if (title && modelName) {
+        return `[${modelName}] ${title}`;
+      }
+      if (title) {
+        return title;
+      }
+    }
+    return `[${message.message_type}]`;
+  }
+
+  private extractSearchMatch(
+    normalizedQuery: string,
+    ...values: Array<string | null | undefined>
+  ): string {
+    const matchedValue =
+      values.find((value) =>
+        String(value || "")
+          .toLowerCase()
+          .includes(normalizedQuery),
+      ) ||
+      values.find(Boolean) ||
+      "";
+    return String(matchedValue).trim();
   }
 
   private safeJsonArray(value: string | null | undefined): string[] {

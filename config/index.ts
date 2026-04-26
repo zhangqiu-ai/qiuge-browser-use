@@ -489,6 +489,7 @@ const config = {
     },
     chat: {
       getMessages: "/api/v1/chat/messages",
+      search: "/api/v1/chat/search",
       getMessage: "/api/v1/chat/messages/{id}",
       createMessage: "/api/v1/chat/messages",
       updateMessage: "/api/v1/chat/messages/{id}",
@@ -594,6 +595,7 @@ const config = {
       activateServerProfile: "activateServerProfile",
       testServerProfile: "testServerProfile",
       getActiveServerProfile: "getActiveServerProfile",
+      syncChatUnreadState: "syncChatUnreadState",
     },
     httpKeys: {
       HTTPRequestStatus: "HTTPRequestStatus",

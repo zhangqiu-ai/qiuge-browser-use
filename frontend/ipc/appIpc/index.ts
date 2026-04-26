@@ -184,4 +184,14 @@ export const appIpc = {
       options,
     );
   },
+
+  syncChatUnreadState: async (payload: {
+    totalUnreadCount: number;
+    mutedUnreadCount: number;
+  }) => {
+    return await window.ipcRenderer.invoke(
+      appKeys.syncChatUnreadState,
+      payload,
+    );
+  },
 };

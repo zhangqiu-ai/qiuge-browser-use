@@ -225,6 +225,17 @@ export default function LoadingScreen({
           padding: 52px;
         }
 
+        .welcome-copy {
+          min-width: 0;
+        }
+
+        .welcome-title {
+          white-space: nowrap;
+          text-wrap: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+
         .welcome-brand {
           display: flex;
           flex-direction: column;
@@ -244,6 +255,17 @@ export default function LoadingScreen({
           box-shadow:
             inset 0 1px 0 rgba(255,255,255,0.24),
             0 24px 50px rgba(30,64,175,0.18);
+        }
+
+        @media (max-width: 920px) {
+          .welcome-stage {
+            grid-template-columns: 1fr;
+          }
+
+          .welcome-title {
+            white-space: normal;
+            text-wrap: balance;
+          }
         }
 
         .welcome-mark-grid {

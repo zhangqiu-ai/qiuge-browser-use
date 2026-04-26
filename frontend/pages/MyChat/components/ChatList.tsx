@@ -4,7 +4,6 @@ import {
   Button,
   Dropdown,
   Empty,
-  Input,
   type MenuProps,
   Modal,
   Typography,
@@ -13,12 +12,12 @@ import {
   EditOutlined,
   PlusOutlined,
   PushpinOutlined,
-  SearchOutlined,
   TeamOutlined,
 } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import { useChatStore } from "../../../stores";
 import { CreateGroupChatModal } from "./CreateGroupChatModal";
+import { GlobalChatSearch } from "./GlobalChatSearch";
 
 const { Text } = Typography;
 
@@ -32,7 +31,6 @@ interface ChatListProps {
 export const ChatList = memo<ChatListProps>(
   ({ onSelectChat, selectedChatId }) => {
     const { t } = useTranslation();
-    const [searchText, setSearchText] = useState("");
     const [activeFilter, setActiveFilter] = useState<ChatFilter>("all");
     const [showCreateGroupModal, setShowCreateGroupModal] = useState(false);
     const { chats, deleteChat, muteChat, pinChat } = useChatStore();
@@ -63,16 +61,7 @@ export const ChatList = memo<ChatListProps>(
     };
 
     const visibleChats = useMemo(() => {
-      const normalized = searchText.trim().toLowerCase();
-      const filtered = chats.filter((chat) => {
-        if (!normalized) return true;
-        return (
-          chat.name.toLowerCase().includes(normalized) ||
-          chat.lastMessage.toLowerCase().includes(normalized)
-        );
-      });
-
-      const filterMatched = filtered.filter((chat) => {
+      const filterMatched = chats.filter((chat) => {
         if (activeFilter === "unread") return chat.unreadCount > 0;
         if (activeFilter === "flagged") return chat.isPinned;
         return true;
@@ -81,7 +70,7 @@ export const ChatList = memo<ChatListProps>(
       const pinned = filterMatched.filter((chat) => chat.isPinned);
       const regular = filterMatched.filter((chat) => !chat.isPinned);
       return [...pinned, ...regular];
-    }, [activeFilter, chats, searchText]);
+    }, [activeFilter, chats]);
 
     const handleDeleteChat = (chat: (typeof chats)[0]) => {
       Modal.confirm({
@@ -156,15 +145,7 @@ export const ChatList = memo<ChatListProps>(
       <div className="my-chat-list">
         <div className="my-chat-list__top">
           <div className="my-chat-list__search-row">
-            <Input
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-              prefix={<SearchOutlined />}
-              suffix={<span className="my-chat-list__shortcut">⌘K</span>}
-              placeholder={t("myChat.searchPlaceholder")}
-              className="my-chat-list__search"
-              allowClear
-            />
+            <GlobalChatSearch onSelectChat={onSelectChat} />
             <Dropdown menu={createMenu} trigger={["click"]}>
               <Button
                 type="text"

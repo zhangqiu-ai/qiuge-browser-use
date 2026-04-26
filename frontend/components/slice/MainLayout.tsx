@@ -42,6 +42,7 @@ import config from "../../../config";
 import { CustomTitleBar } from "./CustomTitleBar";
 import { NotificationDropdown } from "./NotificationDropdown";
 import { UnreadMessagesDropdown } from "./UnreadMessagesDropdown";
+import { UnreadMessageDock } from "./UnreadMessageDock";
 import { rendererIpc } from "../../ipc";
 import {
   persistActiveAuthToCurrentServer,
@@ -127,6 +128,10 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
       ? navigationState.backgroundLocation
       : location;
   const isToolsRoute = shellLocation.pathname === config.routeKeys.tools.path;
+  const isChatWorkspaceRoute = shellLocation.pathname.startsWith(
+    config.routeKeys.myChat.path,
+  );
+  const isFullHeightContentRoute = isToolsRoute || isChatWorkspaceRoute;
   const navigate = useNavigate();
   const requireAuth = config.appConfig.requireAuth;
   const isElectronEnv = useGlobalStore((state) => state.runtimeEnv.isElectron);
@@ -592,12 +597,6 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
                 onClick: () => navigate(config.routeKeys.profile.path),
               },
               {
-                key: "settings",
-                icon: <SettingOutlined />,
-                label: t("settings"),
-                onClick: openSettingsModal,
-              },
-              {
                 type: "divider",
               },
               {
@@ -646,6 +645,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
     const collapsedChildRoutes = childRoutes.map((child) => ({
       key: child.key,
       name: t(child.name),
+      icon: child.icon,
       path: getRouteEntryPath(child, routeBasePath),
       isActive: currentMatch?.route.key === child.key,
     }));
@@ -709,6 +709,9 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
                     className={`theme-shell-subnav-item ${isChildSelected ? "is-active" : ""}`}
                     onClick={() => navigate(childPath)}
                   >
+                    <span className="theme-shell-subnav-item__icon">
+                      {child.icon || route.icon}
+                    </span>
                     <span className="truncate">{childLabel}</span>
                   </button>
                 );
@@ -754,6 +757,9 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
                     }`}
                     onClick={() => navigate(child.path)}
                   >
+                    <span className="theme-shell-subnav-item__icon">
+                      {child.icon || route.icon}
+                    </span>
                     <span className="truncate">{child.name}</span>
                   </button>
                 ))}
@@ -1017,7 +1023,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
             <main className="theme-shell-main min-w-0 flex-1 overflow-hidden pr-0 pb-3 pt-0 md:pr-0 md:pb-4 md:pt-0">
               <div
                 className={`theme-shell-content relative h-full overflow-x-hidden px-3 py-4 md:px-4 md:py-5 ${
-                  isToolsRoute
+                  isFullHeightContentRoute
                     ? "theme-shell-content--tools overflow-y-hidden"
                     : "overflow-y-auto"
                 }`}
@@ -1039,7 +1045,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
                     isSwitchingWorkspace
                       ? "pointer-events-none opacity-70 transition-opacity duration-200"
                       : "transition-opacity duration-200"
-                  } ${isToolsRoute ? "h-full" : ""}`}
+                  } ${isFullHeightContentRoute ? "h-full" : ""}`}
                   key={
                     contentResetKey ||
                     `${activeServerProfileId}:${shellLocation.pathname}`
@@ -1052,6 +1058,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
           </div>
         </div>
       </div>
+      {requireAuth && isLoggedIn ? <UnreadMessageDock /> : null}
     </div>
   );
 };

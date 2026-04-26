@@ -65,6 +65,7 @@ export class ChatRoutes {
     );
 
     this.router.get(apiPaths.chat.getChatList, this.getChatList.bind(this));
+    this.router.get(apiPaths.chat.search, this.search.bind(this));
     this.router.post(
       apiPaths.chat.createPrivateChat,
       this.createPrivateChat.bind(this),
@@ -161,6 +162,34 @@ export class ChatRoutes {
         return res.status(401).json({ error: "未认证" });
       }
       res.status(500).json({ error: "获取聊天列表失败" });
+    }
+  }
+
+  private async search(req: Request, res: Response) {
+    try {
+      const userId = this.getUserId(req);
+      const query = String(req.query.query || "").trim();
+      const limit = Number.parseInt(String(req.query.limit || "6"), 10) || 6;
+      const chatId = req.query.chat_id
+        ? String(req.query.chat_id).trim()
+        : undefined;
+      const rawChatType = String(req.query.chat_type || "").trim();
+      const chatType =
+        rawChatType === "group" || rawChatType === "private"
+          ? rawChatType
+          : undefined;
+
+      const result = await this.chatService.search(userId, query, {
+        limit,
+        chatId,
+        chatType,
+      });
+      res.json({ data: result });
+    } catch (error: any) {
+      if (error.message === "unauthorized") {
+        return res.status(401).json({ error: "未认证" });
+      }
+      res.status(500).json({ error: "聊天搜索失败" });
     }
   }
 

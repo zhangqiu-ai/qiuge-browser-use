@@ -14,8 +14,6 @@ import {
 } from "antd";
 import {
   MessageOutlined,
-  PhoneOutlined,
-  VideoCameraOutlined,
   UserAddOutlined,
   StarOutlined,
   MoreOutlined,
@@ -176,24 +174,24 @@ export const ContactDetailSidebar = memo<ContactDetailSidebarProps>(
               </Col>
               <Col span={12}>
                 <Button
-                  icon={<PhoneOutlined />}
+                  icon={<StarOutlined />}
                   size="large"
                   block
                   style={{ height: 48 }}
-                  onClick={() => message.info("语音通话功能开发中")}
+                  onClick={handleAddToFavorites}
                 >
-                  语音
+                  收藏联系人
                 </Button>
               </Col>
               <Col span={12}>
                 <Button
-                  icon={<VideoCameraOutlined />}
+                  icon={<UserAddOutlined />}
                   size="large"
                   block
                   style={{ height: 48 }}
-                  onClick={() => message.info("视频通话功能开发中")}
+                  onClick={handleAddFriend}
                 >
-                  视频
+                  添加好友
                 </Button>
               </Col>
               <Col span={12}>

@@ -202,6 +202,10 @@ interface ChatState {
   // 状态
   chats: Chat[];
   currentChat: Chat | null;
+  pendingFocusMessage: {
+    chatId: string;
+    messageId: string;
+  } | null;
   messages: Message[];
   chatList: ApiChatListItem[];
   isLoading: boolean;
@@ -305,6 +309,8 @@ interface ChatState {
   muteChat: (chatId: string, muted: boolean) => Promise<void>;
   deleteChat: (chatId: string, chatType: "private" | "group") => Promise<void>;
   setCurrentChat: (chatId: string) => void;
+  setPendingFocusMessage: (chatId: string, messageId: string) => void;
+  clearPendingFocusMessage: () => void;
 
   // 消息状态管理
   addTemporaryMessage: (message: Message) => void;
@@ -497,6 +503,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   // 初始状态
   chats: [],
   currentChat: null,
+  pendingFocusMessage: null,
   messages: [],
   chatList: [],
   isLoading: false,
@@ -1872,6 +1879,19 @@ export const useChatStore = create<ChatState>((set, get) => ({
     const { chats } = get();
     const chat = chats.find((c) => c.id === chatId);
     set({ currentChat: chat || null });
+  },
+
+  setPendingFocusMessage: (chatId: string, messageId: string) => {
+    set({
+      pendingFocusMessage: {
+        chatId,
+        messageId,
+      },
+    });
+  },
+
+  clearPendingFocusMessage: () => {
+    set({ pendingFocusMessage: null });
   },
 
   // 添加临时消息（用于立即显示正在上传的文件）

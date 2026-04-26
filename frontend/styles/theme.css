@@ -557,6 +557,9 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 
 .theme-shell-subnav-item {
   width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
   text-align: left;
   border-radius: 9px;
   background: transparent;
@@ -564,6 +567,19 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   padding: 6px 10px 6px 17px;
   font-size: 13px;
   line-height: 1.25;
+}
+
+.theme-shell-subnav-item__icon {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--surface-3) 54%, transparent);
+  color: var(--accent);
+  flex: 0 0 auto;
+  font-size: 12px;
 }
 
 .theme-shell-nav-item__label {
@@ -674,6 +690,126 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 .theme-shell-nav-flyout__child.is-active {
   background: color-mix(in srgb, var(--surface-3) 52%, transparent);
   color: var(--text-primary);
+}
+
+.unread-dock {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.unread-dock__panel {
+  width: min(320px, calc(100vw - 40px));
+  border: 1px solid var(--border-default);
+  border-radius: 20px;
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-elevated);
+  overflow: hidden;
+}
+
+.unread-dock__header {
+  padding: 14px 16px 10px;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.unread-dock__list {
+  max-height: min(40vh, 320px);
+  overflow: auto;
+  padding: 0 8px 8px;
+}
+
+.unread-dock__item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  text-align: left;
+  transition: background-color 160ms ease;
+}
+
+.unread-dock__item:hover {
+  background: color-mix(in srgb, var(--surface-3) 50%, transparent);
+}
+
+.unread-dock__meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.unread-dock__headline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.unread-dock__title {
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.unread-dock__time {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.unread-dock__desc {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.unread-dock__trigger {
+  width: 54px;
+  height: 54px;
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border-default));
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--surface-1) 94%, transparent);
+  box-shadow: var(--shadow-elevated);
+  color: var(--accent);
+}
+
+.unread-dock__trigger-icon {
+  width: 100%;
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+}
+
+.unread-dock__trigger.is-blinking {
+  animation: unread-dock-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes unread-dock-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    box-shadow: var(--shadow-elevated);
+  }
+  50% {
+    transform: scale(1.04);
+    box-shadow:
+      0 18px 36px color-mix(in srgb, var(--accent) 18%, transparent),
+      0 0 0 6px color-mix(in srgb, var(--accent) 10%, transparent);
+  }
 }
 
 .theme-workspace-chip {

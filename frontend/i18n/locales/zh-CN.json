@@ -851,6 +851,16 @@
   },
   "myChat": {
     "searchPlaceholder": "搜索会话",
+    "searchConversationPlaceholder": "搜索当前聊天记录",
+    "searchConversationEmpty": "输入关键词后显示当前聊天中的命中结果",
+    "searching": "正在搜索…",
+    "searchShortcut": "Ctrl K",
+    "searchSections": {
+      "conversations": "会话",
+      "contacts": "联系人",
+      "groups": "群聊",
+      "messages": "聊天记录"
+    },
     "filters": {
       "all": "全部",
       "unread": "未读",

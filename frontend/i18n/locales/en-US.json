@@ -851,6 +851,16 @@
   },
   "myChat": {
     "searchPlaceholder": "Search conversations",
+    "searchConversationPlaceholder": "Search this conversation",
+    "searchConversationEmpty": "Type to search matching records in the current conversation",
+    "searching": "Searching…",
+    "searchShortcut": "Ctrl K",
+    "searchSections": {
+      "conversations": "Conversations",
+      "contacts": "Contacts",
+      "groups": "Groups",
+      "messages": "Messages"
+    },
     "filters": {
       "all": "All",
       "unread": "Unread",

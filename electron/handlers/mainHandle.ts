@@ -13,6 +13,7 @@ import {
 import config from "../../config";
 import { NotificationData } from "./notificationHandler";
 import log from "../common/logger";
+import { syncChatUnreadState } from "../common";
 
 const DEBUG_RUN_ID = "pre-fix";
 
@@ -356,6 +357,19 @@ const mainHandle = (mainWindow: BrowserWindow) => {
   ipcMain.handle(appKeys.getActiveServerProfile, async () => {
     return await appHandler.getActiveServerProfile();
   });
+
+  ipcMain.handle(
+    appKeys.syncChatUnreadState,
+    async (
+      _event,
+      payload: { totalUnreadCount?: number; mutedUnreadCount?: number },
+    ) => {
+      return syncChatUnreadState({
+        totalUnreadCount: payload?.totalUnreadCount || 0,
+        mutedUnreadCount: payload?.mutedUnreadCount || 0,
+      });
+    },
+  );
 
   ipcMain.handle(appKeys.saveServerProfile, async (_event, profile: any) => {
     return await appHandler.saveServerProfile(profile);

@@ -62,6 +62,44 @@ export interface ChatListItem {
   member_count?: number;
 }
 
+export interface ChatSearchConversationResult extends ChatListItem {}
+
+export interface ChatSearchContactResult {
+  user_id: string;
+  name: string;
+  avatar?: string;
+  username?: string;
+  employee_id?: string;
+}
+
+export interface ChatSearchGroupResult {
+  group_id: string;
+  name: string;
+  avatar?: string;
+  member_count: number;
+  announcement?: string;
+}
+
+export interface ChatSearchMessageResult {
+  message_id: string;
+  chat_id: string;
+  chat_type: ChatType;
+  chat_name: string;
+  chat_avatar?: string;
+  sender_name: string;
+  sender_avatar?: string;
+  content: string;
+  created_at: string;
+  matched_text: string;
+}
+
+export interface ChatSearchResponse {
+  conversations: ChatSearchConversationResult[];
+  contacts: ChatSearchContactResult[];
+  groups: ChatSearchGroupResult[];
+  messages: ChatSearchMessageResult[];
+}
+
 export interface ChatGroupMember {
   id: string;
   username?: string;

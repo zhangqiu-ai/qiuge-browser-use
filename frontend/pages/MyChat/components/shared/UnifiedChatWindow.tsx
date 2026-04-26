@@ -101,6 +101,8 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
       loadMoreMessages,
       hasMoreMessages,
       isLoadingMoreMessages,
+      pendingFocusMessage,
+      clearPendingFocusMessage,
       groupSettingsMap,
       getGroupDetail,
     } = useChatStore();
@@ -116,6 +118,31 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
     const getChatMessages = () => {
       return messages.filter((msg) => msg.chatId === chatId);
     };
+
+    const ensureMessageVisible = useCallback(
+      async (messageId: string) => {
+        let attempts = 0;
+        const hasMessageLoaded = () =>
+          useChatStore
+            .getState()
+            .messages.some(
+              (message) =>
+                message.chatId === chatId && message.id === messageId,
+            );
+
+        while (!hasMessageLoaded() && attempts < 12) {
+          const state = useChatStore.getState();
+          if (!state.hasMoreMessages || state.isLoadingMoreMessages) {
+            break;
+          }
+          attempts += 1;
+          await loadMoreMessages(chatId, chatType);
+        }
+
+        jumpToMessageRef.current?.(messageId);
+      },
+      [chatId, chatType, loadMoreMessages],
+    );
 
     // 标记当前聊天的消息为已读的通用函数
     const markCurrentChatMessagesAsRead = useCallback(async () => {
@@ -237,6 +264,21 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
         markCurrentChatMessagesAsRead();
       }
     }, [messages, markCurrentChatMessagesAsRead]);
+
+    useEffect(() => {
+      if (!pendingFocusMessage || pendingFocusMessage.chatId !== chatId) {
+        return;
+      }
+
+      void ensureMessageVisible(pendingFocusMessage.messageId).finally(() => {
+        clearPendingFocusMessage();
+      });
+    }, [
+      chatId,
+      clearPendingFocusMessage,
+      ensureMessageVisible,
+      pendingFocusMessage,
+    ]);
 
     useEffect(() => {
       latestInputHeightRef.current = messageInputHeight;
@@ -746,7 +788,11 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
         )}
 
         {/* 聊天头部 */}
-        <UnifiedChatHeader currentChat={currentChatInfo} chatType={chatType} />
+        <UnifiedChatHeader
+          currentChat={currentChatInfo}
+          chatType={chatType}
+          onSelectSearchMessage={ensureMessageVisible}
+        />
 
         {/* 消息列表 */}
         <MessageList

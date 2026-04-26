@@ -15,14 +15,12 @@ import {
 import {
   DeleteOutlined,
   DownloadOutlined,
-  PhoneOutlined,
   PlusOutlined,
   MoreOutlined,
   SearchOutlined,
   TeamOutlined,
   UserOutlined,
   UserAddOutlined,
-  VideoCameraOutlined,
 } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import {
@@ -32,6 +30,7 @@ import {
 } from "../../../../stores";
 import { userService } from "../../../../api/slice/user";
 import type { Chat } from "../../../../stores/slice/useChatStore";
+import { ConversationSearchDrawer } from "../ConversationSearchDrawer";
 
 const { Text } = Typography;
 const { TextArea } = Input;
@@ -39,6 +38,7 @@ const { TextArea } = Input;
 interface UnifiedChatHeaderProps {
   currentChat: Chat;
   chatType: "private" | "group";
+  onSelectSearchMessage?: (messageId: string) => void | Promise<void>;
 }
 
 interface GroupMemberVM {
@@ -53,8 +53,9 @@ interface GroupMemberVM {
 }
 
 export const UnifiedChatHeader = memo<UnifiedChatHeaderProps>(
-  ({ currentChat, chatType }) => {
+  ({ currentChat, chatType, onSelectSearchMessage }) => {
     const { t } = useTranslation();
+    const [searchOpen, setSearchOpen] = useState(false);
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [membersOpen, setMembersOpen] = useState(false);
     const [groupDetail, setGroupDetail] = useState<any>(null);
@@ -353,18 +354,7 @@ export const UnifiedChatHeader = memo<UnifiedChatHeaderProps>(
               icon={<SearchOutlined />}
               className="my-chat-header__action"
               title={t("myChat.header.search")}
-            />
-            <Button
-              type="text"
-              icon={<PhoneOutlined />}
-              className="my-chat-header__action"
-              title={t("myChat.header.call")}
-            />
-            <Button
-              type="text"
-              icon={<VideoCameraOutlined />}
-              className="my-chat-header__action"
-              title={t("myChat.header.video")}
+              onClick={() => setSearchOpen(true)}
             />
             {chatType === "group" && (
               <Button
@@ -388,6 +378,16 @@ export const UnifiedChatHeader = memo<UnifiedChatHeaderProps>(
             />
           </div>
         </div>
+
+        <ConversationSearchDrawer
+          open={searchOpen}
+          chatId={currentChat.id}
+          chatType={chatType}
+          onClose={() => setSearchOpen(false)}
+          onSelectMessage={(messageId) => {
+            void onSelectSearchMessage?.(messageId);
+          }}
+        />
 
         <Drawer
           title="群聊设置"
