@@ -40,7 +40,6 @@ import {
   LoadingOutlined,
   PlusOutlined,
   PushpinFilled,
-  ReloadOutlined,
   SaveOutlined,
   ScissorOutlined,
   SearchOutlined,
@@ -144,6 +143,13 @@ const FILE_TABLE_COLUMN_LIMITS: Record<
   size: { min: 72, max: 160 },
 };
 
+const LOCAL_PANEL_AUTO_REFRESH_INTERVAL_MS = 4000;
+const REMOTE_PANEL_AUTO_REFRESH_INTERVAL_MS = 9000;
+
+type PanelLoadOptions = {
+  suppressError?: boolean;
+};
+
 const formatBytes = (value?: number) => {
   if (typeof value !== "number" || Number.isNaN(value)) {
     return "0 B";
@@ -223,6 +229,44 @@ const getParentPath = (value: string, target: "local" | "remote") => {
 const getEntrySizeLabel = (
   entry: Pick<LocalEntry, "kind" | "size"> | Pick<RemoteEntry, "kind" | "size">,
 ) => (entry.kind === "directory" ? "—" : formatBytes(entry.size));
+
+const areFileEntriesEqual = (
+  left: ReadonlyArray<LocalEntry | RemoteEntry>,
+  right: ReadonlyArray<LocalEntry | RemoteEntry>,
+) =>
+  left.length === right.length &&
+  left.every((entry, index) => {
+    const nextEntry = right[index];
+    return (
+      entry.path === nextEntry.path &&
+      entry.name === nextEntry.name &&
+      entry.kind === nextEntry.kind &&
+      entry.size === nextEntry.size &&
+      (entry.modifiedAt || "") === (nextEntry.modifiedAt || "") &&
+      (entry.permissionsSummary || "") === (nextEntry.permissionsSummary || "")
+    );
+  });
+
+const reconcileFileEntrySelection = <T extends LocalEntry | RemoteEntry>(
+  selectedEntries: T[],
+  nextEntries: T[],
+) => {
+  if (!selectedEntries.length) {
+    return selectedEntries;
+  }
+
+  const nextEntryByPath = new Map(
+    nextEntries.map((entry) => [entry.path, entry] as const),
+  );
+  const nextSelectedEntries = selectedEntries.flatMap((entry) => {
+    const nextEntry = nextEntryByPath.get(entry.path);
+    return nextEntry ? [nextEntry] : [];
+  });
+
+  return areFileEntriesEqual(selectedEntries, nextSelectedEntries)
+    ? selectedEntries
+    : nextSelectedEntries;
+};
 
 type ActivePaneKey = "local" | "remote" | "favorite";
 type PreviewMode = "native-quick-look" | "modal";
@@ -872,6 +916,8 @@ export const Tools = () => {
   >({});
   const isDraggingFavoritesResizerRef = useRef(false);
   const isDraggingLanResizerRef = useRef(false);
+  const isLocalAutoRefreshRunningRef = useRef(false);
+  const isRemoteAutoRefreshRunningRef = useRef(false);
   const favoritesWorkspaceRef = useRef<HTMLDivElement | null>(null);
   const lanWorkspaceRef = useRef<HTMLDivElement | null>(null);
   const toolsPageRef = useRef<HTMLDivElement | null>(null);
@@ -1629,43 +1675,87 @@ export const Tools = () => {
   }, [activeTool, closePreviewSession]);
 
   const loadLocal = useCallback(
-    async (targetPath?: string) => {
-      const result = (await fileAssistantIpc.listLocal(targetPath)) as {
-        currentPath: string;
-        entries: LocalEntry[];
-      };
-      localPathRef.current = result.currentPath;
-      setLocalPathInput(result.currentPath);
-      setLocalEntries(result.entries);
-      setConnectionState((current) => ({
-        connected: current?.connected || false,
-        localPath: result.currentPath,
-        remotePath: current?.remotePath || activeSite?.remotePath || "/",
-      }));
-      return result.currentPath;
+    async (targetPath?: string, options?: PanelLoadOptions) => {
+      try {
+        const result = (await fileAssistantIpc.listLocal(targetPath)) as {
+          currentPath: string;
+          entries: LocalEntry[];
+        };
+        localPathRef.current = result.currentPath;
+        setLocalPathInput(result.currentPath);
+        setLocalEntries((currentEntries) =>
+          areFileEntriesEqual(currentEntries, result.entries)
+            ? currentEntries
+            : result.entries,
+        );
+        setSelectedLocalEntries((currentEntries) =>
+          reconcileFileEntrySelection(currentEntries, result.entries),
+        );
+        setConnectionState((current) => {
+          const nextState = {
+            connected: current?.connected || false,
+            localPath: result.currentPath,
+            remotePath: current?.remotePath || activeSite?.remotePath || "/",
+          };
+          return current &&
+            current.connected === nextState.connected &&
+            current.localPath === nextState.localPath &&
+            current.remotePath === nextState.remotePath
+            ? current
+            : nextState;
+        });
+        return result.currentPath;
+      } catch (error) {
+        if (options?.suppressError) {
+          return localPathRef.current;
+        }
+        throw error;
+      }
     },
     [activeSite?.remotePath],
   );
 
   const loadRemote = useCallback(
-    async (targetPath?: string) => {
+    async (targetPath?: string, options?: PanelLoadOptions) => {
       if (!activeSite) return null;
-      const result = (await fileAssistantIpc.listRemote(
-        activeSite.id,
-        targetPath,
-      )) as {
-        currentPath: string;
-        entries: RemoteEntry[];
-      };
-      remotePathRef.current = result.currentPath;
-      setRemotePathInput(result.currentPath);
-      setRemoteEntries(result.entries);
-      setConnectionState((current) => ({
-        connected: current?.connected || false,
-        localPath: current?.localPath || activeSite.localPath || "",
-        remotePath: result.currentPath,
-      }));
-      return result.currentPath;
+      try {
+        const result = (await fileAssistantIpc.listRemote(
+          activeSite.id,
+          targetPath,
+        )) as {
+          currentPath: string;
+          entries: RemoteEntry[];
+        };
+        remotePathRef.current = result.currentPath;
+        setRemotePathInput(result.currentPath);
+        setRemoteEntries((currentEntries) =>
+          areFileEntriesEqual(currentEntries, result.entries)
+            ? currentEntries
+            : result.entries,
+        );
+        setSelectedRemoteEntries((currentEntries) =>
+          reconcileFileEntrySelection(currentEntries, result.entries),
+        );
+        setConnectionState((current) => {
+          const nextState = {
+            connected: current?.connected || false,
+            localPath: current?.localPath || activeSite.localPath || "",
+            remotePath: result.currentPath,
+          };
+          return current &&
+            current.connected === nextState.connected &&
+            current.localPath === nextState.localPath &&
+            current.remotePath === nextState.remotePath
+            ? current
+            : nextState;
+        });
+        return result.currentPath;
+      } catch (error) {
+        if (options?.suppressError) {
+          return null;
+        }
+        throw error;
+      }
     },
     [activeSite],
   );
@@ -1771,6 +1861,106 @@ export const Tools = () => {
       void loadLocal(localPathRef.current || undefined);
     }
   }, [activeSite, loadLocal]);
+
+  const refreshLocalPanelSilently = useCallback(async () => {
+    if (isLocalAutoRefreshRunningRef.current) {
+      return;
+    }
+
+    isLocalAutoRefreshRunningRef.current = true;
+    try {
+      await loadLocal(localPathRef.current || undefined, {
+        suppressError: true,
+      });
+    } finally {
+      isLocalAutoRefreshRunningRef.current = false;
+    }
+  }, [loadLocal]);
+
+  const refreshRemotePanelSilently = useCallback(async () => {
+    if (
+      isRemoteAutoRefreshRunningRef.current ||
+      activeTool !== "lan-assistant" ||
+      !activeSite ||
+      !connectionState?.connected
+    ) {
+      return;
+    }
+
+    isRemoteAutoRefreshRunningRef.current = true;
+    try {
+      await loadRemote(remotePathRef.current || activeSite.remotePath, {
+        suppressError: true,
+      });
+    } finally {
+      isRemoteAutoRefreshRunningRef.current = false;
+    }
+  }, [activeSite, activeTool, connectionState?.connected, loadRemote]);
+
+  useEffect(() => {
+    if (activeTool !== "file-assistant" && activeTool !== "lan-assistant") {
+      return undefined;
+    }
+
+    const intervalId = window.setInterval(() => {
+      void refreshLocalPanelSilently();
+    }, LOCAL_PANEL_AUTO_REFRESH_INTERVAL_MS);
+
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, [activeTool, refreshLocalPanelSilently]);
+
+  useEffect(() => {
+    if (
+      activeTool !== "lan-assistant" ||
+      !activeSite ||
+      !connectionState?.connected
+    ) {
+      return undefined;
+    }
+
+    const intervalId = window.setInterval(() => {
+      void refreshRemotePanelSilently();
+    }, REMOTE_PANEL_AUTO_REFRESH_INTERVAL_MS);
+
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, [
+    activeSite,
+    activeTool,
+    connectionState?.connected,
+    refreshRemotePanelSilently,
+  ]);
+
+  useEffect(() => {
+    const refreshVisiblePanels = () => {
+      if (
+        typeof document !== "undefined" &&
+        document.visibilityState !== "visible"
+      ) {
+        return;
+      }
+
+      void refreshLocalPanelSilently();
+      void refreshRemotePanelSilently();
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        refreshVisiblePanels();
+      }
+    };
+
+    window.addEventListener("focus", refreshVisiblePanels);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      window.removeEventListener("focus", refreshVisiblePanels);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [refreshLocalPanelSilently, refreshRemotePanelSilently]);
 
   useEffect(() => {
     const pendingPath = pendingFavoriteRevealRef.current;
@@ -4388,11 +4578,9 @@ export const Tools = () => {
     currentPath,
     canGoBack,
     canGoForward,
-    isConnected,
     onBack,
     onForward,
     onUp,
-    onRefresh,
     onToggleExpand,
     pathInputValue,
     onPathInputChange,
@@ -4419,11 +4607,9 @@ export const Tools = () => {
     currentPath: string;
     canGoBack: boolean;
     canGoForward: boolean;
-    isConnected: boolean;
     onBack: () => Promise<void> | void;
     onForward: () => Promise<void> | void;
     onUp: () => Promise<void> | void;
-    onRefresh: () => Promise<void> | void;
     onToggleExpand: () => void;
     pathInputValue: string;
     onPathInputChange: (value: string) => void;
@@ -4675,14 +4861,6 @@ export const Tools = () => {
                 </>
               )}
             </label>
-            <button
-              type="button"
-              className="tools-proto-icon-button"
-              onClick={() => void onRefresh()}
-              disabled={target === "remote" && !isConnected}
-            >
-              <ReloadOutlined spin={isLoadingPanels} />
-            </button>
           </div>
         </header>
 
@@ -5570,15 +5748,6 @@ export const Tools = () => {
       );
     }
 
-    if (!previewPayload) {
-      return (
-        <div className="tools-proto-preview__placeholder">
-          <FileFilled />
-          <p>{t("tools.fileAssistant.preview.emptyText")}</p>
-        </div>
-      );
-    }
-
     if (previewSession?.descriptor.viewerType === "image") {
       if (previewSession.descriptor.previewUrl) {
         return (
@@ -5935,13 +6104,9 @@ export const Tools = () => {
               currentPath: connectionState?.localPath || "",
               canGoBack: localBackStack.length > 0,
               canGoForward: localForwardStack.length > 0,
-              isConnected: true,
               onBack: handleLocalBack,
               onForward: handleLocalForward,
               onUp: handleLocalUp,
-              onRefresh: async () => {
-                await loadLocal(localPathRef.current || undefined);
-              },
               onToggleExpand: () => togglePane("local"),
               pathInputValue: localPathInput,
               onPathInputChange: setLocalPathInput,
@@ -6049,13 +6214,9 @@ export const Tools = () => {
               currentPath: connectionState?.localPath || "",
               canGoBack: localBackStack.length > 0,
               canGoForward: localForwardStack.length > 0,
-              isConnected: true,
               onBack: handleLocalBack,
               onForward: handleLocalForward,
               onUp: handleLocalUp,
-              onRefresh: async () => {
-                await loadLocal(localPathRef.current || undefined);
-              },
               onToggleExpand: () => togglePane("local"),
               pathInputValue: localPathInput,
               onPathInputChange: setLocalPathInput,
@@ -6161,15 +6322,9 @@ export const Tools = () => {
                 : "",
               canGoBack: remoteBackStack.length > 0,
               canGoForward: remoteForwardStack.length > 0,
-              isConnected: Boolean(connectionState?.connected),
               onBack: handleRemoteBack,
               onForward: handleRemoteForward,
               onUp: handleRemoteUp,
-              onRefresh: async () => {
-                await loadRemote(
-                  remotePathRef.current || activeSite?.remotePath,
-                );
-              },
               onToggleExpand: () => togglePane("remote"),
               pathInputValue: remotePathInput,
               onPathInputChange: setRemotePathInput,

@@ -193,7 +193,7 @@ const getPreviewMimeType = (filePath: string) => {
 };
 
 const toLocalMediaUrl = (filePath: string) =>
-  `local-media://${encodeURIComponent(filePath)}`;
+  `local-media://file/${encodeURIComponent(filePath)}`;
 
 const formatPreviewDate = (value?: Date) => value?.toISOString();
 

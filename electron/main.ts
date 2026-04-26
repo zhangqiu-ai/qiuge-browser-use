@@ -310,9 +310,11 @@ if (!gotTheLock) {
 
     protocol.handle("local-media", (request) => {
       try {
-        const localPath = decodeURIComponent(
-          request.url.replace(/^local-media:\/\//, ""),
-        );
+        const parsedUrl = new URL(request.url);
+        const localPath =
+          parsedUrl.hostname === "file"
+            ? decodeURIComponent(parsedUrl.pathname.replace(/^\/+/, ""))
+            : decodeURIComponent(request.url.replace(/^local-media:\/\//, ""));
         if (!localPath) {
           return new Response("Not found", { status: 404 });
         }

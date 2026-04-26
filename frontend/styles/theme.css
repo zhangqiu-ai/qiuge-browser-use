@@ -2591,6 +2591,22 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   min-height: min(62vh, 680px);
 }
 
+.tools-workbench-editor__textarea {
+  width: 100%;
+  height: min(62vh, 680px);
+  min-height: min(62vh, 680px);
+  padding: 18px;
+  border: none;
+  outline: none;
+  background: var(--surface-1);
+  color: var(--text-primary);
+  font-family:
+    SFMono-Regular, "Cascadia Code", Consolas, "Liberation Mono", monospace;
+  font-size: 13px;
+  line-height: 1.6;
+  resize: none;
+}
+
 .tools-workbench-editor__markdown {
   overflow: auto;
   padding: 24px;

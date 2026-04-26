@@ -1,6 +1,12 @@
-import { useMemo, useState } from "react";
-import Editor from "@monaco-editor/react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import Editor, { loader } from "@monaco-editor/react";
 import MarkdownIt from "markdown-it";
+import * as monaco from "monaco-editor";
+import cssWorker from "monaco-editor/esm/vs/language/css/css.worker?worker";
+import htmlWorker from "monaco-editor/esm/vs/language/html/html.worker?worker";
+import jsonWorker from "monaco-editor/esm/vs/language/json/json.worker?worker";
+import tsWorker from "monaco-editor/esm/vs/language/typescript/ts.worker?worker";
+import editorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
 
 type TextWorkbenchEditorProps = {
   value: string;
@@ -21,6 +27,24 @@ const markdownRenderer = new MarkdownIt({
   typographer: true,
 });
 
+loader.config({ monaco });
+
+globalThis.MonacoEnvironment = {
+  getWorker: (_workerId: string, label: string) => {
+    if (label === "json") return new jsonWorker();
+    if (label === "css" || label === "scss" || label === "less") {
+      return new cssWorker();
+    }
+    if (label === "html" || label === "handlebars" || label === "razor") {
+      return new htmlWorker();
+    }
+    if (label === "typescript" || label === "javascript") {
+      return new tsWorker();
+    }
+    return new editorWorker();
+  },
+};
+
 export const TextWorkbenchEditor = ({
   value,
   language,
@@ -29,9 +53,11 @@ export const TextWorkbenchEditor = ({
   onChange,
   labels,
 }: TextWorkbenchEditorProps) => {
+  const editorReadyRef = useRef(false);
   const [markdownMode, setMarkdownMode] = useState<
     "source" | "preview" | "split"
   >(editorType === "markdown" ? "split" : "source");
+  const [useFallbackEditor, setUseFallbackEditor] = useState(false);
 
   const renderedMarkdown = useMemo(
     () =>
@@ -46,6 +72,21 @@ export const TextWorkbenchEditor = ({
   const shouldShowMarkdown =
     editorType === "markdown" &&
     (markdownMode === "preview" || markdownMode === "split");
+
+  useEffect(() => {
+    if (!shouldShowEditor) return undefined;
+    editorReadyRef.current = false;
+    setUseFallbackEditor(false);
+    const fallbackTimer = window.setTimeout(() => {
+      if (!editorReadyRef.current) {
+        setUseFallbackEditor(true);
+      }
+    }, 6000);
+
+    return () => {
+      window.clearTimeout(fallbackTimer);
+    };
+  }, [editorType, language, shouldShowEditor]);
 
   return (
     <div className="tools-workbench-editor tools-workbench-editor--text">
@@ -71,26 +112,40 @@ export const TextWorkbenchEditor = ({
       >
         {shouldShowEditor ? (
           <div className="tools-workbench-editor__monaco">
-            <Editor
-              height="100%"
-              language={
-                language ||
-                (editorType === "markdown" ? "markdown" : "plaintext")
-              }
-              value={value}
-              onChange={(nextValue) => onChange(nextValue || "")}
-              options={{
-                readOnly,
-                minimap: { enabled: false },
-                fontSize: 13,
-                lineHeight: 21,
-                scrollBeyondLastLine: false,
-                smoothScrolling: true,
-                wordWrap: "on",
-                automaticLayout: true,
-                tabSize: 2,
-              }}
-            />
+            {useFallbackEditor ? (
+              <textarea
+                className="tools-workbench-editor__textarea"
+                value={value}
+                readOnly={readOnly}
+                spellCheck={false}
+                onChange={(event) => onChange(event.target.value)}
+              />
+            ) : (
+              <Editor
+                height="100%"
+                language={
+                  language ||
+                  (editorType === "markdown" ? "markdown" : "plaintext")
+                }
+                value={value}
+                loading={null}
+                onMount={() => {
+                  editorReadyRef.current = true;
+                }}
+                onChange={(nextValue) => onChange(nextValue || "")}
+                options={{
+                  readOnly,
+                  minimap: { enabled: false },
+                  fontSize: 13,
+                  lineHeight: 21,
+                  scrollBeyondLastLine: false,
+                  smoothScrolling: true,
+                  wordWrap: "on",
+                  automaticLayout: true,
+                  tabSize: 2,
+                }}
+              />
+            )}
           </div>
         ) : null}
 
