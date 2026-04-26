@@ -1,24 +1,28 @@
-import { useState, memo } from "react";
+import { memo, useMemo, useState } from "react";
 import {
-  Input,
-  List,
   Avatar,
-  Badge,
-  Typography,
-  Dropdown,
   Button,
+  Dropdown,
+  Empty,
+  Input,
+  type MenuProps,
   Modal,
+  Typography,
 } from "antd";
 import {
-  SearchOutlined,
-  PlusOutlined,
-  TeamOutlined,
   EditOutlined,
+  PlusOutlined,
+  PushpinOutlined,
+  SearchOutlined,
+  TeamOutlined,
 } from "@ant-design/icons";
+import { useTranslation } from "react-i18next";
 import { useChatStore } from "../../../stores";
 import { CreateGroupChatModal } from "./CreateGroupChatModal";
 
 const { Text } = Typography;
+
+type ChatFilter = "all" | "unread" | "flagged";
 
 interface ChatListProps {
   onSelectChat: (chatId: string, chatType: "private" | "group") => void;
@@ -27,19 +31,14 @@ interface ChatListProps {
 
 export const ChatList = memo<ChatListProps>(
   ({ onSelectChat, selectedChatId }) => {
+    const { t } = useTranslation();
     const [searchText, setSearchText] = useState("");
+    const [activeFilter, setActiveFilter] = useState<ChatFilter>("all");
     const [showCreateGroupModal, setShowCreateGroupModal] = useState(false);
-    const { chats, deleteChat, pinChat, muteChat } = useChatStore();
+    const { chats, deleteChat, muteChat, pinChat } = useChatStore();
 
-    // 过滤聊天列表
-    const filteredChats = chats.filter((chat) =>
-      chat.name.toLowerCase().includes(searchText.toLowerCase()),
-    );
-    const pinnedChats = filteredChats.filter((chat) => chat.isPinned);
-    const normalChats = filteredChats.filter((chat) => !chat.isPinned);
-
-    // 格式化时间显示
     const formatTime = (timestamp: string) => {
+      if (!timestamp) return "";
       const date = new Date(timestamp);
       const now = new Date();
       const diff = now.getTime() - date.getTime();
@@ -50,355 +49,219 @@ export const ChatList = memo<ChatListProps>(
           hour: "2-digit",
           minute: "2-digit",
         });
-      } else if (hours < 24 * 7) {
+      }
+
+      if (hours < 24 * 7) {
         const days = ["日", "一", "二", "三", "四", "五", "六"];
         return `周${days[date.getDay()]}`;
-      } else {
-        return date.toLocaleDateString("zh-CN", {
-          month: "numeric",
-          day: "numeric",
-        });
       }
+
+      return date.toLocaleDateString("zh-CN", {
+        month: "numeric",
+        day: "numeric",
+      });
     };
 
-    // 处理删除聊天
+    const visibleChats = useMemo(() => {
+      const normalized = searchText.trim().toLowerCase();
+      const filtered = chats.filter((chat) => {
+        if (!normalized) return true;
+        return (
+          chat.name.toLowerCase().includes(normalized) ||
+          chat.lastMessage.toLowerCase().includes(normalized)
+        );
+      });
+
+      const filterMatched = filtered.filter((chat) => {
+        if (activeFilter === "unread") return chat.unreadCount > 0;
+        if (activeFilter === "flagged") return chat.isPinned;
+        return true;
+      });
+
+      const pinned = filterMatched.filter((chat) => chat.isPinned);
+      const regular = filterMatched.filter((chat) => !chat.isPinned);
+      return [...pinned, ...regular];
+    }, [activeFilter, chats, searchText]);
+
     const handleDeleteChat = (chat: (typeof chats)[0]) => {
       Modal.confirm({
-        title: "删除聊天",
-        content: `确定要删除与 "${chat.name}" 的聊天记录吗？此操作不可恢复。`,
-        okText: "删除",
-        cancelText: "取消",
+        title: t("myChat.confirm.deleteChatTitle"),
+        content: t("myChat.confirm.deleteChatContent", { name: chat.name }),
+        okText: t("common.actions.delete"),
+        cancelText: t("common.actions.cancel"),
         okButtonProps: { danger: true },
         onOk: async () => {
-          try {
-            await deleteChat(chat.id, chat.type);
-            // 如果删除的是当前选中的聊天，清空选择
-            if (selectedChatId === chat.id) {
-              onSelectChat("", "private");
-            }
-          } catch (error) {
-            // 错误已在store中处理
-          }
+          await deleteChat(chat.id, chat.type);
         },
       });
     };
 
-    // 处理置顶聊天
-    const handlePinChat = async (chatId: string) => {
-      try {
-        await pinChat(chatId);
-      } catch (error) {
-        // 错误已在store中处理
-      }
-    };
-
-    // 处理静音聊天
-    const handleMuteChat = async (chatId: string, chat: (typeof chats)[0]) => {
-      try {
-        await muteChat(chatId, !chat.muted);
-      } catch (error) {
-        // 错误已在store中处理
-      }
-    };
-
-    // 右键菜单
-    const getContextMenu = (chat: (typeof chats)[0]) => ({
+    const getContextMenu = (chat: (typeof chats)[0]): MenuProps => ({
       items: [
         {
           key: "pin",
-          label: chat.isPinned ? "取消置顶" : "置顶聊天",
+          label: chat.isPinned
+            ? t("myChat.actions.unpin")
+            : t("myChat.actions.pin"),
         },
         {
           key: "mute",
-          label: chat.muted ? "取消免打扰" : "消息免打扰",
+          label: chat.muted
+            ? t("myChat.actions.unmute")
+            : t("myChat.actions.mute"),
         },
         {
           key: "delete",
-          label: "删除聊天",
+          label: t("common.actions.delete"),
           danger: true,
         },
       ],
-      onClick: (e: any) => {
+      onClick: async (e) => {
         e.domEvent.stopPropagation();
-        switch (e.key) {
-          case "pin":
-            handlePinChat(chat.id);
-            break;
-          case "mute":
-            handleMuteChat(chat.id, chat);
-            break;
-          case "delete":
-            handleDeleteChat(chat);
-            break;
+        if (e.key === "pin") {
+          await pinChat(chat.id);
+          return;
+        }
+        if (e.key === "mute") {
+          await muteChat(chat.id, !chat.muted);
+          return;
+        }
+        if (e.key === "delete") {
+          handleDeleteChat(chat);
         }
       },
     });
 
-    // 新建菜单
     const createMenu = {
       items: [
         {
           key: "group-chat",
-          label: "发起群聊",
+          label: t("myChat.create.groupChat"),
           icon: <TeamOutlined />,
         },
         {
           key: "note",
-          label: "新建笔记",
+          label: t("myChat.create.note"),
           icon: <EditOutlined />,
         },
       ],
-      onClick: (e: any) => {
+      onClick: (e: { key: string }) => {
         if (e.key === "group-chat") {
           setShowCreateGroupModal(true);
-        } else if (e.key === "note") {
-          console.log("新建笔记");
-          // 这里可以添加新建笔记的逻辑
         }
       },
     };
 
-    // 群聊创建成功回调
-    const handleGroupChatSuccess = (groupId: string) => {
-      // 自动选择新创建的群聊
-      onSelectChat(groupId, "group");
-    };
-
-    const renderChatItem = (chat: (typeof chats)[0]) => (
-      <Dropdown
-        trigger={["contextMenu"]}
-        menu={getContextMenu(chat)}
-        key={chat.id}
-      >
-        <List.Item
-          style={{
-            padding: "12px 16px",
-            cursor: "pointer",
-            backgroundColor:
-              selectedChatId === chat.id ? "#e7f4ff" : "transparent",
-            borderLeft:
-              selectedChatId === chat.id
-                ? "3px solid #1890ff"
-                : "3px solid transparent",
-          }}
-          onClick={() => onSelectChat(chat.id, chat.type)}
-          onMouseEnter={(e) => {
-            if (selectedChatId !== chat.id) {
-              e.currentTarget.style.backgroundColor = "#f7f7f7";
-            }
-          }}
-          onMouseLeave={(e) => {
-            if (selectedChatId !== chat.id) {
-              e.currentTarget.style.backgroundColor = "transparent";
-            }
-          }}
-        >
-          <List.Item.Meta
-            avatar={
-              <Badge
-                count={chat.unreadCount}
-                size="small"
-                overflowCount={99}
-                offset={[4, 4]}
-                styles={{
-                  indicator: {
-                    backgroundColor: "#ff4d4f",
-                    color: "#fff",
-                    fontSize: "12px",
-                    fontWeight: "bold",
-                    minWidth: "16px",
-                    zIndex: 10,
-                    height: "16px",
-                    borderRadius: "8px",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    border: "1px solid #fff",
-                    boxShadow: "0 0 4px rgba(0,0,0,0.2)",
-                  },
-                }}
-              >
-                <Avatar
-                  size={48}
-                  src={chat.avatar}
-                  style={{
-                    backgroundColor: chat.avatar
-                      ? "transparent"
-                      : chat.type === "group"
-                        ? "#ff7a45"
-                        : "#1890ff",
-                    fontSize: 16,
-                    color: "#ffffff",
-                  }}
-                >
-                  {!chat.avatar && chat.name.charAt(0)}
-                </Avatar>
-              </Badge>
-            }
-            title={
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  marginBottom: 4,
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                  {chat.isPinned && (
-                    <Text type="secondary" style={{ fontSize: 12 }}>
-                      📌
-                    </Text>
-                  )}
-                  <Text
-                    strong={chat.unreadCount > 0}
-                    style={{
-                      fontSize: 16,
-                      color: chat.unreadCount > 0 ? "#262626" : "#595959",
-                    }}
-                  >
-                    {chat.name}
-                  </Text>
-                </div>
-                <Text
-                  type="secondary"
-                  style={{
-                    fontSize: 12,
-                    color: "#999",
-                  }}
-                >
-                  {formatTime(chat.lastMessageTime)}
-                </Text>
-              </div>
-            }
-            description={
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                }}
-              >
-                <Text
-                  type="secondary"
-                  ellipsis
-                  style={{
-                    fontSize: 13,
-                    color: "#999",
-                    maxWidth: "200px",
-                  }}
-                >
-                  {chat.lastMessage}
-                </Text>
-                {chat.muted && (
-                  <div
-                    style={{
-                      width: 16,
-                      height: 16,
-                      borderRadius: "50%",
-                      backgroundColor: "#d9d9d9",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      marginLeft: 8,
-                    }}
-                  >
-                    <Text style={{ fontSize: 10, color: "#fff" }}>🔇</Text>
-                  </div>
-                )}
-              </div>
-            }
-          />
-        </List.Item>
-      </Dropdown>
-    );
-
     return (
-      <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
-        {/* 搜索栏 */}
-        <div
-          style={{
-            padding: "12px 16px",
-            borderBottom: "1px solid #f0f0f0",
-            display: "flex",
-            alignItems: "center",
-            gap: "8px",
-          }}
-        >
-          <Input
-            placeholder="搜索"
-            prefix={<SearchOutlined style={{ color: "#999" }} />}
-            value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
-            style={{
-              flex: 1,
-              borderRadius: 4,
-              backgroundColor: "#f7f7f7",
-              border: "none",
-            }}
-          />
-          <Dropdown
-            menu={createMenu}
-            trigger={["click"]}
-            placement="bottomRight"
-          >
-            <Button
-              type="text"
-              icon={<PlusOutlined />}
-              style={{
-                width: 32,
-                height: 32,
-                borderRadius: 4,
-                backgroundColor: "#f7f7f7",
-                border: "none",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                color: "#999",
-              }}
+      <div className="my-chat-list">
+        <div className="my-chat-list__top">
+          <div className="my-chat-list__search-row">
+            <Input
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              prefix={<SearchOutlined />}
+              suffix={<span className="my-chat-list__shortcut">⌘K</span>}
+              placeholder={t("myChat.searchPlaceholder")}
+              className="my-chat-list__search"
+              allowClear
             />
-          </Dropdown>
-        </div>
-
-        <div style={{ flex: 1, overflow: "auto" }}>
-          {pinnedChats.length > 0 && (
-            <>
-              <div style={{ padding: "8px 0" }}>
-                <Text
-                  type="secondary"
-                  style={{
-                    fontSize: 12,
-                    padding: "0 16px",
-                    color: "#999",
-                  }}
-                >
-                  置顶聊天
-                </Text>
-              </div>
-              <List dataSource={pinnedChats} renderItem={renderChatItem} />
-            </>
-          )}
-
-          <div style={{ padding: "8px 0" }}>
-            <Text
-              type="secondary"
-              style={{
-                fontSize: 12,
-                padding: "0 16px",
-                color: "#999",
-              }}
-            >
-              聊天列表
-            </Text>
+            <Dropdown menu={createMenu} trigger={["click"]}>
+              <Button
+                type="text"
+                icon={<PlusOutlined />}
+                className="my-chat-list__create"
+                title={t("common.actions.create")}
+              />
+            </Dropdown>
           </div>
-          <List dataSource={normalChats} renderItem={renderChatItem} />
+
+          <div className="my-chat-list__filters">
+            {(
+              [
+                ["all", t("myChat.filters.all")],
+                ["unread", t("myChat.filters.unread")],
+                ["flagged", t("myChat.filters.flagged")],
+              ] as [ChatFilter, string][]
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                className={`my-chat-list__filter${activeFilter === key ? " is-active" : ""}`}
+                onClick={() => setActiveFilter(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        {/* 创建群聊弹窗 */}
+        <div className="my-chat-list__body">
+          {visibleChats.length === 0 ? (
+            <div className="my-chat-list__empty">
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description={t("common.empty.noResults")}
+              />
+            </div>
+          ) : (
+            <div className="my-chat-list__items">
+              {visibleChats.map((chat) => (
+                <Dropdown
+                  key={chat.id}
+                  menu={getContextMenu(chat)}
+                  trigger={["contextMenu"]}
+                >
+                  <button
+                    type="button"
+                    className={`my-chat-list__item${selectedChatId === chat.id ? " is-selected" : ""}`}
+                    onClick={() => onSelectChat(chat.id, chat.type)}
+                  >
+                    <Avatar
+                      size={52}
+                      src={chat.avatar}
+                      className="my-chat-list__avatar"
+                    >
+                      {!chat.avatar && chat.name.charAt(0)}
+                    </Avatar>
+
+                    <div className="my-chat-list__meta">
+                      <div className="my-chat-list__title-row">
+                        <div className="my-chat-list__name">
+                          <span>{chat.name}</span>
+                          {chat.isPinned ? (
+                            <PushpinOutlined className="my-chat-list__pin" />
+                          ) : null}
+                        </div>
+                        <span className="my-chat-list__time">
+                          {formatTime(chat.lastMessageTime)}
+                        </span>
+                      </div>
+
+                      <div className="my-chat-list__preview-row">
+                        <Text className="my-chat-list__preview">
+                          {chat.lastMessage || t("common.empty.noData")}
+                        </Text>
+                        {chat.unreadCount > 0 ? (
+                          <span className="my-chat-list__unread">
+                            {chat.unreadCount > 99 ? "99+" : chat.unreadCount}
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
+                  </button>
+                </Dropdown>
+              ))}
+            </div>
+          )}
+        </div>
+
         <CreateGroupChatModal
           open={showCreateGroupModal}
           onCancel={() => setShowCreateGroupModal(false)}
-          onSuccess={handleGroupChatSuccess}
+          onSuccess={(groupId: string) => {
+            setShowCreateGroupModal(false);
+            onSelectChat(groupId, "group");
+          }}
         />
       </div>
     );

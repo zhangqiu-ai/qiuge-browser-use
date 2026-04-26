@@ -1028,19 +1028,14 @@ export const MessageItem = memo<MessageItemProps>(
     return (
       <>
         <div
+          className={`my-chat-message-row${isMyMessage ? " is-self" : ""}`}
           ref={bindGroupNode}
           onClick={() => {
             if (multiForwardMode) {
               toggleGroupSelection();
             }
           }}
-          style={{
-            display: "flex",
-            justifyContent: isMyMessage ? "flex-end" : "flex-start",
-            alignItems: "flex-start",
-            marginBottom: 16,
-            cursor: multiForwardMode ? "pointer" : "default",
-          }}
+          style={{ cursor: multiForwardMode ? "pointer" : "default" }}
         >
           {multiForwardMode && (
             <Checkbox
@@ -1066,11 +1061,11 @@ export const MessageItem = memo<MessageItemProps>(
                 setSenderAvatarLoadFailed(true);
                 return false;
               }}
+              className="my-chat-message-avatar"
               style={{
-                marginRight: 8,
                 backgroundColor:
                   senderAvatarLoadFailed || !senderAvatarUrl
-                    ? "#52c41a"
+                    ? "var(--success)"
                     : "transparent",
                 color: "#ffffff",
               }}
@@ -1080,14 +1075,10 @@ export const MessageItem = memo<MessageItemProps>(
           )}
 
           <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              alignItems: isMyMessage ? "flex-end" : "flex-start",
-            }}
+            className={`my-chat-message-column${isMyMessage ? " is-self" : ""}`}
           >
             {shouldShowSenderMeta && (
-              <Text type="secondary" style={{ fontSize: 12, marginBottom: 4 }}>
+              <Text type="secondary" className="my-chat-sender-meta">
                 {firstMsg.sender.name} {formatMessageTime(firstMsg.timestamp)}
               </Text>
             )}
@@ -1100,24 +1091,14 @@ export const MessageItem = memo<MessageItemProps>(
                 <div
                   onMouseEnter={() => setIsBubbleHovered(true)}
                   onMouseLeave={() => setIsBubbleHovered(false)}
+                  className={`my-chat-bubble${isMyMessage ? " is-self" : ""}${isBubbleHovered ? " is-hovered" : ""}`}
                   style={{
-                    padding: "8px 12px",
-                    borderRadius: 8,
-                    backgroundColor: isMyMessage
-                      ? isBubbleHovered
-                        ? "#8dde63"
-                        : "#95ec69"
-                      : isBubbleHovered
-                        ? "#f7f7f7"
-                        : "#ffffff",
-                    border: isMyMessage ? "none" : "1px solid #e8e8e8",
                     maxWidth: 400,
                     wordBreak: "break-word",
                     lineHeight: "20px",
                     display: "flex",
                     flexDirection: "column",
                     gap: 8,
-                    transition: "background-color 0.15s ease",
                   }}
                 >
                   {msgs.map((m) => (
@@ -1133,16 +1114,7 @@ export const MessageItem = memo<MessageItemProps>(
                             prev === m.id ? null : prev,
                           )
                         }
-                        style={{
-                          width: "100%",
-                          borderRadius: 6,
-                          padding: m.type === "text" ? "4px 6px" : 0,
-                          backgroundColor:
-                            hoveredMessageId === m.id
-                              ? "rgba(0,0,0,0.08)"
-                              : "transparent",
-                          transition: "background-color 0.15s ease",
-                        }}
+                        className={`my-chat-message-segment${m.type === "text" ? " is-text" : ""}${hoveredMessageId === m.id ? " is-hovered" : ""}`}
                       >
                         {renderMessageContent(m)}
                       </div>
@@ -1154,12 +1126,8 @@ export const MessageItem = memo<MessageItemProps>(
               {isMyMessage && (
                 <Text
                   type="secondary"
-                  style={{
-                    fontSize: 11,
-                    marginTop: 4,
-                    display: "block",
-                    textAlign: "right",
-                  }}
+                  className="my-chat-bubble-time"
+                  style={{ display: "block", textAlign: "right" }}
                 >
                   {formatMessageTime(lastMsg.timestamp)}
                 </Text>
@@ -1171,11 +1139,11 @@ export const MessageItem = memo<MessageItemProps>(
             <Avatar
               size={32}
               src={currentUserAvatarUrl}
+              className="my-chat-message-avatar"
               style={{
-                marginLeft: 8,
                 backgroundColor: currentUserAvatarUrl
                   ? "transparent"
-                  : "#1890ff",
+                  : "var(--accent)",
                 color: "#ffffff",
               }}
             >

@@ -5754,15 +5754,7 @@ export const Tools = () => {
                 <ArrowUpOutlined />
               </button>
             </div>
-            <div
-              className="tools-proto-panel__path"
-              onMouseEnter={() => setHoveredPathTarget(target)}
-              onMouseLeave={() =>
-                setHoveredPathTarget((current) =>
-                  current === target ? null : current,
-                )
-              }
-            >
+            <div className="tools-proto-panel__path">
               <button
                 type="button"
                 className={`tools-proto-panel__path-icon tools-proto-panel__path-icon-button ${
@@ -5791,6 +5783,11 @@ export const Tools = () => {
               {shouldShowPathMenu ? renderPathMenu(target) : null}
               <div
                 className="tools-proto-panel__path-main"
+                onMouseLeave={() =>
+                  setHoveredPathTarget((current) =>
+                    current === target ? null : current,
+                  )
+                }
                 onClick={(event) => {
                   event.stopPropagation();
                   if (!isPathEditing && !(!currentPath && emptyPathAction)) {
@@ -5872,11 +5869,16 @@ export const Tools = () => {
                   <span
                     className="tools-proto-panel__path-text"
                     title={currentPath}
+                    onMouseEnter={() => setHoveredPathTarget(target)}
+                    onMouseDown={(event) => event.stopPropagation()}
+                    onClick={(event) => event.stopPropagation()}
                   >
-                    {currentPath ||
-                      (target === "local"
-                        ? "--"
-                        : t("tools.fileAssistant.statusHint.notConnected"))}
+                    <span className="tools-proto-panel__path-value">
+                      {currentPath ||
+                        (target === "local"
+                          ? "--"
+                          : t("tools.fileAssistant.statusHint.notConnected"))}
+                    </span>
                   </span>
                 )}
               </div>

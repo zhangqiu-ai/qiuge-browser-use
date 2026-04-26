@@ -1,5 +1,6 @@
 import { useState, useEffect, memo, useRef, useCallback } from "react";
 import { message } from "antd";
+import { useTranslation } from "react-i18next";
 import { useChatStore, useAuthStore } from "../../../../stores";
 import type { Message } from "../../../../stores/slice/useChatStore";
 import { authApi } from "../../../../api";
@@ -58,6 +59,7 @@ const clampInputHeight = (height: number) =>
 
 export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
   ({ chatId, chatType }) => {
+    const { t } = useTranslation();
     const [messageText, setMessageText] = useState("");
     const [isComposing, setIsComposing] = useState(false);
     const [currentUserAvatarUrl, setCurrentUserAvatarUrl] =
@@ -719,53 +721,28 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
 
     if (!currentChatInfo) {
       return (
-        <div
-          style={{
-            flex: 1,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            color: "#999",
-          }}
-        >
-          {chatType === "group" ? "群聊不存在" : "聊天不存在"}
+        <div className="my-chat-empty-state">
+          <div className="my-chat-empty-state__card">
+            <div className="my-chat-empty-state__title">
+              {chatType === "group"
+                ? t("myChat.groupMissing")
+                : t("myChat.chatMissing")}
+            </div>
+          </div>
         </div>
       );
     }
 
     return (
       <div
-        style={{
-          height: "100%",
-          display: "flex",
-          flexDirection: "column",
-          backgroundColor: "#f7f7f7",
-        }}
+        className="my-chat-window"
         onDrop={handleDrop}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
       >
         {/* 拖拽上传遮罩 */}
         {isDragOver && (
-          <div
-            style={{
-              position: "absolute",
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              backgroundColor: "rgba(24, 144, 255, 0.1)",
-              border: "2px dashed #1890ff",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              zIndex: 10,
-              fontSize: 18,
-              color: "#1890ff",
-            }}
-          >
-            松开鼠标上传文件
-          </div>
+          <div className="my-chat-dropzone">{t("myChat.dropUpload")}</div>
         )}
 
         {/* 聊天头部 */}
@@ -794,241 +771,154 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
         />
 
         {/* 统一输入区域 */}
-        <div
-          style={{ backgroundColor: "#ffffff", borderTop: "1px solid #e8e8e8" }}
-        >
-          {!isGroupDissolved && (
-            <div
-              onMouseDown={startInputResizing}
-              onDoubleClick={resetInputHeight}
-              style={{
-                height: 8,
-                marginTop: -4,
-                marginBottom: 4,
-                cursor: "row-resize",
-                borderRadius: 4,
-                backgroundColor: isInputResizing
-                  ? "rgba(24, 144, 255, 0.2)"
-                  : "transparent",
-                transition: "background-color 0.2s",
-              }}
-              title="拖拽调整高度，双击恢复默认"
-              onMouseEnter={(e) => {
-                if (!isInputResizing)
-                  e.currentTarget.style.backgroundColor =
-                    "rgba(24, 144, 255, 0.1)";
-              }}
-              onMouseLeave={(e) => {
-                if (!isInputResizing)
-                  e.currentTarget.style.backgroundColor = "transparent";
-              }}
-            />
-          )}
-
-          {isGroupDissolved && (
-            <div
-              style={{
-                margin: "10px 16px",
-                padding: "10px 12px",
-                background: "#fff1f0",
-                border: "1px solid #ffccc7",
-                borderRadius: 6,
-                color: "#cf1322",
-                fontSize: 13,
-                fontWeight: 600,
-              }}
-            >
-              该群聊已解散
-            </div>
-          )}
-
-          {!isGroupDissolved && (
-            <>
-              {/* 工具栏 */}
-              <Toolbar
-                onFileSelect={handleFileSelect}
-                onFolderSelect={handleFolderSelect}
-                onAddReference={handleAddReference}
+        <div className="my-chat-composer-wrap">
+          <div className="my-chat-composer-panel">
+            {!isGroupDissolved && (
+              <div
+                onMouseDown={startInputResizing}
+                onDoubleClick={resetInputHeight}
+                className={`my-chat-composer-resize${isInputResizing ? " is-active" : ""}`}
+                title={t("myChat.resizeInput")}
               />
+            )}
 
-              {/* 待发送引用预览 */}
-              {pendingReferences.length > 0 && (
-                <div style={{ padding: "8px 20px 0 20px" }}>
-                  {pendingReferences.map((ref, index) => (
-                    <div
-                      key={index}
-                      style={{
-                        position: "relative",
-                        display: "inline-block",
-                        marginRight: 8,
-                        marginBottom: 8,
-                        verticalAlign: "top",
-                      }}
-                    >
-                      <ReferenceCard message={ref as Message} compact />
-                      <button
-                        onClick={() => handleRemoveReference(index)}
+            {isGroupDissolved && (
+              <div className="my-chat-danger-banner">
+                {t("myChat.groupDissolved")}
+              </div>
+            )}
+
+            {!isGroupDissolved && (
+              <>
+                {/* 工具栏 */}
+                <Toolbar
+                  onFileSelect={handleFileSelect}
+                  onFolderSelect={handleFolderSelect}
+                  onAddReference={handleAddReference}
+                />
+
+                {/* 待发送引用预览 */}
+                {pendingReferences.length > 0 && (
+                  <div className="my-chat-preview-grid">
+                    {pendingReferences.map((ref, index) => (
+                      <div
+                        key={index}
                         style={{
-                          position: "absolute",
-                          top: -8,
-                          right: -8,
-                          background: "#ff4d4f",
-                          color: "white",
-                          border: "none",
-                          borderRadius: "50%",
-                          width: 20,
-                          height: 20,
-                          cursor: "pointer",
-                          fontSize: 12,
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          zIndex: 10,
+                          position: "relative",
+                          display: "inline-block",
                         }}
                       >
-                        ×
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
+                        <ReferenceCard message={ref as Message} compact />
+                        <button
+                          onClick={() => handleRemoveReference(index)}
+                          className="my-chat-preview-card__remove"
+                          style={{
+                            position: "absolute",
+                            top: -6,
+                            right: -6,
+                            zIndex: 10,
+                          }}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
 
-              {/* 待发送文件预览 */}
-              {pendingFiles.length > 0 && (
-                <FilePreview
-                  pendingFiles={pendingFiles}
-                  removePendingFile={handleRemoveFile}
-                />
-              )}
+                {/* 待发送文件预览 */}
+                {pendingFiles.length > 0 && (
+                  <FilePreview
+                    pendingFiles={pendingFiles}
+                    removePendingFile={handleRemoveFile}
+                  />
+                )}
 
-              {pendingFolders.length > 0 && (
-                <div style={{ padding: "8px 20px 0 20px" }}>
-                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {pendingFolders.length > 0 && (
+                  <div className="my-chat-preview-grid">
                     {pendingFolders.map((folder) => (
                       <div
                         key={folder.id}
-                        style={{
-                          border: "1px solid #d9d9d9",
-                          borderRadius: 6,
-                          background: "#fff",
-                          padding: "8px 10px",
-                          minWidth: 220,
-                          position: "relative",
-                        }}
+                        className="my-chat-preview-card"
+                        style={{ minWidth: 220, position: "relative" }}
                       >
-                        <div style={{ fontSize: 13, fontWeight: 600 }}>
+                        <div className="my-chat-preview-card__name">
                           📁 {folder.folderName}
                         </div>
-                        <div
-                          style={{
-                            fontSize: 12,
-                            color: "#8c8c8c",
-                            marginTop: 2,
-                          }}
-                        >
+                        <div className="my-chat-preview-card__size">
                           {folder.files.length} 个文件 ·{" "}
                           {(folder.totalSize / 1024 / 1024).toFixed(2)} MB
                         </div>
                         <button
                           onClick={() => handleRemoveFolder(folder.id)}
-                          style={{
-                            position: "absolute",
-                            top: 4,
-                            right: 4,
-                            border: "none",
-                            background: "transparent",
-                            color: "#999",
-                            cursor: "pointer",
-                          }}
+                          className="my-chat-preview-card__remove"
+                          style={{ position: "absolute", top: 8, right: 8 }}
                         >
                           ✕
                         </button>
                       </div>
                     ))}
                   </div>
-                </div>
-              )}
+                )}
 
-              {/* 待回复历史消息预览 */}
-              {pendingReplyMessage && (
-                <div
-                  style={{
-                    padding: "8px 20px 0 20px",
-                  }}
-                >
-                  <div
-                    style={{
-                      borderLeft: "3px solid #1890ff",
-                      background: "#f5f7fa",
-                      borderRadius: 6,
-                      padding: "6px 8px",
-                      position: "relative",
-                      cursor: "pointer",
-                    }}
-                    onClick={() => {
-                      if (pendingReplyMessage?.id) {
-                        jumpToMessageRef.current?.(pendingReplyMessage.id);
-                      }
-                    }}
-                    title="点击跳转到历史消息"
-                  >
+                {/* 待回复历史消息预览 */}
+                {pendingReplyMessage && (
+                  <div className="my-chat-preview-grid">
                     <div
-                      style={{ fontSize: 12, color: "#666", marginBottom: 2 }}
+                      className="my-chat-reply-card"
+                      onClick={() => {
+                        if (pendingReplyMessage?.id) {
+                          jumpToMessageRef.current?.(pendingReplyMessage.id);
+                        }
+                      }}
+                      title="点击跳转到历史消息"
                     >
-                      回复 {pendingReplyMessage.sender.name || "历史消息"}
+                      <div className="my-chat-reply-card__label">
+                        {t("myChat.replyTo", {
+                          name:
+                            pendingReplyMessage.sender.name ||
+                            t("myChat.historyMessage"),
+                        })}
+                      </div>
+                      <div className="my-chat-reply-card__text">
+                        {pendingReplyMessage.content ||
+                          `[${pendingReplyMessage.type}]`}
+                      </div>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setPendingReplyMessage(null);
+                        }}
+                        className="my-chat-preview-card__remove"
+                        style={{ position: "absolute", right: 10, top: 10 }}
+                      >
+                        ×
+                      </button>
                     </div>
-                    <div
-                      style={{
-                        fontSize: 12,
-                        color: "#999",
-                        whiteSpace: "nowrap",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        maxWidth: 360,
-                      }}
-                    >
-                      {pendingReplyMessage.content ||
-                        `[${pendingReplyMessage.type}]`}
-                    </div>
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setPendingReplyMessage(null);
-                      }}
-                      style={{
-                        position: "absolute",
-                        right: 8,
-                        top: 6,
-                        border: "none",
-                        background: "transparent",
-                        color: "#999",
-                        cursor: "pointer",
-                      }}
-                    >
-                      ×
-                    </button>
                   </div>
-                </div>
-              )}
+                )}
 
-              {/* 消息输入框 */}
-              <MessageInput
-                value={messageText}
-                onChange={setMessageText}
-                onSend={(content) => handleSendAll(content)}
-                hideResizeHandle
-                textAreaHeight={messageInputHeight}
-                placeholder={
-                  chatType === "group" ? "输入群聊消息..." : "输入消息..."
-                }
-                isComposing={isComposing}
-                onComposingChange={setIsComposing}
-                pendingFilesLength={pendingFiles.length}
-                pendingFoldersLength={pendingFolders.length}
-                pendingReferencesLength={pendingReferences.length}
-              />
-            </>
-          )}
+                {/* 消息输入框 */}
+                <MessageInput
+                  value={messageText}
+                  onChange={setMessageText}
+                  onSend={(content) => handleSendAll(content)}
+                  hideResizeHandle
+                  textAreaHeight={messageInputHeight}
+                  placeholder={
+                    chatType === "group"
+                      ? t("myChat.groupInputPlaceholder")
+                      : t("myChat.inputPlaceholder")
+                  }
+                  isComposing={isComposing}
+                  onComposingChange={setIsComposing}
+                  pendingFilesLength={pendingFiles.length}
+                  pendingFoldersLength={pendingFolders.length}
+                  pendingReferencesLength={pendingReferences.length}
+                />
+              </>
+            )}
+          </div>
         </div>
 
         {/* 数据引用选择弹窗 */}

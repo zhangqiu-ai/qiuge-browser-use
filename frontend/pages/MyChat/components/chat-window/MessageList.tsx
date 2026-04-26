@@ -1,6 +1,7 @@
 import { memo, useRef, useEffect, useCallback, useState, useMemo } from "react";
 import { Typography, Button, Spin } from "antd";
 import { DownOutlined } from "@ant-design/icons";
+import { useTranslation } from "react-i18next";
 import { MessageItem } from "./MessageItem";
 import { ForwardModal } from "./ForwardModal";
 import type { Message } from "../../../../stores/slice/useChatStore";
@@ -53,6 +54,7 @@ export const MessageList = memo<MessageListProps>(
     isLoadingMoreHistory = false,
     onExposeJumpToMessage,
   }) => {
+    const { t } = useTranslation();
     const defaultIsCurrentUser = (senderId: string) =>
       userInfo?.id === senderId;
     const checkIsCurrentUser = isCurrentUser || defaultIsCurrentUser;
@@ -604,32 +606,18 @@ export const MessageList = memo<MessageListProps>(
 
     return (
       <>
-        <div style={{ flex: 1, position: "relative", minHeight: 0 }}>
+        <div className="my-chat-message-area">
           <div
             ref={scrollContainerRef}
             onScroll={handleScroll}
-            style={{
-              height: "100%",
-              overflow: "auto",
-              padding: "16px 20px",
-            }}
+            className="my-chat-message-scroll"
           >
             {virtualLayout.topSpacerHeight > 0 && (
               <div style={{ height: virtualLayout.topSpacerHeight }} />
             )}
 
             {(isLoadingMoreHistory || hasMoreHistory) && (
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "center",
-                  alignItems: "center",
-                  marginBottom: 12,
-                  color: "#8c8c8c",
-                  fontSize: 12,
-                  minHeight: 24,
-                }}
-              >
+              <div className="my-chat-load-more">
                 {isLoadingMoreHistory ? (
                   <span
                     style={{
@@ -639,10 +627,10 @@ export const MessageList = memo<MessageListProps>(
                     }}
                   >
                     <Spin size="small" />
-                    正在加载更早消息...
+                    {t("myChat.loadingEarlier")}
                   </span>
                 ) : (
-                  <span>上滑可加载更早消息</span>
+                  <span>{t("myChat.loadEarlierHint")}</span>
                 )}
               </div>
             )}
@@ -667,22 +655,8 @@ export const MessageList = memo<MessageListProps>(
                   }}
                 >
                   {showDate && formatMessageDate(firstMsg.timestamp) && (
-                    <div
-                      style={{
-                        textAlign: "center",
-                        margin: "16px 0",
-                      }}
-                    >
-                      <Text
-                        type="secondary"
-                        style={{
-                          fontSize: 12,
-                          backgroundColor: "#ffffff",
-                          padding: "4px 12px",
-                          borderRadius: 12,
-                          border: "1px solid #e8e8e8",
-                        }}
-                      >
+                    <div className="my-chat-date-separator">
+                      <Text type="secondary" className="my-chat-date-pill">
                         {formatMessageDate(firstMsg.timestamp)}
                       </Text>
                     </div>
@@ -719,52 +693,41 @@ export const MessageList = memo<MessageListProps>(
 
           {showScrollToBottom && (
             <Button
-              type="primary"
+              type="default"
               shape="circle"
               icon={<DownOutlined />}
-              title="回到底部"
+              title={t("myChat.scrollToBottom")}
               onClick={() => {
                 scrollToBottom("smooth");
                 setShowScrollToBottom(false);
               }}
-              style={{
-                position: "absolute",
-                right: 20,
-                bottom: 20,
-                zIndex: 20,
-                boxShadow: "0 4px 12px rgba(0, 0, 0, 0.2)",
-              }}
+              className="my-chat-scroll-button"
             />
           )}
         </div>
 
         {multiForwardMode && (
-          <div
-            style={{
-              borderTop: "1px solid #f0f0f0",
-              background: "#fff",
-              padding: "10px 16px",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-            }}
-          >
-            <Text>已选 {selectedForwardMessageIds.length} 条消息</Text>
-            <div style={{ display: "flex", gap: 8 }}>
+          <div className="my-chat-multi-forward">
+            <Text>
+              {t("myChat.multiForwardSelected", {
+                count: selectedForwardMessageIds.length,
+              })}
+            </Text>
+            <div className="my-chat-multi-forward__actions">
               <Button
                 onClick={() => {
                   setMultiForwardMode(false);
                   setSelectedForwardMessageIds([]);
                 }}
               >
-                取消多选
+                {t("myChat.cancelMultiSelect")}
               </Button>
               <Button
                 type="primary"
                 disabled={selectedForwardMessageIds.length === 0}
                 onClick={handleOpenMultiForwardModal}
               >
-                转发
+                {t("myChat.forward")}
               </Button>
             </div>
           </div>

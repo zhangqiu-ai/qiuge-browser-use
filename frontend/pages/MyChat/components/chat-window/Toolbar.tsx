@@ -1,20 +1,19 @@
 import { memo } from "react";
-import { Space, Button } from "antd";
+import { Button, Tooltip } from "antd";
 import {
-  SmileOutlined,
   FileOutlined,
   FolderOpenOutlined,
   LinkOutlined,
+  SmileOutlined,
 } from "@ant-design/icons";
+import { useTranslation } from "react-i18next";
 
-// 旧版本的接口（用于 ChatWindow）
 interface LegacyToolbarProps {
   handleImageButtonClick: () => void;
   handleFileButtonClick: () => void;
   handleReferenceButtonClick: () => void;
 }
 
-// 新版本的接口（用于 UnifiedChatWindow）
 interface NewToolbarProps {
   onFileSelect: (files: File[]) => void;
   onFolderSelect?: (files: File[], folderName: string) => void;
@@ -23,98 +22,100 @@ interface NewToolbarProps {
 
 type ToolbarProps = LegacyToolbarProps | NewToolbarProps;
 
-// 类型保护函数
 const isLegacyProps = (props: ToolbarProps): props is LegacyToolbarProps => {
   return "handleImageButtonClick" in props;
 };
 
 export const Toolbar = memo<ToolbarProps>((props) => {
-  // 处理文件选择
+  const { t } = useTranslation();
+
   const handleFileClick = () => {
     if (isLegacyProps(props)) {
       props.handleFileButtonClick();
-    } else {
-      const input = document.createElement("input");
-      input.type = "file";
-      input.multiple = true;
-      input.onchange = (e) => {
-        const files = (e.target as HTMLInputElement).files;
-        if (files) props.onFileSelect(Array.from(files));
-      };
-      input.click();
+      return;
     }
+
+    const input = document.createElement("input");
+    input.type = "file";
+    input.multiple = true;
+    input.onchange = (e) => {
+      const files = (e.target as HTMLInputElement).files;
+      if (files) props.onFileSelect(Array.from(files));
+    };
+    input.click();
   };
 
   const handleFolderClick = () => {
     if (isLegacyProps(props) || !props.onFolderSelect) {
       return;
     }
-    const onFolderSelect = props.onFolderSelect;
+
     const input = document.createElement("input");
     input.type = "file";
     input.multiple = true;
-    (input as any).webkitdirectory = true;
+    (
+      input as HTMLInputElement & { webkitdirectory?: boolean }
+    ).webkitdirectory = true;
     input.onchange = (e) => {
       const fileList = (e.target as HTMLInputElement).files;
       if (!fileList || fileList.length === 0) return;
+
       const files = Array.from(fileList);
-      const firstPath = (files[0] as any).webkitRelativePath as
-        | string
-        | undefined;
+      const firstPath = (files[0] as File & { webkitRelativePath?: string })
+        .webkitRelativePath;
       const folderName =
-        firstPath?.split("/")[0] || `文件夹_${Date.now().toString()}`;
-      onFolderSelect(files, folderName);
+        firstPath?.split("/")[0] || t("myChat.defaultFolderName");
+
+      props.onFolderSelect?.(files, folderName);
     };
     input.click();
   };
 
-  // 处理引用选择
   const handleReferenceClick = () => {
     if (isLegacyProps(props)) {
       props.handleReferenceButtonClick();
-    } else {
-      props.onAddReference();
+      return;
     }
+    props.onAddReference();
   };
+
   return (
-    <div
-      style={{
-        padding: "8px 20px",
-        borderBottom: "1px solid #f0f0f0",
-        display: "flex",
-        alignItems: "center",
-      }}
-    >
-      <Space size={16}>
-        <Button
-          type="text"
-          icon={<SmileOutlined />}
-          style={{ color: "#999" }}
-        />
-        <Button
-          type="text"
-          icon={<FileOutlined />}
-          onClick={handleFileClick}
-          style={{ color: "#999" }}
-          title="选择文件/图片（支持多选）"
-        />
-        {!isLegacyProps(props) && (
+    <div className="my-chat-toolbar">
+      <div className="my-chat-toolbar__actions">
+        <Tooltip title={t("myChat.tools.emoji")}>
           <Button
             type="text"
-            icon={<FolderOpenOutlined />}
-            onClick={handleFolderClick}
-            style={{ color: "#999" }}
-            title="选择文件夹"
+            icon={<SmileOutlined />}
+            className="my-chat-toolbar__button"
           />
+        </Tooltip>
+        <Tooltip title={t("myChat.tools.file")}>
+          <Button
+            type="text"
+            icon={<FileOutlined />}
+            onClick={handleFileClick}
+            className="my-chat-toolbar__button"
+          />
+        </Tooltip>
+        {!isLegacyProps(props) && (
+          <Tooltip title={t("myChat.tools.folder")}>
+            <Button
+              type="text"
+              icon={<FolderOpenOutlined />}
+              onClick={handleFolderClick}
+              className="my-chat-toolbar__button"
+            />
+          </Tooltip>
         )}
-        <Button
-          type="text"
-          icon={<LinkOutlined />}
-          onClick={handleReferenceClick}
-          style={{ color: "#999" }}
-          title="引用数据"
-        />
-      </Space>
+        <Tooltip title={t("myChat.tools.reference")}>
+          <Button
+            type="text"
+            icon={<LinkOutlined />}
+            onClick={handleReferenceClick}
+            className="my-chat-toolbar__button"
+          />
+        </Tooltip>
+      </div>
     </div>
   );
 });

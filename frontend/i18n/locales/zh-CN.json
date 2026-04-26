@@ -767,6 +767,7 @@
       "create": "新建",
       "edit": "编辑",
       "delete": "删除",
+      "send": "发送",
       "reset": "重置",
       "search": "搜索",
       "save": "保存",
@@ -847,6 +848,68 @@
     "time": {
       "noDeadline": "无截止日期"
     }
+  },
+  "myChat": {
+    "searchPlaceholder": "搜索会话",
+    "filters": {
+      "all": "全部",
+      "unread": "未读",
+      "flagged": "标记"
+    },
+    "emptyTitle": "选择一个会话",
+    "emptyDescription": "会话列表、消息区和输入面板已经按新的聊天工作区重构。",
+    "chatMissing": "聊天不存在",
+    "groupMissing": "群聊不存在",
+    "online": "在线",
+    "memberCount": "{{count}} 人",
+    "chatType": {
+      "private": "私聊",
+      "group": "群聊"
+    },
+    "header": {
+      "search": "搜索聊天记录",
+      "call": "语音通话",
+      "video": "视频通话",
+      "addMember": "添加成员",
+      "more": "更多"
+    },
+    "actions": {
+      "pin": "置顶聊天",
+      "unpin": "取消置顶",
+      "mute": "消息免打扰",
+      "unmute": "取消免打扰"
+    },
+    "create": {
+      "groupChat": "发起群聊",
+      "note": "新建笔记"
+    },
+    "confirm": {
+      "deleteChatTitle": "删除聊天",
+      "deleteChatContent": "确定要删除与“{{name}}”的聊天记录吗？此操作不可恢复。"
+    },
+    "dropUpload": "松开鼠标上传文件",
+    "resizeSidebar": "拖拽调整侧栏宽度，双击恢复默认",
+    "resizeInput": "拖拽调整输入区高度，双击恢复默认",
+    "inputPlaceholder": "输入消息…",
+    "groupInputPlaceholder": "输入群聊消息…",
+    "inputHint": "Enter 发送，Shift+Enter 换行",
+    "groupDissolved": "该群聊已解散",
+    "historyMessage": "历史消息",
+    "replyTo": "回复 {{name}}",
+    "previewImage": "预览",
+    "defaultFolderName": "文件夹",
+    "tools": {
+      "emoji": "表情",
+      "file": "文件",
+      "folder": "文件夹",
+      "reference": "引用数据"
+    },
+    "loadingEarlier": "正在加载更早消息…",
+    "loadEarlierHint": "上滑可加载更早消息",
+    "scrollToBottom": "回到底部",
+    "multiForwardSelected": "已选 {{count}} 条消息",
+    "cancelMultiSelect": "取消多选",
+    "forward": "转发"
   },
   "dashboard": {
     "title": "工作任务概览",

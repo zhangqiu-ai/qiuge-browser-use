@@ -1,10 +1,13 @@
 import { useState, useEffect, memo, useRef } from "react";
 import { Layout } from "antd";
+import { MessageOutlined } from "@ant-design/icons";
+import { useTranslation } from "react-i18next";
 import { ChatList } from "../components/ChatList";
 import { UnifiedChatWindow } from "../components/shared";
 import { useChatStore } from "../../../stores";
 import { useAuthStore } from "../../../stores";
 import { useChatSocket } from "../../../hooks/slice/useChatSocket";
+import "../chat.css";
 
 const { Sider, Content } = Layout;
 const CHAT_SIDER_WIDTH_STORAGE_KEY = "chat_sider_width";
@@ -25,6 +28,7 @@ const applySiderWidthStyle = (element: HTMLElement | null, width: number) => {
 };
 
 export const Chat = memo(() => {
+  const { t } = useTranslation();
   const [selectedChatId, setSelectedChatId] = useState<string | null>(null);
   const [selectedChatType, setSelectedChatType] = useState<"private" | "group">(
     "private",
@@ -191,75 +195,47 @@ export const Chat = memo(() => {
   // const isGroupChat = selectedChatType === "group"; // 统一组件后不再需要
 
   return (
-    <Layout style={{ height: "100%", background: "#f5f5f5" }}>
-      {/* 聊天列表 */}
-      <Sider
-        width={siderWidth}
-        style={{
-          background: "#ffffff",
-          borderRight: "1px solid #e8e8e8",
-          position: "relative",
-        }}
-      >
-        <ChatList
-          onSelectChat={handleSelectChat}
-          selectedChatId={selectedChatId}
-        />
-        {/* 拖拽手柄 */}
-        <div
-          onMouseDown={startResizing}
-          onDoubleClick={resetSiderWidth}
-          style={{
-            position: "absolute",
-            top: 0,
-            right: -3,
-            width: 6,
-            height: "100%",
-            cursor: "col-resize",
-            zIndex: 10,
-            backgroundColor: isResizing ? "#1890ff" : "transparent",
-            transition: "background-color 0.2s",
-          }}
-          title="拖拽调整宽度，双击恢复默认"
-          onMouseEnter={(e) => {
-            if (!isResizing)
-              e.currentTarget.style.backgroundColor = "rgba(24, 144, 255, 0.2)";
-          }}
-          onMouseLeave={(e) => {
-            if (!isResizing)
-              e.currentTarget.style.backgroundColor = "transparent";
-          }}
-        />
-      </Sider>
-
-      {/* 聊天窗口 */}
-      <Content
-        style={{
-          background: "#ffffff",
-          display: "flex",
-          flexDirection: "column",
-        }}
-      >
-        {selectedChatId ? (
-          <UnifiedChatWindow
-            chatId={selectedChatId}
-            chatType={selectedChatType}
+    <div className="my-chat-page theme-page theme-page--management">
+      <Layout className="my-chat-shell">
+        {/* 聊天列表 */}
+        <Sider width={siderWidth} className="my-chat-sider">
+          <ChatList
+            onSelectChat={handleSelectChat}
+            selectedChatId={selectedChatId}
           />
-        ) : (
+          {/* 拖拽手柄 */}
           <div
-            style={{
-              flex: 1,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              color: "#999",
-              fontSize: 16,
-            }}
-          >
-            请选择一个聊天
-          </div>
-        )}
-      </Content>
-    </Layout>
+            onMouseDown={startResizing}
+            onDoubleClick={resetSiderWidth}
+            className={`my-chat-resize-handle${isResizing ? " is-active" : ""}`}
+            title={t("myChat.resizeSidebar")}
+          />
+        </Sider>
+
+        {/* 聊天窗口 */}
+        <Content className="my-chat-content">
+          {selectedChatId ? (
+            <UnifiedChatWindow
+              chatId={selectedChatId}
+              chatType={selectedChatType}
+            />
+          ) : (
+            <div className="my-chat-empty-state">
+              <div className="my-chat-empty-state__card">
+                <div className="my-chat-empty-state__icon">
+                  <MessageOutlined />
+                </div>
+                <div className="my-chat-empty-state__title">
+                  {t("myChat.emptyTitle")}
+                </div>
+                <div className="my-chat-empty-state__description">
+                  {t("myChat.emptyDescription")}
+                </div>
+              </div>
+            </div>
+          )}
+        </Content>
+      </Layout>
+    </div>
   );
 });

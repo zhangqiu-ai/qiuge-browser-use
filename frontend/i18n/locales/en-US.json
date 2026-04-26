@@ -767,6 +767,7 @@
       "create": "Create",
       "edit": "Edit",
       "delete": "Delete",
+      "send": "Send",
       "reset": "Reset",
       "search": "Search",
       "save": "Save",
@@ -847,6 +848,68 @@
     "time": {
       "noDeadline": "No deadline"
     }
+  },
+  "myChat": {
+    "searchPlaceholder": "Search conversations",
+    "filters": {
+      "all": "All",
+      "unread": "Unread",
+      "flagged": "Flagged"
+    },
+    "emptyTitle": "Select a conversation",
+    "emptyDescription": "The conversation list, message area, and composer have been rebuilt as one modern chat workspace.",
+    "chatMissing": "Conversation not found",
+    "groupMissing": "Group conversation not found",
+    "online": "Online",
+    "memberCount": "{{count}} members",
+    "chatType": {
+      "private": "Direct",
+      "group": "Group"
+    },
+    "header": {
+      "search": "Search messages",
+      "call": "Voice call",
+      "video": "Video call",
+      "addMember": "Add member",
+      "more": "More"
+    },
+    "actions": {
+      "pin": "Pin conversation",
+      "unpin": "Unpin conversation",
+      "mute": "Mute notifications",
+      "unmute": "Unmute notifications"
+    },
+    "create": {
+      "groupChat": "Start group chat",
+      "note": "New note"
+    },
+    "confirm": {
+      "deleteChatTitle": "Delete conversation",
+      "deleteChatContent": "Delete the conversation with \"{{name}}\"? This cannot be undone."
+    },
+    "dropUpload": "Release to upload files",
+    "resizeSidebar": "Drag to resize the sidebar. Double-click to reset.",
+    "resizeInput": "Drag to resize the composer. Double-click to reset.",
+    "inputPlaceholder": "Type a message…",
+    "groupInputPlaceholder": "Type a group message…",
+    "inputHint": "Enter to send, Shift+Enter for a new line",
+    "groupDissolved": "This group has been dissolved",
+    "historyMessage": "History message",
+    "replyTo": "Reply to {{name}}",
+    "previewImage": "Preview",
+    "defaultFolderName": "Folder",
+    "tools": {
+      "emoji": "Emoji",
+      "file": "File",
+      "folder": "Folder",
+      "reference": "Reference"
+    },
+    "loadingEarlier": "Loading earlier messages…",
+    "loadEarlierHint": "Scroll up to load earlier messages",
+    "scrollToBottom": "Scroll to bottom",
+    "multiForwardSelected": "{{count}} messages selected",
+    "cancelMultiSelect": "Cancel multi-select",
+    "forward": "Forward"
   },
   "dashboard": {
     "title": "Job Task Overview",

@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react";
-import { Input, Button } from "antd";
+import { Button, Input } from "antd";
 import { SendOutlined } from "@ant-design/icons";
+import { useTranslation } from "react-i18next";
 
 const { TextArea } = Input;
 const MESSAGE_INPUT_HEIGHT_STORAGE_KEY = "chat_message_input_height";
@@ -21,7 +22,6 @@ const applyInputHeightStyle = (element: HTMLElement | null, height: number) => {
   element.style.minHeight = heightPx;
 };
 
-// 原有的完整 props 接口（向后兼容）
 interface LegacyMessageInputProps {
   messageText: string;
   setMessageText: (text: string) => void;
@@ -34,7 +34,6 @@ interface LegacyMessageInputProps {
   pendingReferencesLength: number;
 }
 
-// 新的简化 props 接口
 interface SimpleMessageInputProps {
   value: string;
   onChange: (value: string) => void;
@@ -58,7 +57,6 @@ interface MessageInputUiProps {
 type MessageInputProps = (LegacyMessageInputProps | SimpleMessageInputProps) &
   MessageInputUiProps;
 
-// 类型保护函数
 const isLegacyProps = (
   props: MessageInputProps,
 ): props is LegacyMessageInputProps => {
@@ -66,6 +64,7 @@ const isLegacyProps = (
 };
 
 export const MessageInput = memo<MessageInputProps>((props) => {
+  const { t } = useTranslation();
   const textAreaRef = useRef<any>(null);
   const inputContainerRef = useRef<HTMLDivElement | null>(null);
   const [isResizing, setIsResizing] = useState(false);
@@ -83,21 +82,19 @@ export const MessageInput = memo<MessageInputProps>((props) => {
   const pendingHeightRef = useRef<number | null>(null);
   const isHeightControlled = typeof props.textAreaHeight === "number";
 
-  // 根据 props 类型决定如何获取值和方法
   const getText = () => {
     if (isLegacyProps(props)) {
       return props.messageText;
-    } else {
-      return props.value;
     }
+    return props.value;
   };
 
   const setText = (text: string) => {
     if (isLegacyProps(props)) {
       props.setMessageText(text);
-    } else {
-      props.onChange(text);
+      return;
     }
+    props.onChange(text);
   };
 
   const getPendingCounts = () => {
@@ -107,21 +104,13 @@ export const MessageInput = memo<MessageInputProps>((props) => {
         folders: props.pendingFoldersLength || 0,
         references: props.pendingReferencesLength,
       };
-    } else {
-      return {
-        files: props.pendingFilesLength || 0,
-        folders: props.pendingFoldersLength || 0,
-        references: props.pendingReferencesLength || 0,
-      };
     }
-  };
 
-  const getPlaceholder = () => {
-    if (isLegacyProps(props)) {
-      return "输入消息...";
-    } else {
-      return props.placeholder || "输入消息...";
-    }
+    return {
+      files: props.pendingFilesLength || 0,
+      folders: props.pendingFoldersLength || 0,
+      references: props.pendingReferencesLength || 0,
+    };
   };
 
   const messageText = getText();
@@ -130,7 +119,6 @@ export const MessageInput = memo<MessageInputProps>((props) => {
     folders: pendingFoldersLength,
     references: pendingReferencesLength,
   } = getPendingCounts();
-
   const hasContent =
     messageText.trim() ||
     pendingFilesLength > 0 ||
@@ -164,57 +152,45 @@ export const MessageInput = memo<MessageInputProps>((props) => {
     );
   };
 
-  // 处理输入变化
-  const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const value = e.target.value;
-    setText(value);
-  };
-
-  // 处理发送
   const handleSendClick = async () => {
     if (isLegacyProps(props)) {
       await props.handleSend();
-    } else {
-      props.onSend(messageText);
+      return;
     }
+    props.onSend(messageText);
   };
 
-  // 处理按键
   const handleKeyPressEvent = (e: React.KeyboardEvent) => {
     if (isLegacyProps(props)) {
       props.handleKeyPress(e);
-    } else {
-      // 简化版本的按键处理
-      if (e.key === "Enter" && !e.shiftKey) {
-        e.preventDefault();
-        handleSendClick();
-      }
+      return;
+    }
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      void handleSendClick();
     }
   };
 
-  // 处理粘贴
   const handlePasteEvent = async (e: React.ClipboardEvent) => {
     if (isLegacyProps(props)) {
       await props.handlePaste(e);
     }
-    // 简化版本不需要特殊的粘贴处理
   };
 
-  // 处理输入法状态
   const handleCompositionStart = () => {
     if (isLegacyProps(props)) {
       props.setIsComposing(true);
-    } else if (props.onComposingChange) {
-      props.onComposingChange(true);
+      return;
     }
+    props.onComposingChange?.(true);
   };
 
   const handleCompositionEnd = () => {
     if (isLegacyProps(props)) {
       props.setIsComposing(false);
-    } else if (props.onComposingChange) {
-      props.onComposingChange(false);
+      return;
     }
+    props.onComposingChange?.(false);
   };
 
   useEffect(() => {
@@ -293,41 +269,21 @@ export const MessageInput = memo<MessageInputProps>((props) => {
   const resolvedInputHeight = props.textAreaHeight ?? inputHeight;
 
   return (
-    <div style={{ padding: "12px 20px" }}>
-      {/* 输入框高度拖拽手柄 */}
+    <div className="my-chat-input">
       {!props.hideResizeHandle && (
         <div
           onMouseDown={props.onResizeHandleMouseDown ?? startResizing}
           onDoubleClick={props.onResizeHandleDoubleClick ?? resetInputHeight}
-          style={{
-            height: 8,
-            marginTop: -4,
-            marginBottom: 8,
-            cursor: "row-resize",
-            borderRadius: 4,
-            backgroundColor: isResizing
-              ? "rgba(24, 144, 255, 0.2)"
-              : "transparent",
-            transition: "background-color 0.2s",
-          }}
-          title={props.resizeHandleTitle ?? "拖拽调整高度，双击恢复默认"}
-          onMouseEnter={(e) => {
-            if (!isResizing)
-              e.currentTarget.style.backgroundColor = "rgba(24, 144, 255, 0.1)";
-          }}
-          onMouseLeave={(e) => {
-            if (!isResizing)
-              e.currentTarget.style.backgroundColor = "transparent";
-          }}
+          className={`my-chat-composer-resize${isResizing ? " is-active" : ""}`}
+          title={props.resizeHandleTitle ?? t("myChat.resizeInput")}
         />
       )}
 
-      {/* 输入区域 */}
-      <div style={{ display: "flex", alignItems: "flex-end", gap: 8 }}>
+      <div className="my-chat-input__row">
         <div
           ref={inputContainerRef}
+          className="my-chat-input__field"
           style={{
-            flex: 1,
             height: resolvedInputHeight,
             minHeight: resolvedInputHeight,
           }}
@@ -335,36 +291,38 @@ export const MessageInput = memo<MessageInputProps>((props) => {
           <TextArea
             ref={textAreaRef}
             value={messageText}
-            onChange={handleInputChange}
+            onChange={(e) => setText(e.target.value)}
             onKeyDown={handleKeyPressEvent}
             onPaste={handlePasteEvent}
             onCompositionStart={handleCompositionStart}
             onCompositionEnd={handleCompositionEnd}
-            placeholder={getPlaceholder()}
+            placeholder={
+              isLegacyProps(props)
+                ? t("myChat.inputPlaceholder")
+                : props.placeholder || t("myChat.inputPlaceholder")
+            }
             autoSize={false}
             style={{
               height: "100%",
               resize: "none",
               border: "none",
               boxShadow: "none",
-              fontSize: 14,
             }}
           />
         </div>
+
         <Button
           type="primary"
           icon={<SendOutlined />}
-          onClick={handleSendClick}
+          onClick={() => void handleSendClick()}
           disabled={!hasContent}
-          style={{
-            marginBottom: 4,
-            backgroundColor: hasContent ? "#07c160" : undefined,
-            borderColor: hasContent ? "#07c160" : undefined,
-          }}
+          className="my-chat-send-button"
         >
-          发送
+          {t("common.actions.send")}
         </Button>
       </div>
+
+      <div className="my-chat-input__footer">{t("myChat.inputHint")}</div>
     </div>
   );
 });

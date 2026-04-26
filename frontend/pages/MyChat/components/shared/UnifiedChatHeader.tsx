@@ -8,7 +8,6 @@ import {
   Input,
   List,
   Modal,
-  Space,
   Switch,
   Typography,
   message,
@@ -16,11 +15,16 @@ import {
 import {
   DeleteOutlined,
   DownloadOutlined,
+  PhoneOutlined,
   PlusOutlined,
-  TeamOutlined,
   MoreOutlined,
+  SearchOutlined,
+  TeamOutlined,
   UserOutlined,
+  UserAddOutlined,
+  VideoCameraOutlined,
 } from "@ant-design/icons";
+import { useTranslation } from "react-i18next";
 import {
   useAuthStore,
   useChatStore,
@@ -50,6 +54,7 @@ interface GroupMemberVM {
 
 export const UnifiedChatHeader = memo<UnifiedChatHeaderProps>(
   ({ currentChat, chatType }) => {
+    const { t } = useTranslation();
     const [settingsOpen, setSettingsOpen] = useState(false);
     const [membersOpen, setMembersOpen] = useState(false);
     const [groupDetail, setGroupDetail] = useState<any>(null);
@@ -312,52 +317,76 @@ export const UnifiedChatHeader = memo<UnifiedChatHeaderProps>(
 
     return (
       <>
-        <div
-          style={{
-            padding: "12px 16px",
-            borderBottom: "1px solid #e8e8e8",
-            backgroundColor: "#ffffff",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
-          <Space align="center" size={12}>
+        <div className="my-chat-header">
+          <div className="my-chat-header__main">
             <Avatar
-              size={40}
+              size={52}
               src={currentChat.avatar}
               icon={chatType === "group" ? <TeamOutlined /> : <UserOutlined />}
-              style={{
-                backgroundColor: currentChat.avatar
-                  ? "transparent"
-                  : chatType === "group"
-                    ? "#ff7a45"
-                    : "#1890ff",
-                color: "#ffffff",
-              }}
+              className="my-chat-header__avatar"
             >
               {!currentChat.avatar && currentChat.name.charAt(0)}
             </Avatar>
             <div>
-              <Text strong style={{ fontSize: 16, display: "block" }}>
-                {currentChat.name}
-              </Text>
-              <Text type="secondary" style={{ fontSize: 12 }}>
-                {chatType === "group" ? `${memberCount} 人` : "在线"}
-              </Text>
+              <div className="my-chat-header__title">{currentChat.name}</div>
+              <div className="my-chat-header__subline">
+                <span className="my-chat-status">
+                  <span className="my-chat-status__dot" />
+                  <span>
+                    {chatType === "group"
+                      ? t("myChat.memberCount", { count: memberCount })
+                      : t("myChat.online")}
+                  </span>
+                </span>
+                <span className="my-chat-chip">
+                  {chatType === "group"
+                    ? t("myChat.chatType.group")
+                    : t("myChat.chatType.private")}
+                </span>
+              </div>
             </div>
-          </Space>
+          </div>
 
-          <Space>
+          <div className="my-chat-header__actions">
+            <Button
+              type="text"
+              icon={<SearchOutlined />}
+              className="my-chat-header__action"
+              title={t("myChat.header.search")}
+            />
+            <Button
+              type="text"
+              icon={<PhoneOutlined />}
+              className="my-chat-header__action"
+              title={t("myChat.header.call")}
+            />
+            <Button
+              type="text"
+              icon={<VideoCameraOutlined />}
+              className="my-chat-header__action"
+              title={t("myChat.header.video")}
+            />
             {chatType === "group" && (
               <Button
                 type="text"
-                icon={<MoreOutlined />}
-                style={{ color: "#999" }}
-                onClick={() => setSettingsOpen(true)}
+                icon={<UserAddOutlined />}
+                className="my-chat-header__action"
+                title={t("myChat.header.addMember")}
+                onClick={() => setMembersOpen(true)}
               />
             )}
-          </Space>
+            <Button
+              type="text"
+              icon={<MoreOutlined />}
+              className="my-chat-header__action"
+              title={t("myChat.header.more")}
+              onClick={() => {
+                if (chatType === "group") {
+                  setSettingsOpen(true);
+                }
+              }}
+            />
+          </div>
         </div>
 
         <Drawer
