@@ -179,8 +179,11 @@
         "remote": "远端文件"
       },
       "paneActions": {
+        "back": "后退",
         "expand": "展开",
-        "collapse": "收缩"
+        "collapse": "收缩",
+        "forward": "前进",
+        "up": "上级目录"
       },
       "statusHint": {
         "watching": "正在监听局域网中的共享设备...",
@@ -503,6 +506,8 @@
         "pathCopyFailed": "复制路径失败",
         "remotePreviewFailed": "远端预览准备失败：{{message}}",
         "navigateFailed": "地址跳转失败：{{message}}",
+        "revealRemoteFailed": "打开远端对象所在目录失败",
+        "revealRemoteUnavailable": "当前远端对象没有可打开的本地目录",
         "directoryCreated": "目录已创建",
         "fileCreated": "文件已创建",
         "moveCompleted": "移动完成",

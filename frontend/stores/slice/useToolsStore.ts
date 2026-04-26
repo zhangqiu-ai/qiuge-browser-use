@@ -95,6 +95,7 @@ type ToolsState = {
   sites: FileAssistantSite[];
   fileAssistantFavorites: LocalFavoriteItem[];
   localPathShortcuts: LocalPathShortcutItem[];
+  remotePathShortcuts: LocalPathShortcutItem[];
   fileAssistantPaneRatio: number;
   lanAssistantPaneRatio: number;
   lanAssistantQueueCollapsed: boolean;
@@ -134,6 +135,10 @@ type ToolsState = {
     shortcut: Omit<LocalPathShortcutItem, "id" | "createdAt">,
   ) => boolean;
   deleteLocalPathShortcut: (shortcutId: string) => void;
+  addRemotePathShortcut: (
+    shortcut: Omit<LocalPathShortcutItem, "id" | "createdAt">,
+  ) => boolean;
+  deleteRemotePathShortcut: (shortcutId: string) => void;
   ensureSeedData: () => void;
   addGroup: (name?: string) => string;
   updateGroup: (groupId: string, patch: Partial<FileAssistantGroup>) => void;
@@ -168,6 +173,7 @@ export const useToolsStore = create<ToolsState>()(
       sites: [],
       fileAssistantFavorites: [],
       localPathShortcuts: [],
+      remotePathShortcuts: [],
       fileAssistantPaneRatio: 0.36,
       lanAssistantPaneRatio: 0.5,
       lanAssistantQueueCollapsed: true,
@@ -298,6 +304,37 @@ export const useToolsStore = create<ToolsState>()(
       deleteLocalPathShortcut: (shortcutId) => {
         set((state) => ({
           localPathShortcuts: state.localPathShortcuts.filter(
+            (item) => item.id !== shortcutId,
+          ),
+        }));
+      },
+      addRemotePathShortcut: (shortcut) => {
+        let added = false;
+        set((state) => {
+          const normalizedTarget = shortcut.path.trim().toLowerCase();
+          const exists = state.remotePathShortcuts.some(
+            (item) => item.path.trim().toLowerCase() === normalizedTarget,
+          );
+          if (exists) {
+            return {};
+          }
+          added = true;
+          return {
+            remotePathShortcuts: [
+              ...state.remotePathShortcuts,
+              {
+                ...shortcut,
+                id: createId(),
+                createdAt: now(),
+              },
+            ],
+          };
+        });
+        return added;
+      },
+      deleteRemotePathShortcut: (shortcutId) => {
+        set((state) => ({
+          remotePathShortcuts: state.remotePathShortcuts.filter(
             (item) => item.id !== shortcutId,
           ),
         }));
@@ -515,6 +552,7 @@ export const useToolsStore = create<ToolsState>()(
         sites: state.sites,
         fileAssistantFavorites: state.fileAssistantFavorites,
         localPathShortcuts: state.localPathShortcuts,
+        remotePathShortcuts: state.remotePathShortcuts,
         fileAssistantPaneRatio: state.fileAssistantPaneRatio,
         lanAssistantPaneRatio: state.lanAssistantPaneRatio,
         lanAssistantQueueCollapsed: state.lanAssistantQueueCollapsed,

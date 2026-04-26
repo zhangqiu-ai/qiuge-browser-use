@@ -179,8 +179,11 @@
         "remote": "Remote"
       },
       "paneActions": {
+        "back": "Back",
         "expand": "Expand",
-        "collapse": "Collapse"
+        "collapse": "Collapse",
+        "forward": "Forward",
+        "up": "Up"
       },
       "statusHint": {
         "watching": "Listening for shared devices on the LAN...",
@@ -503,6 +506,8 @@
         "pathCopyFailed": "Failed to copy path",
         "remotePreviewFailed": "Failed to prepare remote preview: {{message}}",
         "navigateFailed": "Failed to navigate to path: {{message}}",
+        "revealRemoteFailed": "Failed to reveal the remote item locally",
+        "revealRemoteUnavailable": "No local folder is available for this remote item",
         "directoryCreated": "Directory created",
         "fileCreated": "File created",
         "moveCompleted": "Move completed",

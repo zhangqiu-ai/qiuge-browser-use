@@ -1909,6 +1909,13 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   color: var(--text-secondary);
 }
 
+.tools-proto-panel__path-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
 .tools-proto-panel__path-icon {
   color: var(--text-secondary);
 }
@@ -1939,12 +1946,19 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 }
 
 .tools-proto-panel__path-text {
+  display: block;
+  overflow: hidden;
+  cursor: text;
+}
+
+.tools-proto-panel__path-value {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  cursor: text;
   direction: rtl;
   unicode-bidi: plaintext;
+  text-align: left;
 }
 
 .tools-proto-panel__path-text--action {
@@ -2436,6 +2450,12 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   border-bottom: 1px solid
     color-mix(in srgb, var(--border-default) 74%, transparent);
   background: color-mix(in srgb, var(--surface-overlay) 88%, transparent);
+}
+
+.tools-workbench__nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .tools-workbench__identity {
@@ -2936,6 +2956,13 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   font-size: 12px;
 }
 
+.tools-proto-preview__directory-meta-main,
+.tools-proto-preview__directory-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .tools-proto-preview__sheet-meta strong,
 .tools-proto-preview__directory-meta strong {
   color: var(--accent);
@@ -3000,6 +3027,15 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+}
+
+.tools-proto-preview__directory-table tbody tr {
+  cursor: pointer;
+}
+
+.tools-proto-preview__directory-table tbody tr:hover td,
+.tools-proto-preview__directory-table tbody tr.is-selected td {
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface-1));
 }
 
 .tools-proto-preview__directory-name {
@@ -3766,9 +3802,21 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   text-align: left;
 }
 
+.tools-proto-context-menu button.is-priority {
+  min-height: 38px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
 .tools-proto-context-menu button:hover {
   background: color-mix(in srgb, var(--accent) 8%, var(--surface-1));
   border-color: color-mix(in srgb, var(--accent) 16%, var(--border-default));
+}
+
+.tools-proto-context-menu__divider {
+  height: 1px;
+  margin: 4px 2px;
+  background: color-mix(in srgb, var(--border-default) 66%, transparent);
 }
 
 .tools-proto-context-menu__submenu {
