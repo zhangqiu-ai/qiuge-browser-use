@@ -125,6 +125,10 @@ type ToolsState = {
     favoriteId: string,
     patch: Partial<Omit<LocalFavoriteItem, "id" | "sourcePath" | "createdAt">>,
   ) => void;
+  reorderFileAssistantFavorite: (
+    sourceFavoriteId: string,
+    targetFavoriteId: string,
+  ) => void;
   deleteFileAssistantFavorite: (favoriteId: string) => void;
   addLocalPathShortcut: (
     shortcut: Omit<LocalPathShortcutItem, "id" | "createdAt">,
@@ -229,6 +233,36 @@ export const useToolsStore = create<ToolsState>()(
               : item,
           ),
         }));
+      },
+      reorderFileAssistantFavorite: (sourceFavoriteId, targetFavoriteId) => {
+        if (
+          !sourceFavoriteId ||
+          !targetFavoriteId ||
+          sourceFavoriteId === targetFavoriteId
+        ) {
+          return;
+        }
+
+        set((state) => {
+          const sourceIndex = state.fileAssistantFavorites.findIndex(
+            (item) => item.id === sourceFavoriteId,
+          );
+          const targetIndex = state.fileAssistantFavorites.findIndex(
+            (item) => item.id === targetFavoriteId,
+          );
+
+          if (sourceIndex < 0 || targetIndex < 0) {
+            return {};
+          }
+
+          const nextFavorites = [...state.fileAssistantFavorites];
+          const [sourceItem] = nextFavorites.splice(sourceIndex, 1);
+          nextFavorites.splice(targetIndex, 0, sourceItem);
+
+          return {
+            fileAssistantFavorites: nextFavorites,
+          };
+        });
       },
       deleteFileAssistantFavorite: (favoriteId) => {
         set((state) => ({

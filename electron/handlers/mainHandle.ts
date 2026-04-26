@@ -579,6 +579,22 @@ const mainHandle = (mainWindow: BrowserWindow) => {
   );
 
   ipcMain.handle(
+    fileAssistantKeys.createEmptyFile,
+    async (
+      _event,
+      siteId: string,
+      target: "local" | "remote",
+      targetPath: string,
+    ) => {
+      return await fileAssistantHandler.createEmptyFile(
+        siteId,
+        target,
+        targetPath,
+      );
+    },
+  );
+
+  ipcMain.handle(
     fileAssistantKeys.rename,
     async (
       _event,

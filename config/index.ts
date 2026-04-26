@@ -625,6 +625,7 @@ const config = {
       listRemote: "fileAssistant:listRemote",
       selectLocalDirectory: "fileAssistant:selectLocalDirectory",
       mkdir: "fileAssistant:mkdir",
+      createEmptyFile: "fileAssistant:createEmptyFile",
       rename: "fileAssistant:rename",
       copy: "fileAssistant:copy",
       delete: "fileAssistant:delete",

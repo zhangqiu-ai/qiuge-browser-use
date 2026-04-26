@@ -63,6 +63,18 @@ export const fileAssistantIpc = {
       targetPath,
     ),
 
+  createEmptyFile: async (
+    siteId: string,
+    target: "local" | "remote",
+    targetPath: string,
+  ) =>
+    await window.ipcRenderer.invoke(
+      fileAssistantKeys.createEmptyFile,
+      siteId,
+      target,
+      targetPath,
+    ),
+
   rename: async (
     siteId: string,
     target: "local" | "remote",

@@ -7,6 +7,7 @@ import {
   rename as renamePath,
   rm,
   stat,
+  writeFile,
 } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -1211,6 +1212,35 @@ export class FileAssistantHandler {
     );
     this.persistRecentConnection(connection.state);
     return { ok: true };
+  }
+
+  async createEmptyFile(
+    siteId: string,
+    target: "local" | "remote",
+    targetPath: string,
+  ) {
+    if (target === "local") {
+      await ensureLocalDirectory(path.dirname(targetPath));
+      await writeFile(targetPath, "", { flag: "wx" });
+      return { ok: true };
+    }
+
+    const tempPath = path.join(os.tmpdir(), `qiuge-empty-${randomUUID()}.tmp`);
+    await writeFile(tempPath, "");
+    try {
+      const connection = await this.withBrowseConnection(
+        siteId,
+        async (currentConnection) => {
+          await currentConnection.adapter.uploadFile(tempPath, targetPath);
+          return currentConnection;
+        },
+        path.posix.dirname(targetPath),
+      );
+      this.persistRecentConnection(connection.state);
+      return { ok: true };
+    } finally {
+      await rm(tempPath, { force: true });
+    }
   }
 
   async rename(

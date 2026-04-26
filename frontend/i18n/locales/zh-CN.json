@@ -121,7 +121,7 @@
         "searchPlaceholder": "搜索文件或站点...",
         "syncBrowse": "同步浏览",
         "switchSite": "切换站点",
-        "siteManager": "局域网站点管理"
+        "siteManager": "站点管理"
       },
       "sidebar": {
         "title": "站点管理",
@@ -130,7 +130,7 @@
         "sortByRecent": "按最近使用排序"
       },
       "siteManager": {
-        "title": "站点管理器",
+        "title": "站点管理",
         "searchPlaceholder": "搜索站点...",
         "myComputer": "我的电脑",
         "quickConnect": "快速连接",
@@ -248,7 +248,12 @@
         "goUp": "返回上级",
         "useCurrentLocal": "使用当前目录",
         "useCurrentRemote": "使用当前目录",
+        "browseRemote": "浏览远端路径",
         "addBookmark": "添加书签",
+        "newFile": "新建文件",
+        "newLocalFile": "新建本地文件",
+        "newRemoteFile": "新建远端文件",
+        "move": "移动",
         "showHiddenFiles": "显示隐藏文件",
         "hideHiddenFiles": "隐藏隐藏文件",
         "enableTimestampPreserve": "启用时间戳保留",
@@ -314,7 +319,12 @@
         "rename": "重命名",
         "delete": "删除",
         "copyPath": "复制路径",
-        "download": "下载"
+        "download": "下载",
+        "customName": "自定义名称"
+      },
+      "placeholders": {
+        "remotePath": "建议填写站点远端根目录，例如 /设计部",
+        "localPath": "建议填写本地同步根目录，例如 E:\\Jobs\\Molds"
       },
       "table": {
         "name": "名称",
@@ -494,9 +504,16 @@
         "remotePreviewFailed": "远端预览准备失败：{{message}}",
         "navigateFailed": "地址跳转失败：{{message}}",
         "directoryCreated": "目录已创建",
+        "fileCreated": "文件已创建",
+        "moveCompleted": "移动完成",
         "enterDirectoryName": "请输入目录名称",
+        "enterFileName": "请输入文件名",
         "enterNewName": "请输入新名称",
         "confirmDelete": "确定删除选中的 {{count}} 个条目吗？",
+        "confirmRemoteDeleteTitle": "确认删除远端共享文件",
+        "confirmRemoteDelete": "远端文件属于共享目录，删除后会影响其他用户。确定删除选中的 {{count}} 个条目吗？",
+        "confirmRemoteMoveTitle": "确认移动远端共享文件",
+        "confirmRemoteMove": "远端文件属于共享目录，移动后会影响其他用户的访问路径。确定移动选中的 {{count}} 个条目吗？",
         "noHost": "未填写地址"
       },
       "empty": {

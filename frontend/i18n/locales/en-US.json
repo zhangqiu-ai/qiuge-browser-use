@@ -121,7 +121,7 @@
         "searchPlaceholder": "Search files or sites...",
         "syncBrowse": "Sync Browse",
         "switchSite": "Switch Site",
-        "siteManager": "LAN Site Manager"
+        "siteManager": "Site Manager"
       },
       "sidebar": {
         "title": "Sites",
@@ -130,7 +130,7 @@
         "sortByRecent": "Sort by recent use"
       },
       "siteManager": {
-        "title": "Site Manager",
+        "title": "Site Management",
         "searchPlaceholder": "Search sites...",
         "myComputer": "My Computer",
         "quickConnect": "Quick Connect",
@@ -248,7 +248,12 @@
         "goUp": "Up",
         "useCurrentLocal": "Use Current",
         "useCurrentRemote": "Use Current",
+        "browseRemote": "Browse Remote Path",
         "addBookmark": "Add Bookmark",
+        "newFile": "New File",
+        "newLocalFile": "New Local File",
+        "newRemoteFile": "New Remote File",
+        "move": "Move",
         "showHiddenFiles": "Show Hidden Files",
         "hideHiddenFiles": "Hide Hidden Files",
         "enableTimestampPreserve": "Enable Timestamp Preserve",
@@ -314,7 +319,12 @@
         "rename": "Rename",
         "delete": "Delete",
         "copyPath": "Copy Path",
-        "download": "Download"
+        "download": "Download",
+        "customName": "Custom Name"
+      },
+      "placeholders": {
+        "remotePath": "Use the remote sync root, for example /Design",
+        "localPath": "Use the local sync root, for example E:\\Jobs\\Molds"
       },
       "table": {
         "name": "Name",
@@ -494,9 +504,16 @@
         "remotePreviewFailed": "Failed to prepare remote preview: {{message}}",
         "navigateFailed": "Failed to navigate to path: {{message}}",
         "directoryCreated": "Directory created",
+        "fileCreated": "File created",
+        "moveCompleted": "Move completed",
         "enterDirectoryName": "Enter a directory name",
+        "enterFileName": "Enter a file name",
         "enterNewName": "Enter a new name",
         "confirmDelete": "Delete the selected {{count}} entries?",
+        "confirmRemoteDeleteTitle": "Delete Remote Shared Files",
+        "confirmRemoteDelete": "Remote files are shared. Deleting them can affect other users. Delete the selected {{count}} entries?",
+        "confirmRemoteMoveTitle": "Move Remote Shared Files",
+        "confirmRemoteMove": "Remote files are shared. Moving them can change paths used by other users. Move the selected {{count}} entries?",
         "noHost": "Host not set"
       },
       "empty": {
