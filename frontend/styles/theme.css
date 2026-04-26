@@ -1949,15 +1949,10 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   display: block;
   overflow: hidden;
   cursor: text;
-}
-
-.tools-proto-panel__path-value {
-  display: block;
-  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   direction: rtl;
-  unicode-bidi: plaintext;
+  unicode-bidi: bidi-override;
   text-align: left;
 }
 
@@ -2120,6 +2115,11 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   justify-content: center;
   border-radius: 10px;
   color: var(--text-secondary);
+}
+
+.tools-proto-local-path-menu__remove:disabled {
+  opacity: 0.32;
+  cursor: default;
 }
 
 .tools-proto-local-path-menu__divider {
@@ -3843,7 +3843,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 .tools-proto-context-menu__submenu-panel {
   position: absolute;
   top: -8px;
-  left: calc(100% + 8px);
+  left: calc(100% - 8px);
   min-width: 172px;
   display: none;
   gap: 4px;

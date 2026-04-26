@@ -549,6 +549,74 @@ const renderHighlightedText = (
   );
 };
 
+const getLocalPathSegments = (value: string) => {
+  if (!value) return [];
+
+  if (/^[A-Za-z]:\\?/.test(value)) {
+    const drive = value.slice(0, 2);
+    const normalized = value.replace(/\\/g, "/");
+    const parts = normalized.slice(2).split("/").filter(Boolean);
+    let currentPath = `${drive}\\`;
+    return [
+      {
+        key: drive,
+        label: `${drive}\\`,
+        path: currentPath,
+      },
+      ...parts.map((part) => {
+        currentPath = `${currentPath}${currentPath.endsWith("\\") ? "" : "\\"}${part}`;
+        return {
+          key: currentPath,
+          label: part,
+          path: currentPath,
+        };
+      }),
+    ];
+  }
+
+  const parts = value.split("/").filter(Boolean);
+  let currentPath = "/";
+
+  if (parts.length === 0) {
+    return [{ key: "/", label: "/", path: "/" }];
+  }
+
+  return [
+    { key: "/", label: "/", path: "/" },
+    ...parts.map((part) => {
+      currentPath = currentPath === "/" ? `/${part}` : `${currentPath}/${part}`;
+      return {
+        key: currentPath,
+        label: part,
+        path: currentPath,
+      };
+    }),
+  ];
+};
+
+const getRemotePathSegments = (value: string) => {
+  if (!value) return [];
+
+  const parts = value.split("/").filter(Boolean);
+  let currentPath = "/";
+
+  if (parts.length === 0) {
+    return [{ key: "/", label: "/", path: "/" }];
+  }
+
+  return [
+    { key: "/", label: "/", path: "/" },
+    ...parts.map((part) => {
+      currentPath = currentPath === "/" ? `/${part}` : `${currentPath}/${part}`;
+      return {
+        key: currentPath,
+        label: part,
+        path: currentPath,
+      };
+    }),
+  ];
+};
+
 const getQueueItemName = (queueItem: TransferQueueItem) => {
   const sourceParts = queueItem.sourcePath.split(/[\\/]/).filter(Boolean);
   const targetParts = queueItem.targetPath.split(/[\\/]/).filter(Boolean);
@@ -840,6 +908,9 @@ export const Tools = () => {
     "local" | "remote" | "favorite" | null
   >(null);
   const [activePane, setActivePane] = useState<ActivePaneKey>("local");
+  const [hoveredPathTarget, setHoveredPathTarget] = useState<
+    "local" | "remote" | null
+  >(null);
   const [editingPathTarget, setEditingPathTarget] = useState<
     "local" | "remote" | null
   >(null);
@@ -932,6 +1003,7 @@ export const Tools = () => {
   >(null);
   const [isSiteSwitcherOpen, setIsSiteSwitcherOpen] = useState(false);
   const pendingFavoriteRevealRef = useRef<string | null>(null);
+  const pendingRemoteRevealRef = useRef<string | null>(null);
   const previewSessionRef = useRef<ToolsPreviewSession | null>(null);
   const isWorkbenchDirtyRef = useRef(false);
   const localPathMenuCloseTimerRef = useRef<number | null>(null);
@@ -2073,6 +2145,24 @@ export const Tools = () => {
   }, [localEntries]);
 
   useEffect(() => {
+    const pendingPath = pendingRemoteRevealRef.current;
+    if (!pendingPath) {
+      return;
+    }
+
+    const matchedEntry = remoteEntries.find(
+      (entry) => entry.path === pendingPath,
+    );
+    if (!matchedEntry) {
+      return;
+    }
+
+    setSelectedRemoteEntries([matchedEntry]);
+    setActivePane("remote");
+    pendingRemoteRevealRef.current = null;
+  }, [remoteEntries]);
+
+  useEffect(() => {
     void loadQueue();
     queuePollerRef.current = window.setInterval(() => {
       void loadQueue();
@@ -2814,6 +2904,20 @@ export const Tools = () => {
     );
   };
 
+  const preserveContextSelection = useCallback(
+    <T extends LocalEntry | RemoteEntry>(
+      currentSelection: T[],
+      setter: (entries: T[]) => void,
+      entry: T,
+    ) => {
+      const exists = currentSelection.some((item) => item.path === entry.path);
+      if (!exists) {
+        setter([entry]);
+      }
+    },
+    [],
+  );
+
   const updateDragSelection = useCallback(
     (target: "local" | "remote", rect: DOMRect) => {
       const entries =
@@ -3546,6 +3650,9 @@ export const Tools = () => {
 
   const handleAddRemoteShortcut = useCallback(
     (targetPath: string) => {
+      if (!activeSite) {
+        return;
+      }
       const currentPath = targetPath.trim();
       if (!currentPath) {
         return;
@@ -3554,6 +3661,7 @@ export const Tools = () => {
       const added = addRemotePathShortcut({
         path: currentPath,
         label: getShortcutLabelFromPath(currentPath),
+        siteId: activeSite.id,
       });
 
       if (added) {
@@ -3567,7 +3675,7 @@ export const Tools = () => {
         t("tools.fileAssistant.localPathMenu.messages.shortcutExists"),
       );
     },
-    [addRemotePathShortcut, t],
+    [activeSite, addRemotePathShortcut, t],
   );
 
   const handleAddCurrentRemoteShortcut = useCallback(() => {
@@ -3616,53 +3724,11 @@ export const Tools = () => {
         return;
       }
 
-      const counterpart = resolveSyncedCounterpartPath("remote", entry.path);
-      if (counterpart?.target === "local") {
-        const localInfo = (await fileAssistantIpc.checkPathExists(
-          activeSite.id,
-          "local",
-          counterpart.path,
-        )) as FileAssistantPathExistsResult;
-
-        if (localInfo.exists) {
-          const opened =
-            entry.kind === "directory"
-              ? await rendererIpc.openFile(counterpart.path)
-              : await rendererIpc.openFileDirectory(counterpart.path);
-          if (!opened) {
-            message.error(t("tools.fileAssistant.messages.revealRemoteFailed"));
-          }
-          return;
-        }
-      }
-
-      if (entry.kind !== "directory") {
-        const result = (await rendererIpc.prepareRemotePreview(
-          activeSite,
-          entry.path,
-          entry.name,
-          {
-            size: entry.size,
-            modifiedAt: entry.modifiedAt,
-          },
-        )) as RemoteFilePreviewResult;
-
-        if (result.ok && result.descriptor.localPath) {
-          const opened = await rendererIpc.openFileDirectory(
-            result.descriptor.localPath,
-          );
-          if (!opened) {
-            message.error(t("tools.fileAssistant.messages.revealRemoteFailed"));
-          }
-          return;
-        }
-      }
-
-      message.warning(
-        t("tools.fileAssistant.messages.revealRemoteUnavailable"),
-      );
+      const targetDirectory = getParentPath(entry.path, "remote");
+      pendingRemoteRevealRef.current = entry.path;
+      await navigateRemoteDirectory(targetDirectory || activeSite.remotePath);
     },
-    [activeSite, connectionState?.connected, resolveSyncedCounterpartPath, t],
+    [activeSite, connectionState?.connected, navigateRemoteDirectory, t],
   );
 
   const handleFavoriteDrop = useCallback(
@@ -5305,7 +5371,45 @@ export const Tools = () => {
 
   const renderPathMenu = (target: "local" | "remote") => {
     const isLocal = target === "local";
-    const shortcuts = isLocal ? localPathShortcuts : remotePathShortcuts;
+    const shortcuts = isLocal
+      ? localPathShortcuts
+      : remotePathShortcuts.filter(
+          (shortcut) => shortcut.siteId === (activeSite?.id || ""),
+        );
+    const defaultRemoteShortcut =
+      !isLocal && activeSite?.remotePath
+        ? {
+            id: `remote-default-${activeSite.id}`,
+            path: activeSite.remotePath,
+            label: getShortcutLabelFromPath(activeSite.remotePath),
+            createdAt: activeSite.stats.updatedAt,
+            siteId: activeSite.id,
+            isDefault: true,
+          }
+        : null;
+    const visibleShortcuts = (() => {
+      if (!defaultRemoteShortcut) {
+        return shortcuts.map((shortcut) => ({ ...shortcut, isDefault: false }));
+      }
+
+      const hasDuplicate = shortcuts.some(
+        (shortcut) =>
+          shortcut.path.trim().toLowerCase() ===
+          defaultRemoteShortcut.path.trim().toLowerCase(),
+      );
+      return [
+        { ...defaultRemoteShortcut, label: defaultRemoteShortcut.path },
+        ...(!hasDuplicate
+          ? shortcuts.map((shortcut) => ({ ...shortcut, isDefault: false }))
+          : shortcuts
+              .filter(
+                (shortcut) =>
+                  shortcut.path.trim().toLowerCase() !==
+                  defaultRemoteShortcut.path.trim().toLowerCase(),
+              )
+              .map((shortcut) => ({ ...shortcut, isDefault: false }))),
+      ];
+    })();
 
     if (openPathMenuTarget !== target) {
       return null;
@@ -5413,8 +5517,8 @@ export const Tools = () => {
           {t("tools.fileAssistant.localPathMenu.shortcutSection")}
         </div>
         <div className="tools-proto-local-path-menu__list">
-          {shortcuts.length > 0 ? (
-            shortcuts.map((shortcut) => (
+          {visibleShortcuts.length > 0 ? (
+            visibleShortcuts.map((shortcut) => (
               <div
                 key={shortcut.id}
                 className="tools-proto-local-path-menu__item-row"
@@ -5448,6 +5552,7 @@ export const Tools = () => {
                   type="button"
                   className="tools-proto-local-path-menu__remove"
                   title={t("common.actions.delete")}
+                  disabled={Boolean(shortcut.isDefault)}
                   onMouseDown={(event) => {
                     event.preventDefault();
                     event.stopPropagation();
@@ -5455,6 +5560,9 @@ export const Tools = () => {
                   onClick={(event) => {
                     event.preventDefault();
                     event.stopPropagation();
+                    if (shortcut.isDefault) {
+                      return;
+                    }
                     if (isLocal) {
                       handleRemoveLocalShortcut(shortcut);
                     } else {
@@ -5555,11 +5663,15 @@ export const Tools = () => {
       onClick: () => void;
     };
   }) => {
-    void onPathSegmentClick;
     const isExpanded = expandedPane === target;
     const isCollapsed = expandedPane && expandedPane !== target;
     const selectionPaths = selectedEntries.map((entry) => entry.path);
     const isPathEditing = editingPathTarget === target;
+    const pathSegments = currentPath
+      ? target === "local"
+        ? getLocalPathSegments(currentPath)
+        : getRemotePathSegments(currentPath)
+      : [];
     const columnWidths = fileAssistantColumnWidths[target];
     const tableMinWidth = FILE_TABLE_COLUMNS.reduce(
       (total, column) => total + columnWidths[column],
@@ -5567,6 +5679,12 @@ export const Tools = () => {
     );
     const scrollAreaActive = Boolean(activeScrollAreas[target]);
     const shouldShowPathMenu = openPathMenuTarget === target;
+    const isPathHovered = hoveredPathTarget === target;
+    const shouldShowBreadcrumbs =
+      !isPathEditing &&
+      isPathHovered &&
+      pathSegments.length > 0 &&
+      !shouldShowPathMenu;
     const isActivePanel = activePane === target;
     const currentSort = filePanelSort[target];
     const bodyRef = target === "local" ? localPanelBodyRef : remotePanelBodyRef;
@@ -5636,7 +5754,15 @@ export const Tools = () => {
                 <ArrowUpOutlined />
               </button>
             </div>
-            <div className="tools-proto-panel__path">
+            <div
+              className="tools-proto-panel__path"
+              onMouseEnter={() => setHoveredPathTarget(target)}
+              onMouseLeave={() =>
+                setHoveredPathTarget((current) =>
+                  current === target ? null : current,
+                )
+              }
+            >
               <button
                 type="button"
                 className={`tools-proto-panel__path-icon tools-proto-panel__path-icon-button ${
@@ -5697,6 +5823,35 @@ export const Tools = () => {
                       }
                     }}
                   />
+                ) : shouldShowBreadcrumbs ? (
+                  <div
+                    className="tools-proto-panel__breadcrumbs"
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    {pathSegments.map((segment, index) => (
+                      <div
+                        key={segment.key}
+                        className="tools-proto-panel__breadcrumb-item"
+                      >
+                        <button
+                          type="button"
+                          className="tools-proto-panel__breadcrumb"
+                          title={segment.path}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            void onPathSegmentClick?.(segment.path);
+                          }}
+                        >
+                          {segment.label}
+                        </button>
+                        {index < pathSegments.length - 1 ? (
+                          <span className="tools-proto-panel__breadcrumb-separator">
+                            /
+                          </span>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
                 ) : !currentPath && emptyPathAction ? (
                   <button
                     type="button"
@@ -5718,12 +5873,10 @@ export const Tools = () => {
                     className="tools-proto-panel__path-text"
                     title={currentPath}
                   >
-                    <span className="tools-proto-panel__path-value">
-                      {currentPath ||
-                        (target === "local"
-                          ? "--"
-                          : t("tools.fileAssistant.statusHint.notConnected"))}
-                    </span>
+                    {currentPath ||
+                      (target === "local"
+                        ? "--"
+                        : t("tools.fileAssistant.statusHint.notConnected"))}
                   </span>
                 )}
               </div>
@@ -7223,7 +7376,11 @@ export const Tools = () => {
               onRowContextMenu: (entry, event) => {
                 event.preventDefault();
                 setActivePane("local");
-                setSelectedLocalEntries([entry as LocalEntry]);
+                preserveContextSelection(
+                  selectedLocalEntries,
+                  setSelectedLocalEntries,
+                  entry as LocalEntry,
+                );
                 setContextMenu({
                   x: event.clientX,
                   y: event.clientY,
@@ -7327,7 +7484,11 @@ export const Tools = () => {
               onRowContextMenu: (entry, event) => {
                 event.preventDefault();
                 setActivePane("local");
-                setSelectedLocalEntries([entry as LocalEntry]);
+                preserveContextSelection(
+                  selectedLocalEntries,
+                  setSelectedLocalEntries,
+                  entry as LocalEntry,
+                );
                 setContextMenu({
                   x: event.clientX,
                   y: event.clientY,
@@ -7436,7 +7597,11 @@ export const Tools = () => {
               onRowContextMenu: (entry, event) => {
                 event.preventDefault();
                 setActivePane("remote");
-                setSelectedRemoteEntries([entry as RemoteEntry]);
+                preserveContextSelection(
+                  selectedRemoteEntries,
+                  setSelectedRemoteEntries,
+                  entry as RemoteEntry,
+                );
                 setContextMenu({
                   x: event.clientX,
                   y: event.clientY,
@@ -8007,7 +8172,13 @@ export const Tools = () => {
                       type="button"
                       className="is-priority"
                       onClick={() => {
-                        void handleEnqueueUpload([localEntry]);
+                        void handleEnqueueUpload(
+                          selectedLocalEntries.some(
+                            (item) => item.path === localEntry.path,
+                          )
+                            ? selectedLocalEntries
+                            : [localEntry],
+                        );
                         setContextMenu(null);
                       }}
                     >
@@ -8115,9 +8286,14 @@ export const Tools = () => {
                 type="button"
                 className="is-priority"
                 onClick={() => {
-                  void handleEnqueueDownload([
-                    contextMenu.entry as RemoteEntry,
-                  ]);
+                  const remoteEntry = contextMenu.entry as RemoteEntry;
+                  void handleEnqueueDownload(
+                    selectedRemoteEntries.some(
+                      (item) => item.path === remoteEntry.path,
+                    )
+                      ? selectedRemoteEntries
+                      : [remoteEntry],
+                  );
                   setContextMenu(null);
                 }}
               >

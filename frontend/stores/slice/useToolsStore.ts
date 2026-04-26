@@ -313,7 +313,9 @@ export const useToolsStore = create<ToolsState>()(
         set((state) => {
           const normalizedTarget = shortcut.path.trim().toLowerCase();
           const exists = state.remotePathShortcuts.some(
-            (item) => item.path.trim().toLowerCase() === normalizedTarget,
+            (item) =>
+              item.path.trim().toLowerCase() === normalizedTarget &&
+              (item.siteId || "") === (shortcut.siteId || ""),
           );
           if (exists) {
             return {};

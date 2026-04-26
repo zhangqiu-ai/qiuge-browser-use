@@ -126,6 +126,7 @@ export type LocalPathShortcutItem = {
   id: string;
   path: string;
   label: string;
+  siteId?: string;
   createdAt: string;
 };
 
