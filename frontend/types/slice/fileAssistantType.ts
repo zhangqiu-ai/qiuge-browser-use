@@ -334,6 +334,28 @@ export type FilePreviewViewerType =
   | "binary"
   | "fallback";
 
+export type FileWorkbenchOpenMode = "view" | "edit";
+
+export type FileWorkbenchEditorType =
+  | "image"
+  | "media"
+  | "markdown"
+  | "text"
+  | "code"
+  | "json"
+  | "spreadsheet"
+  | "document"
+  | "pdf"
+  | "directory"
+  | "binary"
+  | "fallback";
+
+export type FileSourceRevision = {
+  size?: number;
+  modifiedAt?: string;
+  sha1?: string;
+};
+
 export type FilePreviewDescriptor = {
   viewerType: FilePreviewViewerType;
   displayName: string;
@@ -345,6 +367,13 @@ export type FilePreviewDescriptor = {
   isTruncated?: boolean;
   supportsSystemOpen: boolean;
   fallbackReason?: string;
+  openMode?: FileWorkbenchOpenMode;
+  editorType?: FileWorkbenchEditorType;
+  canEdit?: boolean;
+  canSave?: boolean;
+  canSaveAs?: boolean;
+  sourceRevision?: FileSourceRevision;
+  workingCopyPath?: string;
 };
 
 export type FilePreviewDescriptorResult =
@@ -366,6 +395,57 @@ export type FilePreviewPayloadResult =
       ok: false;
       message: string;
     };
+
+export type FileWorkbenchEditableContent = {
+  text: string;
+  language?: string;
+  encoding: "utf8" | "utf16le" | "utf16be" | "unknown";
+  isTruncated: boolean;
+  sourceRevision?: FileSourceRevision;
+};
+
+export type FileWorkbenchContentResult =
+  | {
+      ok: true;
+      content: FileWorkbenchEditableContent;
+    }
+  | {
+      ok: false;
+      message: string;
+    };
+
+export type FileWorkbenchSaveResult =
+  | {
+      ok: true;
+      path: string;
+      descriptor?: FilePreviewDescriptor;
+      sourceRevision?: FileSourceRevision;
+    }
+  | {
+      ok: false;
+      message: string;
+      conflict?: boolean;
+    };
+
+export type FileWorkbenchMediaExportInput = {
+  sourcePath: string;
+  targetPath?: string;
+  startSeconds?: number;
+  endSeconds?: number;
+  mute?: boolean;
+  rotate?: 0 | 90 | 180 | 270;
+};
+
+export type FileWorkbenchSession = {
+  sourceType: "local" | "remote" | "favorite";
+  entryKind: FileEntryKind;
+  descriptor: FilePreviewDescriptor;
+  originalPath: string;
+  dirty: boolean;
+  saving: boolean;
+  saveError?: string;
+  restoreDraftAvailable?: boolean;
+};
 
 export type FileAssistantSessionSnapshot = {
   siteId: string;

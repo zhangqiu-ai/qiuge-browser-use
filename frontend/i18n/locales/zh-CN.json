@@ -400,6 +400,41 @@
           "textTruncated": "仅展示前一段文本内容，避免大文件拖慢快速预览。"
         }
       },
+      "workbench": {
+        "view": "查看",
+        "source": "源码",
+        "preview": "预览",
+        "split": "分栏",
+        "saveAs": "另存为",
+        "saving": "正在保存",
+        "saved": "已保存",
+        "savedState": "无未保存修改",
+        "unsaved": "有未保存修改",
+        "hideInfo": "收起信息",
+        "showInfo": "显示信息",
+        "mode": "模式",
+        "viewMode": "查看",
+        "editMode": "编辑",
+        "saveError": "保存错误",
+        "saveFailed": "保存失败",
+        "exported": "已导出",
+        "exportFailed": "导出失败",
+        "emptyFile": "文件为空，无法生成应用内视图。",
+        "unsavedTitle": "文件尚未保存",
+        "unsavedDescription": "关闭前需要处理当前修改。",
+        "saveAndClose": "保存并关闭",
+        "discard": "放弃修改",
+        "conflictTitle": "远端文件已变化",
+        "conflictDescription": "远端文件在打开后发生变化，直接保存会覆盖远端版本。",
+        "overwriteRemote": "覆盖远端",
+        "media": {
+          "start": "开始(秒)",
+          "end": "结束(秒)",
+          "mute": "静音",
+          "rotate": "旋转",
+          "export": "导出"
+        }
+      },
       "queue": {
         "title": "传输日志",
         "expand": "展开日志",

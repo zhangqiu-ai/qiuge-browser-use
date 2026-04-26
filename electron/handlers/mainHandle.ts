@@ -160,6 +160,51 @@ const mainHandle = (mainWindow: BrowserWindow) => {
   );
 
   ipcMain.handle(
+    fileKeys.loadEditableContent,
+    async (_event, filePath: string) => {
+      return await filesHandler.loadEditableContent(filePath);
+    },
+  );
+
+  ipcMain.handle(
+    fileKeys.saveWorkbenchFile,
+    async (_event, filePath: string, text: string) => {
+      return await filesHandler.saveWorkbenchFile(filePath, text);
+    },
+  );
+
+  ipcMain.handle(
+    fileKeys.saveWorkbenchFileAs,
+    async (
+      _event,
+      sourcePath: string,
+      text: string,
+      suggestedName?: string,
+    ) => {
+      return await filesHandler.saveWorkbenchFileAs(
+        sourcePath,
+        text,
+        suggestedName,
+      );
+    },
+  );
+
+  ipcMain.handle(
+    fileKeys.saveWorkbenchDataUrl,
+    async (_event, sourcePath: string, dataUrl: string, saveAs?: boolean) => {
+      return await filesHandler.saveWorkbenchDataUrl(
+        sourcePath,
+        dataUrl,
+        Boolean(saveAs),
+      );
+    },
+  );
+
+  ipcMain.handle(fileKeys.exportMediaEdit, async (_event, input: any) => {
+    return await filesHandler.exportMediaEdit(input);
+  });
+
+  ipcMain.handle(
     fileKeys.cleanupPreviewTemp,
     async (_event, tempPath: string) => {
       await fileAssistantHandler.cleanupPreviewTemp(tempPath);
@@ -716,6 +761,26 @@ const mainHandle = (mainWindow: BrowserWindow) => {
         site,
         sourcePaths,
         targetDirectory,
+      );
+    },
+  );
+
+  ipcMain.handle(
+    fileAssistantKeys.saveRemoteWorkbenchFile,
+    async (
+      _event,
+      site: any,
+      workingCopyPath: string,
+      remotePath: string,
+      expectedRevision?: any,
+      force?: boolean,
+    ) => {
+      return await fileAssistantHandler.saveRemoteWorkbenchFile(
+        site,
+        workingCopyPath,
+        remotePath,
+        expectedRevision,
+        Boolean(force),
       );
     },
   );

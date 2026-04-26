@@ -80,6 +80,53 @@ export const fileHandler = {
     );
   },
 
+  loadEditableContent: async (filePath: string) => {
+    return await window.ipcRenderer.invoke(
+      fileKeys.loadEditableContent,
+      filePath,
+    );
+  },
+
+  saveWorkbenchFile: async (filePath: string, text: string) => {
+    return await window.ipcRenderer.invoke(
+      fileKeys.saveWorkbenchFile,
+      filePath,
+      text,
+    );
+  },
+
+  saveWorkbenchFileAs: async (
+    sourcePath: string,
+    text: string,
+    suggestedName?: string,
+  ) => {
+    return await window.ipcRenderer.invoke(
+      fileKeys.saveWorkbenchFileAs,
+      sourcePath,
+      text,
+      suggestedName,
+    );
+  },
+
+  saveWorkbenchDataUrl: async (
+    sourcePath: string,
+    dataUrl: string,
+    saveAs?: boolean,
+  ) => {
+    return await window.ipcRenderer.invoke(
+      fileKeys.saveWorkbenchDataUrl,
+      sourcePath,
+      dataUrl,
+      saveAs,
+    );
+  },
+
+  exportMediaEdit: async (
+    input: import("../../types").FileWorkbenchMediaExportInput,
+  ) => {
+    return await window.ipcRenderer.invoke(fileKeys.exportMediaEdit, input);
+  },
+
   prepareRemotePreview: async (
     site: import("../../types").FileAssistantSite,
     remotePath: string,

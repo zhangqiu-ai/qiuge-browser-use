@@ -214,6 +214,22 @@ export const fileAssistantIpc = {
       targetDirectory,
     )) as TransferConflictInspectionResult,
 
+  saveRemoteWorkbenchFile: async (
+    site: FileAssistantSite,
+    workingCopyPath: string,
+    remotePath: string,
+    expectedRevision?: import("../../types").FileSourceRevision,
+    force?: boolean,
+  ) =>
+    await window.ipcRenderer.invoke(
+      fileAssistantKeys.saveRemoteWorkbenchFile,
+      site,
+      workingCopyPath,
+      remotePath,
+      expectedRevision,
+      force,
+    ),
+
   enqueueUploadWithResolution: async (
     site: FileAssistantSite,
     sourcePaths: string[],

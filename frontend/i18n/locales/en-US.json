@@ -400,6 +400,41 @@
           "textTruncated": "Only the first portion of the text is shown to keep quick preview responsive."
         }
       },
+      "workbench": {
+        "view": "View",
+        "source": "Source",
+        "preview": "Preview",
+        "split": "Split",
+        "saveAs": "Save As",
+        "saving": "Saving",
+        "saved": "Saved",
+        "savedState": "No unsaved changes",
+        "unsaved": "Unsaved changes",
+        "hideInfo": "Hide Info",
+        "showInfo": "Show Info",
+        "mode": "Mode",
+        "viewMode": "View",
+        "editMode": "Edit",
+        "saveError": "Save Error",
+        "saveFailed": "Save failed",
+        "exported": "Exported",
+        "exportFailed": "Export failed",
+        "emptyFile": "This file is empty, so an in-app view cannot be generated.",
+        "unsavedTitle": "Unsaved File",
+        "unsavedDescription": "Choose how to handle the current edits before closing.",
+        "saveAndClose": "Save and Close",
+        "discard": "Discard Changes",
+        "conflictTitle": "Remote File Changed",
+        "conflictDescription": "The remote file changed after it was opened. Saving now will overwrite that remote version.",
+        "overwriteRemote": "Overwrite Remote",
+        "media": {
+          "start": "Start (s)",
+          "end": "End (s)",
+          "mute": "Mute",
+          "rotate": "Rotate",
+          "export": "Export"
+        }
+      },
       "queue": {
         "title": "Transfer Log",
         "expand": "Expand Log",

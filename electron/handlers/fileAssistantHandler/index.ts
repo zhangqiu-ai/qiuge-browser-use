@@ -1439,7 +1439,17 @@ export class FileAssistantHandler {
         }
         return {
           ok: true,
-          descriptor: descriptor.descriptor,
+          descriptor: {
+            ...descriptor.descriptor,
+            sourceRevision: {
+              ...descriptor.descriptor.sourceRevision,
+              size:
+                metadata?.size ?? descriptor.descriptor.sourceRevision?.size,
+              modifiedAt:
+                metadata?.modifiedAt ??
+                descriptor.descriptor.sourceRevision?.modifiedAt,
+            },
+          },
         };
       }
 
@@ -1470,7 +1480,16 @@ export class FileAssistantHandler {
 
       return {
         ok: true,
-        descriptor: descriptor.descriptor,
+        descriptor: {
+          ...descriptor.descriptor,
+          sourceRevision: {
+            ...descriptor.descriptor.sourceRevision,
+            size: metadata?.size ?? descriptor.descriptor.sourceRevision?.size,
+            modifiedAt:
+              metadata?.modifiedAt ??
+              descriptor.descriptor.sourceRevision?.modifiedAt,
+          },
+        },
       };
     } catch (error) {
       return {
@@ -1503,6 +1522,46 @@ export class FileAssistantHandler {
         ok: false,
         message: toErrorMessage(error),
       };
+    }
+  }
+
+  async saveRemoteWorkbenchFile(
+    site: ConnectionSitePayload,
+    workingCopyPath: string,
+    remotePath: string,
+    expectedRevision?: { size?: number; modifiedAt?: string; sha1?: string },
+    force = false,
+  ) {
+    const adapter = this.createAdapter(site.connectionType);
+    try {
+      await adapter.connect(site);
+      if (!force && expectedRevision?.size !== undefined) {
+        try {
+          const current = await adapter.stat(remotePath);
+          if (
+            current.size !== undefined &&
+            current.size !== expectedRevision.size
+          ) {
+            return {
+              ok: false as const,
+              conflict: true,
+              message: "Remote file changed before save",
+            };
+          }
+        } catch {
+          // Missing remote file is allowed; upload will recreate it.
+        }
+      }
+
+      await adapter.uploadFile(workingCopyPath, remotePath);
+      return { ok: true as const };
+    } catch (error) {
+      return {
+        ok: false as const,
+        message: toErrorMessage(error),
+      };
+    } finally {
+      await adapter.disconnect();
     }
   }
 

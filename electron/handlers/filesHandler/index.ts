@@ -8,8 +8,10 @@ import {
   rm,
   stat,
 } from "fs/promises";
+import { spawn } from "child_process";
+import { createHash } from "crypto";
 import path from "path";
-import { BrowserWindow, shell } from "electron";
+import { BrowserWindow, dialog, shell } from "electron";
 import * as XLSX from "xlsx";
 import { getStorageRootConfigSnapshot } from "../../common/storageConfig";
 
@@ -29,6 +31,7 @@ const SHEET_PREVIEW_LIMIT = 5;
 const SHEET_ROW_LIMIT = 160;
 const SHEET_COLUMN_LIMIT = 32;
 const BINARY_PREVIEW_LIMIT = 64 * 1024;
+const EDITABLE_TEXT_LIMIT = 12 * 1024 * 1024;
 
 const imagePreviewExtensions = new Set([
   "png",
@@ -194,6 +197,30 @@ const toLocalMediaUrl = (filePath: string) =>
 
 const formatPreviewDate = (value?: Date) => value?.toISOString();
 
+const createFileRevision = async (
+  filePath: string,
+): Promise<import("../../../frontend/types").FileSourceRevision> => {
+  const info = await stat(filePath);
+  if (!info.isFile()) {
+    return {
+      size: info.size,
+      modifiedAt: formatPreviewDate(info.mtime),
+    };
+  }
+  if (info.size > 64 * 1024 * 1024) {
+    return {
+      size: info.size,
+      modifiedAt: formatPreviewDate(info.mtime),
+    };
+  }
+  const buffer = await readFile(filePath);
+  return {
+    size: info.size,
+    modifiedAt: formatPreviewDate(info.mtime),
+    sha1: createHash("sha1").update(buffer).digest("hex"),
+  };
+};
+
 const sortPreviewEntries = (entries: PreviewDirectoryEntry[]) =>
   [...entries].sort((left, right) => {
     if (left.kind === right.kind) {
@@ -243,6 +270,26 @@ const decodeTextBuffer = (buffer: Buffer) => {
   }
 
   return utf8Text;
+};
+
+const detectTextEncoding = (
+  buffer: Buffer,
+): import("../../../frontend/types").FileWorkbenchEditableContent["encoding"] => {
+  if (
+    buffer.length >= 3 &&
+    buffer[0] === 0xef &&
+    buffer[1] === 0xbb &&
+    buffer[2] === 0xbf
+  ) {
+    return "utf8";
+  }
+  if (buffer.length >= 2 && buffer[0] === 0xff && buffer[1] === 0xfe) {
+    return "utf16le";
+  }
+  if (buffer.length >= 2 && buffer[0] === 0xfe && buffer[1] === 0xff) {
+    return "utf16be";
+  }
+  return "utf8";
 };
 
 const normalizeTextPreview = (filePath: string, text: string) => {
@@ -312,6 +359,50 @@ const getPreviewViewerType = (
   }
   return "binary";
 };
+
+const getWorkbenchEditorType = (
+  viewerType: import("../../../frontend/types").FilePreviewViewerType,
+  extension: string,
+): import("../../../frontend/types").FileWorkbenchEditorType => {
+  if (extension === "md") return "markdown";
+  if (extension === "json" || extension === "jsonc") return "json";
+  if (viewerType === "audio" || viewerType === "video") return "media";
+  return viewerType;
+};
+
+const canEditInWorkbench = (
+  viewerType: import("../../../frontend/types").FilePreviewViewerType,
+  extension: string,
+  size: number,
+) => {
+  if (
+    (viewerType === "text" || viewerType === "code" || viewerType === "json") &&
+    size <= EDITABLE_TEXT_LIMIT
+  ) {
+    return true;
+  }
+
+  if (
+    viewerType === "image" &&
+    ["png", "jpg", "jpeg", "webp", "bmp"].includes(extension)
+  ) {
+    return true;
+  }
+
+  if (viewerType === "audio" || viewerType === "video") {
+    return true;
+  }
+
+  return false;
+};
+
+const canDirectSaveInWorkbench = (
+  viewerType: import("../../../frontend/types").FilePreviewViewerType,
+  extension: string,
+  size: number,
+) =>
+  canEditInWorkbench(viewerType, extension, size) &&
+  (viewerType === "text" || viewerType === "code" || viewerType === "json");
 
 const loadSpreadsheetPreview = (buffer: Buffer) => {
   const workbook = XLSX.read(buffer, {
@@ -467,6 +558,56 @@ const resolveUniquePath = async (
   throw new Error("unable to resolve unique file path");
 };
 
+const writeDataUrl = async (targetPath: string, dataUrl: string) => {
+  const match = /^data:([^;,]+)?(;base64)?,(.*)$/s.exec(dataUrl);
+  if (!match) {
+    throw new Error("Invalid image payload");
+  }
+  const isBase64 = Boolean(match[2]);
+  const payload = match[3] || "";
+  const buffer = isBase64
+    ? Buffer.from(payload, "base64")
+    : Buffer.from(decodeURIComponent(payload), "utf8");
+  await writeFile(targetPath, buffer);
+};
+
+const runFfmpeg = async (args: string[]) =>
+  await new Promise<{ ok: true } | { ok: false; message: string }>(
+    (resolve) => {
+      const processRef = spawn("ffmpeg", args, {
+        windowsHide: true,
+      });
+      const errorChunks: Buffer[] = [];
+
+      processRef.stderr.on("data", (chunk: Buffer) => {
+        errorChunks.push(chunk);
+      });
+
+      processRef.on("error", (error) => {
+        resolve({
+          ok: false,
+          message:
+            error.message.includes("ENOENT") || error.message.includes("spawn")
+              ? "未找到 FFmpeg，请先安装或配置可执行文件。"
+              : error.message,
+        });
+      });
+
+      processRef.on("close", (code) => {
+        if (code === 0) {
+          resolve({ ok: true });
+          return;
+        }
+        resolve({
+          ok: false,
+          message:
+            Buffer.concat(errorChunks).toString("utf8").trim() ||
+            `FFmpeg exited with code ${code}`,
+        });
+      });
+    },
+  );
+
 export const filesHandler = {
   // 保存到本地json文件
   saveToLocalFileJson: async (data: any, filename: string) => {
@@ -617,6 +758,12 @@ export const filesHandler = {
             localPath: targetPath,
             fileSize: 0,
             supportsSystemOpen: true,
+            openMode: "view" as const,
+            editorType: "directory" as const,
+            canEdit: false,
+            canSave: false,
+            canSaveAs: false,
+            workingCopyPath: targetPath,
           },
         };
       }
@@ -624,6 +771,15 @@ export const filesHandler = {
       const mimeType = getPreviewMimeType(targetPath);
       const extension = getPreviewExtension(targetPath);
       const viewerType = getPreviewViewerType(targetPath, mimeType);
+      const sourceRevision = await createFileRevision(targetPath);
+      const canEdit = canEditInWorkbench(viewerType, extension, info.size);
+      const canSave = canDirectSaveInWorkbench(
+        viewerType,
+        extension,
+        info.size,
+      );
+      const canSaveAs = canEdit || viewerType !== "directory";
+      const editorType = getWorkbenchEditorType(viewerType, extension);
 
       if (viewerType === "fallback") {
         return {
@@ -638,6 +794,13 @@ export const filesHandler = {
             supportsSystemOpen: true,
             fallbackReason:
               "当前格式暂不提供应用内生产级预览，请使用系统默认程序打开。",
+            openMode: "view" as const,
+            editorType,
+            canEdit: false,
+            canSave: false,
+            canSaveAs: false,
+            sourceRevision,
+            workingCopyPath: targetPath,
           },
         };
       }
@@ -660,6 +823,13 @@ export const filesHandler = {
           fileSize: info.size,
           extension,
           supportsSystemOpen: true,
+          openMode: canEdit ? ("edit" as const) : ("view" as const),
+          editorType,
+          canEdit,
+          canSave,
+          canSaveAs,
+          sourceRevision,
+          workingCopyPath: targetPath,
           isTruncated:
             viewerType === "document"
               ? info.size > DOCUMENT_PREVIEW_LIMIT
@@ -676,6 +846,200 @@ export const filesHandler = {
         ok: false as const,
         message:
           error instanceof Error ? error.message : "Resolve preview failed",
+      };
+    }
+  },
+
+  loadEditableContent: async (filePath: string) => {
+    try {
+      const targetPath = path.resolve(filePath);
+      const info = await stat(targetPath);
+      if (!info.isFile()) {
+        return {
+          ok: false as const,
+          message: "Only files can be edited",
+        };
+      }
+      if (info.size > EDITABLE_TEXT_LIMIT) {
+        return {
+          ok: false as const,
+          message: "File is too large for in-app editing",
+        };
+      }
+
+      const buffer = await readFile(targetPath);
+      const text = normalizeTextPreview(targetPath, decodeTextBuffer(buffer));
+      return {
+        ok: true as const,
+        content: {
+          text,
+          language: getTextLanguage(targetPath),
+          encoding: detectTextEncoding(buffer),
+          isTruncated: false,
+          sourceRevision: await createFileRevision(targetPath),
+        },
+      };
+    } catch (error) {
+      return {
+        ok: false as const,
+        message:
+          error instanceof Error
+            ? error.message
+            : "Load editable content failed",
+      };
+    }
+  },
+
+  saveWorkbenchFile: async (filePath: string, text: string) => {
+    try {
+      const targetPath = path.resolve(filePath);
+      await writeFile(targetPath, text, "utf8");
+      const descriptor =
+        await filesHandler.resolvePreviewDescriptor(targetPath);
+      return {
+        ok: true as const,
+        path: targetPath,
+        descriptor: descriptor.ok ? descriptor.descriptor : undefined,
+        sourceRevision: await createFileRevision(targetPath),
+      };
+    } catch (error) {
+      return {
+        ok: false as const,
+        message: error instanceof Error ? error.message : "Save failed",
+      };
+    }
+  },
+
+  saveWorkbenchFileAs: async (
+    sourcePath: string,
+    text: string,
+    suggestedName?: string,
+  ) => {
+    try {
+      const result = await dialog.showSaveDialog({
+        defaultPath: suggestedName || path.basename(sourcePath),
+      });
+      if (result.canceled || !result.filePath) {
+        return {
+          ok: false as const,
+          message: "cancelled",
+        };
+      }
+      await writeFile(result.filePath, text, "utf8");
+      const descriptor = await filesHandler.resolvePreviewDescriptor(
+        result.filePath,
+      );
+      return {
+        ok: true as const,
+        path: result.filePath,
+        descriptor: descriptor.ok ? descriptor.descriptor : undefined,
+        sourceRevision: await createFileRevision(result.filePath),
+      };
+    } catch (error) {
+      return {
+        ok: false as const,
+        message: error instanceof Error ? error.message : "Save as failed",
+      };
+    }
+  },
+
+  saveWorkbenchDataUrl: async (
+    sourcePath: string,
+    dataUrl: string,
+    saveAs = false,
+  ) => {
+    try {
+      let targetPath = path.resolve(sourcePath);
+      if (saveAs) {
+        const result = await dialog.showSaveDialog({
+          defaultPath: path.basename(sourcePath),
+        });
+        if (result.canceled || !result.filePath) {
+          return {
+            ok: false as const,
+            message: "cancelled",
+          };
+        }
+        targetPath = result.filePath;
+      }
+      await writeDataUrl(targetPath, dataUrl);
+      const descriptor =
+        await filesHandler.resolvePreviewDescriptor(targetPath);
+      return {
+        ok: true as const,
+        path: targetPath,
+        descriptor: descriptor.ok ? descriptor.descriptor : undefined,
+        sourceRevision: await createFileRevision(targetPath),
+      };
+    } catch (error) {
+      return {
+        ok: false as const,
+        message: error instanceof Error ? error.message : "Save image failed",
+      };
+    }
+  },
+
+  exportMediaEdit: async (
+    input: import("../../../frontend/types").FileWorkbenchMediaExportInput,
+  ) => {
+    try {
+      const sourcePath = path.resolve(input.sourcePath);
+      const result = await dialog.showSaveDialog({
+        defaultPath: input.targetPath || path.basename(sourcePath),
+      });
+      if (result.canceled || !result.filePath) {
+        return {
+          ok: false as const,
+          message: "cancelled",
+        };
+      }
+
+      const args = ["-y"];
+      if (typeof input.startSeconds === "number" && input.startSeconds > 0) {
+        args.push("-ss", String(input.startSeconds));
+      }
+      args.push("-i", sourcePath);
+      if (
+        typeof input.endSeconds === "number" &&
+        typeof input.startSeconds === "number" &&
+        input.endSeconds > input.startSeconds
+      ) {
+        args.push("-t", String(input.endSeconds - input.startSeconds));
+      }
+      if (input.mute) {
+        args.push("-an");
+      }
+      if (input.rotate) {
+        const filter =
+          input.rotate === 90
+            ? "transpose=1"
+            : input.rotate === 180
+              ? "transpose=2,transpose=2"
+              : "transpose=2";
+        args.push("-vf", filter);
+      }
+      if (!input.mute && !input.rotate) {
+        args.push("-c", "copy");
+      }
+      args.push(result.filePath);
+
+      const exportResult = await runFfmpeg(args);
+      if (!exportResult.ok) {
+        return exportResult;
+      }
+      const descriptor = await filesHandler.resolvePreviewDescriptor(
+        result.filePath,
+      );
+      return {
+        ok: true as const,
+        path: result.filePath,
+        descriptor: descriptor.ok ? descriptor.descriptor : undefined,
+        sourceRevision: await createFileRevision(result.filePath),
+      };
+    } catch (error) {
+      return {
+        ok: false as const,
+        message: error instanceof Error ? error.message : "Export failed",
       };
     }
   },

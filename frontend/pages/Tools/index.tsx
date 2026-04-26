@@ -41,6 +41,7 @@ import {
   PlusOutlined,
   PushpinFilled,
   ReloadOutlined,
+  SaveOutlined,
   ScissorOutlined,
   SearchOutlined,
   SettingOutlined,
@@ -60,12 +61,14 @@ import type {
   FilePreviewDescriptor,
   FilePreviewDescriptorResult,
   FilePreviewPayloadResult,
+  FileWorkbenchContentResult,
+  FileWorkbenchMediaExportInput,
+  FileWorkbenchSaveResult,
   FileAssistantColumnKey,
   FileAssistantConnectionResult,
   FileAssistantGroup,
   FileAssistantSite,
   LocalDriveItem,
-  LocalFilePreviewResult,
   LocalEntry,
   LocalFavoriteItem,
   LocalPathShortcutItem,
@@ -99,6 +102,21 @@ const JsonPreview = lazy(async () => {
 const PdfPreview = lazy(async () => {
   const module = await import("./preview/PdfPreview");
   return { default: module.PdfPreview };
+});
+
+const TextWorkbenchEditor = lazy(async () => {
+  const module = await import("./workbench/TextWorkbenchEditor");
+  return { default: module.TextWorkbenchEditor };
+});
+
+const ImageWorkbenchEditor = lazy(async () => {
+  const module = await import("./workbench/ImageWorkbenchEditor");
+  return { default: module.ImageWorkbenchEditor };
+});
+
+const MediaWorkbenchEditor = lazy(async () => {
+  const module = await import("./workbench/MediaWorkbenchEditor");
+  return { default: module.MediaWorkbenchEditor };
 });
 
 const CONFIG_TABS = [
@@ -822,12 +840,23 @@ export const Tools = () => {
   const [isPreviewPayloadLoading, setIsPreviewPayloadLoading] = useState(false);
   const [previewPayloadError, setPreviewPayloadError] = useState("");
   const [activePreviewSheetIndex, setActivePreviewSheetIndex] = useState(0);
+  const [workbenchText, setWorkbenchText] = useState("");
+  const [workbenchLanguage, setWorkbenchLanguage] = useState<
+    string | undefined
+  >(undefined);
+  const [isWorkbenchDirty, setIsWorkbenchDirty] = useState(false);
+  const [isWorkbenchSaving, setIsWorkbenchSaving] = useState(false);
+  const [workbenchSaveError, setWorkbenchSaveError] = useState("");
+  const [isWorkbenchMetaOpen, setIsWorkbenchMetaOpen] = useState(true);
+  const [isWorkbenchClosePromptOpen, setIsWorkbenchClosePromptOpen] =
+    useState(false);
   const [localDrives, setLocalDrives] = useState<LocalDriveItem[]>([]);
   const [isLocalDrivesLoading, setIsLocalDrivesLoading] = useState(false);
   const [isLocalPathMenuOpen, setIsLocalPathMenuOpen] = useState(false);
   const [isSiteSwitcherOpen, setIsSiteSwitcherOpen] = useState(false);
   const pendingFavoriteRevealRef = useRef<string | null>(null);
   const previewSessionRef = useRef<ToolsPreviewSession | null>(null);
+  const isWorkbenchDirtyRef = useRef(false);
   const localPathMenuCloseTimerRef = useRef<number | null>(null);
   const quickLocateBufferRef = useRef("");
   const quickLocateTimerRef = useRef<number | null>(null);
@@ -943,6 +972,10 @@ export const Tools = () => {
   useEffect(() => {
     previewSessionRef.current = previewSession;
   }, [previewSession]);
+
+  useEffect(() => {
+    isWorkbenchDirtyRef.current = isWorkbenchDirty;
+  }, [isWorkbenchDirty]);
 
   useEffect(() => {
     localPathRef.current = connectionState?.localPath || "";
@@ -1316,6 +1349,10 @@ export const Tools = () => {
       setPreviewPayloadError("");
       setIsPreviewPayloadLoading(false);
       setActivePreviewSheetIndex(0);
+      setWorkbenchText("");
+      setWorkbenchLanguage(undefined);
+      setIsWorkbenchDirty(false);
+      setWorkbenchSaveError("");
       return;
     }
 
@@ -1324,6 +1361,10 @@ export const Tools = () => {
     setPreviewPayloadError("");
     setIsPreviewPayloadLoading(true);
     setActivePreviewSheetIndex(0);
+    setWorkbenchText("");
+    setWorkbenchLanguage(undefined);
+    setIsWorkbenchDirty(false);
+    setWorkbenchSaveError("");
 
     const loadPreviewPayload = async () => {
       try {
@@ -1353,6 +1394,31 @@ export const Tools = () => {
               totalCount: result.totalCount,
               truncated: result.truncated,
             });
+          }
+          return;
+        }
+
+        const editorType = currentPreview.descriptor.editorType;
+        if (
+          currentPreview.descriptor.canEdit &&
+          currentPreview.descriptor.localPath &&
+          (editorType === "text" ||
+            editorType === "code" ||
+            editorType === "json" ||
+            editorType === "markdown")
+        ) {
+          const result = (await rendererIpc.loadEditableContent(
+            currentPreview.descriptor.localPath,
+          )) as FileWorkbenchContentResult;
+
+          if (!result.ok) {
+            throw new Error(result.message);
+          }
+
+          if (!cancelled) {
+            setWorkbenchText(result.content.text);
+            setWorkbenchLanguage(result.content.language);
+            setPreviewPayload(null);
           }
           return;
         }
@@ -1497,6 +1563,12 @@ export const Tools = () => {
     setPreviewPayloadError("");
     setIsPreviewPayloadLoading(false);
     setActivePreviewSheetIndex(0);
+    setWorkbenchText("");
+    setWorkbenchLanguage(undefined);
+    setIsWorkbenchDirty(false);
+    setIsWorkbenchSaving(false);
+    setWorkbenchSaveError("");
+    setIsWorkbenchClosePromptOpen(false);
 
     try {
       await rendererIpc.closeFilePreview();
@@ -1507,12 +1579,21 @@ export const Tools = () => {
     focusToolsPage();
   }, [focusToolsPage]);
 
+  const requestClosePreviewSession = useCallback(() => {
+    if (isWorkbenchDirtyRef.current) {
+      setIsWorkbenchClosePromptOpen(true);
+      return;
+    }
+    void closePreviewSession();
+  }, [closePreviewSession]);
+
   const openResolvedPreview = useCallback(
     async ({
       sourceType,
       entryKind,
       descriptor,
       originalPath,
+      previewSite,
     }: {
       sourceType: ActivePaneKey;
       entryKind:
@@ -1521,33 +1602,13 @@ export const Tools = () => {
         | RemoteEntry["kind"];
       descriptor: FilePreviewDescriptor;
       originalPath: string;
+      previewSite?: FileAssistantSite;
     }) => {
-      await closePreviewSession();
-
-      const previewResult =
-        descriptor.localPath &&
-        descriptor.viewerType !== "fallback" &&
-        descriptor.viewerType !== "directory"
-          ? ((await rendererIpc.previewLocalFile(
-              descriptor.localPath,
-              descriptor.displayName,
-            )) as LocalFilePreviewResult)
-          : null;
-
-      if (previewResult?.ok) {
-        setPreviewSession({
-          sourceType,
-          previewMode: "native-quick-look",
-          descriptor,
-          entryKind,
-          originalPath,
-        });
+      if (previewSessionRef.current && isWorkbenchDirtyRef.current) {
+        setIsWorkbenchClosePromptOpen(true);
         return;
       }
-
-      if (previewResult?.mode === "error" && previewResult.message) {
-        message.warning(previewResult.message);
-      }
+      await closePreviewSession();
 
       setPreviewSession({
         sourceType,
@@ -1555,6 +1616,7 @@ export const Tools = () => {
         descriptor,
         entryKind,
         originalPath,
+        previewSite,
       });
     },
     [closePreviewSession],
@@ -2301,7 +2363,7 @@ export const Tools = () => {
           previewSessionRef.current
         ) {
           event.preventDefault();
-          void closePreviewSession();
+          requestClosePreviewSession();
         }
       }
     };
@@ -2313,7 +2375,7 @@ export const Tools = () => {
       window.removeEventListener("click", handleWindowClick);
       window.removeEventListener("keydown", handleWindowKeydown);
     };
-  }, [closePreviewSession]);
+  }, [requestClosePreviewSession]);
 
   const navigateLocalDirectory = useCallback(
     async (targetPath: string) => {
@@ -2749,12 +2811,22 @@ export const Tools = () => {
         await navigateLocalDirectory(entry.path);
         return;
       }
-      const opened = await rendererIpc.openFile(entry.path);
-      if (!opened) {
-        message.error(t("tools.fileAssistant.messages.openLocalFailed"));
+      const result = (await rendererIpc.resolvePreviewDescriptor(
+        entry.path,
+        entry.name,
+      )) as FilePreviewDescriptorResult;
+      if (!result.ok) {
+        message.error(result.message);
+        return;
       }
+      await openResolvedPreview({
+        sourceType: "local",
+        entryKind: entry.kind,
+        descriptor: result.descriptor,
+        originalPath: entry.path,
+      });
     },
-    [navigateLocalDirectory, t],
+    [navigateLocalDirectory, openResolvedPreview],
   );
 
   const handleOpenRemoteEntry = useCallback(
@@ -2769,22 +2841,42 @@ export const Tools = () => {
         return;
       }
 
-      await enqueueDownloadEntries(
-        [
-          {
-            path: entry.path,
-            kind: "file",
-          },
-        ],
+      if (!activeSite) {
+        return;
+      }
+
+      const result = (await rendererIpc.prepareRemotePreview(
+        activeSite,
+        entry.path,
+        entry.name,
         {
-          silentSuccess: false,
+          size: entry.size,
+          modifiedAt: entry.modifiedAt,
         },
-      );
+      )) as RemoteFilePreviewResult;
+
+      if (!result.ok) {
+        message.error(
+          t("tools.fileAssistant.messages.remotePreviewFailed", {
+            message: result.message,
+          }),
+        );
+        return;
+      }
+
+      await openResolvedPreview({
+        sourceType: "remote",
+        entryKind: entry.kind,
+        descriptor: result.descriptor,
+        originalPath: entry.path,
+        previewSite: activeSite,
+      });
     },
     [
+      activeSite,
       connectionState?.connected,
-      enqueueDownloadEntries,
       navigateRemoteDirectory,
+      openResolvedPreview,
       t,
     ],
   );
@@ -2946,22 +3038,33 @@ export const Tools = () => {
 
   const handleFavoriteOpen = useCallback(
     async (favorite: LocalFavoriteItem) => {
-      updateFileAssistantFavorite(favorite.id, {
-        lastUsedAt: new Date().toISOString(),
-      });
-
       const exists = await rendererIpc.fileExists(favorite.sourcePath);
       if (!exists) {
         message.error(t("tools.fileAssistant.favorites.messages.missing"));
         return;
       }
 
-      const opened = await rendererIpc.openFile(favorite.sourcePath);
-      if (!opened) {
-        message.error(t("tools.fileAssistant.messages.openLocalFailed"));
+      updateFileAssistantFavorite(favorite.id, {
+        lastUsedAt: new Date().toISOString(),
+      });
+
+      const result = (await rendererIpc.resolvePreviewDescriptor(
+        favorite.sourcePath,
+        favorite.alias || favorite.name,
+      )) as FilePreviewDescriptorResult;
+      if (!result.ok) {
+        message.error(result.message);
+        return;
       }
+
+      await openResolvedPreview({
+        sourceType: "favorite",
+        entryKind: favorite.kind,
+        descriptor: result.descriptor,
+        originalPath: favorite.sourcePath,
+      });
     },
-    [t, updateFileAssistantFavorite],
+    [openResolvedPreview, t, updateFileAssistantFavorite],
   );
 
   const handleFavoriteReveal = useCallback(
@@ -3049,6 +3152,10 @@ export const Tools = () => {
       }
 
       if (entry.kind === "directory") {
+        if (previewSessionRef.current && isWorkbenchDirtyRef.current) {
+          setIsWorkbenchClosePromptOpen(true);
+          return;
+        }
         await closePreviewSession();
         setPreviewSession({
           sourceType: "remote",
@@ -3090,6 +3197,7 @@ export const Tools = () => {
         entryKind: entry.kind,
         descriptor: result.descriptor,
         originalPath: entry.path,
+        previewSite: activeSite,
       });
     },
     [
@@ -5131,6 +5239,213 @@ export const Tools = () => {
     }
   }, [closePreviewSession, navigateRemoteDirectory, previewSession, t]);
 
+  const persistRemoteWorkbenchFile = useCallback(
+    async (force = false) => {
+      const currentPreview = previewSessionRef.current;
+      if (
+        !currentPreview?.previewSite ||
+        !currentPreview.descriptor.localPath ||
+        currentPreview.sourceType !== "remote"
+      ) {
+        return { ok: true as const };
+      }
+
+      const result = (await fileAssistantIpc.saveRemoteWorkbenchFile(
+        currentPreview.previewSite,
+        currentPreview.descriptor.localPath,
+        currentPreview.originalPath,
+        currentPreview.descriptor.sourceRevision,
+        force,
+      )) as { ok: true } | { ok: false; message: string; conflict?: boolean };
+
+      if (!result.ok && result.conflict && !force) {
+        Modal.confirm({
+          title: t("tools.fileAssistant.workbench.conflictTitle"),
+          content: t("tools.fileAssistant.workbench.conflictDescription"),
+          okText: t("tools.fileAssistant.workbench.overwriteRemote"),
+          cancelText: t("common.actions.cancel"),
+          onOk: async () => {
+            const forced = await persistRemoteWorkbenchFile(true);
+            if (!forced.ok) {
+              message.error(forced.message);
+            }
+          },
+        });
+      }
+
+      return result;
+    },
+    [t],
+  );
+
+  const handleSaveWorkbench = useCallback(
+    async (saveAs = false) => {
+      const currentPreview = previewSessionRef.current;
+      if (!currentPreview?.descriptor.localPath) {
+        return;
+      }
+
+      setIsWorkbenchSaving(true);
+      setWorkbenchSaveError("");
+      try {
+        const editorType = currentPreview.descriptor.editorType;
+        const canSaveText =
+          editorType === "text" ||
+          editorType === "code" ||
+          editorType === "json" ||
+          editorType === "markdown";
+
+        if (!canSaveText) {
+          return;
+        }
+
+        const result = (await (saveAs
+          ? rendererIpc.saveWorkbenchFileAs(
+              currentPreview.descriptor.localPath,
+              workbenchText,
+              currentPreview.descriptor.displayName,
+            )
+          : rendererIpc.saveWorkbenchFile(
+              currentPreview.descriptor.localPath,
+              workbenchText,
+            ))) as FileWorkbenchSaveResult;
+
+        if (!result.ok) {
+          if (result.message !== "cancelled") {
+            throw new Error(result.message);
+          }
+          return;
+        }
+
+        if (!saveAs && currentPreview.sourceType === "remote") {
+          const remoteResult = await persistRemoteWorkbenchFile(false);
+          if (!remoteResult.ok) {
+            if (remoteResult.conflict) return;
+            throw new Error(remoteResult.message);
+          }
+          await loadRemote(remotePathRef.current || activeSite?.remotePath);
+        }
+
+        if (currentPreview.sourceType !== "remote" || saveAs) {
+          await loadLocal(localPathRef.current || undefined);
+        }
+
+        if (result.descriptor) {
+          setPreviewSession((current) =>
+            current
+              ? {
+                  ...current,
+                  descriptor: {
+                    ...current.descriptor,
+                    ...result.descriptor,
+                  },
+                  originalPath: saveAs ? result.path : current.originalPath,
+                }
+              : current,
+          );
+        }
+
+        setIsWorkbenchDirty(false);
+        message.success(t("tools.fileAssistant.workbench.saved"));
+      } catch (error) {
+        const messageText =
+          error instanceof Error
+            ? error.message
+            : t("tools.fileAssistant.workbench.saveFailed");
+        setWorkbenchSaveError(messageText);
+        message.error(messageText);
+      } finally {
+        setIsWorkbenchSaving(false);
+      }
+    },
+    [
+      activeSite?.remotePath,
+      loadLocal,
+      loadRemote,
+      persistRemoteWorkbenchFile,
+      t,
+      workbenchText,
+    ],
+  );
+
+  const handleSaveWorkbenchImage = useCallback(
+    async (dataUrl: string, saveAs = false) => {
+      const currentPreview = previewSessionRef.current;
+      if (!currentPreview?.descriptor.localPath) {
+        return;
+      }
+      setIsWorkbenchSaving(true);
+      try {
+        const result = (await rendererIpc.saveWorkbenchDataUrl(
+          currentPreview.descriptor.localPath,
+          dataUrl,
+          saveAs,
+        )) as FileWorkbenchSaveResult;
+        if (!result.ok) {
+          if (result.message !== "cancelled") {
+            throw new Error(result.message);
+          }
+          return;
+        }
+        if (!saveAs && currentPreview.sourceType === "remote") {
+          const remoteResult = await persistRemoteWorkbenchFile(false);
+          if (!remoteResult.ok) {
+            if (remoteResult.conflict) return;
+            throw new Error(remoteResult.message);
+          }
+          await loadRemote(remotePathRef.current || activeSite?.remotePath);
+        } else {
+          await loadLocal(localPathRef.current || undefined);
+        }
+        setIsWorkbenchDirty(false);
+        message.success(t("tools.fileAssistant.workbench.saved"));
+      } catch (error) {
+        message.error(
+          error instanceof Error
+            ? error.message
+            : t("tools.fileAssistant.workbench.saveFailed"),
+        );
+      } finally {
+        setIsWorkbenchSaving(false);
+      }
+    },
+    [
+      activeSite?.remotePath,
+      loadLocal,
+      loadRemote,
+      persistRemoteWorkbenchFile,
+      t,
+    ],
+  );
+
+  const handleExportMediaEdit = useCallback(
+    async (input: FileWorkbenchMediaExportInput) => {
+      setIsWorkbenchSaving(true);
+      try {
+        const result = (await rendererIpc.exportMediaEdit(
+          input,
+        )) as FileWorkbenchSaveResult;
+        if (!result.ok) {
+          if (result.message !== "cancelled") {
+            throw new Error(result.message);
+          }
+          return;
+        }
+        await loadLocal(localPathRef.current || undefined);
+        message.success(t("tools.fileAssistant.workbench.exported"));
+      } catch (error) {
+        message.error(
+          error instanceof Error
+            ? error.message
+            : t("tools.fileAssistant.workbench.exportFailed"),
+        );
+      } finally {
+        setIsWorkbenchSaving(false);
+      }
+    },
+    [loadLocal, t],
+  );
+
   const renderPreviewLoadingPlaceholder = () => (
     <div className="tools-proto-preview__placeholder">
       <LoadingOutlined />
@@ -5139,6 +5454,48 @@ export const Tools = () => {
   );
 
   const renderPreviewStage = (): ReactNode => {
+    const editorType = previewSession?.descriptor.editorType;
+
+    if (
+      previewSession?.descriptor.canEdit &&
+      (editorType === "text" ||
+        editorType === "code" ||
+        editorType === "json" ||
+        editorType === "markdown")
+    ) {
+      if (isPreviewPayloadLoading) {
+        return renderPreviewLoadingPlaceholder();
+      }
+      if (previewPayloadError) {
+        return (
+          <div className="tools-proto-preview__placeholder">
+            <ExclamationCircleFilled />
+            <h4>{t("tools.fileAssistant.preview.messages.loadFailed")}</h4>
+            <p>{previewPayloadError}</p>
+          </div>
+        );
+      }
+      return (
+        <Suspense fallback={renderPreviewLoadingPlaceholder()}>
+          <TextWorkbenchEditor
+            value={workbenchText}
+            language={workbenchLanguage}
+            editorType={editorType}
+            readOnly={!previewSession.descriptor.canSave}
+            onChange={(nextValue) => {
+              setWorkbenchText(nextValue);
+              setIsWorkbenchDirty(true);
+            }}
+            labels={{
+              source: t("tools.fileAssistant.workbench.source"),
+              preview: t("tools.fileAssistant.workbench.preview"),
+              split: t("tools.fileAssistant.workbench.split"),
+            }}
+          />
+        </Suspense>
+      );
+    }
+
     if (previewSession?.descriptor.viewerType === "fallback") {
       return (
         <div className="tools-proto-preview__placeholder">
@@ -5156,6 +5513,15 @@ export const Tools = () => {
       previewSession?.descriptor.viewerType === "pdf" &&
       previewSession.descriptor.previewUrl
     ) {
+      if ((previewSession.descriptor.fileSize || 0) <= 0) {
+        return (
+          <div className="tools-proto-preview__placeholder">
+            <ExclamationCircleFilled />
+            <h4>{t("tools.fileAssistant.preview.messages.loadFailed")}</h4>
+            <p>{t("tools.fileAssistant.workbench.emptyFile")}</p>
+          </div>
+        );
+      }
       return (
         <Suspense fallback={renderPreviewLoadingPlaceholder()}>
           <PdfPreview
@@ -5216,11 +5582,24 @@ export const Tools = () => {
     if (previewSession?.descriptor.viewerType === "image") {
       if (previewSession.descriptor.previewUrl) {
         return (
-          <img
-            className="tools-proto-preview__image"
-            src={previewSession.descriptor.previewUrl}
-            alt={previewSession?.descriptor.displayName || ""}
-          />
+          <Suspense fallback={renderPreviewLoadingPlaceholder()}>
+            <ImageWorkbenchEditor
+              previewUrl={previewSession.descriptor.previewUrl}
+              displayName={previewSession.descriptor.displayName}
+              canEdit={Boolean(previewSession.descriptor.canEdit)}
+              onDirtyChange={setIsWorkbenchDirty}
+              onSaveDataUrl={handleSaveWorkbenchImage}
+              labels={{
+                view: t("tools.fileAssistant.workbench.view"),
+                edit: t("common.actions.edit"),
+                save: t("common.actions.save"),
+                saveAs: t("tools.fileAssistant.workbench.saveAs"),
+                loadFailed: t(
+                  "tools.fileAssistant.preview.messages.loadFailed",
+                ),
+              }}
+            />
+          </Suspense>
         );
       }
     }
@@ -5228,12 +5607,21 @@ export const Tools = () => {
     if (previewSession?.descriptor.viewerType === "video") {
       if (previewSession.descriptor.previewUrl) {
         return (
-          <video
-            className="tools-proto-preview__media"
-            src={previewSession.descriptor.previewUrl}
-            controls
-            autoPlay
-          />
+          <Suspense fallback={renderPreviewLoadingPlaceholder()}>
+            <MediaWorkbenchEditor
+              previewUrl={previewSession.descriptor.previewUrl}
+              sourcePath={previewSession.descriptor.localPath || ""}
+              mediaType="video"
+              onExport={handleExportMediaEdit}
+              labels={{
+                start: t("tools.fileAssistant.workbench.media.start"),
+                end: t("tools.fileAssistant.workbench.media.end"),
+                mute: t("tools.fileAssistant.workbench.media.mute"),
+                rotate: t("tools.fileAssistant.workbench.media.rotate"),
+                export: t("tools.fileAssistant.workbench.media.export"),
+              }}
+            />
+          </Suspense>
         );
       }
     }
@@ -5241,14 +5629,21 @@ export const Tools = () => {
     if (previewSession?.descriptor.viewerType === "audio") {
       if (previewSession.descriptor.previewUrl) {
         return (
-          <div className="tools-proto-preview__audio-shell">
-            <audio
-              className="tools-proto-preview__audio"
-              src={previewSession.descriptor.previewUrl}
-              controls
-              autoPlay
+          <Suspense fallback={renderPreviewLoadingPlaceholder()}>
+            <MediaWorkbenchEditor
+              previewUrl={previewSession.descriptor.previewUrl}
+              sourcePath={previewSession.descriptor.localPath || ""}
+              mediaType="audio"
+              onExport={handleExportMediaEdit}
+              labels={{
+                start: t("tools.fileAssistant.workbench.media.start"),
+                end: t("tools.fileAssistant.workbench.media.end"),
+                mute: t("tools.fileAssistant.workbench.media.mute"),
+                rotate: t("tools.fileAssistant.workbench.media.rotate"),
+                export: t("tools.fileAssistant.workbench.media.export"),
+              }}
             />
-          </div>
+          </Suspense>
         );
       }
     }
@@ -5999,134 +6394,257 @@ export const Tools = () => {
         <div className="tools-proto-modal">
           <div
             className="tools-proto-modal__backdrop"
-            onClick={() => void closePreviewSession()}
+            onClick={() => requestClosePreviewSession()}
           />
           <div
-            className="tools-proto-modal__dialog tools-proto-modal__dialog--preview"
+            className="tools-proto-modal__dialog tools-proto-modal__dialog--preview tools-workbench"
             onClick={(event) => event.stopPropagation()}
           >
-            <div className="tools-proto-modal__header">
-              <div className="tools-proto-modal__title">
+            <div className="tools-workbench__topbar">
+              <div className="tools-workbench__identity">
                 <DesktopOutlined />
-                <h3>{t("tools.fileAssistant.preview.title")}</h3>
+                <div>
+                  <h3>{previewSession.descriptor.displayName}</h3>
+                  <span>
+                    {isWorkbenchSaving
+                      ? t("tools.fileAssistant.workbench.saving")
+                      : isWorkbenchDirty
+                        ? t("tools.fileAssistant.workbench.unsaved")
+                        : t("tools.fileAssistant.workbench.savedState")}
+                  </span>
+                </div>
               </div>
-              <button
-                type="button"
-                className="tools-proto-icon-button"
-                onClick={() => void closePreviewSession()}
-              >
-                <CloseOutlined />
-              </button>
+              <div className="tools-workbench__commands">
+                {previewSession.descriptor.canSave ? (
+                  <button
+                    type="button"
+                    className="tools-proto-icon-button"
+                    title={t("common.actions.save")}
+                    disabled={isWorkbenchSaving || !isWorkbenchDirty}
+                    onClick={() => void handleSaveWorkbench(false)}
+                  >
+                    <SaveOutlined />
+                  </button>
+                ) : null}
+                {previewSession.descriptor.canSaveAs &&
+                previewSession.descriptor.canSave ? (
+                  <button
+                    type="button"
+                    className="tools-proto-text-button"
+                    disabled={isWorkbenchSaving}
+                    onClick={() => void handleSaveWorkbench(true)}
+                  >
+                    {t("tools.fileAssistant.workbench.saveAs")}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  className="tools-proto-text-button"
+                  onClick={() => setIsWorkbenchMetaOpen((current) => !current)}
+                >
+                  {isWorkbenchMetaOpen
+                    ? t("tools.fileAssistant.workbench.hideInfo")
+                    : t("tools.fileAssistant.workbench.showInfo")}
+                </button>
+                <button
+                  type="button"
+                  className="tools-proto-icon-button"
+                  onClick={() => requestClosePreviewSession()}
+                >
+                  <CloseOutlined />
+                </button>
+              </div>
             </div>
 
-            <div className="tools-proto-preview">
+            <div
+              className={`tools-proto-preview ${
+                isWorkbenchMetaOpen ? "" : "tools-proto-preview--meta-collapsed"
+              }`}
+            >
               <div className="tools-proto-preview__stage">
                 {renderPreviewStage()}
               </div>
 
-              <aside className="tools-proto-preview__meta">
-                <div className="tools-proto-preview__meta-header">
-                  <span className="tools-proto-preview__meta-icon">
-                    {resolvedPreviewContentKind === "directory" ? (
-                      <FolderFilled />
-                    ) : resolvedPreviewContentKind === "image" ? (
-                      <FileImageFilled />
-                    ) : resolvedPreviewContentKind === "text" ||
-                      resolvedPreviewContentKind === "code" ||
-                      resolvedPreviewContentKind === "json" ||
-                      resolvedPreviewContentKind === "spreadsheet" ||
-                      resolvedPreviewContentKind === "document" ? (
-                      <CodeOutlined />
-                    ) : resolvedPreviewContentKind === "fallback" ? (
-                      <FileTextFilled />
-                    ) : (
-                      <FileFilled />
+              {isWorkbenchMetaOpen ? (
+                <aside className="tools-proto-preview__meta">
+                  <div className="tools-proto-preview__meta-header">
+                    <span className="tools-proto-preview__meta-icon">
+                      {resolvedPreviewContentKind === "directory" ? (
+                        <FolderFilled />
+                      ) : resolvedPreviewContentKind === "image" ? (
+                        <FileImageFilled />
+                      ) : resolvedPreviewContentKind === "text" ||
+                        resolvedPreviewContentKind === "code" ||
+                        resolvedPreviewContentKind === "json" ||
+                        resolvedPreviewContentKind === "spreadsheet" ||
+                        resolvedPreviewContentKind === "document" ? (
+                        <CodeOutlined />
+                      ) : resolvedPreviewContentKind === "fallback" ? (
+                        <FileTextFilled />
+                      ) : (
+                        <FileFilled />
+                      )}
+                    </span>
+                    <div className="tools-proto-preview__meta-text">
+                      <strong>{previewSession.descriptor.displayName}</strong>
+                      <span>
+                        {t(getPreviewKindLabelKey(resolvedPreviewContentKind))}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="tools-proto-preview__meta-list">
+                    <div className="tools-proto-preview__meta-item">
+                      <span>
+                        {t("tools.fileAssistant.preview.fields.source")}
+                      </span>
+                      <strong>
+                        {previewSession.sourceType === "favorite"
+                          ? t("tools.fileAssistant.favorites.title")
+                          : previewSession.sourceType === "remote"
+                            ? t("tools.fileAssistant.panels.remote")
+                            : t("tools.fileAssistant.panels.local")}
+                      </strong>
+                    </div>
+                    <div className="tools-proto-preview__meta-item">
+                      <span>
+                        {t("tools.fileAssistant.preview.fields.path")}
+                      </span>
+                      <code>{previewSession.originalPath}</code>
+                    </div>
+                    {previewSession.descriptor.fileSize !== undefined ? (
+                      <div className="tools-proto-preview__meta-item">
+                        <span>
+                          {t("tools.fileAssistant.preview.fields.size")}
+                        </span>
+                        <strong>
+                          {formatBytes(previewSession.descriptor.fileSize)}
+                        </strong>
+                      </div>
+                    ) : null}
+                    {previewSession.descriptor.mimeType ? (
+                      <div className="tools-proto-preview__meta-item">
+                        <span>
+                          {t("tools.fileAssistant.preview.fields.type")}
+                        </span>
+                        <strong>{previewSession.descriptor.mimeType}</strong>
+                      </div>
+                    ) : null}
+                    {previewSession.descriptor.isTruncated ? (
+                      <div className="tools-proto-preview__meta-item">
+                        <span>
+                          {t("tools.fileAssistant.preview.fields.preview")}
+                        </span>
+                        <strong>
+                          {t("tools.fileAssistant.preview.messages.truncated")}
+                        </strong>
+                      </div>
+                    ) : null}
+                    {previewSession.descriptor.openMode ? (
+                      <div className="tools-proto-preview__meta-item">
+                        <span>{t("tools.fileAssistant.workbench.mode")}</span>
+                        <strong>
+                          {t(
+                            previewSession.descriptor.openMode === "edit"
+                              ? "tools.fileAssistant.workbench.editMode"
+                              : "tools.fileAssistant.workbench.viewMode",
+                          )}
+                        </strong>
+                      </div>
+                    ) : null}
+                    {workbenchSaveError ? (
+                      <div className="tools-proto-preview__meta-item">
+                        <span>
+                          {t("tools.fileAssistant.workbench.saveError")}
+                        </span>
+                        <strong>{workbenchSaveError}</strong>
+                      </div>
+                    ) : null}
+                  </div>
+
+                  <div className="tools-proto-preview__actions">
+                    {(previewSession.sourceType !== "remote" ||
+                      previewSession.entryKind !== "directory" ||
+                      connectionState?.connected) && (
+                      <button
+                        type="button"
+                        className="tools-proto-primary-button"
+                        onClick={() => void handlePreviewPrimaryAction()}
+                      >
+                        <FolderOpenOutlined />
+                        <span>
+                          {t(
+                            previewSession.sourceType === "remote" &&
+                              previewSession.entryKind === "directory"
+                              ? "tools.fileAssistant.preview.actions.enterDirectory"
+                              : "tools.fileAssistant.preview.actions.openDefault",
+                          )}
+                        </span>
+                      </button>
                     )}
-                  </span>
-                  <div className="tools-proto-preview__meta-text">
-                    <strong>{previewSession.descriptor.displayName}</strong>
-                    <span>
-                      {t(getPreviewKindLabelKey(resolvedPreviewContentKind))}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="tools-proto-preview__meta-list">
-                  <div className="tools-proto-preview__meta-item">
-                    <span>
-                      {t("tools.fileAssistant.preview.fields.source")}
-                    </span>
-                    <strong>
-                      {previewSession.sourceType === "favorite"
-                        ? t("tools.fileAssistant.favorites.title")
-                        : previewSession.sourceType === "remote"
-                          ? t("tools.fileAssistant.panels.remote")
-                          : t("tools.fileAssistant.panels.local")}
-                    </strong>
-                  </div>
-                  <div className="tools-proto-preview__meta-item">
-                    <span>{t("tools.fileAssistant.preview.fields.path")}</span>
-                    <code>{previewSession.originalPath}</code>
-                  </div>
-                  {previewSession.descriptor.fileSize !== undefined ? (
-                    <div className="tools-proto-preview__meta-item">
-                      <span>
-                        {t("tools.fileAssistant.preview.fields.size")}
-                      </span>
-                      <strong>
-                        {formatBytes(previewSession.descriptor.fileSize)}
-                      </strong>
-                    </div>
-                  ) : null}
-                  {previewSession.descriptor.mimeType ? (
-                    <div className="tools-proto-preview__meta-item">
-                      <span>
-                        {t("tools.fileAssistant.preview.fields.type")}
-                      </span>
-                      <strong>{previewSession.descriptor.mimeType}</strong>
-                    </div>
-                  ) : null}
-                  {previewSession.descriptor.isTruncated ? (
-                    <div className="tools-proto-preview__meta-item">
-                      <span>
-                        {t("tools.fileAssistant.preview.fields.preview")}
-                      </span>
-                      <strong>
-                        {t("tools.fileAssistant.preview.messages.truncated")}
-                      </strong>
-                    </div>
-                  ) : null}
-                </div>
-
-                <div className="tools-proto-preview__actions">
-                  {(previewSession.sourceType !== "remote" ||
-                    previewSession.entryKind !== "directory" ||
-                    connectionState?.connected) && (
                     <button
                       type="button"
-                      className="tools-proto-primary-button"
-                      onClick={() => void handlePreviewPrimaryAction()}
+                      className="tools-proto-text-button"
+                      onClick={() => requestClosePreviewSession()}
                     >
-                      <FolderOpenOutlined />
-                      <span>
-                        {t(
-                          previewSession.sourceType === "remote" &&
-                            previewSession.entryKind === "directory"
-                            ? "tools.fileAssistant.preview.actions.enterDirectory"
-                            : "tools.fileAssistant.preview.actions.openDefault",
-                        )}
-                      </span>
+                      {t("common.actions.close")}
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    className="tools-proto-text-button"
-                    onClick={() => void closePreviewSession()}
-                  >
-                    {t("common.actions.close")}
-                  </button>
-                </div>
-              </aside>
+                  </div>
+                </aside>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {isWorkbenchClosePromptOpen ? (
+        <div className="tools-proto-modal tools-proto-modal--compact">
+          <div className="tools-proto-modal__backdrop" />
+          <div
+            className="tools-proto-modal__dialog tools-proto-modal__dialog--confirm"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="tools-proto-modal__header">
+              <div className="tools-proto-modal__title">
+                <ExclamationCircleFilled />
+                <h3>{t("tools.fileAssistant.workbench.unsavedTitle")}</h3>
+              </div>
+            </div>
+            <div className="tools-proto-modal__body">
+              <p>{t("tools.fileAssistant.workbench.unsavedDescription")}</p>
+            </div>
+            <div className="tools-proto-modal__footer">
+              <button
+                type="button"
+                className="tools-proto-text-button"
+                onClick={() => setIsWorkbenchClosePromptOpen(false)}
+              >
+                {t("common.actions.cancel")}
+              </button>
+              <button
+                type="button"
+                className="tools-proto-text-button tools-proto-text-button--danger"
+                onClick={() => {
+                  setIsWorkbenchDirty(false);
+                  void closePreviewSession();
+                }}
+              >
+                {t("tools.fileAssistant.workbench.discard")}
+              </button>
+              <button
+                type="button"
+                className="tools-proto-primary-button"
+                disabled={isWorkbenchSaving}
+                onClick={async () => {
+                  await handleSaveWorkbench(false);
+                  if (!isWorkbenchDirtyRef.current) {
+                    await closePreviewSession();
+                  }
+                }}
+              >
+                <SaveOutlined />
+                <span>{t("tools.fileAssistant.workbench.saveAndClose")}</span>
+              </button>
             </div>
           </div>
         </div>
