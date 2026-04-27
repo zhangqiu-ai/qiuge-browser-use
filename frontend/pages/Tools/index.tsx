@@ -39,6 +39,7 @@ import {
   FolderOpenOutlined,
   FullscreenExitOutlined,
   FullscreenOutlined,
+  KeyOutlined,
   LinkOutlined,
   LoadingOutlined,
   PlusOutlined,
@@ -976,14 +977,13 @@ export const Tools = () => {
   } = useToolsStore();
 
   const [isLoadingPanels, setIsLoadingPanels] = useState(false);
-  const [isTestingConnection, setIsTestingConnection] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
   const [isSiteManagerOpen, setIsSiteManagerOpen] = useState(false);
   const [siteManagerSection, setSiteManagerSection] = useState<
     "assistant" | "sites"
   >("sites");
   const [siteEditorMode, setSiteEditorMode] = useState<"simple" | "advanced">(
-    "advanced",
+    "simple",
   );
   const [syncBrowseShortcutError, setSyncBrowseShortcutError] = useState<
     string | null
@@ -1166,17 +1166,6 @@ export const Tools = () => {
     () => sites.find((site) => site.id === activeSiteId) || null,
     [activeSiteId, sites],
   );
-
-  const isSiteSimpleSetupCandidate = useCallback((site: FileAssistantSite) => {
-    const hasConnectionInput = Boolean(
-      site.host.trim() ||
-        site.username.trim() ||
-        site.password.trim() ||
-        site.localPath.trim() ||
-        (site.remotePath.trim() && site.remotePath.trim() !== "/"),
-    );
-    return !hasConnectionInput && site.stats.connectCount === 0;
-  }, []);
 
   const selectedFavorite = useMemo(
     () =>
@@ -1408,29 +1397,16 @@ export const Tools = () => {
 
   const handleOpenSiteManager = useCallback(
     (siteId?: string | null) => {
-      const resolvedSite =
-        sites.find((site) => site.id === (siteId || activeSiteId)) || null;
       if (siteId) {
         setActiveSiteId(siteId);
       }
       setSiteManagerSection("sites");
       setConfigTab("general");
-      setSiteEditorMode(
-        resolvedSite && isSiteSimpleSetupCandidate(resolvedSite)
-          ? "simple"
-          : "advanced",
-      );
+      setSiteEditorMode("simple");
       setIsSiteManagerOpen(true);
       focusToolsPage();
     },
-    [
-      activeSiteId,
-      focusToolsPage,
-      isSiteSimpleSetupCandidate,
-      setActiveSiteId,
-      setConfigTab,
-      sites,
-    ],
+    [focusToolsPage, setActiveSiteId, setConfigTab],
   );
 
   const handleCreateSite = useCallback(
@@ -2539,49 +2515,6 @@ export const Tools = () => {
     setRemoteEntries([]);
     setSelectedRemoteEntries([]);
     message.success(t("tools.fileAssistant.messages.disconnected"));
-  };
-
-  const handleTestConnection = async () => {
-    if (!activeSite) {
-      message.warning(t("tools.fileAssistant.messages.selectSiteFirst"));
-      return;
-    }
-    setIsTestingConnection(true);
-    try {
-      const result = (await fileAssistantIpc.testConnection(activeSite)) as {
-        ok: boolean;
-        message: string;
-        trustRequest?: {
-          protocol: FileAssistantSite["connectionType"];
-          host: string;
-          port: number;
-          fingerprint: string;
-        };
-      };
-      if (!result.ok) {
-        markSiteError(activeSite.id, result.message);
-        if (result.trustRequest) {
-          await handleTrustRequest(result.trustRequest, handleTestConnection);
-          return;
-        }
-        message.error(
-          t("tools.fileAssistant.messages.testFailed", {
-            message: result.message,
-          }),
-        );
-        return;
-      }
-      message.success(t("tools.fileAssistant.messages.testSuccess"));
-    } catch (error) {
-      console.error("Failed to test file assistant connection:", error);
-      message.error(
-        t("tools.fileAssistant.messages.testFailed", {
-          message: error instanceof Error ? error.message : "Unknown error",
-        }),
-      );
-    } finally {
-      setIsTestingConnection(false);
-    }
   };
 
   const getSyncRoots = useCallback(() => {
@@ -5249,10 +5182,6 @@ export const Tools = () => {
     setSyncBrowseShortcutError(null);
   }, [setLanAssistantSyncBrowseShortcut]);
 
-  const handleSaveSite = () => {
-    message.success(t("tools.fileAssistant.messages.saved"));
-  };
-
   const handleDeleteSelectedSite = () => {
     if (activeSite) {
       void fileAssistantIpc.clearSessionRestore(activeSite.id);
@@ -5272,35 +5201,44 @@ export const Tools = () => {
         <div className="tools-proto-settings__section-header">
           <div>
             <h4>{t("tools.fileAssistant.settings.lanTitle")}</h4>
-            <p>{t("tools.fileAssistant.settings.lanDescription")}</p>
           </div>
         </div>
 
-        <div className="tools-proto-settings__card">
-          <div className="tools-proto-settings__item">
+        <div className="tools-proto-settings__card tools-proto-settings__card--shortcut">
+          <div className="tools-proto-settings__item tools-proto-settings__item--shortcut">
             <div className="tools-proto-settings__copy">
               <strong>{t("tools.fileAssistant.settings.syncShortcut")}</strong>
               <span>{t("tools.fileAssistant.settings.syncShortcutHint")}</span>
             </div>
-            <div className="tools-proto-settings__actions">
-              <input
-                value={lanAssistantSyncBrowseShortcut}
-                readOnly
-                placeholder={t(
-                  "tools.fileAssistant.settings.shortcutPlaceholder",
-                )}
-                className={`tools-proto-form__control tools-proto-settings__shortcut-input ${
+            <div className="tools-proto-settings__shortcut-stage">
+              <label
+                className={`tools-proto-settings__shortcut-shell ${
                   syncBrowseShortcutError ? "is-error" : ""
                 }`}
-                onKeyDown={handleSyncBrowseShortcutKeydown}
-              />
-              <button
-                type="button"
-                className="tools-proto-secondary-button"
-                onClick={handleClearSyncBrowseShortcut}
               >
-                {t("tools.fileAssistant.settings.clearShortcut")}
-              </button>
+                <KeyOutlined className="tools-proto-settings__shortcut-icon" />
+                <input
+                  value={lanAssistantSyncBrowseShortcut}
+                  readOnly
+                  placeholder={t(
+                    "tools.fileAssistant.settings.shortcutPlaceholder",
+                  )}
+                  className="tools-proto-settings__shortcut-input"
+                  onKeyDown={handleSyncBrowseShortcutKeydown}
+                />
+              </label>
+              <div className="tools-proto-settings__shortcut-meta">
+                <span>
+                  {t("tools.fileAssistant.settings.shortcutCaptureHint")}
+                </span>
+                <button
+                  type="button"
+                  className="tools-proto-secondary-button"
+                  onClick={handleClearSyncBrowseShortcut}
+                >
+                  {t("tools.fileAssistant.settings.clearShortcut")}
+                </button>
+              </div>
             </div>
           </div>
           {syncBrowseShortcutError ? (
@@ -5343,20 +5281,6 @@ export const Tools = () => {
       return (
         <div className="tools-proto-settings">
           <section className="tools-proto-settings__section">
-            <div className="tools-proto-settings__section-header">
-              <div>
-                <h4>{t("tools.fileAssistant.settings.simpleSiteTitle")}</h4>
-                <p>{t("tools.fileAssistant.settings.simpleSiteDescription")}</p>
-              </div>
-              <button
-                type="button"
-                className="tools-proto-text-button"
-                onClick={() => setSiteEditorMode("advanced")}
-              >
-                {t("tools.fileAssistant.settings.switchToAdvanced")}
-              </button>
-            </div>
-
             <div className="tools-proto-settings__card">
               <div className="tools-proto-form__grid">
                 <div className="tools-proto-form__row tools-proto-form__row--2">
@@ -9291,72 +9215,79 @@ export const Tools = () => {
 
                 {siteManagerSection === "sites" ? (
                   <>
-                    <label className="tools-proto-search tools-proto-search--compact">
-                      <SearchOutlined />
-                      <input
-                        value={searchKeyword}
-                        placeholder={t(
-                          "tools.fileAssistant.siteManager.searchPlaceholder",
-                        )}
-                        onChange={(event) =>
-                          setSearchKeyword(event.target.value)
-                        }
-                      />
-                    </label>
+                    <div className="tools-proto-modal__sidebar-panel">
+                      <label className="tools-proto-search tools-proto-search--compact">
+                        <SearchOutlined />
+                        <input
+                          value={searchKeyword}
+                          placeholder={t(
+                            "tools.fileAssistant.siteManager.searchPlaceholder",
+                          )}
+                          onChange={(event) =>
+                            setSearchKeyword(event.target.value)
+                          }
+                        />
+                      </label>
 
-                    <div className="tools-proto-modal__nav-list">
-                      {visibleSites.map((site) => (
-                        <button
-                          key={site.id}
-                          type="button"
-                          className={`tools-proto-modal__site ${site.id === activeSiteId ? "is-active" : ""}`}
-                          onClick={() => {
-                            setActiveSiteId(site.id);
-                            setSiteEditorMode(
-                              isSiteSimpleSetupCandidate(site)
-                                ? "simple"
-                                : "advanced",
-                            );
-                          }}
-                        >
-                          <ApartmentOutlined />
-                          <span>
-                            <strong>
-                              {site.name ||
-                                site.host ||
-                                t("tools.fileAssistant.messages.noHost")}
-                            </strong>
-                            <em>
-                              {site.connectionType.toUpperCase()} ·{" "}
-                              {site.host ||
-                                t("tools.fileAssistant.messages.noHost")}
-                            </em>
-                          </span>
-                        </button>
-                      ))}
-
-                      {visibleSites.length === 0 ? (
-                        <div className="tools-proto-modal__empty">
-                          <div className="tools-proto-modal__empty-stack">
-                            <Empty
-                              image={Empty.PRESENTED_IMAGE_SIMPLE}
-                              description={t("tools.fileAssistant.empty.sites")}
-                            />
-                            <button
-                              type="button"
-                              className="tools-proto-primary-button"
-                              onClick={() => handleCreateSite()}
-                            >
-                              <PlusOutlined />
-                              <span>
-                                {t(
-                                  "tools.fileAssistant.siteManager.footer.newSite",
-                                )}
+                      <div className="tools-proto-modal__nav-list">
+                        {visibleSites.map((site) => (
+                          <button
+                            key={site.id}
+                            type="button"
+                            className={`tools-proto-modal__site ${site.id === activeSiteId ? "is-active" : ""}`}
+                            onClick={() => {
+                              setActiveSiteId(site.id);
+                              setConfigTab("general");
+                              setSiteEditorMode("simple");
+                            }}
+                          >
+                            <span className="tools-proto-modal__site-icon">
+                              <ApartmentOutlined />
+                            </span>
+                            <span className="tools-proto-modal__site-main">
+                              <span className="tools-proto-modal__site-top">
+                                <strong>
+                                  {site.name ||
+                                    site.host ||
+                                    t("tools.fileAssistant.messages.noHost")}
+                                </strong>
+                                <em className="tools-proto-modal__site-badge">
+                                  {site.connectionType.toUpperCase()}
+                                </em>
                               </span>
-                            </button>
+                              <em>
+                                {site.host ||
+                                  t("tools.fileAssistant.messages.noHost")}
+                              </em>
+                            </span>
+                          </button>
+                        ))}
+
+                        {visibleSites.length === 0 ? (
+                          <div className="tools-proto-modal__empty">
+                            <div className="tools-proto-modal__empty-stack">
+                              <Empty
+                                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                                description={t(
+                                  "tools.fileAssistant.empty.sites",
+                                )}
+                              />
+                              <button
+                                type="button"
+                                className="tools-proto-primary-button"
+                                onClick={() => handleCreateSite()}
+                              >
+                                <PlusOutlined />
+                                <span>
+                                  {t(
+                                    "tools.fileAssistant.siteManager.footer.newSite",
+                                  )}
+                                </span>
+                              </button>
+                            </div>
                           </div>
-                        </div>
-                      ) : null}
+                        ) : null}
+                      </div>
                     </div>
 
                     <div className="tools-proto-modal__sidebar-footer">
@@ -9377,26 +9308,47 @@ export const Tools = () => {
                       </button>
                     </div>
                   </>
-                ) : (
-                  <div className="tools-proto-modal__empty">
-                    <div className="tools-proto-modal__empty-stack">
-                      <p className="tools-proto-settings__aside-copy">
-                        {t("tools.fileAssistant.settings.sidebarDescription")}
-                      </p>
-                    </div>
-                  </div>
-                )}
+                ) : null}
               </aside>
 
               <div className="tools-proto-modal__main">
                 {siteManagerSection === "sites" ? (
                   <>
-                    <div className="tools-proto-modal__tabs">
-                      {siteEditorMode === "simple" ? (
-                        <button type="button" className="is-active">
+                    <div className="tools-proto-modal__editor-header">
+                      <div className="tools-proto-modal__editor-copy">
+                        <h4>
+                          {activeSite?.name ||
+                            activeSite?.host ||
+                            t("tools.fileAssistant.settings.simpleSiteTitle")}
+                        </h4>
+                      </div>
+                      <div className="tools-proto-modal__mode-switch">
+                        <button
+                          type="button"
+                          className={
+                            siteEditorMode === "simple" ? "is-active" : ""
+                          }
+                          onClick={() => {
+                            setConfigTab("general");
+                            setSiteEditorMode("simple");
+                          }}
+                        >
                           {t("tools.fileAssistant.settings.simpleMode")}
                         </button>
-                      ) : (
+                        <button
+                          type="button"
+                          className={
+                            siteEditorMode === "advanced" ? "is-active" : ""
+                          }
+                          onClick={() => setSiteEditorMode("advanced")}
+                        >
+                          {t("tools.fileAssistant.settings.advancedMode")}
+                        </button>
+                      </div>
+                    </div>
+
+                    {siteEditorMode === "advanced" ? (
+                      <div className="tools-proto-modal__tabs">
                         <>
                           {CONFIG_TABS.map((tab) => (
                             <button
@@ -9410,96 +9362,47 @@ export const Tools = () => {
                               {t(tab.labelKey)}
                             </button>
                           ))}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setConfigTab("general");
-                              setSiteEditorMode("simple");
-                            }}
-                          >
-                            {t("tools.fileAssistant.settings.switchToSimple")}
-                          </button>
                         </>
-                      )}
-                    </div>
+                      </div>
+                    ) : null}
 
                     <div className="tools-proto-modal__panel">
                       {renderSettingsContent()}
                     </div>
 
-                    <div className="tools-proto-modal__footer">
-                      <div className="tools-proto-modal__footer-actions">
-                        <button
-                          type="button"
-                          className="tools-proto-primary-button tools-proto-primary-button--ghost"
-                          onClick={handleSaveSite}
-                        >
-                          {t("tools.fileAssistant.siteManager.footer.apply")}
-                        </button>
-                        {connectionState?.connected ? (
-                          <button
-                            type="button"
-                            className="tools-proto-primary-button tools-proto-primary-button--danger"
-                            onClick={() => void handleDisconnect()}
-                          >
-                            {t("tools.fileAssistant.actions.disconnect")}
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="tools-proto-primary-button"
-                            onClick={() => void handleConnect()}
-                            disabled={!activeSite || !activeSite.host.trim()}
-                          >
-                            {isConnecting
-                              ? t("common.status.inProgress")
-                              : t(
-                                  "tools.fileAssistant.siteManager.footer.connect",
-                                )}
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="tools-proto-text-button"
-                          onClick={() => setIsSiteManagerOpen(false)}
-                        >
-                          {t("common.actions.close")}
-                        </button>
+                    {activeSite ? (
+                      <div className="tools-proto-modal__footer">
+                        <div className="tools-proto-modal__footer-actions">
+                          {connectionState?.connected ? (
+                            <button
+                              type="button"
+                              className="tools-proto-primary-button tools-proto-primary-button--danger"
+                              onClick={() => void handleDisconnect()}
+                            >
+                              {t("tools.fileAssistant.actions.disconnect")}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="tools-proto-primary-button"
+                              onClick={() => void handleConnect()}
+                              disabled={!activeSite.host.trim()}
+                            >
+                              {isConnecting
+                                ? t("common.status.inProgress")
+                                : t(
+                                    "tools.fileAssistant.siteManager.footer.connect",
+                                  )}
+                            </button>
+                          )}
+                        </div>
                       </div>
-                      <div className="tools-proto-modal__footer-meta">
-                        <button
-                          type="button"
-                          className="tools-proto-text-button"
-                          onClick={() => void handleTestConnection()}
-                          disabled={!activeSite || !activeSite.host.trim()}
-                        >
-                          <LinkOutlined />
-                          <span>
-                            {isTestingConnection
-                              ? t("common.status.inProgress")
-                              : t("tools.fileAssistant.actions.testConnection")}
-                          </span>
-                        </button>
-                      </div>
-                    </div>
+                    ) : null}
                   </>
                 ) : (
-                  <>
-                    <div className="tools-proto-modal__panel">
-                      {renderSettingsContent()}
-                    </div>
-                    <div className="tools-proto-modal__footer">
-                      <div className="tools-proto-modal__footer-actions">
-                        <button
-                          type="button"
-                          className="tools-proto-text-button"
-                          onClick={() => setIsSiteManagerOpen(false)}
-                        >
-                          {t("common.actions.close")}
-                        </button>
-                      </div>
-                    </div>
-                  </>
+                  <div className="tools-proto-modal__panel">
+                    {renderSettingsContent()}
+                  </div>
                 )}
               </div>
             </div>

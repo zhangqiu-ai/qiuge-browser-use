@@ -47,8 +47,8 @@ interface DroppedDirectoryFile {
 }
 
 const MESSAGE_INPUT_HEIGHT_STORAGE_KEY = "chat_message_input_height";
-const MESSAGE_INPUT_DEFAULT_HEIGHT = 96;
-const MESSAGE_INPUT_MIN_HEIGHT = 72;
+const MESSAGE_INPUT_DEFAULT_HEIGHT = 80;
+const MESSAGE_INPUT_MIN_HEIGHT = 60;
 const MESSAGE_INPUT_MAX_HEIGHT = 320;
 
 const clampInputHeight = (height: number) =>

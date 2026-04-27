@@ -148,26 +148,22 @@
         "footer": {
           "newSite": "新建站点(S)",
           "newGroup": "新建组(G)",
-          "apply": "应用(A)",
           "connect": "连接(C)"
         }
       },
       "settings": {
         "title": "设置",
         "lanTitle": "局域网助手设置",
-        "lanDescription": "这里集中维护同步浏览和站点连接相关设置。",
         "syncShortcut": "同步浏览切换快捷键",
-        "syncShortcutHint": "按下组合键后即可在开启和关闭同步浏览之间切换；留空表示不设置。",
-        "shortcutPlaceholder": "聚焦后按下组合键，Delete / Backspace 可清空",
+        "syncShortcutHint": "设置后可一键开关同步浏览；不需要可以留空。",
+        "shortcutPlaceholder": "点击后按组合键",
+        "shortcutCaptureHint": "Delete / Backspace 可清空",
         "clearShortcut": "清空",
         "shortcutInvalid": "请输入有效的组合快捷键（如 CTRL+SHIFT+S）",
         "shortcutSaved": "同步浏览快捷键已保存",
-        "sidebarDescription": "可先设置同步浏览快捷键，再切回站点管理维护连接信息。",
-        "simpleMode": "简化引导",
+        "simpleMode": "简单模式",
         "simpleSiteTitle": "新建站点",
-        "simpleSiteDescription": "只填写普通用户最常用的信息即可开始连接，需要更多参数时再切换到高级设置。",
-        "switchToAdvanced": "切换到高级设置",
-        "switchToSimple": "切回简化引导",
+        "advancedMode": "高级设置",
         "sections": {
           "assistant": "局域网助手",
           "sites": "站点管理"
@@ -250,7 +246,6 @@
       "actions": {
         "connect": "连接",
         "disconnect": "断开",
-        "testConnection": "测试连接",
         "openLocalDirectory": "打开目录",
         "revealLocalEntry": "定位文件",
         "upload": "上传",

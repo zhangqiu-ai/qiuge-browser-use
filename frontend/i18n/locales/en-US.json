@@ -148,26 +148,22 @@
         "footer": {
           "newSite": "New Site (S)",
           "newGroup": "New Group (G)",
-          "apply": "Apply (A)",
           "connect": "Connect (C)"
         }
       },
       "settings": {
         "title": "Settings",
         "lanTitle": "LAN Assistant Settings",
-        "lanDescription": "Manage sync browse and site connections in one place.",
         "syncShortcut": "Sync Browse Toggle Shortcut",
-        "syncShortcutHint": "Press a shortcut to toggle sync browse on and off; leave it empty if you do not want one.",
-        "shortcutPlaceholder": "Focus here and press a shortcut, Delete / Backspace clears it",
+        "syncShortcutHint": "Set one shortcut to toggle sync browse on or off, or leave it empty.",
+        "shortcutPlaceholder": "Click here, then press a shortcut",
+        "shortcutCaptureHint": "Delete / Backspace clears it",
         "clearShortcut": "Clear",
         "shortcutInvalid": "Enter a valid shortcut combination such as CTRL+SHIFT+S",
         "shortcutSaved": "Sync browse shortcut saved",
-        "sidebarDescription": "Set the sync browse shortcut here, then switch back to site management whenever you need it.",
-        "simpleMode": "Guided Setup",
+        "simpleMode": "Simple Mode",
         "simpleSiteTitle": "New Site",
-        "simpleSiteDescription": "Fill in the common connection fields first, then switch to advanced settings only when you need more control.",
-        "switchToAdvanced": "Switch to Advanced Settings",
-        "switchToSimple": "Back to Guided Setup",
+        "advancedMode": "Advanced",
         "sections": {
           "assistant": "LAN Assistant",
           "sites": "Site Manager"
@@ -250,7 +246,6 @@
       "actions": {
         "connect": "Connect",
         "disconnect": "Disconnect",
-        "testConnection": "Test Connection",
         "openLocalDirectory": "Open Folder",
         "revealLocalEntry": "Reveal File",
         "upload": "Upload",

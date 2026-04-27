@@ -47,8 +47,6 @@ export const Chat = memo(() => {
   const resizeStartWidthRef = useRef(siderWidth);
   const latestWidthRef = useRef(siderWidth);
   const siderElementRef = useRef<HTMLElement | null>(null);
-  const rafIdRef = useRef<number | null>(null);
-  const pendingWidthRef = useRef<number | null>(null);
 
   const startResizing = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -64,11 +62,6 @@ export const Chat = memo(() => {
     siderElementRef.current = e.currentTarget.closest(
       ".ant-layout-sider",
     ) as HTMLElement | null;
-    if (rafIdRef.current !== null) {
-      window.cancelAnimationFrame(rafIdRef.current);
-      rafIdRef.current = null;
-    }
-    pendingWidthRef.current = null;
     latestWidthRef.current = CHAT_SIDER_DEFAULT_WIDTH;
     applySiderWidthStyle(siderElementRef.current, CHAT_SIDER_DEFAULT_WIDTH);
     setSiderWidth(CHAT_SIDER_DEFAULT_WIDTH);
@@ -90,35 +83,16 @@ export const Chat = memo(() => {
   useEffect(() => {
     if (!isResizing) return;
 
-    const scheduleWidthUpdate = (nextWidth: number) => {
-      pendingWidthRef.current = nextWidth;
-      if (rafIdRef.current !== null) return;
-
-      rafIdRef.current = window.requestAnimationFrame(() => {
-        rafIdRef.current = null;
-        if (pendingWidthRef.current === null) return;
-        const widthToApply = pendingWidthRef.current;
-        pendingWidthRef.current = null;
-        latestWidthRef.current = widthToApply;
-        applySiderWidthStyle(siderElementRef.current, widthToApply);
-      });
-    };
-
     const handleMouseMove = (e: MouseEvent) => {
       const delta = e.clientX - resizeStartXRef.current;
       const nextWidth = clampSiderWidth(resizeStartWidthRef.current + delta);
       if (nextWidth === latestWidthRef.current) return;
-      scheduleWidthUpdate(nextWidth);
+      latestWidthRef.current = nextWidth;
+      applySiderWidthStyle(siderElementRef.current, nextWidth);
     };
 
     const handleMouseUp = () => {
-      if (rafIdRef.current !== null) {
-        window.cancelAnimationFrame(rafIdRef.current);
-        rafIdRef.current = null;
-      }
-
-      const finalWidth = pendingWidthRef.current ?? latestWidthRef.current;
-      pendingWidthRef.current = null;
+      const finalWidth = latestWidthRef.current;
       latestWidthRef.current = finalWidth;
       applySiderWidthStyle(siderElementRef.current, finalWidth);
       setSiderWidth(finalWidth);
@@ -135,11 +109,6 @@ export const Chat = memo(() => {
     return () => {
       document.removeEventListener("mousemove", handleMouseMove);
       document.removeEventListener("mouseup", handleMouseUp);
-      if (rafIdRef.current !== null) {
-        window.cancelAnimationFrame(rafIdRef.current);
-        rafIdRef.current = null;
-      }
-      pendingWidthRef.current = null;
       document.body.style.userSelect = "";
       document.body.style.cursor = "";
     };
