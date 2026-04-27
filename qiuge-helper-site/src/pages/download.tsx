@@ -1,0 +1,196 @@
+import Translate, { translate } from "@docusaurus/Translate";
+import Link from "@docusaurus/Link";
+import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
+import Layout from "@theme/Layout";
+import {
+  getReleaseHighlights,
+  type SiteCustomFields,
+} from "@site/src/data/siteContent";
+
+export default function DownloadPage() {
+  const { siteConfig } = useDocusaurusContext();
+  const fields = siteConfig.customFields as SiteCustomFields;
+  const releases = getReleaseHighlights();
+
+  return (
+    <Layout
+      title={translate({ id: "download.meta.title", message: "下载" })}
+      description={translate({
+        id: "download.meta.description",
+        message:
+          "下载秋割助手当前 Windows 安装包，查看版本号、安装产物名称以及近期用户可见更新。",
+      })}
+    >
+      <main className="qg-page">
+        <section className="qg-page-hero">
+          <div className="qg-container qg-stack-lg">
+            <span className="qg-kicker">
+              <Translate id="download.hero.kicker">Download</Translate>
+            </span>
+            <h1 className="qg-page-title">
+              <Translate id="download.hero.title">
+                当前主交付产物是 Windows 安装包
+              </Translate>
+            </h1>
+            <p className="qg-page-lead">
+              <Translate id="download.hero.description">
+                官网首版把 Windows
+                下载放在首要位置。版本号与安装包命名直接跟随主仓库发布事实，不单独维护第二套版本体系。
+              </Translate>
+            </p>
+          </div>
+        </section>
+
+        <section className="qg-section">
+          <div className="qg-container">
+            <div className="qg-download-card">
+              <div className="qg-stack-md">
+                <span className="qg-kicker">
+                  <Translate id="download.card.kicker">Windows-first</Translate>
+                </span>
+                <h2>{fields.windowsInstallerName}</h2>
+                <p>
+                  {translate(
+                    {
+                      id: "download.card.description",
+                      message:
+                        "当前版本：{version}。最近一次用户可见更新记录日期：{releaseDate}。",
+                    },
+                    {
+                      releaseDate: fields.latestReleaseDate,
+                      version: fields.currentVersion,
+                    },
+                  )}
+                </p>
+                <div className="qg-actions">
+                  <Link
+                    className="button button--primary button--lg"
+                    href={fields.windowsDownloadUrl}
+                  >
+                    <Translate id="download.card.primaryAction">
+                      下载 Windows 安装包
+                    </Translate>
+                  </Link>
+                  <Link
+                    className="button button--secondary button--lg"
+                    to={fields.releaseNotesPath}
+                  >
+                    <Translate id="download.card.secondaryAction">
+                      查看最新更新
+                    </Translate>
+                  </Link>
+                </div>
+              </div>
+              <div className="qg-mini-grid">
+                <div className="qg-mini-card">
+                  <span className="qg-mini-card__label">
+                    <Translate id="download.card.versionLabel">版本</Translate>
+                  </span>
+                  <strong>{fields.currentVersion}</strong>
+                </div>
+                <div className="qg-mini-card">
+                  <span className="qg-mini-card__label">
+                    <Translate id="download.card.updatedLabel">
+                      发布日期
+                    </Translate>
+                  </span>
+                  <strong>{fields.latestReleaseDate}</strong>
+                </div>
+                <div className="qg-mini-card">
+                  <span className="qg-mini-card__label">
+                    <Translate id="download.card.artifactLabel">
+                      产物命名
+                    </Translate>
+                  </span>
+                  <strong>QiuGe-Helper-Setup-&lt;version&gt;.exe</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="qg-section qg-section--muted">
+          <div className="qg-container">
+            <div className="qg-section-heading">
+              <span className="qg-kicker">
+                <Translate id="download.notes.kicker">What You Get</Translate>
+              </span>
+              <h2>
+                <Translate id="download.notes.title">
+                  当前安装包面向哪些运行方式
+                </Translate>
+              </h2>
+            </div>
+            <div className="qg-card-grid qg-card-grid--three">
+              <article className="qg-card qg-card--compact">
+                <h3>
+                  <Translate id="download.notes.desktop.title">
+                    桌面壳层优先
+                  </Translate>
+                </h3>
+                <p>
+                  <Translate id="download.notes.desktop.description">
+                    安装包服务的是 Electron
+                    桌面应用，不是一个简化版网页壳。工作台切换、会话恢复和文件工作台能力都依赖桌面环境。
+                  </Translate>
+                </p>
+              </article>
+              <article className="qg-card qg-card--compact">
+                <h3>
+                  <Translate id="download.notes.data.title">
+                    本地数据与授权
+                  </Translate>
+                </h3>
+                <p>
+                  <Translate id="download.notes.data.description">
+                    内置数据库、邀请码授权快照和部分工具上下文会保存在本地，适合需要弱联网或离线授权的团队部署方式。
+                  </Translate>
+                </p>
+              </article>
+              <article className="qg-card qg-card--compact">
+                <h3>
+                  <Translate id="download.notes.updates.title">
+                    按版本持续增强
+                  </Translate>
+                </h3>
+                <p>
+                  <Translate id="download.notes.updates.description">
+                    近期版本重点在工具工作区、文件预览与桌面稳定性。官网更新页直接对应用户可见的版本变化。
+                  </Translate>
+                </p>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <section className="qg-section">
+          <div className="qg-container">
+            <div className="qg-section-heading">
+              <span className="qg-kicker">
+                <Translate id="download.timeline.kicker">
+                  Recent Releases
+                </Translate>
+              </span>
+              <h2>
+                <Translate id="download.timeline.title">
+                  最近几个版本在强化什么
+                </Translate>
+              </h2>
+            </div>
+            <div className="qg-timeline">
+              {releases.map((item) => (
+                <article key={item.version} className="qg-timeline__item">
+                  <div className="qg-timeline__version">v{item.version}</div>
+                  <div>
+                    <h3>{item.title}</h3>
+                    <p>{item.description}</p>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+      </main>
+    </Layout>
+  );
+}

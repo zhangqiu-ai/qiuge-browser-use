@@ -1,0 +1,27 @@
+<svg width="1200" height="630" viewBox="0 0 1200 630" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="1200" height="630" rx="42" fill="#07111F"/>
+  <circle cx="222" cy="138" r="182" fill="#1E5EFF" fill-opacity="0.18"/>
+  <circle cx="1038" cy="520" r="188" fill="#3A76FF" fill-opacity="0.18"/>
+  <rect x="74" y="70" width="1052" height="490" rx="34" fill="white" fill-opacity="0.06" stroke="white" stroke-opacity="0.08" stroke-width="2"/>
+  <rect x="120" y="126" width="92" height="92" rx="24" fill="url(#paint0_linear_10_12)"/>
+  <path d="M152 161H182" stroke="white" stroke-width="8" stroke-linecap="round"/>
+  <path d="M152 183H176" stroke="white" stroke-width="8" stroke-linecap="round" stroke-opacity="0.82"/>
+  <path d="M144 238H188" stroke="white" stroke-width="9" stroke-linecap="round"/>
+  <path d="M154 258H178" stroke="white" stroke-width="9" stroke-linecap="round" stroke-opacity="0.7"/>
+  <path d="M280 164H742" stroke="#D8E5FF" stroke-width="24" stroke-linecap="round"/>
+  <path d="M280 214H640" stroke="#8FADE8" stroke-width="16" stroke-linecap="round"/>
+  <path d="M280 314H462" stroke="#D8E5FF" stroke-width="12" stroke-linecap="round"/>
+  <path d="M280 352H520" stroke="#D8E5FF" stroke-opacity="0.54" stroke-width="12" stroke-linecap="round"/>
+  <path d="M280 390H484" stroke="#D8E5FF" stroke-opacity="0.36" stroke-width="12" stroke-linecap="round"/>
+  <rect x="840" y="150" width="208" height="126" rx="26" fill="#1E5EFF" fill-opacity="0.18"/>
+  <rect x="840" y="316" width="208" height="126" rx="26" fill="white" fill-opacity="0.08"/>
+  <path d="M126 452H544" stroke="#D8E5FF" stroke-width="18" stroke-linecap="round"/>
+  <path d="M126 498H442" stroke="#D8E5FF" stroke-opacity="0.68" stroke-width="14" stroke-linecap="round"/>
+  <path d="M126 536H388" stroke="#D8E5FF" stroke-opacity="0.42" stroke-width="14" stroke-linecap="round"/>
+  <defs>
+    <linearGradient id="paint0_linear_10_12" x1="126" y1="132" x2="206" y2="212" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1E5EFF"/>
+      <stop offset="1" stop-color="#0F172A"/>
+    </linearGradient>
+  </defs>
+</svg>

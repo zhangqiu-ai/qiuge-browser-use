@@ -1,0 +1,53 @@
+# 官网宣传站
+
+本仓库包含一个独立的 Docusaurus 子项目 `qiuge-helper-site/`，用于承载：
+
+- 官网首页与产品介绍
+- 下载页
+- FAQ
+- 产品文档
+- 更新日志
+
+## 目录位置
+
+- 站点工程：`qiuge-helper-site/`
+- React 页面：`qiuge-helper-site/src/pages/`
+- 产品文档：`qiuge-helper-site/docs/`
+- 更新日志：`qiuge-helper-site/blog/`
+- 英文镜像：`qiuge-helper-site/i18n/en/`
+- 宣传素材：`qiuge-helper-site/static/img/`
+
+## 常用命令
+
+在仓库根目录执行：
+
+```bash
+npm run site:dev
+npm run site:build
+npm run site:serve
+```
+
+也可以直接进入子项目执行：
+
+```bash
+cd qiuge-helper-site
+npm run start
+npm run build
+npm run serve
+```
+
+## 版本与内容来源
+
+- 下载页版本号直接读取根目录 `package.json`
+- 最近发布日期读取 `docs/app-changes/<version>.md`
+- 更新日志文章优先依据 `docs/app-changes/` 中的用户可见变更整理
+- 官网文案应以当前仓库已实现能力为准，不把未落地能力包装成既成事实
+
+## 维护原则
+
+- 中文为默认语言，英文站点保持完整镜像
+- Windows 下载是首页主 CTA
+- 若主仓库版本变化，需同步确认：
+  - `docs/app-changes/<version>.md` 是否存在
+  - 站点中的最新更新文章是否已补齐
+  - 下载页链接与版本号是否仍然匹配

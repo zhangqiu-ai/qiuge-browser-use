@@ -10,6 +10,7 @@
 - **后端**: Express + SQLite + TypeScript
 - **桌面**: Electron
 - **构建工具**: Vite + Electron Builder
+- **官网站点**: Docusaurus (`qiuge-helper-site/`)
 
 ### 项目特点
 
@@ -88,11 +89,20 @@ npm run dev
 # 仅启动 React 前端（Web 模式）
 npm run react:dev
 
+# 启动 Docusaurus 宣传站（3008）
+npm run site:dev
+
 # 仅启动 Electron 开发模式（不包含服务器）
 npm run electron:watch
 
 # 生产构建
 npm run build
+
+# 构建 Docusaurus 宣传站
+npm run site:build
+
+# 预览 Docusaurus 宣传站构建产物
+npm run site:serve
 
 # 仅打包 macOS 安装包
 npm run electron:build:mac
@@ -114,6 +124,16 @@ npm run release:publish
 ```
 
 因为每次启动都会自动清除 node_modules/.vite 缓存，所以不需要手动清除，缺点是第一次启动较慢
+
+## 宣传站
+
+仓库根目录新增了独立的 Docusaurus 子项目 `qiuge-helper-site/`，用于官网宣传页、产品文档和更新日志。
+
+- 本地开发：`npm run site:dev`
+- 生产构建：`npm run site:build`
+- 本地预览：`npm run site:serve`
+
+该站点使用独立 `package.json`，不会影响现有 Electron/Vite 构建链路。
 
 ## 后端
 
