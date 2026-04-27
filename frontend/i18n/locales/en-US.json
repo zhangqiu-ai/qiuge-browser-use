@@ -153,7 +153,25 @@
         }
       },
       "settings": {
-        "title": "Site Settings"
+        "title": "Settings",
+        "lanTitle": "LAN Assistant Settings",
+        "lanDescription": "Manage sync browse and site connections in one place.",
+        "syncShortcut": "Sync Browse Toggle Shortcut",
+        "syncShortcutHint": "Press a shortcut to toggle sync browse on and off; leave it empty if you do not want one.",
+        "shortcutPlaceholder": "Focus here and press a shortcut, Delete / Backspace clears it",
+        "clearShortcut": "Clear",
+        "shortcutInvalid": "Enter a valid shortcut combination such as CTRL+SHIFT+S",
+        "shortcutSaved": "Sync browse shortcut saved",
+        "sidebarDescription": "Set the sync browse shortcut here, then switch back to site management whenever you need it.",
+        "simpleMode": "Guided Setup",
+        "simpleSiteTitle": "New Site",
+        "simpleSiteDescription": "Fill in the common connection fields first, then switch to advanced settings only when you need more control.",
+        "switchToAdvanced": "Switch to Advanced Settings",
+        "switchToSimple": "Back to Guided Setup",
+        "sections": {
+          "assistant": "LAN Assistant",
+          "sites": "Site Manager"
+        }
       },
       "syncBrowse": {
         "pathMismatchTitle": "Cannot Sync This Path",
@@ -324,6 +342,10 @@
         "copyPath": "Copy Path",
         "download": "Download",
         "customName": "Custom Name"
+      },
+      "pathMenu": {
+        "copy": "Copy",
+        "delete": "Delete"
       },
       "placeholders": {
         "remotePath": "Use the remote sync root, for example /Design",
@@ -503,7 +525,13 @@
         "localCopyCreated": "Local duplicate created",
         "localCopyFailed": "Failed to duplicate the local entry: {{message}}",
         "pathCopied": "Path copied",
+        "pathSelectionCopied": "Selected address copied",
         "pathCopyFailed": "Failed to copy path",
+        "entriesCopied": "Copied {{count}} entries",
+        "entriesPasted": "Pasted {{count}} entries",
+        "pasteFailed": "Paste failed",
+        "nothingToPaste": "There is nothing to paste right now",
+        "remotePasteUnsupported": "Direct paste on the remote side is not supported yet. Paste to local instead, or use upload/download.",
         "remotePreviewFailed": "Failed to prepare remote preview: {{message}}",
         "navigateFailed": "Failed to navigate to path: {{message}}",
         "revealRemoteFailed": "Failed to reveal the remote item locally",
@@ -511,6 +539,8 @@
         "directoryCreated": "Directory created",
         "fileCreated": "File created",
         "moveCompleted": "Move completed",
+        "syncBrowseEnabled": "Sync browse enabled",
+        "syncBrowseDisabled": "Sync browse disabled",
         "enterDirectoryName": "Enter a directory name",
         "enterFileName": "Enter a file name",
         "enterNewName": "Enter a new name",

@@ -8,6 +8,7 @@ import {
   useState,
   type CSSProperties,
   type DragEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent,
   type ReactNode,
 } from "react";
@@ -148,9 +149,65 @@ const FILE_TABLE_COLUMN_LIMITS: Record<
 
 const LOCAL_PANEL_AUTO_REFRESH_INTERVAL_MS = 4000;
 const REMOTE_PANEL_AUTO_REFRESH_INTERVAL_MS = 9000;
+const SHORTCUT_MODIFIERS = ["CTRL", "ALT", "SHIFT", "META"];
+const SHORTCUT_MAIN_KEYS = [
+  ...Array.from({ length: 26 }, (_, index) => String.fromCharCode(65 + index)),
+  ...Array.from({ length: 12 }, (_, index) => `F${index + 1}`),
+  "SPACE",
+  "TAB",
+  "ESC",
+  "ENTER",
+  "BACKSPACE",
+  "DELETE",
+  "INSERT",
+  "HOME",
+  "END",
+  "PAGEUP",
+  "PAGEDOWN",
+  "UP",
+  "DOWN",
+  "LEFT",
+  "RIGHT",
+];
 
 type PanelLoadOptions = {
   suppressError?: boolean;
+};
+
+const formatShortcut = (event: KeyboardEvent): string => {
+  const keys: string[] = [];
+  if (event.ctrlKey) keys.push("CTRL");
+  if (event.altKey) keys.push("ALT");
+  if (event.shiftKey) keys.push("SHIFT");
+  if (event.metaKey) keys.push("META");
+
+  let key = event.code.replace("Key", "").replace("Digit", "");
+  if (key === "Space") key = "SPACE";
+  if (key.length === 1) key = key.toUpperCase();
+  if (!SHORTCUT_MODIFIERS.includes(key) && key) {
+    keys.push(key);
+  }
+  return keys.join("+");
+};
+
+const validateShortcut = (shortcut: string): boolean => {
+  if (!shortcut.trim()) return true;
+  const parts = shortcut.split("+").map((part) => part.trim().toUpperCase());
+  const hasModifier = parts.some((part) => SHORTCUT_MODIFIERS.includes(part));
+  const hasMain = parts.some((part) => SHORTCUT_MAIN_KEYS.includes(part));
+  return hasModifier && hasMain && parts.length >= 2;
+};
+
+const isEditableKeyboardTarget = (target: EventTarget | null) => {
+  const element = target as HTMLElement | null;
+  const tagName = element?.tagName?.toLowerCase();
+  return (
+    tagName === "input" ||
+    tagName === "textarea" ||
+    tagName === "select" ||
+    tagName === "button" ||
+    Boolean(element?.isContentEditable)
+  );
 };
 
 const formatBytes = (value?: number) => {
@@ -756,6 +813,19 @@ type ContextMenuState = {
   entry?: LocalEntry | RemoteEntry | LocalFavoriteItem;
 };
 
+type PathInputContextMenuState = {
+  x: number;
+  y: number;
+  target: "local" | "remote";
+  selectionStart: number;
+  selectionEnd: number;
+};
+
+type FileClipboardState = {
+  source: "local" | "remote";
+  entries: Array<Pick<LocalEntry | RemoteEntry, "path" | "kind" | "name">>;
+};
+
 type DragSelectionState = {
   target: "local" | "remote";
   startX: number;
@@ -855,6 +925,9 @@ export const Tools = () => {
   const isTransferRefreshRunningRef = useRef(false);
   const localPathRef = useRef("");
   const remotePathRef = useRef("");
+  const localPathInputRef = useRef<HTMLInputElement | null>(null);
+  const remotePathInputRef = useRef<HTMLInputElement | null>(null);
+  const fileClipboardRef = useRef<FileClipboardState | null>(null);
   const {
     activeTool,
     groups,
@@ -866,6 +939,7 @@ export const Tools = () => {
     lanAssistantPaneRatio,
     lanAssistantQueueCollapsed,
     lanAssistantSyncBrowseEnabled,
+    lanAssistantSyncBrowseShortcut,
     fileAssistantColumnWidths,
     activeSiteId,
     searchKeyword,
@@ -879,6 +953,7 @@ export const Tools = () => {
     setLanAssistantPaneRatio,
     setLanAssistantQueueCollapsed,
     setLanAssistantSyncBrowseEnabled,
+    setLanAssistantSyncBrowseShortcut,
     setFileAssistantColumnWidth,
     addFileAssistantFavorite,
     updateFileAssistantFavorite,
@@ -904,6 +979,15 @@ export const Tools = () => {
   const [isTestingConnection, setIsTestingConnection] = useState(false);
   const [isConnecting, setIsConnecting] = useState(false);
   const [isSiteManagerOpen, setIsSiteManagerOpen] = useState(false);
+  const [siteManagerSection, setSiteManagerSection] = useState<
+    "assistant" | "sites"
+  >("sites");
+  const [siteEditorMode, setSiteEditorMode] = useState<"simple" | "advanced">(
+    "advanced",
+  );
+  const [syncBrowseShortcutError, setSyncBrowseShortcutError] = useState<
+    string | null
+  >(null);
   const [expandedPane, setExpandedPane] = useState<
     "local" | "remote" | "favorite" | null
   >(null);
@@ -917,6 +1001,8 @@ export const Tools = () => {
   const [localPathInput, setLocalPathInput] = useState("");
   const [remotePathInput, setRemotePathInput] = useState("");
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
+  const [pathInputContextMenu, setPathInputContextMenu] =
+    useState<PathInputContextMenuState | null>(null);
   const [connectionState, setConnectionState] = useState<{
     connected: boolean;
     localPath: string;
@@ -1038,6 +1124,10 @@ export const Tools = () => {
   const isSyncBrowseEnabled = lanAssistantSyncBrowseEnabled;
 
   useEffect(() => {
+    setSyncBrowseShortcutError(null);
+  }, [lanAssistantSyncBrowseShortcut]);
+
+  useEffect(() => {
     ensureSeedData();
   }, [ensureSeedData]);
 
@@ -1076,6 +1166,17 @@ export const Tools = () => {
     () => sites.find((site) => site.id === activeSiteId) || null,
     [activeSiteId, sites],
   );
+
+  const isSiteSimpleSetupCandidate = useCallback((site: FileAssistantSite) => {
+    const hasConnectionInput = Boolean(
+      site.host.trim() ||
+        site.username.trim() ||
+        site.password.trim() ||
+        site.localPath.trim() ||
+        (site.remotePath.trim() && site.remotePath.trim() !== "/"),
+    );
+    return !hasConnectionInput && site.stats.connectCount === 0;
+  }, []);
 
   const selectedFavorite = useMemo(
     () =>
@@ -1307,25 +1408,49 @@ export const Tools = () => {
 
   const handleOpenSiteManager = useCallback(
     (siteId?: string | null) => {
+      const resolvedSite =
+        sites.find((site) => site.id === (siteId || activeSiteId)) || null;
       if (siteId) {
         setActiveSiteId(siteId);
       }
+      setSiteManagerSection("sites");
       setConfigTab("general");
+      setSiteEditorMode(
+        resolvedSite && isSiteSimpleSetupCandidate(resolvedSite)
+          ? "simple"
+          : "advanced",
+      );
       setIsSiteManagerOpen(true);
       focusToolsPage();
     },
-    [focusToolsPage, setActiveSiteId, setConfigTab],
+    [
+      activeSiteId,
+      focusToolsPage,
+      isSiteSimpleSetupCandidate,
+      setActiveSiteId,
+      setConfigTab,
+      sites,
+    ],
   );
 
   const handleCreateSite = useCallback(
     (groupId?: string) => {
       const siteId = addSite(groupId || activeSite?.groupId);
+      setActiveSiteId(siteId);
+      setSiteManagerSection("sites");
       setConfigTab("general");
+      setSiteEditorMode("simple");
       setIsSiteManagerOpen(true);
       focusToolsPage();
       return siteId;
     },
-    [activeSite?.groupId, addSite, focusToolsPage, setConfigTab],
+    [
+      activeSite?.groupId,
+      addSite,
+      focusToolsPage,
+      setActiveSiteId,
+      setConfigTab,
+    ],
   );
 
   const loadLocalDrives = useCallback(async () => {
@@ -2743,21 +2868,17 @@ export const Tools = () => {
   useEffect(() => {
     const handleWindowClick = () => {
       setContextMenu(null);
+      setPathInputContextMenu(null);
       setOpenPathMenuTarget(null);
       setIsSiteSwitcherOpen(false);
     };
     const handleWindowKeydown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setContextMenu(null);
+        setPathInputContextMenu(null);
         setOpenPathMenuTarget(null);
-        const target = event.target as HTMLElement | null;
-        const tagName = target?.tagName?.toLowerCase();
         if (
-          tagName !== "input" &&
-          tagName !== "textarea" &&
-          tagName !== "select" &&
-          tagName !== "button" &&
-          !target?.isContentEditable &&
+          !isEditableKeyboardTarget(event.target) &&
           previewSessionRef.current
         ) {
           event.preventDefault();
@@ -3268,6 +3389,63 @@ export const Tools = () => {
   const handleEnqueueUpload = async (entries = selectedLocalEntries) => {
     await enqueueUploadEntries(entries);
   };
+
+  const handlePasteClipboardEntries = useCallback(async () => {
+    const clipboard = fileClipboardRef.current;
+    if (!clipboard) {
+      message.info(t("tools.fileAssistant.messages.nothingToPaste"));
+      return;
+    }
+
+    if (activePane === "favorite") {
+      return;
+    }
+
+    if (clipboard.source === "local" && activePane === "local") {
+      const targetDirectory =
+        localPathRef.current || activeSite?.localPath || "";
+      if (!targetDirectory) {
+        return;
+      }
+
+      const result = (await fileAssistantIpc.copyLocalEntriesToDirectory(
+        clipboard.entries.map((entry) => entry.path),
+        targetDirectory,
+      )) as CopyLocalEntriesResult;
+
+      await loadLocal(targetDirectory);
+
+      if (result.copied.length > 0) {
+        message.success(
+          t("tools.fileAssistant.messages.entriesPasted", {
+            count: result.copied.length,
+          }),
+        );
+      } else {
+        message.error(t("tools.fileAssistant.messages.pasteFailed"));
+      }
+      return;
+    }
+
+    if (clipboard.source === "local" && activePane === "remote") {
+      await enqueueUploadEntries(clipboard.entries, { silentSuccess: false });
+      return;
+    }
+
+    if (clipboard.source === "remote" && activePane === "local") {
+      await enqueueDownloadEntries(clipboard.entries, { silentSuccess: false });
+      return;
+    }
+
+    message.info(t("tools.fileAssistant.messages.remotePasteUnsupported"));
+  }, [
+    activePane,
+    activeSite?.localPath,
+    enqueueDownloadEntries,
+    enqueueUploadEntries,
+    loadLocal,
+    t,
+  ]);
 
   const handleCreateDirectory = useCallback(
     (target: "local" | "remote") => {
@@ -4591,6 +4769,91 @@ export const Tools = () => {
     }
   };
 
+  const handlePathInputContextMenu = useCallback(
+    (target: "local" | "remote", event: MouseEvent<HTMLInputElement>) => {
+      const selectionStart = event.currentTarget.selectionStart ?? 0;
+      const selectionEnd = event.currentTarget.selectionEnd ?? 0;
+      if (selectionStart === selectionEnd) {
+        setPathInputContextMenu(null);
+        return;
+      }
+
+      event.preventDefault();
+      event.stopPropagation();
+      setContextMenu(null);
+      setPathInputContextMenu({
+        x: event.clientX,
+        y: event.clientY,
+        target,
+        selectionStart,
+        selectionEnd,
+      });
+    },
+    [],
+  );
+
+  const handleCopySelectedPathText = useCallback(async () => {
+    if (!pathInputContextMenu) {
+      return;
+    }
+
+    const input =
+      pathInputContextMenu.target === "local"
+        ? localPathInputRef.current
+        : remotePathInputRef.current;
+    if (!input) {
+      return;
+    }
+
+    const selectedText = input.value.slice(
+      pathInputContextMenu.selectionStart,
+      pathInputContextMenu.selectionEnd,
+    );
+    if (!selectedText) {
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(selectedText);
+      message.success(t("tools.fileAssistant.messages.pathSelectionCopied"));
+    } catch {
+      message.error(t("tools.fileAssistant.messages.pathCopyFailed"));
+    } finally {
+      setPathInputContextMenu(null);
+    }
+  }, [pathInputContextMenu, t]);
+
+  const handleDeleteSelectedPathText = useCallback(() => {
+    if (!pathInputContextMenu) {
+      return;
+    }
+
+    const input =
+      pathInputContextMenu.target === "local"
+        ? localPathInputRef.current
+        : remotePathInputRef.current;
+    if (!input) {
+      return;
+    }
+
+    const nextValue =
+      input.value.slice(0, pathInputContextMenu.selectionStart) +
+      input.value.slice(pathInputContextMenu.selectionEnd);
+
+    if (pathInputContextMenu.target === "local") {
+      setLocalPathInput(nextValue);
+    } else {
+      setRemotePathInput(nextValue);
+    }
+
+    setPathInputContextMenu(null);
+    window.requestAnimationFrame(() => {
+      input.focus();
+      const cursor = pathInputContextMenu.selectionStart;
+      input.setSelectionRange(cursor, cursor);
+    });
+  }, [pathInputContextMenu]);
+
   useEffect(() => {
     const handleGlobalEnter = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -4780,14 +5043,7 @@ export const Tools = () => {
 
   useEffect(() => {
     const handleQuickPreviewKeydown = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      const tagName = target?.tagName?.toLowerCase();
-      const isBlockedTarget =
-        tagName === "input" ||
-        tagName === "textarea" ||
-        tagName === "select" ||
-        tagName === "button" ||
-        Boolean(target?.isContentEditable);
+      const isBlockedTarget = isEditableKeyboardTarget(event.target);
 
       if (isBlockedTarget || contextMenu !== null || isSiteManagerOpen) {
         return;
@@ -4849,6 +5105,150 @@ export const Tools = () => {
     selectedRemoteEntries,
   ]);
 
+  useEffect(() => {
+    const handleCopyPasteKeydown = (event: KeyboardEvent) => {
+      if (
+        isEditableKeyboardTarget(event.target) ||
+        contextMenu !== null ||
+        pathInputContextMenu !== null ||
+        isSiteManagerOpen ||
+        editingPathTarget !== null ||
+        previewSessionRef.current !== null
+      ) {
+        return;
+      }
+
+      const isCopy = (event.ctrlKey || event.metaKey) && event.key === "c";
+      const isPaste = (event.ctrlKey || event.metaKey) && event.key === "v";
+
+      if (!isCopy && !isPaste) {
+        return;
+      }
+
+      if (isCopy) {
+        const entries =
+          activePane === "local"
+            ? selectedLocalEntries
+            : activePane === "remote"
+              ? selectedRemoteEntries
+              : [];
+        if (!entries.length) {
+          return;
+        }
+
+        event.preventDefault();
+        const source = activePane === "remote" ? "remote" : "local";
+        fileClipboardRef.current = {
+          source,
+          entries: entries.map((entry) => ({
+            name: entry.name,
+            path: entry.path,
+            kind: entry.kind,
+          })),
+        };
+        message.success(
+          t("tools.fileAssistant.messages.entriesCopied", {
+            count: entries.length,
+          }),
+        );
+        return;
+      }
+
+      event.preventDefault();
+      void handlePasteClipboardEntries();
+    };
+
+    window.addEventListener("keydown", handleCopyPasteKeydown);
+    return () => {
+      window.removeEventListener("keydown", handleCopyPasteKeydown);
+    };
+  }, [
+    activePane,
+    contextMenu,
+    editingPathTarget,
+    handlePasteClipboardEntries,
+    isSiteManagerOpen,
+    pathInputContextMenu,
+    selectedLocalEntries,
+    selectedRemoteEntries,
+    t,
+  ]);
+
+  useEffect(() => {
+    const shortcut = lanAssistantSyncBrowseShortcut.trim().toUpperCase();
+    if (!shortcut || activeTool !== "lan-assistant") {
+      return;
+    }
+
+    const handleSyncBrowseShortcut = (event: KeyboardEvent) => {
+      if (
+        isEditableKeyboardTarget(event.target) ||
+        contextMenu !== null ||
+        pathInputContextMenu !== null
+      ) {
+        return;
+      }
+
+      if (formatShortcut(event) !== shortcut) {
+        return;
+      }
+
+      event.preventDefault();
+      setLanAssistantSyncBrowseEnabled(!isSyncBrowseEnabled);
+      message.success(
+        t(
+          !isSyncBrowseEnabled
+            ? "tools.fileAssistant.messages.syncBrowseEnabled"
+            : "tools.fileAssistant.messages.syncBrowseDisabled",
+        ),
+      );
+    };
+
+    window.addEventListener("keydown", handleSyncBrowseShortcut);
+    return () => {
+      window.removeEventListener("keydown", handleSyncBrowseShortcut);
+    };
+  }, [
+    activeTool,
+    contextMenu,
+    isSyncBrowseEnabled,
+    lanAssistantSyncBrowseShortcut,
+    pathInputContextMenu,
+    setLanAssistantSyncBrowseEnabled,
+    t,
+  ]);
+
+  const handleSyncBrowseShortcutKeydown = useCallback(
+    (event: ReactKeyboardEvent<HTMLInputElement>) => {
+      event.preventDefault();
+      event.stopPropagation();
+
+      if (event.key === "Backspace" || event.key === "Delete") {
+        setLanAssistantSyncBrowseShortcut("");
+        setSyncBrowseShortcutError(null);
+        return;
+      }
+
+      const shortcut = formatShortcut(event.nativeEvent);
+      if (!shortcut || !validateShortcut(shortcut)) {
+        setSyncBrowseShortcutError(
+          t("tools.fileAssistant.settings.shortcutInvalid"),
+        );
+        return;
+      }
+
+      setLanAssistantSyncBrowseShortcut(shortcut);
+      setSyncBrowseShortcutError(null);
+      message.success(t("tools.fileAssistant.settings.shortcutSaved"));
+    },
+    [setLanAssistantSyncBrowseShortcut, t],
+  );
+
+  const handleClearSyncBrowseShortcut = useCallback(() => {
+    setLanAssistantSyncBrowseShortcut("");
+    setSyncBrowseShortcutError(null);
+  }, [setLanAssistantSyncBrowseShortcut]);
+
   const handleSaveSite = () => {
     message.success(t("tools.fileAssistant.messages.saved"));
   };
@@ -4866,7 +5266,58 @@ export const Tools = () => {
     setExpandedPane((current) => (current === pane ? null : pane));
   };
 
+  const renderLanAssistantSettings = () => (
+    <div className="tools-proto-settings">
+      <section className="tools-proto-settings__section">
+        <div className="tools-proto-settings__section-header">
+          <div>
+            <h4>{t("tools.fileAssistant.settings.lanTitle")}</h4>
+            <p>{t("tools.fileAssistant.settings.lanDescription")}</p>
+          </div>
+        </div>
+
+        <div className="tools-proto-settings__card">
+          <div className="tools-proto-settings__item">
+            <div className="tools-proto-settings__copy">
+              <strong>{t("tools.fileAssistant.settings.syncShortcut")}</strong>
+              <span>{t("tools.fileAssistant.settings.syncShortcutHint")}</span>
+            </div>
+            <div className="tools-proto-settings__actions">
+              <input
+                value={lanAssistantSyncBrowseShortcut}
+                readOnly
+                placeholder={t(
+                  "tools.fileAssistant.settings.shortcutPlaceholder",
+                )}
+                className={`tools-proto-form__control tools-proto-settings__shortcut-input ${
+                  syncBrowseShortcutError ? "is-error" : ""
+                }`}
+                onKeyDown={handleSyncBrowseShortcutKeydown}
+              />
+              <button
+                type="button"
+                className="tools-proto-secondary-button"
+                onClick={handleClearSyncBrowseShortcut}
+              >
+                {t("tools.fileAssistant.settings.clearShortcut")}
+              </button>
+            </div>
+          </div>
+          {syncBrowseShortcutError ? (
+            <p className="tools-proto-settings__error">
+              {syncBrowseShortcutError}
+            </p>
+          ) : null}
+        </div>
+      </section>
+    </div>
+  );
+
   const renderSettingsContent = () => {
+    if (siteManagerSection === "assistant") {
+      return renderLanAssistantSettings();
+    }
+
     if (!activeSite) {
       return (
         <div className="tools-proto-modal__empty">
@@ -4884,6 +5335,189 @@ export const Tools = () => {
               <span>{t("tools.fileAssistant.siteManager.footer.newSite")}</span>
             </button>
           </div>
+        </div>
+      );
+    }
+
+    if (configTab === "general" && siteEditorMode === "simple") {
+      return (
+        <div className="tools-proto-settings">
+          <section className="tools-proto-settings__section">
+            <div className="tools-proto-settings__section-header">
+              <div>
+                <h4>{t("tools.fileAssistant.settings.simpleSiteTitle")}</h4>
+                <p>{t("tools.fileAssistant.settings.simpleSiteDescription")}</p>
+              </div>
+              <button
+                type="button"
+                className="tools-proto-text-button"
+                onClick={() => setSiteEditorMode("advanced")}
+              >
+                {t("tools.fileAssistant.settings.switchToAdvanced")}
+              </button>
+            </div>
+
+            <div className="tools-proto-settings__card">
+              <div className="tools-proto-form__grid">
+                <div className="tools-proto-form__row tools-proto-form__row--2">
+                  <Field label={t("tools.fileAssistant.fields.siteName")}>
+                    <input
+                      value={activeSite.name}
+                      className="tools-proto-form__control"
+                      onChange={(event) =>
+                        updateSiteField(
+                          activeSite.id,
+                          "name",
+                          event.target.value,
+                        )
+                      }
+                    />
+                  </Field>
+                  <Field label={t("tools.fileAssistant.fields.connectionType")}>
+                    <select
+                      value={activeSite.connectionType}
+                      className="tools-proto-form__control"
+                      onChange={(event) =>
+                        updateSiteField(
+                          activeSite.id,
+                          "connectionType",
+                          event.target
+                            .value as FileAssistantSite["connectionType"],
+                        )
+                      }
+                    >
+                      <option value="ftp">FTP</option>
+                      <option value="ftps">FTPS</option>
+                      <option value="sftp">SFTP</option>
+                    </select>
+                  </Field>
+                </div>
+
+                <div className="tools-proto-form__row tools-proto-form__row--host">
+                  <Field label={t("tools.fileAssistant.fields.host")}>
+                    <input
+                      value={activeSite.host}
+                      className="tools-proto-form__control"
+                      onChange={(event) =>
+                        updateSiteField(
+                          activeSite.id,
+                          "host",
+                          event.target.value,
+                        )
+                      }
+                    />
+                  </Field>
+                  <Field label={t("tools.fileAssistant.fields.port")}>
+                    <input
+                      value={activeSite.port}
+                      className="tools-proto-form__control tools-proto-form__control--center"
+                      onChange={(event) =>
+                        updateSiteField(
+                          activeSite.id,
+                          "port",
+                          Number(event.target.value || 0) || 0,
+                        )
+                      }
+                    />
+                  </Field>
+                </div>
+
+                <div className="tools-proto-form__row tools-proto-form__row--2">
+                  <Field label={t("tools.fileAssistant.fields.username")}>
+                    <input
+                      value={activeSite.username}
+                      className="tools-proto-form__control"
+                      onChange={(event) =>
+                        updateSiteField(
+                          activeSite.id,
+                          "username",
+                          event.target.value,
+                        )
+                      }
+                    />
+                  </Field>
+                  <Field label={t("tools.fileAssistant.fields.password")}>
+                    <input
+                      type="password"
+                      value={activeSite.password}
+                      className="tools-proto-form__control"
+                      onChange={(event) =>
+                        updateSiteField(
+                          activeSite.id,
+                          "password",
+                          event.target.value,
+                        )
+                      }
+                    />
+                  </Field>
+                </div>
+
+                <Field label={t("tools.fileAssistant.fields.remotePath")}>
+                  <div className="tools-proto-form__composite tools-proto-form__composite--double">
+                    <input
+                      value={activeSite.remotePath}
+                      placeholder={t(
+                        "tools.fileAssistant.placeholders.remotePath",
+                      )}
+                      className="tools-proto-form__control tools-proto-form__control--composite"
+                      onChange={(event) =>
+                        updateSiteField(
+                          activeSite.id,
+                          "remotePath",
+                          event.target.value,
+                        )
+                      }
+                    />
+                    <button
+                      type="button"
+                      className="tools-proto-form__addon"
+                      title={t("tools.fileAssistant.actions.useCurrentRemote")}
+                      onClick={handleUseCurrentRemoteDirectory}
+                    >
+                      <FolderOpenOutlined />
+                    </button>
+                    <button
+                      type="button"
+                      className="tools-proto-form__addon"
+                      title={t("tools.fileAssistant.actions.browseRemote")}
+                      onClick={() =>
+                        void handleBrowseRemotePathFromSiteManager()
+                      }
+                    >
+                      <ApartmentOutlined />
+                    </button>
+                  </div>
+                </Field>
+
+                <Field label={t("tools.fileAssistant.fields.localPath")}>
+                  <div className="tools-proto-form__composite">
+                    <input
+                      value={activeSite.localPath}
+                      placeholder={t(
+                        "tools.fileAssistant.placeholders.localPath",
+                      )}
+                      className="tools-proto-form__control tools-proto-form__control--composite"
+                      onChange={(event) =>
+                        updateSiteField(
+                          activeSite.id,
+                          "localPath",
+                          event.target.value,
+                        )
+                      }
+                    />
+                    <button
+                      type="button"
+                      className="tools-proto-form__addon"
+                      title={t("tools.fileAssistant.actions.chooseLocal")}
+                      onClick={() => void handleChooseLocalDirectory()}
+                    >
+                      <DesktopOutlined />
+                    </button>
+                  </div>
+                </Field>
+              </div>
+            </div>
+          </section>
         </div>
       );
     }
@@ -5797,6 +6431,13 @@ export const Tools = () => {
               >
                 {isPathEditing ? (
                   <input
+                    ref={(node) => {
+                      if (target === "local") {
+                        localPathInputRef.current = node;
+                      } else {
+                        remotePathInputRef.current = node;
+                      }
+                    }}
                     value={pathInputValue}
                     autoFocus
                     className="tools-proto-panel__path-input"
@@ -5809,6 +6450,9 @@ export const Tools = () => {
                     onBlur={() => setEditingPathTarget(null)}
                     onChange={(event) => onPathInputChange(event.target.value)}
                     onClick={(event) => event.stopPropagation()}
+                    onContextMenu={(event) =>
+                      handlePathInputContextMenu(target, event)
+                    }
                     onKeyDown={(event) => {
                       if (event.key === "Enter") {
                         event.preventDefault();
@@ -6446,10 +7090,13 @@ export const Tools = () => {
             <button
               type="button"
               className="tools-proto-text-button"
-              onClick={() => handleOpenSiteManager(activeSite?.id)}
+              onClick={() => {
+                setSiteManagerSection("assistant");
+                setIsSiteManagerOpen(true);
+              }}
             >
               <SettingOutlined />
-              <span>{t("tools.fileAssistant.hero.siteManager")}</span>
+              <span>{t("tools.fileAssistant.settings.title")}</span>
             </button>
           </div>
           {recentSites.map((site) => {
@@ -7330,10 +7977,13 @@ export const Tools = () => {
               <button
                 type="button"
                 className="tools-proto-pill-button"
-                onClick={() => setIsSiteManagerOpen(true)}
+                onClick={() => {
+                  setSiteManagerSection("assistant");
+                  setIsSiteManagerOpen(true);
+                }}
               >
                 <SettingOutlined />
-                <span>{t("tools.fileAssistant.hero.siteManager")}</span>
+                <span>{t("tools.fileAssistant.settings.title")}</span>
               </button>
             </>
           ) : null}
@@ -8469,6 +9119,29 @@ export const Tools = () => {
         </div>
       ) : null}
 
+      {pathInputContextMenu ? (
+        <div
+          className="tools-proto-context-menu"
+          style={{
+            left: pathInputContextMenu.x,
+            top: pathInputContextMenu.y,
+          }}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <button
+            type="button"
+            onClick={() => void handleCopySelectedPathText()}
+          >
+            <CopyOutlined />
+            <span>{t("tools.fileAssistant.pathMenu.copy")}</span>
+          </button>
+          <button type="button" onClick={handleDeleteSelectedPathText}>
+            <DeleteOutlined />
+            <span>{t("tools.fileAssistant.pathMenu.delete")}</span>
+          </button>
+        </div>
+      ) : null}
+
       <Modal
         open={activeTool === "lan-assistant" && Boolean(syncBrowsePrompt)}
         className="tools-proto-choice-modal"
@@ -8576,7 +9249,7 @@ export const Tools = () => {
             <div className="tools-proto-modal__header">
               <div className="tools-proto-modal__title">
                 <SettingOutlined />
-                <h3>{t("tools.fileAssistant.siteManager.title")}</h3>
+                <h3>{t("tools.fileAssistant.settings.title")}</h3>
               </div>
               <button
                 type="button"
@@ -8589,155 +9262,245 @@ export const Tools = () => {
 
             <div className="tools-proto-modal__content">
               <aside className="tools-proto-modal__sidebar">
-                <label className="tools-proto-search tools-proto-search--compact">
-                  <SearchOutlined />
-                  <input
-                    value={searchKeyword}
-                    placeholder={t(
-                      "tools.fileAssistant.siteManager.searchPlaceholder",
-                    )}
-                    onChange={(event) => setSearchKeyword(event.target.value)}
-                  />
-                </label>
+                <div className="tools-proto-modal__nav-list tools-proto-modal__nav-list--static">
+                  <button
+                    type="button"
+                    className={`tools-proto-modal__nav-item ${
+                      siteManagerSection === "assistant" ? "is-active" : ""
+                    }`}
+                    onClick={() => setSiteManagerSection("assistant")}
+                  >
+                    <SyncOutlined />
+                    <span>
+                      {t("tools.fileAssistant.settings.sections.assistant")}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`tools-proto-modal__nav-item ${
+                      siteManagerSection === "sites" ? "is-active" : ""
+                    }`}
+                    onClick={() => setSiteManagerSection("sites")}
+                  >
+                    <ApartmentOutlined />
+                    <span>
+                      {t("tools.fileAssistant.settings.sections.sites")}
+                    </span>
+                  </button>
+                </div>
 
-                <div className="tools-proto-modal__nav-list">
-                  {visibleSites.map((site) => (
-                    <button
-                      key={site.id}
-                      type="button"
-                      className={`tools-proto-modal__site ${site.id === activeSiteId ? "is-active" : ""}`}
-                      onClick={() => setActiveSiteId(site.id)}
-                    >
-                      <ApartmentOutlined />
-                      <span>
-                        <strong>
-                          {site.name ||
-                            site.host ||
-                            t("tools.fileAssistant.messages.noHost")}
-                        </strong>
-                        <em>
-                          {site.connectionType.toUpperCase()} ·{" "}
-                          {site.host ||
-                            t("tools.fileAssistant.messages.noHost")}
-                        </em>
-                      </span>
-                    </button>
-                  ))}
+                {siteManagerSection === "sites" ? (
+                  <>
+                    <label className="tools-proto-search tools-proto-search--compact">
+                      <SearchOutlined />
+                      <input
+                        value={searchKeyword}
+                        placeholder={t(
+                          "tools.fileAssistant.siteManager.searchPlaceholder",
+                        )}
+                        onChange={(event) =>
+                          setSearchKeyword(event.target.value)
+                        }
+                      />
+                    </label>
 
-                  {visibleSites.length === 0 ? (
-                    <div className="tools-proto-modal__empty">
-                      <div className="tools-proto-modal__empty-stack">
-                        <Empty
-                          image={Empty.PRESENTED_IMAGE_SIMPLE}
-                          description={t("tools.fileAssistant.empty.sites")}
-                        />
+                    <div className="tools-proto-modal__nav-list">
+                      {visibleSites.map((site) => (
+                        <button
+                          key={site.id}
+                          type="button"
+                          className={`tools-proto-modal__site ${site.id === activeSiteId ? "is-active" : ""}`}
+                          onClick={() => {
+                            setActiveSiteId(site.id);
+                            setSiteEditorMode(
+                              isSiteSimpleSetupCandidate(site)
+                                ? "simple"
+                                : "advanced",
+                            );
+                          }}
+                        >
+                          <ApartmentOutlined />
+                          <span>
+                            <strong>
+                              {site.name ||
+                                site.host ||
+                                t("tools.fileAssistant.messages.noHost")}
+                            </strong>
+                            <em>
+                              {site.connectionType.toUpperCase()} ·{" "}
+                              {site.host ||
+                                t("tools.fileAssistant.messages.noHost")}
+                            </em>
+                          </span>
+                        </button>
+                      ))}
+
+                      {visibleSites.length === 0 ? (
+                        <div className="tools-proto-modal__empty">
+                          <div className="tools-proto-modal__empty-stack">
+                            <Empty
+                              image={Empty.PRESENTED_IMAGE_SIMPLE}
+                              description={t("tools.fileAssistant.empty.sites")}
+                            />
+                            <button
+                              type="button"
+                              className="tools-proto-primary-button"
+                              onClick={() => handleCreateSite()}
+                            >
+                              <PlusOutlined />
+                              <span>
+                                {t(
+                                  "tools.fileAssistant.siteManager.footer.newSite",
+                                )}
+                              </span>
+                            </button>
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+
+                    <div className="tools-proto-modal__sidebar-footer">
+                      <button
+                        type="button"
+                        className="tools-proto-primary-button"
+                        onClick={() => handleCreateSite()}
+                      >
+                        {t("tools.fileAssistant.siteManager.footer.newSite")}
+                      </button>
+                      <button
+                        type="button"
+                        className="tools-proto-secondary-button tools-proto-secondary-button--danger"
+                        onClick={handleDeleteSelectedSite}
+                        disabled={!activeSite}
+                      >
+                        {t("common.actions.delete")}
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="tools-proto-modal__empty">
+                    <div className="tools-proto-modal__empty-stack">
+                      <p className="tools-proto-settings__aside-copy">
+                        {t("tools.fileAssistant.settings.sidebarDescription")}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </aside>
+
+              <div className="tools-proto-modal__main">
+                {siteManagerSection === "sites" ? (
+                  <>
+                    <div className="tools-proto-modal__tabs">
+                      {siteEditorMode === "simple" ? (
+                        <button type="button" className="is-active">
+                          {t("tools.fileAssistant.settings.simpleMode")}
+                        </button>
+                      ) : (
+                        <>
+                          {CONFIG_TABS.map((tab) => (
+                            <button
+                              key={tab.key}
+                              type="button"
+                              className={
+                                configTab === tab.key ? "is-active" : ""
+                              }
+                              onClick={() => setConfigTab(tab.key)}
+                            >
+                              {t(tab.labelKey)}
+                            </button>
+                          ))}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConfigTab("general");
+                              setSiteEditorMode("simple");
+                            }}
+                          >
+                            {t("tools.fileAssistant.settings.switchToSimple")}
+                          </button>
+                        </>
+                      )}
+                    </div>
+
+                    <div className="tools-proto-modal__panel">
+                      {renderSettingsContent()}
+                    </div>
+
+                    <div className="tools-proto-modal__footer">
+                      <div className="tools-proto-modal__footer-actions">
                         <button
                           type="button"
-                          className="tools-proto-primary-button"
-                          onClick={() => handleCreateSite()}
+                          className="tools-proto-primary-button tools-proto-primary-button--ghost"
+                          onClick={handleSaveSite}
                         >
-                          <PlusOutlined />
+                          {t("tools.fileAssistant.siteManager.footer.apply")}
+                        </button>
+                        {connectionState?.connected ? (
+                          <button
+                            type="button"
+                            className="tools-proto-primary-button tools-proto-primary-button--danger"
+                            onClick={() => void handleDisconnect()}
+                          >
+                            {t("tools.fileAssistant.actions.disconnect")}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="tools-proto-primary-button"
+                            onClick={() => void handleConnect()}
+                            disabled={!activeSite || !activeSite.host.trim()}
+                          >
+                            {isConnecting
+                              ? t("common.status.inProgress")
+                              : t(
+                                  "tools.fileAssistant.siteManager.footer.connect",
+                                )}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="tools-proto-text-button"
+                          onClick={() => setIsSiteManagerOpen(false)}
+                        >
+                          {t("common.actions.close")}
+                        </button>
+                      </div>
+                      <div className="tools-proto-modal__footer-meta">
+                        <button
+                          type="button"
+                          className="tools-proto-text-button"
+                          onClick={() => void handleTestConnection()}
+                          disabled={!activeSite || !activeSite.host.trim()}
+                        >
+                          <LinkOutlined />
                           <span>
-                            {t(
-                              "tools.fileAssistant.siteManager.footer.newSite",
-                            )}
+                            {isTestingConnection
+                              ? t("common.status.inProgress")
+                              : t("tools.fileAssistant.actions.testConnection")}
                           </span>
                         </button>
                       </div>
                     </div>
-                  ) : null}
-                </div>
-
-                <div className="tools-proto-modal__sidebar-footer">
-                  <button
-                    type="button"
-                    className="tools-proto-primary-button"
-                    onClick={() => handleCreateSite()}
-                  >
-                    {t("tools.fileAssistant.siteManager.footer.newSite")}
-                  </button>
-                  <button
-                    type="button"
-                    className="tools-proto-secondary-button tools-proto-secondary-button--danger"
-                    onClick={handleDeleteSelectedSite}
-                    disabled={!activeSite}
-                  >
-                    {t("common.actions.delete")}
-                  </button>
-                </div>
-              </aside>
-
-              <div className="tools-proto-modal__main">
-                <div className="tools-proto-modal__tabs">
-                  {CONFIG_TABS.map((tab) => (
-                    <button
-                      key={tab.key}
-                      type="button"
-                      className={configTab === tab.key ? "is-active" : ""}
-                      onClick={() => setConfigTab(tab.key)}
-                    >
-                      {t(tab.labelKey)}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="tools-proto-modal__panel">
-                  {renderSettingsContent()}
-                </div>
-
-                <div className="tools-proto-modal__footer">
-                  <div className="tools-proto-modal__footer-actions">
-                    <button
-                      type="button"
-                      className="tools-proto-primary-button tools-proto-primary-button--ghost"
-                      onClick={handleSaveSite}
-                    >
-                      {t("tools.fileAssistant.siteManager.footer.apply")}
-                    </button>
-                    {connectionState?.connected ? (
-                      <button
-                        type="button"
-                        className="tools-proto-primary-button tools-proto-primary-button--danger"
-                        onClick={() => void handleDisconnect()}
-                      >
-                        {t("tools.fileAssistant.actions.disconnect")}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="tools-proto-primary-button"
-                        onClick={() => void handleConnect()}
-                        disabled={!activeSite || !activeSite.host.trim()}
-                      >
-                        {isConnecting
-                          ? t("common.status.inProgress")
-                          : t("tools.fileAssistant.siteManager.footer.connect")}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="tools-proto-text-button"
-                      onClick={() => setIsSiteManagerOpen(false)}
-                    >
-                      {t("common.actions.close")}
-                    </button>
-                  </div>
-                  <div className="tools-proto-modal__footer-meta">
-                    <button
-                      type="button"
-                      className="tools-proto-text-button"
-                      onClick={() => void handleTestConnection()}
-                      disabled={!activeSite || !activeSite.host.trim()}
-                    >
-                      <LinkOutlined />
-                      <span>
-                        {isTestingConnection
-                          ? t("common.status.inProgress")
-                          : t("tools.fileAssistant.actions.testConnection")}
-                      </span>
-                    </button>
-                  </div>
-                </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="tools-proto-modal__panel">
+                      {renderSettingsContent()}
+                    </div>
+                    <div className="tools-proto-modal__footer">
+                      <div className="tools-proto-modal__footer-actions">
+                        <button
+                          type="button"
+                          className="tools-proto-text-button"
+                          onClick={() => setIsSiteManagerOpen(false)}
+                        >
+                          {t("common.actions.close")}
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           </div>

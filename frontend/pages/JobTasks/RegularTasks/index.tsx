@@ -108,7 +108,6 @@ export const RegularTasks = memo(() => {
     count,
     isLoading,
     error,
-    fetchJobTasks,
     createJobTask,
     updateJobTask,
     deleteJobTask,
@@ -591,12 +590,6 @@ export const RegularTasks = memo(() => {
   useEffect(() => {
     // 初始化默认任务模板（仅在组件首次加载时执行）
     initializeDefaultTemplates();
-
-    // 始终获取平铺数据（用于父任务选择）- 仅在非搜索状态下更新
-    // 注意：搜索时由 handleSearch 处理，这里不重复获取
-    if (!isSearchingRef.current) {
-      fetchJobTasks(queryParams);
-    }
 
     // 获取所有任务用于父任务选择（无分页限制）
     fetchAllJobTasksForSelection();
@@ -1376,7 +1369,11 @@ export const RegularTasks = memo(() => {
   return (
     <div
       style={{
-        minHeight: "100%",
+        height: "100%",
+        minHeight: 0,
+        display: "flex",
+        flexDirection: "column",
+        overflow: "hidden",
         backgroundColor: "transparent",
       }}
       onClick={handleWorkspaceClick}
@@ -1384,6 +1381,9 @@ export const RegularTasks = memo(() => {
       <div
         style={{
           width: "100%",
+          flex: 1,
+          minHeight: 0,
+          overflow: "hidden",
           paddingBottom: 72,
         }}
       >

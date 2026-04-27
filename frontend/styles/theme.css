@@ -2050,6 +2050,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   min-width: 0;
   display: flex;
   align-items: center;
+  justify-content: flex-start;
 }
 
 .tools-proto-panel__path-icon {
@@ -2083,7 +2084,6 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 .tools-proto-panel__path-text {
   min-width: 0;
   max-width: 100%;
-  margin-left: auto;
   padding: 0;
   border: none;
   background: transparent;
@@ -2092,14 +2092,17 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   font-size: 13px;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: flex-start;
   overflow: hidden;
   cursor: default;
+  user-select: text;
 }
 
 .tools-proto-panel__path-value {
-  flex: 0 0 auto;
-  max-width: none;
+  flex: 0 1 auto;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -2121,7 +2124,6 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   min-width: 0;
   flex: 0 1 auto;
   max-width: 100%;
-  margin-left: auto;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -4091,6 +4093,11 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   gap: 10px;
 }
 
+.tools-proto-modal__nav-list--static {
+  flex: 0 0 auto;
+  overflow: visible;
+}
+
 .tools-proto-modal__nav-item,
 .tools-proto-modal__site {
   display: flex;
@@ -4105,6 +4112,12 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   color: var(--text-primary);
   font-size: 13px;
   text-align: left;
+}
+
+.tools-proto-modal__nav-item.is-active {
+  border-color: color-mix(in srgb, var(--accent) 24%, var(--border-default));
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface-1));
+  color: color-mix(in srgb, var(--accent) 78%, var(--text-primary));
 }
 
 .tools-proto-modal__group {
@@ -4234,6 +4247,100 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   min-height: 0;
   overflow: auto;
   padding: 24px 28px;
+}
+
+.tools-proto-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.tools-proto-settings__section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tools-proto-settings__section-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.tools-proto-settings__section-header h4 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.tools-proto-settings__section-header p,
+.tools-proto-settings__aside-copy {
+  margin: 6px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.tools-proto-settings__card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--border-default) 72%, transparent);
+  background: color-mix(in srgb, var(--surface-2) 72%, var(--surface-1));
+}
+
+.tools-proto-settings__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.tools-proto-settings__copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tools-proto-settings__copy strong {
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.tools-proto-settings__copy span {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.tools-proto-settings__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tools-proto-settings__shortcut-input {
+  min-width: 220px;
+  text-align: center;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.tools-proto-settings__shortcut-input.is-error {
+  border-color: color-mix(in srgb, var(--danger) 48%, var(--border-strong));
+}
+
+.tools-proto-settings__error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12px;
 }
 
 .tools-proto-form__grid,

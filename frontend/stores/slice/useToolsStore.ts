@@ -100,6 +100,7 @@ type ToolsState = {
   lanAssistantPaneRatio: number;
   lanAssistantQueueCollapsed: boolean;
   lanAssistantSyncBrowseEnabled: boolean;
+  lanAssistantSyncBrowseShortcut: string;
   fileAssistantColumnWidths: FileAssistantColumnWidthState;
   activeSiteId: string | null;
   searchKeyword: string;
@@ -114,6 +115,7 @@ type ToolsState = {
   setLanAssistantPaneRatio: (ratio: number) => void;
   setLanAssistantQueueCollapsed: (collapsed: boolean) => void;
   setLanAssistantSyncBrowseEnabled: (enabled: boolean) => void;
+  setLanAssistantSyncBrowseShortcut: (shortcut: string) => void;
   setFileAssistantColumnWidth: (
     target: "local" | "remote",
     column: FileAssistantColumnKey,
@@ -178,6 +180,7 @@ export const useToolsStore = create<ToolsState>()(
       lanAssistantPaneRatio: 0.5,
       lanAssistantQueueCollapsed: true,
       lanAssistantSyncBrowseEnabled: false,
+      lanAssistantSyncBrowseShortcut: "",
       fileAssistantColumnWidths: DEFAULT_FILE_ASSISTANT_COLUMN_WIDTHS,
       activeSiteId: null,
       searchKeyword: "",
@@ -196,6 +199,8 @@ export const useToolsStore = create<ToolsState>()(
         set({ lanAssistantQueueCollapsed }),
       setLanAssistantSyncBrowseEnabled: (lanAssistantSyncBrowseEnabled) =>
         set({ lanAssistantSyncBrowseEnabled }),
+      setLanAssistantSyncBrowseShortcut: (lanAssistantSyncBrowseShortcut) =>
+        set({ lanAssistantSyncBrowseShortcut }),
       setFileAssistantColumnWidth: (target, column, width) => {
         if (!Number.isFinite(width)) return;
         set((state) => ({
@@ -559,6 +564,7 @@ export const useToolsStore = create<ToolsState>()(
         lanAssistantPaneRatio: state.lanAssistantPaneRatio,
         lanAssistantQueueCollapsed: state.lanAssistantQueueCollapsed,
         lanAssistantSyncBrowseEnabled: state.lanAssistantSyncBrowseEnabled,
+        lanAssistantSyncBrowseShortcut: state.lanAssistantSyncBrowseShortcut,
         fileAssistantColumnWidths: state.fileAssistantColumnWidths,
         activeSiteId: state.activeSiteId,
         searchKeyword: state.searchKeyword,

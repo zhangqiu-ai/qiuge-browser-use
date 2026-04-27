@@ -153,7 +153,25 @@
         }
       },
       "settings": {
-        "title": "站点配置"
+        "title": "设置",
+        "lanTitle": "局域网助手设置",
+        "lanDescription": "这里集中维护同步浏览和站点连接相关设置。",
+        "syncShortcut": "同步浏览切换快捷键",
+        "syncShortcutHint": "按下组合键后即可在开启和关闭同步浏览之间切换；留空表示不设置。",
+        "shortcutPlaceholder": "聚焦后按下组合键，Delete / Backspace 可清空",
+        "clearShortcut": "清空",
+        "shortcutInvalid": "请输入有效的组合快捷键（如 CTRL+SHIFT+S）",
+        "shortcutSaved": "同步浏览快捷键已保存",
+        "sidebarDescription": "可先设置同步浏览快捷键，再切回站点管理维护连接信息。",
+        "simpleMode": "简化引导",
+        "simpleSiteTitle": "新建站点",
+        "simpleSiteDescription": "只填写普通用户最常用的信息即可开始连接，需要更多参数时再切换到高级设置。",
+        "switchToAdvanced": "切换到高级设置",
+        "switchToSimple": "切回简化引导",
+        "sections": {
+          "assistant": "局域网助手",
+          "sites": "站点管理"
+        }
       },
       "syncBrowse": {
         "pathMismatchTitle": "路径无法同步",
@@ -324,6 +342,10 @@
         "copyPath": "复制路径",
         "download": "下载",
         "customName": "自定义名称"
+      },
+      "pathMenu": {
+        "copy": "复制",
+        "delete": "删除"
       },
       "placeholders": {
         "remotePath": "建议填写站点远端根目录，例如 /设计部",
@@ -503,7 +525,13 @@
         "localCopyCreated": "已创建本地副本",
         "localCopyFailed": "创建本地副本失败：{{message}}",
         "pathCopied": "路径已复制",
+        "pathSelectionCopied": "已复制选中的地址",
         "pathCopyFailed": "复制路径失败",
+        "entriesCopied": "已复制 {{count}} 个条目",
+        "entriesPasted": "已粘贴 {{count}} 个条目",
+        "pasteFailed": "粘贴失败",
+        "nothingToPaste": "当前没有可粘贴的条目",
+        "remotePasteUnsupported": "远端暂不支持在同一侧直接粘贴复制，请改为粘贴到本地或使用上传/下载。",
         "remotePreviewFailed": "远端预览准备失败：{{message}}",
         "navigateFailed": "地址跳转失败：{{message}}",
         "revealRemoteFailed": "打开远端对象所在目录失败",
@@ -511,6 +539,8 @@
         "directoryCreated": "目录已创建",
         "fileCreated": "文件已创建",
         "moveCompleted": "移动完成",
+        "syncBrowseEnabled": "已开启同步浏览",
+        "syncBrowseDisabled": "已关闭同步浏览",
         "enterDirectoryName": "请输入目录名称",
         "enterFileName": "请输入文件名",
         "enterNewName": "请输入新名称",
