@@ -3065,82 +3065,105 @@ export const Tools = () => {
     [updateDragSelection],
   );
 
-  const handleRename = (target: "local" | "remote") => {
-    if (!activeSite && target === "remote") return;
-    const selected =
-      target === "local" ? selectedLocalEntries[0] : selectedRemoteEntries[0];
-    if (!selected) {
-      message.warning(t("tools.fileAssistant.messages.selectEntryFirst"));
-      return;
-    }
-    promptForText({
-      title: t("tools.fileAssistant.actions.rename"),
-      placeholder: t("tools.fileAssistant.messages.enterNewName"),
-      initialValue: selected.name,
-      onSubmit: async (value) => {
-        const parentPath = getParentPath(selected.path, target);
-        const nextPath =
-          target === "local"
-            ? joinLocalPath(parentPath, value)
-            : `${parentPath.replace(/\/$/, "")}/${value}`.replace(/\/+/g, "/");
-        await fileAssistantIpc.rename(
-          activeSite?.id || "",
-          target,
-          selected.path,
-          nextPath,
-        );
-        if (target === "local") {
-          await loadLocal(localPathRef.current || undefined);
-        } else {
-          await loadRemote(remotePathRef.current || undefined);
-        }
-      },
-    });
-  };
+  const handleRename = useCallback(
+    (target: "local" | "remote") => {
+      if (!activeSite && target === "remote") return;
+      const selected =
+        target === "local" ? selectedLocalEntries[0] : selectedRemoteEntries[0];
+      if (!selected) {
+        message.warning(t("tools.fileAssistant.messages.selectEntryFirst"));
+        return;
+      }
+      promptForText({
+        title: t("tools.fileAssistant.actions.rename"),
+        placeholder: t("tools.fileAssistant.messages.enterNewName"),
+        initialValue: selected.name,
+        onSubmit: async (value) => {
+          const parentPath = getParentPath(selected.path, target);
+          const nextPath =
+            target === "local"
+              ? joinLocalPath(parentPath, value)
+              : `${parentPath.replace(/\/$/, "")}/${value}`.replace(
+                  /\/+/g,
+                  "/",
+                );
+          await fileAssistantIpc.rename(
+            activeSite?.id || "",
+            target,
+            selected.path,
+            nextPath,
+          );
+          if (target === "local") {
+            await loadLocal(localPathRef.current || undefined);
+          } else {
+            await loadRemote(remotePathRef.current || undefined);
+          }
+        },
+      });
+    },
+    [
+      activeSite,
+      loadLocal,
+      loadRemote,
+      selectedLocalEntries,
+      selectedRemoteEntries,
+      t,
+    ],
+  );
 
-  const handleDelete = (target: "local" | "remote") => {
-    if (!activeSite && target === "remote") return;
-    const selected =
-      target === "local" ? selectedLocalEntries : selectedRemoteEntries;
-    if (!selected.length) {
-      message.warning(t("tools.fileAssistant.messages.selectEntryFirst"));
-      return;
-    }
-    Modal.confirm({
-      title:
-        target === "remote"
-          ? t("tools.fileAssistant.messages.confirmRemoteDeleteTitle")
-          : t("tools.fileAssistant.actions.delete"),
-      content:
-        target === "remote"
-          ? t("tools.fileAssistant.messages.confirmRemoteDelete", {
-              count: selected.length,
-            })
-          : t("tools.fileAssistant.messages.confirmDelete", {
-              count: selected.length,
-            }),
-      okText: t("common.actions.delete"),
-      okButtonProps: { danger: target === "remote" },
-      cancelText: t("common.actions.cancel"),
-      onOk: async () => {
-        await fileAssistantIpc.delete(
-          activeSite?.id || "",
-          target,
-          selected.map((entry) => ({
-            path: entry.path,
-            kind: entry.kind === "directory" ? "directory" : "file",
-          })),
-        );
-        if (target === "local") {
-          await loadLocal(localPathRef.current || undefined);
-          setSelectedLocalEntries([]);
-        } else {
-          await loadRemote(remotePathRef.current || undefined);
-          setSelectedRemoteEntries([]);
-        }
-      },
-    });
-  };
+  const handleDelete = useCallback(
+    (target: "local" | "remote") => {
+      if (!activeSite && target === "remote") return;
+      const selected =
+        target === "local" ? selectedLocalEntries : selectedRemoteEntries;
+      if (!selected.length) {
+        message.warning(t("tools.fileAssistant.messages.selectEntryFirst"));
+        return;
+      }
+      Modal.confirm({
+        title:
+          target === "remote"
+            ? t("tools.fileAssistant.messages.confirmRemoteDeleteTitle")
+            : t("tools.fileAssistant.actions.delete"),
+        content:
+          target === "remote"
+            ? t("tools.fileAssistant.messages.confirmRemoteDelete", {
+                count: selected.length,
+              })
+            : t("tools.fileAssistant.messages.confirmDelete", {
+                count: selected.length,
+              }),
+        okText: t("common.actions.delete"),
+        okButtonProps: { danger: target === "remote" },
+        cancelText: t("common.actions.cancel"),
+        onOk: async () => {
+          await fileAssistantIpc.delete(
+            activeSite?.id || "",
+            target,
+            selected.map((entry) => ({
+              path: entry.path,
+              kind: entry.kind === "directory" ? "directory" : "file",
+            })),
+          );
+          if (target === "local") {
+            await loadLocal(localPathRef.current || undefined);
+            setSelectedLocalEntries([]);
+          } else {
+            await loadRemote(remotePathRef.current || undefined);
+            setSelectedRemoteEntries([]);
+          }
+        },
+      });
+    },
+    [
+      activeSite,
+      loadLocal,
+      loadRemote,
+      selectedLocalEntries,
+      selectedRemoteEntries,
+      t,
+    ],
+  );
 
   const resolveTransferConflictResolution = useCallback(
     async (conflicts: TransferConflictEntry[]) => {
@@ -3599,6 +3622,16 @@ export const Tools = () => {
     [navigateLocalDirectory, openResolvedPreview],
   );
 
+  const handleSystemOpenLocalEntry = useCallback(
+    async (entry: LocalEntry) => {
+      const opened = await rendererIpc.openFile(entry.path);
+      if (!opened) {
+        message.error(t("tools.fileAssistant.messages.openLocalFailed"));
+      }
+    },
+    [t],
+  );
+
   const handleOpenRemoteEntry = useCallback(
     async (entry: RemoteEntry) => {
       if (entry.kind === "directory") {
@@ -3649,6 +3682,54 @@ export const Tools = () => {
       openResolvedPreview,
       t,
     ],
+  );
+
+  const handleSystemOpenRemoteEntry = useCallback(
+    async (entry: RemoteEntry) => {
+      if (entry.kind === "directory") {
+        await navigateRemoteDirectory(entry.path);
+        return;
+      }
+
+      if (!connectionState?.connected) {
+        message.warning(t("tools.fileAssistant.empty.connectFirst"));
+        return;
+      }
+
+      if (!activeSite) {
+        return;
+      }
+
+      const result = (await rendererIpc.prepareRemotePreview(
+        activeSite,
+        entry.path,
+        entry.name,
+        {
+          size: entry.size,
+          modifiedAt: entry.modifiedAt,
+        },
+      )) as RemoteFilePreviewResult;
+
+      if (!result.ok) {
+        message.error(
+          t("tools.fileAssistant.messages.remotePreviewFailed", {
+            message: result.message,
+          }),
+        );
+        return;
+      }
+
+      if (!result.descriptor.localPath) {
+        message.error(t("tools.fileAssistant.messages.openLocalFailed"));
+        return;
+      }
+
+      const opened = await rendererIpc.openFile(result.descriptor.localPath);
+      if (!opened) {
+        message.error(t("tools.fileAssistant.messages.openLocalFailed"));
+      }
+    },
+    [activeSite, connectionState?.connected, navigateRemoteDirectory, t],
   );
 
   const handleRevealLocalEntry = async () => {
@@ -4000,6 +4081,26 @@ export const Tools = () => {
       });
     },
     [openResolvedPreview, t, updateFileAssistantFavorite],
+  );
+
+  const handleSystemOpenFavorite = useCallback(
+    async (favorite: LocalFavoriteItem) => {
+      updateFileAssistantFavorite(favorite.id, {
+        lastUsedAt: new Date().toISOString(),
+      });
+
+      const exists = await rendererIpc.fileExists(favorite.sourcePath);
+      if (!exists) {
+        message.error(t("tools.fileAssistant.favorites.messages.missing"));
+        return;
+      }
+
+      const opened = await rendererIpc.openFile(favorite.sourcePath);
+      if (!opened) {
+        message.error(t("tools.fileAssistant.messages.openLocalFailed"));
+      }
+    },
+    [t, updateFileAssistantFavorite],
   );
 
   const handleFavoriteReveal = useCallback(
@@ -4806,19 +4907,19 @@ export const Tools = () => {
 
       if (activePane === "local" && selectedLocalEntries[0]) {
         event.preventDefault();
-        void handleOpenLocalEntry(selectedLocalEntries[0]);
+        void handleSystemOpenLocalEntry(selectedLocalEntries[0]);
         return;
       }
 
       if (activePane === "remote" && selectedRemoteEntries[0]) {
         event.preventDefault();
-        void handleOpenRemoteEntry(selectedRemoteEntries[0]);
+        void handleSystemOpenRemoteEntry(selectedRemoteEntries[0]);
         return;
       }
 
       if (activePane === "favorite" && selectedFavorite) {
         event.preventDefault();
-        void handleFavoriteOpen(selectedFavorite);
+        void handleSystemOpenFavorite(selectedFavorite);
       }
     };
 
@@ -4829,10 +4930,83 @@ export const Tools = () => {
   }, [
     activePane,
     contextMenu,
-    handleOpenLocalEntry,
-    handleOpenRemoteEntry,
-    handleFavoriteOpen,
+    handleSystemOpenFavorite,
+    handleSystemOpenLocalEntry,
+    handleSystemOpenRemoteEntry,
     isSiteManagerOpen,
+    selectedFavorite,
+    selectedLocalEntries,
+    selectedRemoteEntries,
+  ]);
+
+  useEffect(() => {
+    const handleFileObjectActionKeydown = (event: KeyboardEvent) => {
+      if (
+        isEditableKeyboardTarget(event.target) ||
+        contextMenu !== null ||
+        pathInputContextMenu !== null ||
+        isSiteManagerOpen ||
+        editingPathTarget !== null ||
+        openPathMenuTarget !== null ||
+        previewSessionRef.current !== null ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        event.shiftKey
+      ) {
+        return;
+      }
+
+      if (event.key !== "F2" && event.key !== "Delete") {
+        return;
+      }
+
+      if (activePane === "local" && selectedLocalEntries.length > 0) {
+        event.preventDefault();
+        if (event.key === "F2") {
+          handleRename("local");
+        } else {
+          handleDelete("local");
+        }
+        return;
+      }
+
+      if (activePane === "remote" && selectedRemoteEntries.length > 0) {
+        event.preventDefault();
+        if (event.key === "F2") {
+          handleRename("remote");
+        } else {
+          handleDelete("remote");
+        }
+        return;
+      }
+
+      if (activePane === "favorite" && selectedFavorite) {
+        event.preventDefault();
+        if (event.key === "F2") {
+          handleRenameFavorite(selectedFavorite);
+        } else {
+          deleteFileAssistantFavorite(selectedFavorite.id);
+          setSelectedFavoriteId(null);
+        }
+      }
+    };
+
+    window.addEventListener("keydown", handleFileObjectActionKeydown);
+    return () => {
+      window.removeEventListener("keydown", handleFileObjectActionKeydown);
+    };
+  }, [
+    activePane,
+    contextMenu,
+    deleteFileAssistantFavorite,
+    editingPathTarget,
+    handleDelete,
+    handleRename,
+    handleRenameFavorite,
+    isSiteManagerOpen,
+    openPathMenuTarget,
+    pathInputContextMenu,
     selectedFavorite,
     selectedLocalEntries,
     selectedRemoteEntries,

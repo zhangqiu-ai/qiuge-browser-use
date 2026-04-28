@@ -1830,6 +1830,7 @@ export const RegularTaskOverview = memo(
                     overflowX: "auto",
                     overflowY: "hidden",
                     paddingBottom: 2,
+                    height: taskPoolHeight,
                     minHeight: taskPoolHeight,
                   }}
                 >
@@ -1874,9 +1875,12 @@ export const RegularTaskOverview = memo(
         ref={containerRef}
         style={{
           width: "100%",
+          height: "100%",
+          maxHeight: "100%",
           minWidth: 0,
           paddingTop: 8,
-          paddingBottom: isTaskTrayOpen ? taskPoolHeight + 132 : 0,
+          boxSizing: "border-box",
+          overflowY: "hidden",
           overflowX: "hidden",
         }}
       >

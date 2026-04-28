@@ -1385,6 +1385,7 @@ export const RegularTasks = memo(() => {
           minHeight: 0,
           overflow: "hidden",
           paddingBottom: 72,
+          boxSizing: "border-box",
         }}
       >
         <div className="job-task-toolbar" style={toolbarStripStyle}>
