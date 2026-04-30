@@ -32,9 +32,16 @@ import {
   DesktopOutlined,
   EditOutlined,
   ExclamationCircleFilled,
+  FileExcelFilled,
   FileFilled,
   FileImageFilled,
+  FileMarkdownFilled,
+  FilePdfFilled,
+  FilePptFilled,
   FileTextFilled,
+  FileUnknownFilled,
+  FileWordFilled,
+  FileZipFilled,
   FolderFilled,
   FolderOpenOutlined,
   FullscreenExitOutlined,
@@ -738,7 +745,24 @@ const Field = ({ label, children }: { label: string; children: ReactNode }) => (
   </label>
 );
 
-const EntryIcon = ({ entry }: { entry: LocalEntry | RemoteEntry }) => {
+type EntryIconEntry = Pick<
+  LocalEntry | RemoteEntry,
+  "name" | "path" | "kind" | "size"
+> & {
+  nativeIcon?: string;
+};
+
+const EntryIcon = ({ entry }: { entry: EntryIconEntry }) => {
+  if (entry.nativeIcon) {
+    return (
+      <img
+        src={entry.nativeIcon}
+        alt=""
+        className="tools-proto-entry-icon tools-proto-entry-icon--native"
+      />
+    );
+  }
+
   if (entry.kind === "directory") {
     return (
       <FolderFilled className="tools-proto-entry-icon tools-proto-entry-icon--folder" />
@@ -752,7 +776,7 @@ const EntryIcon = ({ entry }: { entry: LocalEntry | RemoteEntry }) => {
     );
   }
   if (
-    ["ts", "tsx", "js", "jsx", "json", "css", "scss", "html", "md"].includes(
+    ["ts", "tsx", "js", "jsx", "json", "css", "scss", "html"].includes(
       extension,
     )
   ) {
@@ -760,13 +784,44 @@ const EntryIcon = ({ entry }: { entry: LocalEntry | RemoteEntry }) => {
       <CodeOutlined className="tools-proto-entry-icon tools-proto-entry-icon--code" />
     );
   }
-  if (
-    ["pdf", "doc", "docx", "ppt", "pptx", "xls", "xlsx", "txt"].includes(
-      extension,
-    )
-  ) {
+  if (extension === "pdf") {
+    return (
+      <FilePdfFilled className="tools-proto-entry-icon tools-proto-entry-icon--pdf" />
+    );
+  }
+  if (["doc", "docx", "docm"].includes(extension)) {
+    return (
+      <FileWordFilled className="tools-proto-entry-icon tools-proto-entry-icon--word" />
+    );
+  }
+  if (["xls", "xlsx", "xlsm", "csv"].includes(extension)) {
+    return (
+      <FileExcelFilled className="tools-proto-entry-icon tools-proto-entry-icon--excel" />
+    );
+  }
+  if (["ppt", "pptx", "pptm"].includes(extension)) {
+    return (
+      <FilePptFilled className="tools-proto-entry-icon tools-proto-entry-icon--ppt" />
+    );
+  }
+  if (["zip", "rar", "7z", "tar", "gz"].includes(extension)) {
+    return (
+      <FileZipFilled className="tools-proto-entry-icon tools-proto-entry-icon--archive" />
+    );
+  }
+  if (extension === "md") {
+    return (
+      <FileMarkdownFilled className="tools-proto-entry-icon tools-proto-entry-icon--markdown" />
+    );
+  }
+  if (["txt", "log", "rtf"].includes(extension)) {
     return (
       <FileTextFilled className="tools-proto-entry-icon tools-proto-entry-icon--doc" />
+    );
+  }
+  if (entry.kind === "unknown") {
+    return (
+      <FileUnknownFilled className="tools-proto-entry-icon tools-proto-entry-icon--file" />
     );
   }
   return (
@@ -929,6 +984,8 @@ export const Tools = () => {
   const localPathInputRef = useRef<HTMLInputElement | null>(null);
   const remotePathInputRef = useRef<HTMLInputElement | null>(null);
   const fileClipboardRef = useRef<FileClipboardState | null>(null);
+  const nativeIconMapRef = useRef<Record<string, string>>({});
+  const pendingNativeIconPathsRef = useRef<Set<string>>(new Set());
   const {
     activeTool,
     groups,
@@ -1010,6 +1067,9 @@ export const Tools = () => {
   } | null>(null);
   const [localEntries, setLocalEntries] = useState<LocalEntry[]>([]);
   const [remoteEntries, setRemoteEntries] = useState<RemoteEntry[]>([]);
+  const [nativeIconMap, setNativeIconMap] = useState<Record<string, string>>(
+    {},
+  );
   const [filePanelSort, setFilePanelSort] = useState<
     Record<FilePanelKey, FilePanelSortState>
   >({
@@ -1388,6 +1448,87 @@ export const Tools = () => {
       files,
     };
   }, [filteredFavorites]);
+
+  useEffect(() => {
+    nativeIconMapRef.current = nativeIconMap;
+  }, [nativeIconMap]);
+
+  const requestNativeIcons = useCallback((paths: string[]) => {
+    const pendingPaths = pendingNativeIconPathsRef.current;
+    const requestedPaths = Array.from(new Set(paths)).filter((filePath) => {
+      if (!filePath) {
+        return false;
+      }
+      if (nativeIconMapRef.current[filePath]) {
+        return false;
+      }
+      return !pendingPaths.has(filePath);
+    });
+
+    if (requestedPaths.length === 0) {
+      return;
+    }
+
+    requestedPaths.forEach((filePath) => pendingPaths.add(filePath));
+
+    void fileAssistantIpc
+      .getNativeFileIcons(requestedPaths)
+      .then((icons) => {
+        const entries = Object.entries(icons).filter(([, icon]) =>
+          Boolean(icon),
+        );
+        if (entries.length === 0) {
+          return;
+        }
+
+        setNativeIconMap((current) => {
+          const next = { ...current };
+          entries.forEach(([filePath, icon]) => {
+            next[filePath] = icon;
+          });
+          nativeIconMapRef.current = next;
+          return next;
+        });
+      })
+      .catch((error) => {
+        console.error("Failed to load native file icons:", error);
+      })
+      .finally(() => {
+        requestedPaths.forEach((filePath) => pendingPaths.delete(filePath));
+      });
+  }, []);
+
+  useEffect(() => {
+    const localIconPaths = localEntries.map((entry) => entry.path);
+    const favoriteIconPaths = fileAssistantFavorites.map(
+      (favorite) => favorite.sourcePath,
+    );
+    const localShortcutIconPaths = localPathShortcuts.map(
+      (shortcut) => shortcut.path,
+    );
+    const localDriveIconPaths = localDrives.map((drive) => drive.path);
+    const previewIconPaths =
+      previewSession?.sourceType !== "remote" &&
+      previewPayload?.kind === "directory"
+        ? previewPayload.entries.map((entry) => entry.path)
+        : [];
+
+    requestNativeIcons([
+      ...localIconPaths,
+      ...favoriteIconPaths,
+      ...localShortcutIconPaths,
+      ...localDriveIconPaths,
+      ...previewIconPaths,
+    ]);
+  }, [
+    fileAssistantFavorites,
+    localEntries,
+    localDrives,
+    localPathShortcuts,
+    previewPayload,
+    previewSession?.sourceType,
+    requestNativeIcons,
+  ]);
 
   const focusToolsPage = useCallback(() => {
     window.requestAnimationFrame(() => {
@@ -6225,7 +6366,15 @@ export const Tools = () => {
                     }}
                   >
                     <span className="tools-proto-local-path-menu__item-icon">
-                      <DesktopOutlined />
+                      {nativeIconMap[drive.path] ? (
+                        <img
+                          src={nativeIconMap[drive.path]}
+                          alt=""
+                          className="tools-proto-entry-icon tools-proto-entry-icon--native"
+                        />
+                      ) : (
+                        <DesktopOutlined />
+                      )}
                     </span>
                     <span className="tools-proto-local-path-menu__item-text">
                       {drive.label}
@@ -6274,7 +6423,15 @@ export const Tools = () => {
                   }}
                 >
                   <span className="tools-proto-local-path-menu__item-icon">
-                    <FolderFilled />
+                    {isLocal && nativeIconMap[shortcut.path] ? (
+                      <img
+                        src={nativeIconMap[shortcut.path]}
+                        alt=""
+                        className="tools-proto-entry-icon tools-proto-entry-icon--native"
+                      />
+                    ) : (
+                      <FolderFilled />
+                    )}
                   </span>
                   <span className="tools-proto-local-path-menu__item-text">
                     {shortcut.label}
@@ -6743,7 +6900,15 @@ export const Tools = () => {
                   >
                     <td className="tools-proto-table__cell tools-proto-table__cell--name">
                       <div className="tools-proto-entry">
-                        <EntryIcon entry={entry} />
+                        <EntryIcon
+                          entry={{
+                            ...entry,
+                            nativeIcon:
+                              target === "local"
+                                ? nativeIconMap[entry.path]
+                                : undefined,
+                          }}
+                        />
                         <span title={entry.path}>
                           {renderHighlightedText(entry.name, searchTokens)}
                         </span>
@@ -6918,8 +7083,7 @@ export const Tools = () => {
                   path: favorite.sourcePath,
                   kind: favorite.kind,
                   size: 0,
-                  modifiedAt: favorite.createdAt,
-                  permissionsSummary: "",
+                  nativeIcon: nativeIconMap[favorite.sourcePath],
                 }}
               />
             </span>
@@ -7945,11 +8109,15 @@ export const Tools = () => {
                     >
                       <td>
                         <span className="tools-proto-preview__directory-name">
-                          {entry.kind === "directory" ? (
-                            <FolderFilled />
-                          ) : (
-                            <FileFilled />
-                          )}
+                          <EntryIcon
+                            entry={{
+                              ...entry,
+                              nativeIcon:
+                                previewSession?.sourceType !== "remote"
+                                  ? nativeIconMap[entry.path]
+                                  : undefined,
+                            }}
+                          />
                           <strong>{entry.name}</strong>
                         </span>
                       </td>

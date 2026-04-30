@@ -1,7 +1,15 @@
 // 导入开源组件
-import { CSSProperties, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { ConfigProvider } from "antd";
+import { HeroUIProvider } from "@heroui/react";
 import {
   useRoutes,
   Navigate,
@@ -228,6 +236,7 @@ const App = () => {
     const themeMode = isDarkMode ? "dark" : "light";
 
     root.setAttribute("data-theme", themeMode);
+    root.classList.toggle("light", !isDarkMode);
     root.classList.toggle("dark", isDarkMode);
     root.style.colorScheme = themeMode;
   }, [isDarkMode]);
@@ -274,24 +283,29 @@ const App = () => {
     () => getAppThemeConfig(isDarkMode),
     [isDarkMode],
   );
+  const renderWithProviders = (children: ReactNode) => (
+    <HeroUIProvider
+      locale={language}
+      navigate={(path) => navigate(String(path))}
+      reducedMotion="user"
+    >
+      <ConfigProvider theme={appThemeConfig}>{children}</ConfigProvider>
+    </HeroUIProvider>
+  );
 
   // 如果是加载或错误状态，返回全屏组件
   if (error)
-    return (
-      <ConfigProvider theme={appThemeConfig}>
-        <div className="w-screen h-screen theme-app-shell">
-          <ErrorScreen error={new Error("初始化失败")} />
-        </div>
-      </ConfigProvider>
+    return renderWithProviders(
+      <div className="w-screen h-screen theme-app-shell">
+        <ErrorScreen error={new Error("初始化失败")} />
+      </div>,
     );
 
   if (shouldRenderWelcomeOnly)
-    return (
-      <ConfigProvider theme={appThemeConfig}>
-        <div className="w-screen h-screen theme-app-shell">
-          <LoadingScreen status={status} />
-        </div>
-      </ConfigProvider>
+    return renderWithProviders(
+      <div className="w-screen h-screen theme-app-shell">
+        <LoadingScreen status={status} />
+      </div>,
     );
 
   const appShellStyle: CSSProperties = {
@@ -308,18 +322,18 @@ const App = () => {
 
   // 如果是认证页面，直接渲染路由内容，不使用MainLayout
   if (isAuthPage)
-    return (
-      <ConfigProvider theme={appThemeConfig}>
+    return renderWithProviders(
+      <>
         <div style={appShellStyle} className="theme-app-shell">
           {element}
         </div>
         {isWelcomeExiting && <LoadingScreen status={status} isExiting />}
-      </ConfigProvider>
+      </>,
     );
 
   // 对已认证的路由使用MainLayout
-  return (
-    <ConfigProvider theme={appThemeConfig}>
+  return renderWithProviders(
+    <>
       <div style={appShellStyle} className="theme-app-shell">
         <MainLayout isDarkMode={isDarkMode} contentResetKey={contentResetKey}>
           {element}
@@ -327,7 +341,7 @@ const App = () => {
         </MainLayout>
       </div>
       {isWelcomeExiting && <LoadingScreen status={status} isExiting />}
-    </ConfigProvider>
+    </>,
   );
 };
 

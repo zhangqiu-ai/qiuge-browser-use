@@ -1,7 +1,6 @@
 import { type InputRef, Input } from "antd";
 import {
   AppstoreOutlined,
-  AudioOutlined,
   BarChartOutlined,
   BulbOutlined,
   ClockCircleOutlined,
@@ -17,7 +16,15 @@ import {
   SearchOutlined,
   SettingOutlined,
 } from "@ant-design/icons";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 import { HighlightText } from "../../components/HighlightText";
@@ -66,10 +73,12 @@ const recentItems: RecentItemKey[] = [
 ];
 
 const AI_ASSISTANT_SIDEBAR_WIDTH_STORAGE_KEY = "ai_assistant_sidebar_width";
-const AI_ASSISTANT_SIDEBAR_MIN_WIDTH = 276;
+const AI_ASSISTANT_SIDEBAR_MIN_WIDTH = 138;
 const AI_ASSISTANT_SIDEBAR_MAX_WIDTH = 420;
 const AI_ASSISTANT_SIDEBAR_DEFAULT_WIDTH = 332;
 const AI_ASSISTANT_SIDEBAR_COLLAPSED_WIDTH = 72;
+const AI_ASSISTANT_STAGE_SIDE_INSET = 8;
+const AI_ASSISTANT_SIDEBAR_EDGE_HOVER_RANGE = 22;
 
 const clampSidebarWidth = (width: number) =>
   Math.min(
@@ -83,6 +92,7 @@ export const AIAssistant = () => {
   const [isSearchModalOpen, setIsSearchModalOpen] = useState(false);
   const [searchModalKeyword, setSearchModalKeyword] = useState("");
   const [shouldFocusSearch, setShouldFocusSearch] = useState(false);
+  const [isSidebarEdgeHovered, setIsSidebarEdgeHovered] = useState(false);
   const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
     const saved = localStorage.getItem(AI_ASSISTANT_SIDEBAR_WIDTH_STORAGE_KEY);
     const parsedWidth = saved ? Number.parseInt(saved, 10) : NaN;
@@ -91,10 +101,12 @@ export const AIAssistant = () => {
       : AI_ASSISTANT_SIDEBAR_DEFAULT_WIDTH;
   });
   const [isResizingSidebar, setIsResizingSidebar] = useState(false);
+  const sidebarSideRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<InputRef | null>(null);
   const resizeStartXRef = useRef(0);
   const resizeStartWidthRef = useRef(sidebarWidth);
   const latestSidebarWidthRef = useRef(sidebarWidth);
+  const sidebarResizeRafRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!isSearchModalOpen || !shouldFocusSearch) {
@@ -130,17 +142,27 @@ export const AIAssistant = () => {
       latestSidebarWidthRef.current = clampSidebarWidth(
         resizeStartWidthRef.current + delta,
       );
-      setSidebarWidth(latestSidebarWidthRef.current);
+
+      if (sidebarResizeRafRef.current !== null) {
+        return;
+      }
+
+      sidebarResizeRafRef.current = window.requestAnimationFrame(() => {
+        setSidebarWidth(latestSidebarWidthRef.current);
+        sidebarResizeRafRef.current = null;
+      });
     };
 
     const handleMouseUp = () => {
+      if (sidebarResizeRafRef.current !== null) {
+        window.cancelAnimationFrame(sidebarResizeRafRef.current);
+        sidebarResizeRafRef.current = null;
+      }
+
+      setSidebarWidth(latestSidebarWidthRef.current);
       setIsResizingSidebar(false);
       document.body.style.userSelect = "";
       document.body.style.cursor = "";
-      localStorage.setItem(
-        AI_ASSISTANT_SIDEBAR_WIDTH_STORAGE_KEY,
-        latestSidebarWidthRef.current.toString(),
-      );
       window.removeEventListener("mousemove", handleMouseMove);
       window.removeEventListener("mouseup", handleMouseUp);
     };
@@ -153,10 +175,23 @@ export const AIAssistant = () => {
     return () => {
       document.body.style.userSelect = "";
       document.body.style.cursor = "";
+      if (sidebarResizeRafRef.current !== null) {
+        window.cancelAnimationFrame(sidebarResizeRafRef.current);
+        sidebarResizeRafRef.current = null;
+      }
       window.removeEventListener("mousemove", handleMouseMove);
       window.removeEventListener("mouseup", handleMouseUp);
     };
   }, [isResizingSidebar]);
+
+  useEffect(
+    () => () => {
+      if (sidebarResizeRafRef.current !== null) {
+        window.cancelAnimationFrame(sidebarResizeRafRef.current);
+      }
+    },
+    [],
+  );
 
   const filteredRecentItems = useMemo(() => {
     const keyword = searchModalKeyword.trim().toLowerCase();
@@ -204,17 +239,45 @@ export const AIAssistant = () => {
     setIsResizingSidebar(true);
   };
 
+  const handleStageMouseMove = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (!isSidebarExpanded) {
+      return;
+    }
+
+    const sidebarEdgeX =
+      sidebarSideRef.current?.getBoundingClientRect().right ??
+      event.currentTarget.getBoundingClientRect().left +
+        AI_ASSISTANT_STAGE_SIDE_INSET +
+        latestSidebarWidthRef.current;
+    const shouldShowEdgeControl =
+      Math.abs(event.clientX - sidebarEdgeX) <=
+      AI_ASSISTANT_SIDEBAR_EDGE_HOVER_RANGE;
+
+    setIsSidebarEdgeHovered((current) =>
+      current === shouldShowEdgeControl ? current : shouldShowEdgeControl,
+    );
+  };
+
+  const handleStageMouseLeave = () => {
+    setIsSidebarEdgeHovered(false);
+  };
+
+  const stageStyle = {
+    gridTemplateColumns: `${isSidebarExpanded ? sidebarWidth : AI_ASSISTANT_SIDEBAR_COLLAPSED_WIDTH}px minmax(0, 1fr)`,
+    "--ai-assistant-sidebar-width": `${isSidebarExpanded ? sidebarWidth : AI_ASSISTANT_SIDEBAR_COLLAPSED_WIDTH}px`,
+  } as CSSProperties;
+
   return (
     <div
       className={`theme-page theme-page--overview ai-assistant-page${isSidebarExpanded ? " is-expanded" : " is-collapsed"}`}
     >
       <div
-        className={`ai-assistant-stage${isResizingSidebar ? " is-resizing" : ""}`}
-        style={{
-          gridTemplateColumns: `${isSidebarExpanded ? sidebarWidth : AI_ASSISTANT_SIDEBAR_COLLAPSED_WIDTH}px minmax(0, 1fr)`,
-        }}
+        className={`ai-assistant-stage${isResizingSidebar ? " is-resizing" : ""}${isSidebarEdgeHovered ? " is-edge-hovered" : ""}`}
+        style={stageStyle}
+        onMouseMove={handleStageMouseMove}
+        onMouseLeave={handleStageMouseLeave}
       >
-        <div className="ai-assistant-stage__side">
+        <div className="ai-assistant-stage__side" ref={sidebarSideRef}>
           {isSidebarExpanded ? (
             <aside
               className="ai-assistant-history-panel"
@@ -309,25 +372,25 @@ export const AIAssistant = () => {
               </aside>
             </div>
           )}
-
-          {isSidebarExpanded ? (
-            <>
-              <div
-                className={`ai-assistant-sidebar-resizer${isResizingSidebar ? " is-active" : ""}`}
-                onMouseDown={startSidebarResize}
-                aria-hidden="true"
-              />
-              <button
-                type="button"
-                className="ai-assistant-sidebar-edge-toggle"
-                aria-label={t("aiAssistant.page.sidebar.collapse")}
-                onClick={() => setIsSidebarExpanded(false)}
-              >
-                <LeftOutlined />
-              </button>
-            </>
-          ) : null}
         </div>
+
+        {isSidebarExpanded ? (
+          <>
+            <div
+              className={`ai-assistant-sidebar-resizer${isResizingSidebar ? " is-active" : ""}`}
+              onMouseDown={startSidebarResize}
+              aria-hidden="true"
+            />
+            <button
+              type="button"
+              className="ai-assistant-sidebar-edge-toggle"
+              aria-label={t("aiAssistant.page.sidebar.collapse")}
+              onClick={() => setIsSidebarExpanded(false)}
+            >
+              <LeftOutlined />
+            </button>
+          </>
+        ) : null}
 
         <section className="ai-assistant-workspace">
           <div className="ai-assistant-workspace__halo ai-assistant-workspace__halo--top" />
@@ -401,21 +464,11 @@ export const AIAssistant = () => {
 
                 <button
                   type="button"
-                  className="ai-assistant-composer__voice"
-                  aria-label={t("aiAssistant.page.composer.voice")}
-                >
-                  <AudioOutlined />
-                </button>
-
-                <button
-                  type="button"
                   className="ai-assistant-composer__send"
                   aria-label={t("common.actions.send")}
                 >
-                  <span />
-                  <span />
-                  <span />
-                  <span />
+                  <span>{t("common.actions.send")}</span>
+                  <RightOutlined />
                 </button>
               </div>
             </section>

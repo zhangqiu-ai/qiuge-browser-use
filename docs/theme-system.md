@@ -8,6 +8,7 @@
 - 根节点必须同步输出：
   - `html[data-theme="light"]`
   - `html[data-theme="dark"]`
+  - `html.light`
   - `html.dark`
 - 禁止页面自行根据系统 `prefers-color-scheme` 决定主题
 - 禁止组件私自维护第二套主题状态
@@ -106,6 +107,8 @@
 - 新设计、新页面、新增交互组件默认使用 HeroUI；Ant Design 不再作为新增视觉组件的首选来源
 - 存量 Ant Design 页面允许渐进式迁移，但禁止为了图省事继续引入新的 Ant Design 视觉依赖来扩大替换面
 - 当 HeroUI 组件进入项目时，必须让其消费根主题语义 token，而不是在页面内再维护一套 HeroUI 专用明暗配色分支
+- HeroUI Provider 必须接在应用根入口，并复用 `useSettingsStore.isDarkMode`、当前语言和 React Router 导航；禁止业务页面自行创建第二个 Provider
+- 新页面优先从 `frontend/components/ui` 导入 HeroUI 共享封装；只有共享封装覆盖不了的组件，才允许直接从 `@heroui/react` 引入，并应回补到共享层
 - Tailwind `dark:` 只能消费根节点 `.dark`，不能假设系统深色模式就是应用深色模式
 - 右键菜单、弹窗、抽屉、表格、空态、滚动条、悬浮层都必须同时验证浅色和深色表面色
 - 新增页面文案必须先进入 locale 资源树，组件里只能消费 `t(...)` 或共享翻译 helper

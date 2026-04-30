@@ -52,6 +52,7 @@ Read it before building or redesigning any user-facing screen.
 - Feel free to combine HeroUI with modern UI primitives when they improve the result, including Radix UI, shadcn/ui-style composition, Headless UI, Ark UI, Lucide, Embla, cmdk, Recharts, or similar libraries.
 - Keep the component tree simple and composable. Prefer reusable primitives over one-off visual hacks.
 - Route all new design language decisions through HeroUI-compatible primitives, semantic tokens, and shared wrappers so the migration away from Ant Design keeps moving in one direction.
+- New implementation should import shared HeroUI wrappers from `frontend/components/ui` first. Direct `@heroui/react` imports are acceptable only when introducing a component not yet covered by the shared layer.
 
 ## Motion & Interaction
 

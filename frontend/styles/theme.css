@@ -552,7 +552,17 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   gap: 0;
 }
 
-.theme-shell-nav-item__icon,
+.theme-shell-nav-item__icon {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+  flex-shrink: 0;
+  font-size: 14px;
+}
+
 .theme-discovery-card__icon,
 .theme-discover-stat__icon {
   width: 28px;
@@ -587,9 +597,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--surface-3) 54%, transparent);
-  color: var(--accent);
+  color: inherit;
   flex: 0 0 auto;
   font-size: 12px;
 }
@@ -832,21 +840,9 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   justify-content: center;
   border-radius: 14px;
   position: relative;
-  background: linear-gradient(
-    180deg,
-    color-mix(
-      in srgb,
-      var(--workspace-chip-accent, var(--accent)) 16%,
-      var(--surface-1)
-    ),
-    color-mix(
-      in srgb,
-      var(--workspace-chip-accent, var(--accent)) 5%,
-      var(--surface-1)
-    )
-  );
+  background: color-mix(in srgb, var(--surface-1) 94%, transparent);
   border: 1px solid var(--border-default);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  box-shadow: none;
   transition:
     transform 180ms ease,
     border-color 180ms ease,
@@ -857,6 +853,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 .theme-workspace-chip:hover {
   transform: translateY(-1px);
   border-color: var(--border-strong);
+  background: color-mix(in srgb, var(--surface-2) 72%, var(--surface-1));
 }
 
 .theme-workspace-chip.is-active {
@@ -885,19 +882,19 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
         var(--workspace-chip-accent, var(--accent)) 28%,
         transparent
       ),
-    0 0 0 3px
+    inset 0 0 0 3px
       color-mix(
         in srgb,
-        var(--workspace-chip-accent, var(--accent)) 16%,
+        var(--workspace-chip-accent, var(--accent)) 14%,
         transparent
       ),
-    0 14px 28px
+    0 4px 10px
       color-mix(
         in srgb,
-        var(--workspace-chip-accent, var(--accent)) 24%,
+        var(--workspace-chip-accent, var(--accent)) 12%,
         transparent
       );
-  transform: translateY(-1px) scale(1.02);
+  transform: translateY(0);
 }
 
 .theme-workspace-chip--ghost {
@@ -911,19 +908,11 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   align-items: center;
   justify-content: center;
   border-radius: 10px;
-  background: color-mix(
-    in srgb,
-    var(--workspace-chip-accent, var(--accent)) 14%,
-    var(--surface-1)
-  );
-  color: color-mix(
-    in srgb,
-    var(--workspace-chip-accent, var(--accent)) 72%,
-    var(--text-primary)
-  );
+  background: transparent;
+  color: var(--text-secondary);
   font-size: 15px;
   font-weight: 600;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  box-shadow: none;
   transition:
     color 180ms ease,
     background 180ms ease,
@@ -948,21 +937,16 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   color: var(--workspace-chip-accent, var(--accent));
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.45),
-    0 6px 14px
+    0 4px 10px
       color-mix(
         in srgb,
-        var(--workspace-chip-accent, var(--accent)) 16%,
+        var(--workspace-chip-accent, var(--accent)) 12%,
         transparent
       );
-  transform: scale(1.04);
+  transform: scale(1.02);
 }
 
 .theme-workspace-chip:not(.is-active) .theme-workspace-chip__avatar {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--surface-2) 92%, transparent),
-    color-mix(in srgb, var(--surface-1) 88%, transparent)
-  );
   color: var(--text-muted);
 }
 
@@ -1285,13 +1269,13 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   align-items: center;
   gap: 8px;
   justify-content: space-between;
-  min-height: 40px;
-  padding-bottom: 8px;
+  min-height: 52px;
+  height: 52px;
+  padding-bottom: 0;
   border-bottom: 1px solid
     color-mix(in srgb, var(--border-default) 28%, transparent);
   transition:
-    min-height 220ms ease,
-    padding-bottom 220ms ease,
+    height 220ms ease,
     border-color 180ms ease;
 }
 
@@ -1322,16 +1306,24 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 .theme-shell-sidebar__switcher {
   flex: 1;
   min-width: 0;
-  overflow: auto visible;
+  overflow: auto hidden;
   margin: 0;
-  padding: 4px 4px 5px;
+  padding: 0 4px 0 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  scrollbar-width: none;
+}
+
+.theme-shell-sidebar__switcher::-webkit-scrollbar {
+  display: none;
 }
 
 .theme-shell-sidebar__switcher-track {
   width: max-content;
   display: flex;
   gap: 6px;
-  padding: 1px;
+  padding: 1px 0;
 }
 
 .theme-server-card {
@@ -1516,10 +1508,12 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 }
 
 .ai-assistant-stage {
+  --ai-assistant-stage-side-inset: 8px;
   position: relative;
   width: 100%;
   min-height: 100%;
   display: grid;
+  grid-template-columns: var(--ai-assistant-sidebar-width, 332px) minmax(0, 1fr);
   gap: 18px;
   padding: 8px 0 0 8px;
   box-sizing: border-box;
@@ -1528,6 +1522,10 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
     border-color 220ms ease,
     box-shadow 220ms ease,
     background-color 220ms ease;
+}
+
+.ai-assistant-stage.is-resizing {
+  transition: none;
 }
 
 .ai-assistant-page.is-expanded .ai-assistant-stage {
@@ -1542,10 +1540,11 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   min-height: 0;
   height: 100%;
   position: relative;
+  container: ai-assistant-side / inline-size;
   display: flex;
   flex-direction: column;
   border: 1px solid color-mix(in srgb, var(--accent) 9%, var(--border-default));
-  border-radius: 10px 12px 12px 10px;
+  border-radius: 24px;
   background: color-mix(in srgb, var(--surface-1) 97%, transparent);
   box-shadow: 0 10px 20px color-mix(in srgb, var(--accent) 3%, transparent);
   overflow: hidden;
@@ -1564,7 +1563,6 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 .ai-assistant-history-panel__create,
 .ai-assistant-composer__add,
 .ai-assistant-composer__mode,
-.ai-assistant-composer__voice,
 .ai-assistant-composer__send,
 .global-ai-assistant-chat__page-link,
 .global-ai-assistant-chat__actions button {
@@ -1594,7 +1592,6 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 .ai-assistant-history-panel__create:hover,
 .ai-assistant-composer__add:hover,
 .ai-assistant-composer__mode:hover,
-.ai-assistant-composer__voice:hover,
 .global-ai-assistant-chat__page-link:hover,
 .global-ai-assistant-chat__actions button:hover {
   transform: translateY(-1px);
@@ -1647,7 +1644,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   height: 100%;
   display: flex;
   flex-direction: column;
-  padding: 18px 18px 12px;
+  padding: 20px 20px 14px;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -1664,7 +1661,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  margin-top: 8px;
+  margin-top: 6px;
 }
 
 .ai-assistant-history-panel__action {
@@ -1704,7 +1701,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 }
 
 .ai-assistant-history-panel__section-label {
-  margin: 14px 0 8px;
+  margin: 18px 0 10px;
   color: var(--text-muted);
   font-size: 11px;
   font-weight: 600;
@@ -1757,23 +1754,20 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 0;
+  gap: 4px;
   overflow-y: auto;
-  margin-top: 10px;
+  margin-top: 8px;
   padding-right: 2px;
 }
 
 .ai-assistant-history-item {
   width: 100%;
-  min-height: 54px;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  min-height: 34px;
+  display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 8px;
+  padding: 0 10px;
   border: 0;
-  border-bottom: 1px solid
-    color-mix(in srgb, var(--accent) 7%, var(--border-default));
+  border-radius: 12px;
   background: transparent;
   box-shadow: none;
   text-align: left;
@@ -1785,56 +1779,30 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 }
 
 .ai-assistant-history-item__icon {
-  width: 26px;
-  height: 26px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--accent);
-  border: 0;
-  background: transparent;
-  font-size: 12px;
+  display: none;
 }
 
 .ai-assistant-history-item__body {
   min-width: 0;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  flex: 1;
 }
 
 .ai-assistant-history-item__body strong {
   overflow: hidden;
   color: var(--text-primary);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .ai-assistant-history-item__body small {
-  overflow: hidden;
-  color: var(--text-muted);
-  font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: none;
 }
 
 .ai-assistant-history-item__more {
-  color: var(--text-muted);
-  font-size: 16px;
-  opacity: 0;
-  pointer-events: none;
-  transform: translateX(4px);
-  transition:
-    opacity 180ms ease,
-    transform 180ms ease;
-}
-
-.ai-assistant-history-item:hover .ai-assistant-history-item__more,
-.ai-assistant-history-item:focus-visible .ai-assistant-history-item__more {
-  opacity: 1;
-  transform: translateX(0);
+  display: none;
 }
 
 .ai-assistant-history-panel__empty {
@@ -1849,24 +1817,32 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 
 .ai-assistant-history-panel__settings {
   width: 100%;
-  margin-top: 8px;
+  min-height: 38px;
+  margin-top: 10px;
   align-self: flex-start;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 0 0;
-  color: var(--text-muted);
-  font-size: 11px;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 0 10px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
   border: 0;
   background: transparent;
-  border-radius: 12px;
+  border-radius: 14px;
   transition:
     background-color 180ms ease,
     color 180ms ease;
 }
 
 .ai-assistant-history-panel__settings .anticon {
-  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  line-height: 1;
 }
 
 .ai-assistant-history-panel__settings:hover {
@@ -1877,26 +1853,33 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 .ai-assistant-sidebar-resizer {
   position: absolute;
   top: 0;
-  right: -5px;
+  left: calc(
+    var(--ai-assistant-stage-side-inset) +
+      var(--ai-assistant-sidebar-width, 332px)
+  );
   bottom: 0;
-  width: 10px;
+  width: 14px;
+  transform: translateX(-50%);
   cursor: col-resize;
+  background: color-mix(in srgb, var(--accent) 0.1%, transparent);
   z-index: 4;
 }
 
 .ai-assistant-sidebar-resizer::before {
   content: "";
   position: absolute;
-  top: 52px;
-  right: 4px;
-  bottom: 52px;
+  top: 72px;
+  left: 50%;
+  bottom: 72px;
   width: 1px;
+  transform: translateX(-50%);
   background: color-mix(in srgb, var(--accent) 18%, var(--border-default));
   opacity: 0;
   transition: opacity 180ms ease;
 }
 
-.ai-assistant-stage__side:hover .ai-assistant-sidebar-resizer::before,
+.ai-assistant-sidebar-resizer:hover::before,
+.ai-assistant-stage.is-edge-hovered .ai-assistant-sidebar-resizer::before,
 .ai-assistant-stage.is-resizing .ai-assistant-sidebar-resizer::before,
 .ai-assistant-sidebar-resizer.is-active::before {
   opacity: 1;
@@ -1904,36 +1887,129 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 
 .ai-assistant-sidebar-edge-toggle {
   position: absolute;
-  top: 72px;
-  right: -10px;
-  width: 20px;
-  height: 44px;
+  top: 64px;
+  left: calc(
+    var(--ai-assistant-stage-side-inset) +
+      var(--ai-assistant-sidebar-width, 332px)
+  );
+  width: 28px;
+  height: 26px;
+  transform: translateX(-100%) translateX(8px);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--accent) 10%, var(--border-default));
+  border-right: 0;
+  border-radius: 999px 0 0 999px;
+  background: color-mix(in srgb, var(--surface-1) 94%, var(--surface-2));
   color: var(--text-secondary);
   opacity: 0;
-  transform: translateX(6px);
+  pointer-events: none;
+  box-shadow: -8px 10px 18px color-mix(in srgb, var(--accent) 5%, transparent);
   transition:
     opacity 180ms ease,
     transform 180ms ease,
     color 180ms ease,
-    background-color 180ms ease;
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease;
   z-index: 5;
 }
 
-.ai-assistant-stage__side:hover .ai-assistant-sidebar-edge-toggle,
+.ai-assistant-sidebar-edge-toggle .anticon {
+  font-size: 12px;
+}
+
+.ai-assistant-sidebar-resizer:hover + .ai-assistant-sidebar-edge-toggle,
+.ai-assistant-sidebar-resizer:hover ~ .ai-assistant-sidebar-edge-toggle,
+.ai-assistant-stage.is-edge-hovered .ai-assistant-sidebar-edge-toggle,
+.ai-assistant-sidebar-edge-toggle:hover,
 .ai-assistant-stage.is-resizing .ai-assistant-sidebar-edge-toggle {
   opacity: 1;
-  transform: translateX(0);
+  pointer-events: auto;
+  transform: translateX(-100%);
 }
 
 .ai-assistant-sidebar-edge-toggle:hover {
   color: var(--text-primary);
-  background: color-mix(in srgb, var(--accent) 4%, var(--surface-1));
+  border-color: color-mix(in srgb, var(--accent) 18%, var(--border-default));
+  background: color-mix(in srgb, var(--accent) 5%, var(--surface-1));
+  box-shadow: -10px 12px 22px color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+@container ai-assistant-side (width <= 180px) {
+  .ai-assistant-history-panel {
+    padding: 18px 10px 14px;
+  }
+
+  .ai-assistant-history-panel__actions {
+    align-items: stretch;
+  }
+
+  .ai-assistant-history-panel__action {
+    width: 100%;
+    justify-content: flex-start;
+    gap: 8px;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+
+  .ai-assistant-history-panel__action-icon {
+    width: 16px;
+    font-size: 14px;
+  }
+
+  .ai-assistant-history-panel__action
+    > span:not(.ai-assistant-history-panel__action-icon),
+  .ai-assistant-history-panel__settings > span:not(.anticon) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ai-assistant-history-panel__section-label {
+    margin: 14px 0 8px;
+    font-size: 10px;
+  }
+
+  .ai-assistant-history-panel__list {
+    align-items: stretch;
+    padding-right: 2px;
+  }
+
+  .ai-assistant-history-item {
+    width: 100%;
+    min-height: 48px;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 6px;
+    padding: 8px 6px;
+    border-radius: 12px;
+  }
+
+  .ai-assistant-history-item__icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  .ai-assistant-history-item__body strong {
+    font-size: 11px;
+  }
+
+  .ai-assistant-history-item__body small {
+    font-size: 10px;
+  }
+
+  .ai-assistant-history-item__more {
+    display: none;
+  }
+
+  .ai-assistant-history-panel__settings {
+    width: 100%;
+    justify-content: flex-start;
+    gap: 8px;
+    padding: 0 8px;
+  }
 }
 
 .ai-assistant-workspace {
@@ -2127,16 +2203,16 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   position: relative;
   z-index: 2;
   width: 100%;
-  min-height: 92px;
+  min-height: 58px;
   margin: 0;
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 0 18px 0 20px;
+  gap: 12px;
+  padding: 0 12px 0 16px;
   border-radius: 999px;
   border: 1px solid color-mix(in srgb, var(--accent) 10%, var(--border-default));
   background: color-mix(in srgb, var(--surface-2) 92%, var(--surface-overlay));
-  box-shadow: 0 12px 28px color-mix(in srgb, var(--accent) 5%, transparent);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--accent) 5%, transparent);
   backdrop-filter: blur(18px) saturate(108%);
 }
 
@@ -2147,19 +2223,19 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   margin: auto auto 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding-top: 22px;
+  gap: 10px;
+  padding-top: 18px;
 }
 
 .ai-assistant-composer__add {
-  width: 30px;
-  height: 30px;
+  width: 36px;
+  height: 36px;
   flex-shrink: 0;
   color: color-mix(in srgb, var(--text-primary) 86%, var(--surface-3));
   background: transparent;
   border: 0;
-  border-radius: 0;
-  font-size: 22px;
+  border-radius: 12px;
+  font-size: 20px;
 }
 
 .ai-assistant-composer__field {
@@ -2167,13 +2243,14 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   min-width: 0;
   display: flex;
   align-items: center;
-  min-height: 60px;
+  min-height: 38px;
   padding: 0;
   border-radius: 0;
   background: transparent;
   border: 0;
   color: color-mix(in srgb, var(--text-muted) 88%, var(--surface-3));
-  font-size: 19px;
+  font-size: 16px;
+  line-height: 1.35;
 }
 
 .ai-assistant-composer__field span {
@@ -2187,63 +2264,66 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 .ai-assistant-composer__actions {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 8px;
   flex-shrink: 0;
 }
 
 .ai-assistant-composer__mode {
-  min-width: 84px;
-  height: 34px;
-  padding: 0 4px;
-  gap: 8px;
+  min-width: 82px;
+  height: 36px;
+  padding: 0 10px;
+  gap: 6px;
   color: color-mix(in srgb, var(--text-primary) 86%, var(--surface-3));
   background: transparent;
   border: 0;
-  border-radius: 0;
+  border-radius: 12px;
   font-size: 13px;
   font-weight: 500;
 }
 
-.ai-assistant-composer__voice {
-  width: 30px;
-  height: 30px;
-  color: color-mix(in srgb, var(--text-primary) 86%, var(--surface-3));
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  font-size: 20px;
+.ai-assistant-composer__send {
+  height: 40px;
+  min-width: 82px;
+  padding: 0 14px;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface-1));
+  border-color: color-mix(in srgb, var(--accent) 18%, var(--border-default));
+  border-radius: 999px;
+  box-shadow: 0 8px 18px color-mix(in srgb, var(--accent) 8%, transparent);
 }
 
-.ai-assistant-composer__send,
+.ai-assistant-composer__send span {
+  line-height: 1;
+}
+
+.ai-assistant-composer__send .anticon {
+  font-size: 12px;
+}
+
 .global-ai-assistant-chat__composer button {
-  width: 56px;
-  height: 56px;
+  width: 34px;
+  height: 34px;
   color: var(--text-primary);
   background: var(--surface-1);
   border: 1px solid color-mix(in srgb, var(--accent) 10%, var(--border-default));
   border-radius: 999px;
   box-shadow: 0 10px 24px color-mix(in srgb, var(--accent) 10%, transparent);
+  font-size: 13px;
 }
 
-.ai-assistant-composer__send {
-  gap: 4px;
+.ai-assistant-composer__add:hover,
+.ai-assistant-composer__mode:hover {
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface-1));
+  color: var(--text-primary);
 }
 
-.ai-assistant-composer__send span {
-  width: 4px;
-  border-radius: 999px;
-  background: currentColor;
-}
-
-.ai-assistant-composer__send span:nth-child(1),
-.ai-assistant-composer__send span:nth-child(4) {
-  height: 14px;
-  opacity: 0.68;
-}
-
-.ai-assistant-composer__send span:nth-child(2),
-.ai-assistant-composer__send span:nth-child(3) {
-  height: 24px;
+.ai-assistant-composer__send:hover {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface-1));
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--border-default));
+  color: var(--accent-hover);
 }
 
 .ai-assistant-disclaimer {
@@ -2660,12 +2740,6 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   color: var(--text-muted);
 }
 
-.global-ai-assistant-chat__composer button {
-  width: 34px;
-  height: 34px;
-  font-size: 13px;
-}
-
 @media (width <= 1180px) {
   .ai-assistant-stage {
     grid-template-columns: 292px minmax(0, 1fr);
@@ -2724,6 +2798,11 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
     padding-right: 0;
   }
 
+  .ai-assistant-sidebar-resizer,
+  .ai-assistant-sidebar-edge-toggle {
+    display: none;
+  }
+
   .ai-assistant-compact-side {
     align-items: flex-start;
     padding-top: 0;
@@ -2766,20 +2845,21 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 
   .ai-assistant-bottom {
     width: 100%;
-    padding-top: 18px;
+    padding-top: 16px;
   }
 
   .ai-assistant-composer {
     flex-wrap: wrap;
     gap: 12px;
-    border-radius: 24px;
-    padding: 16px 18px;
+    min-height: auto;
+    border-radius: 22px;
+    padding: 14px 16px;
   }
 
   .ai-assistant-composer__field {
     order: 2;
     width: 100%;
-    min-height: 52px;
+    min-height: 44px;
   }
 
   .ai-assistant-composer__actions {
@@ -4937,13 +5017,34 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   flex-shrink: 0;
 }
 
+.tools-proto-entry-icon--native {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+}
+
 .tools-proto-entry-icon--folder {
   color: color-mix(in srgb, var(--warning, #f0b429) 80%, var(--accent));
 }
 
 .tools-proto-entry-icon--doc,
-.tools-proto-entry-icon--code {
+.tools-proto-entry-icon--code,
+.tools-proto-entry-icon--word,
+.tools-proto-entry-icon--markdown {
   color: var(--accent);
+}
+
+.tools-proto-entry-icon--pdf {
+  color: var(--danger);
+}
+
+.tools-proto-entry-icon--excel {
+  color: color-mix(in srgb, var(--success) 78%, var(--accent));
+}
+
+.tools-proto-entry-icon--ppt,
+.tools-proto-entry-icon--archive {
+  color: color-mix(in srgb, var(--warning, #f0b429) 70%, var(--danger));
 }
 
 .tools-proto-entry-icon--image {
@@ -6261,15 +6362,16 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 
   .theme-shell-sidebar.is-collapsed .theme-shell-sidebar__toolbar {
     justify-content: center;
-    min-height: 38px;
-    padding-bottom: 10px;
+    min-height: 52px;
+    height: 52px;
+    padding-bottom: 0;
   }
 
   .theme-shell-sidebar.is-collapsed .theme-shell-sidebar__control {
-    width: 38px;
-    height: 38px;
+    width: 34px;
+    height: 34px;
     margin: 0 auto;
-    border-radius: 11px;
+    border-radius: 9px;
   }
 
   .theme-shell-sidebar.is-collapsed .theme-shell-sidebar__nav {
@@ -6427,17 +6529,18 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   .theme-shell-sidebar.is-collapsed
   .theme-shell-sidebar__toolbar {
   justify-content: center;
-  min-height: 38px;
-  padding-bottom: 10px;
+  min-height: 52px;
+  height: 52px;
+  padding-bottom: 0;
 }
 
 .theme-shell-stage--electron
   .theme-shell-sidebar.is-collapsed
   .theme-shell-sidebar__control {
-  width: 38px;
-  height: 38px;
+  width: 34px;
+  height: 34px;
   margin: 0 auto;
-  border-radius: 11px;
+  border-radius: 9px;
 }
 
 .theme-shell-stage--electron

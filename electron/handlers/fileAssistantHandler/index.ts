@@ -13,6 +13,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import type { TLSSocket } from "node:tls";
+import { app } from "electron";
 import {
   Client,
   type FileInfo,
@@ -70,6 +71,8 @@ type ListEntriesResult<T> = {
   currentPath: string;
   entries: T[];
 };
+
+type NativeFileIconMap = Record<string, string>;
 
 type RenameTarget = {
   path: string;
@@ -472,6 +475,42 @@ const getLocalEntries = async (
     currentPath,
     entries: sortEntries(entries),
   };
+};
+
+const nativeFileIconCache = new Map<string, string>();
+
+const getNativeFileIcons = async (
+  filePaths: string[],
+): Promise<NativeFileIconMap> => {
+  const uniquePaths = Array.from(
+    new Set(filePaths.filter((filePath) => typeof filePath === "string")),
+  ).filter((filePath) => filePath.length > 0);
+
+  const iconEntries = await Promise.all(
+    uniquePaths.map(async (filePath) => {
+      const cachedIcon = nativeFileIconCache.get(filePath);
+      if (cachedIcon) {
+        return [filePath, cachedIcon] as const;
+      }
+
+      try {
+        const icon = await app.getFileIcon(filePath, { size: "small" });
+        if (icon.isEmpty()) {
+          return null;
+        }
+        const dataUrl = icon.toDataURL();
+        nativeFileIconCache.set(filePath, dataUrl);
+        return [filePath, dataUrl] as const;
+      } catch (error) {
+        console.warn("Failed to load native file icon:", filePath, error);
+        return null;
+      }
+    }),
+  );
+
+  return Object.fromEntries(
+    iconEntries.filter(Boolean) as Array<readonly [string, string]>,
+  );
 };
 
 const flattenLocalDirectory = async (
@@ -1094,6 +1133,10 @@ export class FileAssistantHandler {
 
   async listLocalDrives() {
     return await getLocalDriveEntries();
+  }
+
+  async getNativeFileIcons(filePaths: string[]) {
+    return await getNativeFileIcons(filePaths);
   }
 
   async listRemote(siteId: string, remotePath?: string) {

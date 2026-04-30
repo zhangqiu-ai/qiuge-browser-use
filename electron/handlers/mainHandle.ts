@@ -560,6 +560,13 @@ const mainHandle = (mainWindow: BrowserWindow) => {
   });
 
   ipcMain.handle(
+    fileAssistantKeys.getNativeFileIcons,
+    async (_event, filePaths: string[]) => {
+      return await fileAssistantHandler.getNativeFileIcons(filePaths);
+    },
+  );
+
+  ipcMain.handle(
     fileAssistantKeys.copyLocalEntriesToDirectory,
     async (_event, sourcePaths: string[], targetDirectory: string) => {
       return await fileAssistantHandler.copyLocalEntriesToDirectory(

@@ -652,6 +652,7 @@ const config = {
       inspectUploadConflicts: "fileAssistant:inspectUploadConflicts",
       inspectDownloadConflicts: "fileAssistant:inspectDownloadConflicts",
       saveRemoteWorkbenchFile: "fileAssistant:saveRemoteWorkbenchFile",
+      getNativeFileIcons: "fileAssistant:getNativeFileIcons",
     },
     databaseKeys: {
       backupDatabase: "backupDatabase",

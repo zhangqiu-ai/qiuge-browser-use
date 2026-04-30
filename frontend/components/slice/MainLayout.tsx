@@ -875,7 +875,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
           style={sidebarStyle}
         >
           <div
-            className={`theme-shell-panel theme-shell-panel--sidebar flex h-full flex-col py-3 ${
+            className={`theme-shell-panel theme-shell-panel--sidebar flex h-full flex-col pb-3 ${
               sidebarCollapsed ? "px-2" : "px-3"
             }`}
           >

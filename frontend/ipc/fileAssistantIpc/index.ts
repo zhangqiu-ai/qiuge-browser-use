@@ -31,6 +31,12 @@ export const fileAssistantIpc = {
       fileAssistantKeys.listLocalDrives,
     )) as LocalDriveItem[],
 
+  getNativeFileIcons: async (filePaths: string[]) =>
+    (await window.ipcRenderer.invoke(
+      fileAssistantKeys.getNativeFileIcons,
+      filePaths,
+    )) as Record<string, string>,
+
   copyLocalEntriesToDirectory: async (
     sourcePaths: string[],
     targetDirectory: string,

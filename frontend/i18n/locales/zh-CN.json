@@ -134,7 +134,7 @@
       "searchModal": {
         "placeholder": "搜索聊天",
         "commandMenu": "命令菜单",
-        "recent": "最近聊天",
+        "recent": "最近",
         "source": "qiuge-helper"
       },
       "sections": {
