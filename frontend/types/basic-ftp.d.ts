@@ -53,6 +53,8 @@ declare module "basic-ftp" {
     remove(path: string, ignoreErrorCodes?: boolean): Promise<unknown>;
     removeDir(path: string): Promise<void>;
     size(path: string): Promise<number>;
+    lastMod(path: string): Promise<Date>;
+    send(command: string): Promise<unknown>;
     trackProgress(handler?: (info: ProgressInfo) => void): void;
     uploadFrom(
       source: Readable | string,

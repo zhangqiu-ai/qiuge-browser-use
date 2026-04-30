@@ -113,7 +113,7 @@ export const Discover = () => {
 
   return (
     <div className="space-y-6 pb-8">
-      <section className="theme-discover-hero rounded-[30px] px-7 py-7 md:px-8 md:py-8">
+      <section className="theme-discover-hero px-7 py-7 md:px-8 md:py-8">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-3xl space-y-4">
             <div className="theme-discover-pill">
@@ -132,10 +132,7 @@ export const Discover = () => {
 
           <div className="grid gap-3 sm:grid-cols-3">
             {cards.map((card) => (
-              <div
-                key={card.key}
-                className="theme-discover-stat rounded-[24px] px-4 py-4"
-              >
+              <div key={card.key} className="theme-discover-stat px-4 py-4">
                 <div className="theme-discover-stat__icon">{card.icon}</div>
                 <div className="mt-3 text-[14px] font-medium text-[var(--text-primary)]">
                   {t(card.titleKey)}
@@ -152,7 +149,7 @@ export const Discover = () => {
       </section>
 
       <section className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_360px]">
-        <div className="theme-discover-panel rounded-[28px] p-5 md:p-6">
+        <div className="theme-discover-panel p-5 md:p-6">
           <div className="flex items-center justify-between gap-3">
             <div>
               <h3 className="m-0 text-[20px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
@@ -174,10 +171,7 @@ export const Discover = () => {
                     : {};
 
               return (
-                <article
-                  key={card.key}
-                  className="theme-discovery-card rounded-[24px] p-5"
-                >
+                <article key={card.key} className="theme-discovery-card p-5">
                   <div className="theme-discovery-card__icon">{card.icon}</div>
                   <h4 className="mt-4 mb-0 text-[18px] font-semibold text-[var(--text-primary)]">
                     {t(card.titleKey)}
@@ -187,7 +181,7 @@ export const Discover = () => {
                   </p>
                   <Button
                     type="primary"
-                    className="mt-5 !h-10 !rounded-full !px-4 theme-discovery-card__action"
+                    className="mt-5 !h-10 !rounded-[var(--radius-pill)] !px-4 theme-discovery-card__action"
                     icon={
                       card.type === "external" ? (
                         <ExportOutlined />
@@ -207,7 +201,7 @@ export const Discover = () => {
 
         <aside
           id="discover-calculator"
-          className="theme-discover-panel rounded-[28px] p-5 md:p-6"
+          className="theme-discover-panel p-5 md:p-6"
         >
           <div className="flex items-center gap-3">
             <div className="theme-discovery-card__icon">
@@ -231,7 +225,7 @@ export const Discover = () => {
               <Input
                 value={leftOperand}
                 onChange={(event) => setLeftOperand(event.target.value)}
-                className="!h-11 !rounded-2xl"
+                className="!h-11 !rounded-[var(--radius-md)]"
               />
             </label>
 
@@ -242,38 +236,38 @@ export const Discover = () => {
               <Input
                 value={rightOperand}
                 onChange={(event) => setRightOperand(event.target.value)}
-                className="!h-11 !rounded-2xl"
+                className="!h-11 !rounded-[var(--radius-md)]"
               />
             </label>
 
             <div className="grid grid-cols-2 gap-3">
               <Button
-                className="!h-11 !rounded-2xl"
+                className="!h-11 !rounded-[var(--radius-md)]"
                 onClick={() => handleCalculate("add")}
               >
                 {t("discover.calculator.actions.add")}
               </Button>
               <Button
-                className="!h-11 !rounded-2xl"
+                className="!h-11 !rounded-[var(--radius-md)]"
                 onClick={() => handleCalculate("subtract")}
               >
                 {t("discover.calculator.actions.subtract")}
               </Button>
               <Button
-                className="!h-11 !rounded-2xl"
+                className="!h-11 !rounded-[var(--radius-md)]"
                 onClick={() => handleCalculate("multiply")}
               >
                 {t("discover.calculator.actions.multiply")}
               </Button>
               <Button
-                className="!h-11 !rounded-2xl"
+                className="!h-11 !rounded-[var(--radius-md)]"
                 onClick={() => handleCalculate("divide")}
               >
                 {t("discover.calculator.actions.divide")}
               </Button>
             </div>
 
-            <div className="theme-discover-result rounded-[24px] px-4 py-4">
+            <div className="theme-discover-result px-4 py-4">
               <div className="text-[12px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
                 {t("discover.calculator.result")}
               </div>

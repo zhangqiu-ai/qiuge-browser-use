@@ -34,8 +34,22 @@
 - `--success`
 - `--focus-ring`
 - `--scrollbar-thumb`
+- `--radius-xs`
+- `--radius-sm`
+- `--radius-md`
+- `--radius-lg`
+- `--radius-xl`
+- `--radius-pill`
 
 允许扩展语义 token，但不允许新增“页面专用色”绕过这套体系。
+
+形态约束：
+
+- 圆角不是默认视觉主角。页面结构默认使用 `--radius-sm` 到 `--radius-lg`
+- `--radius-xl` 及以上只用于高强调或临时浮层，例如欢迎态、对话框、引导层、气泡类组件
+- 列表、表格外壳、工具栏、常规内容面板不得默认做成“大圆角卡片墙”
+- `--radius-pill` 只用于胶囊标签、状态 chip、少量紧凑按钮，不作为大面积容器默认值
+- 图标默认优先使用“无背景、无边框”的纯符号形态；只有承担高强调主操作、状态语义或需要独立命中面的特殊场景，才允许再补背景或描边
 
 页面表面 contract：
 
@@ -47,6 +61,10 @@
 - `--page-empty-bg`
 - `--page-stat-bg`
 - `--page-stat-border`
+- `--page-toolbar-radius`
+- `--page-panel-radius`
+- `--page-empty-radius`
+- `--page-stat-radius`
 - `--theme-status-*`
 - `--theme-priority-*`
 - `--theme-deadline-*`
@@ -82,8 +100,12 @@
 - 页面和组件禁止新增 `isDarkMode ? '#xxx' : '#yyy'` 形式的整块主题分支
 - 优先顺序：
   - 语义 CSS 变量
-  - Ant Design token
+  - HeroUI theme token / slot class / shared wrapper
+  - Ant Design token（仅限存量页面或迁移过渡）
   - 已封装的主题类
+- 新设计、新页面、新增交互组件默认使用 HeroUI；Ant Design 不再作为新增视觉组件的首选来源
+- 存量 Ant Design 页面允许渐进式迁移，但禁止为了图省事继续引入新的 Ant Design 视觉依赖来扩大替换面
+- 当 HeroUI 组件进入项目时，必须让其消费根主题语义 token，而不是在页面内再维护一套 HeroUI 专用明暗配色分支
 - Tailwind `dark:` 只能消费根节点 `.dark`，不能假设系统深色模式就是应用深色模式
 - 右键菜单、弹窗、抽屉、表格、空态、滚动条、悬浮层都必须同时验证浅色和深色表面色
 - 新增页面文案必须先进入 locale 资源树，组件里只能消费 `t(...)` 或共享翻译 helper
@@ -95,6 +117,7 @@
 - 禁止只改页面主体而遗漏浮层、输入框、分页、上下文菜单等次级表面
 - 禁止新增页面本地 dark/light 颜色分叉
 - 禁止在新页面里保留未国际化的中文或英文硬编码
+- 禁止在新的设计任务中把 Ant Design 作为默认视觉方案继续铺开；如果必须复用，只能作为过渡并说明原因
 
 ## 6. 验收要求
 

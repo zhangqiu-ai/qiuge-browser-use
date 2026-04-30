@@ -43,6 +43,7 @@ import { CustomTitleBar } from "./CustomTitleBar";
 import { NotificationDropdown } from "./NotificationDropdown";
 import { UnreadMessagesDropdown } from "./UnreadMessagesDropdown";
 import { UnreadMessageDock } from "./UnreadMessageDock";
+import { GlobalAIAssistant } from "./GlobalAIAssistant";
 import { rendererIpc } from "../../ipc";
 import {
   persistActiveAuthToCurrentServer,
@@ -128,10 +129,13 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
       ? navigationState.backgroundLocation
       : location;
   const isToolsRoute = shellLocation.pathname === config.routeKeys.tools.path;
+  const isAIAssistantRoute =
+    shellLocation.pathname === config.routeKeys.aiAssistant.path;
   const isChatWorkspaceRoute = shellLocation.pathname.startsWith(
     config.routeKeys.myChat.path,
   );
-  const isFullHeightContentRoute = isToolsRoute || isChatWorkspaceRoute;
+  const isFullHeightContentRoute =
+    isToolsRoute || isAIAssistantRoute || isChatWorkspaceRoute;
   const navigate = useNavigate();
   const requireAuth = config.appConfig.requireAuth;
   const isElectronEnv = useGlobalStore((state) => state.runtimeEnv.isElectron);
@@ -1059,6 +1063,9 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
         </div>
       </div>
       {requireAuth && isLoggedIn ? <UnreadMessageDock /> : null}
+      {requireAuth && isLoggedIn && !isAIAssistantRoute ? (
+        <GlobalAIAssistant />
+      ) : null}
     </div>
   );
 };

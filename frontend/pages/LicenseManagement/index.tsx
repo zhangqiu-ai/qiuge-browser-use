@@ -199,7 +199,7 @@ export const LicenseManagement = () => {
         }
       >
         <div className="space-y-4">
-          <div className="rounded-2xl border border-black/5 px-5 py-4">
+          <div className="rounded-[var(--radius-lg)] border border-black/5 px-5 py-4">
             <Space direction="vertical" size={4}>
               <Title level={5} className="!mb-0">
                 {activeActivation?.package_name || "未激活"}

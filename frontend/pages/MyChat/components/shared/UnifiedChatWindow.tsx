@@ -100,6 +100,7 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
       fetchMessages,
       loadMoreMessages,
       hasMoreMessages,
+      isLoading,
       isLoadingMoreMessages,
       pendingFocusMessage,
       clearPendingFocusMessage,
@@ -270,6 +271,13 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
         return;
       }
 
+      const hasLoadedChatMessages = messages.some(
+        (message) => message.chatId === chatId,
+      );
+      if (!hasLoadedChatMessages && isLoading) {
+        return;
+      }
+
       void ensureMessageVisible(pendingFocusMessage.messageId).finally(() => {
         clearPendingFocusMessage();
       });
@@ -277,6 +285,8 @@ export const UnifiedChatWindow = memo<UnifiedChatWindowProps>(
       chatId,
       clearPendingFocusMessage,
       ensureMessageVisible,
+      isLoading,
+      messages,
       pendingFocusMessage,
     ]);
 

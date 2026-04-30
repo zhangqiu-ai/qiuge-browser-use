@@ -25,12 +25,13 @@ Read it before building or redesigning any user-facing screen.
 - Use a restrained color palette built from neutral surfaces plus one clear accent color per screen.
 - In Apple-inspired areas, prefer binary contrast: near-black on dark surfaces and soft light gray on light surfaces.
 - Keep accent blue reserved for interactive states, links, and primary actions.
-- Use rounded geometry, soft borders, layered elevation, and spacious padding instead of dense boxed layouts.
+- Use restrained rounded geometry, soft borders, layered elevation, and spacious padding instead of dense boxed layouts.
 - Use translucency and blur only when they add depth or separation. Do not overuse glass effects.
 - Favor clear contrast and clean color relationships over highly saturated palettes.
 - Let typography and spacing do most of the hierarchy work before adding decoration.
 - Preserve functional behavior when redesigning existing screens, but modernize structure, spacing, color, and component choices so the result feels intentionally designed.
-- Use Apple-like chrome where it helps: subtle translucency in top bars, soft separators, pill-shaped primary actions, and minimal ornamental borders.
+- Use Apple-like chrome where it helps: subtle translucency in top bars, soft separators, compact emphasis actions, and minimal ornamental borders.
+- Do not default every module to oversized rounded cards. Large radii are for transient or high-emphasis surfaces, not for every toolbar, table shell, or content block.
 - Keep dark sections cinematic and light sections airy when a screen benefits from narrative pacing, but keep data-heavy management views grounded and readable.
 - Treat empty states, onboarding, and splash moments as the best place for stronger visual storytelling.
 - Theme behavior must follow `docs/theme-system.md`. Do not hardcode theme colors in page code, and do not create page-local dark/light logic outside the root theme system.
@@ -45,10 +46,12 @@ Read it before building or redesigning any user-facing screen.
 
 ## Component Strategy
 
-- Use Ant Design as a baseline, but do not let it constrain the final visual language when a better modern primitive or component library fits the screen.
-- Feel free to combine or replace Ant Design pieces with modern UI primitives when they improve the result, including Radix UI, shadcn/ui-style composition, Headless UI, Ark UI, Lucide, Embla, cmdk, Recharts, or similar libraries.
+- Use HeroUI as the default component system for all new user-facing design work. New pages, new modules, and newly introduced surface primitives should start from HeroUI first.
+- Treat Ant Design as a legacy compatibility layer during migration, not as the default design source. Do not expand Ant Design usage in new screens or new feature surfaces unless the task is explicitly constrained by existing legacy infrastructure.
+- When touching an Ant Design-heavy screen, preserve behavior and ship safely, but avoid deepening the dependency by adding more Ant Design-specific visual patterns when a scoped HeroUI replacement or wrapper is reasonable.
+- Feel free to combine HeroUI with modern UI primitives when they improve the result, including Radix UI, shadcn/ui-style composition, Headless UI, Ark UI, Lucide, Embla, cmdk, Recharts, or similar libraries.
 - Keep the component tree simple and composable. Prefer reusable primitives over one-off visual hacks.
-- Choose modern primitives when they improve the composition, even if Ant Design can technically do the job.
+- Route all new design language decisions through HeroUI-compatible primitives, semantic tokens, and shared wrappers so the migration away from Ant Design keeps moving in one direction.
 
 ## Motion & Interaction
 
@@ -67,14 +70,14 @@ Read it before building or redesigning any user-facing screen.
 - Use icons, chips, and compact labels before verbose text in toolbars, lists, drawers, and dialogs.
 - Keep spacing generous enough for calm reading and fast scanning.
 - Make transitions between major screens feel continuous and spatially coherent.
-- When a screen has a lot of structure, use cards, sections, tabs, drawers, and overlays to separate intent instead of adding more text.
+- When a screen has a lot of structure, separate intent with sections, tabs, drawers, overlays, and only the cards that genuinely need surface distinction. Dense management screens can stay flatter and tighter.
 
 ## 页面配色规则
 
 - 新页面必须先归类为 `management` 或 `overview`，禁止页面自行发明第三种页面基线。
 - `management` 页面用于列表、表格、筛选、抽屉、模态、详情等业务管理场景；主画布、工具栏、主面板、空态面板都必须消费共享语义表面。
 - `overview` 页面用于仪表盘、统计总览、任务概览、跨模块摘要等场景；允许保留更强的层级变化，但仍只能使用共享 token 和共享页面原语。
-- 页面代码只能消费根主题 token、Ant Design token 或共享主题类，禁止在页面内继续写死自己的背景层级、渐变层级和暗色分支。
+- 页面代码只能消费根主题 token、HeroUI 主题能力、存量 Ant Design token（仅迁移过渡）或共享主题类，禁止在页面内继续写死自己的背景层级、渐变层级和暗色分支。
 - 允许保留的视觉特例只有三类：启动/欢迎类插画页、非业务语义的品牌映射色、聊天气泡等交互语义色；其余例外都必须进入显式 allowlist。
 - 页面交付时必须同时检查主画布、工具栏、表格头、空态、抽屉、弹层、下拉层和滚动条，不能只改主体区域。
 
@@ -96,8 +99,8 @@ Read it before building or redesigning any user-facing screen.
 - Start by defining the main surface, secondary surface, and action surface.
 - Remove every sentence, subtitle, or helper line that is not required for the task.
 - Keep the accent palette focused and intentional.
-- Prefer rounded corners, soft borders, and layered surfaces over sharp, boxed layouts.
-- Choose modern primitives when they improve the result, even if the baseline library can technically do the job.
+- Use small-to-medium corners by default. Reserve large radii for dialogs, floating callouts, onboarding, and other high-emphasis surfaces.
+- Default new surfaces and interactive components to HeroUI. If an existing area still depends on Ant Design, keep the Ant Design footprint flat or reduce it; do not make it larger.
 - Use icons and compact labels before verbose text.
 - Add motion only when it clarifies state, transition, or affordance.
 - Check both light and dark surfaces for contrast, depth, and consistency before shipping.

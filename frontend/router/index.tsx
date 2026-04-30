@@ -17,6 +17,7 @@ import {
   ContactsOutlined,
   StarOutlined,
   CompassOutlined,
+  RobotOutlined,
 } from "@ant-design/icons";
 
 // 导入自定义组件
@@ -30,6 +31,7 @@ import {
   Contacts,
   Favorites,
   Discover,
+  AIAssistant,
   Tools,
   LicenseManagement,
   Users,
@@ -271,6 +273,16 @@ export const routes: AppRoute[] = [
         requiredAnyPermissions: ["data:view", "data:manage"],
       },
     ],
+  },
+  {
+    path: config.routeKeys.aiAssistant.path,
+    key: config.routeKeys.aiAssistant.key,
+    name: config.routeKeys.aiAssistant.name,
+    icon: <RobotOutlined />,
+    element: <AIAssistant />,
+    hideInMenu: false,
+    navScope: "global",
+    requiresAuth: true,
   },
   {
     path: config.routeKeys.discover.path,
@@ -518,6 +530,7 @@ export const filterRoutesByAllowedRouteKeys = (
   const canAccess = (route: AppRoute): boolean => {
     if (route.key === config.routeKeys.auth.key) return true;
     if (
+      route.key === config.routeKeys.aiAssistant.key ||
       route.key === config.routeKeys.discover.key ||
       route.key === config.routeKeys.tools.key ||
       route.key === config.routeKeys.settings.key ||

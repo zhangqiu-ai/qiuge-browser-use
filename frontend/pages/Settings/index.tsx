@@ -88,11 +88,11 @@ const validateShortcut = (shortcut: string): boolean => {
   return hasModifier && hasMain && parts.length >= 2;
 };
 
-const sectionCardClassName = "theme-panel rounded-[24px]";
+const sectionCardClassName = "theme-panel";
 const sectionIconClassName =
-  "theme-icon-chip w-12 h-12 rounded-2xl flex items-center justify-center text-xl";
+  "theme-icon-chip w-12 h-12 rounded-[var(--radius-md)] flex items-center justify-center text-xl";
 const settingRowClassName =
-  "theme-setting-row flex items-center justify-between rounded-2xl px-5 py-4";
+  "theme-setting-row flex items-center justify-between px-5 py-4";
 
 export const Settings = () => {
   const { i18n, t } = useTranslation();
@@ -519,7 +519,7 @@ export const Settings = () => {
         </div>
 
         <div className="space-y-5">
-          <div className="theme-setting-row rounded-2xl px-5 py-4">
+          <div className="theme-setting-row px-5 py-4">
             <div className="mb-3">
               <Text strong className="block text-base">
                 {t("settingsPage.app.mainWindowShortcut")}
@@ -614,7 +614,7 @@ export const Settings = () => {
           </div>
         </div>
 
-        <div className="theme-setting-row rounded-2xl px-5 py-4 mb-5">
+        <div className="theme-setting-row mb-5 px-5 py-4">
           <div className="flex items-start justify-between gap-4">
             <div>
               <Text strong className="block text-base">
@@ -647,7 +647,7 @@ export const Settings = () => {
         </div>
 
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-          <div className="theme-setting-row rounded-2xl px-5 py-4">
+          <div className="theme-setting-row px-5 py-4">
             <Text strong className="block text-base">
               {t("settingsPage.data.backupDatabase")}
             </Text>
@@ -661,7 +661,7 @@ export const Settings = () => {
             </Button>
           </div>
 
-          <div className="theme-setting-row rounded-2xl px-5 py-4">
+          <div className="theme-setting-row px-5 py-4">
             <Text strong className="block text-base">
               {t("settingsPage.data.restoreDatabase")}
             </Text>
@@ -676,7 +676,7 @@ export const Settings = () => {
         </div>
 
         {canManageLicenses && (
-          <div className="theme-setting-row mt-5 rounded-2xl px-5 py-4 flex items-center justify-between gap-4">
+          <div className="theme-setting-row mt-5 flex items-center justify-between gap-4 px-5 py-4">
             <div>
               <Text strong className="block text-base">
                 {t("settingsPage.data.licenseManagement")}
@@ -732,7 +732,7 @@ export const Settings = () => {
           </div>
         </div>
 
-        <div className="theme-setting-row rounded-2xl px-5 py-4">
+        <div className="theme-setting-row px-5 py-4">
           <Text strong className="block text-base mb-2">
             {t("settingsPage.storage.storageRoot")}
           </Text>
@@ -797,7 +797,7 @@ export const Settings = () => {
         styles={{
           content: {
             padding: 0,
-            borderRadius: 28,
+            borderRadius: 20,
             overflow: "hidden",
             background: "var(--surface-overlay)",
             border: "1px solid var(--border-default)",
@@ -839,12 +839,12 @@ export const Settings = () => {
                       key={item.key}
                       type="button"
                       onClick={() => setActiveCategory(item.key)}
-                      className={`theme-settings-nav-item w-full text-left rounded-2xl px-4 py-4 transition-all duration-200 cursor-pointer ${
+                      className={`theme-settings-nav-item w-full cursor-pointer px-4 py-4 text-left transition-all duration-200 ${
                         active ? "is-active" : ""
                       }`}
                     >
                       <div className="flex items-center gap-3">
-                        <div className="theme-settings-nav-icon w-11 h-11 rounded-2xl flex items-center justify-center text-lg">
+                        <div className="theme-settings-nav-icon flex h-11 w-11 items-center justify-center text-lg">
                           {item.icon}
                         </div>
                         <div>

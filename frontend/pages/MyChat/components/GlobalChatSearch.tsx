@@ -13,29 +13,19 @@ import { useTranslation } from "react-i18next";
 import { chatApi } from "../../../api/slice/chat";
 import type { ChatSearchResponse } from "../../../api/slice/chat/types";
 import { useChatStore } from "../../../stores";
-
-const { Text } = Typography;
+import {
+  emptyChatSearchResults,
+  formatChatSearchTime,
+  getSearchResultSnippet,
+  renderHighlightedSearchText,
+  unwrapChatSearchResponse,
+} from "./chatSearchPresentation";
 
 interface GlobalChatSearchProps {
   onSelectChat: (chatId: string, chatType: "private" | "group") => void;
 }
 
-const emptyResults: ChatSearchResponse = {
-  conversations: [],
-  contacts: [],
-  groups: [],
-  messages: [],
-};
-
-const formatResultTime = (value?: string) => {
-  if (!value) return "";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleTimeString("zh-CN", {
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-};
+const { Text } = Typography;
 
 export const GlobalChatSearch = memo<GlobalChatSearchProps>(
   ({ onSelectChat }) => {
@@ -43,7 +33,9 @@ export const GlobalChatSearch = memo<GlobalChatSearchProps>(
     const inputRef = useRef<InputRef | null>(null);
     const containerRef = useRef<HTMLDivElement | null>(null);
     const [query, setQuery] = useState("");
-    const [results, setResults] = useState<ChatSearchResponse>(emptyResults);
+    const [results, setResults] = useState<ChatSearchResponse>(
+      emptyChatSearchResults,
+    );
     const [open, setOpen] = useState(false);
     const [isSearching, setIsSearching] = useState(false);
     const deferredValue = useDeferredValue(query);
@@ -78,7 +70,7 @@ export const GlobalChatSearch = memo<GlobalChatSearchProps>(
     useEffect(() => {
       const trimmed = deferredValue.trim();
       if (!trimmed) {
-        setResults(emptyResults);
+        setResults(emptyChatSearchResults);
         setIsSearching(false);
         return;
       }
@@ -93,13 +85,13 @@ export const GlobalChatSearch = memo<GlobalChatSearchProps>(
           });
           if (cancelled) return;
           startTransition(() => {
-            setResults(response.data);
+            setResults(unwrapChatSearchResponse(response));
             setOpen(true);
           });
         } catch {
           if (!cancelled) {
             startTransition(() => {
-              setResults(emptyResults);
+              setResults(emptyChatSearchResults);
             });
           }
         } finally {
@@ -171,11 +163,6 @@ export const GlobalChatSearch = memo<GlobalChatSearchProps>(
             }
           }}
           prefix={<SearchOutlined />}
-          suffix={
-            <span className="my-chat-list__shortcut">
-              {t("myChat.searchShortcut")}
-            </span>
-          }
           placeholder={t("myChat.searchPlaceholder")}
           className="my-chat-list__search"
           allowClear
@@ -214,14 +201,17 @@ export const GlobalChatSearch = memo<GlobalChatSearchProps>(
                           <div className="my-chat-search-panel__meta">
                             <div className="my-chat-search-panel__headline">
                               <Text className="my-chat-search-panel__title">
-                                {item.name}
+                                {renderHighlightedSearchText(item.name, query)}
                               </Text>
                               <span className="my-chat-search-panel__time">
-                                {formatResultTime(item.last_message_time)}
+                                {formatChatSearchTime(item.last_message_time)}
                               </span>
                             </div>
                             <Text className="my-chat-search-panel__desc">
-                              {item.last_message || t("common.empty.noData")}
+                              {renderHighlightedSearchText(
+                                item.last_message || t("common.empty.noData"),
+                                query,
+                              )}
                             </Text>
                           </div>
                         </button>
@@ -244,12 +234,15 @@ export const GlobalChatSearch = memo<GlobalChatSearchProps>(
                           </Avatar>
                           <div className="my-chat-search-panel__meta">
                             <Text className="my-chat-search-panel__title">
-                              {item.name}
+                              {renderHighlightedSearchText(item.name, query)}
                             </Text>
                             <Text className="my-chat-search-panel__desc">
-                              {item.username ||
-                                item.employee_id ||
-                                t("common.empty.noData")}
+                              {renderHighlightedSearchText(
+                                item.username ||
+                                  item.employee_id ||
+                                  t("common.empty.noData"),
+                                query,
+                              )}
                             </Text>
                           </div>
                         </button>
@@ -274,7 +267,7 @@ export const GlobalChatSearch = memo<GlobalChatSearchProps>(
                           </Avatar>
                           <div className="my-chat-search-panel__meta">
                             <Text className="my-chat-search-panel__title">
-                              {item.name}
+                              {renderHighlightedSearchText(item.name, query)}
                             </Text>
                             <Text className="my-chat-search-panel__desc">
                               {t("myChat.memberCount", {
@@ -309,14 +302,20 @@ export const GlobalChatSearch = memo<GlobalChatSearchProps>(
                           <div className="my-chat-search-panel__meta">
                             <div className="my-chat-search-panel__headline">
                               <Text className="my-chat-search-panel__title">
-                                {item.chat_name}
+                                {renderHighlightedSearchText(
+                                  item.chat_name,
+                                  query,
+                                )}
                               </Text>
                               <span className="my-chat-search-panel__time">
-                                {formatResultTime(item.created_at)}
+                                {formatChatSearchTime(item.created_at)}
                               </span>
                             </div>
                             <Text className="my-chat-search-panel__desc">
-                              {item.matched_text || item.content}
+                              {renderHighlightedSearchText(
+                                getSearchResultSnippet(item),
+                                query,
+                              )}
                             </Text>
                           </div>
                         </button>

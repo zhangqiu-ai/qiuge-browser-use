@@ -29,6 +29,7 @@
     "job-tasks": "Job Tasks",
     "regular-tasks": "Regular Tasks",
     "recurring-tasks": "Recurring Tasks",
+    "ai-assistant": "AI Assistant",
     "discover": "Discover",
     "tools": "Tools",
     "settings": "Settings",
@@ -104,6 +105,114 @@
       }
     },
     "openLinkFailed": "Failed to open external link"
+  },
+  "aiAssistant": {
+    "page": {
+      "hero": {
+        "title": "Hello, qiuge",
+        "subtitle": "I am your AI assistant, ready to help anytime"
+      },
+      "sidebar": {
+        "label": "AI assistant sidebar",
+        "title": "Conversation History",
+        "newChat": "New Chat",
+        "searchLabel": "Search conversations",
+        "searchPlaceholder": "Search conversations",
+        "settings": "Settings",
+        "clear": "Clear History",
+        "empty": "No matching conversations found",
+        "expand": "Expand sidebar",
+        "collapse": "Hide sidebar",
+        "actions": {
+          "newChat": "New Chat",
+          "search": "Search conversations",
+          "history": "View history",
+          "plugins": "Plugins",
+          "automations": "Automations"
+        }
+      },
+      "searchModal": {
+        "placeholder": "Search chats",
+        "commandMenu": "Command menu",
+        "recent": "Recent chats",
+        "source": "qiuge-helper"
+      },
+      "sections": {
+        "capabilities": "AI assistant capabilities"
+      },
+      "cards": {
+        "qa": {
+          "title": "Smart Q&A",
+          "description": "Answer your questions and provide practical advice"
+        },
+        "taskAnalysis": {
+          "title": "Task Analysis",
+          "description": "Analyze task status and suggest optimizations"
+        },
+        "dataInsights": {
+          "title": "Data Insights",
+          "description": "Spot data trends and uncover opportunities"
+        },
+        "inspiration": {
+          "title": "Idea Assistant",
+          "description": "Spark ideas and support content creation"
+        }
+      },
+      "recents": {
+        "todayProgress": {
+          "title": "Summarize today's tasks...",
+          "meta": "AI Assistant · 22:30"
+        },
+        "delayReason": {
+          "title": "Review delayed task reasons...",
+          "meta": "AI Assistant · Yesterday"
+        },
+        "monthlyData": {
+          "title": "Generate this month's data...",
+          "meta": "AI Assistant · 04-26"
+        },
+        "weeklyReview": {
+          "title": "Prepare the weekly meeting recap",
+          "meta": "AI Assistant · 04-25"
+        },
+        "nextWeekPlan": {
+          "title": "Suggestions for next week's plan",
+          "meta": "AI Assistant · 04-24"
+        },
+        "priorityAdvice": {
+          "title": "Analyze product priority order",
+          "meta": "AI Assistant · 04-23"
+        }
+      },
+      "composer": {
+        "label": "AI assistant input",
+        "placeholder": "Ask anything",
+        "add": "Add attachment",
+        "mode": "Reason",
+        "voice": "Voice input"
+      },
+      "disclaimer": "AI-generated content is for reference only. Please judge with actual context."
+    },
+    "floating": {
+      "title": "AI Assistant",
+      "subtitle": "How can I help?",
+      "open": "Open AI assistant",
+      "openFullPage": "Open the full AI page",
+      "enterWorkspace": "Open the AI workspace",
+      "placeholder": "Ask me anything...",
+      "you": "You · 22:30",
+      "assistantMeta": "AI Assistant · 22:30",
+      "sampleQuestion": "Summarize today's task progress",
+      "sampleAnswer": {
+        "intro": "Here is today's task progress summary:",
+        "total": "Total tasks: 3",
+        "progress": "In progress: 1",
+        "done": "Completed: 2",
+        "pending": "Pending: 2",
+        "risk": "Delayed: 1 (follow up now)",
+        "followup": "Tell me if you want the detailed list or a filtered task view."
+      }
+    }
   },
   "tools": {
     "title": "Tools",
@@ -802,6 +911,7 @@
       "refresh": "Refresh",
       "confirm": "Confirm",
       "close": "Close",
+      "minimize": "Minimize",
       "viewAll": "View All",
       "manage": "Manage"
     },
@@ -878,13 +988,26 @@
     "searchPlaceholder": "Search conversations",
     "searchConversationPlaceholder": "Search this conversation",
     "searchConversationEmpty": "Type to search matching records in the current conversation",
+    "searchConversationNoHistory": "No chat history yet",
+    "loadingHistory": "Loading chat history…",
     "searching": "Searching…",
+    "searchFindInChat": "Find in Chat",
     "searchShortcut": "Ctrl K",
     "searchSections": {
       "conversations": "Conversations",
       "contacts": "Contacts",
       "groups": "Groups",
       "messages": "Messages"
+    },
+    "searchCategories": {
+      "all": "All",
+      "files": "Files",
+      "media": "Media",
+      "links": "Links",
+      "music": "Music",
+      "miniPrograms": "Mini Programs",
+      "channels": "Channels",
+      "date": "Date"
     },
     "filters": {
       "all": "All",

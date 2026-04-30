@@ -297,7 +297,7 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
           type="primary"
           icon={<PlusOutlined />}
           onClick={() => openCreate()}
-          className="h-11 rounded-2xl px-5 font-semibold"
+          className="h-11 rounded-[var(--radius-md)] px-5 font-semibold"
         >
           {t("settingsPage.serverEntry.actions.add")}
         </Button>
@@ -315,7 +315,7 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
             <Card
               key={profile.id}
               variant="borderless"
-              className={`theme-panel theme-server-profile-card rounded-[28px] ${
+              className={`theme-panel theme-server-profile-card ${
                 isActive ? "is-active" : ""
               } ${!isActive ? "is-inactive" : ""}`}
               style={getServerProfileIconStyle(profile.iconKey, profile.mode)}
@@ -357,7 +357,7 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
                   loading={switchingProfileId === profile.id}
                   disabled={isActive}
                   onClick={() => void handleActivate(profile)}
-                  className={`h-10 rounded-2xl px-4 font-semibold ${
+                  className={`h-10 rounded-[var(--radius-md)] px-4 font-semibold ${
                     isActive ? "" : "border-0"
                   }`}
                 >
@@ -413,7 +413,7 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
         width={680}
       >
         {!editingProfile && localIPs.length > 0 ? (
-          <div className="theme-panel-subtle mb-4 rounded-2xl px-4 py-3">
+          <div className="theme-panel-subtle mb-4 px-4 py-3">
             <Text type="secondary" className="mb-2 block">
               {t("settingsPage.serverEntry.localIps")}
             </Text>

@@ -7,6 +7,7 @@ import {
   rename as renamePath,
   rm,
   stat,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import os from "node:os";
@@ -111,6 +112,20 @@ class FileAssistantTrustError extends Error {
 
 type ProgressHandler = (transferredBytes: number, totalBytes?: number) => void;
 
+type RemoteFileStat = {
+  size?: number;
+  modifiedAt?: string;
+};
+
+type RawSftpClient = {
+  utimes(
+    path: string,
+    atime: Date | number,
+    mtime: Date | number,
+    callback: (error?: Error | null) => void,
+  ): void;
+};
+
 interface ProtocolAdapter {
   readonly protocol: FileAssistantConnectionType;
   connect(site: ConnectionSitePayload): Promise<{ currentPath: string }>;
@@ -120,7 +135,8 @@ interface ProtocolAdapter {
   mkdir(remotePath: string): Promise<void>;
   rename(fromPath: string, toPath: string): Promise<void>;
   delete(targets: RenameTarget[]): Promise<void>;
-  stat(remotePath: string): Promise<{ size?: number }>;
+  stat(remotePath: string): Promise<RemoteFileStat>;
+  setModifiedTime(remotePath: string, modifiedAt: string): Promise<void>;
   uploadFile(
     localPath: string,
     remotePath: string,
@@ -172,6 +188,37 @@ const formatFsPermissions = (mode: number) =>
   `${formatModeSegment((mode >> 6) & 7)}${formatModeSegment((mode >> 3) & 7)}${formatModeSegment(mode & 7)}`;
 
 const defaultLocalPath = () => os.homedir();
+
+const parseModifiedAt = (modifiedAt: string, targetPath: string) => {
+  const parsed = new Date(modifiedAt);
+  if (Number.isNaN(parsed.getTime())) {
+    throw new Error(`Invalid modified time for ${targetPath}: ${modifiedAt}`);
+  }
+  return parsed;
+};
+
+const normalizeModifiedAt = (modifiedAt?: string | Date | number) => {
+  if (!modifiedAt) {
+    return undefined;
+  }
+  const parsed = modifiedAt instanceof Date ? modifiedAt : new Date(modifiedAt);
+  if (Number.isNaN(parsed.getTime())) {
+    return undefined;
+  }
+  return parsed.toISOString();
+};
+
+const formatFtpModifiedAt = (value: Date) => {
+  const pad = (part: number) => part.toString().padStart(2, "0");
+  return [
+    value.getUTCFullYear().toString().padStart(4, "0"),
+    pad(value.getUTCMonth() + 1),
+    pad(value.getUTCDate()),
+    pad(value.getUTCHours()),
+    pad(value.getUTCMinutes()),
+    pad(value.getUTCSeconds()),
+  ].join("");
+};
 
 const getLocalDriveEntries = async (): Promise<LocalDriveItem[]> => {
   if (process.platform !== "win32") {
@@ -257,6 +304,11 @@ const buildRemotePreviewCacheKey = (
 
 const ensureLocalDirectory = async (targetPath: string) => {
   await mkdir(targetPath, { recursive: true });
+};
+
+const setLocalModifiedTime = async (targetPath: string, modifiedAt: string) => {
+  const parsed = parseModifiedAt(modifiedAt, targetPath);
+  await utimes(targetPath, parsed, parsed);
 };
 
 const isPermissionDeniedError = (error: unknown) => {
@@ -579,12 +631,29 @@ class FtpProtocolAdapter implements ProtocolAdapter {
   }
 
   async stat(remotePath: string) {
+    const result: RemoteFileStat = {};
     try {
-      const size = await this.client.size(remotePath);
-      return { size };
+      result.size = await this.client.size(remotePath);
     } catch {
-      return {};
+      // ignore missing SIZE support
     }
+    try {
+      result.modifiedAt = (await this.client.lastMod(remotePath)).toISOString();
+    } catch {
+      // ignore missing MDTM support
+    }
+    return result;
+  }
+
+  async setModifiedTime(remotePath: string, modifiedAt: string) {
+    const ftpClient = this.client as Client & {
+      protectWhitespace: (path: string) => Promise<string>;
+    };
+    const validPath = await ftpClient.protectWhitespace(remotePath);
+    const timestamp = formatFtpModifiedAt(
+      parseModifiedAt(modifiedAt, remotePath),
+    );
+    await this.client.send(`MFMT ${timestamp} ${validPath}`);
   }
 
   async uploadFile(
@@ -764,7 +833,29 @@ class SftpProtocolAdapter implements ProtocolAdapter {
   async stat(remotePath: string) {
     this.ensureConnected();
     const info = await this.client?.stat(remotePath);
-    return { size: info?.size };
+    return {
+      size: info?.size,
+      modifiedAt: normalizeModifiedAt(info?.modifyTime),
+    };
+  }
+
+  async setModifiedTime(remotePath: string, modifiedAt: string) {
+    this.ensureConnected();
+    const sftpClient = this.client as SftpClient & { sftp?: RawSftpClient };
+    const rawSftp = sftpClient.sftp;
+    if (!rawSftp) {
+      throw new Error("SFTP connection is not established");
+    }
+    const parsed = parseModifiedAt(modifiedAt, remotePath);
+    await new Promise<void>((resolve, reject) => {
+      rawSftp.utimes(remotePath, parsed, parsed, (error) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+        resolve();
+      });
+    });
   }
 
   async uploadFile(
@@ -1900,6 +1991,78 @@ export class FileAssistantHandler {
     }
   }
 
+  private async getRemoteTransferMetadata(
+    adapter: ProtocolAdapter,
+    targetPath: string,
+  ): Promise<RemoteFileStat> {
+    const metadata: RemoteFileStat = await adapter
+      .stat(targetPath)
+      .catch(() => ({}) as RemoteFileStat);
+    if (metadata.size !== undefined && metadata.modifiedAt) {
+      return metadata;
+    }
+
+    const { parentPath, name } = getRemoteParentPath(targetPath);
+    if (!name) {
+      return metadata;
+    }
+
+    const previousPath = await adapter.pwd().catch(() => parentPath);
+    try {
+      const list = await adapter.list(parentPath);
+      const match = list.entries.find((entry) => entry.name === name);
+      return {
+        size: metadata.size ?? match?.size,
+        modifiedAt:
+          metadata.modifiedAt ?? normalizeModifiedAt(match?.modifiedAt),
+      };
+    } finally {
+      if (previousPath && previousPath !== parentPath) {
+        try {
+          await adapter.list(previousPath);
+        } catch {
+          // ignore restore failures for metadata probes
+        }
+      }
+    }
+  }
+
+  private shouldPreserveTimestamps(site?: ConnectionSitePayload) {
+    return site?.options?.preserveTimestamps !== false;
+  }
+
+  private async getTransferSourceModifiedAt(
+    task: InternalTransferQueueItem,
+    adapter: ProtocolAdapter,
+  ) {
+    if (task.direction === "upload") {
+      return (await stat(task.sourcePath)).mtime.toISOString();
+    }
+
+    const metadata = await this.getRemoteTransferMetadata(
+      adapter,
+      task.sourcePath,
+    );
+    if (!metadata.modifiedAt) {
+      throw new Error(
+        `Unable to read source modified time for remote file: ${task.sourcePath}`,
+      );
+    }
+    return metadata.modifiedAt;
+  }
+
+  private async preserveTransferredModifiedTime(
+    task: InternalTransferQueueItem,
+    adapter: ProtocolAdapter,
+    modifiedAt: string,
+  ) {
+    if (task.direction === "upload") {
+      await adapter.setModifiedTime(task.targetPath, modifiedAt);
+      return;
+    }
+    await setLocalModifiedTime(task.targetPath, modifiedAt);
+  }
+
   private async resolveFileConflict(
     task: InternalTransferQueueItem,
     adapter: ProtocolAdapter,
@@ -2027,6 +2190,7 @@ export class FileAssistantHandler {
           }
 
           const connection = await this.ensureQueueConnection(site);
+          const preserveTimestamps = this.shouldPreserveTimestamps(site);
           this.activeQueueTransfer = {
             queueItemId: currentTask.id,
             siteId: currentTask.siteId,
@@ -2036,6 +2200,12 @@ export class FileAssistantHandler {
           this.persistQueueSnapshot();
 
           if (currentTask.direction === "upload") {
+            const sourceModifiedAt = preserveTimestamps
+              ? await this.getTransferSourceModifiedAt(
+                  currentTask,
+                  connection.adapter,
+                )
+              : undefined;
             const uploadConflict = await this.resolveFileConflict(
               currentTask,
               connection.adapter,
@@ -2070,7 +2240,20 @@ export class FileAssistantHandler {
                 this.persistQueueSnapshot();
               },
             );
+            if (sourceModifiedAt) {
+              await this.preserveTransferredModifiedTime(
+                currentTask,
+                connection.adapter,
+                sourceModifiedAt,
+              );
+            }
           } else {
+            const sourceModifiedAt = preserveTimestamps
+              ? await this.getTransferSourceModifiedAt(
+                  currentTask,
+                  connection.adapter,
+                )
+              : undefined;
             const downloadConflict = await this.resolveFileConflict(
               currentTask,
               connection.adapter,
@@ -2102,6 +2285,13 @@ export class FileAssistantHandler {
                 this.persistQueueSnapshot();
               },
             );
+            if (sourceModifiedAt) {
+              await this.preserveTransferredModifiedTime(
+                currentTask,
+                connection.adapter,
+                sourceModifiedAt,
+              );
+            }
           }
 
           currentTask.status = "completed";

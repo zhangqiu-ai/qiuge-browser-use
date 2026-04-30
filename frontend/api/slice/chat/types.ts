@@ -242,6 +242,12 @@ export interface ChatSearchMessageResult {
   content: string;
   created_at: string;
   matched_text: string;
+  message_type?: MessageType;
+  file_url?: string;
+  file_name?: string;
+  file_size?: number;
+  file_type?: string;
+  reference_type?: string;
 }
 
 export interface ChatSearchResponse {

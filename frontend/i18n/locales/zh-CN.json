@@ -29,6 +29,7 @@
     "job-tasks": "工作任务",
     "regular-tasks": "常规任务",
     "recurring-tasks": "循环任务",
+    "ai-assistant": "AI 助手",
     "discover": "发现",
     "tools": "工具",
     "settings": "设置",
@@ -104,6 +105,114 @@
       }
     },
     "openLinkFailed": "打开外部链接失败"
+  },
+  "aiAssistant": {
+    "page": {
+      "hero": {
+        "title": "你好，qiuge",
+        "subtitle": "我是你的 AI 助手，随时为你提供帮助"
+      },
+      "sidebar": {
+        "label": "AI 助手侧边栏",
+        "title": "对话记录",
+        "newChat": "新建对话",
+        "searchLabel": "搜索对话",
+        "searchPlaceholder": "搜索对话",
+        "settings": "设置",
+        "clear": "清空记录",
+        "empty": "没有匹配的对话记录",
+        "expand": "展开侧边栏",
+        "collapse": "隐藏侧边栏",
+        "actions": {
+          "newChat": "新建对话",
+          "search": "搜索对话",
+          "history": "查看历史",
+          "plugins": "插件",
+          "automations": "自动化"
+        }
+      },
+      "searchModal": {
+        "placeholder": "搜索聊天",
+        "commandMenu": "命令菜单",
+        "recent": "最近聊天",
+        "source": "qiuge-helper"
+      },
+      "sections": {
+        "capabilities": "AI 助手能力"
+      },
+      "cards": {
+        "qa": {
+          "title": "智能问答",
+          "description": "解答您的问题，提供专业建议"
+        },
+        "taskAnalysis": {
+          "title": "任务分析",
+          "description": "分析任务状态，提供优化建议"
+        },
+        "dataInsights": {
+          "title": "数据洞察",
+          "description": "洞察数据趋势，发现潜在机会"
+        },
+        "inspiration": {
+          "title": "灵感助手",
+          "description": "激发创意思想，辅助内容创作"
+        }
+      },
+      "recents": {
+        "todayProgress": {
+          "title": "帮我总结一下今天...",
+          "meta": "AI 助手 · 22:30"
+        },
+        "delayReason": {
+          "title": "分析一下延期任务...",
+          "meta": "AI 助手 · 昨天"
+        },
+        "monthlyData": {
+          "title": "生成本月业务数据...",
+          "meta": "AI 助手 · 04-26"
+        },
+        "weeklyReview": {
+          "title": "团队周会纪要整理",
+          "meta": "AI 助手 · 04-25"
+        },
+        "nextWeekPlan": {
+          "title": "下周工作计划建议",
+          "meta": "AI 助手 · 04-24"
+        },
+        "priorityAdvice": {
+          "title": "产品需求优先级分析",
+          "meta": "AI 助手 · 04-23"
+        }
+      },
+      "composer": {
+        "label": "AI 助手输入框",
+        "placeholder": "有问题，尽管问",
+        "add": "添加附件",
+        "mode": "思考",
+        "voice": "语音输入"
+      },
+      "disclaimer": "AI 生成的内容仅供参考，请结合实际情况判断"
+    },
+    "floating": {
+      "title": "AI 助手",
+      "subtitle": "有什么可以帮你的吗？",
+      "open": "打开 AI 助手",
+      "openFullPage": "进入完整 AI 页面",
+      "enterWorkspace": "进入 AI 助手页面",
+      "placeholder": "有什么问题尽管问我...",
+      "you": "我 · 22:30",
+      "assistantMeta": "AI 助手 · 22:30",
+      "sampleQuestion": "帮我总结一下今天的工作任务进度",
+      "sampleAnswer": {
+        "intro": "好的，以下是今天的工作任务进度总结：",
+        "total": "总任务数：3 个",
+        "progress": "进行中：1 个",
+        "done": "已完成：2 个",
+        "pending": "等待中：2 个",
+        "risk": "已延期：1 个（请立即跟进）",
+        "followup": "如需查看详细列表或筛选指定任务，请告诉我。"
+      }
+    }
   },
   "tools": {
     "title": "工具",
@@ -802,6 +911,7 @@
       "refresh": "刷新",
       "confirm": "确认",
       "close": "关闭",
+      "minimize": "最小化",
       "viewAll": "查看全部",
       "manage": "管理"
     },
@@ -878,13 +988,26 @@
     "searchPlaceholder": "搜索会话",
     "searchConversationPlaceholder": "搜索当前聊天记录",
     "searchConversationEmpty": "输入关键词后显示当前聊天中的命中结果",
+    "searchConversationNoHistory": "暂无聊天记录",
+    "loadingHistory": "正在加载聊天记录…",
     "searching": "正在搜索…",
+    "searchFindInChat": "定位到聊天",
     "searchShortcut": "Ctrl K",
     "searchSections": {
       "conversations": "会话",
       "contacts": "联系人",
       "groups": "群聊",
       "messages": "聊天记录"
+    },
+    "searchCategories": {
+      "all": "全部",
+      "files": "文件",
+      "media": "图片视频",
+      "links": "链接",
+      "music": "音乐",
+      "miniPrograms": "小程序",
+      "channels": "频道",
+      "date": "日期"
     },
     "filters": {
       "all": "全部",

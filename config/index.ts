@@ -23,6 +23,11 @@ const config = {
       key: "discover",
       name: "menu.discover",
     },
+    aiAssistant: {
+      path: "/ai-assistant",
+      key: "ai-assistant",
+      name: "menu.ai-assistant",
+    },
     tools: {
       path: "/tools",
       key: "tools",

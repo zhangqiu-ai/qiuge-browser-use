@@ -719,14 +719,25 @@ export class ChatService {
           orderBy: { updated_at: "desc" },
         });
 
+    const messageSearchPredicates: Record<string, unknown>[] = [
+      { content: { contains: query } },
+      { file_name: { contains: query } },
+      { reference_data: { contains: query } },
+    ];
+    const searchDateRange = this.parseSearchDateRange(query);
+    if (searchDateRange) {
+      messageSearchPredicates.push({
+        created_at: {
+          gte: searchDateRange.start,
+          lt: searchDateRange.end,
+        },
+      });
+    }
+
     const messageWhere: Record<string, unknown> = {
       is_deleted: false,
       is_recalled: false,
-      OR: [
-        { content: { contains: query } },
-        { file_name: { contains: query } },
-        { reference_data: { contains: query } },
-      ],
+      OR: messageSearchPredicates,
     };
 
     if (isScopedSearch && scopedChatId && scopedChatType) {
@@ -888,10 +899,18 @@ export class ChatService {
             : null;
         const privatePeer = privatePeerId ? userMap.get(privatePeerId) : null;
         const preview = this.formatMessageSearchPreview(messageRow);
+        const referenceSearchText =
+          messageRow.reference_data &&
+          this.safeJsonObject(messageRow.reference_data)
+            ? this.flattenSearchableReferenceData(
+                this.safeJsonObject(messageRow.reference_data),
+              )
+            : "";
         const matchedText = this.extractSearchMatch(
           normalizedQuery,
           messageRow.content,
           messageRow.file_name,
+          referenceSearchText,
           preview,
         );
 
@@ -919,6 +938,12 @@ export class ChatService {
           content: preview,
           created_at: messageRow.created_at.toISOString(),
           matched_text: matchedText,
+          message_type: messageRow.message_type,
+          file_url: messageRow.file_url || undefined,
+          file_name: messageRow.file_name || undefined,
+          file_size: messageRow.file_size || undefined,
+          file_type: messageRow.file_type || undefined,
+          reference_type: messageRow.reference_type || undefined,
         };
       })
       .filter(Boolean)
@@ -2233,6 +2258,51 @@ export class ChatService {
     return query.trim().toLowerCase();
   }
 
+  private parseSearchDateRange(
+    query: string,
+  ): { start: Date; end: Date } | null {
+    const normalized = query.trim();
+    if (!normalized) return null;
+
+    const currentYear = new Date().getFullYear();
+    const patterns = [
+      /^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})(?:日)?$/,
+      /^(\d{1,2})[-/.月](\d{1,2})(?:日)?$/,
+    ];
+    const fullDateMatch = normalized.match(patterns[0]);
+    const shortDateMatch = normalized.match(patterns[1]);
+    const year = fullDateMatch
+      ? Number.parseInt(fullDateMatch[1], 10)
+      : currentYear;
+    const month = Number.parseInt(
+      (fullDateMatch || shortDateMatch)?.[fullDateMatch ? 2 : 1] || "",
+      10,
+    );
+    const day = Number.parseInt(
+      (fullDateMatch || shortDateMatch)?.[fullDateMatch ? 3 : 2] || "",
+      10,
+    );
+
+    if (
+      !Number.isInteger(year) ||
+      !Number.isInteger(month) ||
+      !Number.isInteger(day)
+    ) {
+      return null;
+    }
+    const start = new Date(year, month - 1, day);
+    if (
+      start.getFullYear() !== year ||
+      start.getMonth() !== month - 1 ||
+      start.getDate() !== day
+    ) {
+      return null;
+    }
+    const end = new Date(start);
+    end.setDate(end.getDate() + 1);
+    return { start, end };
+  }
+
   private matchesSearchText(
     normalizedQuery: string,
     ...values: Array<string | null | undefined>
@@ -2263,6 +2333,33 @@ export class ChatService {
       }
     }
     return `[${message.message_type}]`;
+  }
+
+  private flattenSearchableReferenceData(
+    value: Record<string, unknown>,
+  ): string {
+    const parts: string[] = [];
+    const visit = (item: unknown) => {
+      if (item === null || item === undefined) return;
+      if (
+        typeof item === "string" ||
+        typeof item === "number" ||
+        typeof item === "boolean"
+      ) {
+        parts.push(String(item));
+        return;
+      }
+      if (Array.isArray(item)) {
+        item.forEach(visit);
+        return;
+      }
+      if (typeof item === "object") {
+        Object.values(item as Record<string, unknown>).forEach(visit);
+      }
+    };
+
+    visit(value);
+    return parts.join(" ");
   }
 
   private extractSearchMatch(
