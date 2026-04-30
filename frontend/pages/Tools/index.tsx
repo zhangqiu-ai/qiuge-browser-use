@@ -465,6 +465,15 @@ const getFileExtension = (name: string) => {
   return matched?.[1] || "";
 };
 
+const getFileIconExtension = (name: string) => {
+  const extension = getFileExtension(name);
+  if (extension !== "lnk") {
+    return extension;
+  }
+
+  return getFileExtension(name.replace(/\.lnk$/i, "")) || extension;
+};
+
 const getPathLeafName = (value: string) =>
   value.split(/[\\/]/).filter(Boolean).pop() || value;
 
@@ -769,7 +778,7 @@ const EntryIcon = ({ entry }: { entry: EntryIconEntry }) => {
     );
   }
 
-  const extension = getFileExtension(entry.name);
+  const extension = getFileIconExtension(entry.name);
   if (["png", "jpg", "jpeg", "webp", "gif", "svg"].includes(extension)) {
     return (
       <FileImageFilled className="tools-proto-entry-icon tools-proto-entry-icon--image" />
@@ -1499,24 +1508,24 @@ export const Tools = () => {
   }, []);
 
   useEffect(() => {
-    const localIconPaths = localEntries.map((entry) => entry.path);
-    const favoriteIconPaths = fileAssistantFavorites.map(
-      (favorite) => favorite.sourcePath,
-    );
-    const localShortcutIconPaths = localPathShortcuts.map(
-      (shortcut) => shortcut.path,
-    );
+    const localIconPaths = localEntries
+      .filter((entry) => entry.kind !== "directory")
+      .map((entry) => entry.path);
+    const favoriteIconPaths = fileAssistantFavorites
+      .filter((favorite) => favorite.kind !== "directory")
+      .map((favorite) => favorite.sourcePath);
     const localDriveIconPaths = localDrives.map((drive) => drive.path);
     const previewIconPaths =
       previewSession?.sourceType !== "remote" &&
       previewPayload?.kind === "directory"
-        ? previewPayload.entries.map((entry) => entry.path)
+        ? previewPayload.entries
+            .filter((entry) => entry.kind !== "directory")
+            .map((entry) => entry.path)
         : [];
 
     requestNativeIcons([
       ...localIconPaths,
       ...favoriteIconPaths,
-      ...localShortcutIconPaths,
       ...localDriveIconPaths,
       ...previewIconPaths,
     ]);
@@ -1524,7 +1533,6 @@ export const Tools = () => {
     fileAssistantFavorites,
     localEntries,
     localDrives,
-    localPathShortcuts,
     previewPayload,
     previewSession?.sourceType,
     requestNativeIcons,
@@ -6904,7 +6912,7 @@ export const Tools = () => {
                           entry={{
                             ...entry,
                             nativeIcon:
-                              target === "local"
+                              target === "local" && entry.kind !== "directory"
                                 ? nativeIconMap[entry.path]
                                 : undefined,
                           }}
@@ -7083,7 +7091,10 @@ export const Tools = () => {
                   path: favorite.sourcePath,
                   kind: favorite.kind,
                   size: 0,
-                  nativeIcon: nativeIconMap[favorite.sourcePath],
+                  nativeIcon:
+                    favorite.kind !== "directory"
+                      ? nativeIconMap[favorite.sourcePath]
+                      : undefined,
                 }}
               />
             </span>
@@ -8113,7 +8124,8 @@ export const Tools = () => {
                             entry={{
                               ...entry,
                               nativeIcon:
-                                previewSession?.sourceType !== "remote"
+                                previewSession?.sourceType !== "remote" &&
+                                entry.kind !== "directory"
                                   ? nativeIconMap[entry.path]
                                   : undefined,
                             }}

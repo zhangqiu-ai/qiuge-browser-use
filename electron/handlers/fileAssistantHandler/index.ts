@@ -13,7 +13,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import type { TLSSocket } from "node:tls";
-import { app } from "electron";
+import { app, shell } from "electron";
 import {
   Client,
   type FileInfo,
@@ -73,6 +73,8 @@ type ListEntriesResult<T> = {
 };
 
 type NativeFileIconMap = Record<string, string>;
+
+const WINDOWS_SHORTCUT_EXTENSION = ".lnk";
 
 type RenameTarget = {
   path: string;
@@ -479,6 +481,45 @@ const getLocalEntries = async (
 
 const nativeFileIconCache = new Map<string, string>();
 
+const isWindowsDriveRoot = (filePath: string) => {
+  if (process.platform !== "win32") {
+    return false;
+  }
+
+  const resolvedPath = path.resolve(filePath);
+  return (
+    path.parse(resolvedPath).root.toLowerCase() === resolvedPath.toLowerCase()
+  );
+};
+
+const canUseNativeIconPath = async (filePath: string) => {
+  try {
+    const entryStat = await stat(filePath);
+    return !entryStat.isDirectory() || isWindowsDriveRoot(filePath);
+  } catch {
+    return true;
+  }
+};
+
+const getShortcutIconCandidates = (filePath: string) => {
+  if (
+    process.platform !== "win32" ||
+    path.extname(filePath).toLowerCase() !== WINDOWS_SHORTCUT_EXTENSION
+  ) {
+    return null;
+  }
+
+  try {
+    const shortcut = shell.readShortcutLink(filePath);
+    return [shortcut.target, shortcut.icon].filter(
+      (candidate): candidate is string => Boolean(candidate),
+    );
+  } catch (error) {
+    console.warn("Failed to resolve Windows shortcut icon:", filePath, error);
+    return [];
+  }
+};
+
 const getNativeFileIcons = async (
   filePaths: string[],
 ): Promise<NativeFileIconMap> => {
@@ -493,18 +534,32 @@ const getNativeFileIcons = async (
         return [filePath, cachedIcon] as const;
       }
 
-      try {
-        const icon = await app.getFileIcon(filePath, { size: "small" });
-        if (icon.isEmpty()) {
-          return null;
+      const shortcutCandidates = getShortcutIconCandidates(filePath);
+      const candidatePaths = shortcutCandidates ?? [filePath];
+
+      for (const candidatePath of candidatePaths) {
+        if (!(await canUseNativeIconPath(candidatePath))) {
+          continue;
         }
-        const dataUrl = icon.toDataURL();
-        nativeFileIconCache.set(filePath, dataUrl);
-        return [filePath, dataUrl] as const;
-      } catch (error) {
-        console.warn("Failed to load native file icon:", filePath, error);
-        return null;
+
+        try {
+          const icon = await app.getFileIcon(candidatePath, { size: "small" });
+          if (icon.isEmpty()) {
+            continue;
+          }
+          const dataUrl = icon.toDataURL();
+          nativeFileIconCache.set(filePath, dataUrl);
+          return [filePath, dataUrl] as const;
+        } catch (error) {
+          console.warn(
+            "Failed to load native file icon:",
+            candidatePath,
+            error,
+          );
+        }
       }
+
+      return null;
     }),
   );
 
