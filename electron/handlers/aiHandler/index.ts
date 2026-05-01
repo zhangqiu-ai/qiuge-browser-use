@@ -34,6 +34,12 @@ interface AiStreamRequest {
 interface SecretRecord {
   encrypted: string;
   updatedAt: string;
+  preview?: string;
+}
+
+interface ProviderModelInfo {
+  id: string;
+  name?: string;
 }
 
 const streamControllers = new Map<string, AbortController>();
@@ -67,6 +73,12 @@ const requireApiKey = (providerId: string): string => {
     throw new Error("当前系统不支持安全密钥解密");
   }
   return safeStorage.decryptString(Buffer.from(record.encrypted, "base64"));
+};
+
+const maskApiKey = (apiKey: string): string => {
+  const trimmed = apiKey.trim();
+  const suffix = trimmed.slice(-4);
+  return suffix ? `•••• •••• ${suffix}` : "•••• ••••";
 };
 
 const sendStreamEvent = (
@@ -308,6 +320,8 @@ const generateOpenAiImage = async (
         model: imageModel,
         prompt: request.prompt,
         size: "1024x1024",
+        quality: "auto",
+        output_format: "png",
         n: 1,
       }),
       signal,
@@ -326,10 +340,15 @@ const generateOpenAiImage = async (
     };
   }
   if (typeof image?.url === "string") {
+    const imageResponse = await fetch(image.url, { signal });
+    await assertOk(imageResponse);
+    const mimeType =
+      imageResponse.headers.get("content-type")?.split(";")[0] || "image/png";
+    const buffer = Buffer.from(await imageResponse.arrayBuffer());
     return {
       type: "image_final",
-      imageUrl: image.url,
-      mimeType: "image/png",
+      imageBase64: buffer.toString("base64"),
+      mimeType,
       revisedPrompt: image?.revised_prompt,
     };
   }
@@ -357,6 +376,67 @@ const runTextStream = async (
   await streamOpenAiCompatible(request, apiKey, signal, onDelta);
 };
 
+const normalizeProviderModels = (body: any): ProviderModelInfo[] => {
+  const source = Array.isArray(body?.data)
+    ? body.data
+    : Array.isArray(body?.models)
+      ? body.models
+      : [];
+  const seen = new Set<string>();
+
+  return source
+    .map((item: any) => {
+      const rawId =
+        typeof item === "string"
+          ? item
+          : item?.id || item?.name || item?.model || item?.model_name;
+      const id =
+        typeof rawId === "string" ? rawId.replace(/^models\//, "").trim() : "";
+      if (!id || seen.has(id)) return null;
+      seen.add(id);
+      return {
+        id,
+        name: typeof item?.display_name === "string" ? item.display_name : id,
+      };
+    })
+    .filter(Boolean) as ProviderModelInfo[];
+};
+
+const fetchOpenAiCompatibleModels = async (
+  provider: AiProviderConfig,
+  apiKey: string,
+  signal: AbortSignal,
+) => {
+  const response = await fetch(resolveEndpoint(provider, "/models"), {
+    method: "GET",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    signal,
+  });
+  await assertOk(response);
+  return normalizeProviderModels(await response.json());
+};
+
+const fetchGeminiModels = async (
+  provider: AiProviderConfig,
+  apiKey: string,
+  signal: AbortSignal,
+) => {
+  const endpoint = new URL(resolveEndpoint(provider, "/models"));
+  endpoint.searchParams.set("key", apiKey);
+  const response = await fetch(endpoint.toString(), {
+    method: "GET",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    signal,
+  });
+  await assertOk(response);
+  return normalizeProviderModels(await response.json());
+};
+
 export const aiHandler = {
   saveProviderSecret: async (providerId: string, apiKey: string) => {
     if (!safeStorage.isEncryptionAvailable()) {
@@ -370,9 +450,14 @@ export const aiHandler = {
     store[key] = {
       encrypted: safeStorage.encryptString(apiKey).toString("base64"),
       updatedAt: new Date().toISOString(),
+      preview: maskApiKey(apiKey),
     };
     appStore.set(config.appStoreKeys.aiProviderSecrets, store);
-    return { success: true, updatedAt: store[key].updatedAt };
+    return {
+      success: true,
+      updatedAt: store[key].updatedAt,
+      preview: store[key].preview,
+    };
   },
 
   deleteProviderSecret: async (providerId: string) => {
@@ -383,12 +468,47 @@ export const aiHandler = {
   },
 
   getProviderSecretStatus: async (providerId: string) => {
-    const record = getSecretStore()[getSecretStorageKey(providerId)];
+    const key = getSecretStorageKey(providerId);
+    const store = getSecretStore();
+    const record = store[key];
+    let preview = record?.preview || null;
+    if (record && !preview && safeStorage.isEncryptionAvailable()) {
+      try {
+        preview = maskApiKey(
+          safeStorage.decryptString(Buffer.from(record.encrypted, "base64")),
+        );
+        store[key] = { ...record, preview };
+        appStore.set(config.appStoreKeys.aiProviderSecrets, store);
+      } catch {
+        preview = "•••• ••••";
+      }
+    }
+
     return {
       configured: Boolean(record),
       encrypted: safeStorage.isEncryptionAvailable(),
       updatedAt: record?.updatedAt || null,
+      preview: preview || (record ? "•••• ••••" : null),
     };
+  },
+
+  fetchProviderModels: async (provider: AiProviderConfig) => {
+    const apiKey = requireApiKey(provider.id);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    try {
+      const models =
+        provider.type === "gemini"
+          ? await fetchGeminiModels(provider, apiKey, controller.signal)
+          : await fetchOpenAiCompatibleModels(
+              provider,
+              apiKey,
+              controller.signal,
+            );
+      return { success: true, models };
+    } finally {
+      clearTimeout(timer);
+    }
   },
 
   testProvider: async (provider: AiProviderConfig, model: string) => {

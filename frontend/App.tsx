@@ -10,6 +10,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { ConfigProvider } from "antd";
 import { HeroUIProvider } from "@heroui/react";
+import { Toaster } from "sonner";
 import {
   useRoutes,
   Navigate,
@@ -246,6 +247,15 @@ const App = () => {
       navigate={(path) => navigate(String(path))}
       reducedMotion="user"
     >
+      <Toaster
+        theme={isDarkMode ? "dark" : "light"}
+        position="top-right"
+        richColors
+        toastOptions={{
+          className: "qiuge-toast",
+          duration: 3200,
+        }}
+      />
       <ConfigProvider theme={appThemeConfig}>{children}</ConfigProvider>
     </HeroUIProvider>
   );

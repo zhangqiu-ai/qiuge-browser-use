@@ -115,6 +115,7 @@
       "sidebar": {
         "label": "AI assistant sidebar",
         "title": "Conversation History",
+        "subtitle": "Smart chat for focused work",
         "newChat": "New Chat",
         "searchLabel": "Search conversations",
         "searchPlaceholder": "Search conversations",
@@ -129,6 +130,15 @@
           "history": "View history",
           "plugins": "Plugins",
           "automations": "Automations"
+        },
+        "groups": {
+          "today": "Today",
+          "yesterday": "Yesterday",
+          "earlier": "Earlier"
+        },
+        "explore": {
+          "title": "Explore more",
+          "description": "Find plugins, templates, and more"
         }
       },
       "searchModal": {
@@ -186,12 +196,18 @@
       },
       "composer": {
         "label": "AI assistant input",
-        "placeholder": "Ask anything",
+        "placeholder": "Ask a question. Enter sends, Shift + Enter adds a line",
         "add": "Add attachment",
         "mode": "Reason",
-        "voice": "Voice input"
-      },
-      "disclaimer": "AI-generated content is for reference only. Please judge with actual context."
+        "voice": "Voice input",
+        "tools": {
+          "attach": "Add attachment",
+          "folder": "Choose folder",
+          "tools": "Tools",
+          "magic": "Enhance",
+          "ideas": "Prompt ideas"
+        }
+      }
     },
     "floating": {
       "title": "AI Assistant",
@@ -237,6 +253,14 @@
       "providerRequired": "Choose an available model",
       "imageProviderRequired": "This provider does not support image generation",
       "apiKeyRequired": "Configure an API Key in Settings first",
+      "copied": "Copied",
+      "copyFailed": "Copy failed",
+      "actions": {
+        "copy": "Copy",
+        "like": "Like",
+        "dislike": "Dislike",
+        "regenerate": "Regenerate"
+      },
       "modes": {
         "chat": "Chat",
         "image": "Image"
@@ -289,6 +313,12 @@
       "defaultModelGroup": "Default Model Group",
       "providerSummary": "{{provider}} models including {{models}}",
       "apiKey": "API Key",
+      "models": "Models",
+      "fetchModels": "Fetch",
+      "searchModelsPlaceholder": "Search models...",
+      "showingModels": "Showing {{count}} models (enabled first)",
+      "modelContextUnknown": "Unknown",
+      "noModels": "No models yet. Click Fetch to load them.",
       "modelLists": "Model Lists",
       "savedStatus": "All changes saved",
       "textModels": "Text Models",
@@ -306,6 +336,8 @@
         "secretSaved": "API Key encrypted and saved",
         "secretSaveFailed": "Failed to save API Key",
         "secretDeleted": "API Key deleted",
+        "modelsFetched": "Fetched {{count}} models",
+        "modelsFetchFailed": "Failed to fetch models",
         "testSuccess": "Connection test succeeded",
         "testFailed": "Connection test failed"
       }

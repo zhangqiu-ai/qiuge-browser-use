@@ -667,6 +667,7 @@ const config = {
       saveProviderSecret: "ai:saveProviderSecret",
       deleteProviderSecret: "ai:deleteProviderSecret",
       getProviderSecretStatus: "ai:getProviderSecretStatus",
+      fetchProviderModels: "ai:fetchProviderModels",
       testProvider: "ai:testProvider",
       startStream: "ai:startStream",
       cancelStream: "ai:cancelStream",

@@ -109,26 +109,36 @@
   "aiAssistant": {
     "page": {
       "hero": {
-        "title": "你好，qiuge",
+        "title": "你好",
         "subtitle": "我是你的 AI 助手，随时为你提供帮助"
       },
       "sidebar": {
         "label": "AI 助手侧边栏",
         "title": "对话记录",
-        "newChat": "新建对话",
-        "searchLabel": "搜索对话",
-        "searchPlaceholder": "搜索对话",
+        "subtitle": "智能对话，助力高效工作",
+        "newChat": "新建聊天",
+        "searchLabel": "搜索聊天",
+        "searchPlaceholder": "搜索聊天",
         "settings": "设置",
         "clear": "清空记录",
-        "empty": "没有匹配的对话记录",
+        "empty": "没有匹配的聊天记录",
         "expand": "展开侧边栏",
         "collapse": "隐藏侧边栏",
         "actions": {
-          "newChat": "新建对话",
-          "search": "搜索对话",
+          "newChat": "新建聊天",
+          "search": "搜索聊天",
           "history": "查看历史",
           "plugins": "插件",
           "automations": "自动化"
+        },
+        "groups": {
+          "today": "今天",
+          "yesterday": "昨天",
+          "earlier": "更早"
+        },
+        "explore": {
+          "title": "探索更多能力",
+          "description": "发现插件、模板和更多功能"
         }
       },
       "searchModal": {
@@ -186,12 +196,18 @@
       },
       "composer": {
         "label": "AI 助手输入框",
-        "placeholder": "有问题，尽管问",
+        "placeholder": "输入你的问题，Enter 发送，Shift + Enter 换行",
         "add": "添加附件",
         "mode": "思考",
-        "voice": "语音输入"
-      },
-      "disclaimer": "AI 生成的内容仅供参考，请结合实际情况判断"
+        "voice": "语音输入",
+        "tools": {
+          "attach": "添加附件",
+          "folder": "选择文件夹",
+          "tools": "工具",
+          "magic": "智能增强",
+          "ideas": "提示建议"
+        }
+      }
     },
     "floating": {
       "title": "AI 助手",
@@ -218,11 +234,11 @@
     "chat": {
       "title": "AI 助手",
       "subtitle": "会话历史、流式输出和图片生成",
-      "newChat": "新建对话",
+      "newChat": "新建聊天",
       "settings": "模型设置",
       "noHistory": "暂无会话",
       "noModel": "未选择模型",
-      "renamePrompt": "重命名对话",
+      "renamePrompt": "重命名聊天",
       "assistant": "AI 助手",
       "you": "我",
       "welcomeTitle": "开始一段 AI 对话",
@@ -237,6 +253,14 @@
       "providerRequired": "请选择可用模型",
       "imageProviderRequired": "当前 Provider 不支持图片生成",
       "apiKeyRequired": "请先在设置中配置 API Key",
+      "copied": "已复制",
+      "copyFailed": "复制失败",
+      "actions": {
+        "copy": "复制",
+        "like": "赞",
+        "dislike": "踩",
+        "regenerate": "重新生成"
+      },
       "modes": {
         "chat": "聊天",
         "image": "图片"
@@ -289,6 +313,12 @@
       "defaultModelGroup": "默认模型组",
       "providerSummary": "{{provider}} 模型，包括 {{models}}",
       "apiKey": "API Key",
+      "models": "Models",
+      "fetchModels": "Fetch",
+      "searchModelsPlaceholder": "搜索模型...",
+      "showingModels": "Showing {{count}} models（启用优先）",
+      "modelContextUnknown": "未知",
+      "noModels": "暂无模型，点击 Fetch 获取",
       "modelLists": "模型列表",
       "savedStatus": "所有更改已保存",
       "textModels": "文本模型",
@@ -306,6 +336,8 @@
         "secretSaved": "API Key 已加密保存",
         "secretSaveFailed": "API Key 保存失败",
         "secretDeleted": "API Key 已删除",
+        "modelsFetched": "已获取 {{count}} 个模型",
+        "modelsFetchFailed": "模型获取失败",
         "testSuccess": "连接测试成功",
         "testFailed": "连接测试失败"
       }

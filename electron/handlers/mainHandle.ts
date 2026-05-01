@@ -426,6 +426,10 @@ const mainHandle = (mainWindow: BrowserWindow) => {
     },
   );
 
+  ipcMain.handle(aiKeys.fetchProviderModels, async (_event, provider: any) => {
+    return await aiHandler.fetchProviderModels(provider);
+  });
+
   ipcMain.handle(
     aiKeys.testProvider,
     async (_event, provider: any, model: string) => {

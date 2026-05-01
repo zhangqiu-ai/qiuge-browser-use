@@ -8,7 +8,17 @@ export const DEFAULT_AI_PROVIDERS: AiProviderConfig[] = [
     baseUrl: "https://api.openai.com/v1",
     enabled: true,
     textModels: ["gpt-4.1", "gpt-5.5", "gpt-5.4"],
-    imageModels: ["gpt-image-1"],
+    imageModels: ["gpt-image-2", "gpt-image-1.5", "gpt-image-1", "dall-e-3"],
+    capabilities: { text: true, image: true },
+  },
+  {
+    id: "tuzi-openai",
+    name: "Tuzi OpenAI",
+    type: "openai-compatible",
+    baseUrl: "https://api.tu-zi.com/v1",
+    enabled: true,
+    textModels: ["gpt-5", "gpt-4.1"],
+    imageModels: ["gpt-image-2", "gpt-image-1.5", "gpt-image-1", "dall-e-3"],
     capabilities: { text: true, image: true },
   },
   {
@@ -66,8 +76,8 @@ export const DEFAULT_AI_PROVIDERS: AiProviderConfig[] = [
 export const DEFAULT_AI_MODEL_SETTINGS: AiModelSettings = {
   defaultTextProviderId: "openai",
   defaultTextModel: "gpt-4.1",
-  defaultImageProviderId: "openai",
-  defaultImageModel: "gpt-image-1",
+  defaultImageProviderId: "tuzi-openai",
+  defaultImageModel: "gpt-image-2",
   providers: DEFAULT_AI_PROVIDERS,
 };
 

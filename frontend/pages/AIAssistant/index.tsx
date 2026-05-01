@@ -11,23 +11,26 @@ import {
   AppstoreOutlined,
   BarChartOutlined,
   BulbOutlined,
-  ClockCircleOutlined,
+  CopyOutlined,
   DeleteOutlined,
-  DownOutlined,
+  DislikeOutlined,
   EditOutlined,
-  FileImageOutlined,
   FileSearchOutlined,
+  FolderOpenOutlined,
   LeftOutlined,
+  LikeOutlined,
   MessageOutlined,
   MoreOutlined,
+  PaperClipOutlined,
   PlusOutlined,
   ReloadOutlined,
   RightOutlined,
   RobotOutlined,
   SearchOutlined,
   SendOutlined,
-  SettingOutlined,
   StopOutlined,
+  ThunderboltOutlined,
+  ToolOutlined,
 } from "@ant-design/icons";
 import {
   useCallback,
@@ -69,7 +72,7 @@ type AssistantCard = {
   promptKey: string;
 };
 
-type SidebarActionKey = "newChat" | "search" | "plugins" | "automations";
+type SidebarActionKey = "newChat" | "search" | "plugins";
 
 type SidebarAction = {
   key: SidebarActionKey;
@@ -94,17 +97,16 @@ const assistantCards: AssistantCard[] = [
 const sidebarActions: SidebarAction[] = [
   { key: "newChat", icon: <EditOutlined /> },
   { key: "search", icon: <SearchOutlined /> },
-  { key: "plugins", icon: <AppstoreOutlined /> },
-  { key: "automations", icon: <ClockCircleOutlined /> },
 ];
 
 const AI_ASSISTANT_SIDEBAR_WIDTH_STORAGE_KEY = "ai_assistant_sidebar_width";
-const AI_ASSISTANT_SIDEBAR_MIN_WIDTH = 138;
-const AI_ASSISTANT_SIDEBAR_MAX_WIDTH = 420;
-const AI_ASSISTANT_SIDEBAR_DEFAULT_WIDTH = 332;
-const AI_ASSISTANT_SIDEBAR_COLLAPSED_WIDTH = 72;
-const AI_ASSISTANT_STAGE_SIDE_INSET = 8;
+const AI_ASSISTANT_SIDEBAR_MIN_WIDTH = 150;
+const AI_ASSISTANT_SIDEBAR_MAX_WIDTH = 260;
+const AI_ASSISTANT_SIDEBAR_DEFAULT_WIDTH = 200;
+const AI_ASSISTANT_SIDEBAR_COLLAPSED_WIDTH = 40;
+const AI_ASSISTANT_STAGE_SIDE_INSET = 0;
 const AI_ASSISTANT_SIDEBAR_EDGE_HOVER_RANGE = 22;
+const AI_MODEL_SETTINGS_UPDATED_EVENT = "ai-model-settings-updated";
 
 const SYSTEM_PROMPT =
   "You are QiuGe Helper's AI assistant. Answer clearly and help the user finish work inside the desktop app.";
@@ -136,7 +138,6 @@ const mergeSettings = (value?: Partial<AiModelSettings>): AiModelSettings => {
           ...(override || {}),
           capabilities: {
             ...provider.capabilities,
-            ...(override?.capabilities || {}),
           },
         };
       }),
@@ -168,6 +169,121 @@ const base64ToBlob = (base64: string, mimeType: string): Blob => {
     bytes[index] = binary.charCodeAt(index);
   }
   return new Blob([bytes], { type: mimeType });
+};
+
+const isSameCalendarDay = (left: Date, right: Date) =>
+  left.getFullYear() === right.getFullYear() &&
+  left.getMonth() === right.getMonth() &&
+  left.getDate() === right.getDate();
+
+const getYesterday = () => {
+  const date = new Date();
+  date.setDate(date.getDate() - 1);
+  return date;
+};
+
+const formatConversationTime = (value: string) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+
+  const today = new Date();
+  const yesterday = getYesterday();
+  if (isSameCalendarDay(date, today) || isSameCalendarDay(date, yesterday)) {
+    return date.toLocaleTimeString(undefined, {
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    });
+  }
+
+  return date.toLocaleDateString(undefined, { weekday: "short" });
+};
+
+const formatMessageTime = (value: string) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+
+  return date.toLocaleTimeString(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+};
+
+const isImageGenerationPrompt = (prompt: string): boolean => {
+  const normalized = prompt.trim().toLowerCase();
+  if (!normalized) return false;
+
+  const generationIntent =
+    /(生成|创建|制作|绘制|画出|画一|做一张|出一张|来一张|设计一张|文生图|generate|create|draw|illustrate|render|make|design)/i.test(
+      normalized,
+    );
+  const directVisualIntent =
+    /(绘制|画出|画一|画个|帮我画|文生图|draw|illustrate|render)/i.test(
+      normalized,
+    );
+  const visualQuantity = /(一张|一幅|张图|幅图|an image|a picture)/i.test(
+    normalized,
+  );
+  const imageSubject =
+    /(图片|图像|插画|海报|头像|壁纸|封面|照片|图标|logo|表情包|image|picture|illustration|poster|avatar|wallpaper|cover|photo|icon|meme)/i.test(
+      normalized,
+    );
+
+  return (
+    directVisualIntent || (generationIntent && (imageSubject || visualQuantity))
+  );
+};
+
+const uniqueModels = (models: string[]) =>
+  Array.from(new Set(models.map((model) => model.trim()).filter(Boolean)));
+
+const isImageModelId = (model: string) =>
+  /(image|dall[-_ ]?e|flux|stable|midjourney|ideogram|recraft|sd[-_]?|wan[-_]?)/i.test(
+    model,
+  );
+
+const getModelsForMode = (
+  provider: AiProviderConfig,
+  targetMode: AiConversationMode,
+) => {
+  const fetchedModels = (provider.fetchedModels || [])
+    .filter((model) => model.enabled !== false)
+    .map((model) => model.id);
+
+  if (targetMode === "image") {
+    const fetchedImageModels = fetchedModels.filter(isImageModelId);
+    return uniqueModels(
+      fetchedImageModels.length > 0
+        ? [...fetchedImageModels, ...provider.imageModels]
+        : provider.imageModels,
+    );
+  }
+
+  return uniqueModels(
+    provider.fetchedModels?.length
+      ? fetchedModels.filter((model) => !isImageModelId(model))
+      : provider.textModels,
+  );
+};
+
+const supportsMode = (
+  provider: AiProviderConfig | undefined,
+  targetMode: AiConversationMode,
+) =>
+  Boolean(
+    provider?.enabled &&
+      provider.capabilities[targetMode === "image" ? "image" : "text"] &&
+      getModelsForMode(provider, targetMode).length > 0,
+  );
+
+const dedupeProviders = (providers: Array<AiProviderConfig | undefined>) => {
+  const seen = new Set<string>();
+  return providers.filter((provider): provider is AiProviderConfig => {
+    if (!provider || seen.has(provider.id)) return false;
+    seen.add(provider.id);
+    return true;
+  });
 };
 
 export const AIAssistant = () => {
@@ -336,26 +452,76 @@ export const AIAssistant = () => {
     [selectedProviderId, settings.providers],
   );
 
-  const providerOptions = useMemo(
+  const modelOptions = useMemo(
     () =>
       settings.providers
         .filter((provider) =>
           mode === "image"
-            ? provider.enabled && provider.capabilities.image
-            : provider.enabled && provider.capabilities.text,
+            ? supportsMode(provider, "image")
+            : supportsMode(provider, "chat"),
         )
-        .map((provider) => ({ label: provider.name, value: provider.id })),
+        .map((provider) => {
+          const models = getModelsForMode(provider, mode);
+          return {
+            label: provider.name,
+            options: models.map((model) => ({
+              label: model,
+              value: `${provider.id}::${model}`,
+              providerId: provider.id,
+              providerName: provider.name,
+              model,
+            })),
+          };
+        })
+        .filter((group) => group.options.length > 0),
     [mode, settings.providers],
   );
 
-  const modelOptions = useMemo(() => {
-    if (!selectedProvider) return [];
-    return (
-      mode === "image"
-        ? selectedProvider.imageModels
-        : selectedProvider.textModels
-    ).map((model) => ({ label: model, value: model }));
-  }, [mode, selectedProvider]);
+  const selectedModelValue = `${selectedProviderId}::${selectedModel}`;
+
+  const conversationGroups = useMemo(() => {
+    const today = new Date();
+    const yesterday = getYesterday();
+    const groups = [
+      {
+        key: "today",
+        title: t("aiAssistant.page.sidebar.groups.today"),
+        items: [] as AiConversation[],
+      },
+      {
+        key: "yesterday",
+        title: t("aiAssistant.page.sidebar.groups.yesterday"),
+        items: [] as AiConversation[],
+      },
+      {
+        key: "earlier",
+        title: t("aiAssistant.page.sidebar.groups.earlier"),
+        items: [] as AiConversation[],
+      },
+    ];
+
+    conversations.forEach((conversation) => {
+      const date = new Date(conversation.updated_at || conversation.created_at);
+      if (Number.isNaN(date.getTime())) {
+        groups[2].items.push(conversation);
+        return;
+      }
+
+      if (isSameCalendarDay(date, today)) {
+        groups[0].items.push(conversation);
+        return;
+      }
+
+      if (isSameCalendarDay(date, yesterday)) {
+        groups[1].items.push(conversation);
+        return;
+      }
+
+      groups[2].items.push(conversation);
+    });
+
+    return groups.filter((group) => group.items.length > 0);
+  }, [conversations, t]);
 
   const filteredConversations = useMemo(() => {
     const keyword = searchModalKeyword.trim().toLowerCase();
@@ -374,6 +540,18 @@ export const AIAssistant = () => {
     const result = await aiApi.listConversations();
     setConversations(result.data);
     return result.data;
+  }, []);
+
+  const loadModelSettings = useCallback(async () => {
+    try {
+      const record = await userSettingApi.getUserSetting(AI_MODEL_SETTINGS_KEY);
+      const merged = mergeSettings(record.setting_value as AiModelSettings);
+      setSettings(merged);
+      return merged;
+    } catch {
+      setSettings(DEFAULT_AI_MODEL_SETTINGS);
+      return DEFAULT_AI_MODEL_SETTINGS;
+    }
   }, []);
 
   const openConversation = useCallback(async (conversationId: string) => {
@@ -404,16 +582,7 @@ export const AIAssistant = () => {
   useEffect(() => {
     const init = async () => {
       try {
-        let merged = DEFAULT_AI_MODEL_SETTINGS;
-        try {
-          const record = await userSettingApi.getUserSetting(
-            AI_MODEL_SETTINGS_KEY,
-          );
-          merged = mergeSettings(record.setting_value as AiModelSettings);
-        } catch {
-          merged = DEFAULT_AI_MODEL_SETTINGS;
-        }
-        setSettings(merged);
+        const merged = await loadModelSettings();
         setSelectedProviderId(merged.defaultTextProviderId);
         setSelectedModel(merged.defaultTextModel);
         const list = await loadConversations();
@@ -425,23 +594,55 @@ export const AIAssistant = () => {
       }
     };
     void init();
-  }, [loadConversations, openConversation]);
+  }, [loadConversations, loadModelSettings, openConversation]);
+
+  useEffect(() => {
+    const refreshSettings = () => {
+      void loadModelSettings();
+    };
+    const refreshSettingsWhenVisible = () => {
+      if (document.visibilityState === "visible") {
+        refreshSettings();
+      }
+    };
+
+    window.addEventListener(AI_MODEL_SETTINGS_UPDATED_EVENT, refreshSettings);
+    window.addEventListener("focus", refreshSettings);
+    document.addEventListener("visibilitychange", refreshSettingsWhenVisible);
+
+    return () => {
+      window.removeEventListener(
+        AI_MODEL_SETTINGS_UPDATED_EVENT,
+        refreshSettings,
+      );
+      window.removeEventListener("focus", refreshSettings);
+      document.removeEventListener(
+        "visibilitychange",
+        refreshSettingsWhenVisible,
+      );
+    };
+  }, [loadModelSettings]);
 
   const createConversationIfNeeded = useCallback(
-    async (prompt: string, provider: AiProviderConfig) => {
+    async (
+      prompt: string,
+      provider: AiProviderConfig,
+      conversationMode: AiConversationMode,
+      model: string,
+    ) => {
       if (currentConversationRef.current) return currentConversationRef.current;
       const title = prompt.trim().slice(0, 32) || t("aiAssistant.chat.newChat");
       const created = await aiApi.createConversation({
         title,
         provider_id: provider.id,
-        model: selectedModel,
-        mode,
+        model,
+        mode: conversationMode,
       });
       setCurrentConversation(created);
       setConversations((current) => [created, ...current]);
       return created;
     },
-    [mode, selectedModel, t],
+    [t],
   );
 
   const finishTextStream = useCallback(
@@ -563,20 +764,75 @@ export const AIAssistant = () => {
       ) {
         return;
       }
-      const provider = selectedProvider;
-      if (!provider) {
+      const textProvider = supportsMode(selectedProvider, "chat")
+        ? selectedProvider
+        : settings.providers.find(
+            (provider) => provider.id === settings.defaultTextProviderId,
+          ) ||
+          settings.providers.find((provider) => supportsMode(provider, "chat"));
+      if (!textProvider) {
         message.warning(t("aiAssistant.chat.providerRequired"));
-        return;
-      }
-      if (mode === "image" && !provider.capabilities.image) {
-        message.warning(t("aiAssistant.chat.imageProviderRequired"));
         return;
       }
 
       try {
+        const shouldGenerateImage = isImageGenerationPrompt(prompt);
+        const requestMode: AiConversationMode = shouldGenerateImage
+          ? "image"
+          : "chat";
+        let provider = textProvider;
+        let requestModel = supportsMode(selectedProvider, "chat")
+          ? selectedModel
+          : settings.defaultTextModel;
+
+        if (requestMode === "image") {
+          const defaultImageProvider = settings.providers.find(
+            (item) => item.id === settings.defaultImageProviderId,
+          );
+          const imageCandidates = dedupeProviders([
+            supportsMode(selectedProvider, "image")
+              ? selectedProvider
+              : undefined,
+            defaultImageProvider,
+            ...settings.providers,
+          ]).filter((item) => supportsMode(item, "image"));
+
+          if (imageCandidates.length === 0) {
+            message.warning(t("aiAssistant.chat.imageProviderRequired"));
+            return;
+          }
+
+          let configuredImageProvider: AiProviderConfig | null = null;
+          for (const candidate of imageCandidates) {
+            const secret = await rendererIpc.getProviderSecretStatus(
+              candidate.id,
+            );
+            if (secret?.configured) {
+              configuredImageProvider = candidate;
+              break;
+            }
+          }
+
+          provider = configuredImageProvider || imageCandidates[0];
+          const imageModels = getModelsForMode(provider, "image");
+          requestModel =
+            provider.id === settings.defaultImageProviderId &&
+            imageModels.includes(settings.defaultImageModel)
+              ? settings.defaultImageModel
+              : imageModels[0];
+        } else {
+          const textModels = getModelsForMode(textProvider, "chat");
+          if (!textModels.includes(requestModel)) {
+            requestModel = textModels[0];
+          }
+        }
+
         const secret = await rendererIpc.getProviderSecretStatus(provider.id);
         if (!secret?.configured) {
           message.warning(t("aiAssistant.chat.apiKeyRequired"));
+          setSelectedProviderId(provider.id);
+          setSelectedModel(requestModel);
+          setMode(requestMode);
           navigate(config.routeKeys.settings.path, {
             state: {
               settingsCategory: "ai",
@@ -585,36 +841,44 @@ export const AIAssistant = () => {
           return;
         }
         lastPromptRef.current = prompt;
-        const conversation = await createConversationIfNeeded(prompt, provider);
+        setSelectedProviderId(provider.id);
+        setSelectedModel(requestModel);
+        setMode(requestMode);
+        const conversation = await createConversationIfNeeded(
+          prompt,
+          provider,
+          requestMode,
+          requestModel,
+        );
         const userMessage = await aiApi.createMessage({
           conversation_id: conversation.id,
           role: "user",
           content: prompt,
           status: "completed",
           provider_id: provider.id,
-          model: selectedModel,
+          model: requestModel,
         });
         const assistantMessage = await aiApi.createMessage({
           conversation_id: conversation.id,
           role: "assistant",
           content: "",
-          status: mode === "image" ? "pending" : "streaming",
+          status: requestMode === "image" ? "pending" : "streaming",
           provider_id: provider.id,
-          model: selectedModel,
+          model: requestModel,
         });
         pendingAssistantRef.current = assistantMessage;
         setMessages((current) => [...current, userMessage, assistantMessage]);
         setDraft("");
         setStreamingText("");
-        setStreamingStatus(mode === "image" ? "image" : "streaming");
+        setStreamingStatus(requestMode === "image" ? "image" : "streaming");
         const nextStreamId = crypto.randomUUID();
         setStreamId(nextStreamId);
         await rendererIpc.startAiStream({
           streamId: nextStreamId,
           provider,
-          model: selectedModel,
-          imageModel: mode === "image" ? selectedModel : undefined,
-          mode,
+          model: requestModel,
+          imageModel: requestMode === "image" ? requestModel : undefined,
+          mode: requestMode,
           prompt,
           messages: [
             { role: "system", content: SYSTEM_PROMPT },
@@ -635,10 +899,14 @@ export const AIAssistant = () => {
     [
       createConversationIfNeeded,
       draft,
-      mode,
       navigate,
       selectedModel,
       selectedProvider,
+      settings.defaultImageModel,
+      settings.defaultImageProviderId,
+      settings.defaultTextModel,
+      settings.defaultTextProviderId,
+      settings.providers,
       streamingStatus,
       t,
     ],
@@ -682,20 +950,6 @@ export const AIAssistant = () => {
     }
   };
 
-  const changeMode = (nextMode: AiConversationMode) => {
-    setMode(nextMode);
-    const providerId =
-      nextMode === "image"
-        ? settings.defaultImageProviderId
-        : settings.defaultTextProviderId;
-    const model =
-      nextMode === "image"
-        ? settings.defaultImageModel
-        : settings.defaultTextModel;
-    setSelectedProviderId(providerId);
-    setSelectedModel(model);
-  };
-
   const openSidebar = () => {
     setIsSidebarExpanded(true);
   };
@@ -703,14 +957,6 @@ export const AIAssistant = () => {
   const openSearchModal = () => {
     setIsSearchModalOpen(true);
     setShouldFocusSearch(true);
-  };
-
-  const openSettings = () => {
-    navigate(config.routeKeys.settings.path, {
-      state: {
-        settingsCategory: "ai",
-      },
-    });
   };
 
   const handleSidebarAction = (actionKey: SidebarActionKey) => {
@@ -774,10 +1020,23 @@ export const AIAssistant = () => {
     composerInputRef.current?.focus();
   };
 
-  const activeModeLabel =
-    mode === "image"
-      ? t("aiAssistant.chat.modes.image")
-      : t("aiAssistant.page.composer.mode");
+  const copyMessageContent = async (content: string) => {
+    if (!content) return;
+
+    try {
+      await navigator.clipboard.writeText(content);
+      message.success(t("aiAssistant.chat.copied"));
+    } catch {
+      message.error(t("aiAssistant.chat.copyFailed"));
+    }
+  };
+
+  const editMessageContent = (content: string) => {
+    if (!content) return;
+
+    setDraft(content);
+    composerInputRef.current?.focus();
+  };
 
   const stageStyle = {
     gridTemplateColumns: `${isSidebarExpanded ? sidebarWidth : AI_ASSISTANT_SIDEBAR_COLLAPSED_WIDTH}px minmax(0, 1fr)`,
@@ -803,83 +1062,108 @@ export const AIAssistant = () => {
               aria-label={t("aiAssistant.page.sidebar.label")}
             >
               <div className="ai-assistant-history-panel__actions">
-                {sidebarActions.map((item) => (
-                  <button
-                    key={item.key}
-                    type="button"
-                    className="ai-assistant-history-panel__action"
-                    onClick={() => handleSidebarAction(item.key)}
-                  >
-                    <span className="ai-assistant-history-panel__action-icon">
-                      {item.icon}
-                    </span>
-                    <span>
-                      {t(`aiAssistant.page.sidebar.actions.${item.key}`)}
-                    </span>
-                  </button>
-                ))}
+                <button
+                  type="button"
+                  className="ai-assistant-history-panel__action ai-assistant-history-panel__action--primary"
+                  onClick={() => handleSidebarAction("newChat")}
+                >
+                  <span className="ai-assistant-history-panel__action-icon">
+                    <PlusOutlined />
+                  </span>
+                  <span>{t("aiAssistant.page.sidebar.actions.newChat")}</span>
+                  <kbd className="ai-assistant-history-panel__shortcut">
+                    ⌘ N
+                  </kbd>
+                </button>
+
+                <button
+                  type="button"
+                  className="ai-assistant-history-panel__action ai-assistant-history-panel__action--search"
+                  onClick={() => handleSidebarAction("search")}
+                >
+                  <span className="ai-assistant-history-panel__action-icon">
+                    <SearchOutlined />
+                  </span>
+                  <span>{t("aiAssistant.page.sidebar.actions.search")}</span>
+                  <kbd className="ai-assistant-history-panel__shortcut">
+                    ⌘ K
+                  </kbd>
+                </button>
               </div>
 
-              <p className="ai-assistant-history-panel__section-label">
-                {t("aiAssistant.page.searchModal.recent")}
-              </p>
               <div className="ai-assistant-history-panel__list">
                 {loading ? (
                   <div className="ai-assistant-history-panel__empty">
                     {t("common.status.loading")}
                   </div>
-                ) : conversations.length > 0 ? (
-                  conversations.map((conversation) => {
-                    const isActive =
-                      currentConversation?.id === conversation.id;
+                ) : conversationGroups.length > 0 ? (
+                  conversationGroups.map((group) => (
+                    <section
+                      key={group.key}
+                      className="ai-assistant-history-panel__group"
+                    >
+                      <p className="ai-assistant-history-panel__section-label">
+                        {group.title}
+                      </p>
+                      <div className="ai-assistant-history-panel__group-list">
+                        {group.items.map((conversation) => {
+                          const isActive =
+                            currentConversation?.id === conversation.id;
 
-                    return (
-                      <button
-                        key={conversation.id}
-                        type="button"
-                        className={`ai-assistant-history-item${isActive ? " is-active" : ""}`}
-                        onClick={() => void openConversation(conversation.id)}
-                      >
-                        <span className="ai-assistant-history-item__icon">
-                          <MessageOutlined />
-                        </span>
-                        <span className="ai-assistant-history-item__body">
-                          <strong>{conversation.title}</strong>
-                          <small>
-                            {conversation.model ||
-                              t("aiAssistant.chat.noModel")}
-                          </small>
-                        </span>
-                        <Dropdown
-                          menu={{
-                            items: [
-                              {
-                                key: "rename",
-                                icon: <EditOutlined />,
-                                label: t("common.actions.edit"),
-                                onClick: () =>
-                                  void renameConversation(conversation),
-                              },
-                              {
-                                key: "delete",
-                                icon: <DeleteOutlined />,
-                                label: t("common.actions.delete"),
-                                danger: true,
-                                onClick: () =>
-                                  void deleteConversation(conversation),
-                              },
-                            ],
-                          }}
-                          trigger={["click"]}
-                        >
-                          <MoreOutlined
-                            className="ai-assistant-history-item__more"
-                            onClick={(event) => event.stopPropagation()}
-                          />
-                        </Dropdown>
-                      </button>
-                    );
-                  })
+                          return (
+                            <button
+                              key={conversation.id}
+                              type="button"
+                              className={`ai-assistant-history-item${isActive ? " is-active" : ""}`}
+                              onClick={() =>
+                                void openConversation(conversation.id)
+                              }
+                            >
+                              <span className="ai-assistant-history-item__body">
+                                <strong>{conversation.title}</strong>
+                              </span>
+                              <time
+                                className="ai-assistant-history-item__time"
+                                dateTime={conversation.updated_at}
+                              >
+                                {formatConversationTime(
+                                  conversation.updated_at ||
+                                    conversation.created_at,
+                                )}
+                              </time>
+                              <Dropdown
+                                menu={{
+                                  items: [
+                                    {
+                                      key: "rename",
+                                      icon: <EditOutlined />,
+                                      label: t("common.actions.edit"),
+                                      onClick: () =>
+                                        void renameConversation(conversation),
+                                    },
+                                    {
+                                      key: "delete",
+                                      icon: <DeleteOutlined />,
+                                      label: t("common.actions.delete"),
+                                      danger: true,
+                                      onClick: () =>
+                                        void deleteConversation(conversation),
+                                    },
+                                  ],
+                                }}
+                                trigger={["click"]}
+                              >
+                                <MoreOutlined
+                                  className="ai-assistant-history-item__more"
+                                  onClick={(event) => event.stopPropagation()}
+                                />
+                              </Dropdown>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  ))
                 ) : (
                   <div className="ai-assistant-history-panel__empty">
                     {t("aiAssistant.chat.noHistory")}
@@ -889,11 +1173,21 @@ export const AIAssistant = () => {
 
               <button
                 type="button"
-                className="ai-assistant-history-panel__settings"
-                onClick={openSettings}
+                className="ai-assistant-history-panel__explore"
+                onClick={() => handleSidebarAction("plugins")}
               >
-                <SettingOutlined />
-                <span>{t("aiAssistant.page.sidebar.settings")}</span>
+                <span className="ai-assistant-history-panel__explore-icon">
+                  <AppstoreOutlined />
+                </span>
+                <span className="ai-assistant-history-panel__explore-copy">
+                  <strong>{t("aiAssistant.page.sidebar.explore.title")}</strong>
+                  <small>
+                    {t("aiAssistant.page.sidebar.explore.description")}
+                  </small>
+                </span>
+                <span className="ai-assistant-history-panel__explore-arrow">
+                  <RightOutlined />
+                </span>
               </button>
             </aside>
           ) : (
@@ -953,40 +1247,6 @@ export const AIAssistant = () => {
           <div className="ai-assistant-workspace__halo ai-assistant-workspace__halo--top" />
           <div className="ai-assistant-workspace__halo ai-assistant-workspace__halo--bottom" />
 
-          <div className="ai-assistant-model-strip">
-            <Select
-              value={mode}
-              popupMatchSelectWidth={false}
-              options={[
-                { value: "chat", label: t("aiAssistant.chat.modes.chat") },
-                { value: "image", label: t("aiAssistant.chat.modes.image") },
-              ]}
-              onChange={changeMode}
-            />
-            <Select
-              value={selectedProviderId}
-              popupMatchSelectWidth={false}
-              options={providerOptions}
-              onChange={(providerId) => {
-                const provider = settings.providers.find(
-                  (item) => item.id === providerId,
-                );
-                setSelectedProviderId(providerId);
-                setSelectedModel(
-                  (mode === "image"
-                    ? provider?.imageModels[0]
-                    : provider?.textModels[0]) || selectedModel,
-                );
-              }}
-            />
-            <Select
-              value={selectedModel}
-              popupMatchSelectWidth={false}
-              options={modelOptions}
-              onChange={setSelectedModel}
-            />
-          </div>
-
           <div className="ai-assistant-overview">
             {hasMessages ? (
               <section
@@ -998,45 +1258,131 @@ export const AIAssistant = () => {
                   const isPending = pendingAssistantRef.current?.id === item.id;
                   const content =
                     isPending && streamingText ? streamingText : item.content;
+                  const messageTime = formatMessageTime(item.created_at);
 
                   return (
                     <article
                       key={item.id}
                       className={`ai-assistant-message ai-assistant-message--${item.role}`}
                     >
-                      <div className="ai-assistant-message__avatar">
-                        {item.role === "assistant" ? <RobotOutlined /> : "U"}
-                      </div>
                       <div className="ai-assistant-message__body">
-                        <div className="ai-assistant-message__meta">
-                          <strong>
-                            {item.role === "assistant"
-                              ? t("aiAssistant.chat.assistant")
-                              : t("aiAssistant.chat.you")}
-                          </strong>
+                        <div className="ai-assistant-message__content">
                           {item.status !== "completed" ? (
-                            <Tag>
+                            <Tag className="ai-assistant-message__status">
                               {t(`aiAssistant.chat.status.${item.status}`)}
                             </Tag>
                           ) : null}
+                          {content ? (
+                            <p>{content}</p>
+                          ) : (
+                            <p className="ai-assistant-message__muted">
+                              {mode === "image"
+                                ? t("aiAssistant.chat.generatingImage")
+                                : t("aiAssistant.chat.thinking")}
+                            </p>
+                          )}
+                          {(item.assets || []).map((asset) => (
+                            <img
+                              key={asset.id}
+                              className="ai-assistant-generated-image"
+                              src={toAssetUrl(asset)}
+                              alt={asset.prompt || asset.file_name}
+                            />
+                          ))}
                         </div>
-                        {content ? (
-                          <p>{content}</p>
-                        ) : (
-                          <p className="ai-assistant-message__muted">
-                            {mode === "image"
-                              ? t("aiAssistant.chat.generatingImage")
-                              : t("aiAssistant.chat.thinking")}
-                          </p>
-                        )}
-                        {(item.assets || []).map((asset) => (
-                          <img
-                            key={asset.id}
-                            className="ai-assistant-generated-image"
-                            src={toAssetUrl(asset)}
-                            alt={asset.prompt || asset.file_name}
-                          />
-                        ))}
+
+                        <div className="ai-assistant-message__hover-row">
+                          {item.role === "assistant" ? (
+                            <div className="ai-assistant-message__actions">
+                              <Tooltip
+                                title={t("aiAssistant.chat.actions.copy")}
+                              >
+                                <button
+                                  type="button"
+                                  aria-label={t(
+                                    "aiAssistant.chat.actions.copy",
+                                  )}
+                                  onClick={() =>
+                                    void copyMessageContent(content)
+                                  }
+                                >
+                                  <CopyOutlined />
+                                </button>
+                              </Tooltip>
+                              <Tooltip
+                                title={t("aiAssistant.chat.actions.like")}
+                              >
+                                <button
+                                  type="button"
+                                  aria-label={t(
+                                    "aiAssistant.chat.actions.like",
+                                  )}
+                                >
+                                  <LikeOutlined />
+                                </button>
+                              </Tooltip>
+                              <Tooltip
+                                title={t("aiAssistant.chat.actions.dislike")}
+                              >
+                                <button
+                                  type="button"
+                                  aria-label={t(
+                                    "aiAssistant.chat.actions.dislike",
+                                  )}
+                                >
+                                  <DislikeOutlined />
+                                </button>
+                              </Tooltip>
+                              <Tooltip
+                                title={t("aiAssistant.chat.actions.regenerate")}
+                              >
+                                <button
+                                  type="button"
+                                  aria-label={t(
+                                    "aiAssistant.chat.actions.regenerate",
+                                  )}
+                                >
+                                  <ReloadOutlined />
+                                </button>
+                              </Tooltip>
+                            </div>
+                          ) : (
+                            <div className="ai-assistant-message__actions">
+                              <Tooltip
+                                title={t("aiAssistant.chat.actions.copy")}
+                              >
+                                <button
+                                  type="button"
+                                  aria-label={t(
+                                    "aiAssistant.chat.actions.copy",
+                                  )}
+                                  onClick={() =>
+                                    void copyMessageContent(content)
+                                  }
+                                >
+                                  <CopyOutlined />
+                                </button>
+                              </Tooltip>
+                              <Tooltip title={t("common.actions.edit")}>
+                                <button
+                                  type="button"
+                                  aria-label={t("common.actions.edit")}
+                                  onClick={() => editMessageContent(content)}
+                                >
+                                  <EditOutlined />
+                                </button>
+                              </Tooltip>
+                            </div>
+                          )}
+                          {messageTime ? (
+                            <time
+                              className="ai-assistant-message__time"
+                              dateTime={item.created_at}
+                            >
+                              {messageTime}
+                            </time>
+                          ) : null}
+                        </div>
                       </div>
                     </article>
                   );
@@ -1092,16 +1438,6 @@ export const AIAssistant = () => {
               className="ai-assistant-composer"
               aria-label={t("aiAssistant.page.composer.label")}
             >
-              <Tooltip title={t("aiAssistant.page.composer.add")}>
-                <button
-                  type="button"
-                  className="ai-assistant-composer__add"
-                  aria-label={t("aiAssistant.page.composer.add")}
-                >
-                  <PlusOutlined />
-                </button>
-              </Tooltip>
-
               <div className="ai-assistant-composer__field">
                 <TextArea
                   ref={composerInputRef}
@@ -1122,72 +1458,112 @@ export const AIAssistant = () => {
                 />
               </div>
 
-              <div className="ai-assistant-composer__actions">
-                <Dropdown
-                  menu={{
-                    selectedKeys: [mode],
-                    items: [
-                      {
-                        key: "chat",
-                        icon: <MessageOutlined />,
-                        label: t("aiAssistant.chat.modes.chat"),
-                        onClick: () => changeMode("chat"),
-                      },
-                      {
-                        key: "image",
-                        icon: <FileImageOutlined />,
-                        label: t("aiAssistant.chat.modes.image"),
-                        onClick: () => changeMode("image"),
-                      },
-                    ],
-                  }}
-                  trigger={["click"]}
-                >
-                  <button
-                    type="button"
-                    className="ai-assistant-composer__mode"
-                    aria-label={activeModeLabel}
-                  >
-                    <span>{activeModeLabel}</span>
-                    <DownOutlined />
-                  </button>
-                </Dropdown>
+              <div className="ai-assistant-composer__footer">
+                <div className="ai-assistant-composer__tools">
+                  {[
+                    {
+                      key: "attach",
+                      icon: <PaperClipOutlined />,
+                    },
+                    {
+                      key: "folder",
+                      icon: <FolderOpenOutlined />,
+                    },
+                    {
+                      key: "tools",
+                      icon: <ToolOutlined />,
+                    },
+                    {
+                      key: "magic",
+                      icon: <ThunderboltOutlined />,
+                    },
+                    {
+                      key: "ideas",
+                      icon: <BulbOutlined />,
+                    },
+                  ].map((item) => (
+                    <Tooltip
+                      key={item.key}
+                      title={t(`aiAssistant.page.composer.tools.${item.key}`)}
+                    >
+                      <button
+                        type="button"
+                        className="ai-assistant-composer__tool"
+                        aria-label={t(
+                          `aiAssistant.page.composer.tools.${item.key}`,
+                        )}
+                      >
+                        {item.icon}
+                      </button>
+                    </Tooltip>
+                  ))}
+                </div>
 
-                {streamingStatus === "streaming" ||
-                streamingStatus === "image" ? (
-                  <button
-                    type="button"
-                    className="ai-assistant-composer__send is-danger"
-                    onClick={stopStream}
-                    aria-label={t("common.actions.stop")}
-                  >
-                    <StopOutlined />
-                    <span>{t("common.actions.stop")}</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="ai-assistant-composer__send"
-                    onClick={() => void submitPrompt()}
-                    aria-label={t("common.actions.send")}
-                  >
-                    <span>{t("common.actions.send")}</span>
-                    <SendOutlined />
-                  </button>
-                )}
+                <div className="ai-assistant-model-strip">
+                  <Select
+                    className="ai-assistant-model-strip__select ai-assistant-model-strip__select--model"
+                    value={selectedModelValue}
+                    showSearch
+                    optionLabelProp="label"
+                    popupMatchSelectWidth={false}
+                    options={modelOptions}
+                    popupClassName="ai-assistant-model-dropdown"
+                    filterOption={(input, option) => {
+                      const keyword = input.toLowerCase();
+                      const label = String(option?.label || "").toLowerCase();
+                      const providerName = String(
+                        (option as { providerName?: string })?.providerName ||
+                          "",
+                      ).toLowerCase();
+                      return (
+                        label.includes(keyword) ||
+                        providerName.includes(keyword)
+                      );
+                    }}
+                    onChange={(_, option) => {
+                      const selectedOption = Array.isArray(option)
+                        ? option[0]
+                        : option;
+                      const nextProviderId = (
+                        selectedOption as { providerId?: string }
+                      )?.providerId;
+                      const nextModel = (selectedOption as { model?: string })
+                        ?.model;
+
+                      if (!nextProviderId || !nextModel) return;
+                      setSelectedProviderId(nextProviderId);
+                      setSelectedModel(nextModel);
+                    }}
+                  />
+                </div>
+
+                <div className="ai-assistant-composer__actions">
+                  {streamingStatus === "streaming" ||
+                  streamingStatus === "image" ? (
+                    <button
+                      type="button"
+                      className="ai-assistant-composer__send is-danger"
+                      onClick={stopStream}
+                      aria-label={t("common.actions.stop")}
+                    >
+                      <StopOutlined />
+                      <span>{t("common.actions.stop")}</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="ai-assistant-composer__send"
+                      onClick={() => void submitPrompt()}
+                      aria-label={t("common.actions.send")}
+                    >
+                      <SendOutlined />
+                      <span>{t("common.actions.send")}</span>
+                      <kbd>⌘ ↵</kbd>
+                    </button>
+                  )}
+                </div>
               </div>
             </section>
-
-            <p className="ai-assistant-disclaimer">
-              {streamingStatus !== "idle" && streamingStatus !== "error" ? (
-                <>
-                  <ReloadOutlined />{" "}
-                  {t(`aiAssistant.chat.streamingStatus.${streamingStatus}`)}
-                </>
-              ) : (
-                t("aiAssistant.page.disclaimer")
-              )}
-            </p>
           </div>
         </section>
       </div>
@@ -1216,10 +1592,6 @@ export const AIAssistant = () => {
                   bordered={false}
                 />
               </div>
-            </div>
-
-            <div className="ai-assistant-search-modal__shortcut">
-              <span>{t("aiAssistant.page.searchModal.commandMenu")}</span>
             </div>
 
             <p className="ai-assistant-search-modal__label">

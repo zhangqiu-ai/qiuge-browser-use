@@ -13,6 +13,13 @@ export type AiMessageStatus =
   | "failed"
   | "cancelled";
 
+export interface AiProviderModelConfig {
+  id: string;
+  name?: string;
+  enabled: boolean;
+  contextWindow?: string;
+}
+
 export interface AiProviderConfig {
   id: string;
   name: string;
@@ -21,6 +28,7 @@ export interface AiProviderConfig {
   enabled: boolean;
   textModels: string[];
   imageModels: string[];
+  fetchedModels?: AiProviderModelConfig[];
   capabilities: {
     text: boolean;
     image: boolean;

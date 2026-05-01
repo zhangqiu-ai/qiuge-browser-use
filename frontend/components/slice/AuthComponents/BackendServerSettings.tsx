@@ -1,17 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import {
-  Button,
-  Card,
-  Form,
-  Input,
-  Modal,
-  Space,
-  Tag,
-  Tooltip,
-  Typography,
-  message,
-} from "antd";
-import {
   CheckCircleFilled,
   DeleteOutlined,
   EditOutlined,
@@ -37,8 +25,15 @@ import {
   restoreAuthSnapshotForProfile,
 } from "../../../common/utils/slice/serverSession";
 import { myAxios } from "../../../common/utils";
-
-const { Text } = Typography;
+import {
+  UiButton,
+  UiCard,
+  UiConfirmDialog,
+  UiInput,
+  UiModal,
+  UiStatusChip,
+} from "../../../components/ui";
+import { uiToast } from "../../../components/ui/toast";
 
 interface BackendServerSettingsProps {
   visible?: boolean;
@@ -56,17 +51,29 @@ interface ServerFormData {
 
 const LOCAL_SERVER_PROFILE_ID = "local-server";
 
+const DEFAULT_FORM_DATA: ServerFormData = {
+  name: "",
+  host: "",
+  port: "8008",
+  iconKey: "global",
+};
+
 const Content = ({ onClose }: { onClose?: () => void }) => {
   const { t } = useTranslation();
-  const [form] = Form.useForm<ServerFormData>();
   const [localIPs, setLocalIPs] = useState<string[]>([]);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingProfile, setEditingProfile] = useState<ServerProfile | null>(
     null,
   );
+  const [formData, setFormData] = useState<ServerFormData>(DEFAULT_FORM_DATA);
+  const [formErrors, setFormErrors] = useState<
+    Partial<Record<keyof ServerFormData, string>>
+  >({});
   const [saving, setSaving] = useState(false);
   const [testingProfileId, setTestingProfileId] = useState<string>("");
   const [switchingProfileId, setSwitchingProfileId] = useState<string>("");
+  const [profilePendingDelete, setProfilePendingDelete] =
+    useState<ServerProfile | null>(null);
 
   const profiles = useBackendServerStore((state) => state.profiles);
   const activeServerProfileId = useBackendServerStore(
@@ -120,12 +127,14 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
   const resetEditor = () => {
     setEditorOpen(false);
     setEditingProfile(null);
-    form.resetFields();
+    setFormData(DEFAULT_FORM_DATA);
+    setFormErrors({});
   };
 
   const openCreate = (host?: string) => {
     setEditingProfile(null);
-    form.setFieldsValue({
+    setFormErrors({});
+    setFormData({
       name: host
         ? `${t("settingsPage.serverEntry.defaults.remoteName")} ${host}`
         : "",
@@ -139,7 +148,8 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
   const openEdit = (profile: ServerProfile) => {
     if (profile.id === LOCAL_SERVER_PROFILE_ID) return;
     setEditingProfile(profile);
-    form.setFieldsValue({
+    setFormErrors({});
+    setFormData({
       id: profile.id,
       name: profile.name,
       host: profile.host,
@@ -149,19 +159,46 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
     setEditorOpen(true);
   };
 
-  const handleSave = async (values: ServerFormData) => {
+  const validateForm = () => {
+    const nextErrors: Partial<Record<keyof ServerFormData, string>> = {};
+
+    if (!formData.name.trim()) {
+      nextErrors.name = t("settingsPage.serverEntry.validation.name");
+    }
+
+    if (!formData.host.trim()) {
+      nextErrors.host = t("settingsPage.serverEntry.validation.host");
+    }
+
+    if (!formData.port.trim()) {
+      nextErrors.port = t("settingsPage.serverEntry.validation.port");
+    } else if (!/^[1-9]\d{0,4}$/.test(formData.port.trim())) {
+      nextErrors.port = t("settingsPage.serverEntry.validation.portFormat");
+    }
+
+    if (!formData.iconKey) {
+      nextErrors.iconKey = t("settingsPage.serverEntry.validation.icon");
+    }
+
+    setFormErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
+  };
+
+  const handleSave = async () => {
+    if (!validateForm()) return;
+
     try {
       setSaving(true);
       await saveServerProfile({
         id: editingProfile?.id,
-        name: values.name.trim(),
+        name: formData.name.trim(),
         mode: "remote",
-        iconKey: values.iconKey,
-        host: values.host.trim(),
-        port: values.port.trim(),
+        iconKey: formData.iconKey,
+        host: formData.host.trim(),
+        port: formData.port.trim(),
         enabled: true,
       });
-      message.success(
+      uiToast.success(
         editingProfile
           ? t("settingsPage.serverEntry.messages.updated")
           : t("settingsPage.serverEntry.messages.created"),
@@ -169,31 +206,23 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
       resetEditor();
     } catch (error) {
       console.error("保存服务器失败:", error);
-      message.error(t("settingsPage.serverEntry.messages.saveFailed"));
+      uiToast.error(t("settingsPage.serverEntry.messages.saveFailed"));
     } finally {
       setSaving(false);
     }
   };
 
-  const handleDelete = (profile: ServerProfile) => {
-    Modal.confirm({
-      title: t("settingsPage.serverEntry.confirmDelete.title"),
-      content: t("settingsPage.serverEntry.confirmDelete.content", {
-        name: profile.name,
-      }),
-      okText: t("common.actions.delete"),
-      cancelText: t("common.actions.cancel"),
-      okButtonProps: { danger: true },
-      onOk: async () => {
-        try {
-          await deleteServerProfile(profile.id);
-          message.success(t("settingsPage.serverEntry.messages.deleted"));
-        } catch (error) {
-          console.error("删除服务器失败:", error);
-          message.error(t("settingsPage.serverEntry.messages.deleteFailed"));
-        }
-      },
-    });
+  const handleDelete = async () => {
+    if (!profilePendingDelete) return;
+
+    try {
+      await deleteServerProfile(profilePendingDelete.id);
+      uiToast.success(t("settingsPage.serverEntry.messages.deleted"));
+      setProfilePendingDelete(null);
+    } catch (error) {
+      console.error("删除服务器失败:", error);
+      uiToast.error(t("settingsPage.serverEntry.messages.deleteFailed"));
+    }
   };
 
   const handleTest = async (profile: ServerProfile) => {
@@ -201,9 +230,9 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
       setTestingProfileId(profile.id);
       const result = await testServerProfile(profile);
       if (result.ok) {
-        message.success(t("settingsPage.serverEntry.messages.testSuccess"));
+        uiToast.success(t("settingsPage.serverEntry.messages.testSuccess"));
       } else {
-        message.error(
+        uiToast.error(
           t("settingsPage.serverEntry.messages.testFailed", {
             message: result.message,
           }),
@@ -211,7 +240,7 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
       }
     } catch (error) {
       console.error("测试服务器失败:", error);
-      message.error(t("settingsPage.serverEntry.messages.testRequestFailed"));
+      uiToast.error(t("settingsPage.serverEntry.messages.testRequestFailed"));
     } finally {
       setTestingProfileId("");
     }
@@ -219,7 +248,7 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
 
   const handleActivate = async (profile: ServerProfile) => {
     if (profile.id === activeServerProfileId) {
-      message.info(t("workspaceShell.serverAlreadyActive"));
+      uiToast.info(t("workspaceShell.serverAlreadyActive"));
       return;
     }
 
@@ -239,14 +268,14 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
         delete myAxios.defaults.headers.common["Authorization"];
       }
 
-      message.success(
+      uiToast.success(
         t("workspaceShell.serverSwitched", { name: profile.name }),
       );
       onClose?.();
       window.location.reload();
     } catch (error) {
       console.error("切换服务器失败:", error);
-      message.error(t("workspaceShell.serverSwitchFailed"));
+      uiToast.error(t("workspaceShell.serverSwitchFailed"));
     } finally {
       setSwitchingProfileId("");
     }
@@ -262,29 +291,31 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
 
     return (
       <div className="flex flex-wrap items-center gap-2">
-        <Tag color={profile.mode === "local" ? "gold" : "blue"}>
+        <UiStatusChip tone={profile.mode === "local" ? "warning" : "primary"}>
           {profile.mode === "local"
             ? t("settingsPage.serverEntry.profile.local")
             : t("settingsPage.serverEntry.profile.remote")}
-        </Tag>
+        </UiStatusChip>
         {profile.isBuiltIn ? (
-          <Tag>{t("settingsPage.serverEntry.profile.builtIn")}</Tag>
+          <UiStatusChip>
+            {t("settingsPage.serverEntry.profile.builtIn")}
+          </UiStatusChip>
         ) : null}
-        <Tag
-          color={
+        <UiStatusChip
+          tone={
             healthStatus === "healthy"
-              ? "green"
+              ? "success"
               : healthStatus === "unreachable"
-                ? "red"
+                ? "danger"
                 : "default"
           }
         >
           {t(`workspaceShell.health.${healthStatus}`)}
-        </Tag>
+        </UiStatusChip>
         {isActive ? (
-          <Tag color="success">
+          <UiStatusChip tone="success">
             {t("settingsPage.serverEntry.profile.active")}
-          </Tag>
+          </UiStatusChip>
         ) : null}
       </div>
     );
@@ -293,14 +324,15 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
   return (
     <div className="space-y-6">
       <div className="flex justify-end">
-        <Button
-          type="primary"
-          icon={<PlusOutlined />}
-          onClick={() => openCreate()}
-          className="h-11 rounded-[var(--radius-md)] px-5 font-semibold"
+        <UiButton
+          color="primary"
+          variant="solid"
+          startContent={<PlusOutlined />}
+          onPress={() => openCreate()}
+          className="h-9 min-h-9 rounded-[var(--radius-pill)] px-4 text-[13px] font-semibold"
         >
           {t("settingsPage.serverEntry.actions.add")}
-        </Button>
+        </UiButton>
       </div>
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
@@ -312,13 +344,17 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
           );
 
           return (
-            <Card
+            <UiCard
               key={profile.id}
-              variant="borderless"
-              className={`theme-panel theme-server-profile-card ${
+              className={`theme-panel theme-server-profile-card p-5 ${
                 isActive ? "is-active" : ""
               } ${!isActive ? "is-inactive" : ""}`}
-              style={getServerProfileIconStyle(profile.iconKey, profile.mode)}
+              style={
+                getServerProfileIconStyle(
+                  profile.iconKey,
+                  profile.mode,
+                ) as CSSProperties
+              }
             >
               <div className="flex items-start gap-4">
                 <div className="theme-server-profile-card__icon">
@@ -330,18 +366,18 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="mb-2 flex flex-wrap items-center gap-2">
-                    <Text strong className="truncate text-[18px]">
+                    <div className="truncate text-[18px] font-semibold text-foreground">
                       {profile.name}
-                    </Text>
+                    </div>
                     {isActive ? (
-                      <Tag color="success">
+                      <UiStatusChip tone="success">
                         {t("settingsPage.serverEntry.profile.active")}
-                      </Tag>
+                      </UiStatusChip>
                     ) : null}
                   </div>
-                  <Text type="secondary" className="block text-[15px]">
+                  <div className="block text-[15px] text-[var(--text-secondary)]">
                     {profile.host}:{profile.port}
-                  </Text>
+                  </div>
                   <div className="mt-3">
                     {renderProfileTags(profile, false)}
                   </div>
@@ -349,205 +385,211 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
               </div>
 
               <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-                <Button
-                  type={isActive ? "default" : "primary"}
-                  icon={
+                <UiButton
+                  color={isActive ? "default" : "primary"}
+                  variant={isActive ? "flat" : "solid"}
+                  startContent={
                     isActive ? <CheckCircleFilled /> : <ThunderboltOutlined />
                   }
-                  loading={switchingProfileId === profile.id}
-                  disabled={isActive}
-                  onClick={() => void handleActivate(profile)}
-                  className={`h-10 rounded-[var(--radius-md)] px-4 font-semibold ${
-                    isActive ? "" : "border-0"
-                  }`}
+                  isLoading={switchingProfileId === profile.id}
+                  isDisabled={isActive}
+                  onPress={() => void handleActivate(profile)}
+                  className="h-8 min-h-8 rounded-[var(--radius-pill)] px-3 text-[13px] font-semibold"
                 >
                   {isActive
                     ? t("settingsPage.serverEntry.actions.active")
                     : t("settingsPage.serverEntry.actions.activate")}
-                </Button>
+                </UiButton>
                 <div className="flex flex-wrap items-center gap-2">
-                  <Tooltip title={t("settingsPage.serverEntry.actions.test")}>
-                    <Button
-                      shape="circle"
-                      icon={<SyncOutlined />}
-                      loading={testingProfileId === profile.id}
-                      onClick={() => void handleTest(profile)}
-                    />
-                  </Tooltip>
+                  <UiButton
+                    isIconOnly
+                    variant="light"
+                    aria-label={t("settingsPage.serverEntry.actions.test")}
+                    isLoading={testingProfileId === profile.id}
+                    onPress={() => void handleTest(profile)}
+                    className="h-8 min-h-8 w-8 min-w-8 rounded-full"
+                  >
+                    <SyncOutlined />
+                  </UiButton>
                   {!profile.isBuiltIn ? (
-                    <Tooltip title={t("common.actions.edit")}>
-                      <Button
-                        shape="circle"
-                        icon={<EditOutlined />}
-                        onClick={() => openEdit(profile)}
-                      />
-                    </Tooltip>
+                    <UiButton
+                      isIconOnly
+                      variant="light"
+                      aria-label={t("common.actions.edit")}
+                      onPress={() => openEdit(profile)}
+                      className="h-8 min-h-8 w-8 min-w-8 rounded-full"
+                    >
+                      <EditOutlined />
+                    </UiButton>
                   ) : null}
                   {!profile.isBuiltIn ? (
-                    <Tooltip title={t("common.actions.delete")}>
-                      <Button
-                        danger
-                        shape="circle"
-                        icon={<DeleteOutlined />}
-                        onClick={() => handleDelete(profile)}
-                      />
-                    </Tooltip>
+                    <UiButton
+                      isIconOnly
+                      variant="light"
+                      color="danger"
+                      aria-label={t("common.actions.delete")}
+                      onPress={() => setProfilePendingDelete(profile)}
+                      className="h-8 min-h-8 w-8 min-w-8 rounded-full"
+                    >
+                      <DeleteOutlined />
+                    </UiButton>
                   ) : null}
                 </div>
               </div>
-            </Card>
+            </UiCard>
           );
         })}
       </div>
 
-      <Modal
+      <UiModal
+        isOpen={editorOpen}
+        onOpenChange={(open) => {
+          if (!open) resetEditor();
+          else setEditorOpen(true);
+        }}
         title={
           editingProfile
             ? t("settingsPage.serverEntry.dialog.editTitle")
             : t("settingsPage.serverEntry.dialog.createTitle")
         }
-        open={editorOpen}
-        onCancel={resetEditor}
-        footer={null}
-        destroyOnHidden
-        width={680}
+        size="3xl"
+        footer={
+          <>
+            <UiButton variant="light" onPress={resetEditor}>
+              {t("common.actions.cancel")}
+            </UiButton>
+            <UiButton
+              color="primary"
+              variant="solid"
+              startContent={<SaveOutlined />}
+              isLoading={saving}
+              onPress={() => void handleSave()}
+            >
+              {t("common.actions.save")}
+            </UiButton>
+          </>
+        }
       >
         {!editingProfile && localIPs.length > 0 ? (
           <div className="theme-panel-subtle mb-4 px-4 py-3">
-            <Text type="secondary" className="mb-2 block">
+            <div className="mb-2 text-sm text-[var(--text-secondary)]">
               {t("settingsPage.serverEntry.localIps")}
-            </Text>
-            <Space wrap>
+            </div>
+            <div className="flex flex-wrap gap-2">
               {localIPs.map((ip) => (
-                <Tag
+                <button
                   key={ip}
-                  color="blue"
-                  className="cursor-pointer rounded-full px-3 py-1 text-sm"
-                  onClick={() => form.setFieldValue("host", ip)}
+                  type="button"
+                  className="rounded-full border border-divider px-3 py-1 text-sm text-primary transition-colors hover:bg-primary/10"
+                  onClick={() =>
+                    setFormData((current) => ({ ...current, host: ip }))
+                  }
                 >
                   {ip}
-                </Tag>
+                </button>
               ))}
-            </Space>
+            </div>
           </div>
         ) : null}
 
-        <Form
-          form={form}
-          layout="vertical"
-          initialValues={{ port: "8008", iconKey: "global" }}
-          onFinish={handleSave}
-        >
-          <Form.Item
+        <div className="space-y-4">
+          <UiInput
             label={t("settingsPage.serverEntry.form.name")}
-            name="name"
-            rules={[
-              {
-                required: true,
-                message: t("settingsPage.serverEntry.validation.name"),
-              },
-            ]}
-          >
-            <Input
-              placeholder={t("settingsPage.serverEntry.form.namePlaceholder")}
-            />
-          </Form.Item>
+            placeholder={t("settingsPage.serverEntry.form.namePlaceholder")}
+            value={formData.name}
+            onValueChange={(value) =>
+              setFormData((current) => ({ ...current, name: value }))
+            }
+            isInvalid={!!formErrors.name}
+            errorMessage={formErrors.name}
+          />
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <Form.Item
+            <UiInput
               label={t("settingsPage.serverEntry.form.host")}
-              name="host"
-              rules={[
-                {
-                  required: true,
-                  message: t("settingsPage.serverEntry.validation.host"),
-                },
-              ]}
-            >
-              <Input
-                placeholder={t("settingsPage.serverEntry.form.hostPlaceholder")}
-              />
-            </Form.Item>
-            <Form.Item
+              placeholder={t("settingsPage.serverEntry.form.hostPlaceholder")}
+              value={formData.host}
+              onValueChange={(value) =>
+                setFormData((current) => ({ ...current, host: value }))
+              }
+              isInvalid={!!formErrors.host}
+              errorMessage={formErrors.host}
+            />
+            <UiInput
               label={t("settingsPage.serverEntry.form.port")}
-              name="port"
-              rules={[
-                {
-                  required: true,
-                  message: t("settingsPage.serverEntry.validation.port"),
-                },
-                {
-                  pattern: /^[1-9]\d{0,4}$/,
-                  message: t("settingsPage.serverEntry.validation.portFormat"),
-                },
-              ]}
-            >
-              <Input placeholder="8008" maxLength={5} />
-            </Form.Item>
+              placeholder="8008"
+              value={formData.port}
+              onValueChange={(value) =>
+                setFormData((current) => ({ ...current, port: value }))
+              }
+              isInvalid={!!formErrors.port}
+              errorMessage={formErrors.port}
+            />
           </div>
 
-          <Form.Item
-            label={t("settingsPage.serverEntry.form.icon")}
-            name="iconKey"
-            rules={[
-              {
-                required: true,
-                message: t("settingsPage.serverEntry.validation.icon"),
-              },
-            ]}
-          >
-            <div className="grid grid-cols-4 gap-3 sm:grid-cols-6">
-              {SERVER_PROFILE_ICON_OPTIONS.map((option) => (
-                <Form.Item
-                  key={option.key}
-                  noStyle
-                  shouldUpdate={(prevValues, currentValues) =>
-                    prevValues.iconKey !== currentValues.iconKey
-                  }
-                >
-                  {({ getFieldValue, setFieldValue }) => {
-                    const isSelected = getFieldValue("iconKey") === option.key;
-                    return (
-                      <Tooltip key={option.key} title={t(option.labelKey)}>
-                        <button
-                          type="button"
-                          aria-label={t(option.labelKey)}
-                          className={`theme-server-icon-option min-h-[84px] justify-center ${
-                            isSelected ? "is-selected" : ""
-                          }`}
-                          style={
-                            {
-                              "--workspace-chip-accent": option.accent,
-                            } as CSSProperties
-                          }
-                          onClick={() => setFieldValue("iconKey", option.key)}
-                        >
-                          <span className="theme-server-icon-option__icon">
-                            {option.icon}
-                          </span>
-                          <span className="sr-only">{t(option.labelKey)}</span>
-                        </button>
-                      </Tooltip>
-                    );
-                  }}
-                </Form.Item>
-              ))}
+          <div>
+            <div className="mb-3 text-sm font-medium text-foreground">
+              {t("settingsPage.serverEntry.form.icon")}
             </div>
-          </Form.Item>
+            <div className="grid grid-cols-4 gap-3 sm:grid-cols-6">
+              {SERVER_PROFILE_ICON_OPTIONS.map((option) => {
+                const isSelected = formData.iconKey === option.key;
 
-          <div className="mt-6 flex justify-end gap-2">
-            <Button onClick={resetEditor}>{t("common.actions.cancel")}</Button>
-            <Button
-              type="primary"
-              icon={<SaveOutlined />}
-              htmlType="submit"
-              loading={saving}
-            >
-              {t("common.actions.save")}
-            </Button>
+                return (
+                  <button
+                    key={option.key}
+                    type="button"
+                    aria-label={t(option.labelKey)}
+                    className={`theme-server-icon-option min-h-[84px] justify-center ${
+                      isSelected ? "is-selected" : ""
+                    }`}
+                    style={
+                      {
+                        "--workspace-chip-accent": option.accent,
+                      } as CSSProperties
+                    }
+                    onClick={() =>
+                      setFormData((current) => ({
+                        ...current,
+                        iconKey: option.key,
+                      }))
+                    }
+                  >
+                    <span className="theme-server-icon-option__icon">
+                      {option.icon}
+                    </span>
+                    <span className="sr-only">{t(option.labelKey)}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {formErrors.iconKey ? (
+              <div className="mt-2 text-sm text-danger">
+                {formErrors.iconKey}
+              </div>
+            ) : null}
           </div>
-        </Form>
-      </Modal>
+        </div>
+      </UiModal>
+
+      <UiConfirmDialog
+        isOpen={!!profilePendingDelete}
+        onOpenChange={(open) => {
+          if (!open) setProfilePendingDelete(null);
+        }}
+        title={t("settingsPage.serverEntry.confirmDelete.title")}
+        description={
+          profilePendingDelete
+            ? t("settingsPage.serverEntry.confirmDelete.content", {
+                name: profilePendingDelete.name,
+              })
+            : undefined
+        }
+        confirmText={t("common.actions.delete")}
+        cancelText={t("common.actions.cancel")}
+        confirmColor="danger"
+        onConfirm={handleDelete}
+      />
     </div>
   );
 };
@@ -564,20 +606,20 @@ export const BackendServerSettings = ({
   }
 
   return (
-    <Modal
+    <UiModal
+      isOpen={visible}
+      onOpenChange={(open) => {
+        if (!open) onClose?.();
+      }}
       title={
-        <Space>
+        <div className="flex items-center gap-2">
           <SettingOutlined />
-          {t("settingsPage.workspace.title")}
-        </Space>
+          <span>{t("settingsPage.workspace.title")}</span>
+        </div>
       }
-      open={visible}
-      onCancel={onClose}
-      footer={null}
-      width={960}
-      destroyOnHidden
+      size="5xl"
     >
       <Content onClose={onClose} />
-    </Modal>
+    </UiModal>
   );
 };

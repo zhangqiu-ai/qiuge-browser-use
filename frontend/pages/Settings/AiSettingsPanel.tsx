@@ -1,31 +1,41 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button, Input, Select, Switch, Tag, Typography, message } from "antd";
 import {
   ApiOutlined,
   CheckCircleOutlined,
+  CloudDownloadOutlined,
   DeleteOutlined,
+  EyeInvisibleOutlined,
+  EyeOutlined,
   FontSizeOutlined,
-  KeyOutlined,
   PictureOutlined,
   PlusOutlined,
   RobotOutlined,
   SaveOutlined,
+  SearchOutlined,
+  ToolOutlined,
 } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 
 import { userSettingApi } from "../../api/slice/user-setting";
-import { rendererIpc } from "../../ipc";
 import {
   AI_MODEL_SETTINGS_KEY,
   DEFAULT_AI_MODEL_SETTINGS,
 } from "../../config/aiProviders";
+import {
+  UiButton,
+  UiInput,
+  UiSelect,
+  UiStatusChip,
+  UiSwitch,
+  UiToolbarInput,
+} from "../../components/ui";
+import { uiToast } from "../../components/ui/toast";
+import { rendererIpc } from "../../ipc";
 import type {
   AiModelSettings,
   AiProviderConfig,
-  AiProviderType,
+  AiProviderModelConfig,
 } from "../../types";
-
-const { Text, Title } = Typography;
 
 interface AiSettingsPanelProps {
   onClose?: () => void;
@@ -33,6 +43,7 @@ interface AiSettingsPanelProps {
 
 const DEFAULT_MODEL_PROVIDER_IDS = new Set([
   "openai",
+  "tuzi-openai",
   "deepseek",
   "glm",
   "qwen",
@@ -40,8 +51,91 @@ const DEFAULT_MODEL_PROVIDER_IDS = new Set([
   "kimi",
 ]);
 
+const AI_MODEL_SETTINGS_UPDATED_EVENT = "ai-model-settings-updated";
+
 const isDefaultModelProvider = (provider: AiProviderConfig) =>
   DEFAULT_MODEL_PROVIDER_IDS.has(provider.id);
+
+const getProviderModelItems = (
+  provider?: AiProviderConfig,
+): AiProviderModelConfig[] => {
+  if (!provider) return [];
+  if (provider.fetchedModels?.length) {
+    return provider.fetchedModels.map((model) => ({
+      ...model,
+      enabled: model.enabled !== false,
+    }));
+  }
+
+  return provider.textModels.map((model) => ({
+    id: model,
+    name: model,
+    enabled: true,
+  }));
+};
+
+const uniqueModels = (models: string[]) =>
+  Array.from(new Set(models.map((model) => model.trim()).filter(Boolean)));
+
+const isImageModelId = (model: string) =>
+  /(image|dall[-_ ]?e|flux|stable|midjourney|ideogram|recraft|sd[-_]?|wan[-_]?)/i.test(
+    model,
+  );
+
+const getEnabledProviderTextModels = (
+  provider?: AiProviderConfig,
+): string[] => {
+  if (!provider) return [];
+  if (provider.fetchedModels?.length) {
+    return uniqueModels(
+      provider.fetchedModels
+        .filter((model) => model.enabled !== false && !isImageModelId(model.id))
+        .map((model) => model.id),
+    );
+  }
+
+  return uniqueModels(provider.textModels);
+};
+
+const getEnabledProviderImageModels = (
+  provider?: AiProviderConfig,
+): string[] => {
+  if (!provider) return [];
+  if (provider.fetchedModels?.length) {
+    const fetchedImageModels = provider.fetchedModels
+      .filter((model) => model.enabled !== false && isImageModelId(model.id))
+      .map((model) => model.id);
+    if (fetchedImageModels.length > 0) {
+      return uniqueModels([...fetchedImageModels, ...provider.imageModels]);
+    }
+  }
+
+  return uniqueModels(provider.imageModels);
+};
+
+const applyProviderModelItems = (
+  provider: AiProviderConfig,
+  models: AiProviderModelConfig[],
+): AiProviderConfig => {
+  const enabledModelIds = models
+    .filter((model) => model.enabled !== false)
+    .map((model) => model.id);
+  const textModels = provider.capabilities.text
+    ? uniqueModels(enabledModelIds.filter((model) => !isImageModelId(model)))
+    : provider.textModels;
+  const fetchedImageModels = enabledModelIds.filter(isImageModelId);
+  const imageModels =
+    provider.capabilities.image && fetchedImageModels.length > 0
+      ? uniqueModels([...fetchedImageModels, ...provider.imageModels])
+      : provider.imageModels;
+
+  return {
+    ...provider,
+    fetchedModels: models,
+    textModels,
+    imageModels,
+  };
+};
 
 const mergeSettings = (value?: Partial<AiModelSettings>): AiModelSettings => {
   const customProviders = (value?.providers || []).filter(
@@ -58,7 +152,6 @@ const mergeSettings = (value?: Partial<AiModelSettings>): AiModelSettings => {
       ...(customizedBuiltIns.get(provider.id) || {}),
       capabilities: {
         ...provider.capabilities,
-        ...(customizedBuiltIns.get(provider.id)?.capabilities || {}),
       },
     })),
     ...customProviders,
@@ -79,10 +172,13 @@ const mergeSettings = (value?: Partial<AiModelSettings>): AiModelSettings => {
     providers[0];
   const defaultTextModel =
     value?.defaultTextModel &&
-    defaultTextProvider?.textModels.includes(value.defaultTextModel)
+    getEnabledProviderTextModels(defaultTextProvider).includes(
+      value.defaultTextModel,
+    )
       ? value.defaultTextModel
-      : defaultTextProvider?.textModels[0] ||
+      : getEnabledProviderTextModels(defaultTextProvider)[0] ||
         DEFAULT_AI_MODEL_SETTINGS.defaultTextModel;
+
   const defaultImageProviderId =
     value?.defaultImageProviderId &&
     providers.some(
@@ -98,9 +194,11 @@ const mergeSettings = (value?: Partial<AiModelSettings>): AiModelSettings => {
     providers.find((provider) => provider.capabilities.image);
   const defaultImageModel =
     value?.defaultImageModel &&
-    defaultImageProvider?.imageModels.includes(value.defaultImageModel)
+    getEnabledProviderImageModels(defaultImageProvider).includes(
+      value.defaultImageModel,
+    )
       ? value.defaultImageModel
-      : defaultImageProvider?.imageModels[0] ||
+      : getEnabledProviderImageModels(defaultImageProvider)[0] ||
         DEFAULT_AI_MODEL_SETTINGS.defaultImageModel;
 
   return {
@@ -114,19 +212,6 @@ const mergeSettings = (value?: Partial<AiModelSettings>): AiModelSettings => {
   };
 };
 
-const providerTypeOptions: Array<{ value: AiProviderType; label: string }> = [
-  { value: "openai-compatible", label: "OpenAI Compatible" },
-  { value: "openai", label: "OpenAI Responses" },
-  { value: "anthropic", label: "Anthropic" },
-  { value: "gemini", label: "Gemini" },
-];
-
-const splitModels = (value: string): string[] =>
-  value
-    .split(",")
-    .map((item) => item.trim())
-    .filter(Boolean);
-
 export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
   const { t } = useTranslation();
   const [settings, setSettings] = useState<AiModelSettings>(
@@ -134,20 +219,32 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
   );
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [secretStatus, setSecretStatus] = useState<
-    Record<
-      string,
-      { configured: boolean; encrypted: boolean; updatedAt?: string }
-    >
-  >({});
-  const [secretDrafts, setSecretDrafts] = useState<Record<string, string>>({});
-  const [testingProviderId, setTestingProviderId] = useState<string | null>(
-    null,
-  );
+  const [providerSearch, setProviderSearch] = useState("");
+  const [modelSearch, setModelSearch] = useState<Record<string, string>>({});
   const [selectedProviderId, setSelectedProviderId] = useState(
     DEFAULT_AI_MODEL_SETTINGS.defaultTextProviderId,
   );
-  const [providerSearch, setProviderSearch] = useState("");
+  const [testingProviderId, setTestingProviderId] = useState<string | null>(
+    null,
+  );
+  const [fetchingModelsProviderId, setFetchingModelsProviderId] = useState<
+    string | null
+  >(null);
+  const [secretDrafts, setSecretDrafts] = useState<Record<string, string>>({});
+  const [secretVisibility, setSecretVisibility] = useState<
+    Record<string, boolean>
+  >({});
+  const [secretStatus, setSecretStatus] = useState<
+    Record<
+      string,
+      {
+        configured: boolean;
+        encrypted: boolean;
+        updatedAt?: string | null;
+        preview?: string | null;
+      }
+    >
+  >({});
   const [saveNoticeVisible, setSaveNoticeVisible] = useState(false);
   const saveNoticeTimerRef = useRef<number | null>(null);
 
@@ -161,6 +258,7 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
       ),
     [settings.providers],
   );
+
   const enabledImageProviders = useMemo(
     () =>
       settings.providers.filter(
@@ -171,9 +269,11 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
       ),
     [settings.providers],
   );
+
   const filteredProviders = useMemo(() => {
     const keyword = providerSearch.trim().toLowerCase();
     if (!keyword) return settings.providers;
+
     return settings.providers.filter((provider) =>
       [provider.name, provider.type, provider.baseUrl]
         .join(" ")
@@ -181,6 +281,7 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
         .includes(keyword),
     );
   }, [providerSearch, settings.providers]);
+
   const selectedProvider = useMemo(
     () =>
       settings.providers.find(
@@ -188,6 +289,7 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
       ) || settings.providers[0],
     [selectedProviderId, settings.providers],
   );
+
   const selectedTextProvider = useMemo(
     () =>
       settings.providers.find(
@@ -195,6 +297,7 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
       ),
     [settings.defaultTextProviderId, settings.providers],
   );
+
   const selectedImageProvider = useMemo(
     () =>
       settings.providers.find(
@@ -202,15 +305,33 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
       ),
     [settings.defaultImageProviderId, settings.providers],
   );
-  const selectedProviderTypeLabel = useMemo(
-    () =>
-      selectedProvider
-        ? providerTypeOptions.find(
-            (option) => option.value === selectedProvider.type,
-          )?.label || selectedProvider.type
-        : "",
-    [selectedProvider],
-  );
+
+  const selectedProviderModels = useMemo(() => {
+    const models = getProviderModelItems(selectedProvider);
+    const keyword = (modelSearch[selectedProvider?.id || ""] || "")
+      .trim()
+      .toLowerCase();
+    const filteredModels = keyword
+      ? models.filter((model) =>
+          [model.id, model.name, model.contextWindow]
+            .filter(Boolean)
+            .join(" ")
+            .toLowerCase()
+            .includes(keyword),
+        )
+      : models;
+
+    return [...filteredModels].sort((first, second) => {
+      if (first.enabled === second.enabled) {
+        return first.id.localeCompare(second.id);
+      }
+      return first.enabled ? -1 : 1;
+    });
+  }, [modelSearch, selectedProvider]);
+
+  const selectedProviderModelCount =
+    getProviderModelItems(selectedProvider).length;
+
   useEffect(() => {
     const load = async () => {
       try {
@@ -224,6 +345,7 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
         setLoading(false);
       }
     };
+
     void load();
   }, []);
 
@@ -237,6 +359,7 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
       );
       setSecretStatus(Object.fromEntries(pairs));
     };
+
     void loadStatuses();
   }, [settings.providers]);
 
@@ -288,64 +411,81 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
         setting_value: settings,
         description: "AI model provider settings",
       });
+      window.dispatchEvent(new Event(AI_MODEL_SETTINGS_UPDATED_EVENT));
       showSavedIndicator();
     } catch {
-      message.error(t("aiAssistant.settings.messages.saveFailed"));
+      uiToast.error(t("aiAssistant.settings.messages.saveFailed"));
     } finally {
       setSaving(false);
     }
   };
 
-  const saveSecret = async (providerId: string) => {
+  const saveSecret = async (
+    providerId: string,
+    options?: { silentEmpty?: boolean },
+  ) => {
     const draft = secretDrafts[providerId]?.trim();
     if (!draft) {
-      message.warning(t("aiAssistant.settings.messages.apiKeyRequired"));
-      return;
+      if (!options?.silentEmpty) {
+        uiToast.warning(t("aiAssistant.settings.messages.apiKeyRequired"));
+      }
+      return false;
     }
+
     const result = await rendererIpc.saveProviderSecret(providerId, draft);
     if (!result?.success) {
-      message.error(
+      uiToast.error(
         result?.message || t("aiAssistant.settings.messages.secretSaveFailed"),
       );
-      return;
+      return false;
     }
-    setSecretDrafts((current) => ({ ...current, [providerId]: "" }));
+
+    setSecretDrafts((current) => {
+      const next = { ...current };
+      delete next[providerId];
+      return next;
+    });
     setSecretStatus((current) => ({
       ...current,
       [providerId]: {
         configured: true,
         encrypted: true,
         updatedAt: result.updatedAt,
+        preview: result.preview,
       },
     }));
-    message.success(t("aiAssistant.settings.messages.secretSaved"));
+    uiToast.success(t("aiAssistant.settings.messages.secretSaved"));
+    return true;
   };
 
-  const deleteSecret = async (providerId: string) => {
-    await rendererIpc.deleteProviderSecret(providerId);
-    setSecretStatus((current) => ({
-      ...current,
-      [providerId]: {
-        configured: false,
-        encrypted: current[providerId]?.encrypted ?? true,
-      },
-    }));
-    message.success(t("aiAssistant.settings.messages.secretDeleted"));
+  const commitSecretDraft = (providerId: string) => {
+    if (secretDrafts[providerId] == null) return;
+    if (!secretDrafts[providerId].trim()) {
+      setSecretDrafts((current) => {
+        const next = { ...current };
+        delete next[providerId];
+        return next;
+      });
+      return;
+    }
+    void saveSecret(providerId, { silentEmpty: true });
   };
 
   const testProvider = async (provider: AiProviderConfig) => {
-    const model = provider.textModels[0] || settings.defaultTextModel;
+    const model =
+      getEnabledProviderTextModels(provider)[0] || settings.defaultTextModel;
     if (!model) return;
+
     try {
       setTestingProviderId(provider.id);
       const result = await rendererIpc.testProvider(provider, model);
       if (result?.success) {
-        message.success(t("aiAssistant.settings.messages.testSuccess"));
+        uiToast.success(t("aiAssistant.settings.messages.testSuccess"));
       } else {
-        message.error(t("aiAssistant.settings.messages.testFailed"));
+        uiToast.error(t("aiAssistant.settings.messages.testFailed"));
       }
     } catch (error: any) {
-      message.error(
+      uiToast.error(
         error?.message || t("aiAssistant.settings.messages.testFailed"),
       );
     } finally {
@@ -353,7 +493,93 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
     }
   };
 
-  const addCustomProvider = (providerName?: string) => {
+  const fetchProviderModels = async (provider: AiProviderConfig) => {
+    try {
+      setFetchingModelsProviderId(provider.id);
+      if (secretDrafts[provider.id]?.trim()) {
+        const saved = await saveSecret(provider.id, { silentEmpty: true });
+        if (!saved) return;
+      }
+      const result = await rendererIpc.fetchProviderModels(provider);
+      if (!result?.success) {
+        uiToast.error(
+          result?.message ||
+            t("aiAssistant.settings.messages.modelsFetchFailed"),
+        );
+        return;
+      }
+
+      const existingModels = new Map(
+        getProviderModelItems(provider).map((model) => [model.id, model]),
+      );
+      const fetchedModels = (
+        (result.models || []) as Array<{
+          id: string;
+          name?: string;
+        }>
+      )
+        .filter((model) => model.id)
+        .map((model) => ({
+          id: model.id,
+          name: model.name || model.id,
+          enabled: existingModels.get(model.id)?.enabled ?? true,
+          contextWindow: existingModels.get(model.id)?.contextWindow,
+        }));
+
+      setSettings((current) => ({
+        ...current,
+        providers: current.providers.map((item) =>
+          item.id === provider.id
+            ? applyProviderModelItems(item, fetchedModels)
+            : item,
+        ),
+      }));
+      uiToast.success(
+        t("aiAssistant.settings.messages.modelsFetched", {
+          count: fetchedModels.length,
+        }),
+      );
+    } catch (error: any) {
+      uiToast.error(
+        error?.message || t("aiAssistant.settings.messages.modelsFetchFailed"),
+      );
+    } finally {
+      setFetchingModelsProviderId(null);
+    }
+  };
+
+  const toggleProviderModel = (
+    providerId: string,
+    modelId: string,
+    enabled: boolean,
+  ) => {
+    setSettings((current) => {
+      let defaultTextModel = current.defaultTextModel;
+      const providers = current.providers.map((provider) => {
+        if (provider.id !== providerId) return provider;
+        const models = getProviderModelItems(provider).map((model) =>
+          model.id === modelId ? { ...model, enabled } : model,
+        );
+        const nextProvider = applyProviderModelItems(provider, models);
+        if (
+          current.defaultTextProviderId === providerId &&
+          !getEnabledProviderTextModels(nextProvider).includes(defaultTextModel)
+        ) {
+          defaultTextModel =
+            getEnabledProviderTextModels(nextProvider)[0] || defaultTextModel;
+        }
+        return nextProvider;
+      });
+
+      return {
+        ...current,
+        defaultTextModel,
+        providers,
+      };
+    });
+  };
+
+  const addCustomProvider = () => {
     const id = `custom-${Date.now()}`;
     setSettings((current) => ({
       ...current,
@@ -361,7 +587,7 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
         ...current.providers,
         {
           id,
-          name: providerName || t("aiAssistant.settings.customProviderName"),
+          name: t("aiAssistant.settings.customProviderName"),
           type: "openai-compatible",
           baseUrl: "https://api.example.com/v1",
           enabled: true,
@@ -384,10 +610,30 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
     }));
   };
 
+  const toggleSecretVisibility = (providerId: string) => {
+    setSecretVisibility((current) => ({
+      ...current,
+      [providerId]: !current[providerId],
+    }));
+  };
+
+  const getSecretInputValue = (providerId: string) => {
+    if (secretDrafts[providerId] != null) return secretDrafts[providerId];
+    const status = secretStatus[providerId];
+    return status?.configured ? status.preview || "•••• ••••" : "";
+  };
+
+  const beginSecretEdit = (providerId: string) => {
+    if (secretDrafts[providerId] != null) return;
+    setSecretDrafts((current) => ({ ...current, [providerId]: "" }));
+  };
+
   if (loading) {
     return (
-      <div className="settings-page">
-        <Text type="secondary">{t("common.status.loading")}</Text>
+      <div className="settings-page settings-page--centered">
+        <span className="settings-page-loading-text">
+          {t("common.status.loading")}
+        </span>
       </div>
     );
   }
@@ -400,12 +646,12 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
             <RobotOutlined />
           </div>
           <div>
-            <Title level={2} className="settings-page-title">
+            <h2 className="settings-page-title">
               {t("aiAssistant.settings.title")}
-            </Title>
-            <Text className="settings-page-description">
+            </h2>
+            <p className="settings-page-description">
               {t("aiAssistant.settings.description")}
-            </Text>
+            </p>
           </div>
         </div>
       </header>
@@ -415,19 +661,20 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
           <div className="settings-ai-default-card">
             <div className="settings-ai-default-card__header">
               <div>
-                <Title level={4} className="settings-card-title">
+                <h3 className="settings-card-title">
                   {t("aiAssistant.settings.defaultTextModel")}
-                </Title>
-                <Text className="settings-card-description">
+                </h3>
+                <span className="settings-card-description">
                   {t("aiAssistant.settings.defaultTextModelDescription")}
-                </Text>
+                </span>
               </div>
               <div className="settings-ai-card-icon">
                 <FontSizeOutlined />
               </div>
             </div>
             <div className="settings-ai-default-card__controls">
-              <Select
+              <UiSelect
+                ariaLabel={t("aiAssistant.settings.defaultTextModel")}
                 value={settings.defaultTextProviderId}
                 options={enabledTextProviders.map((provider) => ({
                   label: provider.name,
@@ -441,17 +688,21 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
                     ...current,
                     defaultTextProviderId: providerId,
                     defaultTextModel:
-                      provider?.textModels[0] || current.defaultTextModel,
+                      getEnabledProviderTextModels(provider)[0] ||
+                      current.defaultTextModel,
                   }));
                 }}
               />
-              <Select
+              <UiSelect
+                ariaLabel={t("aiAssistant.settings.defaultTextModel")}
                 value={settings.defaultTextModel}
                 options={
-                  selectedTextProvider?.textModels.map((model) => ({
-                    label: model,
-                    value: model,
-                  })) || []
+                  getEnabledProviderTextModels(selectedTextProvider).map(
+                    (model) => ({
+                      label: model,
+                      value: model,
+                    }),
+                  ) || []
                 }
                 onChange={(model) =>
                   setSettings((current) => ({
@@ -466,19 +717,20 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
           <div className="settings-ai-default-card">
             <div className="settings-ai-default-card__header">
               <div>
-                <Title level={4} className="settings-card-title">
+                <h3 className="settings-card-title">
                   {t("aiAssistant.settings.defaultImageModel")}
-                </Title>
-                <Text className="settings-card-description">
+                </h3>
+                <span className="settings-card-description">
                   {t("aiAssistant.settings.defaultImageModelDescription")}
-                </Text>
+                </span>
               </div>
               <div className="settings-ai-card-icon">
                 <PictureOutlined />
               </div>
             </div>
             <div className="settings-ai-default-card__controls">
-              <Select
+              <UiSelect
+                ariaLabel={t("aiAssistant.settings.defaultImageModel")}
                 value={settings.defaultImageProviderId}
                 options={enabledImageProviders.map((provider) => ({
                   label: provider.name,
@@ -492,17 +744,21 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
                     ...current,
                     defaultImageProviderId: providerId,
                     defaultImageModel:
-                      provider?.imageModels[0] || current.defaultImageModel,
+                      getEnabledProviderImageModels(provider)[0] ||
+                      current.defaultImageModel,
                   }));
                 }}
               />
-              <Select
+              <UiSelect
+                ariaLabel={t("aiAssistant.settings.defaultImageModel")}
                 value={settings.defaultImageModel}
                 options={
-                  selectedImageProvider?.imageModels.map((model) => ({
-                    label: model,
-                    value: model,
-                  })) || []
+                  getEnabledProviderImageModels(selectedImageProvider).map(
+                    (model) => ({
+                      label: model,
+                      value: model,
+                    }),
+                  ) || []
                 }
                 onChange={(model) =>
                   setSettings((current) => ({
@@ -518,30 +774,30 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
         <section className="settings-ai-provider-card">
           <div className="settings-ai-provider-toolbar">
             <div className="settings-ai-provider-toolbar__meta">
-              <Title level={3} className="settings-section-title">
+              <h3 className="settings-section-title">
                 {t("aiAssistant.settings.providerManagement")}
-              </Title>
-              <Text className="settings-card-description">
+              </h3>
+              <span className="settings-card-description">
                 {t("aiAssistant.settings.providerManagementDescription")}
-              </Text>
+              </span>
             </div>
             <div className="settings-ai-provider-toolbar__actions">
-              <Input
+              <UiToolbarInput
                 value={providerSearch}
-                onChange={(event) => setProviderSearch(event.target.value)}
+                onValueChange={setProviderSearch}
                 placeholder={t(
                   "aiAssistant.settings.searchProviderPlaceholder",
                 )}
                 className="settings-ai-provider-search"
-                allowClear
               />
-              <Button
-                icon={<PlusOutlined />}
-                onClick={() => addCustomProvider()}
-                className="settings-secondary-action"
+              <UiButton
+                variant="bordered"
+                className="settings-ai-provider-add"
+                startContent={<PlusOutlined />}
+                onPress={addCustomProvider}
               >
                 {t("aiAssistant.settings.addProvider")}
-              </Button>
+              </UiButton>
             </div>
           </div>
 
@@ -566,11 +822,6 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
                       <span className="settings-ai-provider-name">
                         {provider.name}
                       </span>
-                      <span className="settings-ai-provider-type">
-                        {providerTypeOptions.find(
-                          (option) => option.value === provider.type,
-                        )?.label || provider.type}
-                      </span>
                     </span>
                     <span
                       className={`settings-ai-provider-dot ${
@@ -582,7 +833,7 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
               })}
             </div>
 
-            {selectedProvider && (
+            {selectedProvider ? (
               <aside className="settings-ai-provider-detail">
                 <div className="settings-ai-provider-detail-head">
                   <div className="settings-ai-provider-detail-title">
@@ -591,30 +842,35 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
                     </span>
                     <div className="settings-ai-provider-detail-title-block">
                       <div className="settings-ai-provider-detail-name">
-                        {selectedProvider.name}
-                        <Tag className="settings-status-tag">
+                        <span>{selectedProvider.name}</span>
+                        <UiStatusChip
+                          tone={
+                            selectedProvider.enabled ? "success" : "default"
+                          }
+                        >
                           {selectedProvider.enabled
                             ? t("aiAssistant.settings.enabled")
                             : t("aiAssistant.settings.disabled")}
-                        </Tag>
+                        </UiStatusChip>
                       </div>
                     </div>
                   </div>
+
                   <div className="settings-ai-provider-detail-actions">
-                    <Button
+                    <UiButton
+                      variant="bordered"
                       className="settings-ai-provider-action-pill"
-                      icon={<RobotOutlined />}
-                      loading={testingProviderId === selectedProvider.id}
-                      disabled={
+                      startContent={<RobotOutlined />}
+                      isLoading={testingProviderId === selectedProvider.id}
+                      isDisabled={
                         !secretStatus[selectedProvider.id]?.configured ||
                         !selectedProvider.enabled
                       }
-                      onClick={() => testProvider(selectedProvider)}
+                      onPress={() => void testProvider(selectedProvider)}
                     >
                       {t("aiAssistant.settings.test")}
-                    </Button>
-                    <Switch
-                      className="settings-ai-provider-toggle"
+                    </UiButton>
+                    <UiSwitch
                       checked={selectedProvider.enabled}
                       onChange={(checked) =>
                         updateProvider(selectedProvider.id, (item) => ({
@@ -622,174 +878,211 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
                           enabled: checked,
                         }))
                       }
+                      className="settings-ai-provider-toggle"
                     />
                   </div>
                 </div>
 
-                <button type="button" className="settings-ai-provider-endpoint">
+                <div className="settings-ai-provider-endpoint">
                   <span>
                     <ApiOutlined />
                     {t("aiAssistant.settings.apiEndpoint")}
                   </span>
-                  <Tag className="settings-status-tag">
+                  <UiStatusChip>
                     {t("aiAssistant.settings.advanced")}
-                  </Tag>
-                </button>
+                  </UiStatusChip>
+                </div>
 
                 <div className="settings-ai-provider-form-grid">
-                  <label>
-                    <Text strong>{t("aiAssistant.settings.providerName")}</Text>
-                    <Input
-                      value={selectedProvider.name}
-                      onChange={(event) =>
-                        updateProvider(selectedProvider.id, (item) => ({
-                          ...item,
-                          name: event.target.value,
-                        }))
-                      }
-                    />
-                  </label>
-                  <label>
-                    <Text strong>{t("aiAssistant.settings.providerType")}</Text>
-                    <Select
-                      value={selectedProvider.type}
-                      options={providerTypeOptions}
-                      onChange={(type) =>
-                        updateProvider(selectedProvider.id, (item) => ({
-                          ...item,
-                          type,
-                        }))
-                      }
-                    />
-                  </label>
-                  <label>
-                    <Text strong>
-                      {t("aiAssistant.settings.defaultModelGroup")}
-                    </Text>
-                    <Select
-                      value={selectedProviderTypeLabel}
-                      options={[
-                        {
-                          label: selectedProviderTypeLabel,
-                          value: selectedProviderTypeLabel,
-                        },
-                      ]}
-                      disabled
-                    />
-                  </label>
                   <label className="settings-ai-provider-form-grid__wide">
-                    <Text strong>
-                      {t("aiAssistant.settings.baseUrlOptional")}
-                    </Text>
-                    <Input
-                      value={selectedProvider.baseUrl}
-                      onChange={(event) =>
+                    <span className="settings-ai-provider-label">
+                      {t("aiAssistant.settings.providerName")}
+                    </span>
+                    <UiInput
+                      value={selectedProvider.name}
+                      onValueChange={(value) =>
                         updateProvider(selectedProvider.id, (item) => ({
                           ...item,
-                          baseUrl: event.target.value,
+                          name: value,
                         }))
                       }
                     />
-                    <Text className="settings-ai-provider-helper">
+                  </label>
+
+                  <label className="settings-ai-provider-form-grid__wide">
+                    <span className="settings-ai-provider-label">
+                      {t("aiAssistant.settings.baseUrlOptional")}
+                    </span>
+                    <UiInput
+                      value={selectedProvider.baseUrl}
+                      onValueChange={(value) =>
+                        updateProvider(selectedProvider.id, (item) => ({
+                          ...item,
+                          baseUrl: value,
+                        }))
+                      }
+                    />
+                    <span className="settings-ai-provider-helper">
                       {t("aiAssistant.settings.baseUrlHelp", {
                         provider: selectedProvider.name,
                       })}
-                    </Text>
-                  </label>
-                  <label>
-                    <Text strong>{t("aiAssistant.settings.textModels")}</Text>
-                    <Input
-                      value={selectedProvider.textModels.join(", ")}
-                      onChange={(event) =>
-                        updateProvider(selectedProvider.id, (item) => ({
-                          ...item,
-                          textModels: splitModels(event.target.value),
-                        }))
-                      }
-                    />
-                  </label>
-                  <label>
-                    <Text strong>{t("aiAssistant.settings.imageModels")}</Text>
-                    <Input
-                      value={selectedProvider.imageModels.join(", ")}
-                      onChange={(event) =>
-                        updateProvider(selectedProvider.id, (item) => ({
-                          ...item,
-                          imageModels: splitModels(event.target.value),
-                          capabilities: {
-                            ...item.capabilities,
-                            image: splitModels(event.target.value).length > 0,
-                          },
-                        }))
-                      }
-                    />
+                    </span>
                   </label>
                 </div>
 
                 <div className="settings-ai-provider-secret-row">
-                  <Text strong>{t("aiAssistant.settings.apiKey")}</Text>
-                  <Input.Password
-                    className="settings-ai-provider-secret-input"
-                    prefix={<KeyOutlined />}
-                    value={secretDrafts[selectedProvider.id] || ""}
-                    placeholder={
-                      secretStatus[selectedProvider.id]?.configured
-                        ? t("aiAssistant.settings.apiKeyConfiguredPlaceholder")
-                        : t("aiAssistant.settings.apiKeyPlaceholder")
-                    }
-                    onChange={(event) =>
-                      setSecretDrafts((current) => ({
-                        ...current,
-                        [selectedProvider.id]: event.target.value,
-                      }))
-                    }
-                  />
-                  <Button
-                    className="settings-ai-provider-secret-button"
-                    onClick={() => saveSecret(selectedProvider.id)}
-                  >
-                    {secretStatus[selectedProvider.id]?.configured
-                      ? t("aiAssistant.settings.updateApiKey")
-                      : t("aiAssistant.settings.saveApiKey")}
-                  </Button>
-                  <Button
-                    className="settings-ai-provider-secret-button"
-                    danger
-                    disabled={!secretStatus[selectedProvider.id]?.configured}
-                    onClick={() => deleteSecret(selectedProvider.id)}
-                  >
-                    {t("aiAssistant.settings.deleteApiKey")}
-                  </Button>
-                  {secretStatus[selectedProvider.id]?.configured && (
-                    <Tag icon={<CheckCircleOutlined />} color="success">
-                      {t("aiAssistant.settings.configured")}
-                    </Tag>
-                  )}
-                  <Text className="settings-ai-provider-helper">
-                    {t("aiAssistant.settings.apiKeyHelp", {
-                      provider: selectedProvider.name,
-                    })}
-                  </Text>
+                  <span className="settings-ai-provider-label">
+                    {t("aiAssistant.settings.apiKey")}
+                  </span>
+                  <div className="settings-ai-provider-secret-controls">
+                    <UiInput
+                      className="settings-ai-provider-secret-input"
+                      type={
+                        secretDrafts[selectedProvider.id] == null &&
+                        secretStatus[selectedProvider.id]?.configured
+                          ? "text"
+                          : secretVisibility[selectedProvider.id]
+                            ? "text"
+                            : "password"
+                      }
+                      value={getSecretInputValue(selectedProvider.id)}
+                      placeholder={
+                        secretStatus[selectedProvider.id]?.configured
+                          ? t(
+                              "aiAssistant.settings.apiKeyConfiguredPlaceholder",
+                            )
+                          : t("aiAssistant.settings.apiKeyPlaceholder")
+                      }
+                      isReadOnly={
+                        secretDrafts[selectedProvider.id] == null &&
+                        secretStatus[selectedProvider.id]?.configured
+                      }
+                      onFocus={() => beginSecretEdit(selectedProvider.id)}
+                      onBlur={() => commitSecretDraft(selectedProvider.id)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") {
+                          event.currentTarget.blur();
+                        }
+                      }}
+                      onValueChange={(value) =>
+                        setSecretDrafts((current) => ({
+                          ...current,
+                          [selectedProvider.id]: value,
+                        }))
+                      }
+                    />
+                    <button
+                      type="button"
+                      className="settings-ai-provider-visibility-button"
+                      onClick={() =>
+                        toggleSecretVisibility(selectedProvider.id)
+                      }
+                      aria-label={t("aiAssistant.settings.apiKey")}
+                    >
+                      {secretVisibility[selectedProvider.id] ? (
+                        <EyeInvisibleOutlined />
+                      ) : (
+                        <EyeOutlined />
+                      )}
+                    </button>
+                  </div>
                 </div>
 
-                {selectedProvider.isCustom && (
+                <div className="settings-ai-provider-models">
+                  <div className="settings-ai-provider-models-head">
+                    <h4>{t("aiAssistant.settings.models")}</h4>
+                    <UiButton
+                      variant="bordered"
+                      className="settings-ai-provider-models-fetch"
+                      startContent={<CloudDownloadOutlined />}
+                      isLoading={
+                        fetchingModelsProviderId === selectedProvider.id
+                      }
+                      isDisabled={
+                        !secretStatus[selectedProvider.id]?.configured &&
+                        !secretDrafts[selectedProvider.id]?.trim()
+                      }
+                      onPress={() => void fetchProviderModels(selectedProvider)}
+                    >
+                      {t("aiAssistant.settings.fetchModels")}
+                    </UiButton>
+                  </div>
+                  <UiToolbarInput
+                    value={modelSearch[selectedProvider.id] || ""}
+                    onValueChange={(value) =>
+                      setModelSearch((current) => ({
+                        ...current,
+                        [selectedProvider.id]: value,
+                      }))
+                    }
+                    startContent={<SearchOutlined />}
+                    placeholder={t(
+                      "aiAssistant.settings.searchModelsPlaceholder",
+                    )}
+                    className="settings-ai-provider-model-search"
+                  />
+                  <span className="settings-ai-provider-model-count">
+                    {t("aiAssistant.settings.showingModels", {
+                      count: selectedProviderModelCount,
+                    })}
+                  </span>
+                  <div className="settings-ai-provider-model-list">
+                    {selectedProviderModels.length > 0 ? (
+                      selectedProviderModels.map((model) => (
+                        <div
+                          key={model.id}
+                          className="settings-ai-provider-model-item"
+                        >
+                          <div className="settings-ai-provider-model-main">
+                            <strong>{model.name || model.id}</strong>
+                            <span>
+                              <ToolOutlined />
+                              {model.contextWindow ||
+                                t("aiAssistant.settings.modelContextUnknown")}
+                            </span>
+                          </div>
+                          <code>{model.id}</code>
+                          <UiSwitch
+                            checked={model.enabled}
+                            onChange={(checked) =>
+                              toggleProviderModel(
+                                selectedProvider.id,
+                                model.id,
+                                checked,
+                              )
+                            }
+                            className="settings-ai-provider-model-switch"
+                          />
+                        </div>
+                      ))
+                    ) : (
+                      <div className="settings-ai-provider-model-empty">
+                        {t("aiAssistant.settings.noModels")}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {selectedProvider.isCustom ? (
                   <div className="settings-ai-provider-danger-row">
-                    <Button
-                      danger
-                      icon={<DeleteOutlined />}
-                      onClick={() => removeProvider(selectedProvider.id)}
+                    <UiButton
+                      color="danger"
+                      variant="flat"
+                      startContent={<DeleteOutlined />}
+                      onPress={() => removeProvider(selectedProvider.id)}
                     >
                       {t("common.actions.delete")}
-                    </Button>
+                    </UiButton>
                   </div>
-                )}
+                ) : null}
               </aside>
-            )}
+            ) : null}
           </div>
         </section>
       </main>
+
       <footer className="settings-page-footer">
-        <Text
+        <span
           className={`settings-page-footer__status ${
             saveNoticeVisible ? "is-visible" : ""
           }`}
@@ -797,17 +1090,20 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
         >
           <CheckCircleOutlined />
           {t("aiAssistant.settings.savedStatus")}
-        </Text>
+        </span>
         <div className="settings-page-footer__actions">
-          <Button onClick={onClose}>{t("common.actions.close")}</Button>
-          <Button
-            type="primary"
-            icon={<SaveOutlined />}
-            loading={saving}
-            onClick={saveSettings}
+          <UiButton variant="light" onPress={onClose}>
+            {t("common.actions.close")}
+          </UiButton>
+          <UiButton
+            color="primary"
+            variant="solid"
+            startContent={<SaveOutlined />}
+            isLoading={saving}
+            onPress={() => void saveSettings()}
           >
             {t("common.actions.save")}
-          </Button>
+          </UiButton>
         </div>
       </footer>
     </div>

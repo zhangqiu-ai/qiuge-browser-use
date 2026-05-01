@@ -1,17 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import {
-  Button,
-  Card,
-  Input,
-  Modal,
-  Select,
-  Switch,
-  Tooltip,
-  Typography,
-  message,
-} from "antd";
-import type { InputRef } from "antd";
 import {
   AppstoreOutlined,
   BgColorsOutlined,
@@ -26,22 +14,30 @@ import {
   RobotOutlined,
   SaveOutlined,
 } from "@ant-design/icons";
-import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import config from "../../../config";
+import { BackendServerSettings } from "../../components/slice/AuthComponents/BackendServerSettings";
+import {
+  Tooltip,
+  UiButton,
+  UiConfirmDialog,
+  UiFieldRow,
+  UiInput,
+  UiModal,
+  UiSectionCard,
+  UiSelect,
+  UiSwitch,
+} from "../../components/ui";
+import { uiToast } from "../../components/ui/toast";
+import { rendererIpc } from "../../ipc";
 import {
   useAppStore,
   useAuthStore,
   useBackendServerStore,
   useSettingsStore,
 } from "../../stores";
-import { rendererIpc } from "../../ipc";
-import { BackendServerSettings } from "../../components/slice/AuthComponents/BackendServerSettings";
 import { AiSettingsPanel } from "./AiSettingsPanel";
-
-const { Title, Text } = Typography;
-const { confirm } = Modal;
 
 interface DatabaseSizeInfo {
   size: number;
@@ -100,15 +96,13 @@ const formatShortcut = (event: KeyboardEvent): string => {
 };
 
 const validateShortcut = (shortcut: string): boolean => {
-  const parts = shortcut.split("+").map((s) => s.trim().toUpperCase());
-  const hasModifier = parts.some((p) => MODIFIERS.includes(p));
-  const hasMain = parts.some((p) => MAIN_KEYS.includes(p));
+  const parts = shortcut
+    .split("+")
+    .map((segment) => segment.trim().toUpperCase());
+  const hasModifier = parts.some((part) => MODIFIERS.includes(part));
+  const hasMain = parts.some((part) => MAIN_KEYS.includes(part));
   return hasModifier && hasMain && parts.length >= 2;
 };
-
-const sectionCardClassName = "settings-section-card";
-const settingRowClassName =
-  "settings-field-row flex items-center justify-between gap-4";
 
 interface SettingsPageShellProps {
   icon: ReactNode;
@@ -180,8 +174,9 @@ export const Settings = () => {
   const [shortcutLoading, setShortcutLoading] = useState(false);
   const [shortcutError, setShortcutError] = useState<string | null>(null);
   const [saveNoticeVisible, setSaveNoticeVisible] = useState(false);
+  const [restoreConfirmOpen, setRestoreConfirmOpen] = useState(false);
+  const [restartConfirmOpen, setRestartConfirmOpen] = useState(false);
   const saveNoticeTimerRef = useRef<number | null>(null);
-  const shortcutInputRef = useRef<InputRef>(null);
 
   const correctPassword = "www.zhangqiu.pro";
 
@@ -234,16 +229,14 @@ export const Settings = () => {
         <div className="settings-page-title-group">
           <div className="settings-page-title-icon">{icon}</div>
           <div>
-            <Title level={2} className="settings-page-title">
-              {title}
-            </Title>
-            <Text className="settings-page-description">{description}</Text>
+            <h2 className="settings-page-title">{title}</h2>
+            <p className="settings-page-description">{description}</p>
           </div>
         </div>
       </header>
       <main className="settings-page-body">{children}</main>
       <footer className="settings-page-footer">
-        <Text
+        <span
           className={`settings-page-footer__status ${
             saveNoticeVisible ? "is-visible" : ""
           }`}
@@ -251,17 +244,20 @@ export const Settings = () => {
         >
           <CheckCircleOutlined />
           {t("settingsPage.footer.savedStatus")}
-        </Text>
+        </span>
         <div className="settings-page-footer__actions">
-          <Button onClick={closeSettings}>{t("common.actions.close")}</Button>
-          <Button
-            type="primary"
-            icon={<SaveOutlined />}
-            loading={saveLoading}
-            onClick={onSave || showSavedIndicator}
+          <UiButton variant="light" onPress={closeSettings}>
+            {t("common.actions.close")}
+          </UiButton>
+          <UiButton
+            color="primary"
+            variant="solid"
+            startContent={<SaveOutlined />}
+            isLoading={saveLoading}
+            onPress={onSave || showSavedIndicator}
           >
             {t("common.actions.save")}
-          </Button>
+          </UiButton>
         </div>
       </footer>
     </div>
@@ -382,70 +378,40 @@ export const Settings = () => {
       setBackupLoading(true);
       const result = await rendererIpc.backupDatabase();
       if (result.success) {
-        message.success(
+        uiToast.success(
           t("settingsPage.messages.backupDatabaseSuccess", {
             path: result.filePath,
           }),
         );
       } else if (!result.message.includes("取消")) {
-        message.warning(result.message);
+        uiToast.warning(result.message);
       }
     } catch (error) {
       console.error("备份数据库失败:", error);
-      message.error(t("settingsPage.messages.backupDatabaseFailed"));
+      uiToast.error(t("settingsPage.messages.backupDatabaseFailed"));
     } finally {
       setBackupLoading(false);
     }
   };
 
-  const handleRestoreDatabase = () => {
-    confirm({
-      title: t("settingsPage.confirmRestore.title"),
-      icon: <ExclamationCircleOutlined />,
-      content: (
-        <div>
-          <p>{t("settingsPage.confirmRestore.intro")}</p>
-          <ul className="list-disc pl-5 mt-2">
-            <li>{t("settingsPage.confirmRestore.steps.backupCurrent")}</li>
-            <li>{t("settingsPage.confirmRestore.steps.replaceCurrent")}</li>
-            <li>{t("settingsPage.confirmRestore.steps.restartRequired")}</li>
-          </ul>
-          <p className="mt-2 text-orange-500">
-            {t("settingsPage.confirmRestore.irreversible")}
-          </p>
-        </div>
-      ),
-      okText: t("settingsPage.confirmRestore.confirm"),
-      cancelText: t("common.actions.cancel"),
-      onOk: async () => {
-        try {
-          setRestoreLoading(true);
-          const result = await rendererIpc.restoreDatabase();
-          if (result.success) {
-            message.success(result.message);
-            if (result.requiresRestart) {
-              confirm({
-                title: t("settingsPage.confirmRestart.title"),
-                icon: <ExclamationCircleOutlined />,
-                content: t("settingsPage.confirmRestart.content"),
-                okText: t("settingsPage.confirmRestart.restartNow"),
-                cancelText: t("settingsPage.confirmRestart.restartLater"),
-                onOk: async () => {
-                  await rendererIpc.restartApp();
-                },
-              });
-            }
-          } else if (!result.message.includes("取消")) {
-            message.warning(result.message);
-          }
-        } catch (error) {
-          console.error("恢复数据库失败:", error);
-          message.error(t("settingsPage.messages.restoreDatabaseFailed"));
-        } finally {
-          setRestoreLoading(false);
+  const handleRestoreDatabase = async () => {
+    try {
+      setRestoreLoading(true);
+      const result = await rendererIpc.restoreDatabase();
+      if (result.success) {
+        uiToast.success(result.message);
+        if (result.requiresRestart) {
+          setRestartConfirmOpen(true);
         }
-      },
-    });
+      } else if (!result.message.includes("取消")) {
+        uiToast.warning(result.message);
+      }
+    } catch (error) {
+      console.error("恢复数据库失败:", error);
+      uiToast.error(t("settingsPage.messages.restoreDatabaseFailed"));
+    } finally {
+      setRestoreLoading(false);
+    }
   };
 
   const handleOpenDatabaseDirectory = async () => {
@@ -455,7 +421,7 @@ export const Settings = () => {
       }
     } catch (error) {
       console.error("打开数据库目录失败:", error);
-      message.error(t("settingsPage.messages.openDatabaseDirectoryFailed"));
+      uiToast.error(t("settingsPage.messages.openDatabaseDirectoryFailed"));
     }
   };
 
@@ -467,10 +433,10 @@ export const Settings = () => {
       ]);
       setDatabaseSize(sizeInfo);
       setDatabasePath(dbPath);
-      message.success(t("settingsPage.messages.refreshDatabaseInfoSuccess"));
+      uiToast.success(t("settingsPage.messages.refreshDatabaseInfoSuccess"));
     } catch (error) {
       console.error("刷新数据库信息失败:", error);
-      message.error(t("settingsPage.messages.refreshDatabaseInfoFailed"));
+      uiToast.error(t("settingsPage.messages.refreshDatabaseInfoFailed"));
     }
   };
 
@@ -479,18 +445,19 @@ export const Settings = () => {
       await rendererIpc.updateMinimizeOnEsc(checked);
       setMinimizeOnEsc(checked);
       showSavedIndicator();
-      message.success(t("settingsPage.messages.settingsSavedRestart"));
       setTimeout(async () => {
         await rendererIpc.restartApp();
       }, 3000);
     } catch {
-      message.error(t("settingsPage.messages.saveSettingsFailed"));
+      uiToast.error(t("settingsPage.messages.saveSettingsFailed"));
     }
   };
 
-  const handleShortcutKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    e.preventDefault();
-    const shortcut = formatShortcut(e.nativeEvent);
+  const handleShortcutKeyDown = (
+    event: React.KeyboardEvent<HTMLInputElement>,
+  ) => {
+    event.preventDefault();
+    const shortcut = formatShortcut(event.nativeEvent);
     setShortcutInput(shortcut);
     setShortcutError(null);
   };
@@ -504,10 +471,9 @@ export const Settings = () => {
       setShortcutLoading(true);
       await setMainWindowShortcut(shortcutInput);
       showSavedIndicator();
-      message.success(t("settingsPage.messages.shortcutSaved"));
       setShortcutError(null);
     } catch {
-      message.error(t("settingsPage.messages.shortcutSaveFailed"));
+      uiToast.error(t("settingsPage.messages.shortcutSaveFailed"));
     } finally {
       setShortcutLoading(false);
     }
@@ -523,13 +489,13 @@ export const Settings = () => {
         setBaseStoragePath(nextPath);
       }
     } catch {
-      message.error(t("settingsPage.messages.selectDirectoryFailed"));
+      uiToast.error(t("settingsPage.messages.selectDirectoryFailed"));
     }
   };
 
   const handleSaveStoragePath = async () => {
     if (!canManageStorage) {
-      message.warning(t("settingsPage.messages.storageAdminOnly"));
+      uiToast.warning(t("settingsPage.messages.storageAdminOnly"));
       return;
     }
     try {
@@ -538,10 +504,9 @@ export const Settings = () => {
       setBaseStoragePath(result.rootDir || baseStoragePath);
       setEffectiveStoragePath(result.rootDir || baseStoragePath);
       showSavedIndicator();
-      message.success(t("settingsPage.messages.storagePathSaved"));
     } catch (error) {
       console.error("保存存储路径失败:", error);
-      message.error(
+      uiToast.error(
         error instanceof Error
           ? error.message
           : t("settingsPage.messages.applyStorageRootFailed"),
@@ -557,32 +522,28 @@ export const Settings = () => {
       title: t("settingsPage.sidebar.appearance"),
       description: t("settingsPage.appearance.subtitle"),
       children: (
-        <Card className={sectionCardClassName} variant="borderless">
+        <UiSectionCard>
           <div className="settings-section-stack">
-            <div className={settingRowClassName}>
+            <UiFieldRow className="flex items-center justify-between gap-4">
               <div>
-                <Text strong className="block text-base">
+                <div className="text-base font-semibold text-foreground">
                   {t("darkMode")}
-                </Text>
+                </div>
               </div>
-              <Switch
-                checked={isDarkMode}
-                onChange={handleDarkModeChange}
-                checkedChildren={t("settingsPage.appearance.darkShort")}
-                unCheckedChildren={t("settingsPage.appearance.lightShort")}
-              />
-            </div>
+              <UiSwitch checked={isDarkMode} onChange={handleDarkModeChange} />
+            </UiFieldRow>
 
-            <div className={settingRowClassName}>
+            <UiFieldRow className="settings-appearance-language-row">
               <div>
-                <Text strong className="block text-base">
+                <div className="whitespace-nowrap text-base font-semibold text-foreground">
                   {t("settingsPage.appearance.displayLanguage")}
-                </Text>
+                </div>
               </div>
-              <Select
+              <UiSelect
+                ariaLabel={t("settingsPage.appearance.displayLanguage")}
                 value={language}
                 onChange={handleLanguageChange}
-                style={{ width: 160 }}
+                className="settings-appearance-language-select"
                 options={[
                   {
                     label: t("settingsPage.appearance.languages.zhCN"),
@@ -594,9 +555,9 @@ export const Settings = () => {
                   },
                 ]}
               />
-            </div>
+            </UiFieldRow>
           </div>
-        </Card>
+        </UiSectionCard>
       ),
     });
 
@@ -606,86 +567,84 @@ export const Settings = () => {
       title: t("settingsPage.app.title"),
       description: t("settingsPage.app.subtitle"),
       children: (
-        <Card className={sectionCardClassName} variant="borderless">
+        <UiSectionCard>
           <div className="settings-section-stack">
-            <div className="settings-field-row">
-              <div className="mb-3">
-                <Text strong className="block text-base">
-                  {t("settingsPage.app.mainWindowShortcut")}
-                </Text>
+            <UiFieldRow>
+              <div className="mb-3 text-base font-semibold text-foreground">
+                {t("settingsPage.app.mainWindowShortcut")}
               </div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <Input
-                  ref={shortcutInputRef}
+              <div className="flex flex-wrap items-center gap-2">
+                <UiInput
+                  id="settings-shortcut-input"
                   value={shortcutInput}
                   readOnly
                   onKeyDown={handleShortcutKeyDown}
-                  onFocus={(e) => (e.target as HTMLInputElement).select()}
-                  onBlur={handleShortcutSave}
-                  style={{ width: 220 }}
-                  status={shortcutError ? "error" : ""}
+                  onFocus={(event) =>
+                    (event.target as HTMLInputElement).select()
+                  }
+                  onBlur={() => void handleShortcutSave()}
+                  className="w-[220px]"
+                  isInvalid={!!shortcutError}
+                  errorMessage={shortcutError || undefined}
                   placeholder={t("settingsPage.app.shortcutPlaceholder")}
-                  disabled={shortcutLoading}
+                  isDisabled={shortcutLoading}
                 />
-                <Button onClick={() => setShortcutInput("ALT+SPACE")}>
+                <UiButton
+                  variant="light"
+                  onPress={() => setShortcutInput("ALT+SPACE")}
+                >
                   {t("settingsPage.app.resetDefault")}
-                </Button>
-                <Button
-                  onClick={() => {
+                </UiButton>
+                <UiButton
+                  variant="light"
+                  onPress={() => {
                     setShortcutInput("");
                     setShortcutError(null);
-                    shortcutInputRef.current?.focus();
+                    document.getElementById("settings-shortcut-input")?.focus();
                   }}
                 >
                   {t("settingsPage.app.clearShortcut")}
-                </Button>
-                <Button
-                  type="primary"
-                  icon={<SaveOutlined />}
-                  loading={shortcutLoading}
-                  onClick={handleShortcutSave}
+                </UiButton>
+                <UiButton
+                  color="primary"
+                  variant="solid"
+                  startContent={<SaveOutlined />}
+                  isLoading={shortcutLoading}
+                  onPress={() => void handleShortcutSave()}
                 >
                   {t("common.actions.save")}
-                </Button>
+                </UiButton>
               </div>
-              {shortcutError && (
-                <div className="mt-2 text-red-500 text-sm" role="alert">
-                  {shortcutError}
-                </div>
-              )}
-            </div>
+            </UiFieldRow>
 
-            <div className={settingRowClassName}>
-              <div>
-                <Text strong className="block text-base">
-                  {t("settingsPage.app.minimizeOnEsc")}
-                </Text>
+            <UiFieldRow className="flex items-center justify-between gap-4">
+              <div className="text-base font-semibold text-foreground">
+                {t("settingsPage.app.minimizeOnEsc")}
               </div>
-              <Switch
+              <UiSwitch
                 checked={minimizeOnEsc}
                 onChange={handleMinimizeOnEscChange}
               />
-            </div>
+            </UiFieldRow>
 
-            <div className={settingRowClassName}>
-              <div>
-                <Text strong className="block text-base">
-                  {t("settingsPage.app.launchOnStartup")}
-                </Text>
+            <UiFieldRow className="flex items-center justify-between gap-4">
+              <div className="text-base font-semibold text-foreground">
+                {t("settingsPage.app.launchOnStartup")}
               </div>
-              <Switch checked={autoLaunch} onChange={handleAutoLaunchChange} />
-            </div>
+              <UiSwitch
+                checked={autoLaunch}
+                onChange={handleAutoLaunchChange}
+              />
+            </UiFieldRow>
 
-            <div className={settingRowClassName}>
-              <div>
-                <Text strong className="block text-base">
-                  {t("settingsPage.app.debugMode")}
-                </Text>
+            <UiFieldRow className="flex items-center justify-between gap-4">
+              <div className="text-base font-semibold text-foreground">
+                {t("settingsPage.app.debugMode")}
               </div>
-              <Switch checked={debugMode} onChange={handleDebugModeChange} />
-            </div>
+              <UiSwitch checked={debugMode} onChange={handleDebugModeChange} />
+            </UiFieldRow>
           </div>
-        </Card>
+        </UiSectionCard>
       ),
     });
 
@@ -695,102 +654,107 @@ export const Settings = () => {
       title: t("settingsPage.data.title"),
       description: t("settingsPage.data.subtitle"),
       children: (
-        <Card className={sectionCardClassName} variant="borderless">
-          <div className="settings-field-row mb-5">
+        <UiSectionCard>
+          <UiFieldRow className="mb-5">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <Text strong className="block text-base">
+                <div className="text-base font-semibold text-foreground">
                   {t("settingsPage.data.databaseInfo")}
-                </Text>
-                <Text type="secondary" className="block mt-2">
+                </div>
+                <div className="mt-2 text-sm text-[var(--text-secondary)]">
                   {databaseSize?.sizeFormatted ||
                     t("settingsPage.data.loadingDatabaseInfo")}
-                </Text>
+                </div>
               </div>
-              <Tooltip title={t("settingsPage.data.refreshDatabaseInfo")}>
-                <Button
-                  icon={<ReloadOutlined />}
-                  type="text"
-                  onClick={refreshDatabaseInfo}
-                />
+              <Tooltip content={t("settingsPage.data.refreshDatabaseInfo")}>
+                <UiButton
+                  isIconOnly
+                  variant="light"
+                  aria-label={t("settingsPage.data.refreshDatabaseInfo")}
+                  onPress={() => void refreshDatabaseInfo()}
+                >
+                  <ReloadOutlined />
+                </UiButton>
               </Tooltip>
             </div>
             <div className="mt-4">
-              <Button
-                type="link"
-                icon={<FolderOpenOutlined />}
-                className="p-0"
-                onClick={handleOpenDatabaseDirectory}
-                disabled={!databasePath}
+              <UiButton
+                variant="light"
+                startContent={<FolderOpenOutlined />}
+                onPress={() => void handleOpenDatabaseDirectory()}
+                isDisabled={!databasePath}
+                className="px-0 text-primary"
               >
                 {t("settingsPage.data.openDatabaseDirectory")}
-              </Button>
+              </UiButton>
             </div>
-          </div>
+          </UiFieldRow>
 
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-            <div className="settings-field-row">
-              <Text strong className="block text-base">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+            <UiFieldRow>
+              <div className="mb-3 text-base font-semibold text-foreground">
                 {t("settingsPage.data.backupDatabase")}
-              </Text>
-              <Button
-                type="primary"
-                icon={<DownloadOutlined />}
-                onClick={handleBackupDatabase}
-                loading={backupLoading}
+              </div>
+              <UiButton
+                color="primary"
+                variant="solid"
+                startContent={<DownloadOutlined />}
+                onPress={() => void handleBackupDatabase()}
+                isLoading={backupLoading}
               >
                 {t("settingsPage.data.backup")}
-              </Button>
-            </div>
+              </UiButton>
+            </UiFieldRow>
 
-            <div className="settings-field-row">
-              <Text strong className="block text-base">
+            <UiFieldRow>
+              <div className="mb-3 text-base font-semibold text-foreground">
                 {t("settingsPage.data.restoreDatabase")}
-              </Text>
-              <Button
-                icon={<ReloadOutlined />}
-                onClick={handleRestoreDatabase}
-                loading={restoreLoading}
+              </div>
+              <UiButton
+                variant="light"
+                startContent={<ReloadOutlined />}
+                onPress={() => setRestoreConfirmOpen(true)}
+                isLoading={restoreLoading}
               >
                 {t("settingsPage.data.restore")}
-              </Button>
-            </div>
+              </UiButton>
+            </UiFieldRow>
           </div>
 
-          {canManageLicenses && (
-            <div className="settings-field-row mt-5 flex items-center justify-between gap-4">
+          {canManageLicenses ? (
+            <UiFieldRow className="mt-5 flex items-center justify-between gap-4">
               <div>
-                <Text strong className="block text-base">
+                <div className="text-base font-semibold text-foreground">
                   {t("settingsPage.data.licenseManagement")}
-                </Text>
-                <Text type="secondary">
+                </div>
+                <div className="text-sm text-[var(--text-secondary)]">
                   {t("settingsPage.data.licenseDescription")}
-                </Text>
+                </div>
               </div>
-              <Button
-                icon={<LockOutlined />}
-                onClick={() => navigate(licenseManagementPath)}
+              <UiButton
+                variant="light"
+                startContent={<LockOutlined />}
+                onPress={() => navigate(licenseManagementPath)}
               >
                 {t("settingsPage.data.open")}
-              </Button>
-            </div>
-          )}
-        </Card>
+              </UiButton>
+            </UiFieldRow>
+          ) : null}
+        </UiSectionCard>
       ),
     });
 
-  const renderWorkspace = () => {
-    return renderSettingsPageShell({
+  const renderWorkspace = () =>
+    renderSettingsPageShell({
       icon: <AppstoreOutlined />,
       title: t("settingsPage.workspace.title"),
       description: t("settingsPage.workspace.subtitle"),
       children: (
-        <Card className={sectionCardClassName} variant="borderless">
+        <UiSectionCard>
           <BackendServerSettings embedded />
-        </Card>
+        </UiSectionCard>
       ),
     });
-  };
 
   const renderStorage = () =>
     renderSettingsPageShell({
@@ -798,46 +762,46 @@ export const Settings = () => {
       title: t("settingsPage.storage.title"),
       description: t("settingsPage.storage.subtitle"),
       children: (
-        <Card className={sectionCardClassName} variant="borderless">
-          <div className="settings-field-row">
-            <Text strong className="block text-base mb-2">
+        <UiSectionCard>
+          <UiFieldRow>
+            <div className="mb-2 text-base font-semibold text-foreground">
               {t("settingsPage.storage.storageRoot")}
-            </Text>
-
-            <div className="mb-4">
-              <Text type="secondary">
-                {t("settingsPage.storage.currentStoragePath", {
-                  path:
-                    effectiveStoragePath ||
-                    t("settingsPage.storage.defaultStoragePath"),
-                })}
-              </Text>
             </div>
 
-            <div className="flex gap-2 flex-wrap">
-              <Input
+            <div className="mb-4 text-sm text-[var(--text-secondary)]">
+              {t("settingsPage.storage.currentStoragePath", {
+                path:
+                  effectiveStoragePath ||
+                  t("settingsPage.storage.defaultStoragePath"),
+              })}
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <UiInput
                 value={baseStoragePath}
                 placeholder={t("settingsPage.storage.defaultStoragePath")}
                 readOnly
-                className="flex-1 min-w-[320px]"
+                className="min-w-[320px] flex-1"
               />
-              <Button
-                onClick={handleSelectStoragePath}
-                disabled={!canManageStorage}
+              <UiButton
+                variant="light"
+                onPress={() => void handleSelectStoragePath()}
+                isDisabled={!canManageStorage}
               >
                 {t("settingsPage.storage.selectDirectory")}
-              </Button>
-              <Button
-                type="primary"
-                onClick={handleSaveStoragePath}
-                loading={storageLoading}
-                disabled={!canManageStorage}
+              </UiButton>
+              <UiButton
+                color="primary"
+                variant="solid"
+                onPress={() => void handleSaveStoragePath()}
+                isLoading={storageLoading}
+                isDisabled={!canManageStorage}
               >
                 {t("common.actions.save")}
-              </Button>
+              </UiButton>
             </div>
-          </div>
-        </Card>
+          </UiFieldRow>
+        </UiSectionCard>
       ),
     });
 
@@ -858,6 +822,7 @@ export const Settings = () => {
             <div className="settings-sidebar__nav">
               {sidebarItems.map((item) => {
                 const active = activeCategory === item.key;
+
                 return (
                   <button
                     key={item.key}
@@ -871,10 +836,8 @@ export const Settings = () => {
                       <div className="theme-settings-nav-icon settings-sidebar__icon flex items-center justify-center text-lg">
                         {item.icon}
                       </div>
-                      <div>
-                        <div className="font-semibold text-[15px]">
-                          {item.title}
-                        </div>
+                      <div className="font-semibold text-[15px]">
+                        {item.title}
                       </div>
                     </div>
                   </button>
@@ -887,36 +850,87 @@ export const Settings = () => {
         </div>
       </div>
 
-      <Modal
+      <UiModal
+        isOpen={debugPasswordModalVisible}
+        onOpenChange={(open) => {
+          if (!open) setDebugPasswordModalVisible(false);
+        }}
         title={t("settingsPage.debugPasswordModal.title")}
-        open={debugPasswordModalVisible}
-        onOk={handleDebugPasswordSubmit}
-        onCancel={() => setDebugPasswordModalVisible(false)}
-        okText={t("common.actions.confirm")}
-        cancelText={t("common.actions.cancel")}
-        maskClosable={false}
+        footer={
+          <>
+            <UiButton
+              variant="light"
+              onPress={() => setDebugPasswordModalVisible(false)}
+            >
+              {t("common.actions.cancel")}
+            </UiButton>
+            <UiButton
+              color="primary"
+              variant="solid"
+              onPress={() => void handleDebugPasswordSubmit()}
+            >
+              {t("common.actions.confirm")}
+            </UiButton>
+          </>
+        }
       >
-        <div className="mb-4">
-          <p>{t("settingsPage.debugPasswordModal.prompt")}</p>
-          <Input.Password
-            prefix={<LockOutlined />}
-            placeholder={t(
-              "settingsPage.debugPasswordModal.passwordPlaceholder",
-            )}
-            value={debugPassword}
-            onChange={(e) => setDebugPassword(e.target.value)}
-            onPressEnter={handleDebugPasswordSubmit}
-            status={passwordError ? "error" : ""}
-          />
-          {passwordError && (
-            <p className="text-red-500 mt-1">{passwordError}</p>
-          )}
+        <div className="mb-4 text-sm text-foreground">
+          {t("settingsPage.debugPasswordModal.prompt")}
         </div>
-        <p className="text-yellow-500">
-          <ExclamationCircleOutlined className="mr-1" />
-          {t("settingsPage.debugPasswordModal.warning")}
-        </p>
-      </Modal>
+        <UiInput
+          type="password"
+          startContent={<LockOutlined />}
+          placeholder={t("settingsPage.debugPasswordModal.passwordPlaceholder")}
+          value={debugPassword}
+          onValueChange={setDebugPassword}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              void handleDebugPasswordSubmit();
+            }
+          }}
+          isInvalid={!!passwordError}
+          errorMessage={passwordError || undefined}
+        />
+        <div className="mt-4 flex items-start gap-2 text-sm text-warning-700">
+          <ExclamationCircleOutlined className="mt-0.5" />
+          <span>{t("settingsPage.debugPasswordModal.warning")}</span>
+        </div>
+      </UiModal>
+
+      <UiConfirmDialog
+        isOpen={restoreConfirmOpen}
+        onOpenChange={setRestoreConfirmOpen}
+        title={t("settingsPage.confirmRestore.title")}
+        description={
+          <div className="space-y-2 text-sm">
+            <p>{t("settingsPage.confirmRestore.intro")}</p>
+            <ul className="list-disc pl-5">
+              <li>{t("settingsPage.confirmRestore.steps.backupCurrent")}</li>
+              <li>{t("settingsPage.confirmRestore.steps.replaceCurrent")}</li>
+              <li>{t("settingsPage.confirmRestore.steps.restartRequired")}</li>
+            </ul>
+            <p className="text-warning-700">
+              {t("settingsPage.confirmRestore.irreversible")}
+            </p>
+          </div>
+        }
+        confirmText={t("settingsPage.confirmRestore.confirm")}
+        cancelText={t("common.actions.cancel")}
+        confirmColor="danger"
+        onConfirm={handleRestoreDatabase}
+      />
+
+      <UiConfirmDialog
+        isOpen={restartConfirmOpen}
+        onOpenChange={setRestartConfirmOpen}
+        title={t("settingsPage.confirmRestart.title")}
+        description={t("settingsPage.confirmRestart.content")}
+        confirmText={t("settingsPage.confirmRestart.restartNow")}
+        cancelText={t("settingsPage.confirmRestart.restartLater")}
+        onConfirm={async () => {
+          await rendererIpc.restartApp();
+        }}
+      />
     </div>
   );
 };
