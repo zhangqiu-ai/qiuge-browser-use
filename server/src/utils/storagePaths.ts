@@ -31,6 +31,7 @@ export const getStorageLayout = () => {
     molds: path.join(root, "molds"),
     products: path.join(root, "products"),
     quotationFiles: path.join(root, "quotation-files"),
+    aiAssets: path.join(root, "ai", "assets"),
     chatFiles: path.join(root, "chat", "files"),
     chatRelayBlobs: path.join(root, "chat", "relay-blobs"),
     chatReceived: path.join(root, "chat", "received"),

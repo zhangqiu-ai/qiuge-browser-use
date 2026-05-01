@@ -9,6 +9,7 @@ import {
   notificationHandler,
   databaseHandler,
   fileAssistantHandler,
+  aiHandler,
 } from ".";
 import config from "../../config";
 import { NotificationData } from "./notificationHandler";
@@ -34,6 +35,7 @@ const mainHandle = (mainWindow: BrowserWindow) => {
     notificationKeys,
     fileAssistantKeys,
     databaseKeys,
+    aiKeys,
   } = config.ipcKeys;
   [
     ...Object.values(dirKeys),
@@ -46,6 +48,7 @@ const mainHandle = (mainWindow: BrowserWindow) => {
     ...Object.values(notificationKeys),
     ...Object.values(fileAssistantKeys),
     ...Object.values(databaseKeys),
+    ...Object.values(aiKeys),
   ].forEach((key) => {
     if (typeof key === "string") {
       ipcMain.removeHandler(key);
@@ -402,6 +405,42 @@ const mainHandle = (mainWindow: BrowserWindow) => {
     },
   );
 
+  ipcMain.handle(
+    aiKeys.saveProviderSecret,
+    async (_event, providerId: string, apiKey: string) => {
+      return await aiHandler.saveProviderSecret(providerId, apiKey);
+    },
+  );
+
+  ipcMain.handle(
+    aiKeys.deleteProviderSecret,
+    async (_event, providerId: string) => {
+      return await aiHandler.deleteProviderSecret(providerId);
+    },
+  );
+
+  ipcMain.handle(
+    aiKeys.getProviderSecretStatus,
+    async (_event, providerId: string) => {
+      return await aiHandler.getProviderSecretStatus(providerId);
+    },
+  );
+
+  ipcMain.handle(
+    aiKeys.testProvider,
+    async (_event, provider: any, model: string) => {
+      return await aiHandler.testProvider(provider, model);
+    },
+  );
+
+  ipcMain.handle(aiKeys.startStream, async (_event, request: any) => {
+    return await aiHandler.startStream(mainWindow, request);
+  });
+
+  ipcMain.handle(aiKeys.cancelStream, async (_event, streamId: string) => {
+    return await aiHandler.cancelStream(streamId);
+  });
+
   ipcMain.handle(sysKeys.openExternalLink, async (_event, url: string) => {
     try {
       await shell.openExternal(url);
@@ -563,6 +602,13 @@ const mainHandle = (mainWindow: BrowserWindow) => {
     fileAssistantKeys.getNativeFileIcons,
     async (_event, filePaths: string[]) => {
       return await fileAssistantHandler.getNativeFileIcons(filePaths);
+    },
+  );
+
+  ipcMain.handle(
+    fileAssistantKeys.getNativeFileExtensionIcons,
+    async (_event, extensions: string[]) => {
+      return await fileAssistantHandler.getNativeFileExtensionIcons(extensions);
     },
   );
 

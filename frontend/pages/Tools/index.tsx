@@ -994,7 +994,9 @@ export const Tools = () => {
   const remotePathInputRef = useRef<HTMLInputElement | null>(null);
   const fileClipboardRef = useRef<FileClipboardState | null>(null);
   const nativeIconMapRef = useRef<Record<string, string>>({});
+  const nativeExtensionIconMapRef = useRef<Record<string, string>>({});
   const pendingNativeIconPathsRef = useRef<Set<string>>(new Set());
+  const pendingNativeIconExtensionsRef = useRef<Set<string>>(new Set());
   const {
     activeTool,
     groups,
@@ -1079,6 +1081,9 @@ export const Tools = () => {
   const [nativeIconMap, setNativeIconMap] = useState<Record<string, string>>(
     {},
   );
+  const [nativeExtensionIconMap, setNativeExtensionIconMap] = useState<
+    Record<string, string>
+  >({});
   const [filePanelSort, setFilePanelSort] = useState<
     Record<FilePanelKey, FilePanelSortState>
   >({
@@ -1462,6 +1467,10 @@ export const Tools = () => {
     nativeIconMapRef.current = nativeIconMap;
   }, [nativeIconMap]);
 
+  useEffect(() => {
+    nativeExtensionIconMapRef.current = nativeExtensionIconMap;
+  }, [nativeExtensionIconMap]);
+
   const requestNativeIcons = useCallback((paths: string[]) => {
     const pendingPaths = pendingNativeIconPathsRef.current;
     const requestedPaths = Array.from(new Set(paths)).filter((filePath) => {
@@ -1507,6 +1516,57 @@ export const Tools = () => {
       });
   }, []);
 
+  const requestNativeExtensionIcons = useCallback((extensions: string[]) => {
+    const pendingExtensions = pendingNativeIconExtensionsRef.current;
+    const requestedExtensions = Array.from(new Set(extensions))
+      .map((extension) => extension.toLowerCase())
+      .filter((extension) => {
+        if (!extension) {
+          return false;
+        }
+        if (nativeExtensionIconMapRef.current[extension]) {
+          return false;
+        }
+        return !pendingExtensions.has(extension);
+      });
+
+    if (requestedExtensions.length === 0) {
+      return;
+    }
+
+    requestedExtensions.forEach((extension) =>
+      pendingExtensions.add(extension),
+    );
+
+    void fileAssistantIpc
+      .getNativeFileExtensionIcons(requestedExtensions)
+      .then((icons) => {
+        const entries = Object.entries(icons).filter(([, icon]) =>
+          Boolean(icon),
+        );
+        if (entries.length === 0) {
+          return;
+        }
+
+        setNativeExtensionIconMap((current) => {
+          const next = { ...current };
+          entries.forEach(([extension, icon]) => {
+            next[extension] = icon;
+          });
+          nativeExtensionIconMapRef.current = next;
+          return next;
+        });
+      })
+      .catch((error) => {
+        console.error("Failed to load native file extension icons:", error);
+      })
+      .finally(() => {
+        requestedExtensions.forEach((extension) =>
+          pendingExtensions.delete(extension),
+        );
+      });
+  }, []);
+
   useEffect(() => {
     const localIconPaths = localEntries
       .filter((entry) => entry.kind !== "directory")
@@ -1536,6 +1596,72 @@ export const Tools = () => {
     previewPayload,
     previewSession?.sourceType,
     requestNativeIcons,
+  ]);
+
+  const nativeLocalIconByExtension = useMemo(() => {
+    const next: Record<string, string> = {};
+    const addIcon = (name: string, filePath: string) => {
+      const extension = getFileIconExtension(name);
+      const icon = nativeIconMap[filePath];
+      if (extension && icon) {
+        next[extension] = icon;
+      }
+    };
+
+    localEntries
+      .filter((entry) => entry.kind !== "directory")
+      .forEach((entry) => addIcon(entry.name, entry.path));
+    fileAssistantFavorites
+      .filter((favorite) => favorite.kind !== "directory")
+      .forEach((favorite) => addIcon(favorite.name, favorite.sourcePath));
+
+    if (
+      previewSession?.sourceType !== "remote" &&
+      previewPayload?.kind === "directory"
+    ) {
+      previewPayload.entries
+        .filter((entry) => entry.kind !== "directory")
+        .forEach((entry) => addIcon(entry.name, entry.path));
+    }
+
+    return next;
+  }, [
+    fileAssistantFavorites,
+    localEntries,
+    nativeIconMap,
+    previewPayload,
+    previewSession?.sourceType,
+  ]);
+
+  const nativeIconByExtension = useMemo(
+    () => ({
+      ...nativeExtensionIconMap,
+      ...nativeLocalIconByExtension,
+    }),
+    [nativeExtensionIconMap, nativeLocalIconByExtension],
+  );
+
+  useEffect(() => {
+    const remoteIconExtensions = remoteEntries
+      .filter((entry) => entry.kind !== "directory")
+      .map((entry) => getFileIconExtension(entry.name));
+    const previewRemoteExtensions =
+      previewSession?.sourceType === "remote" &&
+      previewPayload?.kind === "directory"
+        ? previewPayload.entries
+            .filter((entry) => entry.kind !== "directory")
+            .map((entry) => getFileIconExtension(entry.name))
+        : [];
+
+    requestNativeExtensionIcons([
+      ...remoteIconExtensions,
+      ...previewRemoteExtensions,
+    ]);
+  }, [
+    previewPayload,
+    previewSession?.sourceType,
+    remoteEntries,
+    requestNativeExtensionIcons,
   ]);
 
   const focusToolsPage = useCallback(() => {
@@ -6914,7 +7040,12 @@ export const Tools = () => {
                             nativeIcon:
                               target === "local" && entry.kind !== "directory"
                                 ? nativeIconMap[entry.path]
-                                : undefined,
+                                : target === "remote" &&
+                                    entry.kind !== "directory"
+                                  ? nativeIconByExtension[
+                                      getFileIconExtension(entry.name)
+                                    ]
+                                  : undefined,
                           }}
                         />
                         <span title={entry.path}>
@@ -8127,7 +8258,12 @@ export const Tools = () => {
                                 previewSession?.sourceType !== "remote" &&
                                 entry.kind !== "directory"
                                   ? nativeIconMap[entry.path]
-                                  : undefined,
+                                  : previewSession?.sourceType === "remote" &&
+                                      entry.kind !== "directory"
+                                    ? nativeIconByExtension[
+                                        getFileIconExtension(entry.name)
+                                      ]
+                                    : undefined,
                             }}
                           />
                           <strong>{entry.name}</strong>

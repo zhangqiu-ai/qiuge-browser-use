@@ -196,10 +196,12 @@
     "floating": {
       "title": "AI Assistant",
       "subtitle": "How can I help?",
+      "realSubtitle": "Connected to real model providers",
       "open": "Open AI assistant",
       "openFullPage": "Open the full AI page",
       "enterWorkspace": "Open the AI workspace",
       "placeholder": "Ask me anything...",
+      "realIntro": "Send a prompt to continue in the full AI assistant with your current model settings.",
       "you": "You · 22:30",
       "assistantMeta": "AI Assistant · 22:30",
       "sampleQuestion": "Summarize today's task progress",
@@ -211,6 +213,101 @@
         "pending": "Pending: 2",
         "risk": "Delayed: 1 (follow up now)",
         "followup": "Tell me if you want the detailed list or a filtered task view."
+      }
+    },
+    "chat": {
+      "title": "AI Assistant",
+      "subtitle": "Conversation history, streaming output, and image generation",
+      "newChat": "New Chat",
+      "settings": "Model Settings",
+      "noHistory": "No conversations",
+      "noModel": "No model selected",
+      "renamePrompt": "Rename conversation",
+      "assistant": "AI Assistant",
+      "you": "Me",
+      "welcomeTitle": "Start an AI conversation",
+      "welcomeSubtitle": "Choose a model and send a prompt. Responses stream live and stay in history.",
+      "placeholder": "Ask a question. Enter sends, Shift + Enter adds a line",
+      "imagePlaceholder": "Describe the image to generate",
+      "thinking": "Generating response...",
+      "generatingImage": "Generating image...",
+      "imageGenerated": "Image generated",
+      "streamFailed": "Generation failed",
+      "sendFailed": "Send failed",
+      "providerRequired": "Choose an available model",
+      "imageProviderRequired": "This provider does not support image generation",
+      "apiKeyRequired": "Configure an API Key in Settings first",
+      "modes": {
+        "chat": "Chat",
+        "image": "Image"
+      },
+      "status": {
+        "pending": "Pending",
+        "streaming": "Generating",
+        "completed": "Completed",
+        "failed": "Failed",
+        "cancelled": "Stopped"
+      },
+      "streamingStatus": {
+        "idle": "Idle",
+        "streaming": "Streaming",
+        "image": "Image generation",
+        "error": "Error"
+      }
+    },
+    "settings": {
+      "title": "AI Models",
+      "description": "Manage text and image models and their providers.",
+      "providerTitle": "Providers",
+      "providerManagement": "Provider Management",
+      "providerManagementDescription": "Configure and manage available model providers and their models.",
+      "providers": "Providers",
+      "defaultTextModel": "Default Text Model",
+      "defaultTextModelDescription": "Choose the default model for generating and processing text.",
+      "defaultImageModel": "Default Image Model",
+      "defaultImageModelDescription": "Choose the default model for generating and processing images.",
+      "addProvider": "Add Provider",
+      "saveChanges": "Save Changes",
+      "addCustomProvider": "Add Custom Provider",
+      "addCustomAcpProvider": "Add Custom ACP Provider",
+      "customProviderName": "Custom Provider",
+      "customAcpProviderName": "Custom ACP Provider",
+      "configured": "Configured",
+      "notConfigured": "Not Configured",
+      "enabled": "Enabled",
+      "disabled": "Disabled",
+      "searchProviderPlaceholder": "Search providers...",
+      "providerName": "Provider Name",
+      "providerType": "Provider Type",
+      "baseUrl": "Base URL",
+      "baseUrlOptional": "Base URL (Optional)",
+      "baseUrlHelp": "Leave empty to use the default {{provider}} API endpoint",
+      "apiEndpoint": "API Proxy Endpoint",
+      "apiKeyHelp": "Get your API key from {{provider}} Console",
+      "advanced": "Advanced",
+      "defaultModels": "Default Models",
+      "defaultModelGroup": "Default Model Group",
+      "providerSummary": "{{provider}} models including {{models}}",
+      "apiKey": "API Key",
+      "modelLists": "Model Lists",
+      "savedStatus": "All changes saved",
+      "textModels": "Text Models",
+      "imageModels": "Image Models",
+      "apiKeyPlaceholder": "Enter API Key",
+      "apiKeyConfiguredPlaceholder": "API Key configured",
+      "saveApiKey": "Save Key",
+      "updateApiKey": "Update",
+      "deleteApiKey": "Delete Key",
+      "test": "Test",
+      "messages": {
+        "saved": "AI settings saved",
+        "saveFailed": "Failed to save AI settings",
+        "apiKeyRequired": "Enter an API Key",
+        "secretSaved": "API Key encrypted and saved",
+        "secretSaveFailed": "Failed to save API Key",
+        "secretDeleted": "API Key deleted",
+        "testSuccess": "Connection test succeeded",
+        "testFailed": "Connection test failed"
       }
     }
   },
@@ -684,10 +781,14 @@
     "sidebar": {
       "appearance": "Appearance & Language",
       "workspace": "Workspace",
+      "ai": "AI Models",
       "serverEntry": "Server Endpoints",
       "app": "App",
       "data": "Data",
       "storage": "Storage"
+    },
+    "footer": {
+      "savedStatus": "All changes saved"
     },
     "workspace": {
       "title": "Workspace",
@@ -767,6 +868,7 @@
       }
     },
     "appearance": {
+      "subtitle": "Manage interface appearance, theme mode, and display language.",
       "displayLanguage": "Display Language",
       "darkShort": "Dark",
       "lightShort": "Light",
@@ -777,6 +879,7 @@
     },
     "app": {
       "title": "App",
+      "subtitle": "Configure startup, shortcuts, and window behavior.",
       "mainWindowShortcut": "Main Window Shortcut",
       "shortcutPlaceholder": "For example CTRL+ALT+X",
       "resetDefault": "Reset Default",
@@ -787,6 +890,7 @@
     },
     "data": {
       "title": "Data",
+      "subtitle": "Review local database status and run backup or restore actions.",
       "databaseInfo": "Database Info",
       "loadingDatabaseInfo": "Loading...",
       "refreshDatabaseInfo": "Refresh Database Info",
@@ -801,6 +905,7 @@
     },
     "storage": {
       "title": "Storage",
+      "subtitle": "Configure local and shared file storage locations.",
       "storageRoot": "Storage Root Directory",
       "currentStoragePath": "Current storage path: {{path}}",
       "defaultStoragePath": "Use the system default path",
@@ -912,6 +1017,7 @@
       "confirm": "Confirm",
       "close": "Close",
       "minimize": "Minimize",
+      "stop": "Stop",
       "viewAll": "View All",
       "manage": "Manage"
     },
@@ -944,6 +1050,7 @@
       "yes": "Yes",
       "no": "No",
       "updated": "Updated",
+      "loading": "Loading",
       "notRequired": "Not Required",
       "uploaded": "Uploaded",
       "overdue": "Overdue",

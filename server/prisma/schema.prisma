@@ -36,6 +36,8 @@ model User {
   job_task_logs          Job_task_log[]
   job_task_card_board    Job_task_card_board?
   created_task_templates Task_template[]       @relation("UserCreatedTemplates")
+  ai_conversations       Ai_conversation[]
+  ai_assets              Ai_asset[]
 
   @@map("users")
 }
@@ -745,6 +747,76 @@ model User_setting {
   @@index([user_id])
   @@index([setting_key])
   @@map("user_setting")
+}
+
+/// AI assistant conversations
+model Ai_conversation {
+  id          String   @id @default(uuid())
+  user_id     String
+  title       String
+  provider_id String?
+  model       String?
+  mode        String   @default("chat")
+  status      String   @default("active")
+  is_archived Boolean  @default(false)
+  metadata    String   @default("{}") // JSON string for SQLite
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  user     User         @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  messages Ai_message[]
+  assets   Ai_asset[]
+
+  @@index([user_id, updated_at])
+  @@index([user_id, is_archived])
+  @@map("ai_conversation")
+}
+
+/// AI assistant messages
+model Ai_message {
+  id              String   @id @default(uuid())
+  conversation_id String
+  role            String
+  content         String
+  status          String   @default("completed")
+  provider_id     String?
+  model           String?
+  metadata        String   @default("{}") // JSON string for SQLite
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  conversation Ai_conversation @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
+  assets       Ai_asset[]
+
+  @@index([conversation_id, created_at])
+  @@index([status])
+  @@map("ai_message")
+}
+
+/// AI assistant generated assets
+model Ai_asset {
+  id              String   @id @default(uuid())
+  conversation_id String
+  message_id      String?
+  user_id         String
+  asset_type      String   @default("image")
+  mime_type       String
+  file_name       String
+  relative_path   String
+  prompt          String?
+  provider_id     String?
+  model           String?
+  metadata        String   @default("{}") // JSON string for SQLite
+  created_at      DateTime @default(now())
+
+  conversation Ai_conversation @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
+  message      Ai_message?      @relation(fields: [message_id], references: [id], onDelete: SetNull)
+  user         User             @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([conversation_id])
+  @@index([message_id])
+  @@index([user_id, created_at])
+  @@map("ai_asset")
 }
 
 /// Chat conversations

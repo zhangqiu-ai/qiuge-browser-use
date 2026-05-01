@@ -19,6 +19,7 @@ Read it before building or redesigning any user-facing screen.
 - Prefer labels, chips, and compact section titles over descriptive subtitles.
 - When guidance is necessary, prefer icons first and add short text only if the icon alone would be ambiguous.
 - Settings, dialogs, and management panels should feel operational rather than tutorial.
+- In settings and management detail panels, remove descriptive model/provider summaries when the title, type, and controls already communicate the state. Do not keep a second explanatory sentence just to fill space.
 
 ## Visual Language
 
@@ -53,6 +54,9 @@ Read it before building or redesigning any user-facing screen.
 - Keep the component tree simple and composable. Prefer reusable primitives over one-off visual hacks.
 - Route all new design language decisions through HeroUI-compatible primitives, semantic tokens, and shared wrappers so the migration away from Ant Design keeps moving in one direction.
 - New implementation should import shared HeroUI wrappers from `frontend/components/ui` first. Direct `@heroui/react` imports are acceptable only when introducing a component not yet covered by the shared layer.
+- Controls that sit in the same horizontal group must use the same explicit height, not merely similar `min-height` values. Search fields, action buttons, segmented toggles, and switch containers in one row should read as one system.
+- When two or more controls in the same row are intentionally pill-shaped, make all of them pill-shaped with the same visual height and vertical centering. Do not mix rounded-rectangle inputs with pill buttons in a single toolbar.
+- Inputs and buttons that are visually paired must align by content baseline and outer box height. If a native component cannot do this by default, wrap it in a shared shell rather than accepting mismatch.
 
 ## Motion & Interaction
 
@@ -72,6 +76,8 @@ Read it before building or redesigning any user-facing screen.
 - Keep spacing generous enough for calm reading and fast scanning.
 - Make transitions between major screens feel continuous and spatially coherent.
 - When a screen has a lot of structure, separate intent with sections, tabs, drawers, overlays, and only the cards that genuinely need surface distinction. Dense management screens can stay flatter and tighter.
+- In split-pane management views, keep list panes and detail panes visually balanced: list rows stay compact, detail actions stay consolidated, and the pane header should not compete with the form below it.
+- In form-heavy settings screens, prefer vertical scrolling at the page content level over stacking multiple cramped internal scroll regions. Internal scroll areas should be reserved for genuinely long lists or code-like content.
 
 ## 页面配色规则
 
@@ -105,6 +111,8 @@ Read it before building or redesigning any user-facing screen.
 - Use icons and compact labels before verbose text.
 - Add motion only when it clarifies state, transition, or affordance.
 - Check both light and dark surfaces for contrast, depth, and consistency before shipping.
+- Check every horizontal control group for explicit equal heights, aligned inner content, and matching corner treatment.
+- Check settings/detail headers for redundant summary sentences and remove them unless they add real state information.
 
 ## Reference
 

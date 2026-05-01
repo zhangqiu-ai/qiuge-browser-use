@@ -1,0 +1,74 @@
+import type { AiModelSettings, AiProviderConfig } from "../types";
+
+export const DEFAULT_AI_PROVIDERS: AiProviderConfig[] = [
+  {
+    id: "openai",
+    name: "OpenAI",
+    type: "openai",
+    baseUrl: "https://api.openai.com/v1",
+    enabled: true,
+    textModels: ["gpt-4.1", "gpt-5.5", "gpt-5.4"],
+    imageModels: ["gpt-image-1"],
+    capabilities: { text: true, image: true },
+  },
+  {
+    id: "deepseek",
+    name: "DeepSeek",
+    type: "openai-compatible",
+    baseUrl: "https://api.deepseek.com/v1",
+    enabled: true,
+    textModels: ["deepseek-chat", "deepseek-reasoner"],
+    imageModels: [],
+    capabilities: { text: true, image: false },
+  },
+  {
+    id: "glm",
+    name: "GLM",
+    type: "openai-compatible",
+    baseUrl: "https://open.bigmodel.cn/api/paas/v4",
+    enabled: true,
+    textModels: ["glm-4.6", "glm-4.5"],
+    imageModels: [],
+    capabilities: { text: true, image: false },
+  },
+  {
+    id: "qwen",
+    name: "Qwen",
+    type: "openai-compatible",
+    baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    enabled: true,
+    textModels: ["qwen-plus", "qwen3-coder-plus"],
+    imageModels: ["qwen-image"],
+    capabilities: { text: true, image: true },
+  },
+  {
+    id: "minimax",
+    name: "MiniMax",
+    type: "openai-compatible",
+    baseUrl: "https://api.minimax.chat/v1",
+    enabled: true,
+    textModels: ["MiniMax-M2", "abab6.5s-chat"],
+    imageModels: [],
+    capabilities: { text: true, image: false },
+  },
+  {
+    id: "kimi",
+    name: "Kimi",
+    type: "openai-compatible",
+    baseUrl: "https://api.moonshot.cn/v1",
+    enabled: true,
+    textModels: ["kimi-k2-0711-preview", "moonshot-v1-128k"],
+    imageModels: [],
+    capabilities: { text: true, image: false },
+  },
+];
+
+export const DEFAULT_AI_MODEL_SETTINGS: AiModelSettings = {
+  defaultTextProviderId: "openai",
+  defaultTextModel: "gpt-4.1",
+  defaultImageProviderId: "openai",
+  defaultImageModel: "gpt-image-1",
+  providers: DEFAULT_AI_PROVIDERS,
+};
+
+export const AI_MODEL_SETTINGS_KEY = "ai_model_settings";

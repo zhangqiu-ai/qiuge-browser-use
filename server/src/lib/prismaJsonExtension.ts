@@ -38,6 +38,9 @@ const jsonFields: Record<string, string[]> = {
   product_style: ["images", "attributes"],
   product_style_item: ["versions"],
   user_setting: ["setting_value"],
+  ai_conversation: ["metadata"],
+  ai_message: ["metadata"],
+  ai_asset: ["metadata"],
   chat_message: ["read_by"],
   recurring_task: ["recurrence_days", "reminder_user_ids"],
   mold_version: ["changed_fields", "snapshot_data", "images"],
@@ -373,6 +376,30 @@ export const jsonExtension = Prisma.defineExtension((client) => {
           needs: { setting_value: true },
           compute(u) {
             return safeParse(u.setting_value);
+          },
+        },
+      },
+      ai_conversation: {
+        metadata: {
+          needs: { metadata: true },
+          compute(item) {
+            return safeParse(item.metadata);
+          },
+        },
+      },
+      ai_message: {
+        metadata: {
+          needs: { metadata: true },
+          compute(item) {
+            return safeParse(item.metadata);
+          },
+        },
+      },
+      ai_asset: {
+        metadata: {
+          needs: { metadata: true },
+          compute(item) {
+            return safeParse(item.metadata);
           },
         },
       },

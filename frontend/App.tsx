@@ -19,7 +19,6 @@ import {
 
 // 导入自定义组件
 import { MainLayout, LoadingScreen, ErrorScreen } from "./components";
-import { Settings } from "./pages/Settings";
 import { useInitApp, useInitAuth, useInitSettings } from "./hooks";
 import {
   useAuthStore,
@@ -74,14 +73,6 @@ const App = () => {
   );
   const location = useLocation();
   const navigate = useNavigate();
-  const navigationState = location.state as {
-    backgroundLocation?: Location;
-    overlay?: string;
-  } | null;
-  const isSettingsOverlay = navigationState?.overlay === "settings";
-  const backgroundLocation = isSettingsOverlay
-    ? navigationState?.backgroundLocation
-    : undefined;
   const requireAuth = config.appConfig.requireAuth;
 
   // 基于用户权限过滤路由
@@ -130,20 +121,15 @@ const App = () => {
     },
   ];
 
-  const element = useRoutes(routeObjects, backgroundLocation || location);
+  const element = useRoutes(routeObjects, location);
   const contentRouteMatch = findRouteMatchByPathname(
     permissionFilteredRoutes,
-    (backgroundLocation || location).pathname,
+    location.pathname,
   );
   const contentResetKey =
     (contentRouteMatch?.route.navScope || "workspace") === "workspace"
-      ? `${activeServerProfileId}:${(backgroundLocation || location).pathname}`
-      : (backgroundLocation || location).pathname;
-  const settingsOverlay =
-    backgroundLocation &&
-    location.pathname === config.routeKeys.settings.path ? (
-      <Settings />
-    ) : null;
+      ? `${activeServerProfileId}:${location.pathname}`
+      : location.pathname;
   const {
     isInitialized,
     isLoading: isLoadingApp,
@@ -241,35 +227,6 @@ const App = () => {
     root.style.colorScheme = themeMode;
   }, [isDarkMode]);
 
-  useEffect(() => {
-    if (location.pathname !== config.routeKeys.settings.path) {
-      return;
-    }
-
-    // 设置页只允许作为显式弹层入口打开。只要当前不是带 overlay 标记的进入方式，
-    // 就把它视为残留/异常路由并回到正常入口页。
-    if (isSettingsOverlay) {
-      return;
-    }
-
-    const redirectTarget =
-      requireAuth && (!isLoggedIn || !userInfo)
-        ? config.routeKeys.auth.path
-        : authenticatedHomePath;
-
-    if (redirectTarget !== location.pathname) {
-      navigate(redirectTarget, { replace: true });
-    }
-  }, [
-    authenticatedHomePath,
-    isLoggedIn,
-    isSettingsOverlay,
-    location.pathname,
-    navigate,
-    requireAuth,
-    userInfo,
-  ]);
-
   const shouldShowWelcomeScreen =
     !error && (!isWelcomeScreenReady || isLoading);
   const shouldRenderWelcomeOnly =
@@ -337,7 +294,6 @@ const App = () => {
       <div style={appShellStyle} className="theme-app-shell">
         <MainLayout isDarkMode={isDarkMode} contentResetKey={contentResetKey}>
           {element}
-          {settingsOverlay}
         </MainLayout>
       </div>
       {isWelcomeExiting && <LoadingScreen status={status} isExiting />}

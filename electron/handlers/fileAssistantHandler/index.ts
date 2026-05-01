@@ -75,6 +75,7 @@ type ListEntriesResult<T> = {
 type NativeFileIconMap = Record<string, string>;
 
 const WINDOWS_SHORTCUT_EXTENSION = ".lnk";
+const nativeFileExtensionIconCache = new Map<string, string>();
 
 type RenameTarget = {
   path: string;
@@ -481,6 +482,13 @@ const getLocalEntries = async (
 
 const nativeFileIconCache = new Map<string, string>();
 
+const normalizeFileIconExtension = (extension: string) =>
+  extension
+    .trim()
+    .toLowerCase()
+    .replace(/^\.+/, "")
+    .replace(/[^a-z0-9]/g, "");
+
 const isWindowsDriveRoot = (filePath: string) => {
   if (process.platform !== "win32") {
     return false;
@@ -560,6 +568,57 @@ const getNativeFileIcons = async (
       }
 
       return null;
+    }),
+  );
+
+  return Object.fromEntries(
+    iconEntries.filter(Boolean) as Array<readonly [string, string]>,
+  );
+};
+
+const getNativeFileExtensionIcons = async (
+  extensions: string[],
+): Promise<NativeFileIconMap> => {
+  const normalizedExtensions = Array.from(
+    new Set(
+      extensions
+        .filter((extension) => typeof extension === "string")
+        .map(normalizeFileIconExtension),
+    ),
+  ).filter(Boolean);
+
+  const probeDirectory = path.join(os.tmpdir(), "qiuge-helper-icon-probes");
+  await mkdir(probeDirectory, { recursive: true });
+
+  const iconEntries = await Promise.all(
+    normalizedExtensions.map(async (extension) => {
+      const cachedIcon = nativeFileExtensionIconCache.get(extension);
+      if (cachedIcon) {
+        return [extension, cachedIcon] as const;
+      }
+
+      const probePath = path.join(
+        probeDirectory,
+        `qiuge-icon-probe.${extension}`,
+      );
+
+      try {
+        await writeFile(probePath, "");
+        const icon = await app.getFileIcon(probePath, { size: "small" });
+        if (icon.isEmpty()) {
+          return null;
+        }
+        const dataUrl = icon.toDataURL();
+        nativeFileExtensionIconCache.set(extension, dataUrl);
+        return [extension, dataUrl] as const;
+      } catch (error) {
+        console.warn(
+          "Failed to load native file extension icon:",
+          extension,
+          error,
+        );
+        return null;
+      }
     }),
   );
 
@@ -1192,6 +1251,10 @@ export class FileAssistantHandler {
 
   async getNativeFileIcons(filePaths: string[]) {
     return await getNativeFileIcons(filePaths);
+  }
+
+  async getNativeFileExtensionIcons(extensions: string[]) {
+    return await getNativeFileExtensionIcons(extensions);
   }
 
   async listRemote(siteId: string, remotePath?: string) {

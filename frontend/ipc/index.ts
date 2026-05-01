@@ -8,6 +8,7 @@ import { jobTaskIpc } from "./jobTaskIpc";
 import { notificationIpc } from "./notificationIpc";
 import { databaseIpc } from "./databaseIpc";
 import { fileAssistantIpc } from "./fileAssistantIpc";
+import { aiIpc } from "./aiIpc";
 
 // 导出所有ipc
 export const rendererIpc = {
@@ -21,6 +22,7 @@ export const rendererIpc = {
   ...notificationIpc,
   ...databaseIpc,
   ...fileAssistantIpc,
+  ...aiIpc,
 };
 
 // 单独导出通知 IPC 以便直接使用

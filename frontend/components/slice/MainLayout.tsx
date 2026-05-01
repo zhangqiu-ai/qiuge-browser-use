@@ -119,23 +119,20 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
 }) => {
   const { t } = useTranslation();
   const location = useLocation();
-  const navigationState = location.state as {
-    backgroundLocation?: Location;
-    overlay?: string;
-  } | null;
-  const shellLocation =
-    navigationState?.overlay === "settings" &&
-    navigationState.backgroundLocation
-      ? navigationState.backgroundLocation
-      : location;
+  const shellLocation = location;
   const isToolsRoute = shellLocation.pathname === config.routeKeys.tools.path;
   const isAIAssistantRoute =
     shellLocation.pathname === config.routeKeys.aiAssistant.path;
+  const isSettingsRoute =
+    shellLocation.pathname === config.routeKeys.settings.path;
   const isChatWorkspaceRoute = shellLocation.pathname.startsWith(
     config.routeKeys.myChat.path,
   );
   const isFullHeightContentRoute =
-    isToolsRoute || isAIAssistantRoute || isChatWorkspaceRoute;
+    isToolsRoute ||
+    isAIAssistantRoute ||
+    isSettingsRoute ||
+    isChatWorkspaceRoute;
   const navigate = useNavigate();
   const requireAuth = config.appConfig.requireAuth;
   const isElectronEnv = useGlobalStore((state) => state.runtimeEnv.isElectron);
@@ -351,12 +348,6 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
       config.routeKeys.dashboard.path,
     [workspaceRoutes],
   );
-
-  const openSettingsModal = () => {
-    navigate(config.routeKeys.settings.path, {
-      state: { backgroundLocation: location, overlay: "settings" },
-    });
-  };
 
   const handleLogout = async () => {
     try {
@@ -983,7 +974,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
                         icon: settingsRoute.icon || <SettingOutlined />,
                         isActive:
                           location.pathname === config.routeKeys.settings.path,
-                        onClick: openSettingsModal,
+                        onClick: () => navigate(config.routeKeys.settings.path),
                       })
                     : null}
                 </div>
@@ -1063,7 +1054,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
         </div>
       </div>
       {requireAuth && isLoggedIn ? <UnreadMessageDock /> : null}
-      {requireAuth && isLoggedIn && !isAIAssistantRoute ? (
+      {requireAuth && isLoggedIn && !isAIAssistantRoute && !isSettingsRoute ? (
         <GlobalAIAssistant />
       ) : null}
     </div>

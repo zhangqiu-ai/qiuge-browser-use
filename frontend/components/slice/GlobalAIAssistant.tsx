@@ -5,32 +5,33 @@ import {
   MinusOutlined,
   RobotOutlined,
   SendOutlined,
-  SyncOutlined,
 } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import config from "../../../config";
 
 export const GlobalAIAssistant = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
   const [isOpen, setIsOpen] = useState(false);
   const [draft, setDraft] = useState("");
 
-  const closeAssistant = () => {
+  const openFullPage = (prompt?: string) => {
+    setIsOpen(false);
     setDraft("");
-    setIsOpen(false);
+    navigate(config.routeKeys.aiAssistant.path, {
+      state: {
+        backgroundLocation: location,
+        initialPrompt: prompt?.trim() || undefined,
+      },
+    });
   };
-  const minimizeAssistant = () => setIsOpen(false);
+
   const submitPrompt = () => {
-    if (!draft.trim()) {
-      return;
-    }
-  };
-  const openFullPage = () => {
-    setIsOpen(false);
-    navigate(config.routeKeys.aiAssistant.path);
+    if (!draft.trim()) return;
+    openFullPage(draft);
   };
 
   if (!isOpen) {
@@ -60,30 +61,30 @@ export const GlobalAIAssistant = () => {
             </span>
             <span>
               <strong>{t("aiAssistant.floating.title")}</strong>
-              <small>{t("aiAssistant.floating.subtitle")}</small>
+              <small>{t("aiAssistant.floating.realSubtitle")}</small>
             </span>
           </div>
           <div className="global-ai-assistant-chat__actions">
-            <button type="button" aria-label={t("common.actions.refresh")}>
-              <SyncOutlined />
-            </button>
             <button
               type="button"
-              onClick={openFullPage}
+              onClick={() => openFullPage()}
               aria-label={t("aiAssistant.floating.openFullPage")}
             >
               <ExportOutlined />
             </button>
             <button
               type="button"
-              onClick={minimizeAssistant}
+              onClick={() => setIsOpen(false)}
               aria-label={t("common.actions.minimize")}
             >
               <MinusOutlined />
             </button>
             <button
               type="button"
-              onClick={closeAssistant}
+              onClick={() => {
+                setDraft("");
+                setIsOpen(false);
+              }}
               aria-label={t("common.actions.close")}
             >
               <CloseOutlined />
@@ -92,22 +93,9 @@ export const GlobalAIAssistant = () => {
         </header>
 
         <div className="global-ai-assistant-chat__messages">
-          <div className="global-ai-assistant-message global-ai-assistant-message--user">
-            <small>{t("aiAssistant.floating.you")}</small>
-            <p>{draft || t("aiAssistant.floating.sampleQuestion")}</p>
-          </div>
-
           <div className="global-ai-assistant-message global-ai-assistant-message--assistant">
             <small>{t("aiAssistant.floating.assistantMeta")}</small>
-            <p>{t("aiAssistant.floating.sampleAnswer.intro")}</p>
-            <ul>
-              <li>{t("aiAssistant.floating.sampleAnswer.total")}</li>
-              <li>{t("aiAssistant.floating.sampleAnswer.progress")}</li>
-              <li>{t("aiAssistant.floating.sampleAnswer.done")}</li>
-              <li>{t("aiAssistant.floating.sampleAnswer.pending")}</li>
-              <li>{t("aiAssistant.floating.sampleAnswer.risk")}</li>
-            </ul>
-            <p>{t("aiAssistant.floating.sampleAnswer.followup")}</p>
+            <p>{t("aiAssistant.floating.realIntro")}</p>
           </div>
         </div>
 
@@ -115,7 +103,7 @@ export const GlobalAIAssistant = () => {
           <button
             type="button"
             className="global-ai-assistant-chat__page-link"
-            onClick={openFullPage}
+            onClick={() => openFullPage()}
           >
             {t("aiAssistant.floating.enterWorkspace")}
             <ExportOutlined />

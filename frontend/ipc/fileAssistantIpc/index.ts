@@ -37,6 +37,12 @@ export const fileAssistantIpc = {
       filePaths,
     )) as Record<string, string>,
 
+  getNativeFileExtensionIcons: async (extensions: string[]) =>
+    (await window.ipcRenderer.invoke(
+      fileAssistantKeys.getNativeFileExtensionIcons,
+      extensions,
+    )) as Record<string, string>,
+
   copyLocalEntriesToDirectory: async (
     sourcePaths: string[],
     targetDirectory: string,

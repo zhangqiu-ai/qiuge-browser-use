@@ -62,6 +62,8 @@ import { LicenseService } from "./services/licenseService";
 import { MaintenanceRoutes } from "./routes/maintenanceRoutes";
 import { JobTaskCardBoardService } from "./services/jobTaskCardBoardService";
 import { JobTaskCardBoardRoutes } from "./routes/jobTaskCardBoardRoutes";
+import { AiService } from "./services/aiService";
+import { AiRoutes } from "./routes/aiRoutes";
 import config from "../../config";
 import { DeadlineScheduler } from "./services/deadlineScheduler";
 
@@ -105,6 +107,7 @@ class Server {
   private chatRoutes: ChatRoutes;
   private favoriteRoutes: FavoriteRoutes;
   private maintenanceRoutes: MaintenanceRoutes;
+  private aiRoutes: AiRoutes;
   private jobTaskCardBoardRoutes: JobTaskCardBoardRoutes;
   private authMiddleware: AuthMiddleware;
   private deadlineScheduler: DeadlineScheduler | null;
@@ -232,6 +235,10 @@ class Server {
     this.maintenanceTaskScheduler = new MaintenanceTaskScheduler();
     this.maintenanceRoutes = new MaintenanceRoutes(
       this.maintenanceTaskScheduler,
+      this.authMiddleware,
+    );
+    this.aiRoutes = new AiRoutes(
+      new AiService(this.db.getClient()),
       this.authMiddleware,
     );
 
@@ -370,6 +377,9 @@ class Server {
 
     // 维护任务相关路由
     this.app.use(this.maintenanceRoutes.getRouter());
+
+    // AI 助手相关路由
+    this.app.use(this.aiRoutes.getRouter());
 
     // 404 处理
     this.app.use("*", (req, res) => {

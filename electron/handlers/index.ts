@@ -9,3 +9,4 @@ export * from "./jobTaskHandler";
 export * from "./notificationHandler";
 export * from "./databaseHandler";
 export * from "./fileAssistantHandler";
+export * from "./aiHandler";

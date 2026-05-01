@@ -406,6 +406,14 @@ const config = {
       updateReminderSettings:
         "/api/v1/user-settings/job-task-reminder/settings",
     },
+    ai: {
+      conversations: "/api/v1/ai/conversations",
+      conversation: "/api/v1/ai/conversations/{id}",
+      messages: "/api/v1/ai/messages",
+      message: "/api/v1/ai/messages/{id}",
+      assets: "/api/v1/ai/assets",
+      assetBlob: "/api/v1/ai/assets/{assetId}/blob",
+    },
     assembly: {
       getAll: "/api/v1/assemblies",
       getOne: "/api/v1/assemblies/{id}",
@@ -653,6 +661,16 @@ const config = {
       inspectDownloadConflicts: "fileAssistant:inspectDownloadConflicts",
       saveRemoteWorkbenchFile: "fileAssistant:saveRemoteWorkbenchFile",
       getNativeFileIcons: "fileAssistant:getNativeFileIcons",
+      getNativeFileExtensionIcons: "fileAssistant:getNativeFileExtensionIcons",
+    },
+    aiKeys: {
+      saveProviderSecret: "ai:saveProviderSecret",
+      deleteProviderSecret: "ai:deleteProviderSecret",
+      getProviderSecretStatus: "ai:getProviderSecretStatus",
+      testProvider: "ai:testProvider",
+      startStream: "ai:startStream",
+      cancelStream: "ai:cancelStream",
+      streamEvent: "ai:streamEvent",
     },
     databaseKeys: {
       backupDatabase: "backupDatabase",
@@ -672,6 +690,7 @@ const config = {
     fileAssistantTransferQueue: "fileAssistantTransferQueue",
     fileAssistantRecentConnections: "fileAssistantRecentConnections",
     fileAssistantLastSession: "fileAssistantLastSession",
+    aiProviderSecrets: "aiProviderSecrets",
   },
 };
 
