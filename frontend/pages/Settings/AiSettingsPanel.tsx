@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ApiOutlined,
   CheckCircleOutlined,
@@ -247,6 +247,9 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
   >({});
   const [saveNoticeVisible, setSaveNoticeVisible] = useState(false);
   const saveNoticeTimerRef = useRef<number | null>(null);
+  const autoSaveTimerRef = useRef<number | null>(null);
+  const lastSavedSettingsRef = useRef("");
+  const latestSettingsRef = useRef(settings);
 
   const enabledTextProviders = useMemo(
     () =>
@@ -338,8 +341,13 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
         const record = await userSettingApi.getUserSetting(
           AI_MODEL_SETTINGS_KEY,
         );
-        setSettings(mergeSettings(record.setting_value as AiModelSettings));
+        const merged = mergeSettings(record.setting_value as AiModelSettings);
+        lastSavedSettingsRef.current = JSON.stringify(merged);
+        setSettings(merged);
       } catch {
+        lastSavedSettingsRef.current = JSON.stringify(
+          DEFAULT_AI_MODEL_SETTINGS,
+        );
         setSettings(DEFAULT_AI_MODEL_SETTINGS);
       } finally {
         setLoading(false);
@@ -377,11 +385,33 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
       if (saveNoticeTimerRef.current) {
         window.clearTimeout(saveNoticeTimerRef.current);
       }
+      if (autoSaveTimerRef.current) {
+        window.clearTimeout(autoSaveTimerRef.current);
+      }
     },
     [],
   );
 
-  const showSavedIndicator = () => {
+  useEffect(() => {
+    latestSettingsRef.current = settings;
+  }, [settings]);
+
+  useEffect(
+    () => () => {
+      const latestSettings = latestSettingsRef.current;
+      const serialized = JSON.stringify(latestSettings);
+      if (serialized === lastSavedSettingsRef.current) return;
+
+      void userSettingApi.updateUserSetting(AI_MODEL_SETTINGS_KEY, {
+        setting_value: latestSettings,
+        description: "AI model provider settings",
+      });
+      window.dispatchEvent(new Event(AI_MODEL_SETTINGS_UPDATED_EVENT));
+    },
+    [],
+  );
+
+  const showSavedIndicator = useCallback(() => {
     setSaveNoticeVisible(true);
     if (saveNoticeTimerRef.current) {
       window.clearTimeout(saveNoticeTimerRef.current);
@@ -390,7 +420,49 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
       setSaveNoticeVisible(false);
       saveNoticeTimerRef.current = null;
     }, 2800);
-  };
+  }, []);
+
+  const persistSettings = useCallback(
+    async (nextSettings: AiModelSettings) => {
+      try {
+        setSaving(true);
+        await userSettingApi.updateUserSetting(AI_MODEL_SETTINGS_KEY, {
+          setting_value: nextSettings,
+          description: "AI model provider settings",
+        });
+        lastSavedSettingsRef.current = JSON.stringify(nextSettings);
+        window.dispatchEvent(new Event(AI_MODEL_SETTINGS_UPDATED_EVENT));
+        showSavedIndicator();
+      } catch {
+        uiToast.error(t("aiAssistant.settings.messages.saveFailed"));
+      } finally {
+        setSaving(false);
+      }
+    },
+    [showSavedIndicator, t],
+  );
+
+  useEffect(() => {
+    if (loading) return;
+
+    const serialized = JSON.stringify(settings);
+    if (serialized === lastSavedSettingsRef.current) return;
+
+    if (autoSaveTimerRef.current) {
+      window.clearTimeout(autoSaveTimerRef.current);
+    }
+    autoSaveTimerRef.current = window.setTimeout(() => {
+      autoSaveTimerRef.current = null;
+      void persistSettings(settings);
+    }, 650);
+
+    return () => {
+      if (autoSaveTimerRef.current) {
+        window.clearTimeout(autoSaveTimerRef.current);
+        autoSaveTimerRef.current = null;
+      }
+    };
+  }, [loading, persistSettings, settings]);
 
   const updateProvider = (
     providerId: string,
@@ -405,19 +477,11 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
   };
 
   const saveSettings = async () => {
-    try {
-      setSaving(true);
-      await userSettingApi.updateUserSetting(AI_MODEL_SETTINGS_KEY, {
-        setting_value: settings,
-        description: "AI model provider settings",
-      });
-      window.dispatchEvent(new Event(AI_MODEL_SETTINGS_UPDATED_EVENT));
-      showSavedIndicator();
-    } catch {
-      uiToast.error(t("aiAssistant.settings.messages.saveFailed"));
-    } finally {
-      setSaving(false);
+    if (autoSaveTimerRef.current) {
+      window.clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
     }
+    await persistSettings(settings);
   };
 
   const saveSecret = async (
@@ -454,8 +518,74 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
         preview: result.preview,
       },
     }));
-    uiToast.success(t("aiAssistant.settings.messages.secretSaved"));
+    window.dispatchEvent(new Event(AI_MODEL_SETTINGS_UPDATED_EVENT));
+    showSavedIndicator();
     return true;
+  };
+
+  const revealSecret = async (providerId: string) => {
+    if (secretDrafts[providerId] != null) {
+      toggleSecretVisibility(providerId);
+      return;
+    }
+
+    if (!secretStatus[providerId]?.configured) {
+      setSecretDrafts((current) => ({ ...current, [providerId]: "" }));
+      setSecretVisibility((current) => ({ ...current, [providerId]: true }));
+      return;
+    }
+
+    try {
+      const result = await rendererIpc.getProviderSecretValue(providerId);
+      if (!result?.success || !result.apiKey) {
+        uiToast.error(t("aiAssistant.settings.messages.secretLoadFailed"));
+        return;
+      }
+      setSecretDrafts((current) => ({
+        ...current,
+        [providerId]: result.apiKey || "",
+      }));
+      setSecretVisibility((current) => ({ ...current, [providerId]: true }));
+    } catch (error: any) {
+      uiToast.error(
+        error?.message || t("aiAssistant.settings.messages.secretLoadFailed"),
+      );
+    }
+  };
+
+  const deleteSecret = async (providerId: string) => {
+    try {
+      const result = await rendererIpc.deleteProviderSecret(providerId);
+      if (!result?.success) {
+        uiToast.error(
+          result?.message ||
+            t("aiAssistant.settings.messages.secretDeleteFailed"),
+        );
+        return;
+      }
+
+      setSecretDrafts((current) => {
+        const next = { ...current };
+        delete next[providerId];
+        return next;
+      });
+      setSecretVisibility((current) => ({ ...current, [providerId]: false }));
+      setSecretStatus((current) => ({
+        ...current,
+        [providerId]: {
+          configured: false,
+          encrypted: current[providerId]?.encrypted ?? true,
+          updatedAt: null,
+          preview: null,
+        },
+      }));
+      window.dispatchEvent(new Event(AI_MODEL_SETTINGS_UPDATED_EVENT));
+      showSavedIndicator();
+    } catch (error: any) {
+      uiToast.error(
+        error?.message || t("aiAssistant.settings.messages.secretDeleteFailed"),
+      );
+    }
   };
 
   const commitSecretDraft = (providerId: string) => {
@@ -625,6 +755,7 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
 
   const beginSecretEdit = (providerId: string) => {
     if (secretDrafts[providerId] != null) return;
+    if (secretStatus[providerId]?.configured) return;
     setSecretDrafts((current) => ({ ...current, [providerId]: "" }));
   };
 
@@ -974,9 +1105,8 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
                     <button
                       type="button"
                       className="settings-ai-provider-visibility-button"
-                      onClick={() =>
-                        toggleSecretVisibility(selectedProvider.id)
-                      }
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => void revealSecret(selectedProvider.id)}
                       aria-label={t("aiAssistant.settings.apiKey")}
                     >
                       {secretVisibility[selectedProvider.id] ? (
@@ -984,6 +1114,19 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
                       ) : (
                         <EyeOutlined />
                       )}
+                    </button>
+                    <button
+                      type="button"
+                      className="settings-ai-provider-visibility-button settings-ai-provider-secret-delete"
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => void deleteSecret(selectedProvider.id)}
+                      disabled={
+                        !secretStatus[selectedProvider.id]?.configured &&
+                        secretDrafts[selectedProvider.id] == null
+                      }
+                      aria-label={t("aiAssistant.settings.deleteApiKey")}
+                    >
+                      <DeleteOutlined />
                     </button>
                   </div>
                 </div>

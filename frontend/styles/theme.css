@@ -894,7 +894,7 @@ html[data-theme="dark"] .settings-ai-page .ui-switch__thumb {
 
 .settings-ai-provider-secret-controls {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 40px;
+  grid-template-columns: minmax(0, 1fr) 40px 40px;
   align-items: center;
   width: 100%;
   gap: 10px;
@@ -947,6 +947,15 @@ html[data-theme="dark"] .settings-ai-page .ui-switch__thumb {
 .settings-ai-provider-visibility-button:hover {
   border-color: var(--border-strong);
   background: color-mix(in srgb, var(--surface-1) 88%, var(--surface-2));
+}
+
+.settings-ai-provider-visibility-button:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.settings-ai-provider-secret-delete {
+  color: var(--danger);
 }
 
 .settings-ai-provider-models {
@@ -3477,6 +3486,86 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   background: transparent;
 }
 
+.ai-assistant-composer__file-input {
+  display: none;
+}
+
+.ai-assistant-composer__attachments {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ai-assistant-composer__attachment {
+  max-width: min(260px, 100%);
+  height: 54px;
+  display: inline-grid;
+  grid-template-columns: 42px minmax(0, 1fr) 28px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 7px 6px 6px;
+  border: 1px solid color-mix(in srgb, var(--accent) 12%, var(--border-default));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--surface-1) 88%, var(--surface-2));
+}
+
+.ai-assistant-composer__attachment img {
+  width: 42px;
+  height: 42px;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--accent) 9%, var(--border-default));
+}
+
+.ai-assistant-composer__attachment-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ai-assistant-composer__attachment-copy strong,
+.ai-assistant-composer__attachment-copy small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-assistant-composer__attachment-copy strong {
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.ai-assistant-composer__attachment-copy small {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.ai-assistant-composer__attachment-remove {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 12px;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
+}
+
+.ai-assistant-composer__attachment-remove:hover {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface-2));
+}
+
 .ai-assistant-composer__tool {
   width: 32px;
   height: 32px;
@@ -3488,6 +3577,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   background: transparent;
   border: 1px solid transparent;
   border-radius: 10px;
+  cursor: pointer;
   font-size: 14px;
   transition:
     color 160ms ease,
@@ -3793,7 +3883,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 
 .ai-assistant-message__hover-row {
   position: absolute;
-  left: 0;
+  left: 22px;
   bottom: -20px;
   width: auto;
   min-width: 116px;
@@ -3822,7 +3912,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 
 .ai-assistant-message--user .ai-assistant-message__hover-row {
   left: auto;
-  right: 0;
+  right: 20px;
   bottom: -20px;
   justify-content: flex-end;
   border-top: 0;
@@ -3864,10 +3954,66 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 
 .ai-assistant-generated-image {
   display: block;
-  max-width: min(420px, 100%);
-  margin-top: 12px;
+  width: 100%;
   border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
+}
+
+.ai-assistant-generated-image-button {
+  display: block;
+  max-width: min(420px, 100%);
+  margin-top: 12px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.ai-assistant-image-viewer__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  background: color-mix(in srgb, black 54%, transparent);
+  backdrop-filter: blur(14px);
+}
+
+.ai-assistant-image-viewer {
+  position: relative;
+  max-width: min(1120px, calc(100vw - 56px));
+  max-height: calc(100vh - 56px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ai-assistant-image-viewer img {
+  max-width: 100%;
+  max-height: calc(100vh - 56px);
+  object-fit: contain;
+  border-radius: var(--radius-lg);
+  box-shadow: 0 26px 72px color-mix(in srgb, black 28%, transparent);
+}
+
+.ai-assistant-image-viewer__close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 1;
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, white 28%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface-overlay) 74%, transparent);
+  color: var(--text-primary);
+  box-shadow: 0 12px 34px color-mix(in srgb, black 18%, transparent);
 }
 
 .ai-assistant-search-modal__backdrop {
@@ -4381,6 +4527,14 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
     min-height: auto;
     border-radius: 22px;
     padding: 14px 16px;
+  }
+
+  .ai-assistant-composer__attachments {
+    align-items: stretch;
+  }
+
+  .ai-assistant-composer__attachment {
+    max-width: 100%;
   }
 
   .ai-assistant-composer__field {

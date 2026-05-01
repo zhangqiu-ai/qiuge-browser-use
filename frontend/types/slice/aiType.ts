@@ -47,6 +47,13 @@ export interface AiModelSettings {
 export interface AiChatMessage {
   role: AiMessageRole;
   content: string;
+  attachments?: AiInputAttachment[];
+}
+
+export interface AiInputAttachment {
+  mimeType: string;
+  data: string;
+  fileName?: string;
 }
 
 export interface AiStreamRequest {

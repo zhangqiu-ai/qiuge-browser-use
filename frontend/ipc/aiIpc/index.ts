@@ -20,6 +20,12 @@ type ProviderSecretSaveResult = {
   preview?: string | null;
 };
 
+type ProviderSecretValueResult = {
+  success: boolean;
+  message?: string;
+  apiKey?: string;
+};
+
 type ProviderActionResult = {
   success: boolean;
   message?: string;
@@ -69,6 +75,11 @@ export const aiIpc = {
       providerId,
     );
   },
+  getProviderSecretValue: async (providerId: string) =>
+    await invokeAiIpc<ProviderSecretValueResult>(
+      aiKeys.getProviderSecretValue,
+      providerId,
+    ),
   fetchProviderModels: async (provider: AiProviderConfig) =>
     await invokeAiIpc<ProviderModelsResult>(
       aiKeys.fetchProviderModels,

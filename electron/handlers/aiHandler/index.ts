@@ -19,6 +19,13 @@ interface AiProviderConfig {
 interface AiChatMessage {
   role: "system" | "user" | "assistant";
   content: string;
+  attachments?: AiInputAttachment[];
+}
+
+interface AiInputAttachment {
+  mimeType: string;
+  data: string;
+  fileName?: string;
 }
 
 interface AiStreamRequest {
@@ -151,11 +158,69 @@ const assertOk = async (response: Response) => {
   throw new Error(detail || `Provider request failed: ${response.status}`);
 };
 
+const normalizeAttachmentData = (data: string): string => {
+  const commaIndex = data.indexOf(",");
+  return commaIndex >= 0 ? data.slice(commaIndex + 1) : data;
+};
+
+const toAttachmentDataUrl = (attachment: AiInputAttachment): string => {
+  const data = normalizeAttachmentData(attachment.data);
+  return `data:${attachment.mimeType};base64,${data}`;
+};
+
 const createOpenAiInput = (messages: AiChatMessage[]) =>
-  messages.map((message) => ({
-    role: message.role,
-    content: message.content,
-  }));
+  messages.map((message) => {
+    const attachments = (message.attachments || []).filter((attachment) =>
+      attachment.mimeType.startsWith("image/"),
+    );
+
+    if (message.role !== "user" || attachments.length === 0) {
+      return {
+        role: message.role,
+        content: message.content,
+      };
+    }
+
+    return {
+      role: message.role,
+      content: [
+        ...(message.content
+          ? [{ type: "input_text", text: message.content }]
+          : []),
+        ...attachments.map((attachment) => ({
+          type: "input_image",
+          image_url: toAttachmentDataUrl(attachment),
+        })),
+      ],
+    };
+  });
+
+const createChatCompletionsMessages = (messages: AiChatMessage[]) =>
+  messages.map((message) => {
+    const attachments = (message.attachments || []).filter((attachment) =>
+      attachment.mimeType.startsWith("image/"),
+    );
+
+    if (message.role !== "user" || attachments.length === 0) {
+      return {
+        role: message.role,
+        content: message.content,
+      };
+    }
+
+    return {
+      role: message.role,
+      content: [
+        ...(message.content ? [{ type: "text", text: message.content }] : []),
+        ...attachments.map((attachment) => ({
+          type: "image_url",
+          image_url: {
+            url: toAttachmentDataUrl(attachment),
+          },
+        })),
+      ],
+    };
+  });
 
 const streamOpenAiResponses = async (
   request: AiStreamRequest,
@@ -207,7 +272,7 @@ const streamOpenAiCompatible = async (
       },
       body: JSON.stringify({
         model: request.model,
-        messages: request.messages,
+        messages: createChatCompletionsMessages(request.messages),
         stream: true,
       }),
       signal,
@@ -231,10 +296,33 @@ const streamAnthropic = async (
   const system = request.messages.find((message) => message.role === "system");
   const messages = request.messages
     .filter((message) => message.role !== "system")
-    .map((message) => ({
-      role: message.role === "assistant" ? "assistant" : "user",
-      content: message.content,
-    }));
+    .map((message) => {
+      const attachments = (message.attachments || []).filter((attachment) =>
+        attachment.mimeType.startsWith("image/"),
+      );
+
+      if (message.role === "assistant" || attachments.length === 0) {
+        return {
+          role: message.role === "assistant" ? "assistant" : "user",
+          content: message.content,
+        };
+      }
+
+      return {
+        role: "user",
+        content: [
+          ...(message.content ? [{ type: "text", text: message.content }] : []),
+          ...attachments.map((attachment) => ({
+            type: "image",
+            source: {
+              type: "base64",
+              media_type: attachment.mimeType,
+              data: normalizeAttachmentData(attachment.data),
+            },
+          })),
+        ],
+      };
+    });
   const response = await fetch(resolveEndpoint(request.provider, "/messages"), {
     method: "POST",
     headers: {
@@ -268,10 +356,25 @@ const streamGemini = async (
 ) => {
   const contents = request.messages
     .filter((message) => message.role !== "system")
-    .map((message) => ({
-      role: message.role === "assistant" ? "model" : "user",
-      parts: [{ text: message.content }],
-    }));
+    .map((message) => {
+      const attachments = (message.attachments || []).filter((attachment) =>
+        attachment.mimeType.startsWith("image/"),
+      );
+      const parts = [
+        ...(message.content ? [{ text: message.content }] : []),
+        ...attachments.map((attachment) => ({
+          inline_data: {
+            mime_type: attachment.mimeType,
+            data: normalizeAttachmentData(attachment.data),
+          },
+        })),
+      ];
+
+      return {
+        role: message.role === "assistant" ? "model" : "user",
+        parts: parts.length ? parts : [{ text: "" }],
+      };
+    });
   const system = request.messages.find((message) => message.role === "system");
   const response = await fetch(
     `${resolveEndpoint(
@@ -489,6 +592,13 @@ export const aiHandler = {
       encrypted: safeStorage.isEncryptionAvailable(),
       updatedAt: record?.updatedAt || null,
       preview: preview || (record ? "•••• ••••" : null),
+    };
+  },
+
+  getProviderSecretValue: async (providerId: string) => {
+    return {
+      success: true,
+      apiKey: requireApiKey(providerId),
     };
   },
 

@@ -11,6 +11,7 @@ import {
   AppstoreOutlined,
   BarChartOutlined,
   BulbOutlined,
+  CloseOutlined,
   CopyOutlined,
   DeleteOutlined,
   DislikeOutlined,
@@ -38,6 +39,8 @@ import {
   useMemo,
   useRef,
   useState,
+  type ChangeEvent,
+  type ClipboardEvent as ReactClipboardEvent,
   type CSSProperties,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
@@ -59,6 +62,7 @@ import type {
   AiAsset,
   AiConversation,
   AiConversationMode,
+  AiInputAttachment,
   AiMessage,
   AiModelSettings,
   AiProviderConfig,
@@ -77,6 +81,16 @@ type SidebarActionKey = "newChat" | "search" | "plugins";
 type SidebarAction = {
   key: SidebarActionKey;
   icon: ReactNode;
+};
+
+type PendingImageAttachment = {
+  id: string;
+  file: File;
+  fileName: string;
+  mimeType: string;
+  size: number;
+  previewUrl: string;
+  source: "picker" | "clipboard";
 };
 
 const assistantCards: AssistantCard[] = [
@@ -106,6 +120,8 @@ const AI_ASSISTANT_SIDEBAR_DEFAULT_WIDTH = 200;
 const AI_ASSISTANT_SIDEBAR_COLLAPSED_WIDTH = 40;
 const AI_ASSISTANT_STAGE_SIDE_INSET = 0;
 const AI_ASSISTANT_SIDEBAR_EDGE_HOVER_RANGE = 22;
+const AI_ASSISTANT_ATTACHMENT_MAX_COUNT = 4;
+const AI_ASSISTANT_ATTACHMENT_MAX_BYTES = 25 * 1024 * 1024;
 const AI_MODEL_SETTINGS_UPDATED_EVENT = "ai-model-settings-updated";
 
 const SYSTEM_PROMPT =
@@ -169,6 +185,36 @@ const base64ToBlob = (base64: string, mimeType: string): Blob => {
     bytes[index] = binary.charCodeAt(index);
   }
   return new Blob([bytes], { type: mimeType });
+};
+
+const fileToBase64Data = (file: File): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const value = String(reader.result || "");
+      const commaIndex = value.indexOf(",");
+      resolve(commaIndex >= 0 ? value.slice(commaIndex + 1) : value);
+    };
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(file);
+  });
+
+const getImageExtension = (mimeType: string) => {
+  const extension = mimeType.split("/")[1]?.split("+")[0];
+  return extension || "png";
+};
+
+const createAttachmentId = () =>
+  typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `attachment-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+
+const formatAttachmentSize = (bytes: number) => {
+  if (bytes < 1024 * 1024) {
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 };
 
 const isSameCalendarDay = (left: Date, right: Date) =>
@@ -319,6 +365,13 @@ export const AIAssistant = () => {
   const [searchModalKeyword, setSearchModalKeyword] = useState("");
   const [shouldFocusSearch, setShouldFocusSearch] = useState(false);
   const [isSidebarEdgeHovered, setIsSidebarEdgeHovered] = useState(false);
+  const [imageViewer, setImageViewer] = useState<{
+    src: string;
+    alt: string;
+  } | null>(null);
+  const [pendingImageAttachments, setPendingImageAttachments] = useState<
+    PendingImageAttachment[]
+  >([]);
   const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
     const saved = localStorage.getItem(AI_ASSISTANT_SIDEBAR_WIDTH_STORAGE_KEY);
     const parsedWidth = saved ? Number.parseInt(saved, 10) : NaN;
@@ -337,7 +390,9 @@ export const AIAssistant = () => {
   const sidebarSideRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<InputRef | null>(null);
   const composerInputRef = useRef<InputRef | null>(null);
+  const attachmentInputRef = useRef<HTMLInputElement | null>(null);
   const messageListRef = useRef<HTMLDivElement | null>(null);
+  const pendingImageAttachmentsRef = useRef<PendingImageAttachment[]>([]);
   const resizeStartXRef = useRef(0);
   const resizeStartWidthRef = useRef(sidebarWidth);
   const latestSidebarWidthRef = useRef(sidebarWidth);
@@ -360,6 +415,19 @@ export const AIAssistant = () => {
   useEffect(() => {
     streamingTextRef.current = streamingText;
   }, [streamingText]);
+
+  useEffect(() => {
+    pendingImageAttachmentsRef.current = pendingImageAttachments;
+  }, [pendingImageAttachments]);
+
+  useEffect(
+    () => () => {
+      pendingImageAttachmentsRef.current.forEach((attachment) => {
+        URL.revokeObjectURL(attachment.previewUrl);
+      });
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!isSearchModalOpen || !shouldFocusSearch) {
@@ -445,6 +513,19 @@ export const AIAssistant = () => {
     },
     [],
   );
+
+  useEffect(() => {
+    if (!imageViewer) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setImageViewer(null);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [imageViewer]);
 
   const selectedProvider = useMemo(
     () =>
@@ -554,30 +635,163 @@ export const AIAssistant = () => {
     }
   }, []);
 
-  const openConversation = useCallback(async (conversationId: string) => {
-    const conversation = await aiApi.getConversation(conversationId);
-    setCurrentConversation(conversation);
-    setMessages(conversation.messages || []);
-    if (conversation.provider_id) {
-      setSelectedProviderId(conversation.provider_id);
-    }
-    if (conversation.model) {
-      setSelectedModel(conversation.model);
-    }
-    setMode(conversation.mode || "chat");
-    setIsSearchModalOpen(false);
+  const clearPendingImageAttachments = useCallback(() => {
+    setPendingImageAttachments((current) => {
+      current.forEach((attachment) => {
+        URL.revokeObjectURL(attachment.previewUrl);
+      });
+      return [];
+    });
   }, []);
+
+  const removePendingImageAttachment = useCallback((attachmentId: string) => {
+    setPendingImageAttachments((current) => {
+      const attachment = current.find((item) => item.id === attachmentId);
+      if (attachment) {
+        URL.revokeObjectURL(attachment.previewUrl);
+      }
+      return current.filter((item) => item.id !== attachmentId);
+    });
+  }, []);
+
+  const addPendingImageFiles = useCallback(
+    (files: FileList | File[], source: PendingImageAttachment["source"]) => {
+      const incomingFiles = Array.from(files);
+      if (incomingFiles.length === 0) return 0;
+
+      const availableSlots =
+        AI_ASSISTANT_ATTACHMENT_MAX_COUNT -
+        pendingImageAttachmentsRef.current.length;
+      if (availableSlots <= 0) {
+        message.warning(
+          t("aiAssistant.chat.attachmentLimit", {
+            count: AI_ASSISTANT_ATTACHMENT_MAX_COUNT,
+          }),
+        );
+        return 0;
+      }
+
+      const accepted: PendingImageAttachment[] = [];
+      let invalidCount = 0;
+      let oversizedCount = 0;
+
+      for (const file of incomingFiles) {
+        if (accepted.length >= availableSlots) break;
+
+        if (!file.type.startsWith("image/")) {
+          invalidCount += 1;
+          continue;
+        }
+
+        if (file.size > AI_ASSISTANT_ATTACHMENT_MAX_BYTES) {
+          oversizedCount += 1;
+          continue;
+        }
+
+        const extension = getImageExtension(file.type);
+        const fileName = file.name || `pasted-image-${Date.now()}.${extension}`;
+        accepted.push({
+          id: createAttachmentId(),
+          file,
+          fileName,
+          mimeType: file.type || "image/png",
+          size: file.size,
+          previewUrl: URL.createObjectURL(file),
+          source,
+        });
+      }
+
+      if (accepted.length > 0) {
+        setPendingImageAttachments((current) => [...current, ...accepted]);
+        message.success(
+          t("aiAssistant.chat.imagesAttached", { count: accepted.length }),
+        );
+      }
+
+      if (invalidCount > 0) {
+        message.warning(t("aiAssistant.chat.imageOnly"));
+      }
+
+      if (oversizedCount > 0) {
+        message.warning(
+          t("aiAssistant.chat.imageTooLarge", {
+            size: "25 MB",
+          }),
+        );
+      }
+
+      if (
+        incomingFiles.length >
+        accepted.length + invalidCount + oversizedCount
+      ) {
+        message.warning(
+          t("aiAssistant.chat.attachmentLimit", {
+            count: AI_ASSISTANT_ATTACHMENT_MAX_COUNT,
+          }),
+        );
+      }
+
+      return accepted.length;
+    },
+    [t],
+  );
+
+  const handleComposerPaste = useCallback(
+    (event: ReactClipboardEvent<HTMLTextAreaElement>) => {
+      const items = Array.from(event.clipboardData?.items || []);
+      const imageFiles = items
+        .filter((item) => item.type.startsWith("image/"))
+        .map((item) => item.getAsFile())
+        .filter((file): file is File => Boolean(file));
+
+      if (imageFiles.length === 0) return;
+
+      event.preventDefault();
+      addPendingImageFiles(imageFiles, "clipboard");
+    },
+    [addPendingImageFiles],
+  );
+
+  const handleAttachmentInputChange = useCallback(
+    (event: ChangeEvent<HTMLInputElement>) => {
+      const { files } = event.target;
+      if (files) {
+        addPendingImageFiles(files, "picker");
+      }
+      event.target.value = "";
+    },
+    [addPendingImageFiles],
+  );
+
+  const openConversation = useCallback(
+    async (conversationId: string) => {
+      const conversation = await aiApi.getConversation(conversationId);
+      clearPendingImageAttachments();
+      setCurrentConversation(conversation);
+      setMessages(conversation.messages || []);
+      if (conversation.provider_id) {
+        setSelectedProviderId(conversation.provider_id);
+      }
+      if (conversation.model) {
+        setSelectedModel(conversation.model);
+      }
+      setMode(conversation.mode || "chat");
+      setIsSearchModalOpen(false);
+    },
+    [clearPendingImageAttachments],
+  );
 
   const startNewConversation = useCallback(() => {
     setCurrentConversation(null);
     setMessages([]);
     setDraft("");
     setStreamingText("");
+    clearPendingImageAttachments();
     pendingAssistantRef.current = null;
     setStreamId(null);
     setStreamingStatus("idle");
     composerInputRef.current?.focus();
-  }, []);
+  }, [clearPendingImageAttachments]);
 
   useEffect(() => {
     const init = async () => {
@@ -756,9 +970,15 @@ export const AIAssistant = () => {
 
   const submitPrompt = useCallback(
     async (overridePrompt?: string) => {
-      const prompt = (overridePrompt ?? draft).trim();
+      const pendingAttachments = pendingImageAttachmentsRef.current;
+      const promptText = (overridePrompt ?? draft).trim();
+      const prompt =
+        promptText ||
+        (pendingAttachments.length > 0
+          ? t("aiAssistant.chat.imageAttachmentPrompt")
+          : "");
       if (
-        !prompt ||
+        (!prompt && pendingAttachments.length === 0) ||
         streamingStatus === "streaming" ||
         streamingStatus === "image"
       ) {
@@ -776,7 +996,18 @@ export const AIAssistant = () => {
       }
 
       try {
-        const shouldGenerateImage = isImageGenerationPrompt(prompt);
+        const requestAttachments: AiInputAttachment[] =
+          pendingAttachments.length > 0
+            ? await Promise.all(
+                pendingAttachments.map(async (attachment) => ({
+                  mimeType: attachment.mimeType,
+                  data: await fileToBase64Data(attachment.file),
+                  fileName: attachment.fileName,
+                })),
+              )
+            : [];
+        const shouldGenerateImage =
+          requestAttachments.length === 0 && isImageGenerationPrompt(prompt);
         const requestMode: AiConversationMode = shouldGenerateImage
           ? "image"
           : "chat";
@@ -857,7 +1088,37 @@ export const AIAssistant = () => {
           status: "completed",
           provider_id: provider.id,
           model: requestModel,
+          metadata:
+            requestAttachments.length > 0
+              ? { attachmentCount: requestAttachments.length }
+              : {},
         });
+        const userAssets =
+          pendingAttachments.length > 0
+            ? await Promise.all(
+                pendingAttachments.map((attachment) =>
+                  aiApi.uploadAsset({
+                    conversation_id: conversation.id,
+                    message_id: userMessage.id,
+                    file: attachment.file,
+                    file_name: attachment.fileName,
+                    mime_type: attachment.mimeType,
+                    prompt,
+                    provider_id: provider.id,
+                    model: requestModel,
+                    metadata: {
+                      source: attachment.source,
+                      size: attachment.size,
+                      originalName: attachment.file.name || attachment.fileName,
+                    },
+                  }),
+                ),
+              )
+            : [];
+        const userMessageWithAssets =
+          userAssets.length > 0
+            ? { ...userMessage, assets: userAssets }
+            : userMessage;
         const assistantMessage = await aiApi.createMessage({
           conversation_id: conversation.id,
           role: "assistant",
@@ -867,8 +1128,13 @@ export const AIAssistant = () => {
           model: requestModel,
         });
         pendingAssistantRef.current = assistantMessage;
-        setMessages((current) => [...current, userMessage, assistantMessage]);
+        setMessages((current) => [
+          ...current,
+          userMessageWithAssets,
+          assistantMessage,
+        ]);
         setDraft("");
+        clearPendingImageAttachments();
         setStreamingText("");
         setStreamingStatus(requestMode === "image" ? "image" : "streaming");
         const nextStreamId = crypto.randomUUID();
@@ -887,7 +1153,11 @@ export const AIAssistant = () => {
                 (item) => item.role === "user" || item.role === "assistant",
               )
               .map((item) => ({ role: item.role, content: item.content })),
-            { role: "user", content: prompt },
+            {
+              role: "user",
+              content: prompt,
+              attachments: requestAttachments,
+            },
           ],
         });
       } catch (error: any) {
@@ -898,6 +1168,7 @@ export const AIAssistant = () => {
     },
     [
       createConversationIfNeeded,
+      clearPendingImageAttachments,
       draft,
       navigate,
       selectedModel,
@@ -979,7 +1250,7 @@ export const AIAssistant = () => {
   };
 
   const startSidebarResize = (
-    event: React.MouseEvent<HTMLDivElement, MouseEvent>,
+    event: ReactMouseEvent<HTMLDivElement, MouseEvent>,
   ) => {
     if (!isSidebarExpanded) {
       return;
@@ -1259,6 +1530,7 @@ export const AIAssistant = () => {
                   const content =
                     isPending && streamingText ? streamingText : item.content;
                   const messageTime = formatMessageTime(item.created_at);
+                  const assets = item.assets || [];
 
                   return (
                     <article
@@ -1266,30 +1538,61 @@ export const AIAssistant = () => {
                       className={`ai-assistant-message ai-assistant-message--${item.role}`}
                     >
                       <div className="ai-assistant-message__body">
-                        <div className="ai-assistant-message__content">
-                          {item.status !== "completed" ? (
-                            <Tag className="ai-assistant-message__status">
-                              {t(`aiAssistant.chat.status.${item.status}`)}
-                            </Tag>
-                          ) : null}
-                          {content ? (
-                            <p>{content}</p>
-                          ) : (
-                            <p className="ai-assistant-message__muted">
-                              {mode === "image"
-                                ? t("aiAssistant.chat.generatingImage")
-                                : t("aiAssistant.chat.thinking")}
-                            </p>
-                          )}
-                          {(item.assets || []).map((asset) => (
-                            <img
-                              key={asset.id}
-                              className="ai-assistant-generated-image"
-                              src={toAssetUrl(asset)}
-                              alt={asset.prompt || asset.file_name}
-                            />
-                          ))}
-                        </div>
+                        <Dropdown
+                          trigger={["contextMenu"]}
+                          disabled={!content}
+                          menu={{
+                            items: [
+                              {
+                                key: "copy",
+                                icon: <CopyOutlined />,
+                                label: t("aiAssistant.chat.actions.copy"),
+                                onClick: () => void copyMessageContent(content),
+                              },
+                            ],
+                          }}
+                        >
+                          <div className="ai-assistant-message__content">
+                            {item.status !== "completed" ? (
+                              <Tag className="ai-assistant-message__status">
+                                {t(`aiAssistant.chat.status.${item.status}`)}
+                              </Tag>
+                            ) : null}
+                            {content ? (
+                              <p>{content}</p>
+                            ) : (
+                              <p className="ai-assistant-message__muted">
+                                {mode === "image"
+                                  ? t("aiAssistant.chat.generatingImage")
+                                  : t("aiAssistant.chat.thinking")}
+                              </p>
+                            )}
+                            {assets.map((asset) => {
+                              const imageUrl = toAssetUrl(asset);
+                              const imageAlt = asset.prompt || asset.file_name;
+                              return (
+                                <button
+                                  key={asset.id}
+                                  type="button"
+                                  className="ai-assistant-generated-image-button"
+                                  onClick={() =>
+                                    setImageViewer({
+                                      src: imageUrl,
+                                      alt: imageAlt,
+                                    })
+                                  }
+                                  aria-label={imageAlt}
+                                >
+                                  <img
+                                    className="ai-assistant-generated-image"
+                                    src={imageUrl}
+                                    alt={imageAlt}
+                                  />
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </Dropdown>
 
                         <div className="ai-assistant-message__hover-row">
                           {item.role === "assistant" ? (
@@ -1438,6 +1741,46 @@ export const AIAssistant = () => {
               className="ai-assistant-composer"
               aria-label={t("aiAssistant.page.composer.label")}
             >
+              <input
+                ref={attachmentInputRef}
+                className="ai-assistant-composer__file-input"
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={handleAttachmentInputChange}
+              />
+              {pendingImageAttachments.length > 0 ? (
+                <div
+                  className="ai-assistant-composer__attachments"
+                  aria-label={t("aiAssistant.page.composer.attachmentsLabel")}
+                >
+                  {pendingImageAttachments.map((attachment) => (
+                    <div
+                      key={attachment.id}
+                      className="ai-assistant-composer__attachment"
+                    >
+                      <img
+                        src={attachment.previewUrl}
+                        alt={attachment.fileName}
+                      />
+                      <span className="ai-assistant-composer__attachment-copy">
+                        <strong>{attachment.fileName}</strong>
+                        <small>{formatAttachmentSize(attachment.size)}</small>
+                      </span>
+                      <button
+                        type="button"
+                        className="ai-assistant-composer__attachment-remove"
+                        onClick={() =>
+                          removePendingImageAttachment(attachment.id)
+                        }
+                        aria-label={t("aiAssistant.chat.removeAttachment")}
+                      >
+                        <CloseOutlined />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
               <div className="ai-assistant-composer__field">
                 <TextArea
                   ref={composerInputRef}
@@ -1449,6 +1792,7 @@ export const AIAssistant = () => {
                       : t("aiAssistant.page.composer.placeholder")
                   }
                   onChange={(event) => setDraft(event.target.value)}
+                  onPaste={handleComposerPaste}
                   onPressEnter={(event) => {
                     if (!event.shiftKey) {
                       event.preventDefault();
@@ -1489,6 +1833,11 @@ export const AIAssistant = () => {
                       <button
                         type="button"
                         className="ai-assistant-composer__tool"
+                        onClick={
+                          item.key === "attach"
+                            ? () => attachmentInputRef.current?.click()
+                            : undefined
+                        }
                         aria-label={t(
                           `aiAssistant.page.composer.tools.${item.key}`,
                         )}
@@ -1632,6 +1981,31 @@ export const AIAssistant = () => {
                 </div>
               )}
             </div>
+          </div>
+        </div>
+      ) : null}
+
+      {imageViewer ? (
+        <div
+          className="ai-assistant-image-viewer__backdrop"
+          onClick={() => setImageViewer(null)}
+        >
+          <div
+            className="ai-assistant-image-viewer"
+            role="dialog"
+            aria-modal="true"
+            aria-label={imageViewer.alt}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <button
+              type="button"
+              className="ai-assistant-image-viewer__close"
+              onClick={() => setImageViewer(null)}
+              aria-label={t("common.actions.close")}
+            >
+              <CloseOutlined />
+            </button>
+            <img src={imageViewer.src} alt={imageViewer.alt} />
           </div>
         </div>
       ) : null}
