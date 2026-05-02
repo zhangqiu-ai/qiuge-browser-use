@@ -54,6 +54,7 @@ import config from "../../../config";
 import { aiApi, translationApi } from "../../api";
 import { userSettingApi } from "../../api/slice/user-setting";
 import { getEnvironment } from "../../common/utils";
+import { AiProviderIcon } from "../../components/AiProviderIcon";
 import { HighlightText } from "../../components/HighlightText";
 import {
   AI_MODEL_SETTINGS_KEY,
@@ -154,7 +155,7 @@ const assistantCards: AssistantCard[] = [
 ];
 
 const sidebarActions: SidebarAction[] = [
-  { key: "newChat", icon: <EditOutlined /> },
+  { key: "newChat", icon: <PlusOutlined /> },
   { key: "search", icon: <SearchOutlined /> },
   { key: "switchMode", icon: <TranslationOutlined /> },
 ];
@@ -428,6 +429,20 @@ const isImageGenerationPrompt = (prompt: string): boolean => {
 
 const uniqueModels = (models: string[]) =>
   Array.from(new Set(models.map((model) => model.trim()).filter(Boolean)));
+
+const renderAiProviderLabel = (provider: AiProviderConfig) => (
+  <span className="ai-provider-select-label">
+    <AiProviderIcon provider={provider} />
+    <span>{provider.name}</span>
+  </span>
+);
+
+const renderAiModelLabel = (provider: AiProviderConfig, model: string) => (
+  <span className="ai-provider-select-label">
+    <AiProviderIcon provider={provider} model={model} />
+    <span>{model}</span>
+  </span>
+);
 
 const isImageModelId = (model: string) =>
   /(image|dall[-_ ]?e|flux|stable|midjourney|ideogram|recraft|sd[-_]?|wan[-_]?)/i.test(
@@ -836,9 +851,10 @@ export const AIAssistant = () => {
         .map((provider) => {
           const models = getModelsForMode(provider, mode);
           return {
-            label: provider.name,
+            label: renderAiProviderLabel(provider),
             options: models.map((model) => ({
-              label: model,
+              label: renderAiModelLabel(provider, model),
+              searchLabel: `${provider.name} ${model}`,
               value: `${provider.id}::${model}`,
               providerId: provider.id,
               providerName: provider.name,
@@ -3286,12 +3302,6 @@ export const AIAssistant = () => {
 
                 {!isTranslationMode ? (
                   <div className="ai-assistant-model-strip">
-                    <span
-                      className="ai-assistant-model-strip__icon"
-                      aria-hidden="true"
-                    >
-                      <RobotOutlined />
-                    </span>
                     <Select
                       className="ai-assistant-model-strip__select ai-assistant-model-strip__select--model"
                       value={selectedModelValue}
@@ -3302,12 +3312,20 @@ export const AIAssistant = () => {
                       popupClassName="ai-assistant-model-dropdown"
                       filterOption={(input, option) => {
                         const keyword = input.toLowerCase();
+                        const searchLabel = String(
+                          (
+                            option as {
+                              searchLabel?: string;
+                            }
+                          )?.searchLabel || "",
+                        ).toLowerCase();
                         const label = String(option?.label || "").toLowerCase();
                         const providerName = String(
                           (option as { providerName?: string })?.providerName ||
                             "",
                         ).toLowerCase();
                         return (
+                          searchLabel.includes(keyword) ||
                           label.includes(keyword) ||
                           providerName.includes(keyword)
                         );
@@ -3430,7 +3448,13 @@ export const AIAssistant = () => {
                     onClick={() => void openConversation(item.id)}
                   >
                     <span className="ai-assistant-search-modal__item-icon">
-                      <MessageOutlined />
+                      <AiProviderIcon
+                        provider={settings.providers.find(
+                          (provider) => provider.id === item.provider_id,
+                        )}
+                        model={item.model}
+                        fallback={<MessageOutlined />}
+                      />
                     </span>
                     <span className="ai-assistant-search-modal__item-body">
                       <strong>

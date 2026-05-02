@@ -99,6 +99,61 @@ function copyDir(src, dest) {
   }
 }
 
+function getPrebuildifyAliasFileName(tupleName) {
+  const archName = tupleName.split("-").slice(1).join("-");
+  if (archName.includes("arm64")) {
+    return "node.napi.armv8.node";
+  }
+  if (archName === "arm" || archName.includes("arm+")) {
+    return "node.napi.armv7.node";
+  }
+  return "node.napi.node";
+}
+
+function prepareNativePrebuildAlias({ packageName, sourceFileName }) {
+  const prebuildsDir = path.join(
+    rootDir,
+    "node_modules",
+    packageName,
+    "prebuilds",
+  );
+  if (!fs.existsSync(prebuildsDir)) {
+    console.warn(
+      `⚠️ 未找到 ${packageName} prebuilds 目录，跳过原生依赖别名准备`,
+    );
+    return;
+  }
+
+  const entries = fs.readdirSync(prebuildsDir, { withFileTypes: true });
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+
+    const prebuildDir = path.join(prebuildsDir, entry.name);
+    const sourcePath = path.join(prebuildDir, sourceFileName);
+    if (!fs.existsSync(sourcePath)) continue;
+
+    const aliasPath = path.join(
+      prebuildDir,
+      getPrebuildifyAliasFileName(entry.name),
+    );
+    if (fs.existsSync(aliasPath)) continue;
+
+    fs.copyFileSync(sourcePath, aliasPath);
+    console.log(
+      `✅ 准备原生依赖预编译别名: ${packageName}/${entry.name}/${path.basename(aliasPath)}`,
+    );
+  }
+}
+
+function prepareNativePrebuildAliases() {
+  const nativePrebuilds = [
+    { packageName: "bcrypt", sourceFileName: "bcrypt.node" },
+    { packageName: "uiohook-napi", sourceFileName: "uiohook-napi.node" },
+  ];
+
+  nativePrebuilds.forEach(prepareNativePrebuildAlias);
+}
+
 // 1. 清理旧的构建文件
 console.log("\n🧹 清理旧的构建文件...");
 const dirsToClean = [path.join(rootDir, "dist-electron")];
@@ -263,6 +318,10 @@ try {
   // eslint-disable-next-line no-undef
   process.exit(1);
 }
+
+// 8. 准备 Electron Rebuild 可识别的原生依赖预编译文件名
+console.log("\n🧩 准备原生依赖预编译别名...");
+prepareNativePrebuildAliases();
 
 console.log("\n" + "=".repeat(60));
 console.log("✅ 打包前准备完成！");

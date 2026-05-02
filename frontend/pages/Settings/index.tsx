@@ -11,13 +11,12 @@ import {
   LockOutlined,
   PlayCircleOutlined,
   ReloadOutlined,
-  RobotOutlined,
   SaveOutlined,
-  TranslationOutlined,
 } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 
 import config from "../../../config";
+import { AiProviderIcon } from "../../components/AiProviderIcon";
 import { BackendServerSettings } from "../../components/slice/AuthComponents/BackendServerSettings";
 import {
   Tooltip,
@@ -203,12 +202,12 @@ export const Settings = () => {
       },
       {
         key: "ai" as const,
-        icon: <RobotOutlined />,
+        icon: <AiProviderIcon iconKey="openai" />,
         title: t("settingsPage.sidebar.ai"),
       },
       {
         key: "agents" as const,
-        icon: <TranslationOutlined />,
+        icon: <AiProviderIcon iconKey="langchain" />,
         title: t("settingsPage.sidebar.agents"),
       },
       {

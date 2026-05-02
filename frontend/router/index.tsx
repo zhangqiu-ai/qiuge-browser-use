@@ -17,7 +17,6 @@ import {
   ContactsOutlined,
   StarOutlined,
   CompassOutlined,
-  RobotOutlined,
 } from "@ant-design/icons";
 
 // 导入自定义组件
@@ -53,6 +52,7 @@ import { Suppliers } from "../pages/Suppliers";
 import { StyleManagement } from "../pages/Products/StyleManagement";
 import { ProductManagement } from "../pages/Products/ProductManagement";
 import { RegularTasks, RecurringTasks } from "../pages/JobTasks";
+import { AiProviderIcon } from "../components/AiProviderIcon";
 
 const DiscoverImagePrompts = lazy(() =>
   import("../pages/Discover/ImagePrompts").then((module) => ({
@@ -285,7 +285,7 @@ export const routes: AppRoute[] = [
     path: config.routeKeys.aiAssistant.path,
     key: config.routeKeys.aiAssistant.key,
     name: config.routeKeys.aiAssistant.name,
-    icon: <RobotOutlined />,
+    icon: <AiProviderIcon iconKey="openai" />,
     element: <AIAssistant />,
     hideInMenu: false,
     navScope: "global",

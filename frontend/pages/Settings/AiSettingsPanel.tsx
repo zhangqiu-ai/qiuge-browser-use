@@ -9,7 +9,6 @@ import {
   FontSizeOutlined,
   PictureOutlined,
   PlusOutlined,
-  RobotOutlined,
   SaveOutlined,
   SearchOutlined,
   ToolOutlined,
@@ -21,6 +20,7 @@ import {
   AI_MODEL_SETTINGS_KEY,
   DEFAULT_AI_MODEL_SETTINGS,
 } from "../../config/aiProviders";
+import { AiProviderIcon } from "../../components/AiProviderIcon";
 import {
   UiButton,
   UiInput,
@@ -55,6 +55,13 @@ const AI_MODEL_SETTINGS_UPDATED_EVENT = "ai-model-settings-updated";
 
 const isDefaultModelProvider = (provider: AiProviderConfig) =>
   DEFAULT_MODEL_PROVIDER_IDS.has(provider.id);
+
+const renderProviderSelectLabel = (provider: AiProviderConfig) => (
+  <span className="ai-provider-select-label">
+    <AiProviderIcon provider={provider} />
+    <span>{provider.name}</span>
+  </span>
+);
 
 const getProviderModelItems = (
   provider?: AiProviderConfig,
@@ -774,7 +781,7 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
       <header className="settings-page-header settings-ai-page__header">
         <div className="settings-page-title-group">
           <div className="settings-page-title-icon">
-            <RobotOutlined />
+            <AiProviderIcon iconKey="openai" />
           </div>
           <div>
             <h2 className="settings-page-title">
@@ -808,7 +815,7 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
                 ariaLabel={t("aiAssistant.settings.defaultTextModel")}
                 value={settings.defaultTextProviderId}
                 options={enabledTextProviders.map((provider) => ({
-                  label: provider.name,
+                  label: renderProviderSelectLabel(provider),
                   value: provider.id,
                 }))}
                 onChange={(providerId) => {
@@ -864,7 +871,7 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
                 ariaLabel={t("aiAssistant.settings.defaultImageModel")}
                 value={settings.defaultImageProviderId}
                 options={enabledImageProviders.map((provider) => ({
-                  label: provider.name,
+                  label: renderProviderSelectLabel(provider),
                   value: provider.id,
                 }))}
                 onChange={(providerId) => {
@@ -947,7 +954,7 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
                     onClick={() => setSelectedProviderId(provider.id)}
                   >
                     <span className="settings-ai-provider-logo">
-                      <ApiOutlined />
+                      <AiProviderIcon provider={provider} />
                     </span>
                     <span className="settings-ai-provider-summary-text">
                       <span className="settings-ai-provider-name">
@@ -969,7 +976,7 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
                 <div className="settings-ai-provider-detail-head">
                   <div className="settings-ai-provider-detail-title">
                     <span className="settings-ai-provider-detail-logo">
-                      <ApiOutlined />
+                      <AiProviderIcon provider={selectedProvider} />
                     </span>
                     <div className="settings-ai-provider-detail-title-block">
                       <div className="settings-ai-provider-detail-name">
@@ -991,7 +998,9 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
                     <UiButton
                       variant="bordered"
                       className="settings-ai-provider-action-pill"
-                      startContent={<RobotOutlined />}
+                      startContent={
+                        <AiProviderIcon provider={selectedProvider} />
+                      }
                       isLoading={testingProviderId === selectedProvider.id}
                       isDisabled={
                         !secretStatus[selectedProvider.id]?.configured ||

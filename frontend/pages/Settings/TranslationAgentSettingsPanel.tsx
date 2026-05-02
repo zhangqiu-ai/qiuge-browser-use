@@ -3,7 +3,6 @@ import {
   CheckCircleOutlined,
   DownOutlined,
   RightOutlined,
-  TranslationOutlined,
 } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 
@@ -17,6 +16,7 @@ import {
   TRANSLATION_AGENT_SETTINGS_KEY,
   mergeTranslationAgentSettings,
 } from "../../config/translationAgent";
+import { AiProviderIcon } from "../../components/AiProviderIcon";
 import { rendererIpc } from "../../ipc";
 import type { AiModelSettings, TranslationAgentSettings } from "../../types";
 import {
@@ -62,6 +62,15 @@ const getProviderTextModels = (
   }
   return provider.textModels;
 };
+
+const renderProviderSelectLabel = (
+  provider: AiModelSettings["providers"][number],
+) => (
+  <span className="ai-provider-select-label">
+    <AiProviderIcon provider={provider} />
+    <span>{provider.name}</span>
+  </span>
+);
 
 interface TranslationAgentSettingsPanelProps {
   onClose: () => void;
@@ -184,7 +193,7 @@ export const TranslationAgentSettingsPanel = ({
       <header className="settings-page-header">
         <div className="settings-page-title-group">
           <div className="settings-page-title-icon">
-            <TranslationOutlined />
+            <AiProviderIcon iconKey="langchain" />
           </div>
           <div>
             <h2 className="settings-page-title">
@@ -302,7 +311,7 @@ export const TranslationAgentSettingsPanel = ({
                           });
                         }}
                         options={textProviders.map((provider) => ({
-                          label: provider.name,
+                          label: renderProviderSelectLabel(provider),
                           value: provider.id,
                         }))}
                       />
