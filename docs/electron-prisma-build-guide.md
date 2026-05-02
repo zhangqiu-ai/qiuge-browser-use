@@ -118,8 +118,9 @@ Error: Cannot find module '.prisma/client/default'
 - Windows 打包会在 `electron-builder` 阶段执行 `@electron/rebuild`，用于让原生依赖匹配当前 Electron ABI。
 - `bcrypt` 与 `uiohook-napi` 都随包提供了 Windows x64 预编译 Node-API 二进制，但它们的文件名是包名形式（如 `uiohook-napi.node`），而 `@electron/rebuild` 的 prebuildify 检测只识别 `node.napi.node` / `electron.napi.node` 等命名。
 - 如果不提前补齐别名，`@electron/rebuild` 可能误以为没有可用预编译文件，从而尝试从源码编译 `uiohook-napi`。在 Windows 环境里这会依赖本机 MSBuild 状态，常见失败点包括 `MSBUILD : error MSB1025` 或 `System.MissingMethodException`。
-- 当前 `scripts/prebuild.js` 已在打包前为 `bcrypt` 与 `uiohook-napi` 的 `prebuilds/<platform>-<arch>/` 目录补齐 `node.napi*.node` 别名。遇到 `uiohook-napi` rebuild 报错时，先确认本地已运行最新 `npm run prebuild` 或直接重新执行 `npm run electron:build:win`。
-- 如果仍然进入源码编译路径，再检查 Windows 构建环境：Visual Studio 2022 的“Desktop development with C++”工作负载、MSBuild、Windows SDK、Python 3、以及 `where msbuild` / `where python` 指向是否符合预期。
+- 当前 `scripts/prebuild.js` 已在打包前为 `bcrypt` 与 `uiohook-napi` 的 `prebuilds/<platform>-<arch>/` 目录补齐 `node.napi*.node` 别名。
+- `ssh2` 的 `cpu-features` 是可选 native 加速依赖，运行时加载失败会自动降级；该包没有 Windows 预编译文件，macOS 交叉打 Windows 包时不能让 `electron-builder` 尝试从源码重建它。因此 `electron:build:win` 使用 `--config.npmRebuild=false`，并在安装包文件清单里排除 `node_modules/cpu-features/**/*`。
+- 遇到 `uiohook-napi` rebuild 报错时，先确认本地已运行最新 `npm run prebuild` 或直接重新执行 `npm run electron:build:win`。如果 Windows 本机仍然进入源码编译路径，再检查 Visual Studio 2022 的“Desktop development with C++”工作负载、MSBuild、Windows SDK、Python 3、以及 `where msbuild` / `where python` 指向是否符合预期。
 
 ## 文件助手协议依赖打包约束
 

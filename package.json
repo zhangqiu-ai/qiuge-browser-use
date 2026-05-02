@@ -1,7 +1,7 @@
 {
   "name": "qiuge-helper",
   "private": true,
-  "version": "0.3.3",
+  "version": "0.3.4",
   "type": "module",
   "description": "秋割助手 - QiuGe Helper",
   "author": {
@@ -15,7 +15,7 @@
     "prebuild": "node scripts/prebuild.js",
     "electron:build": "npm run prebuild && npm run build && electron-builder",
     "electron:build:mac": "npm run prebuild && npm run build && electron-builder --mac",
-    "electron:build:win": "npm run prebuild && npm run build && electron-builder --win nsis --x64",
+    "electron:build:win": "npm run prebuild && npm run build && electron-builder --win nsis --x64 --config.npmRebuild=false",
     "electron:dev": "concurrently \"npm run server:dev\" \"vite --mode=electron\"",
     "react:dev": "vite --port 5173 --mode=web",
     "electron:start": "npm run build && npm run server:build && concurrently \"npm run server:start\" \"electron .\"",
@@ -95,6 +95,7 @@
       "node_modules/ssh2-sftp-client/**/*",
       "node_modules/asn1/**/*",
       "node_modules/bcrypt-pbkdf/**/*",
+      "!node_modules/cpu-features/**/*",
       "!node_modules/.prisma/**/libquery_engine-*",
       "node_modules/.prisma/**/libquery_engine-*-windows-*"
     ],
