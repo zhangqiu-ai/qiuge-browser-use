@@ -44,6 +44,7 @@
 
 - Design-related rules live in [DESIGN.md](DESIGN.md). Read that file before any UI, interaction, or motion change.
 - Theme-system rules live in [docs/theme-system.md](docs/theme-system.md). For theme-related work, use semantic tokens and the root theme contract instead of page-local color branching or hardcoded theme colors.
+- AI-related component motion may use the `border-beam` package directly for traveling edge highlights, soft glow layers, decorative non-interactive effect surfaces, and reduced-motion fallbacks. Keep the detailed motion rules in [DESIGN.md](DESIGN.md) and route surrounding colors/layout through project tokens.
 
 ## Windows-First Delivery
 

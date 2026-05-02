@@ -1607,9 +1607,7 @@ export const RegularTasks = memo(() => {
             ? "var(--accent)"
             : "color-mix(in srgb, var(--accent) 78%, transparent)",
           color: "#eff6ff",
-          boxShadow: isViewToggleHovered
-            ? "0 14px 28px color-mix(in srgb, var(--accent) 35%, transparent)"
-            : "0 12px 24px color-mix(in srgb, var(--accent) 18%, transparent)",
+          boxShadow: "none",
           padding: "14px 20px",
           fontWeight: 700,
           fontSize: 16,

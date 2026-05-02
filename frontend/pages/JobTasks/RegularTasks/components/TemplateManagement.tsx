@@ -491,7 +491,7 @@ export const TemplateManagement = memo(
               onClick={handleCreate}
               style={{
                 borderRadius: "6px",
-                boxShadow: "0 2px 4px rgba(24, 144, 255, 0.2)",
+                boxShadow: "none",
                 fontWeight: "500",
               }}
             >

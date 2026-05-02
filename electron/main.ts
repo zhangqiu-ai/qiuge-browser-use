@@ -13,6 +13,7 @@ import {
   appStartRegisterShortcut,
   setupAutoUpdater,
   serverManager,
+  initializeTranslationSelection,
 } from "./common";
 import { initializeStore, appStore } from "./stores";
 import config from "../config";
@@ -280,6 +281,7 @@ if (!gotTheLock) {
 
     // 应用启动时注册快捷键
     appStartRegisterShortcut(win);
+    initializeTranslationSelection(win);
   };
 
   // Quit when all windows are closed, except on macOS. There, it's common

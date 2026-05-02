@@ -39,7 +39,9 @@
     "chat": "Chat",
     "contacts": "Contacts",
     "favorites": "Favorites",
-    "logout": "Logout"
+    "logout": "Logout",
+    "translation-agent": "Translation Agent",
+    "translation-mini": "Translate"
   },
   "workspaceShell": {
     "workspaceLabel": "Current Workspace",
@@ -57,6 +59,8 @@
     "collapseGroup": "Collapse group",
     "expandSidebar": "Expand sidebar",
     "collapseSidebar": "Collapse sidebar",
+    "navigationBack": "Back",
+    "navigationForward": "Forward",
     "health": {
       "unknown": "Pending",
       "healthy": "Healthy",
@@ -65,43 +69,78 @@
   },
   "discover": {
     "hero": {
-      "eyebrow": "Discover / Global Tools",
-      "title": "Collect server-independent capabilities in one dedicated module.",
-      "description": "This area does not follow workspace switching. It is meant for downloads, external links, and lightweight built-in utilities. It currently keeps the download hub and calculator."
+      "eyebrow": "Discover / Global Capabilities",
+      "title": "A clean entry point for standalone capabilities.",
+      "description": "This area does not follow workspace switching. It is meant for prompts, downloads, external links, and lightweight utilities."
     },
     "grid": {
       "title": "Capabilities",
-      "description": "Discover remains a lightweight hub for server-independent entry points and no longer acts as the dedicated tools module."
+      "description": "Discover only hosts entries that are independent from business workspaces. Heavy file and transfer flows stay in Tools.",
+      "badge": "Globally available"
     },
-    "cardStatus": {
-      "builtIn": "Built-in",
-      "external": "External Link"
+    "stats": {
+      "entries": "Entries",
+      "scope": "Scope",
+      "scopeValue": "Global"
     },
     "cards": {
-      "calculator": {
-        "title": "Calculator",
-        "description": "A lightweight built-in tool to validate the independent interaction model for the discover module.",
-        "action": "Open Tool"
+      "imagePrompts": {
+        "title": "Image Prompts",
+        "description": "Browse GPT-Image2 prompt templates and cases, then copy reusable structured prompts.",
+        "meta": "Prompts",
+        "action": "Open"
       },
       "downloads": {
         "title": "Software Downloads",
         "description": "Reserved for installers, update packages, and dependency tools. Phase one connects the current release endpoint.",
+        "meta": "External Link",
         "action": "Open Download Page"
+      },
+      "aiAssistant": {
+        "title": "AI Assistant",
+        "description": "Open the full assistant page for chat, history, and image generation.",
+        "meta": "Global Module",
+        "action": "Enter"
+      },
+      "tools": {
+        "title": "Tools",
+        "description": "Open File Assistant and LAN Assistant for local files, favorites, connections, and transfers.",
+        "meta": "Heavy Tools",
+        "action": "Enter"
       }
     },
-    "calculator": {
-      "title": "Quick Calculator",
-      "description": "Phase one starts with a simple built-in utility that has no server dependency.",
-      "leftOperand": "Value A",
-      "rightOperand": "Value B",
-      "result": "Result",
-      "invalidNumber": "Please enter a valid number",
-      "divideByZero": "The divisor cannot be zero",
-      "actions": {
-        "add": "Add",
-        "subtract": "Subtract",
-        "multiply": "Multiply",
-        "divide": "Divide"
+    "imagePrompts": {
+      "eyebrow": "Prompt as Code",
+      "title": "Image Prompt Library",
+      "description": "Prompt text and templates are bundled locally, while case images load from GitHub on demand for search, attribution, and quick copying.",
+      "search": "Search title, source, or prompt",
+      "template": "Template",
+      "templateMeta": "{{count}} template blocks",
+      "tips": "Guardrails",
+      "view": "View",
+      "copyPrompt": "Copy prompt",
+      "copyTemplate": "Copy template",
+      "copySuccess": "Copied",
+      "copyFailed": "Copy failed",
+      "openCase": "Open Case",
+      "openSource": "Open Source",
+      "openRepo": "Open Repo",
+      "openLicense": "View License",
+      "openLinkFailed": "Failed to open link",
+      "previewImage": "View image",
+      "imageUnavailable": "Preview unavailable",
+      "empty": "No matching content",
+      "loadMore": "Load more ({{count}} left)",
+      "caseNumber": "Case {{id}}",
+      "disclaimer": "Content comes from awesome-gpt-image-2, which uses the MIT license. Some prompts originate from public communities, so confirm original rights before commercial use.",
+      "modes": {
+        "cases": "Cases",
+        "templates": "Templates"
+      },
+      "stats": {
+        "cases": "Cases",
+        "templates": "Templates",
+        "missing": "Missing IDs"
       }
     },
     "openLinkFailed": "Failed to open external link"
@@ -262,8 +301,17 @@
       "apiKeyRequired": "Configure an API Key in Settings first",
       "copied": "Copied",
       "copyFailed": "Copy failed",
+      "imageCopied": "Image copied",
+      "editEmpty": "Edited message cannot be empty",
+      "editFailed": "Edit failed",
       "actions": {
         "copy": "Copy",
+        "copyImage": "Copy image",
+        "quote": "Quote",
+        "selectionToolbar": "Selected text actions",
+        "saveEdit": "Save and regenerate",
+        "jumpQuote": "Jump to quoted message",
+        "scrollBottom": "Jump to bottom",
         "like": "Like",
         "dislike": "Dislike",
         "regenerate": "Regenerate"
@@ -826,7 +874,8 @@
       "serverEntry": "Server Endpoints",
       "app": "App",
       "data": "Data",
-      "storage": "Storage"
+      "storage": "Storage",
+      "agents": "Agents"
     },
     "footer": {
       "savedStatus": "All changes saved"
@@ -927,7 +976,10 @@
       "clearShortcut": "Clear",
       "minimizeOnEsc": "Minimize Window on ESC",
       "launchOnStartup": "Launch at Startup",
-      "debugMode": "Debug Mode"
+      "debugMode": "Debug Mode",
+      "updateTitle": "Software Update",
+      "updateStatus": "Current version: {{version}} · {{status}}",
+      "checkForUpdates": "Check for Updates"
     },
     "data": {
       "title": "Data",
@@ -993,6 +1045,52 @@
       "storageAdminOnly": "Only administrators can change the shared storage root",
       "storagePathSaved": "Shared storage root applied",
       "applyStorageRootFailed": "Failed to apply the shared storage root"
+    },
+    "agents": {
+      "title": "Agents",
+      "subtitle": "Configure standalone agents, models, shortcuts, and cache.",
+      "globalSelection": "Global selection translation",
+      "hookReady": "Global selection is enabled",
+      "shortcutFallback": "Shortcut translation is available",
+      "shortcut": "Global shortcut",
+      "shortcutPlaceholder": "For example CommandOrControl+Shift+T",
+      "defaultRule": "Default target rule",
+      "provider": "Provider",
+      "model": "Translation model",
+      "cache": "Translation cache",
+      "cacheMaxEntries": "Cache limit",
+      "saving": "Saving",
+      "rules": {
+        "autoZhEn": "Chinese to English, other languages to Chinese",
+        "alwaysZh": "Always translate to Chinese",
+        "lastUsed": "Use last target language"
+      },
+      "groups": {
+        "translation": "Translation Agents"
+      }
+    }
+  },
+  "appUpdate": {
+    "titleBar": {
+      "ready": "Update ready"
+    },
+    "confirm": {
+      "title": "Update now?",
+      "content": "The app will quit to install the update, interrupting active local sessions on this machine."
+    },
+    "status": {
+      "idle": "Not checked",
+      "checking": "Checking",
+      "downloading": "Downloading",
+      "downloaded": "Update ready",
+      "not-available": "Up to date",
+      "error": "Check failed"
+    },
+    "messages": {
+      "upToDate": "You're up to date",
+      "downloading": "Downloading update",
+      "checkFailed": "Failed to check for updates",
+      "installFailed": "Failed to install update"
     }
   },
   "profileInformation": "Profile Information",
@@ -1060,7 +1158,9 @@
       "minimize": "Minimize",
       "stop": "Stop",
       "viewAll": "View All",
-      "manage": "Manage"
+      "manage": "Manage",
+      "update": "Update",
+      "copy": "Copy"
     },
     "empty": {
       "noData": "No data",
@@ -1335,7 +1435,6 @@
     "unitPriceUnit": "Unit Price (¥)",
     "surfaceTreatmentPlaceholder": "Enter surface treatment"
   },
-
   "scheduledTasks": "Scheduled Tasks",
   "searchTaskName": "Search task name",
   "filterByStatus": "Filter by status",
@@ -1473,5 +1572,54 @@
     "supplierDeleted": "Supplier deleted successfully",
     "pleaseEnterSupplierName": "Please enter supplier name",
     "searchSupplierNameOrContact": "Search supplier name or contact"
+  },
+  "translationAgent": {
+    "title": "Translation Agent",
+    "source": "Source",
+    "result": "Translation",
+    "sourcePlaceholder": "Enter or paste text to translate",
+    "resultPlaceholder": "Translation appears here",
+    "autoDetect": "Auto detect",
+    "cacheHit": "Cache hit",
+    "languagePair": "{{source}} → {{target}}",
+    "languages": {
+      "auto": "Auto",
+      "zh-CN": "Chinese",
+      "en-US": "English",
+      "ja-JP": "Japanese",
+      "ko-KR": "Korean",
+      "zhCN": "Chinese",
+      "enUS": "English",
+      "jaJP": "Japanese",
+      "koKR": "Korean"
+    },
+    "actions": {
+      "translate": "Translate",
+      "translating": "Translating",
+      "pin": "Pin",
+      "openFullPage": "Open Full Page",
+      "oneClickTranslate": "Translate",
+      "swap": "Swap languages",
+      "copySource": "Copy source",
+      "clearSource": "Clear source",
+      "copyResult": "Copy translation",
+      "speakResult": "Read translation"
+    },
+    "history": {
+      "title": "Records",
+      "search": "Search history",
+      "empty": "No translation history",
+      "clear": "Clear translation history",
+      "delete": "Delete record",
+      "loadMore": "View more records"
+    },
+    "errors": {
+      "modelRequired": "Configure an available translation model first",
+      "failed": "Translation failed"
+    },
+    "subtitle": "Smart translation, precise and fast",
+    "sourceLanguage": "Source Language",
+    "targetLanguage": "Target Language",
+    "aiNotice": "AI-generated content. Verify important information."
   }
 }

@@ -165,6 +165,16 @@ export class AiService {
     if (data.model !== undefined) updateData.model = data.model;
     if (data.metadata !== undefined) updateData.metadata = data.metadata;
 
+    if (data.truncate_after) {
+      await this.prisma.ai_message.deleteMany({
+        where: {
+          conversation_id: existing.conversation_id,
+          id: { not: existing.id },
+          created_at: { gt: existing.created_at },
+        },
+      });
+    }
+
     const message = await this.prisma.ai_message.update({
       where: { id: messageId },
       data: updateData,

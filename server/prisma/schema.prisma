@@ -38,6 +38,8 @@ model User {
   created_task_templates Task_template[]       @relation("UserCreatedTemplates")
   ai_conversations       Ai_conversation[]
   ai_assets              Ai_asset[]
+  translation_records    Translation_record[]
+  translation_caches     Translation_cache[]
 
   @@map("users")
 }
@@ -817,6 +819,53 @@ model Ai_asset {
   @@index([message_id])
   @@index([user_id, created_at])
   @@map("ai_asset")
+}
+
+/// Translation agent history records
+model Translation_record {
+  id                    String   @id @default(uuid())
+  user_id               String
+  source_text           String
+  translated_text       String
+  source_language       String?
+  target_language       String
+  provider_id           String?
+  model                 String?
+  from_cache            Boolean  @default(false)
+  metadata              String   @default("{}") // JSON string for SQLite
+  created_at            DateTime @default(now())
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, created_at])
+  @@index([user_id, target_language])
+  @@map("translation_record")
+}
+
+/// Translation agent cache entries
+model Translation_cache {
+  id                    String   @id @default(uuid())
+  user_id               String
+  cache_key             String
+  source_text           String
+  translated_text       String
+  source_language       String?
+  target_language       String
+  provider_id           String
+  model                 String
+  prompt_version        String
+  hit_count             Int      @default(0)
+  metadata              String   @default("{}") // JSON string for SQLite
+  created_at            DateTime @default(now())
+  updated_at            DateTime @updatedAt
+  last_used_at          DateTime @default(now())
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id, cache_key])
+  @@index([user_id, last_used_at])
+  @@index([user_id, target_language])
+  @@map("translation_cache")
 }
 
 /// Chat conversations

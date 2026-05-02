@@ -9,6 +9,7 @@ import { notificationIpc } from "./notificationIpc";
 import { databaseIpc } from "./databaseIpc";
 import { fileAssistantIpc } from "./fileAssistantIpc";
 import { aiIpc } from "./aiIpc";
+import { translationIpc } from "./translationIpc";
 
 // 导出所有ipc
 export const rendererIpc = {
@@ -23,6 +24,7 @@ export const rendererIpc = {
   ...databaseIpc,
   ...fileAssistantIpc,
   ...aiIpc,
+  ...translationIpc,
 };
 
 // 单独导出通知 IPC 以便直接使用

@@ -1,4 +1,5 @@
 import config from "../../../config";
+import type { AppUpdateState } from "../../types";
 const { appKeys } = config.ipcKeys;
 
 export interface StorageRootConfigSnapshot {
@@ -83,6 +84,26 @@ export const appIpc = {
   // 检查窗口是否最大化
   isMaximized: async () => {
     return await window.ipcRenderer.invoke(appKeys.windowIsMaximized);
+  },
+
+  checkForUpdates: async (options?: {
+    manual?: boolean;
+  }): Promise<AppUpdateState> => {
+    return await window.ipcRenderer.invoke(appKeys.checkForUpdates, options);
+  },
+
+  getUpdateState: async (): Promise<AppUpdateState> => {
+    return await window.ipcRenderer.invoke(appKeys.getUpdateState);
+  },
+
+  installDownloadedUpdate: async (): Promise<{ success: boolean }> => {
+    return await window.ipcRenderer.invoke(appKeys.installDownloadedUpdate);
+  },
+
+  onUpdateStateChanged: (listener: (state: AppUpdateState) => void) => {
+    const handler = (_event: unknown, state: AppUpdateState) => listener(state);
+    window.ipcRenderer.on(appKeys.updateStateChanged, handler);
+    return () => window.ipcRenderer.off(appKeys.updateStateChanged, handler);
   },
 
   // 更新最小化 on esc

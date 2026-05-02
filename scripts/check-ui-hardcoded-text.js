@@ -12,6 +12,7 @@ const extensions = new Set([".ts", ".tsx"]);
 const allowlist = [
   "/frontend/pages/Auth/",
   "/frontend/pages/BackendCronTask/",
+  "/frontend/pages/Discover/promptData/",
   "/frontend/pages/JobTasks/RecurringTasks/",
   "/frontend/pages/JobTasks/RegularTasks/",
   "/frontend/pages/JobTasks/RegularTasks/components/",

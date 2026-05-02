@@ -182,12 +182,12 @@
 .action-primary {
   background: linear-gradient(135deg, #10b981 0%, #059669 100%);
   color: white;
-  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.35);
+  box-shadow: none;
 }
 
 .action-primary:hover {
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.45);
+  box-shadow: none;
 }
 
 .action-primary:active {
@@ -197,12 +197,12 @@
 .action-secondary {
   background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
   color: white;
-  box-shadow: 0 2px 8px rgba(59, 130, 246, 0.35);
+  box-shadow: none;
 }
 
 .action-secondary:hover {
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.45);
+  box-shadow: none;
 }
 
 .action-secondary:active {

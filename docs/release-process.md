@@ -40,6 +40,14 @@ If the target version already matches `package.json`, `release:prepare` only cre
 - Pushes the current branch and the tag to `origin`
 - Creates a GitHub Release from `docs/app-changes/<version>.md`
 
+## Auto-update artifacts
+
+When publishing a desktop build that should be available through in-app updates,
+copy the Electron Builder output for the target platform to the generic update
+directory configured in `package.json > build.publish.url`. For Windows NSIS
+builds, publish the installer, `latest.yml`, and any generated blockmap files
+together; clients rely on that metadata to discover and verify the update.
+
 ## Notes
 
 - Internal release notes live in [docs/releases/README.md](./releases/README.md).

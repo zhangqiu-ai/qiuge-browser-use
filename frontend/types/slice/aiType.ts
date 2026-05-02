@@ -121,3 +121,55 @@ export interface AiConversationSession {
   selectedModel: string;
   mode: AiConversationMode;
 }
+
+export type TranslationLanguage =
+  | "auto"
+  | "zh-CN"
+  | "en-US"
+  | "ja-JP"
+  | "ko-KR";
+
+export type TranslationTargetRule = "auto-zh-en" | "always-zh" | "last-used";
+
+export interface TranslationAgentSettings {
+  globalSelectionEnabled: boolean;
+  globalShortcut: string;
+  defaultTargetRule: TranslationTargetRule;
+  defaultProviderId: string;
+  defaultModel: string;
+  cacheEnabled: boolean;
+  cacheMaxEntries: number;
+  lastTargetLanguage?: Exclude<TranslationLanguage, "auto">;
+}
+
+export interface TranslationRecord {
+  id: string;
+  user_id: string;
+  source_text: string;
+  translated_text: string;
+  source_language?: string | null;
+  target_language: TranslationLanguage;
+  provider_id?: string | null;
+  model?: string | null;
+  from_cache: boolean;
+  metadata?: Record<string, any>;
+  created_at: string;
+}
+
+export interface TranslationCacheEntry {
+  id: string;
+  user_id: string;
+  cache_key: string;
+  source_text: string;
+  translated_text: string;
+  source_language?: string | null;
+  target_language: TranslationLanguage;
+  provider_id: string;
+  model: string;
+  prompt_version: string;
+  hit_count: number;
+  metadata?: Record<string, any>;
+  created_at: string;
+  updated_at: string;
+  last_used_at: string;
+}

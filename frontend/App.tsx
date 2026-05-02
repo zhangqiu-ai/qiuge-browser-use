@@ -19,8 +19,18 @@ import {
 } from "react-router-dom";
 
 // 导入自定义组件
-import { MainLayout, LoadingScreen, ErrorScreen } from "./components";
-import { useInitApp, useInitAuth, useInitSettings } from "./hooks";
+import {
+  AppUpdateConfirmDialog,
+  MainLayout,
+  LoadingScreen,
+  ErrorScreen,
+} from "./components";
+import {
+  useAppUpdate,
+  useInitApp,
+  useInitAuth,
+  useInitSettings,
+} from "./hooks";
 import {
   useAuthStore,
   useBackendServerStore,
@@ -56,6 +66,7 @@ const App = () => {
   useEffect(() => {
     initRuntimeEnv();
   }, [initRuntimeEnv]);
+  useAppUpdate();
 
   // 初始化设置
   const { isLoading: isLoadingSettings, error: settingsError } =
@@ -256,7 +267,10 @@ const App = () => {
           duration: 3200,
         }}
       />
-      <ConfigProvider theme={appThemeConfig}>{children}</ConfigProvider>
+      <ConfigProvider theme={appThemeConfig}>
+        {children}
+        <AppUpdateConfirmDialog />
+      </ConfigProvider>
     </HeroUIProvider>
   );
 
@@ -286,9 +300,11 @@ const App = () => {
 
   // 检查当前路径是否为认证页面
   const isAuthPage = location.pathname === config.routeKeys.auth.path;
+  const isTranslationMiniPage =
+    location.pathname === config.routeKeys.translationMini.path;
 
   // 如果是认证页面，直接渲染路由内容，不使用MainLayout
-  if (isAuthPage)
+  if (isAuthPage || isTranslationMiniPage)
     return renderWithProviders(
       <>
         <div style={appShellStyle} className="theme-app-shell">

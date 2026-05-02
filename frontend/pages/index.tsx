@@ -18,4 +18,5 @@ export { Favorites } from "./MyChat/Favorites";
 export { Users } from "./Users";
 export { Discover } from "./Discover";
 export { AIAssistant } from "./AIAssistant";
+export { TranslationAgent, TranslationMini } from "./TranslationAgent";
 export { Tools } from "./Tools";

@@ -159,9 +159,7 @@ export const StyleToolbar = memo(
                     backgroundColor: preset.color.backgroundColor,
                     color: preset.color.textColor,
                     fontWeight: 600,
-                    boxShadow: isActive
-                      ? "0 0 0 2px rgba(24,144,255,0.15)"
-                      : "none",
+                    boxShadow: "none",
                   }}
                 >
                   {preset.label}

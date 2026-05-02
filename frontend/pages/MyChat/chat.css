@@ -343,7 +343,7 @@
 
 .my-chat-list__avatar {
   flex: 0 0 auto;
-  box-shadow: 0 12px 24px color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: none;
 }
 
 .my-chat-list__avatar.ant-avatar {
@@ -483,7 +483,7 @@
     color-mix(in srgb, var(--accent) 90%, #60a5fa) 0%,
     color-mix(in srgb, var(--accent) 72%, #14b8a6) 100%
   );
-  box-shadow: 0 16px 32px color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: none;
 }
 
 .my-chat-header__title {
@@ -674,7 +674,7 @@
 
 .my-chat-message-avatar.ant-avatar {
   flex: 0 0 auto;
-  box-shadow: 0 10px 22px color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: none;
 }
 
 .my-chat-scroll-button {
@@ -903,7 +903,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  box-shadow: 0 10px 22px color-mix(in srgb, var(--accent) 18%, transparent);
+  box-shadow: none;
 }
 
 .my-chat-input__footer {
@@ -927,7 +927,7 @@
   min-height: 52px;
   padding-inline: 16px;
   font-size: 16px;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: none;
 }
 
 .my-chat-conversation-search__tabs .ant-tabs-nav {

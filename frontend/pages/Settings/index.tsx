@@ -13,6 +13,7 @@ import {
   ReloadOutlined,
   RobotOutlined,
   SaveOutlined,
+  TranslationOutlined,
 } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 
@@ -35,9 +36,11 @@ import {
   useAppStore,
   useAuthStore,
   useBackendServerStore,
+  useGlobalStore,
   useSettingsStore,
 } from "../../stores";
 import { AiSettingsPanel } from "./AiSettingsPanel";
+import { TranslationAgentSettingsPanel } from "./TranslationAgentSettingsPanel";
 
 interface DatabaseSizeInfo {
   size: number;
@@ -48,6 +51,7 @@ type SettingsCategory =
   | "appearance"
   | "workspace"
   | "ai"
+  | "agents"
   | "app"
   | "data"
   | "storage";
@@ -56,6 +60,7 @@ const SETTINGS_CATEGORIES: SettingsCategory[] = [
   "appearance",
   "workspace",
   "ai",
+  "agents",
   "app",
   "data",
   "storage",
@@ -135,6 +140,10 @@ export const Settings = () => {
   const setMainWindowShortcut = useAppStore(
     (state) => state.setMainWindowShortcut,
   );
+  const updateState = useGlobalStore((state) => state.updateState);
+  const setUpdateState = useGlobalStore((state) => state.setUpdateState);
+  const openUpdatePrompt = useGlobalStore((state) => state.openUpdatePrompt);
+  const isElectronEnv = useGlobalStore((state) => state.runtimeEnv.isElectron);
 
   const userInfo = useAuthStore((state) => state.userInfo);
   const syncProfilesFromIpc = useBackendServerStore(
@@ -196,6 +205,11 @@ export const Settings = () => {
         key: "ai" as const,
         icon: <RobotOutlined />,
         title: t("settingsPage.sidebar.ai"),
+      },
+      {
+        key: "agents" as const,
+        icon: <TranslationOutlined />,
+        title: t("settingsPage.sidebar.agents"),
       },
       {
         key: "app" as const,
@@ -348,6 +362,37 @@ export const Settings = () => {
   const handleAutoLaunchChange = async (checked: boolean) => {
     await setAutoLaunch(checked);
     showSavedIndicator();
+  };
+
+  const handleManualUpdateCheck = async () => {
+    try {
+      const nextState = await rendererIpc.checkForUpdates({ manual: true });
+      setUpdateState(nextState);
+
+      if (nextState.status === "not-available") {
+        uiToast.success(t("appUpdate.messages.upToDate"));
+        return;
+      }
+
+      if (nextState.status === "downloaded") {
+        openUpdatePrompt();
+        return;
+      }
+
+      if (nextState.status === "downloading") {
+        uiToast.info(t("appUpdate.messages.downloading"));
+        return;
+      }
+
+      if (nextState.status === "error") {
+        uiToast.error(
+          nextState.errorMessage || t("appUpdate.messages.checkFailed"),
+        );
+      }
+    } catch (error) {
+      console.error("检查更新失败:", error);
+      uiToast.error(t("appUpdate.messages.checkFailed"));
+    }
   };
 
   const handleDebugModeChange = async (checked: boolean) => {
@@ -618,6 +663,31 @@ export const Settings = () => {
             </UiFieldRow>
 
             <UiFieldRow className="flex items-center justify-between gap-4">
+              <div>
+                <div className="text-base font-semibold text-foreground">
+                  {t("settingsPage.app.updateTitle")}
+                </div>
+                <div className="mt-1 text-sm text-[var(--text-secondary)]">
+                  {t("settingsPage.app.updateStatus", {
+                    version: updateState.currentVersion || "-",
+                    status: t(`appUpdate.status.${updateState.status}`),
+                  })}
+                </div>
+              </div>
+              <UiButton
+                variant="light"
+                startContent={<ReloadOutlined />}
+                isLoading={
+                  updateState.status === "checking" && !!updateState.manual
+                }
+                isDisabled={!isElectronEnv}
+                onPress={() => void handleManualUpdateCheck()}
+              >
+                {t("settingsPage.app.checkForUpdates")}
+              </UiButton>
+            </UiFieldRow>
+
+            <UiFieldRow className="flex items-center justify-between gap-4">
               <div className="text-base font-semibold text-foreground">
                 {t("settingsPage.app.minimizeOnEsc")}
               </div>
@@ -809,6 +879,7 @@ export const Settings = () => {
     appearance: renderAppearance(),
     workspace: renderWorkspace(),
     ai: <AiSettingsPanel onClose={closeSettings} />,
+    agents: <TranslationAgentSettingsPanel onClose={closeSettings} />,
     app: renderApp(),
     data: renderData(),
     storage: renderStorage(),

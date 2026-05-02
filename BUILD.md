@@ -385,6 +385,10 @@ npm run electron:build
 }
 ```
 
+发布应用内更新时，需要把同一次 `electron-builder` 产出的安装包、`latest.yml` 和对应
+blockmap 文件一起上传到该 generic 目录。客户端会在启动后和运行中定时读取
+`latest.yml`，下载完成后再提示用户确认安装。
+
 ## 相关文档
 
 - [日志系统说明](./LOGGING.md)

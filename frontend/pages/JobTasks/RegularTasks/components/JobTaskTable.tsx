@@ -131,7 +131,7 @@ const tableStyles = `
     height: 8px;
     border-radius: 50%;
     background-color: #1890ff;
-    box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px rgba(24, 144, 255, 0.35);
+    box-shadow: 0 0 0 2px #ffffff;
   }
 
   /* 默认悬停效果 */
@@ -2097,10 +2097,7 @@ export const JobTaskTable = memo(
                       : "none",
                 outline:
                   selectedTaskId === record.id ? "1px solid #91caff" : "none",
-                boxShadow:
-                  selectedTaskId === record.id
-                    ? "0 2px 8px rgba(24, 144, 255, 0.15)"
-                    : "none",
+                boxShadow: "none",
                 borderRadius: isTreeView && isSubTask ? "0 8px 8px 0" : "0",
                 transition: "all 0.2s ease",
                 position: "relative",

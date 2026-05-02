@@ -353,6 +353,8 @@ export const UiConfirmDialog = ({
       setConfirming(true);
       await onConfirm();
       onOpenChange(false);
+    } catch (error) {
+      console.error("Confirm action failed:", error);
     } finally {
       setConfirming(false);
     }

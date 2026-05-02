@@ -41,6 +41,7 @@ export interface AiMessageUpdate {
   provider_id?: string | null;
   model?: string | null;
   metadata?: Record<string, any>;
+  truncate_after?: boolean;
 }
 
 export interface AiAssetCreate {

@@ -4,12 +4,86 @@
 }
 
 .title-bar.title-bar--utility {
-  justify-content: flex-end !important;
+  justify-content: space-between !important;
   padding-left: 12px !important;
 }
 
-.title-bar.title-bar--utility > div:first-child {
-  display: none;
+.title-bar__leading {
+  min-height: 34px;
+}
+
+.title-bar-navigation {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 12px;
+}
+
+.title-bar-navigation__button {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--border-default) 58%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface-1) 72%, transparent);
+  color: var(--text-secondary);
+  outline: none;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease,
+    opacity 0.2s ease;
+}
+
+.title-bar-navigation__button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--surface-2) 82%, transparent);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.title-bar-navigation__button:disabled {
+  cursor: default;
+  opacity: 0.38;
+}
+
+.title-bar-update-button {
+  width: 52px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--border-default) 52%, transparent);
+  border-radius: var(--radius-xl);
+  background: color-mix(in srgb, var(--surface-1) 82%, transparent);
+  color: var(--accent);
+  outline: none;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.title-bar-update-button:hover {
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface-1));
+  border-color: color-mix(in srgb, var(--accent) 24%, var(--border-default));
+  box-shadow: none;
+}
+
+.title-bar-update-button__icon {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--surface-1);
+  font-size: 13px;
 }
 
 .title-bar button,

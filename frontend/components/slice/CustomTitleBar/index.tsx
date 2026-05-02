@@ -7,6 +7,9 @@ import {
   BorderOutlined,
   BlockOutlined,
   AppstoreOutlined,
+  DownloadOutlined,
+  LeftOutlined,
+  RightOutlined,
 } from "@ant-design/icons";
 import { useGlobalStore } from "../../../stores";
 import "./index.css";
@@ -18,6 +21,10 @@ interface CustomTitleBarProps {
   hideBrand?: boolean;
   systemStatus?: React.ReactNode;
   userAction?: React.ReactNode;
+  canNavigateBack?: boolean;
+  canNavigateForward?: boolean;
+  onNavigateBack?: () => void;
+  onNavigateForward?: () => void;
   onElectronMinimize?: () => void;
   onElectronMaximize?: () => void;
   onElectronClose?: () => void;
@@ -31,6 +38,10 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
   hideBrand,
   systemStatus,
   userAction,
+  canNavigateBack,
+  canNavigateForward,
+  onNavigateBack,
+  onNavigateForward,
   onElectronMinimize,
   onElectronMaximize,
   onElectronClose,
@@ -39,6 +50,8 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
   const { t } = useTranslation();
   const [maximized, setMaximized] = useState(false);
   const isElectronEnv = useGlobalStore((state) => state.runtimeEnv.isElectron);
+  const updateState = useGlobalStore((state) => state.updateState);
+  const openUpdatePrompt = useGlobalStore((state) => state.openUpdatePrompt);
 
   // 只在Electron环境中检查窗口状态
   useEffect(() => {
@@ -111,7 +124,30 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
         isDarkMode ? "dark" : ""
       }`}
     >
-      <div className="flex min-w-0 items-center">
+      <div className="title-bar__leading flex min-w-0 items-center">
+        <div className="title-bar-navigation interactive">
+          <button
+            type="button"
+            className="title-bar-navigation__button"
+            onClick={onNavigateBack}
+            disabled={!canNavigateBack}
+            title={t("workspaceShell.navigationBack")}
+            aria-label={t("workspaceShell.navigationBack")}
+          >
+            <LeftOutlined />
+          </button>
+          <button
+            type="button"
+            className="title-bar-navigation__button"
+            onClick={onNavigateForward}
+            disabled={!canNavigateForward}
+            title={t("workspaceShell.navigationForward")}
+            aria-label={t("workspaceShell.navigationForward")}
+          >
+            <RightOutlined />
+          </button>
+        </div>
+
         {!hideBrand ? (
           <div className="flex items-center" style={{ marginRight: "12px" }}>
             <AppstoreOutlined
@@ -136,9 +172,23 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
       </div>
 
       <div className="flex items-center">
+        {updateState.status === "downloaded" ? (
+          <button
+            type="button"
+            className="title-bar-update-button interactive"
+            onClick={openUpdatePrompt}
+            title={t("appUpdate.titleBar.ready")}
+            aria-label={t("appUpdate.titleBar.ready")}
+          >
+            <span className="title-bar-update-button__icon">
+              <DownloadOutlined />
+            </span>
+          </button>
+        ) : null}
+
         {userAction && <div className="interactive">{userAction}</div>}
 
-        {userAction && (
+        {(userAction || updateState.status === "downloaded") && (
           <Divider
             type="vertical"
             style={{ height: 24, margin: "0 12px", borderWidth: 1 }}

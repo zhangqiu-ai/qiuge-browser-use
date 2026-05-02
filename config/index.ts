@@ -23,10 +23,25 @@ const config = {
       key: "discover",
       name: "menu.discover",
     },
+    discoverImagePrompts: {
+      path: "/discover/image-prompts",
+      key: "discover-image-prompts",
+      name: "menu.discover",
+    },
     aiAssistant: {
       path: "/ai-assistant",
       key: "ai-assistant",
       name: "menu.ai-assistant",
+    },
+    translationAgent: {
+      path: "/translation-agent",
+      key: "translation-agent",
+      name: "menu.translation-agent",
+    },
+    translationMini: {
+      path: "/translation-mini",
+      key: "translation-mini",
+      name: "menu.translation-mini",
     },
     tools: {
       path: "/tools",
@@ -414,6 +429,13 @@ const config = {
       assets: "/api/v1/ai/assets",
       assetBlob: "/api/v1/ai/assets/{assetId}/blob",
     },
+    translation: {
+      history: "/api/v1/translations/history",
+      historyItem: "/api/v1/translations/history/{id}",
+      records: "/api/v1/translations/records",
+      cacheLookup: "/api/v1/translations/cache/lookup",
+      cacheUpsert: "/api/v1/translations/cache/upsert",
+    },
     assembly: {
       getAll: "/api/v1/assemblies",
       getOne: "/api/v1/assemblies/{id}",
@@ -593,6 +615,10 @@ const config = {
       closeSoftware: "closeSoftware",
       findSoftwarePath: "findSoftwarePath",
       softwareRunStatus: "softwareRunStatus",
+      checkForUpdates: "checkForUpdates",
+      getUpdateState: "getUpdateState",
+      installDownloadedUpdate: "installDownloadedUpdate",
+      updateStateChanged: "updateStateChanged",
       checkingForUpdate: "checkingForUpdate",
       updateAvailable: "updateAvailable",
       updateNotAvailable: "updateNotAvailable",
@@ -674,6 +700,17 @@ const config = {
       cancelStream: "ai:cancelStream",
       streamEvent: "ai:streamEvent",
     },
+    translationKeys: {
+      startStream: "translation:startStream",
+      cancelStream: "translation:cancelStream",
+      streamEvent: "translation:streamEvent",
+      getSelectionRequest: "translation:getSelectionRequest",
+      updateMiniWindow: "translation:updateMiniWindow",
+      copyResult: "translation:copyResult",
+      getGlobalSelectionState: "translation:getGlobalSelectionState",
+      updateGlobalSelectionSettings:
+        "translation:updateGlobalSelectionSettings",
+    },
     databaseKeys: {
       backupDatabase: "backupDatabase",
       restoreDatabase: "restoreDatabase",
@@ -693,6 +730,7 @@ const config = {
     fileAssistantRecentConnections: "fileAssistantRecentConnections",
     fileAssistantLastSession: "fileAssistantLastSession",
     aiProviderSecrets: "aiProviderSecrets",
+    translationGlobalSelectionSettings: "translationGlobalSelectionSettings",
   },
 };
 

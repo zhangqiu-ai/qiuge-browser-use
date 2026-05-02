@@ -73,3 +73,6 @@ export * from "./slice/license/types";
 
 // AI
 export * from "./slice/ai";
+
+// Translation Agent
+export * from "./slice/translation";

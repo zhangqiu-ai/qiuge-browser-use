@@ -71,6 +71,7 @@ export const aiApi = {
       provider_id?: string | null;
       model?: string | null;
       metadata?: Record<string, any>;
+      truncate_after?: boolean;
     },
   ): Promise<AiMessage> => {
     const response = await myAxios.put(`/api/v1/ai/messages/${id}`, payload);

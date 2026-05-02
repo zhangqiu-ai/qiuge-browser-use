@@ -10,11 +10,17 @@ import {
   databaseHandler,
   fileAssistantHandler,
   aiHandler,
+  translationHandler,
 } from ".";
 import config from "../../config";
 import { NotificationData } from "./notificationHandler";
 import log from "../common/logger";
-import { syncChatUnreadState } from "../common";
+import {
+  checkForUpdates,
+  getUpdateState,
+  installDownloadedUpdate,
+  syncChatUnreadState,
+} from "../common";
 
 const DEBUG_RUN_ID = "pre-fix";
 
@@ -36,6 +42,7 @@ const mainHandle = (mainWindow: BrowserWindow) => {
     fileAssistantKeys,
     databaseKeys,
     aiKeys,
+    translationKeys,
   } = config.ipcKeys;
   [
     ...Object.values(dirKeys),
@@ -49,6 +56,7 @@ const mainHandle = (mainWindow: BrowserWindow) => {
     ...Object.values(fileAssistantKeys),
     ...Object.values(databaseKeys),
     ...Object.values(aiKeys),
+    ...Object.values(translationKeys),
   ].forEach((key) => {
     if (typeof key === "string") {
       ipcMain.removeHandler(key);
@@ -323,6 +331,24 @@ const mainHandle = (mainWindow: BrowserWindow) => {
     return await windowControlHandler.isMaximized();
   });
 
+  ipcMain.handle(
+    appKeys.checkForUpdates,
+    async (_event, options?: { manual?: boolean }) => {
+      return await checkForUpdates({
+        manual: !!options?.manual,
+        trigger: options?.manual ? "manual" : "interval",
+      });
+    },
+  );
+
+  ipcMain.handle(appKeys.getUpdateState, async () => {
+    return getUpdateState();
+  });
+
+  ipcMain.handle(appKeys.installDownloadedUpdate, async () => {
+    return await installDownloadedUpdate();
+  });
+
   ipcMain.handle(appKeys.getMinimizeOnEsc, async () => {
     return await appHandler.getMinimizeOnEsc();
   });
@@ -451,6 +477,45 @@ const mainHandle = (mainWindow: BrowserWindow) => {
   ipcMain.handle(aiKeys.cancelStream, async (_event, streamId: string) => {
     return await aiHandler.cancelStream(streamId);
   });
+
+  ipcMain.handle(translationKeys.startStream, async (event, request: any) => {
+    const targetWindow =
+      BrowserWindow.fromWebContents(event.sender) || mainWindow;
+    return await translationHandler.startStream(targetWindow, request);
+  });
+
+  ipcMain.handle(
+    translationKeys.cancelStream,
+    async (_event, streamId: string) => {
+      return await translationHandler.cancelStream(streamId);
+    },
+  );
+
+  ipcMain.handle(translationKeys.getSelectionRequest, async () => {
+    return await translationHandler.getSelectionRequest();
+  });
+
+  ipcMain.handle(
+    translationKeys.updateMiniWindow,
+    async (_event, action: string) => {
+      return await translationHandler.updateMiniWindow(action);
+    },
+  );
+
+  ipcMain.handle(translationKeys.copyResult, async (_event, text: string) => {
+    return await translationHandler.copyResult(text);
+  });
+
+  ipcMain.handle(translationKeys.getGlobalSelectionState, async () => {
+    return await translationHandler.getGlobalSelectionState();
+  });
+
+  ipcMain.handle(
+    translationKeys.updateGlobalSelectionSettings,
+    async (_event, settings: any) => {
+      return await translationHandler.updateGlobalSelectionSettings(settings);
+    },
+  );
 
   ipcMain.handle(sysKeys.openExternalLink, async (_event, url: string) => {
     try {

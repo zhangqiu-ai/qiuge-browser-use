@@ -1,6 +1,6 @@
 // 导入开源组件
 import { matchPath, RouteObject } from "react-router-dom";
-import { ReactNode } from "react";
+import { lazy, ReactNode, Suspense } from "react";
 import {
   DashboardOutlined,
   LoginOutlined,
@@ -18,6 +18,7 @@ import {
   StarOutlined,
   CompassOutlined,
   RobotOutlined,
+  TranslationOutlined,
 } from "@ant-design/icons";
 
 // 导入自定义组件
@@ -32,6 +33,8 @@ import {
   Favorites,
   Discover,
   AIAssistant,
+  TranslationAgent,
+  TranslationMini,
   Tools,
   LicenseManagement,
   Users,
@@ -52,6 +55,12 @@ import { Suppliers } from "../pages/Suppliers";
 import { StyleManagement } from "../pages/Products/StyleManagement";
 import { ProductManagement } from "../pages/Products/ProductManagement";
 import { RegularTasks, RecurringTasks } from "../pages/JobTasks";
+
+const DiscoverImagePrompts = lazy(() =>
+  import("../pages/Discover/ImagePrompts").then((module) => ({
+    default: module.DiscoverImagePrompts,
+  })),
+);
 
 export interface AppRoute {
   path: string;
@@ -281,6 +290,53 @@ export const routes: AppRoute[] = [
     icon: <RobotOutlined />,
     element: <AIAssistant />,
     hideInMenu: false,
+    navScope: "global",
+    requiresAuth: true,
+  },
+  {
+    path: config.routeKeys.translationAgent.path,
+    key: config.routeKeys.translationAgent.key,
+    name: config.routeKeys.translationAgent.name,
+    icon: <TranslationOutlined />,
+    element: <TranslationAgent />,
+    hideInMenu: false,
+    navScope: "global",
+    requiresAuth: true,
+  },
+  {
+    path: config.routeKeys.translationMini.path,
+    key: config.routeKeys.translationMini.key,
+    name: config.routeKeys.translationMini.name,
+    element: <TranslationMini />,
+    hideInMenu: true,
+    navScope: "utility",
+    requiresAuth: true,
+  },
+  {
+    path: `${config.routeKeys.discoverImagePrompts.path}/:caseId`,
+    key: config.routeKeys.discoverImagePrompts.key,
+    name: config.routeKeys.discoverImagePrompts.name,
+    icon: <CompassOutlined />,
+    element: (
+      <Suspense fallback={null}>
+        <DiscoverImagePrompts />
+      </Suspense>
+    ),
+    hideInMenu: true,
+    navScope: "global",
+    requiresAuth: true,
+  },
+  {
+    path: config.routeKeys.discoverImagePrompts.path,
+    key: config.routeKeys.discoverImagePrompts.key,
+    name: config.routeKeys.discoverImagePrompts.name,
+    icon: <CompassOutlined />,
+    element: (
+      <Suspense fallback={null}>
+        <DiscoverImagePrompts />
+      </Suspense>
+    ),
+    hideInMenu: true,
     navScope: "global",
     requiresAuth: true,
   },
@@ -531,7 +587,10 @@ export const filterRoutesByAllowedRouteKeys = (
     if (route.key === config.routeKeys.auth.key) return true;
     if (
       route.key === config.routeKeys.aiAssistant.key ||
+      route.key === config.routeKeys.translationAgent.key ||
+      route.key === config.routeKeys.translationMini.key ||
       route.key === config.routeKeys.discover.key ||
+      route.key === config.routeKeys.discoverImagePrompts.key ||
       route.key === config.routeKeys.tools.key ||
       route.key === config.routeKeys.settings.key ||
       route.key === config.routeKeys.profile.key

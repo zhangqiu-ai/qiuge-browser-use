@@ -39,7 +39,9 @@
     "chat": "聊天",
     "contacts": "通讯录",
     "favorites": "收藏",
-    "logout": "退出"
+    "logout": "退出",
+    "translation-agent": "翻译 Agent",
+    "translation-mini": "翻译"
   },
   "workspaceShell": {
     "workspaceLabel": "当前工作台",
@@ -57,6 +59,8 @@
     "collapseGroup": "收起分组",
     "expandSidebar": "展开侧边栏",
     "collapseSidebar": "收起侧边栏",
+    "navigationBack": "后退",
+    "navigationForward": "前进",
     "health": {
       "unknown": "待检查",
       "healthy": "连接正常",
@@ -65,43 +69,78 @@
   },
   "discover": {
     "hero": {
-      "eyebrow": "发现 / 全局工具",
-      "title": "把不依赖服务器的常用能力收进一个独立模块。",
-      "description": "这里不跟随任何工作台切换，适合承载下载入口、外部链接和轻量内置能力。当前保留下载入口和内置计算器。"
+      "eyebrow": "发现 / 全局能力",
+      "title": "把独立能力收进一个清爽的入口。",
+      "description": "这里不跟随任何工作台切换，适合承载提示词、下载入口、外部链接和轻量工具。"
     },
     "grid": {
       "title": "功能入口",
-      "description": "发现页继续聚合不依赖服务器的轻量入口，不承担独立工具模块职责。"
+      "description": "发现页只放独立于业务工作台的入口；重型文件和传输能力继续放在工具模块。",
+      "badge": "全局可用"
     },
-    "cardStatus": {
-      "builtIn": "内置功能",
-      "external": "外部链接"
+    "stats": {
+      "entries": "入口",
+      "scope": "范围",
+      "scopeValue": "全局"
     },
     "cards": {
-      "calculator": {
-        "title": "计算器",
-        "description": "一个轻量内置工具，适合第一期验证发现模块的独立交互和卡片入口模型。",
-        "action": "打开工具"
+      "imagePrompts": {
+        "title": "图片生成提示词",
+        "description": "浏览 GPT-Image2 提示词模板和案例，快速复制可复用的结构化提示词。",
+        "meta": "提示词",
+        "action": "打开"
       },
       "downloads": {
         "title": "软件下载",
         "description": "保留给后续软件包、升级包和依赖工具的统一下载入口，当前先接入现有发布地址。",
+        "meta": "外部链接",
         "action": "打开下载页"
+      },
+      "aiAssistant": {
+        "title": "AI 助手",
+        "description": "进入完整对话页，继续使用文本对话、会话历史和图片生成能力。",
+        "meta": "全局模块",
+        "action": "进入"
+      },
+      "tools": {
+        "title": "工具",
+        "description": "进入文件助手和局域网助手，处理本地文件、收藏、连接和传输任务。",
+        "meta": "重型工具",
+        "action": "进入"
       }
     },
-    "calculator": {
-      "title": "快速计算器",
-      "description": "内置工具先从简单、可靠、低依赖的能力开始。",
-      "leftOperand": "数值 A",
-      "rightOperand": "数值 B",
-      "result": "计算结果",
-      "invalidNumber": "请输入有效数字",
-      "divideByZero": "除数不能为 0",
-      "actions": {
-        "add": "相加",
-        "subtract": "相减",
-        "multiply": "相乘",
-        "divide": "相除"
+    "imagePrompts": {
+      "eyebrow": "Prompt as Code",
+      "title": "图片生成提示词库",
+      "description": "内置上游提示词文本与模板，案例图从 GitHub 按需加载，适合快速检索、查看来源和复制提示词。",
+      "search": "搜索标题、来源或提示词",
+      "template": "模板",
+      "templateMeta": "{{count}} 个模板块",
+      "tips": "避坑指南",
+      "view": "查看",
+      "copyPrompt": "复制提示词",
+      "copyTemplate": "复制模板",
+      "copySuccess": "已复制",
+      "copyFailed": "复制失败",
+      "openCase": "打开案例",
+      "openSource": "打开来源",
+      "openRepo": "打开仓库",
+      "openLicense": "查看协议",
+      "openLinkFailed": "打开链接失败",
+      "previewImage": "查看大图",
+      "imageUnavailable": "预览不可用",
+      "empty": "没有匹配内容",
+      "loadMore": "加载更多（剩余 {{count}}）",
+      "caseNumber": "例 {{id}}",
+      "disclaimer": "内容来自 awesome-gpt-image-2，项目采用 MIT 协议；其中部分提示词来源于公开社区，商业使用前请自行确认原权利方授权。",
+      "modes": {
+        "cases": "案例",
+        "templates": "模板"
+      },
+      "stats": {
+        "cases": "案例",
+        "templates": "模板",
+        "missing": "缺失编号"
       }
     },
     "openLinkFailed": "打开外部链接失败"
@@ -196,7 +235,7 @@
       },
       "composer": {
         "label": "AI 助手输入框",
-        "placeholder": "输入你的问题，Enter 发送，Shift + Enter 换行",
+        "placeholder": "有问题尽管问，Enter 发送，Shift + Enter 换行",
         "attachmentsLabel": "已添加图片",
         "add": "添加附件",
         "mode": "思考",
@@ -262,8 +301,17 @@
       "apiKeyRequired": "请先在设置中配置 API Key",
       "copied": "已复制",
       "copyFailed": "复制失败",
+      "imageCopied": "图片已复制",
+      "editEmpty": "编辑内容不能为空",
+      "editFailed": "编辑失败",
       "actions": {
         "copy": "复制",
+        "copyImage": "复制图片",
+        "quote": "引用",
+        "selectionToolbar": "选中文本操作",
+        "saveEdit": "保存并重新生成",
+        "jumpQuote": "跳转到引用消息",
+        "scrollBottom": "跳转到底部",
         "like": "赞",
         "dislike": "踩",
         "regenerate": "重新生成"
@@ -826,7 +874,8 @@
       "serverEntry": "服务器入口",
       "app": "应用",
       "data": "数据",
-      "storage": "存储"
+      "storage": "存储",
+      "agents": "Agents"
     },
     "footer": {
       "savedStatus": "所有更改已保存"
@@ -927,7 +976,10 @@
       "clearShortcut": "清空",
       "minimizeOnEsc": "ESC 最小化窗口",
       "launchOnStartup": "开机启动",
-      "debugMode": "调试模式"
+      "debugMode": "调试模式",
+      "updateTitle": "软件更新",
+      "updateStatus": "当前版本：{{version}} · {{status}}",
+      "checkForUpdates": "检查更新"
     },
     "data": {
       "title": "数据",
@@ -993,6 +1045,52 @@
       "storageAdminOnly": "只有管理员可以修改共享存储根目录",
       "storagePathSaved": "共享存储根目录已应用",
       "applyStorageRootFailed": "应用共享存储根目录失败"
+    },
+    "agents": {
+      "title": "Agents",
+      "subtitle": "配置独立 Agent 的模型、快捷键与缓存。",
+      "globalSelection": "应用外滑词翻译",
+      "hookReady": "全局滑词已启用",
+      "shortcutFallback": "当前可通过快捷键触发翻译",
+      "shortcut": "全局快捷键",
+      "shortcutPlaceholder": "例如 CommandOrControl+Shift+T",
+      "defaultRule": "默认翻译方向",
+      "provider": "Provider",
+      "model": "翻译模型",
+      "cache": "翻译缓存",
+      "cacheMaxEntries": "缓存上限",
+      "saving": "正在保存",
+      "rules": {
+        "autoZhEn": "中文译英文，其他语言译中文",
+        "alwaysZh": "始终译中文",
+        "lastUsed": "沿用上次目标语言"
+      },
+      "groups": {
+        "translation": "翻译 Agents"
+      }
+    }
+  },
+  "appUpdate": {
+    "titleBar": {
+      "ready": "更新已准备好"
+    },
+    "confirm": {
+      "title": "立即更新？",
+      "content": "应用会退出以安装更新，并中断这台机器上的活动会话。"
+    },
+    "status": {
+      "idle": "未检查",
+      "checking": "检查中",
+      "downloading": "下载中",
+      "downloaded": "更新已准备好",
+      "not-available": "已是最新版本",
+      "error": "检查失败"
+    },
+    "messages": {
+      "upToDate": "已是最新版本",
+      "downloading": "正在下载更新",
+      "checkFailed": "检查更新失败",
+      "installFailed": "安装更新失败"
     }
   },
   "profileInformation": "个人资料信息",
@@ -1060,7 +1158,9 @@
       "minimize": "最小化",
       "stop": "停止",
       "viewAll": "查看全部",
-      "manage": "管理"
+      "manage": "管理",
+      "update": "更新",
+      "copy": "复制"
     },
     "empty": {
       "noData": "暂无数据",
@@ -1505,5 +1605,54 @@
     "supplierDeleted": "供应商删除成功",
     "pleaseEnterSupplierName": "请输入供应商名称",
     "searchSupplierNameOrContact": "搜索供应商名称或联系人"
+  },
+  "translationAgent": {
+    "title": "翻译 Agent",
+    "source": "原文",
+    "result": "译文",
+    "sourcePlaceholder": "输入或粘贴要翻译的内容",
+    "resultPlaceholder": "译文会显示在这里",
+    "autoDetect": "自动识别",
+    "cacheHit": "缓存命中",
+    "languagePair": "{{source}} → {{target}}",
+    "languages": {
+      "auto": "自动",
+      "zh-CN": "中文",
+      "en-US": "英文",
+      "ja-JP": "日文",
+      "ko-KR": "韩文",
+      "zhCN": "中文",
+      "enUS": "英文",
+      "jaJP": "日文",
+      "koKR": "韩文"
+    },
+    "actions": {
+      "translate": "翻译",
+      "translating": "翻译中",
+      "pin": "置顶",
+      "openFullPage": "打开完整页面",
+      "oneClickTranslate": "一键翻译",
+      "swap": "切换语言",
+      "copySource": "复制原文",
+      "clearSource": "清空原文",
+      "copyResult": "复制译文",
+      "speakResult": "朗读译文"
+    },
+    "history": {
+      "title": "记录",
+      "search": "搜索记录",
+      "empty": "暂无翻译记录",
+      "clear": "清空翻译记录",
+      "delete": "删除记录",
+      "loadMore": "查看更多记录"
+    },
+    "errors": {
+      "modelRequired": "请先配置可用的翻译模型",
+      "failed": "翻译失败"
+    },
+    "subtitle": "智能翻译，精准高效",
+    "sourceLanguage": "源语言",
+    "targetLanguage": "目标语言",
+    "aiNotice": "内容由 AI 生成，请注意甄别信息准确性"
   }
 }
