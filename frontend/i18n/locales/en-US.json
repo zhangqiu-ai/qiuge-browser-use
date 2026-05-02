@@ -61,6 +61,8 @@
     "collapseSidebar": "Collapse sidebar",
     "navigationBack": "Back",
     "navigationForward": "Forward",
+    "navigationBackDisabled": "No page to go back to",
+    "navigationForwardDisabled": "No page to go forward to",
     "health": {
       "unknown": "Pending",
       "healthy": "Healthy",
@@ -171,6 +173,7 @@
           "automations": "Automations"
         },
         "groups": {
+          "recent": "Recent",
           "today": "Today",
           "yesterday": "Yesterday",
           "earlier": "Earlier"

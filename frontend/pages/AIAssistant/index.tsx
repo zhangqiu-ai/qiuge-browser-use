@@ -18,7 +18,6 @@ import {
   DislikeOutlined,
   EditOutlined,
   FileSearchOutlined,
-  FolderOpenOutlined,
   LeftOutlined,
   LikeOutlined,
   MessageOutlined,
@@ -30,10 +29,10 @@ import {
   RobotOutlined,
   RollbackOutlined,
   SearchOutlined,
-  SendOutlined,
   StopOutlined,
   ThunderboltOutlined,
   ToolOutlined,
+  UpOutlined,
 } from "@ant-design/icons";
 import { BorderBeam } from "border-beam";
 import MarkdownIt from "markdown-it";
@@ -148,6 +147,8 @@ const AI_ASSISTANT_STAGE_SIDE_INSET = 0;
 const AI_ASSISTANT_SIDEBAR_EDGE_HOVER_RANGE = 22;
 const AI_ASSISTANT_ATTACHMENT_MAX_COUNT = 4;
 const AI_ASSISTANT_ATTACHMENT_MAX_BYTES = 25 * 1024 * 1024;
+const AI_ASSISTANT_THREAD_STICKY_DISTANCE = 120;
+const AI_ASSISTANT_SCROLL_BUTTON_DISTANCE = 320;
 const AI_MODEL_SETTINGS_UPDATED_EVENT = "ai-model-settings-updated";
 
 const SYSTEM_PROMPT =
@@ -546,11 +547,24 @@ export const AIAssistant = () => {
   const latestSidebarWidthRef = useRef(sidebarWidth);
   const sidebarResizeRafRef = useRef<number | null>(null);
 
-  const isNearThreadBottom = useCallback((element: HTMLDivElement) => {
-    const distance =
-      element.scrollHeight - element.scrollTop - element.clientHeight;
-    return distance < 96;
+  const getThreadBottomDistance = useCallback((element: HTMLDivElement) => {
+    return Math.max(
+      0,
+      element.scrollHeight - element.scrollTop - element.clientHeight,
+    );
   }, []);
+
+  const isNearThreadBottom = useCallback(
+    (element: HTMLDivElement) =>
+      getThreadBottomDistance(element) < AI_ASSISTANT_THREAD_STICKY_DISTANCE,
+    [getThreadBottomDistance],
+  );
+
+  const shouldShowThreadScrollButton = useCallback(
+    (element: HTMLDivElement) =>
+      getThreadBottomDistance(element) > AI_ASSISTANT_SCROLL_BUTTON_DISTANCE,
+    [getThreadBottomDistance],
+  );
 
   const updateThreadScrollState = useCallback(() => {
     const element = messageListRef.current;
@@ -558,9 +572,9 @@ export const AIAssistant = () => {
 
     const isNearBottom = isNearThreadBottom(element);
     isThreadNearBottomRef.current = isNearBottom;
-    setShowScrollToBottom(!isNearBottom);
+    setShowScrollToBottom(shouldShowThreadScrollButton(element));
     setSelectionToolbar(null);
-  }, [isNearThreadBottom]);
+  }, [isNearThreadBottom, shouldShowThreadScrollButton]);
 
   const scrollThreadToBottom = useCallback((behavior: ScrollBehavior) => {
     const element = messageListRef.current;
@@ -582,7 +596,7 @@ export const AIAssistant = () => {
     messagesRef.current = messages;
     const frame = window.requestAnimationFrame(() => {
       if (shouldStickToBottomRef.current || isThreadNearBottomRef.current) {
-        scrollThreadToBottom("smooth");
+        scrollThreadToBottom(streamingText ? "auto" : "smooth");
         shouldStickToBottomRef.current = false;
         return;
       }
@@ -755,47 +769,17 @@ export const AIAssistant = () => {
   const selectedModelValue = `${selectedProviderId}::${selectedModel}`;
 
   const conversationGroups = useMemo(() => {
-    const today = new Date();
-    const yesterday = getYesterday();
-    const groups = [
+    if (conversations.length === 0) {
+      return [];
+    }
+
+    return [
       {
-        key: "today",
-        title: t("aiAssistant.page.sidebar.groups.today"),
-        items: [] as AiConversation[],
-      },
-      {
-        key: "yesterday",
-        title: t("aiAssistant.page.sidebar.groups.yesterday"),
-        items: [] as AiConversation[],
-      },
-      {
-        key: "earlier",
-        title: t("aiAssistant.page.sidebar.groups.earlier"),
-        items: [] as AiConversation[],
+        key: "recent",
+        title: t("aiAssistant.page.sidebar.groups.recent"),
+        items: conversations,
       },
     ];
-
-    conversations.forEach((conversation) => {
-      const date = new Date(conversation.updated_at || conversation.created_at);
-      if (Number.isNaN(date.getTime())) {
-        groups[2].items.push(conversation);
-        return;
-      }
-
-      if (isSameCalendarDay(date, today)) {
-        groups[0].items.push(conversation);
-        return;
-      }
-
-      if (isSameCalendarDay(date, yesterday)) {
-        groups[1].items.push(conversation);
-        return;
-      }
-
-      groups[2].items.push(conversation);
-    });
-
-    return groups.filter((group) => group.items.length > 0);
   }, [conversations, t]);
 
   const filteredConversations = useMemo(() => {
@@ -1480,6 +1464,11 @@ export const AIAssistant = () => {
 
     if (actionKey === "search") {
       openSearchModal();
+      return;
+    }
+
+    if (actionKey === "plugins") {
+      navigate(config.routeKeys.discover.path);
       return;
     }
 
@@ -2549,10 +2538,6 @@ export const AIAssistant = () => {
                       icon: <PaperClipOutlined />,
                     },
                     {
-                      key: "folder",
-                      icon: <FolderOpenOutlined />,
-                    },
-                    {
                       key: "tools",
                       icon: <ToolOutlined />,
                     },
@@ -2588,6 +2573,12 @@ export const AIAssistant = () => {
                 </div>
 
                 <div className="ai-assistant-model-strip">
+                  <span
+                    className="ai-assistant-model-strip__icon"
+                    aria-hidden="true"
+                  >
+                    <RobotOutlined />
+                  </span>
                   <Select
                     className="ai-assistant-model-strip__select ai-assistant-model-strip__select--model"
                     value={selectedModelValue}
@@ -2640,13 +2631,13 @@ export const AIAssistant = () => {
                   ) : (
                     <button
                       type="button"
-                      className="ai-assistant-composer__send"
+                      className="ai-assistant-composer__send ai-assistant-composer__send--submit"
                       onClick={() => void submitPrompt()}
                       aria-label={t("common.actions.send")}
                     >
-                      <SendOutlined />
-                      <span>{t("common.actions.send")}</span>
-                      <kbd>⌘ ↵</kbd>
+                      <span className="ai-assistant-composer__send-core">
+                        <UpOutlined />
+                      </span>
                     </button>
                   )}
                 </div>

@@ -116,6 +116,15 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
     } as CSSProperties,
   };
 
+  const isBackDisabled = !canNavigateBack || !onNavigateBack;
+  const isForwardDisabled = !canNavigateForward || !onNavigateForward;
+  const backNavigationTitle = isBackDisabled
+    ? t("workspaceShell.navigationBackDisabled")
+    : t("workspaceShell.navigationBack");
+  const forwardNavigationTitle = isForwardDisabled
+    ? t("workspaceShell.navigationForwardDisabled")
+    : t("workspaceShell.navigationForward");
+
   return (
     <div
       style={themeStyles.titleBar}
@@ -126,26 +135,36 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
     >
       <div className="title-bar__leading flex min-w-0 items-center">
         <div className="title-bar-navigation interactive">
-          <button
-            type="button"
-            className="title-bar-navigation__button"
-            onClick={onNavigateBack}
-            disabled={!canNavigateBack}
-            title={t("workspaceShell.navigationBack")}
-            aria-label={t("workspaceShell.navigationBack")}
+          <span
+            className="title-bar-navigation__hint"
+            title={backNavigationTitle}
           >
-            <LeftOutlined />
-          </button>
-          <button
-            type="button"
-            className="title-bar-navigation__button"
-            onClick={onNavigateForward}
-            disabled={!canNavigateForward}
-            title={t("workspaceShell.navigationForward")}
-            aria-label={t("workspaceShell.navigationForward")}
+            <button
+              type="button"
+              className="title-bar-navigation__button"
+              onClick={isBackDisabled ? undefined : onNavigateBack}
+              disabled={isBackDisabled}
+              aria-label={t("workspaceShell.navigationBack")}
+              aria-disabled={isBackDisabled}
+            >
+              <LeftOutlined />
+            </button>
+          </span>
+          <span
+            className="title-bar-navigation__hint"
+            title={forwardNavigationTitle}
           >
-            <RightOutlined />
-          </button>
+            <button
+              type="button"
+              className="title-bar-navigation__button"
+              onClick={isForwardDisabled ? undefined : onNavigateForward}
+              disabled={isForwardDisabled}
+              aria-label={t("workspaceShell.navigationForward")}
+              aria-disabled={isForwardDisabled}
+            >
+              <RightOutlined />
+            </button>
+          </span>
         </div>
 
         {!hideBrand ? (

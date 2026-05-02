@@ -3976,59 +3976,134 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   border-color: color-mix(in srgb, var(--danger) 18%, var(--border-default));
 }
 
+.ai-assistant-composer__send--submit {
+  width: 52px;
+  min-width: 52px;
+  height: 52px;
+  padding: 0;
+  gap: 0;
+  border: 0;
+  border-radius: 18px;
+  color: var(--surface-1);
+  background: color-mix(in srgb, var(--surface-1) 98%, var(--surface-2));
+  box-shadow: none;
+}
+
+.ai-assistant-composer__send--submit:hover {
+  transform: translateY(-1px);
+  border-color: transparent;
+  color: var(--surface-1);
+  background: var(--surface-1);
+  box-shadow: none;
+}
+
+.ai-assistant-composer__send-core {
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text-primary) 90%, black);
+  color: var(--surface-1);
+}
+
+.ai-assistant-composer__send--submit .anticon {
+  font-size: 18px;
+}
+
 .ai-assistant-model-strip {
   position: relative;
   z-index: 3;
-  min-width: 0;
+  min-width: 240px;
+  height: 44px;
   flex: 0 0 auto;
-  margin: 0 0 0 10px;
+  margin: 0 0 0 12px;
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 6px;
-  padding: 0;
+  gap: 10px;
+  padding: 5px 12px 5px 7px;
+  border: 1px solid color-mix(in srgb, var(--border-default) 24%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--surface-1) 98%, var(--surface-2));
+  box-shadow:
+    0 10px 22px color-mix(in srgb, var(--text-primary) 5%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--surface-1) 92%, transparent);
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    transform 160ms ease;
+}
+
+.ai-assistant-model-strip:hover,
+.ai-assistant-model-strip:focus-within {
+  transform: translateY(-1px);
+  border-color: color-mix(in srgb, var(--border-strong) 28%, transparent);
+  background: color-mix(in srgb, var(--surface-1) 100%, var(--surface-2));
+}
+
+.ai-assistant-model-strip__icon {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface-1));
+  font-size: 15px;
 }
 
 .ai-assistant-model-strip .ant-select {
   min-width: 0;
+  flex: 1;
+  cursor: pointer;
 }
 
 .ai-assistant-model-strip__select--model {
-  width: clamp(170px, 18vw, 230px);
+  width: 100%;
 }
 
 .ai-assistant-model-strip .ant-select .ant-select-selector {
   height: 34px !important;
   align-items: center;
-  border-radius: 10px !important;
-  border-color: color-mix(
-    in srgb,
-    var(--accent) 10%,
-    var(--border-default)
-  ) !important;
-  background: color-mix(
-    in srgb,
-    var(--surface-1) 88%,
-    var(--surface-2)
-  ) !important;
+  padding: 0 22px 0 0 !important;
+  border-radius: var(--radius-pill) !important;
+  border-color: transparent !important;
+  background: transparent !important;
   box-shadow: none !important;
+  cursor: pointer !important;
 }
 
 .ai-assistant-model-strip .ant-select-selection-item,
 .ai-assistant-model-strip .ant-select-selection-placeholder {
-  font-size: 13px;
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.ai-assistant-model-strip .ant-select-selection-search-input {
+  cursor: pointer !important;
+  caret-color: transparent;
 }
 
 .ai-assistant-model-strip .ant-select-arrow {
+  right: 0 !important;
+  color: var(--text-muted);
   font-size: 10px;
 }
 
 .ai-assistant-model-strip .ant-select:hover .ant-select-selector {
-  border-color: color-mix(
-    in srgb,
-    var(--accent) 20%,
-    var(--border-default)
-  ) !important;
+  border-color: transparent !important;
+  background: transparent !important;
+}
+
+.ai-assistant-model-strip .ant-select-focused .ant-select-selector {
+  border-color: transparent !important;
+  box-shadow: none !important;
 }
 
 .ai-assistant-model-dropdown .ant-select-item-group {

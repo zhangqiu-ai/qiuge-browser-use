@@ -19,6 +19,11 @@
   margin-right: 12px;
 }
 
+.title-bar-navigation__hint {
+  display: inline-flex;
+  -webkit-app-region: no-drag;
+}
+
 .title-bar-navigation__button {
   width: 34px;
   height: 34px;

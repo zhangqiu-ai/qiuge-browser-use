@@ -61,6 +61,8 @@
     "collapseSidebar": "收起侧边栏",
     "navigationBack": "后退",
     "navigationForward": "前进",
+    "navigationBackDisabled": "没有可后退的页面",
+    "navigationForwardDisabled": "没有可前进的页面",
     "health": {
       "unknown": "待检查",
       "healthy": "连接正常",
@@ -171,6 +173,7 @@
           "automations": "自动化"
         },
         "groups": {
+          "recent": "最近",
           "today": "今天",
           "yesterday": "昨天",
           "earlier": "更早"
