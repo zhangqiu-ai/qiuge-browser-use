@@ -14,6 +14,7 @@
 - React 页面：`qiuge-helper-site/src/pages/`
 - 产品文档：`qiuge-helper-site/docs/`
 - 更新日志：`qiuge-helper-site/blog/`
+- 公众号素材归档：`qiuge-helper-site/wechat/`
 - 英文镜像：`qiuge-helper-site/i18n/en/`
 - 宣传素材：`qiuge-helper-site/static/img/`
 
@@ -49,6 +50,7 @@ npm run serve
 - 下载页版本号直接读取根目录 `package.json`
 - 最近发布日期读取 `docs/app-changes/<version>.md`
 - 更新日志文章优先依据 `docs/app-changes/` 中的用户可见变更整理
+- `qiuge-helper-site/wechat/` 仅保存公众号历史素材，不默认混入官网更新日志
 - 官网文案应以当前仓库已实现能力为准，不把未落地能力包装成既成事实
 
 ## 维护原则
