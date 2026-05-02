@@ -43,7 +43,7 @@ const config: Config = {
     v4: true,
   },
 
-  url: "https://qiuge-helper.example.com",
+  url: "https://qiugeapp.zhangqiu.pro",
   baseUrl: "/",
   organizationName: "zhangqiu-ai",
   projectName: "qiuge-helper",

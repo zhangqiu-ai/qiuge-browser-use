@@ -36,6 +36,14 @@ npm run build
 npm run serve
 ```
 
+## 线上部署
+
+- 生产站点部署在 Cloudflare Pages：`https://qiugeapp.zhangqiu.pro`
+- Cloudflare Pages 构建命令：`npm run build`
+- Cloudflare Pages 输出目录：`build`
+- 自定义域名：`qiugeapp.zhangqiu.pro`
+- Windows 安装包下载仍使用国内服务器存储桶，不随官网静态站点一起托管。
+
 ## 版本与内容来源
 
 - 下载页版本号直接读取根目录 `package.json`
