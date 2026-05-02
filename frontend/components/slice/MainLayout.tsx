@@ -127,7 +127,8 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
   const shellLocation = location;
   const isToolsRoute = shellLocation.pathname === config.routeKeys.tools.path;
   const isAIAssistantRoute =
-    shellLocation.pathname === config.routeKeys.aiAssistant.path;
+    shellLocation.pathname === config.routeKeys.aiAssistant.path ||
+    shellLocation.pathname.startsWith(`${config.routeKeys.aiAssistant.path}/`);
   const isSettingsRoute =
     shellLocation.pathname === config.routeKeys.settings.path;
   const isChatWorkspaceRoute = shellLocation.pathname.startsWith(
@@ -837,33 +838,66 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
     icon,
     isActive,
     onClick,
+    children,
   }: {
     key: string;
     name: string;
     icon?: ReactNode;
     isActive: boolean;
     onClick: () => void;
+    children?: Array<{
+      key: string;
+      name: string;
+      icon?: ReactNode;
+      path: string;
+      isActive: boolean;
+    }>;
   }) => {
     const label = t(name);
+    const hasChildren = Boolean(children?.length);
     const navItem = (
-      <div
-        className={`theme-shell-nav-item ${isActive ? "is-active" : ""} ${
-          sidebarCollapsed ? "is-collapsed" : ""
-        }`}
-      >
-        <button
-          type="button"
-          className="theme-shell-nav-item__main"
-          onClick={onClick}
-          title={sidebarCollapsed ? label : undefined}
+      <div className="space-y-1">
+        <div
+          className={`theme-shell-nav-item ${isActive ? "is-active" : ""} ${
+            sidebarCollapsed ? "is-collapsed" : ""
+          }`}
         >
-          <span className="theme-shell-nav-item__icon">
-            {icon || <CompassOutlined />}
-          </span>
-          <span className="theme-shell-nav-item__label min-w-0 flex-1 truncate text-left">
-            {label}
-          </span>
-        </button>
+          <button
+            type="button"
+            className="theme-shell-nav-item__main"
+            onClick={onClick}
+            title={sidebarCollapsed ? label : undefined}
+          >
+            <span className="theme-shell-nav-item__icon">
+              {icon || <CompassOutlined />}
+            </span>
+            <span className="theme-shell-nav-item__label min-w-0 flex-1 truncate text-left">
+              {label}
+            </span>
+          </button>
+        </div>
+
+        {!sidebarCollapsed && hasChildren ? (
+          <div className="theme-shell-subnav is-expanded">
+            <div className="theme-shell-subnav__inner space-y-0.5 pl-3.5">
+              {children?.map((child) => (
+                <button
+                  key={child.key}
+                  type="button"
+                  className={`theme-shell-subnav-item ${
+                    child.isActive ? "is-active" : ""
+                  }`}
+                  onClick={() => navigate(child.path)}
+                >
+                  <span className="theme-shell-subnav-item__icon">
+                    {child.icon || icon || <CompassOutlined />}
+                  </span>
+                  <span className="truncate">{child.name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </div>
     );
 
@@ -890,6 +924,26 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
             >
               <span className="truncate">{label}</span>
             </button>
+
+            {hasChildren ? (
+              <div className="theme-shell-nav-flyout__children">
+                {children?.map((child) => (
+                  <button
+                    key={child.key}
+                    type="button"
+                    className={`theme-shell-nav-flyout__child ${
+                      child.isActive ? "is-active" : ""
+                    }`}
+                    onClick={() => navigate(child.path)}
+                  >
+                    <span className="theme-shell-subnav-item__icon">
+                      {child.icon || icon || <CompassOutlined />}
+                    </span>
+                    <span className="truncate">{child.name}</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
           </div>
         }
       >
@@ -1017,13 +1071,56 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
                 <div className="space-y-1">
                   {globalRoutes.length > 0
                     ? globalRoutes.map((route) => {
-                        const routePath = getRouteEntryPath(route);
+                        const routeBasePath = resolveRoutePath(route);
+                        const childRoutes = (route.children || []).filter(
+                          (child) => !child.hideInMenu,
+                        );
+                        const routePath =
+                          route.key === config.routeKeys.aiAssistant.key
+                            ? config.routeKeys.aiAssistantChat.path
+                            : getRouteEntryPath(route);
                         const isActive =
                           currentMatch?.route.key === route.key ||
+                          (currentMatch?.ancestors || []).some(
+                            (ancestor) => ancestor.key === route.key,
+                          ) ||
                           (route.key === config.routeKeys.discover.key &&
                             location.pathname.startsWith(
                               config.routeKeys.discover.path,
                             ));
+                        const children = childRoutes.map((child) => {
+                          const childPath = getRouteEntryPath(
+                            child,
+                            routeBasePath,
+                          );
+                          const isLegacyTranslationMode =
+                            location.pathname ===
+                              config.routeKeys.aiAssistant.path &&
+                            new URLSearchParams(location.search).get("mode") ===
+                              "translation";
+                          const isChatChild =
+                            child.key === config.routeKeys.aiAssistantChat.key;
+                          const isTranslationChild =
+                            child.key ===
+                            config.routeKeys.aiAssistantTranslation.key;
+                          const childActive =
+                            currentMatch?.route.key === child.key ||
+                            (isChatChild &&
+                              (location.pathname ===
+                                config.routeKeys.aiAssistant.path ||
+                                location.pathname ===
+                                  config.routeKeys.aiAssistantChat.path) &&
+                              !isLegacyTranslationMode) ||
+                            (isTranslationChild && isLegacyTranslationMode);
+
+                          return {
+                            key: child.key,
+                            name: t(child.name),
+                            icon: child.icon,
+                            path: childPath,
+                            isActive: childActive,
+                          };
+                        });
 
                         return renderUtilityRoute({
                           key: route.key,
@@ -1031,6 +1128,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
                           icon: route.icon,
                           isActive,
                           onClick: () => navigate(routePath),
+                          children,
                         });
                       })
                     : null}

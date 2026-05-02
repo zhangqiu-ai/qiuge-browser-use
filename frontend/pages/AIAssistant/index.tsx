@@ -1,42 +1,23 @@
-import {
-  type InputRef,
-  Dropdown,
-  Input,
-  Select,
-  Tag,
-  Tooltip,
-  message,
-} from "antd";
+import { type InputRef, Dropdown, Input, message } from "antd";
+import type { TextAreaRef } from "antd/es/input/TextArea";
 import {
   AppstoreOutlined,
-  ArrowDownOutlined,
-  BarChartOutlined,
-  BulbOutlined,
   CloseOutlined,
-  CopyOutlined,
   DeleteOutlined,
   EditOutlined,
-  FileSearchOutlined,
   LeftOutlined,
   MessageOutlined,
   MoreOutlined,
-  PaperClipOutlined,
   PlusOutlined,
-  ReloadOutlined,
+  PushpinOutlined,
   RightOutlined,
-  RobotOutlined,
-  RollbackOutlined,
   SearchOutlined,
-  StopOutlined,
-  ThunderboltOutlined,
-  ToolOutlined,
   TranslationOutlined,
-  UpOutlined,
 } from "@ant-design/icons";
-import MarkdownIt from "markdown-it";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -53,13 +34,42 @@ import { useLocation, useNavigate } from "react-router-dom";
 import config from "../../../config";
 import { aiApi, translationApi } from "../../api";
 import { userSettingApi } from "../../api/slice/user-setting";
-import { getEnvironment } from "../../common/utils";
 import { AiProviderIcon } from "../../components/AiProviderIcon";
 import { HighlightText } from "../../components/HighlightText";
 import {
   AI_MODEL_SETTINGS_KEY,
   DEFAULT_AI_MODEL_SETTINGS,
 } from "../../config/aiProviders";
+import {
+  AI_ASSISTANT_ATTACHMENT_MAX_BYTES,
+  AI_ASSISTANT_ATTACHMENT_MAX_COUNT,
+  AI_MODEL_SETTINGS_UPDATED_EVENT,
+  SYSTEM_PROMPT,
+  blobToBase64Data,
+  buildPromptWithQuote,
+  createAssistantStreamId,
+  createAttachmentId,
+  createMessageQuote,
+  dedupeProviders,
+  fileToBase64Data,
+  getAiAssetUrl as toAssetUrl,
+  getImageExtension,
+  getMessageQuote,
+  getModelsForMode,
+  isImageGenerationPrompt,
+  mergeAiSettings as mergeSettings,
+  renderAiModelLabel,
+  renderAiProviderLabel,
+  supportsMode,
+  toStreamMessage,
+  type AiMessageQuote,
+  type PendingImageAttachment,
+} from "../../features/aiAssistant/shared";
+import { AiAssistantWorkspaceView } from "../../features/aiAssistant/AiAssistantWorkspaceView";
+import {
+  AI_ASSISTANT_CARDS,
+  type AiAssistantCard,
+} from "../../features/aiAssistant/constants";
 import {
   DEFAULT_TRANSLATION_AGENT_SETTINGS,
   TRANSLATION_AGENT_SETTINGS_KEY,
@@ -70,6 +80,7 @@ import {
   resolveDefaultTargetLanguage,
 } from "../../config/translationAgent";
 import { rendererIpc } from "../../ipc";
+import { useAiAssistantRuntimeStore } from "../../stores";
 import type {
   AiAsset,
   AiConversation,
@@ -77,43 +88,18 @@ import type {
   AiConversationMode,
   AiInputAttachment,
   AiMessage,
-  AiMessageRole,
   AiModelSettings,
   AiProviderConfig,
   TranslationAgentSettings,
   TranslationLanguage,
 } from "../../types";
 
-const { TextArea } = Input;
-
-type AssistantCard = {
-  key: string;
-  icon: ReactNode;
-  promptKey: string;
-};
-
-type AssistantWorkspaceMode = "chat" | "translation";
+export type AssistantWorkspaceMode = "chat" | "translation";
 type SidebarActionKey = "newChat" | "search" | "switchMode" | "plugins";
 
 type SidebarAction = {
   key: SidebarActionKey;
   icon: ReactNode;
-};
-
-type PendingImageAttachment = {
-  id: string;
-  file: File;
-  fileName: string;
-  mimeType: string;
-  size: number;
-  previewUrl: string;
-  source: "picker" | "clipboard";
-};
-
-type AiMessageQuote = {
-  messageId: string;
-  role: Extract<AiMessageRole, "user" | "assistant">;
-  content: string;
 };
 
 type AiRequestTarget = {
@@ -131,28 +117,18 @@ type AiSelectionToolbar = {
 
 type TranslationTargetLanguage = Exclude<TranslationLanguage, "auto">;
 
-type PendingTranslationRequest = {
-  sourceText: string;
-  sourceLanguage: TranslationLanguage;
-  targetLanguage: TranslationTargetLanguage;
-  provider: AiProviderConfig;
-  model: string;
+export type AIAssistantFloatingContext = {
+  workspaceMode: AssistantWorkspaceMode;
+  conversationId?: string;
+  draft?: string;
 };
 
-const assistantCards: AssistantCard[] = [
-  { key: "qa", icon: <MessageOutlined />, promptKey: "qa" },
-  {
-    key: "taskAnalysis",
-    icon: <FileSearchOutlined />,
-    promptKey: "taskAnalysis",
-  },
-  {
-    key: "dataInsights",
-    icon: <BarChartOutlined />,
-    promptKey: "dataInsights",
-  },
-  { key: "inspiration", icon: <BulbOutlined />, promptKey: "inspiration" },
-];
+type AIAssistantProps = {
+  variant?: "page" | "floating";
+  workspaceMode?: AssistantWorkspaceMode;
+  onWorkspaceModeChange?: (mode: AssistantWorkspaceMode) => void;
+  onFloatingContextChange?: (context: AIAssistantFloatingContext) => void;
+};
 
 const sidebarActions: SidebarAction[] = [
   { key: "newChat", icon: <PlusOutlined /> },
@@ -167,48 +143,9 @@ const AI_ASSISTANT_SIDEBAR_DEFAULT_WIDTH = 200;
 const AI_ASSISTANT_SIDEBAR_COLLAPSED_WIDTH = 40;
 const AI_ASSISTANT_STAGE_SIDE_INSET = 0;
 const AI_ASSISTANT_SIDEBAR_EDGE_HOVER_RANGE = 22;
-const AI_ASSISTANT_ATTACHMENT_MAX_COUNT = 4;
-const AI_ASSISTANT_ATTACHMENT_MAX_BYTES = 25 * 1024 * 1024;
 const AI_ASSISTANT_THREAD_STICKY_DISTANCE = 120;
-const AI_ASSISTANT_SCROLL_BUTTON_DISTANCE = 320;
-const AI_MODEL_SETTINGS_UPDATED_EVENT = "ai-model-settings-updated";
-
-const SYSTEM_PROMPT =
-  "You are QiuGe Helper's AI assistant. Answer clearly and help the user finish work inside the desktop app.";
-
-const aiMarkdownRenderer = new MarkdownIt({
-  html: false,
-  linkify: true,
-  typographer: true,
-  breaks: true,
-});
-
-aiMarkdownRenderer.renderer.rules.link_open = (
-  tokens,
-  index,
-  options,
-  _env,
-  self,
-) => {
-  const token = tokens[index];
-  token.attrSet("target", "_blank");
-  token.attrJoin("rel", "noopener noreferrer");
-  return self.renderToken(tokens, index, options);
-};
-
-const AiAssistantMarkdown = ({ content }: { content: string }) => {
-  const renderedContent = useMemo(
-    () => aiMarkdownRenderer.render(content),
-    [content],
-  );
-
-  return (
-    <div
-      className="ai-assistant-message__markdown"
-      dangerouslySetInnerHTML={{ __html: renderedContent }}
-    />
-  );
-};
+const AI_ASSISTANT_SCROLL_BUTTON_SHOW_DISTANCE = 320;
+const AI_ASSISTANT_SCROLL_BUTTON_HIDE_DISTANCE = 160;
 
 const clampSidebarWidth = (width: number) =>
   Math.min(
@@ -216,152 +153,22 @@ const clampSidebarWidth = (width: number) =>
     Math.max(AI_ASSISTANT_SIDEBAR_MIN_WIDTH, width),
   );
 
-const mergeSettings = (value?: Partial<AiModelSettings>): AiModelSettings => {
-  const customProviders = (value?.providers || []).filter(
-    (provider) => provider.isCustom,
-  );
-  const overrides = new Map(
-    (value?.providers || [])
-      .filter((provider) => !provider.isCustom)
-      .map((provider) => [provider.id, provider]),
-  );
-
-  return {
-    ...DEFAULT_AI_MODEL_SETTINGS,
-    ...value,
-    providers: [
-      ...DEFAULT_AI_MODEL_SETTINGS.providers.map((provider) => {
-        const override = overrides.get(provider.id);
-        return {
-          ...provider,
-          ...(override || {}),
-          capabilities: {
-            ...provider.capabilities,
-          },
-        };
-      }),
-      ...customProviders,
-    ],
-  };
+const getConversationPinnedAt = (conversation: AiConversation) => {
+  const pinnedAt = conversation.metadata?.pinnedAt;
+  return typeof pinnedAt === "string" && pinnedAt ? pinnedAt : null;
 };
 
-const getStoredToken = (): string => {
-  try {
-    const raw = localStorage.getItem("auth-storage");
-    return raw ? JSON.parse(raw)?.state?.token || "" : "";
-  } catch {
-    return "";
-  }
-};
+const isConversationPinned = (conversation: AiConversation) =>
+  Boolean(getConversationPinnedAt(conversation));
 
-const toAssetUrl = (asset: AiAsset): string => {
-  const token = getStoredToken();
-  const relativeUrl = aiApi.getAssetUrl(asset.id, token);
-  const base = (getEnvironment.getUrl() || "").replace(/\/$/, "");
-  return `${base}${relativeUrl}`;
-};
-
-const getQuoteSnippet = (content: string, maxLength = 48) => {
-  const normalized = content.replace(/\s+/g, " ").trim();
-  if (normalized.length <= maxLength) return normalized;
-  return `${normalized.slice(0, maxLength)}...`;
-};
-
-const getMessageQuote = (message: AiMessage): AiMessageQuote | null => {
-  const rawQuote = message.metadata?.quote;
-  if (!rawQuote || typeof rawQuote !== "object") return null;
-
-  const quote = rawQuote as Partial<AiMessageQuote>;
-  if (!quote.content || typeof quote.content !== "string") return null;
-
-  return {
-    messageId:
-      typeof quote.messageId === "string" ? quote.messageId : message.id,
-    role: quote.role === "user" ? "user" : "assistant",
-    content: quote.content,
-  };
-};
-
-const createMessageQuote = (
-  message: AiMessage,
-  content: string,
-): AiMessageQuote => ({
-  messageId: message.id,
-  role: message.role === "user" ? "user" : "assistant",
-  content,
-});
-
-const buildPromptWithQuote = (
-  content: string,
-  quote?: AiMessageQuote | null,
-) =>
-  quote ? `引用内容：\n${quote.content}\n\n用户消息：\n${content}` : content;
-
-const toStreamMessage = (message: AiMessage) => ({
-  role: message.role,
-  content: buildPromptWithQuote(message.content, getMessageQuote(message)),
-});
-
-const base64ToBlob = (base64: string, mimeType: string): Blob => {
-  const binary = window.atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index);
-  }
-  return new Blob([bytes], { type: mimeType });
-};
-
-const fileToBase64Data = (file: File): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const value = String(reader.result || "");
-      const commaIndex = value.indexOf(",");
-      resolve(commaIndex >= 0 ? value.slice(commaIndex + 1) : value);
-    };
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(file);
-  });
-
-const blobToBase64Data = (blob: Blob): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const value = String(reader.result || "");
-      const commaIndex = value.indexOf(",");
-      resolve(commaIndex >= 0 ? value.slice(commaIndex + 1) : value);
-    };
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
-
-const getImageExtension = (mimeType: string) => {
-  const extension = mimeType.split("/")[1]?.split("+")[0];
-  return extension || "png";
-};
-
-const createAttachmentId = () =>
-  typeof crypto.randomUUID === "function"
-    ? crypto.randomUUID()
-    : `attachment-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-
-const createAssistantStreamId = (prefix = "ai") =>
-  typeof crypto.randomUUID === "function"
-    ? crypto.randomUUID()
-    : `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-
-const getRouteWorkspaceMode = (search: string): AssistantWorkspaceMode =>
+const getRouteWorkspaceMode = (
+  pathname: string,
+  search: string,
+): AssistantWorkspaceMode =>
+  pathname.replace(/\/+$/, "").endsWith("/translation") ||
   new URLSearchParams(search).get("mode") === "translation"
     ? "translation"
     : "chat";
-
-const formatAttachmentSize = (bytes: number) => {
-  if (bytes < 1024 * 1024) {
-    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  }
-
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-};
 
 const isSameCalendarDay = (left: Date, right: Date) =>
   left.getFullYear() === right.getFullYear() &&
@@ -391,117 +198,37 @@ const formatConversationTime = (value: string) => {
   return date.toLocaleDateString(undefined, { weekday: "short" });
 };
 
-const formatMessageTime = (value: string) => {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "";
-
-  return date.toLocaleTimeString(undefined, {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
-};
-
-const isImageGenerationPrompt = (prompt: string): boolean => {
-  const normalized = prompt.trim().toLowerCase();
-  if (!normalized) return false;
-
-  const generationIntent =
-    /(生成|创建|制作|绘制|画出|画一|做一张|出一张|来一张|设计一张|文生图|generate|create|draw|illustrate|render|make|design)/i.test(
-      normalized,
-    );
-  const directVisualIntent =
-    /(绘制|画出|画一|画个|帮我画|文生图|draw|illustrate|render)/i.test(
-      normalized,
-    );
-  const visualQuantity = /(一张|一幅|张图|幅图|an image|a picture)/i.test(
-    normalized,
-  );
-  const imageSubject =
-    /(图片|图像|插画|海报|头像|壁纸|封面|照片|图标|logo|表情包|image|picture|illustration|poster|avatar|wallpaper|cover|photo|icon|meme)/i.test(
-      normalized,
-    );
-
-  return (
-    directVisualIntent || (generationIntent && (imageSubject || visualQuantity))
-  );
-};
-
-const uniqueModels = (models: string[]) =>
-  Array.from(new Set(models.map((model) => model.trim()).filter(Boolean)));
-
-const renderAiProviderLabel = (provider: AiProviderConfig) => (
-  <span className="ai-provider-select-label">
-    <AiProviderIcon provider={provider} />
-    <span>{provider.name}</span>
-  </span>
-);
-
-const renderAiModelLabel = (provider: AiProviderConfig, model: string) => (
-  <span className="ai-provider-select-label">
-    <AiProviderIcon provider={provider} model={model} />
-    <span>{model}</span>
-  </span>
-);
-
-const isImageModelId = (model: string) =>
-  /(image|dall[-_ ]?e|flux|stable|midjourney|ideogram|recraft|sd[-_]?|wan[-_]?)/i.test(
-    model,
-  );
-
-const getModelsForMode = (
-  provider: AiProviderConfig,
-  targetMode: AiGenerationMode,
-) => {
-  const fetchedModels = (provider.fetchedModels || [])
-    .filter((model) => model.enabled !== false)
-    .map((model) => model.id);
-
-  if (targetMode === "image") {
-    const fetchedImageModels = fetchedModels.filter(isImageModelId);
-    return uniqueModels(
-      fetchedImageModels.length > 0
-        ? [...fetchedImageModels, ...provider.imageModels]
-        : provider.imageModels,
-    );
-  }
-
-  return uniqueModels(
-    provider.fetchedModels?.length
-      ? fetchedModels.filter((model) => !isImageModelId(model))
-      : provider.textModels,
-  );
-};
-
-const supportsMode = (
-  provider: AiProviderConfig | undefined,
-  targetMode: AiGenerationMode,
-) =>
-  Boolean(
-    provider?.enabled &&
-      provider.capabilities[targetMode === "image" ? "image" : "text"] &&
-      getModelsForMode(provider, targetMode).length > 0,
-  );
-
-const dedupeProviders = (providers: Array<AiProviderConfig | undefined>) => {
-  const seen = new Set<string>();
-  return providers.filter((provider): provider is AiProviderConfig => {
-    if (!provider || seen.has(provider.id)) return false;
-    seen.add(provider.id);
-    return true;
-  });
-};
-
-export const AIAssistant = () => {
+export const AIAssistant = ({
+  variant = "page",
+  workspaceMode: workspaceModeOverride,
+  onWorkspaceModeChange,
+  onFloatingContextChange,
+}: AIAssistantProps = {}) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
-  const initialPrompt = (location.state as { initialPrompt?: string } | null)
-    ?.initialPrompt;
-  const workspaceMode = useMemo(
-    () => getRouteWorkspaceMode(location.search),
-    [location.search],
+  const isFloatingVariant = variant === "floating";
+  const routeState = isFloatingVariant
+    ? null
+    : (location.state as {
+        initialPrompt?: string;
+        initialConversationId?: string;
+      } | null);
+  const initialPrompt = routeState?.initialPrompt;
+  const initialConversationId = routeState?.initialConversationId;
+  const routeWorkspaceMode = useMemo(
+    () => getRouteWorkspaceMode(location.pathname, location.search),
+    [location.pathname, location.search],
   );
+  const workspaceMode = workspaceModeOverride || routeWorkspaceMode;
+  const activeAssistantRuns = useAiAssistantRuntimeStore((state) => state.runs);
+  const completedRunRevision = useAiAssistantRuntimeStore(
+    (state) => state.completedRevision,
+  );
+  const registerAssistantRun = useAiAssistantRuntimeStore(
+    (state) => state.registerRun,
+  );
+  const failAssistantRun = useAiAssistantRuntimeStore((state) => state.failRun);
 
   const [settings, setSettings] = useState<AiModelSettings>(
     DEFAULT_AI_MODEL_SETTINGS,
@@ -527,7 +254,6 @@ export const AIAssistant = () => {
     DEFAULT_AI_MODEL_SETTINGS.defaultTextModel,
   );
   const [streamId, setStreamId] = useState<string | null>(null);
-  const [streamingText, setStreamingText] = useState("");
   const [streamingStatus, setStreamingStatus] = useState<
     "idle" | "streaming" | "image" | "error"
   >("idle");
@@ -550,6 +276,7 @@ export const AIAssistant = () => {
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editingContent, setEditingContent] = useState("");
   const [isSubmittingEdit, setIsSubmittingEdit] = useState(false);
+  const [isRegeneratingMessage, setIsRegeneratingMessage] = useState(false);
   const [renamingConversation, setRenamingConversation] =
     useState<AiConversation | null>(null);
   const [renameTitleDraft, setRenameTitleDraft] = useState("");
@@ -572,34 +299,65 @@ export const AIAssistant = () => {
   const pendingAssistantRef = useRef<AiMessage | null>(null);
   const currentConversationRef = useRef<AiConversation | null>(null);
   const messagesRef = useRef<AiMessage[]>([]);
-  const streamingTextRef = useRef("");
+  const messageListStateRef = useRef<{
+    conversationId: string | null;
+    messageCount: number;
+  }>({
+    conversationId: null,
+    messageCount: 0,
+  });
   const translationSettingsRef = useRef<TranslationAgentSettings>(
     DEFAULT_TRANSLATION_AGENT_SETTINGS,
   );
   const translationTargetLanguageRef = useRef<TranslationTargetLanguage>(
     DEFAULT_TRANSLATION_AGENT_SETTINGS.lastTargetLanguage || "zh-CN",
   );
-  const pendingTranslationRef = useRef<PendingTranslationRequest | null>(null);
-  const lastPromptRef = useRef("");
   const draftSubmittedRef = useRef(false);
   const sidebarSideRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<InputRef | null>(null);
-  const composerInputRef = useRef<InputRef | null>(null);
+  const composerInputRef = useRef<TextAreaRef | null>(null);
   const renameInputRef = useRef<InputRef | null>(null);
   const skipNextRenameBlurRef = useRef(false);
   const renameRequestPendingRef = useRef(false);
   const attachmentInputRef = useRef<HTMLInputElement | null>(null);
-  const messageListRef = useRef<HTMLDivElement | null>(null);
+  const messageListRef = useRef<HTMLElement | null>(null);
+  const threadBottomSentinelRef = useRef<HTMLDivElement | null>(null);
   const pendingImageAttachmentsRef = useRef<PendingImageAttachment[]>([]);
   const isThreadNearBottomRef = useRef(true);
+  const showScrollToBottomRef = useRef(false);
+  const threadResizeFrameRef = useRef<number | null>(null);
   const shouldStickToBottomRef = useRef(true);
+  const pendingThreadJumpToBottomRef = useRef(false);
+  const openConversationRequestRef = useRef(0);
+  const initialConversationOpenedRef = useRef(false);
   const skipConversationAutoOpenRef = useRef(false);
+  const manualBlankConversationRef = useRef(false);
   const resizeStartXRef = useRef(0);
   const resizeStartWidthRef = useRef(sidebarWidth);
   const latestSidebarWidthRef = useRef(sidebarWidth);
   const sidebarResizeRafRef = useRef<number | null>(null);
+  const isTranslationMode = workspaceMode === "translation";
+  const activeRunList = useMemo(
+    () => Object.values(activeAssistantRuns),
+    [activeAssistantRuns],
+  );
+  const runningConversationIds = useMemo(
+    () => new Set(activeRunList.map((run) => run.conversationId)),
+    [activeRunList],
+  );
+  const currentAssistantRun = useMemo(
+    () =>
+      currentConversation
+        ? activeRunList.find(
+            (run) => run.conversationId === currentConversation.id,
+          ) || null
+        : null,
+    [activeRunList, currentConversation],
+  );
+  const currentStreamingStatus = currentAssistantRun?.status || streamingStatus;
+  const isCurrentConversationRunning = Boolean(currentAssistantRun);
 
-  const getThreadBottomDistance = useCallback((element: HTMLDivElement) => {
+  const getThreadBottomDistance = useCallback((element: HTMLElement) => {
     return Math.max(
       0,
       element.scrollHeight - element.scrollTop - element.clientHeight,
@@ -607,42 +365,89 @@ export const AIAssistant = () => {
   }, []);
 
   const isNearThreadBottom = useCallback(
-    (element: HTMLDivElement) =>
+    (element: HTMLElement) =>
       getThreadBottomDistance(element) < AI_ASSISTANT_THREAD_STICKY_DISTANCE,
     [getThreadBottomDistance],
   );
 
   const shouldShowThreadScrollButton = useCallback(
-    (element: HTMLDivElement) =>
-      getThreadBottomDistance(element) > AI_ASSISTANT_SCROLL_BUTTON_DISTANCE,
+    (element: HTMLElement) => {
+      const bottomDistance = getThreadBottomDistance(element);
+      return showScrollToBottomRef.current
+        ? bottomDistance > AI_ASSISTANT_SCROLL_BUTTON_HIDE_DISTANCE
+        : bottomDistance > AI_ASSISTANT_SCROLL_BUTTON_SHOW_DISTANCE;
+    },
     [getThreadBottomDistance],
   );
 
-  const updateThreadScrollState = useCallback(() => {
-    const element = messageListRef.current;
-    if (!element) return;
-
-    const isNearBottom = isNearThreadBottom(element);
-    isThreadNearBottomRef.current = isNearBottom;
-    setShowScrollToBottom(shouldShowThreadScrollButton(element));
-    setSelectionToolbar(null);
-  }, [isNearThreadBottom, shouldShowThreadScrollButton]);
-
-  const scrollThreadToBottom = useCallback((behavior: ScrollBehavior) => {
-    const element = messageListRef.current;
-    if (!element) return;
-
-    element.scrollTo({
-      top: element.scrollHeight,
-      behavior,
-    });
-    isThreadNearBottomRef.current = true;
-    setShowScrollToBottom(false);
+  const setThreadScrollButtonVisible = useCallback((visible: boolean) => {
+    showScrollToBottomRef.current = visible;
+    setShowScrollToBottom((current) =>
+      current === visible ? current : visible,
+    );
   }, []);
+
+  const updateThreadScrollState = useCallback(
+    (options?: { clearSelection?: boolean }) => {
+      const element = messageListRef.current;
+      if (!element) return;
+
+      const isNearBottom = isNearThreadBottom(element);
+      isThreadNearBottomRef.current = isNearBottom;
+      setThreadScrollButtonVisible(
+        isNearBottom ? false : shouldShowThreadScrollButton(element),
+      );
+      if (options?.clearSelection !== false) {
+        setSelectionToolbar(null);
+      }
+    },
+    [
+      isNearThreadBottom,
+      setThreadScrollButtonVisible,
+      shouldShowThreadScrollButton,
+    ],
+  );
+
+  const scrollThreadToBottom = useCallback(() => {
+    const element = messageListRef.current;
+    if (!element) return;
+
+    element.scrollTop = element.scrollHeight;
+    isThreadNearBottomRef.current = true;
+    setThreadScrollButtonVisible(false);
+
+    window.requestAnimationFrame(() => {
+      const currentElement = messageListRef.current;
+      if (!currentElement) return;
+      currentElement.scrollTop = currentElement.scrollHeight;
+      isThreadNearBottomRef.current = true;
+      setThreadScrollButtonVisible(false);
+    });
+  }, [setThreadScrollButtonVisible]);
 
   useEffect(() => {
     currentConversationRef.current = currentConversation;
   }, [currentConversation]);
+
+  useEffect(() => {
+    if (!currentAssistantRun) {
+      if (streamingStatus === "streaming" || streamingStatus === "image") {
+        pendingAssistantRef.current = null;
+        setStreamId(null);
+        setStreamingStatus("idle");
+      }
+      return;
+    }
+
+    const pendingMessage =
+      messagesRef.current.find(
+        (messageItem) =>
+          messageItem.id === currentAssistantRun.assistantMessageId,
+      ) || null;
+    pendingAssistantRef.current = pendingMessage;
+    setStreamId(currentAssistantRun.streamId);
+    setStreamingStatus(currentAssistantRun.status);
+  }, [currentAssistantRun, streamingStatus]);
 
   useEffect(() => {
     translationSettingsRef.current = translationSettings;
@@ -653,10 +458,58 @@ export const AIAssistant = () => {
   }, [translationTargetLanguage]);
 
   useEffect(() => {
+    const previousState = messageListStateRef.current;
+    const nextConversationId = currentConversation?.id || null;
+    const conversationChanged =
+      previousState.conversationId !== nextConversationId;
+    const messageCountIncreased =
+      !conversationChanged && messages.length > previousState.messageCount;
+
     messagesRef.current = messages;
+    messageListStateRef.current = {
+      conversationId: nextConversationId,
+      messageCount: messages.length,
+    };
+
+    const frame = window.requestAnimationFrame(() => {
+      if (
+        shouldStickToBottomRef.current ||
+        (messageCountIncreased && isThreadNearBottomRef.current)
+      ) {
+        scrollThreadToBottom();
+        shouldStickToBottomRef.current = false;
+        return;
+      }
+
+      shouldStickToBottomRef.current = false;
+      updateThreadScrollState();
+    });
+
+    return () => window.cancelAnimationFrame(frame);
+  }, [
+    currentConversation?.id,
+    messages,
+    scrollThreadToBottom,
+    updateThreadScrollState,
+  ]);
+
+  useLayoutEffect(() => {
+    if (!pendingThreadJumpToBottomRef.current) return;
+    const element = messageListRef.current;
+    if (!element) return;
+
+    element.scrollTop = element.scrollHeight;
+    isThreadNearBottomRef.current = true;
+    shouldStickToBottomRef.current = false;
+    pendingThreadJumpToBottomRef.current = false;
+    setThreadScrollButtonVisible(false);
+  }, [messages, currentConversation?.id, setThreadScrollButtonVisible]);
+
+  useEffect(() => {
+    if (!currentAssistantRun?.content) return;
     const frame = window.requestAnimationFrame(() => {
       if (shouldStickToBottomRef.current || isThreadNearBottomRef.current) {
-        scrollThreadToBottom(streamingText ? "auto" : "smooth");
+        scrollThreadToBottom();
         shouldStickToBottomRef.current = false;
         return;
       }
@@ -665,11 +518,91 @@ export const AIAssistant = () => {
     });
 
     return () => window.cancelAnimationFrame(frame);
-  }, [messages, scrollThreadToBottom, streamingText, updateThreadScrollState]);
+  }, [
+    currentAssistantRun?.content,
+    scrollThreadToBottom,
+    updateThreadScrollState,
+  ]);
 
   useEffect(() => {
-    streamingTextRef.current = streamingText;
-  }, [streamingText]);
+    const element = messageListRef.current;
+    const sentinel = threadBottomSentinelRef.current;
+    if (!element || !sentinel) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        const isNearBottom = entry.isIntersecting;
+        isThreadNearBottomRef.current = isNearBottom;
+        if (isNearBottom) {
+          setThreadScrollButtonVisible(false);
+          return;
+        }
+        setThreadScrollButtonVisible(shouldShowThreadScrollButton(element));
+      },
+      {
+        root: element,
+        rootMargin: `0px 0px ${AI_ASSISTANT_THREAD_STICKY_DISTANCE}px 0px`,
+        threshold: 0,
+      },
+    );
+
+    observer.observe(sentinel);
+
+    return () => observer.disconnect();
+  }, [
+    currentConversation?.id,
+    messages.length,
+    setThreadScrollButtonVisible,
+    shouldShowThreadScrollButton,
+  ]);
+
+  useEffect(() => {
+    const element = messageListRef.current;
+    if (!element || messages.length === 0) return;
+
+    const scheduleThreadLayoutSync = () => {
+      if (threadResizeFrameRef.current !== null) {
+        window.cancelAnimationFrame(threadResizeFrameRef.current);
+      }
+      threadResizeFrameRef.current = window.requestAnimationFrame(() => {
+        threadResizeFrameRef.current = null;
+        if (shouldStickToBottomRef.current || isThreadNearBottomRef.current) {
+          scrollThreadToBottom();
+          shouldStickToBottomRef.current = false;
+          return;
+        }
+        updateThreadScrollState({ clearSelection: false });
+      });
+    };
+
+    const observer = new ResizeObserver(scheduleThreadLayoutSync);
+    observer.observe(element);
+    Array.from(element.children).forEach((child) => observer.observe(child));
+    scheduleThreadLayoutSync();
+
+    return () => {
+      observer.disconnect();
+      if (threadResizeFrameRef.current !== null) {
+        window.cancelAnimationFrame(threadResizeFrameRef.current);
+        threadResizeFrameRef.current = null;
+      }
+    };
+  }, [
+    currentConversation?.id,
+    messages.length,
+    scrollThreadToBottom,
+    updateThreadScrollState,
+  ]);
+
+  useEffect(
+    () => () => {
+      if (threadResizeFrameRef.current !== null) {
+        window.cancelAnimationFrame(threadResizeFrameRef.current);
+        threadResizeFrameRef.current = null;
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     const handleSelectionChange = () => {
@@ -869,15 +802,31 @@ export const AIAssistant = () => {
   const selectedModelValue = `${selectedProviderId}::${selectedModel}`;
   const visibleConversations = useMemo(
     () =>
-      conversations.filter((conversation) =>
-        workspaceMode === "translation"
-          ? conversation.mode === "translation"
-          : conversation.mode !== "translation",
-      ),
+      conversations
+        .filter((conversation) =>
+          workspaceMode === "translation"
+            ? conversation.mode === "translation"
+            : conversation.mode !== "translation",
+        )
+        .sort((first, second) => {
+          const firstPinnedAt = getConversationPinnedAt(first);
+          const secondPinnedAt = getConversationPinnedAt(second);
+          if (firstPinnedAt || secondPinnedAt) {
+            if (!firstPinnedAt) return 1;
+            if (!secondPinnedAt) return -1;
+            return (
+              new Date(secondPinnedAt).getTime() -
+              new Date(firstPinnedAt).getTime()
+            );
+          }
+
+          return (
+            new Date(second.updated_at || second.created_at).getTime() -
+            new Date(first.updated_at || first.created_at).getTime()
+          );
+        }),
     [conversations, workspaceMode],
   );
-  const isTranslationMode = workspaceMode === "translation";
-
   useEffect(() => {
     if (!isTranslationMode || translationTargetTouched) return;
     const sourceText = draft.trim();
@@ -1086,6 +1035,76 @@ export const AIAssistant = () => {
     [t],
   );
 
+  const insertDraftTextAtCursor = useCallback(
+    (text: string) => {
+      if (!text) return;
+
+      const textarea = composerInputRef.current?.resizableTextArea?.textArea;
+      const selectionStart = textarea?.selectionStart ?? draft.length;
+      const selectionEnd = textarea?.selectionEnd ?? selectionStart;
+      const nextCursorPosition = selectionStart + text.length;
+
+      setDraft((current) => {
+        const start = Math.min(selectionStart, current.length);
+        const end = Math.min(selectionEnd, current.length);
+        return `${current.slice(0, start)}${text}${current.slice(end)}`;
+      });
+
+      window.requestAnimationFrame(() => {
+        const nextTextarea =
+          composerInputRef.current?.resizableTextArea?.textArea;
+        nextTextarea?.focus();
+        nextTextarea?.setSelectionRange(nextCursorPosition, nextCursorPosition);
+      });
+    },
+    [draft],
+  );
+
+  const pasteFromClipboard = useCallback(async () => {
+    try {
+      const clipboardWithRead = navigator.clipboard as Clipboard & {
+        read?: () => Promise<ClipboardItem[]>;
+      };
+
+      if (clipboardWithRead.read) {
+        try {
+          const clipboardItems = await clipboardWithRead.read();
+          const imageFiles: File[] = [];
+          for (const item of clipboardItems) {
+            const imageType = item.types.find((type) =>
+              type.startsWith("image/"),
+            );
+            if (!imageType) continue;
+
+            const blob = await item.getType(imageType);
+            const fileName = `pasted-image-${Date.now()}.${getImageExtension(
+              blob.type || imageType,
+            )}`;
+            imageFiles.push(
+              new File([blob], fileName, { type: blob.type || imageType }),
+            );
+          }
+
+          if (imageFiles.length > 0) {
+            addPendingImageFiles(imageFiles, "clipboard");
+            return;
+          }
+        } catch {
+          // Some environments expose clipboard.read but only allow readText.
+        }
+      }
+
+      const text = await navigator.clipboard.readText();
+      if (!text) {
+        message.info(t("aiAssistant.chat.nothingToPaste"));
+        return;
+      }
+      insertDraftTextAtCursor(text);
+    } catch {
+      message.error(t("aiAssistant.chat.pasteFailed"));
+    }
+  }, [addPendingImageFiles, insertDraftTextAtCursor, t]);
+
   const handleComposerPaste = useCallback(
     (event: ReactClipboardEvent<HTMLTextAreaElement>) => {
       const items = Array.from(event.clipboardData?.items || []);
@@ -1114,18 +1133,28 @@ export const AIAssistant = () => {
   );
 
   const openConversation = useCallback(
-    async (conversationId: string) => {
+    async (
+      conversationId: string,
+      options: { jumpToBottom?: boolean } = {},
+    ) => {
+      const requestId = (openConversationRequestRef.current += 1);
+      const shouldJumpToBottom = options.jumpToBottom !== false;
       const conversation = await aiApi.getConversation(conversationId);
+      if (requestId !== openConversationRequestRef.current) return;
+
+      manualBlankConversationRef.current = false;
+      skipConversationAutoOpenRef.current = false;
       const nextWorkspaceMode =
         conversation.mode === "translation" ? "translation" : "chat";
       clearPendingImageAttachments();
       setQuotedMessage(null);
       setEditingMessageId(null);
       setEditingContent("");
-      setShowScrollToBottom(false);
+      setThreadScrollButtonVisible(false);
       setHighlightedMessageId(null);
       setSelectionToolbar(null);
-      shouldStickToBottomRef.current = true;
+      pendingThreadJumpToBottomRef.current = shouldJumpToBottom;
+      shouldStickToBottomRef.current = false;
       setCurrentConversation(conversation);
       setMessages(conversation.messages || []);
       if (conversation.provider_id) {
@@ -1136,31 +1165,74 @@ export const AIAssistant = () => {
       }
       setMode(conversation.mode === "image" ? "image" : "chat");
       setIsSearchModalOpen(false);
-      const nextSearch =
-        nextWorkspaceMode === "translation" ? "?mode=translation" : "";
-      if (location.search !== nextSearch) {
-        navigate(`${config.routeKeys.aiAssistant.path}${nextSearch}`, {
+      const nextPath =
+        nextWorkspaceMode === "translation"
+          ? config.routeKeys.aiAssistantTranslation.path
+          : config.routeKeys.aiAssistantChat.path;
+      if (isFloatingVariant) {
+        onWorkspaceModeChange?.(nextWorkspaceMode);
+      } else if (location.pathname !== nextPath) {
+        navigate(nextPath, {
           replace: true,
         });
       }
     },
-    [clearPendingImageAttachments, location.search, navigate],
+    [
+      clearPendingImageAttachments,
+      isFloatingVariant,
+      location.pathname,
+      navigate,
+      onWorkspaceModeChange,
+      setThreadScrollButtonVisible,
+    ],
   );
+
+  useEffect(() => {
+    if (loading || completedRunRevision === 0) return;
+
+    void loadConversations();
+    if (!currentConversation) return;
+
+    const stillRunning = activeRunList.some(
+      (run) => run.conversationId === currentConversation.id,
+    );
+    const hasUnfinishedAssistantMessage = messagesRef.current.some(
+      (messageItem) =>
+        messageItem.conversation_id === currentConversation.id &&
+        messageItem.role === "assistant" &&
+        (messageItem.status === "streaming" ||
+          messageItem.status === "pending"),
+    );
+    if (!stillRunning && hasUnfinishedAssistantMessage) {
+      const shouldKeepThreadAtBottom =
+        isThreadNearBottomRef.current || !showScrollToBottomRef.current;
+      void openConversation(currentConversation.id, {
+        jumpToBottom: shouldKeepThreadAtBottom,
+      });
+    }
+  }, [
+    activeRunList,
+    completedRunRevision,
+    currentConversation,
+    loadConversations,
+    loading,
+    openConversation,
+  ]);
 
   const startNewConversation = useCallback(
     (options?: { skipAutoOpen?: boolean }) => {
-      if (options?.skipAutoOpen) {
-        skipConversationAutoOpenRef.current = true;
-      }
+      openConversationRequestRef.current += 1;
+      const shouldKeepBlankConversation = options?.skipAutoOpen === true;
+      manualBlankConversationRef.current = shouldKeepBlankConversation;
+      skipConversationAutoOpenRef.current = shouldKeepBlankConversation;
 
       setCurrentConversation(null);
       setMessages([]);
       setDraft("");
-      setStreamingText("");
       setQuotedMessage(null);
       setEditingMessageId(null);
       setEditingContent("");
-      setShowScrollToBottom(false);
+      setThreadScrollButtonVisible(false);
       setHighlightedMessageId(null);
       setSelectionToolbar(null);
       clearPendingImageAttachments();
@@ -1170,17 +1242,26 @@ export const AIAssistant = () => {
       shouldStickToBottomRef.current = true;
       composerInputRef.current?.focus();
     },
-    [clearPendingImageAttachments],
+    [clearPendingImageAttachments, setThreadScrollButtonVisible],
   );
 
   const switchWorkspaceMode = useCallback(
     (nextMode: AssistantWorkspaceMode) => {
-      const nextSearch = nextMode === "translation" ? "?mode=translation" : "";
-      navigate(`${config.routeKeys.aiAssistant.path}${nextSearch}`);
+      if (isFloatingVariant) {
+        onWorkspaceModeChange?.(nextMode);
+        setMode("chat");
+        startNewConversation();
+        return;
+      }
+      navigate(
+        nextMode === "translation"
+          ? config.routeKeys.aiAssistantTranslation.path
+          : config.routeKeys.aiAssistantChat.path,
+      );
       setMode("chat");
       startNewConversation();
     },
-    [navigate, startNewConversation],
+    [isFloatingVariant, navigate, onWorkspaceModeChange, startNewConversation],
   );
 
   useEffect(() => {
@@ -1198,13 +1279,33 @@ export const AIAssistant = () => {
   }, [loadConversations, loadModelSettings]);
 
   useEffect(() => {
+    if (
+      loading ||
+      !initialConversationId ||
+      initialConversationOpenedRef.current
+    ) {
+      return;
+    }
+
+    initialConversationOpenedRef.current = true;
+    skipConversationAutoOpenRef.current = true;
+    void openConversation(initialConversationId);
+  }, [initialConversationId, loading, openConversation]);
+
+  useEffect(() => {
     if (loading) return;
+    if (initialConversationId && !initialConversationOpenedRef.current) {
+      return;
+    }
     if (
       currentConversation &&
       (workspaceMode === "translation"
         ? currentConversation.mode === "translation"
         : currentConversation.mode !== "translation")
     ) {
+      return;
+    }
+    if (manualBlankConversationRef.current) {
       return;
     }
     if (skipConversationAutoOpenRef.current) {
@@ -1224,6 +1325,7 @@ export const AIAssistant = () => {
     startNewConversation,
     visibleConversations,
     workspaceMode,
+    initialConversationId,
   ]);
 
   useEffect(() => {
@@ -1253,6 +1355,21 @@ export const AIAssistant = () => {
     };
   }, [loadModelSettings]);
 
+  useEffect(() => {
+    if (!isFloatingVariant || !onFloatingContextChange) return;
+    onFloatingContextChange({
+      workspaceMode,
+      conversationId: currentConversation?.id,
+      draft,
+    });
+  }, [
+    currentConversation?.id,
+    draft,
+    isFloatingVariant,
+    onFloatingContextChange,
+    workspaceMode,
+  ]);
+
   const createConversationIfNeeded = useCallback(
     async (
       prompt: string,
@@ -1278,6 +1395,8 @@ export const AIAssistant = () => {
         model,
         mode: conversationMode,
       });
+      manualBlankConversationRef.current = false;
+      skipConversationAutoOpenRef.current = false;
       setCurrentConversation(created);
       setConversations((current) => [created, ...current]);
       return created;
@@ -1375,217 +1494,11 @@ export const AIAssistant = () => {
     ],
   );
 
-  const finishTextStream = useCallback(
-    async (
-      status: "completed" | "failed" | "cancelled",
-      errorMessage?: string,
-    ) => {
-      const pending = pendingAssistantRef.current;
-      if (!pending) {
-        setStreamId(null);
-        setStreamingStatus("idle");
-        return;
-      }
-      const finalContent =
-        streamingTextRef.current ||
-        (status === "failed"
-          ? errorMessage || t("aiAssistant.chat.streamFailed")
-          : pending.content);
-      const updated = await aiApi.updateMessage(pending.id, {
-        content: finalContent,
-        status,
-        metadata: errorMessage ? { error: errorMessage } : {},
-      });
-      setMessages((current) =>
-        current.map((messageItem) =>
-          messageItem.id === updated.id ? updated : messageItem,
-        ),
-      );
-      pendingAssistantRef.current = null;
-      setStreamingText("");
-      setStreamId(null);
-      setStreamingStatus(status === "failed" ? "error" : "idle");
-      void loadConversations();
-    },
-    [loadConversations, t],
-  );
-
-  const finishTranslationStream = useCallback(
-    async (
-      status: "completed" | "failed" | "cancelled",
-      errorMessage?: string,
-    ) => {
-      const pending = pendingAssistantRef.current;
-      const request = pendingTranslationRef.current;
-      if (!pending) {
-        pendingTranslationRef.current = null;
-        setStreamId(null);
-        setStreamingStatus("idle");
-        return;
-      }
-
-      const finalContent =
-        streamingTextRef.current ||
-        (status === "failed"
-          ? errorMessage || t("translationAgent.errors.failed")
-          : pending.content);
-
-      if (
-        status === "completed" &&
-        request &&
-        finalContent.trim() &&
-        translationSettingsRef.current.cacheEnabled
-      ) {
-        await translationApi.upsertCache({
-          source_text: request.sourceText,
-          translated_text: finalContent,
-          source_language: request.sourceLanguage,
-          target_language: request.targetLanguage,
-          provider_id: request.provider.id,
-          model: request.model,
-          prompt_version: TRANSLATION_PROMPT_VERSION,
-          max_entries: translationSettingsRef.current.cacheMaxEntries,
-        });
-      }
-
-      const updated = await aiApi.updateMessage(pending.id, {
-        content: finalContent,
-        status,
-        metadata: {
-          ...(request
-            ? {
-                translation: {
-                  sourceLanguage: request.sourceLanguage,
-                  targetLanguage: request.targetLanguage,
-                  promptVersion: TRANSLATION_PROMPT_VERSION,
-                  fromCache: false,
-                },
-              }
-            : {}),
-          ...(errorMessage ? { error: errorMessage } : {}),
-        },
-      });
-      setMessages((current) =>
-        current.map((messageItem) =>
-          messageItem.id === updated.id ? updated : messageItem,
-        ),
-      );
-      pendingAssistantRef.current = null;
-      pendingTranslationRef.current = null;
-      setStreamingText("");
-      setStreamId(null);
-      setStreamingStatus(status === "failed" ? "error" : "idle");
-      void loadConversations();
-    },
-    [loadConversations, t],
-  );
-
-  const handleImageFinal = useCallback(
-    async (event: Record<string, any>) => {
-      const pending = pendingAssistantRef.current;
-      const conversation = currentConversationRef.current;
-      if (!pending || !conversation) return;
-      let asset: AiAsset | null = null;
-      if (event.imageBase64) {
-        const mimeType = event.mimeType || "image/png";
-        const blob = base64ToBlob(String(event.imageBase64), mimeType);
-        asset = await aiApi.uploadAsset({
-          conversation_id: conversation.id,
-          message_id: pending.id,
-          file: blob,
-          file_name: "generated-image.png",
-          mime_type: mimeType,
-          prompt: lastPromptRef.current,
-          provider_id: selectedProviderId,
-          model: selectedModel,
-          metadata: { revisedPrompt: event.revisedPrompt },
-        });
-      }
-      const updated = await aiApi.updateMessage(pending.id, {
-        content: event.revisedPrompt || t("aiAssistant.chat.imageGenerated"),
-        status: "completed",
-        metadata: asset
-          ? { assetIds: [asset.id] }
-          : { imageUrl: event.imageUrl },
-      });
-      const withAsset = asset ? { ...updated, assets: [asset] } : updated;
-      setMessages((current) =>
-        current.map((messageItem) =>
-          messageItem.id === updated.id ? withAsset : messageItem,
-        ),
-      );
-      pendingAssistantRef.current = null;
-      setStreamingText("");
-      setStreamId(null);
-      setStreamingStatus("idle");
-      void loadConversations();
-    },
-    [loadConversations, selectedModel, selectedProviderId, t],
-  );
-
-  useEffect(() => {
-    return rendererIpc.onAiStreamEvent(
-      async ({ streamId: incomingId, event }) => {
-        if (incomingId !== streamId) return;
-        if (event.type === "text_delta") {
-          setStreamingText((current) => {
-            const next = current + String(event.delta || "");
-            streamingTextRef.current = next;
-            return next;
-          });
-          return;
-        }
-        if (event.type === "image_final") {
-          await handleImageFinal(event);
-          return;
-        }
-        if (event.type === "done") {
-          await finishTextStream("completed");
-          return;
-        }
-        if (event.type === "cancelled") {
-          await finishTextStream("cancelled");
-          return;
-        }
-        if (event.type === "error") {
-          await finishTextStream("failed", event.message);
-        }
-      },
-    );
-  }, [finishTextStream, handleImageFinal, streamId]);
-
-  useEffect(() => {
-    return rendererIpc.onTranslationStreamEvent(
-      async ({ streamId: incomingId, event }) => {
-        if (incomingId !== streamId) return;
-        if (event.type === "text_delta") {
-          setStreamingText((current) => {
-            const next = current + String(event.delta || "");
-            streamingTextRef.current = next;
-            return next;
-          });
-          return;
-        }
-        if (event.type === "done") {
-          await finishTranslationStream("completed");
-          return;
-        }
-        if (event.type === "cancelled") {
-          await finishTranslationStream("cancelled");
-          return;
-        }
-        if (event.type === "error") {
-          await finishTranslationStream("failed", event.message);
-        }
-      },
-    );
-  }, [finishTranslationStream, streamId]);
-
   const submitTranslation = useCallback(
     async (overridePrompt?: string) => {
       const pendingAttachments = pendingImageAttachmentsRef.current;
       const sourceText = (overridePrompt ?? draft).trim();
-      if (streamingStatus === "streaming" || streamingStatus === "image") {
+      if (isCurrentConversationRunning) {
         return;
       }
       if (!sourceText) {
@@ -1602,6 +1515,7 @@ export const AIAssistant = () => {
         message.info(t("translationAgent.messages.attachmentsTextOnly"));
       }
 
+      let startedStreamId: string | null = null;
       const targetLanguage = translationTargetTouched
         ? translationTargetLanguageRef.current
         : resolveDefaultTargetLanguage(
@@ -1712,7 +1626,6 @@ export const AIAssistant = () => {
             ]);
             setDraft("");
             clearPendingImageAttachments();
-            setStreamingText("");
             setStreamingStatus("idle");
             void persistTranslationTargetLanguage(targetLanguage);
             void loadConversations();
@@ -1737,13 +1650,6 @@ export const AIAssistant = () => {
           },
         });
         pendingAssistantRef.current = assistantMessage;
-        pendingTranslationRef.current = {
-          sourceText,
-          sourceLanguage,
-          targetLanguage,
-          provider: selectedTranslationProvider,
-          model: selectedTranslationModel,
-        };
         shouldStickToBottomRef.current = true;
         setMessages((current) => [
           ...current,
@@ -1752,10 +1658,28 @@ export const AIAssistant = () => {
         ]);
         setDraft("");
         clearPendingImageAttachments();
-        setStreamingText("");
         setStreamingStatus("streaming");
         void persistTranslationTargetLanguage(targetLanguage);
         const nextStreamId = createAssistantStreamId("translation");
+        startedStreamId = nextStreamId;
+        registerAssistantRun({
+          streamId: nextStreamId,
+          conversationId: conversation.id,
+          assistantMessageId: assistantMessage.id,
+          kind: "translation",
+          providerId: selectedTranslationProvider.id,
+          model: selectedTranslationModel,
+          prompt: sourceText,
+          translation: {
+            sourceText,
+            sourceLanguage,
+            targetLanguage,
+            provider: selectedTranslationProvider,
+            model: selectedTranslationModel,
+            cacheEnabled: translationSettingsRef.current.cacheEnabled,
+            cacheMaxEntries: translationSettingsRef.current.cacheMaxEntries,
+          },
+        });
         setStreamId(nextStreamId);
         await rendererIpc.startTranslationStream({
           streamId: nextStreamId,
@@ -1768,21 +1692,29 @@ export const AIAssistant = () => {
       } catch (error: any) {
         message.error(error?.message || t("translationAgent.errors.failed"));
         pendingAssistantRef.current = null;
-        pendingTranslationRef.current = null;
         setStreamingStatus("error");
-        setStreamId(null);
+        if (startedStreamId) {
+          void failAssistantRun(
+            startedStreamId,
+            error?.message || t("translationAgent.errors.failed"),
+          );
+        } else {
+          setStreamId(null);
+        }
       }
     },
     [
       clearPendingImageAttachments,
       createConversationIfNeeded,
       draft,
+      failAssistantRun,
+      isCurrentConversationRunning,
       loadConversations,
       navigate,
       persistTranslationTargetLanguage,
+      registerAssistantRun,
       selectedTranslationModel,
       selectedTranslationProvider,
-      streamingStatus,
       t,
       translationTargetTouched,
     ],
@@ -1803,12 +1735,12 @@ export const AIAssistant = () => {
           : "");
       if (
         (!prompt && pendingAttachments.length === 0) ||
-        streamingStatus === "streaming" ||
-        streamingStatus === "image"
+        isCurrentConversationRunning
       ) {
         return;
       }
 
+      let startedStreamId: string | null = null;
       try {
         const requestAttachments: AiInputAttachment[] =
           pendingAttachments.length > 0
@@ -1841,7 +1773,6 @@ export const AIAssistant = () => {
           return;
         }
         const quote = quotedMessage;
-        lastPromptRef.current = prompt;
         setSelectedProviderId(provider.id);
         setSelectedModel(requestModel);
         setMode(requestMode);
@@ -1909,9 +1840,18 @@ export const AIAssistant = () => {
         setDraft("");
         setQuotedMessage(null);
         clearPendingImageAttachments();
-        setStreamingText("");
         setStreamingStatus(requestMode === "image" ? "image" : "streaming");
         const nextStreamId = createAssistantStreamId();
+        startedStreamId = nextStreamId;
+        registerAssistantRun({
+          streamId: nextStreamId,
+          conversationId: conversation.id,
+          assistantMessageId: assistantMessage.id,
+          kind: requestMode === "image" ? "image" : "chat",
+          providerId: provider.id,
+          model: requestModel,
+          prompt,
+        });
         setStreamId(nextStreamId);
         await rendererIpc.startAiStream({
           streamId: nextStreamId,
@@ -1937,17 +1877,26 @@ export const AIAssistant = () => {
       } catch (error: any) {
         message.error(error?.message || t("aiAssistant.chat.sendFailed"));
         setStreamingStatus("error");
-        setStreamId(null);
+        if (startedStreamId) {
+          void failAssistantRun(
+            startedStreamId,
+            error?.message || t("aiAssistant.chat.sendFailed"),
+          );
+        } else {
+          setStreamId(null);
+        }
       }
     },
     [
       createConversationIfNeeded,
       clearPendingImageAttachments,
       draft,
+      failAssistantRun,
+      isCurrentConversationRunning,
       navigate,
       quotedMessage,
+      registerAssistantRun,
       resolveRequestTarget,
-      streamingStatus,
       submitTranslation,
       t,
       workspaceMode,
@@ -1955,10 +1904,17 @@ export const AIAssistant = () => {
   );
 
   useEffect(() => {
-    if (!initialPrompt || draftSubmittedRef.current || loading) return;
+    if (
+      !initialPrompt ||
+      initialConversationId ||
+      draftSubmittedRef.current ||
+      loading
+    ) {
+      return;
+    }
     draftSubmittedRef.current = true;
     void submitPrompt(initialPrompt);
-  }, [initialPrompt, loading, submitPrompt]);
+  }, [initialConversationId, initialPrompt, loading, submitPrompt]);
 
   useEffect(() => {
     if (!renamingConversation) return;
@@ -1969,12 +1925,14 @@ export const AIAssistant = () => {
   }, [renamingConversation]);
 
   const stopStream = async () => {
-    if (!streamId) return;
-    if (pendingTranslationRef.current) {
-      await rendererIpc.cancelTranslationStream(streamId);
+    const runningRun = currentAssistantRun;
+    const targetStreamId = runningRun?.streamId || streamId;
+    if (!targetStreamId) return;
+    if (runningRun?.kind === "translation") {
+      await rendererIpc.cancelTranslationStream(targetStreamId);
       return;
     }
-    await rendererIpc.cancelAiStream(streamId);
+    await rendererIpc.cancelAiStream(targetStreamId);
   };
 
   const renameConversation = (conversation: AiConversation) => {
@@ -2039,6 +1997,29 @@ export const AIAssistant = () => {
     } finally {
       renameRequestPendingRef.current = false;
       setIsRenamingConversation(false);
+    }
+  };
+
+  const togglePinConversation = async (conversation: AiConversation) => {
+    try {
+      const nextMetadata = { ...(conversation.metadata || {}) };
+      if (isConversationPinned(conversation)) {
+        delete nextMetadata.pinnedAt;
+      } else {
+        nextMetadata.pinnedAt = new Date().toISOString();
+      }
+
+      const updated = await aiApi.updateConversation(conversation.id, {
+        metadata: nextMetadata,
+      });
+      setConversations((current) =>
+        current.map((item) => (item.id === updated.id ? updated : item)),
+      );
+      if (currentConversation?.id === updated.id) {
+        setCurrentConversation(updated);
+      }
+    } catch (error: any) {
+      message.error(error?.message || t("aiAssistant.chat.pinFailed"));
     }
   };
 
@@ -2129,7 +2110,7 @@ export const AIAssistant = () => {
     setIsSidebarEdgeHovered(false);
   };
 
-  const applyCardPrompt = (card: AssistantCard) => {
+  const applyCardPrompt = (card: AiAssistantCard) => {
     const prompt = t(`aiAssistant.page.cards.${card.promptKey}.description`);
     setDraft(prompt);
     composerInputRef.current?.focus();
@@ -2318,7 +2299,7 @@ export const AIAssistant = () => {
   };
 
   const startEditingMessage = (item: AiMessage) => {
-    if (streamingStatus === "streaming" || streamingStatus === "image") return;
+    if (isCurrentConversationRunning) return;
     setEditingMessageId(item.id);
     setEditingContent(item.content);
   };
@@ -2370,6 +2351,169 @@ export const AIAssistant = () => {
     }, 1200);
   };
 
+  const regenerateAssistantMessage = async (item: AiMessage) => {
+    if (
+      item.role !== "assistant" ||
+      isCurrentConversationRunning ||
+      isRegeneratingMessage
+    ) {
+      return;
+    }
+
+    setIsRegeneratingMessage(true);
+    let startedStreamId: string | null = null;
+    try {
+      const assistantIndex = messagesRef.current.findIndex(
+        (messageItem) => messageItem.id === item.id,
+      );
+      if (assistantIndex <= 0) {
+        message.warning(t("aiAssistant.chat.regenerateMissingPrompt"));
+        return;
+      }
+
+      let userIndex = -1;
+      for (let index = assistantIndex - 1; index >= 0; index -= 1) {
+        if (messagesRef.current[index].role === "user") {
+          userIndex = index;
+          break;
+        }
+      }
+      if (userIndex < 0) {
+        message.warning(t("aiAssistant.chat.regenerateMissingPrompt"));
+        return;
+      }
+
+      const userMessage = messagesRef.current[userIndex];
+      const prompt = userMessage.content.trim();
+      if (!prompt) {
+        message.warning(t("aiAssistant.chat.regenerateMissingPrompt"));
+        return;
+      }
+
+      const userAssets = userMessage.assets || [];
+      const requestAttachments =
+        userAssets.length > 0
+          ? await Promise.all(
+              userAssets.map((asset) => assetToInputAttachment(asset)),
+            )
+          : [];
+      const target = await resolveRequestTarget(
+        prompt,
+        requestAttachments.length > 0,
+      );
+      if (!target) return;
+
+      const { provider, model: requestModel, mode: requestMode } = target;
+      const secret = await rendererIpc.getProviderSecretStatus(provider.id);
+      if (!secret?.configured) {
+        message.warning(t("aiAssistant.chat.apiKeyRequired"));
+        setSelectedProviderId(provider.id);
+        setSelectedModel(requestModel);
+        setMode(requestMode);
+        navigate(config.routeKeys.settings.path, {
+          state: {
+            settingsCategory: "ai",
+          },
+        });
+        return;
+      }
+
+      const retainedMessages = messagesRef.current.slice(0, userIndex);
+      const quote = getMessageQuote(userMessage);
+      const updatedUserMessage = await aiApi.updateMessage(userMessage.id, {
+        content: prompt,
+        provider_id: provider.id,
+        model: requestModel,
+        metadata: {
+          ...(userMessage.metadata || {}),
+          ...(quote ? { quote } : {}),
+          ...(requestAttachments.length > 0
+            ? { attachmentCount: requestAttachments.length }
+            : {}),
+          regeneratedAt: new Date().toISOString(),
+        },
+        truncate_after: true,
+      });
+      const updatedUserMessageWithAssets =
+        userAssets.length > 0
+          ? { ...updatedUserMessage, assets: userAssets }
+          : updatedUserMessage;
+      const assistantMessage = await aiApi.createMessage({
+        conversation_id: userMessage.conversation_id,
+        role: "assistant",
+        content: "",
+        status: requestMode === "image" ? "pending" : "streaming",
+        provider_id: provider.id,
+        model: requestModel,
+      });
+      const nextMessages = [
+        ...retainedMessages,
+        updatedUserMessageWithAssets,
+        assistantMessage,
+      ];
+
+      pendingAssistantRef.current = assistantMessage;
+      messagesRef.current = nextMessages;
+      shouldStickToBottomRef.current = true;
+      setMessages(nextMessages);
+      setSelectedProviderId(provider.id);
+      setSelectedModel(requestModel);
+      setMode(requestMode);
+      setEditingMessageId(null);
+      setEditingContent("");
+      setStreamingStatus(requestMode === "image" ? "image" : "streaming");
+
+      const nextStreamId = createAssistantStreamId();
+      startedStreamId = nextStreamId;
+      registerAssistantRun({
+        streamId: nextStreamId,
+        conversationId: userMessage.conversation_id,
+        assistantMessageId: assistantMessage.id,
+        kind: requestMode === "image" ? "image" : "chat",
+        providerId: provider.id,
+        model: requestModel,
+        prompt,
+      });
+      setStreamId(nextStreamId);
+      await rendererIpc.startAiStream({
+        streamId: nextStreamId,
+        provider,
+        model: requestModel,
+        imageModel: requestMode === "image" ? requestModel : undefined,
+        mode: requestMode,
+        prompt,
+        messages: [
+          { role: "system", content: SYSTEM_PROMPT },
+          ...retainedMessages
+            .filter(
+              (messageItem) =>
+                messageItem.role === "user" || messageItem.role === "assistant",
+            )
+            .map(toStreamMessage),
+          {
+            role: "user",
+            content: buildPromptWithQuote(prompt, quote),
+            attachments: requestAttachments,
+          },
+        ],
+      });
+      void loadConversations();
+    } catch (error: any) {
+      message.error(error?.message || t("aiAssistant.chat.regenerateFailed"));
+      setStreamingStatus("error");
+      if (startedStreamId) {
+        void failAssistantRun(
+          startedStreamId,
+          error?.message || t("aiAssistant.chat.regenerateFailed"),
+        );
+      } else {
+        setStreamId(null);
+      }
+    } finally {
+      setIsRegeneratingMessage(false);
+    }
+  };
+
   const submitEditedMessage = async (item: AiMessage) => {
     const prompt = editingContent.trim();
     if (!prompt || isSubmittingEdit) {
@@ -2377,11 +2521,12 @@ export const AIAssistant = () => {
       return;
     }
 
-    if (streamingStatus === "streaming" || streamingStatus === "image") {
+    if (isCurrentConversationRunning) {
       return;
     }
 
     setIsSubmittingEdit(true);
+    let startedStreamId: string | null = null;
     try {
       const assets = item.assets || [];
       const requestAttachments =
@@ -2455,10 +2600,18 @@ export const AIAssistant = () => {
       setMode(requestMode);
       setEditingMessageId(null);
       setEditingContent("");
-      lastPromptRef.current = prompt;
-      setStreamingText("");
       setStreamingStatus(requestMode === "image" ? "image" : "streaming");
       const nextStreamId = createAssistantStreamId();
+      startedStreamId = nextStreamId;
+      registerAssistantRun({
+        streamId: nextStreamId,
+        conversationId: item.conversation_id,
+        assistantMessageId: assistantMessage.id,
+        kind: requestMode === "image" ? "image" : "chat",
+        providerId: provider.id,
+        model: requestModel,
+        prompt,
+      });
       setStreamId(nextStreamId);
       await rendererIpc.startAiStream({
         streamId: nextStreamId,
@@ -2486,7 +2639,14 @@ export const AIAssistant = () => {
     } catch (error: any) {
       message.error(error?.message || t("aiAssistant.chat.editFailed"));
       setStreamingStatus("error");
-      setStreamId(null);
+      if (startedStreamId) {
+        void failAssistantRun(
+          startedStreamId,
+          error?.message || t("aiAssistant.chat.editFailed"),
+        );
+      } else {
+        setStreamId(null);
+      }
     } finally {
       setIsSubmittingEdit(false);
     }
@@ -2497,7 +2657,6 @@ export const AIAssistant = () => {
     "--ai-assistant-sidebar-width": `${isSidebarExpanded ? sidebarWidth : AI_ASSISTANT_SIDEBAR_COLLAPSED_WIDTH}px`,
   } as CSSProperties;
 
-  const hasMessages = messages.length > 0;
   const sidebarNewLabel = isTranslationMode
     ? t("translationAgent.chat.newTranslation")
     : t("aiAssistant.page.sidebar.actions.newChat");
@@ -2516,7 +2675,7 @@ export const AIAssistant = () => {
 
   return (
     <div
-      className={`theme-page theme-page--overview ai-assistant-page${isSidebarExpanded ? " is-expanded" : " is-collapsed"}`}
+      className={`theme-page theme-page--overview ai-assistant-page${isFloatingVariant ? " ai-assistant-page--floating-clone" : ""}${isSidebarExpanded ? " is-expanded" : " is-collapsed"}`}
     >
       <div
         className={`ai-assistant-stage${isResizingSidebar ? " is-resizing" : ""}${isSidebarEdgeHovered ? " is-edge-hovered" : ""}`}
@@ -2562,7 +2721,7 @@ export const AIAssistant = () => {
                 >
                   <span className="ai-assistant-history-panel__action-icon">
                     {isTranslationMode ? (
-                      <RobotOutlined />
+                      <AiProviderIcon iconKey="openai" />
                     ) : (
                       <TranslationOutlined />
                     )}
@@ -2591,13 +2750,17 @@ export const AIAssistant = () => {
                             currentConversation?.id === conversation.id;
                           const isRenaming =
                             renamingConversation?.id === conversation.id;
+                          const isRunning = runningConversationIds.has(
+                            conversation.id,
+                          );
+                          const isPinned = isConversationPinned(conversation);
 
                           return (
                             <div
                               key={conversation.id}
                               role="button"
                               tabIndex={0}
-                              className={`ai-assistant-history-item${isActive ? " is-active" : ""}${isRenaming ? " is-renaming" : ""}`}
+                              className={`ai-assistant-history-item${isActive ? " is-active" : ""}${isRenaming ? " is-renaming" : ""}${isRunning ? " is-running" : ""}${isPinned ? " is-pinned" : ""}`}
                               onClick={() => {
                                 if (!isRenaming) {
                                   void openConversation(conversation.id);
@@ -2646,18 +2809,62 @@ export const AIAssistant = () => {
                               </span>
                               {!isRenaming ? (
                                 <>
-                                  <time
-                                    className="ai-assistant-history-item__time"
-                                    dateTime={conversation.updated_at}
-                                  >
-                                    {formatConversationTime(
-                                      conversation.updated_at ||
-                                        conversation.created_at,
+                                  <span className="ai-assistant-history-item__meta">
+                                    {isPinned ? (
+                                      <span
+                                        className="ai-assistant-history-item__pin"
+                                        aria-label={t(
+                                          "aiAssistant.chat.actions.unpin",
+                                        )}
+                                        title={t(
+                                          "aiAssistant.chat.actions.unpin",
+                                        )}
+                                      >
+                                        <PushpinOutlined />
+                                      </span>
+                                    ) : null}
+                                    {isRunning ? (
+                                      <span
+                                        className="ai-assistant-history-item__running"
+                                        aria-label={t(
+                                          "aiAssistant.chat.running",
+                                        )}
+                                        title={t("aiAssistant.chat.running")}
+                                      >
+                                        <i />
+                                        <i />
+                                        <i />
+                                      </span>
+                                    ) : isPinned ? null : (
+                                      <time
+                                        className="ai-assistant-history-item__time"
+                                        dateTime={conversation.updated_at}
+                                      >
+                                        {formatConversationTime(
+                                          conversation.updated_at ||
+                                            conversation.created_at,
+                                        )}
+                                      </time>
                                     )}
-                                  </time>
+                                  </span>
                                   <Dropdown
                                     menu={{
                                       items: [
+                                        {
+                                          key: "pin",
+                                          icon: (
+                                            <PushpinOutlined className="ai-assistant-history-item__menu-pin" />
+                                          ),
+                                          label: isPinned
+                                            ? t(
+                                                "aiAssistant.chat.actions.unpin",
+                                              )
+                                            : t("aiAssistant.chat.actions.pin"),
+                                          onClick: () =>
+                                            void togglePinConversation(
+                                              conversation,
+                                            ),
+                                        },
                                         {
                                           key: "rename",
                                           icon: <EditOutlined />,
@@ -2756,7 +2963,7 @@ export const AIAssistant = () => {
                     >
                       {item.key === "switchMode" ? (
                         isTranslationMode ? (
-                          <RobotOutlined />
+                          <AiProviderIcon iconKey="openai" />
                         ) : (
                           <TranslationOutlined />
                         )
@@ -2789,625 +2996,67 @@ export const AIAssistant = () => {
           </>
         ) : null}
 
-        <section className="ai-assistant-workspace">
-          <div className="ai-assistant-workspace__halo ai-assistant-workspace__halo--top" />
-          <div className="ai-assistant-workspace__halo ai-assistant-workspace__halo--bottom" />
-
-          <div className="ai-assistant-overview">
-            {hasMessages ? (
-              <>
-                <section
-                  ref={messageListRef}
-                  className="ai-assistant-thread"
-                  aria-label={t("aiAssistant.chat.title")}
-                  onScroll={updateThreadScrollState}
-                  onMouseUp={handleThreadSelectionMouseUp}
-                  onKeyUp={handleThreadSelectionKeyUp}
-                >
-                  {messages.map((item) => {
-                    const isPending =
-                      pendingAssistantRef.current?.id === item.id;
-                    const content =
-                      isPending && streamingText ? streamingText : item.content;
-                    const messageTime = formatMessageTime(item.created_at);
-                    const assets = item.assets || [];
-                    const quote = getMessageQuote(item);
-                    const isEditing =
-                      item.role === "user" && editingMessageId === item.id;
-                    const isWaiting =
-                      isPending &&
-                      !content &&
-                      (item.status === "pending" ||
-                        item.status === "streaming");
-                    const waitingMode =
-                      item.status === "pending" ? "image" : "text";
-                    const waitingLabel = isTranslationMode
-                      ? t("translationAgent.actions.translating")
-                      : waitingMode === "image"
-                        ? t("aiAssistant.chat.generatingImage")
-                        : t("aiAssistant.chat.thinking");
-                    const fallbackLabel =
-                      item.status === "pending" || item.status === "streaming"
-                        ? waitingLabel
-                        : t(`aiAssistant.chat.status.${item.status}`);
-                    const messageContent = (
-                      <div className="ai-assistant-message__content">
-                        {item.status !== "completed" && !isWaiting ? (
-                          <Tag className="ai-assistant-message__status">
-                            {t(`aiAssistant.chat.status.${item.status}`)}
-                          </Tag>
-                        ) : null}
-                        {quote && !isTranslationMode ? (
-                          <button
-                            type="button"
-                            className="ai-assistant-message__quote"
-                            onClick={() => scrollToMessage(quote.messageId)}
-                            aria-label={t("aiAssistant.chat.actions.jumpQuote")}
-                          >
-                            <RollbackOutlined />
-                            <span>“{getQuoteSnippet(quote.content)}”</span>
-                          </button>
-                        ) : null}
-                        {isEditing ? (
-                          <div className="ai-assistant-message__edit">
-                            <TextArea
-                              value={editingContent}
-                              autoSize={{ minRows: 1, maxRows: 6 }}
-                              onChange={(event) =>
-                                setEditingContent(event.target.value)
-                              }
-                              onPressEnter={(event) => {
-                                if (!event.shiftKey) {
-                                  event.preventDefault();
-                                  void submitEditedMessage(item);
-                                }
-                              }}
-                            />
-                            <div className="ai-assistant-message__edit-actions">
-                              <button
-                                type="button"
-                                className="ai-assistant-message__edit-cancel"
-                                onClick={cancelEditingMessage}
-                              >
-                                {t("common.actions.cancel")}
-                              </button>
-                              <button
-                                type="button"
-                                className="ai-assistant-message__edit-submit"
-                                disabled={isSubmittingEdit}
-                                onClick={() => void submitEditedMessage(item)}
-                              >
-                                {t("aiAssistant.chat.actions.saveEdit")}
-                              </button>
-                            </div>
-                          </div>
-                        ) : content ? (
-                          <AiAssistantMarkdown content={content} />
-                        ) : isWaiting ? (
-                          <div
-                            className={`ai-assistant-message__waiting ai-assistant-message__waiting--${waitingMode}`}
-                            role="status"
-                            aria-live="polite"
-                          >
-                            <span className="ai-assistant-message__waiting-copy">
-                              <span>{waitingLabel}</span>
-                              <span
-                                className="ai-assistant-message__waiting-dots"
-                                aria-hidden="true"
-                              >
-                                <i />
-                                <i />
-                                <i />
-                              </span>
-                            </span>
-                          </div>
-                        ) : (
-                          <p className="ai-assistant-message__muted">
-                            {fallbackLabel}
-                          </p>
-                        )}
-                        {assets.map((asset) => {
-                          const imageUrl = toAssetUrl(asset);
-                          const imageAlt = asset.prompt || asset.file_name;
-                          return (
-                            <Dropdown
-                              key={asset.id}
-                              trigger={["contextMenu"]}
-                              menu={{
-                                items: [
-                                  {
-                                    key: "copyImage",
-                                    icon: <CopyOutlined />,
-                                    label: t(
-                                      "aiAssistant.chat.actions.copyImage",
-                                    ),
-                                    onClick: () => void copyAssetImage(asset),
-                                  },
-                                ],
-                              }}
-                            >
-                              <button
-                                type="button"
-                                className="ai-assistant-generated-image-button"
-                                onClick={() =>
-                                  setImageViewer({
-                                    src: imageUrl,
-                                    alt: imageAlt,
-                                  })
-                                }
-                                onContextMenu={(event) =>
-                                  event.stopPropagation()
-                                }
-                                aria-label={imageAlt}
-                              >
-                                <img
-                                  className="ai-assistant-generated-image"
-                                  src={imageUrl}
-                                  alt={imageAlt}
-                                />
-                              </button>
-                            </Dropdown>
-                          );
-                        })}
-                      </div>
-                    );
-
-                    return (
-                      <article
-                        id={`ai-message-${item.id}`}
-                        key={item.id}
-                        data-message-id={item.id}
-                        className={`ai-assistant-message ai-assistant-message--${item.role}${highlightedMessageId === item.id ? " is-highlighted" : ""}`}
-                      >
-                        <div
-                          className={`ai-assistant-message__body${isWaiting ? " is-waiting" : ""}${isWaiting && waitingMode === "image" ? " is-image-waiting" : ""}`}
-                        >
-                          <Dropdown
-                            trigger={["contextMenu"]}
-                            disabled={!content || isEditing}
-                            menu={{
-                              items: [
-                                {
-                                  key: "copy",
-                                  icon: <CopyOutlined />,
-                                  label: t("aiAssistant.chat.actions.copy"),
-                                  onClick: () =>
-                                    void copyMessageOrSelection(
-                                      item.id,
-                                      content,
-                                    ),
-                                },
-                              ],
-                            }}
-                          >
-                            {messageContent}
-                          </Dropdown>
-
-                          <div className="ai-assistant-message__hover-row">
-                            {item.role === "assistant" ? (
-                              <div className="ai-assistant-message__actions">
-                                <Tooltip
-                                  title={t("aiAssistant.chat.actions.copy")}
-                                >
-                                  <button
-                                    type="button"
-                                    aria-label={t(
-                                      "aiAssistant.chat.actions.copy",
-                                    )}
-                                    onClick={() =>
-                                      void copyMessageContent(content)
-                                    }
-                                  >
-                                    <CopyOutlined />
-                                  </button>
-                                </Tooltip>
-                                {!isTranslationMode ? (
-                                  <>
-                                    <Tooltip
-                                      title={t(
-                                        "aiAssistant.chat.actions.quote",
-                                      )}
-                                    >
-                                      <button
-                                        type="button"
-                                        aria-label={t(
-                                          "aiAssistant.chat.actions.quote",
-                                        )}
-                                        onClick={() =>
-                                          quoteAssistantMessage(item, content)
-                                        }
-                                      >
-                                        <RollbackOutlined />
-                                      </button>
-                                    </Tooltip>
-                                    <Tooltip
-                                      title={t(
-                                        "aiAssistant.chat.actions.regenerate",
-                                      )}
-                                    >
-                                      <button
-                                        type="button"
-                                        aria-label={t(
-                                          "aiAssistant.chat.actions.regenerate",
-                                        )}
-                                      >
-                                        <ReloadOutlined />
-                                      </button>
-                                    </Tooltip>
-                                  </>
-                                ) : null}
-                              </div>
-                            ) : (
-                              <div className="ai-assistant-message__actions">
-                                <Tooltip
-                                  title={t("aiAssistant.chat.actions.copy")}
-                                >
-                                  <button
-                                    type="button"
-                                    aria-label={t(
-                                      "aiAssistant.chat.actions.copy",
-                                    )}
-                                    onClick={() =>
-                                      void copyMessageContent(content)
-                                    }
-                                  >
-                                    <CopyOutlined />
-                                  </button>
-                                </Tooltip>
-                                {!isTranslationMode ? (
-                                  <Tooltip title={t("common.actions.edit")}>
-                                    <button
-                                      type="button"
-                                      aria-label={t("common.actions.edit")}
-                                      onClick={() => startEditingMessage(item)}
-                                    >
-                                      <EditOutlined />
-                                    </button>
-                                  </Tooltip>
-                                ) : null}
-                              </div>
-                            )}
-                            {messageTime ? (
-                              <time
-                                className="ai-assistant-message__time"
-                                dateTime={item.created_at}
-                              >
-                                {messageTime}
-                              </time>
-                            ) : null}
-                          </div>
-                        </div>
-                      </article>
-                    );
-                  })}
-                </section>
-                {selectionToolbar ? (
-                  <div
-                    className="ai-assistant-selection-toolbar"
-                    style={{
-                      left: `${selectionToolbar.x}px`,
-                      top: `${selectionToolbar.y}px`,
-                    }}
-                    onMouseDown={(event) => event.preventDefault()}
-                    role="toolbar"
-                    aria-label={t("aiAssistant.chat.actions.selectionToolbar")}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => void copySelectedText()}
-                      aria-label={t("aiAssistant.chat.actions.copy")}
-                    >
-                      <CopyOutlined />
-                      <span>{t("aiAssistant.chat.actions.copy")}</span>
-                    </button>
-                    {!isTranslationMode ? (
-                      <button
-                        type="button"
-                        onClick={quoteSelectedText}
-                        aria-label={t("aiAssistant.chat.actions.quote")}
-                      >
-                        <RollbackOutlined />
-                        <span>{t("aiAssistant.chat.actions.quote")}</span>
-                      </button>
-                    ) : null}
-                  </div>
-                ) : null}
-                {showScrollToBottom ? (
-                  <button
-                    type="button"
-                    className="ai-assistant-scroll-bottom"
-                    onClick={() => scrollThreadToBottom("smooth")}
-                    aria-label={t("aiAssistant.chat.actions.scrollBottom")}
-                  >
-                    <ArrowDownOutlined />
-                  </button>
-                ) : null}
-              </>
-            ) : isTranslationMode ? null : (
-              <>
-                <section className="ai-assistant-hero">
-                  <div className="ai-assistant-hero__badge">
-                    <span className="ai-assistant-hero__badge-core">
-                      <RobotOutlined />
-                    </span>
-                  </div>
-
-                  <div className="ai-assistant-hero__copy">
-                    <h1>{t("aiAssistant.page.hero.title")}</h1>
-                    <p>{t("aiAssistant.page.hero.subtitle")}</p>
-                  </div>
-                </section>
-
-                <section
-                  className="ai-assistant-card-grid"
-                  aria-label={t("aiAssistant.page.sections.capabilities")}
-                >
-                  {assistantCards.map((card) => (
-                    <button
-                      key={card.key}
-                      type="button"
-                      className={`ai-assistant-card ai-assistant-card--${card.key}`}
-                      onClick={() => applyCardPrompt(card)}
-                    >
-                      <span className="ai-assistant-card__icon">
-                        {card.icon}
-                      </span>
-                      <span className="ai-assistant-card__body">
-                        <strong>
-                          {t(`aiAssistant.page.cards.${card.key}.title`)}
-                        </strong>
-                        <span>
-                          {t(`aiAssistant.page.cards.${card.key}.description`)}
-                        </span>
-                      </span>
-                      <RightOutlined className="ai-assistant-card__arrow" />
-                    </button>
-                  ))}
-                </section>
-              </>
-            )}
-          </div>
-
-          <div className="ai-assistant-bottom">
-            <section
-              className="ai-assistant-composer"
-              aria-label={
-                isTranslationMode
-                  ? t("translationAgent.chat.composerLabel")
-                  : t("aiAssistant.page.composer.label")
-              }
-            >
-              <input
-                ref={attachmentInputRef}
-                className="ai-assistant-composer__file-input"
-                type="file"
-                accept="image/*"
-                multiple
-                onChange={handleAttachmentInputChange}
-              />
-              {quotedMessage && !isTranslationMode ? (
-                <div className="ai-assistant-composer__quote">
-                  <span className="ai-assistant-composer__quote-icon">
-                    <RollbackOutlined />
-                  </span>
-                  <span className="ai-assistant-composer__quote-copy">
-                    “{getQuoteSnippet(quotedMessage.content, 72)}”
-                  </span>
-                  <button
-                    type="button"
-                    className="ai-assistant-composer__quote-remove"
-                    onClick={() => setQuotedMessage(null)}
-                    aria-label={t("common.actions.close")}
-                  >
-                    <CloseOutlined />
-                  </button>
-                </div>
-              ) : null}
-              {pendingImageAttachments.length > 0 ? (
-                <div
-                  className="ai-assistant-composer__attachments"
-                  aria-label={t("aiAssistant.page.composer.attachmentsLabel")}
-                >
-                  {pendingImageAttachments.map((attachment) => (
-                    <div
-                      key={attachment.id}
-                      className="ai-assistant-composer__attachment"
-                    >
-                      <img
-                        src={attachment.previewUrl}
-                        alt={attachment.fileName}
-                      />
-                      <span className="ai-assistant-composer__attachment-copy">
-                        <strong>{attachment.fileName}</strong>
-                        <small>{formatAttachmentSize(attachment.size)}</small>
-                      </span>
-                      <button
-                        type="button"
-                        className="ai-assistant-composer__attachment-remove"
-                        onClick={() =>
-                          removePendingImageAttachment(attachment.id)
-                        }
-                        aria-label={t("aiAssistant.chat.removeAttachment")}
-                      >
-                        <CloseOutlined />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              ) : null}
-              <div className="ai-assistant-composer__field">
-                <TextArea
-                  ref={composerInputRef}
-                  value={draft}
-                  autoSize={{ minRows: 1, maxRows: 4 }}
-                  placeholder={
-                    isTranslationMode
-                      ? t("translationAgent.sourcePlaceholder")
-                      : mode === "image"
-                        ? t("aiAssistant.chat.imagePlaceholder")
-                        : t("aiAssistant.page.composer.placeholder")
-                  }
-                  onChange={(event) => setDraft(event.target.value)}
-                  onPaste={handleComposerPaste}
-                  onPressEnter={(event) => {
-                    if (!event.shiftKey) {
-                      event.preventDefault();
-                      void submitPrompt();
-                    }
-                  }}
-                />
-              </div>
-
-              <div className="ai-assistant-composer__footer">
-                <div className="ai-assistant-composer__tools">
-                  {[
-                    {
-                      key: "attach",
-                      icon: <PaperClipOutlined />,
-                    },
-                    ...(!isTranslationMode
-                      ? [
-                          {
-                            key: "tools",
-                            icon: <ToolOutlined />,
-                          },
-                          {
-                            key: "magic",
-                            icon: <ThunderboltOutlined />,
-                          },
-                          {
-                            key: "ideas",
-                            icon: <BulbOutlined />,
-                          },
-                        ]
-                      : []),
-                  ].map((item) => (
-                    <Tooltip
-                      key={item.key}
-                      title={t(`aiAssistant.page.composer.tools.${item.key}`)}
-                    >
-                      <button
-                        type="button"
-                        className="ai-assistant-composer__tool"
-                        onClick={
-                          item.key === "attach"
-                            ? () => attachmentInputRef.current?.click()
-                            : undefined
-                        }
-                        aria-label={t(
-                          `aiAssistant.page.composer.tools.${item.key}`,
-                        )}
-                      >
-                        {item.icon}
-                      </button>
-                    </Tooltip>
-                  ))}
-                </div>
-
-                {!isTranslationMode ? (
-                  <div className="ai-assistant-model-strip">
-                    <Select
-                      className="ai-assistant-model-strip__select ai-assistant-model-strip__select--model"
-                      value={selectedModelValue}
-                      showSearch
-                      optionLabelProp="label"
-                      popupMatchSelectWidth={false}
-                      options={modelOptions}
-                      popupClassName="ai-assistant-model-dropdown"
-                      filterOption={(input, option) => {
-                        const keyword = input.toLowerCase();
-                        const searchLabel = String(
-                          (
-                            option as {
-                              searchLabel?: string;
-                            }
-                          )?.searchLabel || "",
-                        ).toLowerCase();
-                        const label = String(option?.label || "").toLowerCase();
-                        const providerName = String(
-                          (option as { providerName?: string })?.providerName ||
-                            "",
-                        ).toLowerCase();
-                        return (
-                          searchLabel.includes(keyword) ||
-                          label.includes(keyword) ||
-                          providerName.includes(keyword)
-                        );
-                      }}
-                      onChange={(_, option) => {
-                        const selectedOption = Array.isArray(option)
-                          ? option[0]
-                          : option;
-                        const nextProviderId = (
-                          selectedOption as { providerId?: string }
-                        )?.providerId;
-                        const nextModel = (selectedOption as { model?: string })
-                          ?.model;
-
-                        if (!nextProviderId || !nextModel) return;
-                        setSelectedProviderId(nextProviderId);
-                        setSelectedModel(nextModel);
-                      }}
-                    />
-                  </div>
-                ) : (
-                  <div className="ai-assistant-model-strip ai-assistant-language-strip">
-                    <span
-                      className="ai-assistant-model-strip__icon"
-                      aria-hidden="true"
-                    >
-                      <TranslationOutlined />
-                    </span>
-                    <Select
-                      className="ai-assistant-model-strip__select ai-assistant-model-strip__select--model"
-                      value={translationTargetLanguage}
-                      optionLabelProp="label"
-                      popupMatchSelectWidth={false}
-                      options={targetLanguageOptions}
-                      popupClassName="ai-assistant-model-dropdown"
-                      aria-label={t("translationAgent.targetLanguage")}
-                      onChange={(value) => {
-                        const nextLanguage = value as TranslationTargetLanguage;
-                        setTranslationTargetTouched(true);
-                        void persistTranslationTargetLanguage(nextLanguage);
-                      }}
-                    />
-                  </div>
-                )}
-
-                <div className="ai-assistant-composer__actions">
-                  {streamingStatus === "streaming" ||
-                  streamingStatus === "image" ? (
-                    <button
-                      type="button"
-                      className="ai-assistant-composer__send is-danger"
-                      onClick={stopStream}
-                      aria-label={t("common.actions.stop")}
-                    >
-                      <StopOutlined />
-                      <span>{t("common.actions.stop")}</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="ai-assistant-composer__send ai-assistant-composer__send--submit"
-                      onClick={() => void submitPrompt()}
-                      aria-label={
-                        isTranslationMode
-                          ? t("translationAgent.actions.translate")
-                          : t("common.actions.send")
-                      }
-                    >
-                      <span className="ai-assistant-composer__send-core">
-                        <UpOutlined />
-                      </span>
-                    </button>
-                  )}
-                </div>
-              </div>
-            </section>
-          </div>
-        </section>
+        <AiAssistantWorkspaceView
+          messages={messages}
+          isTranslationMode={isTranslationMode}
+          mode={mode}
+          currentAssistantRun={currentAssistantRun}
+          currentStreamingStatus={currentStreamingStatus}
+          isCurrentConversationRunning={isCurrentConversationRunning}
+          isRegeneratingMessage={isRegeneratingMessage}
+          draft={draft}
+          selectedModelValue={selectedModelValue}
+          translationTargetLanguage={translationTargetLanguage}
+          modelOptions={modelOptions}
+          targetLanguageOptions={targetLanguageOptions}
+          pendingImageAttachments={pendingImageAttachments}
+          quotedMessage={quotedMessage}
+          highlightedMessageId={highlightedMessageId}
+          editingMessageId={editingMessageId}
+          editingContent={editingContent}
+          isSubmittingEdit={isSubmittingEdit}
+          selectionToolbar={selectionToolbar}
+          showScrollToBottom={showScrollToBottom}
+          assistantCards={AI_ASSISTANT_CARDS}
+          messageListRef={messageListRef}
+          threadBottomSentinelRef={threadBottomSentinelRef}
+          composerInputRef={composerInputRef}
+          attachmentInputRef={attachmentInputRef}
+          onThreadScroll={updateThreadScrollState}
+          onThreadSelectionMouseUp={handleThreadSelectionMouseUp}
+          onThreadSelectionKeyUp={handleThreadSelectionKeyUp}
+          onAttachmentInputChange={handleAttachmentInputChange}
+          onComposerPaste={handleComposerPaste}
+          onPasteFromClipboard={pasteFromClipboard}
+          onDraftChange={setDraft}
+          onSubmitPrompt={() => void submitPrompt()}
+          onStopStream={stopStream}
+          onModelChange={(nextProviderId, nextModel) => {
+            setSelectedProviderId(nextProviderId);
+            setSelectedModel(nextModel);
+          }}
+          onTranslationTargetChange={(nextLanguage) => {
+            setTranslationTargetTouched(true);
+            void persistTranslationTargetLanguage(nextLanguage);
+          }}
+          onRemovePendingImageAttachment={removePendingImageAttachment}
+          onClearQuote={() => setQuotedMessage(null)}
+          onApplyCardPrompt={applyCardPrompt}
+          onCopyAssetImage={copyAssetImage}
+          onCopyMessageOrSelection={copyMessageOrSelection}
+          onCopyMessageContent={copyMessageContent}
+          onQuoteAssistantMessage={quoteAssistantMessage}
+          onRegenerateAssistantMessage={regenerateAssistantMessage}
+          onStartEditingMessage={startEditingMessage}
+          onCancelEditingMessage={cancelEditingMessage}
+          onSubmitEditedMessage={submitEditedMessage}
+          onEditingContentChange={setEditingContent}
+          onScrollToMessage={scrollToMessage}
+          onCopySelectedText={copySelectedText}
+          onQuoteSelectedText={quoteSelectedText}
+          onScrollThreadToBottom={scrollThreadToBottom}
+          onImagePreview={setImageViewer}
+        />
       </div>
 
       {isSearchModalOpen ? (

@@ -1,38 +1,83 @@
-import { useState } from "react";
 import {
   CloseOutlined,
   ExportOutlined,
   MinusOutlined,
-  RobotOutlined,
-  SendOutlined,
 } from "@ant-design/icons";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import config from "../../../config";
+import {
+  AIAssistant,
+  type AIAssistantFloatingContext,
+  type AssistantWorkspaceMode,
+} from "../../pages/AIAssistant";
+
+const GLOBAL_AI_MODE_STORAGE_KEY = "global_ai_assistant_mode";
+
+const getInitialWorkspaceMode = (): AssistantWorkspaceMode => {
+  try {
+    return sessionStorage.getItem(GLOBAL_AI_MODE_STORAGE_KEY) === "translation"
+      ? "translation"
+      : "chat";
+  } catch {
+    return "chat";
+  }
+};
 
 export const GlobalAIAssistant = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
   const [isOpen, setIsOpen] = useState(false);
-  const [draft, setDraft] = useState("");
+  const [workspaceMode, setWorkspaceMode] = useState<AssistantWorkspaceMode>(
+    getInitialWorkspaceMode,
+  );
+  const [floatingContext, setFloatingContext] =
+    useState<AIAssistantFloatingContext>({
+      workspaceMode,
+      draft: "",
+    });
 
-  const openFullPage = (prompt?: string) => {
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(GLOBAL_AI_MODE_STORAGE_KEY, workspaceMode);
+    } catch {
+      // Floating window mode persistence is non-critical.
+    }
+  }, [workspaceMode]);
+
+  const handleWorkspaceModeChange = useCallback(
+    (nextMode: AssistantWorkspaceMode) => {
+      setWorkspaceMode(nextMode);
+      setFloatingContext((current) => ({
+        ...current,
+        workspaceMode: nextMode,
+      }));
+    },
+    [],
+  );
+
+  const openFullPage = useCallback(() => {
+    const targetMode = floatingContext.workspaceMode || workspaceMode;
+    const targetPath =
+      targetMode === "translation"
+        ? config.routeKeys.aiAssistantTranslation.path
+        : config.routeKeys.aiAssistantChat.path;
+    const initialPrompt = floatingContext.conversationId
+      ? undefined
+      : floatingContext.draft?.trim() || undefined;
+
     setIsOpen(false);
-    setDraft("");
-    navigate(config.routeKeys.aiAssistant.path, {
+    navigate(targetPath, {
       state: {
         backgroundLocation: location,
-        initialPrompt: prompt?.trim() || undefined,
+        initialConversationId: floatingContext.conversationId || undefined,
+        initialPrompt,
       },
     });
-  };
-
-  const submitPrompt = () => {
-    if (!draft.trim()) return;
-    openFullPage(draft);
-  };
+  }, [floatingContext, location, navigate, workspaceMode]);
 
   if (!isOpen) {
     return (
@@ -54,84 +99,36 @@ export const GlobalAIAssistant = () => {
         className="global-ai-assistant-chat"
         aria-label={t("aiAssistant.floating.title")}
       >
-        <header className="global-ai-assistant-chat__header">
-          <div className="global-ai-assistant-chat__identity">
-            <span className="global-ai-assistant-chat__avatar">
-              <RobotOutlined />
-            </span>
-            <span>
-              <strong>{t("aiAssistant.floating.title")}</strong>
-              <small>{t("aiAssistant.floating.realSubtitle")}</small>
-            </span>
-          </div>
-          <div className="global-ai-assistant-chat__actions">
-            <button
-              type="button"
-              onClick={() => openFullPage()}
-              aria-label={t("aiAssistant.floating.openFullPage")}
-            >
-              <ExportOutlined />
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsOpen(false)}
-              aria-label={t("common.actions.minimize")}
-            >
-              <MinusOutlined />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setDraft("");
-                setIsOpen(false);
-              }}
-              aria-label={t("common.actions.close")}
-            >
-              <CloseOutlined />
-            </button>
-          </div>
-        </header>
-
-        <div className="global-ai-assistant-chat__messages">
-          <div className="global-ai-assistant-message global-ai-assistant-message--assistant">
-            <small>{t("aiAssistant.floating.assistantMeta")}</small>
-            <p>{t("aiAssistant.floating.realIntro")}</p>
-          </div>
-        </div>
-
-        <div className="global-ai-assistant-chat__footer">
+        <div className="global-ai-assistant-window-actions">
           <button
             type="button"
-            className="global-ai-assistant-chat__page-link"
-            onClick={() => openFullPage()}
+            onClick={openFullPage}
+            aria-label={t("aiAssistant.floating.openFullPage")}
           >
-            {t("aiAssistant.floating.enterWorkspace")}
             <ExportOutlined />
           </button>
-
-          <div className="global-ai-assistant-chat__composer">
-            <span>
-              <RobotOutlined />
-            </span>
-            <input
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  submitPrompt();
-                }
-              }}
-              placeholder={t("aiAssistant.floating.placeholder")}
-            />
-            <button
-              type="button"
-              onClick={submitPrompt}
-              aria-label={t("common.actions.send")}
-            >
-              <SendOutlined />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setIsOpen(false)}
+            aria-label={t("common.actions.minimize")}
+          >
+            <MinusOutlined />
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsOpen(false)}
+            aria-label={t("common.actions.close")}
+          >
+            <CloseOutlined />
+          </button>
         </div>
+
+        <AIAssistant
+          variant="floating"
+          workspaceMode={workspaceMode}
+          onWorkspaceModeChange={handleWorkspaceModeChange}
+          onFloatingContextChange={setFloatingContext}
+        />
       </section>
     </>
   );

@@ -1,4 +1,5 @@
 export * from "./slice/useBackendServerStore";
+export * from "./slice/useAiAssistantRuntimeStore";
 export * from "./slice/useAuthStore";
 export * from "./slice/useSettingsStore";
 export * from "./slice/useAppStore";

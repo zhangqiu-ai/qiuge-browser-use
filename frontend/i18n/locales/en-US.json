@@ -30,6 +30,8 @@
     "regular-tasks": "Regular Tasks",
     "recurring-tasks": "Recurring Tasks",
     "ai-assistant": "AI Assistant",
+    "ai-assistant-chat": "AI Chat",
+    "ai-assistant-translation": "Smart Translation",
     "discover": "Discover",
     "tools": "Tools",
     "settings": "Settings",
@@ -176,6 +178,7 @@
           "translationAgent": "Smart Translation"
         },
         "groups": {
+          "pinned": "Pinned",
           "recent": "Recent",
           "today": "Today",
           "yesterday": "Yesterday",
@@ -263,7 +266,7 @@
       "openFullPage": "Open the full AI page",
       "enterWorkspace": "Open the AI workspace",
       "placeholder": "Ask me anything...",
-      "realIntro": "Send a prompt to continue in the full AI assistant with your current model settings.",
+      "realIntro": "Chat directly in the mini window, or open the full AI workspace to continue.",
       "you": "You · 22:30",
       "assistantMeta": "AI Assistant · 22:30",
       "sampleQuestion": "Summarize today's task progress",
@@ -295,6 +298,7 @@
       "imagePlaceholder": "Describe the image to generate",
       "thinking": "Generating response...",
       "generatingImage": "Generating image...",
+      "running": "Running",
       "imageGenerated": "Image generated",
       "streamFailed": "Generation failed",
       "sendFailed": "Send failed",
@@ -310,12 +314,19 @@
       "copied": "Copied",
       "copyFailed": "Copy failed",
       "imageCopied": "Image copied",
+      "pasteFailed": "Paste failed",
+      "nothingToPaste": "There is nothing to paste right now",
       "editEmpty": "Edited message cannot be empty",
       "editFailed": "Edit failed",
+      "regenerateFailed": "Regenerate failed",
+      "regenerateMissingPrompt": "No user message found to regenerate",
+      "pinFailed": "Pin action failed",
       "actions": {
         "copy": "Copy",
         "copyImage": "Copy image",
         "quote": "Quote",
+        "pin": "Pin",
+        "unpin": "Unpin",
         "selectionToolbar": "Selected text actions",
         "saveEdit": "Save and regenerate",
         "jumpQuote": "Jump to quoted message",
@@ -1167,7 +1178,8 @@
       "viewAll": "View All",
       "manage": "Manage",
       "update": "Update",
-      "copy": "Copy"
+      "copy": "Copy",
+      "paste": "Paste"
     },
     "empty": {
       "noData": "No data",

@@ -37,7 +37,18 @@ export const aiApi = {
 
   updateConversation: async (
     id: string,
-    payload: Partial<Pick<AiConversation, "title" | "is_archived" | "mode">>,
+    payload: Partial<
+      Pick<
+        AiConversation,
+        | "title"
+        | "is_archived"
+        | "mode"
+        | "provider_id"
+        | "model"
+        | "status"
+        | "metadata"
+      >
+    >,
   ): Promise<AiConversation> => {
     const response = await myAxios.put(
       `/api/v1/ai/conversations/${id}`,

@@ -17,6 +17,7 @@ import {
   ContactsOutlined,
   StarOutlined,
   CompassOutlined,
+  TranslationOutlined,
 } from "@ant-design/icons";
 
 // 导入自定义组件
@@ -290,6 +291,28 @@ export const routes: AppRoute[] = [
     hideInMenu: false,
     navScope: "global",
     requiresAuth: true,
+    children: [
+      {
+        path: config.routeKeys.aiAssistantChat.path,
+        key: config.routeKeys.aiAssistantChat.key,
+        name: config.routeKeys.aiAssistantChat.name,
+        icon: <AiProviderIcon iconKey="openai" />,
+        element: <AIAssistant />,
+        hideInMenu: false,
+        navScope: "global",
+        requiresAuth: true,
+      },
+      {
+        path: config.routeKeys.aiAssistantTranslation.path,
+        key: config.routeKeys.aiAssistantTranslation.key,
+        name: config.routeKeys.aiAssistantTranslation.name,
+        icon: <TranslationOutlined />,
+        element: <AIAssistant />,
+        hideInMenu: false,
+        navScope: "global",
+        requiresAuth: true,
+      },
+    ],
   },
   {
     path: config.routeKeys.translationMini.path,
@@ -575,6 +598,8 @@ export const filterRoutesByAllowedRouteKeys = (
     if (route.key === config.routeKeys.auth.key) return true;
     if (
       route.key === config.routeKeys.aiAssistant.key ||
+      route.key === config.routeKeys.aiAssistantChat.key ||
+      route.key === config.routeKeys.aiAssistantTranslation.key ||
       route.key === config.routeKeys.translationMini.key ||
       route.key === config.routeKeys.discover.key ||
       route.key === config.routeKeys.discoverImagePrompts.key ||
@@ -676,10 +701,7 @@ export const findRouteMatchByPathname = (
   for (const route of routeList) {
     const fullPath = joinRoutePath(parentPath, route.path);
 
-    if (
-      matchPath({ path: fullPath, end: true }, pathname) ||
-      matchPath({ path: `${fullPath}/*`, end: false }, pathname)
-    ) {
+    if (matchPath({ path: fullPath, end: true }, pathname)) {
       if (route.element) {
         return { route, fullPath, ancestors };
       }
@@ -694,6 +716,12 @@ export const findRouteMatchByPathname = (
       );
       if (childMatch) {
         return childMatch;
+      }
+    }
+
+    if (matchPath({ path: `${fullPath}/*`, end: false }, pathname)) {
+      if (route.element) {
+        return { route, fullPath, ancestors };
       }
     }
   }

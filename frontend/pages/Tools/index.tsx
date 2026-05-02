@@ -9579,7 +9579,7 @@ export const Tools = () => {
             {t("tools.fileAssistant.syncBrowse.createFolder")}
           </Button>,
         ]}
-        destroyOnClose
+        destroyOnHidden
       >
         <p className="m-0 text-[13px] leading-6 text-[var(--text-secondary)]">
           {t("tools.fileAssistant.syncBrowse.createMissingDescription", {
@@ -9627,7 +9627,7 @@ export const Tools = () => {
             {t("tools.fileAssistant.transferConflict.overwriteAll")}
           </Button>,
         ]}
-        destroyOnClose
+        destroyOnHidden
       >
         <div className="space-y-2">
           <p className="m-0 text-[13px] leading-6 text-[var(--text-secondary)]">

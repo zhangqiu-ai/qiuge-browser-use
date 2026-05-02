@@ -531,11 +531,18 @@ export const DiscoverImagePrompts = () => {
                 {visibleCases.map((item) => (
                   <UiCard
                     key={item.id}
-                    isPressable
+                    role="button"
+                    tabIndex={0}
                     className={`discover-prompt-card p-0 ${
                       selectedCase?.id === item.id ? "is-active" : ""
                     }`}
-                    onPress={() => setSelectedCaseId(item.id)}
+                    onClick={() => setSelectedCaseId(item.id)}
+                    onKeyDown={(event) => {
+                      if (event.currentTarget !== event.target) return;
+                      if (event.key !== "Enter" && event.key !== " ") return;
+                      event.preventDefault();
+                      setSelectedCaseId(item.id);
+                    }}
                   >
                     <PromptCaseImage item={item} onPreview={setPreviewCase} />
                     <div className="space-y-3 p-4">
@@ -558,6 +565,7 @@ export const DiscoverImagePrompts = () => {
                           variant="flat"
                           startContent={<CopyOutlined />}
                           onPress={() => void handleCopy(item.prompt)}
+                          onClick={(event) => event.stopPropagation()}
                         >
                           {t("common.actions.copy")}
                         </UiButton>
@@ -565,6 +573,7 @@ export const DiscoverImagePrompts = () => {
                           size="sm"
                           variant="light"
                           onPress={() => handleViewCase(item)}
+                          onClick={(event) => event.stopPropagation()}
                         >
                           {t("discover.imagePrompts.view")}
                         </UiButton>

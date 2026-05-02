@@ -1,4 +1,5 @@
 export * from "./useAppStore";
+export * from "./useAiAssistantRuntimeStore";
 export * from "./useAuthStore";
 export * from "./useBackendServerStore";
 export * from "./useGlobalStore";
