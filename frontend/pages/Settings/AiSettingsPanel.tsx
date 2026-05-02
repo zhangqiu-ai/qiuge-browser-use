@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ApiOutlined,
   CheckCircleOutlined,
@@ -39,6 +46,12 @@ import type {
 
 interface AiSettingsPanelProps {
   onClose?: () => void;
+}
+
+interface ModelScrollSnapshot {
+  anchorModelId?: string;
+  anchorTop?: number;
+  scrollTop: number;
 }
 
 const DEFAULT_MODEL_PROVIDER_IDS = new Set([
@@ -255,6 +268,10 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
   const [saveNoticeVisible, setSaveNoticeVisible] = useState(false);
   const saveNoticeTimerRef = useRef<number | null>(null);
   const autoSaveTimerRef = useRef<number | null>(null);
+  const providerDetailRef = useRef<HTMLElement>(null);
+  const pendingModelScrollSnapshotRef = useRef<ModelScrollSnapshot | null>(
+    null,
+  );
   const lastSavedSettingsRef = useRef("");
   const latestSettingsRef = useRef(settings);
 
@@ -282,14 +299,24 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
 
   const filteredProviders = useMemo(() => {
     const keyword = providerSearch.trim().toLowerCase();
-    if (!keyword) return settings.providers;
+    const providers = keyword
+      ? settings.providers.filter((provider) =>
+          [provider.name, provider.type, provider.baseUrl]
+            .join(" ")
+            .toLowerCase()
+            .includes(keyword),
+        )
+      : settings.providers;
 
-    return settings.providers.filter((provider) =>
-      [provider.name, provider.type, provider.baseUrl]
-        .join(" ")
-        .toLowerCase()
-        .includes(keyword),
-    );
+    return providers
+      .map((provider, index) => ({ provider, index }))
+      .sort((first, second) => {
+        if (first.provider.enabled === second.provider.enabled) {
+          return first.index - second.index;
+        }
+        return first.provider.enabled ? -1 : 1;
+      })
+      .map(({ provider }) => provider);
   }, [providerSearch, settings.providers]);
 
   const selectedProvider = useMemo(
@@ -429,6 +456,64 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
     }, 2800);
   }, []);
 
+  const getProviderModelElement = useCallback((modelId: string) => {
+    const detail = providerDetailRef.current;
+    if (!detail) return null;
+
+    return (
+      Array.from(detail.querySelectorAll<HTMLElement>("[data-model-id]")).find(
+        (element) => element.dataset.modelId === modelId,
+      ) || null
+    );
+  }, []);
+
+  const applyProviderDetailScrollSnapshot = useCallback(
+    (snapshot: ModelScrollSnapshot) => {
+      const detail = providerDetailRef.current;
+      if (!detail) return;
+
+      if (snapshot.anchorModelId && snapshot.anchorTop != null) {
+        const anchorElement = getProviderModelElement(snapshot.anchorModelId);
+        if (anchorElement) {
+          detail.scrollTop +=
+            anchorElement.getBoundingClientRect().top - snapshot.anchorTop;
+          return;
+        }
+      }
+
+      detail.scrollTop = snapshot.scrollTop;
+    },
+    [getProviderModelElement],
+  );
+
+  const getModelScrollSnapshot = useCallback(
+    (modelId: string) => {
+      const currentIndex = selectedProviderModels.findIndex(
+        (model) => model.id === modelId,
+      );
+      const anchorModelId =
+        selectedProviderModels[currentIndex + 1]?.id ||
+        selectedProviderModels[currentIndex - 1]?.id ||
+        modelId;
+      const anchorElement = getProviderModelElement(anchorModelId);
+
+      return {
+        anchorModelId,
+        anchorTop: anchorElement?.getBoundingClientRect().top,
+        scrollTop: providerDetailRef.current?.scrollTop ?? 0,
+      };
+    },
+    [getProviderModelElement, selectedProviderModels],
+  );
+
+  useLayoutEffect(() => {
+    const snapshot = pendingModelScrollSnapshotRef.current;
+    if (!snapshot) return;
+
+    pendingModelScrollSnapshotRef.current = null;
+    applyProviderDetailScrollSnapshot(snapshot);
+  });
+
   const persistSettings = useCallback(
     async (nextSettings: AiModelSettings) => {
       try {
@@ -481,6 +566,76 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
         provider.id === providerId ? updater(provider) : provider,
       ),
     }));
+  };
+
+  const toggleProviderEnabled = (providerId: string, enabled: boolean) => {
+    setSettings((current) => {
+      const providers = current.providers.map((provider) =>
+        provider.id === providerId ? { ...provider, enabled } : provider,
+      );
+      const updatedProvider = providers.find(
+        (provider) => provider.id === providerId,
+      );
+      let defaultTextProviderId = current.defaultTextProviderId;
+      let defaultTextModel = current.defaultTextModel;
+      let defaultImageProviderId = current.defaultImageProviderId;
+      let defaultImageModel = current.defaultImageModel;
+      const currentTextProvider = providers.find(
+        (provider) => provider.id === defaultTextProviderId,
+      );
+      const currentImageProvider = providers.find(
+        (provider) => provider.id === defaultImageProviderId,
+      );
+      const isUsableTextProvider = (provider?: AiProviderConfig) =>
+        Boolean(
+          provider?.enabled &&
+            provider.capabilities.text &&
+            isDefaultModelProvider(provider) &&
+            getEnabledProviderTextModels(provider).length > 0,
+        );
+      const isUsableImageProvider = (provider?: AiProviderConfig) =>
+        Boolean(
+          provider?.enabled &&
+            provider.capabilities.image &&
+            isDefaultModelProvider(provider) &&
+            getEnabledProviderImageModels(provider).length > 0,
+        );
+
+      if (!isUsableTextProvider(currentTextProvider)) {
+        const nextTextProvider =
+          enabled && isUsableTextProvider(updatedProvider)
+            ? updatedProvider
+            : providers.find(isUsableTextProvider);
+        if (nextTextProvider) {
+          defaultTextProviderId = nextTextProvider.id;
+          defaultTextModel =
+            getEnabledProviderTextModels(nextTextProvider)[0] ||
+            defaultTextModel;
+        }
+      }
+
+      if (!isUsableImageProvider(currentImageProvider)) {
+        const nextImageProvider =
+          enabled && isUsableImageProvider(updatedProvider)
+            ? updatedProvider
+            : providers.find(isUsableImageProvider);
+        if (nextImageProvider) {
+          defaultImageProviderId = nextImageProvider.id;
+          defaultImageModel =
+            getEnabledProviderImageModels(nextImageProvider)[0] ||
+            defaultImageModel;
+        }
+      }
+
+      return {
+        ...current,
+        defaultTextProviderId,
+        defaultTextModel,
+        defaultImageProviderId,
+        defaultImageModel,
+        providers,
+      };
+    });
   };
 
   const saveSettings = async () => {
@@ -647,7 +802,7 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
       }
 
       const existingModels = new Map(
-        getProviderModelItems(provider).map((model) => [model.id, model]),
+        (provider.fetchedModels || []).map((model) => [model.id, model]),
       );
       const fetchedModels = (
         (result.models || []) as Array<{
@@ -659,7 +814,7 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
         .map((model) => ({
           id: model.id,
           name: model.name || model.id,
-          enabled: existingModels.get(model.id)?.enabled ?? true,
+          enabled: existingModels.get(model.id)?.enabled ?? false,
           contextWindow: existingModels.get(model.id)?.contextWindow,
         }));
 
@@ -690,6 +845,7 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
     modelId: string,
     enabled: boolean,
   ) => {
+    pendingModelScrollSnapshotRef.current = getModelScrollSnapshot(modelId);
     setSettings((current) => {
       let defaultTextModel = current.defaultTextModel;
       const providers = current.providers.map((provider) => {
@@ -972,7 +1128,10 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
             </div>
 
             {selectedProvider ? (
-              <aside className="settings-ai-provider-detail">
+              <aside
+                ref={providerDetailRef}
+                className="settings-ai-provider-detail"
+              >
                 <div className="settings-ai-provider-detail-head">
                   <div className="settings-ai-provider-detail-title">
                     <span className="settings-ai-provider-detail-logo">
@@ -1013,10 +1172,7 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
                     <UiSwitch
                       checked={selectedProvider.enabled}
                       onChange={(checked) =>
-                        updateProvider(selectedProvider.id, (item) => ({
-                          ...item,
-                          enabled: checked,
-                        }))
+                        toggleProviderEnabled(selectedProvider.id, checked)
                       }
                       className="settings-ai-provider-toggle"
                     />
@@ -1183,6 +1339,7 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
                       selectedProviderModels.map((model) => (
                         <div
                           key={model.id}
+                          data-model-id={model.id}
                           className="settings-ai-provider-model-item"
                         >
                           <div className="settings-ai-provider-model-main">

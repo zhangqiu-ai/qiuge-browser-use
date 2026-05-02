@@ -1290,12 +1290,16 @@ export const AIAssistant = () => {
       prompt: string,
       hasAttachments: boolean,
     ): Promise<AiRequestTarget | null> => {
+      const defaultTextProvider = settings.providers.find(
+        (provider) => provider.id === settings.defaultTextProviderId,
+      );
       const textProvider = supportsMode(selectedProvider, "chat")
         ? selectedProvider
-        : settings.providers.find(
-            (provider) => provider.id === settings.defaultTextProviderId,
-          ) ||
-          settings.providers.find((provider) => supportsMode(provider, "chat"));
+        : supportsMode(defaultTextProvider, "chat")
+          ? defaultTextProvider
+          : settings.providers.find((provider) =>
+              supportsMode(provider, "chat"),
+            );
       if (!textProvider) {
         message.warning(t("aiAssistant.chat.providerRequired"));
         return null;
