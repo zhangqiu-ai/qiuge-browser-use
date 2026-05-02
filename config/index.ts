@@ -33,11 +33,6 @@ const config = {
       key: "ai-assistant",
       name: "menu.ai-assistant",
     },
-    translationAgent: {
-      path: "/translation-agent",
-      key: "translation-agent",
-      name: "menu.translation-agent",
-    },
     translationMini: {
       path: "/translation-mini",
       key: "translation-mini",

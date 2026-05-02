@@ -15,11 +15,9 @@ import {
   CloseOutlined,
   CopyOutlined,
   DeleteOutlined,
-  DislikeOutlined,
   EditOutlined,
   FileSearchOutlined,
   LeftOutlined,
-  LikeOutlined,
   MessageOutlined,
   MoreOutlined,
   PaperClipOutlined,
@@ -32,9 +30,9 @@ import {
   StopOutlined,
   ThunderboltOutlined,
   ToolOutlined,
+  TranslationOutlined,
   UpOutlined,
 } from "@ant-design/icons";
-import { BorderBeam } from "border-beam";
 import MarkdownIt from "markdown-it";
 import {
   useCallback,
@@ -53,7 +51,7 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import config from "../../../config";
-import { aiApi } from "../../api";
+import { aiApi, translationApi } from "../../api";
 import { userSettingApi } from "../../api/slice/user-setting";
 import { getEnvironment } from "../../common/utils";
 import { HighlightText } from "../../components/HighlightText";
@@ -61,17 +59,28 @@ import {
   AI_MODEL_SETTINGS_KEY,
   DEFAULT_AI_MODEL_SETTINGS,
 } from "../../config/aiProviders";
+import {
+  DEFAULT_TRANSLATION_AGENT_SETTINGS,
+  TRANSLATION_AGENT_SETTINGS_KEY,
+  TRANSLATION_LANGUAGES,
+  TRANSLATION_PROMPT_VERSION,
+  detectSourceLanguage,
+  mergeTranslationAgentSettings,
+  resolveDefaultTargetLanguage,
+} from "../../config/translationAgent";
 import { rendererIpc } from "../../ipc";
-import { useSettingsStore } from "../../stores";
 import type {
   AiAsset,
   AiConversation,
+  AiGenerationMode,
   AiConversationMode,
   AiInputAttachment,
   AiMessage,
   AiMessageRole,
   AiModelSettings,
   AiProviderConfig,
+  TranslationAgentSettings,
+  TranslationLanguage,
 } from "../../types";
 
 const { TextArea } = Input;
@@ -82,7 +91,8 @@ type AssistantCard = {
   promptKey: string;
 };
 
-type SidebarActionKey = "newChat" | "search" | "plugins";
+type AssistantWorkspaceMode = "chat" | "translation";
+type SidebarActionKey = "newChat" | "search" | "switchMode" | "plugins";
 
 type SidebarAction = {
   key: SidebarActionKey;
@@ -108,7 +118,7 @@ type AiMessageQuote = {
 type AiRequestTarget = {
   provider: AiProviderConfig;
   model: string;
-  mode: AiConversationMode;
+  mode: AiGenerationMode;
 };
 
 type AiSelectionToolbar = {
@@ -116,6 +126,16 @@ type AiSelectionToolbar = {
   content: string;
   x: number;
   y: number;
+};
+
+type TranslationTargetLanguage = Exclude<TranslationLanguage, "auto">;
+
+type PendingTranslationRequest = {
+  sourceText: string;
+  sourceLanguage: TranslationLanguage;
+  targetLanguage: TranslationTargetLanguage;
+  provider: AiProviderConfig;
+  model: string;
 };
 
 const assistantCards: AssistantCard[] = [
@@ -136,6 +156,7 @@ const assistantCards: AssistantCard[] = [
 const sidebarActions: SidebarAction[] = [
   { key: "newChat", icon: <EditOutlined /> },
   { key: "search", icon: <SearchOutlined /> },
+  { key: "switchMode", icon: <TranslationOutlined /> },
 ];
 
 const AI_ASSISTANT_SIDEBAR_WIDTH_STORAGE_KEY = "ai_assistant_sidebar_width";
@@ -323,31 +344,22 @@ const createAttachmentId = () =>
     ? crypto.randomUUID()
     : `attachment-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
+const createAssistantStreamId = (prefix = "ai") =>
+  typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+
+const getRouteWorkspaceMode = (search: string): AssistantWorkspaceMode =>
+  new URLSearchParams(search).get("mode") === "translation"
+    ? "translation"
+    : "chat";
+
 const formatAttachmentSize = (bytes: number) => {
   if (bytes < 1024 * 1024) {
     return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   }
 
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-};
-
-const usePrefersReducedMotion = () => {
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
-
-  useEffect(() => {
-    if (typeof window === "undefined" || !window.matchMedia) {
-      return;
-    }
-
-    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const updatePreference = () => setPrefersReducedMotion(query.matches);
-
-    updatePreference();
-    query.addEventListener("change", updatePreference);
-    return () => query.removeEventListener("change", updatePreference);
-  }, []);
-
-  return prefersReducedMotion;
 };
 
 const isSameCalendarDay = (left: Date, right: Date) =>
@@ -424,7 +436,7 @@ const isImageModelId = (model: string) =>
 
 const getModelsForMode = (
   provider: AiProviderConfig,
-  targetMode: AiConversationMode,
+  targetMode: AiGenerationMode,
 ) => {
   const fetchedModels = (provider.fetchedModels || [])
     .filter((model) => model.enabled !== false)
@@ -448,7 +460,7 @@ const getModelsForMode = (
 
 const supportsMode = (
   provider: AiProviderConfig | undefined,
-  targetMode: AiConversationMode,
+  targetMode: AiGenerationMode,
 ) =>
   Boolean(
     provider?.enabled &&
@@ -469,20 +481,30 @@ export const AIAssistant = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
-  const isDarkMode = useSettingsStore((state) => state.isDarkMode);
-  const prefersReducedMotion = usePrefersReducedMotion();
   const initialPrompt = (location.state as { initialPrompt?: string } | null)
     ?.initialPrompt;
+  const workspaceMode = useMemo(
+    () => getRouteWorkspaceMode(location.search),
+    [location.search],
+  );
 
   const [settings, setSettings] = useState<AiModelSettings>(
     DEFAULT_AI_MODEL_SETTINGS,
   );
+  const [translationSettings, setTranslationSettings] =
+    useState<TranslationAgentSettings>(DEFAULT_TRANSLATION_AGENT_SETTINGS);
   const [conversations, setConversations] = useState<AiConversation[]>([]);
   const [currentConversation, setCurrentConversation] =
     useState<AiConversation | null>(null);
   const [messages, setMessages] = useState<AiMessage[]>([]);
   const [draft, setDraft] = useState(initialPrompt || "");
-  const [mode, setMode] = useState<AiConversationMode>("chat");
+  const [mode, setMode] = useState<AiGenerationMode>("chat");
+  const [translationTargetLanguage, setTranslationTargetLanguage] =
+    useState<TranslationTargetLanguage>(
+      DEFAULT_TRANSLATION_AGENT_SETTINGS.lastTargetLanguage || "zh-CN",
+    );
+  const [translationTargetTouched, setTranslationTargetTouched] =
+    useState(false);
   const [selectedProviderId, setSelectedProviderId] = useState(
     DEFAULT_AI_MODEL_SETTINGS.defaultTextProviderId,
   );
@@ -513,6 +535,10 @@ export const AIAssistant = () => {
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editingContent, setEditingContent] = useState("");
   const [isSubmittingEdit, setIsSubmittingEdit] = useState(false);
+  const [renamingConversation, setRenamingConversation] =
+    useState<AiConversation | null>(null);
+  const [renameTitleDraft, setRenameTitleDraft] = useState("");
+  const [isRenamingConversation, setIsRenamingConversation] = useState(false);
   const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const [highlightedMessageId, setHighlightedMessageId] = useState<
     string | null
@@ -532,16 +558,27 @@ export const AIAssistant = () => {
   const currentConversationRef = useRef<AiConversation | null>(null);
   const messagesRef = useRef<AiMessage[]>([]);
   const streamingTextRef = useRef("");
+  const translationSettingsRef = useRef<TranslationAgentSettings>(
+    DEFAULT_TRANSLATION_AGENT_SETTINGS,
+  );
+  const translationTargetLanguageRef = useRef<TranslationTargetLanguage>(
+    DEFAULT_TRANSLATION_AGENT_SETTINGS.lastTargetLanguage || "zh-CN",
+  );
+  const pendingTranslationRef = useRef<PendingTranslationRequest | null>(null);
   const lastPromptRef = useRef("");
   const draftSubmittedRef = useRef(false);
   const sidebarSideRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<InputRef | null>(null);
   const composerInputRef = useRef<InputRef | null>(null);
+  const renameInputRef = useRef<InputRef | null>(null);
+  const skipNextRenameBlurRef = useRef(false);
+  const renameRequestPendingRef = useRef(false);
   const attachmentInputRef = useRef<HTMLInputElement | null>(null);
   const messageListRef = useRef<HTMLDivElement | null>(null);
   const pendingImageAttachmentsRef = useRef<PendingImageAttachment[]>([]);
   const isThreadNearBottomRef = useRef(true);
   const shouldStickToBottomRef = useRef(true);
+  const skipConversationAutoOpenRef = useRef(false);
   const resizeStartXRef = useRef(0);
   const resizeStartWidthRef = useRef(sidebarWidth);
   const latestSidebarWidthRef = useRef(sidebarWidth);
@@ -591,6 +628,14 @@ export const AIAssistant = () => {
   useEffect(() => {
     currentConversationRef.current = currentConversation;
   }, [currentConversation]);
+
+  useEffect(() => {
+    translationSettingsRef.current = translationSettings;
+  }, [translationSettings]);
+
+  useEffect(() => {
+    translationTargetLanguageRef.current = translationTargetLanguage;
+  }, [translationTargetLanguage]);
 
   useEffect(() => {
     messagesRef.current = messages;
@@ -741,6 +786,45 @@ export const AIAssistant = () => {
     [selectedProviderId, settings.providers],
   );
 
+  const textProviders = useMemo(
+    () =>
+      settings.providers.filter((provider) => supportsMode(provider, "chat")),
+    [settings.providers],
+  );
+
+  const selectedTranslationProvider = useMemo(() => {
+    return (
+      textProviders.find(
+        (provider) => provider.id === translationSettings.defaultProviderId,
+      ) ||
+      textProviders.find(
+        (provider) => provider.id === settings.defaultTextProviderId,
+      ) ||
+      textProviders[0]
+    );
+  }, [
+    settings.defaultTextProviderId,
+    textProviders,
+    translationSettings.defaultProviderId,
+  ]);
+
+  const selectedTranslationModel = useMemo(() => {
+    if (!selectedTranslationProvider) return translationSettings.defaultModel;
+    const models = getModelsForMode(selectedTranslationProvider, "chat");
+    return models.includes(translationSettings.defaultModel)
+      ? translationSettings.defaultModel
+      : models[0] || translationSettings.defaultModel;
+  }, [selectedTranslationProvider, translationSettings.defaultModel]);
+
+  const targetLanguageOptions = useMemo(
+    () =>
+      TRANSLATION_LANGUAGES.map((language) => ({
+        label: t(language.labelKey),
+        value: language.value,
+      })),
+    [t],
+  );
+
   const modelOptions = useMemo(
     () =>
       settings.providers
@@ -767,9 +851,33 @@ export const AIAssistant = () => {
   );
 
   const selectedModelValue = `${selectedProviderId}::${selectedModel}`;
+  const visibleConversations = useMemo(
+    () =>
+      conversations.filter((conversation) =>
+        workspaceMode === "translation"
+          ? conversation.mode === "translation"
+          : conversation.mode !== "translation",
+      ),
+    [conversations, workspaceMode],
+  );
+  const isTranslationMode = workspaceMode === "translation";
+
+  useEffect(() => {
+    if (!isTranslationMode || translationTargetTouched) return;
+    const sourceText = draft.trim();
+    if (!sourceText) {
+      setTranslationTargetLanguage(
+        translationSettings.lastTargetLanguage || "zh-CN",
+      );
+      return;
+    }
+    setTranslationTargetLanguage(
+      resolveDefaultTargetLanguage(sourceText, translationSettings),
+    );
+  }, [draft, isTranslationMode, translationSettings, translationTargetTouched]);
 
   const conversationGroups = useMemo(() => {
-    if (conversations.length === 0) {
+    if (visibleConversations.length === 0) {
       return [];
     }
 
@@ -777,23 +885,23 @@ export const AIAssistant = () => {
       {
         key: "recent",
         title: t("aiAssistant.page.sidebar.groups.recent"),
-        items: conversations,
+        items: visibleConversations,
       },
     ];
-  }, [conversations, t]);
+  }, [t, visibleConversations]);
 
   const filteredConversations = useMemo(() => {
     const keyword = searchModalKeyword.trim().toLowerCase();
     if (!keyword) {
-      return conversations;
+      return visibleConversations;
     }
 
-    return conversations.filter((item) => {
+    return visibleConversations.filter((item) => {
       const title = item.title.toLowerCase();
       const model = (item.model || "").toLowerCase();
       return title.includes(keyword) || model.includes(keyword);
     });
-  }, [conversations, searchModalKeyword]);
+  }, [searchModalKeyword, visibleConversations]);
 
   const loadConversations = useCallback(async () => {
     const result = await aiApi.listConversations();
@@ -802,16 +910,64 @@ export const AIAssistant = () => {
   }, []);
 
   const loadModelSettings = useCallback(async () => {
+    let nextAiSettings = DEFAULT_AI_MODEL_SETTINGS;
     try {
       const record = await userSettingApi.getUserSetting(AI_MODEL_SETTINGS_KEY);
-      const merged = mergeSettings(record.setting_value as AiModelSettings);
-      setSettings(merged);
-      return merged;
+      nextAiSettings = mergeSettings(record.setting_value as AiModelSettings);
     } catch {
-      setSettings(DEFAULT_AI_MODEL_SETTINGS);
-      return DEFAULT_AI_MODEL_SETTINGS;
+      nextAiSettings = DEFAULT_AI_MODEL_SETTINGS;
     }
+
+    setSettings(nextAiSettings);
+
+    try {
+      const record = await userSettingApi.getUserSetting(
+        TRANSLATION_AGENT_SETTINGS_KEY,
+      );
+      const mergedTranslation = mergeTranslationAgentSettings(
+        record.setting_value as TranslationAgentSettings,
+        nextAiSettings,
+      );
+      translationSettingsRef.current = mergedTranslation;
+      setTranslationSettings(mergedTranslation);
+      const nextTarget = mergedTranslation.lastTargetLanguage || "zh-CN";
+      translationTargetLanguageRef.current = nextTarget;
+      setTranslationTargetLanguage(nextTarget);
+    } catch {
+      const mergedTranslation = mergeTranslationAgentSettings(
+        undefined,
+        nextAiSettings,
+      );
+      translationSettingsRef.current = mergedTranslation;
+      setTranslationSettings(mergedTranslation);
+      const nextTarget = mergedTranslation.lastTargetLanguage || "zh-CN";
+      translationTargetLanguageRef.current = nextTarget;
+      setTranslationTargetLanguage(nextTarget);
+    }
+
+    return nextAiSettings;
   }, []);
+
+  const persistTranslationTargetLanguage = useCallback(
+    async (language: TranslationTargetLanguage) => {
+      const nextSettings = {
+        ...translationSettingsRef.current,
+        lastTargetLanguage: language,
+      };
+      translationSettingsRef.current = nextSettings;
+      setTranslationSettings(nextSettings);
+      setTranslationTargetLanguage(language);
+      try {
+        await userSettingApi.updateUserSetting(TRANSLATION_AGENT_SETTINGS_KEY, {
+          setting_value: nextSettings,
+          description: "Translation agent settings",
+        });
+      } catch {
+        // Preference persistence is non-blocking for translation.
+      }
+    },
+    [],
+  );
 
   const clearPendingImageAttachments = useCallback(() => {
     setPendingImageAttachments((current) => {
@@ -944,6 +1100,8 @@ export const AIAssistant = () => {
   const openConversation = useCallback(
     async (conversationId: string) => {
       const conversation = await aiApi.getConversation(conversationId);
+      const nextWorkspaceMode =
+        conversation.mode === "translation" ? "translation" : "chat";
       clearPendingImageAttachments();
       setQuotedMessage(null);
       setEditingMessageId(null);
@@ -960,30 +1118,54 @@ export const AIAssistant = () => {
       if (conversation.model) {
         setSelectedModel(conversation.model);
       }
-      setMode(conversation.mode || "chat");
+      setMode(conversation.mode === "image" ? "image" : "chat");
       setIsSearchModalOpen(false);
+      const nextSearch =
+        nextWorkspaceMode === "translation" ? "?mode=translation" : "";
+      if (location.search !== nextSearch) {
+        navigate(`${config.routeKeys.aiAssistant.path}${nextSearch}`, {
+          replace: true,
+        });
+      }
+    },
+    [clearPendingImageAttachments, location.search, navigate],
+  );
+
+  const startNewConversation = useCallback(
+    (options?: { skipAutoOpen?: boolean }) => {
+      if (options?.skipAutoOpen) {
+        skipConversationAutoOpenRef.current = true;
+      }
+
+      setCurrentConversation(null);
+      setMessages([]);
+      setDraft("");
+      setStreamingText("");
+      setQuotedMessage(null);
+      setEditingMessageId(null);
+      setEditingContent("");
+      setShowScrollToBottom(false);
+      setHighlightedMessageId(null);
+      setSelectionToolbar(null);
+      clearPendingImageAttachments();
+      pendingAssistantRef.current = null;
+      setStreamId(null);
+      setStreamingStatus("idle");
+      shouldStickToBottomRef.current = true;
+      composerInputRef.current?.focus();
     },
     [clearPendingImageAttachments],
   );
 
-  const startNewConversation = useCallback(() => {
-    setCurrentConversation(null);
-    setMessages([]);
-    setDraft("");
-    setStreamingText("");
-    setQuotedMessage(null);
-    setEditingMessageId(null);
-    setEditingContent("");
-    setShowScrollToBottom(false);
-    setHighlightedMessageId(null);
-    setSelectionToolbar(null);
-    clearPendingImageAttachments();
-    pendingAssistantRef.current = null;
-    setStreamId(null);
-    setStreamingStatus("idle");
-    shouldStickToBottomRef.current = true;
-    composerInputRef.current?.focus();
-  }, [clearPendingImageAttachments]);
+  const switchWorkspaceMode = useCallback(
+    (nextMode: AssistantWorkspaceMode) => {
+      const nextSearch = nextMode === "translation" ? "?mode=translation" : "";
+      navigate(`${config.routeKeys.aiAssistant.path}${nextSearch}`);
+      setMode("chat");
+      startNewConversation();
+    },
+    [navigate, startNewConversation],
+  );
 
   useEffect(() => {
     const init = async () => {
@@ -991,16 +1173,42 @@ export const AIAssistant = () => {
         const merged = await loadModelSettings();
         setSelectedProviderId(merged.defaultTextProviderId);
         setSelectedModel(merged.defaultTextModel);
-        const list = await loadConversations();
-        if (list[0]) {
-          await openConversation(list[0].id);
-        }
+        await loadConversations();
       } finally {
         setLoading(false);
       }
     };
     void init();
-  }, [loadConversations, loadModelSettings, openConversation]);
+  }, [loadConversations, loadModelSettings]);
+
+  useEffect(() => {
+    if (loading) return;
+    if (
+      currentConversation &&
+      (workspaceMode === "translation"
+        ? currentConversation.mode === "translation"
+        : currentConversation.mode !== "translation")
+    ) {
+      return;
+    }
+    if (skipConversationAutoOpenRef.current) {
+      skipConversationAutoOpenRef.current = false;
+      return;
+    }
+    const firstVisible = visibleConversations[0];
+    if (firstVisible) {
+      void openConversation(firstVisible.id);
+      return;
+    }
+    startNewConversation();
+  }, [
+    currentConversation,
+    loading,
+    openConversation,
+    startNewConversation,
+    visibleConversations,
+    workspaceMode,
+  ]);
 
   useEffect(() => {
     const refreshSettings = () => {
@@ -1036,8 +1244,18 @@ export const AIAssistant = () => {
       conversationMode: AiConversationMode,
       model: string,
     ) => {
-      if (currentConversationRef.current) return currentConversationRef.current;
-      const title = prompt.trim().slice(0, 32) || t("aiAssistant.chat.newChat");
+      const current = currentConversationRef.current;
+      const canReuseCurrent =
+        current &&
+        (conversationMode === "translation"
+          ? current.mode === "translation"
+          : current.mode !== "translation");
+      if (canReuseCurrent) return current;
+      const fallbackTitle =
+        conversationMode === "translation"
+          ? t("translationAgent.chat.newTranslation")
+          : t("aiAssistant.chat.newChat");
+      const title = prompt.trim().slice(0, 32) || fallbackTitle;
       const created = await aiApi.createConversation({
         title,
         provider_id: provider.id,
@@ -1069,7 +1287,7 @@ export const AIAssistant = () => {
 
       const shouldGenerateImage =
         !hasAttachments && isImageGenerationPrompt(prompt);
-      const requestMode: AiConversationMode = shouldGenerateImage
+      const requestMode: AiGenerationMode = shouldGenerateImage
         ? "image"
         : "chat";
       let provider = textProvider;
@@ -1172,6 +1390,76 @@ export const AIAssistant = () => {
     [loadConversations, t],
   );
 
+  const finishTranslationStream = useCallback(
+    async (
+      status: "completed" | "failed" | "cancelled",
+      errorMessage?: string,
+    ) => {
+      const pending = pendingAssistantRef.current;
+      const request = pendingTranslationRef.current;
+      if (!pending) {
+        pendingTranslationRef.current = null;
+        setStreamId(null);
+        setStreamingStatus("idle");
+        return;
+      }
+
+      const finalContent =
+        streamingTextRef.current ||
+        (status === "failed"
+          ? errorMessage || t("translationAgent.errors.failed")
+          : pending.content);
+
+      if (
+        status === "completed" &&
+        request &&
+        finalContent.trim() &&
+        translationSettingsRef.current.cacheEnabled
+      ) {
+        await translationApi.upsertCache({
+          source_text: request.sourceText,
+          translated_text: finalContent,
+          source_language: request.sourceLanguage,
+          target_language: request.targetLanguage,
+          provider_id: request.provider.id,
+          model: request.model,
+          prompt_version: TRANSLATION_PROMPT_VERSION,
+          max_entries: translationSettingsRef.current.cacheMaxEntries,
+        });
+      }
+
+      const updated = await aiApi.updateMessage(pending.id, {
+        content: finalContent,
+        status,
+        metadata: {
+          ...(request
+            ? {
+                translation: {
+                  sourceLanguage: request.sourceLanguage,
+                  targetLanguage: request.targetLanguage,
+                  promptVersion: TRANSLATION_PROMPT_VERSION,
+                  fromCache: false,
+                },
+              }
+            : {}),
+          ...(errorMessage ? { error: errorMessage } : {}),
+        },
+      });
+      setMessages((current) =>
+        current.map((messageItem) =>
+          messageItem.id === updated.id ? updated : messageItem,
+        ),
+      );
+      pendingAssistantRef.current = null;
+      pendingTranslationRef.current = null;
+      setStreamingText("");
+      setStreamId(null);
+      setStreamingStatus(status === "failed" ? "error" : "idle");
+      void loadConversations();
+    },
+    [loadConversations, t],
+  );
+
   const handleImageFinal = useCallback(
     async (event: Record<string, any>) => {
       const pending = pendingAssistantRef.current;
@@ -1246,8 +1534,246 @@ export const AIAssistant = () => {
     );
   }, [finishTextStream, handleImageFinal, streamId]);
 
+  useEffect(() => {
+    return rendererIpc.onTranslationStreamEvent(
+      async ({ streamId: incomingId, event }) => {
+        if (incomingId !== streamId) return;
+        if (event.type === "text_delta") {
+          setStreamingText((current) => {
+            const next = current + String(event.delta || "");
+            streamingTextRef.current = next;
+            return next;
+          });
+          return;
+        }
+        if (event.type === "done") {
+          await finishTranslationStream("completed");
+          return;
+        }
+        if (event.type === "cancelled") {
+          await finishTranslationStream("cancelled");
+          return;
+        }
+        if (event.type === "error") {
+          await finishTranslationStream("failed", event.message);
+        }
+      },
+    );
+  }, [finishTranslationStream, streamId]);
+
+  const submitTranslation = useCallback(
+    async (overridePrompt?: string) => {
+      const pendingAttachments = pendingImageAttachmentsRef.current;
+      const sourceText = (overridePrompt ?? draft).trim();
+      if (streamingStatus === "streaming" || streamingStatus === "image") {
+        return;
+      }
+      if (!sourceText) {
+        if (pendingAttachments.length > 0) {
+          message.warning(t("translationAgent.errors.textRequired"));
+        }
+        return;
+      }
+      if (!selectedTranslationProvider || !selectedTranslationModel) {
+        message.warning(t("translationAgent.errors.modelRequired"));
+        return;
+      }
+      if (pendingAttachments.length > 0) {
+        message.info(t("translationAgent.messages.attachmentsTextOnly"));
+      }
+
+      const targetLanguage = translationTargetTouched
+        ? translationTargetLanguageRef.current
+        : resolveDefaultTargetLanguage(
+            sourceText,
+            translationSettingsRef.current,
+          );
+      const sourceLanguage = detectSourceLanguage(sourceText);
+      setTranslationTargetLanguage(targetLanguage);
+
+      try {
+        const secret = await rendererIpc.getProviderSecretStatus(
+          selectedTranslationProvider.id,
+        );
+        if (!secret?.configured) {
+          message.warning(t("aiAssistant.chat.apiKeyRequired"));
+          setSelectedProviderId(selectedTranslationProvider.id);
+          setSelectedModel(selectedTranslationModel);
+          navigate(config.routeKeys.settings.path, {
+            state: {
+              settingsCategory: "ai",
+            },
+          });
+          return;
+        }
+
+        const conversation = await createConversationIfNeeded(
+          sourceText,
+          selectedTranslationProvider,
+          "translation",
+          selectedTranslationModel,
+        );
+        const userMessage = await aiApi.createMessage({
+          conversation_id: conversation.id,
+          role: "user",
+          content: sourceText,
+          status: "completed",
+          provider_id: selectedTranslationProvider.id,
+          model: selectedTranslationModel,
+          metadata: {
+            translation: {
+              sourceLanguage,
+              targetLanguage,
+              promptVersion: TRANSLATION_PROMPT_VERSION,
+            },
+            ...(pendingAttachments.length > 0
+              ? { attachmentCount: pendingAttachments.length }
+              : {}),
+          },
+        });
+        const userAssets =
+          pendingAttachments.length > 0
+            ? await Promise.all(
+                pendingAttachments.map((attachment) =>
+                  aiApi.uploadAsset({
+                    conversation_id: conversation.id,
+                    message_id: userMessage.id,
+                    file: attachment.file,
+                    file_name: attachment.fileName,
+                    mime_type: attachment.mimeType,
+                    prompt: sourceText,
+                    provider_id: selectedTranslationProvider.id,
+                    model: selectedTranslationModel,
+                    metadata: {
+                      source: attachment.source,
+                      size: attachment.size,
+                      originalName: attachment.file.name || attachment.fileName,
+                    },
+                  }),
+                ),
+              )
+            : [];
+        const userMessageWithAssets =
+          userAssets.length > 0
+            ? { ...userMessage, assets: userAssets }
+            : userMessage;
+
+        if (translationSettingsRef.current.cacheEnabled) {
+          const cached = await translationApi.lookupCache({
+            source_text: sourceText,
+            source_language: sourceLanguage,
+            target_language: targetLanguage,
+            provider_id: selectedTranslationProvider.id,
+            model: selectedTranslationModel,
+            prompt_version: TRANSLATION_PROMPT_VERSION,
+          });
+          if (cached.hit && cached.data) {
+            const assistantMessage = await aiApi.createMessage({
+              conversation_id: conversation.id,
+              role: "assistant",
+              content: cached.data.translated_text,
+              status: "completed",
+              provider_id: selectedTranslationProvider.id,
+              model: selectedTranslationModel,
+              metadata: {
+                translation: {
+                  sourceLanguage,
+                  targetLanguage,
+                  promptVersion: TRANSLATION_PROMPT_VERSION,
+                  fromCache: true,
+                },
+              },
+            });
+            shouldStickToBottomRef.current = true;
+            setMessages((current) => [
+              ...current,
+              userMessageWithAssets,
+              assistantMessage,
+            ]);
+            setDraft("");
+            clearPendingImageAttachments();
+            setStreamingText("");
+            setStreamingStatus("idle");
+            void persistTranslationTargetLanguage(targetLanguage);
+            void loadConversations();
+            return;
+          }
+        }
+
+        const assistantMessage = await aiApi.createMessage({
+          conversation_id: conversation.id,
+          role: "assistant",
+          content: "",
+          status: "streaming",
+          provider_id: selectedTranslationProvider.id,
+          model: selectedTranslationModel,
+          metadata: {
+            translation: {
+              sourceLanguage,
+              targetLanguage,
+              promptVersion: TRANSLATION_PROMPT_VERSION,
+              fromCache: false,
+            },
+          },
+        });
+        pendingAssistantRef.current = assistantMessage;
+        pendingTranslationRef.current = {
+          sourceText,
+          sourceLanguage,
+          targetLanguage,
+          provider: selectedTranslationProvider,
+          model: selectedTranslationModel,
+        };
+        shouldStickToBottomRef.current = true;
+        setMessages((current) => [
+          ...current,
+          userMessageWithAssets,
+          assistantMessage,
+        ]);
+        setDraft("");
+        clearPendingImageAttachments();
+        setStreamingText("");
+        setStreamingStatus("streaming");
+        void persistTranslationTargetLanguage(targetLanguage);
+        const nextStreamId = createAssistantStreamId("translation");
+        setStreamId(nextStreamId);
+        await rendererIpc.startTranslationStream({
+          streamId: nextStreamId,
+          provider: selectedTranslationProvider,
+          model: selectedTranslationModel,
+          sourceText,
+          sourceLanguage,
+          targetLanguage,
+        });
+      } catch (error: any) {
+        message.error(error?.message || t("translationAgent.errors.failed"));
+        pendingAssistantRef.current = null;
+        pendingTranslationRef.current = null;
+        setStreamingStatus("error");
+        setStreamId(null);
+      }
+    },
+    [
+      clearPendingImageAttachments,
+      createConversationIfNeeded,
+      draft,
+      loadConversations,
+      navigate,
+      persistTranslationTargetLanguage,
+      selectedTranslationModel,
+      selectedTranslationProvider,
+      streamingStatus,
+      t,
+      translationTargetTouched,
+    ],
+  );
+
   const submitPrompt = useCallback(
     async (overridePrompt?: string) => {
+      if (workspaceMode === "translation") {
+        await submitTranslation(overridePrompt);
+        return;
+      }
       const pendingAttachments = pendingImageAttachmentsRef.current;
       const promptText = (overridePrompt ?? draft).trim();
       const prompt =
@@ -1365,7 +1891,7 @@ export const AIAssistant = () => {
         clearPendingImageAttachments();
         setStreamingText("");
         setStreamingStatus(requestMode === "image" ? "image" : "streaming");
-        const nextStreamId = crypto.randomUUID();
+        const nextStreamId = createAssistantStreamId();
         setStreamId(nextStreamId);
         await rendererIpc.startAiStream({
           streamId: nextStreamId,
@@ -1402,7 +1928,9 @@ export const AIAssistant = () => {
       quotedMessage,
       resolveRequestTarget,
       streamingStatus,
+      submitTranslation,
       t,
+      workspaceMode,
     ],
   );
 
@@ -1412,26 +1940,96 @@ export const AIAssistant = () => {
     void submitPrompt(initialPrompt);
   }, [initialPrompt, loading, submitPrompt]);
 
+  useEffect(() => {
+    if (!renamingConversation) return;
+    const focusTimer = window.setTimeout(() => {
+      renameInputRef.current?.focus({ cursor: "all" });
+    }, 0);
+    return () => window.clearTimeout(focusTimer);
+  }, [renamingConversation]);
+
   const stopStream = async () => {
     if (!streamId) return;
+    if (pendingTranslationRef.current) {
+      await rendererIpc.cancelTranslationStream(streamId);
+      return;
+    }
     await rendererIpc.cancelAiStream(streamId);
   };
 
-  const renameConversation = async (conversation: AiConversation) => {
-    const nextTitle = window.prompt(
-      t("aiAssistant.chat.renamePrompt"),
-      conversation.title,
-    );
-    if (!nextTitle) return;
-    const updated = await aiApi.updateConversation(conversation.id, {
-      title: nextTitle,
-    });
-    setConversations((current) =>
-      current.map((item) => (item.id === updated.id ? updated : item)),
-    );
-    if (currentConversation?.id === updated.id) {
-      setCurrentConversation(updated);
+  const renameConversation = (conversation: AiConversation) => {
+    skipNextRenameBlurRef.current = false;
+    setRenamingConversation(conversation);
+    setRenameTitleDraft(conversation.title || "");
+  };
+
+  const closeRenameConversation = (force = false) => {
+    if (force) {
+      skipNextRenameBlurRef.current = true;
+      setRenamingConversation(null);
+      setRenameTitleDraft("");
+      return;
     }
+    if (isRenamingConversation) return;
+    setRenamingConversation(null);
+    setRenameTitleDraft("");
+  };
+
+  const submitRenameConversation = async (
+    options: { cancelOnEmpty?: boolean } = {},
+  ) => {
+    if (skipNextRenameBlurRef.current) {
+      skipNextRenameBlurRef.current = false;
+      return;
+    }
+
+    if (!renamingConversation || renameRequestPendingRef.current) return;
+    const nextTitle = renameTitleDraft.trim();
+    if (!nextTitle) {
+      if (options.cancelOnEmpty) {
+        closeRenameConversation();
+        return;
+      }
+      message.warning(t("aiAssistant.chat.renameEmpty"));
+      renameInputRef.current?.focus({ cursor: "all" });
+      return;
+    }
+
+    if (nextTitle === renamingConversation.title) {
+      closeRenameConversation();
+      return;
+    }
+
+    try {
+      renameRequestPendingRef.current = true;
+      setIsRenamingConversation(true);
+      const updated = await aiApi.updateConversation(renamingConversation.id, {
+        title: nextTitle,
+      });
+      setConversations((current) =>
+        current.map((item) => (item.id === updated.id ? updated : item)),
+      );
+      if (currentConversation?.id === updated.id) {
+        setCurrentConversation(updated);
+      }
+      setRenamingConversation(null);
+      setRenameTitleDraft("");
+    } catch (error: any) {
+      message.error(error?.message || t("aiAssistant.chat.renameFailed"));
+    } finally {
+      renameRequestPendingRef.current = false;
+      setIsRenamingConversation(false);
+    }
+  };
+
+  const handleHistoryItemKeyDown = (
+    event: ReactKeyboardEvent<HTMLElement>,
+    conversationId: string,
+  ) => {
+    if (renamingConversation) return;
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    void openConversation(conversationId);
   };
 
   const deleteConversation = async (conversation: AiConversation) => {
@@ -1455,10 +2053,7 @@ export const AIAssistant = () => {
 
   const handleSidebarAction = (actionKey: SidebarActionKey) => {
     if (actionKey === "newChat") {
-      if (!isSidebarExpanded) {
-        openSidebar();
-      }
-      startNewConversation();
+      startNewConversation({ skipAutoOpen: true });
       return;
     }
 
@@ -1467,13 +2062,14 @@ export const AIAssistant = () => {
       return;
     }
 
-    if (actionKey === "plugins") {
-      navigate(config.routeKeys.discover.path);
+    if (actionKey === "switchMode") {
+      switchWorkspaceMode(isTranslationMode ? "chat" : "translation");
       return;
     }
 
-    if (!isSidebarExpanded) {
-      openSidebar();
+    if (actionKey === "plugins") {
+      navigate(config.routeKeys.discover.path);
+      return;
     }
   };
 
@@ -1607,8 +2203,51 @@ export const AIAssistant = () => {
     try {
       await navigator.clipboard.writeText(content);
       message.success(t("aiAssistant.chat.copied"));
+      return;
     } catch {
-      message.error(t("aiAssistant.chat.copyFailed"));
+      try {
+        const result = await rendererIpc.copyTranslationResult(content);
+        if (!result?.success) {
+          throw new Error("electron clipboard copy failed");
+        }
+        message.success(t("aiAssistant.chat.copied"));
+      } catch {
+        message.error(t("aiAssistant.chat.copyFailed"));
+      }
+    }
+  };
+
+  const getMessageSelectionContent = (messageId: string) => {
+    const currentSelection = window.getSelection();
+    const selectedContent = currentSelection?.toString().trim() || "";
+    if (currentSelection && !currentSelection.isCollapsed && selectedContent) {
+      const getMessageElement = (node: Node | null) => {
+        if (!node) return null;
+        const element =
+          node instanceof Element ? node : node.parentElement || null;
+        return element?.closest<HTMLElement>("[data-message-id]") || null;
+      };
+      const anchorMessage = getMessageElement(currentSelection.anchorNode);
+      const focusMessage = getMessageElement(currentSelection.focusNode);
+      if (
+        anchorMessage?.dataset.messageId === messageId ||
+        focusMessage?.dataset.messageId === messageId
+      ) {
+        return selectedContent;
+      }
+    }
+
+    return selectionToolbar?.messageId === messageId
+      ? selectionToolbar.content.trim()
+      : "";
+  };
+
+  const copyMessageOrSelection = async (messageId: string, content: string) => {
+    const selectedContent = getMessageSelectionContent(messageId);
+    await copyMessageContent(selectedContent || content);
+    if (selectedContent) {
+      setSelectionToolbar(null);
+      window.getSelection()?.removeAllRanges();
     }
   };
 
@@ -1799,7 +2438,7 @@ export const AIAssistant = () => {
       lastPromptRef.current = prompt;
       setStreamingText("");
       setStreamingStatus(requestMode === "image" ? "image" : "streaming");
-      const nextStreamId = crypto.randomUUID();
+      const nextStreamId = createAssistantStreamId();
       setStreamId(nextStreamId);
       await rendererIpc.startAiStream({
         streamId: nextStreamId,
@@ -1839,6 +2478,21 @@ export const AIAssistant = () => {
   } as CSSProperties;
 
   const hasMessages = messages.length > 0;
+  const sidebarNewLabel = isTranslationMode
+    ? t("translationAgent.chat.newTranslation")
+    : t("aiAssistant.page.sidebar.actions.newChat");
+  const sidebarSearchLabel = isTranslationMode
+    ? t("translationAgent.chat.searchTranslation")
+    : t("aiAssistant.page.sidebar.actions.search");
+  const sidebarSwitchLabel = isTranslationMode
+    ? t("aiAssistant.page.sidebar.modeSwitch.aiAssistant")
+    : t("aiAssistant.page.sidebar.modeSwitch.translationAgent");
+  const searchPlaceholder = isTranslationMode
+    ? t("translationAgent.chat.searchTranslation")
+    : t("aiAssistant.page.searchModal.placeholder");
+  const emptyHistoryLabel = isTranslationMode
+    ? t("translationAgent.chat.noHistory")
+    : t("aiAssistant.chat.noHistory");
 
   return (
     <div
@@ -1865,10 +2519,7 @@ export const AIAssistant = () => {
                   <span className="ai-assistant-history-panel__action-icon">
                     <PlusOutlined />
                   </span>
-                  <span>{t("aiAssistant.page.sidebar.actions.newChat")}</span>
-                  <kbd className="ai-assistant-history-panel__shortcut">
-                    ⌘ N
-                  </kbd>
+                  <span>{sidebarNewLabel}</span>
                 </button>
 
                 <button
@@ -1879,10 +2530,24 @@ export const AIAssistant = () => {
                   <span className="ai-assistant-history-panel__action-icon">
                     <SearchOutlined />
                   </span>
-                  <span>{t("aiAssistant.page.sidebar.actions.search")}</span>
-                  <kbd className="ai-assistant-history-panel__shortcut">
-                    ⌘ K
-                  </kbd>
+                  <span>{sidebarSearchLabel}</span>
+                </button>
+
+                <div className="ai-assistant-history-panel__mode-divider" />
+
+                <button
+                  type="button"
+                  className="ai-assistant-history-panel__action ai-assistant-history-panel__action--mode"
+                  onClick={() => handleSidebarAction("switchMode")}
+                >
+                  <span className="ai-assistant-history-panel__action-icon">
+                    {isTranslationMode ? (
+                      <RobotOutlined />
+                    ) : (
+                      <TranslationOutlined />
+                    )}
+                  </span>
+                  <span>{sidebarSwitchLabel}</span>
                 </button>
               </div>
 
@@ -1904,56 +2569,106 @@ export const AIAssistant = () => {
                         {group.items.map((conversation) => {
                           const isActive =
                             currentConversation?.id === conversation.id;
+                          const isRenaming =
+                            renamingConversation?.id === conversation.id;
 
                           return (
-                            <button
+                            <div
                               key={conversation.id}
-                              type="button"
-                              className={`ai-assistant-history-item${isActive ? " is-active" : ""}`}
-                              onClick={() =>
-                                void openConversation(conversation.id)
+                              role="button"
+                              tabIndex={0}
+                              className={`ai-assistant-history-item${isActive ? " is-active" : ""}${isRenaming ? " is-renaming" : ""}`}
+                              onClick={() => {
+                                if (!isRenaming) {
+                                  void openConversation(conversation.id);
+                                }
+                              }}
+                              onKeyDown={(event) =>
+                                handleHistoryItemKeyDown(event, conversation.id)
                               }
                             >
                               <span className="ai-assistant-history-item__body">
-                                <strong>{conversation.title}</strong>
-                              </span>
-                              <time
-                                className="ai-assistant-history-item__time"
-                                dateTime={conversation.updated_at}
-                              >
-                                {formatConversationTime(
-                                  conversation.updated_at ||
-                                    conversation.created_at,
+                                {isRenaming ? (
+                                  <Input
+                                    ref={renameInputRef}
+                                    className="ai-assistant-history-item__rename-input"
+                                    value={renameTitleDraft}
+                                    maxLength={80}
+                                    disabled={isRenamingConversation}
+                                    placeholder={t(
+                                      "aiAssistant.chat.renamePlaceholder",
+                                    )}
+                                    onMouseDown={(event) =>
+                                      event.stopPropagation()
+                                    }
+                                    onClick={(event) => event.stopPropagation()}
+                                    onChange={(event) =>
+                                      setRenameTitleDraft(event.target.value)
+                                    }
+                                    onBlur={() =>
+                                      void submitRenameConversation({
+                                        cancelOnEmpty: true,
+                                      })
+                                    }
+                                    onPressEnter={() =>
+                                      void submitRenameConversation()
+                                    }
+                                    onKeyDown={(event) => {
+                                      if (event.key === "Escape") {
+                                        event.stopPropagation();
+                                        closeRenameConversation(true);
+                                      }
+                                    }}
+                                  />
+                                ) : (
+                                  <strong>{conversation.title}</strong>
                                 )}
-                              </time>
-                              <Dropdown
-                                menu={{
-                                  items: [
-                                    {
-                                      key: "rename",
-                                      icon: <EditOutlined />,
-                                      label: t("common.actions.edit"),
-                                      onClick: () =>
-                                        void renameConversation(conversation),
-                                    },
-                                    {
-                                      key: "delete",
-                                      icon: <DeleteOutlined />,
-                                      label: t("common.actions.delete"),
-                                      danger: true,
-                                      onClick: () =>
-                                        void deleteConversation(conversation),
-                                    },
-                                  ],
-                                }}
-                                trigger={["click"]}
-                              >
-                                <MoreOutlined
-                                  className="ai-assistant-history-item__more"
-                                  onClick={(event) => event.stopPropagation()}
-                                />
-                              </Dropdown>
-                            </button>
+                              </span>
+                              {!isRenaming ? (
+                                <>
+                                  <time
+                                    className="ai-assistant-history-item__time"
+                                    dateTime={conversation.updated_at}
+                                  >
+                                    {formatConversationTime(
+                                      conversation.updated_at ||
+                                        conversation.created_at,
+                                    )}
+                                  </time>
+                                  <Dropdown
+                                    menu={{
+                                      items: [
+                                        {
+                                          key: "rename",
+                                          icon: <EditOutlined />,
+                                          label: t("common.actions.rename"),
+                                          onClick: () =>
+                                            renameConversation(conversation),
+                                        },
+                                        {
+                                          key: "delete",
+                                          icon: <DeleteOutlined />,
+                                          label: t("common.actions.delete"),
+                                          danger: true,
+                                          onClick: () =>
+                                            void deleteConversation(
+                                              conversation,
+                                            ),
+                                        },
+                                      ],
+                                    }}
+                                    trigger={["click"]}
+                                  >
+                                    <MoreOutlined
+                                      className="ai-assistant-history-item__more"
+                                      onClick={(event) =>
+                                        event.stopPropagation()
+                                      }
+                                    />
+                                  </Dropdown>
+                                </>
+                              ) : null}
+                            </div>
                           );
                         })}
                       </div>
@@ -1961,29 +2676,33 @@ export const AIAssistant = () => {
                   ))
                 ) : (
                   <div className="ai-assistant-history-panel__empty">
-                    {t("aiAssistant.chat.noHistory")}
+                    {emptyHistoryLabel}
                   </div>
                 )}
               </div>
 
-              <button
-                type="button"
-                className="ai-assistant-history-panel__explore"
-                onClick={() => handleSidebarAction("plugins")}
-              >
-                <span className="ai-assistant-history-panel__explore-icon">
-                  <AppstoreOutlined />
-                </span>
-                <span className="ai-assistant-history-panel__explore-copy">
-                  <strong>{t("aiAssistant.page.sidebar.explore.title")}</strong>
-                  <small>
-                    {t("aiAssistant.page.sidebar.explore.description")}
-                  </small>
-                </span>
-                <span className="ai-assistant-history-panel__explore-arrow">
-                  <RightOutlined />
-                </span>
-              </button>
+              {!isTranslationMode ? (
+                <button
+                  type="button"
+                  className="ai-assistant-history-panel__explore"
+                  onClick={() => handleSidebarAction("plugins")}
+                >
+                  <span className="ai-assistant-history-panel__explore-icon">
+                    <AppstoreOutlined />
+                  </span>
+                  <span className="ai-assistant-history-panel__explore-copy">
+                    <strong>
+                      {t("aiAssistant.page.sidebar.explore.title")}
+                    </strong>
+                    <small>
+                      {t("aiAssistant.page.sidebar.explore.description")}
+                    </small>
+                  </span>
+                  <span className="ai-assistant-history-panel__explore-arrow">
+                    <RightOutlined />
+                  </span>
+                </button>
+              ) : null}
             </aside>
           ) : (
             <div className="ai-assistant-compact-side">
@@ -2006,12 +2725,24 @@ export const AIAssistant = () => {
                       key={item.key}
                       type="button"
                       className="ai-assistant-compact-rail__button"
-                      aria-label={t(
-                        `aiAssistant.page.sidebar.actions.${item.key}`,
-                      )}
+                      aria-label={
+                        item.key === "newChat"
+                          ? sidebarNewLabel
+                          : item.key === "search"
+                            ? sidebarSearchLabel
+                            : sidebarSwitchLabel
+                      }
                       onClick={() => handleSidebarAction(item.key)}
                     >
-                      {item.icon}
+                      {item.key === "switchMode" ? (
+                        isTranslationMode ? (
+                          <RobotOutlined />
+                        ) : (
+                          <TranslationOutlined />
+                        )
+                      ) : (
+                        item.icon
+                      )}
                     </button>
                   ))}
                 </div>
@@ -2070,8 +2801,9 @@ export const AIAssistant = () => {
                         item.status === "streaming");
                     const waitingMode =
                       item.status === "pending" ? "image" : "text";
-                    const waitingLabel =
-                      waitingMode === "image"
+                    const waitingLabel = isTranslationMode
+                      ? t("translationAgent.actions.translating")
+                      : waitingMode === "image"
                         ? t("aiAssistant.chat.generatingImage")
                         : t("aiAssistant.chat.thinking");
                     const fallbackLabel =
@@ -2085,7 +2817,7 @@ export const AIAssistant = () => {
                             {t(`aiAssistant.chat.status.${item.status}`)}
                           </Tag>
                         ) : null}
-                        {quote ? (
+                        {quote && !isTranslationMode ? (
                           <button
                             type="button"
                             className="ai-assistant-message__quote"
@@ -2220,31 +2952,15 @@ export const AIAssistant = () => {
                                   icon: <CopyOutlined />,
                                   label: t("aiAssistant.chat.actions.copy"),
                                   onClick: () =>
-                                    void copyMessageContent(content),
+                                    void copyMessageOrSelection(
+                                      item.id,
+                                      content,
+                                    ),
                                 },
                               ],
                             }}
                           >
-                            {isWaiting ? (
-                              <BorderBeam
-                                className={`ai-assistant-message__beam${waitingMode === "image" ? " ai-assistant-message__beam--image" : ""}`}
-                                size="md"
-                                colorVariant={
-                                  waitingMode === "image" ? "colorful" : "ocean"
-                                }
-                                theme={isDarkMode ? "dark" : "light"}
-                                duration={waitingMode === "image" ? 2.8 : 2.2}
-                                strength={waitingMode === "image" ? 0.82 : 0.72}
-                                brightness={1.15}
-                                saturation={1.05}
-                                borderRadius={12}
-                                active={!prefersReducedMotion}
-                              >
-                                {messageContent}
-                              </BorderBeam>
-                            ) : (
-                              messageContent
-                            )}
+                            {messageContent}
                           </Dropdown>
 
                           <div className="ai-assistant-message__hover-row">
@@ -2265,59 +2981,41 @@ export const AIAssistant = () => {
                                     <CopyOutlined />
                                   </button>
                                 </Tooltip>
-                                <Tooltip
-                                  title={t("aiAssistant.chat.actions.quote")}
-                                >
-                                  <button
-                                    type="button"
-                                    aria-label={t(
-                                      "aiAssistant.chat.actions.quote",
-                                    )}
-                                    onClick={() =>
-                                      quoteAssistantMessage(item, content)
-                                    }
-                                  >
-                                    <RollbackOutlined />
-                                  </button>
-                                </Tooltip>
-                                <Tooltip
-                                  title={t("aiAssistant.chat.actions.like")}
-                                >
-                                  <button
-                                    type="button"
-                                    aria-label={t(
-                                      "aiAssistant.chat.actions.like",
-                                    )}
-                                  >
-                                    <LikeOutlined />
-                                  </button>
-                                </Tooltip>
-                                <Tooltip
-                                  title={t("aiAssistant.chat.actions.dislike")}
-                                >
-                                  <button
-                                    type="button"
-                                    aria-label={t(
-                                      "aiAssistant.chat.actions.dislike",
-                                    )}
-                                  >
-                                    <DislikeOutlined />
-                                  </button>
-                                </Tooltip>
-                                <Tooltip
-                                  title={t(
-                                    "aiAssistant.chat.actions.regenerate",
-                                  )}
-                                >
-                                  <button
-                                    type="button"
-                                    aria-label={t(
-                                      "aiAssistant.chat.actions.regenerate",
-                                    )}
-                                  >
-                                    <ReloadOutlined />
-                                  </button>
-                                </Tooltip>
+                                {!isTranslationMode ? (
+                                  <>
+                                    <Tooltip
+                                      title={t(
+                                        "aiAssistant.chat.actions.quote",
+                                      )}
+                                    >
+                                      <button
+                                        type="button"
+                                        aria-label={t(
+                                          "aiAssistant.chat.actions.quote",
+                                        )}
+                                        onClick={() =>
+                                          quoteAssistantMessage(item, content)
+                                        }
+                                      >
+                                        <RollbackOutlined />
+                                      </button>
+                                    </Tooltip>
+                                    <Tooltip
+                                      title={t(
+                                        "aiAssistant.chat.actions.regenerate",
+                                      )}
+                                    >
+                                      <button
+                                        type="button"
+                                        aria-label={t(
+                                          "aiAssistant.chat.actions.regenerate",
+                                        )}
+                                      >
+                                        <ReloadOutlined />
+                                      </button>
+                                    </Tooltip>
+                                  </>
+                                ) : null}
                               </div>
                             ) : (
                               <div className="ai-assistant-message__actions">
@@ -2336,15 +3034,17 @@ export const AIAssistant = () => {
                                     <CopyOutlined />
                                   </button>
                                 </Tooltip>
-                                <Tooltip title={t("common.actions.edit")}>
-                                  <button
-                                    type="button"
-                                    aria-label={t("common.actions.edit")}
-                                    onClick={() => startEditingMessage(item)}
-                                  >
-                                    <EditOutlined />
-                                  </button>
-                                </Tooltip>
+                                {!isTranslationMode ? (
+                                  <Tooltip title={t("common.actions.edit")}>
+                                    <button
+                                      type="button"
+                                      aria-label={t("common.actions.edit")}
+                                      onClick={() => startEditingMessage(item)}
+                                    >
+                                      <EditOutlined />
+                                    </button>
+                                  </Tooltip>
+                                ) : null}
                               </div>
                             )}
                             {messageTime ? (
@@ -2380,14 +3080,16 @@ export const AIAssistant = () => {
                       <CopyOutlined />
                       <span>{t("aiAssistant.chat.actions.copy")}</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={quoteSelectedText}
-                      aria-label={t("aiAssistant.chat.actions.quote")}
-                    >
-                      <RollbackOutlined />
-                      <span>{t("aiAssistant.chat.actions.quote")}</span>
-                    </button>
+                    {!isTranslationMode ? (
+                      <button
+                        type="button"
+                        onClick={quoteSelectedText}
+                        aria-label={t("aiAssistant.chat.actions.quote")}
+                      >
+                        <RollbackOutlined />
+                        <span>{t("aiAssistant.chat.actions.quote")}</span>
+                      </button>
+                    ) : null}
                   </div>
                 ) : null}
                 {showScrollToBottom ? (
@@ -2401,7 +3103,7 @@ export const AIAssistant = () => {
                   </button>
                 ) : null}
               </>
-            ) : (
+            ) : isTranslationMode ? null : (
               <>
                 <section className="ai-assistant-hero">
                   <div className="ai-assistant-hero__badge">
@@ -2449,7 +3151,11 @@ export const AIAssistant = () => {
           <div className="ai-assistant-bottom">
             <section
               className="ai-assistant-composer"
-              aria-label={t("aiAssistant.page.composer.label")}
+              aria-label={
+                isTranslationMode
+                  ? t("translationAgent.chat.composerLabel")
+                  : t("aiAssistant.page.composer.label")
+              }
             >
               <input
                 ref={attachmentInputRef}
@@ -2459,7 +3165,7 @@ export const AIAssistant = () => {
                 multiple
                 onChange={handleAttachmentInputChange}
               />
-              {quotedMessage ? (
+              {quotedMessage && !isTranslationMode ? (
                 <div className="ai-assistant-composer__quote">
                   <span className="ai-assistant-composer__quote-icon">
                     <RollbackOutlined />
@@ -2515,9 +3221,11 @@ export const AIAssistant = () => {
                   value={draft}
                   autoSize={{ minRows: 1, maxRows: 4 }}
                   placeholder={
-                    mode === "image"
-                      ? t("aiAssistant.chat.imagePlaceholder")
-                      : t("aiAssistant.page.composer.placeholder")
+                    isTranslationMode
+                      ? t("translationAgent.sourcePlaceholder")
+                      : mode === "image"
+                        ? t("aiAssistant.chat.imagePlaceholder")
+                        : t("aiAssistant.page.composer.placeholder")
                   }
                   onChange={(event) => setDraft(event.target.value)}
                   onPaste={handleComposerPaste}
@@ -2537,18 +3245,22 @@ export const AIAssistant = () => {
                       key: "attach",
                       icon: <PaperClipOutlined />,
                     },
-                    {
-                      key: "tools",
-                      icon: <ToolOutlined />,
-                    },
-                    {
-                      key: "magic",
-                      icon: <ThunderboltOutlined />,
-                    },
-                    {
-                      key: "ideas",
-                      icon: <BulbOutlined />,
-                    },
+                    ...(!isTranslationMode
+                      ? [
+                          {
+                            key: "tools",
+                            icon: <ToolOutlined />,
+                          },
+                          {
+                            key: "magic",
+                            icon: <ThunderboltOutlined />,
+                          },
+                          {
+                            key: "ideas",
+                            icon: <BulbOutlined />,
+                          },
+                        ]
+                      : []),
                   ].map((item) => (
                     <Tooltip
                       key={item.key}
@@ -2572,49 +3284,74 @@ export const AIAssistant = () => {
                   ))}
                 </div>
 
-                <div className="ai-assistant-model-strip">
-                  <span
-                    className="ai-assistant-model-strip__icon"
-                    aria-hidden="true"
-                  >
-                    <RobotOutlined />
-                  </span>
-                  <Select
-                    className="ai-assistant-model-strip__select ai-assistant-model-strip__select--model"
-                    value={selectedModelValue}
-                    showSearch
-                    optionLabelProp="label"
-                    popupMatchSelectWidth={false}
-                    options={modelOptions}
-                    popupClassName="ai-assistant-model-dropdown"
-                    filterOption={(input, option) => {
-                      const keyword = input.toLowerCase();
-                      const label = String(option?.label || "").toLowerCase();
-                      const providerName = String(
-                        (option as { providerName?: string })?.providerName ||
-                          "",
-                      ).toLowerCase();
-                      return (
-                        label.includes(keyword) ||
-                        providerName.includes(keyword)
-                      );
-                    }}
-                    onChange={(_, option) => {
-                      const selectedOption = Array.isArray(option)
-                        ? option[0]
-                        : option;
-                      const nextProviderId = (
-                        selectedOption as { providerId?: string }
-                      )?.providerId;
-                      const nextModel = (selectedOption as { model?: string })
-                        ?.model;
+                {!isTranslationMode ? (
+                  <div className="ai-assistant-model-strip">
+                    <span
+                      className="ai-assistant-model-strip__icon"
+                      aria-hidden="true"
+                    >
+                      <RobotOutlined />
+                    </span>
+                    <Select
+                      className="ai-assistant-model-strip__select ai-assistant-model-strip__select--model"
+                      value={selectedModelValue}
+                      showSearch
+                      optionLabelProp="label"
+                      popupMatchSelectWidth={false}
+                      options={modelOptions}
+                      popupClassName="ai-assistant-model-dropdown"
+                      filterOption={(input, option) => {
+                        const keyword = input.toLowerCase();
+                        const label = String(option?.label || "").toLowerCase();
+                        const providerName = String(
+                          (option as { providerName?: string })?.providerName ||
+                            "",
+                        ).toLowerCase();
+                        return (
+                          label.includes(keyword) ||
+                          providerName.includes(keyword)
+                        );
+                      }}
+                      onChange={(_, option) => {
+                        const selectedOption = Array.isArray(option)
+                          ? option[0]
+                          : option;
+                        const nextProviderId = (
+                          selectedOption as { providerId?: string }
+                        )?.providerId;
+                        const nextModel = (selectedOption as { model?: string })
+                          ?.model;
 
-                      if (!nextProviderId || !nextModel) return;
-                      setSelectedProviderId(nextProviderId);
-                      setSelectedModel(nextModel);
-                    }}
-                  />
-                </div>
+                        if (!nextProviderId || !nextModel) return;
+                        setSelectedProviderId(nextProviderId);
+                        setSelectedModel(nextModel);
+                      }}
+                    />
+                  </div>
+                ) : (
+                  <div className="ai-assistant-model-strip ai-assistant-language-strip">
+                    <span
+                      className="ai-assistant-model-strip__icon"
+                      aria-hidden="true"
+                    >
+                      <TranslationOutlined />
+                    </span>
+                    <Select
+                      className="ai-assistant-model-strip__select ai-assistant-model-strip__select--model"
+                      value={translationTargetLanguage}
+                      optionLabelProp="label"
+                      popupMatchSelectWidth={false}
+                      options={targetLanguageOptions}
+                      popupClassName="ai-assistant-model-dropdown"
+                      aria-label={t("translationAgent.targetLanguage")}
+                      onChange={(value) => {
+                        const nextLanguage = value as TranslationTargetLanguage;
+                        setTranslationTargetTouched(true);
+                        void persistTranslationTargetLanguage(nextLanguage);
+                      }}
+                    />
+                  </div>
+                )}
 
                 <div className="ai-assistant-composer__actions">
                   {streamingStatus === "streaming" ||
@@ -2633,7 +3370,11 @@ export const AIAssistant = () => {
                       type="button"
                       className="ai-assistant-composer__send ai-assistant-composer__send--submit"
                       onClick={() => void submitPrompt()}
-                      aria-label={t("common.actions.send")}
+                      aria-label={
+                        isTranslationMode
+                          ? t("translationAgent.actions.translate")
+                          : t("common.actions.send")
+                      }
                     >
                       <span className="ai-assistant-composer__send-core">
                         <UpOutlined />
@@ -2656,7 +3397,7 @@ export const AIAssistant = () => {
             className="ai-assistant-search-modal"
             role="dialog"
             aria-modal="true"
-            aria-label={t("aiAssistant.page.sidebar.searchLabel")}
+            aria-label={sidebarSearchLabel}
             onClick={(event) => event.stopPropagation()}
           >
             <div className="ai-assistant-search-modal__header">
@@ -2667,14 +3408,16 @@ export const AIAssistant = () => {
                   onChange={(event) =>
                     setSearchModalKeyword(event.target.value)
                   }
-                  placeholder={t("aiAssistant.page.searchModal.placeholder")}
+                  placeholder={searchPlaceholder}
                   bordered={false}
                 />
               </div>
             </div>
 
             <p className="ai-assistant-search-modal__label">
-              {t("aiAssistant.page.searchModal.recent")}
+              {isTranslationMode
+                ? t("translationAgent.chat.recent")
+                : t("aiAssistant.page.searchModal.recent")}
             </p>
 
             <div className="ai-assistant-search-modal__list">
@@ -2707,7 +3450,9 @@ export const AIAssistant = () => {
                 ))
               ) : (
                 <div className="ai-assistant-history-panel__empty">
-                  {t("aiAssistant.page.sidebar.empty")}
+                  {isTranslationMode
+                    ? t("translationAgent.chat.noHistory")
+                    : t("aiAssistant.page.sidebar.empty")}
                 </div>
               )}
             </div>

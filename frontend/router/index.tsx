@@ -18,7 +18,6 @@ import {
   StarOutlined,
   CompassOutlined,
   RobotOutlined,
-  TranslationOutlined,
 } from "@ant-design/icons";
 
 // 导入自定义组件
@@ -33,7 +32,6 @@ import {
   Favorites,
   Discover,
   AIAssistant,
-  TranslationAgent,
   TranslationMini,
   Tools,
   LicenseManagement,
@@ -289,16 +287,6 @@ export const routes: AppRoute[] = [
     name: config.routeKeys.aiAssistant.name,
     icon: <RobotOutlined />,
     element: <AIAssistant />,
-    hideInMenu: false,
-    navScope: "global",
-    requiresAuth: true,
-  },
-  {
-    path: config.routeKeys.translationAgent.path,
-    key: config.routeKeys.translationAgent.key,
-    name: config.routeKeys.translationAgent.name,
-    icon: <TranslationOutlined />,
-    element: <TranslationAgent />,
     hideInMenu: false,
     navScope: "global",
     requiresAuth: true,
@@ -587,7 +575,6 @@ export const filterRoutesByAllowedRouteKeys = (
     if (route.key === config.routeKeys.auth.key) return true;
     if (
       route.key === config.routeKeys.aiAssistant.key ||
-      route.key === config.routeKeys.translationAgent.key ||
       route.key === config.routeKeys.translationMini.key ||
       route.key === config.routeKeys.discover.key ||
       route.key === config.routeKeys.discoverImagePrompts.key ||

@@ -4,7 +4,8 @@ export type AiProviderType =
   | "gemini"
   | "openai-compatible";
 
-export type AiConversationMode = "chat" | "image";
+export type AiGenerationMode = "chat" | "image";
+export type AiConversationMode = AiGenerationMode | "translation";
 export type AiMessageRole = "system" | "user" | "assistant";
 export type AiMessageStatus =
   | "pending"
@@ -61,7 +62,7 @@ export interface AiStreamRequest {
   provider: AiProviderConfig;
   model: string;
   imageModel?: string;
-  mode: AiConversationMode;
+  mode: AiGenerationMode;
   prompt: string;
   messages: AiChatMessage[];
 }

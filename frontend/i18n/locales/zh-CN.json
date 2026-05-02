@@ -40,7 +40,6 @@
     "contacts": "通讯录",
     "favorites": "收藏",
     "logout": "退出",
-    "translation-agent": "翻译 Agent",
     "translation-mini": "翻译"
   },
   "workspaceShell": {
@@ -172,6 +171,10 @@
           "plugins": "插件",
           "automations": "自动化"
         },
+        "modeSwitch": {
+          "aiAssistant": "AI 聊天",
+          "translationAgent": "智能翻译"
+        },
         "groups": {
           "recent": "最近",
           "today": "今天",
@@ -281,7 +284,9 @@
       "settings": "模型设置",
       "noHistory": "暂无会话",
       "noModel": "未选择模型",
-      "renamePrompt": "重命名聊天",
+      "renamePlaceholder": "输入会话名称",
+      "renameEmpty": "会话名称不能为空",
+      "renameFailed": "重命名失败",
       "assistant": "AI 助手",
       "you": "我",
       "welcomeTitle": "开始一段 AI 对话",
@@ -315,8 +320,6 @@
         "saveEdit": "保存并重新生成",
         "jumpQuote": "跳转到引用消息",
         "scrollBottom": "跳转到底部",
-        "like": "赞",
-        "dislike": "踩",
         "regenerate": "重新生成"
       },
       "modes": {
@@ -1147,6 +1150,7 @@
       "add": "添加",
       "create": "新建",
       "edit": "编辑",
+      "rename": "重命名",
       "delete": "删除",
       "send": "发送",
       "reset": "重置",
@@ -1649,9 +1653,22 @@
       "delete": "删除记录",
       "loadMore": "查看更多记录"
     },
+    "chat": {
+      "newTranslation": "新建翻译",
+      "searchTranslation": "搜索翻译",
+      "noHistory": "暂无翻译会话",
+      "recent": "最近",
+      "heroTitle": "翻译 Agent",
+      "heroSubtitle": "输入文本，选择目标语言，专注获得译文",
+      "composerLabel": "翻译输入框"
+    },
+    "messages": {
+      "attachmentsTextOnly": "当前仅翻译文本，附件已保留在会话中"
+    },
     "errors": {
       "modelRequired": "请先配置可用的翻译模型",
-      "failed": "翻译失败"
+      "failed": "翻译失败",
+      "textRequired": "请输入要翻译的文本"
     },
     "subtitle": "智能翻译，精准高效",
     "sourceLanguage": "源语言",

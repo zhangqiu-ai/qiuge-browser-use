@@ -40,7 +40,6 @@
     "contacts": "Contacts",
     "favorites": "Favorites",
     "logout": "Logout",
-    "translation-agent": "Translation Agent",
     "translation-mini": "Translate"
   },
   "workspaceShell": {
@@ -172,6 +171,10 @@
           "plugins": "Plugins",
           "automations": "Automations"
         },
+        "modeSwitch": {
+          "aiAssistant": "AI Chat",
+          "translationAgent": "Smart Translation"
+        },
         "groups": {
           "recent": "Recent",
           "today": "Today",
@@ -281,7 +284,9 @@
       "settings": "Model Settings",
       "noHistory": "No conversations",
       "noModel": "No model selected",
-      "renamePrompt": "Rename conversation",
+      "renamePlaceholder": "Enter a conversation name",
+      "renameEmpty": "Conversation name is required",
+      "renameFailed": "Failed to rename conversation",
       "assistant": "AI Assistant",
       "you": "Me",
       "welcomeTitle": "Start an AI conversation",
@@ -315,8 +320,6 @@
         "saveEdit": "Save and regenerate",
         "jumpQuote": "Jump to quoted message",
         "scrollBottom": "Jump to bottom",
-        "like": "Like",
-        "dislike": "Dislike",
         "regenerate": "Regenerate"
       },
       "modes": {
@@ -1147,6 +1150,7 @@
       "add": "Add",
       "create": "Create",
       "edit": "Edit",
+      "rename": "Rename",
       "delete": "Delete",
       "send": "Send",
       "reset": "Reset",
@@ -1616,9 +1620,22 @@
       "delete": "Delete record",
       "loadMore": "View more records"
     },
+    "chat": {
+      "newTranslation": "New translation",
+      "searchTranslation": "Search translations",
+      "noHistory": "No translation sessions",
+      "recent": "Recent",
+      "heroTitle": "Translation Agent",
+      "heroSubtitle": "Enter text, choose a target language, and get the translation",
+      "composerLabel": "Translation input"
+    },
+    "messages": {
+      "attachmentsTextOnly": "Only text is translated for now. Attachments stay in the session."
+    },
     "errors": {
       "modelRequired": "Configure an available translation model first",
-      "failed": "Translation failed"
+      "failed": "Translation failed",
+      "textRequired": "Enter text to translate"
     },
     "subtitle": "Smart translation, precise and fast",
     "sourceLanguage": "Source Language",

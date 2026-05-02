@@ -276,19 +276,9 @@ export const TranslationAgent = ({ mini = false }: TranslationAgentProps) => {
           max_entries: settingsRef.current.cacheMaxEntries,
         });
       }
-      await translationApi.createRecord({
-        source_text: source,
-        translated_text: finalText,
-        source_language: sourceLang,
-        target_language: target,
-        provider_id: selectedProvider.id,
-        model: selectedModel,
-        from_cache: cacheHit,
-      });
       await persistLastTarget(target);
-      await loadHistory();
     },
-    [loadHistory, persistLastTarget, selectedModel, selectedProvider],
+    [persistLastTarget, selectedModel, selectedProvider],
   );
 
   const runTranslation = useCallback(

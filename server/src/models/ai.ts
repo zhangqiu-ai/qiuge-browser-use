@@ -1,4 +1,5 @@
-export type AiConversationMode = "chat" | "image";
+export type AiGenerationMode = "chat" | "image";
+export type AiConversationMode = AiGenerationMode | "translation";
 export type AiMessageRole = "user" | "assistant" | "system";
 export type AiMessageStatus =
   | "pending"

@@ -307,7 +307,7 @@ export const handleMiniWindowAction = async (action: string) => {
       if (!mainWindowRef.isVisible()) mainWindowRef.show();
       mainWindowRef.focus();
       await mainWindowRef.webContents.executeJavaScript(
-        `window.location.hash = "#${config.routeKeys.translationAgent.path}"`,
+        `window.location.hash = "#${config.routeKeys.aiAssistant.path}?mode=translation"`,
       );
     }
     miniWindow?.hide();

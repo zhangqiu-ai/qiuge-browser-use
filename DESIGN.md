@@ -26,7 +26,7 @@ Read it before building or redesigning any user-facing screen.
 - Use a restrained color palette built from neutral surfaces plus one clear accent color per screen.
 - In Apple-inspired areas, prefer binary contrast: near-black on dark surfaces and soft light gray on light surfaces.
 - Keep accent blue reserved for interactive states, links, and primary actions.
-- Do not add colored glows, radial halos, bloom layers, or accent-tinted drop shadows by default. They are opt-in effects for explicit waiting, generation, focus, drag, error, or deliberately requested promotional states only.
+- Do not add colored glows, radial halos, bloom layers, or accent-tinted drop shadows by default. They are opt-in effects only when explicitly requested, or for strong state semantics such as focus, drag targets, errors, startup screens, or deliberately requested promotional states.
 - Use restrained rounded geometry, soft borders, layered elevation, and spacious padding instead of dense boxed layouts.
 - Use translucency and blur only when they add depth or separation. Do not overuse glass effects.
 - Favor clear contrast and clean color relationships over highly saturated palettes.
@@ -63,9 +63,9 @@ Read it before building or redesigning any user-facing screen.
 
 - Add motion to clarify state changes, transitions, and affordances, not for decoration.
 - Use motion for hover, press, drawer open/close, modal transitions, list insert/remove, and page-to-page changes.
-- AI-related components may use the `border-beam` package directly for status-specific waiting indicators in thinking, streaming, or generation states. Do not use AI as a reason to give ordinary buttons, inputs, cards, message bubbles, or panels default outer glows.
-- Beam-style effects must be decorative only: keep effect layers non-interactive with `pointer-events: none`, preserve readable content contrast, and avoid blocking text selection, context menus, hover actions, or keyboard focus.
-- When using `border-beam`, route theme, intensity, duration, and reduced-motion behavior through the root theme contract and surrounding semantic tokens; do not let the effect define page structure or interaction behavior.
+- AI-related components must default to stable text or compact neutral status indicators for thinking, streaming, translation, and generation states. Do not use AI as a reason to give ordinary buttons, inputs, cards, message bubbles, or panels default outer glows.
+- Beam-style effects require an explicit design instruction and must be decorative only: keep effect layers non-interactive with `pointer-events: none`, preserve readable content contrast, avoid blocking text selection, context menus, hover actions, or keyboard focus, and never add or remove wrappers that change layout when the effect starts or stops.
+- If an explicit design request uses `border-beam`, route theme, intensity, duration, and reduced-motion behavior through the root theme contract and surrounding semantic tokens; do not let the effect define page structure or interaction behavior.
 - Prefer Motion (`motion.dev`) as the default animation library for React UI transitions and layout motion.
 - Use AutoAnimate when you want low-friction list and content reflow animations with minimal setup.
 - Use React Spring when you need spring physics or highly interactive, physically grounded motion.

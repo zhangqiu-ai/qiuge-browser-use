@@ -128,8 +128,6 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
   const isToolsRoute = shellLocation.pathname === config.routeKeys.tools.path;
   const isAIAssistantRoute =
     shellLocation.pathname === config.routeKeys.aiAssistant.path;
-  const isTranslationAgentRoute =
-    shellLocation.pathname === config.routeKeys.translationAgent.path;
   const isSettingsRoute =
     shellLocation.pathname === config.routeKeys.settings.path;
   const isChatWorkspaceRoute = shellLocation.pathname.startsWith(
@@ -138,7 +136,6 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
   const isFullHeightContentRoute =
     isToolsRoute ||
     isAIAssistantRoute ||
-    isTranslationAgentRoute ||
     isSettingsRoute ||
     isChatWorkspaceRoute;
   const navigate = useNavigate();
