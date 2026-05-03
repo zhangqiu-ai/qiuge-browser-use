@@ -24,6 +24,25 @@ npm run build
 
 This command generates static content into the `build` directory and can be served using any static contents hosting service.
 
+## Admin Console
+
+The site includes a Cloud admin console at:
+
+- Local development: `http://localhost:3000/admin`
+- Production: `https://qiugeapp.zhangqiu.pro/admin`
+
+The admin console connects to:
+
+- Cloud Server: `https://qiuge-cloud-server.zhangqiu-ai.workers.dev`
+
+Login requires both a platform account and the Cloud admin token. The browser stores the Cloud session token and admin token in local storage for the admin console only.
+
+Supported admin operations:
+
+- View the current Cloud account, workspaces, memberships, and subscription snapshot.
+- Create and disable platform Provider Keys.
+- View, create, and update manual account subscriptions.
+
 ## Deployment
 
 The production site is deployed to Cloudflare Pages at:

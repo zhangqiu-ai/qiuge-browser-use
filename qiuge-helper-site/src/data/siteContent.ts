@@ -2,6 +2,7 @@ import { translate } from "@docusaurus/Translate";
 import type { GlyphKind } from "@site/src/components/SiteGlyph";
 
 export type SiteCustomFields = {
+  cloudApiBaseUrl: string;
   currentVersion: string;
   latestReleaseDate: string;
   releaseNotesPath: string;

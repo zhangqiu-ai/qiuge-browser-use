@@ -25,6 +25,7 @@ const currentReleaseNote = fs.existsSync(currentReleaseNotePath)
 const releaseDateMatch = currentReleaseNote.match(/发布日期：([0-9-]+)/);
 const latestReleaseDate = releaseDateMatch?.[1] ?? "2026-04-26";
 const downloadBaseUrl = "http://47.116.21.233:9000/qiuge-helper";
+const cloudApiBaseUrl = "https://qiuge-cloud-server.zhangqiu-ai.workers.dev";
 const windowsInstallerName = `QiuGe-Helper-Setup-${currentVersion}.exe`;
 const windowsDownloadUrl = `${downloadBaseUrl}/${windowsInstallerName}`;
 const releaseSlugByVersion: Record<string, string> = {
@@ -96,6 +97,7 @@ const config: Config = {
 
   customFields: {
     currentVersion,
+    cloudApiBaseUrl,
     latestReleaseDate,
     windowsDownloadUrl,
     windowsInstallerName,
@@ -126,6 +128,7 @@ const config: Config = {
         { to: "/download", label: "下载", position: "left" },
         { to: "/updates", label: "更新", position: "left" },
         { to: "/faq", label: "FAQ", position: "left" },
+        { to: "/admin", label: "后台", position: "right" },
         {
           type: "localeDropdown",
           position: "right",
