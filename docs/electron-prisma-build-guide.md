@@ -59,7 +59,8 @@ Error: Cannot find module '.prisma/client/default'
 
 - 确保在打包前运行了 `prisma generate`。
 - 之前尝试的将 `.prisma` 复制到 `dist-electron` 的步骤可以移除，因为我们现在直接引用 `node_modules` 中的源文件。
-- `prebuild.js` 会删除 `dist-electron/prisma/qiuge_helper.db`，并基于 `server/prisma/migrations/` 重新执行 `prisma migrate deploy` 生成一个全新的空数据库模板。
+- `prebuild.js` 会删除 `dist-electron/prisma/qiuge_helper.db`，并基于 `local_server/prisma/migrations/` 重新执行 `prisma migrate deploy` 生成一个全新的空数据库模板。
+- 本地后端启动时会在开发和生产环境都先检查并应用 `local_server/prisma/migrations/` 中未执行的 migration，再初始化默认数据；避免开发库或用户旧库停留在旧 schema 时，Prisma Client 先查询新字段导致启动失败。
 - 当前仓库已在首个公开版本前将迁移历史重置为单一初始基线迁移，安装包内置数据库因此不会携带旧的历史迁移链或测试数据。
 
 ### 3. 服务器代码调整 (已完成)
@@ -98,6 +99,14 @@ Error: Cannot find module '.prisma/client/default'
 ## 验证结果
 
 通过上述配置，打包后的应用结构中，`resources` 目录下会出现 `node_modules/.prisma` 和 `node_modules/@prisma/client`。Electron 运行时的 Node.js 进程能够成功解析这些外部模块，从而正常启动后端服务器。
+
+本地后端目录已从 `server/` 迁移为 `local_server/`。安装包路径必须保持以下约定：
+
+- 服务器入口：`resources/app.asar/dist-electron/server.cjs`
+- 编译后的本地后端：`resources/app.asar/dist-electron/server/local_server/src/server.js`
+- 内置空数据库模板：`resources/app.asar/dist-electron/prisma/qiuge_helper.db`
+- Prisma schema/migrations：`resources/app.asar/local_server/prisma/`
+- 运行期用户数据库：`app.getPath("userData")/qiuge_helper.db`
 
 ## 常用命令
 
@@ -154,6 +163,6 @@ Error: Cannot find module '.prisma/client/default'
 
 ## 当前迁移基线约束
 
-- 当前 `server/prisma/migrations/` 目录以单一初始基线迁移为起点，用于首个公开版本前的数据库初始化。
+- 当前 `local_server/prisma/migrations/` 目录以单一初始基线迁移为起点，用于首个公开版本前的数据库初始化。
 - 后续 schema 变更必须继续使用 `npm run db:migrate -- --name <migration-name>` 追加新迁移，不能在已有真实用户后再次重写迁移历史。
 - 如果只是希望安装包从零开始，不需要手工清空表；打包流程本身会重新生成空数据库模板。

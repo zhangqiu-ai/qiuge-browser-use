@@ -18,7 +18,7 @@ const __dirname = path.dirname(__filename);
 const rootDir = path.join(__dirname, "..");
 
 // 设置数据库路径环境变量
-const dbPath = path.join(rootDir, "server", "prisma", "qiuge_helper.db");
+const dbPath = path.join(rootDir, "local_server", "prisma", "qiuge_helper.db");
 // eslint-disable-next-line no-undef
 process.env.DATABASE_URL = `file:${dbPath}`;
 // eslint-disable-next-line no-undef
@@ -174,7 +174,7 @@ ensureDir(path.join(rootDir, "logs"));
 console.log("\n🗄️ 生成 Prisma Client...");
 const prismaSchemaPath = path.join(
   rootDir,
-  "server",
+  "local_server",
   "prisma",
   "schema.prisma",
 );
@@ -187,7 +187,7 @@ if (!exec(prismaCommand)) {
 
 // 4. 构建服务器代码
 console.log("\n🔨 构建服务器代码...");
-// const serverSrcDir = path.join(rootDir, "server", "src");
+// const serverSrcDir = path.join(rootDir, "local_server", "src");
 // const serverDistDir = path.join(rootDir, "dist-electron", "server");
 
 // 使用 tsc 编译服务器代码
@@ -200,10 +200,10 @@ if (!exec(tscCommand)) {
 
 // 5. 创建服务器入口文件（CommonJS 格式）
 console.log("\n📝 创建服务器入口文件...");
-// 由于 tsconfig.server.json 包含了 server/src 和 config，输出目录结构会保留层级
-// dist-electron/server/server/src/server.js
+// 由于 tsconfig.server.json 包含了 local_server/src 和 config，输出目录结构会保留层级
+// dist-electron/server/local_server/src/server.js
 const serverEntryContent = `// 服务器入口文件 (CommonJS)
-require('./server/server/src/server.js');
+require('./server/local_server/src/server.js');
 `;
 
 fs.writeFileSync(
@@ -247,7 +247,7 @@ filesToCopy.forEach(({ src, dest }) => {
 
 // 7. 复制 Prisma schema
 console.log("\n🗄️ 复制 Prisma 文件...");
-const prismaSchemaDir = path.join(rootDir, "server", "prisma");
+const prismaSchemaDir = path.join(rootDir, "local_server", "prisma");
 const prismaDestDir = path.join(rootDir, "dist-electron", "prisma");
 
 if (fs.existsSync(prismaSchemaDir)) {

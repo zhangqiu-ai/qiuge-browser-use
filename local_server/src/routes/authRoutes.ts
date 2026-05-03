@@ -18,6 +18,30 @@ const verificationCodes = new Map<
   { code: string; expires: number; email: string }
 >();
 
+interface CloudMeResponse {
+  account: {
+    id: string;
+    email: string;
+    displayName?: string | null;
+    username?: string | null;
+    status: string;
+  };
+  memberships: Array<{
+    id: string;
+    workspaceId: string;
+    roleKey: string;
+    status: string;
+    permissions: string[];
+  }>;
+  subscription: Record<string, unknown> | null;
+  workspaces: Array<{
+    id: string;
+    name: string;
+    workspaceKey: string;
+    status: string;
+  }>;
+}
+
 export class AuthRoutes {
   private router: Router;
   private authService: AuthService;
@@ -74,6 +98,12 @@ export class AuthRoutes {
       apiPaths.auth.login,
       this.upload.none(),
       this.login.bind(this),
+    );
+
+    // 云端平台账号会话绑定到本地工作台成员镜像
+    this.router.post(
+      "/api/v1/auth/cloud-session",
+      this.cloudSession.bind(this),
     );
 
     // 用户登出
@@ -227,6 +257,154 @@ export class AuthRoutes {
     }
   }
 
+  private async cloudSession(req: Request, res: Response) {
+    try {
+      const cloudToken = String(req.body?.cloudToken || "").trim();
+      if (!cloudToken) {
+        return res.status(400).json({ error: "cloudToken 是必填字段" });
+      }
+
+      const cloudApiBaseUrl =
+        String((config as any).cloud?.apiBaseUrl || "").replace(/\/$/, "") ||
+        "https://qiuge-cloud-server.zhangqiu-ai.workers.dev";
+      const cloudResponse = await fetch(`${cloudApiBaseUrl}/api/cloud/me`, {
+        headers: { authorization: `Bearer ${cloudToken}` },
+      });
+      const cloudData = (await cloudResponse.json().catch(() => null)) as
+        | CloudMeResponse
+        | { error?: { message?: string } }
+        | null;
+
+      if (!cloudResponse.ok || !cloudData || !("account" in cloudData)) {
+        const message =
+          cloudData && "error" in cloudData
+            ? cloudData.error?.message
+            : undefined;
+        return res.status(401).json({
+          error: message || "云端账号会话无效，请重新登录",
+        });
+      }
+
+      const membership = cloudData.memberships.find(
+        (item) => item.status === "active",
+      );
+      if (!membership) {
+        return res.status(403).json({
+          error: "云端账号没有可用工作台身份",
+        });
+      }
+
+      const workspace =
+        cloudData.workspaces.find(
+          (item) => item.id === membership.workspaceId,
+        ) || cloudData.workspaces[0];
+      if (!workspace) {
+        return res.status(403).json({
+          error: "云端账号没有可用工作台",
+        });
+      }
+
+      const userService = this.authService.getUserService();
+      const prisma: any = userService.getClient();
+      const displayName =
+        cloudData.account.displayName ||
+        cloudData.account.username ||
+        cloudData.account.email.split("@")[0];
+      const permissions = Array.isArray(membership.permissions)
+        ? membership.permissions
+        : [];
+      const isOwner =
+        membership.roleKey === "owner" || permissions.includes("*");
+      const existingUser = await prisma.user.findFirst({
+        where: {
+          OR: [
+            { account_id: cloudData.account.id },
+            { email: cloudData.account.email },
+          ],
+        },
+        include: { role: true },
+      });
+
+      const userPayload = {
+        account_id: cloudData.account.id,
+        workspace_id: workspace.id,
+        membership_id: membership.id,
+        identity_source: "cloud",
+        cloud_synced_at: new Date(),
+        email: cloudData.account.email,
+        username: cloudData.account.username || cloudData.account.email,
+        nickname: displayName,
+        is_active: cloudData.account.status === "active",
+        is_admin: isOwner,
+        permissions,
+      };
+
+      const user = existingUser
+        ? await prisma.user.update({
+            where: { id: existingUser.id },
+            data: userPayload,
+            include: { role: true },
+          })
+        : await prisma.user.create({
+            data: {
+              ...userPayload,
+              hashed_password: await this.authService.hashPassword(
+                crypto.randomBytes(32).toString("hex"),
+              ),
+            },
+            include: { role: true },
+          });
+
+      await prisma.workspace_membership_cache.upsert({
+        where: { user_id: user.id },
+        update: {
+          account_id: cloudData.account.id,
+          workspace_id: workspace.id,
+          membership_id: membership.id,
+          role_key: membership.roleKey,
+          status: membership.status,
+          permissions: JSON.stringify(permissions),
+          subscription: JSON.stringify(cloudData.subscription || {}),
+          offline_payload: JSON.stringify({
+            account: cloudData.account,
+            workspace,
+          }),
+          synced_at: new Date(),
+        },
+        create: {
+          user_id: user.id,
+          account_id: cloudData.account.id,
+          workspace_id: workspace.id,
+          membership_id: membership.id,
+          role_key: membership.roleKey,
+          status: membership.status,
+          permissions: JSON.stringify(permissions),
+          subscription: JSON.stringify(cloudData.subscription || {}),
+          offline_payload: JSON.stringify({
+            account: cloudData.account,
+            workspace,
+          }),
+        },
+      });
+
+      const tokenResult = await this.authService.issueTokenForUser(user);
+      res.json({
+        username: user.username || user.email,
+        password: "",
+        role: user.role?.name || "",
+        roleId: user.role_id || "",
+        access_token: tokenResult.access_token,
+        user_id: tokenResult.user_id,
+        account_id: cloudData.account.id,
+        workspace_id: workspace.id,
+        membership_id: membership.id,
+      });
+    } catch (error) {
+      console.error("云端会话绑定错误:", error);
+      res.status(500).json({ error: "云端会话绑定失败" });
+    }
+  }
+
   // 用户登出
   private async logout(_: Request, res: Response) {
     try {
@@ -274,11 +452,28 @@ export class AuthRoutes {
         user.is_admin,
         user.is_superuser,
       );
+      const prisma: any = this.authService.getUserService().getClient();
+      const membershipCache =
+        await prisma.workspace_membership_cache.findUnique({
+          where: { user_id: user.id },
+        });
+      const subscriptionSnapshot = (() => {
+        if (!membershipCache?.subscription) return null;
+        try {
+          return JSON.parse(membershipCache.subscription);
+        } catch {
+          return null;
+        }
+      })();
 
       // 直接返回用户信息，匹配前端期望的 UserInfo 结构
       res.json({
         id: user.id,
         email: user.email,
+        account_id: (user as any).account_id || null,
+        workspace_id: (user as any).workspace_id || null,
+        membership_id: (user as any).membership_id || null,
+        identity_source: (user as any).identity_source || "local",
         is_active: user.is_active,
         is_superuser: user.is_superuser,
         is_admin: user.is_admin,
@@ -293,6 +488,7 @@ export class AuthRoutes {
         package_name: currentActivation?.package_name || null,
         permissions: mergedPermissions,
         allowed_route_keys: allowedRouteKeys,
+        subscription: subscriptionSnapshot,
       });
     } catch (error) {
       console.error("获取用户信息错误:", error);

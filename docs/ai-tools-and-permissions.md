@@ -15,7 +15,7 @@
 
 - Tool definition 位于 `shared/ai/tools`。
 - 本地 registry 位于 `electron/ai-runtime/tools`。
-- 云端 registry 位于 `server/src/ai/tools`。
+- 云端 registry 位于 `local_server/src/ai/tools`。
 - 当前 `callTool` 固定返回 shared 错误码 `AI_TOOL_EXECUTION_DISABLED`，避免未完成的写文件、打开文件能力被模型触发。
 - Skill 执行固定返回 `AI_SKILL_EXECUTION_DISABLED`。MCP v1 只列空 registry，不启动外部 server。
 

@@ -7,10 +7,10 @@ import { fileURLToPath } from "url";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const schemaPath = path.join(__dirname, "../server/prisma/schema.prisma");
+const schemaPath = path.join(__dirname, "../local_server/prisma/schema.prisma");
 const extensionPath = path.join(
   __dirname,
-  "../server/src/lib/prismaJsonExtension.ts",
+  "../local_server/src/lib/prismaJsonExtension.ts",
 );
 
 function syncJsonFields() {
@@ -95,7 +95,7 @@ function syncJsonFields() {
   if (regex.test(extensionContent)) {
     extensionContent = extensionContent.replace(regex, newJsonFieldsStr);
     fs.writeFileSync(extensionPath, extensionContent, "utf-8");
-    console.log("✅ 已更新 server/src/lib/prismaJsonExtension.ts");
+    console.log("✅ 已更新 local_server/src/lib/prismaJsonExtension.ts");
   } else {
     console.error("❌ 无法在目标文件中找到 jsonFields 定义进行替换");
     process.exit(1);

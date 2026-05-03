@@ -1,5 +1,7 @@
 import {
+  base64Url,
   hashPassword,
+  hashOpaqueValue,
   jsonText,
   nowIso,
   parseJson,
@@ -12,8 +14,10 @@ import {
 import type {
   AccountRow,
   AuthContext,
+  EmailVerificationCodeRow,
   Env,
   MembershipRow,
+  PasswordResetCodeRow,
   ProviderKeyRow,
   SubscriptionRow,
   WorkspaceRow,
@@ -26,6 +30,12 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
   "Access-Control-Max-Age": "86400",
 };
+
+const defaultMailFrom = "QiuGe Helper <no-reply@qiugeapp.zhangqiu.pro>";
+const emailVerificationTtlMs = 10 * 60 * 1000;
+const passwordResetTtlMs = 10 * 60 * 1000;
+const maxPasswordResetAttempts = 5;
+const maxEmailVerificationAttempts = 5;
 
 function json(data: unknown, init: ResponseInit = {}): Response {
   const headers = new Headers(init.headers);
@@ -58,6 +68,57 @@ function cleanEmail(email: unknown): string {
   return String(email || "")
     .trim()
     .toLowerCase();
+}
+
+function randomNumericCode(): string {
+  const values = new Uint32Array(1);
+  crypto.getRandomValues(values);
+  return String(100000 + (values[0] % 900000));
+}
+
+function randomToken(): string {
+  const values = new Uint8Array(32);
+  crypto.getRandomValues(values);
+  return base64Url(values);
+}
+
+async function passwordResetCodeHash(
+  email: string,
+  resetToken: string,
+  code: string,
+  env: Env,
+): Promise<string> {
+  return hashOpaqueValue(
+    `password-reset-code:${email}:${resetToken}:${code}`,
+    env,
+  );
+}
+
+async function passwordResetTokenHash(
+  resetToken: string,
+  env: Env,
+): Promise<string> {
+  return hashOpaqueValue(`password-reset-token:${resetToken}`, env);
+}
+
+async function emailVerificationCodeHash(
+  purpose: string,
+  email: string,
+  verificationToken: string,
+  code: string,
+  env: Env,
+): Promise<string> {
+  return hashOpaqueValue(
+    `email-verification-code:${purpose}:${email}:${verificationToken}:${code}`,
+    env,
+  );
+}
+
+async function emailVerificationTokenHash(
+  verificationToken: string,
+  env: Env,
+): Promise<string> {
+  return hashOpaqueValue(`email-verification-token:${verificationToken}`, env);
 }
 
 function publicAccount(row: AccountRow): Record<string, unknown> {
@@ -217,22 +278,174 @@ async function createSession(
   return { token: signed.token, expiresAt };
 }
 
+async function sendVerificationEmail(
+  env: Env,
+  email: string,
+  code: string,
+  options: { subject: string; title: string },
+): Promise<Response | null> {
+  if (!env.RESEND_API_KEY) {
+    return fail(
+      503,
+      "CLOUD_MAIL_NOT_CONFIGURED",
+      "Verification email is not configured.",
+    );
+  }
+
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${env.RESEND_API_KEY}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      from: env.MAIL_FROM || defaultMailFrom,
+      to: [email],
+      subject: options.subject,
+      text: `您的 QiuGe Helper ${options.title}是：${code}。验证码 10 分钟内有效。如非本人操作，请忽略此邮件。`,
+      html: `<p>您的 QiuGe Helper ${options.title}是：</p><p style="font-size:24px;font-weight:700;letter-spacing:4px">${code}</p><p>验证码 10 分钟内有效。如非本人操作，请忽略此邮件。</p>`,
+    }),
+  });
+
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    console.error("Resend verification email failed:", response.status, detail);
+    return fail(
+      502,
+      "CLOUD_MAIL_SEND_FAILED",
+      "Failed to send verification email.",
+    );
+  }
+
+  return null;
+}
+
+async function routeRegisterVerificationRequest(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const input = await body<{ email?: unknown }>(request);
+  const email = cleanEmail(input.email);
+  if (!email) return fail(400, "CLOUD_EMAIL_REQUIRED", "Email is required.");
+
+  const existing = await env.DB.prepare(
+    "SELECT id FROM account WHERE email = ?",
+  )
+    .bind(email)
+    .first();
+  if (existing)
+    return fail(409, "CLOUD_ACCOUNT_EXISTS", "Account already exists.");
+
+  const code = randomNumericCode();
+  const verificationToken = randomToken();
+  const expiresAt = new Date(Date.now() + emailVerificationTtlMs).toISOString();
+  const tokenHash = await emailVerificationTokenHash(verificationToken, env);
+  const codeHash = await emailVerificationCodeHash(
+    "register",
+    email,
+    verificationToken,
+    code,
+    env,
+  );
+
+  await env.DB.prepare(
+    "INSERT INTO email_verification_code (id, email, purpose, code_hash, verification_token_hash, expires_at, created_at) VALUES (?, ?, 'register', ?, ?, ?, ?)",
+  )
+    .bind(randomId("evc"), email, codeHash, tokenHash, expiresAt, nowIso())
+    .run();
+
+  const mailError = await sendVerificationEmail(env, email, code, {
+    subject: "QiuGe Helper 注册验证码",
+    title: "注册验证码",
+  });
+  if (mailError) return mailError;
+
+  return json({ verificationToken, expiresAt });
+}
+
+async function verifyRegisterEmailCode(
+  env: Env,
+  email: string,
+  verificationToken: string,
+  code: string,
+): Promise<Response | EmailVerificationCodeRow> {
+  const tokenHash = await emailVerificationTokenHash(verificationToken, env);
+  const row = await env.DB.prepare(
+    "SELECT * FROM email_verification_code WHERE email = ? AND purpose = 'register' AND verification_token_hash = ? ORDER BY created_at DESC LIMIT 1",
+  )
+    .bind(email, tokenHash)
+    .first<EmailVerificationCodeRow>();
+
+  if (!row || row.used_at) {
+    return fail(
+      400,
+      "CLOUD_EMAIL_VERIFICATION_INVALID",
+      "Invalid or expired verification code.",
+    );
+  }
+  if (new Date(row.expires_at).getTime() <= Date.now()) {
+    return fail(
+      400,
+      "CLOUD_EMAIL_VERIFICATION_EXPIRED",
+      "Verification code has expired.",
+    );
+  }
+  if (row.attempt_count >= maxEmailVerificationAttempts) {
+    return fail(
+      429,
+      "CLOUD_EMAIL_VERIFICATION_LOCKED",
+      "Too many verification attempts.",
+    );
+  }
+
+  const codeHash = await emailVerificationCodeHash(
+    "register",
+    email,
+    verificationToken,
+    code,
+    env,
+  );
+  if (codeHash !== row.code_hash) {
+    await env.DB.prepare(
+      "UPDATE email_verification_code SET attempt_count = attempt_count + 1 WHERE id = ?",
+    )
+      .bind(row.id)
+      .run();
+    return fail(
+      400,
+      "CLOUD_EMAIL_VERIFICATION_INVALID",
+      "Invalid or expired verification code.",
+    );
+  }
+
+  return row;
+}
+
 async function routeAuthRegister(
   request: Request,
   env: Env,
 ): Promise<Response> {
   const input = await body<{
+    verificationCode?: unknown;
+    verificationToken?: unknown;
     email?: unknown;
     password?: unknown;
     displayName?: unknown;
   }>(request);
   const email = cleanEmail(input.email);
   const password = String(input.password || "");
-  if (!email || password.length < 8) {
+  const verificationCode = String(input.verificationCode || "").trim();
+  const verificationToken = String(input.verificationToken || "").trim();
+  if (
+    !email ||
+    password.length < 8 ||
+    !verificationCode ||
+    !verificationToken
+  ) {
     return fail(
       400,
       "CLOUD_REGISTER_INVALID",
-      "Email and an 8+ character password are required.",
+      "Email, verification code and an 8+ character password are required.",
     );
   }
 
@@ -243,6 +456,14 @@ async function routeAuthRegister(
     .first();
   if (existing)
     return fail(409, "CLOUD_ACCOUNT_EXISTS", "Account already exists.");
+
+  const verified = await verifyRegisterEmailCode(
+    env,
+    email,
+    verificationToken,
+    verificationCode,
+  );
+  if (verified instanceof Response) return verified;
 
   const now = nowIso();
   const accountId = randomId("acc");
@@ -269,6 +490,9 @@ async function routeAuthRegister(
     env.DB.prepare(
       "INSERT INTO workspace_membership (id, account_id, workspace_id, role_key, status, permissions, created_at, updated_at) VALUES (?, ?, ?, 'owner', 'active', ?, ?, ?)",
     ).bind(membershipId, accountId, workspaceId, jsonText(["*"]), now, now),
+    env.DB.prepare(
+      "UPDATE email_verification_code SET used_at = ? WHERE id = ?",
+    ).bind(now, verified.id),
   ]);
 
   const account = await getAccountById(env, accountId);
@@ -304,6 +528,122 @@ async function routeAuthLogin(request: Request, env: Env): Promise<Response> {
     token: session.token,
     expiresAt: session.expiresAt,
   });
+}
+
+async function routePasswordResetRequest(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const input = await body<{ email?: unknown }>(request);
+  const email = cleanEmail(input.email);
+  if (!email) return fail(400, "CLOUD_EMAIL_REQUIRED", "Email is required.");
+
+  const account = await env.DB.prepare(
+    "SELECT id FROM account WHERE email = ? AND status = 'active'",
+  )
+    .bind(email)
+    .first<{ id: string }>();
+  if (!account) {
+    return fail(404, "CLOUD_ACCOUNT_NOT_FOUND", "Account not found.");
+  }
+
+  const code = randomNumericCode();
+  const resetToken = randomToken();
+  const expiresAt = new Date(Date.now() + passwordResetTtlMs).toISOString();
+  const tokenHash = await passwordResetTokenHash(resetToken, env);
+  const codeHash = await passwordResetCodeHash(email, resetToken, code, env);
+
+  await env.DB.prepare(
+    "INSERT INTO password_reset_code (id, email, code_hash, reset_token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+  )
+    .bind(randomId("prc"), email, codeHash, tokenHash, expiresAt, nowIso())
+    .run();
+
+  const mailError = await sendVerificationEmail(env, email, code, {
+    subject: "QiuGe Helper 密码重置验证码",
+    title: "密码重置验证码",
+  });
+  if (mailError) return mailError;
+
+  return json({ resetToken, expiresAt });
+}
+
+async function routePasswordResetConfirm(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const input = await body<{
+    code?: unknown;
+    email?: unknown;
+    newPassword?: unknown;
+    resetToken?: unknown;
+  }>(request);
+  const email = cleanEmail(input.email);
+  const code = String(input.code || "").trim();
+  const resetToken = String(input.resetToken || "").trim();
+  const newPassword = String(input.newPassword || "");
+  if (!email || !code || !resetToken || newPassword.length < 8) {
+    return fail(
+      400,
+      "CLOUD_PASSWORD_RESET_INVALID",
+      "Email, code, resetToken and an 8+ character newPassword are required.",
+    );
+  }
+
+  const tokenHash = await passwordResetTokenHash(resetToken, env);
+  const resetRow = await env.DB.prepare(
+    "SELECT * FROM password_reset_code WHERE email = ? AND reset_token_hash = ? ORDER BY created_at DESC LIMIT 1",
+  )
+    .bind(email, tokenHash)
+    .first<PasswordResetCodeRow>();
+  if (!resetRow || resetRow.used_at) {
+    return fail(
+      400,
+      "CLOUD_PASSWORD_RESET_INVALID",
+      "Invalid or expired reset code.",
+    );
+  }
+  if (new Date(resetRow.expires_at).getTime() <= Date.now()) {
+    return fail(
+      400,
+      "CLOUD_PASSWORD_RESET_EXPIRED",
+      "Password reset code has expired.",
+    );
+  }
+  if (resetRow.attempt_count >= maxPasswordResetAttempts) {
+    return fail(
+      429,
+      "CLOUD_PASSWORD_RESET_LOCKED",
+      "Too many password reset attempts.",
+    );
+  }
+
+  const codeHash = await passwordResetCodeHash(email, resetToken, code, env);
+  if (codeHash !== resetRow.code_hash) {
+    await env.DB.prepare(
+      "UPDATE password_reset_code SET attempt_count = attempt_count + 1 WHERE id = ?",
+    )
+      .bind(resetRow.id)
+      .run();
+    return fail(
+      400,
+      "CLOUD_PASSWORD_RESET_INVALID",
+      "Invalid or expired reset code.",
+    );
+  }
+
+  const passwordHash = await hashPassword(newPassword);
+  const now = nowIso();
+  await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE account SET password_salt = ?, password_hash = ?, updated_at = ? WHERE email = ? AND status = 'active'",
+    ).bind(passwordHash.salt, passwordHash.hash, now, email),
+    env.DB.prepare(
+      "UPDATE password_reset_code SET used_at = ? WHERE id = ?",
+    ).bind(now, resetRow.id),
+  ]);
+
+  return json({ ok: true });
 }
 
 async function routeMe(auth: AuthContext, env: Env): Promise<Response> {
@@ -730,10 +1070,25 @@ async function handle(request: Request, env: Env): Promise<Response> {
       storage: "cloudflare-d1",
     });
   }
+  if (
+    request.method === "POST" &&
+    path === "/api/cloud/auth/register-code/request"
+  )
+    return routeRegisterVerificationRequest(request, env);
   if (request.method === "POST" && path === "/api/cloud/auth/register")
     return routeAuthRegister(request, env);
   if (request.method === "POST" && path === "/api/cloud/auth/login")
     return routeAuthLogin(request, env);
+  if (
+    request.method === "POST" &&
+    path === "/api/cloud/auth/password-reset/request"
+  )
+    return routePasswordResetRequest(request, env);
+  if (
+    request.method === "POST" &&
+    path === "/api/cloud/auth/password-reset/confirm"
+  )
+    return routePasswordResetConfirm(request, env);
 
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;

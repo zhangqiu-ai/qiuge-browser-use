@@ -6,8 +6,8 @@
 - 角色权限和用户权限覆盖继续存在，但最终生效权限会受当前已授权模块限制。
 - 登录后返回的 `permissions` 与 `allowed_route_keys` 已经是授权过滤后的结果，前端只按后端结果渲染。
 - 后端模块鉴权与超级管理员鉴权只作用于各自模块接口前缀，不会再跨路由误拦截其他业务接口。
-- 模块授权改为由 [server/src/config/invitationCodes.ts](/Users/feature/code/qiuge-helper/server/src/config/invitationCodes.ts) 中的邀请码配置决定，每个邀请码映射一个模块包。
-- 实际邀请码码值由脚本生成并落盘到 [generatedInvitationCodes.ts](/Users/feature/code/qiuge-helper/server/src/config/generatedInvitationCodes.ts)，业务配置文件只维护 `free / plus / pro` 三档套餐的模块开关。
+- 模块授权改为由 [local_server/src/config/invitationCodes.ts](/Users/feature/code/qiuge-helper/local_server/src/config/invitationCodes.ts) 中的邀请码配置决定，每个邀请码映射一个模块包。
+- 实际邀请码码值由脚本生成并落盘到 [generatedInvitationCodes.ts](/Users/feature/code/qiuge-helper/local_server/src/config/generatedInvitationCodes.ts)，业务配置文件只维护 `free / plus / pro` 三档套餐的模块开关。
 - 本地数据库保存邀请码激活历史与当前生效状态，用于核对当前安装实例启用了哪个邀请码、对应哪些模块。
 - 当前安装实例的模块启用状态由系统根据当前生效的邀请码自动汇总到运行时快照表，不再人工逐项维护。
 
@@ -35,7 +35,7 @@
 - 套餐模块配置已改为按子模块布尔开关维护，不再只支持“工作任务 / 模具管理 / 业务管理”这类粗粒度开关。
 - 工作任务已拆分为 `常规任务` 与 `循环任务` 两个独立授权模块；模具、业务、产品、合作方、材料、后台管理、聊天等分组也都可按子页面分别开关。
 - 前端菜单和首屏跳转严格以后端返回的 `allowed_route_keys` 为准，不再因为共享权限码把未授权子模块误显示出来。
-- `免费`、`PLUS`、`PRO` 仍保留为邀请码档位名，但每档实际开放哪些子模块，以 [server/src/config/invitationCodes.ts](/Users/feature/code/qiuge-helper/server/src/config/invitationCodes.ts) 中的布尔配置为准。
+- `免费`、`PLUS`、`PRO` 仍保留为邀请码档位名，但每档实际开放哪些子模块，以 [local_server/src/config/invitationCodes.ts](/Users/feature/code/qiuge-helper/local_server/src/config/invitationCodes.ts) 中的布尔配置为准。
 - 当前激活的邀请码虽然会落库保存，但应用启动、重新同步模块状态、读取当前授权信息时，系统都会按当前代码中的邀请码配置自动刷新该快照；修改套餐开关后，不需要重新生成邀请码。
 - 新邀请码通过 `npm run invitation:generate` 增量生成并写入邀请码文件，已生成和已售出的码值会被保留。
 

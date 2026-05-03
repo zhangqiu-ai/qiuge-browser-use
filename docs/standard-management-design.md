@@ -496,7 +496,7 @@ await window.electron.ipcRenderer.invoke("standard:content:write", {
 
 ## 八、权限设计
 
-扩展 `server/src/models/role.ts` 中的权限枚举：
+扩展 `local_server/src/models/role.ts` 中的权限枚举：
 
 ```typescript
 // 标准管理权限
@@ -546,7 +546,7 @@ STANDARD_EXPORT = "standard:export",
 ## 十、文件结构
 
 ```
-server/src/
+local_server/src/
 ├── models/
 │   └── standard.ts                    # 标准模型定义
 ├── services/

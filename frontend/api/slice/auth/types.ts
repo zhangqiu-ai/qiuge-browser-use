@@ -13,12 +13,19 @@ export interface UserLoginResponse {
   roleId: string;
   access_token: string;
   user_id: string;
+  account_id?: string;
+  workspace_id?: string;
+  membership_id?: string;
 }
 
 // 用户信息（与后端 UserPublic 对齐）
 export interface UserInfo {
   id: string;
   email: string;
+  account_id?: string | null;
+  workspace_id?: string | null;
+  membership_id?: string | null;
+  identity_source?: string;
   is_active: boolean;
   is_superuser: boolean;
   is_admin?: boolean; // 添加这个字段
@@ -33,6 +40,7 @@ export interface UserInfo {
   package_name?: string | null;
   permissions: string[];
   allowed_route_keys?: string[];
+  subscription?: Record<string, unknown> | null;
 }
 
 // 更新用户信息
@@ -73,10 +81,11 @@ export interface RegisterCodeResponse {
 export interface SignupRequest {
   email: string;
   password: string;
-  username: string;
-  verification_code: string;
-  verification_token: string;
-  invitation_code?: string; // 邀请码
+  displayName?: string;
+  username?: string;
+  verification_code?: string;
+  verification_token?: string;
+  invitation_code?: string;
 }
 
 // 注册用户信息响应

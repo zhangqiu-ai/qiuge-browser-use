@@ -1,5 +1,6 @@
 // Auth
 export * from "./slice/auth";
+export * from "./slice/cloud-auth";
 
 // System
 export * from "./slice/system";

@@ -22,7 +22,7 @@
       "*": ["*"]
     }
   },
-  "include": ["server/src/**/*", "config/**/*", "shared/**/*"],
+  "include": ["local_server/src/**/*", "config/**/*", "shared/**/*"],
   "exclude": [
     "node_modules",
     "dist",

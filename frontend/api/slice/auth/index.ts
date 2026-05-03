@@ -1,11 +1,11 @@
 import { myAxios } from "../../../common/utils";
 import config from "../../../../config";
+import { cloudAuthApi } from "../cloud-auth";
 
 import type {
   UserInfo,
   UpdateUserInfo,
   RegisterCodeRequest,
-  RegisterCodeResponse,
   SignupRequest,
   SignupUserInfoResponse,
   ResetPasswordRequest,
@@ -17,7 +17,6 @@ import type {
   CheckAvailabilityResponse,
   ValidateInvitationResponse,
 } from "./types";
-import { message } from "antd";
 
 export const authApi = {
   // 登录
@@ -39,6 +38,14 @@ export const authApi = {
   // 登出
   logout: async () => {
     const response = await myAxios.post(config.apiPaths.auth.logout);
+    return response.data;
+  },
+
+  createCloudSession: async (data: { cloudToken: string }) => {
+    const response = await myAxios.post<UserLoginResponse>(
+      "/api/v1/auth/cloud-session",
+      data,
+    );
     return response.data;
   },
 
@@ -104,12 +111,8 @@ export const authApi = {
 
   // 注册验证码
   getRegisterCodeApi: async (data: RegisterCodeRequest) => {
-    console.log("getRegisterCodeApi", data);
-    const response = await myAxios.get<RegisterCodeResponse>(
-      `${config.apiPaths.auth.getRegisterCode}?email=${encodeURIComponent(data.email)}`,
-    );
-    message.success("验证码是：" + response.data.data.verification_code);
-    return response.data;
+    void data;
+    throw new Error("平台注册不需要验证码");
   },
 
   // 注册
@@ -124,20 +127,29 @@ export const authApi = {
 
   // 请求重置密码验证码
   getResetPasswordCodeApi: async (data: ResetPasswordCodeRequest) => {
-    const response = await myAxios.get<ResetPasswordResponse>(
-      `${config.apiPaths.auth.getResetPasswordCode}?email=${encodeURIComponent(data.email)}`,
-    );
-    message.success("验证码是：" + response.data.data.verification_code);
-    return response.data;
+    const response = await cloudAuthApi.requestPasswordReset(data);
+    return {
+      message: "验证码已发送",
+      data: {
+        verification_token: response.resetToken,
+      },
+    } satisfies ResetPasswordResponse;
   },
 
   // 重置密码
   resetPasswordApi: async (data: ResetPasswordRequest) => {
-    const response = await myAxios.post<ResetPasswordResponse>(
-      config.apiPaths.auth.resetPassword,
-      data,
-    );
-    return response.data;
+    await cloudAuthApi.confirmPasswordReset({
+      email: data.email,
+      code: data.code,
+      resetToken: data.verification_token,
+      newPassword: data.new_password,
+    });
+    return {
+      message: "密码已重置",
+      data: {
+        verification_token: data.verification_token,
+      },
+    } satisfies ResetPasswordResponse;
   },
 
   // 检查邮箱可用性

@@ -28,11 +28,11 @@ if (isProd) {
   // 生产环境：
   // 在打包后的 ASAR 中，目录结构通常是：
   // resources/app.asar/dist-electron/server.cjs (入口)
-  // resources/app.asar/dist-electron/server/server/src/env.js (当前文件编译后)
+  // resources/app.asar/dist-electron/server/local_server/src/env.js (当前文件编译后)
   // .env 文件通常被复制到 resources/app.asar/dist-electron/.env
   //
   // 所以我们需要向上找几层。
-  // currentDir (moduleDir) 大概是 .../dist-electron/server/server/src
+  // currentDir (moduleDir) 大概是 .../dist-electron/server/local_server/src
   // 我们需要去 .../dist-electron/.env
 
   // 兼容不同打包结构，优先使用实际存在的 .env 路径
@@ -56,16 +56,16 @@ if (isProd) {
     `[EnvLoader] Development mode detected. Project root: ${projectRoot}`,
   );
 
-  // 1. 尝试加载 server/.env (优先级较高，或者是用户指定的)
-  const serverEnvPath = path.join(projectRoot, "server", ".env");
+  // 1. 尝试加载 local_server/.env (优先级较高，或者是用户指定的)
+  const serverEnvPath = path.join(projectRoot, "local_server", ".env");
   const serverEnvResult = dotenv.config({ path: serverEnvPath });
 
   if (serverEnvResult.error) {
     console.log(
-      `[EnvLoader] server/.env not found or failed to load: ${serverEnvResult.error.message}`,
+      `[EnvLoader] local_server/.env not found or failed to load: ${serverEnvResult.error.message}`,
     );
   } else {
-    console.log(`[EnvLoader] Loaded server/.env`);
+    console.log(`[EnvLoader] Loaded local_server/.env`);
   }
 
   // 2. 尝试加载 .env (根目录)

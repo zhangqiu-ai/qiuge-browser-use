@@ -168,3 +168,16 @@ export async function signSnapshot(
   );
   return base64Url(signature);
 }
+
+export async function hashOpaqueValue(
+  value: string,
+  env: Env,
+): Promise<string> {
+  const key = await importHmacKey(tokenSecret(env));
+  const signature = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    encoder.encode(value),
+  );
+  return base64Url(signature);
+}

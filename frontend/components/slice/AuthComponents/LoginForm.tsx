@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState } from "react";
 import {
   Form,
   Input,
@@ -8,53 +8,22 @@ import {
   Typography,
   Divider,
   Space,
-  message,
 } from "antd";
 import {
   LockOutlined,
   LoginOutlined,
   UserOutlined,
   SettingOutlined,
-  GiftOutlined,
-  CheckCircleOutlined,
-  CloseCircleOutlined,
-  LoadingOutlined,
 } from "@ant-design/icons";
 import { useAuthStore } from "../../../stores";
 import { UserLoginRequest } from "../../../api/slice/auth/types";
 import { BackendServerSettings } from "./BackendServerSettings";
-import { authApi } from "../../../api";
 
 const { Title, Text } = Typography;
 
 interface LoginFormProps {
   onSwitchToRegister: () => void;
   onSwitchToForgotPassword: () => void;
-}
-
-// 防抖 hook
-const useDebounce = <T,>(value: T, delay: number): T => {
-  const [debouncedValue, setDebouncedValue] = useState<T>(value);
-
-  useEffect(() => {
-    const handler = setTimeout(() => {
-      setDebouncedValue(value);
-    }, delay);
-
-    return () => {
-      clearTimeout(handler);
-    };
-  }, [value, delay]);
-
-  return debouncedValue;
-};
-
-// 验证状态类型
-type ValidationStatus = "idle" | "validating" | "success" | "error";
-
-interface FieldValidation {
-  status: ValidationStatus;
-  message: string;
 }
 
 export const LoginForm = ({
@@ -67,145 +36,17 @@ export const LoginForm = ({
 
   const login = useAuthStore((state) => state.login);
 
-  const [invitationInput, setInvitationInput] = useState("");
-  const [invitationValidation, setInvitationValidation] =
-    useState<FieldValidation>({
-      status: "idle",
-      message: "",
-    });
-
-  const debouncedInvitation = useDebounce(invitationInput, 300);
-
-  // 验证邀请码（调用后端 API）
-  const checkInvitationCodeApi = useCallback(async (code: string) => {
-    if (!code) {
-      setInvitationValidation({ status: "idle", message: "" });
-      return;
-    }
-
-    // 前端基础格式验证
-    if (!/^[A-Z0-9]{12}$/.test(code)) {
-      if (code.length < 12) {
-        setInvitationValidation({ status: "idle", message: "" });
-      } else {
-        setInvitationValidation({
-          status: "error",
-          message: "邀请码格式不正确，必须是12位字母或数字",
-        });
-      }
-      return;
-    }
-
-    setInvitationValidation({ status: "validating", message: "验证中..." });
-
-    try {
-      const result = await authApi.validateInvitationCode(code);
-
-      if (!result.valid) {
-        setInvitationValidation({
-          status: "error",
-          message: result.message,
-        });
-        return;
-      }
-
-      setInvitationValidation({
-        status: "success",
-        message: result.message,
-      });
-    } catch (error: any) {
-      console.error("验证邀请码错误:", error);
-      setInvitationValidation({
-        status: "idle",
-        message: "",
-      });
-    }
-  }, []);
-
-  // 监听防抖后的邀请码变化
-  useEffect(() => {
-    if (debouncedInvitation) {
-      checkInvitationCodeApi(debouncedInvitation);
-      return;
-    }
-    setInvitationValidation({ status: "idle", message: "" });
-  }, [debouncedInvitation, checkInvitationCodeApi]);
-
-  // 获取验证状态图标
-  const getValidationIcon = (validation: FieldValidation) => {
-    switch (validation.status) {
-      case "validating":
-        return <LoadingOutlined className="text-blue-500" spin />;
-      case "success":
-        return <CheckCircleOutlined className="text-green-500" />;
-      case "error":
-        return <CloseCircleOutlined className="text-red-500" />;
-      default:
-        return null;
-    }
-  };
-
-  // 获取验证状态提示
-  const getValidationHelp = (validation: FieldValidation) => {
-    if (validation.status === "idle") return undefined;
-    return (
-      <span
-        className={
-          validation.status === "error"
-            ? "text-red-500"
-            : validation.status === "success"
-              ? "text-green-500"
-              : "text-blue-500"
-        }
-      >
-        {validation.message}
-      </span>
-    );
-  };
-
-  // 获取验证状态
-  const getValidateStatus = (validation: FieldValidation) => {
-    switch (validation.status) {
-      case "validating":
-        return "validating";
-      case "success":
-        return "success";
-      case "error":
-        return "error";
-      default:
-        return undefined;
-    }
-  };
-
-  const onFinish = async (
-    values: UserLoginRequest & { invitationCode?: string },
-  ) => {
-    const invitationCode = values.invitationCode?.trim() || "";
-
-    if (invitationCode && invitationValidation.status !== "success") {
-      message.error("请输入有效的邀请码");
-      return;
-    }
-
+  const onFinish = async (values: UserLoginRequest) => {
     setLoading(true);
     try {
-      const success = await login({
-        username: values.username,
+      await login({
+        username: values.username.trim(),
         password: values.password,
-        invitation_code: invitationCode || undefined,
       });
-      if (!success) {
-        // Error message already shown in the store logic
-      }
     } finally {
       setLoading(false);
     }
   };
-
-  // 判断是否可以提交
-  const canSubmit =
-    invitationInput.trim().length === 0 ||
-    invitationValidation.status === "success";
 
   return (
     <div className="max-w-md w-full mx-auto">
@@ -223,7 +64,7 @@ export const LoginForm = ({
           <Title level={2} className="m-0">
             欢迎登录
           </Title>
-          <Text type="secondary">请输入您的账号和密码</Text>
+          <Text type="secondary">使用平台账号邮箱登录</Text>
         </div>
 
         <Form
@@ -235,39 +76,18 @@ export const LoginForm = ({
           layout="vertical"
         >
           <Form.Item
-            name="invitationCode"
-            validateStatus={getValidateStatus(invitationValidation)}
-            help={getValidationHelp(invitationValidation)}
-            hasFeedback={false}
-          >
-            <Input
-              prefix={
-                <GiftOutlined className="site-form-item-icon text-gray-400" />
-              }
-              suffix={getValidationIcon(invitationValidation)}
-              placeholder="邀请码（可选）"
-              maxLength={12}
-              className="rounded-lg py-2"
-              onChange={(e) => {
-                const value = e.target.value
-                  .replace(/[^a-zA-Z0-9]/g, "")
-                  .toUpperCase();
-                form.setFieldValue("invitationCode", value);
-                setInvitationInput(value);
-              }}
-            />
-          </Form.Item>
-
-          <Form.Item
             name="username"
-            rules={[{ required: true, message: "请输入邮箱或用户名!" }]}
+            rules={[
+              { required: true, message: "请输入邮箱!" },
+              { type: "email", message: "请输入有效的邮箱地址!" },
+            ]}
           >
             <Input
               prefix={
                 <UserOutlined className="site-form-item-icon text-gray-400" />
               }
-              placeholder="邮箱或用户名"
-              autoComplete="username"
+              placeholder="平台账号邮箱"
+              autoComplete="email"
               className="rounded-lg py-2"
             />
           </Form.Item>
@@ -307,7 +127,6 @@ export const LoginForm = ({
               type="primary"
               htmlType="submit"
               loading={loading}
-              disabled={!canSubmit}
               className="w-full h-12 rounded-lg text-lg font-medium"
             >
               <Space>
@@ -348,7 +167,6 @@ export const LoginForm = ({
         </div>
       </Card>
 
-      {/* 服务器入口管理弹窗 */}
       <BackendServerSettings
         visible={showServerSettings}
         onClose={() => setShowServerSettings(false)}

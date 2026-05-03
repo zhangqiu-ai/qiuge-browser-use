@@ -14,7 +14,7 @@ Electron 应用
 │   └── 服务器管理 (自动启动/停止 Node.js 服务器)
 ├── 渲染进程 (frontend/)
 │   └── React + TypeScript UI
-└── Node.js 后端 (server/)
+└── Node.js 后端 (local_server/)
     ├── Express API
     ├── Prisma ORM
     └── WebSocket
@@ -131,13 +131,13 @@ dist_electron/
     "asarUnpack": [
       "node_modules/.prisma/**/*",
       "node_modules/@prisma/**/*",
-      "server/prisma/**/*"
+      "local_server/prisma/**/*"
     ],
     "files": [
       "dist/**/*", // 前端构建产物
       "dist-electron/**/*", // Electron 主进程和服务器代码
       "config/**/*", // 配置文件
-      "server/prisma/**/*", // Prisma schema
+      "local_server/prisma/**/*", // Prisma schema
       "node_modules/.prisma/**/*", // Prisma Client
       "node_modules/@prisma/client/**/*"
     ]
@@ -158,7 +158,7 @@ dist_electron/
 
 - `dist/**/*`: 前端构建的静态资源
 - `dist-electron/**/*`: 编译后的 Electron 和服务器代码
-- `server/prisma/**/*`: 数据库 schema 文件
+- `local_server/prisma/**/*`: 数据库 schema 文件
 - Prisma 相关文件：确保数据库客户端正常工作
 
 ## 环境变量
@@ -213,9 +213,10 @@ npm run db:migrate
 
 打包后的应用使用 SQLite 数据库：
 
-- 数据库文件位置: `server/prisma/qiuge_helper.db`
-- 首次运行时自动创建
-- 用户数据存储在应用目录
+- 安装包内置模板: `dist-electron/prisma/qiuge_helper.db`
+- 运行期用户数据库: `app.getPath("userData")/qiuge_helper.db`
+- Prisma schema/migrations 打包路径: `local_server/prisma/**/*`
+- 首次运行时从内置模板复制到用户数据目录，后续升级不覆盖已有用户数据库
 
 ## 常见问题
 
@@ -304,7 +305,7 @@ win.webContents.openDevTools();
 
 ### 服务器调试
 
-在 `server/src/server.ts` 中添加断点或日志：
+在 `local_server/src/server.ts` 中添加断点或日志：
 
 ```typescript
 import logger from "./utils/logger";

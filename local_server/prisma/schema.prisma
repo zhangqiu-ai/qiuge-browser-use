@@ -24,6 +24,11 @@ model User {
   hashed_password String
   role_id         String?
   permissions     String   @default("[]") // JSON string
+  account_id      String?
+  workspace_id    String?
+  membership_id   String?
+  identity_source String   @default("local") // local | cloud
+  cloud_synced_at DateTime?
   created_at      DateTime @default(now())
   updated_at      DateTime @updatedAt
 
@@ -44,8 +49,38 @@ model User {
   ai_mcp_servers         Ai_mcp_server[]
   translation_records    Translation_record[]
   translation_caches     Translation_cache[]
+  workspace_membership_cache Workspace_membership_cache?
 
+  @@index([account_id])
+  @@index([workspace_id])
+  @@index([membership_id])
   @@map("users")
+}
+
+/// Cached cloud account membership for the active local workspace.
+model Workspace_membership_cache {
+  id              String   @id @default(uuid())
+  user_id         String   @unique
+  account_id      String
+  workspace_id    String
+  membership_id   String
+  role_key        String
+  status          String   @default("active")
+  permissions     String   @default("[]") // JSON string
+  subscription    String   @default("{}") // JSON string
+  offline_payload String   @default("{}") // JSON string
+  signature       String?
+  expires_at      DateTime?
+  synced_at       DateTime @default(now())
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([account_id])
+  @@index([workspace_id])
+  @@index([membership_id])
+  @@map("workspace_membership_cache")
 }
 
 model Role {

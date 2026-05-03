@@ -3,7 +3,7 @@
 ## 项目结构
 
 ```
-server/
+local_server/
 ├── src/
 │   ├── server.ts             # 主服务器文件
 │   ├── database/
@@ -178,7 +178,7 @@ npm run dev
 确保已创建 `.env` 文件并配置数据库连接：
 
 ```bash
-# server/.env
+# local_server/.env
 DATABASE_URL="file:./qiuge_helper.db"
 ```
 
@@ -227,7 +227,7 @@ npx prisma migrate dev --name your_migration_name
 - 应用迁移到数据库
 - 重新生成 Prisma Client
 
-> 注意：当前仓库已经在首个公开版本前重置过一次 Prisma 基线，`server/prisma/migrations/` 现在从单一 `init` 迁移开始。后续如果再调整 schema，应继续追加新迁移，不要再次删除或改写历史。
+> 注意：当前仓库已经在首个公开版本前重置过一次 Prisma 基线，`local_server/prisma/migrations/` 现在从单一 `init` 迁移开始。后续如果再调整 schema，应继续追加新迁移，不要再次删除或改写历史。
 
 #### 5. 应用生产环境迁移
 

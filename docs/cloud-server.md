@@ -7,14 +7,17 @@
 - 运行时：Cloudflare Worker。
 - 数据库：Cloudflare D1，绑定名固定为 `DB`。
 - 配置：`cloud_server/wrangler.jsonc`。
-- Schema：`cloud_server/migrations/0001_init.sql`。
+- Schema：`cloud_server/migrations/0001_init.sql` 和后续 D1 migration。
 
 本阶段不再使用 Express、Prisma 或文件存储作为云端服务实现。`local_server/` 不能直连 D1，只能通过 `/api/cloud/*` 调用云端 API。
 
 ## 核心接口
 
-- `POST /api/cloud/auth/register`：创建平台账号，并自动创建默认工作台和 owner membership。
+- `POST /api/cloud/auth/register-code/request`：请求平台注册邮箱验证码，返回一次性 `verificationToken`。
+- `POST /api/cloud/auth/register`：校验邮箱验证码后创建平台账号，并自动创建默认工作台和 owner membership。
 - `POST /api/cloud/auth/login`：平台账号登录。
+- `POST /api/cloud/auth/password-reset/request`：请求密码重置验证码，返回一次性 `resetToken`。
+- `POST /api/cloud/auth/password-reset/confirm`：使用邮箱、验证码、`resetToken` 和新密码完成密码重置。
 - `POST /api/cloud/auth/refresh`：刷新云端 session。
 - `GET /api/cloud/me`：返回账号、工作台、membership 和订阅快照。
 - `GET /api/cloud/workspaces`：返回当前账号可访问的工作台。
@@ -39,6 +42,23 @@
 - 管理能力：查看当前账号、工作台、membership、订阅快照；创建和停用 Provider Key；查看、创建和更新账号订阅。
 
 后台是 Docusaurus 静态页面，不连接本地 `local_server/`，也不直连 D1；所有管理动作都通过 `/api/cloud/*` 完成。
+
+## 桌面端平台账号
+
+桌面端注册、登录、忘记密码和重置密码都通过 `cloud_server` 完成。普通用户注册需要邮箱验证码、邮箱、密码和可选显示名称，不需要 Admin Token 或邀请码。
+
+云端认证成功后，桌面端会调用本机 `local_server` 的 `POST /api/v1/auth/cloud-session`，用 cloud token 校验 `/api/cloud/me`，再创建或更新本地 `users` 工作台成员镜像和 `workspace_membership_cache`。本地业务 API 继续使用本地 JWT 和 `/api/v1/*` 路径。
+
+如果云端注册或登录成功但 `local_server` 未启动，客户端必须提示“平台账号已创建/登录成功，但本地功能服务未启动，请重新打开应用或检查本地服务”，避免把本地连接失败误报为平台注册失败。
+
+## 邮件配置
+
+密码重置验证码通过 Resend 发送。Worker 需要以下配置：
+
+- `RESEND_API_KEY`：Cloudflare Worker secret，Resend API Key。
+- `MAIL_FROM`：发件人，默认 `QiuGe Helper <no-reply@qiugeapp.zhangqiu.pro>`，该域名必须先在 Resend 完成验证。
+
+未配置 `RESEND_API_KEY` 时，验证码请求返回 `CLOUD_MAIL_NOT_CONFIGURED`，不会回退到本地接口。自有发件域名未验证时，Resend 会拒绝 `no-reply@qiugeapp.zhangqiu.pro` 发信，接口返回 `CLOUD_MAIL_SEND_FAILED`；`onboarding@resend.dev` 只适合临时发给 Resend 账号自己的邮箱，不能作为普通用户验证码发件人。
 
 ## Key 下发约束
 

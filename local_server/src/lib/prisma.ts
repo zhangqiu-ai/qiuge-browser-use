@@ -21,7 +21,7 @@ const globalForPrisma = globalThis as unknown as {
 const projectRoot = process.cwd();
 const defaultDbPath = path.join(
   projectRoot,
-  "server",
+  "local_server",
   "prisma",
   "qiuge_helper.db",
 );
@@ -56,12 +56,17 @@ const normalizeDatabaseUrl = (rawDatabaseUrl?: string): string | undefined => {
   if (isAbsolutePath) {
     resolvedPath = filePath;
   } else if (
-    filePath.startsWith("./server/prisma/") ||
-    filePath.startsWith("server/prisma/")
+    filePath.startsWith("./local_server/prisma/") ||
+    filePath.startsWith("local_server/prisma/")
   ) {
     resolvedPath = path.resolve(projectRoot, filePath.replace(/^\.\//, ""));
   } else {
-    resolvedPath = path.resolve(projectRoot, "server", "prisma", filePath);
+    resolvedPath = path.resolve(
+      projectRoot,
+      "local_server",
+      "prisma",
+      filePath,
+    );
   }
 
   return `file:${resolvedPath.replace(/\\/g, "/")}${suffix}`;

@@ -7,7 +7,7 @@
 ## 📁 新的文件结构
 
 ```
-electron/server/src/
+electron/local_server/src/
 ├── lib/
 │   └── prisma.ts              # Prisma 客户端实例
 ├── database/
@@ -183,9 +183,9 @@ npm run dev
 
 以下旧文件已被删除，功能已迁移到 Prisma 实现：
 
-- `electron/server/src/database/connection.ts` (旧 SQLite 连接)
-- `electron/server/src/services/userService.ts` (旧用户服务)
-- `electron/server/src/services/roleService.ts` (旧角色服务)
+- `electron/local_server/src/database/connection.ts` (旧 SQLite 连接)
+- `electron/local_server/src/services/userService.ts` (旧用户服务)
+- `electron/local_server/src/services/roleService.ts` (旧角色服务)
 
 ## ✅ 迁移验证
 

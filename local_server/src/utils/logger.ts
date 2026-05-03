@@ -60,7 +60,7 @@ class Logger {
       process.env.LOG_DIR,
       path.join(process.cwd(), "logs"),
       path.join(currentDir, "../../../logs"),
-      path.join(process.cwd(), "server", "logs"),
+      path.join(process.cwd(), "local_server", "logs"),
       path.join(os.homedir(), ".qiuge-helper", "logs"),
     ].filter((candidate): candidate is string => Boolean(candidate));
 

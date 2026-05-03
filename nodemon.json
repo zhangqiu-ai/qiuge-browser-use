@@ -1,14 +1,14 @@
 {
-  "watch": ["server/src/**/*", "config/**/*"],
+  "watch": ["local_server/src/**/*", "config/**/*"],
   "ext": "ts,js,json",
   "ignore": [
-    "server/src/**/*.test.ts",
-    "server/src/**/*.spec.ts",
+    "local_server/src/**/*.test.ts",
+    "local_server/src/**/*.spec.ts",
     "node_modules/**/*",
     "dist/**/*",
     "dist-electron/**/*"
   ],
-  "exec": "tsx server/src/server.ts",
+  "exec": "tsx local_server/src/server.ts",
   "env": {
     "NODE_ENV": "development"
   },

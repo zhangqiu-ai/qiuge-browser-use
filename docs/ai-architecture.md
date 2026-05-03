@@ -6,13 +6,15 @@
 
 - `shared/ai/`：跨端协议层，只放纯 TypeScript 类型、默认 Provider、Agent、Skill、Tool、MCP、Prompt 定义，不依赖 React、Electron、Express 或 Prisma。
 - `electron/ai-runtime/`：本地执行层，负责 BYOK API Key、安全解密、Provider 调用、流式事件、本地 Tools/Skills/MCP 注册骨架。
-- `server/src/ai/`：服务端控制平面和云端预留，负责执行模式决策、订阅代调用预留、usage/tool/skill/mcp 审计数据模型和 repository。
+- `local_server/src/ai/`：服务端控制平面和云端预留，负责执行模式决策、订阅代调用预留、usage/tool/skill/mcp 审计数据模型和 repository。
+- `cloud_server/`：Cloudflare Worker + D1 云端控制面，负责平台账号、订阅、工作台 membership、设备绑定、Provider Key 池、短期 Key 租约和 usage 上报。
 - `frontend/ai/`：前端 AI 调用封装、状态与适配层。AI 助手和翻译启动模型调用前会先进入 `startAiExecution`，解析执行策略并创建 usage 审计记录，再调用兼容 IPC。
 
 ## 当前执行模式
 
 - `auto` 默认解析为 `byok-local`。
 - `byok-local` 使用 Electron 主进程读取本机加密 API Key 后调用 Provider。
+- `managed-direct-unsafe` 使用 `cloud_server` 签发的短期平台 Key 租约，本地短期 vault 缓存后直连 Provider。
 - `managed-cloud` 已有错误码与控制平面预留，但默认未启用实际云端调用。
 
 ## 执行入口

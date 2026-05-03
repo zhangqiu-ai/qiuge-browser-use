@@ -5,7 +5,7 @@ import { fileURLToPath } from "url";
 import { defineConfig } from "prisma/config";
 
 const projectRoot = path.dirname(fileURLToPath(import.meta.url));
-const schemaDir = path.join(projectRoot, "server", "prisma");
+const schemaDir = path.join(projectRoot, "local_server", "prisma");
 const defaultDbPath = path.join(schemaDir, "qiuge_helper.db");
 
 function toSqliteFileUrl(filePath: string, suffix = ""): string {
@@ -60,8 +60,8 @@ function normalizeDatabaseUrl(rawDatabaseUrl?: string): string {
   if (isAbsoluteSqlitePath(filePath)) {
     resolvedPath = filePath;
   } else if (
-    filePath.startsWith("./server/prisma/") ||
-    filePath.startsWith("server/prisma/")
+    filePath.startsWith("./local_server/prisma/") ||
+    filePath.startsWith("local_server/prisma/")
   ) {
     resolvedPath = path.resolve(projectRoot, filePath.replace(/^\.\//, ""));
   } else {
@@ -92,9 +92,9 @@ process.env.DATABASE_URL = databaseUrl;
 ensureSqliteDatabaseFile(databaseUrl);
 
 export default defineConfig({
-  schema: "server/prisma/schema.prisma",
+  schema: "local_server/prisma/schema.prisma",
   migrations: {
-    path: "server/prisma/migrations",
+    path: "local_server/prisma/migrations",
   },
   engine: "classic",
   datasource: {

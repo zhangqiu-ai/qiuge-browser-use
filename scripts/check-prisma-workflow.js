@@ -3,8 +3,8 @@
 
 import { execSync } from "child_process";
 
-const SCHEMA_FILE = "server/prisma/schema.prisma";
-const MIGRATIONS_DIR = "server/prisma/migrations/";
+const SCHEMA_FILE = "local_server/prisma/schema.prisma";
+const MIGRATIONS_DIR = "local_server/prisma/migrations/";
 
 const runGit = (command) => {
   try {

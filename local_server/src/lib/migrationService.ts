@@ -24,13 +24,13 @@ function getMigrationsDir(): string {
 
   if (isPackaged) {
     // 生产环境：从 app.asar 中读取
-    // 根据 package.json 的 build.files 配置，migrations 在 server/prisma/migrations
+    // 根据 package.json 的 build.files 配置，migrations 在 local_server/prisma/migrations
     // 使用 serverManager 传递的 RESOURCES_PATH 环境变量
     const resourcesPath = process.env.RESOURCES_PATH || "";
     return path.join(
       resourcesPath,
       "app.asar",
-      "server",
+      "local_server",
       "prisma",
       "migrations",
     );
@@ -39,7 +39,7 @@ function getMigrationsDir(): string {
   // 开发环境
   return path.join(
     process.env.APP_ROOT || "",
-    "server",
+    "local_server",
     "prisma",
     "migrations",
   );

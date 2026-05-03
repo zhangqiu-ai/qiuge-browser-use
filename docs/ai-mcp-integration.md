@@ -7,7 +7,7 @@
 - 内部 Agent 只识别统一的 `AiToolDefinition`。
 - 外部 MCP tool 必须先通过 `mcpToolAdapter` 转换为内部工具定义。
 - 本地 MCP 入口位于 `electron/ai-runtime/mcp`。
-- 云端 MCP 入口位于 `server/src/ai/mcp`。
+- 云端 MCP 入口位于 `local_server/src/ai/mcp`。
 
 ## 当前状态
 

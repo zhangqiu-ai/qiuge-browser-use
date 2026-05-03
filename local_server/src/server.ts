@@ -2,6 +2,7 @@
 
 import "./env"; // 必须在第一行导入，确保环境变量最先加载
 import express from "express";
+import path from "path";
 
 // WS modules
 import { registerWebSockets } from "./ws";
@@ -117,7 +118,7 @@ class Server {
 
   constructor() {
     this.app = express();
-    // 从 server/.env 文件获取端口，如果没有则使用默认值 8008
+    // 从 local_server/.env 文件获取端口，如果没有则使用默认值 8008
     this.port = parseInt(process.env.BACKEND_PORT || "8008", 10);
     this.db = new DatabaseConnection();
     this.userService = new UserService(this.db.getClient());
@@ -420,42 +421,7 @@ class Server {
         `[Server] RESOURCES_PATH: ${process.env.RESOURCES_PATH || "(未设置)"}`,
       );
 
-      // 在生产环境中自动应用数据库迁移
-      if (process.env.NODE_ENV === "production") {
-        logger.info("🔄 正在检查并应用数据库迁移...");
-        const databaseUrl = process.env.DATABASE_URL;
-        if (databaseUrl) {
-          try {
-            const migrationModule = await import("./lib/migrationService");
-            const migrationResult =
-              await migrationModule.applyMigrations(databaseUrl);
-            logger.info("[Server] 迁移服务加载成功");
-            if (migrationResult.success) {
-              if (migrationResult.applied.length > 0) {
-                logger.info(
-                  `✅ 成功应用 ${migrationResult.applied.length} 个迁移`,
-                );
-                migrationResult.applied.forEach((m) =>
-                  logger.info(`   - ${m}`),
-                );
-              } else {
-                logger.info("✅ 数据库已是最新版本，无需迁移");
-              }
-            } else {
-              logger.error("❌ 数据库迁移失败");
-              migrationResult.failed.forEach((m) => logger.error(`   - ${m}`));
-              throw new Error("数据库迁移失败，已阻止服务器启动");
-            }
-          } catch (migrationError: any) {
-            logger.error(`❌ 数据库迁移异常: ${migrationError.message}`);
-            throw migrationError;
-          }
-        } else {
-          logger.warn("⚠️ DATABASE_URL 未设置，跳过迁移检查");
-        }
-      } else {
-        logger.info("[Server] 非生产环境，跳过自动迁移");
-      }
+      await this.applyDatabaseMigrations();
 
       await this.assertCoreSchemaReady();
 
@@ -585,6 +551,91 @@ class Server {
     return parsed;
   }
 
+  private normalizeSqliteDatabaseUrl(rawDatabaseUrl: string): string {
+    const trimmed = rawDatabaseUrl.trim();
+    if (!trimmed.startsWith("file:")) {
+      return trimmed;
+    }
+
+    const urlBody = trimmed.slice(5);
+    if (!urlBody || urlBody === ":memory:") {
+      return trimmed;
+    }
+
+    const suffixIndex = urlBody.search(/[?#]/);
+    const filePath = suffixIndex >= 0 ? urlBody.slice(0, suffixIndex) : urlBody;
+    const suffix = suffixIndex >= 0 ? urlBody.slice(suffixIndex) : "";
+
+    if (!filePath) {
+      return trimmed;
+    }
+
+    const normalizedRelativePath = filePath.replace(/^\.\//, "");
+    const isAbsolutePath =
+      path.isAbsolute(filePath) || /^[A-Za-z]:[\\/]/.test(filePath);
+    const resolvedPath = isAbsolutePath
+      ? filePath
+      : normalizedRelativePath.startsWith("local_server/prisma/")
+        ? path.resolve(process.cwd(), normalizedRelativePath)
+        : path.resolve(
+            process.cwd(),
+            "local_server",
+            "prisma",
+            normalizedRelativePath,
+          );
+
+    return `file:${resolvedPath.replace(/\\/g, "/")}${suffix}`;
+  }
+
+  private getDatabaseUrlForMigrations(): string {
+    if (process.env.DATABASE_URL?.trim()) {
+      const databaseUrl = this.normalizeSqliteDatabaseUrl(
+        process.env.DATABASE_URL,
+      );
+      process.env.DATABASE_URL = databaseUrl;
+      return databaseUrl;
+    }
+
+    const dbPath = path
+      .join(process.cwd(), "local_server", "prisma", "qiuge_helper.db")
+      .replace(/\\/g, "/");
+    const databaseUrl = `file:${dbPath}`;
+    process.env.DATABASE_URL = databaseUrl;
+    return databaseUrl;
+  }
+
+  private async applyDatabaseMigrations(): Promise<void> {
+    logger.info("🔄 正在检查并应用数据库迁移...");
+    const databaseUrl = this.getDatabaseUrlForMigrations();
+
+    try {
+      const migrationModule = await import("./lib/migrationService");
+      const migrationResult =
+        await migrationModule.applyMigrations(databaseUrl);
+      logger.info("[Server] 迁移服务加载成功");
+      if (migrationResult.success) {
+        if (migrationResult.applied.length > 0) {
+          logger.info(`✅ 成功应用 ${migrationResult.applied.length} 个迁移`);
+          migrationResult.applied.forEach((migrationName) =>
+            logger.info(`   - ${migrationName}`),
+          );
+        } else {
+          logger.info("✅ 数据库已是最新版本，无需迁移");
+        }
+        return;
+      }
+
+      logger.error("❌ 数据库迁移失败");
+      migrationResult.failed.forEach((migrationName) =>
+        logger.error(`   - ${migrationName}`),
+      );
+      throw new Error("数据库迁移失败，已阻止服务器启动");
+    } catch (migrationError: any) {
+      logger.error(`❌ 数据库迁移异常: ${migrationError.message}`);
+      throw migrationError;
+    }
+  }
+
   private async assertCoreSchemaReady(): Promise<void> {
     const requiredTables = [
       "permission_definition",
@@ -593,13 +644,14 @@ class Server {
       "role_permission",
       "system_module_state",
       "user_permission",
+      "workspace_membership_cache",
     ];
     const rows = await this.db.getClient().$queryRawUnsafe<{ name: string }[]>(
       `
       SELECT name
       FROM sqlite_master
       WHERE type = 'table'
-        AND name IN ('permission_definition', 'module_definition', 'invitation_activation', 'role_permission', 'system_module_state', 'user_permission')
+        AND name IN ('permission_definition', 'module_definition', 'invitation_activation', 'role_permission', 'system_module_state', 'user_permission', 'workspace_membership_cache')
       `,
     );
     const existing = new Set(rows.map((row) => row.name));
@@ -609,6 +661,22 @@ class Server {
     if (missing.length > 0) {
       throw new Error(
         `数据库结构未升级完成，缺少表: ${missing.join(", ")}。请重启应用后重试`,
+      );
+    }
+
+    const userColumns = await this.db
+      .getClient()
+      .$queryRawUnsafe<{ name: string }[]>(`PRAGMA table_info("users")`);
+    const existingUserColumns = new Set(userColumns.map((row) => row.name));
+    const missingUserColumns = [
+      "account_id",
+      "workspace_id",
+      "membership_id",
+      "identity_source",
+    ].filter((columnName) => !existingUserColumns.has(columnName));
+    if (missingUserColumns.length > 0) {
+      throw new Error(
+        `数据库结构未升级完成，users 缺少字段: ${missingUserColumns.join(", ")}。请重启应用后重试`,
       );
     }
   }

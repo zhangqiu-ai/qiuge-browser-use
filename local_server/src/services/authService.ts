@@ -64,6 +64,17 @@ export class AuthService {
     };
   }
 
+  async issueTokenForUser(user: any): Promise<TokenResponse> {
+    const token = await this.generateToken(user);
+
+    return {
+      access_token: token,
+      token_type: "bearer",
+      expires_in: this.getTokenExpiration(),
+      user_id: user.id,
+    };
+  }
+
   // 生成 JWT token
   private async generateToken(user: any): Promise<string> {
     const permissionCodes = await this.getUserPermissionCodes(

@@ -2,9 +2,11 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { message } from "antd";
 import { authApi } from "../../api";
+import { cloudAuthApi } from "../../api/slice/cloud-auth";
 import {
   UserInfo,
   UserLoginRequest,
+  UserLoginResponse,
   ResetPasswordRequest,
   SignupRequest,
 } from "../../api/slice/auth/types";
@@ -44,6 +46,22 @@ interface AuthState {
   }) => Promise<boolean>;
 }
 
+const createLocalCloudSession = async (
+  cloudToken: string,
+  actionLabel: "登录" | "注册",
+): Promise<UserLoginResponse> => {
+  try {
+    return await authApi.createCloudSession({ cloudToken });
+  } catch (error: any) {
+    if (error?.code === "ERR_NETWORK") {
+      throw new Error(
+        `平台账号${actionLabel}成功，但本地功能服务未启动，请重新打开应用或检查本地服务`,
+      );
+    }
+    throw error;
+  }
+};
+
 export const useAuthStore = create<AuthState>()(
   persist(
     (set, get) => ({
@@ -61,7 +79,14 @@ export const useAuthStore = create<AuthState>()(
         }
 
         try {
-          const response = await authApi.login(credentials);
+          const cloudSession = await cloudAuthApi.login({
+            email: credentials.username,
+            password: credentials.password,
+          });
+          const response = await createLocalCloudSession(
+            cloudSession.token,
+            "登录",
+          );
 
           if (response && response.access_token) {
             // Set token in axios headers for future requests
@@ -99,7 +124,9 @@ export const useAuthStore = create<AuthState>()(
           console.error("Login error:", error);
           // 提取后端返回的具体错误信息
           const errorMessage =
-            error.response?.data?.error || "登录失败，请检查用户名和密码";
+            error.response?.data?.error ||
+            error.message ||
+            "登录失败，请检查邮箱和密码";
           message.error(errorMessage);
           return false;
         }
@@ -155,21 +182,24 @@ export const useAuthStore = create<AuthState>()(
 
       requestRegisterCode: async (email) => {
         try {
-          const response = await authApi.getRegisterCodeApi({ email });
+          const response = await cloudAuthApi.requestRegisterVerification({
+            email,
+          });
 
-          if (response && response.data.verification_token) {
-            set({ verificationToken: response.data.verification_token });
-            message.success("验证码已发送到您的邮箱");
-            return response.data.verification_token;
+          if (response?.verificationToken) {
+            set({ verificationToken: response.verificationToken });
+            message.success("注册验证码已发送到您的邮箱");
+            return response.verificationToken;
           }
 
           message.error("发送验证码失败");
           return null;
         } catch (error: any) {
           console.error("Request register code error:", error);
-          // 提取后端返回的具体错误信息
           const errorMessage =
-            error.response?.data?.error || "发送验证码失败，请稍后重试";
+            error.response?.data?.error ||
+            error.message ||
+            "发送验证码失败，请稍后重试";
           message.error(errorMessage);
           return null;
         }
@@ -177,13 +207,34 @@ export const useAuthStore = create<AuthState>()(
 
       register: async (data) => {
         try {
-          const response = await authApi.signupApi(data);
+          const cloudSession = await cloudAuthApi.register({
+            displayName: data.displayName || data.username,
+            email: data.email,
+            password: data.password,
+            verificationCode: data.verification_code || "",
+            verificationToken: data.verification_token || "",
+          });
+          const response = await createLocalCloudSession(
+            cloudSession.token,
+            "注册",
+          );
 
-          if (
-            response &&
-            (response.id || response.email || response.username)
-          ) {
-            message.success("注册成功，请登录");
+          if (response && response.access_token) {
+            myAxios.defaults.headers.common["Authorization"] =
+              `Bearer ${response.access_token}`;
+            set({
+              isLoggedIn: false,
+              token: response.access_token,
+              userInfo: null,
+            });
+            await idbManager.putData(
+              "settings",
+              "auth_token",
+              response.access_token,
+            );
+            await persistActiveAuthToCurrentServer();
+            await get().getUserInfo();
+            message.success("注册成功");
             return true;
           }
 
@@ -193,7 +244,9 @@ export const useAuthStore = create<AuthState>()(
           console.error("Register error:", error);
           // 提取后端返回的具体错误信息
           const errorMessage =
-            error.response?.data?.error || "注册失败，请稍后重试";
+            error.response?.data?.error ||
+            error.message ||
+            "注册失败，请稍后重试";
           message.error(errorMessage);
           return false;
         }
@@ -201,12 +254,12 @@ export const useAuthStore = create<AuthState>()(
 
       requestResetCode: async (email) => {
         try {
-          const response = await authApi.getResetPasswordCodeApi({ email });
+          const response = await cloudAuthApi.requestPasswordReset({ email });
 
-          if (response && response.data.verification_token) {
-            set({ verificationToken: response.data.verification_token });
+          if (response?.resetToken) {
+            set({ verificationToken: response.resetToken });
             message.success("重置密码验证码已发送到您的邮箱");
-            return response.data.verification_token;
+            return response.resetToken;
           }
 
           message.error("发送验证码失败");
@@ -215,7 +268,9 @@ export const useAuthStore = create<AuthState>()(
           console.error("Request reset code error:", error);
           // 提取后端返回的具体错误信息
           const errorMessage =
-            error.response?.data?.error || "发送验证码失败，请稍后重试";
+            error.response?.data?.error ||
+            error.message ||
+            "发送验证码失败，请稍后重试";
           message.error(errorMessage);
           return null;
         }
@@ -223,9 +278,14 @@ export const useAuthStore = create<AuthState>()(
 
       resetPassword: async (data) => {
         try {
-          const response = await authApi.resetPasswordApi(data);
+          const response = await cloudAuthApi.confirmPasswordReset({
+            code: data.code,
+            email: data.email,
+            newPassword: data.new_password,
+            resetToken: data.verification_token,
+          });
 
-          if (response && response.message) {
+          if (response?.ok) {
             message.success("密码重置成功，请使用新密码登录");
             return true;
           }
@@ -236,7 +296,9 @@ export const useAuthStore = create<AuthState>()(
           console.error("Reset password error:", error);
           // 提取后端返回的具体错误信息
           const errorMessage =
-            error.response?.data?.error || "密码重置失败，请稍后重试";
+            error.response?.data?.error ||
+            error.message ||
+            "密码重置失败，请稍后重试";
           message.error(errorMessage);
           return false;
         }

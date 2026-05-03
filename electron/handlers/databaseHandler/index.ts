@@ -10,7 +10,7 @@ import log from "../../common/logger";
 
 /**
  * 获取数据库文件路径
- * 开发环境：项目目录下的 server/prisma/qiuge_helper.db
+ * 开发环境：项目目录下的 local_server/prisma/qiuge_helper.db
  * 生产环境：用户数据目录下的 qiuge_helper.db
  */
 const getDatabasePath = (): string => {
@@ -21,7 +21,7 @@ const getDatabasePath = (): string => {
   } else {
     // 开发环境
     const appRoot = process.env.APP_ROOT || process.cwd();
-    return path.join(appRoot, "server", "prisma", "qiuge_helper.db");
+    return path.join(appRoot, "local_server", "prisma", "qiuge_helper.db");
   }
 };
 

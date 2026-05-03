@@ -22,6 +22,8 @@ export interface Env {
   DB: D1Database;
   JWT_ISSUER?: string;
   JWT_SECRET?: string;
+  MAIL_FROM?: string;
+  RESEND_API_KEY?: string;
   ADMIN_TOKEN?: string;
   LEASE_TTL_SECONDS?: string;
   OFFLINE_SNAPSHOT_TTL_SECONDS?: string;
@@ -87,6 +89,29 @@ export interface ProviderKeyRow {
   last_lease_at: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface PasswordResetCodeRow {
+  id: string;
+  email: string;
+  code_hash: string;
+  reset_token_hash: string;
+  expires_at: string;
+  used_at: string | null;
+  attempt_count: number;
+  created_at: string;
+}
+
+export interface EmailVerificationCodeRow {
+  id: string;
+  email: string;
+  purpose: string;
+  code_hash: string;
+  verification_token_hash: string;
+  expires_at: string;
+  used_at: string | null;
+  attempt_count: number;
+  created_at: string;
 }
 
 export interface AuthContext {

@@ -1,4 +1,4 @@
-import { FormEvent, ReactNode, useEffect, useState } from "react";
+import { FormEvent, ReactNode, useCallback, useEffect, useState } from "react";
 import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
 import Layout from "@theme/Layout";
 import type { SiteCustomFields } from "@site/src/data/siteContent";
@@ -149,38 +149,49 @@ export default function AdminPage() {
     );
   }
 
+  const refreshWithSession = useCallback(
+    async (nextSession: Session) => {
+      setLoading(true);
+      setMessage("");
+      try {
+        const headers = {
+          authorization: `Bearer ${nextSession.token}`,
+          "x-qiuge-admin-token": nextSession.adminToken,
+        };
+        const [meData, providerKeyData, subscriptionData] = await Promise.all([
+          parseResponse<CloudMe>(
+            await fetch(`${apiBase}/api/cloud/me`, { headers }),
+          ),
+          parseResponse<{ providerKeys: ProviderKey[] }>(
+            await fetch(`${apiBase}/api/cloud/admin/provider-keys`, {
+              headers,
+            }),
+          ),
+          parseResponse<{ subscriptions: CloudSubscription[] }>(
+            await fetch(`${apiBase}/api/cloud/admin/subscriptions`, {
+              headers,
+            }),
+          ),
+        ]);
+        setMe(meData);
+        setProviderKeys(providerKeyData.providerKeys || []);
+        setSubscriptions(subscriptionData.subscriptions || []);
+        setSubscriptionForm((current) => ({
+          ...current,
+          accountId: current.accountId || meData.account.id,
+        }));
+      } catch (error) {
+        setMessage((error as Error).message);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [apiBase],
+  );
+
   async function refresh(nextSession = session) {
     if (!nextSession) return;
-    setLoading(true);
-    setMessage("");
-    try {
-      const headers = {
-        authorization: `Bearer ${nextSession.token}`,
-        "x-qiuge-admin-token": nextSession.adminToken,
-      };
-      const [meData, providerKeyData, subscriptionData] = await Promise.all([
-        parseResponse<CloudMe>(
-          await fetch(`${apiBase}/api/cloud/me`, { headers }),
-        ),
-        parseResponse<{ providerKeys: ProviderKey[] }>(
-          await fetch(`${apiBase}/api/cloud/admin/provider-keys`, { headers }),
-        ),
-        parseResponse<{ subscriptions: CloudSubscription[] }>(
-          await fetch(`${apiBase}/api/cloud/admin/subscriptions`, { headers }),
-        ),
-      ]);
-      setMe(meData);
-      setProviderKeys(providerKeyData.providerKeys || []);
-      setSubscriptions(subscriptionData.subscriptions || []);
-      setSubscriptionForm((current) => ({
-        ...current,
-        accountId: current.accountId || meData.account.id,
-      }));
-    } catch (error) {
-      setMessage((error as Error).message);
-    } finally {
-      setLoading(false);
-    }
+    await refreshWithSession(nextSession);
   }
 
   useEffect(() => {
@@ -190,11 +201,11 @@ export default function AdminPage() {
     try {
       const stored = JSON.parse(raw) as Session;
       setSession(stored);
-      void refresh(stored);
+      void refreshWithSession(stored);
     } catch {
       window.localStorage.removeItem(sessionKey);
     }
-  }, []);
+  }, [refreshWithSession]);
 
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

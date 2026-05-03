@@ -6,7 +6,7 @@ import process from "node:process";
 const OUTPUT_PATH = resolve(
   process.cwd(),
   process.env.INVITATION_CODES_OUTPUT_PATH ||
-    "server/src/config/generatedInvitationCodes.ts",
+    "local_server/src/config/generatedInvitationCodes.ts",
 );
 
 const PACKAGE_SPECS = [

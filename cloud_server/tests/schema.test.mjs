@@ -3,7 +3,11 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 test("D1 migration contains required cloud account tables", async () => {
-  const sql = await readFile(new URL("../migrations/0001_init.sql", import.meta.url), "utf8");
+  const sql = await Promise.all([
+    readFile(new URL("../migrations/0001_init.sql", import.meta.url), "utf8"),
+    readFile(new URL("../migrations/0002_password_reset_code.sql", import.meta.url), "utf8"),
+    readFile(new URL("../migrations/0003_email_verification_code.sql", import.meta.url), "utf8")
+  ]).then((parts) => parts.join("\n"));
   for (const table of [
     "account",
     "session",
@@ -14,7 +18,9 @@ test("D1 migration contains required cloud account tables", async () => {
     "provider_key_pool",
     "provider_key_lease",
     "usage_report",
-    "offline_auth_snapshot"
+    "offline_auth_snapshot",
+    "password_reset_code",
+    "email_verification_code"
   ]) {
     assert.match(sql, new RegExp(`CREATE TABLE IF NOT EXISTS ${table}`));
   }
