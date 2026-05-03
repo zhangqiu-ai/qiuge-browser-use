@@ -34,6 +34,7 @@
 
 - Cloud Server：`https://qiuge-cloud-server.zhangqiu-ai.workers.dev`
 - 登录方式：平台账号邮箱、密码和 Cloud admin token。
+- 首次使用：可在 `/admin` 的首次创建表单创建平台账号；该账号不等于后台权限，后台操作仍必须提供 Cloud admin token。
 - 本地存储：浏览器 localStorage 只保存后台会话 token 和 admin token，不保存 Provider Key 明文。
 - 管理能力：查看当前账号、工作台、membership、订阅快照；创建和停用 Provider Key；查看、创建和更新账号订阅。
 

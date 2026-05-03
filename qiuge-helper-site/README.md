@@ -37,6 +37,8 @@ The admin console connects to:
 
 Login requires both a platform account and the Cloud admin token. The browser stores the Cloud session token and admin token in local storage for the admin console only.
 
+If no platform account exists yet, use the first setup form on `/admin` to create one. The created account can sign in to Cloud Server, but admin access still requires the Cloud admin token.
+
 Supported admin operations:
 
 - View the current Cloud account, workspaces, memberships, and subscription snapshot.

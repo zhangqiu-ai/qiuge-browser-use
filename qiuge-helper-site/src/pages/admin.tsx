@@ -102,6 +102,11 @@ export default function AdminPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [adminToken, setAdminToken] = useState("");
+  const [registerForm, setRegisterForm] = useState({
+    displayName: "",
+    email: "",
+    password: "",
+  });
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const [me, setMe] = useState<CloudMe | null>(null);
@@ -215,6 +220,35 @@ export default function AdminPage() {
       window.localStorage.setItem(sessionKey, JSON.stringify(nextSession));
       await refresh(nextSession);
       setMessage("登录成功，已连接 cloud_server。");
+    } catch (error) {
+      setMessage((error as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleRegister(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setLoading(true);
+    setMessage("");
+    try {
+      const registered = await parseResponse<{ account: CloudAccount }>(
+        await fetch(`${apiBase}/api/cloud/auth/register`, {
+          body: JSON.stringify({
+            displayName: registerForm.displayName || undefined,
+            email: registerForm.email,
+            password: registerForm.password,
+          }),
+          headers: { "content-type": "application/json" },
+          method: "POST",
+        }),
+      );
+      setEmail(registered.account.email);
+      setPassword(registerForm.password);
+      setRegisterForm({ displayName: "", email: "", password: "" });
+      setMessage(
+        "平台账号已创建，邮箱和密码已填入登录表单。请输入 Admin Token 后登录后台。",
+      );
     } catch (error) {
       setMessage((error as Error).message);
     } finally {
@@ -345,44 +379,117 @@ export default function AdminPage() {
         {message ? <div className="qg-admin-message">{message}</div> : null}
 
         {!session ? (
-          <form
-            className="qg-admin-panel qg-admin-login"
-            onSubmit={handleLogin}
-          >
-            <Field label="平台账号邮箱">
-              <input
-                autoComplete="email"
-                onChange={(event) => setEmail(event.target.value)}
-                required
-                type="email"
-                value={email}
-              />
-            </Field>
-            <Field label="平台账号密码">
-              <input
-                autoComplete="current-password"
-                onChange={(event) => setPassword(event.target.value)}
-                required
-                type="password"
-                value={password}
-              />
-            </Field>
-            <Field label="Admin Token">
-              <input
-                autoComplete="off"
-                onChange={(event) => setAdminToken(event.target.value)}
-                required
-                type="password"
-                value={adminToken}
-              />
-            </Field>
-            <button
-              className="button button--primary button--lg"
-              disabled={loading}
-            >
-              {loading ? "连接中..." : "登录后台"}
-            </button>
-          </form>
+          <div className="qg-admin-auth-grid">
+            <form className="qg-admin-panel" onSubmit={handleLogin}>
+              <div className="qg-admin-panel__head">
+                <div>
+                  <span className="qg-kicker">Sign In</span>
+                  <h2>登录后台</h2>
+                </div>
+              </div>
+              <div className="qg-admin-form">
+                <Field label="平台账号邮箱">
+                  <input
+                    autoComplete="email"
+                    onChange={(event) => setEmail(event.target.value)}
+                    required
+                    type="email"
+                    value={email}
+                  />
+                </Field>
+                <Field label="平台账号密码">
+                  <input
+                    autoComplete="current-password"
+                    onChange={(event) => setPassword(event.target.value)}
+                    required
+                    type="password"
+                    value={password}
+                  />
+                </Field>
+                <Field label="Admin Token">
+                  <input
+                    autoComplete="off"
+                    onChange={(event) => setAdminToken(event.target.value)}
+                    required
+                    type="password"
+                    value={adminToken}
+                  />
+                </Field>
+                <p className="qg-admin-help">
+                  平台账号用于登录 cloud_server；Admin Token
+                  用于确认你有后台管理权限。
+                </p>
+                <button
+                  className="button button--primary button--lg"
+                  disabled={loading}
+                >
+                  {loading ? "连接中..." : "登录后台"}
+                </button>
+              </div>
+            </form>
+
+            <form className="qg-admin-panel" onSubmit={handleRegister}>
+              <div className="qg-admin-panel__head">
+                <div>
+                  <span className="qg-kicker">First Setup</span>
+                  <h2>首次创建平台账号</h2>
+                </div>
+              </div>
+              <div className="qg-admin-form">
+                <Field label="邮箱">
+                  <input
+                    autoComplete="email"
+                    onChange={(event) =>
+                      setRegisterForm({
+                        ...registerForm,
+                        email: event.target.value,
+                      })
+                    }
+                    required
+                    type="email"
+                    value={registerForm.email}
+                  />
+                </Field>
+                <Field label="密码（至少 8 位）">
+                  <input
+                    autoComplete="new-password"
+                    minLength={8}
+                    onChange={(event) =>
+                      setRegisterForm({
+                        ...registerForm,
+                        password: event.target.value,
+                      })
+                    }
+                    required
+                    type="password"
+                    value={registerForm.password}
+                  />
+                </Field>
+                <Field label="显示名称">
+                  <input
+                    onChange={(event) =>
+                      setRegisterForm({
+                        ...registerForm,
+                        displayName: event.target.value,
+                      })
+                    }
+                    placeholder="管理员"
+                    value={registerForm.displayName}
+                  />
+                </Field>
+                <p className="qg-admin-help">
+                  这里创建的是平台账号和默认工作台。创建完成后，仍需回到左侧输入
+                  Admin Token 才能进入后台。
+                </p>
+                <button
+                  className="button button--secondary button--lg"
+                  disabled={loading}
+                >
+                  创建平台账号
+                </button>
+              </div>
+            </form>
+          </div>
         ) : (
           <div className="qg-admin-grid">
             <section className="qg-admin-panel qg-admin-panel--wide">
