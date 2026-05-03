@@ -6,6 +6,8 @@ import type {
   AiMessage,
   AiMessageRole,
   AiMessageStatus,
+  AiUsageCreate,
+  AiUsageUpdate,
 } from "../../../types";
 
 export interface AiConversationListResponse {
@@ -59,6 +61,22 @@ export const aiApi = {
 
   deleteConversation: async (id: string): Promise<void> => {
     await myAxios.delete(`/api/v1/ai/conversations/${id}`);
+  },
+
+  createUsageRecord: async (payload: AiUsageCreate): Promise<any> => {
+    const response = await myAxios.post("/api/v1/ai/usage-records", payload);
+    return response.data;
+  },
+
+  updateUsageRecord: async (
+    id: string,
+    payload: AiUsageUpdate,
+  ): Promise<any> => {
+    const response = await myAxios.patch(
+      `/api/v1/ai/usage-records/${id}`,
+      payload,
+    );
+    return response.data;
   },
 
   createMessage: async (payload: {

@@ -19,7 +19,8 @@ import {
 } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 
-import { translationApi, userSettingApi } from "../../api";
+import { startAiExecution } from "../../ai/client";
+import { aiApi, translationApi, userSettingApi } from "../../api";
 import { UiSelect, type UiSelectOption } from "../../components/ui";
 import {
   AI_MODEL_SETTINGS_KEY,
@@ -34,8 +35,10 @@ import {
   mergeTranslationAgentSettings,
   resolveDefaultTargetLanguage,
 } from "../../config/translationAgent";
+import { TRANSLATION_SYSTEM_PROMPT } from "../../../shared/ai/prompts";
 import { rendererIpc } from "../../ipc";
 import type {
+  AiChatMessage,
   AiModelSettings,
   AiProviderConfig,
   TranslationAgentSettings,
@@ -100,6 +103,42 @@ const isTranslationLanguage = (
 
 const formatCount = (value: string) => `${value.length} / 5000`;
 
+const TRANSLATION_LANGUAGE_LABELS: Record<string, string> = {
+  auto: "Auto",
+  "zh-CN": "Chinese",
+  "en-US": "English",
+  "ja-JP": "Japanese",
+  "ko-KR": "Korean",
+};
+
+const buildTranslationExecutionMessages = ({
+  sourceText,
+  sourceLanguage,
+  targetLanguage,
+}: {
+  sourceText: string;
+  sourceLanguage: TranslationLanguage | string | null;
+  targetLanguage: TranslationLanguage;
+}): AiChatMessage[] => [
+  {
+    role: "system",
+    content: TRANSLATION_SYSTEM_PROMPT,
+  },
+  {
+    role: "user",
+    content: [
+      `Source language: ${
+        TRANSLATION_LANGUAGE_LABELS[sourceLanguage || "auto"] || "Auto"
+      }`,
+      `Target language: ${
+        TRANSLATION_LANGUAGE_LABELS[targetLanguage] || targetLanguage
+      }`,
+      "Text:",
+      sourceText,
+    ].join("\n"),
+  },
+];
+
 interface TranslationAgentProps {
   mini?: boolean;
 }
@@ -124,6 +163,7 @@ export const TranslationAgent = ({ mini = false }: TranslationAgentProps) => {
   const [error, setError] = useState("");
   const [fromCache, setFromCache] = useState(false);
   const activeStreamIdRef = useRef<string | null>(null);
+  const usageRecordIdRef = useRef<string | null>(null);
   const finalTextRef = useRef("");
   const sourceTextRef = useRef("");
   const sourceLanguageRef = useRef<TranslationLanguage>("auto");
@@ -327,16 +367,35 @@ export const TranslationAgent = ({ mini = false }: TranslationAgentProps) => {
 
         const streamId = createStreamId();
         activeStreamIdRef.current = streamId;
-        await rendererIpc.startTranslationStream({
-          streamId,
-          provider: selectedProvider,
-          model: selectedModel,
-          sourceText: source,
-          sourceLanguage: sourceLang,
-          targetLanguage: targetLang,
+        await startAiExecution({
+          channel: "translation",
+          request: {
+            streamId,
+            mode: "auto",
+            agentId: "translation-agent",
+            capability: "translation",
+            provider: selectedProvider,
+            preferredModel: selectedModel,
+            prompt: source,
+            messages: buildTranslationExecutionMessages({
+              sourceText: source,
+              sourceLanguage: sourceLang,
+              targetLanguage: targetLang,
+            }),
+            metadata: {
+              source: "legacy-translation-agent",
+              sourceLanguage: sourceLang,
+              targetLanguage: targetLang,
+              promptVersion: TRANSLATION_PROMPT_VERSION,
+            },
+          },
+          onUsageRecord: (usageRecordId) => {
+            usageRecordIdRef.current = usageRecordId;
+          },
         });
       } catch (requestError: any) {
         setIsTranslating(false);
+        usageRecordIdRef.current = null;
         setError(requestError?.message || t("translationAgent.errors.failed"));
       }
     },
@@ -393,13 +452,50 @@ export const TranslationAgent = ({ mini = false }: TranslationAgentProps) => {
         if (event.type === "done") {
           setIsTranslating(false);
           activeStreamIdRef.current = null;
+          if (usageRecordIdRef.current) {
+            void aiApi
+              .updateUsageRecord(usageRecordIdRef.current, {
+                status: "completed",
+                error: null,
+              })
+              .catch((usageError) => {
+                console.error("[AI] Failed to update usage record", usageError);
+              });
+            usageRecordIdRef.current = null;
+          }
           await finishTranslation(false);
           return;
         }
         if (event.type === "error") {
           setIsTranslating(false);
           activeStreamIdRef.current = null;
+          if (usageRecordIdRef.current) {
+            void aiApi
+              .updateUsageRecord(usageRecordIdRef.current, {
+                status: "failed",
+                error: event.message || t("translationAgent.errors.failed"),
+              })
+              .catch((usageError) => {
+                console.error("[AI] Failed to update usage record", usageError);
+              });
+            usageRecordIdRef.current = null;
+          }
           setError(event.message || t("translationAgent.errors.failed"));
+        }
+        if (event.type === "cancelled") {
+          setIsTranslating(false);
+          activeStreamIdRef.current = null;
+          if (usageRecordIdRef.current) {
+            void aiApi
+              .updateUsageRecord(usageRecordIdRef.current, {
+                status: "cancelled",
+                error: null,
+              })
+              .catch((usageError) => {
+                console.error("[AI] Failed to update usage record", usageError);
+              });
+            usageRecordIdRef.current = null;
+          }
         }
       }),
     [finishTranslation, t],
@@ -458,6 +554,17 @@ export const TranslationAgent = ({ mini = false }: TranslationAgentProps) => {
     if (activeStreamIdRef.current) {
       void rendererIpc.cancelTranslationStream(activeStreamIdRef.current);
       activeStreamIdRef.current = null;
+    }
+    if (usageRecordIdRef.current) {
+      void aiApi
+        .updateUsageRecord(usageRecordIdRef.current, {
+          status: "cancelled",
+          error: null,
+        })
+        .catch((usageError) => {
+          console.error("[AI] Failed to update usage record", usageError);
+        });
+      usageRecordIdRef.current = null;
     }
     setIsTranslating(false);
   };

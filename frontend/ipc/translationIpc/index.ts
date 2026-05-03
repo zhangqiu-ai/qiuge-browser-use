@@ -1,6 +1,8 @@
 import config from "../../../config";
 import type {
+  AiExecutionRequest,
   AiProviderConfig,
+  AiStreamEventEnvelope,
   TranslationLanguage,
 } from "../../types/slice/aiType";
 
@@ -17,14 +19,18 @@ const invokeTranslationIpc = async <T>(channel: string, ...args: unknown[]) => {
 };
 
 export const translationIpc = {
-  startTranslationStream: async (request: {
-    streamId: string;
-    provider: AiProviderConfig;
-    model: string;
-    sourceText: string;
-    sourceLanguage?: TranslationLanguage | string | null;
-    targetLanguage: TranslationLanguage;
-  }) =>
+  startTranslationStream: async (
+    request:
+      | AiExecutionRequest
+      | {
+          streamId: string;
+          provider: AiProviderConfig;
+          model: string;
+          sourceText: string;
+          sourceLanguage?: TranslationLanguage | string | null;
+          targetLanguage: TranslationLanguage;
+        },
+  ) =>
     await invokeTranslationIpc<{ success: boolean; message?: string }>(
       translationKeys.startStream,
       request,
@@ -79,10 +85,7 @@ export const translationIpc = {
   },
 
   onTranslationStreamEvent: (
-    listener: (payload: {
-      streamId: string;
-      event: Record<string, any>;
-    }) => void,
+    listener: (payload: AiStreamEventEnvelope) => void,
   ) => {
     const ipcRenderer = getIpcRenderer();
     if (!ipcRenderer?.on || !ipcRenderer.off) return () => undefined;

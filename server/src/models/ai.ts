@@ -57,3 +57,21 @@ export interface AiAssetCreate {
   model?: string | null;
   metadata?: Record<string, any>;
 }
+
+export interface AiUsageCreate {
+  execution_mode?: "byok-local" | "managed-cloud";
+  capability: string;
+  provider_id?: string | null;
+  model?: string | null;
+  status?: "reserved" | "started" | "completed" | "failed" | "cancelled";
+  metadata?: Record<string, any>;
+}
+
+export interface AiUsageUpdate {
+  status: "reserved" | "started" | "completed" | "failed" | "cancelled";
+  input_tokens?: number | null;
+  output_tokens?: number | null;
+  cost_micros?: number | null;
+  error?: string | null;
+  metadata?: Record<string, any>;
+}

@@ -1,6 +1,8 @@
 import config from "../../../config";
 import type {
+  AiExecutionRequest,
   AiProviderConfig,
+  AiStreamEventEnvelope,
   AiStreamRequest,
 } from "../../types/slice/aiType";
 
@@ -91,16 +93,11 @@ export const aiIpc = {
       provider,
       model,
     ),
-  startAiStream: async (request: AiStreamRequest) =>
+  startAiStream: async (request: AiExecutionRequest | AiStreamRequest) =>
     await invokeAiIpc<ProviderActionResult>(aiKeys.startStream, request),
   cancelAiStream: async (streamId: string) =>
     await invokeAiIpc<ProviderActionResult>(aiKeys.cancelStream, streamId),
-  onAiStreamEvent: (
-    listener: (payload: {
-      streamId: string;
-      event: Record<string, any>;
-    }) => void,
-  ) => {
+  onAiStreamEvent: (listener: (payload: AiStreamEventEnvelope) => void) => {
     const ipcRenderer = getIpcRenderer();
     if (!ipcRenderer?.on || !ipcRenderer.off) {
       return () => undefined;

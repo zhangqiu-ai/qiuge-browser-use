@@ -10,4 +10,7 @@ export * from "./notificationHandler";
 export * from "./databaseHandler";
 export * from "./fileAssistantHandler";
 export * from "./aiHandler";
+export * from "./aiToolHandler";
+export * from "./aiSkillHandler";
+export * from "./aiMcpHandler";
 export * from "./translationHandler";

@@ -41,6 +41,10 @@ const jsonFields: Record<string, string[]> = {
   ai_conversation: ["metadata"],
   ai_message: ["metadata"],
   ai_asset: ["metadata"],
+  ai_usage: ["metadata"],
+  ai_tool_call: ["input", "output", "metadata"],
+  ai_skill_run: ["input", "output", "metadata"],
+  ai_mcp_server: ["config", "metadata"],
   translation_record: ["metadata"],
   translation_cache: ["metadata"],
   chat_message: ["read_by"],
@@ -398,6 +402,68 @@ export const jsonExtension = Prisma.defineExtension((client) => {
         },
       },
       ai_asset: {
+        metadata: {
+          needs: { metadata: true },
+          compute(item) {
+            return safeParse(item.metadata);
+          },
+        },
+      },
+      ai_usage: {
+        metadata: {
+          needs: { metadata: true },
+          compute(item) {
+            return safeParse(item.metadata);
+          },
+        },
+      },
+      ai_tool_call: {
+        input: {
+          needs: { input: true },
+          compute(item) {
+            return safeParse(item.input);
+          },
+        },
+        output: {
+          needs: { output: true },
+          compute(item) {
+            return safeParse(item.output);
+          },
+        },
+        metadata: {
+          needs: { metadata: true },
+          compute(item) {
+            return safeParse(item.metadata);
+          },
+        },
+      },
+      ai_skill_run: {
+        input: {
+          needs: { input: true },
+          compute(item) {
+            return safeParse(item.input);
+          },
+        },
+        output: {
+          needs: { output: true },
+          compute(item) {
+            return safeParse(item.output);
+          },
+        },
+        metadata: {
+          needs: { metadata: true },
+          compute(item) {
+            return safeParse(item.metadata);
+          },
+        },
+      },
+      ai_mcp_server: {
+        config: {
+          needs: { config: true },
+          compute(item) {
+            return safeParse(item.config);
+          },
+        },
         metadata: {
           needs: { metadata: true },
           compute(item) {

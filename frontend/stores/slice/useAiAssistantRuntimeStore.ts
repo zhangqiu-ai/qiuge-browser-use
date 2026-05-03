@@ -32,6 +32,7 @@ export type AiAssistantActiveRun = {
   providerId: string;
   model: string;
   prompt?: string;
+  usageRecordId?: string;
   translation?: TranslationRuntimeCache;
   updatedAt: number;
 };
@@ -44,6 +45,7 @@ interface RegisterAiAssistantRunInput {
   providerId: string;
   model: string;
   prompt?: string;
+  usageRecordId?: string;
   translation?: TranslationRuntimeCache;
 }
 
@@ -51,6 +53,7 @@ interface AiAssistantRuntimeState {
   runs: Record<string, AiAssistantActiveRun>;
   completedRevision: number;
   registerRun: (run: RegisterAiAssistantRunInput) => void;
+  attachUsageRecord: (streamId: string, usageRecordId: string) => void;
   failRun: (streamId: string, errorMessage?: string) => Promise<void>;
   getRunForConversation: (
     conversationId: string,
@@ -99,6 +102,22 @@ const appendRunText = (streamId: string, delta: string) => {
   });
 };
 
+const updateRunUsage = async (
+  run: AiAssistantActiveRun,
+  status: "completed" | "failed" | "cancelled",
+  errorMessage?: string,
+) => {
+  if (!run.usageRecordId) return;
+  try {
+    await aiApi.updateUsageRecord(run.usageRecordId, {
+      status,
+      error: errorMessage || null,
+    });
+  } catch (error) {
+    console.error("[AI] Failed to update usage record", error);
+  }
+};
+
 const finishTextRun = async (
   streamId: string,
   status: "completed" | "failed" | "cancelled",
@@ -116,6 +135,7 @@ const finishTextRun = async (
     status,
     metadata: errorMessage ? { error: errorMessage } : {},
   });
+  await updateRunUsage(run, status, errorMessage);
   markRunCompleted(streamId);
 };
 
@@ -167,6 +187,7 @@ const finishTranslationRun = async (
       ...(errorMessage ? { error: errorMessage } : {}),
     },
   });
+  await updateRunUsage(run, status, errorMessage);
   markRunCompleted(streamId);
 };
 
@@ -196,6 +217,7 @@ const finishImageRun = async (streamId: string, event: Record<string, any>) => {
     status: "completed",
     metadata: asset ? { assetIds: [asset.id] } : { imageUrl: event.imageUrl },
   });
+  await updateRunUsage(run, "completed");
   markRunCompleted(streamId);
 };
 
@@ -290,6 +312,22 @@ export const useAiAssistantRuntimeStore = create<AiAssistantRuntimeState>()(
           },
         },
       }));
+    },
+    attachUsageRecord: (streamId, usageRecordId) => {
+      set((state) => {
+        const run = state.runs[streamId];
+        if (!run) return state;
+        return {
+          runs: {
+            ...state.runs,
+            [streamId]: {
+              ...run,
+              usageRecordId,
+              updatedAt: Date.now(),
+            },
+          },
+        };
+      });
     },
     failRun: async (streamId, errorMessage) => {
       const run = get().runs[streamId];

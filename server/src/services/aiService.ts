@@ -7,11 +7,16 @@ import type {
   AiConversationUpdate,
   AiMessageCreate,
   AiMessageUpdate,
+  AiUsageCreate,
+  AiUsageUpdate,
 } from "../models/ai";
+import {
+  AiAssetRepository,
+  AiConversationRepository,
+  AiMessageRepository,
+  AiUsageRepository,
+} from "../ai/repositories";
 import { getStorageLayout } from "../utils/storagePaths";
-
-const DEFAULT_CONVERSATION_TITLE = "新对话";
-const MAX_TITLE_LENGTH = 80;
 
 const sanitizeFileName = (name: string): string =>
   name
@@ -31,66 +36,28 @@ const resolveExtension = (mimeType: string): string => {
 };
 
 export class AiService {
-  private prisma: any;
+  private conversations: AiConversationRepository;
+  private messages: AiMessageRepository;
+  private assets: AiAssetRepository;
+  private usage: AiUsageRepository;
 
   constructor(prisma: any) {
-    this.prisma = prisma;
+    this.conversations = new AiConversationRepository(prisma);
+    this.messages = new AiMessageRepository(prisma);
+    this.assets = new AiAssetRepository(prisma);
+    this.usage = new AiUsageRepository(prisma);
   }
 
   async listConversations(userId: string, includeArchived = false) {
-    const where: Record<string, any> = { user_id: userId };
-    if (!includeArchived) {
-      where.is_archived = false;
-    }
-
-    const items = await this.prisma.ai_conversation.findMany({
-      where,
-      orderBy: { updated_at: "desc" },
-      include: {
-        messages: {
-          orderBy: { created_at: "desc" },
-          take: 1,
-        },
-      },
-    });
-
-    return { data: items, count: items.length };
+    return await this.conversations.listByUser(userId, includeArchived);
   }
 
   async getConversation(userId: string, conversationId: string) {
-    const conversation = await this.prisma.ai_conversation.findFirst({
-      where: { id: conversationId, user_id: userId },
-      include: {
-        messages: {
-          orderBy: { created_at: "asc" },
-          include: { assets: true },
-        },
-        assets: {
-          orderBy: { created_at: "asc" },
-        },
-      },
-    });
-    if (!conversation) {
-      throw new Error("conversation not found");
-    }
-    return conversation;
+    return await this.conversations.getByUser(userId, conversationId);
   }
 
   async createConversation(userId: string, data: AiConversationCreate) {
-    const title = (data.title || DEFAULT_CONVERSATION_TITLE)
-      .trim()
-      .slice(0, MAX_TITLE_LENGTH);
-
-    return await this.prisma.ai_conversation.create({
-      data: {
-        user_id: userId,
-        title: title || DEFAULT_CONVERSATION_TITLE,
-        provider_id: data.provider_id || null,
-        model: data.model || null,
-        mode: data.mode || "chat",
-        metadata: data.metadata || {},
-      },
-    });
+    return await this.conversations.create(userId, data);
   }
 
   async updateConversation(
@@ -98,49 +65,28 @@ export class AiService {
     conversationId: string,
     data: AiConversationUpdate,
   ) {
-    await this.assertConversationOwner(userId, conversationId);
-
-    const updateData: Record<string, any> = {};
-    if (data.title !== undefined) {
-      updateData.title =
-        data.title.trim().slice(0, MAX_TITLE_LENGTH) ||
-        DEFAULT_CONVERSATION_TITLE;
-    }
-    if (data.is_archived !== undefined)
-      updateData.is_archived = data.is_archived;
-    if (data.provider_id !== undefined)
-      updateData.provider_id = data.provider_id;
-    if (data.model !== undefined) updateData.model = data.model;
-    if (data.mode !== undefined) updateData.mode = data.mode;
-    if (data.status !== undefined) updateData.status = data.status;
-    if (data.metadata !== undefined) updateData.metadata = data.metadata;
-
-    return await this.prisma.ai_conversation.update({
-      where: { id: conversationId },
-      data: updateData,
-    });
+    return await this.conversations.update(userId, conversationId, data);
   }
 
   async deleteConversation(userId: string, conversationId: string) {
-    await this.assertConversationOwner(userId, conversationId);
-    await this.prisma.ai_conversation.delete({ where: { id: conversationId } });
-    return { message: "conversation deleted" };
+    return await this.conversations.delete(userId, conversationId);
+  }
+
+  async createUsageRecord(userId: string, data: AiUsageCreate) {
+    return await this.usage.create(userId, {
+      ...data,
+      status: data.status || "started",
+    });
+  }
+
+  async updateUsageRecord(userId: string, id: string, data: AiUsageUpdate) {
+    return await this.usage.updateByUser(userId, id, data);
   }
 
   async createMessage(userId: string, data: AiMessageCreate) {
-    await this.assertConversationOwner(userId, data.conversation_id);
-    const message = await this.prisma.ai_message.create({
-      data: {
-        conversation_id: data.conversation_id,
-        role: data.role,
-        content: data.content,
-        status: data.status || "completed",
-        provider_id: data.provider_id || null,
-        model: data.model || null,
-        metadata: data.metadata || {},
-      },
-    });
-    await this.touchConversation(data.conversation_id);
+    await this.conversations.assertOwner(userId, data.conversation_id);
+    const message = await this.messages.create(data);
+    await this.conversations.touch(data.conversation_id);
     return message;
   }
 
@@ -149,37 +95,20 @@ export class AiService {
     messageId: string,
     data: AiMessageUpdate,
   ) {
-    const existing = await this.prisma.ai_message.findUnique({
-      where: { id: messageId },
-      include: { conversation: true },
-    });
+    const existing = await this.messages.findWithConversation(messageId);
     if (!existing || existing.conversation.user_id !== userId) {
       throw new Error("message not found");
     }
 
-    const updateData: Record<string, any> = {};
-    if (data.content !== undefined) updateData.content = data.content;
-    if (data.status !== undefined) updateData.status = data.status;
-    if (data.provider_id !== undefined)
-      updateData.provider_id = data.provider_id;
-    if (data.model !== undefined) updateData.model = data.model;
-    if (data.metadata !== undefined) updateData.metadata = data.metadata;
-
     if (data.truncate_after) {
-      await this.prisma.ai_message.deleteMany({
-        where: {
-          conversation_id: existing.conversation_id,
-          id: { not: existing.id },
-          created_at: { gt: existing.created_at },
-        },
-      });
+      await this.messages.deleteAfter(existing);
     }
 
-    const message = await this.prisma.ai_message.update({
-      where: { id: messageId },
-      data: updateData,
-    });
-    await this.touchConversation(existing.conversation_id);
+    const message = await this.messages.update(
+      messageId,
+      this.messages.buildUpdateData(data),
+    );
+    await this.conversations.touch(existing.conversation_id);
     return message;
   }
 
@@ -191,9 +120,9 @@ export class AiService {
       mime_type?: string;
     },
   ) {
-    await this.assertConversationOwner(userId, input.conversation_id);
+    await this.conversations.assertOwner(userId, input.conversation_id);
     if (input.message_id) {
-      await this.assertMessageOwner(userId, input.message_id);
+      await this.messages.assertOwner(userId, input.message_id);
     }
     if (!input.file) {
       throw new Error("asset file is required");
@@ -224,33 +153,24 @@ export class AiService {
     await fs.mkdir(path.dirname(absolutePath), { recursive: true });
     await fs.writeFile(absolutePath, input.file.buffer);
 
-    const asset = await this.prisma.ai_asset.create({
-      data: {
-        conversation_id: input.conversation_id,
-        message_id: input.message_id || null,
-        user_id: userId,
-        asset_type: input.asset_type || "image",
-        mime_type: mimeType,
-        file_name: safeName,
-        relative_path: relativePath,
-        prompt: input.prompt || null,
-        provider_id: input.provider_id || null,
-        model: input.model || null,
-        metadata: input.metadata || {},
-      },
+    const asset = await this.assets.create(userId, {
+      conversation_id: input.conversation_id,
+      message_id: input.message_id || null,
+      asset_type: input.asset_type || "image",
+      mime_type: mimeType,
+      file_name: safeName,
+      relative_path: relativePath,
+      prompt: input.prompt || null,
+      provider_id: input.provider_id || null,
+      model: input.model || null,
+      metadata: input.metadata || {},
     });
-    await this.touchConversation(input.conversation_id);
+    await this.conversations.touch(input.conversation_id);
     return asset;
   }
 
   async getAsset(userId: string, assetId: string) {
-    const asset = await this.prisma.ai_asset.findFirst({
-      where: { id: assetId, user_id: userId },
-    });
-    if (!asset) {
-      throw new Error("asset not found");
-    }
-    return asset;
+    return await this.assets.getByUser(userId, assetId);
   }
 
   async resolveAssetPath(userId: string, assetId: string) {
@@ -261,38 +181,5 @@ export class AiService {
       throw new Error("invalid asset path");
     }
     return { asset, absolutePath };
-  }
-
-  private async assertConversationOwner(
-    userId: string,
-    conversationId: string,
-  ) {
-    const conversation = await this.prisma.ai_conversation.findFirst({
-      where: { id: conversationId, user_id: userId },
-      select: { id: true },
-    });
-    if (!conversation) {
-      throw new Error("conversation not found");
-    }
-  }
-
-  private async assertMessageOwner(userId: string, messageId: string) {
-    const message = await this.prisma.ai_message.findFirst({
-      where: {
-        id: messageId,
-        conversation: { user_id: userId },
-      },
-      select: { id: true },
-    });
-    if (!message) {
-      throw new Error("message not found");
-    }
-  }
-
-  private async touchConversation(conversationId: string) {
-    await this.prisma.ai_conversation.update({
-      where: { id: conversationId },
-      data: { updated_at: new Date() },
-    });
   }
 }

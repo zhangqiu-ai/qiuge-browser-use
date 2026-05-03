@@ -32,6 +32,7 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import config from "../../../config";
+import { startAiExecution } from "../../ai/client";
 import { aiApi, translationApi } from "../../api";
 import { userSettingApi } from "../../api/slice/user-setting";
 import { AiProviderIcon } from "../../components/AiProviderIcon";
@@ -79,10 +80,12 @@ import {
   mergeTranslationAgentSettings,
   resolveDefaultTargetLanguage,
 } from "../../config/translationAgent";
+import { TRANSLATION_SYSTEM_PROMPT } from "../../../shared/ai/prompts";
 import { rendererIpc } from "../../ipc";
 import { useAiAssistantRuntimeStore } from "../../stores";
 import type {
   AiAsset,
+  AiChatMessage,
   AiConversation,
   AiGenerationMode,
   AiConversationMode,
@@ -107,6 +110,42 @@ type AiRequestTarget = {
   model: string;
   mode: AiGenerationMode;
 };
+
+const TRANSLATION_LANGUAGE_LABELS: Record<string, string> = {
+  auto: "Auto",
+  "zh-CN": "Chinese",
+  "en-US": "English",
+  "ja-JP": "Japanese",
+  "ko-KR": "Korean",
+};
+
+const buildTranslationExecutionMessages = ({
+  sourceText,
+  sourceLanguage,
+  targetLanguage,
+}: {
+  sourceText: string;
+  sourceLanguage: TranslationLanguage | string | null;
+  targetLanguage: TranslationLanguage;
+}): AiChatMessage[] => [
+  {
+    role: "system",
+    content: TRANSLATION_SYSTEM_PROMPT,
+  },
+  {
+    role: "user",
+    content: [
+      `Source language: ${
+        TRANSLATION_LANGUAGE_LABELS[sourceLanguage || "auto"] || "Auto"
+      }`,
+      `Target language: ${
+        TRANSLATION_LANGUAGE_LABELS[targetLanguage] || targetLanguage
+      }`,
+      "Text:",
+      sourceText,
+    ].join("\n"),
+  },
+];
 
 type AiSelectionToolbar = {
   messageId: string;
@@ -227,6 +266,9 @@ export const AIAssistant = ({
   );
   const registerAssistantRun = useAiAssistantRuntimeStore(
     (state) => state.registerRun,
+  );
+  const attachUsageRecord = useAiAssistantRuntimeStore(
+    (state) => state.attachUsageRecord,
   );
   const failAssistantRun = useAiAssistantRuntimeStore((state) => state.failRun);
 
@@ -1494,6 +1536,101 @@ export const AIAssistant = ({
     ],
   );
 
+  const startAssistantExecution = useCallback(
+    async ({
+      streamId,
+      conversationId,
+      provider,
+      model,
+      requestMode,
+      prompt,
+      messages,
+      metadata,
+    }: {
+      streamId: string;
+      conversationId: string;
+      provider: AiProviderConfig;
+      model: string;
+      requestMode: AiGenerationMode;
+      prompt: string;
+      messages: AiChatMessage[];
+      metadata?: Record<string, unknown>;
+    }) => {
+      await startAiExecution({
+        request: {
+          streamId,
+          mode: "auto",
+          agentId: requestMode === "image" ? "image-agent" : "chat-agent",
+          capability: requestMode === "image" ? "image" : "chat",
+          conversationId,
+          provider,
+          preferredModel: model,
+          imageModel: requestMode === "image" ? model : undefined,
+          prompt,
+          messages,
+          metadata: {
+            source: "ai-assistant",
+            ...metadata,
+          },
+        },
+        channel: "ai",
+        onUsageRecord: (usageRecordId) => {
+          attachUsageRecord(streamId, usageRecordId);
+        },
+      });
+    },
+    [attachUsageRecord],
+  );
+
+  const startTranslationExecution = useCallback(
+    async ({
+      streamId,
+      conversationId,
+      provider,
+      model,
+      sourceText,
+      sourceLanguage,
+      targetLanguage,
+    }: {
+      streamId: string;
+      conversationId: string;
+      provider: AiProviderConfig;
+      model: string;
+      sourceText: string;
+      sourceLanguage: TranslationLanguage | string | null;
+      targetLanguage: TranslationLanguage;
+    }) => {
+      await startAiExecution({
+        request: {
+          streamId,
+          mode: "auto",
+          agentId: "translation-agent",
+          capability: "translation",
+          conversationId,
+          provider,
+          preferredModel: model,
+          prompt: sourceText,
+          messages: buildTranslationExecutionMessages({
+            sourceText,
+            sourceLanguage,
+            targetLanguage,
+          }),
+          metadata: {
+            source: "ai-assistant-translation",
+            sourceLanguage: sourceLanguage || "auto",
+            targetLanguage,
+            promptVersion: TRANSLATION_PROMPT_VERSION,
+          },
+        },
+        channel: "translation",
+        onUsageRecord: (usageRecordId) => {
+          attachUsageRecord(streamId, usageRecordId);
+        },
+      });
+    },
+    [attachUsageRecord],
+  );
+
   const submitTranslation = useCallback(
     async (overridePrompt?: string) => {
       const pendingAttachments = pendingImageAttachmentsRef.current;
@@ -1681,8 +1818,9 @@ export const AIAssistant = ({
           },
         });
         setStreamId(nextStreamId);
-        await rendererIpc.startTranslationStream({
+        await startTranslationExecution({
           streamId: nextStreamId,
+          conversationId: conversation.id,
           provider: selectedTranslationProvider,
           model: selectedTranslationModel,
           sourceText,
@@ -1715,6 +1853,7 @@ export const AIAssistant = ({
       registerAssistantRun,
       selectedTranslationModel,
       selectedTranslationProvider,
+      startTranslationExecution,
       t,
       translationTargetTouched,
     ],
@@ -1853,12 +1992,12 @@ export const AIAssistant = ({
           prompt,
         });
         setStreamId(nextStreamId);
-        await rendererIpc.startAiStream({
+        await startAssistantExecution({
           streamId: nextStreamId,
+          conversationId: conversation.id,
           provider,
           model: requestModel,
-          imageModel: requestMode === "image" ? requestModel : undefined,
-          mode: requestMode,
+          requestMode,
           prompt,
           messages: [
             { role: "system", content: SYSTEM_PROMPT },
@@ -1897,6 +2036,7 @@ export const AIAssistant = ({
       quotedMessage,
       registerAssistantRun,
       resolveRequestTarget,
+      startAssistantExecution,
       submitTranslation,
       t,
       workspaceMode,
@@ -2475,12 +2615,12 @@ export const AIAssistant = ({
         prompt,
       });
       setStreamId(nextStreamId);
-      await rendererIpc.startAiStream({
+      await startAssistantExecution({
         streamId: nextStreamId,
+        conversationId: userMessage.conversation_id,
         provider,
         model: requestModel,
-        imageModel: requestMode === "image" ? requestModel : undefined,
-        mode: requestMode,
+        requestMode,
         prompt,
         messages: [
           { role: "system", content: SYSTEM_PROMPT },
@@ -2613,12 +2753,12 @@ export const AIAssistant = ({
         prompt,
       });
       setStreamId(nextStreamId);
-      await rendererIpc.startAiStream({
+      await startAssistantExecution({
         streamId: nextStreamId,
+        conversationId: item.conversation_id,
         provider,
         model: requestModel,
-        imageModel: requestMode === "image" ? requestModel : undefined,
-        mode: requestMode,
+        requestMode,
         prompt,
         messages: [
           { role: "system", content: SYSTEM_PROMPT },

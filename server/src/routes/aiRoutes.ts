@@ -7,7 +7,10 @@ import type {
   AiConversationUpdate,
   AiMessageCreate,
   AiMessageUpdate,
+  AiUsageCreate,
+  AiUsageUpdate,
 } from "../models/ai";
+import { AiPolicyResolver } from "../ai/control-plane";
 import { AiService } from "../services/aiService";
 
 const apiPaths = config.apiPaths;
@@ -15,6 +18,7 @@ const apiPaths = config.apiPaths;
 export class AiRoutes {
   private router: Router;
   private service: AiService;
+  private policyResolver = new AiPolicyResolver();
   private authMiddleware: AuthMiddleware;
   private upload = multer({
     storage: multer.memoryStorage(),
@@ -44,8 +48,20 @@ export class AiRoutes {
       this.listConversations.bind(this),
     );
     this.router.post(
+      apiPaths.ai.executionPolicy,
+      this.resolveExecutionPolicy.bind(this),
+    );
+    this.router.post(
       apiPaths.ai.conversations,
       this.createConversation.bind(this),
+    );
+    this.router.post(
+      apiPaths.ai.usageRecords,
+      this.createUsageRecord.bind(this),
+    );
+    this.router.patch(
+      apiPaths.ai.usageRecord.replace("{id}", ":id"),
+      this.updateUsageRecord.bind(this),
     );
     this.router.get(
       apiPaths.ai.conversation.replace("{id}", ":id"),
@@ -102,6 +118,20 @@ export class AiRoutes {
     }
   }
 
+  private async resolveExecutionPolicy(req: Request, res: Response) {
+    try {
+      const data = this.policyResolver.resolveExecutionPolicy(req.body || {});
+      res.json(data);
+    } catch (error: any) {
+      const status = error?.code === "AI_MANAGED_CLOUD_DISABLED" ? 409 : 400;
+      res.status(status).json({
+        error: error?.code || "AI_POLICY_ERROR",
+        errorCode: error?.code || "AI_POLICY_ERROR",
+        message: error?.message || "resolve policy failed",
+      });
+    }
+  }
+
   private async getConversation(req: Request, res: Response) {
     try {
       const userId = this.getCurrentUserId(req);
@@ -110,6 +140,36 @@ export class AiRoutes {
     } catch (error: any) {
       const status = error.message === "conversation not found" ? 404 : 500;
       res.status(status).json({ error: error.message || "failed" });
+    }
+  }
+
+  private async createUsageRecord(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.createUsageRecord(
+        userId,
+        req.body as AiUsageCreate,
+      );
+      res.status(201).json(data);
+    } catch (error: any) {
+      res.status(400).json({ error: error.message || "create usage failed" });
+    }
+  }
+
+  private async updateUsageRecord(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.updateUsageRecord(
+        userId,
+        req.params.id,
+        req.body as AiUsageUpdate,
+      );
+      res.json(data);
+    } catch (error: any) {
+      const status = error.message === "usage record not found" ? 404 : 400;
+      res
+        .status(status)
+        .json({ error: error.message || "update usage failed" });
     }
   }
 

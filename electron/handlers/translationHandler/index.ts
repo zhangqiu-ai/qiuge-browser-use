@@ -1,16 +1,18 @@
 import { BrowserWindow, clipboard } from "electron";
 import config from "../../../config";
+import type {
+  AiChatMessage,
+  AiExecutionRequest,
+  AiProviderConfig,
+} from "../../../shared/ai";
+import { TRANSLATION_SYSTEM_PROMPT } from "../../../shared/ai/prompts";
+import { localAiExecutor } from "../../ai-runtime";
 import {
   getPendingTranslationSelection,
   getTranslationSelectionState,
   handleMiniWindowAction,
   updateTranslationSelectionSettings,
 } from "../../common/translationSelection";
-import {
-  streamProviderText,
-  type AiChatMessage,
-  type AiProviderConfig,
-} from "../aiProviderClient";
 
 type TranslationLanguage = "auto" | "zh-CN" | "en-US" | "ja-JP" | "ko-KR";
 
@@ -23,7 +25,8 @@ interface TranslationStreamRequest {
   targetLanguage: TranslationLanguage;
 }
 
-const controllers = new Map<string, AbortController>();
+type TranslationStartRequest = TranslationStreamRequest | AiExecutionRequest;
+
 const { translationKeys } = config.ipcKeys;
 
 const LANGUAGE_LABELS: Record<string, string> = {
@@ -37,8 +40,7 @@ const LANGUAGE_LABELS: Record<string, string> = {
 const buildMessages = (request: TranslationStreamRequest): AiChatMessage[] => [
   {
     role: "system",
-    content:
-      "You are QiuGe Helper's translation agent. Translate accurately and naturally. Return only the translated text. Do not add explanations, quotes, markdown, or alternative versions.",
+    content: TRANSLATION_SYSTEM_PROMPT,
   },
   {
     role: "user",
@@ -54,6 +56,28 @@ const buildMessages = (request: TranslationStreamRequest): AiChatMessage[] => [
     ].join("\n"),
   },
 ];
+
+const toExecutionRequest = (
+  request: TranslationStartRequest,
+): AiExecutionRequest => {
+  if ("capability" in request) {
+    return request;
+  }
+  return {
+    streamId: request.streamId,
+    mode: "byok-local",
+    agentId: "translation-agent",
+    capability: "translation",
+    provider: request.provider,
+    preferredModel: request.model,
+    prompt: request.sourceText,
+    messages: buildMessages(request),
+    metadata: {
+      sourceLanguage: request.sourceLanguage || "auto",
+      targetLanguage: request.targetLanguage,
+    },
+  };
+};
 
 const getIncrementalDelta = (currentText: string, nextChunk: string) => {
   if (!nextChunk) return "";
@@ -83,56 +107,23 @@ const sendEvent = (
 export const translationHandler = {
   startStream: async (
     mainWindow: BrowserWindow,
-    request: TranslationStreamRequest,
+    request: TranslationStartRequest,
   ) => {
-    const controller = new AbortController();
-    controllers.set(request.streamId, controller);
-
-    void (async () => {
-      let emittedText = "";
-      try {
-        sendEvent(mainWindow, request.streamId, { type: "started" });
-        await streamProviderText(
-          {
-            provider: request.provider,
-            model: request.model,
-            messages: buildMessages(request),
-          },
-          controller.signal,
-          (delta) => {
-            const incrementalDelta = getIncrementalDelta(emittedText, delta);
-            if (!incrementalDelta) return;
-            emittedText += incrementalDelta;
-            sendEvent(mainWindow, request.streamId, {
-              type: "text_delta",
-              delta: incrementalDelta,
-            });
-          },
-        );
-        sendEvent(mainWindow, request.streamId, { type: "done" });
-      } catch (error: any) {
-        const aborted = controller.signal.aborted;
-        sendEvent(mainWindow, request.streamId, {
-          type: aborted ? "cancelled" : "error",
-          message: aborted
-            ? "cancelled"
-            : error?.message || "Translation request failed",
-        });
-      } finally {
-        controllers.delete(request.streamId);
-      }
-    })();
-
-    return { success: true };
+    const executionRequest = toExecutionRequest(request);
+    return localAiExecutor.execute(
+      executionRequest,
+      (streamId, event) => {
+        sendEvent(mainWindow, streamId, event);
+      },
+      {
+        onTextDelta: getIncrementalDelta,
+        failureMessage: "Translation request failed",
+      },
+    );
   },
 
   cancelStream: async (streamId: string) => {
-    const controller = controllers.get(streamId);
-    if (controller) {
-      controller.abort();
-      controllers.delete(streamId);
-    }
-    return { success: true };
+    return localAiExecutor.cancelStream(streamId);
   },
 
   getSelectionRequest: async () => getPendingTranslationSelection(),

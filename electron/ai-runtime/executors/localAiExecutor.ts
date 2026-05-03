@@ -1,0 +1,220 @@
+import type {
+  AiChatMessage,
+  AiExecutionRequest,
+  AiProviderConfig,
+  AiStreamEvent,
+  AiStreamRequest,
+} from "../../../shared/ai";
+import { AI_MANAGED_CLOUD_DISABLED, AiRuntimeError } from "../../../shared/ai";
+import {
+  fetchProviderModels,
+  generateProviderImage,
+  streamProviderText,
+  type AiTextRequest,
+} from "../providers";
+import { streamControllerRegistry } from "../streaming";
+import { providerSecretVault } from "../vault/providerSecretVault";
+
+type SendStreamEvent = (streamId: string, event: AiStreamEvent) => void;
+
+type LocalAiExecuteOptions = {
+  onTextDelta?: (currentText: string, nextChunk: string) => string;
+  failureMessage?: string;
+};
+
+const withTimeout = async <T>(
+  timeoutMs: number,
+  action: (signal: AbortSignal) => Promise<T>,
+): Promise<T> => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await action(controller.signal);
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+const getPromptFromRequest = (request: AiExecutionRequest): string =>
+  request.prompt ||
+  [...request.messages].reverse().find((message) => message.role === "user")
+    ?.content ||
+  "";
+
+const legacyStreamToExecutionRequest = (
+  request: AiStreamRequest,
+): AiExecutionRequest => ({
+  streamId: request.streamId,
+  mode: "byok-local",
+  agentId: request.mode === "image" ? "image-agent" : "chat-agent",
+  capability: request.mode === "image" ? "image" : "chat",
+  provider: request.provider,
+  preferredModel: request.model,
+  imageModel: request.imageModel,
+  prompt: request.prompt,
+  messages: request.messages,
+  metadata: {
+    legacyRequest: true,
+  },
+});
+
+const assertLocalByokRequest = (request: AiExecutionRequest) => {
+  if (request.mode === "managed-cloud") {
+    throw new AiRuntimeError(
+      AI_MANAGED_CLOUD_DISABLED,
+      "Managed cloud AI execution is reserved but not enabled.",
+    );
+  }
+  if (!request.provider) {
+    throw new Error("AI provider is required for BYOK local execution.");
+  }
+  if (!request.preferredModel) {
+    throw new Error("AI model is required for BYOK local execution.");
+  }
+};
+
+export const localAiExecutor = {
+  async streamText(
+    request: AiTextRequest,
+    signal: AbortSignal,
+    onDelta: (delta: string) => void,
+  ) {
+    const apiKey = providerSecretVault.requireApiKey(request.provider.id);
+    await streamProviderText(request, apiKey, signal, onDelta);
+  },
+
+  async fetchProviderModels(provider: AiProviderConfig) {
+    const apiKey = providerSecretVault.requireApiKey(provider.id);
+    return await withTimeout(15000, async (signal) => ({
+      success: true,
+      models: await fetchProviderModels(provider, apiKey, signal),
+    }));
+  },
+
+  async testProvider(provider: AiProviderConfig, model: string) {
+    const apiKey = providerSecretVault.requireApiKey(provider.id);
+    return await withTimeout(15000, async (signal) => {
+      let received = "";
+      await streamProviderText(
+        {
+          provider,
+          model,
+          messages: [{ role: "user", content: "Reply with OK." }],
+        },
+        apiKey,
+        signal,
+        (delta) => {
+          received += delta;
+        },
+      );
+      return { success: true, sample: received.trim().slice(0, 80) };
+    });
+  },
+
+  execute(
+    request: AiExecutionRequest,
+    sendEvent: SendStreamEvent,
+    options: LocalAiExecuteOptions = {},
+  ) {
+    assertLocalByokRequest(request);
+    const provider = request.provider!;
+    const model = request.preferredModel!;
+    const apiKey = providerSecretVault.requireApiKey(provider.id);
+    const controller = streamControllerRegistry.create(request.streamId);
+
+    void (async () => {
+      let emittedText = "";
+      try {
+        sendEvent(request.streamId, { type: "started" });
+        if (request.capability === "image") {
+          if (!provider.capabilities?.image) {
+            throw new Error("当前 Provider 不支持图片生成");
+          }
+          const event = await generateProviderImage(
+            {
+              provider,
+              model,
+              imageModel: request.imageModel || model,
+              prompt: getPromptFromRequest(request),
+            },
+            apiKey,
+            controller.signal,
+          );
+          sendEvent(request.streamId, event);
+        } else {
+          await streamProviderText(
+            {
+              provider,
+              model,
+              messages: request.messages,
+            },
+            apiKey,
+            controller.signal,
+            (delta) => {
+              const nextDelta = options.onTextDelta
+                ? options.onTextDelta(emittedText, delta)
+                : delta;
+              if (!nextDelta) return;
+              emittedText += nextDelta;
+              sendEvent(request.streamId, {
+                type: "text_delta",
+                delta: nextDelta,
+              });
+            },
+          );
+        }
+        sendEvent(request.streamId, { type: "done" });
+      } catch (error: any) {
+        const aborted = controller.signal.aborted;
+        sendEvent(request.streamId, {
+          type: aborted ? "cancelled" : "error",
+          message: aborted
+            ? "cancelled"
+            : error?.message || options.failureMessage || "AI request failed",
+        });
+      } finally {
+        streamControllerRegistry.release(request.streamId);
+      }
+    })();
+
+    return { success: true };
+  },
+
+  startAiStream(request: AiStreamRequest, sendEvent: SendStreamEvent) {
+    return this.execute(legacyStreamToExecutionRequest(request), sendEvent);
+  },
+
+  startTextStream(
+    streamId: string,
+    request: {
+      provider: AiProviderConfig;
+      model: string;
+      messages: AiChatMessage[];
+    },
+    sendEvent: SendStreamEvent,
+    onTextDelta?: (currentText: string, delta: string) => string,
+    failureMessage = "AI request failed",
+  ) {
+    return this.execute(
+      {
+        streamId,
+        mode: "byok-local",
+        agentId: "chat-agent",
+        capability: "chat",
+        provider: request.provider,
+        preferredModel: request.model,
+        messages: request.messages,
+      },
+      sendEvent,
+      {
+        onTextDelta,
+        failureMessage,
+      },
+    );
+  },
+
+  cancelStream(streamId: string) {
+    streamControllerRegistry.cancel(streamId);
+    return { success: true };
+  },
+};

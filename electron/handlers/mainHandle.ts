@@ -10,6 +10,9 @@ import {
   databaseHandler,
   fileAssistantHandler,
   aiHandler,
+  aiToolHandler,
+  aiSkillHandler,
+  aiMcpHandler,
   translationHandler,
 } from ".";
 import config from "../../config";
@@ -42,6 +45,9 @@ const mainHandle = (mainWindow: BrowserWindow) => {
     fileAssistantKeys,
     databaseKeys,
     aiKeys,
+    aiToolKeys,
+    aiSkillKeys,
+    aiMcpKeys,
     translationKeys,
   } = config.ipcKeys;
   [
@@ -56,6 +62,9 @@ const mainHandle = (mainWindow: BrowserWindow) => {
     ...Object.values(fileAssistantKeys),
     ...Object.values(databaseKeys),
     ...Object.values(aiKeys),
+    ...Object.values(aiToolKeys),
+    ...Object.values(aiSkillKeys),
+    ...Object.values(aiMcpKeys),
     ...Object.values(translationKeys),
   ].forEach((key) => {
     if (typeof key === "string") {
@@ -476,6 +485,30 @@ const mainHandle = (mainWindow: BrowserWindow) => {
 
   ipcMain.handle(aiKeys.cancelStream, async (_event, streamId: string) => {
     return await aiHandler.cancelStream(streamId);
+  });
+
+  ipcMain.handle(aiToolKeys.listDefinitions, async () => {
+    return await aiToolHandler.listDefinitions();
+  });
+
+  ipcMain.handle(aiToolKeys.callTool, async (_event, request: any) => {
+    return await aiToolHandler.callTool(request);
+  });
+
+  ipcMain.handle(aiSkillKeys.listDefinitions, async () => {
+    return await aiSkillHandler.listDefinitions();
+  });
+
+  ipcMain.handle(aiSkillKeys.runSkill, async (_event, request: any) => {
+    return await aiSkillHandler.runSkill(request);
+  });
+
+  ipcMain.handle(aiMcpKeys.listServers, async () => {
+    return await aiMcpHandler.listServers();
+  });
+
+  ipcMain.handle(aiMcpKeys.listTools, async () => {
+    return await aiMcpHandler.listTools();
   });
 
   ipcMain.handle(translationKeys.startStream, async (event, request: any) => {

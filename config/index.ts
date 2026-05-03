@@ -429,6 +429,9 @@ const config = {
     ai: {
       conversations: "/api/v1/ai/conversations",
       conversation: "/api/v1/ai/conversations/{id}",
+      executionPolicy: "/api/v1/ai/execution/policy",
+      usageRecords: "/api/v1/ai/usage-records",
+      usageRecord: "/api/v1/ai/usage-records/{id}",
       messages: "/api/v1/ai/messages",
       message: "/api/v1/ai/messages/{id}",
       assets: "/api/v1/ai/assets",
@@ -704,6 +707,18 @@ const config = {
       startStream: "ai:startStream",
       cancelStream: "ai:cancelStream",
       streamEvent: "ai:streamEvent",
+    },
+    aiToolKeys: {
+      listDefinitions: "aiTool:listDefinitions",
+      callTool: "aiTool:callTool",
+    },
+    aiSkillKeys: {
+      listDefinitions: "aiSkill:listDefinitions",
+      runSkill: "aiSkill:runSkill",
+    },
+    aiMcpKeys: {
+      listServers: "aiMcp:listServers",
+      listTools: "aiMcp:listTools",
     },
     translationKeys: {
       startStream: "translation:startStream",

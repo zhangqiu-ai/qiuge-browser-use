@@ -38,6 +38,10 @@ model User {
   created_task_templates Task_template[]       @relation("UserCreatedTemplates")
   ai_conversations       Ai_conversation[]
   ai_assets              Ai_asset[]
+  ai_usages              Ai_usage[]
+  ai_tool_calls          Ai_tool_call[]
+  ai_skill_runs          Ai_skill_run[]
+  ai_mcp_servers         Ai_mcp_server[]
   translation_records    Translation_record[]
   translation_caches     Translation_cache[]
 
@@ -819,6 +823,95 @@ model Ai_asset {
   @@index([message_id])
   @@index([user_id, created_at])
   @@map("ai_asset")
+}
+
+/// Reserved AI usage records for managed-cloud billing and BYOK audit
+model Ai_usage {
+  id             String   @id @default(uuid())
+  user_id        String
+  execution_mode String
+  capability     String
+  provider_id    String?
+  model          String?
+  input_tokens   Int?
+  output_tokens  Int?
+  cost_micros    Int?
+  status         String   @default("reserved")
+  error          String?
+  metadata       String   @default("{}") // JSON string for SQLite
+  created_at     DateTime @default(now())
+  updated_at     DateTime @updatedAt
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, created_at])
+  @@index([execution_mode, capability])
+  @@index([status])
+  @@map("ai_usage")
+}
+
+/// Reserved AI tool call audit records
+model Ai_tool_call {
+  id                    String    @id @default(uuid())
+  user_id               String
+  tool_id               String
+  execution_mode        String
+  status                String    @default("reserved")
+  input                 String    @default("{}") // JSON string for SQLite
+  output                String    @default("{}") // JSON string for SQLite
+  error                 String?
+  requires_confirmation Boolean   @default(false)
+  confirmed_at          DateTime?
+  metadata              String    @default("{}") // JSON string for SQLite
+  created_at            DateTime  @default(now())
+  updated_at            DateTime  @updatedAt
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, created_at])
+  @@index([tool_id])
+  @@index([status])
+  @@map("ai_tool_call")
+}
+
+/// Reserved AI skill run audit records
+model Ai_skill_run {
+  id             String   @id @default(uuid())
+  user_id        String
+  skill_id       String
+  execution_mode String
+  status         String   @default("reserved")
+  input          String   @default("{}") // JSON string for SQLite
+  output         String   @default("{}") // JSON string for SQLite
+  error          String?
+  metadata       String   @default("{}") // JSON string for SQLite
+  created_at     DateTime @default(now())
+  updated_at     DateTime @updatedAt
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, created_at])
+  @@index([skill_id])
+  @@index([status])
+  @@map("ai_skill_run")
+}
+
+/// Reserved MCP server configs for future local/cloud tool bridges
+model Ai_mcp_server {
+  id         String   @id @default(uuid())
+  user_id    String
+  name       String
+  config     String   @default("{}") // JSON string for SQLite
+  enabled    Boolean  @default(false)
+  metadata   String   @default("{}") // JSON string for SQLite
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id, name])
+  @@index([user_id, enabled])
+  @@map("ai_mcp_server")
 }
 
 /// Translation agent history records
