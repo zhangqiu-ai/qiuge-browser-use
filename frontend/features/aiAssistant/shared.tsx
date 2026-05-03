@@ -36,7 +36,20 @@ export type PendingImageAttachment = {
   mimeType: string;
   size: number;
   previewUrl: string;
-  source: "picker" | "clipboard";
+  source: "picker" | "clipboard" | "asset" | "editor";
+  originKey?: string;
+};
+
+export type AiImageViewerItem = {
+  key: string;
+  src: string;
+  alt: string;
+  fileName: string;
+  mimeType: string;
+  source: "asset" | "pending";
+  messageId?: string;
+  assetId?: string;
+  pendingAttachmentId?: string;
 };
 
 const aiMarkdownRenderer = new MarkdownIt({

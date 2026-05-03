@@ -3,6 +3,7 @@ import {
   BulbOutlined,
   CloseOutlined,
   CopyOutlined,
+  DeleteOutlined,
   EditOutlined,
   PaperClipOutlined,
   ReloadOutlined,
@@ -27,7 +28,6 @@ import type {
 import { useTranslation } from "react-i18next";
 
 import type {
-  AiAsset,
   AiGenerationMode,
   AiMessage,
   TranslationLanguage,
@@ -40,6 +40,7 @@ import {
   getAiAssetUrl,
   getMessageQuote,
   getQuoteSnippet,
+  type AiImageViewerItem,
   type AiMessageQuote,
   type PendingImageAttachment,
 } from "./shared";
@@ -122,7 +123,10 @@ type AiAssistantWorkspaceViewProps = {
   onRemovePendingImageAttachment: (attachmentId: string) => void;
   onClearQuote?: () => void;
   onApplyCardPrompt?: (card: AiAssistantCard) => void;
-  onCopyAssetImage?: (asset: AiAsset) => void | Promise<void>;
+  onCopyViewerImage?: (item: AiImageViewerItem) => void | Promise<void>;
+  onEditViewerImage?: (item: AiImageViewerItem) => void;
+  onDeleteViewerImage?: (item: AiImageViewerItem) => void | Promise<void>;
+  onAddViewerImageToInput?: (item: AiImageViewerItem) => void | Promise<void>;
   onCopyMessageOrSelection?: (
     messageId: string,
     content: string,
@@ -141,7 +145,7 @@ type AiAssistantWorkspaceViewProps = {
   onCopySelectedText?: () => void | Promise<void>;
   onQuoteSelectedText?: () => void;
   onScrollThreadToBottom?: () => void;
-  onImagePreview: (image: { src: string; alt: string }) => void;
+  onImagePreview: (image: AiImageViewerItem) => void;
 };
 
 export const AiAssistantWorkspaceView = ({
@@ -189,7 +193,10 @@ export const AiAssistantWorkspaceView = ({
   onRemovePendingImageAttachment,
   onClearQuote,
   onApplyCardPrompt,
-  onCopyAssetImage,
+  onCopyViewerImage,
+  onEditViewerImage,
+  onDeleteViewerImage,
+  onAddViewerImageToInput,
   onCopyMessageOrSelection,
   onCopyMessageContent,
   onQuoteAssistantMessage,
@@ -360,17 +367,21 @@ export const AiAssistantWorkspaceView = ({
                     {assets.map((asset) => {
                       const imageUrl = getAiAssetUrl(asset);
                       const imageAlt = asset.prompt || asset.file_name;
+                      const viewerItem: AiImageViewerItem = {
+                        key: `asset:${asset.id}`,
+                        src: imageUrl,
+                        alt: imageAlt,
+                        fileName: asset.file_name,
+                        mimeType: asset.mime_type,
+                        source: "asset",
+                        messageId: item.id,
+                        assetId: asset.id,
+                      };
                       const imageButton = (
                         <button
                           type="button"
                           className="ai-assistant-generated-image-button"
-                          onClick={() =>
-                            onImagePreview({
-                              src: imageUrl,
-                              alt: imageAlt,
-                            })
-                          }
-                          onContextMenu={(event) => event.stopPropagation()}
+                          onClick={() => onImagePreview(viewerItem)}
                           aria-label={imageAlt}
                         >
                           <img
@@ -380,21 +391,54 @@ export const AiAssistantWorkspaceView = ({
                           />
                         </button>
                       );
+                      const imageMenuItems = [
+                        onCopyViewerImage
+                          ? {
+                              key: "copyImage",
+                              icon: <CopyOutlined />,
+                              label: t("aiAssistant.chat.actions.copyImage"),
+                              onClick: () => void onCopyViewerImage(viewerItem),
+                            }
+                          : null,
+                        onEditViewerImage
+                          ? {
+                              key: "editImage",
+                              icon: <EditOutlined />,
+                              label: t("aiAssistant.chat.actions.editImage"),
+                              onClick: () => onEditViewerImage(viewerItem),
+                            }
+                          : null,
+                        onAddViewerImageToInput
+                          ? {
+                              key: "addImageToInput",
+                              icon: <PaperClipOutlined />,
+                              label: t(
+                                "aiAssistant.chat.actions.addImageToInput",
+                              ),
+                              onClick: () =>
+                                void onAddViewerImageToInput(viewerItem),
+                            }
+                          : null,
+                        {
+                          type: "divider" as const,
+                        },
+                        onDeleteViewerImage
+                          ? {
+                              key: "deleteImage",
+                              danger: true,
+                              icon: <DeleteOutlined />,
+                              label: t("aiAssistant.chat.actions.deleteImage"),
+                              onClick: () =>
+                                void onDeleteViewerImage(viewerItem),
+                            }
+                          : null,
+                      ].filter(Boolean);
 
-                      return onCopyAssetImage ? (
+                      return imageMenuItems.length > 1 ? (
                         <Dropdown
                           key={asset.id}
                           trigger={["contextMenu"]}
-                          menu={{
-                            items: [
-                              {
-                                key: "copyImage",
-                                icon: <CopyOutlined />,
-                                label: t("aiAssistant.chat.actions.copyImage"),
-                                onClick: () => void onCopyAssetImage(asset),
-                              },
-                            ],
-                          }}
+                          menu={{ items: imageMenuItems }}
                         >
                           {imageButton}
                         </Dropdown>
@@ -683,28 +727,96 @@ export const AiAssistantWorkspaceView = ({
               className="ai-assistant-composer__attachments"
               aria-label={t("aiAssistant.page.composer.attachmentsLabel")}
             >
-              {pendingImageAttachments.map((attachment) => (
-                <div
-                  key={attachment.id}
-                  className="ai-assistant-composer__attachment"
-                >
-                  <img src={attachment.previewUrl} alt={attachment.fileName} />
-                  <span className="ai-assistant-composer__attachment-copy">
-                    <strong>{attachment.fileName}</strong>
-                    <small>{formatAttachmentSize(attachment.size)}</small>
-                  </span>
-                  <button
-                    type="button"
-                    className="ai-assistant-composer__attachment-remove"
-                    onClick={() =>
-                      onRemovePendingImageAttachment(attachment.id)
-                    }
-                    aria-label={t("aiAssistant.chat.removeAttachment")}
+              {pendingImageAttachments.map((attachment) => {
+                const viewerItem: AiImageViewerItem = {
+                  key: `pending:${attachment.id}`,
+                  src: attachment.previewUrl,
+                  alt: attachment.fileName,
+                  fileName: attachment.fileName,
+                  mimeType: attachment.mimeType,
+                  source: "pending",
+                  pendingAttachmentId: attachment.id,
+                };
+                const attachmentMenuItems = [
+                  onCopyViewerImage
+                    ? {
+                        key: "copyImage",
+                        icon: <CopyOutlined />,
+                        label: t("aiAssistant.chat.actions.copyImage"),
+                        onClick: () => void onCopyViewerImage(viewerItem),
+                      }
+                    : null,
+                  onEditViewerImage
+                    ? {
+                        key: "editImage",
+                        icon: <EditOutlined />,
+                        label: t("aiAssistant.chat.actions.editImage"),
+                        onClick: () => onEditViewerImage(viewerItem),
+                      }
+                    : null,
+                  {
+                    type: "divider" as const,
+                  },
+                  onDeleteViewerImage
+                    ? {
+                        key: "deleteImage",
+                        danger: true,
+                        icon: <DeleteOutlined />,
+                        label: t("aiAssistant.chat.actions.deleteImage"),
+                        onClick: () => void onDeleteViewerImage(viewerItem),
+                      }
+                    : null,
+                ].filter(Boolean);
+                const attachmentPreview = (
+                  <div
+                    key={attachment.id}
+                    className="ai-assistant-composer__attachment"
                   >
-                    <CloseOutlined />
-                  </button>
-                </div>
-              ))}
+                    <button
+                      type="button"
+                      className="ai-assistant-composer__attachment-preview"
+                      onClick={() => onImagePreview(viewerItem)}
+                      aria-label={attachment.fileName}
+                    >
+                      <img
+                        src={attachment.previewUrl}
+                        alt={attachment.fileName}
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      className="ai-assistant-composer__attachment-copy"
+                      onClick={() => onImagePreview(viewerItem)}
+                      aria-label={attachment.fileName}
+                    >
+                      <strong>{attachment.fileName}</strong>
+                      <small>{formatAttachmentSize(attachment.size)}</small>
+                    </button>
+                    <button
+                      type="button"
+                      className="ai-assistant-composer__attachment-remove"
+                      onClick={() =>
+                        onRemovePendingImageAttachment(attachment.id)
+                      }
+                      aria-label={t("aiAssistant.chat.removeAttachment")}
+                    >
+                      <CloseOutlined />
+                    </button>
+                  </div>
+                );
+
+                return attachmentMenuItems.length > 1 ? (
+                  <Dropdown
+                    key={attachment.id}
+                    trigger={["contextMenu"]}
+                    menu={{ items: attachmentMenuItems }}
+                  >
+                    {attachmentPreview}
+                  </Dropdown>
+                ) : (
+                  attachmentPreview
+                );
+              })}
             </div>
           ) : null}
           {onPasteFromClipboard ? (

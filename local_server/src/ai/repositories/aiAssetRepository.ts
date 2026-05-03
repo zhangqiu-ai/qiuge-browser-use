@@ -30,4 +30,10 @@ export class AiAssetRepository {
     }
     return asset;
   }
+
+  async deleteById(assetId: string) {
+    return await this.prisma.ai_asset.delete({
+      where: { id: assetId },
+    });
+  }
 }

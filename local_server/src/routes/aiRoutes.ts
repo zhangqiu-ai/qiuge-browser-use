@@ -85,6 +85,10 @@ export class AiRoutes {
       this.upload.single("file"),
       this.uploadAsset.bind(this),
     );
+    this.router.delete(
+      apiPaths.ai.asset.replace("{assetId}", ":assetId"),
+      this.deleteAsset.bind(this),
+    );
   }
 
   private getCurrentUserId(req: Request): string {
@@ -262,6 +266,17 @@ export class AiRoutes {
     } catch (error: any) {
       const status = /not found/.test(error.message) ? 404 : 400;
       res.status(status).json({ error: error.message || "asset failed" });
+    }
+  }
+
+  private async deleteAsset(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const result = await this.service.deleteAsset(userId, req.params.assetId);
+      res.json(result);
+    } catch (error: any) {
+      const status = /not found/.test(error.message) ? 404 : 400;
+      res.status(status).json({ error: error.message || "delete failed" });
     }
   }
 

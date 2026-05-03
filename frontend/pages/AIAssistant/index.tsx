@@ -1,8 +1,7 @@
-import { type InputRef, Dropdown, Input, message } from "antd";
+import { type InputRef, Dropdown, Input, Modal, message } from "antd";
 import type { TextAreaRef } from "antd/es/input/TextArea";
 import {
   AppstoreOutlined,
-  CloseOutlined,
   DeleteOutlined,
   EditOutlined,
   LeftOutlined,
@@ -65,10 +64,12 @@ import {
   renderAiProviderLabel,
   supportsMode,
   toStreamMessage,
+  type AiImageViewerItem,
   type AiMessageQuote,
   type PendingImageAttachment,
 } from "../../features/aiAssistant/shared";
 import { AiAssistantWorkspaceView } from "../../features/aiAssistant/AiAssistantWorkspaceView";
+import { AiImageViewerModal } from "../../features/aiAssistant/AiImageViewerModal";
 import {
   AI_ASSISTANT_CARDS,
   type AiAssistantCard,
@@ -308,8 +309,9 @@ export const AIAssistant = ({
   const [shouldFocusSearch, setShouldFocusSearch] = useState(false);
   const [isSidebarEdgeHovered, setIsSidebarEdgeHovered] = useState(false);
   const [imageViewer, setImageViewer] = useState<{
-    src: string;
-    alt: string;
+    activeKey: string;
+    fallbackIndex: number;
+    mode?: "preview" | "edit";
   } | null>(null);
   const [pendingImageAttachments, setPendingImageAttachments] = useState<
     PendingImageAttachment[]
@@ -759,24 +761,71 @@ export const AIAssistant = ({
     [],
   );
 
-  useEffect(() => {
-    if (!imageViewer) return;
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setImageViewer(null);
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [imageViewer]);
-
   const selectedProvider = useMemo(
     () =>
       settings.providers.find((provider) => provider.id === selectedProviderId),
     [selectedProviderId, settings.providers],
   );
+
+  const imageViewerItems = useMemo<AiImageViewerItem[]>(() => {
+    const messageItems = messages.flatMap((item) =>
+      (item.assets || []).map((asset) => {
+        const src = toAssetUrl(asset);
+        const alt = asset.prompt || asset.file_name;
+        return {
+          key: `asset:${asset.id}`,
+          src,
+          alt,
+          fileName: asset.file_name,
+          mimeType: asset.mime_type,
+          source: "asset" as const,
+          messageId: item.id,
+          assetId: asset.id,
+        };
+      }),
+    );
+    const pendingItems = pendingImageAttachments.map((attachment) => ({
+      key: `pending:${attachment.id}`,
+      src: attachment.previewUrl,
+      alt: attachment.fileName,
+      fileName: attachment.fileName,
+      mimeType: attachment.mimeType,
+      source: "pending" as const,
+      pendingAttachmentId: attachment.id,
+    }));
+
+    return [...messageItems, ...pendingItems];
+  }, [messages, pendingImageAttachments]);
+
+  const imageViewerActiveIndex = imageViewer
+    ? imageViewerItems.findIndex((item) => item.key === imageViewer.activeKey)
+    : -1;
+  const activeImageViewerIndex =
+    imageViewer && imageViewerActiveIndex >= 0
+      ? imageViewerActiveIndex
+      : imageViewer
+        ? Math.min(imageViewer.fallbackIndex, imageViewerItems.length - 1)
+        : -1;
+
+  useEffect(() => {
+    if (!imageViewer) return;
+    if (imageViewerItems.length === 0) {
+      setImageViewer(null);
+      return;
+    }
+    if (imageViewerItems.some((item) => item.key === imageViewer.activeKey)) {
+      return;
+    }
+
+    const nextIndex = Math.min(
+      Math.max(0, imageViewer.fallbackIndex),
+      imageViewerItems.length - 1,
+    );
+    setImageViewer({
+      activeKey: imageViewerItems[nextIndex].key,
+      fallbackIndex: nextIndex,
+    });
+  }, [imageViewer, imageViewerItems]);
 
   const textProviders = useMemo(
     () =>
@@ -2425,8 +2474,212 @@ export const AIAssistant = ({
     }
   };
 
-  const copyAssetImage = async (asset: AiAsset) => {
-    await copyImageFromUrl(toAssetUrl(asset), asset.mime_type);
+  const openImageViewer = useCallback(
+    (item: AiImageViewerItem, viewerMode: "preview" | "edit" = "preview") => {
+      const itemIndex = imageViewerItems.findIndex(
+        (viewerItem) => viewerItem.key === item.key,
+      );
+      setImageViewer({
+        activeKey: item.key,
+        fallbackIndex: itemIndex >= 0 ? itemIndex : 0,
+        mode: viewerMode,
+      });
+    },
+    [imageViewerItems],
+  );
+
+  const copyViewerImage = async (item: AiImageViewerItem) => {
+    await copyImageFromUrl(item.src, item.mimeType);
+  };
+
+  const buildPendingImageAttachment = (
+    file: File,
+    source: PendingImageAttachment["source"],
+    originKey?: string,
+  ): PendingImageAttachment => {
+    const extension = getImageExtension(file.type || "image/png");
+    const fileName =
+      file.name ||
+      `${source === "editor" ? "edited-image" : "image"}-${Date.now()}.${extension}`;
+    return {
+      id: createAttachmentId(),
+      file,
+      fileName,
+      mimeType: file.type || "image/png",
+      size: file.size,
+      previewUrl: URL.createObjectURL(file),
+      source,
+      originKey,
+    };
+  };
+
+  const validatePendingImageFile = (file: File) => {
+    if (!file.type.startsWith("image/")) {
+      message.warning(t("aiAssistant.chat.imageOnly"));
+      return false;
+    }
+    if (file.size > AI_ASSISTANT_ATTACHMENT_MAX_BYTES) {
+      message.warning(
+        t("aiAssistant.chat.imageTooLarge", {
+          size: "25 MB",
+        }),
+      );
+      return false;
+    }
+    return true;
+  };
+
+  const fetchViewerImageAsFile = async (
+    item: AiImageViewerItem,
+    fileName = item.fileName,
+  ) => {
+    const response = await fetch(item.src);
+    if (!response.ok) {
+      throw new Error("image fetch failed");
+    }
+    const blob = await response.blob();
+    const mimeType = blob.type || item.mimeType || "image/png";
+    const extension = getImageExtension(mimeType);
+    const resolvedName = fileName || `image-${Date.now()}.${extension}`;
+    return new File([blob], resolvedName, { type: mimeType });
+  };
+
+  const addViewerImageToInput = async (item: AiImageViewerItem) => {
+    try {
+      const file = await fetchViewerImageAsFile(item);
+      if (!validatePendingImageFile(file)) return;
+      if (
+        pendingImageAttachmentsRef.current.length >=
+        AI_ASSISTANT_ATTACHMENT_MAX_COUNT
+      ) {
+        message.warning(
+          t("aiAssistant.chat.attachmentLimit", {
+            count: AI_ASSISTANT_ATTACHMENT_MAX_COUNT,
+          }),
+        );
+        return;
+      }
+
+      const attachment = buildPendingImageAttachment(file, "asset", item.key);
+      setPendingImageAttachments((current) => [...current, attachment]);
+      message.success(t("aiAssistant.chat.imageAddedToInput"));
+      window.requestAnimationFrame(() => {
+        composerInputRef.current?.focus();
+      });
+    } catch {
+      message.error(t("aiAssistant.chat.addImageToInputFailed"));
+    }
+  };
+
+  const replacePendingImageFromEditor = async (
+    item: AiImageViewerItem,
+    file: File,
+  ) => {
+    if (!validatePendingImageFile(file)) return false;
+
+    const originKey = item.key;
+    const currentAttachments = pendingImageAttachmentsRef.current;
+    const replaceIndex = currentAttachments.findIndex(
+      (attachment) =>
+        (item.pendingAttachmentId &&
+          attachment.id === item.pendingAttachmentId) ||
+        attachment.originKey === originKey,
+    );
+
+    if (
+      replaceIndex < 0 &&
+      currentAttachments.length >= AI_ASSISTANT_ATTACHMENT_MAX_COUNT
+    ) {
+      message.warning(
+        t("aiAssistant.chat.attachmentLimit", {
+          count: AI_ASSISTANT_ATTACHMENT_MAX_COUNT,
+        }),
+      );
+      return false;
+    }
+
+    const attachment = buildPendingImageAttachment(file, "editor", originKey);
+    setPendingImageAttachments((current) => {
+      const nextReplaceIndex = current.findIndex(
+        (candidate) =>
+          (item.pendingAttachmentId &&
+            candidate.id === item.pendingAttachmentId) ||
+          candidate.originKey === originKey,
+      );
+      if (nextReplaceIndex < 0) {
+        return [...current, attachment];
+      }
+      const next = [...current];
+      URL.revokeObjectURL(next[nextReplaceIndex].previewUrl);
+      next[nextReplaceIndex] = attachment;
+      return next;
+    });
+    message.success(t("aiAssistant.chat.editedImageReady"));
+    window.requestAnimationFrame(() => {
+      composerInputRef.current?.focus();
+    });
+    return true;
+  };
+
+  const deleteViewerImage = async (item: AiImageViewerItem) => {
+    setImageViewer((current) =>
+      current
+        ? {
+            ...current,
+            fallbackIndex: Math.max(0, activeImageViewerIndex),
+          }
+        : current,
+    );
+
+    if (item.source === "pending" && item.pendingAttachmentId) {
+      removePendingImageAttachment(item.pendingAttachmentId);
+      return;
+    }
+
+    if (!item.assetId) return;
+
+    Modal.confirm({
+      title: t("aiAssistant.imageViewer.deleteConfirmTitle"),
+      content: t("aiAssistant.imageViewer.deleteConfirmContent"),
+      okText: t("common.actions.delete"),
+      cancelText: t("common.actions.cancel"),
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        try {
+          await aiApi.deleteAsset(item.assetId as string);
+          setMessages((current) =>
+            current.map((messageItem) => ({
+              ...messageItem,
+              assets: (messageItem.assets || []).filter(
+                (asset) => asset.id !== item.assetId,
+              ),
+            })),
+          );
+          setCurrentConversation((conversation) =>
+            conversation
+              ? {
+                  ...conversation,
+                  assets: (conversation.assets || []).filter(
+                    (asset) => asset.id !== item.assetId,
+                  ),
+                  messages: (conversation.messages || []).map(
+                    (messageItem) => ({
+                      ...messageItem,
+                      assets: (messageItem.assets || []).filter(
+                        (asset) => asset.id !== item.assetId,
+                      ),
+                    }),
+                  ),
+                }
+              : conversation,
+          );
+          message.success(t("aiAssistant.chat.imageDeleted"));
+          void loadConversations();
+        } catch {
+          message.error(t("aiAssistant.chat.deleteImageFailed"));
+        }
+      },
+    });
   };
 
   const assetToInputAttachment = async (
@@ -3188,7 +3441,10 @@ export const AIAssistant = ({
           onRemovePendingImageAttachment={removePendingImageAttachment}
           onClearQuote={() => setQuotedMessage(null)}
           onApplyCardPrompt={applyCardPrompt}
-          onCopyAssetImage={copyAssetImage}
+          onCopyViewerImage={copyViewerImage}
+          onEditViewerImage={(item) => openImageViewer(item, "edit")}
+          onDeleteViewerImage={deleteViewerImage}
+          onAddViewerImageToInput={addViewerImageToInput}
           onCopyMessageOrSelection={copyMessageOrSelection}
           onCopyMessageContent={copyMessageContent}
           onQuoteAssistantMessage={quoteAssistantMessage}
@@ -3201,7 +3457,7 @@ export const AIAssistant = ({
           onCopySelectedText={copySelectedText}
           onQuoteSelectedText={quoteSelectedText}
           onScrollThreadToBottom={scrollThreadToBottom}
-          onImagePreview={setImageViewer}
+          onImagePreview={openImageViewer}
         />
       </div>
 
@@ -3283,29 +3539,24 @@ export const AIAssistant = ({
         </div>
       ) : null}
 
-      {imageViewer ? (
-        <div
-          className="ai-assistant-image-viewer__backdrop"
-          onClick={() => setImageViewer(null)}
-        >
-          <div
-            className="ai-assistant-image-viewer"
-            role="dialog"
-            aria-modal="true"
-            aria-label={imageViewer.alt}
-            onClick={(event) => event.stopPropagation()}
-          >
-            <button
-              type="button"
-              className="ai-assistant-image-viewer__close"
-              onClick={() => setImageViewer(null)}
-              aria-label={t("common.actions.close")}
-            >
-              <CloseOutlined />
-            </button>
-            <img src={imageViewer.src} alt={imageViewer.alt} />
-          </div>
-        </div>
+      {imageViewer && activeImageViewerIndex >= 0 ? (
+        <AiImageViewerModal
+          items={imageViewerItems}
+          activeIndex={activeImageViewerIndex}
+          initialMode={imageViewer.mode}
+          onClose={() => setImageViewer(null)}
+          onNavigate={(nextIndex) =>
+            setImageViewer({
+              activeKey: imageViewerItems[nextIndex].key,
+              fallbackIndex: nextIndex,
+              mode: "preview",
+            })
+          }
+          onCopy={copyViewerImage}
+          onDelete={deleteViewerImage}
+          onAddToInput={addViewerImageToInput}
+          onSaveEditedImage={replacePendingImageFromEditor}
+        />
       ) : null}
     </div>
   );

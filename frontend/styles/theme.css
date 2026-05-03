@@ -3890,7 +3890,19 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   background: color-mix(in srgb, var(--surface-1) 88%, var(--surface-2));
 }
 
-.ai-assistant-composer__attachment img {
+.ai-assistant-composer__attachment-preview {
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: zoom-in;
+  overflow: hidden;
+}
+
+.ai-assistant-composer__attachment-preview img {
+  display: block;
   width: 42px;
   height: 42px;
   object-fit: cover;
@@ -3903,6 +3915,11 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: zoom-in;
 }
 
 .ai-assistant-composer__attachment-copy strong,
@@ -4856,36 +4873,476 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 
 .ai-assistant-image-viewer {
   position: relative;
-  max-width: min(1120px, calc(100vw - 56px));
+  width: min(1240px, calc(100vw - 56px));
+  max-width: min(1240px, calc(100vw - 56px));
   max-height: calc(100vh - 56px);
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 12px;
 }
 
-.ai-assistant-image-viewer img {
-  max-width: 100%;
+.ai-assistant-image-viewer.is-editing {
+  width: min(1460px, calc(100vw - 112px));
+  height: min(780px, calc(100vh - 96px));
+  max-width: calc(100vw - 56px);
   max-height: calc(100vh - 56px);
-  object-fit: contain;
-  border-radius: var(--radius-lg);
-  box-shadow: 0 26px 72px color-mix(in srgb, black 28%, transparent);
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--accent) 8%, var(--border-default));
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--surface-overlay) 96%, var(--surface-1));
+  box-shadow: 0 30px 92px color-mix(in srgb, black 32%, transparent);
+  backdrop-filter: blur(22px) saturate(116%);
 }
 
-.ai-assistant-image-viewer__close {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  z-index: 1;
-  width: 36px;
-  height: 36px;
+.ai-assistant-image-viewer__topbar {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 8px 6px 14px;
+  border: 1px solid color-mix(in srgb, white 16%, var(--border-default));
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--surface-overlay) 82%, transparent);
+  box-shadow: 0 16px 48px color-mix(in srgb, black 18%, transparent);
+  backdrop-filter: blur(18px) saturate(116%);
+}
+
+.ai-assistant-image-viewer__meta {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-primary);
+}
+
+.ai-assistant-image-viewer__file-icon {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid color-mix(in srgb, white 28%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--surface-overlay) 74%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 10%, var(--border-default));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface-1) 90%, transparent);
+  color: var(--text-secondary);
+  font-size: 16px;
+}
+
+.ai-assistant-image-viewer__meta strong {
+  max-width: min(520px, 45vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.ai-assistant-image-viewer__meta span {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ai-assistant-image-viewer__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ai-assistant-image-viewer__actions button,
+.ai-assistant-image-viewer__nav {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--accent) 10%, var(--border-default));
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--surface-1) 76%, transparent);
   color: var(--text-primary);
-  box-shadow: 0 12px 34px color-mix(in srgb, black 18%, transparent);
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    opacity 160ms ease;
+}
+
+.ai-assistant-image-viewer__actions button:hover,
+.ai-assistant-image-viewer__nav:hover {
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface-1));
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--border-default));
+}
+
+.ai-assistant-image-viewer__actions button:disabled,
+.ai-assistant-image-viewer__nav:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.ai-assistant-image-viewer.is-editing .ai-assistant-image-viewer__topbar {
+  min-height: 64px;
+  padding: 0 26px 0 28px;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--surface-overlay) 98%, var(--surface-1));
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.ai-assistant-image-viewer.is-editing .ai-assistant-image-viewer__meta {
+  gap: 14px;
+}
+
+.ai-assistant-image-viewer.is-editing .ai-assistant-image-viewer__file-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  font-size: 19px;
+}
+
+.ai-assistant-image-viewer.is-editing .ai-assistant-image-viewer__meta strong {
+  max-width: min(760px, 55vw);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.ai-assistant-image-viewer.is-editing .ai-assistant-image-viewer__meta span {
+  font-size: 14px;
+}
+
+.ai-assistant-image-viewer.is-editing
+  .ai-assistant-image-viewer__actions
+  button {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-1) 92%, transparent);
+  font-size: 18px;
+}
+
+.ai-assistant-image-viewer__stage {
+  width: 100%;
+  max-height: calc(100vh - 124px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  cursor: zoom-in;
+  touch-action: none;
+}
+
+.ai-assistant-image-viewer__stage img {
+  max-width: 100%;
+  max-height: calc(100vh - 124px);
+  object-fit: contain;
+  border-radius: var(--radius-lg);
+  box-shadow: 0 26px 72px color-mix(in srgb, black 28%, transparent);
+  transform-origin: center center;
+  transition: transform 120ms ease;
+  user-select: none;
+}
+
+.ai-assistant-image-viewer__nav {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  transform: translateY(-50%);
+  width: 42px;
+  height: 42px;
+  box-shadow: 0 12px 34px color-mix(in srgb, black 16%, transparent);
+}
+
+.ai-assistant-image-viewer__nav--prev {
+  left: -58px;
+}
+
+.ai-assistant-image-viewer__nav--next {
+  right: -58px;
+}
+
+.ai-assistant-image-viewer__editor-loading {
+  width: 100%;
+  min-height: min(620px, calc(100vh - 124px));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--surface-overlay) 86%, var(--surface-2));
+  color: var(--text-secondary);
+  box-shadow: 0 26px 72px color-mix(in srgb, black 24%, transparent);
+}
+
+.ai-image-markup-editor {
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  overflow: hidden;
+}
+
+.ai-image-markup-editor__toolbar {
+  min-height: 84px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 14px 14px;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 8%, var(--border-default));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface-overlay) 98%, var(--surface-1));
+  box-shadow: 0 10px 34px color-mix(in srgb, black 9%, transparent);
+  overflow: auto hidden;
+}
+
+.ai-image-markup-editor__toolbar button {
+  min-width: 42px;
+  height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 650;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    opacity 160ms ease;
+}
+
+.ai-image-markup-editor__toolbar button:hover,
+.ai-image-markup-editor__toolbar button.is-active {
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface-1));
+  border-color: color-mix(in srgb, var(--accent) 18%, var(--border-default));
+}
+
+.ai-image-markup-editor__toolbar button:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.ai-image-markup-editor__tool-strip,
+.ai-image-markup-editor__command-group,
+.ai-image-markup-editor__zoom-group {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ai-image-markup-editor__tool-strip button,
+.ai-image-markup-editor__command-group button {
+  width: 56px;
+  height: 62px;
+  flex-direction: column;
+  gap: 7px;
+  padding: 6px 4px;
+  white-space: nowrap;
+}
+
+.ai-image-markup-editor__tool-strip button .anticon,
+.ai-image-markup-editor__command-group button .anticon {
+  font-size: 18px;
+}
+
+.ai-image-markup-editor__tool-strip button span,
+.ai-image-markup-editor__command-group button span {
+  line-height: 1;
+}
+
+.ai-image-markup-editor__divider {
+  width: 1px;
+  height: 44px;
+  flex: 0 0 auto;
+  background: var(--border-default);
+}
+
+.ai-image-markup-editor__spacer {
+  flex: 1 1 auto;
+}
+
+.ai-image-markup-editor__colors {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ai-image-markup-editor__colors button {
+  min-width: 28px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--annotation-color);
+  border-color: color-mix(in srgb, var(--text-primary) 24%, transparent);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, white 54%, transparent);
+}
+
+.ai-image-markup-editor__colors button.is-active {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.ai-image-markup-editor__zoom-group {
+  gap: 2px;
+}
+
+.ai-image-markup-editor__zoom-group button {
+  height: 46px;
+}
+
+.ai-image-markup-editor__zoom-value {
+  min-width: 66px;
+  color: var(--text-primary) !important;
+  font-size: 13px !important;
+}
+
+.ai-image-markup-editor__cancel {
+  min-width: 76px;
+  padding: 0 18px;
+  color: var(--text-primary) !important;
+}
+
+.ai-image-markup-editor__save {
+  min-width: 132px;
+  padding: 0 18px;
+  color: color-mix(in srgb, white 94%, var(--surface-1)) !important;
+  background: var(--accent) !important;
+  border-color: var(--accent) !important;
+  box-shadow: 0 10px 22px color-mix(in srgb, black 12%, transparent);
+}
+
+.ai-image-markup-editor__text-panel {
+  position: absolute;
+  left: 50%;
+  bottom: 110px;
+  z-index: 4;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 10%, var(--border-default));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface-overlay) 98%, var(--surface-1));
+  box-shadow: 0 16px 44px color-mix(in srgb, black 16%, transparent);
+}
+
+.ai-image-markup-editor__text-panel span {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.ai-image-markup-editor__text-panel input {
+  min-width: 220px;
+  height: 32px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  padding: 0 10px;
+  background: var(--surface-1);
+  color: var(--text-primary);
+  outline: none;
+}
+
+.ai-image-markup-editor__text-panel input:focus {
+  border-color: var(--focus-ring);
+}
+
+.ai-image-markup-editor__text-panel button {
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 12%, var(--border-default));
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--surface-1) 86%, var(--surface-2));
+  color: var(--text-primary);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.ai-image-markup-editor__save-error {
+  position: absolute;
+  left: 50%;
+  bottom: 110px;
+  z-index: 4;
+  transform: translateX(-50%);
+  padding: 9px 13px;
+  border: 1px solid color-mix(in srgb, var(--danger) 22%, var(--border-default));
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--danger) 9%, var(--surface-overlay));
+  color: var(--danger);
+  font-size: 12px;
+  font-weight: 650;
+  box-shadow: 0 14px 34px color-mix(in srgb, black 12%, transparent);
+}
+
+.ai-image-markup-editor__canvas-shell {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--surface-1) 98%, var(--surface-2));
+  box-shadow: none;
+}
+
+.ai-image-markup-editor__canvas-scroll {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  padding: 22px 36px;
+}
+
+.ai-image-markup-editor__stage {
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--surface-1);
+  box-shadow: 0 14px 42px color-mix(in srgb, black 14%, transparent);
+}
+
+.ai-image-markup-editor__stage--arrow,
+.ai-image-markup-editor__stage--line,
+.ai-image-markup-editor__stage--circle,
+.ai-image-markup-editor__stage--text,
+.ai-image-markup-editor__stage--number {
+  cursor: crosshair;
+}
+
+.ai-image-markup-editor__stage--select {
+  cursor: default;
+}
+
+.ai-image-markup-editor__state {
+  color: var(--text-secondary);
+  font-size: 13px;
 }
 
 .ai-assistant-search-modal__backdrop {
@@ -5281,6 +5738,70 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 
   .ai-assistant-composer__attachment {
     max-width: 100%;
+  }
+
+  .ai-assistant-image-viewer {
+    width: calc(100vw - 28px);
+    max-width: calc(100vw - 28px);
+  }
+
+  .ai-assistant-image-viewer.is-editing {
+    width: calc(100vw - 28px);
+    height: calc(100vh - 28px);
+    max-width: calc(100vw - 28px);
+    max-height: calc(100vh - 28px);
+    border-radius: 16px;
+  }
+
+  .ai-assistant-image-viewer__backdrop {
+    padding: 14px;
+  }
+
+  .ai-assistant-image-viewer__topbar {
+    border-radius: var(--radius-lg);
+  }
+
+  .ai-assistant-image-viewer__meta strong {
+    max-width: 42vw;
+  }
+
+  .ai-assistant-image-viewer.is-editing .ai-assistant-image-viewer__topbar {
+    min-height: 58px;
+    padding: 0 14px;
+  }
+
+  .ai-assistant-image-viewer.is-editing .ai-assistant-image-viewer__file-icon {
+    width: 36px;
+    height: 36px;
+  }
+
+  .ai-assistant-image-viewer__nav--prev {
+    left: 8px;
+  }
+
+  .ai-assistant-image-viewer__nav--next {
+    right: 8px;
+  }
+
+  .ai-image-markup-editor__toolbar {
+    min-height: 78px;
+    margin: 0 10px 10px;
+    padding: 8px 10px;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .ai-image-markup-editor__spacer {
+    min-width: 8px;
+  }
+
+  .ai-image-markup-editor__canvas-scroll {
+    padding: 14px;
+  }
+
+  .ai-image-markup-editor__text-panel,
+  .ai-image-markup-editor__save-error {
+    bottom: 96px;
   }
 
   .ai-assistant-composer__field {

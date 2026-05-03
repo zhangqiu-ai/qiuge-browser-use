@@ -182,4 +182,26 @@ export class AiService {
     }
     return { asset, absolutePath };
   }
+
+  async deleteAsset(userId: string, assetId: string) {
+    const asset = await this.getAsset(userId, assetId);
+    const storageRoot = path.resolve(getStorageLayout().aiAssets);
+    const absolutePath = path.resolve(storageRoot, asset.relative_path);
+    if (!absolutePath.startsWith(storageRoot)) {
+      throw new Error("invalid asset path");
+    }
+
+    await this.assets.deleteById(asset.id);
+    await fs.unlink(absolutePath).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") {
+        console.warn("Failed to delete AI asset file", {
+          assetId,
+          path: absolutePath,
+          error: error.message,
+        });
+      }
+    });
+    await this.conversations.touch(asset.conversation_id);
+    return { message: "asset deleted" };
+  }
 }

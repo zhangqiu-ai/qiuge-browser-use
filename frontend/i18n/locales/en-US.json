@@ -321,9 +321,17 @@
       "regenerateFailed": "Regenerate failed",
       "regenerateMissingPrompt": "No user message found to regenerate",
       "pinFailed": "Pin action failed",
+      "imageAddedToInput": "Image added to the composer",
+      "addImageToInputFailed": "Failed to add image",
+      "editedImageReady": "Edited image added to the composer",
+      "imageDeleted": "Image deleted",
+      "deleteImageFailed": "Failed to delete image",
       "actions": {
         "copy": "Copy",
         "copyImage": "Copy image",
+        "editImage": "Edit image",
+        "deleteImage": "Delete image",
+        "addImageToInput": "Add to composer",
         "quote": "Quote",
         "pin": "Pin",
         "unpin": "Unpin",
@@ -349,6 +357,38 @@
         "streaming": "Streaming",
         "image": "Image generation",
         "error": "Error"
+      }
+    },
+    "imageViewer": {
+      "previous": "Previous image",
+      "next": "Next image",
+      "counter": "{{current}} / {{total}}",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "fit": "Fit to window",
+      "deleteConfirmTitle": "Delete image",
+      "deleteConfirmContent": "This image will be removed from the current conversation."
+    },
+    "imageEditor": {
+      "loading": "Loading image...",
+      "loadFailed": "Failed to load image",
+      "finish": "Done and add",
+      "undo": "Undo",
+      "redo": "Redo",
+      "delete": "Delete",
+      "deleteSelected": "Delete selected mark",
+      "color": "Mark color",
+      "textPrompt": "Enter annotation text",
+      "textPlaceholder": "Text",
+      "saveFailed": "Failed to export image. Try again.",
+      "unsavedChanges": "You have unsaved edits. Leave anyway?",
+      "tools": {
+        "select": "Select",
+        "arrow": "Arrow",
+        "line": "Line",
+        "circle": "Circle",
+        "text": "Text",
+        "number": "Number"
       }
     },
     "settings": {

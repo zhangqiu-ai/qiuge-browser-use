@@ -135,6 +135,10 @@ export const aiApi = {
     return response.data;
   },
 
+  deleteAsset: async (assetId: string): Promise<void> => {
+    await myAxios.delete(`/api/v1/ai/assets/${assetId}`);
+  },
+
   getAssetUrl: (assetId: string, token?: string): string => {
     const query = token ? `?token=${encodeURIComponent(token)}` : "";
     return `/api/v1/ai/assets/${assetId}/blob${query}`;

@@ -438,6 +438,7 @@ const config = {
       messages: "/api/v1/ai/messages",
       message: "/api/v1/ai/messages/{id}",
       assets: "/api/v1/ai/assets",
+      asset: "/api/v1/ai/assets/{assetId}",
       assetBlob: "/api/v1/ai/assets/{assetId}/blob",
     },
     translation: {

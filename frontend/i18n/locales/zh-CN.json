@@ -321,9 +321,17 @@
       "regenerateFailed": "重新生成失败",
       "regenerateMissingPrompt": "没有找到可重新生成的用户消息",
       "pinFailed": "置顶操作失败",
+      "imageAddedToInput": "图片已添加到输入框",
+      "addImageToInputFailed": "添加图片失败",
+      "editedImageReady": "已将编辑后的图片添加到输入框",
+      "imageDeleted": "图片已删除",
+      "deleteImageFailed": "删除图片失败",
       "actions": {
         "copy": "复制",
         "copyImage": "复制图片",
+        "editImage": "编辑图片",
+        "deleteImage": "删除图片",
+        "addImageToInput": "添加到输入框",
         "quote": "引用",
         "pin": "置顶",
         "unpin": "取消置顶",
@@ -349,6 +357,38 @@
         "streaming": "流式输出",
         "image": "图片生成",
         "error": "异常"
+      }
+    },
+    "imageViewer": {
+      "previous": "上一张图片",
+      "next": "下一张图片",
+      "counter": "{{current}} / {{total}}",
+      "zoomIn": "放大",
+      "zoomOut": "缩小",
+      "fit": "适配窗口",
+      "deleteConfirmTitle": "删除图片",
+      "deleteConfirmContent": "删除后，这张历史图片会从当前会话中移除。"
+    },
+    "imageEditor": {
+      "loading": "正在载入图片...",
+      "loadFailed": "图片载入失败",
+      "finish": "完成并添加",
+      "undo": "上一步",
+      "redo": "下一步",
+      "delete": "删除",
+      "deleteSelected": "删除选中标注",
+      "color": "标注颜色",
+      "textPrompt": "输入标注文字",
+      "textPlaceholder": "文字",
+      "saveFailed": "图片导出失败，请重试",
+      "unsavedChanges": "编辑内容尚未保存，确定要离开吗？",
+      "tools": {
+        "select": "选择",
+        "arrow": "箭头",
+        "line": "直线",
+        "circle": "画圆",
+        "text": "文字",
+        "number": "序号"
       }
     },
     "settings": {
