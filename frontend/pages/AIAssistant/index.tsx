@@ -57,7 +57,9 @@ import {
   getImageExtension,
   getMessageQuote,
   getModelsForMode,
+  isImageEditPrompt,
   isImageGenerationPrompt,
+  isImageUnderstandingPrompt,
   mergeAiSettings as mergeSettings,
   renderAiModelLabel,
   renderAiProviderLabel,
@@ -1451,30 +1453,17 @@ export const AIAssistant = ({
       prompt: string,
       hasAttachments: boolean,
     ): Promise<AiRequestTarget | null> => {
-      const defaultTextProvider = settings.providers.find(
-        (provider) => provider.id === settings.defaultTextProviderId,
-      );
-      const textProvider = supportsMode(selectedProvider, "chat")
-        ? selectedProvider
-        : supportsMode(defaultTextProvider, "chat")
-          ? defaultTextProvider
-          : settings.providers.find((provider) =>
-              supportsMode(provider, "chat"),
-            );
-      if (!textProvider) {
-        message.warning(t("aiAssistant.chat.providerRequired"));
-        return null;
-      }
-
       const shouldGenerateImage =
-        !hasAttachments && isImageGenerationPrompt(prompt);
+        isImageGenerationPrompt(prompt) &&
+        !(hasAttachments && isImageUnderstandingPrompt(prompt));
+      const shouldEditImage = hasAttachments && isImageEditPrompt(prompt);
       const requestMode: AiGenerationMode = shouldGenerateImage
         ? "image"
-        : "chat";
-      let provider = textProvider;
-      let requestModel = supportsMode(selectedProvider, "chat")
-        ? selectedModel
-        : settings.defaultTextModel;
+        : shouldEditImage
+          ? "image"
+          : "chat";
+      let provider: AiProviderConfig | undefined;
+      let requestModel = settings.defaultTextModel;
 
       if (requestMode === "image") {
         const defaultImageProvider = settings.providers.find(
@@ -1512,12 +1501,29 @@ export const AIAssistant = ({
             ? settings.defaultImageModel
             : imageModels[0];
       } else {
+        const defaultTextProvider = settings.providers.find(
+          (item) => item.id === settings.defaultTextProviderId,
+        );
+        const textProvider = supportsMode(selectedProvider, "chat")
+          ? selectedProvider
+          : supportsMode(defaultTextProvider, "chat")
+            ? defaultTextProvider
+            : settings.providers.find((item) => supportsMode(item, "chat"));
+        if (!textProvider) {
+          message.warning(t("aiAssistant.chat.providerRequired"));
+          return null;
+        }
+        provider = textProvider;
+        requestModel = supportsMode(selectedProvider, "chat")
+          ? selectedModel
+          : settings.defaultTextModel;
         const textModels = getModelsForMode(textProvider, "chat");
         if (!textModels.includes(requestModel)) {
           requestModel = textModels[0];
         }
       }
 
+      if (!provider) return null;
       return {
         provider,
         model: requestModel,

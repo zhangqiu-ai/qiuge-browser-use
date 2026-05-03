@@ -233,6 +233,31 @@ export const isImageGenerationPrompt = (prompt: string): boolean => {
   );
 };
 
+export const isImageEditPrompt = (prompt: string): boolean => {
+  const normalized = prompt.trim().toLowerCase();
+  if (!normalized) return false;
+
+  const editIntent =
+    /(编辑|修改|改成|改为|换成|替换|添加|加上|加入|放入|放到|移除|删除|去掉|抹掉|擦除|保留|重绘|重做|扩图|补全|修复|增强|美化|上色|换背景|inpaint|edit|modify|change|replace|add|insert|remove|delete|erase|retouch|redraw|recreate|extend|outpaint|enhance)/i.test(
+      normalized,
+    );
+  const imageReference =
+    /(图片|图像|照片|画面|原图|这张|该图|这个|这里|那里|此处|图里|图中|箭头|标记|位置|区域|背景|人物|主体|她|它|image|picture|photo|original|reference|arrow|marked|area|background|subject|this|there|here)/i.test(
+      normalized,
+    );
+
+  return editIntent && imageReference;
+};
+
+export const isImageUnderstandingPrompt = (prompt: string): boolean => {
+  const normalized = prompt.trim().toLowerCase();
+  if (!normalized) return false;
+
+  return /(描述|说明|分析|识别|判断|评价|解释|总结|提取|翻译|读出|看一下|这是什么|caption|describe|analyze|identify|explain|summarize|extract|ocr|translate|what is)/i.test(
+    normalized,
+  );
+};
+
 const uniqueModels = (models: string[]) =>
   Array.from(new Set(models.map((model) => model.trim()).filter(Boolean)));
 

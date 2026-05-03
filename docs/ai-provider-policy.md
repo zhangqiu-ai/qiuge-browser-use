@@ -14,3 +14,4 @@
 - Provider API 调用集中在 `electron/ai-runtime/providers`。
 - 聊天、翻译和图片生成通过 `localAiExecutor.execute(AiExecutionRequest)` 统一进入 Provider adapter。
 - 现有 OpenAI Responses、OpenAI-compatible Chat Completions、Anthropic Messages、Gemini streaming 和图片生成路径保持兼容。
+- 图片生成 adapter 应优先请求 `b64_json` 结果；带图片附件的编辑 / 重绘请求必须进入图片编辑端点并把输入图片作为 multipart `image[]` 上传；当 OpenAI-compatible 网关返回 `task_id` 时在主进程轮询任务结果；当 Provider 只返回图片 URL 时必须在主进程下载为 base64 后再交给前端保存成本地 AI 资产，并对图片下载和任务查询的瞬时网络失败做有限重试。

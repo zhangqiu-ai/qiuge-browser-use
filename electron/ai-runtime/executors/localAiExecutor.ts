@@ -41,6 +41,26 @@ const getPromptFromRequest = (request: AiExecutionRequest): string =>
     ?.content ||
   "";
 
+const getImageAttachmentsFromRequest = (request: AiExecutionRequest) => {
+  const directAttachments = (request.attachments || []).filter((attachment) =>
+    attachment.mimeType.startsWith("image/"),
+  );
+  if (directAttachments.length > 0) return directAttachments;
+
+  const latestUserMessage = [...request.messages]
+    .reverse()
+    .find(
+      (message) =>
+        message.role === "user" &&
+        message.attachments?.some((attachment) =>
+          attachment.mimeType.startsWith("image/"),
+        ),
+    );
+  return (latestUserMessage?.attachments || []).filter((attachment) =>
+    attachment.mimeType.startsWith("image/"),
+  );
+};
+
 const legacyStreamToExecutionRequest = (
   request: AiStreamRequest,
 ): AiExecutionRequest => ({
@@ -136,6 +156,7 @@ export const localAiExecutor = {
               model,
               imageModel: request.imageModel || model,
               prompt: getPromptFromRequest(request),
+              attachments: getImageAttachmentsFromRequest(request),
             },
             apiKey,
             controller.signal,
