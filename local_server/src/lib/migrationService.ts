@@ -172,8 +172,7 @@ async function executeMigration(
         // 如果是严重错误（非"已存在"类型），抛出
         if (
           !stmtError.message?.includes("already exists") &&
-          !stmtError.message?.includes("duplicate") &&
-          !stmtError.message?.includes("UNIQUE constraint failed")
+          !stmtError.message?.includes("duplicate column name")
         ) {
           throw stmtError;
         }
