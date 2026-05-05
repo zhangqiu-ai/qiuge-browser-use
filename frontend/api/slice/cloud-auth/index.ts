@@ -13,6 +13,28 @@ export interface CloudAuthResponse {
   token: string;
 }
 
+export interface CloudMembership {
+  id: string;
+  workspaceId: string;
+  roleKey: string;
+  status: string;
+  permissions: string[];
+}
+
+export interface CloudWorkspace {
+  id: string;
+  name: string;
+  workspaceKey: string;
+  status: string;
+}
+
+export interface CloudMeResponse {
+  account: CloudAccount;
+  memberships: CloudMembership[];
+  subscription: Record<string, unknown> | null;
+  workspaces: CloudWorkspace[];
+}
+
 export interface CloudPasswordResetRequestResponse {
   expiresAt: string;
   resetToken: string;
@@ -53,6 +75,14 @@ export const cloudAuthApi = {
     cloudFetch<CloudAuthResponse>("/api/cloud/auth/login", {
       body: JSON.stringify(data),
       method: "POST",
+    }),
+
+  me: (token: string) =>
+    cloudFetch<CloudMeResponse>("/api/cloud/me", {
+      headers: {
+        authorization: `Bearer ${token}`,
+      },
+      method: "GET",
     }),
 
   requestRegisterVerification: (data: { email: string }) =>

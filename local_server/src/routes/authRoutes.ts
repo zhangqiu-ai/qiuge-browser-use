@@ -42,6 +42,8 @@ interface CloudMeResponse {
   }>;
 }
 
+type CloudErrorResponse = { error?: { message?: string } };
+
 export class AuthRoutes {
   private router: Router;
   private authService: AuthService;
@@ -90,6 +92,140 @@ export class AuthRoutes {
     // 验证成功后删除验证码
     verificationCodes.delete(token);
     return true;
+  }
+
+  private decodeCloudTokenSubject(cloudToken: string): string | null {
+    try {
+      const payload = cloudToken.split(".")[1];
+      if (!payload) return null;
+
+      const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
+      const padded = normalized.padEnd(
+        Math.ceil(normalized.length / 4) * 4,
+        "=",
+      );
+      const parsed = JSON.parse(Buffer.from(padded, "base64").toString("utf8"));
+      return typeof parsed?.sub === "string" ? parsed.sub : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private normalizeCloudSnapshot(input: unknown): CloudMeResponse | null {
+    const value = input as Partial<CloudMeResponse> | null | undefined;
+    if (!value || typeof value !== "object") return null;
+
+    const account = (value as any).account;
+    if (
+      !account ||
+      typeof account.id !== "string" ||
+      typeof account.email !== "string" ||
+      typeof account.status !== "string"
+    ) {
+      return null;
+    }
+
+    const memberships = Array.isArray((value as any).memberships)
+      ? (value as any).memberships
+      : [];
+    const workspaces = Array.isArray((value as any).workspaces)
+      ? (value as any).workspaces
+      : [];
+    if (memberships.length === 0 || workspaces.length === 0) {
+      return null;
+    }
+
+    return {
+      account: {
+        id: account.id,
+        email: account.email,
+        displayName:
+          typeof account.displayName === "string" ? account.displayName : null,
+        username:
+          typeof account.username === "string" ? account.username : null,
+        status: account.status,
+      },
+      memberships: memberships
+        .filter(
+          (item: any) =>
+            item &&
+            typeof item.id === "string" &&
+            typeof item.workspaceId === "string" &&
+            typeof item.roleKey === "string" &&
+            typeof item.status === "string",
+        )
+        .map((item: any) => ({
+          id: item.id,
+          workspaceId: item.workspaceId,
+          roleKey: item.roleKey,
+          status: item.status,
+          permissions: Array.isArray(item.permissions)
+            ? item.permissions.filter(
+                (permission: unknown) => typeof permission === "string",
+              )
+            : [],
+        })),
+      subscription:
+        value.subscription && typeof value.subscription === "object"
+          ? value.subscription
+          : null,
+      workspaces: workspaces
+        .filter(
+          (item: any) =>
+            item &&
+            typeof item.id === "string" &&
+            typeof item.name === "string" &&
+            typeof item.workspaceKey === "string" &&
+            typeof item.status === "string",
+        )
+        .map((item: any) => ({
+          id: item.id,
+          name: item.name,
+          workspaceKey: item.workspaceKey,
+          status: item.status,
+        })),
+    };
+  }
+
+  private getVerifiedFallbackSnapshot(
+    cloudToken: string,
+    input: unknown,
+  ): CloudMeResponse | null {
+    const snapshot = this.normalizeCloudSnapshot(input);
+    if (!snapshot) return null;
+
+    const tokenSubject = this.decodeCloudTokenSubject(cloudToken);
+    if (!tokenSubject || tokenSubject !== snapshot.account.id) {
+      return null;
+    }
+
+    return snapshot;
+  }
+
+  private formatFetchError(error: unknown): string {
+    const err = error as any;
+    const cause = err?.cause;
+    const parts = [err?.name, err?.message, cause?.code, cause?.message].filter(
+      Boolean,
+    );
+    return parts.length > 0 ? parts.join(" | ") : String(error);
+  }
+
+  private isLoopbackAddress(address?: string | null): boolean {
+    if (!address) return false;
+    const normalized = address.replace(/^::ffff:/, "");
+    return (
+      normalized === "127.0.0.1" ||
+      normalized === "::1" ||
+      normalized === "localhost"
+    );
+  }
+
+  private isLoopbackRequest(req: Request): boolean {
+    return (
+      this.isLoopbackAddress(req.ip) ||
+      this.isLoopbackAddress(req.socket.remoteAddress)
+    );
   }
 
   private setupRoutes() {
@@ -267,15 +403,49 @@ export class AuthRoutes {
       const cloudApiBaseUrl =
         String((config as any).cloud?.apiBaseUrl || "").replace(/\/$/, "") ||
         "https://qiuge-cloud-server.zhangqiu-ai.workers.dev";
-      const cloudResponse = await fetch(`${cloudApiBaseUrl}/api/cloud/me`, {
-        headers: { authorization: `Bearer ${cloudToken}` },
-      });
-      const cloudData = (await cloudResponse.json().catch(() => null)) as
-        | CloudMeResponse
-        | { error?: { message?: string } }
-        | null;
+      let cloudData: CloudMeResponse | CloudErrorResponse | null = null;
+      let cloudResponse: globalThis.Response | null = null;
 
-      if (!cloudResponse.ok || !cloudData || !("account" in cloudData)) {
+      try {
+        cloudResponse = await fetch(`${cloudApiBaseUrl}/api/cloud/me`, {
+          headers: { authorization: `Bearer ${cloudToken}` },
+        });
+        cloudData = (await cloudResponse.json().catch(() => null)) as
+          | CloudMeResponse
+          | CloudErrorResponse
+          | null;
+      } catch (fetchError) {
+        console.warn(
+          "云端会话校验请求失败，准备使用客户端云端快照兜底:",
+          this.formatFetchError(fetchError),
+        );
+        if (!this.isLoopbackRequest(req)) {
+          return res.status(503).json({
+            error:
+              "平台账号已登录成功，但本地服务无法连接云端校验会话，请检查系统网络或代理设置后重试",
+          });
+        }
+        cloudData = this.getVerifiedFallbackSnapshot(
+          cloudToken,
+          req.body?.cloudSnapshot,
+        );
+        if (!cloudData) {
+          return res.status(503).json({
+            error:
+              "平台账号已登录成功，但本地服务无法连接云端校验会话，请检查系统网络或代理设置后重试",
+          });
+        }
+      }
+
+      if (!cloudResponse) {
+        console.warn("已使用客户端云端快照完成本地会话绑定");
+      }
+
+      if (
+        (cloudResponse && !cloudResponse.ok) ||
+        !cloudData ||
+        !("account" in cloudData)
+      ) {
         const message =
           cloudData && "error" in cloudData
             ? cloudData.error?.message

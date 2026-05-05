@@ -10,6 +10,7 @@ import {
   ResetPasswordRequest,
   SignupRequest,
 } from "../../api/slice/auth/types";
+import type { CloudAuthResponse } from "../../api/slice/cloud-auth";
 import { idbManager } from "../../db";
 import { myAxios } from "../../common/utils";
 import config from "../../../config";
@@ -47,11 +48,21 @@ interface AuthState {
 }
 
 const createLocalCloudSession = async (
-  cloudToken: string,
+  cloudSession: CloudAuthResponse,
   actionLabel: "登录" | "注册",
 ): Promise<UserLoginResponse> => {
+  const cloudSnapshot = await cloudAuthApi
+    .me(cloudSession.token)
+    .catch((error) => {
+      console.warn("Fetch cloud account snapshot failed:", error);
+      return undefined;
+    });
+
   try {
-    return await authApi.createCloudSession({ cloudToken });
+    return await authApi.createCloudSession({
+      cloudSnapshot,
+      cloudToken: cloudSession.token,
+    });
   } catch (error: any) {
     if (error?.code === "ERR_NETWORK") {
       throw new Error(
@@ -83,10 +94,7 @@ export const useAuthStore = create<AuthState>()(
             email: credentials.username,
             password: credentials.password,
           });
-          const response = await createLocalCloudSession(
-            cloudSession.token,
-            "登录",
-          );
+          const response = await createLocalCloudSession(cloudSession, "登录");
 
           if (response && response.access_token) {
             // Set token in axios headers for future requests
@@ -214,10 +222,7 @@ export const useAuthStore = create<AuthState>()(
             verificationCode: data.verification_code || "",
             verificationToken: data.verification_token || "",
           });
-          const response = await createLocalCloudSession(
-            cloudSession.token,
-            "注册",
-          );
+          const response = await createLocalCloudSession(cloudSession, "注册");
 
           if (response && response.access_token) {
             myAxios.defaults.headers.common["Authorization"] =

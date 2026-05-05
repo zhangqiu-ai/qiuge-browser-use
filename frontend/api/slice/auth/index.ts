@@ -17,6 +17,7 @@ import type {
   CheckAvailabilityResponse,
   ValidateInvitationResponse,
 } from "./types";
+import type { CloudMeResponse } from "../cloud-auth";
 
 export const authApi = {
   // 登录
@@ -41,7 +42,10 @@ export const authApi = {
     return response.data;
   },
 
-  createCloudSession: async (data: { cloudToken: string }) => {
+  createCloudSession: async (data: {
+    cloudSnapshot?: CloudMeResponse;
+    cloudToken: string;
+  }) => {
     const response = await myAxios.post<UserLoginResponse>(
       "/api/v1/auth/cloud-session",
       data,
