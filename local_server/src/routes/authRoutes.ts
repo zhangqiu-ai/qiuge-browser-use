@@ -355,50 +355,37 @@ export class AuthRoutes {
             include: { role: true },
           });
 
-      const cachePayload = {
-        user_id: user.id,
-        account_id: cloudData.account.id,
-        workspace_id: workspace.id,
-        membership_id: membership.id,
-        role_key: membership.roleKey,
-        status: membership.status,
-        permissions: JSON.stringify(permissions),
-        subscription: JSON.stringify(cloudData.subscription || {}),
-        offline_payload: JSON.stringify({
-          account: cloudData.account,
-          workspace,
-        }),
-      };
-
-      try {
-        await prisma.workspace_membership_cache.upsert({
-          where: { user_id: user.id },
-          update: {
-            ...cachePayload,
-            // synced_at 仅更新时需要回写
-            synced_at: new Date(),
-          },
-          create: cachePayload,
-        });
-      } catch (cacheError: any) {
-        // 在部分历史数据库中，workspace_membership_cache_user_id_key
-        // 约束可能不存在或已被异常数据破坏。
-        // fallback 到“先清理，再重建”，避免由于 upsert 在无唯一索引场景下直接失败。
-        console.warn(
-          "云端会话绑定时 workspace_membership_cache 写入失败，尝试回滚到直接重建缓存记录",
-          cacheError?.message || cacheError,
-        );
-
-        await prisma.workspace_membership_cache.deleteMany({
-          where: { user_id: user.id },
-        });
-        await prisma.workspace_membership_cache.create({
-          data: {
-            ...cachePayload,
-            synced_at: new Date(),
-          },
-        });
-      }
+      await prisma.workspace_membership_cache.upsert({
+        where: { user_id: user.id },
+        update: {
+          account_id: cloudData.account.id,
+          workspace_id: workspace.id,
+          membership_id: membership.id,
+          role_key: membership.roleKey,
+          status: membership.status,
+          permissions: JSON.stringify(permissions),
+          subscription: JSON.stringify(cloudData.subscription || {}),
+          offline_payload: JSON.stringify({
+            account: cloudData.account,
+            workspace,
+          }),
+          synced_at: new Date(),
+        },
+        create: {
+          user_id: user.id,
+          account_id: cloudData.account.id,
+          workspace_id: workspace.id,
+          membership_id: membership.id,
+          role_key: membership.roleKey,
+          status: membership.status,
+          permissions: JSON.stringify(permissions),
+          subscription: JSON.stringify(cloudData.subscription || {}),
+          offline_payload: JSON.stringify({
+            account: cloudData.account,
+            workspace,
+          }),
+        },
+      });
 
       const tokenResult = await this.authService.issueTokenForUser(user);
       res.json({
