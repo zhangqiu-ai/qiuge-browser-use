@@ -411,7 +411,7 @@
     "message": "Are modules fixed, or can they be packaged by tier?"
   },
   "site.faq.modules.answer": {
-    "message": "Modules are controlled by invitation-code tiers and already work at submodule granularity. Regular tasks, recurring tasks, molds, products, customers, chat, and admin areas can all be toggled independently."
+    "message": "Modules are controlled by invitation-code tiers and already work at submodule granularity. Regular tasks, recurring tasks, molds, products, customers, chat, and permission-related modules can all be toggled independently."
   },
   "site.faq.data.question": {
     "message": "How does local data and session recovery behave?"

@@ -6,7 +6,8 @@ test("D1 migration contains required cloud account tables", async () => {
   const sql = await Promise.all([
     readFile(new URL("../migrations/0001_init.sql", import.meta.url), "utf8"),
     readFile(new URL("../migrations/0002_password_reset_code.sql", import.meta.url), "utf8"),
-    readFile(new URL("../migrations/0003_email_verification_code.sql", import.meta.url), "utf8")
+    readFile(new URL("../migrations/0003_email_verification_code.sql", import.meta.url), "utf8"),
+    readFile(new URL("../migrations/0004_admin_console_expansion.sql", import.meta.url), "utf8")
   ]).then((parts) => parts.join("\n"));
   for (const table of [
     "account",
@@ -20,9 +21,24 @@ test("D1 migration contains required cloud account tables", async () => {
     "usage_report",
     "offline_auth_snapshot",
     "password_reset_code",
-    "email_verification_code"
+    "email_verification_code",
+    "admin_audit_log"
   ]) {
     assert.match(sql, new RegExp(`CREATE TABLE IF NOT EXISTS ${table}`));
+  }
+});
+
+test("Admin expansion migration adds provider key controls", async () => {
+  const sql = await readFile(new URL("../migrations/0004_admin_console_expansion.sql", import.meta.url), "utf8");
+  for (const column of [
+    "priority",
+    "environment",
+    "notes",
+    "expires_at",
+    "rotation_state",
+    "max_lease_ttl_seconds"
+  ]) {
+    assert.match(sql, new RegExp(`ADD COLUMN ${column}`));
   }
 });
 

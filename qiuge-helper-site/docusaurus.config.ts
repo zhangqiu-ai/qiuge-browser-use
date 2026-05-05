@@ -128,7 +128,6 @@ const config: Config = {
         { to: "/download", label: "下载", position: "left" },
         { to: "/updates", label: "更新", position: "left" },
         { to: "/faq", label: "FAQ", position: "left" },
-        { to: "/admin", label: "后台", position: "right" },
         {
           type: "localeDropdown",
           position: "right",

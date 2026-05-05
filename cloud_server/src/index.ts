@@ -13,13 +13,18 @@ import {
 } from "./auth";
 import type {
   AccountRow,
+  AdminAuditLogRow,
   AuthContext,
+  DeviceRow,
   EmailVerificationCodeRow,
   Env,
   MembershipRow,
   PasswordResetCodeRow,
+  ProviderKeyLeaseRow,
   ProviderKeyRow,
+  SessionRow,
   SubscriptionRow,
+  UsageReportRow,
   WorkspaceRow,
 } from "./types";
 
@@ -186,6 +191,12 @@ function publicProviderKey(row: ProviderKeyRow): Record<string, unknown> {
     planKeys: parseJson<string[]>(row.plan_keys, []),
     dailyLimit: row.daily_limit,
     monthlyLimit: row.monthly_limit,
+    priority: row.priority,
+    environment: row.environment,
+    notes: row.notes,
+    expiresAt: row.expires_at,
+    rotationState: row.rotation_state,
+    maxLeaseTtlSeconds: row.max_lease_ttl_seconds,
     leaseCount: row.lease_count,
     lastLeaseAt: row.last_lease_at,
     apiKeyPreview:
@@ -194,6 +205,82 @@ function publicProviderKey(row: ProviderKeyRow): Record<string, unknown> {
         : "configured",
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+  };
+}
+
+function publicSession(row: SessionRow): Record<string, unknown> {
+  return {
+    id: row.id,
+    accountId: row.account_id,
+    expiresAt: row.expires_at,
+    revokedAt: row.revoked_at,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    status:
+      row.revoked_at || new Date(row.expires_at).getTime() <= Date.now()
+        ? "inactive"
+        : "active",
+  };
+}
+
+function publicDevice(row: DeviceRow): Record<string, unknown> {
+  return {
+    id: row.id,
+    accountId: row.account_id,
+    deviceKey: row.device_key,
+    name: row.name,
+    platform: row.platform,
+    lastSeenAt: row.last_seen_at,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function publicProviderKeyLease(
+  row: ProviderKeyLeaseRow,
+): Record<string, unknown> {
+  return {
+    id: row.id,
+    accountId: row.account_id,
+    providerKeyId: row.provider_key_id,
+    providerId: row.provider_id,
+    expiresAt: row.expires_at,
+    allowedModels: parseJson<string[]>(row.allowed_models, []),
+    capabilities: parseJson<string[]>(row.capabilities, []),
+    quotaHint: parseJson<Record<string, unknown>>(row.quota_hint, {}),
+    createdAt: row.created_at,
+    status:
+      new Date(row.expires_at).getTime() <= Date.now() ? "expired" : "active",
+  };
+}
+
+function publicUsageReport(row: UsageReportRow): Record<string, unknown> {
+  return {
+    id: row.id,
+    accountId: row.account_id,
+    workspaceId: row.workspace_id,
+    membershipId: row.membership_id,
+    leaseId: row.lease_id,
+    providerId: row.provider_id,
+    model: row.model,
+    capability: row.capability,
+    inputTokens: row.input_tokens,
+    outputTokens: row.output_tokens,
+    status: row.status,
+    metadata: parseJson<Record<string, unknown>>(row.metadata, {}),
+    createdAt: row.created_at,
+  };
+}
+
+function publicAuditLog(row: AdminAuditLogRow): Record<string, unknown> {
+  return {
+    id: row.id,
+    actorAccountId: row.actor_account_id,
+    action: row.action,
+    targetType: row.target_type,
+    targetId: row.target_id,
+    metadata: parseJson<Record<string, unknown>>(row.metadata, {}),
+    createdAt: row.created_at,
   };
 }
 
@@ -220,6 +307,29 @@ async function getCurrentSubscription(
   )
     .bind(accountId)
     .first<SubscriptionRow>();
+}
+
+async function writeAdminAudit(
+  env: Env,
+  auth: AuthContext,
+  action: string,
+  targetType: string,
+  targetId: string,
+  metadata: unknown = {},
+): Promise<void> {
+  await env.DB.prepare(
+    "INSERT INTO admin_audit_log (id, actor_account_id, action, target_type, target_id, metadata, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+  )
+    .bind(
+      randomId("aud"),
+      auth.account.id,
+      action,
+      targetType,
+      targetId,
+      jsonText(metadata),
+      nowIso(),
+    )
+    .run();
 }
 
 async function requireAuth(
@@ -745,6 +855,358 @@ async function routeBindDevice(
   return json({ ok: true, workspaceId, deviceKey });
 }
 
+async function routeAdminOverview(env: Env): Promise<Response> {
+  const [
+    accounts,
+    workspaces,
+    subscriptions,
+    providerKeys,
+    leases,
+    usage,
+    devices,
+    audit,
+  ] = await Promise.all([
+    env.DB.prepare("SELECT COUNT(*) AS count FROM account").first<{
+      count: number;
+    }>(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM workspace").first<{
+      count: number;
+    }>(),
+    env.DB.prepare(
+      "SELECT COUNT(*) AS count FROM subscription WHERE status = 'active'",
+    ).first<{ count: number }>(),
+    env.DB.prepare(
+      "SELECT COUNT(*) AS count FROM provider_key_pool WHERE status = 'active'",
+    ).first<{ count: number }>(),
+    env.DB.prepare(
+      "SELECT * FROM provider_key_lease ORDER BY created_at DESC LIMIT 8",
+    ).all<ProviderKeyLeaseRow>(),
+    env.DB.prepare(
+      "SELECT * FROM usage_report ORDER BY created_at DESC LIMIT 8",
+    ).all<UsageReportRow>(),
+    env.DB.prepare(
+      "SELECT * FROM device ORDER BY updated_at DESC LIMIT 8",
+    ).all<DeviceRow>(),
+    env.DB.prepare(
+      "SELECT * FROM admin_audit_log ORDER BY created_at DESC LIMIT 12",
+    ).all<AdminAuditLogRow>(),
+  ]);
+  return json({
+    metrics: {
+      accounts: accounts?.count || 0,
+      workspaces: workspaces?.count || 0,
+      activeSubscriptions: subscriptions?.count || 0,
+      activeProviderKeys: providerKeys?.count || 0,
+    },
+    recentLeases: (leases.results || []).map(publicProviderKeyLease),
+    recentUsageReports: (usage.results || []).map(publicUsageReport),
+    recentDevices: (devices.results || []).map(publicDevice),
+    auditLogs: (audit.results || []).map(publicAuditLog),
+  });
+}
+
+async function routeAdminAccounts(
+  request: Request,
+  auth: AuthContext,
+  env: Env,
+  id?: string,
+): Promise<Response> {
+  if (request.method === "GET") {
+    const url = new URL(request.url);
+    const status = url.searchParams.get("status");
+    const rows = id
+      ? await env.DB.prepare("SELECT * FROM account WHERE id = ?")
+          .bind(id)
+          .all<AccountRow>()
+      : status
+        ? await env.DB.prepare(
+            "SELECT * FROM account WHERE status = ? ORDER BY created_at DESC LIMIT 300",
+          )
+            .bind(status)
+            .all<AccountRow>()
+        : await env.DB.prepare(
+            "SELECT * FROM account ORDER BY created_at DESC LIMIT 300",
+          ).all<AccountRow>();
+    return json({ accounts: (rows.results || []).map(publicAccount) });
+  }
+
+  const input = await body<Record<string, unknown>>(request);
+  const accountId = id || String(input.id || "");
+  if (!accountId)
+    return fail(400, "CLOUD_ACCOUNT_ID_REQUIRED", "Account id is required.");
+  const now = nowIso();
+  await env.DB.prepare(
+    "UPDATE account SET display_name = COALESCE(?, display_name), username = COALESCE(?, username), status = COALESCE(?, status), updated_at = ? WHERE id = ?",
+  )
+    .bind(
+      input.displayName === undefined ? null : String(input.displayName),
+      input.username === undefined ? null : String(input.username),
+      input.status === undefined ? null : String(input.status),
+      now,
+      accountId,
+    )
+    .run();
+  await writeAdminAudit(
+    env,
+    auth,
+    "account.patch",
+    "account",
+    accountId,
+    input,
+  );
+  return json({ ok: true, id: accountId });
+}
+
+async function routeAdminWorkspaces(
+  request: Request,
+  auth: AuthContext,
+  env: Env,
+  id?: string,
+): Promise<Response> {
+  if (request.method === "GET") {
+    const rows = id
+      ? await env.DB.prepare("SELECT * FROM workspace WHERE id = ?")
+          .bind(id)
+          .all<WorkspaceRow>()
+      : await env.DB.prepare(
+          "SELECT * FROM workspace ORDER BY created_at DESC LIMIT 300",
+        ).all<WorkspaceRow>();
+    return json({ workspaces: (rows.results || []).map(publicWorkspace) });
+  }
+
+  const input = await body<Record<string, unknown>>(request);
+  const now = nowIso();
+  if (request.method === "POST") {
+    const workspaceId = randomId("wks");
+    const workspaceKey = String(input.workspaceKey || randomId("local"));
+    await env.DB.prepare(
+      "INSERT INTO workspace (id, workspace_key, name, mode, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    )
+      .bind(
+        workspaceId,
+        workspaceKey,
+        String(input.name || "新工作台"),
+        String(input.mode || "local"),
+        String(input.status || "active"),
+        now,
+        now,
+      )
+      .run();
+    await writeAdminAudit(
+      env,
+      auth,
+      "workspace.create",
+      "workspace",
+      workspaceId,
+      {
+        workspaceKey,
+      },
+    );
+    return json({ id: workspaceId, workspaceKey }, { status: 201 });
+  }
+
+  const workspaceId = id || String(input.id || "");
+  if (!workspaceId)
+    return fail(
+      400,
+      "CLOUD_WORKSPACE_ID_REQUIRED",
+      "Workspace id is required.",
+    );
+  await env.DB.prepare(
+    "UPDATE workspace SET name = COALESCE(?, name), mode = COALESCE(?, mode), status = COALESCE(?, status), updated_at = ? WHERE id = ?",
+  )
+    .bind(
+      input.name === undefined ? null : String(input.name),
+      input.mode === undefined ? null : String(input.mode),
+      input.status === undefined ? null : String(input.status),
+      now,
+      workspaceId,
+    )
+    .run();
+  await writeAdminAudit(
+    env,
+    auth,
+    "workspace.patch",
+    "workspace",
+    workspaceId,
+    input,
+  );
+  return json({ ok: true, id: workspaceId });
+}
+
+async function routeAdminMemberships(
+  request: Request,
+  auth: AuthContext,
+  env: Env,
+  id?: string,
+): Promise<Response> {
+  if (request.method === "GET") {
+    const url = new URL(request.url);
+    const accountId = url.searchParams.get("accountId");
+    const workspaceId = url.searchParams.get("workspaceId");
+    const rows = id
+      ? await env.DB.prepare("SELECT * FROM workspace_membership WHERE id = ?")
+          .bind(id)
+          .all<MembershipRow>()
+      : accountId
+        ? await env.DB.prepare(
+            "SELECT * FROM workspace_membership WHERE account_id = ? ORDER BY created_at DESC",
+          )
+            .bind(accountId)
+            .all<MembershipRow>()
+        : workspaceId
+          ? await env.DB.prepare(
+              "SELECT * FROM workspace_membership WHERE workspace_id = ? ORDER BY created_at DESC",
+            )
+              .bind(workspaceId)
+              .all<MembershipRow>()
+          : await env.DB.prepare(
+              "SELECT * FROM workspace_membership ORDER BY created_at DESC LIMIT 300",
+            ).all<MembershipRow>();
+    return json({ memberships: (rows.results || []).map(publicMembership) });
+  }
+
+  const input = await body<Record<string, unknown>>(request);
+  const now = nowIso();
+  if (request.method === "POST") {
+    const accountId = String(input.accountId || "");
+    const workspaceId = String(input.workspaceId || "");
+    if (!accountId || !workspaceId) {
+      return fail(
+        400,
+        "CLOUD_MEMBERSHIP_INVALID",
+        "accountId and workspaceId are required.",
+      );
+    }
+    const membershipId = randomId("wsm");
+    await env.DB.prepare(
+      "INSERT INTO workspace_membership (id, account_id, workspace_id, role_key, status, permissions, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+      .bind(
+        membershipId,
+        accountId,
+        workspaceId,
+        String(input.roleKey || "member"),
+        String(input.status || "active"),
+        jsonText(input.permissions || []),
+        now,
+        now,
+      )
+      .run();
+    await writeAdminAudit(
+      env,
+      auth,
+      "membership.create",
+      "membership",
+      membershipId,
+      { accountId, workspaceId },
+    );
+    return json({ id: membershipId }, { status: 201 });
+  }
+
+  const membershipId = id || String(input.id || "");
+  if (!membershipId)
+    return fail(
+      400,
+      "CLOUD_MEMBERSHIP_ID_REQUIRED",
+      "Membership id is required.",
+    );
+  await env.DB.prepare(
+    "UPDATE workspace_membership SET role_key = COALESCE(?, role_key), status = COALESCE(?, status), permissions = COALESCE(?, permissions), updated_at = ? WHERE id = ?",
+  )
+    .bind(
+      input.roleKey === undefined ? null : String(input.roleKey),
+      input.status === undefined ? null : String(input.status),
+      input.permissions === undefined ? null : jsonText(input.permissions),
+      now,
+      membershipId,
+    )
+    .run();
+  await writeAdminAudit(
+    env,
+    auth,
+    "membership.patch",
+    "membership",
+    membershipId,
+    input,
+  );
+  return json({ ok: true, id: membershipId });
+}
+
+async function routeAdminSessions(
+  request: Request,
+  auth: AuthContext,
+  env: Env,
+  id?: string,
+): Promise<Response> {
+  if (request.method === "GET") {
+    const rows = id
+      ? await env.DB.prepare("SELECT * FROM session WHERE id = ?")
+          .bind(id)
+          .all<SessionRow>()
+      : await env.DB.prepare(
+          "SELECT * FROM session ORDER BY created_at DESC LIMIT 300",
+        ).all<SessionRow>();
+    return json({ sessions: (rows.results || []).map(publicSession) });
+  }
+
+  const input = await body<Record<string, unknown>>(request);
+  const sessionId = id || String(input.id || "");
+  if (!sessionId)
+    return fail(400, "CLOUD_SESSION_ID_REQUIRED", "Session id is required.");
+  const now = nowIso();
+  await env.DB.prepare(
+    "UPDATE session SET revoked_at = COALESCE(?, revoked_at), updated_at = ? WHERE id = ?",
+  )
+    .bind(
+      input.revokedAt === undefined ? now : input.revokedAt || null,
+      now,
+      sessionId,
+    )
+    .run();
+  await writeAdminAudit(
+    env,
+    auth,
+    "session.revoke",
+    "session",
+    sessionId,
+    input,
+  );
+  return json({ ok: true, id: sessionId });
+}
+
+async function routeAdminDevices(env: Env): Promise<Response> {
+  const rows = await env.DB.prepare(
+    "SELECT * FROM device ORDER BY updated_at DESC LIMIT 300",
+  ).all<DeviceRow>();
+  return json({ devices: (rows.results || []).map(publicDevice) });
+}
+
+async function routeAdminProviderKeyLeases(env: Env): Promise<Response> {
+  const rows = await env.DB.prepare(
+    "SELECT * FROM provider_key_lease ORDER BY created_at DESC LIMIT 300",
+  ).all<ProviderKeyLeaseRow>();
+  return json({
+    leases: (rows.results || []).map(publicProviderKeyLease),
+  });
+}
+
+async function routeAdminUsageReports(env: Env): Promise<Response> {
+  const rows = await env.DB.prepare(
+    "SELECT * FROM usage_report ORDER BY created_at DESC LIMIT 300",
+  ).all<UsageReportRow>();
+  return json({
+    usageReports: (rows.results || []).map(publicUsageReport),
+  });
+}
+
+async function routeAdminAuditLogs(env: Env): Promise<Response> {
+  const rows = await env.DB.prepare(
+    "SELECT * FROM admin_audit_log ORDER BY created_at DESC LIMIT 300",
+  ).all<AdminAuditLogRow>();
+  return json({ auditLogs: (rows.results || []).map(publicAuditLog) });
+}
+
 async function routeAdminSubscriptions(
   request: Request,
   auth: AuthContext,
@@ -800,6 +1262,14 @@ async function routeAdminSubscriptions(
         subscriptionId,
       )
       .run();
+    await writeAdminAudit(
+      env,
+      auth,
+      "subscription.patch",
+      "subscription",
+      subscriptionId,
+      input,
+    );
     return json({ ok: true, id: subscriptionId });
   }
 
@@ -821,11 +1291,20 @@ async function routeAdminSubscriptions(
       now,
     )
     .run();
+  await writeAdminAudit(
+    env,
+    auth,
+    "subscription.create",
+    "subscription",
+    subscriptionId,
+    { accountId, planKey: input.planKey || "pro" },
+  );
   return json({ id: subscriptionId }, { status: 201 });
 }
 
 async function routeProviderKeys(
   request: Request,
+  auth: AuthContext,
   env: Env,
   id?: string,
 ): Promise<Response> {
@@ -841,7 +1320,7 @@ async function routeProviderKeys(
   if (request.method === "POST") {
     const keyId = randomId("pkey");
     await env.DB.prepare(
-      "INSERT INTO provider_key_pool (id, provider_id, label, api_key, status, allowed_models, capabilities, plan_keys, daily_limit, monthly_limit, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO provider_key_pool (id, provider_id, label, api_key, status, allowed_models, capabilities, plan_keys, daily_limit, monthly_limit, priority, environment, notes, expires_at, rotation_state, max_lease_ttl_seconds, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
       .bind(
         keyId,
@@ -854,10 +1333,26 @@ async function routeProviderKeys(
         jsonText(input.planKeys || []),
         input.dailyLimit ?? null,
         input.monthlyLimit ?? null,
+        input.priority ?? 0,
+        String(input.environment || "production"),
+        input.notes === undefined ? null : String(input.notes),
+        input.expiresAt ? String(input.expiresAt) : null,
+        String(input.rotationState || "current"),
+        input.maxLeaseTtlSeconds ?? null,
         now,
         now,
       )
       .run();
+    await writeAdminAudit(
+      env,
+      auth,
+      "provider_key.create",
+      "provider_key",
+      keyId,
+      {
+        providerId: input.providerId || "",
+      },
+    );
     return json({ id: keyId }, { status: 201 });
   }
 
@@ -869,7 +1364,7 @@ async function routeProviderKeys(
       "Provider key id is required.",
     );
   await env.DB.prepare(
-    "UPDATE provider_key_pool SET label = COALESCE(?, label), status = COALESCE(?, status), allowed_models = COALESCE(?, allowed_models), capabilities = COALESCE(?, capabilities), plan_keys = COALESCE(?, plan_keys), daily_limit = COALESCE(?, daily_limit), monthly_limit = COALESCE(?, monthly_limit), updated_at = ? WHERE id = ?",
+    "UPDATE provider_key_pool SET label = COALESCE(?, label), status = COALESCE(?, status), allowed_models = COALESCE(?, allowed_models), capabilities = COALESCE(?, capabilities), plan_keys = COALESCE(?, plan_keys), daily_limit = COALESCE(?, daily_limit), monthly_limit = COALESCE(?, monthly_limit), priority = COALESCE(?, priority), environment = COALESCE(?, environment), notes = COALESCE(?, notes), expires_at = COALESCE(?, expires_at), rotation_state = COALESCE(?, rotation_state), max_lease_ttl_seconds = COALESCE(?, max_lease_ttl_seconds), updated_at = ? WHERE id = ?",
   )
     .bind(
       input.label === undefined ? null : String(input.label),
@@ -879,10 +1374,28 @@ async function routeProviderKeys(
       input.planKeys === undefined ? null : jsonText(input.planKeys),
       input.dailyLimit ?? null,
       input.monthlyLimit ?? null,
+      input.priority ?? null,
+      input.environment === undefined ? null : String(input.environment),
+      input.notes === undefined ? null : String(input.notes),
+      input.expiresAt === undefined
+        ? null
+        : input.expiresAt
+          ? String(input.expiresAt)
+          : null,
+      input.rotationState === undefined ? null : String(input.rotationState),
+      input.maxLeaseTtlSeconds ?? null,
       now,
       keyId,
     )
     .run();
+  await writeAdminAudit(
+    env,
+    auth,
+    "provider_key.patch",
+    "provider_key",
+    keyId,
+    input,
+  );
   return json({ ok: true, id: keyId });
 }
 
@@ -910,9 +1423,9 @@ async function routeCredentialLease(
   }
 
   const rows = await env.DB.prepare(
-    "SELECT * FROM provider_key_pool WHERE provider_id = ? AND status = 'active' ORDER BY lease_count ASC, created_at ASC",
+    "SELECT * FROM provider_key_pool WHERE provider_id = ? AND status = 'active' AND (expires_at IS NULL OR expires_at > ?) ORDER BY priority DESC, lease_count ASC, created_at ASC",
   )
-    .bind(providerId)
+    .bind(providerId, nowIso())
     .all<ProviderKeyRow>();
   const model = String(input.model || "");
   const capability = String(input.capability || "");
@@ -937,7 +1450,10 @@ async function routeCredentialLease(
     );
 
   const now = nowIso();
-  const ttl = Number(env.LEASE_TTL_SECONDS || "7200");
+  const defaultTtl = Number(env.LEASE_TTL_SECONDS || "7200");
+  const ttl = selected.max_lease_ttl_seconds
+    ? Math.min(defaultTtl, selected.max_lease_ttl_seconds)
+    : defaultTtl;
   const expiresAt = new Date(
     Date.now() + Math.max(60, ttl) * 1000,
   ).toISOString();
@@ -1134,11 +1650,60 @@ async function handle(request: Request, env: Env): Promise<Response> {
   const subscriptionAdminMatch = path.match(
     /^\/api\/cloud\/admin\/subscriptions(?:\/([^/]+))?$/,
   );
-  if (providerKeyMatch || subscriptionAdminMatch) {
+  const accountAdminMatch = path.match(
+    /^\/api\/cloud\/admin\/accounts(?:\/([^/]+))?$/,
+  );
+  const workspaceAdminMatch = path.match(
+    /^\/api\/cloud\/admin\/workspaces(?:\/([^/]+))?$/,
+  );
+  const membershipAdminMatch = path.match(
+    /^\/api\/cloud\/admin\/memberships(?:\/([^/]+))?$/,
+  );
+  const sessionAdminMatch = path.match(
+    /^\/api\/cloud\/admin\/sessions(?:\/([^/]+))?$/,
+  );
+  const isAdminRoute = path.startsWith("/api/cloud/admin/");
+  if (isAdminRoute) {
     const adminError = requireAdmin(request, env);
     if (adminError) return adminError;
+    if (request.method === "GET" && path === "/api/cloud/admin/overview") {
+      return routeAdminOverview(env);
+    }
+    if (accountAdminMatch && ["GET", "PATCH"].includes(request.method)) {
+      return routeAdminAccounts(request, auth, env, accountAdminMatch[1]);
+    }
+    if (
+      workspaceAdminMatch &&
+      ["GET", "POST", "PATCH"].includes(request.method)
+    ) {
+      return routeAdminWorkspaces(request, auth, env, workspaceAdminMatch[1]);
+    }
+    if (
+      membershipAdminMatch &&
+      ["GET", "POST", "PATCH"].includes(request.method)
+    ) {
+      return routeAdminMemberships(request, auth, env, membershipAdminMatch[1]);
+    }
+    if (sessionAdminMatch && ["GET", "PATCH"].includes(request.method)) {
+      return routeAdminSessions(request, auth, env, sessionAdminMatch[1]);
+    }
+    if (request.method === "GET" && path === "/api/cloud/admin/devices") {
+      return routeAdminDevices(env);
+    }
+    if (
+      request.method === "GET" &&
+      path === "/api/cloud/admin/provider-key-leases"
+    ) {
+      return routeAdminProviderKeyLeases(env);
+    }
+    if (request.method === "GET" && path === "/api/cloud/admin/usage-reports") {
+      return routeAdminUsageReports(env);
+    }
+    if (request.method === "GET" && path === "/api/cloud/admin/audit-logs") {
+      return routeAdminAuditLogs(env);
+    }
     if (providerKeyMatch && ["GET", "POST", "PATCH"].includes(request.method)) {
-      return routeProviderKeys(request, env, providerKeyMatch[1]);
+      return routeProviderKeys(request, auth, env, providerKeyMatch[1]);
     }
     if (
       subscriptionAdminMatch &&

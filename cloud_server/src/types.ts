@@ -85,10 +85,75 @@ export interface ProviderKeyRow {
   plan_keys: string;
   daily_limit: number | null;
   monthly_limit: number | null;
+  priority: number;
+  environment: string;
+  notes: string | null;
+  expires_at: string | null;
+  rotation_state: string;
+  max_lease_ttl_seconds: number | null;
   lease_count: number;
   last_lease_at: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface SessionRow {
+  id: string;
+  account_id: string;
+  token_jti: string;
+  expires_at: string;
+  revoked_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DeviceRow {
+  id: string;
+  account_id: string;
+  device_key: string;
+  name: string | null;
+  platform: string | null;
+  last_seen_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProviderKeyLeaseRow {
+  id: string;
+  account_id: string;
+  provider_key_id: string;
+  provider_id: string;
+  expires_at: string;
+  allowed_models: string;
+  capabilities: string;
+  quota_hint: string;
+  created_at: string;
+}
+
+export interface UsageReportRow {
+  id: string;
+  account_id: string;
+  workspace_id: string | null;
+  membership_id: string | null;
+  lease_id: string | null;
+  provider_id: string | null;
+  model: string | null;
+  capability: string;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  status: string;
+  metadata: string;
+  created_at: string;
+}
+
+export interface AdminAuditLogRow {
+  id: string;
+  actor_account_id: string;
+  action: string;
+  target_type: string;
+  target_id: string;
+  metadata: string;
+  created_at: string;
 }
 
 export interface PasswordResetCodeRow {

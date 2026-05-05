@@ -31,6 +31,10 @@ The site includes a Cloud admin console at:
 - Local development: `http://localhost:3000/admin`
 - Production: `https://qiugeapp.zhangqiu.pro/admin`
 
+The public marketing navigation intentionally does not expose this route. The
+frontend site is for product promotion, docs, downloads, and updates only;
+platform operations live behind the direct `/admin` console.
+
 The admin console connects to:
 
 - Cloud Server: `https://qiuge-cloud-server.zhangqiu-ai.workers.dev`
@@ -41,9 +45,11 @@ If no platform account exists yet, use the first setup form on `/admin` to creat
 
 Supported admin operations:
 
-- View the current Cloud account, workspaces, memberships, and subscription snapshot.
-- Create and disable platform Provider Keys.
-- View, create, and update manual account subscriptions.
+- View cloud overview metrics, accounts, workspaces, memberships, devices,
+  sessions, subscriptions, Provider Keys, leases, usage reports, and audit logs.
+- Create workspaces, memberships, Provider Keys, and manual account subscriptions.
+- Update account, workspace, membership, Provider Key, and subscription status.
+- Revoke cloud sessions.
 
 ## Deployment
 
