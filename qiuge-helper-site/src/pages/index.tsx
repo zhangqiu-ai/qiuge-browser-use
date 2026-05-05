@@ -52,14 +52,15 @@ export default function Home() {
                 </Translate>
               </p>
               <div className="qg-actions">
-                <Link
+                <a
                   className="button button--primary button--lg"
                   href={fields.windowsDownloadUrl}
+                  target="_self"
                 >
                   <Translate id="home.hero.primaryAction">
                     下载 Windows 版
                   </Translate>
-                </Link>
+                </a>
                 <Link
                   className="button button--secondary button--lg"
                   to="/product"
@@ -338,14 +339,15 @@ export default function Home() {
                 </p>
               </div>
               <div className="qg-actions">
-                <Link
+                <a
                   className="button button--primary button--lg"
                   href={fields.windowsDownloadUrl}
+                  target="_self"
                 >
                   <Translate id="home.cta.primaryAction">
                     下载当前版本
                   </Translate>
-                </Link>
+                </a>
                 <Link
                   className="button button--secondary button--lg"
                   to="/docs/intro"

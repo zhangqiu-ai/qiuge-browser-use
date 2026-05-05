@@ -63,14 +63,15 @@ export default function DownloadPage() {
                   )}
                 </p>
                 <div className="qg-actions">
-                  <Link
+                  <a
                     className="button button--primary button--lg"
                     href={fields.windowsDownloadUrl}
+                    target="_self"
                   >
                     <Translate id="download.card.primaryAction">
                       下载 Windows 安装包
                     </Translate>
-                  </Link>
+                  </a>
                   <Link
                     className="button button--secondary button--lg"
                     to={fields.releaseNotesPath}
