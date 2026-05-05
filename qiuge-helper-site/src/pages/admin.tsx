@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
@@ -600,6 +601,8 @@ export default function AdminPage() {
   const apiBase = fields.cloudApiBaseUrl;
 
   const [session, setSession] = useState<Session | null>(null);
+  const sessionRef = useRef<Session | null>(null);
+  const didRestoreSession = useRef(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [adminToken, setAdminToken] = useState("");
@@ -675,6 +678,10 @@ export default function AdminPage() {
   }, []);
 
   useEffect(() => {
+    sessionRef.current = session;
+  }, [session]);
+
+  useEffect(() => {
     if (typeof window === "undefined") return;
     const stored = window.localStorage.getItem(localeKey);
     if (stored === "zh" || stored === "en") {
@@ -694,7 +701,7 @@ export default function AdminPage() {
     async <T,>(
       path: string,
       options: RequestInit = {},
-      explicitSession = session,
+      explicitSession = sessionRef.current,
     ): Promise<T> => {
       const headers = new Headers(options.headers);
       if (explicitSession) {
@@ -708,7 +715,7 @@ export default function AdminPage() {
         await fetch(`${apiBase}${path}`, { ...options, headers }),
       );
     },
-    [apiBase, session],
+    [apiBase],
   );
 
   const refreshWithSession = useCallback(
@@ -884,6 +891,8 @@ export default function AdminPage() {
   }
 
   useEffect(() => {
+    if (didRestoreSession.current) return;
+    didRestoreSession.current = true;
     if (typeof window === "undefined") return;
     const raw = window.localStorage.getItem(sessionKey);
     if (!raw) return;
