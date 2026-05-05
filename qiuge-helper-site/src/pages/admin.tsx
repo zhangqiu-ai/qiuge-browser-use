@@ -166,25 +166,320 @@ type AdminSection =
   | "sessions"
   | "audit";
 
+type AuthMode = "login" | "register";
+type AdminLocale = "zh" | "en";
+
 const sessionKey = "qiuge.cloud.admin.session";
+const localeKey = "qiuge.cloud.admin.locale";
 
-const sectionLabels: Record<AdminSection, string> = {
-  home: "Home",
-  accounts: "Accounts",
-  workspaces: "Workspaces",
-  memberships: "Memberships",
-  subscriptions: "Subscriptions",
-  providers: "Providers",
-  leases: "Leases",
-  usage: "Usage",
-  sessions: "Sessions",
-  audit: "Audit",
-};
+const adminCopy = {
+  zh: {
+    auth: {
+      adminToken: "Admin Token",
+      createAccount: "创建平台账号",
+      createDone: "平台账号已创建。输入 Admin Token 后即可登录后台。",
+      createMode: "首次创建平台账号",
+      createPassword: "密码（至少 8 位）",
+      displayName: "显示名称",
+      email: "邮箱",
+      intro:
+        "后台管理仅服务平台运营，前台官网不暴露任何管理能力。登录需要平台账号与 Cloud admin token。",
+      loginButton: "登录后台",
+      loginConnecting: "连接中...",
+      loginDone: "登录成功，后台数据已同步。",
+      loginMode: "登录后台",
+      password: "平台账号密码",
+      platformEmail: "平台账号邮箱",
+      requestCode: "发送验证码",
+      requestCodeDone: "验证码已发送，请输入邮件中的验证码。",
+      switchToCreate: "首次使用？创建平台账号",
+      switchToLogin: "已有账号？返回登录",
+      verificationCode: "验证码",
+    },
+    chips: {
+      audit: "审计",
+      provider: "Provider Key",
+      subscription: "订阅",
+      workspace: "工作台",
+    },
+    columns: {
+      account: "账号",
+      accountId: "账号 ID",
+      action: "动作",
+      actorAccountId: "操作者",
+      capability: "能力",
+      createdAt: "创建时间",
+      email: "邮箱",
+      expiresAt: "过期时间",
+      inputTokens: "输入 Token",
+      key: "Key",
+      membership: "成员关系",
+      model: "模型",
+      mode: "模式",
+      name: "名称",
+      operations: "操作",
+      outputTokens: "输出 Token",
+      plan: "套餐",
+      priority: "优先级",
+      provider: "Provider",
+      providerCapacity: "模型/能力",
+      role: "角色",
+      session: "会话",
+      status: "状态",
+      targetId: "目标 ID",
+      targetType: "目标类型",
+      workspace: "工作台",
+    },
+    common: {
+      allStatus: "全部状态",
+      close: "关闭",
+      createMembership: "创建成员关系",
+      customize: "详情",
+      detail: "详情",
+      filterPlaceholder: "筛选当前分区",
+      language: "EN",
+      loading: "同步中",
+      refresh: "刷新",
+      rowView: "查看",
+      searchPlaceholder: "搜索账号、工作台或 Provider",
+      welcomePrefix: "欢迎",
+    },
+    empty: {
+      accounts: "暂无账号。",
+      audit: "暂无审计记录。",
+      generic: "暂无数据。",
+      leases: "暂无 Key 租约。",
+      memberships: "暂无成员关系。",
+      providers: "暂无 Provider Key。",
+      sessions: "暂无会话。",
+      subscriptions: "暂无订阅。",
+      usage: "暂无用量记录。",
+      workspaces: "暂无工作台。",
+    },
+    errors: {
+      routeNotFound: "云端接口未部署或路径不可用",
+    },
+    forms: {
+      accountId: "Account ID",
+      apiKey: "API Key",
+      capabilities: "能力",
+      createSubscription: "创建订阅",
+      createWorkspace: "创建工作台",
+      dailyLimit: "日上限",
+      environment: "环境",
+      expiresAt: "过期时间",
+      label: "标签",
+      maxLeaseTtl: "最大租约秒数",
+      membershipTitle: "创建成员关系",
+      metadata: "Metadata JSON",
+      monthlyLimit: "月上限",
+      models: "模型",
+      notes: "备注",
+      plan: "套餐",
+      providerId: "Provider ID",
+      providerTitle: "新增 Provider Key",
+      rotationState: "轮换状态",
+      status: "状态",
+      submitKey: "新增 Key",
+      subscriptionTitle: "手动开通订阅",
+      workspaceKey: "Workspace Key",
+      workspaceName: "名称",
+      workspaceTitle: "创建工作台",
+    },
+    groups: {
+      control: "控制面",
+      operations: "运营",
+    },
+    home: {
+      auditTrail: "审计追踪",
+      balance: "云端总览",
+      leasePressure: "租约压力",
+      providerHealth: "Provider 健康度",
+      activeSubscriptions: "活跃订阅",
+      accounts: "平台账号",
+      workspaces: "工作台",
+    },
+    sections: {
+      home: "总览",
+      accounts: "账号",
+      workspaces: "工作台",
+      memberships: "成员关系",
+      subscriptions: "订阅",
+      providers: "Provider Key",
+      leases: "Key 租约",
+      usage: "用量",
+      sessions: "会话",
+      audit: "审计",
+    },
+    status: {
+      active: "启用",
+      cancelled: "已取消",
+      compromised: "已泄露",
+      disabled: "停用",
+      expired: "已过期",
+      pending: "待处理",
+      revoked: "已撤销",
+    },
+    warningsPrefix: "部分后台数据暂不可用",
+  },
+  en: {
+    auth: {
+      adminToken: "Admin Token",
+      createAccount: "Create platform account",
+      createDone: "Platform account created. Enter the Admin Token to sign in.",
+      createMode: "Create first platform account",
+      createPassword: "Password (at least 8 characters)",
+      displayName: "Display name",
+      email: "Email",
+      intro:
+        "Admin is for platform operations only. The public site does not expose management features. Sign-in requires a platform account and Cloud admin token.",
+      loginButton: "Sign in",
+      loginConnecting: "Connecting...",
+      loginDone: "Signed in and synced.",
+      loginMode: "Admin sign-in",
+      password: "Platform password",
+      platformEmail: "Platform email",
+      requestCode: "Send code",
+      requestCodeDone: "Verification code sent. Enter the code from email.",
+      switchToCreate: "First time? Create account",
+      switchToLogin: "Have an account? Back to sign-in",
+      verificationCode: "Verification code",
+    },
+    chips: {
+      audit: "Audit",
+      provider: "Provider Key",
+      subscription: "Subscription",
+      workspace: "Workspace",
+    },
+    columns: {
+      account: "Account",
+      accountId: "Account ID",
+      action: "Action",
+      actorAccountId: "Actor",
+      capability: "Capability",
+      createdAt: "Created",
+      email: "Email",
+      expiresAt: "Expires",
+      inputTokens: "Input tokens",
+      key: "Key",
+      membership: "Membership",
+      model: "Model",
+      mode: "Mode",
+      name: "Name",
+      operations: "Actions",
+      outputTokens: "Output tokens",
+      plan: "Plan",
+      priority: "Priority",
+      provider: "Provider",
+      providerCapacity: "Models/Capabilities",
+      role: "Role",
+      session: "Session",
+      status: "Status",
+      targetId: "Target ID",
+      targetType: "Target type",
+      workspace: "Workspace",
+    },
+    common: {
+      allStatus: "All status",
+      close: "Close",
+      createMembership: "Create membership",
+      customize: "Details",
+      detail: "Detail",
+      filterPlaceholder: "Filter current section",
+      language: "中文",
+      loading: "Syncing",
+      refresh: "Refresh",
+      rowView: "View",
+      searchPlaceholder: "Search accounts, workspaces, providers",
+      welcomePrefix: "Welcome",
+    },
+    empty: {
+      accounts: "No accounts.",
+      audit: "No audit logs.",
+      generic: "No data.",
+      leases: "No key leases.",
+      memberships: "No memberships.",
+      providers: "No Provider Keys.",
+      sessions: "No sessions.",
+      subscriptions: "No subscriptions.",
+      usage: "No usage reports.",
+      workspaces: "No workspaces.",
+    },
+    errors: {
+      routeNotFound: "Cloud endpoint is not deployed or unavailable",
+    },
+    forms: {
+      accountId: "Account ID",
+      apiKey: "API Key",
+      capabilities: "Capabilities",
+      createSubscription: "Create subscription",
+      createWorkspace: "Create workspace",
+      dailyLimit: "Daily limit",
+      environment: "Environment",
+      expiresAt: "Expires at",
+      label: "Label",
+      maxLeaseTtl: "Max lease seconds",
+      membershipTitle: "Create membership",
+      metadata: "Metadata JSON",
+      monthlyLimit: "Monthly limit",
+      models: "Models",
+      notes: "Notes",
+      plan: "Plan",
+      providerId: "Provider ID",
+      providerTitle: "New Provider Key",
+      rotationState: "Rotation state",
+      status: "Status",
+      submitKey: "Add key",
+      subscriptionTitle: "Manual subscription",
+      workspaceKey: "Workspace Key",
+      workspaceName: "Name",
+      workspaceTitle: "Create workspace",
+    },
+    groups: {
+      control: "Control Plane",
+      operations: "Operations",
+    },
+    home: {
+      auditTrail: "Audit trail",
+      balance: "Cloud balance",
+      leasePressure: "Lease pressure",
+      providerHealth: "Provider health",
+      activeSubscriptions: "Active subscriptions",
+      accounts: "Accounts",
+      workspaces: "Workspaces",
+    },
+    sections: {
+      home: "Home",
+      accounts: "Accounts",
+      workspaces: "Workspaces",
+      memberships: "Memberships",
+      subscriptions: "Subscriptions",
+      providers: "Providers",
+      leases: "Leases",
+      usage: "Usage",
+      sessions: "Sessions",
+      audit: "Audit",
+    },
+    status: {
+      active: "Active",
+      cancelled: "Cancelled",
+      compromised: "Compromised",
+      disabled: "Disabled",
+      expired: "Expired",
+      pending: "Pending",
+      revoked: "Revoked",
+    },
+    warningsPrefix: "Some admin data is unavailable",
+  },
+} satisfies Record<AdminLocale, unknown>;
 
-const navSections: Array<{ group?: string; items: AdminSection[] }> = [
+const navSections: Array<{
+  group?: "control" | "operations";
+  items: AdminSection[];
+}> = [
   { items: ["home", "accounts", "workspaces", "memberships"] },
-  { group: "Control Plane", items: ["subscriptions", "providers"] },
-  { group: "Operations", items: ["leases", "usage", "sessions", "audit"] },
+  { group: "control", items: ["subscriptions", "providers"] },
+  { group: "operations", items: ["leases", "usage", "sessions", "audit"] },
 ];
 
 function splitCsv(value: string): string[] {
@@ -201,6 +496,14 @@ function compactDate(value?: string | null): string {
 
 function asJson(value: unknown): string {
   return JSON.stringify(value ?? {}, null, 2);
+}
+
+function formatError(error: unknown, locale: AdminLocale): string {
+  const message = (error as Error).message || "请求失败";
+  if (message === "Route not found.") {
+    return adminCopy[locale].errors.routeNotFound;
+  }
+  return message;
 }
 
 async function parseResponse<T>(response: Response): Promise<T> {
@@ -266,11 +569,17 @@ function Icon({ name }: { name: string }) {
   );
 }
 
-function Status({ value }: { value?: string | null }) {
+function Status({
+  labels,
+  value,
+}: {
+  labels: Record<string, string>;
+  value?: string | null;
+}) {
   const normalized = value || "-";
   return (
     <span className={`qg-admin-status qg-admin-status--${normalized}`}>
-      {normalized}
+      {labels[normalized] || normalized}
     </span>
   );
 }
@@ -294,6 +603,8 @@ export default function AdminPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [adminToken, setAdminToken] = useState("");
+  const [authMode, setAuthMode] = useState<AuthMode>("login");
+  const [locale, setLocale] = useState<AdminLocale>("zh");
   const [registerForm, setRegisterForm] = useState({
     code: "",
     displayName: "",
@@ -305,6 +616,7 @@ export default function AdminPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [message, setMessage] = useState("");
+  const [loadWarnings, setLoadWarnings] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [me, setMe] = useState<CloudMe | null>(null);
   const [overview, setOverview] = useState<Overview | null>(null);
@@ -355,49 +667,70 @@ export default function AdminPage() {
     status: "active",
     workspaceId: "",
   });
+  const copy = adminCopy[locale];
 
   useEffect(() => {
     document.body.classList.add("qg-admin-route-body");
     return () => document.body.classList.remove("qg-admin-route-body");
   }, []);
 
-  async function cloudFetch<T>(
-    path: string,
-    options: RequestInit = {},
-    explicitSession = session,
-  ): Promise<T> {
-    const headers = new Headers(options.headers);
-    if (explicitSession) {
-      headers.set("authorization", `Bearer ${explicitSession.token}`);
-      headers.set("x-qiuge-admin-token", explicitSession.adminToken);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const stored = window.localStorage.getItem(localeKey);
+    if (stored === "zh" || stored === "en") {
+      setLocale(stored);
     }
-    if (options.body && !headers.has("content-type")) {
-      headers.set("content-type", "application/json");
+  }, []);
+
+  function toggleLocale() {
+    const nextLocale = locale === "zh" ? "en" : "zh";
+    setLocale(nextLocale);
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(localeKey, nextLocale);
     }
-    return parseResponse<T>(
-      await fetch(`${apiBase}${path}`, { ...options, headers }),
-    );
   }
+
+  const cloudFetch = useCallback(
+    async <T,>(
+      path: string,
+      options: RequestInit = {},
+      explicitSession = session,
+    ): Promise<T> => {
+      const headers = new Headers(options.headers);
+      if (explicitSession) {
+        headers.set("authorization", `Bearer ${explicitSession.token}`);
+        headers.set("x-qiuge-admin-token", explicitSession.adminToken);
+      }
+      if (options.body && !headers.has("content-type")) {
+        headers.set("content-type", "application/json");
+      }
+      return parseResponse<T>(
+        await fetch(`${apiBase}${path}`, { ...options, headers }),
+      );
+    },
+    [apiBase, session],
+  );
 
   const refreshWithSession = useCallback(
     async (nextSession: Session) => {
       setLoading(true);
       setMessage("");
+      setLoadWarnings([]);
       try {
         const [
-          meData,
-          overviewData,
-          accountData,
-          workspaceData,
-          membershipData,
-          providerKeyData,
-          subscriptionData,
-          sessionData,
-          deviceData,
-          leaseData,
-          usageData,
-          auditData,
-        ] = await Promise.all([
+          meResult,
+          overviewResult,
+          accountResult,
+          workspaceResult,
+          membershipResult,
+          providerKeyResult,
+          subscriptionResult,
+          sessionResult,
+          deviceResult,
+          leaseResult,
+          usageResult,
+          auditResult,
+        ] = await Promise.allSettled([
           cloudFetch<CloudMe>("/api/cloud/me", {}, nextSession),
           cloudFetch<Overview>("/api/cloud/admin/overview", {}, nextSession),
           cloudFetch<{ accounts: CloudAccount[] }>(
@@ -451,6 +784,71 @@ export default function AdminPage() {
             nextSession,
           ),
         ]);
+        if (meResult.status === "rejected") {
+          throw new Error(formatError(meResult.reason, locale));
+        }
+        const warnings: string[] = [];
+        const read = <T,>(
+          result: PromiseSettledResult<T>,
+          label: string,
+          fallback: T,
+        ): T => {
+          if (result.status === "fulfilled") return result.value;
+          warnings.push(`${label}: ${formatError(result.reason, locale)}`);
+          return fallback;
+        };
+        const meData = meResult.value;
+        const overviewData = read<Overview | null>(
+          overviewResult,
+          "总览",
+          null,
+        );
+        const accountData = read<{ accounts: CloudAccount[] }>(
+          accountResult,
+          "账号",
+          { accounts: [] },
+        );
+        const workspaceData = read<{ workspaces: CloudWorkspace[] }>(
+          workspaceResult,
+          "工作台",
+          { workspaces: [] },
+        );
+        const membershipData = read<{ memberships: CloudMembership[] }>(
+          membershipResult,
+          "成员关系",
+          { memberships: [] },
+        );
+        const providerKeyData = read<{ providerKeys: ProviderKey[] }>(
+          providerKeyResult,
+          "Provider Key",
+          { providerKeys: [] },
+        );
+        const subscriptionData = read<{ subscriptions: CloudSubscription[] }>(
+          subscriptionResult,
+          "订阅",
+          { subscriptions: [] },
+        );
+        const sessionData = read<{ sessions: CloudSession[] }>(
+          sessionResult,
+          "会话",
+          { sessions: [] },
+        );
+        const deviceData = read<{ devices: CloudDevice[] }>(
+          deviceResult,
+          "设备",
+          { devices: [] },
+        );
+        const leaseData = read<{ leases: CloudLease[] }>(leaseResult, "租约", {
+          leases: [],
+        });
+        const usageData = read<{ usageReports: UsageReport[] }>(
+          usageResult,
+          "用量",
+          { usageReports: [] },
+        );
+        const auditData = read<{ auditLogs: AuditLog[] }>(auditResult, "审计", {
+          auditLogs: [],
+        });
         setMe(meData);
         setOverview(overviewData);
         setAccounts(accountData.accounts || []);
@@ -467,13 +865,17 @@ export default function AdminPage() {
           ...current,
           accountId: current.accountId || meData.account.id,
         }));
+        setLoadWarnings(warnings);
+        if (warnings.length) {
+          setMessage(copy.warningsPrefix);
+        }
       } catch (error) {
-        setMessage((error as Error).message);
+        setMessage(formatError(error, locale));
       } finally {
         setLoading(false);
       }
     },
-    [apiBase],
+    [cloudFetch, copy.warningsPrefix, locale],
   );
 
   async function refresh(nextSession = session) {
@@ -514,9 +916,11 @@ export default function AdminPage() {
       setSession(nextSession);
       window.localStorage.setItem(sessionKey, JSON.stringify(nextSession));
       await refreshWithSession(nextSession);
-      setMessage("登录成功，后台数据已同步。");
+      setMessage((current) =>
+        current ? `${copy.auth.loginDone} ${current}` : copy.auth.loginDone,
+      );
     } catch (error) {
-      setMessage((error as Error).message);
+      setMessage(formatError(error, locale));
     } finally {
       setLoading(false);
     }
@@ -537,9 +941,9 @@ export default function AdminPage() {
         ...current,
         verificationToken: result.verificationToken,
       }));
-      setMessage("验证码已发送，请输入邮件中的验证码。");
+      setMessage(copy.auth.requestCodeDone);
     } catch (error) {
-      setMessage((error as Error).message);
+      setMessage(formatError(error, locale));
     } finally {
       setLoading(false);
     }
@@ -565,9 +969,10 @@ export default function AdminPage() {
       );
       setEmail(registered.account.email);
       setPassword(registerForm.password);
-      setMessage("平台账号已创建。输入 Admin Token 后即可登录后台。");
+      setAuthMode("login");
+      setMessage(copy.auth.createDone);
     } catch (error) {
-      setMessage((error as Error).message);
+      setMessage(formatError(error, locale));
     } finally {
       setLoading(false);
     }
@@ -618,7 +1023,7 @@ export default function AdminPage() {
       setMessage("Provider Key 已创建。");
       await refresh();
     } catch (error) {
-      setMessage((error as Error).message);
+      setMessage(formatError(error, locale));
     } finally {
       setLoading(false);
     }
@@ -639,7 +1044,7 @@ export default function AdminPage() {
       setMessage(success);
       await refresh();
     } catch (error) {
-      setMessage((error as Error).message);
+      setMessage(formatError(error, locale));
     } finally {
       setLoading(false);
     }
@@ -666,7 +1071,7 @@ export default function AdminPage() {
       setMessage("订阅已创建。");
       await refresh();
     } catch (error) {
-      setMessage((error as Error).message);
+      setMessage(formatError(error, locale));
     } finally {
       setLoading(false);
     }
@@ -690,7 +1095,7 @@ export default function AdminPage() {
       setMessage("工作台已创建。");
       await refresh();
     } catch (error) {
-      setMessage((error as Error).message);
+      setMessage(formatError(error, locale));
     } finally {
       setLoading(false);
     }
@@ -714,7 +1119,7 @@ export default function AdminPage() {
       setMessage("Membership 已创建。");
       await refresh();
     } catch (error) {
-      setMessage((error as Error).message);
+      setMessage(formatError(error, locale));
     } finally {
       setLoading(false);
     }
@@ -806,7 +1211,7 @@ export default function AdminPage() {
       <div className="qg-admin-card-grid">
         <section className="qg-admin-card">
           <div className="qg-admin-card__head">
-            <h2>Cloud balance</h2>
+            <h2>{copy.home.balance}</h2>
             <button
               className="qg-admin-icon-button"
               onClick={() => setSelectedDetail(metrics)}
@@ -819,9 +1224,14 @@ export default function AdminPage() {
             {metrics?.accounts ?? accounts.length}
           </div>
           <div className="qg-admin-trend">
-            <span>平台账号</span>
-            <span>工作台 {metrics?.workspaces ?? workspaces.length}</span>
-            <span>活跃订阅 {metrics?.activeSubscriptions ?? 0}</span>
+            <span>{copy.home.accounts}</span>
+            <span>
+              {copy.home.workspaces} {metrics?.workspaces ?? workspaces.length}
+            </span>
+            <span>
+              {copy.home.activeSubscriptions}{" "}
+              {metrics?.activeSubscriptions ?? 0}
+            </span>
           </div>
           <svg className="qg-admin-chart" role="img" viewBox="0 0 640 160">
             <defs>
@@ -843,7 +1253,7 @@ export default function AdminPage() {
 
         <section className="qg-admin-card">
           <div className="qg-admin-card__head">
-            <h2>Provider health</h2>
+            <h2>{copy.home.providerHealth}</h2>
             <div className="qg-admin-card__actions">
               <button
                 className="qg-admin-icon-button"
@@ -872,19 +1282,21 @@ export default function AdminPage() {
                   <strong>{item.label}</strong>
                   <span>{item.allowedModels.join(", ") || "不限模型"}</span>
                 </span>
-                <Status value={item.status} />
+                <Status labels={copy.status} value={item.status} />
               </button>
             ))}
             {providerKeys.length === 0 ? (
-              <div className="qg-admin-empty">暂无 Provider Key。</div>
+              <div className="qg-admin-empty">{copy.empty.providers}</div>
             ) : null}
           </div>
         </section>
 
         <section className="qg-admin-card">
           <div className="qg-admin-card__head">
-            <h2>Lease pressure</h2>
-            <span className="qg-admin-muted">{leases.length} leases</span>
+            <h2>{copy.home.leasePressure}</h2>
+            <span className="qg-admin-muted">
+              {leases.length} {copy.sections.leases}
+            </span>
           </div>
           <div className="qg-admin-metric">{leaseRatio}%</div>
           <div className="qg-admin-progress">
@@ -905,7 +1317,7 @@ export default function AdminPage() {
                   <strong>{item.providerId}</strong>
                   <span>{compactDate(item.expiresAt)}</span>
                 </span>
-                <Status value={item.status} />
+                <Status labels={copy.status} value={item.status} />
               </button>
             ))}
           </div>
@@ -913,7 +1325,7 @@ export default function AdminPage() {
 
         <section className="qg-admin-card">
           <div className="qg-admin-card__head">
-            <h2>Audit trail</h2>
+            <h2>{copy.home.auditTrail}</h2>
             <button
               className="qg-admin-icon-button"
               onClick={() => setActiveSection("audit")}
@@ -943,7 +1355,7 @@ export default function AdminPage() {
               </button>
             ))}
             {auditLogs.length === 0 ? (
-              <div className="qg-admin-empty">暂无审计记录。</div>
+              <div className="qg-admin-empty">{copy.empty.audit}</div>
             ) : null}
           </div>
         </section>
@@ -954,17 +1366,17 @@ export default function AdminPage() {
   function renderTable() {
     if (activeSection === "accounts") {
       return (
-        <DataCard title="Accounts">
+        <DataCard title={copy.sections.accounts}>
           <TableTools />
           <div className="qg-admin-table-wrap">
             <table className="qg-admin-table">
               <thead>
                 <tr>
-                  <th>Email</th>
-                  <th>名称</th>
-                  <th>状态</th>
-                  <th>创建</th>
-                  <th>操作</th>
+                  <th>{copy.columns.email}</th>
+                  <th>{copy.columns.name}</th>
+                  <th>{copy.columns.status}</th>
+                  <th>{copy.columns.createdAt}</th>
+                  <th>{copy.columns.operations}</th>
                 </tr>
               </thead>
               <tbody>
@@ -977,7 +1389,7 @@ export default function AdminPage() {
                     </td>
                     <td>{item.displayName || item.username || "-"}</td>
                     <td>
-                      <Status value={item.status} />
+                      <Status labels={copy.status} value={item.status} />
                     </td>
                     <td>{compactDate(item.createdAt)}</td>
                     <td>
@@ -1008,7 +1420,7 @@ export default function AdminPage() {
                   </tr>
                 ))}
                 {activeItems.accounts.length === 0 ? (
-                  <EmptyRow colSpan={5} label="暂无账号。" />
+                  <EmptyRow colSpan={5} label={copy.empty.accounts} />
                 ) : null}
               </tbody>
             </table>
@@ -1018,17 +1430,17 @@ export default function AdminPage() {
     }
     if (activeSection === "workspaces") {
       return (
-        <DataCard title="Workspaces" aside={<WorkspaceForm />}>
+        <DataCard title={copy.sections.workspaces} aside={<WorkspaceForm />}>
           <TableTools />
           <div className="qg-admin-table-wrap">
             <table className="qg-admin-table">
               <thead>
                 <tr>
-                  <th>工作台</th>
-                  <th>Key</th>
-                  <th>模式</th>
-                  <th>状态</th>
-                  <th>操作</th>
+                  <th>{copy.columns.workspace}</th>
+                  <th>{copy.columns.key}</th>
+                  <th>{copy.columns.mode}</th>
+                  <th>{copy.columns.status}</th>
+                  <th>{copy.columns.operations}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1042,7 +1454,7 @@ export default function AdminPage() {
                     <td>{item.workspaceKey}</td>
                     <td>{item.mode}</td>
                     <td>
-                      <Status value={item.status} />
+                      <Status labels={copy.status} value={item.status} />
                     </td>
                     <td>
                       <RowActions
@@ -1072,7 +1484,7 @@ export default function AdminPage() {
                   </tr>
                 ))}
                 {activeItems.workspaces.length === 0 ? (
-                  <EmptyRow colSpan={5} label="暂无工作台。" />
+                  <EmptyRow colSpan={5} label={copy.empty.workspaces} />
                 ) : null}
               </tbody>
             </table>
@@ -1082,18 +1494,18 @@ export default function AdminPage() {
     }
     if (activeSection === "memberships") {
       return (
-        <DataCard title="Memberships" aside={<MembershipForm />}>
+        <DataCard title={copy.sections.memberships} aside={<MembershipForm />}>
           <TableTools />
           <div className="qg-admin-table-wrap">
             <table className="qg-admin-table">
               <thead>
                 <tr>
-                  <th>Account</th>
-                  <th>Workspace</th>
-                  <th>角色</th>
-                  <th>权限</th>
-                  <th>状态</th>
-                  <th>操作</th>
+                  <th>{copy.columns.account}</th>
+                  <th>{copy.columns.workspace}</th>
+                  <th>{copy.columns.role}</th>
+                  <th>{copy.columns.capability}</th>
+                  <th>{copy.columns.status}</th>
+                  <th>{copy.columns.operations}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1104,7 +1516,7 @@ export default function AdminPage() {
                     <td>{item.roleKey}</td>
                     <td>{item.permissions.join(", ")}</td>
                     <td>
-                      <Status value={item.status} />
+                      <Status labels={copy.status} value={item.status} />
                     </td>
                     <td>
                       <RowActions
@@ -1134,7 +1546,7 @@ export default function AdminPage() {
                   </tr>
                 ))}
                 {activeItems.memberships.length === 0 ? (
-                  <EmptyRow colSpan={6} label="暂无 Membership。" />
+                  <EmptyRow colSpan={6} label={copy.empty.memberships} />
                 ) : null}
               </tbody>
             </table>
@@ -1144,18 +1556,21 @@ export default function AdminPage() {
     }
     if (activeSection === "subscriptions") {
       return (
-        <DataCard title="Subscriptions" aside={<SubscriptionForm />}>
+        <DataCard
+          title={copy.sections.subscriptions}
+          aside={<SubscriptionForm />}
+        >
           <TableTools />
           <div className="qg-admin-table-wrap">
             <table className="qg-admin-table">
               <thead>
                 <tr>
-                  <th>Account</th>
-                  <th>套餐</th>
-                  <th>状态</th>
-                  <th>开始</th>
-                  <th>过期</th>
-                  <th>操作</th>
+                  <th>{copy.columns.account}</th>
+                  <th>{copy.columns.plan}</th>
+                  <th>{copy.columns.status}</th>
+                  <th>{copy.columns.createdAt}</th>
+                  <th>{copy.columns.expiresAt}</th>
+                  <th>{copy.columns.operations}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1164,7 +1579,7 @@ export default function AdminPage() {
                     <td>{item.accountId}</td>
                     <td>{item.planKey}</td>
                     <td>
-                      <Status value={item.status} />
+                      <Status labels={copy.status} value={item.status} />
                     </td>
                     <td>{compactDate(item.startsAt)}</td>
                     <td>{compactDate(item.expiresAt)}</td>
@@ -1205,7 +1620,7 @@ export default function AdminPage() {
                   </tr>
                 ))}
                 {activeItems.subscriptions.length === 0 ? (
-                  <EmptyRow colSpan={6} label="暂无订阅。" />
+                  <EmptyRow colSpan={6} label={copy.empty.subscriptions} />
                 ) : null}
               </tbody>
             </table>
@@ -1215,19 +1630,19 @@ export default function AdminPage() {
     }
     if (activeSection === "providers") {
       return (
-        <DataCard title="Providers" aside={<ProviderForm />}>
+        <DataCard title={copy.sections.providers} aside={<ProviderForm />}>
           <TableTools />
           <div className="qg-admin-table-wrap">
             <table className="qg-admin-table">
               <thead>
                 <tr>
-                  <th>Provider</th>
-                  <th>标签</th>
-                  <th>状态</th>
-                  <th>模型/能力</th>
-                  <th>优先级</th>
-                  <th>租约</th>
-                  <th>操作</th>
+                  <th>{copy.columns.provider}</th>
+                  <th>{copy.forms.label}</th>
+                  <th>{copy.columns.status}</th>
+                  <th>{copy.columns.providerCapacity}</th>
+                  <th>{copy.columns.priority}</th>
+                  <th>{copy.sections.leases}</th>
+                  <th>{copy.columns.operations}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1248,7 +1663,7 @@ export default function AdminPage() {
                       </span>
                     </td>
                     <td>
-                      <Status value={item.status} />
+                      <Status labels={copy.status} value={item.status} />
                     </td>
                     <td>
                       {item.allowedModels.join(", ") || "不限"}
@@ -1296,7 +1711,7 @@ export default function AdminPage() {
                   </tr>
                 ))}
                 {activeItems.providers.length === 0 ? (
-                  <EmptyRow colSpan={7} label="暂无 Provider Key。" />
+                  <EmptyRow colSpan={7} label={copy.empty.providers} />
                 ) : null}
               </tbody>
             </table>
@@ -1307,7 +1722,8 @@ export default function AdminPage() {
     if (activeSection === "leases") {
       return (
         <SimpleTable
-          title="Leases"
+          emptyLabel={copy.empty.leases}
+          title={copy.sections.leases}
           rows={activeItems.leases}
           columns={[
             "providerId",
@@ -1322,7 +1738,8 @@ export default function AdminPage() {
     if (activeSection === "usage") {
       return (
         <SimpleTable
-          title="Usage"
+          emptyLabel={copy.empty.usage}
+          title={copy.sections.usage}
           rows={activeItems.usage}
           columns={[
             "providerId",
@@ -1338,17 +1755,17 @@ export default function AdminPage() {
     }
     if (activeSection === "sessions") {
       return (
-        <DataCard title="Sessions">
+        <DataCard title={copy.sections.sessions}>
           <TableTools />
           <div className="qg-admin-table-wrap">
             <table className="qg-admin-table">
               <thead>
                 <tr>
-                  <th>Session</th>
-                  <th>Account</th>
-                  <th>状态</th>
-                  <th>过期</th>
-                  <th>操作</th>
+                  <th>{copy.columns.session}</th>
+                  <th>{copy.columns.account}</th>
+                  <th>{copy.columns.status}</th>
+                  <th>{copy.columns.expiresAt}</th>
+                  <th>{copy.columns.operations}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1357,7 +1774,7 @@ export default function AdminPage() {
                     <td>{item.id}</td>
                     <td>{item.accountId}</td>
                     <td>
-                      <Status value={item.status} />
+                      <Status labels={copy.status} value={item.status} />
                     </td>
                     <td>{compactDate(item.expiresAt)}</td>
                     <td>
@@ -1379,7 +1796,7 @@ export default function AdminPage() {
                   </tr>
                 ))}
                 {activeItems.sessions.length === 0 ? (
-                  <EmptyRow colSpan={5} label="暂无 Session。" />
+                  <EmptyRow colSpan={5} label={copy.empty.sessions} />
                 ) : null}
               </tbody>
             </table>
@@ -1389,7 +1806,8 @@ export default function AdminPage() {
     }
     return (
       <SimpleTable
-        title="Audit"
+        emptyLabel={copy.empty.audit}
+        title={copy.sections.audit}
         rows={activeItems.audit}
         columns={[
           "action",
@@ -1441,7 +1859,7 @@ export default function AdminPage() {
         <input
           className="qg-admin-input"
           onChange={(event) => setSearch(event.target.value)}
-          placeholder="Filter current section"
+          placeholder={copy.common.filterPlaceholder}
           value={search}
         />
         <select
@@ -1449,12 +1867,12 @@ export default function AdminPage() {
           onChange={(event) => setStatusFilter(event.target.value)}
           value={statusFilter}
         >
-          <option value="all">all status</option>
-          <option value="active">active</option>
-          <option value="disabled">disabled</option>
-          <option value="expired">expired</option>
-          <option value="cancelled">cancelled</option>
-          <option value="compromised">compromised</option>
+          <option value="all">{copy.common.allStatus}</option>
+          <option value="active">{copy.status.active}</option>
+          <option value="disabled">{copy.status.disabled}</option>
+          <option value="expired">{copy.status.expired}</option>
+          <option value="cancelled">{copy.status.cancelled}</option>
+          <option value="compromised">{copy.status.compromised}</option>
         </select>
       </div>
     );
@@ -1470,11 +1888,11 @@ export default function AdminPage() {
     return (
       <div className="qg-admin-row-actions">
         <button onClick={() => setSelectedDetail(item)} type="button">
-          view
+          {copy.common.rowView}
         </button>
         {actions.map(([label, action]) => (
           <button disabled={loading} key={label} onClick={action} type="button">
-            {label}
+            {copy.status[label as keyof typeof copy.status] || label}
           </button>
         ))}
       </div>
@@ -1482,11 +1900,13 @@ export default function AdminPage() {
   }
 
   function SimpleTable({
+    emptyLabel,
     title,
     rows,
     columns,
   }: {
     columns: string[];
+    emptyLabel: string;
     rows: Array<Record<string, unknown>>;
     title: string;
   }) {
@@ -1498,9 +1918,12 @@ export default function AdminPage() {
             <thead>
               <tr>
                 {columns.map((column) => (
-                  <th key={column}>{column}</th>
+                  <th key={column}>
+                    {copy.columns[column as keyof typeof copy.columns] ||
+                      column}
+                  </th>
                 ))}
-                <th>操作</th>
+                <th>{copy.columns.operations}</th>
               </tr>
             </thead>
             <tbody>
@@ -1519,10 +1942,7 @@ export default function AdminPage() {
                 </tr>
               ))}
               {rows.length === 0 ? (
-                <EmptyRow
-                  colSpan={columns.length + 1}
-                  label={`暂无 ${title}。`}
-                />
+                <EmptyRow colSpan={columns.length + 1} label={emptyLabel} />
               ) : null}
             </tbody>
           </table>
@@ -1534,9 +1954,9 @@ export default function AdminPage() {
   function ProviderForm() {
     return (
       <form className="qg-admin-form" onSubmit={createProviderKey}>
-        <h2>新增 Provider Key</h2>
+        <h2>{copy.forms.providerTitle}</h2>
         <div className="qg-admin-form-row">
-          <Field label="Provider ID">
+          <Field label={copy.forms.providerId}>
             <input
               onChange={(event) =>
                 setKeyForm({ ...keyForm, providerId: event.target.value })
@@ -1545,7 +1965,7 @@ export default function AdminPage() {
               value={keyForm.providerId}
             />
           </Field>
-          <Field label="标签">
+          <Field label={copy.forms.label}>
             <input
               onChange={(event) =>
                 setKeyForm({ ...keyForm, label: event.target.value })
@@ -1554,7 +1974,7 @@ export default function AdminPage() {
             />
           </Field>
         </div>
-        <Field label="API Key">
+        <Field label={copy.forms.apiKey}>
           <input
             onChange={(event) =>
               setKeyForm({ ...keyForm, apiKey: event.target.value })
@@ -1565,7 +1985,7 @@ export default function AdminPage() {
           />
         </Field>
         <div className="qg-admin-form-row">
-          <Field label="模型">
+          <Field label={copy.forms.models}>
             <input
               onChange={(event) =>
                 setKeyForm({ ...keyForm, allowedModels: event.target.value })
@@ -1573,7 +1993,7 @@ export default function AdminPage() {
               value={keyForm.allowedModels}
             />
           </Field>
-          <Field label="能力">
+          <Field label={copy.forms.capabilities}>
             <input
               onChange={(event) =>
                 setKeyForm({ ...keyForm, capabilities: event.target.value })
@@ -1583,7 +2003,7 @@ export default function AdminPage() {
           </Field>
         </div>
         <div className="qg-admin-form-row">
-          <Field label="套餐">
+          <Field label={copy.forms.plan}>
             <input
               onChange={(event) =>
                 setKeyForm({ ...keyForm, planKeys: event.target.value })
@@ -1591,7 +2011,7 @@ export default function AdminPage() {
               value={keyForm.planKeys}
             />
           </Field>
-          <Field label="环境">
+          <Field label={copy.forms.environment}>
             <input
               onChange={(event) =>
                 setKeyForm({ ...keyForm, environment: event.target.value })
@@ -1601,7 +2021,7 @@ export default function AdminPage() {
           </Field>
         </div>
         <div className="qg-admin-form-row">
-          <Field label="优先级">
+          <Field label={copy.columns.priority}>
             <input
               onChange={(event) =>
                 setKeyForm({ ...keyForm, priority: event.target.value })
@@ -1610,7 +2030,7 @@ export default function AdminPage() {
               value={keyForm.priority}
             />
           </Field>
-          <Field label="轮换状态">
+          <Field label={copy.forms.rotationState}>
             <input
               onChange={(event) =>
                 setKeyForm({ ...keyForm, rotationState: event.target.value })
@@ -1620,7 +2040,7 @@ export default function AdminPage() {
           </Field>
         </div>
         <div className="qg-admin-form-row">
-          <Field label="日上限">
+          <Field label={copy.forms.dailyLimit}>
             <input
               onChange={(event) =>
                 setKeyForm({ ...keyForm, dailyLimit: event.target.value })
@@ -1629,7 +2049,7 @@ export default function AdminPage() {
               value={keyForm.dailyLimit}
             />
           </Field>
-          <Field label="月上限">
+          <Field label={copy.forms.monthlyLimit}>
             <input
               onChange={(event) =>
                 setKeyForm({ ...keyForm, monthlyLimit: event.target.value })
@@ -1640,7 +2060,7 @@ export default function AdminPage() {
           </Field>
         </div>
         <div className="qg-admin-form-row">
-          <Field label="最大租约秒数">
+          <Field label={copy.forms.maxLeaseTtl}>
             <input
               onChange={(event) =>
                 setKeyForm({
@@ -1652,7 +2072,7 @@ export default function AdminPage() {
               value={keyForm.maxLeaseTtlSeconds}
             />
           </Field>
-          <Field label="过期时间">
+          <Field label={copy.forms.expiresAt}>
             <input
               onChange={(event) =>
                 setKeyForm({ ...keyForm, expiresAt: event.target.value })
@@ -1662,7 +2082,7 @@ export default function AdminPage() {
             />
           </Field>
         </div>
-        <Field label="备注">
+        <Field label={copy.forms.notes}>
           <textarea
             onChange={(event) =>
               setKeyForm({ ...keyForm, notes: event.target.value })
@@ -1672,7 +2092,7 @@ export default function AdminPage() {
           />
         </Field>
         <button className="qg-admin-chip is-primary" disabled={loading}>
-          新增 Key
+          {copy.forms.submitKey}
         </button>
       </form>
     );
@@ -1681,8 +2101,8 @@ export default function AdminPage() {
   function SubscriptionForm() {
     return (
       <form className="qg-admin-form" onSubmit={createSubscription}>
-        <h2>手动开通订阅</h2>
-        <Field label="Account ID">
+        <h2>{copy.forms.subscriptionTitle}</h2>
+        <Field label={copy.forms.accountId}>
           <input
             onChange={(event) =>
               setSubscriptionForm({
@@ -1695,7 +2115,7 @@ export default function AdminPage() {
           />
         </Field>
         <div className="qg-admin-form-row">
-          <Field label="套餐">
+          <Field label={copy.forms.plan}>
             <input
               onChange={(event) =>
                 setSubscriptionForm({
@@ -1707,7 +2127,7 @@ export default function AdminPage() {
               value={subscriptionForm.planKey}
             />
           </Field>
-          <Field label="状态">
+          <Field label={copy.forms.status}>
             <select
               onChange={(event) =>
                 setSubscriptionForm({
@@ -1717,13 +2137,13 @@ export default function AdminPage() {
               }
               value={subscriptionForm.status}
             >
-              <option value="active">active</option>
-              <option value="expired">expired</option>
-              <option value="cancelled">cancelled</option>
+              <option value="active">{copy.status.active}</option>
+              <option value="expired">{copy.status.expired}</option>
+              <option value="cancelled">{copy.status.cancelled}</option>
             </select>
           </Field>
         </div>
-        <Field label="过期时间">
+        <Field label={copy.forms.expiresAt}>
           <input
             onChange={(event) =>
               setSubscriptionForm({
@@ -1735,7 +2155,7 @@ export default function AdminPage() {
             value={subscriptionForm.expiresAt}
           />
         </Field>
-        <Field label="Metadata JSON">
+        <Field label={copy.forms.metadata}>
           <textarea
             onChange={(event) =>
               setSubscriptionForm({
@@ -1748,7 +2168,7 @@ export default function AdminPage() {
           />
         </Field>
         <button className="qg-admin-chip is-primary" disabled={loading}>
-          创建订阅
+          {copy.forms.createSubscription}
         </button>
       </form>
     );
@@ -1757,9 +2177,9 @@ export default function AdminPage() {
   function WorkspaceForm() {
     return (
       <form className="qg-admin-form" onSubmit={createWorkspace}>
-        <h2>创建工作台</h2>
+        <h2>{copy.forms.workspaceTitle}</h2>
         <div className="qg-admin-form-row">
-          <Field label="名称">
+          <Field label={copy.forms.workspaceName}>
             <input
               onChange={(event) =>
                 setWorkspaceForm({ ...workspaceForm, name: event.target.value })
@@ -1768,7 +2188,7 @@ export default function AdminPage() {
               value={workspaceForm.name}
             />
           </Field>
-          <Field label="Workspace Key">
+          <Field label={copy.forms.workspaceKey}>
             <input
               onChange={(event) =>
                 setWorkspaceForm({
@@ -1781,7 +2201,7 @@ export default function AdminPage() {
           </Field>
         </div>
         <div className="qg-admin-form-row">
-          <Field label="模式">
+          <Field label={copy.columns.mode}>
             <input
               onChange={(event) =>
                 setWorkspaceForm({ ...workspaceForm, mode: event.target.value })
@@ -1789,7 +2209,7 @@ export default function AdminPage() {
               value={workspaceForm.mode}
             />
           </Field>
-          <Field label="状态">
+          <Field label={copy.forms.status}>
             <input
               onChange={(event) =>
                 setWorkspaceForm({
@@ -1802,7 +2222,7 @@ export default function AdminPage() {
           </Field>
         </div>
         <button className="qg-admin-chip is-primary" disabled={loading}>
-          创建工作台
+          {copy.forms.createWorkspace}
         </button>
       </form>
     );
@@ -1811,9 +2231,9 @@ export default function AdminPage() {
   function MembershipForm() {
     return (
       <form className="qg-admin-form" onSubmit={createMembership}>
-        <h2>创建 Membership</h2>
+        <h2>{copy.forms.membershipTitle}</h2>
         <div className="qg-admin-form-row">
-          <Field label="Account ID">
+          <Field label={copy.forms.accountId}>
             <input
               onChange={(event) =>
                 setMembershipForm({
@@ -1839,7 +2259,7 @@ export default function AdminPage() {
           </Field>
         </div>
         <div className="qg-admin-form-row">
-          <Field label="角色">
+          <Field label={copy.columns.role}>
             <input
               onChange={(event) =>
                 setMembershipForm({
@@ -1850,7 +2270,7 @@ export default function AdminPage() {
               value={membershipForm.roleKey}
             />
           </Field>
-          <Field label="状态">
+          <Field label={copy.forms.status}>
             <input
               onChange={(event) =>
                 setMembershipForm({
@@ -1862,7 +2282,7 @@ export default function AdminPage() {
             />
           </Field>
         </div>
-        <Field label="权限">
+        <Field label={copy.columns.capability}>
           <input
             onChange={(event) =>
               setMembershipForm({
@@ -1874,7 +2294,7 @@ export default function AdminPage() {
           />
         </Field>
         <button className="qg-admin-chip is-primary" disabled={loading}>
-          创建 Membership
+          {copy.forms.membershipTitle}
         </button>
       </form>
     );
@@ -1885,124 +2305,153 @@ export default function AdminPage() {
       <Layout title="后台管理" description="QiuGe Cloud 管理后台" noFooter>
         <main className="qg-admin-shell qg-admin-auth">
           <section className="qg-admin-auth__copy">
-            <span className="qg-kicker">Cloud Admin</span>
+            <div className="qg-admin-auth__topline">
+              <span className="qg-kicker">Cloud Admin</span>
+              <button
+                className="qg-admin-small-button"
+                onClick={toggleLocale}
+                type="button"
+              >
+                {copy.common.language}
+              </button>
+            </div>
             <h1>Control plane.</h1>
-            <p>
-              后台管理仅服务平台运营，前台官网不暴露任何管理能力。登录需要平台账号与
-              Cloud admin token。
-            </p>
+            <p>{copy.auth.intro}</p>
             {message ? <div className="qg-admin-message">{message}</div> : null}
           </section>
           <section className="qg-admin-auth__forms">
-            <form
-              className="qg-admin-panel qg-admin-form"
-              onSubmit={handleLogin}
-            >
-              <h2>登录后台</h2>
-              <Field label="平台账号邮箱">
-                <input
-                  autoComplete="email"
-                  onChange={(event) => setEmail(event.target.value)}
-                  required
-                  type="email"
-                  value={email}
-                />
-              </Field>
-              <Field label="平台账号密码">
-                <input
-                  autoComplete="current-password"
-                  onChange={(event) => setPassword(event.target.value)}
-                  required
-                  type="password"
-                  value={password}
-                />
-              </Field>
-              <Field label="Admin Token">
-                <input
-                  autoComplete="off"
-                  onChange={(event) => setAdminToken(event.target.value)}
-                  required
-                  type="password"
-                  value={adminToken}
-                />
-              </Field>
-              <button className="qg-admin-chip is-primary" disabled={loading}>
-                {loading ? "连接中..." : "登录后台"}
-              </button>
-            </form>
-            <form
-              className="qg-admin-panel qg-admin-form"
-              onSubmit={handleRegister}
-            >
-              <h2>首次创建平台账号</h2>
-              <Field label="邮箱">
-                <input
-                  autoComplete="email"
-                  onChange={(event) =>
-                    setRegisterForm({
-                      ...registerForm,
-                      email: event.target.value,
-                    })
-                  }
-                  required
-                  type="email"
-                  value={registerForm.email}
-                />
-              </Field>
-              <button
-                className="qg-admin-chip"
-                disabled={loading || !registerForm.email}
-                onClick={requestRegisterCode}
-                type="button"
+            {authMode === "login" ? (
+              <form
+                className="qg-admin-panel qg-admin-form"
+                onSubmit={handleLogin}
               >
-                发送验证码
-              </button>
-              <div className="qg-admin-form-row">
-                <Field label="验证码">
+                <h2>{copy.auth.loginMode}</h2>
+                <Field label={copy.auth.platformEmail}>
                   <input
+                    autoComplete="email"
+                    onChange={(event) => setEmail(event.target.value)}
+                    required
+                    type="email"
+                    value={email}
+                  />
+                </Field>
+                <Field label={copy.auth.password}>
+                  <input
+                    autoComplete="current-password"
+                    onChange={(event) => setPassword(event.target.value)}
+                    required
+                    type="password"
+                    value={password}
+                  />
+                </Field>
+                <Field label={copy.auth.adminToken}>
+                  <input
+                    autoComplete="off"
+                    onChange={(event) => setAdminToken(event.target.value)}
+                    required
+                    type="password"
+                    value={adminToken}
+                  />
+                </Field>
+                <button className="qg-admin-chip is-primary" disabled={loading}>
+                  {loading ? copy.auth.loginConnecting : copy.auth.loginButton}
+                </button>
+                <button
+                  className="qg-admin-link-button"
+                  onClick={() => {
+                    setAuthMode("register");
+                    setMessage("");
+                  }}
+                  type="button"
+                >
+                  {copy.auth.switchToCreate}
+                </button>
+              </form>
+            ) : (
+              <form
+                className="qg-admin-panel qg-admin-form"
+                onSubmit={handleRegister}
+              >
+                <h2>{copy.auth.createMode}</h2>
+                <Field label={copy.auth.email}>
+                  <input
+                    autoComplete="email"
                     onChange={(event) =>
                       setRegisterForm({
                         ...registerForm,
-                        code: event.target.value,
+                        email: event.target.value,
                       })
                     }
-                    value={registerForm.code}
+                    required
+                    type="email"
+                    value={registerForm.email}
                   />
                 </Field>
-                <Field label="显示名称">
+                <button
+                  className="qg-admin-chip"
+                  disabled={loading || !registerForm.email}
+                  onClick={requestRegisterCode}
+                  type="button"
+                >
+                  {copy.auth.requestCode}
+                </button>
+                <div className="qg-admin-form-row">
+                  <Field label={copy.auth.verificationCode}>
+                    <input
+                      onChange={(event) =>
+                        setRegisterForm({
+                          ...registerForm,
+                          code: event.target.value,
+                        })
+                      }
+                      value={registerForm.code}
+                    />
+                  </Field>
+                  <Field label={copy.auth.displayName}>
+                    <input
+                      onChange={(event) =>
+                        setRegisterForm({
+                          ...registerForm,
+                          displayName: event.target.value,
+                        })
+                      }
+                      value={registerForm.displayName}
+                    />
+                  </Field>
+                </div>
+                <Field label={copy.auth.createPassword}>
                   <input
+                    autoComplete="new-password"
+                    minLength={8}
                     onChange={(event) =>
                       setRegisterForm({
                         ...registerForm,
-                        displayName: event.target.value,
+                        password: event.target.value,
                       })
                     }
-                    value={registerForm.displayName}
+                    required
+                    type="password"
+                    value={registerForm.password}
                   />
                 </Field>
-              </div>
-              <Field label="密码（至少 8 位）">
-                <input
-                  autoComplete="new-password"
-                  minLength={8}
-                  onChange={(event) =>
-                    setRegisterForm({
-                      ...registerForm,
-                      password: event.target.value,
-                    })
-                  }
-                  required
-                  type="password"
-                  value={registerForm.password}
-                />
-              </Field>
-              <button
-                className="qg-admin-chip is-primary"
-                disabled={loading || !registerForm.verificationToken}
-              >
-                创建平台账号
-              </button>
-            </form>
+                <button
+                  className="qg-admin-chip is-primary"
+                  disabled={loading || !registerForm.verificationToken}
+                >
+                  {copy.auth.createAccount}
+                </button>
+                <button
+                  className="qg-admin-link-button"
+                  onClick={() => {
+                    setAuthMode("login");
+                    setMessage("");
+                  }}
+                  type="button"
+                >
+                  {copy.auth.switchToLogin}
+                </button>
+              </form>
+            )}
           </section>
         </main>
       </Layout>
@@ -2025,7 +2474,9 @@ export default function AdminPage() {
               {navSections.map((group, groupIndex) => (
                 <div key={group.group || groupIndex}>
                   {group.group ? (
-                    <div className="qg-admin-nav__group">{group.group}</div>
+                    <div className="qg-admin-nav__group">
+                      {copy.groups[group.group]}
+                    </div>
                   ) : null}
                   {group.items.map((item) => (
                     <button
@@ -2038,7 +2489,7 @@ export default function AdminPage() {
                       type="button"
                     >
                       <Icon name={item} />
-                      {sectionLabels[item]}
+                      {copy.sections[item]}
                       {item === "providers" ? (
                         <span className="qg-admin-badge">
                           {providerKeys.length}
@@ -2056,7 +2507,7 @@ export default function AdminPage() {
                 <Icon name="search" />
                 <input
                   onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Search for anything"
+                  placeholder={copy.common.searchPlaceholder}
                   value={search}
                 />
                 <kbd>⌘</kbd>
@@ -2068,7 +2519,14 @@ export default function AdminPage() {
                   onClick={() => refresh()}
                   type="button"
                 >
-                  {loading ? "Syncing" : "Refresh"}
+                  {loading ? copy.common.loading : copy.common.refresh}
+                </button>
+                <button
+                  className="qg-admin-pill-action qg-admin-pill-action--compact"
+                  onClick={toggleLocale}
+                  type="button"
+                >
+                  {copy.common.language}
                 </button>
                 <button
                   className="qg-admin-round-action"
@@ -2083,7 +2541,7 @@ export default function AdminPage() {
                 <button
                   className="qg-admin-avatar"
                   onClick={logout}
-                  title="退出"
+                  title={locale === "zh" ? "退出" : "Sign out"}
                   type="button"
                 >
                   {(me?.account.email || "A").slice(0, 1).toUpperCase()}
@@ -2093,13 +2551,14 @@ export default function AdminPage() {
             <div className="qg-admin-welcome">
               <div>
                 <h1>
-                  Welcome,{" "}
+                  {copy.common.welcomePrefix},{" "}
                   {me?.account.displayName || me?.account.email || "Admin"}
                 </h1>
                 <p>
-                  {sectionLabels[activeSection]} · {accounts.length} accounts ·{" "}
-                  {workspaces.length} workspaces · {providerKeys.length}{" "}
-                  provider keys
+                  {copy.sections[activeSection]} · {accounts.length}{" "}
+                  {copy.sections.accounts} · {workspaces.length}{" "}
+                  {copy.sections.workspaces} · {providerKeys.length}{" "}
+                  {copy.sections.providers}
                 </p>
               </div>
               <button
@@ -2107,51 +2566,58 @@ export default function AdminPage() {
                 onClick={() => setSelectedDetail({ session, me })}
                 type="button"
               >
-                Customize
+                {copy.common.customize}
               </button>
             </div>
             {message ? <div className="qg-admin-message">{message}</div> : null}
+            {loadWarnings.length ? (
+              <div className="qg-admin-warning-list">
+                {loadWarnings.map((warning) => (
+                  <span key={warning}>{warning}</span>
+                ))}
+              </div>
+            ) : null}
             <div className="qg-admin-chip-row">
               <button
                 className="qg-admin-chip is-primary"
                 onClick={() => setActiveSection("providers")}
                 type="button"
               >
-                <Icon name="plus" /> Provider
+                <Icon name="plus" /> {copy.chips.provider}
               </button>
               <button
                 className="qg-admin-chip"
                 onClick={() => setActiveSection("subscriptions")}
                 type="button"
               >
-                Subscription
+                {copy.chips.subscription}
               </button>
               <button
                 className="qg-admin-chip"
                 onClick={() => setActiveSection("workspaces")}
                 type="button"
               >
-                Workspace
+                {copy.chips.workspace}
               </button>
               <button
                 className="qg-admin-chip"
                 onClick={() => setActiveSection("audit")}
                 type="button"
               >
-                Audit
+                {copy.chips.audit}
               </button>
             </div>
             {activeSection === "home" ? renderHome() : renderTable()}
             {selectedDetail ? (
               <aside className="qg-admin-detail">
-                <h2>Detail</h2>
+                <h2>{copy.common.detail}</h2>
                 <code>{asJson(selectedDetail)}</code>
                 <button
                   className="qg-admin-small-button"
                   onClick={() => setSelectedDetail(null)}
                   type="button"
                 >
-                  Close
+                  {copy.common.close}
                 </button>
               </aside>
             ) : null}

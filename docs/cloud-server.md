@@ -48,7 +48,8 @@
 
 - Cloud Server：`https://qiuge-cloud-server.zhangqiu-ai.workers.dev`
 - 登录方式：平台账号邮箱、密码和 Cloud admin token。
-- 首次使用：可在 `/admin` 的首次创建表单创建平台账号；该账号不等于后台权限，后台操作仍必须提供 Cloud admin token。
+- 首次使用：`/admin` 默认只展示登录表单；需要创建首个平台账号时，通过登录卡片内的“首次使用/First time”入口切换到创建模式，登录和创建不会同时出现在同一屏。该账号不等于后台权限，后台操作仍必须提供 Cloud admin token。
+- 语言切换：后台提供中文/英文切换，切换结果保存在浏览器 localStorage，仅影响后台控制台文案，不改变云端数据。
 - 本地存储：浏览器 localStorage 只保存后台会话 token 和 admin token，不保存 Provider Key 明文。
 - 管理能力：查看后台总览、账号、工作台、membership、设备、session、订阅、Provider Key、租约、usage 和审计日志；创建工作台、membership、Provider Key、订阅；更新账号、工作台、membership、Provider Key、订阅状态；撤销 session。
 - 审计记录：后台的 POST/PATCH 管理动作会写入 `admin_audit_log`，记录 actor account、action、target type/id、metadata 和 created_at。
