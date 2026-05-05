@@ -1,19 +1,9 @@
-import config from "../../../config";
-import type { RendererRuntimeErrorPayload } from "../../types";
+import {
+  installRendererConsoleLogForwarding,
+  reportRendererRuntimeError as sendRendererRuntimeError,
+} from "./rendererLogger";
 
-const {
-  ipcKeys: { appKeys },
-} = config;
-
-export const reportRendererRuntimeError = (
-  payload: RendererRuntimeErrorPayload,
-) => {
-  try {
-    window.ipcRenderer?.send(appKeys.reportRendererRuntimeError, payload);
-  } catch (error) {
-    console.error("Failed to report renderer runtime error:", error);
-  }
-};
+export { reportRendererRuntimeError } from "./rendererLogger";
 
 let isRendererRuntimeMonitoringInstalled = false;
 
@@ -23,9 +13,10 @@ export const installRendererRuntimeMonitoring = () => {
   }
 
   isRendererRuntimeMonitoringInstalled = true;
+  installRendererConsoleLogForwarding();
 
   window.addEventListener("error", (event) => {
-    reportRendererRuntimeError({
+    sendRendererRuntimeError({
       scope: "window.error",
       message: event.message,
       filename: event.filename,
@@ -49,7 +40,7 @@ export const installRendererRuntimeMonitoring = () => {
       }
     }
 
-    reportRendererRuntimeError({
+    sendRendererRuntimeError({
       scope: "window.unhandledrejection",
       message: "Unhandled promise rejection",
       reason,

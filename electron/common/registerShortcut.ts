@@ -35,7 +35,7 @@ export const registerShortcut = {
       } else {
         mainWindow.show();
       }
-      console.log("Shortcut registered:", shortcut);
+      log.info(`Shortcut registered: ${shortcut}`);
     });
   },
 };

@@ -47,7 +47,7 @@ const createDefaultSite = (groupId: string): FileAssistantSite => {
     comment: "",
     options: {
       encoding: "utf-8",
-      showHiddenFiles: true,
+      showHiddenFiles: false,
       preserveTimestamps: true,
       useExplicitFtps: true,
     },
@@ -78,16 +78,42 @@ const createDefaultSite = (groupId: string): FileAssistantSite => {
 
 const DEFAULT_FILE_ASSISTANT_COLUMN_WIDTHS: FileAssistantColumnWidthState = {
   local: {
-    name: 260,
+    name: 240,
+    type: 96,
     modifiedAt: 184,
     size: 88,
   },
   remote: {
-    name: 260,
+    name: 240,
+    type: 96,
     modifiedAt: 184,
     size: 88,
   },
 };
+
+const normalizeColumnWidths = (
+  widths?: Partial<
+    Record<"local" | "remote", Partial<Record<FileAssistantColumnKey, number>>>
+  >,
+): FileAssistantColumnWidthState => ({
+  local: {
+    ...DEFAULT_FILE_ASSISTANT_COLUMN_WIDTHS.local,
+    ...(widths?.local || {}),
+  },
+  remote: {
+    ...DEFAULT_FILE_ASSISTANT_COLUMN_WIDTHS.remote,
+    ...(widths?.remote || {}),
+  },
+});
+
+const hideHiddenFilesByDefault = (sites?: FileAssistantSite[]) =>
+  (sites || []).map((site) => ({
+    ...site,
+    options: {
+      ...site.options,
+      showHiddenFiles: false,
+    },
+  }));
 
 type ToolsState = {
   activeTool: ToolKey;
@@ -553,6 +579,32 @@ export const useToolsStore = create<ToolsState>()(
     }),
     {
       name: "tools-storage",
+      version: 1,
+      migrate: (persistedState: unknown, version) => {
+        const state = persistedState as Partial<ToolsState> | undefined;
+        if (!state) {
+          return persistedState;
+        }
+
+        return {
+          ...state,
+          sites:
+            version < 1 ? hideHiddenFilesByDefault(state.sites) : state.sites,
+          fileAssistantColumnWidths: normalizeColumnWidths(
+            state.fileAssistantColumnWidths,
+          ),
+        };
+      },
+      merge: (persistedState, currentState) => {
+        const state = persistedState as Partial<ToolsState> | undefined;
+        return {
+          ...currentState,
+          ...(state || {}),
+          fileAssistantColumnWidths: normalizeColumnWidths(
+            state?.fileAssistantColumnWidths,
+          ),
+        };
+      },
       partialize: (state) => ({
         activeTool: state.activeTool,
         groups: state.groups,

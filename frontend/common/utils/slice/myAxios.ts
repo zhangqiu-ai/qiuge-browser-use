@@ -1,4 +1,5 @@
 import axios from "axios";
+import { rendererLogger } from "../../runtime/rendererLogger";
 import { getEnvironment } from "./getEnvironment";
 import { updateActiveServerScopedToken } from "./serverSession";
 
@@ -51,16 +52,23 @@ myAxios.interceptors.response.use(
             authData.state.token = newToken;
             localStorage.setItem("auth-storage", JSON.stringify(authData));
             void updateActiveServerScopedToken(newToken);
-            console.log("Token 已自动刷新");
+            rendererLogger.infoTrace("Token refreshed by response header");
           }
         } catch (e) {
-          console.error("更新 token 失败:", e);
+          rendererLogger.error("更新 token 失败", e);
         }
       }
     }
     return response;
   },
   function (error) {
+    rendererLogger.warn("API request failed", {
+      method: error?.config?.method,
+      url: error?.config?.url,
+      baseURL: error?.config?.baseURL,
+      status: error?.response?.status,
+      statusText: error?.response?.statusText,
+    });
     return Promise.reject(error);
   },
 );

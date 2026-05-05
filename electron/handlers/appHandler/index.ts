@@ -8,6 +8,7 @@ import { app, BrowserWindow } from "electron";
 import { appStore } from "../../stores";
 import config from "../../../config";
 import { registerShortcut } from "../../common";
+import log from "../../common/logger";
 import serverManager from "../../common/serverManager";
 import {
   applyStorageRootMigration,
@@ -150,7 +151,7 @@ export const appHandler = {
     try {
       return packageJson.version;
     } catch (error) {
-      console.error("Failed to get App version:", error);
+      log.error("Failed to get App version:", error as Error);
       return null;
     }
   },

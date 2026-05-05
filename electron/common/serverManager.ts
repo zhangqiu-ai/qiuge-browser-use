@@ -1,7 +1,7 @@
 import { ChildProcess, fork } from "child_process";
 import path from "path";
 import fs from "fs";
-import log from "./logger";
+import log, { getLogDirectory } from "./logger";
 import { app } from "electron";
 import { appStore, initializeStore } from "../stores";
 import config from "../../config";
@@ -121,9 +121,7 @@ class ServerManager {
       log.info(`服务器路径: ${serverPath}`);
 
       // 确定日志目录
-      const logDir = app.isPackaged
-        ? app.getPath("logs")
-        : path.join(process.env.APP_ROOT || "", "logs");
+      const logDir = getLogDirectory();
 
       log.info(`后端日志目录: ${logDir}`);
 

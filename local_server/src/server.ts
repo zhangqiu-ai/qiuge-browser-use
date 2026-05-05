@@ -679,6 +679,35 @@ class Server {
         `数据库结构未升级完成，users 缺少字段: ${missingUserColumns.join(", ")}。请重启应用后重试`,
       );
     }
+
+    const membershipColumns = await this.db
+      .getClient()
+      .$queryRawUnsafe<
+        { name: string }[]
+      >(`PRAGMA table_info("workspace_membership_cache")`);
+    const existingMembershipColumns = new Set(
+      membershipColumns.map((row) => row.name),
+    );
+    const missingMembershipColumns = [
+      "id",
+      "user_id",
+      "account_id",
+      "workspace_id",
+      "membership_id",
+      "role_key",
+      "status",
+      "permissions",
+      "subscription",
+      "offline_payload",
+      "synced_at",
+      "created_at",
+      "updated_at",
+    ].filter((columnName) => !existingMembershipColumns.has(columnName));
+    if (missingMembershipColumns.length > 0) {
+      throw new Error(
+        `数据库结构未升级完成，workspace_membership_cache 缺少字段: ${missingMembershipColumns.join(", ")}。请重启应用后重试`,
+      );
+    }
   }
 }
 

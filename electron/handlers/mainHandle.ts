@@ -17,7 +17,7 @@ import {
 } from ".";
 import config from "../../config";
 import { NotificationData } from "./notificationHandler";
-import log from "../common/logger";
+import log, { writeRendererLog } from "../common/logger";
 import {
   checkForUpdates,
   getUpdateState,
@@ -26,6 +26,152 @@ import {
 } from "../common";
 
 const DEBUG_RUN_ID = "pre-fix";
+
+type RendererLogPayload = {
+  level?: "debug" | "info" | "warn" | "error";
+  scope?: string;
+  message?: string;
+  stack?: string;
+  filename?: string;
+  lineno?: number;
+  colno?: number;
+  reason?: string;
+  metadata?: Record<string, unknown>;
+  timestamp?: string;
+  url?: string;
+};
+
+const MAX_RENDERER_LOG_FIELD_LENGTH = 8000;
+const SENSITIVE_KEY_PATTERN =
+  /(authorization|token|password|passwd|secret|apikey|api_key|apiKey|验证码|code)/i;
+
+const truncateText = (
+  value: string,
+  maxLength = MAX_RENDERER_LOG_FIELD_LENGTH,
+) =>
+  value.length > maxLength
+    ? `${value.slice(0, maxLength)}...<truncated>`
+    : value;
+
+const safeStringify = (value: unknown): string => {
+  if (value instanceof Error) {
+    return value.stack || value.message;
+  }
+
+  if (typeof value === "string") {
+    return value;
+  }
+
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+};
+
+const sanitizeRendererValue = (key: string, value: unknown): unknown => {
+  if (SENSITIVE_KEY_PATTERN.test(key)) {
+    return "[REDACTED]";
+  }
+
+  if (typeof value === "string") {
+    return truncateText(value);
+  }
+
+  if (Array.isArray(value)) {
+    return value
+      .slice(0, 20)
+      .map((item, index) => sanitizeRendererValue(`${key}.${index}`, item));
+  }
+
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .slice(0, 50)
+        .map(([childKey, childValue]) => [
+          childKey,
+          sanitizeRendererValue(childKey, childValue),
+        ]),
+    );
+  }
+
+  return value;
+};
+
+const normalizeRendererLogPayload = (
+  payload: RendererLogPayload | undefined,
+  fallbackLevel: RendererLogPayload["level"] = "error",
+): Required<Pick<RendererLogPayload, "level" | "scope" | "message">> &
+  RendererLogPayload => {
+  const message =
+    payload?.message ||
+    payload?.reason ||
+    (payload ? safeStringify(payload) : "unknown renderer log");
+
+  return {
+    ...payload,
+    level: payload?.level || fallbackLevel,
+    scope: payload?.scope || "runtime",
+    message: truncateText(message),
+    stack: payload?.stack ? truncateText(payload.stack) : undefined,
+    reason: payload?.reason ? truncateText(payload.reason) : undefined,
+    metadata: payload?.metadata
+      ? (sanitizeRendererValue("metadata", payload.metadata) as Record<
+          string,
+          unknown
+        >)
+      : undefined,
+    timestamp: payload?.timestamp || new Date().toISOString(),
+  };
+};
+
+const handleRendererLog = (
+  payload: RendererLogPayload | undefined,
+  fallbackLevel: RendererLogPayload["level"] = "error",
+) => {
+  const normalized = normalizeRendererLogPayload(payload, fallbackLevel);
+  const fields = [
+    `[${normalized.timestamp}]`,
+    `[${normalized.level?.toUpperCase()}]`,
+    `[${normalized.scope}]`,
+    normalized.message,
+  ];
+
+  if (normalized.filename) {
+    fields.push(
+      `source=${normalized.filename}:${normalized.lineno || 0}:${
+        normalized.colno || 0
+      }`,
+    );
+  }
+
+  if (normalized.url) {
+    fields.push(`url=${normalized.url}`);
+  }
+
+  if (normalized.reason) {
+    fields.push(`reason=${normalized.reason}`);
+  }
+
+  if (normalized.metadata) {
+    fields.push(`metadata=${truncateText(safeStringify(normalized.metadata))}`);
+  }
+
+  const line = fields.join(" ");
+  writeRendererLog(line);
+
+  if (normalized.stack) {
+    writeRendererLog(truncateText(normalized.stack));
+  }
+
+  if (normalized.level === "error") {
+    log.error(`[Renderer] ${line}`);
+  } else if (normalized.level === "warn") {
+    log.warn(`[Renderer] ${line}`);
+  } else {
+    log.info(`[Renderer] ${line}`);
+  }
+};
 
 // 处理主进程事件
 const mainHandle = (mainWindow: BrowserWindow) => {
@@ -73,6 +219,7 @@ const mainHandle = (mainWindow: BrowserWindow) => {
   });
 
   ipcMain.removeAllListeners(appKeys.reportRendererRuntimeError);
+  ipcMain.removeAllListeners(appKeys.reportRendererLog);
 
   // 目录相关
   ipcMain.handle(dirKeys.getDirPath, async () => {
@@ -270,39 +417,13 @@ const mainHandle = (mainWindow: BrowserWindow) => {
     return await appHandler.getAppVersion();
   });
 
-  ipcMain.on(
-    appKeys.reportRendererRuntimeError,
-    (
-      _event,
-      payload: {
-        scope?: string;
-        message?: string;
-        stack?: string;
-        filename?: string;
-        lineno?: number;
-        colno?: number;
-        reason?: string;
-      },
-    ) => {
-      log.error(
-        `[Renderer Runtime Error] ${payload?.scope || "unknown"}: ${payload?.message || payload?.reason || "unknown error"}`,
-      );
+  ipcMain.on(appKeys.reportRendererLog, (_event, payload) => {
+    handleRendererLog(payload, payload?.level || "info");
+  });
 
-      if (payload?.filename) {
-        log.error(
-          `[Renderer Runtime Error] source=${payload.filename}:${payload.lineno || 0}:${payload.colno || 0}`,
-        );
-      }
-
-      if (payload?.reason) {
-        log.error(`[Renderer Runtime Error] reason=${payload.reason}`);
-      }
-
-      if (payload?.stack) {
-        log.error(payload.stack);
-      }
-    },
-  );
+  ipcMain.on(appKeys.reportRendererRuntimeError, (_event, payload) => {
+    handleRendererLog(payload, "error");
+  });
 
   ipcMain.handle(appKeys.getAutoLaunch, async () => {
     return await appHandler.getAutoLaunch();
@@ -555,7 +676,7 @@ const mainHandle = (mainWindow: BrowserWindow) => {
       await shell.openExternal(url);
       return true;
     } catch (error) {
-      console.error("Failed to open external link:", error);
+      log.error("Failed to open external link:", error as Error);
       return false;
     }
   });
@@ -698,8 +819,8 @@ const mainHandle = (mainWindow: BrowserWindow) => {
 
   ipcMain.handle(
     fileAssistantKeys.listLocal,
-    async (_event, localPath?: string) => {
-      return await fileAssistantHandler.listLocal(localPath);
+    async (_event, localPath?: string, options?: any) => {
+      return await fileAssistantHandler.listLocal(localPath, options);
     },
   );
 
@@ -733,8 +854,8 @@ const mainHandle = (mainWindow: BrowserWindow) => {
 
   ipcMain.handle(
     fileAssistantKeys.listRemote,
-    async (_event, siteId: string, remotePath?: string) => {
-      return await fileAssistantHandler.listRemote(siteId, remotePath);
+    async (_event, siteId: string, remotePath?: string, options?: any) => {
+      return await fileAssistantHandler.listRemote(siteId, remotePath, options);
     },
   );
 

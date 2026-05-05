@@ -1,4 +1,5 @@
 import { WebSocketServer } from "ws";
+import logger from "../utils/logger";
 
 // 截止日期提醒消息类型
 export interface DeadlineReminderMessage {
@@ -64,7 +65,7 @@ export function createJobTaskWSS() {
     try {
       if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(message));
     } catch (e) {
-      console.error("JobTask WS send error:", e);
+      logger.error("JobTask WS send error:", e);
     }
   };
 

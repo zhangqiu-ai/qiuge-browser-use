@@ -700,13 +700,16 @@
       },
       "table": {
         "name": "名称",
+        "type": "类型",
         "size": "大小",
         "modifiedAt": "修改时间",
         "actions": "操作"
       },
       "entry": {
-        "directory": "目录",
-        "file": "文件"
+        "directory": "文件夹",
+        "file": "文件",
+        "symlink": "链接",
+        "unknown": "未知"
       },
       "preview": {
         "title": "快速查看",
@@ -891,6 +894,7 @@
         "enterDirectoryName": "请输入目录名称",
         "enterFileName": "请输入文件名",
         "enterNewName": "请输入新名称",
+        "renameFailed": "重命名失败",
         "confirmDelete": "确定删除选中的 {{count}} 个条目吗？",
         "confirmRemoteDeleteTitle": "确认删除远端共享文件",
         "confirmRemoteDelete": "远端文件属于共享目录，删除后会影响其他用户。确定删除选中的 {{count}} 个条目吗？",

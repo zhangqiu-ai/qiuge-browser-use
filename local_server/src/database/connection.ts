@@ -4,6 +4,7 @@ import bcrypt from "bcrypt";
 import { prisma } from "../lib/prisma";
 import { LicenseService } from "../services/licenseService";
 import { RoleService } from "../services/roleService";
+import logger from "../utils/logger";
 
 const DEFAULT_ADMIN_PASSWORD = "admin123456";
 const LEGACY_ADMIN_PLACEHOLDER_HASH = "$2b$10$example_hash_admin";
@@ -20,17 +21,17 @@ export class DatabaseConnection {
   // 初始化数据库连接
   async initialize(): Promise<void> {
     try {
-      console.log("🔄 正在初始化 Prisma 数据库连接...");
+      logger.info("🔄 正在初始化 Prisma 数据库连接...");
 
       // 测试数据库连接
       await prisma.$connect();
-      console.log("✅ Prisma 数据库连接成功");
+      logger.info("✅ Prisma 数据库连接成功");
 
       // 插入默认数据
       await this.insertDefaultData();
-      console.log("✅ 默认数据插入完成");
+      logger.info("✅ 默认数据插入完成");
     } catch (error) {
-      console.error("❌ Prisma 数据库初始化错误:", error);
+      logger.error("❌ Prisma 数据库初始化错误:", error);
       throw error;
     }
   }
@@ -45,15 +46,15 @@ export class DatabaseConnection {
       // 获取管理员角色ID
       const adminRole = await this.roleService.getRoleByName("admin");
       if (!adminRole) {
-        console.error("❌ 未找到管理员角色");
+        logger.error("❌ 未找到管理员角色");
         return;
       }
 
       await this.ensureDefaultAdmin(adminRole.id);
 
-      console.log("✅ 默认数据插入完成");
+      logger.info("✅ 默认数据插入完成");
     } catch (error) {
-      console.error("❌ 插入默认数据错误:", error);
+      logger.error("❌ 插入默认数据错误:", error);
       throw error;
     }
   }
@@ -77,7 +78,7 @@ export class DatabaseConnection {
           role_id: adminRoleId,
         },
       });
-      console.log(`✅ 已创建默认管理员账号：admin / ${DEFAULT_ADMIN_PASSWORD}`);
+      logger.info("✅ 已创建默认管理员账号：admin / [REDACTED]");
       return;
     }
 
@@ -95,9 +96,7 @@ export class DatabaseConnection {
         hashed_password: hashedPassword,
       },
     });
-    console.log(
-      `✅ 已修复默认管理员账号密码：admin / ${DEFAULT_ADMIN_PASSWORD}`,
-    );
+    logger.info("✅ 已修复默认管理员账号密码：admin / [REDACTED]");
   }
 
   // 获取 Prisma 客户端实例
@@ -109,9 +108,9 @@ export class DatabaseConnection {
   async close(): Promise<void> {
     try {
       await prisma.$disconnect();
-      console.log("✅ Prisma 数据库连接已关闭");
+      logger.info("✅ Prisma 数据库连接已关闭");
     } catch (error) {
-      console.error("❌ 关闭 Prisma 数据库连接错误:", error);
+      logger.error("❌ 关闭 Prisma 数据库连接错误:", error);
       throw error;
     }
   }

@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { execFile } from "node:child_process";
 import {
   access,
   cp,
@@ -33,6 +34,7 @@ import type {
   FileAssistantConnectionResult,
   FileAssistantConnectionState,
   FileAssistantConnectionType,
+  FileAssistantListOptions,
   FileAssistantSite,
   LocalDriveItem,
   LocalEntry,
@@ -76,6 +78,16 @@ type NativeFileIconMap = Record<string, string>;
 
 const WINDOWS_SHORTCUT_EXTENSION = ".lnk";
 const nativeFileExtensionIconCache = new Map<string, string>();
+const WINDOWS_SYSTEM_HIDDEN_NAMES = new Set([
+  "$recycle.bin",
+  "desktop.ini",
+  "dumpstack.log.tmp",
+  "hiberfil.sys",
+  "pagefile.sys",
+  "system volume information",
+  "swapfile.sys",
+  "thumbs.db",
+]);
 
 type RenameTarget = {
   path: string;
@@ -263,6 +275,85 @@ const pathExists = async (targetPath: string) => {
   }
 };
 
+const normalizeListOptions = (
+  options?: FileAssistantListOptions,
+  site?: Pick<FileAssistantSite, "options"> | ConnectionSitePayload,
+): Required<FileAssistantListOptions> => ({
+  showHiddenFiles: Boolean(
+    options?.showHiddenFiles ?? site?.options?.showHiddenFiles ?? false,
+  ),
+});
+
+const isHiddenEntryName = (name: string) => {
+  const trimmed = name.trim();
+  if (!trimmed || trimmed === "." || trimmed === "..") {
+    return true;
+  }
+
+  const normalized = trimmed.toLowerCase();
+  return (
+    trimmed.startsWith(".") ||
+    trimmed.startsWith("~$") ||
+    WINDOWS_SYSTEM_HIDDEN_NAMES.has(normalized)
+  );
+};
+
+const readWindowsAttributes = (targetPath: string) =>
+  new Promise<string | null>((resolve) => {
+    execFile("attrib", [targetPath], { windowsHide: true }, (error, stdout) => {
+      if (error) {
+        resolve(null);
+        return;
+      }
+      resolve(stdout);
+    });
+  });
+
+const isWindowsHiddenOrSystemPath = async (targetPath: string) => {
+  if (process.platform !== "win32") {
+    return false;
+  }
+
+  const stdout = await readWindowsAttributes(targetPath);
+  const attributeSegment = stdout?.split(/\r?\n/)[0]?.slice(0, 12) || "";
+  return /[HS]/i.test(attributeSegment);
+};
+
+const filterRemoteEntriesForVisibility = <T extends RemoteEntry>(
+  entries: T[],
+  options?: FileAssistantListOptions,
+) => {
+  if (normalizeListOptions(options).showHiddenFiles) {
+    return entries;
+  }
+  return entries.filter((entry) => !isHiddenEntryName(entry.name));
+};
+
+const filterLocalEntriesForVisibility = async <T extends LocalEntry>(
+  entries: T[],
+  options?: FileAssistantListOptions,
+) => {
+  if (normalizeListOptions(options).showHiddenFiles) {
+    return entries;
+  }
+
+  const nameFilteredEntries = entries.filter(
+    (entry) => !isHiddenEntryName(entry.name),
+  );
+
+  if (process.platform !== "win32") {
+    return nameFilteredEntries;
+  }
+
+  const visibilityResults = await Promise.all(
+    nameFilteredEntries.map(async (entry) =>
+      (await isWindowsHiddenOrSystemPath(entry.path)) ? null : entry,
+    ),
+  );
+
+  return visibilityResults.filter(Boolean) as T[];
+};
+
 const getPreviewCacheRoot = () =>
   path.join(os.tmpdir(), "qiuge-helper", "file-assistant-preview");
 
@@ -438,6 +529,7 @@ const resolveCopyTargetPathInDirectory = async (
 
 const getLocalEntries = async (
   targetPath?: string,
+  options?: FileAssistantListOptions,
 ): Promise<ListEntriesResult<LocalEntry>> => {
   const resolvedPath = path.resolve(targetPath || defaultLocalPath());
   const currentPath = (await pathExists(resolvedPath))
@@ -474,9 +566,14 @@ const getLocalEntries = async (
     )
   ).filter(Boolean) as LocalEntry[];
 
+  const visibleEntries = await filterLocalEntriesForVisibility(
+    entries,
+    options,
+  );
+
   return {
     currentPath,
-    entries: sortEntries(entries),
+    entries: sortEntries(visibleEntries),
   };
 };
 
@@ -1169,8 +1266,9 @@ export class FileAssistantHandler {
           ? path.resolve(site.localPath)
           : defaultLocalPath();
 
+      const listOptions = normalizeListOptions(undefined, site);
       const [localEntries, remoteEntries] = await Promise.all([
-        getLocalEntries(localPath),
+        getLocalEntries(localPath, listOptions),
         adapter.list(currentPath),
       ]);
 
@@ -1202,7 +1300,10 @@ export class FileAssistantHandler {
         ok: true,
         state,
         localEntries: localEntries.entries,
-        remoteEntries: remoteEntries.entries,
+        remoteEntries: filterRemoteEntriesForVisibility(
+          remoteEntries.entries,
+          listOptions,
+        ),
       };
     } catch (error) {
       if (error instanceof FileAssistantTrustError) {
@@ -1241,8 +1342,8 @@ export class FileAssistantHandler {
     };
   }
 
-  async listLocal(localPath?: string) {
-    return await getLocalEntries(localPath);
+  async listLocal(localPath?: string, options?: FileAssistantListOptions) {
+    return await getLocalEntries(localPath, normalizeListOptions(options));
   }
 
   async listLocalDrives() {
@@ -1257,7 +1358,11 @@ export class FileAssistantHandler {
     return await getNativeFileExtensionIcons(extensions);
   }
 
-  async listRemote(siteId: string, remotePath?: string) {
+  async listRemote(
+    siteId: string,
+    remotePath?: string,
+    options?: FileAssistantListOptions,
+  ) {
     const connection = await this.withBrowseConnection(
       siteId,
       async (currentConnection) => {
@@ -1275,6 +1380,7 @@ export class FileAssistantHandler {
       remotePath,
     );
     const { connection: activeConnection, result } = connection;
+    const listOptions = normalizeListOptions(options, activeConnection.site);
     this.persistRecentConnection(activeConnection.state);
     const currentSession = this.readSessionSnapshot();
     this.persistSessionSnapshot({
@@ -1288,7 +1394,10 @@ export class FileAssistantHandler {
       manualDisconnect: false,
       updatedAt: new Date().toISOString(),
     });
-    return result;
+    return {
+      ...result,
+      entries: filterRemoteEntriesForVisibility(result.entries, listOptions),
+    };
   }
 
   async getConnectionState(siteId: string) {
@@ -1790,11 +1899,15 @@ export class FileAssistantHandler {
       try {
         await adapter.connect(site);
         const result = await adapter.list(remotePath);
+        const entries = filterRemoteEntriesForVisibility(
+          result.entries,
+          normalizeListOptions(undefined, site),
+        );
         return {
           ok: true,
-          entries: toPreviewDirectoryEntries(result.entries),
-          totalCount: result.entries.length,
-          truncated: result.entries.length > REMOTE_DIRECTORY_PREVIEW_LIMIT,
+          entries: toPreviewDirectoryEntries(entries),
+          totalCount: entries.length,
+          truncated: entries.length > REMOTE_DIRECTORY_PREVIEW_LIMIT,
         };
       } finally {
         await adapter.disconnect();

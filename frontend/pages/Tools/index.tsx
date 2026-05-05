@@ -142,15 +142,24 @@ const CONFIG_TABS = [
 
 const FILE_TABLE_COLUMNS: FileAssistantColumnKey[] = [
   "name",
+  "type",
   "modifiedAt",
   "size",
 ];
+
+const FILE_TABLE_COLUMN_LABEL_KEYS: Record<FileAssistantColumnKey, string> = {
+  name: "tools.fileAssistant.table.name",
+  type: "tools.fileAssistant.table.type",
+  modifiedAt: "tools.fileAssistant.table.modifiedAt",
+  size: "tools.fileAssistant.table.size",
+};
 
 const FILE_TABLE_COLUMN_LIMITS: Record<
   FileAssistantColumnKey,
   { min: number; max: number }
 > = {
   name: { min: 180, max: 720 },
+  type: { min: 76, max: 160 },
   modifiedAt: { min: 148, max: 280 },
   size: { min: 72, max: 160 },
 };
@@ -298,6 +307,42 @@ const getEntrySizeLabel = (
   entry: Pick<LocalEntry, "kind" | "size"> | Pick<RemoteEntry, "kind" | "size">,
 ) => (entry.kind === "directory" ? "—" : formatBytes(entry.size));
 
+const getFileExtensionLabel = (name: string) => {
+  const trimmed = name.trim();
+  const extensionStart = trimmed.lastIndexOf(".");
+  if (extensionStart <= 0 || extensionStart === trimmed.length - 1) {
+    return "";
+  }
+  return trimmed.slice(extensionStart).toLowerCase();
+};
+
+const getEntryTypeLabel = (
+  entry:
+    | Pick<LocalEntry, "kind" | "name">
+    | Pick<RemoteEntry, "kind" | "name">
+    | Pick<PreviewDirectoryEntry, "kind" | "name">,
+  t: (key: string) => string,
+) => {
+  if (entry.kind === "directory") {
+    return t("tools.fileAssistant.entry.directory");
+  }
+
+  const extension = getFileExtensionLabel(entry.name);
+  if (extension) {
+    return extension;
+  }
+
+  if (entry.kind === "symlink") {
+    return t("tools.fileAssistant.entry.symlink");
+  }
+
+  if (entry.kind === "unknown") {
+    return t("tools.fileAssistant.entry.unknown");
+  }
+
+  return t("tools.fileAssistant.entry.file");
+};
+
 const areFileEntriesEqual = (
   left: ReadonlyArray<LocalEntry | RemoteEntry>,
   right: ReadonlyArray<LocalEntry | RemoteEntry>,
@@ -354,6 +399,12 @@ const getEntrySortValue = (
 
   if (column === "size") {
     return entry.kind === "directory" ? -1 : entry.size || 0;
+  }
+
+  if (column === "type") {
+    return entry.kind === "directory"
+      ? "directory"
+      : getFileExtensionLabel(entry.name) || entry.kind;
   }
 
   return entry.name;
@@ -878,6 +929,24 @@ type ContextMenuState = {
   entry?: LocalEntry | RemoteEntry | LocalFavoriteItem;
 };
 
+type InlineRenameTarget =
+  | {
+      scope: "file-panel";
+      pane: FilePanelKey;
+      path: string;
+      originalName: string;
+    }
+  | {
+      scope: "favorite";
+      favoriteId: string;
+      originalName: string;
+    }
+  | {
+      scope: "preview-directory";
+      path: string;
+      originalName: string;
+    };
+
 type PathInputContextMenuState = {
   x: number;
   y: number;
@@ -992,6 +1061,8 @@ export const Tools = () => {
   const remotePathRef = useRef("");
   const localPathInputRef = useRef<HTMLInputElement | null>(null);
   const remotePathInputRef = useRef<HTMLInputElement | null>(null);
+  const inlineRenameInputRef = useRef<HTMLInputElement | null>(null);
+  const inlineRenameSubmittingRef = useRef(false);
   const fileClipboardRef = useRef<FileClipboardState | null>(null);
   const nativeIconMapRef = useRef<Record<string, string>>({});
   const nativeExtensionIconMapRef = useRef<Record<string, string>>({});
@@ -1068,6 +1139,9 @@ export const Tools = () => {
   >(null);
   const [localPathInput, setLocalPathInput] = useState("");
   const [remotePathInput, setRemotePathInput] = useState("");
+  const [inlineRenameTarget, setInlineRenameTarget] =
+    useState<InlineRenameTarget | null>(null);
+  const [inlineRenameValue, setInlineRenameValue] = useState("");
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [pathInputContextMenu, setPathInputContextMenu] =
     useState<PathInputContextMenuState | null>(null);
@@ -1240,6 +1314,15 @@ export const Tools = () => {
     () => sites.find((site) => site.id === activeSiteId) || null,
     [activeSiteId, sites],
   );
+  const fileAssistantListOptions = useMemo(
+    () => ({
+      showHiddenFiles:
+        activeTool === "lan-assistant"
+          ? (activeSite?.options.showHiddenFiles ?? false)
+          : false,
+    }),
+    [activeSite?.options.showHiddenFiles, activeTool],
+  );
 
   const selectedFavorite = useMemo(
     () =>
@@ -1290,6 +1373,17 @@ export const Tools = () => {
   useEffect(() => {
     previewSessionRef.current = previewSession;
   }, [previewSession]);
+
+  useEffect(() => {
+    if (!inlineRenameTarget) {
+      return;
+    }
+
+    window.requestAnimationFrame(() => {
+      inlineRenameInputRef.current?.focus();
+      inlineRenameInputRef.current?.select();
+    });
+  }, [inlineRenameTarget]);
 
   useEffect(() => {
     if (activeTool !== "lan-assistant" && syncBrowsePrompt !== null) {
@@ -2217,7 +2311,10 @@ export const Tools = () => {
   const loadLocal = useCallback(
     async (targetPath?: string, options?: PanelLoadOptions) => {
       try {
-        const result = (await fileAssistantIpc.listLocal(targetPath)) as {
+        const result = (await fileAssistantIpc.listLocal(
+          targetPath,
+          fileAssistantListOptions,
+        )) as {
           currentPath: string;
           entries: LocalEntry[];
         };
@@ -2252,7 +2349,7 @@ export const Tools = () => {
         throw error;
       }
     },
-    [activeSite?.remotePath],
+    [activeSite?.remotePath, fileAssistantListOptions],
   );
 
   const loadRemote = useCallback(
@@ -2262,6 +2359,7 @@ export const Tools = () => {
         const result = (await fileAssistantIpc.listRemote(
           activeSite.id,
           targetPath,
+          fileAssistantListOptions,
         )) as {
           currentPath: string;
           entries: RemoteEntry[];
@@ -2297,8 +2395,23 @@ export const Tools = () => {
         throw error;
       }
     },
-    [activeSite],
+    [activeSite, fileAssistantListOptions],
   );
+
+  useEffect(() => {
+    void loadLocal(localPathRef.current || undefined, { suppressError: true });
+    if (activeSite && connectionState?.connected) {
+      void loadRemote(remotePathRef.current || undefined, {
+        suppressError: true,
+      });
+    }
+  }, [
+    activeSite,
+    connectionState?.connected,
+    fileAssistantListOptions.showHiddenFiles,
+    loadLocal,
+    loadRemote,
+  ]);
 
   const resetNavigationStacks = useCallback(() => {
     setLocalBackStack([]);
@@ -3340,6 +3453,105 @@ export const Tools = () => {
     [updateDragSelection],
   );
 
+  const startInlineRename = useCallback(
+    (target: InlineRenameTarget, initialValue: string) => {
+      setContextMenu(null);
+      setInlineRenameTarget(target);
+      setInlineRenameValue(initialValue);
+    },
+    [],
+  );
+
+  const cancelInlineRename = useCallback(() => {
+    inlineRenameSubmittingRef.current = false;
+    setInlineRenameTarget(null);
+    setInlineRenameValue("");
+  }, []);
+
+  const submitInlineRename = useCallback(async () => {
+    const target = inlineRenameTarget;
+    if (!target || inlineRenameSubmittingRef.current) {
+      return;
+    }
+
+    const nextName = inlineRenameValue.trim();
+    if (!nextName) {
+      message.warning(t("tools.fileAssistant.messages.enterNewName"));
+      inlineRenameInputRef.current?.focus();
+      return;
+    }
+
+    if (nextName === target.originalName) {
+      cancelInlineRename();
+      return;
+    }
+
+    inlineRenameSubmittingRef.current = true;
+    try {
+      if (target.scope === "favorite") {
+        updateFileAssistantFavorite(target.favoriteId, {
+          alias: nextName,
+        });
+        cancelInlineRename();
+        return;
+      }
+
+      const renameTarget =
+        target.scope === "file-panel"
+          ? target.pane
+          : previewSessionRef.current?.sourceType === "remote"
+            ? "remote"
+            : "local";
+      if (renameTarget === "remote" && !activeSite) {
+        cancelInlineRename();
+        return;
+      }
+
+      const parentPath = getParentPath(target.path, renameTarget);
+      const nextPath =
+        renameTarget === "local"
+          ? joinLocalPath(parentPath, nextName)
+          : joinRemotePath(parentPath, nextName);
+
+      await fileAssistantIpc.rename(
+        activeSite?.id || "",
+        renameTarget,
+        target.path,
+        nextPath,
+      );
+
+      if (renameTarget === "local") {
+        await loadLocal(localPathRef.current || undefined);
+      } else {
+        await loadRemote(remotePathRef.current || undefined);
+      }
+
+      if (target.scope === "preview-directory") {
+        setSelectedPreviewDirectoryPath(nextPath);
+        setPreviewSession((current) => (current ? { ...current } : current));
+      }
+
+      cancelInlineRename();
+    } catch (error) {
+      inlineRenameSubmittingRef.current = false;
+      message.error(
+        error instanceof Error
+          ? error.message
+          : t("tools.fileAssistant.messages.renameFailed"),
+      );
+      inlineRenameInputRef.current?.focus();
+    }
+  }, [
+    activeSite,
+    cancelInlineRename,
+    inlineRenameTarget,
+    inlineRenameValue,
+    loadLocal,
+    loadRemote,
+    t,
+    updateFileAssistantFavorite,
+  ]);
+
   const handleRename = useCallback(
     (target: "local" | "remote") => {
       if (!activeSite && target === "remote") return;
@@ -3349,40 +3561,55 @@ export const Tools = () => {
         message.warning(t("tools.fileAssistant.messages.selectEntryFirst"));
         return;
       }
-      promptForText({
-        title: t("tools.fileAssistant.actions.rename"),
-        placeholder: t("tools.fileAssistant.messages.enterNewName"),
-        initialValue: selected.name,
-        onSubmit: async (value) => {
-          const parentPath = getParentPath(selected.path, target);
-          const nextPath =
-            target === "local"
-              ? joinLocalPath(parentPath, value)
-              : `${parentPath.replace(/\/$/, "")}/${value}`.replace(
-                  /\/+/g,
-                  "/",
-                );
-          await fileAssistantIpc.rename(
-            activeSite?.id || "",
-            target,
-            selected.path,
-            nextPath,
-          );
-          if (target === "local") {
-            await loadLocal(localPathRef.current || undefined);
-          } else {
-            await loadRemote(remotePathRef.current || undefined);
-          }
+
+      startInlineRename(
+        {
+          scope: "file-panel",
+          pane: target,
+          path: selected.path,
+          originalName: selected.name,
         },
-      });
+        selected.name,
+      );
     },
     [
       activeSite,
-      loadLocal,
-      loadRemote,
       selectedLocalEntries,
       selectedRemoteEntries,
+      startInlineRename,
       t,
+    ],
+  );
+
+  const renderInlineRenameInput = useCallback(
+    () => (
+      <input
+        ref={inlineRenameInputRef}
+        className="tools-proto-inline-rename"
+        value={inlineRenameValue}
+        disabled={inlineRenameSubmittingRef.current}
+        onChange={(event) => setInlineRenameValue(event.target.value)}
+        onClick={(event) => event.stopPropagation()}
+        onMouseDown={(event) => event.stopPropagation()}
+        onDoubleClick={(event) => event.stopPropagation()}
+        onBlur={() => void submitInlineRename()}
+        onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            void submitInlineRename();
+          }
+          if (event.key === "Escape") {
+            event.preventDefault();
+            cancelInlineRename();
+          }
+        }}
+      />
+    ),
+    [
+      cancelInlineRename,
+      inlineRenameValue,
+      setInlineRenameValue,
+      submitInlineRename,
     ],
   );
 
@@ -3873,90 +4100,19 @@ export const Tools = () => {
     }
   };
 
-  const handleOpenLocalEntry = useCallback(
+  const handleSystemOpenLocalEntry = useCallback(
     async (entry: LocalEntry) => {
       if (entry.kind === "directory") {
         await navigateLocalDirectory(entry.path);
         return;
       }
-      const result = (await rendererIpc.resolvePreviewDescriptor(
-        entry.path,
-        entry.name,
-      )) as FilePreviewDescriptorResult;
-      if (!result.ok) {
-        message.error(result.message);
-        return;
-      }
-      await openResolvedPreview({
-        sourceType: "local",
-        entryKind: entry.kind,
-        descriptor: result.descriptor,
-        originalPath: entry.path,
-      });
-    },
-    [navigateLocalDirectory, openResolvedPreview],
-  );
 
-  const handleSystemOpenLocalEntry = useCallback(
-    async (entry: LocalEntry) => {
       const opened = await rendererIpc.openFile(entry.path);
       if (!opened) {
         message.error(t("tools.fileAssistant.messages.openLocalFailed"));
       }
     },
-    [t],
-  );
-
-  const handleOpenRemoteEntry = useCallback(
-    async (entry: RemoteEntry) => {
-      if (entry.kind === "directory") {
-        await navigateRemoteDirectory(entry.path);
-        return;
-      }
-
-      if (!connectionState?.connected) {
-        message.warning(t("tools.fileAssistant.empty.connectFirst"));
-        return;
-      }
-
-      if (!activeSite) {
-        return;
-      }
-
-      const result = (await rendererIpc.prepareRemotePreview(
-        activeSite,
-        entry.path,
-        entry.name,
-        {
-          size: entry.size,
-          modifiedAt: entry.modifiedAt,
-        },
-      )) as RemoteFilePreviewResult;
-
-      if (!result.ok) {
-        message.error(
-          t("tools.fileAssistant.messages.remotePreviewFailed", {
-            message: result.message,
-          }),
-        );
-        return;
-      }
-
-      await openResolvedPreview({
-        sourceType: "remote",
-        entryKind: entry.kind,
-        descriptor: result.descriptor,
-        originalPath: entry.path,
-        previewSite: activeSite,
-      });
-    },
-    [
-      activeSite,
-      connectionState?.connected,
-      navigateRemoteDirectory,
-      openResolvedPreview,
-      t,
-    ],
+    [navigateLocalDirectory, t],
   );
 
   const handleSystemOpenRemoteEntry = useCallback(
@@ -4370,12 +4526,17 @@ export const Tools = () => {
         return;
       }
 
+      if (favorite.kind === "directory") {
+        await navigateLocalDirectory(favorite.sourcePath);
+        return;
+      }
+
       const opened = await rendererIpc.openFile(favorite.sourcePath);
       if (!opened) {
         message.error(t("tools.fileAssistant.messages.openLocalFailed"));
       }
     },
-    [t, updateFileAssistantFavorite],
+    [navigateLocalDirectory, t, updateFileAssistantFavorite],
   );
 
   const handleFavoriteReveal = useCallback(
@@ -4753,33 +4914,15 @@ export const Tools = () => {
       return;
     }
 
-    const target = currentPreview.sourceType === "remote" ? "remote" : "local";
-    promptForText({
-      title: t("tools.fileAssistant.actions.rename"),
-      placeholder: t("tools.fileAssistant.messages.enterNewName"),
-      initialValue: selectedEntry.name,
-      onSubmit: async (value) => {
-        const parentPath = getParentPath(selectedEntry.path, target);
-        const nextPath =
-          target === "local"
-            ? joinLocalPath(parentPath, value)
-            : joinRemotePath(parentPath, value);
-        await fileAssistantIpc.rename(
-          activeSite?.id || "",
-          target,
-          selectedEntry.path,
-          nextPath,
-        );
-        if (target === "local") {
-          await loadLocal(localPathRef.current || undefined);
-        } else {
-          await loadRemote(remotePathRef.current || undefined);
-        }
-        setSelectedPreviewDirectoryPath(nextPath);
-        setPreviewSession((current) => (current ? { ...current } : current));
+    startInlineRename(
+      {
+        scope: "preview-directory",
+        path: selectedEntry.path,
+        originalName: selectedEntry.name,
       },
-    });
-  }, [activeSite, loadLocal, loadRemote, selectedPreviewDirectoryEntry, t]);
+      selectedEntry.name,
+    );
+  }, [selectedPreviewDirectoryEntry, startInlineRename, t]);
 
   const handleCopyFavoritesToCurrentDirectory = useCallback(
     async (favorites: LocalFavoriteItem[]) => {
@@ -5027,18 +5170,16 @@ export const Tools = () => {
 
   const handleRenameFavorite = useCallback(
     (favorite: LocalFavoriteItem) => {
-      promptForText({
-        title: t("tools.fileAssistant.favorites.actions.renameAlias"),
-        placeholder: t("tools.fileAssistant.favorites.messages.enterAlias"),
-        initialValue: favorite.alias || favorite.name,
-        onSubmit: async (value) => {
-          updateFileAssistantFavorite(favorite.id, {
-            alias: value,
-          });
+      startInlineRename(
+        {
+          scope: "favorite",
+          favoriteId: favorite.id,
+          originalName: favorite.alias || favorite.name,
         },
-      });
+        favorite.alias || favorite.name,
+      );
     },
-    [t, updateFileAssistantFavorite],
+    [startInlineRename],
   );
 
   const handleToggleFavoritePin = useCallback(
@@ -6933,9 +7074,12 @@ export const Tools = () => {
             style={{ minWidth: `${tableMinWidth}px` }}
           >
             <colgroup>
-              <col style={{ width: `${columnWidths.name}px` }} />
-              <col style={{ width: `${columnWidths.modifiedAt}px` }} />
-              <col style={{ width: `${columnWidths.size}px` }} />
+              {FILE_TABLE_COLUMNS.map((column) => (
+                <col
+                  key={column}
+                  style={{ width: `${columnWidths[column]}px` }}
+                />
+              ))}
             </colgroup>
             <thead>
               <tr>
@@ -6959,13 +7103,7 @@ export const Tools = () => {
                         }`}
                         onClick={() => handleFilePanelSort(target, column)}
                       >
-                        <span>
-                          {column === "name"
-                            ? t("tools.fileAssistant.table.name")
-                            : column === "modifiedAt"
-                              ? t("tools.fileAssistant.table.modifiedAt")
-                              : t("tools.fileAssistant.table.size")}
-                        </span>
+                        <span>{t(FILE_TABLE_COLUMN_LABEL_KEYS[column])}</span>
                         <span className="tools-proto-table__sort-icon">
                           {currentSort.column === column ? (
                             currentSort.direction === "asc" ? (
@@ -6990,6 +7128,10 @@ export const Tools = () => {
             <tbody>
               {entries.map((entry) => {
                 const isSelected = selectionPaths.includes(entry.path);
+                const isRenamingEntry =
+                  inlineRenameTarget?.scope === "file-panel" &&
+                  inlineRenameTarget.pane === target &&
+                  inlineRenameTarget.path === entry.path;
                 return (
                   <tr
                     key={entry.path}
@@ -7048,10 +7190,22 @@ export const Tools = () => {
                                   : undefined,
                           }}
                         />
-                        <span title={entry.path}>
-                          {renderHighlightedText(entry.name, searchTokens)}
-                        </span>
+                        {isRenamingEntry ? (
+                          renderInlineRenameInput()
+                        ) : (
+                          <span title={entry.path}>
+                            {renderHighlightedText(entry.name, searchTokens)}
+                          </span>
+                        )}
                       </div>
+                    </td>
+                    <td className="tools-proto-table__cell tools-proto-table__cell--type">
+                      <span
+                        className="tools-proto-table__cell-text"
+                        title={getEntryTypeLabel(entry, t)}
+                      >
+                        {getEntryTypeLabel(entry, t)}
+                      </span>
                     </td>
                     <td className="tools-proto-table__cell tools-proto-table__cell--modifiedAt">
                       <span
@@ -7124,6 +7278,9 @@ export const Tools = () => {
       const isAvailable = favoriteAvailability[favorite.id] !== false;
       const displayName = favorite.alias || favorite.name;
       const isSelected = selectedFavoriteId === favorite.id;
+      const isRenamingFavorite =
+        inlineRenameTarget?.scope === "favorite" &&
+        inlineRenameTarget.favoriteId === favorite.id;
 
       return (
         <article
@@ -7230,9 +7387,13 @@ export const Tools = () => {
               />
             </span>
             <div className="tools-proto-favorite-card__text">
-              <strong>
-                {renderHighlightedText(displayName, searchTokens)}
-              </strong>
+              {isRenamingFavorite ? (
+                renderInlineRenameInput()
+              ) : (
+                <strong>
+                  {renderHighlightedText(displayName, searchTokens)}
+                </strong>
+              )}
             </div>
           </div>
           {!isAvailable ? (
@@ -8234,49 +8395,58 @@ export const Tools = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {previewPayload.entries.map((entry) => (
-                    <tr
-                      key={entry.path}
-                      className={
-                        selectedPreviewDirectoryPath === entry.path
-                          ? "is-selected"
-                          : ""
-                      }
-                      onClick={() =>
-                        setSelectedPreviewDirectoryPath(entry.path)
-                      }
-                      onDoubleClick={() =>
-                        void handlePreviewNavigateEntry(entry)
-                      }
-                    >
-                      <td>
-                        <span className="tools-proto-preview__directory-name">
-                          <EntryIcon
-                            entry={{
-                              ...entry,
-                              nativeIcon:
-                                previewSession?.sourceType !== "remote" &&
-                                entry.kind !== "directory"
-                                  ? nativeIconMap[entry.path]
-                                  : previewSession?.sourceType === "remote" &&
-                                      entry.kind !== "directory"
-                                    ? nativeIconByExtension[
-                                        getFileIconExtension(entry.name)
-                                      ]
-                                    : undefined,
-                            }}
-                          />
-                          <strong>{entry.name}</strong>
-                        </span>
-                      </td>
-                      <td>{formatDateTime(entry.modifiedAt)}</td>
-                      <td>
-                        {entry.kind === "directory"
-                          ? "—"
-                          : formatBytes(entry.size)}
-                      </td>
-                    </tr>
-                  ))}
+                  {previewPayload.entries.map((entry) => {
+                    const isRenamingPreviewEntry =
+                      inlineRenameTarget?.scope === "preview-directory" &&
+                      inlineRenameTarget.path === entry.path;
+                    return (
+                      <tr
+                        key={entry.path}
+                        className={
+                          selectedPreviewDirectoryPath === entry.path
+                            ? "is-selected"
+                            : ""
+                        }
+                        onClick={() =>
+                          setSelectedPreviewDirectoryPath(entry.path)
+                        }
+                        onDoubleClick={() =>
+                          void handlePreviewNavigateEntry(entry)
+                        }
+                      >
+                        <td>
+                          <span className="tools-proto-preview__directory-name">
+                            <EntryIcon
+                              entry={{
+                                ...entry,
+                                nativeIcon:
+                                  previewSession?.sourceType !== "remote" &&
+                                  entry.kind !== "directory"
+                                    ? nativeIconMap[entry.path]
+                                    : previewSession?.sourceType === "remote" &&
+                                        entry.kind !== "directory"
+                                      ? nativeIconByExtension[
+                                          getFileIconExtension(entry.name)
+                                        ]
+                                      : undefined,
+                              }}
+                            />
+                            {isRenamingPreviewEntry ? (
+                              renderInlineRenameInput()
+                            ) : (
+                              <strong>{entry.name}</strong>
+                            )}
+                          </span>
+                        </td>
+                        <td>{formatDateTime(entry.modifiedAt)}</td>
+                        <td>
+                          {entry.kind === "directory"
+                            ? "—"
+                            : formatBytes(entry.size)}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -8455,7 +8625,7 @@ export const Tools = () => {
                 });
               },
               onRowOpen: async (entry) => {
-                await handleOpenLocalEntry(entry as LocalEntry);
+                await handleSystemOpenLocalEntry(entry as LocalEntry);
               },
               onPanelDragOver: (event) => {
                 event.preventDefault();
@@ -8563,7 +8733,7 @@ export const Tools = () => {
                 });
               },
               onRowOpen: async (entry) => {
-                await handleOpenLocalEntry(entry as LocalEntry);
+                await handleSystemOpenLocalEntry(entry as LocalEntry);
               },
               onPanelDragOver: (event) => {
                 const acceptsFavorite = dataTransferHasType(
@@ -8676,7 +8846,7 @@ export const Tools = () => {
                 });
               },
               onRowOpen: async (entry) => {
-                await handleOpenRemoteEntry(entry as RemoteEntry);
+                await handleSystemOpenRemoteEntry(entry as RemoteEntry);
               },
               onPanelDragOver: (event) => {
                 const acceptsTransfer =
@@ -9258,7 +9428,7 @@ export const Tools = () => {
                   <button
                     type="button"
                     onClick={() => {
-                      void handleOpenLocalEntry(localEntry);
+                      void handleSystemOpenLocalEntry(localEntry);
                       setContextMenu(null);
                     }}
                   >
@@ -9316,8 +9486,15 @@ export const Tools = () => {
                   <button
                     type="button"
                     onClick={() => {
-                      handleRename("local");
-                      setContextMenu(null);
+                      startInlineRename(
+                        {
+                          scope: "file-panel",
+                          pane: "local",
+                          path: localEntry.path,
+                          originalName: localEntry.name,
+                        },
+                        localEntry.name,
+                      );
                     }}
                   >
                     <EditOutlined />
@@ -9370,7 +9547,9 @@ export const Tools = () => {
               <button
                 type="button"
                 onClick={() => {
-                  void handleOpenRemoteEntry(contextMenu.entry as RemoteEntry);
+                  void handleSystemOpenRemoteEntry(
+                    contextMenu.entry as RemoteEntry,
+                  );
                   setContextMenu(null);
                 }}
               >
@@ -9420,8 +9599,16 @@ export const Tools = () => {
               <button
                 type="button"
                 onClick={() => {
-                  handleRename("remote");
-                  setContextMenu(null);
+                  const remoteEntry = contextMenu.entry as RemoteEntry;
+                  startInlineRename(
+                    {
+                      scope: "file-panel",
+                      pane: "remote",
+                      path: remoteEntry.path,
+                      originalName: remoteEntry.name,
+                    },
+                    remoteEntry.name,
+                  );
                 }}
               >
                 <EditOutlined />
@@ -9453,7 +9640,7 @@ export const Tools = () => {
               <button
                 type="button"
                 onClick={() => {
-                  void handleFavoriteOpen(
+                  void handleSystemOpenFavorite(
                     contextMenu.entry as LocalFavoriteItem,
                   );
                   setContextMenu(null);

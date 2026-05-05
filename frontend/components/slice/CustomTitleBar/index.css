@@ -55,40 +55,35 @@
 }
 
 .title-bar-update-button {
-  width: 52px;
+  width: 28px;
   height: 34px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid color-mix(in srgb, var(--border-default) 52%, transparent);
-  border-radius: var(--radius-xl);
-  background: color-mix(in srgb, var(--surface-1) 82%, transparent);
-  color: var(--accent);
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--success);
   outline: none;
   cursor: pointer;
   transition:
-    background-color 0.2s ease,
-    border-color 0.2s ease,
     color 0.2s ease,
-    box-shadow 0.2s ease;
+    opacity 0.2s ease;
 }
 
 .title-bar-update-button:hover {
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface-1));
-  border-color: color-mix(in srgb, var(--accent) 24%, var(--border-default));
-  box-shadow: none;
+  color: color-mix(in srgb, var(--success) 82%, var(--text-primary));
+  opacity: 0.86;
 }
 
 .title-bar-update-button__icon {
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius-pill);
-  background: var(--accent);
-  color: var(--surface-1);
-  font-size: 13px;
+  color: inherit;
+  font-size: 16px;
 }
 
 .title-bar button,

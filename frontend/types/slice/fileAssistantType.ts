@@ -1,8 +1,12 @@
 export type ToolKey = "file-assistant" | "lan-assistant" | "coming-soon";
 
-export type FileAssistantColumnKey = "name" | "modifiedAt" | "size";
+export type FileAssistantColumnKey = "name" | "type" | "modifiedAt" | "size";
 
 export type FileAssistantColumnWidths = Record<FileAssistantColumnKey, number>;
+
+export type FileAssistantListOptions = {
+  showHiddenFiles?: boolean;
+};
 
 export type FileAssistantColumnWidthState = {
   local: FileAssistantColumnWidths;

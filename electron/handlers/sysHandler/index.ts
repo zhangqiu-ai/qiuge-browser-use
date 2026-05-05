@@ -1,4 +1,5 @@
 import os from "os";
+import log from "../../common/logger";
 
 export const sysHandler = {
   /**
@@ -26,7 +27,7 @@ export const sysHandler = {
       // 如果没有找到外部IP，返回空数组
       return ips.length > 0 ? ips : [];
     } catch (error) {
-      console.error("获取本地IP地址失败:", error);
+      log.error("获取本地IP地址失败:", error as Error);
       return [];
     }
   },

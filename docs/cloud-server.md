@@ -49,6 +49,8 @@
 
 云端认证成功后，桌面端会调用本机 `local_server` 的 `POST /api/v1/auth/cloud-session`，用 cloud token 校验 `/api/cloud/me`，再创建或更新本地 `users` 工作台成员镜像和 `workspace_membership_cache`。本地业务 API 继续使用本地 JWT 和 `/api/v1/*` 路径。
 
+本地后端启动迁移完成后，会额外校验并修复云端会话绑定依赖的本地表结构，包括 `users` 的云端身份字段和 `workspace_membership_cache` 的账号、工作台、membership、权限、订阅快照与时间字段。这样旧版本或半迁移生产库不会因为缓存表缺列而在登录/注册后返回“云端会话绑定失败”。
+
 如果云端注册或登录成功但 `local_server` 未启动，客户端必须提示“平台账号已创建/登录成功，但本地功能服务未启动，请重新打开应用或检查本地服务”，避免把本地连接失败误报为平台注册失败。
 
 ## 邮件配置

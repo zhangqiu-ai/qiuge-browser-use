@@ -6764,8 +6764,8 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 
 .tools-proto-favorites-panel__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: 10px;
 }
 
 .tools-proto-favorites__section-empty {
@@ -6781,9 +6781,9 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 40px;
-  padding: 6px 10px;
+  gap: 12px;
+  min-height: 80px;
+  padding: 12px 14px;
   border-radius: 14px;
   border: 1px solid color-mix(in srgb, var(--border-default) 72%, transparent);
   background: color-mix(in srgb, var(--surface-1) 94%, transparent);
@@ -6829,20 +6829,20 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 .tools-proto-favorite-card__meta {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   min-width: 0;
   flex: 1;
 }
 
 .tools-proto-favorite-card__icon {
-  width: 18px;
-  height: 18px;
+  width: 28px;
+  height: 28px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
   color: inherit;
-  font-size: 18px;
+  font-size: 24px;
 }
 
 .tools-proto-favorite-card__text {
@@ -6853,10 +6853,12 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 .tools-proto-favorite-card__text strong {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-  display: block;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   color: var(--text-primary);
-  font-size: 11px;
+  font-size: 12px;
+  line-height: 1.4;
   font-weight: 700;
 }
 
@@ -6887,7 +6889,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 }
 
 .tools-proto-favorite-card__icon .tools-proto-entry-icon {
-  font-size: 18px;
+  font-size: 24px;
 }
 
 .tools-proto-modal__dialog--preview {
@@ -7928,6 +7930,23 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.tools-proto-inline-rename {
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border-default));
+  border-radius: 8px;
+  background: var(--surface-1);
+  color: var(--text-primary);
+  outline: none;
+  font: inherit;
+}
+
+.tools-proto-inline-rename:disabled {
+  opacity: 0.68;
 }
 
 .tools-proto-entry-icon {
@@ -9107,7 +9126,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   }
 
   .tools-proto-favorites-panel__grid {
-    grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
   }
 
   .tools-proto-modal__dialog {

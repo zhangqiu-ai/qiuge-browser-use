@@ -1,6 +1,7 @@
 import { dialog, BrowserWindow } from "electron";
 import * as XLSX from "xlsx";
 import * as fs from "fs";
+import log from "../../common/logger";
 
 export const jobTaskHandler = {
   exportExcel: async (data: any[], defaultFilename: string) => {
@@ -27,7 +28,7 @@ export const jobTaskHandler = {
 
       return { success: true, filePath };
     } catch (error: any) {
-      console.error("Export Excel error:", error);
+      log.error("Export Excel error:", error);
       return { success: false, message: error.message };
     }
   },

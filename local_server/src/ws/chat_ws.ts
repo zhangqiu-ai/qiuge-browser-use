@@ -1,5 +1,6 @@
 import { WebSocketServer } from "ws";
 import jwt from "jsonwebtoken";
+import logger from "../utils/logger";
 
 interface ChatJwtPayload {
   sub: string;
@@ -40,7 +41,7 @@ export function createChatWSS() {
     try {
       if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(message));
     } catch (e) {
-      console.error("Chat WS send error:", e);
+      logger.error("Chat WS send error:", e);
     }
   };
 

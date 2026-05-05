@@ -2,6 +2,7 @@ import config from "../../../config";
 import type {
   CopyLocalEntriesResult,
   FileAssistantPathExistsResult,
+  FileAssistantListOptions,
   FileAssistantSessionSnapshot,
   FileAssistantSessionRestoreResult,
   LocalDriveItem,
@@ -23,8 +24,12 @@ export const fileAssistantIpc = {
   disconnect: async (siteId: string) =>
     await window.ipcRenderer.invoke(fileAssistantKeys.disconnect, siteId),
 
-  listLocal: async (localPath?: string) =>
-    await window.ipcRenderer.invoke(fileAssistantKeys.listLocal, localPath),
+  listLocal: async (localPath?: string, options?: FileAssistantListOptions) =>
+    await window.ipcRenderer.invoke(
+      fileAssistantKeys.listLocal,
+      localPath,
+      options,
+    ),
 
   listLocalDrives: async () =>
     (await window.ipcRenderer.invoke(
@@ -53,11 +58,16 @@ export const fileAssistantIpc = {
       targetDirectory,
     )) as CopyLocalEntriesResult,
 
-  listRemote: async (siteId: string, remotePath?: string) =>
+  listRemote: async (
+    siteId: string,
+    remotePath?: string,
+    options?: FileAssistantListOptions,
+  ) =>
     await window.ipcRenderer.invoke(
       fileAssistantKeys.listRemote,
       siteId,
       remotePath,
+      options,
     ),
 
   selectLocalDirectory: async () =>

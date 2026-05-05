@@ -21,6 +21,23 @@ try {
 const currentDir = moduleDir;
 const isProd = process.env.NODE_ENV === "production";
 
+const writeBootstrapLog = (level: "INFO" | "WARN", message: string) => {
+  const line = `[${new Date().toISOString()}] [${level}] ${message}`;
+  if (level === "WARN") {
+    console.warn(line);
+  } else {
+    console.log(line);
+  }
+
+  try {
+    const logDir = process.env.LOG_DIR || path.join(process.cwd(), "logs");
+    fs.mkdirSync(logDir, { recursive: true });
+    fs.appendFileSync(path.join(logDir, "backend.log"), `${line}\n`, "utf8");
+  } catch {
+    // Bootstrap logging must not block env loading.
+  }
+};
+
 // 确定 .env 路径
 let envPath: string;
 
@@ -46,13 +63,15 @@ if (isProd) {
     envCandidates.find((candidate) => fs.existsSync(candidate)) ||
     envCandidates[0];
 
-  console.log(
+  writeBootstrapLog(
+    "INFO",
     `[EnvLoader] Production mode detected. Calculated envPath: ${envPath}`,
   );
 } else {
   // 开发环境：更可靠的方式是使用 process.cwd()，因为 nodemon 通常在项目根目录运行
   const projectRoot = process.cwd();
-  console.log(
+  writeBootstrapLog(
+    "INFO",
     `[EnvLoader] Development mode detected. Project root: ${projectRoot}`,
   );
 
@@ -61,11 +80,12 @@ if (isProd) {
   const serverEnvResult = dotenv.config({ path: serverEnvPath });
 
   if (serverEnvResult.error) {
-    console.log(
+    writeBootstrapLog(
+      "INFO",
       `[EnvLoader] local_server/.env not found or failed to load: ${serverEnvResult.error.message}`,
     );
   } else {
-    console.log(`[EnvLoader] Loaded local_server/.env`);
+    writeBootstrapLog("INFO", `[EnvLoader] Loaded local_server/.env`);
   }
 
   // 2. 尝试加载 .env (根目录)
@@ -73,11 +93,12 @@ if (isProd) {
   const rootEnvResult = dotenv.config({ path: rootEnvPath });
 
   if (rootEnvResult.error) {
-    console.log(
+    writeBootstrapLog(
+      "INFO",
       `[EnvLoader] .env (root) not found or failed to load: ${rootEnvResult.error.message}`,
     );
   } else {
-    console.log(`[EnvLoader] Loaded .env (root)`);
+    writeBootstrapLog("INFO", `[EnvLoader] Loaded .env (root)`);
   }
 
   // 设置 envPath 用于最后的日志输出（虽然这里已经加载过了）
@@ -86,22 +107,24 @@ if (isProd) {
 
 // 在开发环境中，上面已经加载了。在生产环境中，这里执行加载。
 if (isProd) {
-  console.log(`[EnvLoader] Loading env from: ${envPath}`);
+  writeBootstrapLog("INFO", `[EnvLoader] Loading env from: ${envPath}`);
   const result = dotenv.config({ path: envPath });
 
   if (result.error) {
-    console.warn(
+    writeBootstrapLog(
+      "WARN",
       `[EnvLoader] Failed to load .env from ${envPath}`,
-      result.error,
     );
   } else {
-    console.log(
+    writeBootstrapLog(
+      "INFO",
       `[EnvLoader] Environment loaded successfully. DATABASE_URL is ${process.env.DATABASE_URL ? "set" : "not set"}`,
     );
   }
 } else {
   // Dev 环境最后的检查
-  console.log(
+  writeBootstrapLog(
+    "INFO",
     `[EnvLoader] Dev Environment check. DATABASE_URL is ${process.env.DATABASE_URL ? "set" : "not set"}`,
   );
 }

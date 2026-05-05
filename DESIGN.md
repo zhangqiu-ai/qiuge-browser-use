@@ -5,11 +5,56 @@ Read it before building or redesigning any user-facing screen.
 
 ## North Star
 
-- Build with a macOS-inspired product feel: calm, polished, tactile, spatial, and intentionally understated.
-- Treat the interface like a stage that frames the work, not like a chrome-heavy control panel.
-- Prefer quiet confidence over ornament. Every pixel should support clarity, status, or action.
-- Use strong visual narrative when it helps comprehension: hero sections, summary cards, status panels, diagrams, and staged reveals.
-- Avoid generic SaaS-dashboard visuals, noisy gradients, dense gray tables, and decorative clutter.
+- Use an OpenAI-inspired blank-canvas product feel: pure white space, black typography, thin neutral dividers, and almost no decorative UI color.
+- Treat white space as the primary design material. Separation should come from spacing, type hierarchy, and precise borders before cards, shadows, or tinted panels.
+- Let typography carry the visual weight. Use size, weight, line height, and layout density before introducing ornament.
+- Reserve color for user-generated content, editorial imagery, semantic status, and explicit brand mappings. Core UI should remain achromatic.
+- Avoid generic SaaS-dashboard visuals, noisy gradients, dense gray tables, decorative clutter, colored CTAs, and ambient glow.
+
+## OpenAI-Style Visual Baseline
+
+- Light theme is the primary design reference: `#ffffff` canvas, `#000000` primary text, `#666666` secondary text, `#8f8f8f` tertiary/disabled text, `#e5e7eb` dividers, and `#f1f1f1` subtle hover fill.
+- Black is the only default filled button background. Do not use blue, green, orange, purple, or other accent fills for primary actions.
+- Borders and dividers must use the lightest readable neutral divider. Do not darken or tint borders for emphasis.
+- Cards should not rely on shadows. Use white space, image clipping, borders only when necessary, and clear typography.
+- The only routine elevation is the almost-invisible button shadow: `rgba(0, 0, 0, 0.02) 0px 4px 6px 0px, rgba(0, 0, 0, 0.05) 0px 0px 2px 0px`.
+- Colorful visuals belong inside content containers, such as thumbnails, generated previews, user media, or editorial imagery. UI backgrounds stay neutral.
+
+## Design Tokens
+
+- Color token intent:
+  - `--color-void`: `#000000` for primary text, icons, and filled CTA backgrounds.
+  - `--color-canvas`: `#ffffff` for page and primary surfaces.
+  - `--color-fog-border`: `#e5e7eb` for dividers, outlines, input borders, and navigation rules.
+  - `--color-chalk`: `#f1f1f1` for subtle hover and quiet surface fills.
+  - `--color-graphite`: `#666666` for supporting body text and secondary labels.
+  - `--color-ash`: `#8f8f8f` for tertiary labels and disabled states.
+- Implementation must route these values through `docs/theme-system.md`, root semantic tokens, HeroUI theme tokens, or shared theme classes. Do not hardcode page-local color values.
+- The app may keep semantic tokens such as `--accent`, `--danger`, `--success`, and `--focus-ring`, but they are state semantics, not general visual decoration.
+
+## Typography
+
+- Prefer a single sans-serif system across navigation, body, headlines, buttons, and inputs. Use the project/system stack unless a bundled product font is explicitly introduced.
+- Recommended weights are 400 for body, 500 for UI labels, and 600 for headings. Avoid weights below 400 or above 600 in product UI.
+- Use tight but readable heading line heights and looser body rhythm for scanning and comfort.
+- Keep letter spacing at `0` in implementation unless an existing token or component contract requires otherwise. Use weight, size, and line height for OpenAI-style density.
+- Suggested type roles:
+  - Caption: 13px, line-height 1.64, medium for labels, regular for metadata.
+  - Body/UI: 14px to 17px, regular or medium.
+  - Heading: 22px, line-height 1.26, semibold.
+  - Large heading: 28px, line-height 1.21, semibold.
+  - Display: 48px, line-height about 1.16, semibold.
+
+## Spacing, Radius, And Shape
+
+- Base spacing unit is 4px. Prefer steps of 4, 8, 12, 16, 20, 24, 32, 40, 52, 64, 80, 112, and 120px.
+- Page max width should usually be about 1200px, centered on the canvas.
+- Major sections need at least 64px vertical separation unless the screen is a dense management workflow.
+- Use two primary radius families:
+  - `9999px` for pill buttons, ghost buttons, chips, compact filters, and conversational inputs.
+  - `6.08px` for image clips, editorial cards, preview thumbnails, and near-flat content tiles.
+- Use the 40px soft-button radius only for feature category chips or grouped mode selectors.
+- Do not introduce casual 12px, 16px, or 24px radii for ordinary cards when the component belongs to the OpenAI-style baseline.
 
 ## Content Rules
 
@@ -21,30 +66,36 @@ Read it before building or redesigning any user-facing screen.
 - Settings, dialogs, and management panels should feel operational rather than tutorial.
 - In settings and management detail panels, remove descriptive model/provider summaries when the title, type, and controls already communicate the state. Do not keep a second explanatory sentence just to fill space.
 
-## Visual Language
+## Component Rules
 
-- Use a restrained color palette built from neutral surfaces plus one clear accent color per screen.
-- In Apple-inspired areas, prefer binary contrast: near-black on dark surfaces and soft light gray on light surfaces.
-- Keep accent blue reserved for interactive states, links, and primary actions.
-- Do not add colored glows, radial halos, bloom layers, or accent-tinted drop shadows by default. They are opt-in effects only when explicitly requested, or for strong state semantics such as focus, drag targets, errors, startup screens, or deliberately requested promotional states.
-- Use restrained rounded geometry, soft borders, layered elevation, and spacious padding instead of dense boxed layouts.
-- Use translucency and blur only when they add depth or separation. Do not overuse glass effects.
-- Favor clear contrast and clean color relationships over highly saturated palettes.
-- Let typography and spacing do most of the hierarchy work before adding decoration.
-- Preserve functional behavior when redesigning existing screens, but modernize structure, spacing, color, and component choices so the result feels intentionally designed.
-- Use Apple-like chrome where it helps: subtle translucency in top bars, soft separators, compact emphasis actions, and minimal ornamental borders.
-- Do not default every module to oversized rounded cards. Large radii are for transient or high-emphasis surfaces, not for every toolbar, table shell, or content block.
-- Keep dark sections cinematic and light sections airy when a screen benefits from narrative pacing, but keep data-heavy management views grounded and readable.
-- Treat empty states, onboarding, and splash moments as the best place for stronger visual storytelling.
-- Theme behavior must follow `docs/theme-system.md`. Do not hardcode theme colors in page code, and do not create page-local dark/light logic outside the root theme system.
+- Primary navigation: 64px high, white background, neutral bottom divider only when separation is needed. Links are 14px medium, black, no background, underline on hover. Right-side CTAs use ghost and filled pill buttons.
+- Filled pill CTA: black background, white text, 14px medium, `9999px` radius, about 10px vertical and 16px horizontal padding, optional inline arrow icon, and only the subtle button shadow.
+- Ghost pill button: transparent background, black text, neutral border, `9999px` radius, about 10px vertical and 12px horizontal padding. Hover uses the chalk surface only.
+- Soft rounded button: subtle neutral fill, black text, 14px medium, 40px radius, about 8px vertical and 16px horizontal padding. Use for feature category chips and grouped mode choices.
+- Conversational input: transparent or canvas background, neutral border, black text, `9999px` radius, generous left icon offset, secondary placeholder text, and a compact submit affordance aligned inside the field.
+- Editorial/news card: no card shadow, no decorative border by default, 0px outer padding, image clipped to `6.08px`, caption metadata in secondary text, headline in black semibold, and read-time metadata in secondary text.
+- Image overlay badge: white pill, black primary text with secondary variable text, subtle neutral shadow only when needed for readability.
+- Inline text links: black text, no background, underline on hover, 4px focus radius.
+- Footer columns: white background, neutral top divider, 13px semibold headers in black, 13px regular links in secondary text, and clear column spacing.
 
-## Typography
+## Imagery
 
-- Prefer the macOS system stack when available, with `SF Pro Display` for larger display text and `SF Pro Text` for body text.
-- Use tight but readable line heights for headings, and slightly looser body rhythm for scanning and comfort.
-- Keep letter-spacing subtle and negative where it improves visual density, but do not squeeze body text into illegibility.
-- Use typography weight sparingly. Most text should live in regular or semibold weights.
-- Let size, weight, and spacing define hierarchy before adding extra styling.
+- Use imagery as the only regular source of color: editorial thumbnails, generated previews, user files, content covers, or product-specific media.
+- Prefer soft, deliberate, low-noise imagery. Avoid harsh, overly saturated, stock-like, or purely decorative images.
+- Image containers use `6.08px` clipping and should not become oversized decorative cards.
+- Icons are monochrome by default, using black or secondary gray with consistent stroke width.
+
+## Layout & Hierarchy
+
+- Start with hierarchy, not component choice: define the primary surface, supporting surface, and action surface first.
+- Use centered max-width layouts for overview and narrative screens; use flatter, denser structures for management screens.
+- Hero-style entry screens should be minimal and centered: headline, conversational input, and optional pill chips. Do not add background treatments or decorative hero illustrations by default.
+- Editorial grids can use asymmetric two-column layouts: one featured item and a smaller stacked column, separated by white space rather than container chrome.
+- Use icons, chips, and compact labels before verbose text in toolbars, lists, drawers, and dialogs.
+- Make transitions between major screens feel continuous and spatially coherent.
+- When a screen has a lot of structure, separate intent with sections, tabs, drawers, overlays, and only the cards that genuinely need surface distinction.
+- In split-pane management views, keep list panes and detail panes visually balanced: list rows stay compact, detail actions stay consolidated, and the pane header should not compete with the form below it.
+- In form-heavy settings screens, prefer vertical scrolling at the page content level over stacking multiple cramped internal scroll regions.
 
 ## Component Strategy
 
@@ -63,25 +114,15 @@ Read it before building or redesigning any user-facing screen.
 
 - Add motion to clarify state changes, transitions, and affordances, not for decoration.
 - Use motion for hover, press, drawer open/close, modal transitions, list insert/remove, and page-to-page changes.
+- Keep animations smooth and restrained. Avoid gimmicky effects, excessive bounce, or long delays.
+- Use CSS transitions only for simple color, opacity, or shadow feedback.
+- Prefer Motion (`motion.dev`) for React UI transitions and layout motion when the interaction needs more than a simple CSS transition.
+- Use AutoAnimate for low-friction list and content reflow animations.
+- Use React Spring only when spring physics or highly interactive motion is genuinely useful.
+- Respect reduced-motion preferences and remove non-essential motion when accessibility settings request it.
 - AI-related components must default to stable text or compact neutral status indicators for thinking, streaming, translation, and generation states. Do not use AI as a reason to give ordinary buttons, inputs, cards, message bubbles, or panels default outer glows.
 - Beam-style effects require an explicit design instruction and must be decorative only: keep effect layers non-interactive with `pointer-events: none`, preserve readable content contrast, avoid blocking text selection, context menus, hover actions, or keyboard focus, and never add or remove wrappers that change layout when the effect starts or stops.
 - If an explicit design request uses `border-beam`, route theme, intensity, duration, and reduced-motion behavior through the root theme contract and surrounding semantic tokens; do not let the effect define page structure or interaction behavior.
-- Prefer Motion (`motion.dev`) as the default animation library for React UI transitions and layout motion.
-- Use AutoAnimate when you want low-friction list and content reflow animations with minimal setup.
-- Use React Spring when you need spring physics or highly interactive, physically grounded motion.
-- Use CSS transitions only for simple color, opacity, or shadow feedback.
-- Keep animations smooth and restrained. Avoid gimmicky effects, excessive bounce, or long delays.
-- Respect reduced-motion preferences and remove non-essential motion when accessibility settings request it.
-
-## Layout & Hierarchy
-
-- Start with hierarchy, not component choice: define the primary surface, supporting surface, and action surface first.
-- Use icons, chips, and compact labels before verbose text in toolbars, lists, drawers, and dialogs.
-- Keep spacing generous enough for calm reading and fast scanning.
-- Make transitions between major screens feel continuous and spatially coherent.
-- When a screen has a lot of structure, separate intent with sections, tabs, drawers, overlays, and only the cards that genuinely need surface distinction. Dense management screens can stay flatter and tighter.
-- In split-pane management views, keep list panes and detail panes visually balanced: list rows stay compact, detail actions stay consolidated, and the pane header should not compete with the form below it.
-- In form-heavy settings screens, prefer vertical scrolling at the page content level over stacking multiple cramped internal scroll regions. Internal scroll areas should be reserved for genuinely long lists or code-like content.
 
 ## 页面配色规则
 
@@ -91,6 +132,13 @@ Read it before building or redesigning any user-facing screen.
 - 页面代码只能消费根主题 token、HeroUI 主题能力、存量 Ant Design token（仅迁移过渡）或共享主题类，禁止在页面内继续写死自己的背景层级、渐变层级和暗色分支。
 - 允许保留的视觉特例只有三类：启动/欢迎类插画页、非业务语义的品牌映射色、聊天气泡等交互语义色；其余例外都必须进入显式 allowlist。
 - 页面交付时必须同时检查主画布、工具栏、表格头、空态、抽屉、弹层、下拉层和滚动条，不能只改主体区域。
+
+## Theme-System Rules
+
+- Theme behavior must follow `docs/theme-system.md`. Do not hardcode theme colors in page code, and do not create page-local dark/light logic outside the root theme system.
+- OpenAI-style colors are target values for the light visual baseline, not permission to bypass semantic tokens.
+- Dark theme must be mapped through the root theme contract. Do not invent page-local dark equivalents or add saturated accents just to create contrast.
+- New design tokens should be added at the root theme layer first, then consumed by shared primitives and page code.
 
 ## 中英文与文案规则
 
@@ -107,23 +155,17 @@ Read it before building or redesigning any user-facing screen.
 
 ## UI Delivery Checklist
 
-- Start by defining the main surface, secondary surface, and action surface.
+- Confirm whether the screen is `management` or `overview`.
+- Define the main surface, secondary surface, and action surface before selecting components.
+- Keep the app canvas white or mapped to the semantic canvas token; do not add section background bands.
+- Use black as the only default filled CTA color.
+- Use neutral borders/dividers only; do not tint borders for ordinary emphasis.
 - Remove every sentence, subtitle, or helper line that is not required for the task.
-- Keep the accent palette focused and intentional.
-- Default components must stay flat or use neutral elevation; colored ambient glow requires an explicit state or product/design instruction.
-- Use small-to-medium corners by default. Reserve large radii for dialogs, floating callouts, onboarding, and other high-emphasis surfaces.
-- Default new surfaces and interactive components to HeroUI. If an existing area still depends on Ant Design, keep the Ant Design footprint flat or reduce it; do not make it larger.
 - Use icons and compact labels before verbose text.
+- Use `9999px` pills for buttons/chips/inputs and `6.08px` clipping for image/card thumbnails where the OpenAI-style baseline applies.
+- Avoid card shadows; use the subtle button shadow only for high-emphasis CTAs.
 - Add motion only when it clarifies state, transition, or affordance.
+- Default new surfaces and interactive components to HeroUI. If an existing area still depends on Ant Design, keep the Ant Design footprint flat or reduce it; do not make it larger.
 - Check both light and dark surfaces for contrast, depth, and consistency before shipping.
 - Check every horizontal control group for explicit equal heights, aligned inner content, and matching corner treatment.
 - Check settings/detail headers for redundant summary sentences and remove them unless they add real state information.
-
-## Reference
-
-- [Apple Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines)
-- [Designing for macOS](https://developer.apple.com/design/human-interface-guidelines/designing-for-macos)
-- [Accessibility](https://developer.apple.com/design/human-interface-guidelines/accessibility)
-- [Motion](https://motion.dev/docs/react)
-- [AutoAnimate](https://auto-animate.formkit.com/)
-- [React Spring](https://www.react-spring.dev/docs)

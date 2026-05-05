@@ -638,6 +638,7 @@ const config = {
       downloadProgress: "downloadProgress",
       updateDownloaded: "updateDownloaded",
       reportRendererRuntimeError: "reportRendererRuntimeError",
+      reportRendererLog: "reportRendererLog",
       getStorageRootConfig: "getStorageRootConfig",
       applyStorageRoot: "applyStorageRoot",
       getServerProfiles: "getServerProfiles",

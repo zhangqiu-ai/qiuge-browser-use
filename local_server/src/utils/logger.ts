@@ -1,24 +1,6 @@
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { fileURLToPath } from "url";
-
-// 兼容 ES module 和 CommonJS
-// 开发模式（tsx）：ES module，使用 import.meta.url
-// 生产模式（编译后）：CommonJS，使用原生 __dirname
-let moduleDir: string;
-
-try {
-  // 尝试 ES module 方式
-  // 使用 new Function 绕过 TypeScript 在 CommonJS 模式下的 import.meta 检查
-  const importMetaUrl = new Function("return import.meta.url")();
-  moduleDir = path.dirname(fileURLToPath(importMetaUrl));
-} catch {
-  // CommonJS 模式 - TypeScript 编译后会注入全局 __dirname
-  moduleDir = typeof __dirname !== "undefined" ? __dirname : process.cwd();
-}
-
-const currentDir = moduleDir;
 
 // 日志级别
 export enum LogLevel {
@@ -34,6 +16,30 @@ const logLevelPriority: Record<LogLevel, number> = {
   [LogLevel.INFO]: 1,
   [LogLevel.WARN]: 2,
   [LogLevel.ERROR]: 3,
+};
+
+const originalConsole = {
+  log: console.log.bind(console),
+  warn: console.warn.bind(console),
+  error: console.error.bind(console),
+};
+
+let isConsoleForwarding = false;
+
+const stringifyLogPart = (part: unknown): string => {
+  if (part instanceof Error) {
+    return part.stack || part.message;
+  }
+
+  if (typeof part === "string") {
+    return part;
+  }
+
+  try {
+    return JSON.stringify(part);
+  } catch {
+    return String(part);
+  }
 };
 
 class Logger {
@@ -59,8 +65,6 @@ class Logger {
     const candidates = [
       process.env.LOG_DIR,
       path.join(process.cwd(), "logs"),
-      path.join(currentDir, "../../../logs"),
-      path.join(process.cwd(), "local_server", "logs"),
       path.join(os.homedir(), ".qiuge-helper", "logs"),
     ].filter((candidate): candidate is string => Boolean(candidate));
 
@@ -86,7 +90,7 @@ class Logger {
         fs.mkdirSync(this.logDir, { recursive: true });
       }
     } catch (error) {
-      console.error("创建日志目录失败:", error);
+      originalConsole.error("创建日志目录失败:", error);
     }
   }
 
@@ -131,7 +135,7 @@ class Logger {
         this.cleanOldLogFiles();
       }
     } catch (error) {
-      console.error("日志轮转失败:", error);
+      originalConsole.error("日志轮转失败:", error);
     }
   }
 
@@ -154,12 +158,12 @@ class Logger {
           try {
             fs.unlinkSync(file.path);
           } catch (error) {
-            console.error(`删除旧日志文件失败 ${file.name}:`, error);
+            originalConsole.error(`删除旧日志文件失败 ${file.name}:`, error);
           }
         });
       }
     } catch (error) {
-      console.error("清理旧日志文件失败:", error);
+      originalConsole.error("清理旧日志文件失败:", error);
     }
   }
 
@@ -182,13 +186,13 @@ class Logger {
       // 始终输出到控制台，以便父进程 (Electron Main) 可以捕获日志并监控状态
       const consoleMethod =
         level === LogLevel.ERROR
-          ? console.error
+          ? originalConsole.error
           : level === LogLevel.WARN
-            ? console.warn
-            : console.log;
+            ? originalConsole.warn
+            : originalConsole.log;
       consoleMethod(formattedMessage.trim());
     } catch (error) {
-      console.error("写入日志失败:", error);
+      originalConsole.error("写入日志失败:", error);
     }
   }
 
@@ -205,22 +209,55 @@ class Logger {
     this.writeLog(LogLevel.WARN, message);
   }
 
-  error(message: string, error?: Error): void {
+  error(message: string, error?: unknown): void {
     let errorMessage = message;
 
     if (error) {
-      errorMessage += ` - ${error.message}`;
+      const normalizedError =
+        error instanceof Error ? error : new Error(stringifyLogPart(error));
+      errorMessage += ` - ${normalizedError.message}`;
 
-      if (error.stack) {
-        errorMessage += `\n${error.stack}`;
+      if (normalizedError.stack) {
+        errorMessage += `\n${normalizedError.stack}`;
       }
     }
 
     this.writeLog(LogLevel.ERROR, errorMessage);
   }
+
+  installConsoleForwarding(): void {
+    console.warn = (...args: unknown[]) => {
+      if (isConsoleForwarding) {
+        originalConsole.warn(...args);
+        return;
+      }
+
+      isConsoleForwarding = true;
+      try {
+        this.warn(`[Console] ${args.map(stringifyLogPart).join(" ")}`);
+      } finally {
+        isConsoleForwarding = false;
+      }
+    };
+
+    console.error = (...args: unknown[]) => {
+      if (isConsoleForwarding) {
+        originalConsole.error(...args);
+        return;
+      }
+
+      isConsoleForwarding = true;
+      try {
+        this.error(`[Console] ${args.map(stringifyLogPart).join(" ")}`);
+      } finally {
+        isConsoleForwarding = false;
+      }
+    };
+  }
 }
 
 // 导出单例
 const logger = new Logger();
+logger.installConsoleForwarding();
 
 export default logger;

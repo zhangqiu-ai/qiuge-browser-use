@@ -77,6 +77,7 @@ Error: Cannot find module '.prisma/client/default'
   - Electron 主进程初始化数据库时，会确保数据库目录存在，并主动修复数据库文件与目录的可写权限。
   - 服务端初始化 Prisma 前，会再次检查 `DATABASE_URL` 指向的 SQLite 文件，必要时修复权限并校验可写性。
 - 这样即使用户数据目录里已经存在旧数据库，应用启动后也会优先尝试自修复，而不是等到任务编辑或看板保存时才在运行期失败。
+- 云端账号登录/注册依赖的 `users` 云端身份字段和 `workspace_membership_cache` 缓存表会在迁移完成后做额外结构校验；如果旧生产库已经有缓存表但缺少后续字段，后端会重建该缓存表并保留可用记录，避免登录/注册后在本地绑定阶段失败。
 
 ### 5. 禁止按文件大小自动重建用户数据库 (已完成)
 
@@ -112,6 +113,15 @@ Error: Cannot find module '.prisma/client/default'
 
 - **生成 Prisma Client**: `npm run db:generate`
 - **打包应用**: `npm run electron:build`
+
+## 生产日志定位
+
+- 打包版日志统一写入 Electron 系统日志目录 `app.getPath("logs")`，Windows 下通常位于当前用户的应用日志目录，不依赖安装目录或 `resources/app.asar` 附近的可写权限。
+- 主要日志文件：
+  - `main.log`：Electron 主进程、窗口恢复、自动更新、本地后端进程启动/退出、主进程未捕获异常。
+  - `backend.log`：本地 Express 后端、数据库迁移、Prisma 初始化、调度器、WebSocket 和服务端运行错误。
+  - `renderer.log`：渲染进程运行时错误、React ErrorBoundary、未处理 Promise、生产环境 `console.warn/error` 和主动接入的关键链路日志。
+- 每类日志默认按 5MB 轮转并保留最近 5 个历史文件。排查生产问题时优先收集同一时间段内的 `main.log`、`backend.log` 和 `renderer.log`，用于串联 Electron 主进程、后端服务和前端页面链路。
 
 ## electron-builder 版本约束
 

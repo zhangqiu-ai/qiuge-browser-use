@@ -700,13 +700,16 @@
       },
       "table": {
         "name": "Name",
+        "type": "Type",
         "size": "Size",
         "modifiedAt": "Modified",
         "actions": "Actions"
       },
       "entry": {
-        "directory": "Directory",
-        "file": "File"
+        "directory": "Folder",
+        "file": "File",
+        "symlink": "Link",
+        "unknown": "Unknown"
       },
       "preview": {
         "title": "Quick Look",
@@ -891,6 +894,7 @@
         "enterDirectoryName": "Enter a directory name",
         "enterFileName": "Enter a file name",
         "enterNewName": "Enter a new name",
+        "renameFailed": "Rename failed",
         "confirmDelete": "Delete the selected {{count}} entries?",
         "confirmRemoteDeleteTitle": "Delete Remote Shared Files",
         "confirmRemoteDelete": "Remote files are shared. Deleting them can affect other users. Delete the selected {{count}} entries?",
