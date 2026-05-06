@@ -46,7 +46,7 @@
 
 后台直接调用 `cloud_server` Worker：
 
-- Cloud Server：`https://qiuge-cloud-server.zhangqiu-ai.workers.dev`
+- Cloud Server：`https://qiugeapi.zhangqiu.pro`
 - 登录方式：平台账号邮箱、密码和 Cloud admin token。
 - 首次使用：`/admin` 默认只展示登录表单；需要创建首个平台账号时，通过登录卡片内的“首次使用/First time”入口切换到创建模式，登录和创建不会同时出现在同一屏。该账号不等于后台权限，后台操作仍必须提供 Cloud admin token。
 - 语言切换：后台提供中文/英文切换，切换结果保存在浏览器 localStorage，仅影响后台控制台文案，不改变云端数据。
@@ -60,7 +60,7 @@
 
 桌面端注册、登录、忘记密码和重置密码都通过 `cloud_server` 完成。普通用户注册需要邮箱验证码、邮箱、密码和可选显示名称，不需要 Admin Token 或邀请码。
 
-云端认证成功后，桌面端会先由 renderer 使用 cloud token 读取 `/api/cloud/me` 快照，再调用本机 `local_server` 的 `POST /api/v1/auth/cloud-session`。本地后端仍优先用 cloud token 自行校验 `/api/cloud/me`，再创建或更新本地 `users` 工作台成员镜像和 `workspace_membership_cache`；如果 Windows 生产环境中的 Node 子进程无法直连 Cloudflare，但 renderer 已经成功取回同一 token 对应的云端快照，本地后端可在回环请求中使用该快照完成绑定兜底。本地业务 API 继续使用本地 JWT 和 `/api/v1/*` 路径。
+云端认证成功后，桌面端会先由 renderer 使用 cloud token 读取 `/api/cloud/me` 快照，再调用本机 `local_server` 的 `POST /api/v1/auth/cloud-session`。本地后端仍优先用 cloud token 自行校验 `/api/cloud/me`，再创建或更新本地 `users` 工作台成员镜像和 `workspace_membership_cache`；如果 Windows 生产环境中的 Node 子进程无法直连云端 API，但 renderer 已经成功取回同一 token 对应的云端快照，本地后端可在回环请求中使用该快照完成绑定兜底。本地业务 API 继续使用本地 JWT 和 `/api/v1/*` 路径。
 
 本地后端启动迁移完成后，会额外校验并修复云端会话绑定依赖的本地表结构，包括 `users` 的云端身份字段和 `workspace_membership_cache` 的账号、工作台、membership、权限、订阅快照与时间字段。这样旧版本或半迁移生产库不会因为缓存表缺列而在登录/注册后返回“云端会话绑定失败”。
 

@@ -37,7 +37,7 @@ platform operations live behind the direct `/admin` console.
 
 The admin console connects to:
 
-- Cloud Server: `https://qiuge-cloud-server.zhangqiu-ai.workers.dev`
+- Cloud Server: `https://qiugeapi.zhangqiu.pro`
 
 Login requires both a platform account and the Cloud admin token. The browser stores the Cloud session token and admin token in local storage for the admin console only.
 

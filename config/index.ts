@@ -3,7 +3,7 @@ const config = {
     requireAuth: true,
   },
   cloud: {
-    apiBaseUrl: "https://qiuge-cloud-server.zhangqiu-ai.workers.dev",
+    apiBaseUrl: "https://qiugeapi.zhangqiu.pro",
   },
   dbKeys: {
     mainDB: "mainDB",

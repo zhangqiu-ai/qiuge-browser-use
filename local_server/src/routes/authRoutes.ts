@@ -402,7 +402,7 @@ export class AuthRoutes {
 
       const cloudApiBaseUrl =
         String((config as any).cloud?.apiBaseUrl || "").replace(/\/$/, "") ||
-        "https://qiuge-cloud-server.zhangqiu-ai.workers.dev";
+        "https://qiugeapi.zhangqiu.pro";
       let cloudData: CloudMeResponse | CloudErrorResponse | null = null;
       let cloudResponse: globalThis.Response | null = null;
 
