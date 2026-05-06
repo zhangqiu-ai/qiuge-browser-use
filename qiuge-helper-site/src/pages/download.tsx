@@ -6,35 +6,18 @@ import {
   getReleaseHighlights,
   type SiteCustomFields,
 } from "@site/src/data/siteContent";
-import { useState, type MouseEvent } from "react";
+import { useState } from "react";
 
 export default function DownloadPage() {
   const { siteConfig } = useDocusaurusContext();
   const fields = siteConfig.customFields as SiteCustomFields;
   const releases = getReleaseHighlights();
-  const [isFallbackVisible, setIsFallbackVisible] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
-  const downloadUrl = fields.windowsProxyDownloadPath;
+  const downloadUrl = fields.windowsDownloadRelayPath;
   const copyPromptLabel = translate({
     id: "download.fallback.prompt",
     message: "复制下载链接",
   });
-
-  const startWindowsDownload = (event: MouseEvent<HTMLAnchorElement>) => {
-    event.preventDefault();
-    setIsFallbackVisible(true);
-    setIsCopied(false);
-
-    const frame = document.createElement("iframe");
-    frame.hidden = true;
-    frame.src = downloadUrl;
-    frame.title = "QiuGe Helper Windows installer download";
-    document.body.appendChild(frame);
-
-    window.setTimeout(() => {
-      frame.remove();
-    }, 30000);
-  };
 
   const copyDirectDownloadUrl = async () => {
     try {
@@ -99,7 +82,6 @@ export default function DownloadPage() {
                   <a
                     className="button button--primary button--lg"
                     href={downloadUrl}
-                    onClick={startWindowsDownload}
                     target="_self"
                   >
                     <Translate id="download.card.primaryAction">
@@ -115,48 +97,46 @@ export default function DownloadPage() {
                     </Translate>
                   </Link>
                 </div>
-                {isFallbackVisible && (
-                  <div className="qg-download-fallback" role="status">
-                    <strong>
-                      <Translate id="download.fallback.title">
-                        如果下载没有开始
-                      </Translate>
-                    </strong>
-                    <p>
-                      <Translate id="download.fallback.description">
-                        浏览器可能拦截了安装包下载。请复制原始链接到地址栏打开，或手动打开直链。
-                      </Translate>
-                    </p>
-                    <code>{fields.windowsDownloadUrl}</code>
-                    <div className="qg-actions">
-                      <button
-                        className="button button--secondary"
-                        onClick={copyDirectDownloadUrl}
-                        type="button"
-                      >
-                        {isCopied ? (
-                          <Translate id="download.fallback.copied">
-                            已复制
-                          </Translate>
-                        ) : (
-                          <Translate id="download.fallback.copy">
-                            复制下载链接
-                          </Translate>
-                        )}
-                      </button>
-                      <a
-                        className="button button--secondary"
-                        href={fields.windowsDownloadUrl}
-                        rel="noopener noreferrer"
-                        target="_blank"
-                      >
-                        <Translate id="download.fallback.open">
-                          打开原始直链
+                <div className="qg-download-fallback">
+                  <strong>
+                    <Translate id="download.fallback.title">
+                      如果下载没有开始
+                    </Translate>
+                  </strong>
+                  <p>
+                    <Translate id="download.fallback.description">
+                      浏览器可能拦截了安装包下载。请复制原始链接到地址栏打开，或手动打开直链。
+                    </Translate>
+                  </p>
+                  <code>{fields.windowsDownloadUrl}</code>
+                  <div className="qg-actions">
+                    <button
+                      className="button button--secondary"
+                      onClick={copyDirectDownloadUrl}
+                      type="button"
+                    >
+                      {isCopied ? (
+                        <Translate id="download.fallback.copied">
+                          已复制
                         </Translate>
-                      </a>
-                    </div>
+                      ) : (
+                        <Translate id="download.fallback.copy">
+                          复制下载链接
+                        </Translate>
+                      )}
+                    </button>
+                    <a
+                      className="button button--secondary"
+                      href={fields.windowsDownloadUrl}
+                      rel="noopener noreferrer"
+                      target="_blank"
+                    >
+                      <Translate id="download.fallback.open">
+                        打开原始直链
+                      </Translate>
+                    </a>
                   </div>
-                )}
+                </div>
               </div>
               <div className="qg-mini-grid">
                 <div className="qg-mini-card">

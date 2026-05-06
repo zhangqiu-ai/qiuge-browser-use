@@ -6,9 +6,9 @@ export type SiteCustomFields = {
   currentVersion: string;
   latestReleaseDate: string;
   releaseNotesPath: string;
+  windowsDownloadRelayPath: string;
   windowsDownloadUrl: string;
   windowsInstallerName: string;
-  windowsProxyDownloadPath: string;
 };
 
 export type FeatureCard = {

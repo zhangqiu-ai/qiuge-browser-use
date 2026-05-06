@@ -54,7 +54,7 @@ export default function Home() {
               <div className="qg-actions">
                 <a
                   className="button button--primary button--lg"
-                  href={fields.windowsProxyDownloadPath}
+                  href={fields.windowsDownloadRelayPath}
                   target="_self"
                 >
                   <Translate id="home.hero.primaryAction">
@@ -341,7 +341,7 @@ export default function Home() {
               <div className="qg-actions">
                 <a
                   className="button button--primary button--lg"
-                  href={fields.windowsProxyDownloadPath}
+                  href={fields.windowsDownloadRelayPath}
                   target="_self"
                 >
                   <Translate id="home.cta.primaryAction">

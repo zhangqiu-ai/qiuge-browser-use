@@ -28,7 +28,7 @@ const downloadBaseUrl = "http://47.116.21.233:9000/qiuge-helper";
 const cloudApiBaseUrl = "https://qiugeapi.zhangqiu.pro";
 const windowsInstallerName = `QiuGe-Helper-Setup-${currentVersion}.exe`;
 const windowsDownloadUrl = `${downloadBaseUrl}/${windowsInstallerName}`;
-const windowsProxyDownloadPath = `/download/windows?version=${currentVersion}`;
+const windowsDownloadRelayPath = `/download/windows?version=${currentVersion}`;
 const releaseSlugByVersion: Record<string, string> = {
   "0.3.0": "/updates/v0.3.0-chat-search-and-unread-dock",
   "0.2.19": "/updates/v0.2.19-file-workbench-upgrade",
@@ -100,7 +100,7 @@ const config: Config = {
     currentVersion,
     cloudApiBaseUrl,
     latestReleaseDate,
-    windowsProxyDownloadPath,
+    windowsDownloadRelayPath,
     windowsDownloadUrl,
     windowsInstallerName,
     releaseNotesPath: releaseSlugByVersion[currentVersion] ?? "/updates",
