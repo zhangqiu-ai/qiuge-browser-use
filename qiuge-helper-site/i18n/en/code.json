@@ -29,6 +29,24 @@
   "download.card.description": {
     "message": "Current version: {version}. Latest user-facing release note date: {releaseDate}."
   },
+  "download.fallback.title": {
+    "message": "If the download does not start"
+  },
+  "download.fallback.description": {
+    "message": "Your browser may have blocked the installer download. Copy the original link into the address bar, or open the direct link manually."
+  },
+  "download.fallback.copy": {
+    "message": "Copy download link"
+  },
+  "download.fallback.prompt": {
+    "message": "Copy download link"
+  },
+  "download.fallback.copied": {
+    "message": "Copied"
+  },
+  "download.fallback.open": {
+    "message": "Open direct link"
+  },
   "download.notes.title": {
     "message": "What this installer is designed for"
   },

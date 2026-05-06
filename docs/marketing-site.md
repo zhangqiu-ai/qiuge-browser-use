@@ -60,9 +60,12 @@ npm run serve
 
 - 中文为默认语言，英文站点保持完整镜像
 - Windows 下载是首页主 CTA
-- Windows 安装包仍托管在 HTTP 国内服务器存储桶；官网按钮必须使用原生
-  `<a target="_self">` 触发当前标签页顶层导航，避免 Docusaurus 外链
-  `Link` 在 Chrome 中打开临时新标签页后被拦截。
+- Windows 安装包仍托管在 HTTP 国内服务器存储桶；官网主按钮优先访问
+  `/download/windows?version=<version>` 这个同源 HTTPS Pages Function，由它代理
+  原始安装包并返回 `Content-Disposition: attachment`，避免 Chrome 拦截
+  HTTPS 页面触发 HTTP `.exe` 下载。
+- 下载页必须保留兜底面板：如果代理下载未开始，展示原始 HTTP 直链、复制按钮和
+  手动打开入口。
 - 前台和后台必须明确区分：前台不能出现后台入口或管理控件，后台使用独立全屏控制台布局。
 - 若主仓库版本变化，需同步确认：
   - `docs/app-changes/<version>.md` 是否存在

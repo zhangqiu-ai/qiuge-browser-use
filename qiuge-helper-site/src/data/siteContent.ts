@@ -8,6 +8,7 @@ export type SiteCustomFields = {
   releaseNotesPath: string;
   windowsDownloadUrl: string;
   windowsInstallerName: string;
+  windowsProxyDownloadPath: string;
 };
 
 export type FeatureCard = {
