@@ -128,6 +128,11 @@ export async function onRequest(context) {
   <script>
     var directUrl = ${scriptDirectUrl};
     document.getElementById("copy").addEventListener("click", function () {
+      if (!navigator.clipboard || !navigator.clipboard.writeText) {
+        window.prompt("复制下载链接", directUrl);
+        return;
+      }
+
       navigator.clipboard.writeText(directUrl).catch(function () {
         window.prompt("复制下载链接", directUrl);
       });

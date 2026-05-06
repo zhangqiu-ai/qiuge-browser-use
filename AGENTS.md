@@ -63,6 +63,9 @@
 
 - Automated tests are not yet configured. Document manual verification for each PR and attach screenshots or screen recordings for UI-facing changes.
 - When adding automated coverage, co-locate tests with their feature (e.g. `frontend/pages/Dashboard/__tests__/dashboard.spec.tsx`), mock IPC bridges, and wire a future `npm test` script so CI can run the suite.
+- Cloud production backend smoke tests must reuse the fixed test account `codex-smoke@qiuge.local`. Never create timestamped or ad hoc production accounts such as `codex-test-<timestamp>@...`, `codex-smoke-<timestamp>@...`, or `acc_debug_<timestamp>@...`.
+- The fixed test account password must come from a secure local environment variable or the user; do not write it into the repository, logs, docs, or final responses. If the credential is unavailable, skip production login/register smoke tests and report that the fixed credential is required.
+- Do not test production registration by creating real Cloud accounts. Registration-flow testing belongs in local D1/Worker dev environments unless the user explicitly approves a production account creation.
 
 ## Commit & Pull Request Guidelines
 

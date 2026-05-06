@@ -66,6 +66,12 @@
 
 如果云端注册或登录成功但 `local_server` 未启动，客户端必须提示“平台账号已创建/登录成功，但本地功能服务未启动，请重新打开应用或检查本地服务”，避免把本地连接失败误报为平台注册失败。
 
+## 生产云端测试账号
+
+Codex 或自动化代理做生产云端后端 smoke test 时，只能复用固定测试账号 `codex-smoke@qiuge.local`。账号密码必须来自安全环境变量或用户提供，不能写入仓库、日志、文档或最终回复。
+
+不要在生产环境通过注册接口创建带时间戳或临时前缀的测试账号，例如 `codex-test-<timestamp>@...`、`codex-smoke-<timestamp>@...`、`codex-admin-<timestamp>@...` 或 `acc_debug_<timestamp>@...`。注册流程测试应在本地 D1/Worker dev 环境完成；如果必须在生产环境验证注册，先获得用户明确批准，并在测试后清理账号、session、membership 和孤立 workspace。
+
 ## 邮件配置
 
 密码重置验证码通过 Resend 发送。Worker 需要以下配置：
