@@ -1,0 +1,26 @@
+---
+title: Tasks and Business Modules
+description: Understand task collaboration and business object management as one combined desktop workflow.
+---
+
+# Tasks and Business Modules
+
+Tasks and business objects are not treated as two disconnected systems in the current release.
+
+They are intentionally pulled into one desktop operating flow.
+
+## Task-side priorities
+
+- regular tasks and recurring tasks are already split into separate authorization modules
+- menu visibility follows backend `allowed_route_keys`
+- board columns and task-pool state can be persisted
+
+## Business-module priorities
+
+The current business objects include molds, mold development, mold modifications, projects, products, customers, suppliers, and materials.
+
+These modules are being aligned around a similar interaction model:
+
+- list to detail
+- unified detail and edit flow
+- related objects inspected from the same modal context

@@ -1,0 +1,128 @@
+### Mold ERP API 测试文件
+### 服务器地址: http://localhost:3000
+
+### 1. 系统健康检查 (无需认证)
+GET http://localhost:3000/health
+
+### 2. 系统健康检查 (API 版本)
+GET http://localhost:3000/api/system/health
+
+### 3. 系统状态 (需要认证)
+GET http://localhost:3000/api/system/status
+
+### 4. API 信息
+GET http://localhost:3000/api
+
+### 5. 用户相关 API
+
+#### 获取所有用户
+GET http://localhost:3000/api/users
+
+#### 获取用户基本信息列表
+GET http://localhost:3000/api/users/basic
+
+#### 根据ID获取用户
+GET http://localhost:3000/api/users/admin-user
+
+#### 创建用户
+POST http://localhost:3000/api/users
+Content-Type: application/json
+
+{
+  "email": "test@example.com",
+  "username": "testuser",
+  "nickname": "测试用户",
+  "hashed_password": "test_password",
+  "role_id": "user-role"
+}
+
+#### 更新用户
+PUT http://localhost:3000/api/users/admin-user
+Content-Type: application/json
+
+{
+  "nickname": "更新的管理员",
+  "email": "admin@updated.com"
+}
+
+#### 更新当前用户信息
+PUT http://localhost:3000/api/users/me/admin-user
+Content-Type: application/json
+
+{
+  "nickname": "我的新昵称"
+}
+
+#### 更新密码
+PUT http://localhost:3000/api/users/admin-user/password
+Content-Type: application/json
+
+{
+  "old_password": "old_password",
+  "new_password": "new_password"
+}
+
+#### 删除用户
+DELETE http://localhost:3000/api/users/test-user-id
+
+#### 获取用户角色
+GET http://localhost:3000/api/users/admin-user/role
+
+#### 获取用户职务
+GET http://localhost:3000/api/users/admin-user/positions
+
+### 6. 角色相关 API
+
+#### 获取所有角色
+GET http://localhost:3000/api/roles
+
+#### 根据ID获取角色
+GET http://localhost:3000/api/roles/admin-role
+
+#### 创建角色
+POST http://localhost:3000/api/roles
+Content-Type: application/json
+
+{
+  "name": "测试角色",
+  "description": "这是一个测试角色",
+  "permissions": "[\"user:read\", \"user:write\"]"
+}
+
+#### 更新角色
+PUT http://localhost:3000/api/roles/admin-role
+Content-Type: application/json
+
+{
+  "name": "更新的管理员角色",
+  "description": "更新后的描述",
+  "permissions": "[\"user:read\", \"user:write\", \"role:read\"]"
+}
+
+#### 删除角色
+DELETE http://localhost:3000/api/roles/test-role-id
+
+#### 获取角色用户列表
+GET http://localhost:3000/api/roles/admin-role/users
+
+### 7. 测试数据说明
+
+#### 默认用户数据:
+- admin-user: admin@local.com (管理员)
+- user-1: alice@local.com (普通用户)
+- user-2: bob@local.com (普通用户)
+
+#### 默认角色数据:
+- admin-role: 管理员角色 (完整权限)
+- user-role: 普通用户角色 (只读权限)
+
+### 8. 错误测试
+
+#### 404 错误测试
+GET http://localhost:3000/api/nonexistent
+
+#### 无效用户ID测试
+GET http://localhost:3000/api/users/invalid-id
+
+#### 无效角色ID测试
+GET http://localhost:3000/api/roles/invalid-id

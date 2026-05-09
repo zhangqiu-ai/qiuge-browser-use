@@ -1,0 +1,4 @@
+JWT_SECRET=change-me-before-production
+ADMIN_TOKEN=change-me-before-production
+LEASE_TTL_SECONDS=7200
+OFFLINE_SNAPSHOT_TTL_SECONDS=604800

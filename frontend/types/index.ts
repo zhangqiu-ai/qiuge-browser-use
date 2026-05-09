@@ -9,3 +9,7 @@ export * from "./slice/appInitType";
 export * from "./slice/backendApiType";
 export * from "./slice/platformInfo";
 export * from "./slice/notificationType";
+export * from "./slice/fileAssistantType";
+export * from "./slice/aiType";
+export * from "./slice/runtimeType";
+export * from "./slice/appUpdateType";

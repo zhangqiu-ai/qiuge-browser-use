@@ -436,7 +436,14 @@ export const getAllModelConfigs = (): StoreMapping[] => {
  * 根据 key 获取模型配置
  */
 export const getModelConfig = (key: string): StoreMapping | undefined => {
-  return MODEL_STORE_MAPPING[key];
+  if (MODEL_STORE_MAPPING[key]) {
+    return MODEL_STORE_MAPPING[key];
+  }
+
+  // 兼容历史消息：referenceType 可能保存为中文 storeName（如“模具”“产品”）
+  return Object.values(MODEL_STORE_MAPPING).find(
+    (config) => config.storeName === key,
+  );
 };
 
 /**

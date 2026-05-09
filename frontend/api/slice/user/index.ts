@@ -1,14 +1,21 @@
 import { myAxios } from "../../../common/utils";
+import { getEnvironment } from "../../../common/utils/slice/getEnvironment";
 import { ApiResponse, CountResponse } from "../types";
-import { User, UserQuery } from "./types";
+import { User, UserPermissionSnapshot, UserQuery } from "./types";
 import config from "../../../../config";
 
 const { user: userApi } = config.apiPaths;
 
 export const userService = {
   getUsers: async (params: UserQuery): Promise<CountResponse<User>> => {
+    const page = params.page || 1;
+    const size = params.size || 100;
+    const offset = (page - 1) * size;
     const response = await myAxios.get<CountResponse<User>>(userApi.getAll, {
-      params,
+      params: {
+        limit: size,
+        offset,
+      },
     });
     return response.data;
   },
@@ -18,26 +25,15 @@ export const userService = {
     page?: number;
     size?: number;
   }): Promise<CountResponse<User>> => {
-    console.log("📡 [userService] getPublicUsers 被调用，参数:", params);
     const { page = 1, size = 100 } = params || {};
     const skip = (page - 1) * size;
-    console.log("📡 [userService] 计算后的参数 - skip:", skip, "limit:", size);
-    console.log("📡 [userService] API路径:", userApi.getPublicUsers);
-
-    try {
-      const response = await myAxios.get<CountResponse<User>>(
-        userApi.getPublicUsers,
-        {
-          params: { skip, limit: size },
-        },
-      );
-      console.log("📨 [userService] API响应状态:", response.status);
-      console.log("📨 [userService] API响应数据:", response.data);
-      return response.data;
-    } catch (error) {
-      console.error("❌ [userService] API请求失败:", error);
-      throw error;
-    }
+    const response = await myAxios.get<CountResponse<User>>(
+      userApi.getPublicUsers,
+      {
+        params: { offset: skip, limit: size },
+      },
+    );
+    return response.data;
   },
 
   getPublicUser: async (id: string): Promise<User> => {
@@ -50,6 +46,23 @@ export const userService = {
     const url = userApi.getOne.replace("{id}", id);
     const response = await myAxios.get<ApiResponse<User>>(url);
     return response.data;
+  },
+
+  getUserPermissions: async (id: string): Promise<UserPermissionSnapshot> => {
+    const url = userApi.getPermissions.replace("{id}", id);
+    const response = await myAxios.get<{ data: UserPermissionSnapshot }>(url);
+    return response.data.data;
+  },
+
+  setUserPermissions: async (
+    id: string,
+    overrides: Array<{ permission_code: string; effect: "allow" | "deny" }>,
+  ): Promise<UserPermissionSnapshot> => {
+    const url = userApi.setPermissions.replace("{id}", id);
+    const response = await myAxios.put<{ data: UserPermissionSnapshot }>(url, {
+      overrides,
+    });
+    return response.data.data;
   },
 
   createUser: async (data: Partial<User>) => {
@@ -75,8 +88,22 @@ export const userService = {
   // 获取用户头像URL（使用完整的API基础URL）
   getUserAvatarUrl: (id: string): string => {
     const url = userApi.getUserAvatar.replace("{id}", id);
-    // 获取axios实例的baseURL来构建完整URL
-    const baseURL = myAxios.defaults.baseURL || "";
-    return `${baseURL}${url}`;
+    const dynamicBaseUrl = (getEnvironment.getUrl() || "").replace(/\/$/, "");
+    const axiosBaseUrl = (myAxios.defaults.baseURL || "").replace(/\/$/, "");
+    const baseUrl = dynamicBaseUrl || axiosBaseUrl;
+    const fullUrl =
+      baseUrl && !/^https?:\/\//i.test(url) ? `${baseUrl}${url}` : url;
+
+    try {
+      const rawAuth = localStorage.getItem("auth-storage");
+      if (!rawAuth) return fullUrl;
+      const parsedAuth = JSON.parse(rawAuth);
+      const token = parsedAuth?.state?.token || "";
+      if (!token || /[?&]token=/.test(fullUrl)) return fullUrl;
+      const separator = fullUrl.includes("?") ? "&" : "?";
+      return `${fullUrl}${separator}token=${encodeURIComponent(token)}`;
+    } catch {
+      return fullUrl;
+    }
   },
 };

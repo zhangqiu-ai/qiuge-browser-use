@@ -1,10 +1,10 @@
 {
-  "title": "模具管理系统",
+  "title": "秋割助手",
   "menu": {
     "dashboard": "仪表盘",
     "molds": "模具管理",
     "mold-management": "模具管理",
-    "mold-list": "模具列表",
+    "mold-list": "模具管理",
     "customers": "客户管理",
     "partners": "合作伙伴",
     "plastics": "塑料管理",
@@ -13,18 +13,27 @@
     "business": "业务管理",
     "products": "产品管理",
     "product-management": "产品管理",
-    "assembly-management": "组装管理",
+    "style-management": "款式管理",
     "mold-developments": "模具开发",
     "positions": "职务管理",
     "positions-management": "职务管理",
     "position-types-management": "职务类型管理",
+    "licenseManagement": "邀请码授权",
     "steels": "钢料管理",
     "suppliers": "供应商管理",
-    "mold-modifications": "修模管理",
+    "mold-modifications": "改模管理",
     "quotations": "报价管理",
     "roles": "角色管理",
+    "users": "用户管理",
     "admin": "后台管理",
     "job-tasks": "工作任务",
+    "regular-tasks": "常规任务",
+    "recurring-tasks": "循环任务",
+    "ai-assistant": "AI 助手",
+    "ai-assistant-chat": "AI 聊天",
+    "ai-assistant-translation": "智能翻译",
+    "discover": "发现",
+    "tools": "工具",
     "settings": "设置",
     "backendCronTask": "后台定时任务",
     "profile": "个人资料",
@@ -32,7 +41,886 @@
     "chat": "聊天",
     "contacts": "通讯录",
     "favorites": "收藏",
-    "logout": "退出"
+    "logout": "退出",
+    "translation-mini": "翻译"
+  },
+  "workspaceShell": {
+    "workspaceLabel": "当前工作台",
+    "defaultWorkspace": "本机服务器",
+    "localDescription": "本机服务与业务路由共用这一套工作台。",
+    "workspaceNavigation": "工作台导航",
+    "globalSection": "独立模块",
+    "quickSwitch": "快速切换工作台",
+    "serverAlreadyActive": "当前已经在这个工作台中",
+    "serverSwitched": "已切换到 {{name}}",
+    "serverSwitchFailed": "工作台切换失败",
+    "serverUnavailable": "{{name}} 无法连接，已保留当前工作台",
+    "switchingTo": "正在切换到 {{name}}",
+    "expandGroup": "展开分组",
+    "collapseGroup": "收起分组",
+    "expandSidebar": "展开侧边栏",
+    "collapseSidebar": "收起侧边栏",
+    "navigationBack": "后退",
+    "navigationForward": "前进",
+    "navigationBackDisabled": "没有可后退的页面",
+    "navigationForwardDisabled": "没有可前进的页面",
+    "health": {
+      "unknown": "待检查",
+      "healthy": "连接正常",
+      "unreachable": "连接异常"
+    }
+  },
+  "discover": {
+    "hero": {
+      "eyebrow": "发现 / 全局能力",
+      "title": "把独立能力收进一个清爽的入口。",
+      "description": "这里不跟随任何工作台切换，适合承载提示词、下载入口、外部链接和轻量工具。"
+    },
+    "grid": {
+      "title": "功能入口",
+      "description": "发现页只放独立于业务工作台的入口；重型文件和传输能力继续放在工具模块。",
+      "badge": "全局可用"
+    },
+    "stats": {
+      "entries": "入口",
+      "scope": "范围",
+      "scopeValue": "全局"
+    },
+    "cards": {
+      "imagePrompts": {
+        "title": "图片生成提示词",
+        "description": "浏览 GPT-Image2 提示词模板和案例，快速复制可复用的结构化提示词。",
+        "meta": "提示词",
+        "action": "打开"
+      },
+      "downloads": {
+        "title": "软件下载",
+        "description": "保留给后续软件包、升级包和依赖工具的统一下载入口，当前先接入现有发布地址。",
+        "meta": "外部链接",
+        "action": "打开下载页"
+      },
+      "aiAssistant": {
+        "title": "AI 助手",
+        "description": "进入完整对话页，继续使用文本对话、会话历史和图片生成能力。",
+        "meta": "全局模块",
+        "action": "进入"
+      },
+      "tools": {
+        "title": "工具",
+        "description": "进入文件助手和局域网助手，处理本地文件、收藏、连接和传输任务。",
+        "meta": "重型工具",
+        "action": "进入"
+      }
+    },
+    "imagePrompts": {
+      "eyebrow": "Prompt as Code",
+      "title": "图片生成提示词库",
+      "description": "内置上游提示词文本与模板，案例图从 GitHub 按需加载，适合快速检索、查看来源和复制提示词。",
+      "search": "搜索标题、来源或提示词",
+      "template": "模板",
+      "templateMeta": "{{count}} 个模板块",
+      "tips": "避坑指南",
+      "view": "查看",
+      "copyPrompt": "复制提示词",
+      "copyTemplate": "复制模板",
+      "copySuccess": "已复制",
+      "copyFailed": "复制失败",
+      "openCase": "打开案例",
+      "openSource": "打开来源",
+      "openRepo": "打开仓库",
+      "openLicense": "查看协议",
+      "openLinkFailed": "打开链接失败",
+      "previewImage": "查看大图",
+      "imageUnavailable": "预览不可用",
+      "empty": "没有匹配内容",
+      "loadMore": "加载更多（剩余 {{count}}）",
+      "caseNumber": "例 {{id}}",
+      "disclaimer": "内容来自 awesome-gpt-image-2，项目采用 MIT 协议；其中部分提示词来源于公开社区，商业使用前请自行确认原权利方授权。",
+      "modes": {
+        "cases": "案例",
+        "templates": "模板"
+      },
+      "stats": {
+        "cases": "案例",
+        "templates": "模板",
+        "missing": "缺失编号"
+      }
+    },
+    "openLinkFailed": "打开外部链接失败"
+  },
+  "aiAssistant": {
+    "page": {
+      "hero": {
+        "title": "你好",
+        "subtitle": "我是你的 AI 助手，随时为你提供帮助"
+      },
+      "sidebar": {
+        "label": "AI 助手侧边栏",
+        "title": "对话记录",
+        "subtitle": "智能对话，助力高效工作",
+        "newChat": "新建聊天",
+        "searchLabel": "搜索聊天",
+        "searchPlaceholder": "搜索聊天",
+        "settings": "设置",
+        "clear": "清空记录",
+        "empty": "没有匹配的聊天记录",
+        "expand": "展开侧边栏",
+        "collapse": "隐藏侧边栏",
+        "actions": {
+          "newChat": "新建聊天",
+          "search": "搜索聊天",
+          "history": "查看历史",
+          "plugins": "插件",
+          "automations": "自动化"
+        },
+        "modeSwitch": {
+          "aiAssistant": "AI 聊天",
+          "translationAgent": "智能翻译"
+        },
+        "groups": {
+          "pinned": "置顶",
+          "recent": "最近",
+          "today": "今天",
+          "yesterday": "昨天",
+          "earlier": "更早"
+        },
+        "explore": {
+          "title": "探索更多能力",
+          "description": "发现插件、模板和更多功能"
+        }
+      },
+      "searchModal": {
+        "placeholder": "搜索聊天",
+        "commandMenu": "命令菜单",
+        "recent": "最近",
+        "source": "qiuge-helper"
+      },
+      "sections": {
+        "capabilities": "AI 助手能力"
+      },
+      "cards": {
+        "qa": {
+          "title": "智能问答",
+          "description": "解答您的问题，提供专业建议"
+        },
+        "taskAnalysis": {
+          "title": "任务分析",
+          "description": "分析任务状态，提供优化建议"
+        },
+        "dataInsights": {
+          "title": "数据洞察",
+          "description": "洞察数据趋势，发现潜在机会"
+        },
+        "inspiration": {
+          "title": "灵感助手",
+          "description": "激发创意思想，辅助内容创作"
+        }
+      },
+      "recents": {
+        "todayProgress": {
+          "title": "帮我总结一下今天...",
+          "meta": "AI 助手 · 22:30"
+        },
+        "delayReason": {
+          "title": "分析一下延期任务...",
+          "meta": "AI 助手 · 昨天"
+        },
+        "monthlyData": {
+          "title": "生成本月业务数据...",
+          "meta": "AI 助手 · 04-26"
+        },
+        "weeklyReview": {
+          "title": "团队周会纪要整理",
+          "meta": "AI 助手 · 04-25"
+        },
+        "nextWeekPlan": {
+          "title": "下周工作计划建议",
+          "meta": "AI 助手 · 04-24"
+        },
+        "priorityAdvice": {
+          "title": "产品需求优先级分析",
+          "meta": "AI 助手 · 04-23"
+        }
+      },
+      "composer": {
+        "label": "AI 助手输入框",
+        "placeholder": "有问题尽管问，Enter 发送，Shift + Enter 换行",
+        "attachmentsLabel": "已添加图片",
+        "add": "添加附件",
+        "mode": "思考",
+        "voice": "语音输入",
+        "tools": {
+          "attach": "添加附件",
+          "folder": "选择文件夹",
+          "tools": "工具",
+          "magic": "智能增强",
+          "ideas": "提示建议"
+        }
+      }
+    },
+    "floating": {
+      "title": "AI 助手",
+      "subtitle": "有什么可以帮你的吗？",
+      "realSubtitle": "已连接真实模型能力",
+      "open": "打开 AI 助手",
+      "openFullPage": "进入完整 AI 页面",
+      "enterWorkspace": "进入 AI 助手页面",
+      "placeholder": "有什么问题尽管问我...",
+      "realIntro": "可在 mini 窗口直接对话，也可以进入完整 AI 助手页面继续处理。",
+      "you": "我 · 22:30",
+      "assistantMeta": "AI 助手 · 22:30",
+      "sampleQuestion": "帮我总结一下今天的工作任务进度",
+      "sampleAnswer": {
+        "intro": "好的，以下是今天的工作任务进度总结：",
+        "total": "总任务数：3 个",
+        "progress": "进行中：1 个",
+        "done": "已完成：2 个",
+        "pending": "等待中：2 个",
+        "risk": "已延期：1 个（请立即跟进）",
+        "followup": "如需查看详细列表或筛选指定任务，请告诉我。"
+      }
+    },
+    "chat": {
+      "title": "AI 助手",
+      "subtitle": "会话历史、流式输出和图片生成",
+      "newChat": "新建聊天",
+      "settings": "模型设置",
+      "noHistory": "暂无会话",
+      "noModel": "未选择模型",
+      "renamePlaceholder": "输入会话名称",
+      "renameEmpty": "会话名称不能为空",
+      "renameFailed": "重命名失败",
+      "assistant": "AI 助手",
+      "you": "我",
+      "welcomeTitle": "开始一段 AI 对话",
+      "welcomeSubtitle": "选择模型后输入问题，回复会实时流式输出并保存到会话历史。",
+      "placeholder": "输入问题，Enter 发送，Shift + Enter 换行",
+      "imagePlaceholder": "描述要生成的图片",
+      "thinking": "正在生成回复...",
+      "generatingImage": "正在生成图片...",
+      "running": "正在运行",
+      "imageGenerated": "图片已生成",
+      "streamFailed": "生成失败",
+      "sendFailed": "发送失败",
+      "imageAttachmentPrompt": "请分析这张图片",
+      "imagesAttached": "已添加 {{count}} 张图片",
+      "imageOnly": "仅支持添加图片附件",
+      "imageTooLarge": "图片不能超过 {{size}}",
+      "attachmentLimit": "最多添加 {{count}} 张图片",
+      "removeAttachment": "移除附件",
+      "providerRequired": "请选择可用模型",
+      "imageProviderRequired": "当前 Provider 不支持图片生成",
+      "apiKeyRequired": "请先在设置中配置 API Key",
+      "copied": "已复制",
+      "copyFailed": "复制失败",
+      "imageCopied": "图片已复制",
+      "pasteFailed": "粘贴失败",
+      "nothingToPaste": "剪贴板暂无可粘贴内容",
+      "editEmpty": "编辑内容不能为空",
+      "editFailed": "编辑失败",
+      "regenerateFailed": "重新生成失败",
+      "regenerateMissingPrompt": "没有找到可重新生成的用户消息",
+      "pinFailed": "置顶操作失败",
+      "imageAddedToInput": "图片已添加到输入框",
+      "addImageToInputFailed": "添加图片失败",
+      "editedImageReady": "已将编辑后的图片添加到输入框",
+      "imageDeleted": "图片已删除",
+      "deleteImageFailed": "删除图片失败",
+      "actions": {
+        "copy": "复制",
+        "copyImage": "复制图片",
+        "editImage": "编辑图片",
+        "deleteImage": "删除图片",
+        "addImageToInput": "添加到输入框",
+        "quote": "引用",
+        "pin": "置顶",
+        "unpin": "取消置顶",
+        "selectionToolbar": "选中文本操作",
+        "saveEdit": "保存并重新生成",
+        "jumpQuote": "跳转到引用消息",
+        "scrollBottom": "跳转到底部",
+        "regenerate": "重新生成"
+      },
+      "modes": {
+        "chat": "聊天",
+        "image": "图片"
+      },
+      "status": {
+        "pending": "等待中",
+        "streaming": "生成中",
+        "completed": "已完成",
+        "failed": "失败",
+        "cancelled": "已停止"
+      },
+      "streamingStatus": {
+        "idle": "空闲",
+        "streaming": "流式输出",
+        "image": "图片生成",
+        "error": "异常"
+      }
+    },
+    "imageViewer": {
+      "previous": "上一张图片",
+      "next": "下一张图片",
+      "counter": "{{current}} / {{total}}",
+      "zoomIn": "放大",
+      "zoomOut": "缩小",
+      "fit": "适配窗口",
+      "deleteConfirmTitle": "删除图片",
+      "deleteConfirmContent": "删除后，这张历史图片会从当前会话中移除。"
+    },
+    "imageEditor": {
+      "loading": "正在载入图片...",
+      "loadFailed": "图片载入失败",
+      "finish": "完成并添加",
+      "undo": "上一步",
+      "redo": "下一步",
+      "delete": "删除",
+      "deleteSelected": "删除选中标注",
+      "color": "标注颜色",
+      "textPrompt": "输入标注文字",
+      "textPlaceholder": "文字",
+      "saveFailed": "图片导出失败，请重试",
+      "unsavedChanges": "编辑内容尚未保存，确定要离开吗？",
+      "tools": {
+        "select": "选择",
+        "arrow": "箭头",
+        "line": "直线",
+        "circle": "画圆",
+        "text": "文字",
+        "number": "序号"
+      }
+    },
+    "settings": {
+      "title": "AI 模型",
+      "description": "管理和配置文本与图像模型，以及其数据提供商。",
+      "providerTitle": "提供商",
+      "providerManagement": "Provider 管理",
+      "providerManagementDescription": "配置和管理可用的模型供应商及其模型。",
+      "providers": "Provider",
+      "defaultTextModel": "默认文本模型",
+      "defaultTextModelDescription": "设置用于生成和处理文本的默认模型。",
+      "defaultImageModel": "默认图片模型",
+      "defaultImageModelDescription": "设置用于生成和处理图像的默认模型。",
+      "addProvider": "添加 Provider",
+      "saveChanges": "保存更改",
+      "addCustomProvider": "Add Custom Provider",
+      "addCustomAcpProvider": "Add Custom ACP Provider",
+      "customProviderName": "自定义 Provider",
+      "customAcpProviderName": "自定义 ACP Provider",
+      "configured": "已配置",
+      "notConfigured": "未配置",
+      "enabled": "启用中",
+      "disabled": "已停用",
+      "searchProviderPlaceholder": "搜索 Provider...",
+      "providerName": "Provider 名称",
+      "providerType": "Provider 类型",
+      "baseUrl": "Base URL",
+      "baseUrlOptional": "Base URL（可选）",
+      "baseUrlHelp": "留空时使用 {{provider}} 默认 API 端点",
+      "apiEndpoint": "API 代理端点",
+      "apiKeyHelp": "从 {{provider}} 控制台获取 API Key",
+      "advanced": "高级",
+      "defaultModels": "默认模型",
+      "defaultModelGroup": "默认模型组",
+      "providerSummary": "{{provider}} 模型，包括 {{models}}",
+      "apiKey": "API Key",
+      "models": "模型",
+      "fetchModels": "获取",
+      "searchModelsPlaceholder": "搜索模型...",
+      "showingModels": "显示 {{count}} 个模型（启用优先）",
+      "modelContextUnknown": "未知",
+      "noModels": "暂无模型，点击获取加载",
+      "modelLists": "模型列表",
+      "savedStatus": "所有更改已保存",
+      "textModels": "文本模型",
+      "imageModels": "图片模型",
+      "apiKeyPlaceholder": "输入 API Key",
+      "apiKeyConfiguredPlaceholder": "已配置 API Key",
+      "saveApiKey": "保存 Key",
+      "updateApiKey": "更新",
+      "deleteApiKey": "删除 Key",
+      "test": "测试连接",
+      "messages": {
+        "saved": "AI 设置已保存",
+        "saveFailed": "AI 设置保存失败",
+        "apiKeyRequired": "请输入 API Key",
+        "secretSaved": "API Key 已加密保存",
+        "secretSaveFailed": "API Key 保存失败",
+        "secretLoadFailed": "API Key 读取失败",
+        "secretDeleted": "API Key 已删除",
+        "secretDeleteFailed": "API Key 删除失败",
+        "modelsFetched": "已获取 {{count}} 个模型",
+        "modelsFetchFailed": "模型获取失败",
+        "testSuccess": "连接测试成功",
+        "testFailed": "连接测试失败"
+      }
+    }
+  },
+  "tools": {
+    "title": "工具",
+    "description": "真实协议连接、本地目录浏览和传输队列统一收敛到这里。",
+    "tabs": {
+      "fileAssistant": "文件助手",
+      "comingSoon": "更多工具"
+    },
+    "empty": {
+      "comingSoon": "后续工具将在这里继续接入。"
+    },
+    "fileAssistant": {
+      "hero": {
+        "title": "局域网助手",
+        "searchPlaceholder": "搜索文件或站点...",
+        "syncBrowse": "同步浏览",
+        "switchSite": "切换站点",
+        "siteManager": "站点管理"
+      },
+      "sidebar": {
+        "title": "站点管理",
+        "searchPlaceholder": "搜索站点或地址",
+        "sortByName": "按名称排序",
+        "sortByRecent": "按最近使用排序"
+      },
+      "siteManager": {
+        "title": "站点管理",
+        "searchPlaceholder": "搜索站点...",
+        "myComputer": "我的电脑",
+        "quickConnect": "快速连接",
+        "quickConnectEntry": "快速连接站点",
+        "recentSites": "最近站点",
+        "continueSetup": "继续配置",
+        "emptyQuickConnect": "还没有可快速连接的站点",
+        "groupSiteCount": "{{count}} 个站点",
+        "emptyGroup": "该分组下还没有站点",
+        "newGroupTitle": "新建分组",
+        "groupNamePlaceholder": "请输入分组名称",
+        "deleteGroup": "删除组",
+        "deleteGroupTitle": "删除站点组",
+        "deleteGroupDescription": "删除“{{name}}”会同时删除该组下的全部站点。",
+        "footer": {
+          "newSite": "新建站点(S)",
+          "newGroup": "新建组(G)",
+          "connect": "连接(C)"
+        }
+      },
+      "settings": {
+        "title": "设置",
+        "lanTitle": "局域网助手设置",
+        "syncShortcut": "同步浏览切换快捷键",
+        "syncShortcutHint": "设置后可一键开关同步浏览；不需要可以留空。",
+        "shortcutPlaceholder": "点击后按组合键",
+        "shortcutCaptureHint": "Delete / Backspace 可清空",
+        "clearShortcut": "清空",
+        "shortcutInvalid": "请输入有效的组合快捷键（如 CTRL+SHIFT+S）",
+        "shortcutSaved": "同步浏览快捷键已保存",
+        "simpleMode": "简单模式",
+        "simpleSiteTitle": "新建站点",
+        "advancedMode": "高级设置",
+        "sections": {
+          "assistant": "局域网助手",
+          "sites": "站点管理"
+        }
+      },
+      "syncBrowse": {
+        "pathMismatchTitle": "路径无法同步",
+        "pathMismatchDescription": "当前目录不在站点配置的同步路径下，可关闭同步浏览后继续单独浏览。",
+        "createMissingTitle": "同步目录不存在",
+        "createMissingDescription": "目标路径 {{path}} 不存在。你可以直接创建文件夹、返回到最近可同步的上级目录，或者关闭同步浏览。",
+        "createFolder": "创建文件夹",
+        "goToParent": "返回上级目录",
+        "closeSync": "关闭同步"
+      },
+      "transferConflict": {
+        "title": "发现同名文件",
+        "uploadDescription": "远端已存在同名文件：{{path}}。请选择本次传输的处理方式。",
+        "downloadDescription": "本地已存在同名文件：{{path}}。请选择本次传输的处理方式。",
+        "overwrite": "覆盖",
+        "overwriteAll": "全部覆盖",
+        "skip": "跳过",
+        "skipAll": "全部跳过",
+        "remaining": "后续还有 {{count}} 个冲突文件可沿用该决定。"
+      },
+      "panels": {
+        "local": "本地文件",
+        "remote": "远端文件"
+      },
+      "paneActions": {
+        "back": "后退",
+        "expand": "展开",
+        "collapse": "收缩",
+        "forward": "前进",
+        "up": "上级目录"
+      },
+      "statusHint": {
+        "watching": "正在监听局域网中的共享设备...",
+        "notConnected": "连接站点后浏览远端文件"
+      },
+      "configTabs": {
+        "general": "常规",
+        "options": "选项",
+        "connection": "连接",
+        "transfer": "传输",
+        "ftp": "FTP",
+        "bookmarks": "书签",
+        "stats": "统计"
+      },
+      "fields": {
+        "siteName": "站点名",
+        "connectionType": "连接类型",
+        "host": "地址",
+        "port": "端口",
+        "loginType": "登录类型",
+        "username": "用户名",
+        "password": "密码",
+        "remotePath": "远程路径",
+        "localPath": "本地路径",
+        "proxyMode": "代理服务器",
+        "timezone": "时区",
+        "comment": "注释",
+        "encoding": "编码",
+        "retryCount": "重试次数",
+        "readyTimeoutMs": "握手超时(ms)",
+        "concurrentTransfers": "并发传输数",
+        "keepAliveSeconds": "保活秒数",
+        "connectTimeoutMs": "连接超时(ms)",
+        "initialDirectory": "初始目录",
+        "transferMode": "传输模式"
+      },
+      "loginType": {
+        "normal": "普通",
+        "anonymous": "匿名",
+        "askPassword": "询问密码"
+      },
+      "proxyMode": {
+        "global": "使用全局设置",
+        "direct": "直接连接"
+      },
+      "actions": {
+        "connect": "连接",
+        "disconnect": "断开",
+        "openLocalDirectory": "打开目录",
+        "revealLocalEntry": "定位文件",
+        "upload": "上传",
+        "download": "下载",
+        "newDirectory": "新建目录",
+        "newLocalDirectory": "新建本地目录",
+        "newRemoteDirectory": "新建远端目录",
+        "rename": "重命名",
+        "renameLocal": "重命名本地",
+        "renameRemote": "重命名远端",
+        "delete": "删除",
+        "deleteLocal": "删除本地",
+        "deleteRemote": "删除远端",
+        "chooseLocal": "选择本地目录",
+        "browse": "浏览",
+        "goUp": "返回上级",
+        "useCurrentLocal": "使用当前目录",
+        "useCurrentRemote": "使用当前目录",
+        "browseRemote": "浏览远端路径",
+        "addBookmark": "添加书签",
+        "newFile": "新建文件",
+        "newLocalFile": "新建本地文件",
+        "newRemoteFile": "新建远端文件",
+        "move": "移动",
+        "showHiddenFiles": "显示隐藏文件",
+        "hideHiddenFiles": "隐藏隐藏文件",
+        "enableTimestampPreserve": "启用时间戳保留",
+        "disableTimestampPreserve": "关闭时间戳保留"
+      },
+      "favorites": {
+        "title": "收藏",
+        "count": "{{count}} 个收藏",
+        "sections": {
+          "pinned": "置顶",
+          "recent": "最近添加",
+          "folders": "文件夹",
+          "files": "文件"
+        },
+        "status": {
+          "missing": "路径失效"
+        },
+        "actions": {
+          "open": "打开",
+          "pin": "置顶",
+          "unpin": "取消置顶",
+          "reveal": "在本地文件区显示",
+          "copyToCurrent": "复制到当前目录",
+          "renameAlias": "重命名别名",
+          "remove": "取消收藏",
+          "menu": "更多操作"
+        },
+        "empty": {
+          "title": "拖入文件或文件夹到这里收藏",
+          "description": "支持从本地文件区直接拖入，也支持从系统外部拖入。",
+          "noPinnedItems": "暂无置顶收藏",
+          "noRecentItems": "暂无最近添加",
+          "noFolderItems": "暂无收藏文件夹",
+          "noFileItems": "暂无收藏文件"
+        },
+        "messages": {
+          "added": "已添加 {{count}} 个收藏",
+          "missing": "该收藏对应的本地路径已不存在",
+          "copiedToCurrent": "已复制 {{count}} 个收藏到当前目录",
+          "partiallyCopied": "已复制 {{copied}} 个，另有 {{failed}} 个失败",
+          "copyFailed": "复制收藏到当前目录失败",
+          "enterAlias": "请输入收藏别名"
+        }
+      },
+      "localPathMenu": {
+        "pinCurrent": "固定当前路径",
+        "chooseDirectory": "系统选择目录",
+        "systemDrives": "系统盘符",
+        "shortcutSection": "我的快捷路径",
+        "emptyDrives": "未检测到可用盘符",
+        "emptyShortcuts": "暂无固定路径",
+        "messages": {
+          "shortcutAdded": "已固定当前路径",
+          "shortcutExists": "该路径已固定",
+          "shortcutRemoved": "已移除固定路径"
+        }
+      },
+      "contextMenu": {
+        "open": "打开",
+        "reveal": "打开所在目录",
+        "pinToShortcut": "固定到快捷路径",
+        "copy": "复制副本",
+        "rename": "重命名",
+        "delete": "删除",
+        "copyPath": "复制路径",
+        "download": "下载",
+        "customName": "自定义名称"
+      },
+      "pathMenu": {
+        "copy": "复制",
+        "delete": "删除"
+      },
+      "placeholders": {
+        "remotePath": "建议填写站点远端根目录，例如 /设计部",
+        "localPath": "建议填写本地同步根目录，例如 E:\\Jobs\\Molds"
+      },
+      "table": {
+        "name": "名称",
+        "type": "类型",
+        "size": "大小",
+        "modifiedAt": "修改时间",
+        "actions": "操作"
+      },
+      "entry": {
+        "directory": "文件夹",
+        "file": "文件",
+        "symlink": "链接",
+        "unknown": "未知"
+      },
+      "diff": {
+        "legendLabel": "本地与远端文件时间差异",
+        "older": "较旧",
+        "newer": "较新",
+        "equal": "时间一致"
+      },
+      "preview": {
+        "title": "快速查看",
+        "loadingText": "正在加载预览内容…",
+        "emptyText": "该文件暂无可展示的文本内容。",
+        "fields": {
+          "source": "来源",
+          "path": "路径",
+          "size": "大小",
+          "type": "类型",
+          "preview": "预览状态"
+        },
+        "kind": {
+          "directory": "文件夹",
+          "image": "图片",
+          "pdf": "PDF 文档",
+          "text": "文本内容",
+          "code": "代码文件",
+          "json": "JSON 数据",
+          "spreadsheet": "表格文档",
+          "document": "Word 文档",
+          "audio": "音频",
+          "video": "视频",
+          "fallback": "系统打开",
+          "binary": "二进制文件"
+        },
+        "actions": {
+          "openDefault": "使用系统默认程序打开",
+          "enterDirectory": "进入目录"
+        },
+        "directory": {
+          "title": "此项为文件夹",
+          "localDescription": "当前平台不展示文件夹内容预览，可继续用默认程序打开或直接进入目录。",
+          "remoteDescription": "远端文件夹暂不提供空格快速查看，请直接进入目录浏览。",
+          "count": "共 {{count}} 项",
+          "empty": "该目录下暂无可预览的文件或文件夹。",
+          "truncated": "仅展示前 200 项"
+        },
+        "spreadsheet": {
+          "range": "{{rows}} 行 · {{columns}} 列",
+          "truncated": "已按预览上限截断",
+          "empty": "该表格当前没有可展示的数据。"
+        },
+        "document": {
+          "empty": "该文档未提取到可展示的正文内容。"
+        },
+        "json": {
+          "tree": "树形",
+          "code": "源码",
+          "searchPlaceholder": "搜索 key 或值",
+          "truncated": "该 JSON 体积较大，树形模式已关闭，仅保留只读源码预览。",
+          "empty": "当前筛选条件下没有匹配的 JSON 内容。"
+        },
+        "binary": {
+          "extractedText": "可识别文本片段",
+          "hex": "十六进制预览"
+        },
+        "pdf": {
+          "previousPage": "上一页",
+          "nextPage": "下一页",
+          "zoomIn": "放大",
+          "zoomOut": "缩小",
+          "page": "页码"
+        },
+        "messages": {
+          "loadFailed": "预览加载失败",
+          "missingLocalFile": "未找到可预览的本地文件。",
+          "missingRemoteSite": "远端预览缺少站点信息。",
+          "pdfFallback": "当前环境无法直接嵌入 PDF，请使用系统默认程序打开。",
+          "truncated": "当前文件已按安全阈值截断预览",
+          "systemOpenTitle": "该格式暂使用系统默认程序打开",
+          "systemOpenOnly": "当前版本优先对常见 Windows 生产格式做内嵌预览，旧版 Office 二进制格式会回退到系统默认程序。",
+          "textTruncated": "仅展示前一段文本内容，避免大文件拖慢快速预览。"
+        }
+      },
+      "workbench": {
+        "view": "查看",
+        "source": "源码",
+        "preview": "预览",
+        "split": "分栏",
+        "saveAs": "另存为",
+        "saving": "正在保存",
+        "saved": "已保存",
+        "savedState": "无未保存修改",
+        "unsaved": "有未保存修改",
+        "hideInfo": "收起信息",
+        "showInfo": "显示信息",
+        "mode": "模式",
+        "viewMode": "查看",
+        "editMode": "编辑",
+        "saveError": "保存错误",
+        "saveFailed": "保存失败",
+        "exported": "已导出",
+        "exportFailed": "导出失败",
+        "emptyFile": "文件为空，无法生成应用内视图。",
+        "unsavedTitle": "文件尚未保存",
+        "unsavedDescription": "关闭前需要处理当前修改。",
+        "saveAndClose": "保存并关闭",
+        "discard": "放弃修改",
+        "conflictTitle": "远端文件已变化",
+        "conflictDescription": "远端文件在打开后发生变化，直接保存会覆盖远端版本。",
+        "overwriteRemote": "覆盖远端",
+        "media": {
+          "start": "开始(秒)",
+          "end": "结束(秒)",
+          "mute": "静音",
+          "rotate": "旋转",
+          "export": "导出"
+        }
+      },
+      "queue": {
+        "title": "传输日志",
+        "expand": "展开日志",
+        "collapse": "收起日志",
+        "direction": "方向",
+        "source": "来源",
+        "target": "目标",
+        "status": "状态",
+        "progress": "进度",
+        "operationTime": "操作时间",
+        "taskName": "任务名称",
+        "transferSize": "传输大小",
+        "currentStatus": "当前状态",
+        "upload": "上传",
+        "download": "下载",
+        "uploadTask": "正在上传 {{name}} 到远程主机",
+        "downloadTask": "下载 {{name}} 从远程主机",
+        "currentUploadSummary": "正在上传 {{count}} 个文件到远端...",
+        "currentDownloadSummary": "正在下载 {{count}} 个文件到本地...",
+        "cancelTransfer": "取消传输",
+        "statuses": {
+          "pending": "等待中",
+          "running": "传输中",
+          "completed": "已完成",
+          "skipped": "已跳过",
+          "failed": "失败",
+          "cancelled": "已取消",
+          "interrupted": "已中断"
+        }
+      },
+      "trust": {
+        "title": "确认主机指纹",
+        "description": "当前主机 {{host}} 的证书或指纹尚未信任，确认后将保存到本机。"
+      },
+      "bookmarks": {
+        "defaultName": "书签 {{count}}"
+      },
+      "stats": {
+        "createdAt": "创建时间",
+        "updatedAt": "更新时间",
+        "lastConnectedAt": "最近连接",
+        "connectCount": "连接次数"
+      },
+      "messages": {
+        "selectSiteFirst": "请先选择一个站点",
+        "connectFailed": "连接失败：{{message}}",
+        "connected": "连接成功",
+        "disconnected": "已断开连接",
+        "testSuccess": "测试连接成功",
+        "testFailed": "测试连接失败：{{message}}",
+        "saved": "配置已保存",
+        "queueCreated": "已加入传输队列",
+        "selectEntryFirst": "请先选择条目",
+        "openLocalFailed": "打开本地目录或文件失败",
+        "revealLocalFailed": "定位本地文件失败",
+        "localCopyCreated": "已创建本地副本",
+        "localCopyFailed": "创建本地副本失败：{{message}}",
+        "pathCopied": "路径已复制",
+        "pathSelectionCopied": "已复制选中的地址",
+        "pathCopyFailed": "复制路径失败",
+        "entriesCopied": "已复制 {{count}} 个条目",
+        "entriesPasted": "已粘贴 {{count}} 个条目",
+        "pasteFailed": "粘贴失败",
+        "nothingToPaste": "当前没有可粘贴的条目",
+        "remotePasteUnsupported": "远端暂不支持在同一侧直接粘贴复制，请改为粘贴到本地或使用上传/下载。",
+        "remotePreviewFailed": "远端预览准备失败：{{message}}",
+        "navigateFailed": "地址跳转失败：{{message}}",
+        "revealRemoteFailed": "打开远端对象所在目录失败",
+        "revealRemoteUnavailable": "当前远端对象没有可打开的本地目录",
+        "directoryCreated": "目录已创建",
+        "fileCreated": "文件已创建",
+        "moveCompleted": "移动完成",
+        "syncBrowseEnabled": "已开启同步浏览",
+        "syncBrowseDisabled": "已关闭同步浏览",
+        "enterDirectoryName": "请输入目录名称",
+        "enterFileName": "请输入文件名",
+        "enterNewName": "请输入新名称",
+        "renameFailed": "重命名失败",
+        "droppedPathUnavailable": "{{count}} 个拖入条目无法读取本地路径，已跳过",
+        "confirmDelete": "确定删除选中的 {{count}} 个条目吗？",
+        "confirmRemoteDeleteTitle": "确认删除远端共享文件",
+        "confirmRemoteDelete": "远端文件属于共享目录，删除后会影响其他用户。确定删除选中的 {{count}} 个条目吗？",
+        "confirmRemoteMoveTitle": "确认移动远端共享文件",
+        "confirmRemoteMove": "远端文件属于共享目录，移动后会影响其他用户的访问路径。确定移动选中的 {{count}} 个条目吗？",
+        "noHost": "未填写地址"
+      },
+      "empty": {
+        "title": "文件助手",
+        "description": "先创建或选择一个站点，再发起真实 FTP / FTPS / SFTP 连接。",
+        "sites": "暂无站点",
+        "selectSite": "请选择一个站点查看配置",
+        "connectFirst": "先连接站点后再浏览远端目录",
+        "bookmarks": "暂无书签"
+      }
+    }
   },
   "settings": "软件设置",
   "theme": "主题",
@@ -49,7 +937,242 @@
   "security": "安全设置",
   "user": "用户",
   "appearance": "外观",
+  "settingsPage": {
+    "sidebar": {
+      "appearance": "外观与语言",
+      "workspace": "工作台",
+      "ai": "AI 模型",
+      "serverEntry": "服务器入口",
+      "app": "应用",
+      "data": "数据",
+      "storage": "存储",
+      "agents": "Agents"
+    },
+    "footer": {
+      "savedStatus": "所有更改已保存"
+    },
+    "workspace": {
+      "title": "工作台",
+      "subtitle": "一个工作台对应一套连接与业务入口。",
+      "manageServerEntries": "管理服务器入口",
+      "current": "当前工作台",
+      "description": "工作台会承载当前服务器的全部业务导航。顶部侧边栏入口与这里使用同一套图标与状态标识，便于用户快速辨认。",
+      "activeTag": "当前使用",
+      "stats": {
+        "total": "工作台总数",
+        "local": "本机工作台",
+        "remote": "远程工作台"
+      }
+    },
+    "serverEntry": {
+      "title": "工作台连接",
+      "subtitle": "一个工作台对应一个连接。",
+      "currentWorkspace": "当前工作台",
+      "localIps": "快速填入地址",
+      "defaults": {
+        "remoteName": "远程工作台"
+      },
+      "actions": {
+        "add": "新增工作台",
+        "active": "使用中",
+        "activate": "切换",
+        "test": "测试连接"
+      },
+      "profile": {
+        "local": "本机",
+        "remote": "远程",
+        "builtIn": "默认",
+        "active": "当前使用"
+      },
+      "dialog": {
+        "createTitle": "新增工作台",
+        "editTitle": "编辑工作台"
+      },
+      "form": {
+        "name": "工作台名称",
+        "namePlaceholder": "例如：办公室",
+        "host": "地址",
+        "hostPlaceholder": "例如：192.168.1.10 或 localhost",
+        "port": "端口",
+        "icon": "图标"
+      },
+      "validation": {
+        "name": "请输入工作台名称",
+        "host": "请输入地址",
+        "port": "请输入端口",
+        "portFormat": "请输入有效端口",
+        "icon": "请选择图标"
+      },
+      "confirmDelete": {
+        "title": "删除工作台",
+        "content": "确定删除“{{name}}”吗？"
+      },
+      "messages": {
+        "created": "工作台已添加",
+        "updated": "工作台已更新",
+        "saveFailed": "保存工作台失败",
+        "deleted": "工作台已删除",
+        "deleteFailed": "删除工作台失败",
+        "testSuccess": "连接成功，后端服务可用",
+        "testFailed": "连接失败：{{message}}",
+        "testRequestFailed": "测试连接失败"
+      },
+      "icons": {
+        "desktop": "桌面",
+        "global": "全球",
+        "cloud": "云端",
+        "database": "数据",
+        "api": "接口",
+        "shield": "安全",
+        "thunderbolt": "极速",
+        "appgrid": "矩阵"
+      }
+    },
+    "appearance": {
+      "subtitle": "管理界面外观、主题模式和显示语言。",
+      "displayLanguage": "显示语言",
+      "darkShort": "夜",
+      "lightShort": "日",
+      "languages": {
+        "zhCN": "中文",
+        "enUS": "English"
+      }
+    },
+    "app": {
+      "title": "应用",
+      "subtitle": "配置启动、快捷键和窗口行为。",
+      "mainWindowShortcut": "主窗口快捷键",
+      "shortcutPlaceholder": "如 CTRL+ALT+X",
+      "resetDefault": "重置默认",
+      "clearShortcut": "清空",
+      "minimizeOnEsc": "ESC 最小化窗口",
+      "launchOnStartup": "开机启动",
+      "debugMode": "调试模式",
+      "updateTitle": "软件更新",
+      "updateStatus": "当前版本：{{version}} · {{status}}",
+      "checkForUpdates": "检查更新"
+    },
+    "data": {
+      "title": "数据",
+      "subtitle": "查看本地数据库状态并执行备份或恢复。",
+      "databaseInfo": "数据库信息",
+      "loadingDatabaseInfo": "加载中...",
+      "refreshDatabaseInfo": "刷新数据库信息",
+      "openDatabaseDirectory": "打开数据库目录",
+      "backupDatabase": "备份数据库",
+      "backup": "备份",
+      "restoreDatabase": "恢复数据库",
+      "restore": "恢复",
+      "licenseManagement": "邀请码授权",
+      "licenseDescription": "查看当前激活码、模块状态与切换记录",
+      "open": "打开"
+    },
+    "storage": {
+      "title": "存储",
+      "subtitle": "配置本机和共享文件存储位置。",
+      "storageRoot": "存储根目录",
+      "currentStoragePath": "当前存储路径：{{path}}",
+      "defaultStoragePath": "使用系统默认路径",
+      "selectDirectory": "选择目录",
+      "serverEntry": "服务器入口"
+    },
+    "confirmRestore": {
+      "title": "确认恢复数据库",
+      "intro": "恢复操作将会：",
+      "steps": {
+        "backupCurrent": "自动备份当前数据库",
+        "replaceCurrent": "用选择的备份文件替换当前数据库",
+        "restartRequired": "需要重启应用以使更改生效"
+      },
+      "irreversible": "此操作不可撤销，是否继续？",
+      "confirm": "继续恢复"
+    },
+    "confirmRestart": {
+      "title": "需要重启应用",
+      "content": "数据库已恢复，需要重启应用以加载新数据。是否立即重启？",
+      "restartNow": "立即重启",
+      "restartLater": "稍后重启"
+    },
+    "debugPasswordModal": {
+      "title": "调试模式密码验证",
+      "prompt": "请输入调试模式密码：",
+      "passwordPlaceholder": "请输入密码",
+      "warning": "开启调试模式可能影响应用性能，请谨慎使用。"
+    },
+    "messages": {
+      "debugPasswordIncorrect": "密码不正确，请重试",
+      "backupDatabaseSuccess": "数据库备份成功: {{path}}",
+      "backupDatabaseFailed": "备份数据库失败",
+      "restoreDatabaseFailed": "恢复数据库失败",
+      "openDatabaseDirectoryFailed": "打开数据库目录失败",
+      "refreshDatabaseInfoSuccess": "数据库信息已刷新",
+      "refreshDatabaseInfoFailed": "刷新数据库信息失败",
+      "settingsSavedRestart": "设置已保存，应用将在 3 秒后重启",
+      "saveSettingsFailed": "保存设置失败",
+      "shortcutInvalid": "请输入有效的组合快捷键（如 CTRL+ALT+X）",
+      "shortcutSaved": "快捷键已保存，立即生效",
+      "shortcutSaveFailed": "保存快捷键失败",
+      "selectDirectoryFailed": "选择目录失败",
+      "storageAdminOnly": "只有管理员可以修改共享存储根目录",
+      "storagePathSaved": "共享存储根目录已应用",
+      "applyStorageRootFailed": "应用共享存储根目录失败"
+    },
+    "agents": {
+      "title": "Agents",
+      "subtitle": "配置独立 Agent 的模型、快捷键与缓存。",
+      "globalSelection": "应用外滑词翻译",
+      "hookReady": "全局滑词已启用",
+      "shortcutFallback": "当前可通过快捷键触发翻译",
+      "shortcut": "全局快捷键",
+      "shortcutPlaceholder": "例如 CommandOrControl+Shift+T",
+      "defaultRule": "默认翻译方向",
+      "provider": "Provider",
+      "model": "翻译模型",
+      "cache": "翻译缓存",
+      "cacheMaxEntries": "缓存上限",
+      "saving": "正在保存",
+      "rules": {
+        "autoZhEn": "中文译英文，其他语言译中文",
+        "alwaysZh": "始终译中文",
+        "lastUsed": "沿用上次目标语言"
+      },
+      "groups": {
+        "translation": "翻译 Agents"
+      }
+    }
+  },
+  "appUpdate": {
+    "titleBar": {
+      "ready": "更新已准备好"
+    },
+    "confirm": {
+      "title": "立即更新？",
+      "content": "应用会退出以安装更新，并中断这台机器上的活动会话。"
+    },
+    "status": {
+      "idle": "未检查",
+      "checking": "检查中",
+      "downloading": "下载中",
+      "downloaded": "更新已准备好",
+      "not-available": "已是最新版本",
+      "error": "检查失败"
+    },
+    "messages": {
+      "upToDate": "已是最新版本",
+      "downloading": "正在下载更新",
+      "checkFailed": "检查更新失败",
+      "installFailed": "安装更新失败"
+    }
+  },
   "profileInformation": "个人资料信息",
+  "profilePage": {
+    "accountTier": "账号档位",
+    "tierDescriptions": {
+      "free": "免费档适合轻量使用，保留基础工作台与常规业务能力。",
+      "plus": "PLUS 档面向进阶团队，提供更完整的模块覆盖与更高效的协作体验。",
+      "pro": "PRO 档提供最完整的授权能力，适合需要全量模块与高级管理能力的团队。"
+    }
+  },
   "edit": "编辑",
   "cancel": "取消",
   "changeAvatar": "更改头像",
@@ -87,6 +1210,304 @@
   "passwordUpdateFailed": "密码更新失败",
   "verificationCodeSent": "验证码已发送到您的邮箱",
   "sendCodeFailed": "发送验证码失败",
+  "common": {
+    "actions": {
+      "add": "添加",
+      "create": "新建",
+      "edit": "编辑",
+      "rename": "重命名",
+      "delete": "删除",
+      "send": "发送",
+      "reset": "重置",
+      "search": "搜索",
+      "save": "保存",
+      "submit": "提交",
+      "cancel": "取消",
+      "retry": "重试",
+      "refresh": "刷新",
+      "confirm": "确认",
+      "close": "关闭",
+      "minimize": "最小化",
+      "stop": "停止",
+      "viewAll": "查看全部",
+      "manage": "管理",
+      "update": "更新",
+      "copy": "复制",
+      "paste": "粘贴"
+    },
+    "empty": {
+      "noData": "暂无数据",
+      "noResults": "暂无结果",
+      "noUpcomingTasks": "暂无即将到期任务",
+      "noRecentTasks": "暂无最近任务"
+    },
+    "validation": {
+      "required": "此项为必填项",
+      "pleaseEnter": "请输入{{field}}",
+      "pleaseSelect": "请选择{{field}}"
+    },
+    "status": {
+      "inProgress": "进行中",
+      "pending": "等待中",
+      "paused": "暂停中",
+      "completed": "已完成",
+      "archived": "已归档",
+      "discarded": "废弃",
+      "other": "其它",
+      "available": "可用",
+      "reserved": "预留",
+      "used": "已使用",
+      "scrapped": "报废",
+      "maintenance": "维护中",
+      "active": "启用",
+      "inactive": "停用",
+      "yes": "是",
+      "no": "否",
+      "updated": "已更新",
+      "loading": "加载中",
+      "notRequired": "无需更新",
+      "uploaded": "已上传",
+      "overdue": "已逾期",
+      "approaching": "临近",
+      "urgent": "紧急"
+    },
+    "priority": {
+      "low": "低",
+      "medium": "中",
+      "high": "高",
+      "urgent": "紧急"
+    },
+    "fields": {
+      "title": "标题",
+      "description": "描述",
+      "name": "名称",
+      "status": "状态",
+      "actions": "操作",
+      "address": "地址",
+      "notes": "备注",
+      "email": "邮箱",
+      "phone": "电话",
+      "contactName": "联系人",
+      "customerName": "客户名称",
+      "materialCode": "材料编码",
+      "materialName": "材料名称",
+      "steelType": "钢材类型",
+      "materialStandard": "材质标准",
+      "surfaceTreatment": "表面处理",
+      "density": "密度",
+      "unitPrice": "单价",
+      "supplier": "供应商",
+      "updatedAt": "更新时间",
+      "requiredCompletionAt": "要求完成时间",
+      "lastUpdated": "上次更新"
+    },
+    "time": {
+      "noDeadline": "无截止日期"
+    }
+  },
+  "myChat": {
+    "searchPlaceholder": "搜索会话",
+    "searchConversationPlaceholder": "搜索当前聊天记录",
+    "searchConversationEmpty": "输入关键词后显示当前聊天中的命中结果",
+    "searchConversationNoHistory": "暂无聊天记录",
+    "loadingHistory": "正在加载聊天记录…",
+    "searching": "正在搜索…",
+    "searchFindInChat": "定位到聊天",
+    "searchShortcut": "Ctrl K",
+    "searchSections": {
+      "conversations": "会话",
+      "contacts": "联系人",
+      "groups": "群聊",
+      "messages": "聊天记录"
+    },
+    "searchCategories": {
+      "all": "全部",
+      "files": "文件",
+      "media": "图片视频",
+      "links": "链接",
+      "music": "音乐",
+      "miniPrograms": "小程序",
+      "channels": "频道",
+      "date": "日期"
+    },
+    "filters": {
+      "all": "全部",
+      "unread": "未读",
+      "flagged": "标记"
+    },
+    "emptyTitle": "选择一个会话",
+    "emptyDescription": "会话列表、消息区和输入面板已经按新的聊天工作区重构。",
+    "chatMissing": "聊天不存在",
+    "groupMissing": "群聊不存在",
+    "online": "在线",
+    "memberCount": "{{count}} 人",
+    "chatType": {
+      "private": "私聊",
+      "group": "群聊"
+    },
+    "header": {
+      "search": "搜索聊天记录",
+      "call": "语音通话",
+      "video": "视频通话",
+      "addMember": "添加成员",
+      "more": "更多"
+    },
+    "actions": {
+      "pin": "置顶聊天",
+      "unpin": "取消置顶",
+      "mute": "消息免打扰",
+      "unmute": "取消免打扰"
+    },
+    "create": {
+      "groupChat": "发起群聊",
+      "note": "新建笔记"
+    },
+    "confirm": {
+      "deleteChatTitle": "删除聊天",
+      "deleteChatContent": "确定要删除与“{{name}}”的聊天记录吗？此操作不可恢复。"
+    },
+    "dropUpload": "松开鼠标上传文件",
+    "resizeSidebar": "拖拽调整侧栏宽度，双击恢复默认",
+    "resizeInput": "拖拽调整输入区高度，双击恢复默认",
+    "inputPlaceholder": "输入消息…",
+    "groupInputPlaceholder": "输入群聊消息…",
+    "inputHint": "Enter 发送，Shift+Enter 换行",
+    "groupDissolved": "该群聊已解散",
+    "historyMessage": "历史消息",
+    "replyTo": "回复 {{name}}",
+    "previewImage": "预览",
+    "defaultFolderName": "文件夹",
+    "tools": {
+      "emoji": "表情",
+      "file": "文件",
+      "folder": "文件夹",
+      "reference": "引用数据"
+    },
+    "loadingEarlier": "正在加载更早消息…",
+    "loadEarlierHint": "上滑可加载更早消息",
+    "scrollToBottom": "回到底部",
+    "multiForwardSelected": "已选 {{count}} 条消息",
+    "cancelMultiSelect": "取消多选",
+    "forward": "转发"
+  },
+  "dashboard": {
+    "title": "工作任务概览",
+    "subtitle": "实时监控任务进度、状态分布及预警信息",
+    "lastUpdated": "上次更新",
+    "navigateToTasks": "任务管理",
+    "sections": {
+      "statusDistribution": "任务状态分布",
+      "priorityDistribution": "优先级分布",
+      "dueSoon": "即将到期",
+      "recentTasks": "最近更新任务"
+    },
+    "metrics": {
+      "totalTasks": "总任务数",
+      "completionRate": "完成率",
+      "inProgress": "进行中",
+      "pending": "等待中",
+      "upcomingDeadline": "本周即将到期",
+      "needsAttention": "需优先处理",
+      "overdue": "已逾期",
+      "followUpNow": "请立即跟进"
+    },
+    "empty": {
+      "noData": "暂无数据",
+      "noDueSoon": "没有即将到期的任务"
+    },
+    "table": {
+      "taskTitle": "任务标题",
+      "status": "状态",
+      "priority": "优先级",
+      "requiredCompletionAt": "要求完成时间",
+      "updatedAt": "更新时间"
+    }
+  },
+  "customers": {
+    "searchPlaceholder": "搜索客户名称或联系人",
+    "addCustomer": "添加客户",
+    "editCustomer": "编辑客户",
+    "deleteTitle": "确定要删除此客户吗？",
+    "deleteContent": "此操作无法撤销。"
+  },
+  "jobTasks": {
+    "taskStatusUpdatedTo": "任务状态已更新为{status}",
+    "actions": {
+      "taskPool": "任务池",
+      "quickStatus": "快速修改状态"
+    },
+    "confirm": {
+      "deleteTitle": "确认删除",
+      "deleteContent": "您确定要删除这条任务吗？此操作无法撤销。"
+    },
+    "feedback": {
+      "deleteSuccess": "任务删除成功"
+    },
+    "overview": {
+      "today": "今天",
+      "tomorrow": "明天",
+      "later": "后续",
+      "afterDate": "{{date}}后",
+      "upcomingDeadlineTitle": "即将到期",
+      "emptyUpcomingDeadline": "暂无即将到期任务",
+      "emptyToday": "今日暂无计划任务",
+      "emptyTomorrow": "明日暂无计划任务",
+      "emptyLater": "后续暂无计划任务",
+      "taskPoolTitle": "未安排任务",
+      "taskPoolHint": "左右滑动浏览，拖到目标列即可",
+      "taskPoolEmpty": "当前筛选结果里的任务都已经进入三列了",
+      "attachments": "附件",
+      "switchToTable": "切换任务表格",
+      "switchToCards": "切换卡片预览"
+    },
+    "deadline": {
+      "expiredToday": "今日已过期",
+      "expiredDays": "已过期{count}天",
+      "remainingMinutes": "剩余{count}分钟",
+      "remainingHours": "剩余{count}小时",
+      "remainingOneDay": "剩余1天",
+      "remainingDays": "剩余{count}天",
+      "dueSoon": "即将到期"
+    },
+    "status": {
+      "inProgress": "进行中",
+      "pending": "等待中",
+      "paused": "暂停中",
+      "completed": "完成",
+      "archived": "已归档",
+      "discarded": "废弃",
+      "other": "其它"
+    },
+    "productUpdate": {
+      "updated": "已更新",
+      "notRequired": "无需更新",
+      "pending": "待更新"
+    },
+    "drawingUpload": {
+      "pending": "待上传",
+      "uploaded": "已上传"
+    },
+    "taskType": {
+      "moldModification": "改模",
+      "newMold": "新模",
+      "product": "产品",
+      "other": "其它"
+    }
+  },
+  "steels": {
+    "title": "钢料管理",
+    "searchPlaceholder": "搜索材料编码或名称",
+    "addSteel": "添加钢料",
+    "editSteel": "编辑钢料",
+    "deleteTitle": "确定要删除此钢料吗？",
+    "deleteContent": "此操作无法撤销。",
+    "selectSteelType": "选择或输入钢材类型",
+    "selectStatus": "请选择状态",
+    "selectSupplier": "请选择供应商",
+    "densityUnit": "密度 (g/cm³)",
+    "unitPriceUnit": "单价 (¥)",
+    "surfaceTreatmentPlaceholder": "请输入表面处理方式"
+  },
   "backendCronTask": {
     "taskName": "任务名称",
     "pleaseEnterTaskName": "请输入任务名称",
@@ -231,35 +1652,6 @@
     "pleaseSelectCategory": "请选择分类",
     "unknown": "未知"
   },
-  "steels": {
-    "title": "钢料管理",
-    "materialCode": "材料编码",
-    "materialName": "材料名称",
-    "steelType": "钢材类型",
-    "density": "密度",
-    "materialStandard": "材质标准",
-    "surfaceTreatment": "表面处理",
-    "unitPrice": "单价",
-    "status": "状态",
-    "notes": "备注",
-    "active": "启用",
-    "inactive": "停用",
-    "supplier": "供应商",
-    "addSteel": "添加钢料",
-    "editSteel": "编辑钢料",
-    "deleteSteel": "删除钢料",
-    "confirmDeleteSteel": "确定要删除此钢料吗？",
-    "steelCreated": "钢料创建成功",
-    "steelUpdated": "钢料更新成功",
-    "steelDeleted": "钢料删除成功",
-    "pleaseEnterMaterialCode": "请输入材料编码",
-    "pleaseEnterMaterialName": "请输入材料名称",
-    "available": "可用",
-    "reserved": "预留",
-    "used": "已使用",
-    "scrapped": "报废",
-    "maintenance": "维护中"
-  },
   "suppliers": {
     "title": "供应商管理",
     "name": "供应商名称",
@@ -286,5 +1678,67 @@
     "supplierDeleted": "供应商删除成功",
     "pleaseEnterSupplierName": "请输入供应商名称",
     "searchSupplierNameOrContact": "搜索供应商名称或联系人"
+  },
+  "translationAgent": {
+    "title": "翻译 Agent",
+    "source": "原文",
+    "result": "译文",
+    "sourcePlaceholder": "输入或粘贴要翻译的内容",
+    "resultPlaceholder": "译文会显示在这里",
+    "autoDetect": "自动识别",
+    "cacheHit": "缓存命中",
+    "languagePair": "{{source}} → {{target}}",
+    "languages": {
+      "auto": "自动",
+      "zh-CN": "中文",
+      "en-US": "英文",
+      "ja-JP": "日文",
+      "ko-KR": "韩文",
+      "zhCN": "中文",
+      "enUS": "英文",
+      "jaJP": "日文",
+      "koKR": "韩文"
+    },
+    "actions": {
+      "translate": "翻译",
+      "translating": "翻译中",
+      "pin": "置顶",
+      "openFullPage": "打开完整页面",
+      "oneClickTranslate": "一键翻译",
+      "swap": "切换语言",
+      "copySource": "复制原文",
+      "clearSource": "清空原文",
+      "copyResult": "复制译文",
+      "speakResult": "朗读译文"
+    },
+    "history": {
+      "title": "记录",
+      "search": "搜索记录",
+      "empty": "暂无翻译记录",
+      "clear": "清空翻译记录",
+      "delete": "删除记录",
+      "loadMore": "查看更多记录"
+    },
+    "chat": {
+      "newTranslation": "新建翻译",
+      "searchTranslation": "搜索翻译",
+      "noHistory": "暂无翻译会话",
+      "recent": "最近",
+      "heroTitle": "翻译 Agent",
+      "heroSubtitle": "输入文本，选择目标语言，专注获得译文",
+      "composerLabel": "翻译输入框"
+    },
+    "messages": {
+      "attachmentsTextOnly": "当前仅翻译文本，附件已保留在会话中"
+    },
+    "errors": {
+      "modelRequired": "请先配置可用的翻译模型",
+      "failed": "翻译失败",
+      "textRequired": "请输入要翻译的文本"
+    },
+    "subtitle": "智能翻译，精准高效",
+    "sourceLanguage": "源语言",
+    "targetLanguage": "目标语言",
+    "aiNotice": "内容由 AI 生成，请注意甄别信息准确性"
   }
 }

@@ -2,36 +2,163 @@
 
 ## 项目结构
 
-- 使用 vite + react + antd 开发
-  - 参考 [ant-design](https://ant-design.antgroup.com/components/overview-cn/)
+这是一个基于 Electron 的桌面应用程序，集成了前端、后端和数据库：
+
+### 技术栈
+
+- **前端**: Vite + React + TypeScript + Ant Design
+- **后端**: Express + SQLite + TypeScript
+- **桌面**: Electron
+- **构建工具**: Vite + Electron Builder
+- **官网站点**: Docusaurus (`qiuge-helper-site/`)
+
+### 项目特点
+
+- 🚀 **一体化开发**: 一个命令启动所有服务
+- 🗄️ **内置数据库**: SQLite 数据库，无需额外配置
+- 🔧 **TypeScript**: 全栈 TypeScript 支持
+- 📱 **跨平台**: 支持 Windows、macOS、Linux
+- 🎨 **现代 UI**: 基于 Ant Design 的响应式界面
+
+### 参考文档
+
+- [Ant Design 组件库](https://ant-design.antgroup.com/components/overview-cn/)
+- [Electron 官方文档](https://www.electronjs.org/docs)
+- [Vite 构建工具](https://vitejs.dev/)
+
+## 快速开始
+
+### 环境要求
+
+- Node.js 18+
+- npm 或 yarn
+
+### 安装和运行
+
+1. **克隆项目**
+
+```bash
+git clone <repository-url>
+cd qiuge-helper
+```
+
+2. **安装依赖**
+
+```bash
+npm install
+```
+
+3. **启动开发环境**
+
+```bash
+npm run dev
+```
+
+这将同时启动：
+
+- ✅ Express 服务器 (http://localhost:3000)
+- ✅ Electron 桌面应用
+- ✅ Vite 开发服务器
+
+4. **测试 API**
+
+```bash
+# 测试用户 API
+curl http://localhost:3000/api/users
+```
 
 ## 前端
 
 ### 本地环境开发步骤
 
-安装 pnpm
-
-```bash
-npm install pnpm -g
-```
-
 安装依赖
 
 ```bash
-pnpm install
+npm install
 ```
 
-启动开发环境
+启动开发环境（同时启动前端、后端和 Electron）
 
 ```bash
-pnpm dev
+npm run dev
+```
+
+其他可用命令：
+
+```bash
+# 仅启动 React 前端（Web 模式）
+npm run react:dev
+
+# 启动 Docusaurus 宣传站（3008）
+npm run site:dev
+
+# 仅启动 Electron 开发模式（不包含服务器）
+npm run electron:watch
+
+# 生产构建
+npm run build
+
+# 构建 Docusaurus 宣传站
+npm run site:build
+
+# 预览 Docusaurus 宣传站构建产物
+npm run site:serve
+
+# 仅打包 macOS 安装包
+npm run electron:build:mac
+
+# 仅打包 Windows 安装包
+npm run electron:build:win
+
+# 生产模式启动（包含编译后的服务器）
+npm run electron:start
+
+# 准备补丁版本
+npm run release:patch
+
+# 准备指定版本
+npm run release:prepare -- 0.2.16
+
+# 推送 tag 并自动创建 GitHub Release
+npm run release:publish
 ```
 
 因为每次启动都会自动清除 node_modules/.vite 缓存，所以不需要手动清除，缺点是第一次启动较慢
 
+## 宣传站
+
+仓库根目录新增了独立的 Docusaurus 子项目 `qiuge-helper-site/`，用于官网宣传页、产品文档和更新日志。
+
+- 本地开发：`npm run site:dev`
+- 生产构建：`npm run site:build`
+- 本地预览：`npm run site:serve`
+
+该站点使用独立 `package.json`，不会影响现有 Electron/Vite 构建链路。
+
 ## 后端
 
-- 暂未定义
+### Express + SQLite 服务器
+
+项目包含一个内置的 Express 服务器，提供 RESTful API 接口：
+
+- **端口**: 3000
+- **数据库**: SQLite (local_data.db)
+- **API 端点**: `http://localhost:3000/api/users`
+
+#### 服务器功能
+
+- 用户管理 API
+- SQLite 数据库集成
+- 自动数据库初始化
+- 示例数据插入
+
+#### 开发模式
+
+服务器会在 `npm run dev` 时自动启动，使用 TypeScript 直接运行。
+
+#### 生产模式
+
+服务器会被编译为 JavaScript 并在 `npm run electron:start` 时启动。
 
 ## Git 提交规范
 
@@ -60,6 +187,7 @@ pnpm dev
 - `mod` 不确定分类的变更
 - `wip` 开发中
 - `types` 类型定义文件更改
+- `release` 版本发布
 
 ### 规范说明
 
@@ -154,3 +282,41 @@ The authentication mode affects:
 - API calls (user info fetching skipped when not needed)
 
 This dual-mode approach provides flexibility while maintaining a clean user experience in both scenarios.
+
+## 项目状态
+
+### ✅ 已完成功能
+
+- [x] Electron 桌面应用框架
+- [x] React + TypeScript 前端
+- [x] Express + SQLite 后端服务器
+- [x] 一体化开发环境配置
+- [x] 用户管理 API
+- [x] 数据库自动初始化
+- [x] 生产环境构建配置
+
+### 🚧 开发中功能
+
+- [ ] 完整的 ERP 业务模块
+- [ ] 用户认证系统
+- [ ] 数据持久化优化
+- [ ] 错误处理和日志系统
+
+### 📋 待办事项
+
+- [ ] 添加更多 API 端点
+- [ ] 实现数据模型
+- [ ] 添加单元测试
+- [ ] 完善文档
+
+## 贡献指南
+
+1. Fork 项目
+2. 创建功能分支 (`git checkout -b feature/AmazingFeature`)
+3. 提交更改 (`git commit -m 'feat: add some AmazingFeature'`)
+4. 推送到分支 (`git push origin feature/AmazingFeature`)
+5. 打开 Pull Request
+
+## 许可证
+
+本项目采用 MIT 许可证 - 查看 [LICENSE](LICENSE) 文件了解详情。

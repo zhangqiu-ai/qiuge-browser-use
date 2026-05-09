@@ -1,0 +1,19 @@
+{
+  "watch": ["local_server/src/**/*", "config/**/*"],
+  "ext": "ts,js,json",
+  "ignore": [
+    "local_server/src/**/*.test.ts",
+    "local_server/src/**/*.spec.ts",
+    "node_modules/**/*",
+    "dist/**/*",
+    "dist-electron/**/*"
+  ],
+  "exec": "tsx local_server/src/server.ts",
+  "env": {
+    "NODE_ENV": "development"
+  },
+  "delay": 1000,
+  "restartable": "rs",
+  "verbose": true,
+  "signal": "SIGTERM"
+}

@@ -1,6 +1,6 @@
 // 导入开源组件
-import { app, BrowserWindow } from "electron";
-import { fileURLToPath } from "node:url";
+import { app, BrowserWindow, dialog, net, protocol } from "electron";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
 import WinState from "electron-win-state";
 import { autoUpdater } from "electron-updater";
@@ -12,9 +12,12 @@ import {
   createTray,
   appStartRegisterShortcut,
   setupAutoUpdater,
+  serverManager,
+  initializeTranslationSelection,
 } from "./common";
 import { initializeStore, appStore } from "./stores";
 import config from "../config";
+import log from "./common/logger";
 
 // 使用类型断言扩展app对象
 interface ElectronApp extends Electron.App {
@@ -27,6 +30,19 @@ electronApp.restart = () => {
   app.relaunch();
   app.exit();
 };
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: "local-media",
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      stream: true,
+      corsEnabled: true,
+    },
+  },
+]);
 
 // 初始化退出标志
 electronApp.isQuitting = false;
@@ -48,13 +64,57 @@ process.env.APP_ROOT = path.join(__dirname, "..");
 export const VITE_DEV_SERVER_URL = process.env["VITE_DEV_SERVER_URL"];
 export const MAIN_DIST = path.join(process.env.APP_ROOT, "dist-electron");
 export const RENDERER_DIST = path.join(process.env.APP_ROOT, "dist");
-export const WEB_DIST = "http://localhost:5173";
 
 process.env.VITE_PUBLIC = VITE_DEV_SERVER_URL
   ? path.join(process.env.APP_ROOT, "public")
   : RENDERER_DIST;
 
 let win: BrowserWindow | null;
+let mainWindowRecoveryAttempt = 0;
+let lastMainWindowRecoveryAt = 0;
+
+const loadMainWindowContent = async (targetWindow: BrowserWindow) => {
+  if (VITE_DEV_SERVER_URL) {
+    await targetWindow.loadURL(VITE_DEV_SERVER_URL);
+    return;
+  }
+
+  await targetWindow.loadFile(path.join(RENDERER_DIST, "index.html"));
+};
+
+const recoverMainWindow = async (
+  reason: string,
+  details?: Record<string, unknown>,
+) => {
+  if (!win || win.isDestroyed()) {
+    log.error("主窗口恢复失败：窗口不存在或已销毁");
+    return;
+  }
+
+  const now = Date.now();
+  if (now - lastMainWindowRecoveryAt > 60_000) {
+    mainWindowRecoveryAttempt = 0;
+  }
+
+  lastMainWindowRecoveryAt = now;
+  mainWindowRecoveryAttempt += 1;
+
+  log.error(
+    `检测到主窗口渲染异常，开始恢复。reason=${reason} attempt=${mainWindowRecoveryAttempt}`,
+    details || {},
+  );
+
+  try {
+    await loadMainWindowContent(win);
+    if (!win.isVisible()) {
+      win.show();
+    }
+    win.focus();
+    log.info("主窗口渲染恢复完成");
+  } catch (error) {
+    log.error("主窗口恢复失败", error as Error);
+  }
+};
 
 // 防止应用多开
 const gotTheLock = app.requestSingleInstanceLock();
@@ -65,6 +125,7 @@ if (!gotTheLock) {
 } else {
   // 监听第二个实例的启动请求
   app.on("second-instance", () => {
+    log.warn("检测到第二个实例启动，将焦点移至现有窗口");
     // 有人试图运行第二个实例，我们应该关注我们的窗口
     if (win) {
       if (win.isMinimized()) win.restore();
@@ -73,9 +134,15 @@ if (!gotTheLock) {
     }
   });
 
+  app.on("child-process-gone", (_event, details) => {
+    log.error(
+      `Electron 子进程退出: type=${details.type} reason=${details.reason} exitCode=${details.exitCode}`,
+    );
+  });
+
   // 创建主窗口
   const createWindow = async () => {
-    await initializeStore(); // 初始化 store
+    log.info("开始创建主窗口");
 
     // 创建窗口状态管理器
     const winState = new WinState({
@@ -86,6 +153,8 @@ if (!gotTheLock) {
     win = new BrowserWindow({
       ...winState.winOptions, // 使用窗口状态
       icon: path.join(process.env.VITE_PUBLIC, "icon.png"),
+      show: false,
+      backgroundColor: "#0b1220",
       autoHideMenuBar: false, // 隐藏菜单栏
       frame: false, // 移除标题栏
       webPreferences: {
@@ -97,9 +166,14 @@ if (!gotTheLock) {
       },
     });
 
-    const debugTools = appStore.get(config.appStoreKeys.debugMode, false);
+    log.info("主窗口创建成功");
 
-    if (debugTools) {
+    win.once("ready-to-show", () => {
+      win?.show();
+    });
+
+    // 仅在开发模式下打开调试工具
+    if (VITE_DEV_SERVER_URL) {
       win?.webContents.openDevTools();
     }
 
@@ -114,8 +188,56 @@ if (!gotTheLock) {
       );
     });
 
+    win.webContents.on(
+      "render-process-gone",
+      (_event, details: Electron.RenderProcessGoneDetails) => {
+        log.error(
+          `主窗口 renderer 进程退出: reason=${details.reason} exitCode=${details.exitCode}`,
+        );
+
+        if (details.reason === "clean-exit") {
+          return;
+        }
+
+        void recoverMainWindow("render-process-gone", {
+          reason: details.reason,
+          exitCode: details.exitCode,
+        });
+      },
+    );
+
+    win.webContents.on(
+      "did-fail-load",
+      (_event, errorCode, errorDescription, validatedURL) => {
+        log.error(
+          `主窗口加载失败: errorCode=${errorCode} url=${validatedURL} error=${errorDescription}`,
+        );
+      },
+    );
+
+    win.webContents.on(
+      "console-message",
+      (_event, level, message, line, sourceId) => {
+        if (level < 3) {
+          return;
+        }
+
+        log.error(
+          `[Renderer Console] level=${level} ${sourceId}:${line} ${message}`,
+        );
+      },
+    );
+
+    win.on("unresponsive", () => {
+      log.error("主窗口无响应");
+    });
+
+    win.on("responsive", () => {
+      log.info("主窗口恢复响应");
+    });
+
     // 加载前端页面
-    win.loadURL(WEB_DIST);
+    await loadMainWindowContent(win);
 
     createTray(electronApp, win);
 
@@ -159,6 +281,7 @@ if (!gotTheLock) {
 
     // 应用启动时注册快捷键
     appStartRegisterShortcut(win);
+    initializeTranslationSelection(win);
   };
 
   // Quit when all windows are closed, except on macOS. There, it's common
@@ -182,13 +305,74 @@ if (!gotTheLock) {
     }
   });
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     // 处理警告
     handleWarnings();
+    await initializeStore();
+
+    protocol.handle("local-media", (request) => {
+      try {
+        const parsedUrl = new URL(request.url);
+        const localPath =
+          parsedUrl.hostname === "file"
+            ? decodeURIComponent(parsedUrl.pathname.replace(/^\/+/, ""))
+            : decodeURIComponent(request.url.replace(/^local-media:\/\//, ""));
+        if (!localPath) {
+          return new Response("Not found", { status: 404 });
+        }
+        return net.fetch(pathToFileURL(localPath).toString());
+      } catch (error) {
+        log.error("local-media 协议读取失败", error as Error);
+        return new Response("Not found", { status: 404 });
+      }
+    });
+
+    // 只在生产模式下启动 Node.js 服务器
+    // 开发模式下通过 nodemon 独立启动服务器
+    if (app.isPackaged) {
+      log.info("正在启动 Node.js 后端服务器...");
+      const serverStarted = await serverManager.start();
+
+      if (!serverStarted) {
+        log.error("服务器启动失败，应用将继续运行但功能可能受限");
+        if (serverManager.hasNonRetryableFailure()) {
+          const reason = serverManager.getNonRetryableFailureReason();
+          await dialog.showMessageBox({
+            type: "error",
+            title: "数据库升级失败",
+            message: "启动失败：检测到数据库结构未升级完成。",
+            detail:
+              `系统已停止自动重试，避免反复重启。\n\n` +
+              `建议操作：\n` +
+              `1. 关闭并重新打开应用后重试\n` +
+              `2. 若仍失败，请先备份用户数据目录下的 qiuge_helper.db\n` +
+              `3. 将日志和数据库备份提供给技术支持\n\n` +
+              `错误详情：\n${reason || "未知原因"}`,
+            buttons: ["我知道了"],
+            defaultId: 0,
+            noLink: true,
+          });
+        }
+      }
+    } else {
+      log.info("开发模式：服务器由 nodemon 独立管理");
+    }
+
     // 创建窗口
     createWindow().then(() => {
       // 处理主进程事件
       mainHandle(win as BrowserWindow);
     });
+  });
+
+  // 应用退出前关闭服务器（仅生产模式）
+  app.on("before-quit", async (event) => {
+    if (app.isPackaged && serverManager.isServerRunning()) {
+      event.preventDefault();
+      log.info("应用退出中，正在关闭服务器...");
+      await serverManager.stop();
+      electronApp.isQuitting = true;
+      app.quit();
+    }
   });
 }

@@ -16,6 +16,9 @@ declare global {
       send: (channel: string, ...args: any[]) => void;
       invoke: (channel: string, ...args: any[]) => Promise<any>;
     };
+    fileSystem?: {
+      getPathForFile: (file: File) => string;
+    };
   }
 }
 

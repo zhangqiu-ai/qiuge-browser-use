@@ -1,14 +1,5 @@
-import { useState, useEffect } from "react";
-import {
-  Form,
-  Input,
-  Button,
-  Card,
-  Typography,
-  Divider,
-  Space,
-  message,
-} from "antd";
+import { useEffect, useState } from "react";
+import { Form, Input, Button, Card, Typography, Divider, Space } from "antd";
 import {
   UserOutlined,
   LockOutlined,
@@ -30,64 +21,51 @@ export const RegisterForm = ({ onSwitchToLogin }: RegisterFormProps) => {
   const [loading, setLoading] = useState(false);
   const [sendingCode, setSendingCode] = useState(false);
   const [countdown, setCountdown] = useState(0);
-
+  const register = useAuthStore((state) => state.register);
   const requestRegisterCode = useAuthStore(
     (state) => state.requestRegisterCode,
   );
-  const register = useAuthStore((state) => state.register);
   const verificationToken = useAuthStore((state) => state.verificationToken);
 
   useEffect(() => {
-    if (countdown > 0) {
-      const timer = setTimeout(() => setCountdown(countdown - 1), 1000);
-      return () => clearTimeout(timer);
-    }
+    if (countdown <= 0) return;
+    const timer = window.setTimeout(() => setCountdown(countdown - 1), 1000);
+    return () => window.clearTimeout(timer);
   }, [countdown]);
 
   const sendVerificationCode = async () => {
     try {
       const email = form.getFieldValue("email");
-      if (!email) {
-        message.error("请先输入邮箱");
-        return;
-      }
-
+      await form.validateFields(["email"]);
       setSendingCode(true);
-      await requestRegisterCode(email);
-      setCountdown(60);
-    } catch (error) {
-      console.error("Send verification code error:", error);
+      const token = await requestRegisterCode(email);
+      if (token) {
+        setCountdown(60);
+      }
     } finally {
       setSendingCode(false);
     }
   };
 
-  const onFinish = async (values: any) => {
-    if (!verificationToken) {
-      message.error("请先获取验证码");
-      return;
-    }
-
+  const onFinish = async (values: {
+    code: string;
+    confirm: string;
+    displayName?: string;
+    email: string;
+    password: string;
+  }) => {
     setLoading(true);
 
     try {
       const registerData: SignupRequest = {
-        user_in: {
-          email: values.email,
-          password: values.password,
-          username: values.username,
-        },
-        verification: {
-          email: values.email,
-          code: values.code,
-          verification_token: verificationToken,
-        },
+        displayName: values.displayName,
+        email: values.email,
+        password: values.password,
+        verification_code: values.code,
+        verification_token: verificationToken || "",
       };
 
-      const success = await register(registerData);
-      if (success) {
-        onSwitchToLogin();
-      }
+      await register(registerData);
     } finally {
       setLoading(false);
     }
@@ -96,9 +74,9 @@ export const RegisterForm = ({ onSwitchToLogin }: RegisterFormProps) => {
   return (
     <div className="max-w-md w-full mx-auto">
       <Card
-        bordered={false}
+        variant="borderless"
         className="shadow-xl rounded-lg overflow-hidden backdrop-blur-md bg-white/90"
-        bodyStyle={{ padding: "30px" }}
+        styles={{ body: { padding: "30px" } }}
       >
         <div className="text-center mb-8">
           <div className="flex justify-center mb-4">
@@ -107,9 +85,9 @@ export const RegisterForm = ({ onSwitchToLogin }: RegisterFormProps) => {
             </div>
           </div>
           <Title level={2} className="m-0">
-            注册新账号
+            注册平台账号
           </Title>
-          <Text type="secondary">创建您的账号以使用所有功能</Text>
+          <Text type="secondary">创建账号后将自动绑定当前工作台</Text>
         </div>
 
         <Form
@@ -120,18 +98,15 @@ export const RegisterForm = ({ onSwitchToLogin }: RegisterFormProps) => {
           layout="vertical"
         >
           <Form.Item
-            name="username"
-            rules={[
-              { required: true, message: "请输入用户名!" },
-              { min: 2, message: "用户名最少2个字符!" },
-            ]}
+            name="displayName"
+            rules={[{ max: 40, message: "显示名称不能超过40个字符" }]}
           >
             <Input
               prefix={
                 <UserOutlined className="site-form-item-icon text-gray-400" />
               }
-              placeholder="用户名"
-              autoComplete="username"
+              placeholder="显示名称（可选）"
+              autoComplete="name"
               className="rounded-lg py-2"
             />
           </Form.Item>
@@ -162,7 +137,7 @@ export const RegisterForm = ({ onSwitchToLogin }: RegisterFormProps) => {
                 prefix={
                   <SafetyOutlined className="site-form-item-icon text-gray-400" />
                 }
-                placeholder="验证码"
+                placeholder="邮箱验证码"
                 className="flex-grow rounded-l-lg py-2"
               />
               <Button
@@ -229,7 +204,7 @@ export const RegisterForm = ({ onSwitchToLogin }: RegisterFormProps) => {
             >
               <Space>
                 <UserAddOutlined />
-                注册
+                注册并进入
               </Space>
             </Button>
           </Form.Item>

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { message } from "antd";
 import { chatApi } from "../../api/slice/chat";
+import { getEnvironment } from "../../common/utils/slice/getEnvironment";
 import {
   getWebSocketManager,
   initWebSocketManager,
@@ -8,11 +9,76 @@ import {
 import type {
   ChatMessage as ApiChatMessage,
   ChatListItem as ApiChatListItem,
+  ChatGroup as ApiChatGroup,
+  GroupMySettings as ApiGroupMySettings,
   MessageCreate,
   TaskUpdateNotification,
   UserTypingStatus,
 } from "../../api/slice/chat/types";
+import { userService } from "../../api/slice/user";
+import { rendererIpc } from "../../ipc";
 import { useAuthStore } from "./useAuthStore";
+import { idbManager } from "../../db";
+import { getActiveServerProfileIdFromStorage } from "../../common/utils/slice/serverSession";
+
+const resolveStoredToken = (): string => {
+  const tokenFromStore = useAuthStore.getState().token;
+  if (tokenFromStore) return tokenFromStore;
+  try {
+    const raw = localStorage.getItem("auth-storage");
+    if (!raw) return "";
+    const parsed = JSON.parse(raw);
+    return parsed?.state?.token || "";
+  } catch {
+    return "";
+  }
+};
+
+const toDisplayFileUrl = (rawUrl?: string): string | undefined => {
+  if (!rawUrl) return undefined;
+  if (rawUrl.startsWith("data:")) return rawUrl;
+
+  const token = resolveStoredToken();
+  const appendToken = (url: string) => {
+    if (!token || /[?&]token=/.test(url)) return url;
+    const sep = url.includes("?") ? "&" : "?";
+    return `${url}${sep}token=${encodeURIComponent(token)}`;
+  };
+
+  if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) {
+    return appendToken(rawUrl);
+  }
+
+  const baseUrl = (getEnvironment.getUrl() || "").replace(/\/$/, "");
+  const normalized = baseUrl ? `${baseUrl}${rawUrl}` : rawUrl;
+  return appendToken(normalized);
+};
+
+const resolveUserAvatarUrl = (
+  senderId?: string,
+  rawAvatar?: string,
+): string | undefined => {
+  if (rawAvatar) return toDisplayFileUrl(rawAvatar);
+  if (!senderId) return undefined;
+  return userService.getUserAvatarUrl(senderId);
+};
+
+const extractGroupSettings = (
+  group?: Pick<ApiChatGroup, "current_user_settings"> | null,
+): GroupSettingsState => {
+  const settings = group?.current_user_settings as
+    | ApiGroupMySettings
+    | undefined;
+  return {
+    is_pinned: !!settings?.is_pinned,
+    is_muted: !!settings?.is_muted,
+    group_nickname: settings?.group_nickname || "",
+    show_member_nickname:
+      settings?.show_member_nickname !== undefined
+        ? !!settings.show_member_nickname
+        : true,
+  };
+};
 
 export interface Chat {
   id: string;
@@ -24,6 +90,9 @@ export interface Chat {
   isPinned: boolean;
   muted: boolean;
   type: "private" | "group";
+  isDissolved?: boolean;
+  dissolvedAt?: string;
+  memberCount?: number;
   members?: ChatMember[];
 }
 
@@ -35,8 +104,17 @@ export interface ChatMember {
 
 export interface Message {
   id: string;
+  conversationId?: string;
   chatId: string;
-  type: "text" | "image" | "file" | "audio" | "video" | "task" | "reference";
+  type:
+    | "text"
+    | "image"
+    | "file"
+    | "audio"
+    | "video"
+    | "folder"
+    | "task"
+    | "reference";
   content: string;
   imageUrl?: string;
   fileName?: string;
@@ -50,10 +128,21 @@ export interface Message {
   isRead: boolean;
   taskId?: string;
   isRecalled?: boolean;
+  localId?: string;
   // 上传状态相关
   uploadStatus?: "uploading" | "success" | "failed";
   uploadProgress?: number;
   localFile?: File; // 用于预览本地文件
+  attachmentHash?: string;
+  attachmentStorageStatus?: "pending" | "available" | "expired" | "deleted";
+  deliveryStatus?:
+    | "pending"
+    | "in_progress"
+    | "received"
+    | "expired"
+    | "failed";
+  autoReceive?: boolean;
+  localPath?: string;
 
   // 数据引用字段
   referenceType?: string; // 引用类型 (customer, mold, project, etc.)
@@ -69,12 +158,21 @@ export interface Message {
 }
 
 export interface SendMessageRequest {
-  type: "text" | "image" | "file" | "audio" | "video" | "task" | "reference";
+  type:
+    | "text"
+    | "image"
+    | "file"
+    | "audio"
+    | "video"
+    | "folder"
+    | "task"
+    | "reference";
   content: string;
   imageUrl?: string;
   fileName?: string;
   fileSize?: string;
   taskId?: string;
+  localId?: string;
 
   // 数据引用字段
   referenceType?: string;
@@ -93,17 +191,33 @@ export interface CreateGroupChatRequest {
   name: string;
 }
 
+interface GroupSettingsState {
+  is_pinned: boolean;
+  is_muted: boolean;
+  group_nickname: string;
+  show_member_nickname: boolean;
+}
+
 interface ChatState {
   // 状态
   chats: Chat[];
   currentChat: Chat | null;
+  pendingFocusMessage: {
+    chatId: string;
+    messageId: string;
+  } | null;
   messages: Message[];
   chatList: ApiChatListItem[];
   isLoading: boolean;
+  isLoadingMoreMessages: boolean;
+  hasMoreMessages: boolean;
+  currentMessagesChatKey: string | null;
+  historyBeforeCursor: string | null;
   error: string | null;
   isConnected: boolean;
   typingUsers: Map<string, UserTypingStatus[]>;
   onlineUsers: string[];
+  groupSettingsMap: Record<string, GroupSettingsState>;
 
   // WebSocket相关
   initWebSocket: (token: string) => Promise<void>;
@@ -115,6 +229,10 @@ interface ChatState {
 
   // 消息相关
   fetchMessages: (
+    chatId: string,
+    chatType: "private" | "group",
+  ) => Promise<void>;
+  loadMoreMessages: (
     chatId: string,
     chatType: "private" | "group",
   ) => Promise<void>;
@@ -130,22 +248,40 @@ interface ChatState {
   ) => void;
   markAsRead: (messageIds: string[]) => Promise<void>;
   recallMessage: (messageId: string) => Promise<void>;
+  deleteMessage: (messageId: string) => Promise<void>;
 
   // 文件上传
   uploadFile: (file: File) => Promise<string>;
   sendFileMessage: (
-    fileInfo: {
-      file_url: string;
-      file_name: string;
-      file_size: number;
-      file_type: string;
-    },
+    file: File,
     chatId: string,
     chatType: "private" | "group",
+    localId?: string,
   ) => Promise<void>;
+  syncPendingDeliveries: () => Promise<void>;
+  receiveAttachment: (
+    messageOrId: Message | string,
+    options?: { openAfterSave?: boolean; force?: boolean },
+  ) => Promise<string | null>;
 
   // 群组管理
   createGroupChat: (groupData: CreateGroupChatRequest) => Promise<string>;
+  getGroupDetail: (groupId: string) => Promise<any>;
+  updateGroupChat: (
+    groupId: string,
+    payload: { name?: string; avatar?: string; announcement?: string },
+  ) => Promise<void>;
+  updateMyGroupSettings: (
+    groupId: string,
+    payload: {
+      group_nickname?: string;
+      show_member_nickname?: boolean;
+      is_muted?: boolean;
+    },
+  ) => Promise<void>;
+  dissolveGroupChat: (groupId: string) => Promise<void>;
+  addGroupMembers: (groupId: string, userIds: string[]) => Promise<void>;
+  removeGroupMembers: (groupId: string, userIds: string[]) => Promise<void>;
 
   // 私聊管理
   createPrivateChat: (contactId: string) => Promise<string>;
@@ -173,6 +309,8 @@ interface ChatState {
   muteChat: (chatId: string, muted: boolean) => Promise<void>;
   deleteChat: (chatId: string, chatType: "private" | "group") => Promise<void>;
   setCurrentChat: (chatId: string) => void;
+  setPendingFocusMessage: (chatId: string, messageId: string) => void;
+  clearPendingFocusMessage: () => void;
 
   // 消息状态管理
   addTemporaryMessage: (message: Message) => void;
@@ -186,17 +324,198 @@ interface ChatState {
   updateUnreadCount: (chatId: string, unreadCount: number) => void;
 }
 
+const CHAT_MESSAGE_CACHE_PREFIX = "chat_messages_cache_v1";
+const CHAT_ATTACHMENT_LOCAL_PATH_PREFIX = "chat_attachment_local_path_v1";
+const CHAT_MESSAGE_CACHE_LIMIT = 150;
+const CHAT_MESSAGES_PAGE_SIZE = 80;
+let latestFetchMessagesRequestId = 0;
+const pendingAttachmentDownloads = new Map<string, Promise<string | null>>();
+
+interface ChatMessageCachePayload {
+  version: number;
+  chatId: string;
+  chatType: "private" | "group";
+  updatedAt: string;
+  messages: Message[];
+}
+
+const getChatMessageCacheKey = (
+  chatId: string,
+  chatType: "private" | "group",
+) =>
+  `${CHAT_MESSAGE_CACHE_PREFIX}:${getActiveServerProfileIdFromStorage()}:${chatType}:${chatId}`;
+
+const sanitizeMessageForCache = (msg: Message): Message => ({
+  ...msg,
+  localFile: undefined,
+  uploadProgress: undefined,
+  uploadStatus: undefined,
+});
+
+const readChatMessageCache = async (
+  chatId: string,
+  chatType: "private" | "group",
+): Promise<Message[] | null> => {
+  try {
+    await idbManager.initIDB();
+    const cacheKey = getChatMessageCacheKey(chatId, chatType);
+    const cached = (await idbManager.getData("settings", cacheKey)) as
+      | ChatMessageCachePayload
+      | undefined;
+
+    if (!cached || !Array.isArray(cached.messages)) return null;
+    return cached.messages;
+  } catch {
+    return null;
+  }
+};
+
+const getAttachmentLocalPathKey = (messageId: string) =>
+  `${CHAT_ATTACHMENT_LOCAL_PATH_PREFIX}:${getActiveServerProfileIdFromStorage()}:${messageId}`;
+
+const readAttachmentLocalPath = async (
+  messageId: string,
+): Promise<string | null> => {
+  try {
+    await idbManager.initIDB();
+    const value = (await idbManager.getData(
+      "settings",
+      getAttachmentLocalPathKey(messageId),
+    )) as { path?: string } | undefined;
+    return value?.path || null;
+  } catch {
+    return null;
+  }
+};
+
+const writeAttachmentLocalPath = async (
+  messageId: string,
+  localPath: string,
+): Promise<void> => {
+  try {
+    await idbManager.initIDB();
+    await idbManager.putData("settings", getAttachmentLocalPathKey(messageId), {
+      path: localPath,
+      updatedAt: new Date().toISOString(),
+    });
+  } catch {
+    // ignore cache write failures
+  }
+};
+
+const hydrateAttachmentLocalPaths = async (
+  messages: Message[],
+): Promise<Message[]> => {
+  const hydrated = await Promise.all(
+    messages.map(async (msg) => {
+      if (!msg.attachmentHash) return msg;
+      const localPath =
+        msg.localPath || (await readAttachmentLocalPath(msg.id));
+      return localPath
+        ? {
+            ...msg,
+            localPath,
+            deliveryStatus: "received" as const,
+          }
+        : msg;
+    }),
+  );
+  return hydrated;
+};
+
+const getChatReceiveRootPath = async (): Promise<string> => {
+  return rendererIpc.getDefaultChatReceiveRootPath();
+};
+
+const writeChatMessageCache = async (
+  chatId: string,
+  chatType: "private" | "group",
+  messages: Message[],
+): Promise<void> => {
+  try {
+    await idbManager.initIDB();
+    const cacheKey = getChatMessageCacheKey(chatId, chatType);
+    const payload: ChatMessageCachePayload = {
+      version: 1,
+      chatId,
+      chatType,
+      updatedAt: new Date().toISOString(),
+      messages: messages
+        .slice(-CHAT_MESSAGE_CACHE_LIMIT)
+        .map(sanitizeMessageForCache),
+    };
+    await idbManager.putData("settings", cacheKey, payload);
+  } catch {
+    // Ignore cache write failures to avoid影响主流程
+  }
+};
+
+const mapApiMessageToLocal = (
+  msg: ApiChatMessage,
+  chatId: string,
+  chatType: "private" | "group",
+): Message => {
+  const { userInfo } = useAuthStore.getState();
+  const currentUserId = userInfo?.id || "";
+  return {
+    id: msg.id,
+    conversationId: msg.conversation_id,
+    chatId: chatType === "private" ? chatId : msg.group_id || "",
+    type: msg.message_type,
+    content: msg.content || "",
+    timestamp: msg.created_at,
+    sender: {
+      id: msg.sender_id,
+      name:
+        msg.sender?.nickname || msg.sender?.username || msg.sender?.email || "",
+      avatar: resolveUserAvatarUrl(
+        msg.sender_id,
+        msg.sender?.avatar || msg.sender?.avatar_url,
+      ),
+    },
+    isRead: msg.read_by.includes(currentUserId || ""),
+    imageUrl: toDisplayFileUrl(msg.file_url),
+    fileName: msg.attachment?.display_name || msg.file_name,
+    fileSize: String(msg.attachment?.size_bytes || msg.file_size || ""),
+    taskId: msg.task_id,
+    isRecalled: msg.is_recalled,
+    localId: msg.local_id,
+    attachmentHash: msg.attachment?.hash_sha256,
+    attachmentStorageStatus: msg.attachment?.storage_status,
+    deliveryStatus: msg.attachment?.delivery_status,
+    autoReceive: msg.attachment?.auto_receive,
+    localPath: msg.attachment?.local_path,
+    referenceType: msg.reference_type,
+    referenceId: msg.reference_id,
+    referenceSnapshot: msg.reference_data
+      ? {
+          modelName: msg.reference_data.model_name || "",
+          title: msg.reference_data.title || "",
+          data: msg.reference_data.data || {},
+          displayFields: msg.reference_data.display_fields || [],
+          timestamp: msg.reference_data.timestamp || msg.created_at,
+        }
+      : undefined,
+  };
+};
+
 export const useChatStore = create<ChatState>((set, get) => ({
   // 初始状态
   chats: [],
   currentChat: null,
+  pendingFocusMessage: null,
   messages: [],
   chatList: [],
   isLoading: false,
+  isLoadingMoreMessages: false,
+  hasMoreMessages: false,
+  currentMessagesChatKey: null,
+  historyBeforeCursor: null,
   error: null,
   isConnected: false,
   typingUsers: new Map(),
   onlineUsers: [],
+  groupSettingsMap: {},
 
   // WebSocket初始化
   initWebSocket: async (token: string) => {
@@ -226,6 +545,68 @@ export const useChatStore = create<ChatState>((set, get) => ({
         console.log("📬 收到未读消息数更新:", data);
         get().updateUnreadCount(data.chat_id, data.unread_count);
       });
+      wsManager.onMessage("file_delivery_pending", () => {
+        void get().syncPendingDeliveries();
+      });
+      wsManager.onMessage("file_delivery_ready", (data) => {
+        if (data?.message_id) {
+          void get()
+            .receiveAttachment(String(data.message_id))
+            .catch(() => undefined);
+        }
+      });
+      wsManager.onMessage("chat_list_refresh", (data) => {
+        const currentUserId = useAuthStore.getState().userInfo?.id;
+        const reason = data?.reason;
+        const groupName = data?.group_name || "群聊";
+        const groupId = data?.group_id;
+        const operatorId = data?.operator_id;
+        const jumpToGroupChat = () => {
+          if (!groupId) return;
+          void (async () => {
+            await get().fetchChatList();
+            const target = get().chats.find(
+              (chat) => chat.id === groupId && chat.type === "group",
+            );
+            if (!target) return;
+            get().setCurrentChat(groupId);
+            await get().fetchMessages(groupId, "group");
+          })();
+        };
+
+        if (reason === "group_created" && operatorId !== currentUserId) {
+          message.info({
+            content: `你已加入群聊：${groupName}（点击进入）`,
+            duration: 4,
+            onClick: jumpToGroupChat,
+          });
+        } else if (
+          reason === "group_members_added" &&
+          operatorId !== currentUserId
+        ) {
+          message.info({
+            content: `你被邀请加入群聊：${groupName}（点击进入）`,
+            duration: 4,
+            onClick: jumpToGroupChat,
+          });
+        } else if (reason === "group_members_removed") {
+          message.warning({
+            content: `你已被移出群聊：${groupName}`,
+            duration: 3,
+          });
+        } else if (reason === "group_dissolved") {
+          message.warning({
+            content: `群聊已解散：${groupName}`,
+            duration: 4,
+          });
+        }
+
+        get()
+          .fetchChatList()
+          .catch((error) => {
+            console.error("聊天列表实时刷新失败:", error);
+          });
+      });
       wsManager.onMessage("mark_read_failed", (data) => {
         console.error("❌ 标记已读失败:", data);
         message.error(`标记已读失败: ${data.error}`);
@@ -233,6 +614,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       wsManager.onMessage("connection_established", (data) => {
         console.log("🔗 WebSocket连接已建立:", data);
         set({ isConnected: true });
+        void get().syncPendingDeliveries();
       });
       wsManager.onMessage("error", (data) => {
         console.error("❌ WebSocket服务器错误:", data);
@@ -280,6 +662,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
         isPinned: item.is_pinned,
         muted: item.is_muted,
         type: item.chat_type,
+        isDissolved: !!item.is_dissolved,
+        dissolvedAt: item.dissolved_at,
+        memberCount: item.member_count,
       }));
 
       // console.log("✅ 转换后的聊天列表:", chats);
@@ -304,65 +689,142 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   // 获取消息
   fetchMessages: async (chatId: string, chatType: "private" | "group") => {
+    const requestId = ++latestFetchMessagesRequestId;
+    const targetChatKey = `${chatType}:${chatId}`;
+    const { currentMessagesChatKey: activeChatKey, messages: activeMessages } =
+      get();
     try {
-      set({ isLoading: true, error: null });
-
-      const response = await chatApi.messages.getMessages(chatId, chatType);
-
-      // 转换API消息格式为本地格式
-      const messages = response.data.data.map((msg: ApiChatMessage) => {
-        // 添加日志来检查文件URL
-        if (msg.file_url) {
-          console.log("📸 收到文件消息URL:", msg.file_url);
-          console.log("📸 文件名:", msg.file_name);
-          console.log("📸 文件类型:", msg.message_type);
-        }
-
-        const { userInfo } = useAuthStore.getState();
-        const currentUserId = userInfo?.id || "";
-
-        return {
-          id: msg.id,
-          chatId: chatType === "private" ? chatId : msg.group_id || "",
-          type: msg.message_type,
-          content: msg.content || "",
-          timestamp: msg.created_at,
-          sender: {
-            id: msg.sender_id,
-            name:
-              msg.sender?.nickname ||
-              msg.sender?.username ||
-              msg.sender?.email ||
-              "",
-            avatar: "",
-          },
-          isRead: msg.read_by.includes(currentUserId || ""),
-          imageUrl: msg.file_url, // 直接使用后端返回的URL
-          fileName: msg.file_name,
-          fileSize: msg.file_size?.toString(),
-          taskId: msg.task_id,
-          isRecalled: msg.is_recalled,
-
-          // 引用字段映射
-          referenceType: msg.reference_type,
-          referenceId: msg.reference_id,
-          referenceSnapshot: msg.reference_data
-            ? {
-                modelName: msg.reference_data.model_name || "",
-                title: msg.reference_data.title || "",
-                data: msg.reference_data.data || {},
-                displayFields: msg.reference_data.display_fields || [],
-                timestamp: msg.reference_data.timestamp || msg.created_at,
-              }
-            : undefined,
-        };
+      set({
+        isLoading: true,
+        error: null,
+        currentMessagesChatKey: targetChatKey,
+        isLoadingMoreMessages: false,
+        hasMoreMessages: false,
+        historyBeforeCursor: null,
+        messages: activeChatKey === targetChatKey ? activeMessages : [],
       });
 
-      set({ messages, isLoading: false });
+      const cachePromise = readChatMessageCache(chatId, chatType);
+      const responsePromise = chatApi.messages.getMessages(chatId, chatType, {
+        limit: CHAT_MESSAGES_PAGE_SIZE,
+      });
+
+      const cachedMessages = await cachePromise;
+      if (
+        requestId === latestFetchMessagesRequestId &&
+        cachedMessages &&
+        cachedMessages.length > 0
+      ) {
+        // 先渲染最近缓存，降低会话打开等待感
+        set({
+          messages: cachedMessages,
+          isLoading: false,
+          currentMessagesChatKey: targetChatKey,
+          historyBeforeCursor: cachedMessages[0]?.timestamp || null,
+        });
+      }
+
+      const response = await responsePromise;
+
+      // 转换API消息格式为本地格式
+      const messages = await hydrateAttachmentLocalPaths(
+        response.data.data.map((msg: ApiChatMessage) =>
+          mapApiMessageToLocal(msg, chatId, chatType),
+        ),
+      );
+      const hasMoreFromServer =
+        typeof response.data.has_more === "boolean"
+          ? response.data.has_more
+          : response.data.data.length >= CHAT_MESSAGES_PAGE_SIZE;
+
+      if (requestId !== latestFetchMessagesRequestId) return;
+
+      set({
+        messages,
+        isLoading: false,
+        hasMoreMessages: hasMoreFromServer,
+        historyBeforeCursor: messages[0]?.timestamp || null,
+        currentMessagesChatKey: targetChatKey,
+      });
+      void writeChatMessageCache(chatId, chatType, messages);
+      messages
+        .filter(
+          (msg) => msg.autoReceive && msg.attachmentHash && !msg.localPath,
+        )
+        .forEach((msg) => {
+          void get()
+            .receiveAttachment(msg.id)
+            .catch(() => undefined);
+        });
     } catch (error) {
+      if (requestId !== latestFetchMessagesRequestId) return;
       console.error("获取消息失败:", error);
       set({ error: "获取消息失败", isLoading: false });
       message.error("获取消息失败");
+    }
+  },
+
+  loadMoreMessages: async (chatId: string, chatType: "private" | "group") => {
+    const {
+      isLoadingMoreMessages,
+      hasMoreMessages,
+      currentMessagesChatKey,
+      historyBeforeCursor,
+      messages,
+    } = get();
+    const targetChatKey = `${chatType}:${chatId}`;
+    if (currentMessagesChatKey !== targetChatKey) return;
+    if (isLoadingMoreMessages || !hasMoreMessages) return;
+
+    const before = historyBeforeCursor || messages[0]?.timestamp;
+    if (!before) {
+      set({ hasMoreMessages: false });
+      return;
+    }
+
+    try {
+      set({ isLoadingMoreMessages: true, error: null });
+      const response = await chatApi.messages.getMessages(chatId, chatType, {
+        limit: CHAT_MESSAGES_PAGE_SIZE,
+        before,
+      });
+      const olderMessages = await hydrateAttachmentLocalPaths(
+        response.data.data.map((msg: ApiChatMessage) =>
+          mapApiMessageToLocal(msg, chatId, chatType),
+        ),
+      );
+
+      const latestState = get();
+      if (latestState.currentMessagesChatKey !== targetChatKey) {
+        set({ isLoadingMoreMessages: false });
+        return;
+      }
+
+      const existingIds = new Set(latestState.messages.map((msg) => msg.id));
+      const dedupedOlderMessages = olderMessages.filter(
+        (msg) => !existingIds.has(msg.id),
+      );
+      if (dedupedOlderMessages.length === 0) {
+        set({ isLoadingMoreMessages: false, hasMoreMessages: false });
+        return;
+      }
+
+      const mergedMessages = [...dedupedOlderMessages, ...latestState.messages];
+      const hasMoreFromServer =
+        typeof response.data.has_more === "boolean"
+          ? response.data.has_more
+          : olderMessages.length >= CHAT_MESSAGES_PAGE_SIZE;
+
+      set({
+        messages: mergedMessages,
+        isLoadingMoreMessages: false,
+        hasMoreMessages: hasMoreFromServer,
+        historyBeforeCursor: mergedMessages[0]?.timestamp || null,
+      });
+      void writeChatMessageCache(chatId, chatType, mergedMessages);
+    } catch (error) {
+      console.error("加载更早消息失败:", error);
+      set({ isLoadingMoreMessages: false });
     }
   },
 
@@ -373,6 +835,14 @@ export const useChatStore = create<ChatState>((set, get) => ({
     messageData: SendMessageRequest,
   ) => {
     try {
+      if (chatType === "group") {
+        const targetChat = get().chats.find((chat) => chat.id === chatId);
+        if (targetChat?.isDissolved) {
+          message.warning("该群聊已解散，无法发送消息");
+          return;
+        }
+      }
+
       const createData: MessageCreate = {
         content: messageData.content,
         message_type: messageData.type,
@@ -383,6 +853,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
           ? parseInt(messageData.fileSize)
           : undefined,
         file_type: undefined, // 前端暂时不传file_type，让后端从文件推断
+        local_id: messageData.localId,
 
         // 引用字段
         reference_type: messageData.referenceType,
@@ -419,10 +890,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
           avatar: "",
         },
         isRead: true,
-        imageUrl: response.data.file_url,
+        imageUrl: toDisplayFileUrl(response.data.file_url),
         fileName: response.data.file_name,
         fileSize: response.data.file_size?.toString(),
         taskId: response.data.task_id,
+        localId: response.data.local_id,
 
         // 引用字段
         referenceType: response.data.reference_type,
@@ -441,7 +913,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
       };
 
       const { messages } = get();
-      set({ messages: [...messages, newMessage] });
+      const nextMessages = [...messages, newMessage];
+      set({ messages: nextMessages });
+      void writeChatMessageCache(chatId, chatType, nextMessages);
 
       // console.log(
       //   "=====================================newMessage: ",
@@ -462,6 +936,14 @@ export const useChatStore = create<ChatState>((set, get) => ({
     chatType: "private" | "group",
     messageData: SendMessageRequest,
   ) => {
+    if (chatType === "group") {
+      const targetChat = get().chats.find((chat) => chat.id === chatId);
+      if (targetChat?.isDissolved) {
+        message.warning("该群聊已解散，无法发送消息");
+        return;
+      }
+    }
+
     const wsManager = getWebSocketManager();
     if (!wsManager || !wsManager.isConnected()) {
       console.warn("⚠️ WebSocket未连接，使用HTTP API发送消息");
@@ -476,7 +958,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       content: messageData.content,
       message_type: messageData.type,
       task_id: messageData.taskId,
-      local_id: Date.now().toString(),
+      local_id: messageData.localId || Date.now().toString(),
     };
 
     if (chatType === "private") {
@@ -530,6 +1012,18 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
   },
 
+  // 删除消息
+  deleteMessage: async (messageId: string) => {
+    try {
+      await chatApi.messages.deleteMessage(messageId);
+      const { messages } = get();
+      set({ messages: messages.filter((msg) => msg.id !== messageId) });
+    } catch (error) {
+      console.error("删除消息失败:", error);
+      message.error("删除消息失败");
+    }
+  },
+
   // 上传文件
   uploadFile: async (file: File) => {
     try {
@@ -542,76 +1036,264 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
   },
 
+  syncPendingDeliveries: async () => {
+    try {
+      const response = await chatApi.messages.getPendingDeliveries();
+      const pendingMessages = response.data.data || [];
+      for (const pending of pendingMessages) {
+        if (pending.attachment?.auto_receive) {
+          void get()
+            .receiveAttachment(String(pending.id))
+            .catch(() => undefined);
+        }
+      }
+    } catch (error) {
+      console.error("同步待接收文件失败:", error);
+    }
+  },
+
+  receiveAttachment: async (
+    messageOrId: Message | string,
+    options?: { openAfterSave?: boolean; force?: boolean },
+  ) => {
+    const messageId =
+      typeof messageOrId === "string" ? messageOrId : messageOrId.id;
+    const currentMessages = get().messages;
+    const localMessage =
+      typeof messageOrId === "string"
+        ? currentMessages.find((item) => item.id === messageId)
+        : messageOrId;
+
+    if (!options?.force) {
+      const cachedPath =
+        localMessage?.localPath || (await readAttachmentLocalPath(messageId));
+      if (cachedPath) {
+        if (options?.openAfterSave) {
+          await rendererIpc.openFile(cachedPath);
+        }
+        return cachedPath;
+      }
+    }
+
+    const existingPromise = pendingAttachmentDownloads.get(messageId);
+    if (existingPromise) {
+      return existingPromise;
+    }
+
+    const work = (async () => {
+      try {
+        const pendingResponse = await chatApi.messages.getPendingDeliveries();
+        const apiMessage =
+          pendingResponse.data.data.find((item) => item.id === messageId) ||
+          null;
+        const effectiveMessage =
+          apiMessage ||
+          (localMessage
+            ? {
+                id: localMessage.id,
+                file_name: localMessage.fileName,
+                file_type: localMessage.type,
+                attachment: localMessage.attachmentHash
+                  ? {
+                      display_name: localMessage.fileName || "附件",
+                      mime_type:
+                        localMessage.type === "image"
+                          ? "image/*"
+                          : localMessage.type === "audio"
+                            ? "audio/*"
+                            : localMessage.type === "video"
+                              ? "video/*"
+                              : "application/octet-stream",
+                    }
+                  : undefined,
+              }
+            : null);
+
+        if (!effectiveMessage) {
+          return null;
+        }
+
+        const response = await chatApi.messages.downloadBlob(messageId);
+        const arrayBuffer = response.data as ArrayBuffer;
+        const bytes = new Uint8Array(arrayBuffer);
+        let binary = "";
+        const chunkSize = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunkSize) {
+          binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+        }
+        const base64Content = btoa(binary);
+        const rootDir = await getChatReceiveRootPath();
+        const preferredName =
+          effectiveMessage.attachment?.display_name ||
+          effectiveMessage.file_name ||
+          "附件";
+        const saveResult = await rendererIpc.saveBinaryFile(
+          rootDir,
+          preferredName,
+          base64Content,
+        );
+
+        if (!saveResult?.ok || !saveResult.path) {
+          await chatApi.messages.acknowledgeDelivery(messageId, {
+            status: "failed",
+            failure_reason: saveResult?.error || "保存文件失败",
+          });
+          return null;
+        }
+
+        await writeAttachmentLocalPath(messageId, saveResult.path);
+        await chatApi.messages.acknowledgeDelivery(messageId, {
+          status: "received",
+        });
+
+        const nextMessages = get().messages.map((item) =>
+          item.id === messageId
+            ? {
+                ...item,
+                localPath: saveResult.path,
+                fileName: saveResult.fileName || item.fileName,
+                deliveryStatus: "received" as const,
+              }
+            : item,
+        );
+        set({ messages: nextMessages });
+        const currentChat = get().currentChat;
+        if (currentChat) {
+          void writeChatMessageCache(
+            currentChat.id,
+            currentChat.type,
+            nextMessages,
+          );
+        }
+
+        if (options?.openAfterSave) {
+          await rendererIpc.openFile(saveResult.path);
+        }
+        return saveResult.path as string;
+      } catch (error) {
+        console.error("接收文件失败:", error);
+        try {
+          await chatApi.messages.acknowledgeDelivery(messageId, {
+            status: "failed",
+            failure_reason: "接收文件失败",
+          });
+        } catch {
+          // ignore ack failures
+        }
+        return null;
+      } finally {
+        pendingAttachmentDownloads.delete(messageId);
+      }
+    })();
+
+    pendingAttachmentDownloads.set(messageId, work);
+    return work;
+  },
+
   // 发送文件消息
   sendFileMessage: async (
-    fileInfo: {
-      file_url: string;
-      file_name: string;
-      file_size: number;
-      file_type: string;
-    },
+    file: File,
     chatId: string,
     chatType: "private" | "group",
-    customContent?: string,
+    localId?: string,
   ) => {
+    const { userInfo } = useAuthStore.getState();
+    const tempMessageId = `temp_file_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const inferredType: Message["type"] = file.type.startsWith("image/")
+      ? "image"
+      : file.type.startsWith("audio/")
+        ? "audio"
+        : file.type.startsWith("video/")
+          ? "video"
+          : "file";
+    const activeChatKey = get().currentMessagesChatKey;
+    const targetChatKey = `${chatType}:${chatId}`;
+    const shouldShowTempMessage = activeChatKey === targetChatKey;
+
     try {
-      // 确定消息类型
-      let messageType: "image" | "file" | "audio" | "video" = "file";
-      if (fileInfo.file_type.startsWith("image/")) {
-        messageType = "image";
-      } else if (fileInfo.file_type.startsWith("audio/")) {
-        messageType = "audio";
-      } else if (fileInfo.file_type.startsWith("video/")) {
-        messageType = "video";
+      if (chatType === "group") {
+        const targetChat = get().chats.find((chat) => chat.id === chatId);
+        if (targetChat?.isDissolved) {
+          message.warning("该群聊已解散，无法发送消息");
+          return;
+        }
       }
 
-      // 创建消息数据 - 直接调用API而不是通过sendMessage
-      const defaultContent = `发送了${messageType === "image" ? "图片" : messageType === "audio" ? "音频" : messageType === "video" ? "视频" : "文件"}: ${fileInfo.file_name}`;
+      if (shouldShowTempMessage) {
+        const tempMessage: Message = {
+          id: tempMessageId,
+          chatId,
+          type: inferredType,
+          content:
+            inferredType === "image"
+              ? `发送图片: ${file.name}`
+              : inferredType === "audio"
+                ? `发送音频: ${file.name}`
+                : inferredType === "video"
+                  ? `发送视频: ${file.name}`
+                  : `发送文件: ${file.name}`,
+          imageUrl:
+            inferredType === "image" ? URL.createObjectURL(file) : undefined,
+          fileName: file.name,
+          fileSize: String(file.size),
+          timestamp: new Date().toISOString(),
+          sender: {
+            id: userInfo?.id || "",
+            name:
+              userInfo?.nickname ||
+              userInfo?.username ||
+              userInfo?.email ||
+              "我",
+            avatar: undefined,
+          },
+          isRead: true,
+          localId,
+          uploadStatus: "uploading",
+          uploadProgress: 0,
+          localFile: file,
+        };
+        const tempMessages = [...get().messages, tempMessage];
+        set({ messages: tempMessages });
+        void writeChatMessageCache(chatId, chatType, tempMessages);
+      }
 
-      const createData: MessageCreate = {
-        receiver_id: chatType === "private" ? chatId : undefined,
-        group_id: chatType === "group" ? chatId : undefined,
-        content: customContent || defaultContent,
-        message_type: messageType,
-        file_url: fileInfo.file_url,
-        file_name: fileInfo.file_name,
-        file_size: fileInfo.file_size,
-        file_type: fileInfo.file_type,
-      };
+      const response = await chatApi.messages.sendFileMessage(
+        file,
+        chatType === "private" ? chatId : undefined,
+        chatType === "group" ? chatId : undefined,
+        undefined,
+        localId,
+      );
 
-      // 直接调用API创建消息
-      const response = await chatApi.messages.create(createData);
-
-      // 添加到本地消息列表
-      // 后端现在直接返回MinIO预签名URL，无需额外处理
-      const newMessage: Message = {
-        id: response.data.id,
-        chatId,
-        type: response.data.message_type,
-        content: response.data.content || "",
-        timestamp: response.data.created_at,
-        sender: {
-          id: response.data.sender_id,
-          name: "我",
-          avatar: "",
-        },
-        isRead: true,
-        imageUrl: response.data.file_url, // 直接使用后端返回的URL
-        fileName: response.data.file_name,
-        fileSize: response.data.file_size?.toString(),
-        taskId: response.data.task_id,
-      };
-
-      console.log("📸 新消息文件URL:", response.data.file_url);
-
+      const newMessage = mapApiMessageToLocal(response.data, chatId, chatType);
+      newMessage.isRead = true;
+      if (["image", "audio", "video"].includes(inferredType)) {
+        newMessage.localFile = file;
+      }
       const { messages } = get();
-      set({ messages: [...messages, newMessage] });
+      const nextMessages = messages
+        .filter((msg) => msg.id !== newMessage.id && msg.id !== tempMessageId)
+        .concat(newMessage);
+      set({ messages: nextMessages });
+      void writeChatMessageCache(chatId, chatType, nextMessages);
 
       // 刷新聊天列表
       await get().fetchChatList();
 
       console.log("✅ 文件消息发送成功");
     } catch (error) {
+      if (shouldShowTempMessage) {
+        const failedMessages = get().messages.map((msg) =>
+          msg.id === tempMessageId
+            ? {
+                ...msg,
+                uploadStatus: "failed" as const,
+              }
+            : msg,
+        );
+        set({ messages: failedMessages });
+        void writeChatMessageCache(chatId, chatType, failedMessages);
+      }
       console.error("发送文件消息失败:", error);
       message.error("发送文件消息失败");
       throw error;
@@ -637,6 +1319,130 @@ export const useChatStore = create<ChatState>((set, get) => ({
       console.error("创建群聊失败:", error);
       set({ error: "创建群聊失败", isLoading: false });
       message.error("创建群聊失败");
+      throw error;
+    }
+  },
+
+  getGroupDetail: async (groupId: string) => {
+    try {
+      const response = await chatApi.groups.getGroup(groupId);
+      const nextSettings = extractGroupSettings(response.data);
+      const chats = get().chats.map((chat) =>
+        chat.id === groupId
+          ? {
+              ...chat,
+              muted: nextSettings.is_muted,
+              isPinned: nextSettings.is_pinned || chat.isPinned,
+              isDissolved: !!response.data.is_dissolved,
+              dissolvedAt: response.data.dissolved_at,
+            }
+          : chat,
+      );
+      set({
+        chats,
+        groupSettingsMap: {
+          ...get().groupSettingsMap,
+          [groupId]: nextSettings,
+        },
+      });
+      return response.data;
+    } catch (error) {
+      console.error("获取群详情失败:", error);
+      message.error("获取群详情失败");
+      throw error;
+    }
+  },
+
+  updateGroupChat: async (groupId: string, payload) => {
+    try {
+      const response = await chatApi.groups.update(groupId, payload);
+      const nextSettings = extractGroupSettings(response.data);
+      set({
+        chats: get().chats.map((chat) =>
+          chat.id === groupId
+            ? {
+                ...chat,
+                isDissolved: !!response.data.is_dissolved,
+                dissolvedAt: response.data.dissolved_at,
+              }
+            : chat,
+        ),
+        groupSettingsMap: {
+          ...get().groupSettingsMap,
+          [groupId]: nextSettings,
+        },
+      });
+      await get().fetchChatList();
+    } catch (error) {
+      console.error("更新群信息失败:", error);
+      message.error("更新群信息失败");
+      throw error;
+    }
+  },
+
+  dissolveGroupChat: async (groupId: string) => {
+    try {
+      await chatApi.groups.dissolve(groupId);
+      set({
+        chats: get().chats.map((chat) =>
+          chat.id === groupId
+            ? {
+                ...chat,
+                isDissolved: true,
+                dissolvedAt: new Date().toISOString(),
+              }
+            : chat,
+        ),
+      });
+      await get().fetchChatList();
+      if (get().currentChat?.id === groupId) {
+        get().setCurrentChat(groupId);
+      }
+    } catch (error) {
+      console.error("解散群聊失败:", error);
+      message.error("解散群聊失败");
+      throw error;
+    }
+  },
+
+  updateMyGroupSettings: async (groupId: string, payload) => {
+    try {
+      const response = await chatApi.groups.updateMySettings(groupId, payload);
+      const nextSettings = extractGroupSettings(response.data);
+      const chats = get().chats.map((chat) =>
+        chat.id === groupId ? { ...chat, muted: nextSettings.is_muted } : chat,
+      );
+      set({
+        chats,
+        groupSettingsMap: {
+          ...get().groupSettingsMap,
+          [groupId]: nextSettings,
+        },
+      });
+      await get().fetchChatList();
+    } catch (error) {
+      console.error("更新个人群设置失败:", error);
+      message.error("更新个人群设置失败");
+      throw error;
+    }
+  },
+
+  addGroupMembers: async (groupId: string, userIds: string[]) => {
+    try {
+      await chatApi.groups.addMembers(groupId, userIds);
+    } catch (error) {
+      console.error("添加群成员失败:", error);
+      message.error("添加群成员失败");
+      throw error;
+    }
+  },
+
+  removeGroupMembers: async (groupId: string, userIds: string[]) => {
+    try {
+      await chatApi.groups.removeMembers(groupId, userIds);
+    } catch (error) {
+      console.error("移除群成员失败:", error);
+      message.error("移除群成员失败");
       throw error;
     }
   },
@@ -774,10 +1580,46 @@ export const useChatStore = create<ChatState>((set, get) => ({
   // 处理接收到的消息
   handleIncomingMessage: (messageData: any) => {
     console.log("📩 收到新消息:", messageData);
+    const { userInfo } = useAuthStore.getState();
+    const {
+      messages: existingMessages,
+      currentChat: currentChatSnapshot,
+      chats,
+    } = get();
+    const senderId = messageData.sender_id || "";
+    const isMyMessage = !!userInfo && senderId === userInfo.id;
+
+    // 某些 WS 消息不带 sender 对象，这里做多级兜底，避免昵称显示为“用户”
+    const peerChatName =
+      !messageData.group_id && !isMyMessage
+        ? currentChatSnapshot?.type === "private" &&
+          currentChatSnapshot.id === senderId
+          ? currentChatSnapshot.name
+          : chats.find(
+              (chat) => chat.type === "private" && chat.id === senderId,
+            )?.name
+        : undefined;
+    const historySenderName = existingMessages
+      .slice()
+      .reverse()
+      .find((msg) => msg.sender.id === senderId)?.sender?.name;
+    const senderDisplayName =
+      messageData.sender?.name ||
+      messageData.sender?.nickname ||
+      messageData.sender?.username ||
+      messageData.sender?.email ||
+      messageData.sender_name ||
+      messageData.senderName ||
+      (isMyMessage
+        ? userInfo?.nickname || userInfo?.username || userInfo?.email
+        : peerChatName) ||
+      historySenderName ||
+      "用户";
 
     // 构建消息对象
     const newMessage: Message = {
       id: messageData.id,
+      conversationId: messageData.conversation_id,
       chatId:
         messageData.group_id ||
         messageData.receiver_id ||
@@ -787,15 +1629,25 @@ export const useChatStore = create<ChatState>((set, get) => ({
       content: messageData.content || "",
       timestamp: messageData.created_at || new Date().toISOString(),
       sender: {
-        id: messageData.sender_id,
-        name: messageData.sender?.name || "用户",
-        avatar: messageData.sender?.avatar || "",
+        id: senderId,
+        name: senderDisplayName,
+        avatar: resolveUserAvatarUrl(
+          messageData.sender_id,
+          messageData.sender?.avatar || messageData.sender?.avatar_url,
+        ),
       },
       isRead: false,
-      imageUrl: messageData.file_url,
-      fileName: messageData.file_name,
-      fileSize: messageData.file_size?.toString(),
+      imageUrl: toDisplayFileUrl(messageData.file_url),
+      fileName: messageData.attachment?.display_name || messageData.file_name,
+      fileSize: String(
+        messageData.attachment?.size_bytes || messageData.file_size || "",
+      ),
       taskId: messageData.task_id,
+      localId: messageData.local_id,
+      attachmentHash: messageData.attachment?.hash_sha256,
+      attachmentStorageStatus: messageData.attachment?.storage_status,
+      deliveryStatus: messageData.attachment?.delivery_status,
+      autoReceive: messageData.attachment?.auto_receive,
 
       // 引用字段
       referenceType: messageData.reference_type,
@@ -838,30 +1690,60 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
       if (!messageExists) {
         // 检查是否是自己发送的消息（如果是，可能已经有临时消息了）
-        const { userInfo } = useAuthStore.getState();
-        const isMyMessage = userInfo && messageData.sender_id === userInfo.id;
+        const { userInfo: latestUserInfo } = useAuthStore.getState();
+        const isMyMessage =
+          !!latestUserInfo && messageData.sender_id === latestUserInfo.id;
 
-        // 如果是自己发送的文件消息，检查是否已经有临时消息
-        if (isMyMessage && messageData.file_name) {
-          // 检查是否有相同文件名的临时或已转换消息
-          const hasExistingFileMessage = messages.some((msg) => {
-            return (
-              msg.fileName === messageData.file_name &&
-              msg.sender.id === userInfo.id &&
-              Math.abs(
-                new Date(msg.timestamp).getTime() -
-                  new Date(messageData.created_at || Date.now()).getTime(),
-              ) < 60000
-            ); // 1分钟内
-          });
+        // 如果是自己发送的文件/媒体消息，尽量通过 local_id / 文件名 做去重
+        if (isMyMessage) {
+          if (messageData.local_id) {
+            const hasExistingLocalIdMessage = messages.some(
+              (msg) =>
+                msg.sender.id === latestUserInfo.id &&
+                msg.localId === messageData.local_id,
+            );
+            if (hasExistingLocalIdMessage) {
+              console.log("📝 跳过自己发送的重复消息（local_id 去重）");
+              return;
+            }
+          }
 
-          if (hasExistingFileMessage) {
-            console.log("📝 跳过自己发送的文件消息，已有临时消息或已存在");
+          if (messageData.file_name) {
+            const hasExistingFileMessage = messages.some((msg) => {
+              return (
+                msg.fileName === messageData.file_name &&
+                msg.sender.id === latestUserInfo.id &&
+                Math.abs(
+                  new Date(msg.timestamp).getTime() -
+                    new Date(messageData.created_at || Date.now()).getTime(),
+                ) < 60000
+              );
+            });
+
+            if (hasExistingFileMessage) {
+              console.log("📝 跳过自己发送的文件消息，已有临时消息或已存在");
+              return;
+            }
+          }
+
+          // 某些拖拽上传路径下 WS 事件可能先到且缺失 file_url，直接跳过这类残缺媒体消息
+          const mediaTypes = ["image", "audio", "video", "file"];
+          if (
+            mediaTypes.includes(messageData.message_type || "") &&
+            !messageData.file_url
+          ) {
+            console.log("📝 跳过缺失 file_url 的媒体 WS 消息");
             return;
           }
         }
 
-        set({ messages: [...messages, newMessage] });
+        const nextMessages = [...messages, newMessage];
+        set({ messages: nextMessages });
+        void writeChatMessageCache(
+          currentChat.id,
+          currentChat.type,
+          nextMessages,
+        );
         console.log("✅ 消息已添加到当前聊天");
       }
     } else {
@@ -870,6 +1752,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
     // 刷新聊天列表以更新最后消息和未读数
     get().fetchChatList();
+
+    if (!isMyMessage && newMessage.autoReceive && newMessage.attachmentHash) {
+      void get()
+        .receiveAttachment(newMessage.id)
+        .catch(() => undefined);
+    }
   },
 
   // 处理任务更新
@@ -882,19 +1770,51 @@ export const useChatStore = create<ChatState>((set, get) => ({
   // 置顶聊天
   pinChat: async (chatId: string) => {
     try {
-      const { chats } = get();
-      const updatedChats = chats.map((chat) =>
-        chat.id === chatId ? { ...chat, isPinned: !chat.isPinned } : chat,
+      const chat = get().chats.find((item) => item.id === chatId);
+      if (!chat) throw new Error("聊天不存在");
+      const nextPinned = !chat.isPinned;
+
+      // optimistic update
+      const updatedChats = get().chats.map((item) =>
+        item.id === chatId ? { ...item, isPinned: nextPinned } : item,
       );
-      set({ chats: updatedChats });
+      set({
+        chats: updatedChats,
+        groupSettingsMap:
+          chat.type === "group"
+            ? {
+                ...get().groupSettingsMap,
+                [chatId]: {
+                  ...(get().groupSettingsMap[chatId] || {
+                    group_nickname: "",
+                    show_member_nickname: true,
+                    is_muted: chat.muted,
+                    is_pinned: false,
+                  }),
+                  is_pinned: nextPinned,
+                },
+              }
+            : get().groupSettingsMap,
+      });
+
+      await chatApi.chatList.pinChat(chatId, chat.type, nextPinned);
+      await get().fetchChatList();
     } catch (error) {
       console.error("置顶聊天失败:", error);
+      await get().fetchChatList();
+      message.error("置顶聊天失败");
     }
   },
 
   // 静音聊天
   muteChat: async (chatId: string, muted: boolean) => {
     try {
+      const targetChat = get().chats.find((chat) => chat.id === chatId);
+      if (targetChat?.type === "group") {
+        await get().updateMyGroupSettings(chatId, { is_muted: muted });
+        return;
+      }
+
       const { chats } = get();
       const updatedChats = chats.map((chat) =>
         chat.id === chatId ? { ...chat, muted } : chat,
@@ -928,6 +1848,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
         chats: updatedChats,
         currentChat: newCurrentChat,
         messages: newCurrentChat ? get().messages : [], // 如果删除当前聊天，清空消息
+        hasMoreMessages: newCurrentChat ? get().hasMoreMessages : false,
+        isLoadingMoreMessages: false,
+        historyBeforeCursor: newCurrentChat ? get().historyBeforeCursor : null,
+        currentMessagesChatKey: newCurrentChat
+          ? `${newCurrentChat.type}:${newCurrentChat.id}`
+          : null,
         isLoading: false,
       });
 
@@ -955,6 +1881,19 @@ export const useChatStore = create<ChatState>((set, get) => ({
     set({ currentChat: chat || null });
   },
 
+  setPendingFocusMessage: (chatId: string, messageId: string) => {
+    set({
+      pendingFocusMessage: {
+        chatId,
+        messageId,
+      },
+    });
+  },
+
+  clearPendingFocusMessage: () => {
+    set({ pendingFocusMessage: null });
+  },
+
   // 添加临时消息（用于立即显示正在上传的文件）
   addTemporaryMessage: (message: Message) => {
     const { messages } = get();
@@ -980,8 +1919,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
         // 如果上传成功，更新最终的URL并清除本地文件引用
         if (status === "success" && finalUrl) {
-          updatedMsg.imageUrl = finalUrl;
-          delete updatedMsg.localFile;
+          updatedMsg.imageUrl = toDisplayFileUrl(finalUrl);
+          if (updatedMsg.type !== "image") {
+            delete updatedMsg.localFile;
+          }
 
           // 如果提供了真实消息ID，更新消息ID
           if (realMessageId) {

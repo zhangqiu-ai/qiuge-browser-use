@@ -25,8 +25,8 @@ export const moldDevelopmentService = {
 
   getMoldDevelopment: async (id: string) => {
     const url = moldDevelopmentApi.getOne.replace("{id}", id);
-    const data = await myAxios.get<ApiResponse<MoldDevelopment>>(url);
-    return data.data;
+    const response = await myAxios.get<MoldDevelopment>(url);
+    return response.data;
   },
 
   createMoldDevelopment: async (data: CreateMoldDevelopmentRequest) => {

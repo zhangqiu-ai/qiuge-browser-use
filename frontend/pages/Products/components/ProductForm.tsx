@@ -1,13 +1,25 @@
 import { memo, useState, useEffect } from "react";
 import { Drawer, Form, Button, Space, Modal, message } from "antd";
-import type { Product } from "../../../api/slice/product/types";
+import type { Product, ProductImage } from "../../../api/slice/product/types";
 import { ProductFormTabs } from "./";
+import { ProductVersionPanel } from "./ProductVersionHistoryModal";
+import {
+  normalizeProductStatusOptions,
+  resolveProductStatusCode,
+} from "../../../common/constants/productStatus";
+import {
+  constrainedFormDrawerStyles,
+  formOverlayTitleTextStyle,
+  overlayActionButtonStyle,
+} from "../../../components/slice/modalViewport";
 
 const { confirm } = Modal;
 
 interface ProductFormProps {
   visible: boolean;
   editingProduct: Product | null;
+  form?: any;
+  variant?: "drawer" | "embedded";
   customers: any[];
   molds: any[];
   plastics: any[];
@@ -16,12 +28,16 @@ interface ProductFormProps {
   onClose: () => void;
   onSubmit: (values: any) => Promise<void>;
   onDelete?: (id: string) => void;
+  onSubmitSuccess?: () => void;
+  onVersionChanged?: () => void;
 }
 
 export const ProductForm = memo(
   ({
     visible,
     editingProduct,
+    form: providedForm,
+    variant = "drawer",
     customers,
     molds,
     plastics,
@@ -30,9 +46,12 @@ export const ProductForm = memo(
     onClose,
     onSubmit,
     onDelete,
+    onSubmitSuccess,
+    onVersionChanged,
   }: ProductFormProps) => {
-    const [form] = Form.useForm();
-    const [imageUrl, setImageUrl] = useState<string | null>(null);
+    const [innerForm] = Form.useForm();
+    const form = providedForm || innerForm;
+    const isEmbedded = variant === "embedded";
 
     // JSON 字段的状态
     const [specifications, setSpecifications] = useState<Record<string, any>>(
@@ -57,13 +76,30 @@ export const ProductForm = memo(
     useEffect(() => {
       if (visible) {
         if (editingProduct) {
-          form.setFieldsValue(editingProduct);
-          // 设置图片预览
-          if (editingProduct.image_data) {
-            setImageUrl(`data:image/jpeg;base64,${editingProduct.image_data}`);
-          } else {
-            setImageUrl(null);
+          // 处理图片数据：优先使用 images 数组，如果只有 image_data 则转换为数组格式
+          let imagesData: ProductImage[] = [];
+          if (editingProduct.images && editingProduct.images.length > 0) {
+            imagesData = editingProduct.images;
+          } else if (editingProduct.image_data) {
+            // 向后兼容：将单张图片转换为数组格式
+            imagesData = [
+              {
+                name: `product_image_${editingProduct.id}.jpg`,
+                base64: `data:image/jpeg;base64,${editingProduct.image_data}`,
+                type: "image/jpeg",
+                size: 0,
+              },
+            ];
           }
+
+          form.setFieldsValue({
+            ...editingProduct,
+            status: resolveProductStatusCode(
+              editingProduct.status,
+              productStatuses,
+            ),
+            images: imagesData,
+          });
           // 设置 JSON 字段
           setSpecifications(editingProduct.specifications || {});
           setTechnicalParameters(editingProduct.technical_parameters || {});
@@ -80,8 +116,16 @@ export const ProductForm = memo(
           );
           setAttributes(editingProduct.attributes || {});
         } else {
+          const statusOptions = normalizeProductStatusOptions(productStatuses);
+          const defaultStatus =
+            statusOptions.find((option) => option.code === "planning")?.code ||
+            statusOptions[0]?.code;
           form.resetFields();
-          setImageUrl(null);
+          form.setFieldsValue({
+            images: [],
+            status: defaultStatus,
+            is_active: true,
+          });
           setSpecifications({});
           setTechnicalParameters({});
           setPackagingInfo({});
@@ -89,11 +133,10 @@ export const ProductForm = memo(
           setAttributes({});
         }
       }
-    }, [visible, editingProduct, form]);
+    }, [visible, editingProduct, form, productStatuses]);
 
     const handleClose = () => {
       form.resetFields();
-      setImageUrl(null);
       setSpecifications({});
       setTechnicalParameters({});
       setPackagingInfo({});
@@ -104,16 +147,13 @@ export const ProductForm = memo(
 
     const onFinish = async (values: any) => {
       try {
-        // 处理图片数据
-        let imageData = null;
-        if (imageUrl && imageUrl.startsWith("data:")) {
-          // 从 base64 数据 URL 中提取 base64 字符串
-          imageData = imageUrl.split(",")[1];
-        }
-
+        const moldId = form.getFieldValue("mold_id");
+        const normalizedMoldId = moldId === undefined ? null : moldId;
         const submitData = {
           ...values,
-          image_data: imageData,
+          status: resolveProductStatusCode(values.status, productStatuses),
+          mold_id: normalizedMoldId,
+          images: values.images || [], // 使用新的 images 数组
           specifications,
           technical_parameters: technicalParameters,
           packaging_info: packagingInfo,
@@ -122,29 +162,15 @@ export const ProductForm = memo(
         };
 
         await onSubmit(submitData);
-        handleClose();
-        message.success(editingProduct ? "产品更新成功" : "产品创建成功");
+        if (isEmbedded) {
+          onSubmitSuccess?.();
+        } else {
+          handleClose();
+          message.success(editingProduct ? "产品更新成功" : "产品创建成功");
+        }
       } catch (e) {
         message.error("操作失败，请重试");
       }
-    };
-
-    // 处理图片上传
-    const handleImageUpload = (file: File) => {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const result = e.target?.result as string;
-        setImageUrl(result);
-        form.setFieldsValue({ image_data: result.split(",")[1] });
-      };
-      reader.readAsDataURL(file);
-      return false; // 阻止默认上传行为
-    };
-
-    // 删除图片
-    const handleRemoveImage = () => {
-      setImageUrl(null);
-      form.setFieldsValue({ image_data: null });
     };
 
     // 删除产品
@@ -161,51 +187,78 @@ export const ProductForm = memo(
       }
     };
 
+    const formContent = (
+      <Form layout="vertical" form={form} onFinish={onFinish}>
+        <ProductFormTabs
+          customers={customers}
+          molds={molds}
+          plastics={plastics}
+          quotations={quotations}
+          productStatuses={productStatuses}
+          specifications={specifications}
+          onSpecificationsChange={setSpecifications}
+          technicalParameters={technicalParameters}
+          onTechnicalParametersChange={setTechnicalParameters}
+          packagingInfo={packagingInfo}
+          onPackagingInfoChange={setPackagingInfo}
+          designFiles={designFiles}
+          onDesignFilesChange={setDesignFiles}
+          attributes={attributes}
+          onAttributesChange={setAttributes}
+          versionPanel={
+            editingProduct ? (
+              <ProductVersionPanel
+                product={editingProduct}
+                onVersionRestored={() => void onVersionChanged?.()}
+              />
+            ) : null
+          }
+        />
+      </Form>
+    );
+
+    if (isEmbedded) {
+      return formContent;
+    }
+
     return (
       <Drawer
-        title={editingProduct ? "编辑产品" : "添加产品"}
+        title={
+          <div style={formOverlayTitleTextStyle}>
+            {editingProduct ? "编辑产品" : "添加产品"}
+          </div>
+        }
         width={800}
         onClose={handleClose}
         open={visible}
-        styles={{ body: { paddingBottom: 80 } }}
+        styles={constrainedFormDrawerStyles}
         getContainer={false}
         maskClosable={false}
         extra={
           <Space>
-            <Button onClick={handleClose}>取消</Button>
+            <Button onClick={handleClose} style={overlayActionButtonStyle}>
+              取消
+            </Button>
             {editingProduct && onDelete && (
-              <Button danger onClick={handleDelete}>
+              <Button
+                danger
+                onClick={handleDelete}
+                style={overlayActionButtonStyle}
+              >
                 删除
               </Button>
             )}
-            <Button onClick={() => form.submit()} type="primary">
+            <Button
+              onClick={() => form.submit()}
+              type="primary"
+              style={overlayActionButtonStyle}
+            >
               提交
             </Button>
           </Space>
         }
       >
-        <Form layout="vertical" form={form} onFinish={onFinish}>
-          <ProductFormTabs
-            customers={customers}
-            molds={molds}
-            plastics={plastics}
-            quotations={quotations}
-            productStatuses={productStatuses}
-            imageUrl={imageUrl}
-            onImageUpload={handleImageUpload}
-            onRemoveImage={handleRemoveImage}
-            specifications={specifications}
-            onSpecificationsChange={setSpecifications}
-            technicalParameters={technicalParameters}
-            onTechnicalParametersChange={setTechnicalParameters}
-            packagingInfo={packagingInfo}
-            onPackagingInfoChange={setPackagingInfo}
-            designFiles={designFiles}
-            onDesignFilesChange={setDesignFiles}
-            attributes={attributes}
-            onAttributesChange={setAttributes}
-          />
-        </Form>
+        {formContent}
       </Drawer>
     );
   },

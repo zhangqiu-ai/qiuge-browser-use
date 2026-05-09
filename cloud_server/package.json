@@ -1,0 +1,19 @@
+{
+  "name": "qiuge-cloud-server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "npx wrangler dev --config wrangler.jsonc",
+    "deploy": "npx wrangler deploy --config wrangler.jsonc",
+    "build": "node ../node_modules/typescript/bin/tsc --project tsconfig.json --noEmit",
+    "typecheck": "node ../node_modules/typescript/bin/tsc --project tsconfig.json --noEmit",
+    "test": "node --test tests/*.test.mjs",
+    "db:migrate:remote": "npx wrangler d1 migrations apply qiuge_cloud --remote --config wrangler.jsonc",
+    "db:migrate:local": "npx wrangler d1 migrations apply qiuge_cloud --local --config wrangler.jsonc"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "typescript": "^5.2.2"
+  }
+}

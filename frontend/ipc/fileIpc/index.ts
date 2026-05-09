@@ -18,6 +18,25 @@ export const fileHandler = {
     );
   },
 
+  saveBinaryFile: async (
+    rootDir: string,
+    preferredName: string,
+    base64Content: string,
+  ) => {
+    return await window.ipcRenderer.invoke(
+      fileKeys.saveBinaryFile,
+      rootDir,
+      preferredName,
+      base64Content,
+    );
+  },
+
+  getDefaultChatReceiveRootPath: async () => {
+    return await window.ipcRenderer.invoke(
+      fileKeys.getDefaultChatReceiveRootPath,
+    );
+  },
+
   // 读取本地json文件数据
   readLocalFileJson: async (filePath: string | false) => {
     if (!filePath) {
@@ -32,6 +51,113 @@ export const fileHandler = {
   // 打开文件
   openFile: async (filePath: string) => {
     return await window.ipcRenderer.invoke(fileKeys.openFile, filePath);
+  },
+
+  previewLocalFile: async (filePath: string, displayName?: string) => {
+    return await window.ipcRenderer.invoke(
+      fileKeys.previewLocalFile,
+      filePath,
+      displayName,
+    );
+  },
+
+  closeFilePreview: async () => {
+    return await window.ipcRenderer.invoke(fileKeys.closeFilePreview);
+  },
+
+  resolvePreviewDescriptor: async (filePath: string, displayName?: string) => {
+    return await window.ipcRenderer.invoke(
+      fileKeys.resolvePreviewDescriptor,
+      filePath,
+      displayName,
+    );
+  },
+
+  loadPreviewPayload: async (filePath: string) => {
+    return await window.ipcRenderer.invoke(
+      fileKeys.loadPreviewPayload,
+      filePath,
+    );
+  },
+
+  loadEditableContent: async (filePath: string) => {
+    return await window.ipcRenderer.invoke(
+      fileKeys.loadEditableContent,
+      filePath,
+    );
+  },
+
+  saveWorkbenchFile: async (filePath: string, text: string) => {
+    return await window.ipcRenderer.invoke(
+      fileKeys.saveWorkbenchFile,
+      filePath,
+      text,
+    );
+  },
+
+  saveWorkbenchFileAs: async (
+    sourcePath: string,
+    text: string,
+    suggestedName?: string,
+  ) => {
+    return await window.ipcRenderer.invoke(
+      fileKeys.saveWorkbenchFileAs,
+      sourcePath,
+      text,
+      suggestedName,
+    );
+  },
+
+  saveWorkbenchDataUrl: async (
+    sourcePath: string,
+    dataUrl: string,
+    saveAs?: boolean,
+  ) => {
+    return await window.ipcRenderer.invoke(
+      fileKeys.saveWorkbenchDataUrl,
+      sourcePath,
+      dataUrl,
+      saveAs,
+    );
+  },
+
+  exportMediaEdit: async (
+    input: import("../../types").FileWorkbenchMediaExportInput,
+  ) => {
+    return await window.ipcRenderer.invoke(fileKeys.exportMediaEdit, input);
+  },
+
+  prepareRemotePreview: async (
+    site: import("../../types").FileAssistantSite,
+    remotePath: string,
+    fileName: string,
+    metadata?: { size?: number; modifiedAt?: string },
+  ) => {
+    return await window.ipcRenderer.invoke(
+      fileKeys.prepareRemotePreview,
+      site,
+      remotePath,
+      fileName,
+      metadata,
+    );
+  },
+
+  cleanupPreviewTemp: async (tempPath: string) => {
+    return await window.ipcRenderer.invoke(
+      fileKeys.cleanupPreviewTemp,
+      tempPath,
+    );
+  },
+
+  previewRemoteDirectory: async (
+    site: import("../../types").FileAssistantSite,
+    remotePath: string,
+  ) => {
+    return await window.ipcRenderer.invoke(
+      fileKeys.previewRemoteDirectory,
+      site,
+      remotePath,
+    );
   },
 
   // 检查文件是否存在

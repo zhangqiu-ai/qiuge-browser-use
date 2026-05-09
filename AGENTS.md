@@ -4,7 +4,7 @@
 
 - UI code resides in `frontend/`, grouped by feature folders such as `pages/`, `components/`, `stores/`, and `hooks/`; shared assets live in `frontend/assets`, styles in `frontend/styles`, and cross-cutting config in `frontend/config`.
 - Electron process logic sits in `electron/`: `main.ts` boots the desktop shell, preload bridges are stored in `electron/preload/`, and IPC handlers in `electron/handlers/`.
-- Global runtime settings are defined in `config/index.ts`. Build output is written to `dist/` and `dist-electron/`. Infrastructure assets and sample env files stay in `server/`, which supports deployment automation but does not bundle with the desktop app.
+- Global runtime settings are defined in `config/index.ts`. Build output is written to `dist/` and `dist-electron/`. Infrastructure assets and sample env files stay in `local_server/`, which supports deployment automation but does not bundle with the desktop app.
 
 ## Build, Test, and Development Commands
 
@@ -13,16 +13,59 @@
 - `npm run build` emits the production renderer to `dist/`; pair with `npm run electron:build` to create distributables. `npm run electron:watch` keeps the desktop shell hot-reloaded during deeper debugging.
 - Quality checks: `npm run ts:check` executes `tsc --noEmit`, `npm run lint` enforces ESLint, `npm run clean` clears `node_modules/.vite`, `dist/`, and Electron caches.
 
+## Release Workflow
+
+- Treat requests like `发布版本`, `发版`, `cut a release`, or `publish a version` as an AI-executed workflow, not as a reminder to the user to run commands manually.
+- For this repository, use the release entry points in `package.json`: `npm run release:patch`, `npm run release:minor`, `npm run release:major`, `npm run release:prepare -- <version>`, and `npm run release:publish`.
+- The AI should perform the full flow when the user asks to release: inspect git status, determine the intended bump, run the appropriate release script, update `docs/app-changes/<version>.md` in Chinese for user-visible app changes, update `docs/releases/<version>.md` for internal release details, run validation, commit release files, push the branch and tag, and publish the GitHub Release.
+- Pause only when the release scope is ambiguous or risky, especially if the worktree is dirty and it is unclear whether local changes belong in the release.
+
+## Documentation Workflow
+
+- Before making any code edit, always read the relevant documentation under `docs/` first. Do not start editing code until the applicable docs have been reviewed.
+- When the code change affects product behavior, user flows, interaction rules, release behavior, build behavior, data structures, or implementation constraints, treat `docs/` review as mandatory rather than optional.
+- After every code change, explicitly check whether any file under `docs/` needs to be updated. If a doc is affected, update it in the same task and do not leave the documentation stale.
+- Documentation updates are required whenever behavior, scope, constraints, flows, setup steps, release output, or user-visible functionality have changed, even if the code change is small.
+- At minimum, consider these targets after each code change:
+- `docs/prd/` for product scope, implemented features, pending features, and acceptance rules
+- `docs/app-changes/` for user-visible release notes written in Chinese
+- `docs/releases/` for internal engineering release records
+- `docs/release-process.md` for release workflow changes
+- `docs/electron-prisma-build-guide.md` and other setup/design docs for build, packaging, schema, or architecture changes
+- If no documentation update is needed, make that decision only after checking the relevant `docs/` files against the change you made.
+
 ## Coding Style & Naming Conventions
 
 - Write new modules in TypeScript. Avoid `any` unless isolating legacy data; centralize shared types under `frontend/types/`.
 - Follow `.eslintrc.cjs` defaults, rely on editor-integrated Prettier with two-space indentation, PascalCase React components, camelCase utilities and hooks, kebab-case style classes.
 - Tailwind is enabled through Stylelint (`.stylelintrc.js`); prefer utility classes before custom CSS, and group design tokens in `frontend/styles/tokens.css` if needed.
 
+## Frontend Design Content
+
+- Design-related rules live in [DESIGN.md](DESIGN.md). Read that file before any UI, interaction, or motion change.
+- Theme-system rules live in [docs/theme-system.md](docs/theme-system.md). For theme-related work, use semantic tokens and the root theme contract instead of page-local color branching or hardcoded theme colors.
+- AI-related component motion may use the `border-beam` package directly for traveling edge highlights, soft glow layers, decorative non-interactive effect surfaces, and reduced-motion fallbacks. Keep the detailed motion rules in [DESIGN.md](DESIGN.md) and route surrounding colors/layout through project tokens.
+
+## Windows-First Delivery
+
+- This repository serves a predominantly Windows user base. For filesystem, preview, packaging, protocol, shortcut, and shell-integration work, Windows behavior is the primary acceptance target.
+- Do not treat macOS-only behavior such as Quick Look as the default product baseline. If a feature behaves differently by platform, the Windows path must still provide a production-grade first-party experience or an explicit fallback.
+- When adding dependencies, build hooks, viewers, or native integrations, verify that `npm run build`, `npm run electron:build`, and runtime packaging assumptions remain valid for Windows before considering the task complete.
+
+## Database Migrations
+
+- **NEVER use `prisma db push`** — This command bypasses migration history, directly modifies the database schema, and causes data chain loss
+- Use `prisma migrate dev` for all schema changes in development
+- Use `prisma migrate deploy` for all schema changes in production
+- Every schema change must be tracked as a migration file; no exceptions
+
 ## Testing Guidelines
 
 - Automated tests are not yet configured. Document manual verification for each PR and attach screenshots or screen recordings for UI-facing changes.
 - When adding automated coverage, co-locate tests with their feature (e.g. `frontend/pages/Dashboard/__tests__/dashboard.spec.tsx`), mock IPC bridges, and wire a future `npm test` script so CI can run the suite.
+- Cloud production backend smoke tests must reuse the fixed test account `codex-smoke@qiuge.local`. Never create timestamped or ad hoc production accounts such as `codex-test-<timestamp>@...`, `codex-smoke-<timestamp>@...`, or `acc_debug_<timestamp>@...`.
+- The fixed test account password must come from a secure local environment variable or the user; do not write it into the repository, logs, docs, or final responses. If the credential is unavailable, skip production login/register smoke tests and report that the fixed credential is required.
+- Do not test production registration by creating real Cloud accounts. Registration-flow testing belongs in local D1/Worker dev environments unless the user explicitly approves a production account creation.
 
 ## Commit & Pull Request Guidelines
 

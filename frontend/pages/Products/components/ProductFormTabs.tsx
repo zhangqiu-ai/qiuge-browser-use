@@ -1,19 +1,8 @@
-import { memo } from "react";
-import {
-  Form,
-  Input,
-  Select,
-  Row,
-  Col,
-  Upload,
-  Image,
-  InputNumber,
-  Switch,
-  Tabs,
-  Button,
-} from "antd";
-import { UploadOutlined, DeleteOutlined } from "@ant-design/icons";
+import { memo, useMemo, type ReactNode } from "react";
+import { Form, Input, Select, Row, Col, InputNumber, Switch, Tabs } from "antd";
 import { JsonFieldEditor, DesignFilesEditor } from "./";
+import { ImageListUploader } from "../../../components/ImageListUploader";
+import { normalizeProductStatusOptions } from "../../../common/constants/productStatus";
 
 const { Option } = Select;
 const { TabPane } = Tabs;
@@ -25,9 +14,6 @@ interface ProductFormTabsProps {
   plastics: any[];
   quotations: any[];
   productStatuses: Record<string, string>;
-  imageUrl: string | null;
-  onImageUpload: (file: File) => boolean;
-  onRemoveImage: () => void;
   specifications: Record<string, any>;
   onSpecificationsChange: (value: Record<string, any>) => void;
   technicalParameters: Record<string, any>;
@@ -54,6 +40,7 @@ interface ProductFormTabsProps {
   ) => void;
   attributes: Record<string, any>;
   onAttributesChange: (value: Record<string, any>) => void;
+  versionPanel?: ReactNode;
 }
 
 export const ProductFormTabs = memo(
@@ -63,9 +50,6 @@ export const ProductFormTabs = memo(
     plastics,
     quotations,
     productStatuses,
-    imageUrl,
-    onImageUpload,
-    onRemoveImage,
     specifications,
     onSpecificationsChange,
     technicalParameters,
@@ -76,7 +60,13 @@ export const ProductFormTabs = memo(
     onDesignFilesChange,
     attributes,
     onAttributesChange,
+    versionPanel,
   }: ProductFormTabsProps) => {
+    const statusOptions = useMemo(
+      () => normalizeProductStatusOptions(productStatuses),
+      [productStatuses],
+    );
+
     return (
       <Tabs defaultActiveKey="1">
         <TabPane tab="基本信息" key="1">
@@ -189,9 +179,9 @@ export const ProductFormTabs = memo(
             <Col span={12}>
               <Form.Item name="status" label="状态">
                 <Select placeholder="选择状态">
-                  {Object.entries(productStatuses).map(([key, value]) => (
-                    <Option key={key} value={value}>
-                      {key}
+                  {statusOptions.map((option) => (
+                    <Option key={option.code} value={option.code}>
+                      {option.label}
                     </Option>
                   ))}
                 </Select>
@@ -200,35 +190,13 @@ export const ProductFormTabs = memo(
           </Row>
           <Row gutter={16}>
             <Col span={12}>
-              <Form.Item name="image_data" label="产品图片">
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  {imageUrl ? (
-                    <>
-                      <Image
-                        width={80}
-                        height={80}
-                        src={imageUrl}
-                        style={{ objectFit: "cover", borderRadius: 4 }}
-                      />
-                      <Button
-                        type="text"
-                        icon={<DeleteOutlined />}
-                        onClick={onRemoveImage}
-                        danger
-                      >
-                        删除
-                      </Button>
-                    </>
-                  ) : (
-                    <Upload
-                      beforeUpload={onImageUpload}
-                      showUploadList={false}
-                      accept="image/*"
-                    >
-                      <Button icon={<UploadOutlined />}>上传图片</Button>
-                    </Upload>
-                  )}
-                </div>
+              <Form.Item
+                name="images"
+                label="产品图片"
+                valuePropName="value"
+                getValueFromEvent={(value) => value}
+              >
+                <ImageListUploader max={12} />
               </Form.Item>
             </Col>
             <Col span={12}>
@@ -242,7 +210,14 @@ export const ProductFormTabs = memo(
             </Col>
           </Row>
         </TabPane>
-
+        <TabPane tab="产品规格" key="3">
+          <JsonFieldEditor
+            title="产品规格"
+            value={specifications}
+            onChange={onSpecificationsChange}
+            valueTypes={["string", "number", "boolean", "object"]}
+          />
+        </TabPane>
         <TabPane tab="生产与成本" key="2">
           <Row gutter={16}>
             <Col span={8}>
@@ -298,16 +273,6 @@ export const ProductFormTabs = memo(
             </Col>
           </Row>
         </TabPane>
-
-        <TabPane tab="产品规格" key="3">
-          <JsonFieldEditor
-            title="产品规格"
-            value={specifications}
-            onChange={onSpecificationsChange}
-            valueTypes={["string", "number", "boolean", "object"]}
-          />
-        </TabPane>
-
         <TabPane tab="技术参数" key="4">
           <JsonFieldEditor
             title="技术参数"
@@ -350,6 +315,12 @@ export const ProductFormTabs = memo(
             placeholder='{"自定义字段1": "值1", "自定义字段2": "值2"}'
           />
         </TabPane>
+
+        {versionPanel ? (
+          <TabPane tab="版本" key="9">
+            {versionPanel}
+          </TabPane>
+        ) : null}
       </Tabs>
     );
   },

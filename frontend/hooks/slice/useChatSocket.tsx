@@ -1,6 +1,8 @@
 import { useEffect, useRef, useCallback } from "react";
 import { message } from "antd";
 import { useAuthStore, useChatStore } from "../../stores";
+import config from "../../../config";
+import { getEnvironment } from "../../common/utils/index";
 
 interface WebSocketMessage {
   type: string;
@@ -10,7 +12,13 @@ interface WebSocketMessage {
 export const useChatSocket = () => {
   const wsRef = useRef<WebSocket | null>(null);
   const { userInfo, token } = useAuthStore();
-  const { handleIncomingMessage } = useChatStore();
+  const {
+    handleIncomingMessage,
+    fetchChatList,
+    setCurrentChat,
+    fetchMessages,
+    updateUnreadCount,
+  } = useChatStore();
 
   const connectWebSocket = useCallback(() => {
     if (!userInfo?.id || !token) {
@@ -20,20 +28,14 @@ export const useChatSocket = () => {
       return;
     }
 
-    // 构建WebSocket URL，仿照JobTask模式
-    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    let host: string;
-    if (
-      window.location.hostname === "localhost" ||
-      window.location.hostname === "127.0.0.1"
-    ) {
-      host = `${window.location.hostname}:8000`;
-    } else {
-      host = window.location.host;
-    }
-
-    const wsUrl = `${protocol}//${host}/api/v1/chat/ws?user_id=${encodeURIComponent(userInfo.id)}&token=${encodeURIComponent(token)}`;
-    console.log("Chat WebSocket URL:", wsUrl);
+    const wsUrl = getEnvironment.getWebSocketUrl(
+      config.apiPaths.chat.chatWs || "",
+      {
+        user_id: userInfo.id,
+        token: token,
+      },
+    );
+    // console.log("Chat WebSocket URL:", wsUrl);
 
     wsRef.current = new WebSocket(wsUrl);
 
@@ -51,6 +53,58 @@ export const useChatSocket = () => {
           // 处理新消息
           console.log("开始处理新消息。。。。。。。");
           handleIncomingMessage(msg.data);
+        } else if (msg.type === "chat_list_refresh") {
+          const reason = msg.data?.reason;
+          const groupName = msg.data?.group_name || "群聊";
+          const groupId = msg.data?.group_id;
+          const operatorId = msg.data?.operator_id;
+          const currentUserId = userInfo?.id;
+
+          const jumpToGroupChat = () => {
+            if (!groupId) return;
+            void (async () => {
+              await fetchChatList();
+              const target = useChatStore
+                .getState()
+                .chats.find(
+                  (chat) => chat.id === groupId && chat.type === "group",
+                );
+              if (!target) return;
+              setCurrentChat(groupId);
+              await fetchMessages(groupId, "group");
+            })();
+          };
+
+          if (reason === "group_created" && operatorId !== currentUserId) {
+            message.info({
+              content: `你已加入群聊：${groupName}（点击进入）`,
+              duration: 4,
+              onClick: jumpToGroupChat,
+            });
+          } else if (
+            reason === "group_members_added" &&
+            operatorId !== currentUserId
+          ) {
+            message.info({
+              content: `你被邀请加入群聊：${groupName}（点击进入）`,
+              duration: 4,
+              onClick: jumpToGroupChat,
+            });
+          } else if (reason === "group_members_removed") {
+            message.warning({
+              content: `你已被移出群聊：${groupName}`,
+              duration: 3,
+            });
+          } else if (reason === "group_dissolved") {
+            message.warning({
+              content: `群聊已解散：${groupName}`,
+              duration: 4,
+            });
+          }
+
+          void fetchChatList();
+        } else if (msg.type === "unread_count_update") {
+          updateUnreadCount(msg.data?.chat_id, msg.data?.unread_count || 0);
         } else if (msg.type === "message_sent") {
           // 消息发送成功确认
           // console.log("✅ 消息发送成功:", msg.data);
@@ -85,7 +139,15 @@ export const useChatSocket = () => {
       message.error("聊天服务连接错误");
       wsRef.current?.close();
     };
-  }, [userInfo?.id, token, handleIncomingMessage]);
+  }, [
+    userInfo?.id,
+    token,
+    handleIncomingMessage,
+    fetchChatList,
+    setCurrentChat,
+    fetchMessages,
+    updateUnreadCount,
+  ]);
 
   // 发送消息
   const sendMessage = useCallback(

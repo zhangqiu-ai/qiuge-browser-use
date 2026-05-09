@@ -306,7 +306,7 @@ export const NotificationDropdown = memo(
       <Dropdown
         trigger={["click"]}
         placement="bottomRight"
-        dropdownRender={() => notificationList}
+        popupRender={() => notificationList}
         overlayStyle={{ padding: 0 }}
       >
         <div

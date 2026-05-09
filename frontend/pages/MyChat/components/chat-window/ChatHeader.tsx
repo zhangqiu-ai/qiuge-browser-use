@@ -1,11 +1,6 @@
 import { memo } from "react";
 import { Avatar, Typography, Space, Button, Dropdown } from "antd";
-import {
-  PhoneOutlined,
-  VideoCameraOutlined,
-  UserOutlined,
-  MoreOutlined,
-} from "@ant-design/icons";
+import { UserOutlined, MoreOutlined } from "@ant-design/icons";
 import type { Chat } from "../../../../stores/slice/useChatStore";
 
 const { Text } = Typography;
@@ -67,18 +62,6 @@ export const ChatHeader = memo<ChatHeaderProps>(({ currentChat }) => {
       </div>
 
       <Space size={16}>
-        <Button
-          type="text"
-          icon={<PhoneOutlined />}
-          size="large"
-          style={{ color: "#999" }}
-        />
-        <Button
-          type="text"
-          icon={<VideoCameraOutlined />}
-          size="large"
-          style={{ color: "#999" }}
-        />
         <Button
           type="text"
           icon={<UserOutlined />}

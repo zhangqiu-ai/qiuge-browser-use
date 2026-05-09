@@ -1,5 +1,39 @@
 import config from "../../../config";
+import type { AppUpdateState } from "../../types";
 const { appKeys } = config.ipcKeys;
+
+export interface StorageRootConfigSnapshot {
+  configuredRoot: string;
+  effectiveRoot: string;
+  isUsingDefault: boolean;
+  layout: {
+    root: string;
+    jobTasks: string;
+    molds: string;
+    products: string;
+    quotationFiles: string;
+    chatFiles: string;
+    chatRelayBlobs: string;
+    chatReceived: string;
+  };
+}
+
+export interface ServerProfile {
+  id: string;
+  name: string;
+  mode: "local" | "remote";
+  iconKey?: string;
+  host: string;
+  port: string;
+  enabled: boolean;
+  isBuiltIn: boolean;
+  lastHealthStatus: "unknown" | "healthy" | "unreachable";
+  lastActivatedAt?: string;
+}
+
+interface TestServerProfileOptions {
+  timeoutMs?: number;
+}
 
 export const appIpc = {
   // 获取 App 版本
@@ -52,6 +86,26 @@ export const appIpc = {
     return await window.ipcRenderer.invoke(appKeys.windowIsMaximized);
   },
 
+  checkForUpdates: async (options?: {
+    manual?: boolean;
+  }): Promise<AppUpdateState> => {
+    return await window.ipcRenderer.invoke(appKeys.checkForUpdates, options);
+  },
+
+  getUpdateState: async (): Promise<AppUpdateState> => {
+    return await window.ipcRenderer.invoke(appKeys.getUpdateState);
+  },
+
+  installDownloadedUpdate: async (): Promise<{ success: boolean }> => {
+    return await window.ipcRenderer.invoke(appKeys.installDownloadedUpdate);
+  },
+
+  onUpdateStateChanged: (listener: (state: AppUpdateState) => void) => {
+    const handler = (_event: unknown, state: AppUpdateState) => listener(state);
+    window.ipcRenderer.on(appKeys.updateStateChanged, handler);
+    return () => window.ipcRenderer.off(appKeys.updateStateChanged, handler);
+  },
+
   // 更新最小化 on esc
   updateMinimizeOnEsc: async (minimizeOnEsc: boolean) => {
     return await window.ipcRenderer.invoke(
@@ -101,6 +155,64 @@ export const appIpc = {
     return await window.ipcRenderer.invoke(
       appKeys.softwareRunStatus,
       softwareName,
+    );
+  },
+
+  getStorageRootConfig: async (): Promise<StorageRootConfigSnapshot> => {
+    return await window.ipcRenderer.invoke(appKeys.getStorageRootConfig);
+  },
+
+  applyStorageRoot: async (rootDir: string) => {
+    return await window.ipcRenderer.invoke(appKeys.applyStorageRoot, rootDir);
+  },
+
+  getServerProfiles: async (): Promise<{
+    profiles: ServerProfile[];
+    activeServerProfileId: string;
+  }> => {
+    return await window.ipcRenderer.invoke(appKeys.getServerProfiles);
+  },
+
+  getActiveServerProfile: async (): Promise<ServerProfile> => {
+    return await window.ipcRenderer.invoke(appKeys.getActiveServerProfile);
+  },
+
+  saveServerProfile: async (profile: Partial<ServerProfile>) => {
+    return await window.ipcRenderer.invoke(appKeys.saveServerProfile, profile);
+  },
+
+  deleteServerProfile: async (profileId: string) => {
+    return await window.ipcRenderer.invoke(
+      appKeys.deleteServerProfile,
+      profileId,
+    );
+  },
+
+  activateServerProfile: async (profileId: string): Promise<ServerProfile> => {
+    return await window.ipcRenderer.invoke(
+      appKeys.activateServerProfile,
+      profileId,
+    );
+  },
+
+  testServerProfile: async (
+    profile: Partial<ServerProfile>,
+    options?: TestServerProfileOptions,
+  ) => {
+    return await window.ipcRenderer.invoke(
+      appKeys.testServerProfile,
+      profile,
+      options,
+    );
+  },
+
+  syncChatUnreadState: async (payload: {
+    totalUnreadCount: number;
+    mutedUnreadCount: number;
+  }) => {
+    return await window.ipcRenderer.invoke(
+      appKeys.syncChatUnreadState,
+      payload,
     );
   },
 };

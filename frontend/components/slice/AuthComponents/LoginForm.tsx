@@ -9,9 +9,15 @@ import {
   Divider,
   Space,
 } from "antd";
-import { LockOutlined, LoginOutlined, MailOutlined } from "@ant-design/icons";
+import {
+  LockOutlined,
+  LoginOutlined,
+  UserOutlined,
+  SettingOutlined,
+} from "@ant-design/icons";
 import { useAuthStore } from "../../../stores";
 import { UserLoginRequest } from "../../../api/slice/auth/types";
+import { BackendServerSettings } from "./BackendServerSettings";
 
 const { Title, Text } = Typography;
 
@@ -24,16 +30,19 @@ export const LoginForm = ({
   onSwitchToRegister,
   onSwitchToForgotPassword,
 }: LoginFormProps) => {
+  const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
+  const [showServerSettings, setShowServerSettings] = useState(false);
+
   const login = useAuthStore((state) => state.login);
 
   const onFinish = async (values: UserLoginRequest) => {
     setLoading(true);
     try {
-      const success = await login(values);
-      if (!success) {
-        // Error message already shown in the store logic
-      }
+      await login({
+        username: values.username.trim(),
+        password: values.password,
+      });
     } finally {
       setLoading(false);
     }
@@ -42,9 +51,9 @@ export const LoginForm = ({
   return (
     <div className="max-w-md w-full mx-auto">
       <Card
-        bordered={false}
+        variant="borderless"
         className="shadow-xl rounded-lg overflow-hidden backdrop-blur-md bg-white/90"
-        bodyStyle={{ padding: "30px" }}
+        styles={{ body: { padding: "30px" } }}
       >
         <div className="text-center mb-8">
           <div className="flex justify-center mb-4">
@@ -55,10 +64,11 @@ export const LoginForm = ({
           <Title level={2} className="m-0">
             欢迎登录
           </Title>
-          <Text type="secondary">请输入您的账号和密码</Text>
+          <Text type="secondary">使用平台账号邮箱登录</Text>
         </div>
 
         <Form
+          form={form}
           name="login"
           initialValues={{ remember: true }}
           onFinish={onFinish}
@@ -67,13 +77,16 @@ export const LoginForm = ({
         >
           <Form.Item
             name="username"
-            rules={[{ required: true, message: "请输入邮箱!" }]}
+            rules={[
+              { required: true, message: "请输入邮箱!" },
+              { type: "email", message: "请输入有效的邮箱地址!" },
+            ]}
           >
             <Input
               prefix={
-                <MailOutlined className="site-form-item-icon text-gray-400" />
+                <UserOutlined className="site-form-item-icon text-gray-400" />
               }
-              placeholder="邮箱"
+              placeholder="平台账号邮箱"
               autoComplete="email"
               className="rounded-lg py-2"
             />
@@ -128,15 +141,36 @@ export const LoginForm = ({
           <Text type="secondary">或者</Text>
         </Divider>
 
-        <div className="text-center">
-          <Text type="secondary" className="mr-2">
-            还没有账号?
-          </Text>
-          <Button type="link" onClick={onSwitchToRegister} className="p-0">
-            立即注册
-          </Button>
+        <div className="text-center space-y-3">
+          <div>
+            <Text type="secondary" className="mr-2">
+              还没有账号?
+            </Text>
+            <Button type="link" onClick={onSwitchToRegister} className="p-0">
+              立即注册
+            </Button>
+          </div>
+
+          <Divider className="my-2" />
+
+          <div>
+            <Button
+              type="link"
+              icon={<SettingOutlined />}
+              onClick={() => setShowServerSettings(true)}
+              className="p-0 text-gray-500"
+              size="small"
+            >
+              工作台管理
+            </Button>
+          </div>
         </div>
       </Card>
+
+      <BackendServerSettings
+        visible={showServerSettings}
+        onClose={() => setShowServerSettings(false)}
+      />
     </div>
   );
 };

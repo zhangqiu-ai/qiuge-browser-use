@@ -21,6 +21,7 @@ export interface JobTask {
 
   title: string;
   task_content: string;
+  task_type: string;
   priority: string;
   notes?: string | null;
 
@@ -50,6 +51,7 @@ export interface JobTaskQuery {
   handover_user_id?: string;
   status?: string;
   show_archived?: boolean | null;
+  search?: string;
 }
 
 export interface CreateJobTaskRequest {
@@ -60,7 +62,8 @@ export interface CreateJobTaskRequest {
   parent_task_id?: string | null;
 
   title: string;
-  task_content: string;
+  task_content?: string | null;
+  task_type?: string;
   priority?: string;
   notes?: string;
   task_level?: number;
@@ -79,6 +82,20 @@ export interface CreateJobTaskRequest {
 
 export interface UpdateJobTaskRequest extends Partial<CreateJobTaskRequest> {
   id: string;
+}
+
+export interface JobTaskCardBoardBuckets {
+  today: string[];
+  tomorrow: string[];
+  dayAfterTomorrow: string[];
+  pool: string[];
+}
+
+export interface JobTaskCardBoardState {
+  version: 1;
+  referenceDate?: string;
+  updatedAt?: string;
+  buckets: JobTaskCardBoardBuckets;
 }
 
 // 任务移动请求
@@ -165,4 +182,24 @@ export interface CreateJobTaskFromTemplateRequest {
   accepted_at?: string;
   required_completion_at?: string;
   planned_completion_at?: string;
+}
+
+// 批量更新任务请求
+export interface BatchUpdateJobTaskRequest {
+  ids: string[];
+  updates: {
+    status?: string;
+    priority?: string;
+    assigned_to_id?: string | null;
+    task_type?: string;
+    product_update_status?: string;
+    drawing_upload_status?: string;
+  };
+}
+
+// 批量更新响应
+export interface BatchUpdateJobTaskResponse {
+  success: boolean;
+  updated_count: number;
+  message: string;
 }

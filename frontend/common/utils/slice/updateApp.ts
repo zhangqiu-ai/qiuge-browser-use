@@ -6,12 +6,22 @@ const { appKeys } = config.ipcKeys;
 // 自动更新
 export const autoUpdateApp = async () => {
   try {
-    // 发送检查更新请求
-    window.ipcRenderer.send(appKeys.checkingForUpdate);
+    await window.ipcRenderer.invoke(appKeys.checkForUpdates, {
+      manual: false,
+    });
 
     // 监听更新事件
     window.ipcRenderer.on(appKeys.checkingForUpdate, () => {
       console.log("正在检查更新...");
+    });
+
+    window.ipcRenderer.on(appKeys.updateStateChanged, (_, state) => {
+      if (state?.latestVersion) {
+        useGlobalStore.getState().setAppLatestYml(state.latestVersion);
+      }
+      if (state) {
+        useGlobalStore.getState().setUpdateState(state);
+      }
     });
 
     window.ipcRenderer.on(appKeys.updateAvailable, (_, info) => {

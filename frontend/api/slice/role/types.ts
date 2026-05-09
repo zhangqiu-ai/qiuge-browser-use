@@ -21,9 +21,13 @@ export interface RoleUpdate {
 }
 
 export interface Permission {
+  code: string;
   name: string;
-  value: string;
-  description: string;
+  description?: string;
+  resource?: string;
+  action?: string;
+  scope?: string | null;
+  route_key?: string | null;
 }
 
 export interface RoleQuery {

@@ -19,23 +19,28 @@ interface JobTasksState {
   productUpdateStatuses: Record<string, string>;
   drawingUploadStatuses: Record<string, string>;
   priorities: Record<string, string>;
+  taskTypes: Record<string, string>;
   unread: JobTask[];
 
   // 树形结构相关
   jobTasksTree: JobTask[];
   isTreeView: boolean;
 
-  // 归档状态过滤
-  archiveFilter: "all" | "unarchived" | "archived";
+  // 状态过滤（支持多选）
+  archiveFilter: "all" | string[];
+
+  // 用于父任务选择的所有任务列表
+  allJobTasksForSelection: JobTask[];
 
   fetchJobTasks: (params: JobTaskQuery) => Promise<void>;
-  createJobTask: (data: CreateJobTaskRequest) => Promise<void>;
+  createJobTask: (data: CreateJobTaskRequest) => Promise<JobTask>;
   updateJobTask: (data: UpdateJobTaskRequest) => Promise<void>;
   deleteJobTask: (id: string) => Promise<void>;
   fetchStatuses: () => Promise<void>;
   fetchProductUpdateStatuses: () => Promise<void>;
   fetchDrawingUploadStatuses: () => Promise<void>;
   fetchPriorities: () => Promise<void>;
+  fetchTaskTypes: () => Promise<void>;
   fetchUnread: () => Promise<void>;
   markRead: (id: string) => Promise<void>;
   accept: (id: string) => Promise<void>;
@@ -49,12 +54,20 @@ interface JobTasksState {
 
   // 获取所有任务（用于父任务选择）
   getAllTasks: () => JobTask[];
+  fetchAllJobTasksForSelection: () => Promise<void>;
 
-  // 归档状态切换
-  setArchiveFilter: (filter: "all" | "unarchived" | "archived") => void;
-  fetchJobTasksWithArchived: (params: JobTaskQuery) => Promise<void>;
-  fetchJobTasksTreeWithArchived: () => Promise<void>;
+  // 状态过滤切换
+  setArchiveFilter: (filter: "all" | string[]) => void;
+  fetchJobTasksWithArchived: (
+    params: JobTaskQuery,
+    isSilent?: boolean,
+  ) => Promise<void>;
+  fetchJobTasksTreeWithArchived: (isSilent?: boolean) => Promise<void>;
 }
+
+let jobTasksRequestVersion = 0;
+let jobTasksTreeRequestVersion = 0;
+let allJobTasksRequestVersion = 0;
 
 export const useJobTasksStore = create<JobTasksState>((set, get) => ({
   JobTasks: [],
@@ -66,21 +79,32 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
   productUpdateStatuses: {},
   drawingUploadStatuses: {},
   priorities: {},
+  taskTypes: {},
   unread: [],
 
   // 树形结构相关
   jobTasksTree: [],
   isTreeView: true,
 
-  // 归档状态过滤
-  archiveFilter: "unarchived",
+  // 状态过滤（默认显示全部）
+  archiveFilter: "all",
+
+  // 用于父任务选择的所有任务列表
+  allJobTasksForSelection: [],
 
   fetchJobTasks: async (params) => {
+    const requestVersion = ++jobTasksRequestVersion;
     set({ isLoading: true, error: null, queryParams: params });
     try {
       const { data, count } = await JobTaskService.getJobTasks(params);
+      if (requestVersion !== jobTasksRequestVersion) {
+        return;
+      }
       set({ JobTasks: data, count, isLoading: false });
     } catch (error: any) {
+      if (requestVersion !== jobTasksRequestVersion) {
+        return;
+      }
       const errorMessage =
         error?.response?.data?.detail || "Failed to fetch personal tasks";
       message.error(errorMessage);
@@ -101,6 +125,9 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
       } else {
         await get().fetchJobTasksWithArchived(get().queryParams);
       }
+      // 刷新父任务选择列表
+      await get().fetchAllJobTasksForSelection();
+      return result;
     } catch (error: any) {
       console.error("❌ Store create error:", error);
       const errorMessage =
@@ -120,6 +147,8 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
       } else {
         await get().fetchJobTasksWithArchived(get().queryParams);
       }
+      // 刷新父任务选择列表
+      await get().fetchAllJobTasksForSelection();
     } catch (error: any) {
       const errorMessage =
         error?.response?.data?.detail || "Failed to update personal task";
@@ -138,6 +167,8 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
       } else {
         await get().fetchJobTasksWithArchived(get().queryParams);
       }
+      // 刷新父任务选择列表
+      await get().fetchAllJobTasksForSelection();
     } catch (error: any) {
       const errorMessage =
         error?.response?.data?.detail || "Failed to delete personal task";
@@ -179,6 +210,15 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
       set({ priorities });
     } catch {
       message.error("Failed to fetch priorities");
+    }
+  },
+
+  fetchTaskTypes: async () => {
+    try {
+      const taskTypes = await JobTaskService.getTaskTypes();
+      set({ taskTypes });
+    } catch {
+      message.error("Failed to fetch task types");
     }
   },
 
@@ -246,6 +286,8 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
       } else {
         await get().fetchJobTasksWithArchived(get().queryParams);
       }
+      // 刷新父任务选择列表
+      await get().fetchAllJobTasksForSelection();
     } catch (error: any) {
       const errorMessage = error?.response?.data?.detail || "归档任务失败";
       message.error(errorMessage);
@@ -277,6 +319,8 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
       } else {
         await get().fetchJobTasksWithArchived(get().queryParams);
       }
+      // 刷新父任务选择列表
+      await get().fetchAllJobTasksForSelection();
     } catch (error: any) {
       const errorMessage = error?.response?.data?.detail || "任务移动失败";
       message.error(errorMessage);
@@ -291,8 +335,28 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
   // 获取所有任务（用于父任务选择）
   getAllTasks: () => {
     const state = get();
-    // 始终返回平铺数据，因为它包含所有任务（主任务和子任务）
-    return state.JobTasks;
+    // 返回专用于选择的完整任务列表
+    return state.allJobTasksForSelection;
+  },
+
+  // 获取所有任务用于父任务选择（无分页限制）
+  fetchAllJobTasksForSelection: async () => {
+    const requestVersion = ++allJobTasksRequestVersion;
+    try {
+      const { data } = await JobTaskService.getJobTasks({
+        page: 1,
+        size: 9999,
+      });
+      if (requestVersion !== allJobTasksRequestVersion) {
+        return;
+      }
+      set({ allJobTasksForSelection: data });
+    } catch (error: any) {
+      if (requestVersion !== allJobTasksRequestVersion) {
+        return;
+      }
+      console.error("Failed to fetch all tasks for selection:", error);
+    }
   },
 
   // 归档状态切换
@@ -300,27 +364,58 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
     set({ archiveFilter: filter });
   },
 
-  // 带归档状态的获取方法
-  fetchJobTasksWithArchived: async (params) => {
+  // 带状态过滤的获取方法（支持多选）
+  fetchJobTasksWithArchived: async (params, isSilent = false) => {
+    const requestVersion = ++jobTasksRequestVersion;
     const state = get();
-    let show_archived = null;
-    if (state.archiveFilter === "archived") {
-      show_archived = true;
-    } else if (state.archiveFilter === "unarchived") {
-      show_archived = false;
-    }
-    // archiveFilter === 'all' 时 show_archived 为 null，不过滤
+    const paramsWithStatus = { ...params };
 
-    const paramsWithArchived = {
-      ...params,
-      show_archived,
-    };
-    set({ isLoading: true, error: null, queryParams: paramsWithArchived });
+    // 根据 archiveFilter 设置状态过滤
+    if (state.archiveFilter !== "all") {
+      if (
+        Array.isArray(state.archiveFilter) &&
+        state.archiveFilter.length > 0
+      ) {
+        // 多选状态：前端过滤
+        // 注意：这里我们先获取所有数据，然后在前端过滤
+        // 如果后端支持多状态查询，可以传递数组
+        paramsWithStatus.status = undefined; // 先获取所有数据
+      } else if (typeof state.archiveFilter === "string") {
+        paramsWithStatus.status = state.archiveFilter;
+      }
+    }
+
+    if (!isSilent) {
+      set({ isLoading: true, error: null, queryParams: paramsWithStatus });
+    } else {
+      set({ error: null, queryParams: paramsWithStatus });
+    }
     try {
-      const { data, count } =
-        await JobTaskService.getJobTasks(paramsWithArchived);
-      set({ JobTasks: data, count, isLoading: false });
+      const { data } = await JobTaskService.getJobTasks(paramsWithStatus);
+      if (requestVersion !== jobTasksRequestVersion) {
+        return;
+      }
+
+      // 如果是多选状态，在前端过滤
+      let filteredData = data;
+      if (
+        Array.isArray(state.archiveFilter) &&
+        state.archiveFilter.length > 0
+      ) {
+        filteredData = data.filter((task: any) =>
+          state.archiveFilter.includes(task.status),
+        );
+      }
+
+      set({
+        JobTasks: filteredData,
+        count: filteredData.length,
+        isLoading: false,
+      });
     } catch (error: any) {
+      if (requestVersion !== jobTasksRequestVersion) {
+        return;
+      }
       const errorMessage =
         error?.response?.data?.detail || "Failed to fetch personal tasks";
       message.error(errorMessage);
@@ -328,23 +423,63 @@ export const useJobTasksStore = create<JobTasksState>((set, get) => ({
     }
   },
 
-  fetchJobTasksTreeWithArchived: async () => {
+  fetchJobTasksTreeWithArchived: async (isSilent = false) => {
+    const requestVersion = ++jobTasksTreeRequestVersion;
     const state = get();
-    let show_archived = null;
-    if (state.archiveFilter === "archived") {
-      show_archived = true;
-    } else if (state.archiveFilter === "unarchived") {
-      show_archived = false;
-    }
-    // archiveFilter === 'all' 时 show_archived 为 null，不过滤
+    const treeParams: any = {
+      search: state.queryParams.search,
+    };
 
-    set({ isLoading: true, error: null });
+    // 根据 archiveFilter 设置状态过滤
+    if (state.archiveFilter !== "all") {
+      if (
+        Array.isArray(state.archiveFilter) &&
+        state.archiveFilter.length > 0
+      ) {
+        // 多选状态：不传 status 参数，在前端过滤
+        treeParams.status = undefined;
+      } else if (typeof state.archiveFilter === "string") {
+        treeParams.status = state.archiveFilter;
+      }
+    }
+
+    if (!isSilent) {
+      set({ isLoading: true, error: null });
+    } else {
+      set({ error: null });
+    }
     try {
-      const { data, count } = await JobTaskService.getJobTasksTree({
-        show_archived,
+      const { data } = await JobTaskService.getJobTasksTree(treeParams);
+      if (requestVersion !== jobTasksTreeRequestVersion) {
+        return;
+      }
+
+      // 如果是多选状态，在前端过滤树形数据
+      let filteredData = data;
+      if (
+        Array.isArray(state.archiveFilter) &&
+        state.archiveFilter.length > 0
+      ) {
+        const filterTree = (tasks: any[]): any[] => {
+          return tasks
+            .filter((task) => state.archiveFilter.includes(task.status))
+            .map((task) => ({
+              ...task,
+              sub_tasks: task.sub_tasks ? filterTree(task.sub_tasks) : [],
+            }));
+        };
+        filteredData = filterTree(data);
+      }
+
+      set({
+        jobTasksTree: filteredData,
+        count: filteredData.length,
+        isLoading: false,
       });
-      set({ jobTasksTree: data, count, isLoading: false });
     } catch (error: any) {
+      if (requestVersion !== jobTasksTreeRequestVersion) {
+        return;
+      }
       const errorMessage =
         error?.response?.data?.detail || "Failed to fetch task tree";
       message.error(errorMessage);

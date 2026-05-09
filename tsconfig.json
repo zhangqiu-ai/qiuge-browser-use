@@ -41,6 +41,6 @@
       "@/ipc": ["frontend/ipc"]
     }
   },
-  "include": ["frontend", "electron"],
+  "include": ["frontend", "electron", "server", "shared"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

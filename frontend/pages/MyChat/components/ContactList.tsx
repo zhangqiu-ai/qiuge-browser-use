@@ -17,6 +17,9 @@ export const ContactList = memo<ContactListProps>(({ onStartChat }) => {
   const [showCreateGroupModal, setShowCreateGroupModal] = useState(false);
   const [selectedContact, setSelectedContact] = useState<Contact | null>(null);
   const [showContactDetail, setShowContactDetail] = useState(false);
+  const [avatarLoadFailedMap, setAvatarLoadFailedMap] = useState<
+    Record<string, boolean>
+  >({});
   const { contacts, isLoading, fetchContacts } = useContactStore();
 
   // 获取联系人数据
@@ -78,6 +81,27 @@ export const ContactList = memo<ContactListProps>(({ onStartChat }) => {
         setShowCreateGroupModal(true);
       }
     },
+  };
+
+  const renderContactAvatar = (contact: Contact) => {
+    const avatarLoadFailed = avatarLoadFailedMap[contact.id];
+    const avatarSrc = avatarLoadFailed ? undefined : contact.avatar;
+    return (
+      <Avatar
+        size={40}
+        src={avatarSrc}
+        onError={() => {
+          setAvatarLoadFailedMap((prev) => ({ ...prev, [contact.id]: true }));
+          return false;
+        }}
+        style={{
+          backgroundColor: avatarSrc ? "transparent" : "#87d068",
+          fontSize: 14,
+        }}
+      >
+        {(contact.name || "?").charAt(0)}
+      </Avatar>
+    );
   };
 
   return (
@@ -195,21 +219,7 @@ export const ContactList = memo<ContactListProps>(({ onStartChat }) => {
                         }}
                       >
                         <List.Item.Meta
-                          avatar={
-                            <Avatar
-                              size={40}
-                              src={contact.avatar}
-                              style={{
-                                backgroundColor: contact.avatar
-                                  ? "transparent"
-                                  : "#87d068",
-                                fontSize: 14,
-                              }}
-                            >
-                              {!contact.avatar &&
-                                (contact.name || "?").charAt(0)}
-                            </Avatar>
-                          }
+                          avatar={renderContactAvatar(contact)}
                           title={
                             <Text style={{ fontSize: 16 }}>
                               {contact.name || "未知用户"}
@@ -259,20 +269,7 @@ export const ContactList = memo<ContactListProps>(({ onStartChat }) => {
                   }}
                 >
                   <List.Item.Meta
-                    avatar={
-                      <Avatar
-                        size={40}
-                        src={contact.avatar}
-                        style={{
-                          backgroundColor: contact.avatar
-                            ? "transparent"
-                            : "#87d068",
-                          fontSize: 14,
-                        }}
-                      >
-                        {!contact.avatar && (contact.name || "?").charAt(0)}
-                      </Avatar>
-                    }
+                    avatar={renderContactAvatar(contact)}
                     title={
                       <Text style={{ fontSize: 16 }}>
                         {contact.name || "未知用户"}

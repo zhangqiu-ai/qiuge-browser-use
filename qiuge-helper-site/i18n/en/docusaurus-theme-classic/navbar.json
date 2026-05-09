@@ -1,0 +1,38 @@
+{
+  "title": {
+    "message": "QiuGe Helper",
+    "description": "The title in the navbar"
+  },
+  "logo.alt": {
+    "message": "QiuGe Helper mark",
+    "description": "The alt text of navbar logo"
+  },
+  "item.label.文档": {
+    "message": "Docs",
+    "description": "Navbar item with label 文档"
+  },
+  "item.label.产品": {
+    "message": "Product",
+    "description": "Navbar item with label 产品"
+  },
+  "item.label.场景": {
+    "message": "Solutions",
+    "description": "Navbar item with label 场景"
+  },
+  "item.label.下载": {
+    "message": "Download",
+    "description": "Navbar item with label 下载"
+  },
+  "item.label.更新": {
+    "message": "Updates",
+    "description": "Navbar item with label 更新"
+  },
+  "item.label.FAQ": {
+    "message": "FAQ",
+    "description": "Navbar item with label FAQ"
+  },
+  "item.label.GitHub": {
+    "message": "GitHub",
+    "description": "Navbar item with label GitHub"
+  }
+}

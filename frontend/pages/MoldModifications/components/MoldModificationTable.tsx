@@ -1,380 +1,499 @@
-import { useState, useCallback } from "react";
-import { Table, Tag, Menu, Image, Avatar } from "antd";
-import { userService } from "../../../api/slice/user";
-import { EditOutlined, DeleteOutlined } from "@ant-design/icons";
-import type { TableProps } from "antd";
-import { MoldModification } from "../../../api";
-import { Mold } from "../../../api/slice/mold/types";
+import { memo, useCallback, useMemo, useState } from "react";
+import { Button, Input, Space, Table, Tag } from "antd";
+import type { ColumnsType } from "antd/es/table";
+import dayjs from "dayjs";
+import type { MoldModification, MoldModificationQuery } from "../../../api";
+import type { Mold } from "../../../api/slice/mold/types";
+import type { MoldDevelopment } from "../../../api/slice/mold-development/types";
+import { HighlightText } from "../../../components/HighlightText";
+import { ColumnFilterDropdown } from "../../JobTasks/RegularTasks/components/ColumnFilterDropdown";
+import {
+  modificationPriorityColors,
+  modificationPriorityLabels,
+  modificationReasonLabels,
+  modificationStatusColors,
+  modificationStatusLabels,
+} from "../../../common/constants/moldModification";
 
 interface MoldModificationTableProps {
   moldModifications: MoldModification[];
   count: number;
   isLoading: boolean;
-  queryParams: any;
-  onTableChange: (pagination: any) => void;
-  onShowModificationInfo: (record: MoldModification) => void;
+  queryParams: MoldModificationQuery;
+  molds: Mold[];
+  developments: MoldDevelopment[];
+  users: any[];
+  searchText: string;
+  selectedRowId?: string | null;
+  canCreate?: boolean;
+  canEdit?: boolean;
+  canDelete?: boolean;
+  onSearchChange: (value: string) => void;
+  onSearch: (value?: string) => void;
+  onReset: () => void;
+  onRefresh: () => void;
+  onAdd: () => void;
   onEdit: (record: MoldModification) => void;
   onDelete: (id: string) => void;
-  molds: Mold[];
-  users: any[];
+  onSelect: (record: MoldModification) => void;
+  onOpenView: (record: MoldModification) => void;
+  onTableChange: (pagination: { current?: number; pageSize?: number }) => void;
 }
 
-export const MoldModificationTable = ({
-  moldModifications,
-  count,
-  isLoading,
-  queryParams,
-  onTableChange,
-  onShowModificationInfo,
-  onEdit,
-  onDelete,
-  molds,
-  users,
-}: MoldModificationTableProps) => {
-  const [contextMenu, setContextMenu] = useState<{
-    visible: boolean;
-    x: number;
-    y: number;
-    record: MoldModification | null;
-  }>({
-    visible: false,
-    x: 0,
-    y: 0,
-    record: null,
-  });
+interface MoldModificationRow extends MoldModification {
+  mold_display: string;
+  development_display: string;
+  assigned_display: string;
+}
 
-  // 状态中文映射
-  const getStatusText = (status: string): string => {
-    const statusMap: Record<string, string> = {
-      pending: "待处理",
-      approved: "已批准",
-      in_progress: "进行中",
-      completed: "已完成",
-      cancelled: "已取消",
-      on_hold: "暂停",
-    };
-    return statusMap[status] || status;
-  };
+export const MoldModificationTable = memo(
+  ({
+    moldModifications,
+    count,
+    isLoading,
+    queryParams,
+    molds,
+    developments,
+    users,
+    searchText,
+    selectedRowId,
+    canCreate = true,
+    canEdit = true,
+    canDelete = true,
+    onSearchChange,
+    onSearch,
+    onReset,
+    onRefresh,
+    onAdd,
+    onEdit,
+    onDelete,
+    onSelect,
+    onOpenView,
+    onTableChange,
+  }: MoldModificationTableProps) => {
+    const [tableFilters, setTableFilters] = useState<Record<string, any[]>>({});
+    const [tableSort, setTableSort] = useState<{
+      column: string | null;
+      direction: "asc" | "desc" | null;
+    }>({
+      column: null,
+      direction: null,
+    });
 
-  // 状态颜色映射
-  const getStatusColor = (status: string): string => {
-    const colorMap: Record<string, string> = {
-      pending: "default",
-      approved: "processing",
-      in_progress: "processing",
-      completed: "success",
-      cancelled: "error",
-      on_hold: "warning",
-    };
-    return colorMap[status] || "default";
-  };
+    const modificationRows = useMemo<MoldModificationRow[]>(
+      () =>
+        moldModifications.map((record) => {
+          const mold = molds.find((item) => item.id === record.mold_id);
+          const development = developments.find(
+            (item) => item.id === record.development_id,
+          );
+          const user = users.find((item) => item.id === record.assigned_to_id);
 
-  // 改模原因类型中文映射
-  const getReasonTypeText = (reasonType: string): string => {
-    const reasonMap: Record<string, string> = {
-      design_change: "设计变更",
-      quality_issue: "质量问题",
-      optimization: "优化改善",
-      wear_repair: "磨损修复",
-      customer_request: "客户要求",
-      other: "其他原因",
-    };
-    return reasonMap[reasonType] || reasonType;
-  };
+          return {
+            ...record,
+            mold_display: mold
+              ? `${mold.mold_number} ${mold.mold_name}`
+              : record.mold_id || "未关联",
+            development_display: development?.development_number || "未关联",
+            assigned_display: user
+              ? user.nickname || user.username || user.full_name
+              : "未分配",
+          };
+        }),
+      [developments, moldModifications, molds, users],
+    );
 
-  // 优先级中文映射
-  const getPriorityText = (priority: number): string => {
-    const priorityMap: Record<number, string> = {
-      0: "低",
-      1: "中",
-      2: "高",
-      3: "紧急",
-    };
-    return priorityMap[priority] || priority.toString();
-  };
+    const handleFilterChange = useCallback((column: string, values: any[]) => {
+      setTableFilters((prev) => ({
+        ...prev,
+        [column]: values,
+      }));
+    }, []);
 
-  // 优先级颜色映射
-  const getPriorityColor = (priority: number): string => {
-    const colorMap: Record<number, string> = {
-      0: "default",
-      1: "processing",
-      2: "warning",
-      3: "error",
-    };
-    return colorMap[priority] || "default";
-  };
-
-  const handleRowClick = useCallback(
-    (record: MoldModification, event: React.MouseEvent) => {
-      // 检查是否点击了特定元素，如果是则阻止行点击
-      const target = event.target as HTMLElement;
-
-      // 检查是否点击了图片或其容器
-      if (
-        target.closest(".ant-image") ||
-        target.tagName === "IMG" ||
-        target.closest("[data-image-container]") ||
-        target.closest(".ant-progress") ||
-        target.closest(".ant-tag")
-      ) {
-        return;
-      }
-
-      onShowModificationInfo(record);
-    },
-    [onShowModificationInfo],
-  );
-
-  const handleContextMenu = useCallback(
-    (record: MoldModification, event: React.MouseEvent) => {
-      event.preventDefault();
-      setContextMenu({
-        visible: true,
-        x: event.clientX,
-        y: event.clientY,
-        record,
+    const handleClearFilter = useCallback((column: string) => {
+      setTableFilters((prev) => {
+        const next = { ...prev };
+        delete next[column];
+        return next;
       });
-    },
-    [],
-  );
+    }, []);
 
-  const handleContextMenuClick = useCallback(
-    ({ key }: { key: string }) => {
-      if (!contextMenu.record) return;
-
-      switch (key) {
-        case "edit":
-          onEdit(contextMenu.record);
-          break;
-        case "delete":
-          onDelete(contextMenu.record.id);
-          break;
-      }
-      setContextMenu({ visible: false, x: 0, y: 0, record: null });
-    },
-    [contextMenu.record, onEdit, onDelete],
-  );
-
-  const handleOverlayClick = useCallback(() => {
-    setContextMenu({ visible: false, x: 0, y: 0, record: null });
-  }, []);
-
-  const columns: TableProps<MoldModification>["columns"] = [
-    {
-      title: "改模编号",
-      dataIndex: "modification_number",
-      key: "modification_number",
-      width: 120,
-    },
-    {
-      title: "模具编号",
-      dataIndex: "mold_id",
-      key: "mold_number",
-      width: 120,
-      render: (moldId: string) => {
-        const mold = molds.find((m) => m.id === moldId);
-        return mold ? mold.mold_number : moldId;
+    const handleSortChange = useCallback(
+      (column: string, direction: "asc" | "desc" | null) => {
+        setTableSort({ column, direction });
       },
-    },
-    {
-      title: "模具名称",
-      dataIndex: "mold_id",
-      key: "mold_name",
-      width: 150,
-      render: (moldId: string) => {
-        const mold = molds.find((m) => m.id === moldId);
-        return mold ? mold.mold_name : moldId;
-      },
-    },
-    {
-      title: <span style={{ whiteSpace: "nowrap" }}>模具图片</span>,
-      dataIndex: "mold_id",
-      key: "mold_image",
-      width: 80,
-      render: (moldId: string) => {
-        const mold = molds.find((m) => m.id === moldId);
-        return mold && mold.image_data ? (
-          <div
-            onClick={(e) => e.stopPropagation()}
-            onMouseDown={(e) => e.stopPropagation()}
-            onMouseUp={(e) => e.stopPropagation()}
-            data-image-container="true"
-            style={{ display: "inline-block" }}
-          >
-            <Image
-              width={50}
-              height={50}
-              src={`data:image/jpeg;base64,${mold.image_data}`}
-              style={{ objectFit: "cover", borderRadius: 4 }}
-              fallback="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
-            />
-          </div>
-        ) : (
-          <span style={{ color: "#999" }}>无图片</span>
-        );
-      },
-    },
-    {
-      title: "负责人",
-      dataIndex: "assigned_to_id",
-      key: "assigned_to",
-      width: 150,
-      render: (assignedToId: string) => {
-        if (!assignedToId) return <span style={{ color: "#999" }}>未分配</span>;
-        const user = users.find((u) => u.id === assignedToId);
-        if (!user) {
-          return <span style={{ color: "#999" }}>未找到</span>;
+      [],
+    );
+
+    const handleReset = useCallback(() => {
+      setTableFilters({});
+      setTableSort({ column: null, direction: null });
+      onReset();
+    }, [onReset]);
+
+    const getFilterValue = useCallback(
+      (record: MoldModificationRow, column: string) => {
+        const value = record[column as keyof MoldModificationRow];
+        if (value === "" || value === undefined) {
+          return null;
         }
-
-        const displayName = user.nickname || user.username || user.full_name;
-        const avatarSrc = userService.getUserAvatarUrl(user.id);
-
-        return (
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <Avatar
-              size={32}
-              src={avatarSrc}
-              style={{ backgroundColor: "#1890ff", flexShrink: 0 }}
-              onError={() => true} // This will fall back to children when image fails to load
-            >
-              {displayName.charAt(0).toUpperCase()}
-            </Avatar>
-            <span
-              style={{
-                fontSize: "14px",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
-              }}
-            >
-              {displayName}
-            </span>
-          </div>
-        );
+        return value ?? null;
       },
-    },
-    {
-      title: "改模原因类型",
-      dataIndex: "reason_type",
-      key: "reason_type",
-      width: 120,
-      render: (reasonType: string) => (
-        <Tag color="blue">{getReasonTypeText(reasonType)}</Tag>
-      ),
-    },
-    {
-      title: "改模原因",
-      dataIndex: "reason_description",
-      key: "reason_description",
-      ellipsis: true,
-    },
-    {
-      title: "状态",
-      dataIndex: "status",
-      key: "status",
-      width: 100,
-      render: (status: string) => (
-        <Tag color={getStatusColor(status)}>{getStatusText(status)}</Tag>
-      ),
-    },
-    {
-      title: "优先级",
-      dataIndex: "priority",
-      key: "priority",
-      width: 80,
-      render: (priority: number) => (
-        <Tag color={getPriorityColor(priority)}>
-          {getPriorityText(priority)}
-        </Tag>
-      ),
-    },
-    {
-      title: "计划开始日期",
-      dataIndex: "planned_start_date",
-      key: "planned_start_date",
-      width: 120,
-      render: (date: string) =>
-        date ? new Date(date).toLocaleDateString() : "-",
-    },
-    {
-      title: "计划结束日期",
-      dataIndex: "planned_end_date",
-      key: "planned_end_date",
-      width: 120,
-      render: (date: string) =>
-        date ? new Date(date).toLocaleDateString() : "-",
-    },
-  ];
+      [],
+    );
 
-  return (
-    <>
-      <Table
-        columns={columns}
-        dataSource={moldModifications}
-        rowKey="id"
-        loading={isLoading}
-        pagination={{
-          current: queryParams.page,
-          pageSize: queryParams.size,
-          total: count,
-          showSizeChanger: true,
-          showQuickJumper: true,
-          showTotal: (total, range) =>
-            `第 ${range[0]}-${range[1]} 条，共 ${total} 条`,
-        }}
-        onChange={onTableChange}
-        onRow={(record) => ({
-          onClick: (event) => handleRowClick(record, event),
-          onContextMenu: (event) => handleContextMenu(record, event),
-          style: { cursor: "pointer" },
-        })}
-        scroll={{ x: 1300 }}
-      />
+    const filteredRows = useMemo(() => {
+      const activeFilters = Object.entries(tableFilters).filter(
+        ([, values]) => values && values.length > 0,
+      );
+      if (activeFilters.length === 0) {
+        return modificationRows;
+      }
 
-      {contextMenu.visible && (
-        <>
-          <div
-            style={{
-              position: "fixed",
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              zIndex: 999,
-            }}
-            onClick={handleOverlayClick}
-          />
-          <div
-            style={{
-              position: "fixed",
-              top: contextMenu.y,
-              left: contextMenu.x,
-              zIndex: 1000,
-            }}
-          >
-            <Menu
-              onClick={handleContextMenuClick}
-              style={{
-                boxShadow: "0 2px 8px rgba(0, 0, 0, 0.15)",
-                borderRadius: 4,
+      return modificationRows.filter((record) =>
+        activeFilters.every(([column, values]) => {
+          const rawValue = getFilterValue(record, column);
+          if (rawValue === null) {
+            return values.some((value) => value === null);
+          }
+          return values.some((value) => value === rawValue);
+        }),
+      );
+    }, [getFilterValue, modificationRows, tableFilters]);
+
+    const sortedRows = useMemo(() => {
+      if (!tableSort.column || !tableSort.direction) {
+        return filteredRows;
+      }
+
+      const sorted = [...filteredRows];
+      sorted.sort((a, b) => {
+        const left = a[tableSort.column as keyof MoldModificationRow];
+        const right = b[tableSort.column as keyof MoldModificationRow];
+
+        if (left == null && right == null) return 0;
+        if (left == null) return tableSort.direction === "asc" ? 1 : -1;
+        if (right == null) return tableSort.direction === "asc" ? -1 : 1;
+
+        const result = String(left).localeCompare(String(right), "zh-CN", {
+          numeric: true,
+          sensitivity: "base",
+        });
+
+        return tableSort.direction === "asc" ? result : -result;
+      });
+
+      return sorted;
+    }, [filteredRows, tableSort]);
+
+    const columns = useMemo<ColumnsType<MoldModificationRow>>(
+      () => [
+        {
+          title: (
+            <ColumnFilterDropdown
+              column={{
+                title: "改模单号",
+                dataIndex: "modification_number",
+                key: "modification_number",
+                sortable: true,
               }}
-              items={[
-                {
-                  key: "edit",
-                  icon: <EditOutlined />,
-                  label: "编辑",
-                },
-                {
-                  key: "delete",
-                  icon: <DeleteOutlined />,
-                  label: "删除",
-                  danger: true,
-                },
-              ]}
-            />
-          </div>
-        </>
-      )}
-    </>
-  );
-};
+              data={modificationRows}
+              onFilter={handleFilterChange}
+              onSort={handleSortChange}
+              onClearFilter={handleClearFilter}
+              currentFilter={tableFilters.modification_number || []}
+              currentSort={tableSort}
+            >
+              <span>改模单号</span>
+            </ColumnFilterDropdown>
+          ),
+          dataIndex: "modification_number",
+          key: "modification_number",
+          width: 164,
+          render: (value: string) => (
+            <HighlightText text={value || ""} keyword={searchText} />
+          ),
+        },
+        {
+          title: (
+            <ColumnFilterDropdown
+              column={{
+                title: "模具",
+                dataIndex: "mold_display",
+                key: "mold_display",
+                sortable: true,
+              }}
+              data={modificationRows}
+              onFilter={handleFilterChange}
+              onSort={handleSortChange}
+              onClearFilter={handleClearFilter}
+              currentFilter={tableFilters.mold_display || []}
+              currentSort={tableSort}
+            >
+              <span>模具</span>
+            </ColumnFilterDropdown>
+          ),
+          dataIndex: "mold_display",
+          key: "mold_display",
+          width: 220,
+          render: (value: string) => (
+            <HighlightText text={value || ""} keyword={searchText} />
+          ),
+        },
+        {
+          title: (
+            <ColumnFilterDropdown
+              column={{
+                title: "关联开发单",
+                dataIndex: "development_display",
+                key: "development_display",
+                sortable: true,
+              }}
+              data={modificationRows}
+              onFilter={handleFilterChange}
+              onSort={handleSortChange}
+              onClearFilter={handleClearFilter}
+              currentFilter={tableFilters.development_display || []}
+              currentSort={tableSort}
+            >
+              <span>关联开发单</span>
+            </ColumnFilterDropdown>
+          ),
+          dataIndex: "development_display",
+          key: "development_display",
+          width: 160,
+        },
+        {
+          title: (
+            <ColumnFilterDropdown
+              column={{
+                title: "原因类型",
+                dataIndex: "reason_type",
+                key: "reason_type",
+              }}
+              data={modificationRows}
+              onFilter={handleFilterChange}
+              onSort={handleSortChange}
+              onClearFilter={handleClearFilter}
+              currentFilter={tableFilters.reason_type || []}
+              currentSort={tableSort}
+              valueFormatter={(value) =>
+                modificationReasonLabels[String(value)] || String(value)
+              }
+            >
+              <span>原因类型</span>
+            </ColumnFilterDropdown>
+          ),
+          dataIndex: "reason_type",
+          key: "reason_type",
+          width: 124,
+          render: (value) => (
+            <Tag>{modificationReasonLabels[value] || value}</Tag>
+          ),
+        },
+        {
+          title: (
+            <ColumnFilterDropdown
+              column={{
+                title: "状态",
+                dataIndex: "status",
+                key: "status",
+              }}
+              data={modificationRows}
+              onFilter={handleFilterChange}
+              onSort={handleSortChange}
+              onClearFilter={handleClearFilter}
+              currentFilter={tableFilters.status || []}
+              currentSort={tableSort}
+              valueFormatter={(value) =>
+                modificationStatusLabels[String(value)] || String(value)
+              }
+            >
+              <span>状态</span>
+            </ColumnFilterDropdown>
+          ),
+          dataIndex: "status",
+          key: "status",
+          width: 120,
+          render: (value) => (
+            <Tag color={modificationStatusColors[value] || "default"}>
+              {modificationStatusLabels[value] || value}
+            </Tag>
+          ),
+        },
+        {
+          title: (
+            <ColumnFilterDropdown
+              column={{
+                title: "优先级",
+                dataIndex: "priority",
+                key: "priority",
+              }}
+              data={modificationRows}
+              onFilter={handleFilterChange}
+              onSort={handleSortChange}
+              onClearFilter={handleClearFilter}
+              currentFilter={tableFilters.priority || []}
+              currentSort={tableSort}
+              valueFormatter={(value) =>
+                modificationPriorityLabels[Number(value)] || String(value)
+              }
+            >
+              <span>优先级</span>
+            </ColumnFilterDropdown>
+          ),
+          dataIndex: "priority",
+          key: "priority",
+          width: 96,
+          render: (value) => (
+            <Tag color={modificationPriorityColors[value] || "default"}>
+              {modificationPriorityLabels[value] || value}
+            </Tag>
+          ),
+        },
+        {
+          title: (
+            <ColumnFilterDropdown
+              column={{
+                title: "负责人",
+                dataIndex: "assigned_display",
+                key: "assigned_display",
+                sortable: true,
+              }}
+              data={modificationRows}
+              onFilter={handleFilterChange}
+              onSort={handleSortChange}
+              onClearFilter={handleClearFilter}
+              currentFilter={tableFilters.assigned_display || []}
+              currentSort={tableSort}
+            >
+              <span>负责人</span>
+            </ColumnFilterDropdown>
+          ),
+          dataIndex: "assigned_display",
+          key: "assigned_display",
+          width: 148,
+        },
+        {
+          title: "计划完成",
+          dataIndex: "planned_end_date",
+          key: "planned_end_date",
+          width: 140,
+          render: (value) =>
+            value ? dayjs(value).format("YYYY-MM-DD") : "未设置",
+        },
+        {
+          title: "操作",
+          key: "actions",
+          width: 168,
+          fixed: "right",
+          render: (_, record) => (
+            <Space size={8}>
+              {canEdit ? (
+                <Button type="link" size="small" onClick={() => onEdit(record)}>
+                  编辑
+                </Button>
+              ) : null}
+              {canDelete ? (
+                <Button
+                  type="link"
+                  danger
+                  size="small"
+                  onClick={() => onDelete(record.id)}
+                >
+                  删除
+                </Button>
+              ) : null}
+            </Space>
+          ),
+        },
+      ],
+      [
+        canDelete,
+        canEdit,
+        handleClearFilter,
+        handleFilterChange,
+        handleSortChange,
+        modificationRows,
+        onDelete,
+        onEdit,
+        searchText,
+        tableFilters,
+        tableSort,
+      ],
+    );
+
+    return (
+      <div
+        style={{
+          background: "var(--surface-1)",
+          border: "1px solid var(--border-default)",
+          borderRadius: 24,
+          overflow: "hidden",
+        }}
+      >
+        <div
+          style={{
+            padding: "10px 12px",
+            display: "flex",
+            gap: 10,
+            alignItems: "center",
+            borderBottom: "1px solid var(--border-default)",
+          }}
+        >
+          <Input.Search
+            allowClear
+            placeholder="搜索改模单号或原因"
+            value={searchText}
+            onChange={(event) => onSearchChange(event.target.value || "")}
+            onSearch={(value) => onSearch(value || "")}
+            style={{ width: 300, maxWidth: "100%" }}
+          />
+          <Button onClick={handleReset}>重置</Button>
+          <Button onClick={onRefresh}>刷新</Button>
+          {canCreate ? (
+            <Button
+              type="primary"
+              onClick={onAdd}
+              style={{ marginLeft: "auto" }}
+            >
+              新建修模单
+            </Button>
+          ) : null}
+        </div>
+
+        <Table
+          rowKey="id"
+          size="small"
+          loading={isLoading}
+          columns={columns}
+          dataSource={sortedRows}
+          scroll={{ x: 1380 }}
+          pagination={{
+            current: queryParams.page,
+            pageSize: queryParams.size,
+            total: count,
+            showSizeChanger: true,
+            showTotal: (total) => `共 ${total} 条`,
+          }}
+          onChange={(pagination) =>
+            onTableChange({
+              current: pagination.current,
+              pageSize: pagination.pageSize,
+            })
+          }
+          rowClassName={(record) =>
+            record.id === selectedRowId ? "workspace-row-selected" : ""
+          }
+          onRow={(record) => ({
+            onClick: () => onSelect(record),
+            onDoubleClick: () => onOpenView(record),
+            style: { cursor: "pointer" },
+          })}
+        />
+      </div>
+    );
+  },
+);
+
+MoldModificationTable.displayName = "MoldModificationTable";

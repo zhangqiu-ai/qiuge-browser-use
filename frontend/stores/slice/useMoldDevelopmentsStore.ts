@@ -8,6 +8,9 @@ import {
   UpdateMoldDevelopmentRequest,
 } from "../../api/slice/mold-development/types";
 
+const getErrorMessage = (error: any, fallback: string) =>
+  error?.response?.data?.message || error?.response?.data?.error || fallback;
+
 interface MoldDevelopmentsState {
   moldDevelopments: MoldDevelopment[];
   count: number;
@@ -41,8 +44,7 @@ export const useMoldDevelopmentsStore = create<MoldDevelopmentsState>(
           await moldDevelopmentService.getMoldDevelopments(params);
         set({ moldDevelopments: data, count, isLoading: false });
       } catch (error: any) {
-        const errorMessage =
-          error.response?.data?.detail || "Failed to fetch mold developments";
+        const errorMessage = getErrorMessage(error, "获取模具开发列表失败");
         message.error(errorMessage);
         set({ error: errorMessage, isLoading: false });
       }
@@ -51,12 +53,10 @@ export const useMoldDevelopmentsStore = create<MoldDevelopmentsState>(
     createMoldDevelopment: async (data) => {
       try {
         await moldDevelopmentService.createMoldDevelopment(data);
-        message.success("Mold development record created successfully");
+        message.success("模具开发记录创建成功");
         await get().fetchMoldDevelopments(get().queryParams);
       } catch (error: any) {
-        const errorMessage =
-          error.response?.data?.detail ||
-          "Failed to create mold development record";
+        const errorMessage = getErrorMessage(error, "创建模具开发记录失败");
         message.error(errorMessage);
         throw new Error(errorMessage);
       }
@@ -65,12 +65,10 @@ export const useMoldDevelopmentsStore = create<MoldDevelopmentsState>(
     updateMoldDevelopment: async (data) => {
       try {
         await moldDevelopmentService.updateMoldDevelopment(data);
-        message.success("Mold development record updated successfully");
+        message.success("模具开发记录更新成功");
         await get().fetchMoldDevelopments(get().queryParams);
       } catch (error: any) {
-        const errorMessage =
-          error.response?.data?.detail ||
-          "Failed to update mold development record";
+        const errorMessage = getErrorMessage(error, "更新模具开发记录失败");
         message.error(errorMessage);
         throw new Error(errorMessage);
       }
@@ -79,12 +77,10 @@ export const useMoldDevelopmentsStore = create<MoldDevelopmentsState>(
     deleteMoldDevelopment: async (id) => {
       try {
         await moldDevelopmentService.deleteMoldDevelopment(id);
-        message.success("Mold development record deleted successfully");
+        message.success("模具开发记录删除成功");
         await get().fetchMoldDevelopments(get().queryParams);
       } catch (error: any) {
-        const errorMessage =
-          error.response?.data?.detail ||
-          "Failed to delete mold development record";
+        const errorMessage = getErrorMessage(error, "删除模具开发记录失败");
         message.error(errorMessage);
         throw new Error(errorMessage);
       }
@@ -95,7 +91,7 @@ export const useMoldDevelopmentsStore = create<MoldDevelopmentsState>(
         const stages = await moldDevelopmentService.getDevelopmentStages();
         set({ developmentStages: stages });
       } catch (error: any) {
-        message.error("Failed to fetch development stages");
+        message.error(getErrorMessage(error, "获取开发阶段失败"));
       }
     },
 
@@ -104,7 +100,7 @@ export const useMoldDevelopmentsStore = create<MoldDevelopmentsState>(
         const statuses = await moldDevelopmentService.getDevelopmentStatuses();
         set({ developmentStatuses: statuses });
       } catch (error: any) {
-        message.error("Failed to fetch development statuses");
+        message.error(getErrorMessage(error, "获取开发状态失败"));
       }
     },
   }),

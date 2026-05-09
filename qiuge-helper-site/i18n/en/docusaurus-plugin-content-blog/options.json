@@ -1,0 +1,14 @@
+{
+  "title": {
+    "message": "Release Notes",
+    "description": "The title for the blog used in SEO"
+  },
+  "description": {
+    "message": "Track recent user-visible changes in QiuGe Helper.",
+    "description": "The description for the blog used in SEO"
+  },
+  "sidebar.title": {
+    "message": "Recent Updates",
+    "description": "The label for the left sidebar"
+  }
+}

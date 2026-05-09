@@ -1,5 +1,15 @@
 import { BaseResponse } from "../types";
 
+export interface MoldImage {
+  name: string;
+  base64?: string;
+  url?: string;
+  path?: string;
+  type: string;
+  size: number;
+  upload_time?: string;
+}
+
 export interface Mold extends BaseResponse {
   mold_name: string;
   mold_number: string;
@@ -30,10 +40,14 @@ export interface Mold extends BaseResponse {
   design_files?: any[];
   estimated_cost?: number;
   actual_cost?: number;
+  shared_info?: string;
   notes?: string;
   is_active?: boolean;
   attributes?: Record<string, any>;
-  image_data?: string;
+  image_data?: string; // 向后兼容：单张图片（base64字符串）
+  images?: MoldImage[]; // 新增：多张图片数组
+  current_version?: string; // 当前版本号
+  revision?: number; // 修订号
 }
 
 export interface CreateMoldRequest {
@@ -66,10 +80,12 @@ export interface CreateMoldRequest {
   design_files?: any[];
   estimated_cost?: number;
   actual_cost?: number;
+  shared_info?: string;
   notes?: string;
   is_active?: boolean;
   attributes?: Record<string, any>;
-  image_data?: string;
+  image_data?: string; // 向后兼容：单张图片（base64字符串）
+  images?: MoldImage[]; // 新增：多张图片数组
 }
 
 export interface UpdateMoldRequest extends Partial<CreateMoldRequest> {
@@ -80,9 +96,13 @@ export interface MoldQuery {
   page?: number;
   size?: number;
   q?: string;
+  search?: string;
   customer_id?: string;
   quotation_id?: string;
   steel_id?: string;
   plastic_id?: string;
   status?: string;
+  start_date?: string;
+  end_date?: string;
+  requirement_level?: string;
 }

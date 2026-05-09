@@ -1,21 +1,120 @@
-import { useState, useEffect, memo } from "react";
+import { useState, useEffect, memo, useRef } from "react";
 import { Layout } from "antd";
+import { MessageOutlined } from "@ant-design/icons";
+import { useTranslation } from "react-i18next";
 import { ChatList } from "../components/ChatList";
 import { UnifiedChatWindow } from "../components/shared";
 import { useChatStore } from "../../../stores";
 import { useAuthStore } from "../../../stores";
 import { useChatSocket } from "../../../hooks/slice/useChatSocket";
+import "../chat.css";
 
 const { Sider, Content } = Layout;
+const CHAT_SIDER_WIDTH_STORAGE_KEY = "chat_sider_width";
+const CHAT_SIDER_MIN_WIDTH = 200;
+const CHAT_SIDER_MAX_WIDTH = 500;
+const CHAT_SIDER_DEFAULT_WIDTH = 250;
+
+const clampSiderWidth = (width: number) =>
+  Math.min(CHAT_SIDER_MAX_WIDTH, Math.max(CHAT_SIDER_MIN_WIDTH, width));
+
+const applySiderWidthStyle = (element: HTMLElement | null, width: number) => {
+  if (!element) return;
+  const widthPx = `${width}px`;
+  element.style.width = widthPx;
+  element.style.minWidth = widthPx;
+  element.style.maxWidth = widthPx;
+  element.style.flex = `0 0 ${widthPx}`;
+};
 
 export const Chat = memo(() => {
+  const { t } = useTranslation();
   const [selectedChatId, setSelectedChatId] = useState<string | null>(null);
   const [selectedChatType, setSelectedChatType] = useState<"private" | "group">(
     "private",
   );
 
-  const { fetchChatList, chats, currentChat, fetchMessages, setCurrentChat } =
-    useChatStore();
+  // 侧边栏宽度状态与持久化
+  const [siderWidth, setSiderWidth] = useState<number>(() => {
+    const saved = localStorage.getItem(CHAT_SIDER_WIDTH_STORAGE_KEY);
+    const parsedWidth = saved ? Number.parseInt(saved, 10) : NaN;
+    return Number.isFinite(parsedWidth)
+      ? clampSiderWidth(parsedWidth)
+      : CHAT_SIDER_DEFAULT_WIDTH;
+  });
+  const [isResizing, setIsResizing] = useState(false);
+  const resizeStartXRef = useRef(0);
+  const resizeStartWidthRef = useRef(siderWidth);
+  const latestWidthRef = useRef(siderWidth);
+  const siderElementRef = useRef<HTMLElement | null>(null);
+
+  const startResizing = (e: React.MouseEvent) => {
+    e.preventDefault();
+    siderElementRef.current = e.currentTarget.closest(
+      ".ant-layout-sider",
+    ) as HTMLElement | null;
+    resizeStartXRef.current = e.clientX;
+    resizeStartWidthRef.current = latestWidthRef.current;
+    setIsResizing(true);
+  };
+
+  const resetSiderWidth = (e: React.MouseEvent<HTMLDivElement>) => {
+    siderElementRef.current = e.currentTarget.closest(
+      ".ant-layout-sider",
+    ) as HTMLElement | null;
+    latestWidthRef.current = CHAT_SIDER_DEFAULT_WIDTH;
+    applySiderWidthStyle(siderElementRef.current, CHAT_SIDER_DEFAULT_WIDTH);
+    setSiderWidth(CHAT_SIDER_DEFAULT_WIDTH);
+    setIsResizing(false);
+    localStorage.setItem(
+      CHAT_SIDER_WIDTH_STORAGE_KEY,
+      CHAT_SIDER_DEFAULT_WIDTH.toString(),
+    );
+  };
+
+  useEffect(() => {
+    latestWidthRef.current = siderWidth;
+  }, [siderWidth]);
+
+  useEffect(() => {
+    localStorage.setItem(CHAT_SIDER_WIDTH_STORAGE_KEY, siderWidth.toString());
+  }, [siderWidth]);
+
+  useEffect(() => {
+    if (!isResizing) return;
+
+    const handleMouseMove = (e: MouseEvent) => {
+      const delta = e.clientX - resizeStartXRef.current;
+      const nextWidth = clampSiderWidth(resizeStartWidthRef.current + delta);
+      if (nextWidth === latestWidthRef.current) return;
+      latestWidthRef.current = nextWidth;
+      applySiderWidthStyle(siderElementRef.current, nextWidth);
+    };
+
+    const handleMouseUp = () => {
+      const finalWidth = latestWidthRef.current;
+      latestWidthRef.current = finalWidth;
+      applySiderWidthStyle(siderElementRef.current, finalWidth);
+      setSiderWidth(finalWidth);
+      setIsResizing(false);
+      localStorage.setItem(CHAT_SIDER_WIDTH_STORAGE_KEY, finalWidth.toString());
+    };
+
+    document.addEventListener("mousemove", handleMouseMove);
+    document.addEventListener("mouseup", handleMouseUp);
+    // 拖拽时禁止选中文本，并统一鼠标样式避免闪动
+    document.body.style.userSelect = "none";
+    document.body.style.cursor = "col-resize";
+
+    return () => {
+      document.removeEventListener("mousemove", handleMouseMove);
+      document.removeEventListener("mouseup", handleMouseUp);
+      document.body.style.userSelect = "";
+      document.body.style.cursor = "";
+    };
+  }, [isResizing]);
+
+  const { fetchChatList, chats, currentChat, setCurrentChat } = useChatStore();
 
   const { token } = useAuthStore();
 
@@ -47,10 +146,8 @@ export const Chat = memo(() => {
       console.log("检测到currentChat变化，更新选中的聊天:", currentChat.id);
       setSelectedChatId(currentChat.id);
       setSelectedChatType(currentChat.type);
-      // 获取消息
-      fetchMessages(currentChat.id, currentChat.type);
     }
-  }, [currentChat, selectedChatId, fetchMessages]);
+  }, [currentChat, selectedChatId]);
 
   // 处理聊天选择
   const handleSelectChat = (chatId: string, chatType: "private" | "group") => {
@@ -62,57 +159,52 @@ export const Chat = memo(() => {
     if (selectedChat) {
       setCurrentChat(chatId);
     }
-
-    // 获取消息
-    fetchMessages(chatId, chatType);
   };
 
   // const isGroupChat = selectedChatType === "group"; // 统一组件后不再需要
 
   return (
-    <Layout style={{ height: "100%", background: "#f5f5f5" }}>
-      {/* 聊天列表 */}
-      <Sider
-        width={320}
-        style={{
-          background: "#ffffff",
-          borderRight: "1px solid #e8e8e8",
-        }}
-      >
-        <ChatList
-          onSelectChat={handleSelectChat}
-          selectedChatId={selectedChatId}
-        />
-      </Sider>
-
-      {/* 聊天窗口 */}
-      <Content
-        style={{
-          background: "#ffffff",
-          display: "flex",
-          flexDirection: "column",
-        }}
-      >
-        {selectedChatId ? (
-          <UnifiedChatWindow
-            chatId={selectedChatId}
-            chatType={selectedChatType}
+    <div className="my-chat-page theme-page theme-page--management">
+      <Layout className="my-chat-shell">
+        {/* 聊天列表 */}
+        <Sider width={siderWidth} className="my-chat-sider">
+          <ChatList
+            onSelectChat={handleSelectChat}
+            selectedChatId={selectedChatId}
           />
-        ) : (
+          {/* 拖拽手柄 */}
           <div
-            style={{
-              flex: 1,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              color: "#999",
-              fontSize: 16,
-            }}
-          >
-            请选择一个聊天
-          </div>
-        )}
-      </Content>
-    </Layout>
+            onMouseDown={startResizing}
+            onDoubleClick={resetSiderWidth}
+            className={`my-chat-resize-handle${isResizing ? " is-active" : ""}`}
+            title={t("myChat.resizeSidebar")}
+          />
+        </Sider>
+
+        {/* 聊天窗口 */}
+        <Content className="my-chat-content">
+          {selectedChatId ? (
+            <UnifiedChatWindow
+              chatId={selectedChatId}
+              chatType={selectedChatType}
+            />
+          ) : (
+            <div className="my-chat-empty-state">
+              <div className="my-chat-empty-state__card">
+                <div className="my-chat-empty-state__icon">
+                  <MessageOutlined />
+                </div>
+                <div className="my-chat-empty-state__title">
+                  {t("myChat.emptyTitle")}
+                </div>
+                <div className="my-chat-empty-state__description">
+                  {t("myChat.emptyDescription")}
+                </div>
+              </div>
+            </div>
+          )}
+        </Content>
+      </Layout>
+    </div>
   );
 });

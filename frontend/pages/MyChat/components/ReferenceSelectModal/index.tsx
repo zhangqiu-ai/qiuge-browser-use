@@ -452,7 +452,7 @@ export const ReferenceSelectModal: React.FC<ReferenceSelectModalProps> = ({
       onCancel={handleCancel}
       width={600}
       footer={null}
-      destroyOnClose
+      destroyOnHidden
     >
       <div style={{ maxHeight: 400, overflowY: "auto" }}>
         {!selectedModel ? (

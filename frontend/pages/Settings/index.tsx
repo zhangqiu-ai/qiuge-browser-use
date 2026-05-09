@@ -1,54 +1,74 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
-  Card,
-  Switch,
-  Select,
-  Typography,
-  Row,
-  Col,
-  Button,
-  Modal,
-  message,
-  Upload,
-  Tooltip,
-  Input,
-} from "antd";
-import { useTranslation } from "react-i18next";
-import {
+  AppstoreOutlined,
   BgColorsOutlined,
-  GlobalOutlined,
-  SettingOutlined,
   CheckCircleOutlined,
   DatabaseOutlined,
-  UploadOutlined,
   DownloadOutlined,
-  DeleteOutlined,
   ExclamationCircleOutlined,
-  PlayCircleOutlined,
+  FolderOpenOutlined,
   LockOutlined,
+  PlayCircleOutlined,
+  ReloadOutlined,
+  SaveOutlined,
 } from "@ant-design/icons";
-import { useEffect, useState, useRef } from "react";
-import type { InputRef } from "antd";
+import { useTranslation } from "react-i18next";
 
-import { useSettingsStore, useAppStore, useGlobalStore } from "../../stores";
-import type { UploadProps } from "antd";
 import config from "../../../config";
+import { AiProviderIcon } from "../../components/AiProviderIcon";
+import { BackendServerSettings } from "../../components/slice/AuthComponents/BackendServerSettings";
+import {
+  Tooltip,
+  UiButton,
+  UiConfirmDialog,
+  UiFieldRow,
+  UiInput,
+  UiModal,
+  UiSectionCard,
+  UiSelect,
+  UiSwitch,
+} from "../../components/ui";
+import { uiToast } from "../../components/ui/toast";
 import { rendererIpc } from "../../ipc";
+import {
+  useAppStore,
+  useAuthStore,
+  useBackendServerStore,
+  useGlobalStore,
+  useSettingsStore,
+} from "../../stores";
+import { AiSettingsPanel } from "./AiSettingsPanel";
+import { TranslationAgentSettingsPanel } from "./TranslationAgentSettingsPanel";
 
-const { Title, Text } = Typography;
-const { confirm } = Modal;
-
-interface BackupData {
-  tabs: any;
-  activeTabId: string | null;
-  whiteboards: Record<string, string>;
-  timestamp: string;
-  version: string;
+interface DatabaseSizeInfo {
+  size: number;
+  sizeFormatted: string;
 }
+
+type SettingsCategory =
+  | "appearance"
+  | "workspace"
+  | "ai"
+  | "agents"
+  | "app"
+  | "data"
+  | "storage";
+
+const SETTINGS_CATEGORIES: SettingsCategory[] = [
+  "appearance",
+  "workspace",
+  "ai",
+  "agents",
+  "app",
+  "data",
+  "storage",
+];
 
 const MODIFIERS = ["CTRL", "ALT", "SHIFT", "META"];
 const MAIN_KEYS = [
-  ...Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i)), // A-Z
-  ...Array.from({ length: 12 }, (_, i) => `F${i + 1}`), // F1-F12
+  ...Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i)),
+  ...Array.from({ length: 12 }, (_, i) => `F${i + 1}`),
   "SPACE",
   "TAB",
   "ESC",
@@ -80,38 +100,33 @@ const formatShortcut = (event: KeyboardEvent): string => {
 };
 
 const validateShortcut = (shortcut: string): boolean => {
-  const parts = shortcut.split("+").map((s) => s.trim().toUpperCase());
-  const hasModifier = parts.some((p) => MODIFIERS.includes(p));
-  const hasMain = parts.some((p) => MAIN_KEYS.includes(p));
+  const parts = shortcut
+    .split("+")
+    .map((segment) => segment.trim().toUpperCase());
+  const hasModifier = parts.some((part) => MODIFIERS.includes(part));
+  const hasMain = parts.some((part) => MAIN_KEYS.includes(part));
   return hasModifier && hasMain && parts.length >= 2;
 };
 
-export const Settings = () => {
-  const { t, i18n } = useTranslation();
+interface SettingsPageShellProps {
+  icon: ReactNode;
+  title: string;
+  description: string;
+  children: ReactNode;
+  onSave?: () => void;
+  saveLoading?: boolean;
+}
 
-  // Use settings from the settings store
+export const Settings = () => {
+  const { i18n, t } = useTranslation();
+  const navigate = useNavigate();
+  const location = useLocation();
+
   const isDarkMode = useSettingsStore((state) => state.isDarkMode);
   const language = useSettingsStore((state) => state.language);
-
-  // Use global store values
-  const downloadProgress = useGlobalStore((state) => state.downloadProgress);
-  const appLatestYml = useGlobalStore((state) => state.appLatestYml);
-
-  const [saved, setSaved] = useState(false);
-  const [backupLoading, setBackupLoading] = useState(false);
-  const [restoreLoading, setRestoreLoading] = useState(false);
-  const [deleteLoading, setDeleteLoading] = useState(false);
-  const [debugPasswordModalVisible, setDebugPasswordModalVisible] =
-    useState(false);
-  const [pendingDebugMode, setPendingDebugMode] = useState(false);
-  const [debugPassword, setDebugPassword] = useState("");
-  const [passwordError, setPasswordError] = useState("");
-  const [minimizeOnEsc, setMinimizeOnEsc] = useState(false);
-
-  // Get settings from the store
   const setIsDarkMode = useSettingsStore((state) => state.setDarkMode);
   const setLanguage = useSettingsStore((state) => state.setLanguage);
-  const getAppVersion = useAppStore((state) => state.getAppVersion);
+
   const autoLaunch = useAppStore((state) => state.autoLaunch);
   const getAutoLaunch = useAppStore((state) => state.getAutoLaunch);
   const setAutoLaunch = useAppStore((state) => state.setAutoLaunch);
@@ -124,40 +139,214 @@ export const Settings = () => {
   const setMainWindowShortcut = useAppStore(
     (state) => state.setMainWindowShortcut,
   );
+  const updateState = useGlobalStore((state) => state.updateState);
+  const setUpdateState = useGlobalStore((state) => state.setUpdateState);
+  const openUpdatePrompt = useGlobalStore((state) => state.openUpdatePrompt);
+  const isElectronEnv = useGlobalStore((state) => state.runtimeEnv.isElectron);
+
+  const userInfo = useAuthStore((state) => state.userInfo);
+  const syncProfilesFromIpc = useBackendServerStore(
+    (state) => state.syncProfilesFromIpc,
+  );
+  const canManageStorage =
+    !config.appConfig.requireAuth ||
+    !!userInfo?.is_admin ||
+    !!userInfo?.is_superuser;
+  const canManageLicenses = !!userInfo?.is_superuser;
+  const licenseManagementPath = config.routeKeys.licenseManagement.path;
+
+  const [activeCategory, setActiveCategory] = useState<SettingsCategory>(() => {
+    const category = (
+      location.state as { settingsCategory?: SettingsCategory } | null
+    )?.settingsCategory;
+    return category && SETTINGS_CATEGORIES.includes(category)
+      ? category
+      : "appearance";
+  });
+  const [backupLoading, setBackupLoading] = useState(false);
+  const [restoreLoading, setRestoreLoading] = useState(false);
+  const [debugPasswordModalVisible, setDebugPasswordModalVisible] =
+    useState(false);
+  const [databaseSize, setDatabaseSize] = useState<DatabaseSizeInfo | null>(
+    null,
+  );
+  const [databasePath, setDatabasePath] = useState("");
+  const [pendingDebugMode, setPendingDebugMode] = useState(false);
+  const [debugPassword, setDebugPassword] = useState("");
+  const [passwordError, setPasswordError] = useState("");
+  const [minimizeOnEsc, setMinimizeOnEsc] = useState(false);
+  const [baseStoragePath, setBaseStoragePath] = useState("");
+  const [effectiveStoragePath, setEffectiveStoragePath] = useState("");
+  const [storageLoading, setStorageLoading] = useState(false);
   const [shortcutInput, setShortcutInput] = useState("");
   const [shortcutLoading, setShortcutLoading] = useState(false);
   const [shortcutError, setShortcutError] = useState<string | null>(null);
-  const shortcutInputRef = useRef<InputRef>(null);
+  const [saveNoticeVisible, setSaveNoticeVisible] = useState(false);
+  const [restoreConfirmOpen, setRestoreConfirmOpen] = useState(false);
+  const [restartConfirmOpen, setRestartConfirmOpen] = useState(false);
+  const saveNoticeTimerRef = useRef<number | null>(null);
 
-  const [version, setVersion] = useState("");
   const correctPassword = "www.zhangqiu.pro";
 
-  // Set language
+  const sidebarItems = useMemo(
+    () => [
+      {
+        key: "appearance" as const,
+        icon: <BgColorsOutlined />,
+        title: t("settingsPage.sidebar.appearance"),
+      },
+      {
+        key: "workspace" as const,
+        icon: <AppstoreOutlined />,
+        title: t("settingsPage.sidebar.workspace"),
+      },
+      {
+        key: "ai" as const,
+        icon: <AiProviderIcon iconKey="openai" />,
+        title: t("settingsPage.sidebar.ai"),
+      },
+      {
+        key: "agents" as const,
+        icon: <AiProviderIcon iconKey="langchain" />,
+        title: t("settingsPage.sidebar.agents"),
+      },
+      {
+        key: "app" as const,
+        icon: <PlayCircleOutlined />,
+        title: t("settingsPage.sidebar.app"),
+      },
+      {
+        key: "data" as const,
+        icon: <DatabaseOutlined />,
+        title: t("settingsPage.sidebar.data"),
+      },
+      {
+        key: "storage" as const,
+        icon: <FolderOpenOutlined />,
+        title: t("settingsPage.sidebar.storage"),
+      },
+    ],
+    [t],
+  );
+
+  const renderSettingsPageShell = ({
+    icon,
+    title,
+    description,
+    children,
+    onSave,
+    saveLoading,
+  }: SettingsPageShellProps) => (
+    <div className="settings-page">
+      <header className="settings-page-header">
+        <div className="settings-page-title-group">
+          <div className="settings-page-title-icon">{icon}</div>
+          <div>
+            <h2 className="settings-page-title">{title}</h2>
+            <p className="settings-page-description">{description}</p>
+          </div>
+        </div>
+      </header>
+      <main className="settings-page-body">{children}</main>
+      <footer className="settings-page-footer">
+        <span
+          className={`settings-page-footer__status ${
+            saveNoticeVisible ? "is-visible" : ""
+          }`}
+          aria-live="polite"
+        >
+          <CheckCircleOutlined />
+          {t("settingsPage.footer.savedStatus")}
+        </span>
+        <div className="settings-page-footer__actions">
+          <UiButton variant="light" onPress={closeSettings}>
+            {t("common.actions.close")}
+          </UiButton>
+          <UiButton
+            color="primary"
+            variant="solid"
+            startContent={<SaveOutlined />}
+            isLoading={saveLoading}
+            onPress={onSave || showSavedIndicator}
+          >
+            {t("common.actions.save")}
+          </UiButton>
+        </div>
+      </footer>
+    </div>
+  );
+
   useEffect(() => {
     i18n.changeLanguage(language);
   }, [language, i18n]);
 
-  // Get app version and auto launch status
   useEffect(() => {
-    const fetchVersion = async () => {
-      const version = await getAppVersion();
-      setVersion(version);
+    const fetchInitialData = async () => {
+      try {
+        const [sizeInfo, dbPath, storageConfig] = await Promise.all([
+          rendererIpc.getDatabaseSize(),
+          rendererIpc.getDatabasePath(),
+          rendererIpc.getStorageRootConfig(),
+        ]);
+        setDatabaseSize(sizeInfo);
+        setDatabasePath(dbPath);
+        setBaseStoragePath(
+          storageConfig.configuredRoot || storageConfig.effectiveRoot || "",
+        );
+        setEffectiveStoragePath(storageConfig.effectiveRoot || "");
+      } catch (error) {
+        console.error("初始化设置页失败:", error);
+      }
     };
 
-    const fetchAutoLaunch = async () => {
-      await getAutoLaunch();
-    };
+    void fetchInitialData();
+    void syncProfilesFromIpc();
+    void getAutoLaunch();
+    void getDebugMode();
+    void (async () => {
+      try {
+        const value = await rendererIpc.getMinimizeOnEsc();
+        setMinimizeOnEsc(!!value);
+      } catch {
+        setMinimizeOnEsc(false);
+      }
+    })();
+    void (async () => {
+      const shortcut = await getMainWindowShortcut();
+      setShortcutInput(shortcut);
+      setShortcutError(null);
+    })();
+  }, [getAutoLaunch, getDebugMode, getMainWindowShortcut, syncProfilesFromIpc]);
 
-    const fetchDebugMode = async () => {
-      await getDebugMode();
-    };
+  useEffect(
+    () => () => {
+      if (saveNoticeTimerRef.current) {
+        window.clearTimeout(saveNoticeTimerRef.current);
+      }
+    },
+    [],
+  );
 
-    fetchVersion();
-    fetchAutoLaunch();
-    fetchDebugMode();
-  }, [getAppVersion, getAutoLaunch, getDebugMode]);
+  const showSavedIndicator = () => {
+    setSaveNoticeVisible(true);
+    if (saveNoticeTimerRef.current) {
+      window.clearTimeout(saveNoticeTimerRef.current);
+    }
+    saveNoticeTimerRef.current = window.setTimeout(() => {
+      setSaveNoticeVisible(false);
+      saveNoticeTimerRef.current = null;
+    }, 2800);
+  };
 
-  // Handle language change
+  const closeSettings = () => {
+    const fallback = `${config.routeKeys.jobTasks.path}/${config.routeKeys.regularTasks.path}`;
+    if (window.history.length > 1) {
+      navigate(-1);
+      return;
+    }
+    navigate(fallback, { replace: true });
+  };
+
   const handleLanguageChange = (value: string) => {
     setLanguage(value);
     i18n.changeLanguage(value);
@@ -169,797 +358,649 @@ export const Settings = () => {
     showSavedIndicator();
   };
 
-  // 开机启动
   const handleAutoLaunchChange = async (checked: boolean) => {
     await setAutoLaunch(checked);
     showSavedIndicator();
   };
 
-  // 调试模式
+  const handleManualUpdateCheck = async () => {
+    try {
+      const nextState = await rendererIpc.checkForUpdates({ manual: true });
+      setUpdateState(nextState);
+
+      if (nextState.status === "not-available") {
+        uiToast.success(t("appUpdate.messages.upToDate"));
+        return;
+      }
+
+      if (nextState.status === "downloaded") {
+        openUpdatePrompt();
+        return;
+      }
+
+      if (nextState.status === "downloading") {
+        uiToast.info(t("appUpdate.messages.downloading"));
+        return;
+      }
+
+      if (nextState.status === "error") {
+        uiToast.error(
+          nextState.errorMessage || t("appUpdate.messages.checkFailed"),
+        );
+      }
+    } catch (error) {
+      console.error("检查更新失败:", error);
+      uiToast.error(t("appUpdate.messages.checkFailed"));
+    }
+  };
+
   const handleDebugModeChange = async (checked: boolean) => {
-    // 关闭调试模式不需要密码
     if (!checked) {
       await setDebugMode(false);
       showSavedIndicator();
       return;
     }
 
-    // 开启调试模式需要密码验证
     setPendingDebugMode(checked);
     setDebugPassword("");
     setPasswordError("");
     setDebugPasswordModalVisible(true);
   };
 
-  // 处理密码验证
   const handleDebugPasswordSubmit = async () => {
     if (debugPassword === correctPassword) {
       setDebugPasswordModalVisible(false);
       await setDebugMode(pendingDebugMode);
       showSavedIndicator();
-    } else {
-      setPasswordError("密码不正确，请重试");
+      return;
     }
+    setPasswordError(t("settingsPage.messages.debugPasswordIncorrect"));
   };
 
-  const handleDebugPasswordCancel = () => {
-    setDebugPasswordModalVisible(false);
-  };
-
-  const showSavedIndicator = () => {
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
-  };
-
-  // // 获取相关的localStorage键
-  // const getWhiteboardKey = (id: string) => `whiteboard-${id}`;
-
-  // Backup all whiteboard data
-  const handleBackupData = async () => {
+  const handleBackupDatabase = async () => {
     try {
       setBackupLoading(true);
-
-      // Collect all whiteboard data
-      const backupData: BackupData = {
-        tabs: null,
-        activeTabId: null,
-        whiteboards: {},
-        timestamp: new Date().toISOString(),
-        version: "1.0",
-      };
-
-      // Get tabs data
-      const savedTabsJson = localStorage.getItem(
-        config.localStorageKeys.settingsStorage,
-      );
-      if (savedTabsJson) {
-        backupData.tabs = JSON.parse(savedTabsJson);
+      const result = await rendererIpc.backupDatabase();
+      if (result.success) {
+        uiToast.success(
+          t("settingsPage.messages.backupDatabaseSuccess", {
+            path: result.filePath,
+          }),
+        );
+      } else if (!result.message.includes("取消")) {
+        uiToast.warning(result.message);
       }
-
-      // Get active tab
-      const activeTab = localStorage.getItem(
-        config.localStorageKeys.settingsStorage,
-      );
-      if (activeTab) {
-        backupData.activeTabId = activeTab;
-      }
-
-      // Collect all whiteboard data
-      const allKeys = Object.keys(localStorage);
-      const whiteboardKeys = allKeys.filter(
-        (key) =>
-          key.startsWith("whiteboard-") &&
-          key !== config.localStorageKeys.settingsStorage,
-      );
-
-      for (const key of whiteboardKeys) {
-        const data = localStorage.getItem(key);
-        if (data) {
-          backupData.whiteboards[key] = data;
-        }
-      }
-
-      // Create a JSON blob and trigger download
-      const blob = new Blob([JSON.stringify(backupData, null, 2)], {
-        type: "application/json",
-      });
-      const url = URL.createObjectURL(blob);
-
-      // Determine filename with date
-      const date = new Date();
-      const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-      const filename = `whiteboard-backup-${dateStr}.json`;
-
-      // Create download link and trigger click
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-
-      // Clean up URL object
-      setTimeout(() => URL.revokeObjectURL(url), 100);
-
-      // message.success("数据已成功备份");
     } catch (error) {
-      console.error("备份数据失败:", error);
-      message.error("备份数据失败");
+      console.error("备份数据库失败:", error);
+      uiToast.error(t("settingsPage.messages.backupDatabaseFailed"));
     } finally {
       setBackupLoading(false);
     }
   };
 
-  // Handle file upload for restore
-  const handleRestore = async (file: File) => {
+  const handleRestoreDatabase = async () => {
     try {
       setRestoreLoading(true);
-
-      // Read file content
-      const reader = new FileReader();
-
-      reader.onload = async (e) => {
-        try {
-          const content = e.target?.result as string;
-          const backupData = JSON.parse(content) as BackupData;
-
-          // Validate backup data structure
-          if (!backupData.version || !backupData.timestamp) {
-            message.error("无效的备份文件格式");
-            setRestoreLoading(false);
-            return;
-          }
-
-          // Confirm restore
-          confirm({
-            title: "确认恢复数据",
-            icon: <ExclamationCircleOutlined />,
-            content: "恢复将覆盖当前所有数据，此操作不可撤销，是否继续？",
-            okText: "恢复",
-            cancelText: "取消",
-            onOk: async () => {
-              // Restore tabs
-              if (backupData.tabs) {
-                localStorage.setItem(
-                  config.localStorageKeys.settingsStorage,
-                  JSON.stringify(backupData.tabs),
-                );
-              }
-
-              // Restore active tab
-              if (backupData.activeTabId) {
-                localStorage.setItem(
-                  config.localStorageKeys.settingsStorage,
-                  backupData.activeTabId,
-                );
-              }
-
-              // Restore whiteboard data
-              if (backupData.whiteboards) {
-                for (const [key, value] of Object.entries(
-                  backupData.whiteboards,
-                )) {
-                  localStorage.setItem(key, value);
-                }
-              }
-
-              message.success("数据已成功恢复，页面将在3秒后刷新");
-
-              // Reload the page after a short delay
-              setTimeout(() => {
-                window.location.reload();
-              }, 3000);
-            },
-            onCancel() {
-              setRestoreLoading(false);
-            },
-          });
-        } catch (parseError) {
-          console.error("解析备份文件失败:", parseError);
-          message.error("无法解析备份文件");
-          setRestoreLoading(false);
+      const result = await rendererIpc.restoreDatabase();
+      if (result.success) {
+        uiToast.success(result.message);
+        if (result.requiresRestart) {
+          setRestartConfirmOpen(true);
         }
-      };
-
-      reader.onerror = () => {
-        message.error("读取文件失败");
-        setRestoreLoading(false);
-      };
-
-      reader.readAsText(file);
-
-      return false; // Prevent Upload component's default upload behavior
+      } else if (!result.message.includes("取消")) {
+        uiToast.warning(result.message);
+      }
     } catch (error) {
-      console.error("恢复数据失败:", error);
-      message.error("恢复数据失败");
+      console.error("恢复数据库失败:", error);
+      uiToast.error(t("settingsPage.messages.restoreDatabaseFailed"));
+    } finally {
       setRestoreLoading(false);
-      return false;
     }
   };
 
-  // Handle delete all data
-  const handleDeleteAllData = () => {
-    confirm({
-      title: "确认删除所有数据",
-      icon: <ExclamationCircleOutlined />,
-      content:
-        "此操作将删除所有数据，恢复到初始状态。此操作不可撤销，是否继续？",
-      okText: "删除",
-      okType: "danger",
-      cancelText: "取消",
-      onOk: async () => {
-        try {
-          setDeleteLoading(true);
-
-          // Get all keys from localStorage
-          const allKeys = Object.keys(localStorage);
-          const whiteboardKeys = allKeys.filter((key) =>
-            key.startsWith("whiteboard-"),
-          );
-
-          // Remove all whiteboard data
-          whiteboardKeys.forEach((key) => {
-            localStorage.removeItem(key);
-          });
-
-          // Create initial data
-          localStorage.setItem(
-            config.localStorageKeys.settingsStorage,
-            JSON.stringify([
-              { id: "default", title: "白板 1", isModified: false },
-            ]),
-          );
-          localStorage.setItem(
-            config.localStorageKeys.settingsStorage,
-            "default",
-          );
-
-          message.success("所有数据已删除，页面将在3秒后刷新");
-
-          // Reload the page after a short delay
-          setTimeout(() => {
-            window.location.reload();
-          }, 3000);
-        } catch (error) {
-          console.error("删除数据失败:", error);
-          message.error("删除数据失败");
-        } finally {
-          setDeleteLoading(false);
-        }
-      },
-    });
-  };
-
-  // Props for the upload component
-  const uploadProps: UploadProps = {
-    beforeUpload: handleRestore,
-    showUploadList: false,
-    accept: ".json",
-  };
-
-  // Get minimizeOnEsc status
-  useEffect(() => {
-    const fetchMinimizeOnEsc = async () => {
-      try {
-        const value = await rendererIpc.getMinimizeOnEsc();
-        setMinimizeOnEsc(!!value);
-      } catch (error) {
-        setMinimizeOnEsc(false);
+  const handleOpenDatabaseDirectory = async () => {
+    try {
+      if (databasePath) {
+        await rendererIpc.openFileDirectory(databasePath);
       }
-    };
-    fetchMinimizeOnEsc();
-  }, []);
+    } catch (error) {
+      console.error("打开数据库目录失败:", error);
+      uiToast.error(t("settingsPage.messages.openDatabaseDirectoryFailed"));
+    }
+  };
 
-  // Toggle minimizeOnEsc
+  const refreshDatabaseInfo = async () => {
+    try {
+      const [sizeInfo, dbPath] = await Promise.all([
+        rendererIpc.getDatabaseSize(),
+        rendererIpc.getDatabasePath(),
+      ]);
+      setDatabaseSize(sizeInfo);
+      setDatabasePath(dbPath);
+      uiToast.success(t("settingsPage.messages.refreshDatabaseInfoSuccess"));
+    } catch (error) {
+      console.error("刷新数据库信息失败:", error);
+      uiToast.error(t("settingsPage.messages.refreshDatabaseInfoFailed"));
+    }
+  };
+
   const handleMinimizeOnEscChange = async (checked: boolean) => {
     try {
       await rendererIpc.updateMinimizeOnEsc(checked);
       setMinimizeOnEsc(checked);
       showSavedIndicator();
-
-      message.success("设置已保存，应用将在3秒后重启");
-
-      // 延迟3秒重启应用
       setTimeout(async () => {
         await rendererIpc.restartApp();
       }, 3000);
-    } catch (error) {
-      // Handle error
+    } catch {
+      uiToast.error(t("settingsPage.messages.saveSettingsFailed"));
     }
   };
 
-  // 获取主窗口快捷键
-  useEffect(() => {
-    const fetchShortcut = async () => {
-      const shortcut = await getMainWindowShortcut();
-      setShortcutInput(shortcut);
-      setShortcutError(null);
-    };
-    fetchShortcut();
-  }, [getMainWindowShortcut]);
-
-  // 主窗口快捷键录入
-  const handleShortcutKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    e.preventDefault();
-    const shortcut = formatShortcut(e.nativeEvent);
+  const handleShortcutKeyDown = (
+    event: React.KeyboardEvent<HTMLInputElement>,
+  ) => {
+    event.preventDefault();
+    const shortcut = formatShortcut(event.nativeEvent);
     setShortcutInput(shortcut);
     setShortcutError(null);
   };
 
   const handleShortcutSave = async () => {
     if (!validateShortcut(shortcutInput)) {
-      setShortcutError("请输入有效的组合快捷键（如 CTRL+ALT+X）");
+      setShortcutError(t("settingsPage.messages.shortcutInvalid"));
       return;
     }
-    setShortcutLoading(true);
     try {
+      setShortcutLoading(true);
       await setMainWindowShortcut(shortcutInput);
       showSavedIndicator();
-      message.success("快捷键已保存，立即生效");
       setShortcutError(null);
-    } catch (error) {
-      message.error("保存快捷键失败");
+    } catch {
+      uiToast.error(t("settingsPage.messages.shortcutSaveFailed"));
     } finally {
       setShortcutLoading(false);
     }
   };
 
-  const handleShortcutReset = () => {
-    setShortcutInput("ALT+SPACE");
-    setShortcutError(null);
-    shortcutInputRef.current?.focus();
+  const handleSelectStoragePath = async () => {
+    try {
+      const selectedPath = await rendererIpc.getDirPath();
+      const nextPath = Array.isArray(selectedPath)
+        ? selectedPath[0]
+        : selectedPath;
+      if (nextPath) {
+        setBaseStoragePath(nextPath);
+      }
+    } catch {
+      uiToast.error(t("settingsPage.messages.selectDirectoryFailed"));
+    }
   };
 
-  const handleShortcutClear = () => {
-    setShortcutInput("");
-    setShortcutError(null);
-    shortcutInputRef.current?.focus();
+  const handleSaveStoragePath = async () => {
+    if (!canManageStorage) {
+      uiToast.warning(t("settingsPage.messages.storageAdminOnly"));
+      return;
+    }
+    try {
+      setStorageLoading(true);
+      const result = await rendererIpc.applyStorageRoot(baseStoragePath);
+      setBaseStoragePath(result.rootDir || baseStoragePath);
+      setEffectiveStoragePath(result.rootDir || baseStoragePath);
+      showSavedIndicator();
+    } catch (error) {
+      console.error("保存存储路径失败:", error);
+      uiToast.error(
+        error instanceof Error
+          ? error.message
+          : t("settingsPage.messages.applyStorageRootFailed"),
+      );
+    } finally {
+      setStorageLoading(false);
+    }
   };
+
+  const renderAppearance = () =>
+    renderSettingsPageShell({
+      icon: <BgColorsOutlined />,
+      title: t("settingsPage.sidebar.appearance"),
+      description: t("settingsPage.appearance.subtitle"),
+      children: (
+        <UiSectionCard>
+          <div className="settings-section-stack">
+            <UiFieldRow className="flex items-center justify-between gap-4">
+              <div>
+                <div className="text-base font-semibold text-foreground">
+                  {t("darkMode")}
+                </div>
+              </div>
+              <UiSwitch checked={isDarkMode} onChange={handleDarkModeChange} />
+            </UiFieldRow>
+
+            <UiFieldRow className="settings-appearance-language-row">
+              <div>
+                <div className="whitespace-nowrap text-base font-semibold text-foreground">
+                  {t("settingsPage.appearance.displayLanguage")}
+                </div>
+              </div>
+              <UiSelect
+                ariaLabel={t("settingsPage.appearance.displayLanguage")}
+                value={language}
+                onChange={handleLanguageChange}
+                className="settings-appearance-language-select"
+                options={[
+                  {
+                    label: t("settingsPage.appearance.languages.zhCN"),
+                    value: "zh-CN",
+                  },
+                  {
+                    label: t("settingsPage.appearance.languages.enUS"),
+                    value: "en-US",
+                  },
+                ]}
+              />
+            </UiFieldRow>
+          </div>
+        </UiSectionCard>
+      ),
+    });
+
+  const renderApp = () =>
+    renderSettingsPageShell({
+      icon: <PlayCircleOutlined />,
+      title: t("settingsPage.app.title"),
+      description: t("settingsPage.app.subtitle"),
+      children: (
+        <UiSectionCard>
+          <div className="settings-section-stack">
+            <UiFieldRow>
+              <div className="mb-3 text-base font-semibold text-foreground">
+                {t("settingsPage.app.mainWindowShortcut")}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <UiInput
+                  id="settings-shortcut-input"
+                  value={shortcutInput}
+                  readOnly
+                  onKeyDown={handleShortcutKeyDown}
+                  onFocus={(event) =>
+                    (event.target as HTMLInputElement).select()
+                  }
+                  onBlur={() => void handleShortcutSave()}
+                  className="w-[220px]"
+                  isInvalid={!!shortcutError}
+                  errorMessage={shortcutError || undefined}
+                  placeholder={t("settingsPage.app.shortcutPlaceholder")}
+                  isDisabled={shortcutLoading}
+                />
+                <UiButton
+                  variant="light"
+                  onPress={() => setShortcutInput("ALT+SPACE")}
+                >
+                  {t("settingsPage.app.resetDefault")}
+                </UiButton>
+                <UiButton
+                  variant="light"
+                  onPress={() => {
+                    setShortcutInput("");
+                    setShortcutError(null);
+                    document.getElementById("settings-shortcut-input")?.focus();
+                  }}
+                >
+                  {t("settingsPage.app.clearShortcut")}
+                </UiButton>
+                <UiButton
+                  color="primary"
+                  variant="solid"
+                  startContent={<SaveOutlined />}
+                  isLoading={shortcutLoading}
+                  onPress={() => void handleShortcutSave()}
+                >
+                  {t("common.actions.save")}
+                </UiButton>
+              </div>
+            </UiFieldRow>
+
+            <UiFieldRow className="flex items-center justify-between gap-4">
+              <div>
+                <div className="text-base font-semibold text-foreground">
+                  {t("settingsPage.app.updateTitle")}
+                </div>
+                <div className="mt-1 text-sm text-[var(--text-secondary)]">
+                  {t("settingsPage.app.updateStatus", {
+                    version: updateState.currentVersion || "-",
+                    status: t(`appUpdate.status.${updateState.status}`),
+                  })}
+                </div>
+              </div>
+              <UiButton
+                variant="light"
+                startContent={<ReloadOutlined />}
+                isLoading={
+                  updateState.status === "checking" && !!updateState.manual
+                }
+                isDisabled={!isElectronEnv}
+                onPress={() => void handleManualUpdateCheck()}
+              >
+                {t("settingsPage.app.checkForUpdates")}
+              </UiButton>
+            </UiFieldRow>
+
+            <UiFieldRow className="flex items-center justify-between gap-4">
+              <div className="text-base font-semibold text-foreground">
+                {t("settingsPage.app.minimizeOnEsc")}
+              </div>
+              <UiSwitch
+                checked={minimizeOnEsc}
+                onChange={handleMinimizeOnEscChange}
+              />
+            </UiFieldRow>
+
+            <UiFieldRow className="flex items-center justify-between gap-4">
+              <div className="text-base font-semibold text-foreground">
+                {t("settingsPage.app.launchOnStartup")}
+              </div>
+              <UiSwitch
+                checked={autoLaunch}
+                onChange={handleAutoLaunchChange}
+              />
+            </UiFieldRow>
+
+            <UiFieldRow className="flex items-center justify-between gap-4">
+              <div className="text-base font-semibold text-foreground">
+                {t("settingsPage.app.debugMode")}
+              </div>
+              <UiSwitch checked={debugMode} onChange={handleDebugModeChange} />
+            </UiFieldRow>
+          </div>
+        </UiSectionCard>
+      ),
+    });
+
+  const renderData = () =>
+    renderSettingsPageShell({
+      icon: <DatabaseOutlined />,
+      title: t("settingsPage.data.title"),
+      description: t("settingsPage.data.subtitle"),
+      children: (
+        <UiSectionCard>
+          <UiFieldRow className="mb-5">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <div className="text-base font-semibold text-foreground">
+                  {t("settingsPage.data.databaseInfo")}
+                </div>
+                <div className="mt-2 text-sm text-[var(--text-secondary)]">
+                  {databaseSize?.sizeFormatted ||
+                    t("settingsPage.data.loadingDatabaseInfo")}
+                </div>
+              </div>
+              <Tooltip content={t("settingsPage.data.refreshDatabaseInfo")}>
+                <UiButton
+                  isIconOnly
+                  variant="light"
+                  aria-label={t("settingsPage.data.refreshDatabaseInfo")}
+                  onPress={() => void refreshDatabaseInfo()}
+                >
+                  <ReloadOutlined />
+                </UiButton>
+              </Tooltip>
+            </div>
+            <div className="mt-4">
+              <UiButton
+                variant="light"
+                startContent={<FolderOpenOutlined />}
+                onPress={() => void handleOpenDatabaseDirectory()}
+                isDisabled={!databasePath}
+                className="px-0 text-primary"
+              >
+                {t("settingsPage.data.openDatabaseDirectory")}
+              </UiButton>
+            </div>
+          </UiFieldRow>
+
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+            <UiFieldRow>
+              <div className="mb-3 text-base font-semibold text-foreground">
+                {t("settingsPage.data.backupDatabase")}
+              </div>
+              <UiButton
+                color="primary"
+                variant="solid"
+                startContent={<DownloadOutlined />}
+                onPress={() => void handleBackupDatabase()}
+                isLoading={backupLoading}
+              >
+                {t("settingsPage.data.backup")}
+              </UiButton>
+            </UiFieldRow>
+
+            <UiFieldRow>
+              <div className="mb-3 text-base font-semibold text-foreground">
+                {t("settingsPage.data.restoreDatabase")}
+              </div>
+              <UiButton
+                variant="light"
+                startContent={<ReloadOutlined />}
+                onPress={() => setRestoreConfirmOpen(true)}
+                isLoading={restoreLoading}
+              >
+                {t("settingsPage.data.restore")}
+              </UiButton>
+            </UiFieldRow>
+          </div>
+
+          {canManageLicenses ? (
+            <UiFieldRow className="mt-5 flex items-center justify-between gap-4">
+              <div>
+                <div className="text-base font-semibold text-foreground">
+                  {t("settingsPage.data.licenseManagement")}
+                </div>
+                <div className="text-sm text-[var(--text-secondary)]">
+                  {t("settingsPage.data.licenseDescription")}
+                </div>
+              </div>
+              <UiButton
+                variant="light"
+                startContent={<LockOutlined />}
+                onPress={() => navigate(licenseManagementPath)}
+              >
+                {t("settingsPage.data.open")}
+              </UiButton>
+            </UiFieldRow>
+          ) : null}
+        </UiSectionCard>
+      ),
+    });
+
+  const renderWorkspace = () =>
+    renderSettingsPageShell({
+      icon: <AppstoreOutlined />,
+      title: t("settingsPage.workspace.title"),
+      description: t("settingsPage.workspace.subtitle"),
+      children: (
+        <UiSectionCard>
+          <BackendServerSettings embedded />
+        </UiSectionCard>
+      ),
+    });
+
+  const renderStorage = () =>
+    renderSettingsPageShell({
+      icon: <FolderOpenOutlined />,
+      title: t("settingsPage.storage.title"),
+      description: t("settingsPage.storage.subtitle"),
+      children: (
+        <UiSectionCard>
+          <UiFieldRow>
+            <div className="mb-2 text-base font-semibold text-foreground">
+              {t("settingsPage.storage.storageRoot")}
+            </div>
+
+            <div className="mb-4 text-sm text-[var(--text-secondary)]">
+              {t("settingsPage.storage.currentStoragePath", {
+                path:
+                  effectiveStoragePath ||
+                  t("settingsPage.storage.defaultStoragePath"),
+              })}
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <UiInput
+                value={baseStoragePath}
+                placeholder={t("settingsPage.storage.defaultStoragePath")}
+                readOnly
+                className="min-w-[320px] flex-1"
+              />
+              <UiButton
+                variant="light"
+                onPress={() => void handleSelectStoragePath()}
+                isDisabled={!canManageStorage}
+              >
+                {t("settingsPage.storage.selectDirectory")}
+              </UiButton>
+              <UiButton
+                color="primary"
+                variant="solid"
+                onPress={() => void handleSaveStoragePath()}
+                isLoading={storageLoading}
+                isDisabled={!canManageStorage}
+              >
+                {t("common.actions.save")}
+              </UiButton>
+            </div>
+          </UiFieldRow>
+        </UiSectionCard>
+      ),
+    });
+
+  const content = {
+    appearance: renderAppearance(),
+    workspace: renderWorkspace(),
+    ai: <AiSettingsPanel onClose={closeSettings} />,
+    agents: <TranslationAgentSettingsPanel onClose={closeSettings} />,
+    app: renderApp(),
+    data: renderData(),
+    storage: renderStorage(),
+  }[activeCategory];
 
   return (
-    <div className={`p-6 min-h-screen `}>
-      {/* Debug Mode Password Modal */}
-      <Modal
-        title="调试模式密码验证"
-        open={debugPasswordModalVisible}
-        onOk={handleDebugPasswordSubmit}
-        onCancel={handleDebugPasswordCancel}
-        okText="确认"
-        cancelText="取消"
-        maskClosable={false}
-      >
-        <div className="mb-4">
-          <p>请输入调试模式密码：</p>
-          <Input.Password
-            prefix={<LockOutlined />}
-            placeholder="请输入密码"
-            value={debugPassword}
-            onChange={(e) => setDebugPassword(e.target.value)}
-            onPressEnter={handleDebugPasswordSubmit}
-            status={passwordError ? "error" : ""}
-          />
-          {passwordError && (
-            <p className="text-red-500 mt-1">{passwordError}</p>
-          )}
-        </div>
-        <p className="text-yellow-500">
-          <ExclamationCircleOutlined className="mr-1" />
-          开启调试模式可能影响应用性能，请谨慎使用。
-        </p>
-      </Modal>
+    <div className="settings-route-page theme-app-shell">
+      <div className="settings-modal-surface">
+        <div className="settings-modal-layout">
+          <aside className="settings-sidebar">
+            <div className="settings-sidebar__nav">
+              {sidebarItems.map((item) => {
+                const active = activeCategory === item.key;
 
-      <div className="max-w-4xl mx-auto">
-        {/* Header */}
-        <div className="mb-8 flex items-center">
-          <SettingOutlined
-            className={`text-2xl mr-3 ${isDarkMode ? "text-blue-400" : "text-blue-500"}`}
-          />
-          <Title
-            level={2}
-            style={{ margin: 0 }}
-            className={`mb-0 ${isDarkMode ? "text-white" : "text-gray-800"}`}
-          >
-            {t("settings")}
-          </Title>
-
-          {saved && (
-            <div className="ml-4 flex items-center text-green-500 animate-fadeIn">
-              <CheckCircleOutlined className="mr-1" />
-              <Text className="text-green-500">{t("settingsSaved")}</Text>
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => setActiveCategory(item.key)}
+                    className={`theme-settings-nav-item settings-sidebar__item w-full cursor-pointer text-left transition-all duration-200 ${
+                      active ? "is-active" : ""
+                    }`}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="theme-settings-nav-icon settings-sidebar__icon flex items-center justify-center text-lg">
+                        {item.icon}
+                      </div>
+                      <div className="font-semibold text-[15px]">
+                        {item.title}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
-          )}
-        </div>
+          </aside>
 
-        {/* Settings */}
-        <Row gutter={[24, 36]} className="settings-grid">
-          {/* Theme Setting */}
-          <Col xs={24} md={12}>
-            <Card
-              className={`h-full transition-all duration-300 ${
-                isDarkMode ? "bg-gray-800 border-gray-700" : "bg-white"
-              }`}
-              bordered={false}
-            >
-              <div className="flex items-center mb-6">
-                <div
-                  className={`p-2 rounded-full mr-3 ${
-                    isDarkMode
-                      ? "bg-blue-500/20 text-blue-400"
-                      : "bg-blue-100 text-blue-500"
-                  }`}
-                >
-                  <BgColorsOutlined className="text-xl" />
-                </div>
-                <Title
-                  level={4}
-                  className={`mb-0 ${isDarkMode ? "text-white" : "text-gray-800"}`}
-                >
-                  {t("theme")}
-                </Title>
-              </div>
-
-              <div className={`flex flex-col`}>
-                <div className="flex justify-between items-center p-4 rounded-lg transition-all duration-300 hover:bg-opacity-80 cursor-pointer">
-                  <div>
-                    <Text
-                      className={`block text-base font-medium ${isDarkMode ? "text-white" : "text-gray-800"}`}
-                    >
-                      {t("darkMode")}
-                    </Text>
-                    <Text
-                      className={`text-sm mt-1 block ${isDarkMode ? "text-gray-400" : "text-gray-500"}`}
-                    >
-                      {isDarkMode
-                        ? t("darkModeEnabled")
-                        : t("darkModeDisabled")}
-                    </Text>
-                  </div>
-                  <Switch
-                    checked={isDarkMode}
-                    onChange={handleDarkModeChange}
-                    checkedChildren="🌙"
-                    unCheckedChildren="☀️"
-                    className={`${isDarkMode ? "bg-blue-500" : ""}`}
-                  />
-                </div>
-              </div>
-            </Card>
-          </Col>
-
-          {/* Language Setting */}
-          <Col xs={24} md={12}>
-            <Card
-              className={`h-full transition-all duration-300 ${
-                isDarkMode ? "bg-gray-800 border-gray-700" : "bg-white"
-              }`}
-              bordered={false}
-            >
-              <div className="flex items-center mb-6">
-                <div
-                  className={`p-2 rounded-full mr-3 ${
-                    isDarkMode
-                      ? "bg-purple-500/20 text-purple-400"
-                      : "bg-purple-100 text-purple-500"
-                  }`}
-                >
-                  <GlobalOutlined className="text-xl" />
-                </div>
-                <Title
-                  level={4}
-                  className={`mb-0 ${isDarkMode ? "text-white" : "text-gray-800"}`}
-                >
-                  {t("language")}
-                </Title>
-              </div>
-
-              <div className={`flex flex-col`}>
-                <div className="flex justify-between items-center p-4 rounded-lg transition-all duration-300 hover:bg-opacity-80">
-                  <div>
-                    <Text
-                      className={`block text-base font-medium ${isDarkMode ? "text-white" : "text-gray-800"}`}
-                    >
-                      {t("selectLanguage")}
-                    </Text>
-                    <Text
-                      className={`text-sm mt-1 block ${isDarkMode ? "text-gray-400" : "text-gray-500"}`}
-                    >
-                      {language === "zh-CN"
-                        ? "显示语言：中文"
-                        : "Display language: English"}
-                    </Text>
-                  </div>
-                  <Select
-                    value={language}
-                    onChange={handleLanguageChange}
-                    style={{ width: 120 }}
-                    options={[
-                      { label: "中文", value: "zh-CN" },
-                      { label: "English", value: "en-US" },
-                    ]}
-                    className={`${isDarkMode ? "ant-select-dark" : ""}`}
-                    popupClassName={
-                      isDarkMode ? "ant-select-dropdown-dark" : ""
-                    }
-                  />
-                </div>
-              </div>
-            </Card>
-          </Col>
-
-          {/* App Settings */}
-          <Col xs={24} md={12}>
-            <Card
-              className={`h-full transition-all duration-300 ${
-                isDarkMode ? "bg-gray-800 border-gray-700" : "bg-white"
-              }`}
-              bordered={false}
-            >
-              <div className="flex items-center mb-6">
-                <div
-                  className={`p-2 rounded-full mr-3 ${
-                    isDarkMode
-                      ? "bg-orange-500/20 text-orange-400"
-                      : "bg-orange-100 text-orange-500"
-                  }`}
-                >
-                  <PlayCircleOutlined className="text-xl" />
-                </div>
-                <Title
-                  level={4}
-                  className={`mb-0 ${isDarkMode ? "text-white" : "text-gray-800"}`}
-                >
-                  应用设置
-                </Title>
-              </div>
-
-              <div className={`flex flex-col`}>
-                {/* ESC 最小化窗口 */}
-                <div className="flex justify-between items-center p-4 rounded-lg transition-all duration-300 hover:bg-opacity-80 cursor-pointer mb-4">
-                  <div>
-                    <Text
-                      className={`block text-base font-medium ${isDarkMode ? "text-white" : "text-gray-800"}`}
-                    >
-                      ESC 最小化窗口
-                    </Text>
-                    <Text
-                      className={`text-sm mt-1 block ${isDarkMode ? "text-gray-400" : "text-gray-500"}`}
-                    >
-                      启用后，按下 ESC 键会最小化窗口
-                    </Text>
-                  </div>
-                  <Switch
-                    checked={minimizeOnEsc}
-                    onChange={handleMinimizeOnEscChange}
-                    className={`${isDarkMode ? "bg-blue-500" : ""}`}
-                  />
-                </div>
-
-                {/* Main Window Shortcut Setting */}
-                <div className="p-4 rounded-lg transition-all duration-300 hover:bg-opacity-80 cursor-pointer mb-4">
-                  <div className="mb-2">
-                    <Text
-                      className={`text-base font-medium ${isDarkMode ? "text-white" : "text-gray-800"}`}
-                    >
-                      主窗口快捷键
-                    </Text>
-                    <span className="mx-2">|</span>
-                    <Text
-                      className={`text-sm ${isDarkMode ? "text-gray-400" : "text-gray-500"}`}
-                    >
-                      用于显示/隐藏主窗口
-                    </Text>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Input
-                      ref={shortcutInputRef}
-                      value={shortcutInput}
-                      readOnly
-                      onKeyDown={handleShortcutKeyDown}
-                      onFocus={(e) => (e.target as HTMLInputElement).select()}
-                      onBlur={handleShortcutSave}
-                      style={{ width: 180 }}
-                      status={shortcutError ? "error" : ""}
-                      placeholder="如 CTRL+ALT+X"
-                      disabled={shortcutLoading}
-                    />
-                    <Button size="small" onClick={handleShortcutReset}>
-                      重置为默认
-                    </Button>
-                    <Button size="small" onClick={handleShortcutClear}>
-                      清空
-                    </Button>
-                    {shortcutError && (
-                      <span className="text-red-500 text-xs ml-2">
-                        {shortcutError}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Auto Launch Setting */}
-                <div className="flex justify-between items-center p-4 rounded-lg transition-all duration-300 hover:bg-opacity-80 cursor-pointer mb-4">
-                  <div>
-                    <Text
-                      className={`block text-base font-medium ${isDarkMode ? "text-white" : "text-gray-800"}`}
-                    >
-                      开机启动
-                    </Text>
-                    <Text
-                      className={`text-sm mt-1 block ${isDarkMode ? "text-gray-400" : "text-gray-500"}`}
-                    >
-                      {autoLaunch ? "已启用开机自动启动" : "未启用开机自动启动"}
-                    </Text>
-                  </div>
-                  <Switch
-                    checked={autoLaunch}
-                    onChange={handleAutoLaunchChange}
-                    className={`${isDarkMode ? "bg-blue-500" : ""}`}
-                  />
-                </div>
-
-                {/* Debug Mode Setting */}
-                <div className="flex justify-between items-center p-4 rounded-lg transition-all duration-300 hover:bg-opacity-80 cursor-pointer">
-                  <div>
-                    <Text
-                      className={`block text-base font-medium ${isDarkMode ? "text-white" : "text-gray-800"}`}
-                    >
-                      调试模式
-                    </Text>
-                    <Text
-                      className={`text-sm mt-1 block ${isDarkMode ? "text-gray-400" : "text-gray-500"}`}
-                    >
-                      {debugMode
-                        ? "已启用调试模式（重启应用后生效）"
-                        : "未启用调试模式"}
-                    </Text>
-                  </div>
-                  <Switch
-                    checked={debugMode}
-                    onChange={handleDebugModeChange}
-                    className={`${isDarkMode ? "bg-blue-500" : ""}`}
-                  />
-                </div>
-              </div>
-            </Card>
-          </Col>
-
-          {/* Data Management */}
-          <Col xs={24} md={12}>
-            <Card
-              className={`transition-all duration-300 ${
-                isDarkMode ? "bg-gray-800 border-gray-700" : "bg-white"
-              }`}
-              bordered={false}
-            >
-              <div className="flex items-center mb-6">
-                <div
-                  className={`p-2 rounded-full mr-3 ${
-                    isDarkMode
-                      ? "bg-green-500/20 text-green-400"
-                      : "bg-green-100 text-green-500"
-                  }`}
-                >
-                  <DatabaseOutlined className="text-xl" />
-                </div>
-                <Title
-                  level={4}
-                  className={`mb-0 ${isDarkMode ? "text-white" : "text-gray-800"}`}
-                >
-                  数据管理
-                </Title>
-              </div>
-
-              <div className={`flex flex-col`}>
-                {/* Backup */}
-                <div className="flex justify-between items-center p-4 rounded-lg transition-all duration-300 hover:bg-opacity-80 mb-4">
-                  <div>
-                    <Text
-                      className={`block text-base font-medium ${isDarkMode ? "text-white" : "text-gray-800"}`}
-                    >
-                      备份数据
-                    </Text>
-                    <Text
-                      className={`text-sm mt-1 block ${isDarkMode ? "text-gray-400" : "text-gray-500"}`}
-                    >
-                      将所有数据备份到本地文件
-                    </Text>
-                  </div>
-                  <Tooltip title="备份所有数据">
-                    <Button
-                      icon={<DownloadOutlined />}
-                      type="primary"
-                      onClick={handleBackupData}
-                      loading={backupLoading}
-                      ghost={isDarkMode}
-                    >
-                      备份
-                    </Button>
-                  </Tooltip>
-                </div>
-
-                {/* Restore */}
-                <div className="flex justify-between items-center p-4 rounded-lg transition-all duration-300 hover:bg-opacity-80 mb-4">
-                  <div>
-                    <Text
-                      className={`block text-base font-medium ${isDarkMode ? "text-white" : "text-gray-800"}`}
-                    >
-                      恢复数据
-                    </Text>
-                    <Text
-                      className={`text-sm mt-1 block ${isDarkMode ? "text-gray-400" : "text-gray-500"}`}
-                    >
-                      从备份文件恢复所数据
-                    </Text>
-                  </div>
-                  <Upload {...uploadProps}>
-                    <Button
-                      icon={<UploadOutlined />}
-                      loading={restoreLoading}
-                      ghost={isDarkMode}
-                    >
-                      选择备份文件
-                    </Button>
-                  </Upload>
-                </div>
-
-                {/* Delete All */}
-                <div className="flex justify-between items-center p-4 rounded-lg transition-all duration-300 hover:bg-opacity-80">
-                  <div>
-                    <Text
-                      className={`block text-base font-medium ${isDarkMode ? "text-white" : "text-gray-800"}`}
-                    >
-                      删除所有数据
-                    </Text>
-                    <Text
-                      className={`text-sm mt-1 block ${isDarkMode ? "text-gray-400" : "text-gray-500"}`}
-                    >
-                      删除所有数据并恢复到初始状态
-                    </Text>
-                  </div>
-                  <Tooltip title="危险操作: 删除所有数据">
-                    <Button
-                      icon={<DeleteOutlined />}
-                      danger
-                      onClick={handleDeleteAllData}
-                      loading={deleteLoading}
-                      ghost={isDarkMode}
-                    >
-                      删除
-                    </Button>
-                  </Tooltip>
-                </div>
-              </div>
-            </Card>
-          </Col>
-        </Row>
-
-        <div className="mt-4 py-4 flex flex-col items-center justify-center gap-2">
-          <Text
-            className={`text-sm ${isDarkMode ? "text-gray-400" : "text-gray-500"}`}
-          >
-            {t("settingsAutoSave")}
-          </Text>
-          <Text
-            className={`text-sm ${isDarkMode ? "text-gray-400" : "text-gray-500"}`}
-          >
-            版本: {version}
-            {appLatestYml && downloadProgress > 0 && (
-              <>
-                <span className="ml-2">
-                  新版本下载进度: {downloadProgress.toFixed(1)}%
-                </span>
-                <div className="mt-1 w-full max-w-xs">
-                  <progress
-                    value={downloadProgress}
-                    max="100"
-                    className="w-full"
-                  ></progress>
-                </div>
-              </>
-            )}
-          </Text>
+          <section className="settings-content">{content}</section>
         </div>
       </div>
+
+      <UiModal
+        isOpen={debugPasswordModalVisible}
+        onOpenChange={(open) => {
+          if (!open) setDebugPasswordModalVisible(false);
+        }}
+        title={t("settingsPage.debugPasswordModal.title")}
+        footer={
+          <>
+            <UiButton
+              variant="light"
+              onPress={() => setDebugPasswordModalVisible(false)}
+            >
+              {t("common.actions.cancel")}
+            </UiButton>
+            <UiButton
+              color="primary"
+              variant="solid"
+              onPress={() => void handleDebugPasswordSubmit()}
+            >
+              {t("common.actions.confirm")}
+            </UiButton>
+          </>
+        }
+      >
+        <div className="mb-4 text-sm text-foreground">
+          {t("settingsPage.debugPasswordModal.prompt")}
+        </div>
+        <UiInput
+          type="password"
+          startContent={<LockOutlined />}
+          placeholder={t("settingsPage.debugPasswordModal.passwordPlaceholder")}
+          value={debugPassword}
+          onValueChange={setDebugPassword}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              void handleDebugPasswordSubmit();
+            }
+          }}
+          isInvalid={!!passwordError}
+          errorMessage={passwordError || undefined}
+        />
+        <div className="mt-4 flex items-start gap-2 text-sm text-warning-700">
+          <ExclamationCircleOutlined className="mt-0.5" />
+          <span>{t("settingsPage.debugPasswordModal.warning")}</span>
+        </div>
+      </UiModal>
+
+      <UiConfirmDialog
+        isOpen={restoreConfirmOpen}
+        onOpenChange={setRestoreConfirmOpen}
+        title={t("settingsPage.confirmRestore.title")}
+        description={
+          <div className="space-y-2 text-sm">
+            <p>{t("settingsPage.confirmRestore.intro")}</p>
+            <ul className="list-disc pl-5">
+              <li>{t("settingsPage.confirmRestore.steps.backupCurrent")}</li>
+              <li>{t("settingsPage.confirmRestore.steps.replaceCurrent")}</li>
+              <li>{t("settingsPage.confirmRestore.steps.restartRequired")}</li>
+            </ul>
+            <p className="text-warning-700">
+              {t("settingsPage.confirmRestore.irreversible")}
+            </p>
+          </div>
+        }
+        confirmText={t("settingsPage.confirmRestore.confirm")}
+        cancelText={t("common.actions.cancel")}
+        confirmColor="danger"
+        onConfirm={handleRestoreDatabase}
+      />
+
+      <UiConfirmDialog
+        isOpen={restartConfirmOpen}
+        onOpenChange={setRestartConfirmOpen}
+        title={t("settingsPage.confirmRestart.title")}
+        description={t("settingsPage.confirmRestart.content")}
+        confirmText={t("settingsPage.confirmRestart.restartNow")}
+        cancelText={t("settingsPage.confirmRestart.restartLater")}
+        onConfirm={async () => {
+          await rendererIpc.restartApp();
+        }}
+      />
     </div>
   );
 };

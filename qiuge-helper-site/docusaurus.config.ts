@@ -1,0 +1,210 @@
+import fs from "node:fs";
+import path from "node:path";
+import { themes as prismThemes } from "prism-react-renderer";
+import type { Config } from "@docusaurus/types";
+import type * as Preset from "@docusaurus/preset-classic";
+
+// This runs in Node.js - Don't use client-side code here (browser APIs, JSX...)
+
+const rootPackagePath = path.resolve(__dirname, "..", "package.json");
+const rootPackage = JSON.parse(fs.readFileSync(rootPackagePath, "utf8")) as {
+  version: string;
+};
+
+const currentVersion = rootPackage.version;
+const currentReleaseNotePath = path.resolve(
+  __dirname,
+  "..",
+  "docs",
+  "app-changes",
+  `${currentVersion}.md`,
+);
+const currentReleaseNote = fs.existsSync(currentReleaseNotePath)
+  ? fs.readFileSync(currentReleaseNotePath, "utf8")
+  : "";
+const releaseDateMatch = currentReleaseNote.match(/发布日期：([0-9-]+)/);
+const latestReleaseDate = releaseDateMatch?.[1] ?? "2026-04-26";
+const downloadBaseUrl = "http://47.116.21.233:9000/qiuge-helper";
+const cloudApiBaseUrl = "https://qiugeapi.zhangqiu.pro";
+const windowsInstallerName = `QiuGe-Helper-Setup-${currentVersion}.exe`;
+const windowsDownloadUrl = `${downloadBaseUrl}/${windowsInstallerName}`;
+const windowsDownloadRelayPath = `/download/windows?version=${currentVersion}`;
+const releaseSlugByVersion: Record<string, string> = {
+  "0.3.6": "/updates/v0.3.6-admin-console-and-bilingual-site",
+  "0.3.5": "/updates/v0.3.5-cloud-admin-and-image-editing",
+  "0.3.4": "/updates/v0.3.4-ai-gallery-and-production-stability",
+  "0.3.3": "/updates/v0.3.3-translation-agent-and-auto-update",
+  "0.3.2": "/updates/v0.3.2-ai-workbench-and-translation",
+  "0.3.1": "/updates/v0.3.1-real-multimodel-chat",
+  "0.3.0": "/updates/v0.3.0-chat-search-and-unread-dock",
+  "0.2.19": "/updates/v0.2.19-file-workbench-upgrade",
+  "0.2.18": "/updates/v0.2.18-tools-workspace",
+  "0.2.17": "/updates/v0.2.17-session-recovery",
+};
+
+const config: Config = {
+  title: "QiuGe Helper",
+  tagline: "制造业务桌面工作台",
+  favicon: "img/qiuge-mark.svg",
+
+  future: {
+    v4: true,
+  },
+
+  url: "https://qiugeapp.zhangqiu.pro",
+  baseUrl: "/",
+  organizationName: "zhangqiu-ai",
+  projectName: "qiuge-helper",
+
+  onBrokenLinks: "throw",
+  markdown: {
+    hooks: {
+      onBrokenMarkdownLinks: "throw",
+    },
+  },
+
+  i18n: {
+    defaultLocale: "zh-Hans",
+    locales: ["zh-Hans", "en"],
+  },
+
+  presets: [
+    [
+      "classic",
+      {
+        docs: {
+          sidebarPath: "./sidebars.ts",
+          editUrl:
+            "https://github.com/zhangqiu-ai/qiuge-helper/tree/main/qiuge-helper-site/",
+          routeBasePath: "docs",
+        },
+        blog: {
+          routeBasePath: "updates",
+          blogTitle: "更新日志",
+          blogDescription: "跟踪秋割助手的近期用户可见变化。",
+          blogSidebarCount: "ALL",
+          blogSidebarTitle: "最近更新",
+          showReadingTime: false,
+          feedOptions: {
+            type: ["rss", "atom"],
+            xslt: true,
+          },
+          editUrl:
+            "https://github.com/zhangqiu-ai/qiuge-helper/tree/main/qiuge-helper-site/",
+          onInlineTags: "warn",
+          onInlineAuthors: "warn",
+          onUntruncatedBlogPosts: "ignore",
+        },
+        theme: {
+          customCss: "./src/css/custom.css",
+        },
+      } satisfies Preset.Options,
+    ],
+  ],
+
+  customFields: {
+    currentVersion,
+    cloudApiBaseUrl,
+    latestReleaseDate,
+    windowsDownloadRelayPath,
+    windowsDownloadUrl,
+    windowsInstallerName,
+    releaseNotesPath: releaseSlugByVersion[currentVersion] ?? "/updates",
+  },
+
+  themeConfig: {
+    image: "img/qiuge-social-card.svg",
+    colorMode: {
+      defaultMode: "light",
+      respectPrefersColorScheme: false,
+    },
+    navbar: {
+      title: "QiuGe Helper",
+      logo: {
+        alt: "QiuGe Helper mark",
+        src: "img/qiuge-mark.svg",
+      },
+      items: [
+        {
+          type: "docSidebar",
+          sidebarId: "guideSidebar",
+          position: "left",
+          label: "文档",
+        },
+        { to: "/product", label: "产品", position: "left" },
+        { to: "/solutions", label: "场景", position: "left" },
+        { to: "/download", label: "下载", position: "left" },
+        { to: "/updates", label: "更新", position: "left" },
+        { to: "/faq", label: "FAQ", position: "left" },
+        {
+          type: "localeDropdown",
+          position: "right",
+        },
+        {
+          href: "https://github.com/zhangqiu-ai/qiuge-helper",
+          label: "GitHub",
+          position: "right",
+        },
+      ],
+    },
+    footer: {
+      style: "dark",
+      links: [
+        {
+          title: "产品",
+          items: [
+            {
+              label: "产品能力",
+              to: "/product",
+            },
+            {
+              label: "适用场景",
+              to: "/solutions",
+            },
+          ],
+        },
+        {
+          title: "资源",
+          items: [
+            {
+              label: "快速开始",
+              to: "/docs/intro",
+            },
+            {
+              label: "Windows 下载",
+              to: "/download",
+            },
+            {
+              label: "更新日志",
+              to: "/updates",
+            },
+          ],
+        },
+        {
+          title: "更多",
+          items: [
+            {
+              label: "FAQ",
+              to: "/faq",
+            },
+            {
+              label: "GitHub",
+              href: "https://github.com/zhangqiu-ai/qiuge-helper",
+            },
+            {
+              label: "问题反馈",
+              href: "https://github.com/zhangqiu-ai/qiuge-helper/issues",
+            },
+          ],
+        },
+      ],
+      copyright: `Copyright © ${new Date().getFullYear()} QiuGe Helper. Built with Docusaurus.`,
+    },
+    prism: {
+      theme: prismThemes.github,
+      darkTheme: prismThemes.oneDark,
+    },
+  } satisfies Preset.ThemeConfig,
+};
+
+export default config;

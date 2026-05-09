@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "qiuge-cloud-server",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-05-03",
+  "observability": {
+    "enabled": true
+  },
+  "vars": {
+    "JWT_ISSUER": "qiuge-cloud-server",
+    "LEASE_TTL_SECONDS": "7200",
+    "MAIL_FROM": "QiuGe Helper <no-reply@qiugeapp.zhangqiu.pro>",
+    "OFFLINE_SNAPSHOT_TTL_SECONDS": "604800"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "qiuge_cloud",
+      "database_id": "b72106e7-ffa5-4207-a503-d91999875cd7"
+    }
+  ]
+}

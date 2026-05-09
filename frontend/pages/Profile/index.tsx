@@ -12,6 +12,7 @@ import {
   message,
   Spin,
   Tabs,
+  Tooltip,
 } from "antd";
 import {
   UserOutlined,
@@ -32,6 +33,27 @@ import type { UpdateUserInfo } from "../../api/slice/auth/types";
 const { Title, Text } = Typography;
 const { TabPane } = Tabs;
 
+const PROFILE_TIER_STYLES: Record<
+  string,
+  { label: string; badgeText: string; className: string }
+> = {
+  free: {
+    label: "FREE",
+    badgeText: "免",
+    className: "is-free",
+  },
+  plus: {
+    label: "PLUS",
+    badgeText: "P+",
+    className: "is-plus",
+  },
+  pro: {
+    label: "PRO",
+    badgeText: "PRO",
+    className: "is-pro",
+  },
+};
+
 export const Profile = () => {
   const { t } = useTranslation();
   const userInfo = useAuthStore((state) => state.userInfo);
@@ -46,6 +68,10 @@ export const Profile = () => {
   const [sendingCode, setSendingCode] = useState(false);
   const [countdown, setCountdown] = useState(0);
   const [resetPasswordLoading, setResetPasswordLoading] = useState(false);
+
+  const packageKey = userInfo?.package_key?.toLowerCase() || "free";
+  const packageMeta =
+    PROFILE_TIER_STYLES[packageKey] || PROFILE_TIER_STYLES.free;
 
   useEffect(() => {
     let timer: NodeJS.Timeout;
@@ -105,9 +131,12 @@ export const Profile = () => {
       await useAuthStore.getState().getUserInfo();
       setEditMode(false);
       message.success(t("profileUpdated"));
-    } catch (error) {
+    } catch (error: any) {
       console.error("Update failed:", error);
-      message.error(t("profileUpdateFailed"));
+      // 提取后端返回的具体错误信息
+      const errorMessage =
+        error.response?.data?.error || t("profileUpdateFailed");
+      message.error(errorMessage);
     } finally {
       setLoading(false);
     }
@@ -129,27 +158,11 @@ export const Profile = () => {
     return isLessThan2MB;
   };
 
-  const handleAvatarChange: UploadProps["onChange"] = async (info) => {
+  const handleAvatarChange: UploadProps["onChange"] = (info) => {
     if (info.file.status === "uploading") {
       setAvatarLoading(true);
-      return;
-    }
-
-    if (info.file.status === "done") {
-      try {
-        const file = info.file.originFileObj;
-        if (file && validateFileType(file) && validateFileSize(file)) {
-          await authApi.updateAvatarApi(file);
-          const newAvatarUrl = await authApi.getAvatarApi();
-          setAvatarUrl(newAvatarUrl);
-          message.success(t("avatarUpdated"));
-        }
-      } catch (error) {
-        console.error("Avatar update failed:", error);
-        message.error(t("avatarUpdateFailed"));
-      } finally {
-        setAvatarLoading(false);
-      }
+    } else {
+      setAvatarLoading(false);
     }
   };
 
@@ -177,9 +190,11 @@ export const Profile = () => {
         message.success(t("verificationCodeSent"));
         setCountdown(60); // 60秒倒计时
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error("Send code error:", error);
-      message.error(t("sendCodeFailed"));
+      // 提取后端返回的具体错误信息
+      const errorMessage = error.response?.data?.error || t("sendCodeFailed");
+      message.error(errorMessage);
     } finally {
       setSendingCode(false);
     }
@@ -198,9 +213,12 @@ export const Profile = () => {
       await authApi.resetPasswordApi(resetData);
       message.success(t("passwordUpdated"));
       passwordForm.resetFields();
-    } catch (error) {
+    } catch (error: any) {
       console.error("Reset password error:", error);
-      message.error(t("passwordUpdateFailed"));
+      // 提取后端返回的具体错误信息
+      const errorMessage =
+        error.response?.data?.error || t("passwordUpdateFailed");
+      message.error(errorMessage);
     } finally {
       setResetPasswordLoading(false);
     }
@@ -245,7 +263,7 @@ export const Profile = () => {
                   ? "bg-gray-800 border-gray-700 text-gray-100"
                   : "bg-white border-gray-100"
               }`}
-              bordered={false}
+              variant="borderless"
               style={{ borderRadius: "12px" }}
             >
               <div className="flex flex-col md:flex-row gap-6 md:items-start">
@@ -255,10 +273,26 @@ export const Profile = () => {
                     showUploadList={false}
                     beforeUpload={beforeUpload}
                     onChange={handleAvatarChange}
-                    customRequest={({ onSuccess }) => {
-                      setTimeout(() => {
-                        onSuccess?.("ok");
-                      }, 0);
+                    customRequest={async ({ file, onSuccess, onError }) => {
+                      try {
+                        if (
+                          file &&
+                          validateFileType(file as File) &&
+                          validateFileSize(file as File)
+                        ) {
+                          await authApi.updateAvatarApi(file as File);
+                          const newAvatarUrl = await authApi.getAvatarApi();
+                          setAvatarUrl(newAvatarUrl);
+                          message.success(t("avatarUpdated"));
+                          onSuccess?.(file);
+                        } else {
+                          onError?.(new Error("Invalid file"));
+                        }
+                      } catch (error) {
+                        console.error("Avatar update failed:", error);
+                        message.error(t("avatarUpdateFailed"));
+                        onError?.(error as Error);
+                      }
                     }}
                   >
                     <div className="relative cursor-pointer group">
@@ -268,12 +302,46 @@ export const Profile = () => {
                         </div>
                       ) : (
                         <>
-                          <Avatar
-                            src={avatarUrl}
-                            icon={<UserOutlined />}
-                            size={128}
-                            className="border-4 border-blue-500 shadow-lg transition-all duration-200 group-hover:opacity-80"
-                          />
+                          <div className="relative inline-flex">
+                            <Avatar
+                              src={avatarUrl}
+                              icon={<UserOutlined />}
+                              size={128}
+                              className="border-4 border-blue-500 shadow-lg transition-all duration-200 group-hover:opacity-80"
+                            />
+                            <Tooltip
+                              title={`${t("profilePage.accountTier")}: ${userInfo.package_name || packageMeta.label}`}
+                            >
+                              <span
+                                className={`absolute right-1 top-1 inline-flex h-8 min-w-8 items-center justify-center rounded-full border text-[11px] font-semibold tracking-[0.08em] shadow-sm ${packageMeta.className}`}
+                                style={{
+                                  paddingInline:
+                                    packageMeta.badgeText.length > 2 ? 7 : 0,
+                                  background:
+                                    packageMeta.className === "is-pro"
+                                      ? "color-mix(in srgb, var(--surface-1) 88%, var(--text-primary) 12%)"
+                                      : packageMeta.className === "is-plus"
+                                        ? "color-mix(in srgb, var(--surface-1) 92%, color-mix(in srgb, var(--accent) 16%, transparent))"
+                                        : "color-mix(in srgb, var(--surface-1) 92%, color-mix(in srgb, var(--text-secondary) 12%, transparent))",
+                                  color:
+                                    packageMeta.className === "is-pro"
+                                      ? "var(--text-primary)"
+                                      : packageMeta.className === "is-plus"
+                                        ? "var(--accent)"
+                                        : "var(--text-secondary)",
+                                  borderColor:
+                                    packageMeta.className === "is-pro"
+                                      ? "color-mix(in srgb, var(--text-primary) 12%, var(--border-default))"
+                                      : packageMeta.className === "is-plus"
+                                        ? "color-mix(in srgb, var(--accent) 24%, var(--border-default))"
+                                        : "color-mix(in srgb, var(--text-secondary) 12%, var(--border-default))",
+                                  backdropFilter: "blur(10px)",
+                                }}
+                              >
+                                {packageMeta.badgeText}
+                              </span>
+                            </Tooltip>
+                          </div>
                           <div className="absolute inset-0 flex items-center justify-center bg-black bg-opacity-30 rounded-full opacity-0 group-hover:opacity-100 transition-all duration-200">
                             <CameraOutlined className="text-white text-2xl" />
                           </div>
@@ -287,6 +355,13 @@ export const Profile = () => {
                   >
                     {userInfo.nickname || userInfo.username}
                   </Title>
+                  {userInfo.role_name ? (
+                    <Text
+                      className={`mt-2 text-sm ${isDarkMode ? "text-gray-400" : "text-gray-500"}`}
+                    >
+                      {userInfo.role_name}
+                    </Text>
+                  ) : null}
                 </div>
 
                 <div className="flex-1">
@@ -313,10 +388,13 @@ export const Profile = () => {
                               {t("username")}
                             </span>
                           }
+                          rules={[
+                            { required: true, message: t("usernameRequired") },
+                          ]}
                         >
                           <Input
                             prefix={<IdcardOutlined />}
-                            disabled
+                            disabled={!editMode}
                             className={
                               isDarkMode
                                 ? "bg-gray-700 text-white border-gray-600"
@@ -449,7 +527,7 @@ export const Profile = () => {
                   ? "bg-gray-800 border-gray-700 text-gray-100"
                   : "bg-white border-gray-100"
               }`}
-              bordered={false}
+              variant="borderless"
               style={{ borderRadius: "12px" }}
             >
               <Title

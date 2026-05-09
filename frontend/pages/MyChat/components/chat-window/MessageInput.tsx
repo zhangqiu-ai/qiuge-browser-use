@@ -1,10 +1,27 @@
-import { memo, useRef } from "react";
-import { Input, Button } from "antd";
+import { memo, useEffect, useRef, useState } from "react";
+import { Button, Input } from "antd";
 import { SendOutlined } from "@ant-design/icons";
+import { useTranslation } from "react-i18next";
 
 const { TextArea } = Input;
+const MESSAGE_INPUT_HEIGHT_STORAGE_KEY = "chat_message_input_height";
+const MESSAGE_INPUT_DEFAULT_HEIGHT = 80;
+const MESSAGE_INPUT_MIN_HEIGHT = 60;
+const MESSAGE_INPUT_MAX_HEIGHT = 320;
 
-// 原有的完整 props 接口（向后兼容）
+const clampInputHeight = (height: number) =>
+  Math.min(
+    MESSAGE_INPUT_MAX_HEIGHT,
+    Math.max(MESSAGE_INPUT_MIN_HEIGHT, height),
+  );
+
+const applyInputHeightStyle = (element: HTMLElement | null, height: number) => {
+  if (!element) return;
+  const heightPx = `${height}px`;
+  element.style.height = heightPx;
+  element.style.minHeight = heightPx;
+};
+
 interface LegacyMessageInputProps {
   messageText: string;
   setMessageText: (text: string) => void;
@@ -13,10 +30,10 @@ interface LegacyMessageInputProps {
   setIsComposing: (composing: boolean) => void;
   handleSend: () => Promise<void>;
   pendingFilesLength: number;
+  pendingFoldersLength?: number;
   pendingReferencesLength: number;
 }
 
-// 新的简化 props 接口
 interface SimpleMessageInputProps {
   value: string;
   onChange: (value: string) => void;
@@ -24,11 +41,22 @@ interface SimpleMessageInputProps {
   placeholder?: string;
   isComposing?: boolean;
   onComposingChange?: (composing: boolean) => void;
+  pendingFilesLength?: number;
+  pendingFoldersLength?: number;
+  pendingReferencesLength?: number;
 }
 
-type MessageInputProps = LegacyMessageInputProps | SimpleMessageInputProps;
+interface MessageInputUiProps {
+  textAreaHeight?: number;
+  hideResizeHandle?: boolean;
+  onResizeHandleMouseDown?: (e: React.MouseEvent<HTMLDivElement>) => void;
+  onResizeHandleDoubleClick?: () => void;
+  resizeHandleTitle?: string;
+}
 
-// 类型保护函数
+type MessageInputProps = (LegacyMessageInputProps | SimpleMessageInputProps) &
+  MessageInputUiProps;
+
 const isLegacyProps = (
   props: MessageInputProps,
 ): props is LegacyMessageInputProps => {
@@ -36,140 +64,265 @@ const isLegacyProps = (
 };
 
 export const MessageInput = memo<MessageInputProps>((props) => {
+  const { t } = useTranslation();
   const textAreaRef = useRef<any>(null);
+  const inputContainerRef = useRef<HTMLDivElement | null>(null);
+  const [isResizing, setIsResizing] = useState(false);
+  const [inputHeight, setInputHeight] = useState<number>(() => {
+    const savedHeight = localStorage.getItem(MESSAGE_INPUT_HEIGHT_STORAGE_KEY);
+    const parsedHeight = savedHeight ? Number.parseInt(savedHeight, 10) : NaN;
+    return Number.isFinite(parsedHeight)
+      ? clampInputHeight(parsedHeight)
+      : MESSAGE_INPUT_DEFAULT_HEIGHT;
+  });
+  const resizeStartYRef = useRef(0);
+  const resizeStartHeightRef = useRef(inputHeight);
+  const latestHeightRef = useRef(inputHeight);
+  const rafIdRef = useRef<number | null>(null);
+  const pendingHeightRef = useRef<number | null>(null);
+  const isHeightControlled = typeof props.textAreaHeight === "number";
 
-  // 根据 props 类型决定如何获取值和方法
   const getText = () => {
     if (isLegacyProps(props)) {
       return props.messageText;
-    } else {
-      return props.value;
     }
+    return props.value;
   };
 
   const setText = (text: string) => {
     if (isLegacyProps(props)) {
       props.setMessageText(text);
-    } else {
-      props.onChange(text);
+      return;
     }
+    props.onChange(text);
   };
 
   const getPendingCounts = () => {
     if (isLegacyProps(props)) {
       return {
         files: props.pendingFilesLength,
+        folders: props.pendingFoldersLength || 0,
         references: props.pendingReferencesLength,
       };
-    } else {
-      return { files: 0, references: 0 };
     }
-  };
 
-  const getPlaceholder = () => {
-    if (isLegacyProps(props)) {
-      return "输入消息...";
-    } else {
-      return props.placeholder || "输入消息...";
-    }
+    return {
+      files: props.pendingFilesLength || 0,
+      folders: props.pendingFoldersLength || 0,
+      references: props.pendingReferencesLength || 0,
+    };
   };
 
   const messageText = getText();
-  const { files: pendingFilesLength, references: pendingReferencesLength } =
-    getPendingCounts();
-
+  const {
+    files: pendingFilesLength,
+    folders: pendingFoldersLength,
+    references: pendingReferencesLength,
+  } = getPendingCounts();
   const hasContent =
-    messageText.trim() || pendingFilesLength > 0 || pendingReferencesLength > 0;
+    messageText.trim() ||
+    pendingFilesLength > 0 ||
+    pendingFoldersLength > 0 ||
+    pendingReferencesLength > 0;
 
-  // 处理输入变化
-  const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    const value = e.target.value;
-    setText(value);
+  const startResizing = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (isHeightControlled) return;
+    e.preventDefault();
+    resizeStartYRef.current = e.clientY;
+    resizeStartHeightRef.current = latestHeightRef.current;
+    setIsResizing(true);
   };
 
-  // 处理发送
+  const resetInputHeight = () => {
+    if (isHeightControlled) return;
+    if (rafIdRef.current !== null) {
+      window.cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
+    pendingHeightRef.current = null;
+    latestHeightRef.current = MESSAGE_INPUT_DEFAULT_HEIGHT;
+    applyInputHeightStyle(
+      inputContainerRef.current,
+      MESSAGE_INPUT_DEFAULT_HEIGHT,
+    );
+    setInputHeight(MESSAGE_INPUT_DEFAULT_HEIGHT);
+    localStorage.setItem(
+      MESSAGE_INPUT_HEIGHT_STORAGE_KEY,
+      MESSAGE_INPUT_DEFAULT_HEIGHT.toString(),
+    );
+  };
+
   const handleSendClick = async () => {
     if (isLegacyProps(props)) {
       await props.handleSend();
-    } else {
-      props.onSend(messageText);
+      return;
     }
+    props.onSend(messageText);
   };
 
-  // 处理按键
   const handleKeyPressEvent = (e: React.KeyboardEvent) => {
     if (isLegacyProps(props)) {
       props.handleKeyPress(e);
-    } else {
-      // 简化版本的按键处理
-      if (e.key === "Enter" && !e.shiftKey) {
-        e.preventDefault();
-        handleSendClick();
-      }
+      return;
+    }
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      void handleSendClick();
     }
   };
 
-  // 处理粘贴
   const handlePasteEvent = async (e: React.ClipboardEvent) => {
     if (isLegacyProps(props)) {
       await props.handlePaste(e);
     }
-    // 简化版本不需要特殊的粘贴处理
   };
 
-  // 处理输入法状态
   const handleCompositionStart = () => {
     if (isLegacyProps(props)) {
       props.setIsComposing(true);
-    } else if (props.onComposingChange) {
-      props.onComposingChange(true);
+      return;
     }
+    props.onComposingChange?.(true);
   };
 
   const handleCompositionEnd = () => {
     if (isLegacyProps(props)) {
       props.setIsComposing(false);
-    } else if (props.onComposingChange) {
-      props.onComposingChange(false);
+      return;
     }
+    props.onComposingChange?.(false);
   };
 
+  useEffect(() => {
+    latestHeightRef.current = inputHeight;
+    applyInputHeightStyle(inputContainerRef.current, inputHeight);
+  }, [inputHeight]);
+
+  useEffect(() => {
+    if (isHeightControlled) return;
+    localStorage.setItem(
+      MESSAGE_INPUT_HEIGHT_STORAGE_KEY,
+      inputHeight.toString(),
+    );
+  }, [inputHeight, isHeightControlled]);
+
+  useEffect(() => {
+    if (!isResizing || isHeightControlled) return;
+
+    const scheduleHeightUpdate = (nextHeight: number) => {
+      pendingHeightRef.current = nextHeight;
+      if (rafIdRef.current !== null) return;
+
+      rafIdRef.current = window.requestAnimationFrame(() => {
+        rafIdRef.current = null;
+        if (pendingHeightRef.current === null) return;
+        const heightToApply = pendingHeightRef.current;
+        pendingHeightRef.current = null;
+        latestHeightRef.current = heightToApply;
+        applyInputHeightStyle(inputContainerRef.current, heightToApply);
+      });
+    };
+
+    const handleMouseMove = (e: MouseEvent) => {
+      const delta = resizeStartYRef.current - e.clientY;
+      const nextHeight = clampInputHeight(resizeStartHeightRef.current + delta);
+      if (nextHeight === latestHeightRef.current) return;
+      scheduleHeightUpdate(nextHeight);
+    };
+
+    const handleMouseUp = () => {
+      if (rafIdRef.current !== null) {
+        window.cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
+
+      const finalHeight = pendingHeightRef.current ?? latestHeightRef.current;
+      pendingHeightRef.current = null;
+      latestHeightRef.current = finalHeight;
+      applyInputHeightStyle(inputContainerRef.current, finalHeight);
+      setInputHeight(finalHeight);
+      setIsResizing(false);
+      localStorage.setItem(
+        MESSAGE_INPUT_HEIGHT_STORAGE_KEY,
+        finalHeight.toString(),
+      );
+    };
+
+    document.addEventListener("mousemove", handleMouseMove);
+    document.addEventListener("mouseup", handleMouseUp);
+    document.body.style.userSelect = "none";
+    document.body.style.cursor = "row-resize";
+
+    return () => {
+      document.removeEventListener("mousemove", handleMouseMove);
+      document.removeEventListener("mouseup", handleMouseUp);
+      if (rafIdRef.current !== null) {
+        window.cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
+      pendingHeightRef.current = null;
+      document.body.style.userSelect = "";
+      document.body.style.cursor = "";
+    };
+  }, [isResizing, isHeightControlled]);
+
+  const resolvedInputHeight = props.textAreaHeight ?? inputHeight;
+
   return (
-    <div style={{ padding: "12px 20px" }}>
-      {/* 输入区域 */}
-      <div style={{ display: "flex", alignItems: "flex-end", gap: 8 }}>
-        <TextArea
-          ref={textAreaRef}
-          value={messageText}
-          onChange={handleInputChange}
-          onKeyDown={handleKeyPressEvent}
-          onPaste={handlePasteEvent}
-          onCompositionStart={handleCompositionStart}
-          onCompositionEnd={handleCompositionEnd}
-          placeholder={getPlaceholder()}
-          autoSize={{ minRows: 3, maxRows: 6 }}
-          style={{
-            flex: 1,
-            resize: "none",
-            border: "none",
-            boxShadow: "none",
-            fontSize: 14,
-          }}
+    <div className="my-chat-input">
+      {!props.hideResizeHandle && (
+        <div
+          onMouseDown={props.onResizeHandleMouseDown ?? startResizing}
+          onDoubleClick={props.onResizeHandleDoubleClick ?? resetInputHeight}
+          className={`my-chat-composer-resize${isResizing ? " is-active" : ""}`}
+          title={props.resizeHandleTitle ?? t("myChat.resizeInput")}
         />
+      )}
+
+      <div className="my-chat-input__row">
+        <div
+          ref={inputContainerRef}
+          className="my-chat-input__field"
+          style={{
+            height: resolvedInputHeight,
+            minHeight: resolvedInputHeight,
+          }}
+        >
+          <TextArea
+            ref={textAreaRef}
+            value={messageText}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={handleKeyPressEvent}
+            onPaste={handlePasteEvent}
+            onCompositionStart={handleCompositionStart}
+            onCompositionEnd={handleCompositionEnd}
+            placeholder={
+              isLegacyProps(props)
+                ? t("myChat.inputPlaceholder")
+                : props.placeholder || t("myChat.inputPlaceholder")
+            }
+            autoSize={false}
+            style={{
+              height: "100%",
+              resize: "none",
+              border: "none",
+              boxShadow: "none",
+            }}
+          />
+        </div>
+
         <Button
           type="primary"
           icon={<SendOutlined />}
-          onClick={handleSendClick}
+          onClick={() => void handleSendClick()}
           disabled={!hasContent}
-          style={{
-            marginBottom: 4,
-            backgroundColor: hasContent ? "#07c160" : undefined,
-            borderColor: hasContent ? "#07c160" : undefined,
-          }}
+          className="my-chat-send-button"
         >
-          发送
+          {t("common.actions.send")}
         </Button>
       </div>
+
+      <div className="my-chat-input__footer">{t("myChat.inputHint")}</div>
     </div>
   );
 });

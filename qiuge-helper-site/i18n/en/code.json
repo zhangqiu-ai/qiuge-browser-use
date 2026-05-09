@@ -1,0 +1,470 @@
+{
+  "download.meta.title": {
+    "message": "Download"
+  },
+  "download.meta.description": {
+    "message": "Download the current Windows build of QiuGe Helper and review the version, artifact name, and recent user-visible updates."
+  },
+  "download.hero.title": {
+    "message": "The primary delivery artifact today is the Windows installer"
+  },
+  "download.hero.description": {
+    "message": "The first release of the website puts Windows download first. Versioning and installer naming follow the main repository release facts instead of a second standalone system."
+  },
+  "download.card.primaryAction": {
+    "message": "Download the Windows installer"
+  },
+  "download.card.secondaryAction": {
+    "message": "Read the latest update"
+  },
+  "download.card.versionLabel": {
+    "message": "Version"
+  },
+  "download.card.updatedLabel": {
+    "message": "Release date"
+  },
+  "download.card.artifactLabel": {
+    "message": "Artifact pattern"
+  },
+  "download.card.description": {
+    "message": "Current version: {version}. Latest user-facing release note date: {releaseDate}."
+  },
+  "download.fallback.title": {
+    "message": "If the download does not start"
+  },
+  "download.fallback.description": {
+    "message": "Your browser may have blocked the installer download. Copy the original link into the address bar, or open the direct link manually."
+  },
+  "download.fallback.copy": {
+    "message": "Copy download link"
+  },
+  "download.fallback.prompt": {
+    "message": "Copy download link"
+  },
+  "download.fallback.copied": {
+    "message": "Copied"
+  },
+  "download.fallback.open": {
+    "message": "Open direct link"
+  },
+  "download.notes.title": {
+    "message": "What this installer is designed for"
+  },
+  "download.notes.desktop.title": {
+    "message": "Desktop shell first"
+  },
+  "download.notes.desktop.description": {
+    "message": "This installer ships the Electron desktop application, not a thin browser shell. Workspace switching, session recovery, and the file workbench all depend on desktop capabilities."
+  },
+  "download.notes.data.title": {
+    "message": "Local data and licensing"
+  },
+  "download.notes.data.description": {
+    "message": "Built-in database data, invitation-code snapshots, and part of the tool context stay on the local machine, which fits weak-network and offline-license deployments."
+  },
+  "download.notes.updates.title": {
+    "message": "Version-by-version hardening"
+  },
+  "download.notes.updates.description": {
+    "message": "Recent releases have focused on the tool workspace, file preview, and desktop stability. The website updates page maps directly to user-visible release changes."
+  },
+  "download.timeline.title": {
+    "message": "What the last few releases improved"
+  },
+  "faq.meta.title": {
+    "message": "FAQ"
+  },
+  "faq.meta.description": {
+    "message": "Review the current answers around platform priority, offline licensing, the file workbench, module control, and download entry points."
+  },
+  "faq.hero.title": {
+    "message": "The most common questions around the current release"
+  },
+  "faq.hero.description": {
+    "message": "This FAQ focuses on platform, licensing, the file workbench, module scope, and download facts. It does not turn future roadmap ideas into promises."
+  },
+  "home.meta.title": {
+    "message": "A desktop workspace for manufacturing operations"
+  },
+  "home.meta.description": {
+    "message": "QiuGe Helper is a desktop workspace for manufacturing teams, covering task collaboration, business modules, the file workbench, offline licensing, and Windows-first delivery."
+  },
+  "home.hero.title": {
+    "message": "A desktop business workspace for manufacturing teams"
+  },
+  "home.hero.description": {
+    "message": "Use one local-first desktop shell to hold task collaboration, mold and project management, the file workbench, invitation-code licensing, and multi-workspace switching in the same operational surface."
+  },
+  "home.hero.primaryAction": {
+    "message": "Download for Windows"
+  },
+  "home.hero.secondaryAction": {
+    "message": "Explore product capabilities"
+  },
+  "home.hero.versionLabel": {
+    "message": "Current version"
+  },
+  "home.hero.releaseLabel": {
+    "message": "Latest update"
+  },
+  "home.features.title": {
+    "message": "Bring business objects, task execution, and file flow back into one desktop workflow"
+  },
+  "home.features.description": {
+    "message": "The current product focuses on real manufacturing-team scenarios across tasks, projects, molds, products, customers, and file handling. It does not package unfinished modules as roadmap promises."
+  },
+  "home.story.title": {
+    "message": "This is not generic office SaaS. It is a desktop workspace designed around manufacturing realities."
+  },
+  "home.story.description": {
+    "message": "The unified work modal, invitation-code licensing, site transfer, file workbench, and multi-server workspace switching all exist because the product is built for long-running desktop sessions, local data, and tightly linked business objects."
+  },
+  "home.story.stat.transfer": {
+    "message": "Use one tool workspace for site connection, browsing, and transfer"
+  },
+  "home.story.stat.localFirst": {
+    "message": "Built-in database and session recovery keep the app usable on weak networks"
+  },
+  "home.story.stat.workbench": {
+    "message": "Workspaces, tools, and discovery live inside one desktop shell"
+  },
+  "home.scenario.title": {
+    "message": "Three rollout scenarios that match the current release best"
+  },
+  "home.updates.title": {
+    "message": "Recent releases have gone deeper on the tool workspace and desktop stability"
+  },
+  "home.updates.description": {
+    "message": "The first website release is based directly on existing release facts rather than speculative future plans."
+  },
+  "home.updates.action": {
+    "message": "Read the latest release note"
+  },
+  "home.docs.title": {
+    "message": "Use documentation to connect installation, licensing, workspaces, and the tool area into one onboarding path"
+  },
+  "home.cta.title": {
+    "message": "Start from the current release with the Windows installer"
+  },
+  "home.cta.description": {
+    "message": "The primary download artifact is {installerName}. If you want to review the capability map first, browse the product pages and docs before deciding how to roll it into a real team flow."
+  },
+  "home.cta.primaryAction": {
+    "message": "Download current version"
+  },
+  "home.cta.secondaryAction": {
+    "message": "Read the docs"
+  },
+  "product.meta.title": {
+    "message": "Product"
+  },
+  "product.meta.description": {
+    "message": "Review what QiuGe Helper already ships today across task collaboration, business modules, the file workbench, offline licensing, and desktop stability."
+  },
+  "product.hero.title": {
+    "message": "Current product capabilities, described only within the implemented scope"
+  },
+  "product.hero.description": {
+    "message": "QiuGe Helper is not trying to present itself as an all-purpose office platform. The current focus is to make workspace switching, collaboration, object management, file flow, and authorization boundaries sustainable for manufacturing teams."
+  },
+  "product.tasks.title": {
+    "message": "Tasks and business objects are two entry points into the same workflow"
+  },
+  "product.tasks.description": {
+    "message": "Regular tasks, recurring tasks, molds, projects, products, and customers all live inside the same desktop shell. Read-only detail and edit mode are intentionally consolidated into a unified work modal."
+  },
+  "product.tasks.point.readonly": {
+    "message": "Double-click enters read-only detail; the top action switches to edit"
+  },
+  "product.tasks.point.related": {
+    "message": "Related molds and products can be inspected from the same modal flow"
+  },
+  "product.tasks.point.permissions": {
+    "message": "Module visibility, routes, and API access all follow backend authorization results"
+  },
+  "product.tools.title": {
+    "message": "File Assistant and LAN Assistant are becoming a second operating surface on desktop"
+  },
+  "product.tools.description": {
+    "message": "The tool workspace has moved beyond a preview entry and into a fuller file workbench where local files, favorites, remote directories, transfer queues, sync browsing, and in-app editing live together."
+  },
+  "product.tools.localFirst": {
+    "message": "Keep a local working copy before remote write-back"
+  },
+  "solutions.meta.title": {
+    "message": "Solutions"
+  },
+  "solutions.meta.description": {
+    "message": "See which manufacturing and file-operation scenarios fit the current release best, and why the product leans toward local-first desktop work."
+  },
+  "solutions.hero.title": {
+    "message": "Three scenarios that fit real manufacturing constraints"
+  },
+  "solutions.hero.description": {
+    "message": "The current release works best for teams that need both business-object collaboration and heavy local or remote file handling under weak-network, long-running desktop conditions."
+  },
+  "solutions.fit.title": {
+    "message": "If these constraints matter to you, it will fit better than a generic web system"
+  },
+  "solutions.fit.desktop.title": {
+    "message": "Long-running desktop operations"
+  },
+  "solutions.fit.desktop.description": {
+    "message": "The welcome screen, session retry, workspace rollback, and local state recovery are all built around desktop runtime behavior rather than single-page browser sessions."
+  },
+  "solutions.fit.file.title": {
+    "message": "Files matter as much as business objects"
+  },
+  "solutions.fit.file.description": {
+    "message": "When a team depends on tasks, projects, and molds while also dealing with shared folders, remote sites, and complex production files, keeping both flows in one desktop surface is more efficient."
+  },
+  "site.hero.signal.windows": {
+    "message": "Windows-first delivery"
+  },
+  "site.hero.signal.localFirst": {
+    "message": "Local-first and weak-network ready"
+  },
+  "site.hero.signal.modules": {
+    "message": "Invitation-code module licensing"
+  },
+  "site.hero.signal.fileWorkbench": {
+    "message": "Built-in file workbench and site transfer"
+  },
+  "site.feature.workbench.title": {
+    "message": "Unified workspaces and server switching"
+  },
+  "site.feature.workbench.description": {
+    "message": "One server entry maps to one workspace. Business pages, tools, and discovery switch inside the same desktop shell to minimize restarts, re-logins, and context loss."
+  },
+  "site.feature.workbench.bullet.restore": {
+    "message": "Restore the last page and expanded navigation state"
+  },
+  "site.feature.workbench.bullet.rollback": {
+    "message": "Fall back to the local workspace when a remote one is unreachable"
+  },
+  "site.feature.workbench.bullet.discovery": {
+    "message": "Global modules such as Discovery and Tools stay available across server switches"
+  },
+  "site.feature.tasks.title": {
+    "message": "Task collaboration and board flow"
+  },
+  "site.feature.tasks.description": {
+    "message": "Regular and recurring tasks are licensed separately, while create, view, and edit all converge into a single work modal. The board, attachment preview, and task pool are designed for ongoing manufacturing execution."
+  },
+  "site.feature.tasks.bullet.modal": {
+    "message": "Double-click opens a read-only detail state and switches to edit in place"
+  },
+  "site.feature.tasks.bullet.kanban": {
+    "message": "Board columns and task pool state persist both locally and on the server"
+  },
+  "site.feature.tasks.bullet.attachments": {
+    "message": "Preview attachments and summaries directly from task cards"
+  },
+  "site.feature.modules.title": {
+    "message": "Business modules for molds, projects, products, and customers"
+  },
+  "site.feature.modules.description": {
+    "message": "The current object-management surface already spans mold management, mold development, modification tracking, projects, products, customers, suppliers, and materials."
+  },
+  "site.feature.modules.bullet.modal": {
+    "message": "Unify read-only detail and edit mode instead of stacking drawers and popovers"
+  },
+  "site.feature.modules.bullet.links": {
+    "message": "Inspect related objects from the same work-modal flow"
+  },
+  "site.feature.modules.bullet.versions": {
+    "message": "Version records and restore flow already exist for molds and products"
+  },
+  "site.feature.file.title": {
+    "message": "A Windows-first file workbench"
+  },
+  "site.feature.file.description": {
+    "message": "The tool workspace bundles File Assistant and LAN Assistant for local organization, site connection, remote browsing, transfer queues, and in-app preview or editing for common file types."
+  },
+  "site.feature.file.bullet.preview": {
+    "message": "Open PDF, spreadsheets, Word, code, JSON, images, audio, and video inside the workbench"
+  },
+  "site.feature.file.bullet.transfer": {
+    "message": "FTP / FTPS / SFTP transfer and synchronized browsing"
+  },
+  "site.feature.file.bullet.remoteSave": {
+    "message": "Save remote files through a local working copy before write-back"
+  },
+  "site.feature.access.title": {
+    "message": "Offline licensing driven by invitation codes"
+  },
+  "site.feature.access.description": {
+    "message": "Module availability comes from invitation-code tiers plus local activation records, which fits offline licensing, weak-network deployment, and module-based desktop product packaging."
+  },
+  "site.feature.access.bullet.tiers": {
+    "message": "Free, PLUS, and PRO can each toggle submodules with boolean switches"
+  },
+  "site.feature.access.bullet.refresh": {
+    "message": "Admin users can refresh permissions in-session after switching invitation codes"
+  },
+  "site.feature.access.bullet.boundaries": {
+    "message": "Menus, routes, and APIs follow the same authorization boundary"
+  },
+  "site.feature.desktop.title": {
+    "message": "Local-first behavior and desktop stability"
+  },
+  "site.feature.desktop.description": {
+    "message": "The application ships with built-in data and service behavior, restores sessions and workspace state on startup, and keeps improving long-running desktop usage under weak-network conditions."
+  },
+  "site.feature.desktop.bullet.welcome": {
+    "message": "The welcome screen absorbs startup to reduce white flashes and hard transitions"
+  },
+  "site.feature.desktop.bullet.session": {
+    "message": "Retry session recovery when the server is briefly unavailable"
+  },
+  "site.feature.desktop.bullet.cache": {
+    "message": "Large previews prefer cached files and main-process descriptors"
+  },
+  "site.scenario.moldFactory.title": {
+    "message": "Daily coordination for mold factories and manufacturing teams"
+  },
+  "site.scenario.moldFactory.description": {
+    "message": "Keep molds, projects, products, customers, and tasks inside one workspace instead of bouncing between spreadsheets, chat, shared folders, and separate local tools."
+  },
+  "site.scenario.moldFactory.bullet.tasks": {
+    "message": "Tasks and business objects stay linked in one desktop flow"
+  },
+  "site.scenario.moldFactory.bullet.detail": {
+    "message": "Detail, edit, version history, and attachments stay inside the unified modal pattern"
+  },
+  "site.scenario.moldFactory.bullet.permissions": {
+    "message": "Authorization boundaries remain clear for admins and modules"
+  },
+  "site.scenario.fileOps.title": {
+    "message": "File movement and remote site operations"
+  },
+  "site.scenario.fileOps.description": {
+    "message": "Handle local files, remote directories, production assets, drag-and-drop transfer, preview, editing, synchronized browsing, and shortcut management inside one tool workspace."
+  },
+  "site.scenario.fileOps.bullet.transfer": {
+    "message": "Track upload, download, overwrite decisions, and retries through one queue"
+  },
+  "site.scenario.fileOps.bullet.quickPreview": {
+    "message": "Open common file formats without leaving the app"
+  },
+  "site.scenario.fileOps.bullet.restore": {
+    "message": "Restore recent sites, paths, and synchronized browsing state automatically"
+  },
+  "site.scenario.localFirst.title": {
+    "message": "Local deployment, weak-network use, and module-based delivery"
+  },
+  "site.scenario.localFirst.description": {
+    "message": "The current product fits desktop software that needs offline licensing, a local database, weak-network operation, and long-running workstation usage."
+  },
+  "site.scenario.localFirst.bullet.license": {
+    "message": "Activation history and module snapshots stay in the local database"
+  },
+  "site.scenario.localFirst.bullet.recover": {
+    "message": "Restore session, server entry, and workspace context after restart"
+  },
+  "site.scenario.localFirst.bullet.windows": {
+    "message": "Windows remains the primary delivery target"
+  },
+  "site.links.overview.title": {
+    "message": "Product overview"
+  },
+  "site.links.overview.description": {
+    "message": "Start with the current positioning, audience, and information architecture."
+  },
+  "site.links.quickStart.title": {
+    "message": "Quick start"
+  },
+  "site.links.quickStart.description": {
+    "message": "Take the shortest path from install to first workspace."
+  },
+  "site.links.fileWorkbench.title": {
+    "message": "File workbench"
+  },
+  "site.links.fileWorkbench.description": {
+    "message": "Review the core interaction model behind tools, preview, and transfer."
+  },
+  "site.release.v0219.title": {
+    "message": "The file workbench became a more complete in-app processing center"
+  },
+  "site.release.v0219.description": {
+    "message": "Quick preview now covers PDF, spreadsheets, Word, code, JSON, images, and media, with remote files saved through a local working copy."
+  },
+  "site.release.v0218.title": {
+    "message": "The tools workspace launched and dual-pane file management became more production-ready"
+  },
+  "site.release.v0218.description": {
+    "message": "File Assistant and LAN Assistant arrived with site connection, drag-and-drop transfer, directory browsing, and quick preview."
+  },
+  "site.release.v0217.title": {
+    "message": "The welcome screen and session recovery made desktop startup steadier"
+  },
+  "site.release.v0217.description": {
+    "message": "Startup and server recovery were consolidated behind the welcome experience, making it easier to return to the last working context."
+  },
+  "site.release.v0330.title": {
+    "message": "Translation Agent and desktop auto-update are now live"
+  },
+  "site.release.v0330.description": {
+    "message": "Translation flows, selection-triggered mini windows, and scheduled desktop updates turned the AI area into a more durable daily workspace."
+  },
+  "site.release.v0340.title": {
+    "message": "AI image gallery, annotation, and production stability moved forward together"
+  },
+  "site.release.v0340.description": {
+    "message": "The AI assistant added a better image viewer, lightweight markup tools, and steadier session behavior, while file tools and the website rollout kept converging."
+  },
+  "site.release.v0350.title": {
+    "message": "Cloud admin, email verification, and image editing landed in one release"
+  },
+  "site.release.v0350.description": {
+    "message": "The app gained a cloud admin console, account verification and reset flows, plus a more complete image editing path inside AI conversations."
+  },
+  "site.release.v0360.title": {
+    "message": "The website admin console became bilingual and easier to operate"
+  },
+  "site.release.v0360.description": {
+    "message": "The latest release adds Chinese and English switching in the website admin, cleans up console sections, and smooths the official-site download flow."
+  },
+  "site.release.v0300.title": {
+    "message": "Global chat search and the unread dock are now available"
+  },
+  "site.release.v0300.description": {
+    "message": "The latest release turns its attention to chat, adding faster conversation and contact search plus a more direct unread-message entry point."
+  },
+  "site.faq.platform.question": {
+    "message": "Which platform is the top priority right now?"
+  },
+  "site.faq.platform.answer": {
+    "message": "Windows is the explicit primary target today, including packaging, installation, file preview, and local file-system interaction. Other desktop platforms may run some capabilities, but the website does not present them as equally mature."
+  },
+  "site.faq.auth.question": {
+    "message": "Does the app require constant connectivity or online-only licensing?"
+  },
+  "site.faq.auth.answer": {
+    "message": "No. Module availability is determined by invitation-code configuration plus local database activation records, which fits offline licensing, LAN deployment, and weak-network usage."
+  },
+  "site.faq.file.question": {
+    "message": "What files and transfer flows can the tool workspace handle?"
+  },
+  "site.faq.file.answer": {
+    "message": "It already covers local file organization, FTP / FTPS / SFTP site connection, dual-pane browsing, upload and download queues, synchronized browsing, and in-app opening for PDF, spreadsheets, Word, code, JSON, images, audio, and video."
+  },
+  "site.faq.modules.question": {
+    "message": "Are modules fixed, or can they be packaged by tier?"
+  },
+  "site.faq.modules.answer": {
+    "message": "Modules are controlled by invitation-code tiers and already work at submodule granularity. Regular tasks, recurring tasks, molds, products, customers, chat, and permission-related modules can all be toggled independently."
+  },
+  "site.faq.data.question": {
+    "message": "How does local data and session recovery behave?"
+  },
+  "site.faq.data.answer": {
+    "message": "The app includes a built-in database and local state persistence. After restart it can restore recent workspaces, expanded navigation state, active sites, and part of the tool context to reduce repetitive setup."
+  },
+  "site.faq.download.question": {
+    "message": "What is the primary download entry on the website?"
+  },
+  "site.faq.download.answer": {
+    "message": "The first website release uses the Windows installer as the main CTA, and the download page shows the current version, artifact name, latest update date, and release-note entry."
+  }
+}

@@ -1,5 +1,5 @@
 {
-  "title": "Element Desktop APP",
+  "title": "QiuGe Helper",
   "menu": {
     "dashboard": "Dashboard",
     "molds": "Molds",
@@ -13,18 +13,27 @@
     "business": "Business",
     "products": "Products",
     "product-management": "Product Management",
-    "assembly-management": "Assembly Management",
+    "style-management": "Style Management",
     "mold-developments": "Mold Developments",
     "positions": "Positions",
     "positions-management": "Positions Management",
     "position-types-management": "Position Types Management",
+    "licenseManagement": "Invitation Access",
     "steels": "Steel Management",
     "suppliers": "Supplier Management",
     "mold-modifications": "Mold Modifications",
     "quotations": "Quotations",
     "roles": "Roles",
+    "users": "Users",
     "admin": "Admin",
     "job-tasks": "Job Tasks",
+    "regular-tasks": "Regular Tasks",
+    "recurring-tasks": "Recurring Tasks",
+    "ai-assistant": "AI Assistant",
+    "ai-assistant-chat": "AI Chat",
+    "ai-assistant-translation": "Smart Translation",
+    "discover": "Discover",
+    "tools": "Tools",
     "settings": "Settings",
     "backendCronTask": "Backend Cron Task",
     "profile": "Profile",
@@ -32,7 +41,886 @@
     "chat": "Chat",
     "contacts": "Contacts",
     "favorites": "Favorites",
-    "logout": "Logout"
+    "logout": "Logout",
+    "translation-mini": "Translate"
+  },
+  "workspaceShell": {
+    "workspaceLabel": "Current Workspace",
+    "defaultWorkspace": "Local Server",
+    "localDescription": "The local service uses the same workspace shell and route set.",
+    "workspaceNavigation": "Workspace Navigation",
+    "globalSection": "Global Modules",
+    "quickSwitch": "Quick Switch Workspace",
+    "serverAlreadyActive": "This workspace is already active",
+    "serverSwitched": "Switched to {{name}}",
+    "serverSwitchFailed": "Failed to switch workspace",
+    "serverUnavailable": "{{name}} is unreachable. Kept the current workspace",
+    "switchingTo": "Switching to {{name}}",
+    "expandGroup": "Expand group",
+    "collapseGroup": "Collapse group",
+    "expandSidebar": "Expand sidebar",
+    "collapseSidebar": "Collapse sidebar",
+    "navigationBack": "Back",
+    "navigationForward": "Forward",
+    "navigationBackDisabled": "No page to go back to",
+    "navigationForwardDisabled": "No page to go forward to",
+    "health": {
+      "unknown": "Pending",
+      "healthy": "Healthy",
+      "unreachable": "Offline"
+    }
+  },
+  "discover": {
+    "hero": {
+      "eyebrow": "Discover / Global Capabilities",
+      "title": "A clean entry point for standalone capabilities.",
+      "description": "This area does not follow workspace switching. It is meant for prompts, downloads, external links, and lightweight utilities."
+    },
+    "grid": {
+      "title": "Capabilities",
+      "description": "Discover only hosts entries that are independent from business workspaces. Heavy file and transfer flows stay in Tools.",
+      "badge": "Globally available"
+    },
+    "stats": {
+      "entries": "Entries",
+      "scope": "Scope",
+      "scopeValue": "Global"
+    },
+    "cards": {
+      "imagePrompts": {
+        "title": "Image Prompts",
+        "description": "Browse GPT-Image2 prompt templates and cases, then copy reusable structured prompts.",
+        "meta": "Prompts",
+        "action": "Open"
+      },
+      "downloads": {
+        "title": "Software Downloads",
+        "description": "Reserved for installers, update packages, and dependency tools. Phase one connects the current release endpoint.",
+        "meta": "External Link",
+        "action": "Open Download Page"
+      },
+      "aiAssistant": {
+        "title": "AI Assistant",
+        "description": "Open the full assistant page for chat, history, and image generation.",
+        "meta": "Global Module",
+        "action": "Enter"
+      },
+      "tools": {
+        "title": "Tools",
+        "description": "Open File Assistant and LAN Assistant for local files, favorites, connections, and transfers.",
+        "meta": "Heavy Tools",
+        "action": "Enter"
+      }
+    },
+    "imagePrompts": {
+      "eyebrow": "Prompt as Code",
+      "title": "Image Prompt Library",
+      "description": "Prompt text and templates are bundled locally, while case images load from GitHub on demand for search, attribution, and quick copying.",
+      "search": "Search title, source, or prompt",
+      "template": "Template",
+      "templateMeta": "{{count}} template blocks",
+      "tips": "Guardrails",
+      "view": "View",
+      "copyPrompt": "Copy prompt",
+      "copyTemplate": "Copy template",
+      "copySuccess": "Copied",
+      "copyFailed": "Copy failed",
+      "openCase": "Open Case",
+      "openSource": "Open Source",
+      "openRepo": "Open Repo",
+      "openLicense": "View License",
+      "openLinkFailed": "Failed to open link",
+      "previewImage": "View image",
+      "imageUnavailable": "Preview unavailable",
+      "empty": "No matching content",
+      "loadMore": "Load more ({{count}} left)",
+      "caseNumber": "Case {{id}}",
+      "disclaimer": "Content comes from awesome-gpt-image-2, which uses the MIT license. Some prompts originate from public communities, so confirm original rights before commercial use.",
+      "modes": {
+        "cases": "Cases",
+        "templates": "Templates"
+      },
+      "stats": {
+        "cases": "Cases",
+        "templates": "Templates",
+        "missing": "Missing IDs"
+      }
+    },
+    "openLinkFailed": "Failed to open external link"
+  },
+  "aiAssistant": {
+    "page": {
+      "hero": {
+        "title": "Hello, qiuge",
+        "subtitle": "I am your AI assistant, ready to help anytime"
+      },
+      "sidebar": {
+        "label": "AI assistant sidebar",
+        "title": "Conversation History",
+        "subtitle": "Smart chat for focused work",
+        "newChat": "New Chat",
+        "searchLabel": "Search conversations",
+        "searchPlaceholder": "Search conversations",
+        "settings": "Settings",
+        "clear": "Clear History",
+        "empty": "No matching conversations found",
+        "expand": "Expand sidebar",
+        "collapse": "Hide sidebar",
+        "actions": {
+          "newChat": "New Chat",
+          "search": "Search conversations",
+          "history": "View history",
+          "plugins": "Plugins",
+          "automations": "Automations"
+        },
+        "modeSwitch": {
+          "aiAssistant": "AI Chat",
+          "translationAgent": "Smart Translation"
+        },
+        "groups": {
+          "pinned": "Pinned",
+          "recent": "Recent",
+          "today": "Today",
+          "yesterday": "Yesterday",
+          "earlier": "Earlier"
+        },
+        "explore": {
+          "title": "Explore more",
+          "description": "Find plugins, templates, and more"
+        }
+      },
+      "searchModal": {
+        "placeholder": "Search chats",
+        "commandMenu": "Command menu",
+        "recent": "Recent chats",
+        "source": "qiuge-helper"
+      },
+      "sections": {
+        "capabilities": "AI assistant capabilities"
+      },
+      "cards": {
+        "qa": {
+          "title": "Smart Q&A",
+          "description": "Answer your questions and provide practical advice"
+        },
+        "taskAnalysis": {
+          "title": "Task Analysis",
+          "description": "Analyze task status and suggest optimizations"
+        },
+        "dataInsights": {
+          "title": "Data Insights",
+          "description": "Spot data trends and uncover opportunities"
+        },
+        "inspiration": {
+          "title": "Idea Assistant",
+          "description": "Spark ideas and support content creation"
+        }
+      },
+      "recents": {
+        "todayProgress": {
+          "title": "Summarize today's tasks...",
+          "meta": "AI Assistant · 22:30"
+        },
+        "delayReason": {
+          "title": "Review delayed task reasons...",
+          "meta": "AI Assistant · Yesterday"
+        },
+        "monthlyData": {
+          "title": "Generate this month's data...",
+          "meta": "AI Assistant · 04-26"
+        },
+        "weeklyReview": {
+          "title": "Prepare the weekly meeting recap",
+          "meta": "AI Assistant · 04-25"
+        },
+        "nextWeekPlan": {
+          "title": "Suggestions for next week's plan",
+          "meta": "AI Assistant · 04-24"
+        },
+        "priorityAdvice": {
+          "title": "Analyze product priority order",
+          "meta": "AI Assistant · 04-23"
+        }
+      },
+      "composer": {
+        "label": "AI assistant input",
+        "placeholder": "Ask a question. Enter sends, Shift + Enter adds a line",
+        "attachmentsLabel": "Attached images",
+        "add": "Add attachment",
+        "mode": "Reason",
+        "voice": "Voice input",
+        "tools": {
+          "attach": "Add attachment",
+          "folder": "Choose folder",
+          "tools": "Tools",
+          "magic": "Enhance",
+          "ideas": "Prompt ideas"
+        }
+      }
+    },
+    "floating": {
+      "title": "AI Assistant",
+      "subtitle": "How can I help?",
+      "realSubtitle": "Connected to real model providers",
+      "open": "Open AI assistant",
+      "openFullPage": "Open the full AI page",
+      "enterWorkspace": "Open the AI workspace",
+      "placeholder": "Ask me anything...",
+      "realIntro": "Chat directly in the mini window, or open the full AI workspace to continue.",
+      "you": "You · 22:30",
+      "assistantMeta": "AI Assistant · 22:30",
+      "sampleQuestion": "Summarize today's task progress",
+      "sampleAnswer": {
+        "intro": "Here is today's task progress summary:",
+        "total": "Total tasks: 3",
+        "progress": "In progress: 1",
+        "done": "Completed: 2",
+        "pending": "Pending: 2",
+        "risk": "Delayed: 1 (follow up now)",
+        "followup": "Tell me if you want the detailed list or a filtered task view."
+      }
+    },
+    "chat": {
+      "title": "AI Assistant",
+      "subtitle": "Conversation history, streaming output, and image generation",
+      "newChat": "New Chat",
+      "settings": "Model Settings",
+      "noHistory": "No conversations",
+      "noModel": "No model selected",
+      "renamePlaceholder": "Enter a conversation name",
+      "renameEmpty": "Conversation name is required",
+      "renameFailed": "Failed to rename conversation",
+      "assistant": "AI Assistant",
+      "you": "Me",
+      "welcomeTitle": "Start an AI conversation",
+      "welcomeSubtitle": "Choose a model and send a prompt. Responses stream live and stay in history.",
+      "placeholder": "Ask a question. Enter sends, Shift + Enter adds a line",
+      "imagePlaceholder": "Describe the image to generate",
+      "thinking": "Generating response...",
+      "generatingImage": "Generating image...",
+      "running": "Running",
+      "imageGenerated": "Image generated",
+      "streamFailed": "Generation failed",
+      "sendFailed": "Send failed",
+      "imageAttachmentPrompt": "Analyze this image",
+      "imagesAttached": "Added {{count}} image(s)",
+      "imageOnly": "Only image attachments are supported",
+      "imageTooLarge": "Image must be under {{size}}",
+      "attachmentLimit": "You can add up to {{count}} images",
+      "removeAttachment": "Remove attachment",
+      "providerRequired": "Choose an available model",
+      "imageProviderRequired": "This provider does not support image generation",
+      "apiKeyRequired": "Configure an API Key in Settings first",
+      "copied": "Copied",
+      "copyFailed": "Copy failed",
+      "imageCopied": "Image copied",
+      "pasteFailed": "Paste failed",
+      "nothingToPaste": "There is nothing to paste right now",
+      "editEmpty": "Edited message cannot be empty",
+      "editFailed": "Edit failed",
+      "regenerateFailed": "Regenerate failed",
+      "regenerateMissingPrompt": "No user message found to regenerate",
+      "pinFailed": "Pin action failed",
+      "imageAddedToInput": "Image added to the composer",
+      "addImageToInputFailed": "Failed to add image",
+      "editedImageReady": "Edited image added to the composer",
+      "imageDeleted": "Image deleted",
+      "deleteImageFailed": "Failed to delete image",
+      "actions": {
+        "copy": "Copy",
+        "copyImage": "Copy image",
+        "editImage": "Edit image",
+        "deleteImage": "Delete image",
+        "addImageToInput": "Add to composer",
+        "quote": "Quote",
+        "pin": "Pin",
+        "unpin": "Unpin",
+        "selectionToolbar": "Selected text actions",
+        "saveEdit": "Save and regenerate",
+        "jumpQuote": "Jump to quoted message",
+        "scrollBottom": "Jump to bottom",
+        "regenerate": "Regenerate"
+      },
+      "modes": {
+        "chat": "Chat",
+        "image": "Image"
+      },
+      "status": {
+        "pending": "Pending",
+        "streaming": "Generating",
+        "completed": "Completed",
+        "failed": "Failed",
+        "cancelled": "Stopped"
+      },
+      "streamingStatus": {
+        "idle": "Idle",
+        "streaming": "Streaming",
+        "image": "Image generation",
+        "error": "Error"
+      }
+    },
+    "imageViewer": {
+      "previous": "Previous image",
+      "next": "Next image",
+      "counter": "{{current}} / {{total}}",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "fit": "Fit to window",
+      "deleteConfirmTitle": "Delete image",
+      "deleteConfirmContent": "This image will be removed from the current conversation."
+    },
+    "imageEditor": {
+      "loading": "Loading image...",
+      "loadFailed": "Failed to load image",
+      "finish": "Done and add",
+      "undo": "Undo",
+      "redo": "Redo",
+      "delete": "Delete",
+      "deleteSelected": "Delete selected mark",
+      "color": "Mark color",
+      "textPrompt": "Enter annotation text",
+      "textPlaceholder": "Text",
+      "saveFailed": "Failed to export image. Try again.",
+      "unsavedChanges": "You have unsaved edits. Leave anyway?",
+      "tools": {
+        "select": "Select",
+        "arrow": "Arrow",
+        "line": "Line",
+        "circle": "Circle",
+        "text": "Text",
+        "number": "Number"
+      }
+    },
+    "settings": {
+      "title": "AI Models",
+      "description": "Manage text and image models and their providers.",
+      "providerTitle": "Providers",
+      "providerManagement": "Provider Management",
+      "providerManagementDescription": "Configure and manage available model providers and their models.",
+      "providers": "Providers",
+      "defaultTextModel": "Default Text Model",
+      "defaultTextModelDescription": "Choose the default model for generating and processing text.",
+      "defaultImageModel": "Default Image Model",
+      "defaultImageModelDescription": "Choose the default model for generating and processing images.",
+      "addProvider": "Add Provider",
+      "saveChanges": "Save Changes",
+      "addCustomProvider": "Add Custom Provider",
+      "addCustomAcpProvider": "Add Custom ACP Provider",
+      "customProviderName": "Custom Provider",
+      "customAcpProviderName": "Custom ACP Provider",
+      "configured": "Configured",
+      "notConfigured": "Not Configured",
+      "enabled": "Enabled",
+      "disabled": "Disabled",
+      "searchProviderPlaceholder": "Search providers...",
+      "providerName": "Provider Name",
+      "providerType": "Provider Type",
+      "baseUrl": "Base URL",
+      "baseUrlOptional": "Base URL (Optional)",
+      "baseUrlHelp": "Leave empty to use the default {{provider}} API endpoint",
+      "apiEndpoint": "API Proxy Endpoint",
+      "apiKeyHelp": "Get your API key from {{provider}} Console",
+      "advanced": "Advanced",
+      "defaultModels": "Default Models",
+      "defaultModelGroup": "Default Model Group",
+      "providerSummary": "{{provider}} models including {{models}}",
+      "apiKey": "API Key",
+      "models": "Models",
+      "fetchModels": "Fetch",
+      "searchModelsPlaceholder": "Search models...",
+      "showingModels": "Showing {{count}} models (enabled first)",
+      "modelContextUnknown": "Unknown",
+      "noModels": "No models yet. Click Fetch to load them.",
+      "modelLists": "Model Lists",
+      "savedStatus": "All changes saved",
+      "textModels": "Text Models",
+      "imageModels": "Image Models",
+      "apiKeyPlaceholder": "Enter API Key",
+      "apiKeyConfiguredPlaceholder": "API Key configured",
+      "saveApiKey": "Save Key",
+      "updateApiKey": "Update",
+      "deleteApiKey": "Delete Key",
+      "test": "Test",
+      "messages": {
+        "saved": "AI settings saved",
+        "saveFailed": "Failed to save AI settings",
+        "apiKeyRequired": "Enter an API Key",
+        "secretSaved": "API Key encrypted and saved",
+        "secretSaveFailed": "Failed to save API Key",
+        "secretLoadFailed": "Failed to read API Key",
+        "secretDeleted": "API Key deleted",
+        "secretDeleteFailed": "Failed to delete API Key",
+        "modelsFetched": "Fetched {{count}} models",
+        "modelsFetchFailed": "Failed to fetch models",
+        "testSuccess": "Connection test succeeded",
+        "testFailed": "Connection test failed"
+      }
+    }
+  },
+  "tools": {
+    "title": "Tools",
+    "description": "Real protocol connections, local browsing, and transfer queues now live in one dedicated module.",
+    "tabs": {
+      "fileAssistant": "File Assistant",
+      "comingSoon": "More Tools"
+    },
+    "empty": {
+      "comingSoon": "More tools will be added here later."
+    },
+    "fileAssistant": {
+      "hero": {
+        "title": "LAN Assistant",
+        "searchPlaceholder": "Search files or sites...",
+        "syncBrowse": "Sync Browse",
+        "switchSite": "Switch Site",
+        "siteManager": "Site Manager"
+      },
+      "sidebar": {
+        "title": "Sites",
+        "searchPlaceholder": "Search sites or hosts",
+        "sortByName": "Sort by name",
+        "sortByRecent": "Sort by recent use"
+      },
+      "siteManager": {
+        "title": "Site Management",
+        "searchPlaceholder": "Search sites...",
+        "myComputer": "My Computer",
+        "quickConnect": "Quick Connect",
+        "quickConnectEntry": "Quick Connect Site",
+        "recentSites": "Recent Sites",
+        "continueSetup": "Continue Setup",
+        "emptyQuickConnect": "No sites are ready for quick connect yet",
+        "groupSiteCount": "{{count}} sites",
+        "emptyGroup": "No sites in this group yet",
+        "newGroupTitle": "New Group",
+        "groupNamePlaceholder": "Enter a group name",
+        "deleteGroup": "Delete Group",
+        "deleteGroupTitle": "Delete Site Group",
+        "deleteGroupDescription": "Deleting \"{{name}}\" will also delete every site in this group.",
+        "footer": {
+          "newSite": "New Site (S)",
+          "newGroup": "New Group (G)",
+          "connect": "Connect (C)"
+        }
+      },
+      "settings": {
+        "title": "Settings",
+        "lanTitle": "LAN Assistant Settings",
+        "syncShortcut": "Sync Browse Toggle Shortcut",
+        "syncShortcutHint": "Set one shortcut to toggle sync browse on or off, or leave it empty.",
+        "shortcutPlaceholder": "Click here, then press a shortcut",
+        "shortcutCaptureHint": "Delete / Backspace clears it",
+        "clearShortcut": "Clear",
+        "shortcutInvalid": "Enter a valid shortcut combination such as CTRL+SHIFT+S",
+        "shortcutSaved": "Sync browse shortcut saved",
+        "simpleMode": "Simple Mode",
+        "simpleSiteTitle": "New Site",
+        "advancedMode": "Advanced",
+        "sections": {
+          "assistant": "LAN Assistant",
+          "sites": "Site Manager"
+        }
+      },
+      "syncBrowse": {
+        "pathMismatchTitle": "Cannot Sync This Path",
+        "pathMismatchDescription": "The current directory is outside the configured sync roots. Turn off sync browse to continue browsing separately.",
+        "createMissingTitle": "Synced Directory Missing",
+        "createMissingDescription": "The target path {{path}} does not exist. You can create it now, go back to the nearest synced parent folder, or turn off sync browse.",
+        "createFolder": "Create Folder",
+        "goToParent": "Go to Parent",
+        "closeSync": "Turn Off Sync"
+      },
+      "transferConflict": {
+        "title": "Duplicate File Detected",
+        "uploadDescription": "A file already exists on the remote side: {{path}}. Choose how this transfer should proceed.",
+        "downloadDescription": "A file already exists on the local side: {{path}}. Choose how this transfer should proceed.",
+        "overwrite": "Overwrite",
+        "overwriteAll": "Overwrite All",
+        "skip": "Skip",
+        "skipAll": "Skip All",
+        "remaining": "{{count}} more conflicts can reuse this decision."
+      },
+      "panels": {
+        "local": "Local",
+        "remote": "Remote"
+      },
+      "paneActions": {
+        "back": "Back",
+        "expand": "Expand",
+        "collapse": "Collapse",
+        "forward": "Forward",
+        "up": "Up"
+      },
+      "statusHint": {
+        "watching": "Listening for shared devices on the LAN...",
+        "notConnected": "Connect to browse remote files"
+      },
+      "configTabs": {
+        "general": "General",
+        "options": "Options",
+        "connection": "Connection",
+        "transfer": "Transfer",
+        "ftp": "FTP",
+        "bookmarks": "Bookmarks",
+        "stats": "Stats"
+      },
+      "fields": {
+        "siteName": "Site Name",
+        "connectionType": "Connection Type",
+        "host": "Host",
+        "port": "Port",
+        "loginType": "Login Type",
+        "username": "Username",
+        "password": "Password",
+        "remotePath": "Remote Path",
+        "localPath": "Local Path",
+        "proxyMode": "Proxy",
+        "timezone": "Timezone",
+        "comment": "Comment",
+        "encoding": "Encoding",
+        "retryCount": "Retry Count",
+        "readyTimeoutMs": "Handshake Timeout (ms)",
+        "concurrentTransfers": "Concurrent Transfers",
+        "keepAliveSeconds": "Keepalive Seconds",
+        "connectTimeoutMs": "Connect Timeout (ms)",
+        "initialDirectory": "Initial Directory",
+        "transferMode": "Transfer Mode"
+      },
+      "loginType": {
+        "normal": "Normal",
+        "anonymous": "Anonymous",
+        "askPassword": "Ask Password"
+      },
+      "proxyMode": {
+        "global": "Use Global Settings",
+        "direct": "Direct Connection"
+      },
+      "actions": {
+        "connect": "Connect",
+        "disconnect": "Disconnect",
+        "openLocalDirectory": "Open Folder",
+        "revealLocalEntry": "Reveal File",
+        "upload": "Upload",
+        "download": "Download",
+        "newDirectory": "New Directory",
+        "newLocalDirectory": "New Local Directory",
+        "newRemoteDirectory": "New Remote Directory",
+        "rename": "Rename",
+        "renameLocal": "Rename Local",
+        "renameRemote": "Rename Remote",
+        "delete": "Delete",
+        "deleteLocal": "Delete Local",
+        "deleteRemote": "Delete Remote",
+        "chooseLocal": "Choose Local Directory",
+        "browse": "Browse",
+        "goUp": "Up",
+        "useCurrentLocal": "Use Current",
+        "useCurrentRemote": "Use Current",
+        "browseRemote": "Browse Remote Path",
+        "addBookmark": "Add Bookmark",
+        "newFile": "New File",
+        "newLocalFile": "New Local File",
+        "newRemoteFile": "New Remote File",
+        "move": "Move",
+        "showHiddenFiles": "Show Hidden Files",
+        "hideHiddenFiles": "Hide Hidden Files",
+        "enableTimestampPreserve": "Enable Timestamp Preserve",
+        "disableTimestampPreserve": "Disable Timestamp Preserve"
+      },
+      "favorites": {
+        "title": "Saved",
+        "count": "{{count}} favorites",
+        "sections": {
+          "pinned": "Pinned",
+          "recent": "Recently Added",
+          "folders": "Folders",
+          "files": "Files"
+        },
+        "status": {
+          "missing": "Missing"
+        },
+        "actions": {
+          "open": "Open",
+          "pin": "Pin",
+          "unpin": "Unpin",
+          "reveal": "Reveal in Local Panel",
+          "copyToCurrent": "Copy to Current Folder",
+          "renameAlias": "Rename Alias",
+          "remove": "Remove Favorite",
+          "menu": "More Actions"
+        },
+        "empty": {
+          "title": "Drop files or folders here to favorite them",
+          "description": "Drag from the local panel or drop directly from the system.",
+          "noPinnedItems": "No pinned favorites",
+          "noRecentItems": "No recent favorites",
+          "noFolderItems": "No favorited folders",
+          "noFileItems": "No favorited files"
+        },
+        "messages": {
+          "added": "Added {{count}} favorites",
+          "missing": "The local path for this favorite no longer exists",
+          "copiedToCurrent": "Copied {{count}} favorites to the current folder",
+          "partiallyCopied": "Copied {{copied}} items, {{failed}} failed",
+          "copyFailed": "Failed to copy favorites to the current folder",
+          "enterAlias": "Enter a favorite alias"
+        }
+      },
+      "localPathMenu": {
+        "pinCurrent": "Pin Current Path",
+        "chooseDirectory": "Choose Folder",
+        "systemDrives": "System Drives",
+        "shortcutSection": "Saved Shortcuts",
+        "emptyDrives": "No drives detected",
+        "emptyShortcuts": "No pinned paths yet",
+        "messages": {
+          "shortcutAdded": "Current path pinned",
+          "shortcutExists": "This path is already pinned",
+          "shortcutRemoved": "Pinned path removed"
+        }
+      },
+      "contextMenu": {
+        "open": "Open",
+        "reveal": "Reveal in Folder",
+        "pinToShortcut": "Pin to Shortcuts",
+        "copy": "Duplicate",
+        "rename": "Rename",
+        "delete": "Delete",
+        "copyPath": "Copy Path",
+        "download": "Download",
+        "customName": "Custom Name"
+      },
+      "pathMenu": {
+        "copy": "Copy",
+        "delete": "Delete"
+      },
+      "placeholders": {
+        "remotePath": "Use the remote sync root, for example /Design",
+        "localPath": "Use the local sync root, for example E:\\Jobs\\Molds"
+      },
+      "table": {
+        "name": "Name",
+        "type": "Type",
+        "size": "Size",
+        "modifiedAt": "Modified",
+        "actions": "Actions"
+      },
+      "entry": {
+        "directory": "Folder",
+        "file": "File",
+        "symlink": "Link",
+        "unknown": "Unknown"
+      },
+      "diff": {
+        "legendLabel": "Local and remote file time differences",
+        "older": "Older",
+        "newer": "Newer",
+        "equal": "Same time"
+      },
+      "preview": {
+        "title": "Quick Look",
+        "loadingText": "Loading preview content...",
+        "emptyText": "No text content is available for this file.",
+        "fields": {
+          "source": "Source",
+          "path": "Path",
+          "size": "Size",
+          "type": "Type",
+          "preview": "Preview"
+        },
+        "kind": {
+          "directory": "Folder",
+          "image": "Image",
+          "pdf": "PDF Document",
+          "text": "Text Content",
+          "code": "Code File",
+          "json": "JSON Data",
+          "spreadsheet": "Spreadsheet",
+          "document": "Word Document",
+          "audio": "Audio",
+          "video": "Video",
+          "fallback": "System Open",
+          "binary": "Binary File"
+        },
+        "actions": {
+          "openDefault": "Open with Default App",
+          "enterDirectory": "Enter Directory"
+        },
+        "directory": {
+          "title": "This item is a folder",
+          "localDescription": "Folder content preview is not available on this platform. You can open it with the default app or enter the folder directly.",
+          "remoteDescription": "Quick preview is not available for remote folders. Open the folder to browse its contents.",
+          "count": "{{count}} items",
+          "empty": "No files or folders are available to preview in this directory.",
+          "truncated": "Showing the first 200 items only"
+        },
+        "spreadsheet": {
+          "range": "{{rows}} rows · {{columns}} columns",
+          "truncated": "Preview was truncated to the safe limit",
+          "empty": "This spreadsheet does not contain previewable data."
+        },
+        "document": {
+          "empty": "No readable body content was extracted from this document."
+        },
+        "json": {
+          "tree": "Tree",
+          "code": "Code",
+          "searchPlaceholder": "Search keys or values",
+          "truncated": "This JSON file is too large for tree mode. Read-only source preview is shown instead.",
+          "empty": "No JSON content matches the current filter."
+        },
+        "binary": {
+          "extractedText": "Recognized text snippets",
+          "hex": "Hex Preview"
+        },
+        "pdf": {
+          "previousPage": "Previous Page",
+          "nextPage": "Next Page",
+          "zoomIn": "Zoom In",
+          "zoomOut": "Zoom Out",
+          "page": "Page"
+        },
+        "messages": {
+          "loadFailed": "Failed to load preview",
+          "missingLocalFile": "No local file is available for preview.",
+          "missingRemoteSite": "Remote preview is missing site information.",
+          "pdfFallback": "The embedded PDF viewer is unavailable in this environment. Open it with the system default app instead.",
+          "truncated": "The preview was truncated to the safe limit",
+          "systemOpenTitle": "This format currently opens with the system default app",
+          "systemOpenOnly": "The current release embeds previews for common Windows production formats first. Legacy binary Office formats fall back to the system default app.",
+          "textTruncated": "Only the first portion of the text is shown to keep quick preview responsive."
+        }
+      },
+      "workbench": {
+        "view": "View",
+        "source": "Source",
+        "preview": "Preview",
+        "split": "Split",
+        "saveAs": "Save As",
+        "saving": "Saving",
+        "saved": "Saved",
+        "savedState": "No unsaved changes",
+        "unsaved": "Unsaved changes",
+        "hideInfo": "Hide Info",
+        "showInfo": "Show Info",
+        "mode": "Mode",
+        "viewMode": "View",
+        "editMode": "Edit",
+        "saveError": "Save Error",
+        "saveFailed": "Save failed",
+        "exported": "Exported",
+        "exportFailed": "Export failed",
+        "emptyFile": "This file is empty, so an in-app view cannot be generated.",
+        "unsavedTitle": "Unsaved File",
+        "unsavedDescription": "Choose how to handle the current edits before closing.",
+        "saveAndClose": "Save and Close",
+        "discard": "Discard Changes",
+        "conflictTitle": "Remote File Changed",
+        "conflictDescription": "The remote file changed after it was opened. Saving now will overwrite that remote version.",
+        "overwriteRemote": "Overwrite Remote",
+        "media": {
+          "start": "Start (s)",
+          "end": "End (s)",
+          "mute": "Mute",
+          "rotate": "Rotate",
+          "export": "Export"
+        }
+      },
+      "queue": {
+        "title": "Transfer Log",
+        "expand": "Expand Log",
+        "collapse": "Collapse Log",
+        "direction": "Direction",
+        "source": "Source",
+        "target": "Target",
+        "status": "Status",
+        "progress": "Progress",
+        "operationTime": "Time",
+        "taskName": "Task",
+        "transferSize": "Size",
+        "currentStatus": "Current Status",
+        "upload": "Upload",
+        "download": "Download",
+        "uploadTask": "Uploading {{name}} to remote host",
+        "downloadTask": "Downloading {{name}} from remote host",
+        "currentUploadSummary": "Uploading {{count}} item(s) to remote...",
+        "currentDownloadSummary": "Downloading {{count}} item(s) to local...",
+        "cancelTransfer": "Cancel Transfer",
+        "statuses": {
+          "pending": "Pending",
+          "running": "Running",
+          "completed": "Completed",
+          "skipped": "Skipped",
+          "failed": "Failed",
+          "cancelled": "Cancelled",
+          "interrupted": "Interrupted"
+        }
+      },
+      "trust": {
+        "title": "Confirm Host Fingerprint",
+        "description": "The certificate or host fingerprint for {{host}} is not trusted yet. Accepting it will store the trust record locally."
+      },
+      "bookmarks": {
+        "defaultName": "Bookmark {{count}}"
+      },
+      "stats": {
+        "createdAt": "Created At",
+        "updatedAt": "Updated At",
+        "lastConnectedAt": "Last Connected",
+        "connectCount": "Connect Count"
+      },
+      "messages": {
+        "selectSiteFirst": "Select a site first",
+        "connectFailed": "Connection failed: {{message}}",
+        "connected": "Connected",
+        "disconnected": "Disconnected",
+        "testSuccess": "Connection test succeeded",
+        "testFailed": "Connection test failed: {{message}}",
+        "saved": "Configuration saved",
+        "queueCreated": "Added to transfer queue",
+        "selectEntryFirst": "Select at least one entry first",
+        "openLocalFailed": "Failed to open the local file or folder",
+        "revealLocalFailed": "Failed to reveal the local file",
+        "localCopyCreated": "Local duplicate created",
+        "localCopyFailed": "Failed to duplicate the local entry: {{message}}",
+        "pathCopied": "Path copied",
+        "pathSelectionCopied": "Selected address copied",
+        "pathCopyFailed": "Failed to copy path",
+        "entriesCopied": "Copied {{count}} entries",
+        "entriesPasted": "Pasted {{count}} entries",
+        "pasteFailed": "Paste failed",
+        "nothingToPaste": "There is nothing to paste right now",
+        "remotePasteUnsupported": "Direct paste on the remote side is not supported yet. Paste to local instead, or use upload/download.",
+        "remotePreviewFailed": "Failed to prepare remote preview: {{message}}",
+        "navigateFailed": "Failed to navigate to path: {{message}}",
+        "revealRemoteFailed": "Failed to reveal the remote item locally",
+        "revealRemoteUnavailable": "No local folder is available for this remote item",
+        "directoryCreated": "Directory created",
+        "fileCreated": "File created",
+        "moveCompleted": "Move completed",
+        "syncBrowseEnabled": "Sync browse enabled",
+        "syncBrowseDisabled": "Sync browse disabled",
+        "enterDirectoryName": "Enter a directory name",
+        "enterFileName": "Enter a file name",
+        "enterNewName": "Enter a new name",
+        "renameFailed": "Rename failed",
+        "droppedPathUnavailable": "{{count}} dropped entries could not expose a local path and were skipped",
+        "confirmDelete": "Delete the selected {{count}} entries?",
+        "confirmRemoteDeleteTitle": "Delete Remote Shared Files",
+        "confirmRemoteDelete": "Remote files are shared. Deleting them can affect other users. Delete the selected {{count}} entries?",
+        "confirmRemoteMoveTitle": "Move Remote Shared Files",
+        "confirmRemoteMove": "Remote files are shared. Moving them can change paths used by other users. Move the selected {{count}} entries?",
+        "noHost": "Host not set"
+      },
+      "empty": {
+        "title": "File Assistant",
+        "description": "Create or select a site first, then start a real FTP / FTPS / SFTP connection.",
+        "sites": "No sites yet",
+        "selectSite": "Select a site to view its settings",
+        "connectFirst": "Connect to the site before browsing remote directories",
+        "bookmarks": "No bookmarks yet"
+      }
+    }
   },
   "settings": "Software Settings",
   "theme": "Theme",
@@ -49,7 +937,242 @@
   "security": "Security",
   "user": "User",
   "appearance": "Appearance",
+  "settingsPage": {
+    "sidebar": {
+      "appearance": "Appearance & Language",
+      "workspace": "Workspace",
+      "ai": "AI Models",
+      "serverEntry": "Server Endpoints",
+      "app": "App",
+      "data": "Data",
+      "storage": "Storage",
+      "agents": "Agents"
+    },
+    "footer": {
+      "savedStatus": "All changes saved"
+    },
+    "workspace": {
+      "title": "Workspace",
+      "subtitle": "One workspace maps to one connection and one business shell.",
+      "manageServerEntries": "Manage Server Endpoints",
+      "current": "Current Workspace",
+      "description": "Each workspace carries the full business navigation of its server. The sidebar switcher and this page share the same icon language and health markers so the visual identity stays consistent.",
+      "activeTag": "Current",
+      "stats": {
+        "total": "Total Workspaces",
+        "local": "Local Workspaces",
+        "remote": "Remote Workspaces"
+      }
+    },
+    "serverEntry": {
+      "title": "Workspace Connection",
+      "subtitle": "One workspace maps to one connection.",
+      "currentWorkspace": "Current Workspace",
+      "localIps": "Quick fill address",
+      "defaults": {
+        "remoteName": "Remote Workspace"
+      },
+      "actions": {
+        "add": "Add Workspace",
+        "active": "In Use",
+        "activate": "Switch",
+        "test": "Test Connection"
+      },
+      "profile": {
+        "local": "Local",
+        "remote": "Remote",
+        "builtIn": "Default",
+        "active": "Current"
+      },
+      "dialog": {
+        "createTitle": "Add Workspace",
+        "editTitle": "Edit Workspace"
+      },
+      "form": {
+        "name": "Workspace Name",
+        "namePlaceholder": "For example: Office",
+        "host": "Address",
+        "hostPlaceholder": "For example: 192.168.1.10 or localhost",
+        "port": "Port",
+        "icon": "Icon"
+      },
+      "validation": {
+        "name": "Please enter a workspace name",
+        "host": "Please enter an address",
+        "port": "Please enter a port",
+        "portFormat": "Please enter a valid port",
+        "icon": "Please choose an icon"
+      },
+      "confirmDelete": {
+        "title": "Delete Workspace",
+        "content": "Delete \"{{name}}\"?"
+      },
+      "messages": {
+        "created": "Workspace added",
+        "updated": "Workspace updated",
+        "saveFailed": "Failed to save workspace",
+        "deleted": "Workspace deleted",
+        "deleteFailed": "Failed to delete workspace",
+        "testSuccess": "Connection successful",
+        "testFailed": "Connection failed: {{message}}",
+        "testRequestFailed": "Failed to test connection"
+      },
+      "icons": {
+        "desktop": "Desktop",
+        "global": "Global",
+        "cloud": "Cloud",
+        "database": "Data",
+        "api": "Gateway",
+        "shield": "Shield",
+        "thunderbolt": "Fast",
+        "appgrid": "Grid"
+      }
+    },
+    "appearance": {
+      "subtitle": "Manage interface appearance, theme mode, and display language.",
+      "displayLanguage": "Display Language",
+      "darkShort": "Dark",
+      "lightShort": "Light",
+      "languages": {
+        "zhCN": "Chinese",
+        "enUS": "English"
+      }
+    },
+    "app": {
+      "title": "App",
+      "subtitle": "Configure startup, shortcuts, and window behavior.",
+      "mainWindowShortcut": "Main Window Shortcut",
+      "shortcutPlaceholder": "For example CTRL+ALT+X",
+      "resetDefault": "Reset Default",
+      "clearShortcut": "Clear",
+      "minimizeOnEsc": "Minimize Window on ESC",
+      "launchOnStartup": "Launch at Startup",
+      "debugMode": "Debug Mode",
+      "updateTitle": "Software Update",
+      "updateStatus": "Current version: {{version}} · {{status}}",
+      "checkForUpdates": "Check for Updates"
+    },
+    "data": {
+      "title": "Data",
+      "subtitle": "Review local database status and run backup or restore actions.",
+      "databaseInfo": "Database Info",
+      "loadingDatabaseInfo": "Loading...",
+      "refreshDatabaseInfo": "Refresh Database Info",
+      "openDatabaseDirectory": "Open Database Folder",
+      "backupDatabase": "Backup Database",
+      "backup": "Backup",
+      "restoreDatabase": "Restore Database",
+      "restore": "Restore",
+      "licenseManagement": "Invitation Access",
+      "licenseDescription": "View the active code, module status, and switch history",
+      "open": "Open"
+    },
+    "storage": {
+      "title": "Storage",
+      "subtitle": "Configure local and shared file storage locations.",
+      "storageRoot": "Storage Root Directory",
+      "currentStoragePath": "Current storage path: {{path}}",
+      "defaultStoragePath": "Use the system default path",
+      "selectDirectory": "Choose Directory",
+      "serverEntry": "Server Endpoints"
+    },
+    "confirmRestore": {
+      "title": "Confirm Database Restore",
+      "intro": "This restore will:",
+      "steps": {
+        "backupCurrent": "Automatically back up the current database",
+        "replaceCurrent": "Replace the current database with the selected backup",
+        "restartRequired": "Require an app restart for changes to take effect"
+      },
+      "irreversible": "This action cannot be undone. Continue?",
+      "confirm": "Continue Restore"
+    },
+    "confirmRestart": {
+      "title": "Restart Required",
+      "content": "The database has been restored. Restart the app now to load the new data?",
+      "restartNow": "Restart Now",
+      "restartLater": "Later"
+    },
+    "debugPasswordModal": {
+      "title": "Debug Mode Password Check",
+      "prompt": "Enter the debug mode password:",
+      "passwordPlaceholder": "Enter password",
+      "warning": "Enabling debug mode may affect app performance. Use it with care."
+    },
+    "messages": {
+      "debugPasswordIncorrect": "Incorrect password. Try again.",
+      "backupDatabaseSuccess": "Database backup completed: {{path}}",
+      "backupDatabaseFailed": "Failed to back up the database",
+      "restoreDatabaseFailed": "Failed to restore the database",
+      "openDatabaseDirectoryFailed": "Failed to open the database folder",
+      "refreshDatabaseInfoSuccess": "Database info refreshed",
+      "refreshDatabaseInfoFailed": "Failed to refresh database info",
+      "settingsSavedRestart": "Settings saved. The app will restart in 3 seconds.",
+      "saveSettingsFailed": "Failed to save settings",
+      "shortcutInvalid": "Enter a valid shortcut combination, such as CTRL+ALT+X",
+      "shortcutSaved": "Shortcut saved and applied immediately",
+      "shortcutSaveFailed": "Failed to save the shortcut",
+      "selectDirectoryFailed": "Failed to choose a directory",
+      "storageAdminOnly": "Only administrators can change the shared storage root",
+      "storagePathSaved": "Shared storage root applied",
+      "applyStorageRootFailed": "Failed to apply the shared storage root"
+    },
+    "agents": {
+      "title": "Agents",
+      "subtitle": "Configure standalone agents, models, shortcuts, and cache.",
+      "globalSelection": "Global selection translation",
+      "hookReady": "Global selection is enabled",
+      "shortcutFallback": "Shortcut translation is available",
+      "shortcut": "Global shortcut",
+      "shortcutPlaceholder": "For example CommandOrControl+Shift+T",
+      "defaultRule": "Default target rule",
+      "provider": "Provider",
+      "model": "Translation model",
+      "cache": "Translation cache",
+      "cacheMaxEntries": "Cache limit",
+      "saving": "Saving",
+      "rules": {
+        "autoZhEn": "Chinese to English, other languages to Chinese",
+        "alwaysZh": "Always translate to Chinese",
+        "lastUsed": "Use last target language"
+      },
+      "groups": {
+        "translation": "Translation Agents"
+      }
+    }
+  },
+  "appUpdate": {
+    "titleBar": {
+      "ready": "Update ready"
+    },
+    "confirm": {
+      "title": "Update now?",
+      "content": "The app will quit to install the update, interrupting active local sessions on this machine."
+    },
+    "status": {
+      "idle": "Not checked",
+      "checking": "Checking",
+      "downloading": "Downloading",
+      "downloaded": "Update ready",
+      "not-available": "Up to date",
+      "error": "Check failed"
+    },
+    "messages": {
+      "upToDate": "You're up to date",
+      "downloading": "Downloading update",
+      "checkFailed": "Failed to check for updates",
+      "installFailed": "Failed to install update"
+    }
+  },
   "profileInformation": "Profile Information",
+  "profilePage": {
+    "accountTier": "Account Tier",
+    "tierDescriptions": {
+      "free": "The Free tier keeps the essential workspace and core business capabilities ready for lightweight use.",
+      "plus": "PLUS is tuned for growing teams that need broader module coverage and smoother collaboration.",
+      "pro": "PRO unlocks the full capability set for teams that need the complete module pack and advanced management flows."
+    }
+  },
   "edit": "Edit",
   "cancel": "Cancel",
   "changeAvatar": "Change Avatar",
@@ -87,7 +1210,304 @@
   "passwordUpdateFailed": "Failed to update password",
   "verificationCodeSent": "Verification code has been sent to your email",
   "sendCodeFailed": "Failed to send verification code",
-
+  "common": {
+    "actions": {
+      "add": "Add",
+      "create": "Create",
+      "edit": "Edit",
+      "rename": "Rename",
+      "delete": "Delete",
+      "send": "Send",
+      "reset": "Reset",
+      "search": "Search",
+      "save": "Save",
+      "submit": "Submit",
+      "cancel": "Cancel",
+      "retry": "Retry",
+      "refresh": "Refresh",
+      "confirm": "Confirm",
+      "close": "Close",
+      "minimize": "Minimize",
+      "stop": "Stop",
+      "viewAll": "View All",
+      "manage": "Manage",
+      "update": "Update",
+      "copy": "Copy",
+      "paste": "Paste"
+    },
+    "empty": {
+      "noData": "No data",
+      "noResults": "No results",
+      "noUpcomingTasks": "No upcoming tasks",
+      "noRecentTasks": "No recent tasks"
+    },
+    "validation": {
+      "required": "This field is required",
+      "pleaseEnter": "Please enter {{field}}",
+      "pleaseSelect": "Please select {{field}}"
+    },
+    "status": {
+      "inProgress": "In Progress",
+      "pending": "Pending",
+      "paused": "Paused",
+      "completed": "Completed",
+      "archived": "Archived",
+      "discarded": "Discarded",
+      "other": "Other",
+      "available": "Available",
+      "reserved": "Reserved",
+      "used": "Used",
+      "scrapped": "Scrapped",
+      "maintenance": "Maintenance",
+      "active": "Active",
+      "inactive": "Inactive",
+      "yes": "Yes",
+      "no": "No",
+      "updated": "Updated",
+      "loading": "Loading",
+      "notRequired": "Not Required",
+      "uploaded": "Uploaded",
+      "overdue": "Overdue",
+      "approaching": "Approaching",
+      "urgent": "Urgent"
+    },
+    "priority": {
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High",
+      "urgent": "Urgent"
+    },
+    "fields": {
+      "title": "Title",
+      "description": "Description",
+      "name": "Name",
+      "status": "Status",
+      "actions": "Actions",
+      "address": "Address",
+      "notes": "Notes",
+      "email": "Email",
+      "phone": "Phone",
+      "contactName": "Contact",
+      "customerName": "Customer Name",
+      "materialCode": "Material Code",
+      "materialName": "Material Name",
+      "steelType": "Steel Type",
+      "materialStandard": "Material Standard",
+      "surfaceTreatment": "Surface Treatment",
+      "density": "Density",
+      "unitPrice": "Unit Price",
+      "supplier": "Supplier",
+      "updatedAt": "Updated At",
+      "requiredCompletionAt": "Required Completion",
+      "lastUpdated": "Last updated"
+    },
+    "time": {
+      "noDeadline": "No deadline"
+    }
+  },
+  "myChat": {
+    "searchPlaceholder": "Search conversations",
+    "searchConversationPlaceholder": "Search this conversation",
+    "searchConversationEmpty": "Type to search matching records in the current conversation",
+    "searchConversationNoHistory": "No chat history yet",
+    "loadingHistory": "Loading chat history…",
+    "searching": "Searching…",
+    "searchFindInChat": "Find in Chat",
+    "searchShortcut": "Ctrl K",
+    "searchSections": {
+      "conversations": "Conversations",
+      "contacts": "Contacts",
+      "groups": "Groups",
+      "messages": "Messages"
+    },
+    "searchCategories": {
+      "all": "All",
+      "files": "Files",
+      "media": "Media",
+      "links": "Links",
+      "music": "Music",
+      "miniPrograms": "Mini Programs",
+      "channels": "Channels",
+      "date": "Date"
+    },
+    "filters": {
+      "all": "All",
+      "unread": "Unread",
+      "flagged": "Flagged"
+    },
+    "emptyTitle": "Select a conversation",
+    "emptyDescription": "The conversation list, message area, and composer have been rebuilt as one modern chat workspace.",
+    "chatMissing": "Conversation not found",
+    "groupMissing": "Group conversation not found",
+    "online": "Online",
+    "memberCount": "{{count}} members",
+    "chatType": {
+      "private": "Direct",
+      "group": "Group"
+    },
+    "header": {
+      "search": "Search messages",
+      "call": "Voice call",
+      "video": "Video call",
+      "addMember": "Add member",
+      "more": "More"
+    },
+    "actions": {
+      "pin": "Pin conversation",
+      "unpin": "Unpin conversation",
+      "mute": "Mute notifications",
+      "unmute": "Unmute notifications"
+    },
+    "create": {
+      "groupChat": "Start group chat",
+      "note": "New note"
+    },
+    "confirm": {
+      "deleteChatTitle": "Delete conversation",
+      "deleteChatContent": "Delete the conversation with \"{{name}}\"? This cannot be undone."
+    },
+    "dropUpload": "Release to upload files",
+    "resizeSidebar": "Drag to resize the sidebar. Double-click to reset.",
+    "resizeInput": "Drag to resize the composer. Double-click to reset.",
+    "inputPlaceholder": "Type a message…",
+    "groupInputPlaceholder": "Type a group message…",
+    "inputHint": "Enter to send, Shift+Enter for a new line",
+    "groupDissolved": "This group has been dissolved",
+    "historyMessage": "History message",
+    "replyTo": "Reply to {{name}}",
+    "previewImage": "Preview",
+    "defaultFolderName": "Folder",
+    "tools": {
+      "emoji": "Emoji",
+      "file": "File",
+      "folder": "Folder",
+      "reference": "Reference"
+    },
+    "loadingEarlier": "Loading earlier messages…",
+    "loadEarlierHint": "Scroll up to load earlier messages",
+    "scrollToBottom": "Scroll to bottom",
+    "multiForwardSelected": "{{count}} messages selected",
+    "cancelMultiSelect": "Cancel multi-select",
+    "forward": "Forward"
+  },
+  "dashboard": {
+    "title": "Job Task Overview",
+    "subtitle": "Monitor task progress, status distribution, and alerts in real time.",
+    "lastUpdated": "Last updated",
+    "navigateToTasks": "Task Management",
+    "sections": {
+      "statusDistribution": "Task Status Distribution",
+      "priorityDistribution": "Priority Distribution",
+      "dueSoon": "Due Soon",
+      "recentTasks": "Recently Updated Tasks"
+    },
+    "metrics": {
+      "totalTasks": "Total Tasks",
+      "completionRate": "Completion Rate",
+      "inProgress": "In Progress",
+      "pending": "Pending",
+      "upcomingDeadline": "Due This Week",
+      "needsAttention": "Needs Priority Attention",
+      "overdue": "Overdue",
+      "followUpNow": "Immediate follow-up required"
+    },
+    "empty": {
+      "noData": "No data",
+      "noDueSoon": "No tasks are due soon"
+    },
+    "table": {
+      "taskTitle": "Task Title",
+      "status": "Status",
+      "priority": "Priority",
+      "requiredCompletionAt": "Required Completion",
+      "updatedAt": "Updated At"
+    }
+  },
+  "customers": {
+    "searchPlaceholder": "Search customer name or contact",
+    "addCustomer": "Add Customer",
+    "editCustomer": "Edit Customer",
+    "deleteTitle": "Delete this customer?",
+    "deleteContent": "This action cannot be undone."
+  },
+  "jobTasks": {
+    "taskStatusUpdatedTo": "Task status updated to {status}",
+    "actions": {
+      "taskPool": "Task Pool",
+      "quickStatus": "Quick Status Change"
+    },
+    "confirm": {
+      "deleteTitle": "Confirm Delete",
+      "deleteContent": "Are you sure you want to delete this task? This action cannot be undone."
+    },
+    "feedback": {
+      "deleteSuccess": "Task deleted successfully"
+    },
+    "overview": {
+      "today": "Today",
+      "tomorrow": "Tomorrow",
+      "later": "Later",
+      "afterDate": "After {{date}}",
+      "upcomingDeadlineTitle": "Due Soon",
+      "emptyUpcomingDeadline": "No upcoming tasks",
+      "emptyToday": "No tasks scheduled for today",
+      "emptyTomorrow": "No tasks scheduled for tomorrow",
+      "emptyLater": "No later tasks scheduled",
+      "taskPoolTitle": "Unscheduled Tasks",
+      "taskPoolHint": "Scroll horizontally and drag tasks into a target column.",
+      "taskPoolEmpty": "All tasks in the current filter are already placed in the three columns.",
+      "attachments": "attachments",
+      "switchToTable": "Switch to Task Table",
+      "switchToCards": "Switch to Card Preview"
+    },
+    "deadline": {
+      "expiredToday": "Expired today",
+      "expiredDays": "Overdue by {count} days",
+      "remainingMinutes": "{count} minutes left",
+      "remainingHours": "{count} hours left",
+      "remainingOneDay": "1 day left",
+      "remainingDays": "{count} days left",
+      "dueSoon": "Due soon"
+    },
+    "status": {
+      "inProgress": "In Progress",
+      "pending": "Pending",
+      "paused": "Paused",
+      "completed": "Completed",
+      "archived": "Archived",
+      "discarded": "Discarded",
+      "other": "Other"
+    },
+    "productUpdate": {
+      "updated": "Updated",
+      "notRequired": "Not Required",
+      "pending": "Pending Update"
+    },
+    "drawingUpload": {
+      "pending": "Pending Upload",
+      "uploaded": "Uploaded"
+    },
+    "taskType": {
+      "moldModification": "Mold Modification",
+      "newMold": "New Mold",
+      "product": "Product",
+      "other": "Other"
+    }
+  },
+  "steels": {
+    "title": "Steel Management",
+    "searchPlaceholder": "Search material code or name",
+    "addSteel": "Add Steel",
+    "editSteel": "Edit Steel",
+    "deleteTitle": "Delete this steel?",
+    "deleteContent": "This action cannot be undone.",
+    "selectSteelType": "Select or enter steel type",
+    "selectStatus": "Select status",
+    "selectSupplier": "Select supplier",
+    "densityUnit": "Density (g/cm³)",
+    "unitPriceUnit": "Unit Price (¥)",
+    "surfaceTreatmentPlaceholder": "Enter surface treatment"
+  },
   "scheduledTasks": "Scheduled Tasks",
   "searchTaskName": "Search task name",
   "filterByStatus": "Filter by status",
@@ -199,35 +1619,6 @@
     "pleaseSelectCategory": "Please select category",
     "unknown": "Unknown"
   },
-  "steels": {
-    "title": "Steel Management",
-    "materialCode": "Material Code",
-    "materialName": "Material Name",
-    "steelType": "Steel Type",
-    "density": "Density",
-    "materialStandard": "Material Standard",
-    "surfaceTreatment": "Surface Treatment",
-    "unitPrice": "Unit Price",
-    "status": "Status",
-    "notes": "Notes",
-    "active": "Active",
-    "inactive": "Inactive",
-    "supplier": "Supplier",
-    "addSteel": "Add Steel",
-    "editSteel": "Edit Steel",
-    "deleteSteel": "Delete Steel",
-    "confirmDeleteSteel": "Are you sure you want to delete this steel?",
-    "steelCreated": "Steel created successfully",
-    "steelUpdated": "Steel updated successfully",
-    "steelDeleted": "Steel deleted successfully",
-    "pleaseEnterMaterialCode": "Please enter material code",
-    "pleaseEnterMaterialName": "Please enter material name",
-    "available": "Available",
-    "reserved": "Reserved",
-    "used": "Used",
-    "scrapped": "Scrapped",
-    "maintenance": "Maintenance"
-  },
   "suppliers": {
     "title": "Supplier Management",
     "name": "Supplier Name",
@@ -254,5 +1645,67 @@
     "supplierDeleted": "Supplier deleted successfully",
     "pleaseEnterSupplierName": "Please enter supplier name",
     "searchSupplierNameOrContact": "Search supplier name or contact"
+  },
+  "translationAgent": {
+    "title": "Translation Agent",
+    "source": "Source",
+    "result": "Translation",
+    "sourcePlaceholder": "Enter or paste text to translate",
+    "resultPlaceholder": "Translation appears here",
+    "autoDetect": "Auto detect",
+    "cacheHit": "Cache hit",
+    "languagePair": "{{source}} → {{target}}",
+    "languages": {
+      "auto": "Auto",
+      "zh-CN": "Chinese",
+      "en-US": "English",
+      "ja-JP": "Japanese",
+      "ko-KR": "Korean",
+      "zhCN": "Chinese",
+      "enUS": "English",
+      "jaJP": "Japanese",
+      "koKR": "Korean"
+    },
+    "actions": {
+      "translate": "Translate",
+      "translating": "Translating",
+      "pin": "Pin",
+      "openFullPage": "Open Full Page",
+      "oneClickTranslate": "Translate",
+      "swap": "Swap languages",
+      "copySource": "Copy source",
+      "clearSource": "Clear source",
+      "copyResult": "Copy translation",
+      "speakResult": "Read translation"
+    },
+    "history": {
+      "title": "Records",
+      "search": "Search history",
+      "empty": "No translation history",
+      "clear": "Clear translation history",
+      "delete": "Delete record",
+      "loadMore": "View more records"
+    },
+    "chat": {
+      "newTranslation": "New translation",
+      "searchTranslation": "Search translations",
+      "noHistory": "No translation sessions",
+      "recent": "Recent",
+      "heroTitle": "Translation Agent",
+      "heroSubtitle": "Enter text, choose a target language, and get the translation",
+      "composerLabel": "Translation input"
+    },
+    "messages": {
+      "attachmentsTextOnly": "Only text is translated for now. Attachments stay in the session."
+    },
+    "errors": {
+      "modelRequired": "Configure an available translation model first",
+      "failed": "Translation failed",
+      "textRequired": "Enter text to translate"
+    },
+    "subtitle": "Smart translation, precise and fast",
+    "sourceLanguage": "Source Language",
+    "targetLanguage": "Target Language",
+    "aiNotice": "AI-generated content. Verify important information."
   }
 }

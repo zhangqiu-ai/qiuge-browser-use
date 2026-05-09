@@ -1,0 +1,24 @@
+---
+description: Enforce commit message line length <= 100 chars
+alwaysApply: true
+---
+
+# Commit Message Length Rule
+
+When generating git commit messages, always satisfy commitlint limits:
+
+- Subject line (header) must be `<= 100` characters
+- Every body line must be `<= 100` characters
+- Keep body concise and split long sentences into multiple short lines
+
+If a drafted message exceeds 100 characters on any line, rewrite it before
+running `git commit`.
+
+## Example
+
+```text
+fix(products): normalize product status mapping
+
+Ensure status options ignore unrelated keys from API responses.
+Prevent runtime errors from non-string status values.
+```

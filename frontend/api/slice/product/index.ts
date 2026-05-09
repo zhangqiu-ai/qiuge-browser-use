@@ -55,4 +55,37 @@ export const productService = {
     );
     return response.data;
   },
+
+  // ==================== Version Management ====================
+
+  createVersion: async (
+    productId: string,
+    params: { change_description?: string; change_type?: string },
+  ) => {
+    const url = productApi.createVersion.replace("{id}", productId);
+    const response = await myAxios.post(url, params);
+    return response.data;
+  },
+
+  getVersionHistory: async (productId: string) => {
+    const url = productApi.getVersionHistory.replace("{id}", productId);
+    const response = await myAxios.get(url);
+    return response.data;
+  },
+
+  getVersionDetail: async (productId: string, versionId: string) => {
+    const url = productApi.getVersionDetail
+      .replace("{id}", productId)
+      .replace("{versionId}", versionId);
+    const response = await myAxios.get(url);
+    return response.data;
+  },
+
+  restoreVersion: async (productId: string, versionId: string) => {
+    const url = productApi.restoreVersion
+      .replace("{id}", productId)
+      .replace("{versionId}", versionId);
+    const response = await myAxios.post(url);
+    return response.data;
+  },
 };

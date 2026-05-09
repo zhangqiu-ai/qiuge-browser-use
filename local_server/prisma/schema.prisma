@@ -1,0 +1,1310 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String   @id @default(uuid())
+  email           String   @unique
+  is_active       Boolean  @default(true)
+  is_superuser    Boolean  @default(false)
+  is_admin        Boolean  @default(false)
+  username        String?
+  nickname        String?
+  wxid            String?
+  avatar          String?
+  employee_id     String?
+  hashed_password String
+  role_id         String?
+  permissions     String   @default("[]") // JSON string
+  account_id      String?
+  workspace_id    String?
+  membership_id   String?
+  identity_source String   @default("local") // local | cloud
+  cloud_synced_at DateTime?
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  // Relations
+  role                   Role?                 @relation(fields: [role_id], references: [id])
+  permission_overrides   User_permission[]
+  positions              Position[]
+  // Back-relations for new models
+  job_task_user_states   Job_task_user_state[]
+  job_task_logs          Job_task_log[]
+  job_task_card_board    Job_task_card_board?
+  created_task_templates Task_template[]       @relation("UserCreatedTemplates")
+  ai_conversations       Ai_conversation[]
+  ai_assets              Ai_asset[]
+  ai_usages              Ai_usage[]
+  ai_tool_calls          Ai_tool_call[]
+  ai_skill_runs          Ai_skill_run[]
+  ai_mcp_servers         Ai_mcp_server[]
+  translation_records    Translation_record[]
+  translation_caches     Translation_cache[]
+  workspace_membership_cache Workspace_membership_cache?
+
+  @@index([account_id])
+  @@index([workspace_id])
+  @@index([membership_id])
+  @@map("users")
+}
+
+/// Cached cloud account membership for the active local workspace.
+model Workspace_membership_cache {
+  id              String   @id @default(uuid())
+  user_id         String   @unique
+  account_id      String
+  workspace_id    String
+  membership_id   String
+  role_key        String
+  status          String   @default("active")
+  permissions     String   @default("[]") // JSON string
+  subscription    String   @default("{}") // JSON string
+  offline_payload String   @default("{}") // JSON string
+  signature       String?
+  expires_at      DateTime?
+  synced_at       DateTime @default(now())
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([account_id])
+  @@index([workspace_id])
+  @@index([membership_id])
+  @@map("workspace_membership_cache")
+}
+
+model Role {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  permissions String   @default("[]") // JSON string
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  // Relations
+  users             User[]
+  role_permissions  Role_permission[]
+
+  @@map("roles")
+}
+
+/// Permission definition
+model Permission_definition {
+  code        String   @id
+  name        String
+  description String?
+  resource    String
+  action      String
+  scope       String? // own | team | all
+  route_key   String?
+  is_active   Boolean  @default(true)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  role_bindings Role_permission[]
+  user_bindings User_permission[]
+
+  @@index([resource, action])
+  @@index([route_key])
+  @@map("permission_definition")
+}
+
+/// Module definition
+model Module_definition {
+  key             String   @id
+  name            String
+  description     String?
+  route_keys      String   @default("[]") // JSON string
+  permission_codes String  @default("[]") // JSON string
+  default_enabled Boolean  @default(true)
+  is_active       Boolean  @default(true)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  states System_module_state[]
+
+  @@map("module_definition")
+}
+
+/// Invitation-code activation history
+model Invitation_activation {
+  id                   String   @id @default(uuid())
+  invitation_code      String
+  package_key          String
+  package_name         String
+  granted_modules      String   @default("[]") // JSON string
+  is_active            Boolean  @default(true)
+  activated_by_user_id String?
+  activated_by_email   String?
+  created_at           DateTime @default(now())
+  updated_at           DateTime @updatedAt
+
+  states System_module_state[]
+
+  @@index([invitation_code])
+  @@index([package_key])
+  @@index([is_active])
+  @@map("invitation_activation")
+}
+
+/// Runtime effective module states
+model System_module_state {
+  module_key            String   @id
+  enabled               Boolean  @default(true)
+  source_activation_id  String?
+  created_at            DateTime @default(now())
+  updated_at            DateTime @updatedAt
+  updated_by            String?
+
+  module            Module_definition      @relation(fields: [module_key], references: [key], onDelete: Cascade)
+  source_activation Invitation_activation? @relation(fields: [source_activation_id], references: [id], onDelete: SetNull)
+
+  @@index([enabled])
+  @@index([source_activation_id])
+  @@map("system_module_state")
+}
+
+/// Role-Permission bindings
+model Role_permission {
+  id              String   @id @default(uuid())
+  role_id         String
+  permission_code String
+  created_at      DateTime @default(now())
+
+  role       Role                  @relation(fields: [role_id], references: [id], onDelete: Cascade)
+  permission Permission_definition @relation(fields: [permission_code], references: [code], onDelete: Cascade)
+
+  @@unique([role_id, permission_code])
+  @@index([role_id])
+  @@index([permission_code])
+  @@map("role_permission")
+}
+
+/// User permission overrides
+model User_permission {
+  id              String   @id @default(uuid())
+  user_id         String
+  permission_code String
+  effect          String   @default("allow") // allow | deny
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  user       User                  @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  permission Permission_definition @relation(fields: [permission_code], references: [code], onDelete: Cascade)
+
+  @@unique([user_id, permission_code])
+  @@index([user_id])
+  @@index([permission_code])
+  @@map("user_permission")
+}
+
+model Position {
+  id         String    @id @default(uuid())
+  user_id    String
+  name       String
+  type       String
+  level      String
+  department String?
+  is_primary Boolean   @default(false)
+  start_date DateTime
+  end_date   DateTime?
+  created_at DateTime  @default(now())
+  updated_at DateTime  @updatedAt
+
+  // Relations
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@map("positions")
+}
+
+/// Job tasks
+model Job_task {
+  id             String  @id @default(uuid())
+  // hierarchy
+  parent_task_id String?
+  task_level     Int     @default(0)
+  task_order     Int     @default(0)
+
+  // relations to users (optional)
+  created_by_id    String?
+  assigned_to_id   String?
+  handover_user_id String?
+
+  // optional foreign keys (kept as scalars)
+  mold_id    String?
+  product_id String?
+
+  // content
+  title        String
+  task_content String
+  task_type    String  @default("other")
+  priority     String  @default("medium")
+  notes        String?
+
+  // time fields
+  accepted_at            DateTime?
+  required_completion_at DateTime?
+  planned_completion_at  DateTime?
+  actual_completion_at   DateTime?
+
+  // status & payload
+  status                String @default("pending")
+  images                String @default("[]") // JSON string for SQLite
+  product_update_status String @default("pending")
+  drawing_upload_status String @default("pending")
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  // self relation for hierarchy (optional)
+  parent_task Job_task?  @relation("JobTaskHierarchy", fields: [parent_task_id], references: [id])
+  sub_tasks   Job_task[] @relation("JobTaskHierarchy")
+
+  // logs & states
+  logs        Job_task_log[]
+  user_states Job_task_user_state[]
+
+  @@map("job_task")
+}
+
+/// Job task read-state per user
+model Job_task_user_state {
+  task_id        String
+  user_id        String
+  is_read        Boolean  @default(false)
+  last_viewed_at DateTime @default(now())
+  updated_at     DateTime @updatedAt
+
+  // relations
+  task Job_task @relation(fields: [task_id], references: [id], onDelete: Cascade)
+  user User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@id([task_id, user_id])
+  @@map("job_task_user_state")
+}
+
+/// Job task logs
+model Job_task_log {
+  id         String   @id @default(uuid())
+  task_id    String
+  user_id    String
+  log_type   String
+  content    String?
+  images     String   @default("[]") // JSON string for SQLite
+  created_at DateTime @default(now())
+
+  // relations
+  task Job_task @relation(fields: [task_id], references: [id], onDelete: Cascade)
+  user User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@map("job_task_log")
+}
+
+/// Job task card board state per user
+model Job_task_card_board {
+  id          String   @id @default(uuid())
+  user_id     String   @unique
+  board_state String   @default("{}") // JSON string for SQLite
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id])
+  @@map("job_task_card_board")
+}
+
+/// Task templates
+model Task_template {
+  id            String   @id @default(uuid())
+  name          String
+  description   String?
+  category      String
+  module_type   String
+  template_data String // JSON string for SQLite
+  is_system     Boolean  @default(false)
+  is_active     Boolean  @default(true)
+  created_by_id String?
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  // relations
+  created_by User? @relation("UserCreatedTemplates", fields: [created_by_id], references: [id])
+
+  @@map("task_template")
+}
+
+/// Molds
+model Mold {
+  id                     String    @id @default(uuid())
+  mold_number            String
+  mold_name              String
+  mold_year              Int       @default(2025)
+  mold_type              String?
+  requirement_level      String?
+  customer_id            String
+  quotation_id           String?
+  steel_id               String?
+  plastic_id             String?
+  project_start_date     DateTime?
+  planned_delivery_date  DateTime?
+  actual_delivery_date   DateTime?
+  mold_transfer_date     DateTime?
+  cavity_number          String?
+  mold_size              String?
+  mold_material          String?
+  mold_life_shots        Int?
+  runner_type            String?
+  gate_type              String?
+  gate_count             Int?
+  hot_runner_type        String?
+  status                 String    @default("planning")
+  location               String?
+  maintenance_cycle      Int?
+  last_maintenance_date  DateTime?
+  technical_requirements String?
+  design_files           String    @default("[]") // JSON string for SQLite
+  estimated_cost         Float?
+  actual_cost            Float?
+  shared_info            String?
+  notes                  String?
+  is_active              Boolean   @default(true)
+  attributes             String    @default("{}") // JSON string for SQLite
+  images                 String    @default("[]") // JSON string for SQLite
+  current_version        String    @default("1.0") // Version number
+  revision               Int       @default(1) // Revision counter
+  created_at             DateTime  @default(now())
+  updated_at             DateTime  @updatedAt
+
+  // Relations
+  versions Mold_version[]
+
+  @@index([mold_number])
+  @@map("mold")
+}
+
+/// Steels
+model Steel {
+  id                String   @id @default(uuid())
+  material_code     String
+  material_name     String
+  steel_type        String?
+  density           Float?
+  material_standard String?
+  surface_treatment String?
+  unit_price        Float?
+  status            String   @default("available")
+  notes             String?
+  is_active         Boolean  @default(true)
+  supplier_id       String?
+  attributes        String   @default("{}") // JSON string for SQLite
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
+
+  @@index([material_code])
+  @@index([material_name])
+  @@map("steel")
+}
+
+/// Plastics
+model Plastic {
+  id                String   @id @default(uuid())
+  material_code     String
+  material_name     String
+  plastic_type      String?
+  density           Float?
+  material_standard String?
+  color             String?
+  unit_price        Float?
+  status            String   @default("available")
+  notes             String?
+  is_active         Boolean  @default(true)
+  supplier_id       String?
+  attributes        String   @default("{}") // JSON string for SQLite
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
+
+  @@index([material_code])
+  @@index([material_name])
+  @@map("plastic")
+}
+
+/// Suppliers
+model Supplier {
+  id            String   @id @default(uuid())
+  name          String
+  contact_name  String?
+  email         String?
+  phone         String?
+  address       String?
+  tax_id        String?
+  bank_name     String?
+  bank_account  String?
+  payment_terms String?
+  is_active     Boolean  @default(true)
+  notes         String?
+  attributes    String   @default("{}") // JSON string for SQLite
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  @@index([name])
+  @@index([tax_id])
+  @@map("supplier")
+}
+
+/// Products
+model Product {
+  id                   String   @id @default(uuid())
+  product_number       String
+  product_name         String
+  product_type         String
+  customer_id          String // Will add foreign key when Customer model exists
+  quotation_id         String?
+  mold_id              String?
+  plastic_id           String?
+  images               String   @default("[]") // JSON string for SQLite
+  specifications       String   @default("{}") // JSON string for SQLite
+  technical_parameters String   @default("{}") // JSON string for SQLite
+  packaging_info       String   @default("{}") // JSON string for SQLite
+  quality_requirements String?
+  production_cycle     Int?
+  min_order_quantity   Int?
+  annual_demand        Int?
+  unit_cost            Float?
+  target_price         Float?
+  design_files         String   @default("[]") // JSON string for SQLite
+  status               String   @default("planning")
+  is_active            Boolean  @default(true)
+  notes                String?
+  attributes           String   @default("{}") // JSON string for SQLite
+  current_version      String   @default("1.0") // Version number
+  revision             Int      @default(1) // Revision counter
+  created_at           DateTime @default(now())
+  updated_at           DateTime @updatedAt
+
+  // Relations
+  versions Product_version[]
+
+  @@index([product_number])
+  @@index([product_name])
+  @@index([customer_id])
+  @@index([status])
+  @@map("product")
+}
+
+/// Projects
+model Project {
+  id                 String    @id @default(uuid())
+  project_number     String    @unique
+  name               String
+  project_type       String
+  status             String    @default("planning")
+  description        String?
+  customer_id        String // Will add foreign key when Customer model exists
+  manager_id         String? // Will add foreign key when User model exists
+  quotation_id       String?
+  planned_start_date DateTime?
+  planned_end_date   DateTime?
+  actual_start_date  DateTime?
+  actual_end_date    DateTime?
+  product_ids        String    @default("[]") // JSON string for SQLite
+  mold_ids           String    @default("[]") // JSON string for SQLite
+  attributes         String    @default("{}") // JSON string for SQLite
+  created_at         DateTime  @default(now())
+  updated_at         DateTime  @updatedAt
+
+  @@index([project_number])
+  @@index([name])
+  @@index([customer_id])
+  @@index([status])
+  @@index([project_type])
+  @@map("project")
+}
+
+/// Mold developments
+model Mold_development {
+  id                 String    @id @default(uuid())
+  development_number String
+  stage              String
+  status             String    @default("not_started")
+  mold_id            String // Will add foreign key when Mold model exists
+  project_id         String? // Will add foreign key when Project model exists
+  assigned_to_id     String?
+  planned_start_date DateTime?
+  planned_end_date   DateTime?
+  actual_start_date  DateTime?
+  actual_end_date    DateTime?
+  progress           Int       @default(0)
+  delay_days         Int       @default(0)
+  issues             String    @default("[]") // JSON string for SQLite
+  attachments        String    @default("[]") // JSON string for SQLite
+  notes              String?
+  attributes         String    @default("{}") // JSON string for SQLite
+  created_at         DateTime  @default(now())
+  updated_at         DateTime  @updatedAt
+
+  @@unique([development_number])
+  @@index([mold_id])
+  @@index([project_id])
+  @@index([stage])
+  @@index([status])
+  @@index([assigned_to_id])
+  @@map("mold_development")
+}
+
+/// Mold modifications
+model Mold_modification {
+  id                     String    @id @default(uuid())
+  modification_number    String
+  reason_type            String
+  reason_description     String
+  mold_id                String // Will add foreign key when Mold model exists
+  development_id         String? // Will add foreign key when MoldDevelopment model exists
+  assigned_to_id         String?
+  modification_details   String    @default("[]") // JSON string for SQLite
+  planned_start_date     DateTime?
+  planned_end_date       DateTime?
+  actual_start_date      DateTime?
+  actual_end_date        DateTime?
+  estimated_cost         Float?
+  actual_cost            Float?
+  status                 String    @default("pending")
+  priority               Int       @default(0)
+  verification_method    String?
+  verification_result    String? // JSON string for SQLite
+  attachments            String    @default("[]") // JSON string for SQLite
+  notes                  String?
+  technical_requirements String?
+  quality_standards      String?
+  attributes             String    @default("{}") // JSON string for SQLite
+  created_at             DateTime  @default(now())
+  updated_at             DateTime  @updatedAt
+
+  @@unique([modification_number])
+  @@index([modification_number])
+  @@index([mold_id])
+  @@index([development_id])
+  @@index([reason_type])
+  @@index([status])
+  @@index([assigned_to_id])
+  @@map("mold_modification")
+}
+
+/// Mold modification assignees
+model Mold_modification_assignee {
+  id              String   @id @default(uuid())
+  modification_id String // Will add foreign key when MoldModification model exists
+  user_id         String // Will add foreign key when User model exists
+  position_id     String // Will add foreign key when Position model exists
+  is_primary      Boolean  @default(false)
+  notes           String?
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  @@unique([modification_id, user_id, position_id])
+  @@index([modification_id])
+  @@index([user_id])
+  @@index([position_id])
+  @@map("mold_modification_assignee")
+}
+
+model Mold_development_history {
+  id             String   @id @default(uuid())
+  development_id String
+  action         String
+  summary        String
+  actor_id       String?
+  details        String   @default("{}") // JSON string for SQLite
+  created_at     DateTime @default(now())
+
+  @@index([development_id, created_at])
+  @@index([actor_id])
+  @@map("mold_development_history")
+}
+
+model Mold_modification_history {
+  id              String   @id @default(uuid())
+  modification_id String
+  action          String
+  summary         String
+  actor_id        String?
+  details         String   @default("{}") // JSON string for SQLite
+  created_at      DateTime @default(now())
+
+  @@index([modification_id, created_at])
+  @@index([actor_id])
+  @@map("mold_modification_history")
+}
+
+/// Customers
+model Customer {
+  id           String   @id @default(uuid())
+  name         String
+  contact_name String?
+  email        String?
+  phone        String?
+  address      String?
+  tax_id       String?
+  is_active    Boolean  @default(true)
+  notes        String?
+  attributes   String   @default("{}") // JSON string for SQLite
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  @@index([name])
+  @@index([tax_id])
+  @@map("customer")
+}
+
+/// Quotations
+model Quotation {
+  id                   String   @id @default(uuid())
+  quotation_number     String
+  title                String
+  status               String   @default("draft")
+  currency             String   @default("CNY")
+  quotation_type       String?
+  plastic_type         String?
+  steel_type           String?
+  total                Float
+  notes                String?
+  terms_and_conditions String?
+  items                String   @default("[]") // JSON string for SQLite
+  attributes           String   @default("{}") // JSON string for SQLite
+  customer_id          String // Will add foreign key when Customer model exists
+  // 模具技术参数
+  mold_type            String?
+  requirement_level    String?
+  mold_life_shots      Int?
+  runner_type          String?
+  gate_type            String?
+  gate_count           Int?
+  hot_runner_type      String?
+  created_at           DateTime @default(now())
+  updated_at           DateTime @updatedAt
+
+  @@index([quotation_number])
+  @@index([customer_id])
+  @@index([status])
+  @@index([title])
+  @@map("quotation")
+}
+
+/// Product assemblies
+model Product_assembly {
+  id                String   @id @default(uuid())
+  assembly_name     String?
+  parent_product_id String // Will add foreign key when Product model exists
+  child_product_id  String // Will add foreign key when Product model exists
+  quantity          Int      @default(1)
+  position          String?
+  notes             String?
+  is_active         Boolean  @default(true)
+  is_deleted        Boolean  @default(false)
+  attributes        String   @default("{}") // JSON string for SQLite
+  created_at        DateTime @default(now())
+  updated_at        DateTime @updatedAt
+
+  @@index([parent_product_id])
+  @@index([child_product_id])
+  @@index([is_active])
+  @@map("product_assembly")
+}
+
+/// Product styles (款式管理)
+model Product_style {
+  id          String  @id @default(uuid())
+  style_name  String // Required: 款式名称
+  style_code  String // Required: 款式编号
+  description String? // Optional: 款式描述
+  year        Int? // Optional: 年份
+  category    String? // Optional: 分类
+
+  cover_image String? // Optional: 封面图路径
+  images      String  @default("[]") // Optional: 多张图片路径数组 (JSON string)
+  attributes  String  @default("{}") // JSON string for SQLite
+  is_active   Boolean @default(true)
+  is_deleted  Boolean @default(false)
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  // Relations
+  items Product_style_item[]
+
+  @@unique([style_code])
+  @@index([style_code])
+  @@index([year])
+  @@index([category])
+  @@index([is_active])
+  @@map("product_style")
+}
+
+/// Product style items (款式-产品关联)
+model Product_style_item {
+  id         String @id @default(uuid())
+  style_id   String // Required: 款式ID
+  product_id String // Required: 产品ID
+
+  sort_order Int     @default(0) // Optional: 排序序号
+  is_primary Boolean @default(false) // Optional: 是否主打产品
+  quantity   Int? // Optional: 数量
+  notes      String? // Optional: 备注
+  versions   String  @default("[]") // Optional: 版本ID数组 (JSON string)
+
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  // Relations
+  style Product_style @relation(fields: [style_id], references: [id], onDelete: Cascade)
+
+  @@unique([style_id, product_id])
+  @@index([style_id])
+  @@index([product_id])
+  @@map("product_style_item")
+}
+
+/// User settings
+model User_setting {
+  id            String   @id @default(uuid())
+  user_id       String
+  setting_key   String
+  setting_value String? // JSON string for SQLite
+  description   String?
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  @@unique([user_id, setting_key])
+  @@index([user_id])
+  @@index([setting_key])
+  @@map("user_setting")
+}
+
+/// AI assistant conversations
+model Ai_conversation {
+  id          String   @id @default(uuid())
+  user_id     String
+  title       String
+  provider_id String?
+  model       String?
+  mode        String   @default("chat")
+  status      String   @default("active")
+  is_archived Boolean  @default(false)
+  metadata    String   @default("{}") // JSON string for SQLite
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  user     User         @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  messages Ai_message[]
+  assets   Ai_asset[]
+
+  @@index([user_id, updated_at])
+  @@index([user_id, is_archived])
+  @@map("ai_conversation")
+}
+
+/// AI assistant messages
+model Ai_message {
+  id              String   @id @default(uuid())
+  conversation_id String
+  role            String
+  content         String
+  status          String   @default("completed")
+  provider_id     String?
+  model           String?
+  metadata        String   @default("{}") // JSON string for SQLite
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  conversation Ai_conversation @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
+  assets       Ai_asset[]
+
+  @@index([conversation_id, created_at])
+  @@index([status])
+  @@map("ai_message")
+}
+
+/// AI assistant generated assets
+model Ai_asset {
+  id              String   @id @default(uuid())
+  conversation_id String
+  message_id      String?
+  user_id         String
+  asset_type      String   @default("image")
+  mime_type       String
+  file_name       String
+  relative_path   String
+  prompt          String?
+  provider_id     String?
+  model           String?
+  metadata        String   @default("{}") // JSON string for SQLite
+  created_at      DateTime @default(now())
+
+  conversation Ai_conversation @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
+  message      Ai_message?      @relation(fields: [message_id], references: [id], onDelete: SetNull)
+  user         User             @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([conversation_id])
+  @@index([message_id])
+  @@index([user_id, created_at])
+  @@map("ai_asset")
+}
+
+/// Reserved AI usage records for managed-cloud billing and BYOK audit
+model Ai_usage {
+  id             String   @id @default(uuid())
+  user_id        String
+  execution_mode String
+  capability     String
+  provider_id    String?
+  model          String?
+  input_tokens   Int?
+  output_tokens  Int?
+  cost_micros    Int?
+  status         String   @default("reserved")
+  error          String?
+  metadata       String   @default("{}") // JSON string for SQLite
+  created_at     DateTime @default(now())
+  updated_at     DateTime @updatedAt
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, created_at])
+  @@index([execution_mode, capability])
+  @@index([status])
+  @@map("ai_usage")
+}
+
+/// Reserved AI tool call audit records
+model Ai_tool_call {
+  id                    String    @id @default(uuid())
+  user_id               String
+  tool_id               String
+  execution_mode        String
+  status                String    @default("reserved")
+  input                 String    @default("{}") // JSON string for SQLite
+  output                String    @default("{}") // JSON string for SQLite
+  error                 String?
+  requires_confirmation Boolean   @default(false)
+  confirmed_at          DateTime?
+  metadata              String    @default("{}") // JSON string for SQLite
+  created_at            DateTime  @default(now())
+  updated_at            DateTime  @updatedAt
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, created_at])
+  @@index([tool_id])
+  @@index([status])
+  @@map("ai_tool_call")
+}
+
+/// Reserved AI skill run audit records
+model Ai_skill_run {
+  id             String   @id @default(uuid())
+  user_id        String
+  skill_id       String
+  execution_mode String
+  status         String   @default("reserved")
+  input          String   @default("{}") // JSON string for SQLite
+  output         String   @default("{}") // JSON string for SQLite
+  error          String?
+  metadata       String   @default("{}") // JSON string for SQLite
+  created_at     DateTime @default(now())
+  updated_at     DateTime @updatedAt
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, created_at])
+  @@index([skill_id])
+  @@index([status])
+  @@map("ai_skill_run")
+}
+
+/// Reserved MCP server configs for future local/cloud tool bridges
+model Ai_mcp_server {
+  id         String   @id @default(uuid())
+  user_id    String
+  name       String
+  config     String   @default("{}") // JSON string for SQLite
+  enabled    Boolean  @default(false)
+  metadata   String   @default("{}") // JSON string for SQLite
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id, name])
+  @@index([user_id, enabled])
+  @@map("ai_mcp_server")
+}
+
+/// Translation agent history records
+model Translation_record {
+  id                    String   @id @default(uuid())
+  user_id               String
+  source_text           String
+  translated_text       String
+  source_language       String?
+  target_language       String
+  provider_id           String?
+  model                 String?
+  from_cache            Boolean  @default(false)
+  metadata              String   @default("{}") // JSON string for SQLite
+  created_at            DateTime @default(now())
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, created_at])
+  @@index([user_id, target_language])
+  @@map("translation_record")
+}
+
+/// Translation agent cache entries
+model Translation_cache {
+  id                    String   @id @default(uuid())
+  user_id               String
+  cache_key             String
+  source_text           String
+  translated_text       String
+  source_language       String?
+  target_language       String
+  provider_id           String
+  model                 String
+  prompt_version        String
+  hit_count             Int      @default(0)
+  metadata              String   @default("{}") // JSON string for SQLite
+  created_at            DateTime @default(now())
+  updated_at            DateTime @updatedAt
+  last_used_at          DateTime @default(now())
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id, cache_key])
+  @@index([user_id, last_used_at])
+  @@index([user_id, target_language])
+  @@map("translation_cache")
+}
+
+/// Chat conversations
+model Chat_conversation {
+  id            String   @id @default(uuid())
+  chat_type     String   @default("private") // private | group
+  name          String?
+  avatar        String?
+  announcement  String?
+  created_by_id String?
+  is_dissolved  Boolean  @default(false)
+  dissolved_at  DateTime?
+  dissolved_by_id String?
+  is_deleted    Boolean  @default(false)
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  // Relations
+  members  Chat_conversation_member[]
+  messages Chat_message[]
+
+  @@index([chat_type])
+  @@index([is_deleted])
+  @@index([is_dissolved])
+  @@map("chat_conversation")
+}
+
+/// Chat conversation members (per-user settings)
+model Chat_conversation_member {
+  id              String    @id @default(uuid())
+  conversation_id String
+  user_id         String
+  is_pinned       Boolean   @default(false)
+  is_muted        Boolean   @default(false)
+  group_nickname  String?
+  show_member_nickname Boolean @default(true)
+  last_read_at    DateTime?
+  left_at         DateTime?
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @updatedAt
+
+  // Relations
+  conversation Chat_conversation @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
+
+  @@unique([conversation_id, user_id])
+  @@index([user_id])
+  @@index([conversation_id])
+  @@map("chat_conversation_member")
+}
+
+/// Chat messages
+model Chat_message {
+  id              String   @id @default(uuid())
+  conversation_id String
+  sender_id       String
+  receiver_id     String?
+  group_id        String?
+  content         String?
+  message_type    String   @default("text")
+  file_url        String?
+  file_name       String?
+  file_size       Int?
+  file_type       String?
+  task_id         String?
+  reference_type  String?
+  reference_id    String?
+  reference_data  String?
+  read_by         String   @default("[]") // JSON string for SQLite
+  is_deleted      Boolean  @default(false)
+  is_recalled     Boolean  @default(false)
+  local_id        String?
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  // Relations
+  conversation    Chat_conversation    @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
+  attachment_refs Chat_attachment_ref[]
+  deliveries      Chat_delivery[]
+
+  @@index([conversation_id, created_at])
+  @@index([sender_id])
+  @@index([receiver_id])
+  @@index([group_id])
+  @@map("chat_message")
+}
+
+model Chat_blob {
+  hash_sha256   String   @id
+  size_bytes    Int
+  mime_type     String
+  canonical_name String
+  storage_path  String
+  storage_status String  @default("pending")
+  source_mode   String   @default("relay_frozen")
+  created_at    DateTime @default(now())
+  available_until DateTime?
+  cleanup_after DateTime?
+  ref_count     Int      @default(0)
+
+  attachment_refs Chat_attachment_ref[]
+
+  @@index([storage_status])
+  @@index([cleanup_after])
+  @@map("chat_blob")
+}
+
+model Chat_attachment_ref {
+  id            String   @id @default(uuid())
+  message_id     String
+  blob_hash_sha256 String
+  display_name  String
+  mime_type     String
+  size_bytes    Int
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  message Chat_message @relation(fields: [message_id], references: [id], onDelete: Cascade)
+  blob    Chat_blob    @relation(fields: [blob_hash_sha256], references: [hash_sha256], onDelete: Cascade)
+
+  @@unique([message_id])
+  @@index([blob_hash_sha256])
+  @@map("chat_attachment_ref")
+}
+
+model Chat_delivery {
+  id                String   @id @default(uuid())
+  message_id         String
+  recipient_user_id  String
+  status             String   @default("pending")
+  delivered_at       DateTime?
+  last_attempt_at    DateTime?
+  failure_reason     String?
+  created_at         DateTime @default(now())
+  updated_at         DateTime @updatedAt
+
+  message Chat_message @relation(fields: [message_id], references: [id], onDelete: Cascade)
+
+  @@unique([message_id, recipient_user_id])
+  @@index([recipient_user_id, status])
+  @@index([message_id])
+  @@map("chat_delivery")
+}
+
+/// Chat favorites
+model Favorite {
+  id              String   @id @default(uuid())
+  user_id         String
+  message_id      String
+  conversation_id String?
+  type            String
+  title           String
+  content         String?
+  file_url        String?
+  file_name       String?
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  @@index([user_id])
+  @@index([type])
+  @@index([message_id])
+  @@index([created_at])
+  @@unique([user_id, message_id])
+  @@map("favorite")
+}
+
+/// Recurring tasks - 循环任务
+model Recurring_task {
+  id String @id @default(uuid())
+
+  // ====== 基础信息 ======
+  title        String // 任务标题
+  description  String? // 任务描述
+  task_content String // 任务内容
+
+  // ====== 循环规则 ======
+  // recurrence_type: minute | hourly | daily | weekly | monthly | yearly | countdown | custom
+  recurrence_type         String // 循环类型
+  recurrence_interval     Int     @default(1) // 间隔周期
+  recurrence_days         String  @default("[]") // JSON: 周几执行 [1,3,5] = 周一三五
+  recurrence_day_of_month Int? // 月循环：每月几号 (1-31)
+  recurrence_month        Int? // 年循环：几月 (1-12)
+  cron_expression         String? // 高级: Cron 表达式
+
+  // ====== 倒计时/间隔模式 (countdown) ======
+  countdown_seconds Int? // 倒计时秒数（用于 countdown 类型）
+
+  // ====== 时间控制 ======
+  start_date        DateTime // 开始日期
+  end_date          DateTime? // 结束日期（null = 永久）
+  max_occurrences   Int? // 最大执行次数（null = 无限）
+  occurrences_count Int       @default(0) // 已执行次数
+  time_of_day       String    @default("09:00") // 每日执行时间 HH:mm
+  timezone          String    @default("Asia/Shanghai") // 时区
+
+  // ====== 提醒设置 ======
+  enable_popup_reminder    Boolean @default(false) // 是否弹窗提醒
+  popup_auto_close_seconds Int     @default(10) // 弹窗自动关闭秒数，0表示永不关闭
+  reminder_before_minutes  Int     @default(0) // 提前多少分钟提醒
+  reminder_user_ids        String  @default("[]") // JSON: 需要提醒的用户ID列表
+
+  // ====== 任务模板字段 ======
+  task_type          String  @default("other")
+  priority           String  @default("medium")
+  mold_id            String?
+  product_id         String?
+  assigned_to_id     String?
+  handover_user_id   String?
+  estimated_duration Int? // 预估时长（分钟）
+
+  // ====== 状态控制 ======
+  status      String    @default("active") // active | paused | completed | cancelled
+  last_run_at DateTime? // 上次执行时间
+  next_run_at DateTime? // 下次执行时间
+
+  // ====== 审计字段 ======
+  created_by_id String?
+  notes         String?
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  // ====== 关联 ======
+  instances Recurring_task_instance[]
+
+  @@index([status])
+  @@index([next_run_at])
+  @@index([created_by_id])
+  @@index([recurrence_type])
+  @@map("recurring_task")
+}
+
+/// Recurring task instances - 循环任务执行记录（独立任务实例）
+model Recurring_task_instance {
+  id                String @id @default(uuid())
+  recurring_task_id String
+
+  // ====== 任务执行信息 ======
+  scheduled_at DateTime // 计划执行时间
+  executed_at  DateTime? // 实际开始执行时间
+  completed_at DateTime? // 实际完成时间
+
+  // ====== 任务状态 ======
+  // pending: 等待执行
+  // in_progress: 执行中（已接受）
+  // completed: 已完成
+  // skipped: 已跳过
+  // failed: 执行失败
+  status String @default("pending")
+
+  // ====== 执行详情 ======
+  executor_id   String? // 实际执行人ID
+  result_notes  String? // 执行结果备注
+  error_message String? // 失败原因
+  skip_reason   String? // 跳过原因
+
+  // ====== 提醒状态 ======
+  reminder_sent    Boolean   @default(false) // 是否已发送提醒
+  reminder_sent_at DateTime? // 提醒发送时间
+
+  created_at DateTime @default(now())
+
+  recurring_task Recurring_task @relation(fields: [recurring_task_id], references: [id], onDelete: Cascade)
+
+  @@index([recurring_task_id])
+  @@index([scheduled_at])
+  @@index([status])
+  @@index([executor_id])
+  @@map("recurring_task_instance")
+}
+
+/// Mold versions - 模具版本历史
+model Mold_version {
+  id                 String   @id @default(uuid())
+  mold_id            String
+  version            String // Version number (e.g., "1.0", "2.1")
+  revision           Int // Revision counter at time of snapshot
+  change_type        String? // "minor", "major", "patch", "manual", "restore"
+  change_description String? // Description of changes
+  changed_fields     String   @default("[]") // JSON: ["mold_size", "cavity_number"]
+  snapshot_data      String // JSON: complete mold data snapshot
+  images             String   @default("[]") // JSON: version images/attachments
+  created_by         String? // User ID who created this version
+  created_at         DateTime @default(now())
+
+  // Relations
+  mold Mold @relation(fields: [mold_id], references: [id], onDelete: Cascade)
+
+  @@index([mold_id])
+  @@index([version])
+  @@index([created_at])
+  @@map("mold_version")
+}
+
+/// Product versions - 产品版本历史
+model Product_version {
+  id                 String   @id @default(uuid())
+  product_id         String
+  version            String // Version number (e.g., "1.0", "2.1")
+  revision           Int // Revision counter at time of snapshot
+  change_type        String? // "minor", "major", "patch", "manual", "restore"
+  change_description String? // Description of changes
+  changed_fields     String   @default("[]") // JSON: ["specifications", "technical_parameters"]
+  snapshot_data      String // JSON: complete product data snapshot
+  images             String   @default("[]") // JSON: version images/attachments
+  created_by         String? // User ID who created this version
+  created_at         DateTime @default(now())
+
+  // Relations
+  product Product @relation(fields: [product_id], references: [id], onDelete: Cascade)
+
+  @@index([product_id])
+  @@index([version])
+  @@index([created_at])
+  @@map("product_version")
+}

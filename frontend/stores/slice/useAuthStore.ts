@@ -2,15 +2,24 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { message } from "antd";
 import { authApi } from "../../api";
+import { cloudAuthApi } from "../../api/slice/cloud-auth";
 import {
   UserInfo,
   UserLoginRequest,
+  UserLoginResponse,
   ResetPasswordRequest,
   SignupRequest,
 } from "../../api/slice/auth/types";
+import type { CloudAuthResponse } from "../../api/slice/cloud-auth";
 import { idbManager } from "../../db";
 import { myAxios } from "../../common/utils";
 import config from "../../../config";
+import {
+  clearActiveRuntimeAuth,
+  clearAuthSnapshotForProfile,
+  getActiveServerProfileIdFromStorage,
+  persistActiveAuthToCurrentServer,
+} from "../../common/utils/slice/serverSession";
 
 interface AuthState {
   isLoggedIn: boolean;
@@ -31,8 +40,38 @@ interface AuthState {
   resetPassword: (data: ResetPasswordRequest) => Promise<boolean>;
 
   // User info related actions
-  getUserInfo: () => Promise<void>;
+  getUserInfo: (options?: {
+    silent?: boolean;
+    preserveSessionOnNetworkError?: boolean;
+    timeoutMs?: number;
+  }) => Promise<boolean>;
 }
+
+const createLocalCloudSession = async (
+  cloudSession: CloudAuthResponse,
+  actionLabel: "登录" | "注册",
+): Promise<UserLoginResponse> => {
+  const cloudSnapshot = await cloudAuthApi
+    .me(cloudSession.token)
+    .catch((error) => {
+      console.warn("Fetch cloud account snapshot failed:", error);
+      return undefined;
+    });
+
+  try {
+    return await authApi.createCloudSession({
+      cloudSnapshot,
+      cloudToken: cloudSession.token,
+    });
+  } catch (error: any) {
+    if (error?.code === "ERR_NETWORK") {
+      throw new Error(
+        `平台账号${actionLabel}成功，但本地功能服务未启动，请重新打开应用或检查本地服务`,
+      );
+    }
+    throw error;
+  }
+};
 
 export const useAuthStore = create<AuthState>()(
   persist(
@@ -51,7 +90,11 @@ export const useAuthStore = create<AuthState>()(
         }
 
         try {
-          const response = await authApi.login(credentials);
+          const cloudSession = await cloudAuthApi.login({
+            email: credentials.username,
+            password: credentials.password,
+          });
+          const response = await createLocalCloudSession(cloudSession, "登录");
 
           if (response && response.access_token) {
             // Set token in axios headers for future requests
@@ -59,7 +102,7 @@ export const useAuthStore = create<AuthState>()(
               `Bearer ${response.access_token}`;
 
             set({
-              isLoggedIn: true,
+              isLoggedIn: false,
               token: response.access_token,
               userInfo: null, // Will be loaded with getUserInfo
             });
@@ -70,17 +113,29 @@ export const useAuthStore = create<AuthState>()(
               "auth_token",
               response.access_token,
             );
+            await persistActiveAuthToCurrentServer();
 
             // Get user info after successful login
             await get().getUserInfo();
-            return true;
+            const latestState = get();
+            if (latestState.isLoggedIn && latestState.userInfo) {
+              return true;
+            }
+
+            message.error("无法获取用户信息，请检查服务器连接");
+            return false;
           }
 
           message.error("登录失败");
           return false;
-        } catch (error) {
+        } catch (error: any) {
           console.error("Login error:", error);
-          message.error("登录失败，请检查用户名和密码");
+          // 提取后端返回的具体错误信息
+          const errorMessage =
+            error.response?.data?.error ||
+            error.message ||
+            "登录失败，请检查邮箱和密码";
+          message.error(errorMessage);
           return false;
         }
       },
@@ -107,6 +162,10 @@ export const useAuthStore = create<AuthState>()(
 
           // Remove token from IndexedDB
           await idbManager.deleteData("settings", "auth_token");
+          await clearAuthSnapshotForProfile(
+            getActiveServerProfileIdFromStorage(),
+          );
+          await clearActiveRuntimeAuth();
 
           message.success("已退出登录");
         } catch (error) {
@@ -122,104 +181,185 @@ export const useAuthStore = create<AuthState>()(
             verificationToken: null,
           });
           await idbManager.deleteData("settings", "auth_token");
+          await clearAuthSnapshotForProfile(
+            getActiveServerProfileIdFromStorage(),
+          );
+          await clearActiveRuntimeAuth();
         }
       },
 
       requestRegisterCode: async (email) => {
         try {
-          const response = await authApi.getRegisterCodeApi({ email });
+          const response = await cloudAuthApi.requestRegisterVerification({
+            email,
+          });
 
-          if (response && response.data.verification_token) {
-            set({ verificationToken: response.data.verification_token });
-            message.success("验证码已发送到您的邮箱");
-            return response.data.verification_token;
+          if (response?.verificationToken) {
+            set({ verificationToken: response.verificationToken });
+            message.success("注册验证码已发送到您的邮箱");
+            return response.verificationToken;
           }
 
           message.error("发送验证码失败");
           return null;
-        } catch (error) {
+        } catch (error: any) {
           console.error("Request register code error:", error);
-          message.error("发送验证码失败，请稍后重试");
+          const errorMessage =
+            error.response?.data?.error ||
+            error.message ||
+            "发送验证码失败，请稍后重试";
+          message.error(errorMessage);
           return null;
         }
       },
 
       register: async (data) => {
         try {
-          const response = await authApi.signupApi(data);
+          const cloudSession = await cloudAuthApi.register({
+            displayName: data.displayName || data.username,
+            email: data.email,
+            password: data.password,
+            verificationCode: data.verification_code || "",
+            verificationToken: data.verification_token || "",
+          });
+          const response = await createLocalCloudSession(cloudSession, "注册");
 
-          if (response && response.id) {
-            message.success("注册成功，请登录");
+          if (response && response.access_token) {
+            myAxios.defaults.headers.common["Authorization"] =
+              `Bearer ${response.access_token}`;
+            set({
+              isLoggedIn: false,
+              token: response.access_token,
+              userInfo: null,
+            });
+            await idbManager.putData(
+              "settings",
+              "auth_token",
+              response.access_token,
+            );
+            await persistActiveAuthToCurrentServer();
+            await get().getUserInfo();
+            message.success("注册成功");
             return true;
           }
 
           message.error("注册失败");
           return false;
-        } catch (error) {
+        } catch (error: any) {
           console.error("Register error:", error);
-          message.error("注册失败，请稍后重试");
+          // 提取后端返回的具体错误信息
+          const errorMessage =
+            error.response?.data?.error ||
+            error.message ||
+            "注册失败，请稍后重试";
+          message.error(errorMessage);
           return false;
         }
       },
 
       requestResetCode: async (email) => {
         try {
-          const response = await authApi.getResetPasswordCodeApi({ email });
+          const response = await cloudAuthApi.requestPasswordReset({ email });
 
-          if (response && response.data.verification_token) {
-            set({ verificationToken: response.data.verification_token });
+          if (response?.resetToken) {
+            set({ verificationToken: response.resetToken });
             message.success("重置密码验证码已发送到您的邮箱");
-            return response.data.verification_token;
+            return response.resetToken;
           }
 
           message.error("发送验证码失败");
           return null;
-        } catch (error) {
+        } catch (error: any) {
           console.error("Request reset code error:", error);
-          message.error("发送验证码失败，请稍后重试");
+          // 提取后端返回的具体错误信息
+          const errorMessage =
+            error.response?.data?.error ||
+            error.message ||
+            "发送验证码失败，请稍后重试";
+          message.error(errorMessage);
           return null;
         }
       },
 
       resetPassword: async (data) => {
         try {
-          const response = await authApi.resetPasswordApi(data);
+          const response = await cloudAuthApi.confirmPasswordReset({
+            code: data.code,
+            email: data.email,
+            newPassword: data.new_password,
+            resetToken: data.verification_token,
+          });
 
-          if (response && response.message) {
+          if (response?.ok) {
             message.success("密码重置成功，请使用新密码登录");
             return true;
           }
 
           message.error("密码重置失败");
           return false;
-        } catch (error) {
+        } catch (error: any) {
           console.error("Reset password error:", error);
-          message.error("密码重置失败，请稍后重试");
+          // 提取后端返回的具体错误信息
+          const errorMessage =
+            error.response?.data?.error ||
+            error.message ||
+            "密码重置失败，请稍后重试";
+          message.error(errorMessage);
           return false;
         }
       },
 
-      getUserInfo: async () => {
+      getUserInfo: async (options) => {
         try {
           // Skip user info fetching if auth is not required
           if (!config.appConfig.requireAuth) {
-            return;
+            return true;
           }
 
-          const response = await authApi.getUserInfoApi();
+          const response = await authApi.getUserInfoApi({
+            timeoutMs: options?.timeoutMs,
+          });
 
           if (response) {
             set({
               userInfo: response,
               isLoggedIn: true, // Ensure user is marked as logged in when we get their info
             });
+            await persistActiveAuthToCurrentServer();
+            return true;
           }
-        } catch (error) {
+          return false;
+        } catch (error: any) {
           console.error("Get user info error:", error);
-          message.error("获取用户信息失败");
+          if (!options?.silent) {
+            const errorMessage =
+              error?.code === "ERR_NETWORK"
+                ? "无法连接当前服务器，请检查服务器入口配置"
+                : "获取用户信息失败";
+            message.error(errorMessage);
+          }
 
-          // If getting user info fails, user might not be authenticated
-          set({ isLoggedIn: false });
+          const isUnauthorized =
+            error?.response?.status === 401 || error?.response?.status === 403;
+          const isNetworkError = error?.code === "ERR_NETWORK";
+          const shouldClearSession =
+            isUnauthorized ||
+            (!options?.silent &&
+              !isNetworkError &&
+              !options?.preserveSessionOnNetworkError);
+
+          if (shouldClearSession) {
+            set({ isLoggedIn: false, userInfo: null, token: null });
+            delete myAxios.defaults.headers.common["Authorization"];
+            await idbManager.deleteData("settings", "auth_token");
+            await clearAuthSnapshotForProfile(
+              getActiveServerProfileIdFromStorage(),
+            );
+            await clearActiveRuntimeAuth();
+            return false;
+          }
+
+          return false;
         }
       },
     }),
