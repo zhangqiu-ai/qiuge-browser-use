@@ -342,51 +342,51 @@ export const getQuickLinks = (): LinkCard[] => [
 
 export const getReleaseHighlights = () => [
   {
-    version: "0.3.0",
+    version: "0.3.6",
     title: translate({
-      id: "site.release.v0300.title",
-      message: "全局聊天搜索与未读消息停靠栏上线",
+      id: "site.release.v0360.title",
+      message: "网站后台支持中英文切换，官网下载入口更顺手",
     }),
     description: translate({
-      id: "site.release.v0300.description",
+      id: "site.release.v0360.description",
       message:
-        "当前版本把最近一轮优化重心放到聊天体验，补齐会话与联系人搜索，以及更直接的未读消息访问入口。",
+        "网站后台补齐中英文切换、控制台分区整理和下载入口细节，官网与后台体验开始一起收口。",
     }),
   },
   {
-    version: "0.2.19",
+    version: "0.3.5",
     title: translate({
-      id: "site.release.v0219.title",
-      message: "文件工作台升级为更完整的应用内处理中心",
+      id: "site.release.v0350.title",
+      message: "云端管理后台与 AI 图片编辑同步上线",
     }),
     description: translate({
-      id: "site.release.v0219.description",
+      id: "site.release.v0350.description",
       message:
-        "快速预览扩展到 PDF、表格、Word、代码、JSON、图片和音视频，远端文件可先落到本地工作副本再回写。",
+        "云端管理后台、邮箱验证码流程和 AI 图片编辑链路一起落地，桌面端开始具备更完整的平台管理能力。",
     }),
   },
   {
-    version: "0.2.18",
+    version: "0.3.4",
     title: translate({
-      id: "site.release.v0218.title",
-      message: "工具工作区上线，双栏文件管理进入可生产使用阶段",
+      id: "site.release.v0340.title",
+      message: "AI 图片查看、标注与生产稳定性一起升级",
     }),
     description: translate({
-      id: "site.release.v0218.description",
+      id: "site.release.v0340.description",
       message:
-        "新增文件助手与局域网助手，补齐站点连接、拖放传输、目录浏览和快速预览。",
+        "AI 助手补齐图片画廊、轻量标注编辑与会话稳定性，文件工作区和官网发布链路也继续收敛。",
     }),
   },
   {
-    version: "0.2.17",
+    version: "0.3.3",
     title: translate({
-      id: "site.release.v0217.title",
-      message: "欢迎页与会话恢复让桌面启动更稳定",
+      id: "site.release.v0330.title",
+      message: "翻译 Agent 与桌面自动更新正式可用",
     }),
     description: translate({
-      id: "site.release.v0217.description",
+      id: "site.release.v0330.description",
       message:
-        "应用启动与服务器恢复路径收敛到欢迎页，重开软件时更容易回到上次使用上下文。",
+        "翻译 Agent、滑词翻译和桌面自动更新上线，AI 助手正式从聊天入口扩展成持续可用的工具工作台。",
     }),
   },
 ];

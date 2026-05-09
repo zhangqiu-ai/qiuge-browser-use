@@ -5,6 +5,7 @@ import { getCoreFeatures } from "@site/src/data/siteContent";
 
 export default function ProductPage() {
   const features = getCoreFeatures();
+  const featurePreview = features.slice(0, 3);
 
   return (
     <Layout
@@ -16,22 +17,51 @@ export default function ProductPage() {
       })}
     >
       <main className="qg-page">
-        <section className="qg-page-hero">
-          <div className="qg-container qg-stack-lg">
-            <span className="qg-kicker">
-              <Translate id="product.hero.kicker">Product</Translate>
-            </span>
-            <h1 className="qg-page-title">
-              <Translate id="product.hero.title">
-                当前版本的产品能力，以真实已实现范围为准
-              </Translate>
-            </h1>
-            <p className="qg-page-lead">
-              <Translate id="product.hero.description">
-                秋割助手当前并不追求“大而全”的泛办公叙事，而是先把制造业务团队最常用的工作台切换、
-                任务协同、对象管理、文件流转和授权边界打磨到可持续使用的桌面体验。
-              </Translate>
-            </p>
+        <section className="qg-page-hero qg-page-hero--split">
+          <div className="qg-container qg-page-hero__grid">
+            <div className="qg-page-hero__copy qg-stack-lg">
+              <span className="qg-kicker">
+                <Translate id="product.hero.kicker">Product</Translate>
+              </span>
+              <h1 className="qg-page-title">
+                <Translate id="product.hero.title">
+                  当前版本的产品能力，以真实已实现范围为准
+                </Translate>
+              </h1>
+              <p className="qg-page-lead">
+                <Translate id="product.hero.description">
+                  秋割助手当前并不追求“大而全”的泛办公叙事，而是先把制造业务团队最常用的工作台切换、
+                  任务协同、对象管理、文件流转和授权边界打磨到可持续使用的桌面体验。
+                </Translate>
+              </p>
+            </div>
+            <div className="qg-page-hero__visual">
+              <div className="qg-visual-card qg-visual-card--compact">
+                <div className="qg-window-bar">
+                  <span />
+                  <span />
+                  <span />
+                </div>
+                <img
+                  alt={translate({
+                    id: "product.hero.visualAlt",
+                    message: "Product capability overview illustration",
+                  })}
+                  className="qg-scene-image"
+                  src="/img/qiuge-hero-scene.svg"
+                />
+                <div className="qg-mini-grid">
+                  {featurePreview.map((feature) => (
+                    <div key={feature.title} className="qg-mini-card">
+                      <span className="qg-mini-card__label">
+                        {feature.eyebrow}
+                      </span>
+                      <strong>{feature.title}</strong>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 

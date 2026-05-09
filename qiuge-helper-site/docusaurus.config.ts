@@ -30,6 +30,12 @@ const windowsInstallerName = `QiuGe-Helper-Setup-${currentVersion}.exe`;
 const windowsDownloadUrl = `${downloadBaseUrl}/${windowsInstallerName}`;
 const windowsDownloadRelayPath = `/download/windows?version=${currentVersion}`;
 const releaseSlugByVersion: Record<string, string> = {
+  "0.3.6": "/updates/v0.3.6-admin-console-and-bilingual-site",
+  "0.3.5": "/updates/v0.3.5-cloud-admin-and-image-editing",
+  "0.3.4": "/updates/v0.3.4-ai-gallery-and-production-stability",
+  "0.3.3": "/updates/v0.3.3-translation-agent-and-auto-update",
+  "0.3.2": "/updates/v0.3.2-ai-workbench-and-translation",
+  "0.3.1": "/updates/v0.3.1-real-multimodel-chat",
   "0.3.0": "/updates/v0.3.0-chat-search-and-unread-dock",
   "0.2.19": "/updates/v0.2.19-file-workbench-upgrade",
   "0.2.18": "/updates/v0.2.18-tools-workspace",

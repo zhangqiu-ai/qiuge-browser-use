@@ -1,4 +1,4 @@
-import { ipcRenderer, contextBridge } from "electron";
+import { ipcRenderer, contextBridge, webUtils } from "electron";
 
 type RendererListener = Parameters<typeof ipcRenderer.on>[1];
 
@@ -49,4 +49,10 @@ contextBridge.exposeInMainWorld("ipcRenderer", {
 
   // You can expose other APTs you need here.
   // ...
+});
+
+contextBridge.exposeInMainWorld("fileSystem", {
+  getPathForFile(file: File) {
+    return webUtils.getPathForFile(file);
+  },
 });

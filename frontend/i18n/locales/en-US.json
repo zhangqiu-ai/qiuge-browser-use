@@ -711,6 +711,12 @@
         "symlink": "Link",
         "unknown": "Unknown"
       },
+      "diff": {
+        "legendLabel": "Local and remote file time differences",
+        "older": "Older",
+        "newer": "Newer",
+        "equal": "Same time"
+      },
       "preview": {
         "title": "Quick Look",
         "loadingText": "Loading preview content...",
@@ -837,6 +843,9 @@
         "download": "Download",
         "uploadTask": "Uploading {{name}} to remote host",
         "downloadTask": "Downloading {{name}} from remote host",
+        "currentUploadSummary": "Uploading {{count}} item(s) to remote...",
+        "currentDownloadSummary": "Downloading {{count}} item(s) to local...",
+        "cancelTransfer": "Cancel Transfer",
         "statuses": {
           "pending": "Pending",
           "running": "Running",
@@ -895,6 +904,7 @@
         "enterFileName": "Enter a file name",
         "enterNewName": "Enter a new name",
         "renameFailed": "Rename failed",
+        "droppedPathUnavailable": "{{count}} dropped entries could not expose a local path and were skipped",
         "confirmDelete": "Delete the selected {{count}} entries?",
         "confirmRemoteDeleteTitle": "Delete Remote Shared Files",
         "confirmRemoteDelete": "Remote files are shared. Deleting them can affect other users. Delete the selected {{count}} entries?",

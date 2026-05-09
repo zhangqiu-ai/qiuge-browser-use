@@ -1,10 +1,11 @@
 import Translate, { translate } from "@docusaurus/Translate";
 import Layout from "@theme/Layout";
 import { SiteGlyph } from "@site/src/components/SiteGlyph";
-import { getScenarioCards } from "@site/src/data/siteContent";
+import { getHeroSignals, getScenarioCards } from "@site/src/data/siteContent";
 
 export default function SolutionsPage() {
   const scenarios = getScenarioCards();
+  const heroSignals = getHeroSignals();
 
   return (
     <Layout
@@ -16,21 +17,42 @@ export default function SolutionsPage() {
       })}
     >
       <main className="qg-page">
-        <section className="qg-page-hero">
-          <div className="qg-container qg-stack-lg">
-            <span className="qg-kicker">
-              <Translate id="solutions.hero.kicker">Solutions</Translate>
-            </span>
-            <h1 className="qg-page-title">
-              <Translate id="solutions.hero.title">
-                更贴近制造业务现实约束的三类使用场景
-              </Translate>
-            </h1>
-            <p className="qg-page-lead">
-              <Translate id="solutions.hero.description">
-                当前版本最适合那些既需要任务和业务对象协同，又需要处理本地文件、远端站点、弱网络和桌面长期运行问题的团队。
-              </Translate>
-            </p>
+        <section className="qg-page-hero qg-page-hero--split">
+          <div className="qg-container qg-page-hero__grid">
+            <div className="qg-page-hero__copy qg-stack-lg">
+              <span className="qg-kicker">
+                <Translate id="solutions.hero.kicker">Solutions</Translate>
+              </span>
+              <h1 className="qg-page-title">
+                <Translate id="solutions.hero.title">
+                  更贴近制造业务现实约束的三类使用场景
+                </Translate>
+              </h1>
+              <p className="qg-page-lead">
+                <Translate id="solutions.hero.description">
+                  当前版本最适合那些既需要任务和业务对象协同，又需要处理本地文件、远端站点、弱网络和桌面长期运行问题的团队。
+                </Translate>
+              </p>
+            </div>
+            <div className="qg-page-hero__visual">
+              <div className="qg-visual-card qg-visual-card--compact">
+                <img
+                  alt={translate({
+                    id: "solutions.hero.visualAlt",
+                    message: "Solution fit illustration",
+                  })}
+                  className="qg-scene-image"
+                  src="/img/qiuge-file-flow.svg"
+                />
+                <div className="qg-signal-list qg-signal-list--stacked">
+                  {heroSignals.map((signal) => (
+                    <span key={signal} className="qg-signal-pill">
+                      {signal}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 

@@ -206,10 +206,11 @@ body.qg-admin-route-body [class*="localeDropdown"] {
 }
 
 .qg-page-hero {
-  padding: 80px 0 32px;
+  padding: 72px 0 28px;
 }
 
 .qg-hero__grid,
+.qg-page-hero__grid,
 .qg-story {
   display: grid;
   align-items: center;
@@ -218,6 +219,15 @@ body.qg-admin-route-body [class*="localeDropdown"] {
 
 .qg-hero__grid {
   grid-template-columns: minmax(0, 1.02fr) minmax(360px, 500px);
+}
+
+.qg-page-hero__grid {
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 420px);
+  align-items: start;
+}
+
+.qg-page-hero__copy {
+  min-width: 0;
 }
 
 .qg-story {
@@ -238,18 +248,23 @@ body.qg-admin-route-body [class*="localeDropdown"] {
 
 .qg-hero__title,
 .qg-page-title {
-  max-width: 980px;
   margin: 0;
   color: var(--color-text-secondary);
   font-family: var(--font-fh-total-display-regular);
-  font-size: clamp(64px, 9vw, 132px);
   font-weight: 400;
   letter-spacing: 0;
-  line-height: 0.82;
+}
+
+.qg-hero__title {
+  max-width: 860px;
+  font-size: clamp(56px, 7vw, 110px);
+  line-height: 0.86;
 }
 
 .qg-page-title {
-  font-size: clamp(56px, 7vw, 106px);
+  max-width: 760px;
+  font-size: clamp(34px, 5vw, 72px);
+  line-height: 0.92;
 }
 
 .qg-lead,
@@ -282,8 +297,13 @@ body.qg-admin-route-body [class*="localeDropdown"] {
   font-weight: 500;
 }
 
+.qg-signal-list--stacked {
+  gap: 10px;
+}
+
 .qg-hero__visual,
-.qg-story__visual {
+.qg-story__visual,
+.qg-page-hero__visual {
   display: flex;
   justify-content: center;
 }
@@ -300,7 +320,7 @@ body.qg-admin-route-body [class*="localeDropdown"] {
   border: 1px solid var(--color-border-light);
   border-radius: 6px;
   background: var(--color-surface-white);
-  box-shadow: var(--shadow-sm);
+  box-shadow: none;
 }
 
 .qg-visual-card,
@@ -308,6 +328,16 @@ body.qg-admin-route-body [class*="localeDropdown"] {
 .qg-cta {
   width: 100%;
   padding: 16px;
+}
+
+.qg-visual-card {
+  display: grid;
+  gap: 16px;
+}
+
+.qg-visual-card--compact {
+  gap: 14px;
+  padding: 18px;
 }
 
 .qg-window-bar {
@@ -353,6 +383,10 @@ body.qg-admin-route-body [class*="localeDropdown"] {
 .qg-visual-card .qg-mini-grid {
   margin-top: 12px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.qg-visual-card .qg-mini-grid > :only-child {
+  grid-column: 1 / -1;
 }
 
 .qg-mini-card,
@@ -469,6 +503,53 @@ body.qg-admin-route-body [class*="localeDropdown"] {
 .qg-card__icon svg {
   width: 20px;
   height: 20px;
+}
+
+.qg-artifact-card {
+  align-items: start;
+}
+
+.qg-artifact-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 100px;
+  background: var(--color-subtle-gray);
+  color: var(--color-blueprint-blue);
+}
+
+.qg-artifact-card__icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.qg-artifact-card__copy {
+  display: grid;
+  gap: 10px;
+}
+
+.qg-topic-panel {
+  gap: 10px;
+}
+
+.qg-topic-panel__item {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding: 12px;
+  border: 1px solid var(--color-border-light);
+  border-radius: 6px;
+  background: var(--color-page-canvas);
+}
+
+.qg-topic-panel__item strong {
+  color: var(--color-text-secondary);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.35;
 }
 
 .qg-list {
@@ -1223,6 +1304,7 @@ body.qg-admin-route-body [class*="localeDropdown"] {
 
 @media (width <= 1100px) {
   .qg-hero__grid,
+  .qg-page-hero__grid,
   .qg-story,
   .qg-story--reverse,
   .qg-card-grid--three,
@@ -1262,13 +1344,46 @@ body.qg-admin-route-body [class*="localeDropdown"] {
 
   .qg-hero,
   .qg-page-hero {
-    padding-top: 48px;
+    padding-top: 44px;
   }
 
   .qg-hero__title,
-  .qg-page-title,
   .qg-admin-auth__copy h1 {
-    font-size: clamp(48px, 17vw, 72px);
+    max-width: 320px;
+    font-size: clamp(34px, 11vw, 54px);
+    line-height: 0.94;
+  }
+
+  .qg-page-title {
+    max-width: 340px;
+    font-size: clamp(28px, 9.6vw, 42px);
+    line-height: 0.98;
+  }
+
+  .qg-page-lead,
+  .qg-lead {
+    font-size: 15px;
+  }
+
+  .qg-visual-card--compact,
+  .qg-card,
+  .qg-link-card,
+  .qg-faq-item,
+  .qg-timeline__item,
+  .qg-mini-card,
+  .qg-stat-card {
+    padding: 14px;
+  }
+
+  .qg-topic-panel__item {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .qg-artifact-card__icon,
+  .qg-topic-panel .qg-card__icon {
+    width: 44px;
+    height: 44px;
   }
 
   .qg-section {

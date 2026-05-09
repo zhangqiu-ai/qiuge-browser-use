@@ -711,6 +711,12 @@
         "symlink": "链接",
         "unknown": "未知"
       },
+      "diff": {
+        "legendLabel": "本地与远端文件时间差异",
+        "older": "较旧",
+        "newer": "较新",
+        "equal": "时间一致"
+      },
       "preview": {
         "title": "快速查看",
         "loadingText": "正在加载预览内容…",
@@ -837,6 +843,9 @@
         "download": "下载",
         "uploadTask": "正在上传 {{name}} 到远程主机",
         "downloadTask": "下载 {{name}} 从远程主机",
+        "currentUploadSummary": "正在上传 {{count}} 个文件到远端...",
+        "currentDownloadSummary": "正在下载 {{count}} 个文件到本地...",
+        "cancelTransfer": "取消传输",
         "statuses": {
           "pending": "等待中",
           "running": "传输中",
@@ -895,6 +904,7 @@
         "enterFileName": "请输入文件名",
         "enterNewName": "请输入新名称",
         "renameFailed": "重命名失败",
+        "droppedPathUnavailable": "{{count}} 个拖入条目无法读取本地路径，已跳过",
         "confirmDelete": "确定删除选中的 {{count}} 个条目吗？",
         "confirmRemoteDeleteTitle": "确认删除远端共享文件",
         "confirmRemoteDelete": "远端文件属于共享目录，删除后会影响其他用户。确定删除选中的 {{count}} 个条目吗？",

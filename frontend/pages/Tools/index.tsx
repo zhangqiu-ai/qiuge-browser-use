@@ -28,6 +28,7 @@ import {
   CloseOutlined,
   CodeOutlined,
   CopyOutlined,
+  DatabaseOutlined,
   DeleteOutlined,
   DesktopOutlined,
   EditOutlined,
@@ -78,6 +79,7 @@ import type {
   FileAssistantConnectionResult,
   FileAssistantGroup,
   FileAssistantSite,
+  FileEntryKind,
   LocalDriveItem,
   LocalEntry,
   LocalFavoriteItem,
@@ -383,9 +385,46 @@ const reconcileFileEntrySelection = <T extends LocalEntry | RemoteEntry>(
 
 type FilePanelKey = "local" | "remote";
 type FilePanelSortDirection = "asc" | "desc";
+type FileSyncDiffState = "older" | "newer" | "equal" | "none";
 type FilePanelSortState = {
   column: FileAssistantColumnKey;
   direction: FilePanelSortDirection;
+};
+type FileSyncDiffMaps = {
+  local: Map<string, FileSyncDiffState>;
+  remote: Map<string, FileSyncDiffState>;
+  hasComparableEntries: boolean;
+};
+type TransferAnimationSummary = {
+  direction: TransferQueueItem["direction"];
+  rootItemId: string;
+  count: number;
+  progress: number;
+  transferredBytes: number;
+  totalBytes?: number;
+};
+
+const FILE_SYNC_DIFF_TOLERANCE_MS = 60 * 1000;
+
+const parseEntryModifiedAt = (value?: string) => {
+  if (!value) {
+    return null;
+  }
+  const timestamp = Date.parse(value);
+  return Number.isNaN(timestamp) ? null : timestamp;
+};
+
+const clampTransferProgress = (value: number) =>
+  Math.min(100, Math.max(0, Math.round(value)));
+
+const getFileDiffCellClassName = (diffState?: FileSyncDiffState) => {
+  if (diffState === "older") {
+    return "tools-proto-table__cell-text--diff-older";
+  }
+  if (diffState === "newer") {
+    return "tools-proto-table__cell-text--diff-newer";
+  }
+  return "";
 };
 
 const getEntrySortValue = (
@@ -446,6 +485,139 @@ const sortFileEntries = <T extends LocalEntry | RemoteEntry>(
   [...entries].sort((left, right) =>
     compareFileEntries(left, right, sortState),
   );
+
+const buildFileSyncDiffMaps = (
+  localEntries: LocalEntry[],
+  remoteEntries: RemoteEntry[],
+): FileSyncDiffMaps => {
+  const local = new Map<string, FileSyncDiffState>();
+  const remote = new Map<string, FileSyncDiffState>();
+  const remoteFileByName = new Map(
+    remoteEntries
+      .filter((entry) => entry.kind === "file")
+      .map((entry) => [entry.name, entry] as const),
+  );
+  let hasComparableEntries = false;
+
+  localEntries.forEach((localEntry) => {
+    if (localEntry.kind !== "file") {
+      return;
+    }
+
+    const remoteEntry = remoteFileByName.get(localEntry.name);
+    if (!remoteEntry) {
+      return;
+    }
+
+    const localModifiedAt = parseEntryModifiedAt(localEntry.modifiedAt);
+    const remoteModifiedAt = parseEntryModifiedAt(remoteEntry.modifiedAt);
+    if (localModifiedAt === null || remoteModifiedAt === null) {
+      return;
+    }
+
+    hasComparableEntries = true;
+    const diff = localModifiedAt - remoteModifiedAt;
+    if (Math.abs(diff) <= FILE_SYNC_DIFF_TOLERANCE_MS) {
+      local.set(localEntry.path, "equal");
+      remote.set(remoteEntry.path, "equal");
+      return;
+    }
+
+    if (diff < 0) {
+      local.set(localEntry.path, "older");
+      remote.set(remoteEntry.path, "newer");
+      return;
+    }
+
+    local.set(localEntry.path, "newer");
+    remote.set(remoteEntry.path, "older");
+  });
+
+  return { local, remote, hasComparableEntries };
+};
+
+const getTransferRootItem = (
+  item: TransferQueueItem,
+  itemById: Map<string, TransferQueueItem>,
+) => {
+  let rootItem = item;
+  const visitedIds = new Set<string>();
+
+  while (rootItem.parentId && !visitedIds.has(rootItem.id)) {
+    visitedIds.add(rootItem.id);
+    const parentItem = itemById.get(rootItem.parentId);
+    if (!parentItem) {
+      break;
+    }
+    rootItem = parentItem;
+  }
+
+  return rootItem;
+};
+
+const buildTransferAnimationSummary = (
+  queueItems: TransferQueueItem[],
+): TransferAnimationSummary | null => {
+  const itemById = new Map(queueItems.map((item) => [item.id, item] as const));
+  const runningItems = queueItems.filter((item) => item.status === "running");
+
+  if (!runningItems.length) {
+    return null;
+  }
+
+  const rootById = new Map<string, TransferQueueItem>();
+  runningItems.forEach((item) => {
+    const rootItem = getTransferRootItem(item, itemById);
+    rootById.set(rootItem.id, rootItem);
+  });
+
+  const runningRoots = Array.from(rootById.values()).sort((left, right) =>
+    (right.updatedAt || right.createdAt).localeCompare(
+      left.updatedAt || left.createdAt,
+    ),
+  );
+  const activeRoot = runningRoots[0];
+  if (!activeRoot) {
+    return null;
+  }
+
+  const activeRoots = runningRoots.filter(
+    (item) => item.direction === activeRoot.direction,
+  );
+  const activeRootIds = new Set(activeRoots.map((item) => item.id));
+  const progressFiles = queueItems.filter((item) => {
+    if (item.direction !== activeRoot.direction || item.itemType !== "file") {
+      return false;
+    }
+    const rootItem = getTransferRootItem(item, itemById);
+    return activeRootIds.has(rootItem.id) && item.totalBytes;
+  });
+  const progressItems = progressFiles.length ? progressFiles : activeRoots;
+  const transferredBytes = progressItems.reduce(
+    (total, item) => total + Math.max(0, item.transferredBytes || 0),
+    0,
+  );
+  const totalBytes = progressItems.reduce(
+    (total, item) => total + Math.max(0, item.totalBytes || 0),
+    0,
+  );
+  const progress =
+    totalBytes > 0
+      ? clampTransferProgress((transferredBytes / totalBytes) * 100)
+      : clampTransferProgress(
+          activeRoots.reduce((total, item) => total + (item.progress || 0), 0) /
+            Math.max(1, activeRoots.length),
+        );
+
+  return {
+    direction: activeRoot.direction,
+    rootItemId: activeRoot.id,
+    count: Math.max(1, activeRoots.length),
+    progress,
+    transferredBytes,
+    totalBytes: totalBytes > 0 ? totalBytes : undefined,
+  };
+};
 
 type ActivePaneKey = "local" | "remote" | "favorite";
 type PreviewMode = "native-quick-look" | "modal";
@@ -935,6 +1107,7 @@ type InlineRenameTarget =
       pane: FilePanelKey;
       path: string;
       originalName: string;
+      kind: FileEntryKind;
     }
   | {
       scope: "favorite";
@@ -945,7 +1118,14 @@ type InlineRenameTarget =
       scope: "preview-directory";
       path: string;
       originalName: string;
+      kind: FileEntryKind;
     };
+
+type FilePanelSelectionEvent = {
+  ctrlKey?: boolean;
+  metaKey?: boolean;
+  shiftKey?: boolean;
+};
 
 type PathInputContextMenuState = {
   x: number;
@@ -996,6 +1176,19 @@ type TransferConflictPromptState = {
   remainingCount: number;
 };
 
+const getInlineRenameSelectionEnd = (name: string, kind?: FileEntryKind) => {
+  if (!kind || kind === "directory") {
+    return name.length;
+  }
+
+  const lastDotIndex = name.lastIndexOf(".");
+  if (lastDotIndex <= 0 || lastDotIndex === name.length - 1) {
+    return name.length;
+  }
+
+  return lastDotIndex;
+};
+
 const parseInternalTransferPayload = (
   payload: string,
 ): InternalTransferDragPayload | null => {
@@ -1011,34 +1204,60 @@ const parseInternalTransferPayload = (
   }
 };
 
-const getDroppedLocalEntries = (dataTransfer: DataTransfer) =>
-  Array.from(dataTransfer.items || [])
-    .map((item) => {
-      const entry = (
-        item as DataTransferItem & {
-          webkitGetAsEntry?: () => {
-            isDirectory: boolean;
-            isFile: boolean;
-          } | null;
-        }
-      ).webkitGetAsEntry?.();
-      const file = item.getAsFile() as (File & { path?: string }) | null;
+const getDroppedLocalEntries = (dataTransfer: DataTransfer) => {
+  let skippedCount = 0;
+  const readFilePath = (file: File & { path?: string }) =>
+    window.fileSystem?.getPathForFile(file) || file.path || "";
+  const createEntry = (
+    file: File & { path?: string },
+    entry?: { isDirectory: boolean; isFile: boolean } | null,
+  ) => {
+    const filePath = readFilePath(file);
+    if (!filePath) {
+      skippedCount += 1;
+      return null;
+    }
 
-      if (!file?.path) {
-        return null;
-      }
+    return {
+      name: file.name || getPathLeafName(filePath),
+      path: filePath,
+      kind: entry?.isDirectory
+        ? "directory"
+        : entry?.isFile
+          ? "file"
+          : "unknown",
+    } satisfies Pick<LocalEntry, "name" | "path" | "kind">;
+  };
 
-      return {
-        name: file.name || getPathLeafName(file.path),
-        path: file.path,
-        kind: entry?.isDirectory
-          ? "directory"
-          : entry?.isFile
-            ? "file"
-            : "unknown",
-      } satisfies Pick<LocalEntry, "name" | "path" | "kind">;
-    })
-    .filter(Boolean) as Array<Pick<LocalEntry, "name" | "path" | "kind">>;
+  const items = Array.from(dataTransfer.items || []);
+  const entries = items.length
+    ? items
+        .map((item) => {
+          if (item.kind !== "file") {
+            return null;
+          }
+          const entry = (
+            item as DataTransferItem & {
+              webkitGetAsEntry?: () => {
+                isDirectory: boolean;
+                isFile: boolean;
+              } | null;
+            }
+          ).webkitGetAsEntry?.();
+          const file = item.getAsFile() as (File & { path?: string }) | null;
+
+          return file ? createEntry(file, entry) : null;
+        })
+        .filter(Boolean)
+    : Array.from(dataTransfer.files || [])
+        .map((file) => createEntry(file as File & { path?: string }))
+        .filter(Boolean);
+
+  return {
+    entries: entries as Array<Pick<LocalEntry, "name" | "path" | "kind">>,
+    skippedCount,
+  };
+};
 
 const dataTransferHasType = (dataTransfer: DataTransfer, mimeType: string) =>
   Array.from(dataTransfer.types || []).includes(mimeType);
@@ -1170,6 +1389,10 @@ export const Tools = () => {
   const [selectedRemoteEntries, setSelectedRemoteEntries] = useState<
     RemoteEntry[]
   >([]);
+  const selectionAnchorPathsRef = useRef<Record<FilePanelKey, string | null>>({
+    local: null,
+    remote: null,
+  });
   const [selectedFavoriteId, setSelectedFavoriteId] = useState<string | null>(
     null,
   );
@@ -1380,8 +1603,19 @@ export const Tools = () => {
     }
 
     window.requestAnimationFrame(() => {
-      inlineRenameInputRef.current?.focus();
-      inlineRenameInputRef.current?.select();
+      const input = inlineRenameInputRef.current;
+      if (!input) {
+        return;
+      }
+      const selectionEnd =
+        inlineRenameTarget.scope === "favorite"
+          ? inlineRenameTarget.originalName.length
+          : getInlineRenameSelectionEnd(
+              inlineRenameTarget.originalName,
+              inlineRenameTarget.kind,
+            );
+      input.focus();
+      input.setSelectionRange(0, selectionEnd);
     });
   }, [inlineRenameTarget]);
 
@@ -1534,6 +1768,26 @@ export const Tools = () => {
         ),
       ),
     [queueItems],
+  );
+
+  const lanFileDiffMaps = useMemo(
+    () =>
+      activeTool === "lan-assistant" && connectionState?.connected
+        ? buildFileSyncDiffMaps(localEntries, remoteEntries)
+        : {
+            local: new Map<string, FileSyncDiffState>(),
+            remote: new Map<string, FileSyncDiffState>(),
+            hasComparableEntries: false,
+          },
+    [activeTool, connectionState?.connected, localEntries, remoteEntries],
+  );
+
+  const transferAnimationSummary = useMemo(
+    () =>
+      activeTool === "lan-assistant"
+        ? buildTransferAnimationSummary(queueItems)
+        : null,
+    [activeTool, queueItems],
   );
 
   const filteredFavorites = useMemo(
@@ -2427,6 +2681,7 @@ export const Tools = () => {
         setLanAssistantSyncBrowseEnabled(false);
         await loadLocal(localPathRef.current || undefined);
         setRemoteEntries([]);
+        selectionAnchorPathsRef.current.remote = null;
         setConnectionState((current) => ({
           connected: false,
           localPath: current?.localPath || localPathRef.current,
@@ -2504,6 +2759,7 @@ export const Tools = () => {
 
   useEffect(() => {
     resetNavigationStacks();
+    selectionAnchorPathsRef.current = { local: null, remote: null };
     setSelectedLocalEntries([]);
     setSelectedRemoteEntries([]);
     void refreshPanels();
@@ -2628,6 +2884,7 @@ export const Tools = () => {
       return;
     }
 
+    selectionAnchorPathsRef.current.local = matchedEntry.path;
     setSelectedLocalEntries([matchedEntry]);
     setActivePane("local");
     pendingFavoriteRevealRef.current = null;
@@ -2646,6 +2903,7 @@ export const Tools = () => {
       return;
     }
 
+    selectionAnchorPathsRef.current.remote = matchedEntry.path;
     setSelectedRemoteEntries([matchedEntry]);
     setActivePane("remote");
     pendingRemoteRevealRef.current = null;
@@ -2901,6 +3159,7 @@ export const Tools = () => {
     );
     setLanAssistantSyncBrowseEnabled(false);
     setRemoteEntries([]);
+    selectionAnchorPathsRef.current.remote = null;
     setSelectedRemoteEntries([]);
     message.success(t("tools.fileAssistant.messages.disconnected"));
   };
@@ -3328,13 +3587,63 @@ export const Tools = () => {
   };
 
   const handleSelectEntries = <T extends LocalEntry | RemoteEntry>(
+    target: FilePanelKey,
+    visibleEntries: T[],
     currentSelection: T[],
     setter: (entries: T[]) => void,
     entry: T,
-    event?: { ctrlKey?: boolean; metaKey?: boolean },
+    event?: FilePanelSelectionEvent,
   ) => {
-    const isMultiSelect = Boolean(event?.ctrlKey || event?.metaKey);
-    if (!isMultiSelect) {
+    const isToggleSelect = Boolean(event?.ctrlKey || event?.metaKey);
+    const isRangeSelect = Boolean(event?.shiftKey);
+
+    if (isRangeSelect) {
+      let anchorPath = selectionAnchorPathsRef.current[target];
+      if (
+        !anchorPath ||
+        !visibleEntries.some((item) => item.path === anchorPath)
+      ) {
+        anchorPath =
+          currentSelection[currentSelection.length - 1]?.path || entry.path;
+      }
+
+      const anchorIndex = visibleEntries.findIndex(
+        (item) => item.path === anchorPath,
+      );
+      const entryIndex = visibleEntries.findIndex(
+        (item) => item.path === entry.path,
+      );
+
+      if (anchorIndex === -1 || entryIndex === -1) {
+        selectionAnchorPathsRef.current[target] = entry.path;
+        setter([entry]);
+        return;
+      }
+
+      const start = Math.min(anchorIndex, entryIndex);
+      const end = Math.max(anchorIndex, entryIndex);
+      const rangeEntries = visibleEntries.slice(start, end + 1);
+      if (isToggleSelect) {
+        const selectedByPath = new Map(
+          currentSelection.map((item) => [item.path, item]),
+        );
+        for (const rangeEntry of rangeEntries) {
+          selectedByPath.set(rangeEntry.path, rangeEntry);
+        }
+        const visiblePaths = new Set(visibleEntries.map((item) => item.path));
+        setter(
+          Array.from(selectedByPath.values()).filter((item) =>
+            visiblePaths.has(item.path),
+          ),
+        );
+      } else {
+        setter(rangeEntries);
+      }
+      return;
+    }
+
+    selectionAnchorPathsRef.current[target] = entry.path;
+    if (!isToggleSelect) {
       setter([entry]);
       return;
     }
@@ -3348,12 +3657,14 @@ export const Tools = () => {
 
   const preserveContextSelection = useCallback(
     <T extends LocalEntry | RemoteEntry>(
+      target: FilePanelKey,
       currentSelection: T[],
       setter: (entries: T[]) => void,
       entry: T,
     ) => {
       const exists = currentSelection.some((item) => item.path === entry.path);
       if (!exists) {
+        selectionAnchorPathsRef.current[target] = entry.path;
         setter([entry]);
       }
     },
@@ -3385,6 +3696,7 @@ export const Tools = () => {
       } else {
         setSelectedRemoteEntries(selected as RemoteEntry[]);
       }
+      selectionAnchorPathsRef.current[target] = selected[0]?.path || null;
     },
     [filteredLocalEntries, filteredRemoteEntries],
   );
@@ -3568,6 +3880,7 @@ export const Tools = () => {
           pane: target,
           path: selected.path,
           originalName: selected.name,
+          kind: selected.kind,
         },
         selected.name,
       );
@@ -3592,6 +3905,10 @@ export const Tools = () => {
         onClick={(event) => event.stopPropagation()}
         onMouseDown={(event) => event.stopPropagation()}
         onDoubleClick={(event) => event.stopPropagation()}
+        onDragStart={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+        }}
         onBlur={() => void submitInlineRename()}
         onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
           if (event.key === "Enter") {
@@ -3649,9 +3966,11 @@ export const Tools = () => {
           );
           if (target === "local") {
             await loadLocal(localPathRef.current || undefined);
+            selectionAnchorPathsRef.current.local = null;
             setSelectedLocalEntries([]);
           } else {
             await loadRemote(remotePathRef.current || undefined);
+            selectionAnchorPathsRef.current.remote = null;
             setSelectedRemoteEntries([]);
           }
         },
@@ -4056,9 +4375,11 @@ export const Tools = () => {
         }
         if (target === "local") {
           await loadLocal(localPathRef.current || undefined);
+          selectionAnchorPathsRef.current.local = null;
           setSelectedLocalEntries([]);
         } else {
           await loadRemote(remotePathRef.current || undefined);
+          selectionAnchorPathsRef.current.remote = null;
           setSelectedRemoteEntries([]);
         }
         message.success(t("tools.fileAssistant.messages.moveCompleted"));
@@ -4387,13 +4708,22 @@ export const Tools = () => {
         }
       }
 
-      const externalEntries = getDroppedLocalEntries(event.dataTransfer);
+      const { entries: externalEntries, skippedCount } = getDroppedLocalEntries(
+        event.dataTransfer,
+      );
 
       externalEntries.forEach((entry) => handleAddFavorite(entry));
       if (externalEntries.length > 0) {
         message.success(
           t("tools.fileAssistant.favorites.messages.added", {
             count: externalEntries.length,
+          }),
+        );
+      }
+      if (skippedCount > 0) {
+        message.warning(
+          t("tools.fileAssistant.messages.droppedPathUnavailable", {
+            count: skippedCount,
           }),
         );
       }
@@ -4448,7 +4778,9 @@ export const Tools = () => {
         }
       }
 
-      const externalEntries = getDroppedLocalEntries(event.dataTransfer);
+      const { entries: externalEntries, skippedCount } = getDroppedLocalEntries(
+        event.dataTransfer,
+      );
       externalEntries.forEach((entry) =>
         addFileAssistantFavorite({
           name: entry.name,
@@ -4461,6 +4793,13 @@ export const Tools = () => {
         message.success(
           t("tools.fileAssistant.favorites.messages.added", {
             count: externalEntries.length,
+          }),
+        );
+      }
+      if (skippedCount > 0) {
+        message.warning(
+          t("tools.fileAssistant.messages.droppedPathUnavailable", {
+            count: skippedCount,
           }),
         );
       }
@@ -4919,6 +5258,7 @@ export const Tools = () => {
         scope: "preview-directory",
         path: selectedEntry.path,
         originalName: selectedEntry.name,
+        kind: selectedEntry.kind,
       },
       selectedEntry.name,
     );
@@ -5096,12 +5436,21 @@ export const Tools = () => {
         }
       }
 
-      const externalEntries = getDroppedLocalEntries(event.dataTransfer);
+      const { entries: externalEntries, skippedCount } = getDroppedLocalEntries(
+        event.dataTransfer,
+      );
       if (externalEntries.length > 0) {
         await enqueueUploadEntries(externalEntries);
       }
+      if (skippedCount > 0) {
+        message.warning(
+          t("tools.fileAssistant.messages.droppedPathUnavailable", {
+            count: skippedCount,
+          }),
+        );
+      }
     },
-    [enqueueUploadEntries, fileAssistantFavorites],
+    [enqueueUploadEntries, fileAssistantFavorites, t],
   );
 
   const handlePanelContextMenu = useCallback(
@@ -5535,6 +5884,7 @@ export const Tools = () => {
 
       event.preventDefault();
       if (activePane === "local") {
+        selectionAnchorPathsRef.current.local = matchedEntry.path;
         setSelectedLocalEntries([matchedEntry as LocalEntry]);
         localEntryRowRefsRef.current[matchedEntry.path]?.scrollIntoView({
           block: "center",
@@ -5543,6 +5893,7 @@ export const Tools = () => {
         return;
       }
 
+      selectionAnchorPathsRef.current.remote = matchedEntry.path;
       setSelectedRemoteEntries([matchedEntry as RemoteEntry]);
       remoteEntryRowRefsRef.current[matchedEntry.path]?.scrollIntoView({
         block: "center",
@@ -6748,6 +7099,78 @@ export const Tools = () => {
     );
   };
 
+  const getTransferSummaryText = (summary: TransferAnimationSummary) =>
+    t(
+      summary.direction === "upload"
+        ? "tools.fileAssistant.queue.currentUploadSummary"
+        : "tools.fileAssistant.queue.currentDownloadSummary",
+      { count: summary.count },
+    );
+
+  const getTransferProgressText = (summary: TransferAnimationSummary) => {
+    if (!summary.totalBytes) {
+      return `${summary.progress}%`;
+    }
+
+    return `${summary.progress}% (${formatBytes(summary.transferredBytes)} / ${formatBytes(summary.totalBytes)})`;
+  };
+
+  const handleCancelTransferSummary = async (
+    summary: TransferAnimationSummary,
+  ) => {
+    await fileAssistantIpc.cancelQueueItem(summary.rootItemId);
+    await loadQueue();
+  };
+
+  const renderFileDiffLegend = () => (
+    <div
+      className="tools-proto-diff-legend"
+      aria-label={t("tools.fileAssistant.diff.legendLabel")}
+    >
+      <span className="tools-proto-diff-legend__item">
+        <span className="tools-proto-diff-legend__dot tools-proto-diff-legend__dot--older" />
+        {t("tools.fileAssistant.diff.older")}
+      </span>
+      <span className="tools-proto-diff-legend__item">
+        <span className="tools-proto-diff-legend__dot tools-proto-diff-legend__dot--newer" />
+        {t("tools.fileAssistant.diff.newer")}
+      </span>
+      <span className="tools-proto-diff-legend__item">
+        <span className="tools-proto-diff-legend__dot tools-proto-diff-legend__dot--equal" />
+        {t("tools.fileAssistant.diff.equal")}
+      </span>
+    </div>
+  );
+
+  const renderTransferAnimation = (summary: TransferAnimationSummary) => (
+    <div
+      className={`tools-proto-transfer-float tools-proto-transfer-float--${summary.direction}`}
+      role="status"
+      aria-live="polite"
+    >
+      <div className="tools-proto-transfer-float__title">
+        {getTransferSummaryText(summary)}
+      </div>
+      <div className="tools-proto-transfer-float__route" aria-hidden="true">
+        <span className="tools-proto-transfer-float__device tools-proto-transfer-float__device--local">
+          <DesktopOutlined />
+        </span>
+        <span className="tools-proto-transfer-float__track">
+          <span />
+        </span>
+        <span className="tools-proto-transfer-float__device tools-proto-transfer-float__device--remote">
+          <DatabaseOutlined />
+        </span>
+      </div>
+      <div className="tools-proto-transfer-float__progress-text">
+        {getTransferProgressText(summary)}
+      </div>
+      <div className="tools-proto-transfer-progress">
+        <span style={{ width: `${summary.progress}%` }} />
+      </div>
+    </div>
+  );
+
   const renderFilePanel = ({
     title,
     icon,
@@ -6779,6 +7202,8 @@ export const Tools = () => {
     headerActions,
     emptyState,
     emptyPathAction,
+    entryDiffStates,
+    showDiffLegend = false,
   }: {
     title: string;
     icon: ReactNode;
@@ -6798,7 +7223,7 @@ export const Tools = () => {
     onPathSegmentClick?: (path: string) => Promise<void> | void;
     onRowSelect: (
       entry: LocalEntry | RemoteEntry,
-      event?: { ctrlKey?: boolean; metaKey?: boolean },
+      event?: FilePanelSelectionEvent,
     ) => void;
     onRowContextMenu: (
       entry: LocalEntry | RemoteEntry,
@@ -6826,6 +7251,8 @@ export const Tools = () => {
       label: string;
       onClick: () => void;
     };
+    entryDiffStates?: Map<string, FileSyncDiffState>;
+    showDiffLegend?: boolean;
   }) => {
     const isExpanded = expandedPane === target;
     const isCollapsed = expandedPane && expandedPane !== target;
@@ -7128,6 +7555,8 @@ export const Tools = () => {
             <tbody>
               {entries.map((entry) => {
                 const isSelected = selectionPaths.includes(entry.path);
+                const diffState = entryDiffStates?.get(entry.path) || "none";
+                const diffCellClassName = getFileDiffCellClassName(diffState);
                 const isRenamingEntry =
                   inlineRenameTarget?.scope === "file-panel" &&
                   inlineRenameTarget.pane === target &&
@@ -7147,7 +7576,7 @@ export const Tools = () => {
                       }
                     }}
                     className={isSelected ? "is-selected" : ""}
-                    draggable={enableRowDrag}
+                    draggable={enableRowDrag && !isRenamingEntry}
                     onClick={(event) => {
                       if (isDragSelectingRef.current) {
                         return;
@@ -7158,7 +7587,14 @@ export const Tools = () => {
                     onDoubleClick={() => {
                       void onRowOpen(entry);
                     }}
-                    onDragStart={(event) => onRowDragStart?.(entry, event)}
+                    onDragStart={(event) => {
+                      if (isRenamingEntry) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        return;
+                      }
+                      onRowDragStart?.(entry, event);
+                    }}
                     onDragOver={(event) => {
                       if (entry.kind !== "directory") return;
                       if (
@@ -7209,7 +7645,7 @@ export const Tools = () => {
                     </td>
                     <td className="tools-proto-table__cell tools-proto-table__cell--modifiedAt">
                       <span
-                        className="tools-proto-table__cell-text"
+                        className={`tools-proto-table__cell-text ${diffCellClassName}`}
                         title={formatDateTime(entry.modifiedAt)}
                       >
                         {formatDateTime(entry.modifiedAt)}
@@ -7217,7 +7653,7 @@ export const Tools = () => {
                     </td>
                     <td className="tools-proto-table__cell tools-proto-table__cell--size is-right">
                       <span
-                        className="tools-proto-table__cell-text"
+                        className={`tools-proto-table__cell-text ${diffCellClassName}`}
                         title={getEntrySizeLabel(entry)}
                       >
                         {getEntrySizeLabel(entry)}
@@ -7243,6 +7679,7 @@ export const Tools = () => {
                 </div>
               )
             : null}
+          {showDiffLegend ? renderFileDiffLegend() : null}
           {dragSelection?.target === target ? (
             <div
               className="tools-proto-selection-marquee"
@@ -7290,7 +7727,7 @@ export const Tools = () => {
           } ${isSelected ? "is-selected" : ""} ${
             draggingFavoriteId === favorite.id ? "is-dragging" : ""
           } ${favoriteDropTargetId === favorite.id ? "is-drop-target" : ""}`}
-          draggable={isAvailable}
+          draggable={isAvailable && !isRenamingFavorite}
           title={[
             displayName,
             favorite.sourcePath,
@@ -7318,6 +7755,11 @@ export const Tools = () => {
             });
           }}
           onDragStart={(event) => {
+            if (isRenamingFavorite) {
+              event.preventDefault();
+              event.stopPropagation();
+              return;
+            }
             setActivePane("favorite");
             setSelectedFavoriteId(favorite.id);
             setDraggingFavoriteId(favorite.id);
@@ -8604,6 +9046,8 @@ export const Tools = () => {
               },
               onRowSelect: (entry, event) =>
                 handleSelectEntries(
+                  "local",
+                  filteredLocalEntries,
                   selectedLocalEntries,
                   setSelectedLocalEntries,
                   entry as LocalEntry,
@@ -8613,6 +9057,7 @@ export const Tools = () => {
                 event.preventDefault();
                 setActivePane("local");
                 preserveContextSelection(
+                  "local",
                   selectedLocalEntries,
                   setSelectedLocalEntries,
                   entry as LocalEntry,
@@ -8712,6 +9157,8 @@ export const Tools = () => {
               },
               onRowSelect: (entry, event) =>
                 handleSelectEntries(
+                  "local",
+                  filteredLocalEntries,
                   selectedLocalEntries,
                   setSelectedLocalEntries,
                   entry as LocalEntry,
@@ -8721,6 +9168,7 @@ export const Tools = () => {
                 event.preventDefault();
                 setActivePane("local");
                 preserveContextSelection(
+                  "local",
                   selectedLocalEntries,
                   setSelectedLocalEntries,
                   entry as LocalEntry,
@@ -8794,6 +9242,8 @@ export const Tools = () => {
               },
               onRowDrop: (entry, event) =>
                 void handleDirectoryRowDrop("local", entry, event),
+              entryDiffStates: lanFileDiffMaps.local,
+              showDiffLegend: lanFileDiffMaps.hasComparableEntries,
             })}
             <div
               className={`tools-proto__favorites-resizer ${
@@ -8825,6 +9275,8 @@ export const Tools = () => {
               },
               onRowSelect: (entry, event) =>
                 handleSelectEntries(
+                  "remote",
+                  filteredRemoteEntries,
                   selectedRemoteEntries,
                   setSelectedRemoteEntries,
                   entry as RemoteEntry,
@@ -8834,6 +9286,7 @@ export const Tools = () => {
                 event.preventDefault();
                 setActivePane("remote");
                 preserveContextSelection(
+                  "remote",
                   selectedRemoteEntries,
                   setSelectedRemoteEntries,
                   entry as RemoteEntry,
@@ -8921,7 +9374,12 @@ export const Tools = () => {
               },
               onRowDrop: (entry, event) =>
                 void handleDirectoryRowDrop("remote", entry, event),
+              entryDiffStates: lanFileDiffMaps.remote,
+              showDiffLegend: lanFileDiffMaps.hasComparableEntries,
             })}
+            {transferAnimationSummary
+              ? renderTransferAnimation(transferAnimationSummary)
+              : null}
           </div>
         )}
 
@@ -8931,25 +9389,57 @@ export const Tools = () => {
               lanAssistantQueueCollapsed ? "is-collapsed" : ""
             }`}
           >
-            <button
-              type="button"
-              className="tools-proto-queue__header tools-proto-queue__header-button"
-              onClick={() =>
-                setLanAssistantQueueCollapsed(!lanAssistantQueueCollapsed)
-              }
-              aria-expanded={!lanAssistantQueueCollapsed}
-              title={
-                lanAssistantQueueCollapsed
-                  ? t("tools.fileAssistant.queue.expand")
-                  : t("tools.fileAssistant.queue.collapse")
-              }
-            >
-              <div className="tools-proto-queue__title">
-                <ClockCircleFilled />
-                <span>{t("tools.fileAssistant.queue.title")}</span>
-                <em>{sortedQueueItems.length}</em>
-              </div>
-            </button>
+            <header className="tools-proto-queue__header">
+              <button
+                type="button"
+                className="tools-proto-queue__toggle"
+                onClick={() =>
+                  setLanAssistantQueueCollapsed(!lanAssistantQueueCollapsed)
+                }
+                aria-expanded={!lanAssistantQueueCollapsed}
+                title={
+                  lanAssistantQueueCollapsed
+                    ? t("tools.fileAssistant.queue.expand")
+                    : t("tools.fileAssistant.queue.collapse")
+                }
+              >
+                <span className="tools-proto-queue__title">
+                  <ClockCircleFilled />
+                  <span>{t("tools.fileAssistant.queue.title")}</span>
+                  <em>{sortedQueueItems.length}</em>
+                </span>
+              </button>
+
+              {transferAnimationSummary ? (
+                <div className="tools-proto-queue__summary" aria-live="polite">
+                  <span className="tools-proto-queue__summary-text">
+                    {getTransferSummaryText(transferAnimationSummary)}
+                  </span>
+                  <div className="tools-proto-transfer-progress tools-proto-transfer-progress--queue">
+                    <span
+                      style={{
+                        width: `${transferAnimationSummary.progress}%`,
+                      }}
+                    />
+                  </div>
+                  <span className="tools-proto-queue__summary-progress">
+                    {transferAnimationSummary.progress}%
+                  </span>
+                </div>
+              ) : null}
+
+              {transferAnimationSummary ? (
+                <button
+                  type="button"
+                  className="tools-proto-text-button tools-proto-text-button--danger tools-proto-queue__cancel"
+                  onClick={() =>
+                    void handleCancelTransferSummary(transferAnimationSummary)
+                  }
+                >
+                  {t("tools.fileAssistant.queue.cancelTransfer")}
+                </button>
+              ) : null}
+            </header>
 
             {!lanAssistantQueueCollapsed ? (
               <div
@@ -9492,6 +9982,7 @@ export const Tools = () => {
                           pane: "local",
                           path: localEntry.path,
                           originalName: localEntry.name,
+                          kind: localEntry.kind,
                         },
                         localEntry.name,
                       );
@@ -9606,6 +10097,7 @@ export const Tools = () => {
                       pane: "remote",
                       path: remoteEntry.path,
                       originalName: remoteEntry.name,
+                      kind: remoteEntry.kind,
                     },
                     remoteEntry.name,
                   );

@@ -2,6 +2,7 @@ import Translate, { translate } from "@docusaurus/Translate";
 import Link from "@docusaurus/Link";
 import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
 import Layout from "@theme/Layout";
+import { SiteGlyph } from "@site/src/components/SiteGlyph";
 import {
   getReleaseHighlights,
   type SiteCustomFields,
@@ -38,22 +39,65 @@ export default function DownloadPage() {
       })}
     >
       <main className="qg-page">
-        <section className="qg-page-hero">
-          <div className="qg-container qg-stack-lg">
-            <span className="qg-kicker">
-              <Translate id="download.hero.kicker">Download</Translate>
-            </span>
-            <h1 className="qg-page-title">
-              <Translate id="download.hero.title">
-                当前主交付产物是 Windows 安装包
-              </Translate>
-            </h1>
-            <p className="qg-page-lead">
-              <Translate id="download.hero.description">
-                官网首版把 Windows
-                下载放在首要位置。版本号与安装包命名直接跟随主仓库发布事实，不单独维护第二套版本体系。
-              </Translate>
-            </p>
+        <section className="qg-page-hero qg-page-hero--split">
+          <div className="qg-container qg-page-hero__grid">
+            <div className="qg-page-hero__copy qg-stack-lg">
+              <span className="qg-kicker">
+                <Translate id="download.hero.kicker">Download</Translate>
+              </span>
+              <h1 className="qg-page-title">
+                <Translate id="download.hero.title">
+                  当前主交付产物是 Windows 安装包
+                </Translate>
+              </h1>
+              <p className="qg-page-lead">
+                <Translate id="download.hero.description">
+                  官网首版把 Windows
+                  下载放在首要位置。版本号与安装包命名直接跟随主仓库发布事实，不单独维护第二套版本体系。
+                </Translate>
+              </p>
+            </div>
+            <div className="qg-page-hero__visual">
+              <div className="qg-visual-card qg-visual-card--compact qg-artifact-card">
+                <div className="qg-artifact-card__icon">
+                  <SiteGlyph kind="document" />
+                </div>
+                <div className="qg-artifact-card__copy">
+                  <span className="qg-kicker">
+                    <Translate id="download.card.kicker">
+                      Windows-first
+                    </Translate>
+                  </span>
+                  <h2>{fields.windowsInstallerName}</h2>
+                </div>
+                <div className="qg-mini-grid">
+                  <div className="qg-mini-card">
+                    <span className="qg-mini-card__label">
+                      <Translate id="download.card.versionLabel">
+                        版本
+                      </Translate>
+                    </span>
+                    <strong>{fields.currentVersion}</strong>
+                  </div>
+                  <div className="qg-mini-card">
+                    <span className="qg-mini-card__label">
+                      <Translate id="download.card.updatedLabel">
+                        发布日期
+                      </Translate>
+                    </span>
+                    <strong>{fields.latestReleaseDate}</strong>
+                  </div>
+                  <div className="qg-mini-card">
+                    <span className="qg-mini-card__label">
+                      <Translate id="download.card.artifactLabel">
+                        产物命名
+                      </Translate>
+                    </span>
+                    <strong>Setup-&lt;version&gt;.exe</strong>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </section>
 

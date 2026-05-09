@@ -401,6 +401,30 @@
   "site.release.v0217.description": {
     "message": "Startup and server recovery were consolidated behind the welcome experience, making it easier to return to the last working context."
   },
+  "site.release.v0330.title": {
+    "message": "Translation Agent and desktop auto-update are now live"
+  },
+  "site.release.v0330.description": {
+    "message": "Translation flows, selection-triggered mini windows, and scheduled desktop updates turned the AI area into a more durable daily workspace."
+  },
+  "site.release.v0340.title": {
+    "message": "AI image gallery, annotation, and production stability moved forward together"
+  },
+  "site.release.v0340.description": {
+    "message": "The AI assistant added a better image viewer, lightweight markup tools, and steadier session behavior, while file tools and the website rollout kept converging."
+  },
+  "site.release.v0350.title": {
+    "message": "Cloud admin, email verification, and image editing landed in one release"
+  },
+  "site.release.v0350.description": {
+    "message": "The app gained a cloud admin console, account verification and reset flows, plus a more complete image editing path inside AI conversations."
+  },
+  "site.release.v0360.title": {
+    "message": "The website admin console became bilingual and easier to operate"
+  },
+  "site.release.v0360.description": {
+    "message": "The latest release adds Chinese and English switching in the website admin, cleans up console sections, and smooths the official-site download flow."
+  },
   "site.release.v0300.title": {
     "message": "Global chat search and the unread dock are now available"
   },
