@@ -380,15 +380,17 @@ npm run electron:build
   "build": {
     "publish": {
       "provider": "generic",
-      "url": "http://your-update-server.com/updates"
+      "url": "https://download.qiugeapp.zhangqiu.pro/qiuge-helper/"
     }
   }
 }
 ```
 
-发布应用内更新时，需要把同一次 `electron-builder` 产出的安装包、`latest.yml` 和对应
-blockmap 文件一起上传到该 generic 目录。客户端会在启动后和运行中定时读取
-`latest.yml`，下载完成后再提示用户确认安装。
+发布应用内更新时，只发布 Windows NSIS 产物。先运行 `npm run electron:build:win`
+生成 `dist_electron/QiuGe-Helper-Setup-<version>.exe`、`latest.yml` 和对应
+`.exe.blockmap`，再运行 `npm run release:r2:upload` 上传到 Cloudflare R2。
+上传脚本会先上传安装包和 blockmap，最后上传 `latest.yml`，避免客户端读取到不完整
+发布。客户端会在启动后和运行中定时读取 `latest.yml`，下载完成后再提示用户确认安装。
 
 ## 相关文档
 

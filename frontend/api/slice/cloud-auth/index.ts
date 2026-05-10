@@ -3,12 +3,21 @@ import type {
   DailyQuotaBucketKey,
   DailyQuotaSnapshot,
 } from "../../../../shared/ai/quota";
+import type {
+  EntitlementSnapshot,
+  EntitlementTierKey,
+} from "../../../../shared/auth/entitlements";
 
 export interface CloudAccount {
   id: string;
   email: string;
   avatarUpdatedAt?: string | null;
   displayName?: string | null;
+  tierKey?: EntitlementTierKey;
+  moduleAllowKeys?: string[];
+  moduleDenyKeys?: string[];
+  effectiveModuleKeys?: string[];
+  allowedRouteKeys?: string[];
   hasAvatar?: boolean;
   status: string;
   username?: string | null;
@@ -38,6 +47,7 @@ export interface CloudWorkspace {
 
 export interface CloudMeResponse {
   account: CloudAccount;
+  entitlement: EntitlementSnapshot;
   memberships: CloudMembership[];
   subscription: Record<string, unknown> | null;
   workspaces: CloudWorkspace[];

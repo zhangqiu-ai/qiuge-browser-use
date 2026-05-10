@@ -30,6 +30,15 @@ import {
   type DailyQuotaBucketKey,
   type DailyQuotaSnapshot,
 } from "../../shared/ai/quota";
+import {
+  buildEntitlementSnapshot,
+  getEntitlementCatalog,
+  isEntitlementTierKey,
+  normalizeModuleKeys,
+  type EntitlementSnapshot,
+  type EntitlementTierKey,
+  type ModuleKey,
+} from "../../shared/auth/entitlements";
 import type {
   AccountRow,
   AccountQuotaPolicyRow,
@@ -128,6 +137,54 @@ function cleanOptionalString(value: unknown): string | null {
   return text || null;
 }
 
+function parseJsonArray(value: string | null | undefined): unknown[] {
+  const parsed = parseJson<unknown[]>(value, []);
+  return Array.isArray(parsed) ? parsed : [];
+}
+
+function buildAccountEntitlement(row: AccountRow): EntitlementSnapshot {
+  return buildEntitlementSnapshot({
+    tierKey: row.tier_key,
+    moduleAllowKeys: parseJsonArray(row.module_allow_keys),
+    moduleDenyKeys: parseJsonArray(row.module_deny_keys),
+  });
+}
+
+function parseModuleKeysPatch(
+  value: unknown,
+  fieldName: string,
+): ModuleKey[] | Response {
+  if (!Array.isArray(value)) {
+    return fail(
+      400,
+      "CLOUD_ENTITLEMENT_MODULE_KEYS_INVALID",
+      `${fieldName} must be an array of known module keys.`,
+    );
+  }
+
+  const rawKeys = value.map((item) =>
+    typeof item === "string" ? item.trim() : "",
+  );
+  if (rawKeys.some((item) => !item)) {
+    return fail(
+      400,
+      "CLOUD_ENTITLEMENT_MODULE_KEYS_INVALID",
+      `${fieldName} must be an array of known module keys.`,
+    );
+  }
+
+  const uniqueRawKeys = Array.from(new Set(rawKeys));
+  const normalizedKeys = normalizeModuleKeys(uniqueRawKeys);
+  if (normalizedKeys.length !== uniqueRawKeys.length) {
+    return fail(
+      400,
+      "CLOUD_ENTITLEMENT_MODULE_KEYS_INVALID",
+      `${fieldName} contains unknown module keys.`,
+    );
+  }
+  return normalizedKeys;
+}
+
 function randomNumericCode(): string {
   const values = new Uint32Array(1);
   crypto.getRandomValues(values);
@@ -180,6 +237,7 @@ async function emailVerificationTokenHash(
 }
 
 function publicAccount(row: AccountRow): Record<string, unknown> {
+  const entitlement = buildAccountEntitlement(row);
   return {
     id: row.id,
     email: row.email,
@@ -188,6 +246,11 @@ function publicAccount(row: AccountRow): Record<string, unknown> {
     wechatId: row.wxid,
     hasAvatar: Boolean(row.avatar_object_key),
     avatarUpdatedAt: row.avatar_updated_at,
+    tierKey: entitlement.tierKey,
+    moduleAllowKeys: entitlement.moduleAllowKeys,
+    moduleDenyKeys: entitlement.moduleDenyKeys,
+    effectiveModuleKeys: entitlement.effectiveModuleKeys,
+    allowedRouteKeys: entitlement.allowedRouteKeys,
     status: row.status,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -1457,6 +1520,7 @@ async function routeMe(auth: AuthContext, env: Env): Promise<Response> {
   ]);
   return json({
     account: publicAccount(auth.account),
+    entitlement: buildAccountEntitlement(auth.account),
     workspaces: (workspaces.results || []).map(publicWorkspace),
     memberships: (memberships.results || []).map(publicMembership),
     subscription: publicSubscription(subscription),
@@ -1840,6 +1904,10 @@ async function routeAdminOverview(env: Env): Promise<Response> {
   });
 }
 
+function routeAdminEntitlementCatalog(): Response {
+  return json(getEntitlementCatalog());
+}
+
 async function routeAdminAccounts(
   request: Request,
   auth: AuthContext,
@@ -1869,14 +1937,41 @@ async function routeAdminAccounts(
   const accountId = id || String(input.id || "");
   if (!accountId)
     return fail(400, "CLOUD_ACCOUNT_ID_REQUIRED", "Account id is required.");
+  const tierKeyInput =
+    input.tierKey === undefined ? undefined : String(input.tierKey).trim();
+  if (tierKeyInput !== undefined && !isEntitlementTierKey(tierKeyInput)) {
+    return fail(
+      400,
+      "CLOUD_ENTITLEMENT_TIER_INVALID",
+      "tierKey must be one of free, plus, or pro.",
+    );
+  }
+  const tierKeyPatch = tierKeyInput as EntitlementTierKey | undefined;
+  const moduleAllowKeysPatch =
+    input.moduleAllowKeys === undefined
+      ? undefined
+      : parseModuleKeysPatch(input.moduleAllowKeys, "moduleAllowKeys");
+  if (moduleAllowKeysPatch instanceof Response) return moduleAllowKeysPatch;
+  const moduleDenyKeysPatch =
+    input.moduleDenyKeys === undefined
+      ? undefined
+      : parseModuleKeysPatch(input.moduleDenyKeys, "moduleDenyKeys");
+  if (moduleDenyKeysPatch instanceof Response) return moduleDenyKeysPatch;
   const now = nowIso();
   await env.DB.prepare(
-    "UPDATE account SET display_name = COALESCE(?, display_name), username = COALESCE(?, username), status = COALESCE(?, status), updated_at = ? WHERE id = ?",
+    "UPDATE account SET display_name = COALESCE(?, display_name), username = COALESCE(?, username), status = COALESCE(?, status), tier_key = COALESCE(?, tier_key), module_allow_keys = COALESCE(?, module_allow_keys), module_deny_keys = COALESCE(?, module_deny_keys), updated_at = ? WHERE id = ?",
   )
     .bind(
       input.displayName === undefined ? null : String(input.displayName),
       input.username === undefined ? null : String(input.username),
       input.status === undefined ? null : String(input.status),
+      tierKeyPatch === undefined ? null : tierKeyPatch,
+      moduleAllowKeysPatch === undefined
+        ? null
+        : JSON.stringify(moduleAllowKeysPatch),
+      moduleDenyKeysPatch === undefined
+        ? null
+        : JSON.stringify(moduleDenyKeysPatch),
       now,
       accountId,
     )
@@ -1889,7 +1984,16 @@ async function routeAdminAccounts(
     accountId,
     input,
   );
-  return json({ ok: true, id: accountId });
+  const updatedAccount = await env.DB.prepare(
+    "SELECT * FROM account WHERE id = ?",
+  )
+    .bind(accountId)
+    .first<AccountRow>();
+  return json({
+    ok: true,
+    id: accountId,
+    account: updatedAccount ? publicAccount(updatedAccount) : null,
+  });
 }
 
 async function routeAdminWorkspaces(
@@ -3042,6 +3146,12 @@ async function handle(request: Request, env: Env): Promise<Response> {
       path === "/api/cloud/admin/provider-catalog"
     ) {
       return routeAdminProviderCatalog();
+    }
+    if (
+      request.method === "GET" &&
+      path === "/api/cloud/admin/entitlement-catalog"
+    ) {
+      return routeAdminEntitlementCatalog();
     }
     if (
       request.method === "GET" &&

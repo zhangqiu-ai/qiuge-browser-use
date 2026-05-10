@@ -6,10 +6,11 @@
 - 角色权限和用户权限覆盖继续存在，但最终生效权限会受当前已授权模块限制。
 - 登录后返回的 `permissions` 与 `allowed_route_keys` 已经是授权过滤后的结果，前端只按后端结果渲染。
 - 后端模块鉴权与超级管理员鉴权只作用于各自模块接口前缀，不会再跨路由误拦截其他业务接口。
-- 模块授权改为由 [local_server/src/config/invitationCodes.ts](/Users/feature/code/qiuge-helper/local_server/src/config/invitationCodes.ts) 中的邀请码配置决定，每个邀请码映射一个模块包。
-- 实际邀请码码值由脚本生成并落盘到 [generatedInvitationCodes.ts](/Users/feature/code/qiuge-helper/local_server/src/config/generatedInvitationCodes.ts)，业务配置文件只维护 `free / plus / pro` 三档套餐的模块开关。
-- 本地数据库保存邀请码激活历史与当前生效状态，用于核对当前安装实例启用了哪个邀请码、对应哪些模块。
-- 当前安装实例的模块启用状态由系统根据当前生效的邀请码自动汇总到运行时快照表，不再人工逐项维护。
+- 模块目录、账号类型基线和模块到路由/权限的映射集中在 [shared/auth/entitlements.ts](/Users/feature/code/qiuge-helper/shared/auth/entitlements.ts)，离线邀请码和云端账号授权共用同一套模块定义。
+- `identity_source=cloud` 的在线账号由云端账号类型与单账号模块覆盖决定授权；`identity_source=local/offline` 的本地或离线账号继续由邀请码配置和本地激活状态决定授权。
+- 实际邀请码码值由脚本生成并落盘到 [generatedInvitationCodes.ts](/Users/feature/code/qiuge-helper/local_server/src/config/generatedInvitationCodes.ts)，本地邀请码仍映射到 `free / plus / pro` 三档模块包。
+- 本地数据库保存邀请码激活历史与当前生效状态，用于核对本地或离线安装实例启用了哪个邀请码、对应哪些模块。
+- 当前本地或离线实例的模块启用状态由系统根据当前生效的邀请码自动汇总到运行时快照表，不再人工逐项维护；在线账号的云端授权快照缓存在 `workspace_membership_cache.offline_payload.entitlement`。
 
 ## 管理端能力
 
@@ -30,15 +31,16 @@
 - 桌面端启动时，如果上次激活的是不可达的远程工作台，应用会在短超时探测失败后自动回退到内置本机工作台，并继续按本机会话恢复，避免欢迎页被失效远程入口长时间卡住。
 - 应用启动阶段已由欢迎页承接，不再展示“后端服务 / 数据库 / 其他服务”这类工程化初始化步骤；欢迎页使用品牌视觉与轻量动效表达启动过程，并设置较短的最小展示时长以避免一闪而过。窗口首帧与欢迎页退场都做了过渡处理，避免白屏和生硬切换。
 - 前端不再做本地“邀请码过期”判断，邀请码是否有效完全以后端配置为准。
-- 管理员和超级管理员在应用启动、回到前台或切换邀请码后，会静默刷新当前会话的用户信息与权限结果，避免必须退出重登。
+- 管理员、超级管理员和在线账号在应用启动、回到前台、切换邀请码或刷新云端会话后，会静默刷新当前会话的用户信息与权限结果，避免必须退出重登。
 - 主界面标题栏左上角会显示当前档位标识，便于快速确认当前实例处于 `免费`、`PLUS` 还是 `PRO`。
 - 当前模块包分为 `免费`、`PLUS`、`PRO` 三档。
 - 套餐模块配置已改为按子模块布尔开关维护，不再只支持“工作任务 / 模具管理 / 业务管理”这类粗粒度开关。
 - 工作任务已拆分为 `常规任务` 与 `循环任务` 两个独立授权模块；模具、业务、产品、合作方、材料、后台管理、聊天等分组也都可按子页面分别开关。
 - 前端菜单和首屏跳转严格以后端返回的 `allowed_route_keys` 为准，不再因为共享权限码把未授权子模块误显示出来。
-- `免费`、`PLUS`、`PRO` 仍保留为邀请码档位名，但每档实际开放哪些子模块，以 [local_server/src/config/invitationCodes.ts](/Users/feature/code/qiuge-helper/local_server/src/config/invitationCodes.ts) 中的布尔配置为准。
+- `免费`、`PLUS`、`PRO` 仍保留为邀请码和云端账号类型名，但每档实际开放哪些子模块，以共享授权配置中的布尔配置为准。
 - 当前激活的邀请码虽然会落库保存，但应用启动、重新同步模块状态、读取当前授权信息时，系统都会按当前代码中的邀请码配置自动刷新该快照；修改套餐开关后，不需要重新生成邀请码。
 - 新邀请码通过 `npm run invitation:generate` 增量生成并写入邀请码文件，已生成和已售出的码值会被保留。
+- 云端后台 `/admin` 的账号列表可查看账号类型、有效模块数、单账号允许和禁用覆盖数；运营可直接编辑 `Free / PLUS / PRO` 账号类型，并用模块目录设置单账号 allow/deny 覆盖。
 
 ## 工作任务交互
 

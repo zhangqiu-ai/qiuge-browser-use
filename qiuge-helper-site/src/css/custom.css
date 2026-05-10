@@ -1262,6 +1262,60 @@ body.qg-admin-route-body [class*="localeDropdown"] {
   line-height: 1.5;
 }
 
+.qg-admin-entitlement-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.qg-admin-entitlement-summary span {
+  min-height: 30px;
+  padding: 7px 10px;
+  border: 1px solid #e1e3ea;
+  border-radius: 999px;
+  background: #f7f8fb;
+  color: #30303b;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.qg-admin-module-grid {
+  display: grid;
+  gap: 10px;
+  max-height: 520px;
+  overflow: auto;
+  padding-right: 4px;
+}
+
+.qg-admin-module-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 150px;
+  gap: 12px;
+  align-items: center;
+  padding: 12px;
+  border: 1px solid #e1e3ea;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.qg-admin-module-row > span {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.qg-admin-module-row strong {
+  color: #1f2330;
+  font-size: 13px;
+}
+
+.qg-admin-module-row small {
+  color: #8b8d98;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
 .qg-admin-model-picker {
   display: grid;
   gap: 8px;
@@ -1470,7 +1524,8 @@ body.qg-admin-route-body [class*="localeDropdown"] {
 
   .qg-admin-nav,
   .qg-admin-form-row,
-  .qg-admin-quota-grid {
+  .qg-admin-quota-grid,
+  .qg-admin-module-row {
     grid-template-columns: 1fr;
   }
 

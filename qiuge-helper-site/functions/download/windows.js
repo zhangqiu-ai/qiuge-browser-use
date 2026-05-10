@@ -1,4 +1,4 @@
-const downloadBaseUrl = "http://47.116.21.233:9000/qiuge-helper";
+const downloadBaseUrl = "https://download.qiugeapp.zhangqiu.pro/qiuge-helper";
 
 function escapeHtml(value) {
   return value

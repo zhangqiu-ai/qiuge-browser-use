@@ -1,3 +1,5 @@
+import type { EntitlementSnapshot } from "../../../../shared/auth/entitlements";
+
 // 登录请求类型
 export interface UserLoginRequest {
   username: string;
@@ -41,6 +43,7 @@ export interface UserInfo {
   package_name?: string | null;
   permissions: string[];
   allowed_route_keys?: string[];
+  entitlement?: EntitlementSnapshot | null;
   subscription?: Record<string, unknown> | null;
 }
 

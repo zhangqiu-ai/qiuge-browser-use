@@ -10,6 +10,8 @@ npm run release:patch
 npm run release:minor
 npm run release:major
 npm run release:prepare -- 0.2.16
+npm run release:r2:upload
+npm run release:r2:upload -- --dry-run
 npm run release:publish
 ```
 
@@ -19,9 +21,10 @@ npm run release:publish
 2. Prepare the next version.
 3. Review and edit `docs/app-changes/<version>.md` in Chinese for user-visible app changes only.
 4. Review and edit `docs/releases/<version>.md` for internal release details and verification.
-5. Run validation commands such as `npm run ts:check`, `npm run lint`, and `npm run electron:build`.
-6. Commit the release files with a message like `release: v0.2.16`.
-7. Run `npm run release:publish`.
+5. Run validation commands such as `npm run ts:check`, `npm run lint`, and `npm run electron:build:win`.
+6. Upload the Windows updater artifacts with `npm run release:r2:upload`.
+7. Commit the release files with a message like `release: v0.2.16`.
+8. Run `npm run release:publish`.
 
 ## What `release:prepare` does
 
@@ -40,13 +43,29 @@ If the target version already matches `package.json`, `release:prepare` only cre
 - Pushes the current branch and the tag to `origin`
 - Creates a GitHub Release from `docs/app-changes/<version>.md`
 
+## What `release:r2:upload` does
+
+- Uploads Windows NSIS release artifacts only; macOS and Linux artifacts are not part of this release channel
+- Reads the current version from `package.json`
+- Requires `dist_electron/QiuGe-Helper-Setup-<version>.exe`, `dist_electron/QiuGe-Helper-Setup-<version>.exe.blockmap`, and `dist_electron/latest.yml`
+- Uploads the installer and blockmap first, then uploads `latest.yml` last so clients only see a complete release
+- Uses the R2 bucket `qiuge-helper-releases` and object prefix `qiuge-helper/` by default
+- Supports `QIUGE_R2_RELEASE_BUCKET`, `QIUGE_R2_RELEASE_PREFIX`, and `QIUGE_RELEASE_BASE_URL` environment overrides
+
 ## Auto-update artifacts
 
 When publishing a desktop build that should be available through in-app updates,
-copy the Electron Builder output for the target platform to the generic update
-directory configured in `package.json > build.publish.url`. For Windows NSIS
-builds, publish the installer, `latest.yml`, and any generated blockmap files
-together; clients rely on that metadata to discover and verify the update.
+upload the Windows Electron Builder output to the R2 generic update directory
+configured in `package.json > build.publish.url`:
+`https://download.qiugeapp.zhangqiu.pro/qiuge-helper/`.
+
+For Windows NSIS builds, publish the installer, `latest.yml`, and the generated
+blockmap file together. The upload script intentionally uploads `latest.yml`
+last because clients rely on that metadata to discover and verify the update.
+The installer and blockmap are uploaded with long-lived immutable cache headers;
+`latest.yml` is uploaded with no-cache headers. Cloudflare cache rules for
+`download.qiugeapp.zhangqiu.pro/qiuge-helper/latest.yml` should preserve that
+short-cache behavior, while installer and blockmap URLs may use long edge TTLs.
 
 ## Notes
 

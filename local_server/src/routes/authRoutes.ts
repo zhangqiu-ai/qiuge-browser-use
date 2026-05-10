@@ -9,6 +9,10 @@ import { LoginRequest } from "../models/auth";
 import config from "../../../config/index";
 import crypto from "crypto";
 import { validateInvitationCode } from "../config/invitationCodes";
+import {
+  buildEntitlementSnapshot,
+  type EntitlementSnapshot,
+} from "../../../shared/auth/entitlements";
 
 const apiPaths = config.apiPaths;
 
@@ -25,6 +29,9 @@ interface CloudMeResponse {
     avatarUpdatedAt?: string | null;
     displayName?: string | null;
     hasAvatar?: boolean;
+    tierKey?: string | null;
+    moduleAllowKeys?: string[];
+    moduleDenyKeys?: string[];
     username?: string | null;
     wechatId?: string | null;
     status: string;
@@ -37,6 +44,7 @@ interface CloudMeResponse {
     permissions: string[];
   }>;
   subscription: Record<string, unknown> | null;
+  entitlement: EntitlementSnapshot;
   workspaces: Array<{
     id: string;
     name: string;
@@ -134,6 +142,11 @@ export class AuthRoutes {
     const workspaces = Array.isArray((value as any).workspaces)
       ? (value as any).workspaces
       : [];
+    const rawEntitlement =
+      (value as any).entitlement &&
+      typeof (value as any).entitlement === "object"
+        ? (value as any).entitlement
+        : {};
     if (memberships.length === 0 || workspaces.length === 0) {
       return null;
     }
@@ -179,6 +192,12 @@ export class AuthRoutes {
         value.subscription && typeof value.subscription === "object"
           ? value.subscription
           : null,
+      entitlement: buildEntitlementSnapshot({
+        tierKey: rawEntitlement.tierKey || account.tierKey,
+        moduleAllowKeys:
+          rawEntitlement.moduleAllowKeys || account.moduleAllowKeys,
+        moduleDenyKeys: rawEntitlement.moduleDenyKeys || account.moduleDenyKeys,
+      }),
       workspaces: workspaces
         .filter(
           (item: any) =>
@@ -542,6 +561,12 @@ export class AuthRoutes {
             include: { role: true },
           });
 
+      const cloudOfflinePayload = {
+        account: cloudData.account,
+        workspace,
+        entitlement: cloudData.entitlement,
+      };
+
       await prisma.workspace_membership_cache.upsert({
         where: { user_id: user.id },
         update: {
@@ -552,10 +577,7 @@ export class AuthRoutes {
           status: membership.status,
           permissions: JSON.stringify(permissions),
           subscription: JSON.stringify(cloudData.subscription || {}),
-          offline_payload: JSON.stringify({
-            account: cloudData.account,
-            workspace,
-          }),
+          offline_payload: JSON.stringify(cloudOfflinePayload),
           synced_at: new Date(),
         },
         create: {
@@ -567,10 +589,7 @@ export class AuthRoutes {
           status: membership.status,
           permissions: JSON.stringify(permissions),
           subscription: JSON.stringify(cloudData.subscription || {}),
-          offline_payload: JSON.stringify({
-            account: cloudData.account,
-            workspace,
-          }),
+          offline_payload: JSON.stringify(cloudOfflinePayload),
         },
       });
 
@@ -755,7 +774,10 @@ export class AuthRoutes {
         user.is_admin,
         user.is_superuser,
       );
-      const currentActivation = await this.authService.getCurrentActivation();
+      const entitlement = await this.authService.getUserEntitlementSnapshot(
+        user.id,
+      );
+      const packageInfo = await this.authService.getUserPackageInfo(user.id);
       const allowedRouteKeys = await this.authService.getAllowedRouteKeys(
         user.id,
         user.is_admin,
@@ -806,10 +828,11 @@ export class AuthRoutes {
         employee_id: user.employee_id || null,
         role_id: (user as any).role_id || null,
         role_name: (user as any).role?.name || null,
-        package_key: currentActivation?.package_key || null,
-        package_name: currentActivation?.package_name || null,
+        package_key: packageInfo.package_key,
+        package_name: packageInfo.package_name,
         permissions: mergedPermissions,
         allowed_route_keys: allowedRouteKeys,
+        entitlement,
         subscription: subscriptionSnapshot,
       });
     } catch (error) {
@@ -876,7 +899,12 @@ export class AuthRoutes {
         updatedUser.is_admin,
         updatedUser.is_superuser,
       );
-      const currentActivation = await this.authService.getCurrentActivation();
+      const entitlement = await this.authService.getUserEntitlementSnapshot(
+        updatedUser.id,
+      );
+      const packageInfo = await this.authService.getUserPackageInfo(
+        updatedUser.id,
+      );
       const allowedRouteKeys = await this.authService.getAllowedRouteKeys(
         updatedUser.id,
         updatedUser.is_admin,
@@ -895,10 +923,11 @@ export class AuthRoutes {
         employee_id: updatedUser.employee_id || null,
         role_id: updatedUser.role_id || null,
         role_name: (updatedUser as any).role?.name || null,
-        package_key: currentActivation?.package_key || null,
-        package_name: currentActivation?.package_name || null,
+        package_key: packageInfo.package_key,
+        package_name: packageInfo.package_name,
         permissions,
         allowed_route_keys: allowedRouteKeys,
+        entitlement,
       });
     } catch (error) {
       console.error("更新用户信息错误:", error);

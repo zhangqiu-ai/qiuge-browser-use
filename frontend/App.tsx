@@ -80,6 +80,9 @@ const App = () => {
   const isLoggedIn = useAuthStore((state) => state.isLoggedIn);
   const userInfo = useAuthStore((state) => state.userInfo);
   const getUserInfo = useAuthStore((state) => state.getUserInfo);
+  const refreshCloudSession = useAuthStore(
+    (state) => state.refreshCloudSession,
+  );
   const activeServerProfileId = useBackendServerStore(
     (state) => state.activeServerProfileId,
   );
@@ -153,6 +156,7 @@ const App = () => {
   useJobTaskSocket();
 
   const lastPrivilegeRefreshAt = useRef(0);
+  const lastCloudRefreshAt = useRef(0);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -222,6 +226,43 @@ const App = () => {
     userInfo?.id,
     userInfo?.is_admin,
     userInfo?.is_superuser,
+  ]);
+
+  useEffect(() => {
+    if (!requireAuth || !isLoggedIn || userInfo?.identity_source !== "cloud") {
+      return;
+    }
+
+    const refreshCloudEntitlement = () => {
+      const now = Date.now();
+      if (now - lastCloudRefreshAt.current < 30000) {
+        return;
+      }
+
+      lastCloudRefreshAt.current = now;
+      void refreshCloudSession();
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        refreshCloudEntitlement();
+      }
+    };
+
+    refreshCloudEntitlement();
+    window.addEventListener("focus", refreshCloudEntitlement);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      window.removeEventListener("focus", refreshCloudEntitlement);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [
+    isLoggedIn,
+    refreshCloudSession,
+    requireAuth,
+    userInfo?.id,
+    userInfo?.identity_source,
   ]);
 
   useEffect(() => {

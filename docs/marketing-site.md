@@ -45,7 +45,7 @@ npm run serve
 - Cloudflare Pages 输出目录：`build`
 - 自定义域名：`qiugeapp.zhangqiu.pro`
 - Windows 安装包下载仍使用国内服务器存储桶，不随官网静态站点一起托管。
-- 后台管理页仍由 Docusaurus 静态站点承载，但公共官网导航和页脚不暴露入口；运营人员直接访问 `/admin` 并通过平台账号 + Cloud admin token 登录。
+- 后台管理页仍由 Docusaurus 静态站点承载，但公共官网导航和页脚不暴露入口；运营人员直接访问 `/admin` 并通过平台账号 + Cloud admin token 登录，可在账号分区调整账号类型、单账号模块授权覆盖和账号额度覆盖。
 
 ## 版本与内容来源
 
@@ -54,7 +54,7 @@ npm run serve
 - 更新日志文章优先依据 `docs/app-changes/` 中的用户可见变更整理
 - `qiuge-helper-site/wechat/` 仅保存公众号历史素材，不默认混入官网更新日志
 - 官网文案应以当前仓库已实现能力为准，不把未落地能力包装成既成事实
-- 前台页面只宣传产品、文档、下载和更新，不放置账号、订阅、Provider、Key 池、用量、审计等管理功能；这些能力只能出现在 `/admin` 后台。
+- 前台页面只宣传产品、文档、下载和更新，不放置账号、账号类型、授权覆盖、订阅、Provider、Key 池、用量、审计等管理功能；这些能力只能出现在 `/admin` 后台。
 
 ## 维护原则
 

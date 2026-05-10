@@ -11,5 +11,5 @@
     "resolveJsonModule": true,
     "noEmit": true
   },
-  "include": ["src/**/*", "../shared/ai/**/*"]
+  "include": ["src/**/*", "../shared/ai/**/*", "../shared/auth/**/*"]
 }

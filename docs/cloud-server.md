@@ -20,7 +20,7 @@
 - `POST /api/cloud/auth/password-reset/request`：请求密码重置验证码，返回一次性 `resetToken`。
 - `POST /api/cloud/auth/password-reset/confirm`：使用邮箱、验证码、`resetToken` 和新密码完成密码重置。
 - `POST /api/cloud/auth/refresh`：刷新云端 session。
-- `GET /api/cloud/me`：返回账号、工作台、membership 和订阅快照。
+- `GET /api/cloud/me`：返回账号、工作台、membership、订阅和账号路由授权快照。
 - `PATCH /api/cloud/me`：更新当前账号显示名、用户名和微信号。
 - `GET /api/cloud/me/avatar`：返回当前账号头像；未上传头像时返回默认 SVG 头像。
 - `PUT/POST /api/cloud/me/avatar`：上传当前账号头像，支持 JPG、PNG、WebP，最大 2MB，文件写入私有 R2 bucket。
@@ -39,10 +39,11 @@
 - `GET /api/cloud/quota`：返回当前账号的有效每日额度、今日已用、剩余量和北京时间重置时间。
 - `POST /api/cloud/quota/reservations`：按 `quotaKey` 和 `amount` 扣减当前账号额度，局域网助手在线入队前使用。
 - `GET /api/cloud/admin/overview`：返回后台总览指标、近期租约、近期用量、设备和审计日志，需要 `x-qiuge-admin-token`。
-- `GET/PATCH /api/cloud/admin/accounts/:id?`：查看和更新平台账号显示名、用户名、状态，需要 `x-qiuge-admin-token`。
+- `GET/PATCH /api/cloud/admin/accounts/:id?`：查看和更新平台账号显示名、用户名、状态、账号类型和单账号模块授权覆盖，需要 `x-qiuge-admin-token`。
 - `GET/POST/PATCH /api/cloud/admin/workspaces/:id?`：查看、创建和更新工作台，需要 `x-qiuge-admin-token`。
 - `GET/POST/PATCH /api/cloud/admin/memberships/:id?`：查看、创建和更新 workspace membership，需要 `x-qiuge-admin-token`。
 - `GET /api/cloud/admin/provider-catalog`：返回后台创建 Provider Key 时可选的托管 Provider、模型、套餐、环境和轮换状态，需要 `x-qiuge-admin-token`。
+- `GET /api/cloud/admin/entitlement-catalog`：返回后台账号授权编辑所需的账号类型、模块和路由目录，需要 `x-qiuge-admin-token`。
 - `GET/POST/PATCH /api/cloud/admin/provider-keys/:id?`：管理平台 Provider Key 池，需要 `x-qiuge-admin-token`。
 - `GET /api/cloud/admin/quota-policies`：查看全局默认额度，需要 `x-qiuge-admin-token`。
 - `PATCH /api/cloud/admin/quota-policies/defaults`：更新全局默认额度，需要 `x-qiuge-admin-token`。
@@ -67,7 +68,7 @@
 - 首次使用：`/admin` 默认只展示登录表单；需要创建首个平台账号时，通过登录卡片内的“首次使用/First time”入口切换到创建模式，登录和创建不会同时出现在同一屏。该账号不等于后台权限，后台操作仍必须提供 Cloud admin token。
 - 语言切换：后台提供中文/英文切换，切换结果保存在浏览器 localStorage，仅影响后台控制台文案，不改变云端数据。
 - 本地存储：浏览器 localStorage 只保存后台会话 token 和 admin token，不保存 Provider Key 明文。
-- 管理能力：查看后台总览、账号、工作台、membership、设备、session、订阅、Provider Key、额度、租约、usage 和审计日志；创建工作台、membership、Provider Key、订阅；更新账号、工作台、membership、Provider Key、订阅状态、全局默认额度和单账号额度覆盖；撤销 session。
+- 管理能力：查看后台总览、账号、工作台、membership、设备、session、订阅、Provider Key、额度、租约、usage 和审计日志；创建工作台、membership、Provider Key、订阅；更新账号、账号类型、单账号模块授权覆盖、工作台、membership、Provider Key、订阅状态、全局默认额度和单账号额度覆盖；撤销 session。
 - 审计记录：后台的 POST/PATCH 管理动作会写入 `admin_audit_log`，记录 actor account、action、target type/id、metadata 和 created_at。
 
 后台是 Docusaurus 静态页面，不连接本地 `local_server/`，也不直连 D1；所有管理动作都通过 `/api/cloud/*` 完成。
@@ -77,6 +78,23 @@
 桌面端注册、登录、忘记密码和重置密码都通过 `cloud_server` 完成。普通用户注册需要邮箱验证码、邮箱、密码和可选显示名称，不需要 Admin Token 或邀请码。
 
 云端认证成功后，桌面端会先由 renderer 使用 cloud token 读取 `/api/cloud/me` 快照，再调用本机 `local_server` 的 `POST /api/v1/auth/cloud-session`。本地后端仍优先用 cloud token 自行校验 `/api/cloud/me`，再创建或更新本地 `users` 工作台成员镜像和 `workspace_membership_cache`；如果 Windows 生产环境中的 Node 子进程无法直连云端 API，但 renderer 已经成功取回同一 token 对应的云端快照，本地后端可在回环请求中使用该快照完成绑定兜底。本地业务 API 继续使用本地 JWT 和 `/api/v1/*` 路径。
+
+云端账号的业务路由授权由账号全局字段控制，不按 workspace membership 拆分。`account.tier_key` 默认为 `free`，`module_allow_keys` 和 `module_deny_keys` 保存单账号模块覆盖，字段内容是 JSON 数组文本；最终有效模块为“账号类型基线 + allow - deny”，其中 deny 优先。`GET /api/cloud/me` 会返回：
+
+```json
+{
+  "entitlement": {
+    "tierKey": "free",
+    "tierName": "免费",
+    "moduleAllowKeys": [],
+    "moduleDenyKeys": [],
+    "effectiveModuleKeys": ["dashboard"],
+    "allowedRouteKeys": ["dashboard"]
+  }
+}
+```
+
+本地 `local_server` 对 `identity_source=cloud` 的用户只读取 `workspace_membership_cache.offline_payload.entitlement` 生成 `permissions` 和 `allowed_route_keys`；快照缺失时按 `Free` 兜底。离线或本地用户继续使用本地邀请码、`invitation_activation` 和 `system_module_state` 生成授权结果。前端左侧导航始终只消费 `allowed_route_keys`，不直接判断邀请码或云端账号字段。
 
 个人资料页的云端账号资料、头像、邮箱变更和密码重置都通过 `cloud_server`。头像对象不公开 R2 URL，只能经 `/api/cloud/me/avatar` 鉴权读取；没有自定义头像时 Worker 返回默认 SVG 头像，避免桌面端继续请求本地 `/api/v1/users/me/avatar` 并产生 404。邮箱变更必须先对新邮箱发送验证码，再用验证码确认更新登录邮箱。
 

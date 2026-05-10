@@ -62,6 +62,9 @@ export interface AccountRow {
   avatar_content_type: string | null;
   avatar_etag: string | null;
   avatar_updated_at: string | null;
+  tier_key: string | null;
+  module_allow_keys: string | null;
+  module_deny_keys: string | null;
   password_salt: string;
   password_hash: string;
   status: string;

@@ -19,15 +19,40 @@ import {
   type ManagedProviderCatalogEntry,
 } from "../../../shared/ai/providers";
 import type { DailyQuotaBucketKey } from "../../../shared/ai/quota";
+import {
+  ENTITLEMENT_TIER_KEYS,
+  type EntitlementSnapshot,
+  type EntitlementTierKey,
+} from "../../../shared/auth/entitlements";
 
 type CloudAccount = {
   id: string;
   email: string;
   username?: string | null;
   displayName?: string | null;
+  tierKey?: EntitlementTierKey;
+  moduleAllowKeys?: string[];
+  moduleDenyKeys?: string[];
+  effectiveModuleKeys?: string[];
+  allowedRouteKeys?: string[];
   status: string;
   createdAt?: string;
   updatedAt?: string;
+};
+
+type EntitlementCatalog = {
+  tiers: Array<{
+    key: EntitlementTierKey;
+    name: string;
+    description: string;
+    moduleKeys: string[];
+  }>;
+  modules: Array<{
+    key: string;
+    name: string;
+    description?: string | null;
+    routeKeys: string[];
+  }>;
 };
 
 type CloudWorkspace = {
@@ -175,6 +200,7 @@ type QuotaSnapshot = {
 
 type CloudMe = {
   account: CloudAccount;
+  entitlement: EntitlementSnapshot;
   memberships: CloudMembership[];
   subscription: CloudSubscription | null;
   workspaces: CloudWorkspace[];
@@ -251,6 +277,7 @@ const adminCopy = {
     columns: {
       account: "账号",
       accountId: "账号 ID",
+      accountType: "账号类型",
       action: "动作",
       actorAccountId: "操作者",
       capability: "能力",
@@ -262,6 +289,7 @@ const adminCopy = {
       membership: "成员关系",
       model: "模型",
       mode: "模式",
+      moduleCount: "模块",
       name: "名称",
       operations: "操作",
       outputTokens: "输出 Token",
@@ -282,6 +310,7 @@ const adminCopy = {
       createMembership: "创建成员关系",
       customize: "详情",
       detail: "详情",
+      entitlement: "授权",
       filterPlaceholder: "筛选当前分区",
       language: "EN",
       loading: "同步中",
@@ -309,12 +338,18 @@ const adminCopy = {
     },
     forms: {
       accountId: "Account ID",
+      accountTier: "账号类型",
       allModels: "不限模型",
       apiKey: "API Key",
       capabilities: "能力",
       createSubscription: "创建订阅",
       createWorkspace: "创建工作台",
       dailyLimit: "日上限",
+      entitlementAllow: "单账号允许",
+      entitlementDeny: "单账号禁用",
+      entitlementInherit: "继承账号类型",
+      entitlementSubmit: "保存授权",
+      entitlementTitle: "账号路由授权",
       environment: "环境",
       expiresAt: "过期时间",
       label: "标签",
@@ -411,6 +446,7 @@ const adminCopy = {
     columns: {
       account: "Account",
       accountId: "Account ID",
+      accountType: "Account type",
       action: "Action",
       actorAccountId: "Actor",
       capability: "Capability",
@@ -422,6 +458,7 @@ const adminCopy = {
       membership: "Membership",
       model: "Model",
       mode: "Mode",
+      moduleCount: "Modules",
       name: "Name",
       operations: "Actions",
       outputTokens: "Output tokens",
@@ -442,6 +479,7 @@ const adminCopy = {
       createMembership: "Create membership",
       customize: "Details",
       detail: "Detail",
+      entitlement: "Entitlement",
       filterPlaceholder: "Filter current section",
       language: "中文",
       loading: "Syncing",
@@ -469,12 +507,18 @@ const adminCopy = {
     },
     forms: {
       accountId: "Account ID",
+      accountTier: "Account type",
       allModels: "All models",
       apiKey: "API Key",
       capabilities: "Capabilities",
       createSubscription: "Create subscription",
       createWorkspace: "Create workspace",
       dailyLimit: "Daily limit",
+      entitlementAllow: "Force allow",
+      entitlementDeny: "Force deny",
+      entitlementInherit: "Inherit tier",
+      entitlementSubmit: "Save entitlement",
+      entitlementTitle: "Account route entitlement",
       environment: "Environment",
       expiresAt: "Expires at",
       label: "Label",
@@ -703,6 +747,12 @@ async function parseResponse<T>(response: Response): Promise<T> {
   return data as T;
 }
 
+function normalizeTierKey(value: unknown): EntitlementTierKey {
+  return ENTITLEMENT_TIER_KEYS.includes(value as EntitlementTierKey)
+    ? (value as EntitlementTierKey)
+    : "free";
+}
+
 function Field({ label, children }: { children: ReactNode; label: string }) {
   return (
     <label className="qg-admin-field">
@@ -817,12 +867,20 @@ export default function AdminPage() {
   const [providerCatalog, setProviderCatalog] = useState(
     fallbackProviderCatalog,
   );
+  const [entitlementCatalog, setEntitlementCatalog] =
+    useState<EntitlementCatalog>({ modules: [], tiers: [] });
   const [quotaPolicies, setQuotaPolicies] = useState<QuotaPolicyItem[]>([]);
   const [quotaForm, setQuotaForm] = useState<Record<string, string>>({});
   const [accountQuotaEditor, setAccountQuotaEditor] = useState<{
     account: CloudAccount;
     quotas: QuotaSnapshot[];
     values: Record<string, string>;
+  } | null>(null);
+  const [accountEntitlementEditor, setAccountEntitlementEditor] = useState<{
+    account: CloudAccount;
+    moduleAllowKeys: string[];
+    moduleDenyKeys: string[];
+    tierKey: EntitlementTierKey;
   } | null>(null);
   const [subscriptions, setSubscriptions] = useState<CloudSubscription[]>([]);
   const [sessions, setSessions] = useState<CloudSession[]>([]);
@@ -920,6 +978,7 @@ export default function AdminPage() {
           membershipResult,
           providerKeyResult,
           providerCatalogResult,
+          entitlementCatalogResult,
           quotaPolicyResult,
           subscriptionResult,
           sessionResult,
@@ -952,6 +1011,11 @@ export default function AdminPage() {
           ),
           cloudFetch<ProviderCatalogResponse>(
             "/api/cloud/admin/provider-catalog",
+            {},
+            nextSession,
+          ),
+          cloudFetch<EntitlementCatalog>(
+            "/api/cloud/admin/entitlement-catalog",
             {},
             nextSession,
           ),
@@ -1034,6 +1098,11 @@ export default function AdminPage() {
           "Provider Catalog",
           fallbackProviderCatalog,
         );
+        const entitlementCatalogData = read<EntitlementCatalog>(
+          entitlementCatalogResult,
+          locale === "zh" ? "授权目录" : "Entitlement catalog",
+          { modules: [], tiers: [] },
+        );
         const subscriptionData = read<{ subscriptions: CloudSubscription[] }>(
           subscriptionResult,
           "订阅",
@@ -1071,6 +1140,7 @@ export default function AdminPage() {
         setMemberships(membershipData.memberships || []);
         setProviderKeys(providerKeyData.providerKeys || []);
         setProviderCatalog(providerCatalogData);
+        setEntitlementCatalog(entitlementCatalogData);
         setQuotaPolicies(
           quotaPolicyData.quotas || quotaPolicyData.buckets || [],
         );
@@ -1309,6 +1379,7 @@ export default function AdminPage() {
   }
 
   async function openAccountQuotaEditor(account: CloudAccount) {
+    setAccountEntitlementEditor(null);
     setLoading(true);
     setMessage("");
     try {
@@ -1327,6 +1398,68 @@ export default function AdminPage() {
         ),
       });
       setActiveSection("accounts");
+    } catch (error) {
+      setMessage(formatError(error, locale));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function openAccountEntitlementEditor(account: CloudAccount) {
+    setAccountQuotaEditor(null);
+    setAccountEntitlementEditor({
+      account,
+      moduleAllowKeys: account.moduleAllowKeys || [],
+      moduleDenyKeys: account.moduleDenyKeys || [],
+      tierKey: normalizeTierKey(account.tierKey),
+    });
+    setActiveSection("accounts");
+  }
+
+  function setAccountModuleMode(moduleKey: string, mode: string) {
+    setAccountEntitlementEditor((current) => {
+      if (!current) return current;
+      const allowKeys = new Set(current.moduleAllowKeys);
+      const denyKeys = new Set(current.moduleDenyKeys);
+      allowKeys.delete(moduleKey);
+      denyKeys.delete(moduleKey);
+      if (mode === "allow") {
+        allowKeys.add(moduleKey);
+      } else if (mode === "deny") {
+        denyKeys.add(moduleKey);
+      }
+      return {
+        ...current,
+        moduleAllowKeys: Array.from(allowKeys),
+        moduleDenyKeys: Array.from(denyKeys),
+      };
+    });
+  }
+
+  async function saveAccountEntitlement(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!accountEntitlementEditor) return;
+    setLoading(true);
+    setMessage("");
+    try {
+      await cloudFetch(
+        `/api/cloud/admin/accounts/${accountEntitlementEditor.account.id}`,
+        {
+          body: JSON.stringify({
+            moduleAllowKeys: accountEntitlementEditor.moduleAllowKeys,
+            moduleDenyKeys: accountEntitlementEditor.moduleDenyKeys,
+            tierKey: accountEntitlementEditor.tierKey,
+          }),
+          method: "PATCH",
+        },
+      );
+      setMessage(
+        locale === "zh"
+          ? "账号路由授权已更新。"
+          : "Account entitlement updated.",
+      );
+      setAccountEntitlementEditor(null);
+      await refresh();
     } catch (error) {
       setMessage(formatError(error, locale));
     } finally {
@@ -1441,6 +1574,30 @@ export default function AdminPage() {
     }
   }
 
+  const entitlementTierOptions = useMemo(
+    () =>
+      entitlementCatalog.tiers.length
+        ? entitlementCatalog.tiers
+        : ENTITLEMENT_TIER_KEYS.map((key) => ({
+            key,
+            name: key === "free" ? "Free" : key.toUpperCase(),
+            description: "",
+            moduleKeys: [],
+          })),
+    [entitlementCatalog.tiers],
+  );
+
+  const getTierLabel = useCallback(
+    (tierKey: unknown) => {
+      const normalizedKey = normalizeTierKey(tierKey);
+      return (
+        entitlementTierOptions.find((tier) => tier.key === normalizedKey)
+          ?.name || normalizedKey
+      );
+    },
+    [entitlementTierOptions],
+  );
+
   const activeItems = useMemo(() => {
     const term = search.trim().toLowerCase();
     const filter = <T extends { status?: string }>(
@@ -1455,7 +1612,10 @@ export default function AdminPage() {
     return {
       accounts: filter(
         accounts,
-        (item) => `${item.email} ${item.id} ${item.displayName || ""}`,
+        (item) =>
+          `${item.email} ${item.id} ${item.displayName || ""} ${
+            item.tierKey || ""
+          }`,
       ),
       workspaces: filter(
         workspaces,
@@ -1684,7 +1844,13 @@ export default function AdminPage() {
       return (
         <DataCard
           title={copy.sections.accounts}
-          aside={accountQuotaEditor ? <AccountQuotaForm /> : undefined}
+          aside={
+            accountEntitlementEditor ? (
+              <AccountEntitlementForm />
+            ) : accountQuotaEditor ? (
+              <AccountQuotaForm />
+            ) : undefined
+          }
         >
           <TableTools />
           <div className="qg-admin-table-wrap">
@@ -1693,6 +1859,8 @@ export default function AdminPage() {
                 <tr>
                   <th>{copy.columns.email}</th>
                   <th>{copy.columns.name}</th>
+                  <th>{copy.columns.accountType}</th>
+                  <th>{copy.columns.moduleCount}</th>
                   <th>{copy.columns.status}</th>
                   <th>{copy.columns.createdAt}</th>
                   <th>{copy.columns.operations}</th>
@@ -1708,6 +1876,21 @@ export default function AdminPage() {
                     </td>
                     <td>{item.displayName || item.username || "-"}</td>
                     <td>
+                      {getTierLabel(item.tierKey)}
+                      <br />
+                      <span className="qg-admin-muted">
+                        {item.tierKey || "free"}
+                      </span>
+                    </td>
+                    <td>
+                      {(item.effectiveModuleKeys || []).length}
+                      <br />
+                      <span className="qg-admin-muted">
+                        +{(item.moduleAllowKeys || []).length} / -
+                        {(item.moduleDenyKeys || []).length}
+                      </span>
+                    </td>
+                    <td>
                       <Status labels={copy.status} value={item.status} />
                     </td>
                     <td>{compactDate(item.createdAt)}</td>
@@ -1715,6 +1898,10 @@ export default function AdminPage() {
                       <RowActions
                         item={item}
                         actions={[
+                          [
+                            copy.common.entitlement,
+                            () => openAccountEntitlementEditor(item),
+                          ],
                           [
                             copy.common.quota,
                             () => void openAccountQuotaEditor(item),
@@ -1743,7 +1930,7 @@ export default function AdminPage() {
                   </tr>
                 ))}
                 {activeItems.accounts.length === 0 ? (
-                  <EmptyRow colSpan={5} label={copy.empty.accounts} />
+                  <EmptyRow colSpan={7} label={copy.empty.accounts} />
                 ) : null}
               </tbody>
             </table>
@@ -2306,6 +2493,107 @@ export default function AdminPage() {
           </table>
         </div>
       </DataCard>
+    );
+  }
+
+  function AccountEntitlementForm() {
+    if (!accountEntitlementEditor) return null;
+    const selectedTier = entitlementTierOptions.find(
+      (tier) => tier.key === accountEntitlementEditor.tierKey,
+    );
+    const effectivePreview = new Set(selectedTier?.moduleKeys || []);
+    accountEntitlementEditor.moduleAllowKeys.forEach((key) =>
+      effectivePreview.add(key),
+    );
+    accountEntitlementEditor.moduleDenyKeys.forEach((key) =>
+      effectivePreview.delete(key),
+    );
+
+    return (
+      <form className="qg-admin-form" onSubmit={saveAccountEntitlement}>
+        <div className="qg-admin-card__head">
+          <h2>{copy.forms.entitlementTitle}</h2>
+          <button
+            className="qg-admin-icon-button"
+            onClick={() => setAccountEntitlementEditor(null)}
+            type="button"
+          >
+            <Icon name="dots" />
+          </button>
+        </div>
+        <p className="qg-admin-muted">
+          {accountEntitlementEditor.account.email} /{" "}
+          {accountEntitlementEditor.account.id}
+        </p>
+        <Field label={copy.forms.accountTier}>
+          <select
+            onChange={(event) =>
+              setAccountEntitlementEditor((current) =>
+                current
+                  ? {
+                      ...current,
+                      tierKey: normalizeTierKey(event.target.value),
+                    }
+                  : current,
+              )
+            }
+            value={accountEntitlementEditor.tierKey}
+          >
+            {entitlementTierOptions.map((tier) => (
+              <option key={tier.key} value={tier.key}>
+                {tier.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <div className="qg-admin-entitlement-summary">
+          <span>
+            {effectivePreview.size} {copy.columns.moduleCount}
+          </span>
+          <span>
+            +{accountEntitlementEditor.moduleAllowKeys.length} / -
+            {accountEntitlementEditor.moduleDenyKeys.length}
+          </span>
+        </div>
+        <div className="qg-admin-module-grid">
+          {entitlementCatalog.modules.map((module) => {
+            const mode = accountEntitlementEditor.moduleDenyKeys.includes(
+              module.key,
+            )
+              ? "deny"
+              : accountEntitlementEditor.moduleAllowKeys.includes(module.key)
+                ? "allow"
+                : "inherit";
+            const enabledByTier = selectedTier?.moduleKeys.includes(module.key);
+            return (
+              <div className="qg-admin-module-row" key={module.key}>
+                <span>
+                  <strong>{module.name}</strong>
+                  <small>
+                    {module.key} · {module.routeKeys.join(", ")}
+                  </small>
+                </span>
+                <select
+                  onChange={(event) =>
+                    setAccountModuleMode(module.key, event.target.value)
+                  }
+                  value={mode}
+                >
+                  <option value="inherit">
+                    {copy.forms.entitlementInherit}
+                    {enabledByTier ? " · on" : " · off"}
+                  </option>
+                  <option value="allow">{copy.forms.entitlementAllow}</option>
+                  <option value="deny">{copy.forms.entitlementDeny}</option>
+                </select>
+              </div>
+            );
+          })}
+        </div>
+        <button className="qg-admin-chip is-primary" disabled={loading}>
+          {copy.forms.entitlementSubmit}
+        </button>
+      </form>
     );
   }
 
