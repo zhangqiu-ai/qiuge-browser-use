@@ -32,6 +32,7 @@ import type {
   AiMessage,
   TranslationLanguage,
 } from "../../types";
+import type { DailyQuotaSnapshot } from "../../../shared/ai/quota";
 import { AI_ASSISTANT_CARDS, type AiAssistantCard } from "./constants";
 import {
   AiAssistantMarkdown,
@@ -86,6 +87,7 @@ type AiAssistantWorkspaceViewProps = {
   draft: string;
   selectedModelValue: string;
   managedGeneralMode?: boolean;
+  quotaItems?: DailyQuotaSnapshot[];
   translationTargetLanguage: TranslationTargetLanguage;
   modelOptions: AiAssistantModelOptionGroup[];
   targetLanguageOptions: Array<{
@@ -160,6 +162,7 @@ export const AiAssistantWorkspaceView = ({
   draft,
   selectedModelValue,
   managedGeneralMode = false,
+  quotaItems = [],
   translationTargetLanguage,
   modelOptions,
   targetLanguageOptions,
@@ -962,6 +965,27 @@ export const AiAssistantWorkspaceView = ({
                 />
               </div>
             )}
+
+            {managedGeneralMode && quotaItems.length > 0 ? (
+              <div
+                className="ai-assistant-quota-strip"
+                aria-label={t("aiAssistant.quota.label")}
+              >
+                {quotaItems.map((quota) => (
+                  <span
+                    key={quota.key}
+                    className={`ai-assistant-quota-chip${
+                      quota.remaining <= 0 ? " is-empty" : ""
+                    }`}
+                  >
+                    <span>{quota.label}</span>
+                    <strong>
+                      {quota.remaining}/{quota.limit}
+                    </strong>
+                  </span>
+                ))}
+              </div>
+            ) : null}
 
             <div className="ai-assistant-composer__actions">
               {currentStreamingStatus === "streaming" ||

@@ -285,6 +285,10 @@
       "description": "You are using offline access. AI chat, translation, and image generation require an online sign-in.",
       "login": "Sign in"
     },
+    "quota": {
+      "label": "Daily quota",
+      "exceeded": "{{label}} quota is used up today (limit {{limit}})"
+    },
     "chat": {
       "title": "AI Assistant",
       "subtitle": "Conversation history, streaming output, and image generation",
@@ -884,6 +888,7 @@
         "testFailed": "Connection test failed: {{message}}",
         "saved": "Configuration saved",
         "queueCreated": "Added to transfer queue",
+        "queueFailed": "Failed to add to transfer queue",
         "selectEntryFirst": "Select at least one entry first",
         "openLocalFailed": "Failed to open the local file or folder",
         "revealLocalFailed": "Failed to reveal the local file",
@@ -917,6 +922,12 @@
         "confirmRemoteMoveTitle": "Move Remote Shared Files",
         "confirmRemoteMove": "Remote files are shared. Moving them can change paths used by other users. Move the selected {{count}} entries?",
         "noHost": "Host not set"
+      },
+      "quota": {
+        "upload": "Upload",
+        "download": "Download",
+        "exceeded": "Not enough {{label}} quota: {{need}} file(s) needed, {{remaining}} remaining today",
+        "cloudExceeded": "Cloud transfer quota is not enough to add this queue item"
       },
       "empty": {
         "title": "File Assistant",

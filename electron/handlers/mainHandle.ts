@@ -941,12 +941,14 @@ const mainHandle = (mainWindow: BrowserWindow) => {
       sourcePaths: string[],
       targetDirectory: string,
       resolution?: any,
+      quotaContext?: any,
     ) => {
       return await fileAssistantHandler.enqueueUpload(
         site,
         sourcePaths,
         targetDirectory,
         resolution,
+        quotaContext,
       );
     },
   );
@@ -959,13 +961,22 @@ const mainHandle = (mainWindow: BrowserWindow) => {
       sourcePaths: Array<{ path: string; kind: "file" | "directory" }>,
       targetDirectory: string,
       resolution?: any,
+      quotaContext?: any,
     ) => {
       return await fileAssistantHandler.enqueueDownload(
         site,
         sourcePaths,
         targetDirectory,
         resolution,
+        quotaContext,
       );
+    },
+  );
+
+  ipcMain.handle(
+    fileAssistantKeys.getTransferQuota,
+    async (_event, accountId?: string, limits?: any) => {
+      return fileAssistantHandler.getTransferQuota(accountId, limits);
     },
   );
 

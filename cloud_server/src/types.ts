@@ -167,11 +167,36 @@ export interface ProviderKeyLeaseRow {
   account_id: string;
   provider_key_id: string;
   provider_id: string;
+  requested_capability: string | null;
   expires_at: string;
   allowed_models: string;
   capabilities: string;
   quota_hint: string;
   created_at: string;
+}
+
+export interface QuotaPolicyRow {
+  quota_key: string;
+  default_limit: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AccountQuotaPolicyRow {
+  account_id: string;
+  quota_key: string;
+  override_limit: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface QuotaUsageRow {
+  account_id: string;
+  quota_key: string;
+  usage_date: string;
+  used_count: number;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface UsageReportRow {

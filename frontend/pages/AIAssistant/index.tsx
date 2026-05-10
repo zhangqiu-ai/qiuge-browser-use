@@ -32,7 +32,12 @@ import { useLocation, useNavigate } from "react-router-dom";
 
 import config from "../../../config";
 import { startAiExecution } from "../../ai/client";
-import { aiApi, translationApi } from "../../api";
+import {
+  aiApi,
+  cloudAuthApi,
+  translationApi,
+  type CloudQuotaSnapshot,
+} from "../../api";
 import { userSettingApi } from "../../api/slice/user-setting";
 import { AiProviderIcon } from "../../components/AiProviderIcon";
 import { HighlightText } from "../../components/HighlightText";
@@ -84,6 +89,10 @@ import {
   resolveDefaultTargetLanguage,
 } from "../../config/translationAgent";
 import { TRANSLATION_SYSTEM_PROMPT } from "../../../shared/ai/prompts";
+import {
+  getAiCapabilityQuotaKey,
+  type DailyQuotaBucketKey,
+} from "../../../shared/ai/quota";
 import { rendererIpc } from "../../ipc";
 import { useAiAssistantRuntimeStore, useAuthStore } from "../../stores";
 import {
@@ -256,6 +265,11 @@ const formatConversationTime = (value: string) => {
   return date.toLocaleDateString(undefined, { weekday: "short" });
 };
 
+const findQuotaSnapshot = (
+  quotas: CloudQuotaSnapshot[],
+  key: DailyQuotaBucketKey,
+) => quotas.find((quota) => quota.key === key);
+
 export const AIAssistant = ({
   variant = "page",
   workspaceMode: workspaceModeOverride,
@@ -291,6 +305,7 @@ export const AIAssistant = ({
   );
   const failAssistantRun = useAiAssistantRuntimeStore((state) => state.failRun);
   const userInfo = useAuthStore((state) => state.userInfo);
+  const cloudToken = useAuthStore((state) => state.cloudToken);
   const logout = useAuthStore((state) => state.logout);
   const isOfflineUser = userInfo?.identity_source === "offline";
   const hasManagedGeneralAi = isActiveSubscription(userInfo?.subscription);
@@ -361,6 +376,7 @@ export const AIAssistant = ({
       : AI_ASSISTANT_SIDEBAR_DEFAULT_WIDTH;
   });
   const [isResizingSidebar, setIsResizingSidebar] = useState(false);
+  const [managedQuota, setManagedQuota] = useState<CloudQuotaSnapshot[]>([]);
 
   const pendingAssistantRef = useRef<AiMessage | null>(null);
   const currentConversationRef = useRef<AiConversation | null>(null);
@@ -491,9 +507,54 @@ export const AIAssistant = ({
     });
   }, [setThreadScrollButtonVisible]);
 
+  const refreshManagedQuota = useCallback(async () => {
+    if (!hasManagedGeneralAi || !cloudToken) {
+      setManagedQuota([]);
+      return [];
+    }
+    try {
+      const response = await cloudAuthApi.quota(cloudToken);
+      setManagedQuota(response.quotas);
+      return response.quotas;
+    } catch (error) {
+      console.warn("[AI] Failed to refresh cloud quota", error);
+      return [];
+    }
+  }, [cloudToken, hasManagedGeneralAi]);
+
+  const ensureManagedQuotaAvailable = useCallback(
+    (quotaKey: DailyQuotaBucketKey) => {
+      if (!hasManagedGeneralAi) return true;
+      const quota = findQuotaSnapshot(managedQuota, quotaKey);
+      if (!quota || quota.remaining > 0) return true;
+      message.warning(
+        t("aiAssistant.quota.exceeded", {
+          label: quota.label,
+          limit: quota.limit,
+        }),
+      );
+      return false;
+    },
+    [hasManagedGeneralAi, managedQuota, t],
+  );
+
+  const managedQuotaItems = useMemo(() => {
+    if (!hasManagedGeneralAi) return [];
+    const keys: DailyQuotaBucketKey[] = isTranslationMode
+      ? ["ai_translation"]
+      : ["ai_chat", "ai_image"];
+    return keys
+      .map((key) => findQuotaSnapshot(managedQuota, key))
+      .filter(Boolean) as CloudQuotaSnapshot[];
+  }, [hasManagedGeneralAi, isTranslationMode, managedQuota]);
+
   useEffect(() => {
     currentConversationRef.current = currentConversation;
   }, [currentConversation]);
+
+  useEffect(() => {
+    void refreshManagedQuota();
+  }, [refreshManagedQuota]);
 
   useEffect(() => {
     if (!currentAssistantRun) {
@@ -1768,6 +1829,9 @@ export const AIAssistant = ({
       if (pendingAttachments.length > 0) {
         message.info(t("translationAgent.messages.attachmentsTextOnly"));
       }
+      if (!ensureManagedQuotaAvailable("ai_translation")) {
+        return;
+      }
 
       let startedStreamId: string | null = null;
       const targetLanguage = translationTargetTouched
@@ -1946,8 +2010,10 @@ export const AIAssistant = ({
           sourceLanguage,
           targetLanguage,
         });
+        void refreshManagedQuota();
       } catch (error: any) {
         message.error(error?.message || t("translationAgent.errors.failed"));
+        void refreshManagedQuota();
         pendingAssistantRef.current = null;
         setStreamingStatus("error");
         if (startedStreamId) {
@@ -1964,6 +2030,7 @@ export const AIAssistant = ({
       clearPendingImageAttachments,
       createConversationIfNeeded,
       draft,
+      ensureManagedQuotaAvailable,
       failAssistantRun,
       hasManagedGeneralAi,
       isCurrentConversationRunning,
@@ -1971,6 +2038,7 @@ export const AIAssistant = ({
       navigate,
       persistTranslationTargetLanguage,
       registerAssistantRun,
+      refreshManagedQuota,
       selectedTranslationModel,
       selectedTranslationProvider,
       startTranslationExecution,
@@ -2018,6 +2086,12 @@ export const AIAssistant = ({
         if (!target) return;
 
         const { provider, model: requestModel, mode: requestMode } = target;
+        const quotaKey = getAiCapabilityQuotaKey(
+          requestMode === "image" ? "image" : "chat",
+        );
+        if (!ensureManagedQuotaAvailable(quotaKey)) {
+          return;
+        }
         const secret = hasManagedGeneralAi
           ? { configured: true }
           : await rendererIpc.getProviderSecretStatus(provider.id);
@@ -2135,8 +2209,10 @@ export const AIAssistant = ({
             },
           ],
         });
+        void refreshManagedQuota();
       } catch (error: any) {
         message.error(error?.message || t("aiAssistant.chat.sendFailed"));
+        void refreshManagedQuota();
         setStreamingStatus("error");
         if (startedStreamId) {
           void failAssistantRun(
@@ -2152,6 +2228,7 @@ export const AIAssistant = ({
       createConversationIfNeeded,
       clearPendingImageAttachments,
       draft,
+      ensureManagedQuotaAvailable,
       failAssistantRun,
       hasManagedGeneralAi,
       isCurrentConversationRunning,
@@ -2159,6 +2236,7 @@ export const AIAssistant = ({
       quotedMessage,
       registerAssistantRun,
       resolveRequestTarget,
+      refreshManagedQuota,
       startAssistantExecution,
       submitTranslation,
       t,
@@ -2871,6 +2949,12 @@ export const AIAssistant = ({
       if (!target) return;
 
       const { provider, model: requestModel, mode: requestMode } = target;
+      const quotaKey = getAiCapabilityQuotaKey(
+        requestMode === "image" ? "image" : "chat",
+      );
+      if (!ensureManagedQuotaAvailable(quotaKey)) {
+        return;
+      }
       const secret = hasManagedGeneralAi
         ? { configured: true }
         : await rendererIpc.getProviderSecretStatus(provider.id);
@@ -2966,9 +3050,11 @@ export const AIAssistant = ({
           },
         ],
       });
+      void refreshManagedQuota();
       void loadConversations();
     } catch (error: any) {
       message.error(error?.message || t("aiAssistant.chat.regenerateFailed"));
+      void refreshManagedQuota();
       setStreamingStatus("error");
       if (startedStreamId) {
         void failAssistantRun(
@@ -3011,6 +3097,12 @@ export const AIAssistant = ({
       if (!target) return;
 
       const { provider, model: requestModel, mode: requestMode } = target;
+      const quotaKey = getAiCapabilityQuotaKey(
+        requestMode === "image" ? "image" : "chat",
+      );
+      if (!ensureManagedQuotaAvailable(quotaKey)) {
+        return;
+      }
       const secret = hasManagedGeneralAi
         ? { configured: true }
         : await rendererIpc.getProviderSecretStatus(provider.id);
@@ -3106,9 +3198,11 @@ export const AIAssistant = ({
           },
         ],
       });
+      void refreshManagedQuota();
       void loadConversations();
     } catch (error: any) {
       message.error(error?.message || t("aiAssistant.chat.editFailed"));
+      void refreshManagedQuota();
       setStreamingStatus("error");
       if (startedStreamId) {
         void failAssistantRun(
@@ -3478,6 +3572,7 @@ export const AIAssistant = ({
           draft={draft}
           selectedModelValue={selectedModelValue}
           managedGeneralMode={hasManagedGeneralAi}
+          quotaItems={managedQuotaItems}
           translationTargetLanguage={translationTargetLanguage}
           modelOptions={modelOptions}
           targetLanguageOptions={targetLanguageOptions}

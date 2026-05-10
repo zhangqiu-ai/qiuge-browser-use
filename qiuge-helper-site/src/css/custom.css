@@ -1250,6 +1250,18 @@ body.qg-admin-route-body [class*="localeDropdown"] {
   gap: 12px;
 }
 
+.qg-admin-quota-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.qg-admin-quota-grid small {
+  color: #8b8d98;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .qg-admin-model-picker {
   display: grid;
   gap: 8px;
@@ -1457,7 +1469,8 @@ body.qg-admin-route-body [class*="localeDropdown"] {
   }
 
   .qg-admin-nav,
-  .qg-admin-form-row {
+  .qg-admin-form-row,
+  .qg-admin-quota-grid {
     grid-template-columns: 1fr;
   }
 

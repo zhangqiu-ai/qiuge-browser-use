@@ -1,4 +1,8 @@
 import config from "../../../../config";
+import type {
+  DailyQuotaBucketKey,
+  DailyQuotaSnapshot,
+} from "../../../../shared/ai/quota";
 
 export interface CloudAccount {
   id: string;
@@ -75,6 +79,37 @@ export interface CloudCredentialLease {
   allowedModels: string[];
   capabilities: string[];
   quotaHint?: Record<string, unknown>;
+  quota?: CloudQuotaSnapshot;
+}
+
+export type CloudQuotaSnapshot = DailyQuotaSnapshot;
+
+export interface CloudQuotaResponse {
+  buckets: Array<{
+    key: DailyQuotaBucketKey;
+    label: string;
+    description: string;
+    defaultLimit: number;
+    unit: "request" | "image" | "file";
+  }>;
+  quotas: CloudQuotaSnapshot[];
+}
+
+export interface CloudQuotaReservationResponse {
+  quota: CloudQuotaSnapshot;
+  reserved: boolean;
+}
+
+export class CloudApiError extends Error {
+  code?: string;
+  status?: number;
+
+  constructor(message: string, code?: string, status?: number) {
+    super(message);
+    this.name = "CloudApiError";
+    this.code = code;
+    this.status = status;
+  }
 }
 
 export interface CloudPasswordResetRequestResponse {
@@ -133,7 +168,7 @@ async function cloudFetch<T>(
       errorCode === "CLOUD_MAIL_SEND_FAILED"
         ? "发送验证码失败，请检查 Resend 发件域名或发件人配置"
         : data?.error?.message || errorCode || `HTTP ${response.status}`;
-    throw new Error(message);
+    throw new CloudApiError(message, errorCode, response.status);
   }
   return data as T;
 }
@@ -318,9 +353,34 @@ export const cloudAuthApi = {
       providerId?: string;
       model?: string;
       capability?: string;
+      sourceEventId?: string;
     },
   ) =>
     cloudFetch<CloudCredentialLease>("/api/cloud/ai/credential-leases", {
+      body: JSON.stringify(data),
+      headers: {
+        authorization: `Bearer ${token}`,
+      },
+      method: "POST",
+    }),
+
+  quota: (token: string) =>
+    cloudFetch<CloudQuotaResponse>("/api/cloud/quota", {
+      headers: {
+        authorization: `Bearer ${token}`,
+      },
+      method: "GET",
+    }),
+
+  reserveQuota: (
+    token: string,
+    data: {
+      quotaKey: DailyQuotaBucketKey;
+      amount?: number;
+      sourceEventId?: string;
+    },
+  ) =>
+    cloudFetch<CloudQuotaReservationResponse>("/api/cloud/quota/reservations", {
       body: JSON.stringify(data),
       headers: {
         authorization: `Bearer ${token}`,

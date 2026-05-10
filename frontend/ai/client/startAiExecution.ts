@@ -43,6 +43,7 @@ export const startAiExecution = async ({
     }
     const lease = await cloudAuthApi.createCredentialLease(cloudToken, {
       capability: capabilityToLeaseCapability(request.capability),
+      sourceEventId: request.streamId,
     });
     executionRequest = {
       ...request,

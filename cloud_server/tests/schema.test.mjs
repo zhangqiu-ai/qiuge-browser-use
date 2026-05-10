@@ -9,7 +9,8 @@ test("D1 migration contains required cloud account tables", async () => {
     readFile(new URL("../migrations/0003_email_verification_code.sql", import.meta.url), "utf8"),
     readFile(new URL("../migrations/0004_admin_console_expansion.sql", import.meta.url), "utf8"),
     readFile(new URL("../migrations/0005_subscription_checkout.sql", import.meta.url), "utf8"),
-    readFile(new URL("../migrations/0006_account_profile.sql", import.meta.url), "utf8")
+    readFile(new URL("../migrations/0006_account_profile.sql", import.meta.url), "utf8"),
+    readFile(new URL("../migrations/0007_daily_quota_policy.sql", import.meta.url), "utf8")
   ]).then((parts) => parts.join("\n"));
   for (const table of [
     "account",
@@ -25,10 +26,28 @@ test("D1 migration contains required cloud account tables", async () => {
     "offline_auth_snapshot",
     "password_reset_code",
     "email_verification_code",
-    "admin_audit_log"
+    "admin_audit_log",
+    "quota_policy",
+    "account_quota_policy",
+    "quota_usage",
+    "quota_reservation_event"
   ]) {
     assert.match(sql, new RegExp(`CREATE TABLE IF NOT EXISTS ${table}`));
   }
+});
+
+test("Daily quota migration seeds configurable quota buckets", async () => {
+  const sql = await readFile(new URL("../migrations/0007_daily_quota_policy.sql", import.meta.url), "utf8");
+  for (const quotaKey of [
+    "ai_chat",
+    "ai_image",
+    "ai_translation",
+    "lan_upload",
+    "lan_download"
+  ]) {
+    assert.match(sql, new RegExp(`'${quotaKey}'`));
+  }
+  assert.match(sql, /ADD COLUMN requested_capability/);
 });
 
 test("Admin expansion migration adds provider key controls", async () => {

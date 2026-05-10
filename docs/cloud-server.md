@@ -36,12 +36,17 @@
 - `POST /api/cloud/subscription/cancel`：取消当前有效订阅，取消后通用 AI 权益立即失效。
 - `POST /api/cloud/ai/credential-leases`：订阅用户按 `chat`、`translation` 或 `image` 能力领取短期平台 Key 租约。
 - `POST /api/cloud/ai/usage-reports`：上报 AI usage。
+- `GET /api/cloud/quota`：返回当前账号的有效每日额度、今日已用、剩余量和北京时间重置时间。
+- `POST /api/cloud/quota/reservations`：按 `quotaKey` 和 `amount` 扣减当前账号额度，局域网助手在线入队前使用。
 - `GET /api/cloud/admin/overview`：返回后台总览指标、近期租约、近期用量、设备和审计日志，需要 `x-qiuge-admin-token`。
 - `GET/PATCH /api/cloud/admin/accounts/:id?`：查看和更新平台账号显示名、用户名、状态，需要 `x-qiuge-admin-token`。
 - `GET/POST/PATCH /api/cloud/admin/workspaces/:id?`：查看、创建和更新工作台，需要 `x-qiuge-admin-token`。
 - `GET/POST/PATCH /api/cloud/admin/memberships/:id?`：查看、创建和更新 workspace membership，需要 `x-qiuge-admin-token`。
 - `GET /api/cloud/admin/provider-catalog`：返回后台创建 Provider Key 时可选的托管 Provider、模型、套餐、环境和轮换状态，需要 `x-qiuge-admin-token`。
 - `GET/POST/PATCH /api/cloud/admin/provider-keys/:id?`：管理平台 Provider Key 池，需要 `x-qiuge-admin-token`。
+- `GET /api/cloud/admin/quota-policies`：查看全局默认额度，需要 `x-qiuge-admin-token`。
+- `PATCH /api/cloud/admin/quota-policies/defaults`：更新全局默认额度，需要 `x-qiuge-admin-token`。
+- `GET/PATCH /api/cloud/admin/accounts/:id/quota-policy`：查看或更新单个账号额度覆盖，需要 `x-qiuge-admin-token`。
 - `GET/POST/PATCH /api/cloud/admin/subscriptions/:id?`：查看、手动创建和更新订阅，需要 `x-qiuge-admin-token`。
 - `GET/PATCH /api/cloud/admin/sessions/:id?`：查看和撤销云端 session，需要 `x-qiuge-admin-token`。
 - `GET /api/cloud/admin/devices`：查看设备绑定记录，需要 `x-qiuge-admin-token`。
@@ -62,7 +67,7 @@
 - 首次使用：`/admin` 默认只展示登录表单；需要创建首个平台账号时，通过登录卡片内的“首次使用/First time”入口切换到创建模式，登录和创建不会同时出现在同一屏。该账号不等于后台权限，后台操作仍必须提供 Cloud admin token。
 - 语言切换：后台提供中文/英文切换，切换结果保存在浏览器 localStorage，仅影响后台控制台文案，不改变云端数据。
 - 本地存储：浏览器 localStorage 只保存后台会话 token 和 admin token，不保存 Provider Key 明文。
-- 管理能力：查看后台总览、账号、工作台、membership、设备、session、订阅、Provider Key、租约、usage 和审计日志；创建工作台、membership、Provider Key、订阅；更新账号、工作台、membership、Provider Key、订阅状态；撤销 session。
+- 管理能力：查看后台总览、账号、工作台、membership、设备、session、订阅、Provider Key、额度、租约、usage 和审计日志；创建工作台、membership、Provider Key、订阅；更新账号、工作台、membership、Provider Key、订阅状态、全局默认额度和单账号额度覆盖；撤销 session。
 - 审计记录：后台的 POST/PATCH 管理动作会写入 `admin_audit_log`，记录 actor account、action、target type/id、metadata 和 created_at。
 
 后台是 Docusaurus 静态页面，不连接本地 `local_server/`，也不直连 D1；所有管理动作都通过 `/api/cloud/*` 完成。
@@ -109,7 +114,15 @@ Codex 或自动化代理做生产云端后端 smoke test 时，只能复用固�
   "quota_hint": {
     "dailyLimit": 1000,
     "monthlyLimit": 30000,
-    "leaseTtlSeconds": 7200
+    "leaseTtlSeconds": 7200,
+    "dailyQuotaKey": "ai_chat",
+    "dailyQuota": {
+      "limit": 100,
+      "used": 1,
+      "remaining": 99,
+      "date": "2026-05-10",
+      "resetAt": "2026-05-10T16:00:00.000Z"
+    }
   }
 }
 ```
@@ -132,6 +145,20 @@ Provider Key 池支持更细颗粒度的运营字段：
 租约选择顺序：只在 `status = active` 且未过期的 Key 中选择，先匹配订阅套餐、模型和能力，再按 `priority DESC, lease_count ASC, created_at ASC` 排序。
 
 后台新增 Provider Key 时必须与本地默认 AI Provider catalog 对齐。`providerId` 只能使用 OpenAI、Tuzi OpenAI、DeepSeek、GLM、Qwen、MiniMax 和 Kimi 等内置 Provider；`allowed_models` 为空表示不限模型，非空时只能选择该 Provider 的文本或图片模型；`capabilities` 允许 `text`、`chat`、`translation` 和 `image`，其中 `text/chat/translation` 需要 Provider 支持文本能力，`image` 需要 Provider 支持图片能力。后台表单通过 `/api/cloud/admin/provider-catalog` 渲染下拉选项，避免运营手写本地无法执行的 Provider Key 配置。
+
+## 每日额度
+
+每日额度按北京时间自然日重置，修改额度不会清零当天已用量。额度分为全局默认和账号覆盖两层：账号没有覆盖时使用全局默认；账号覆盖为 `0` 表示当天禁用该能力；账号覆盖清空后恢复继承全局默认。
+
+当前 bucket：
+
+- `ai_chat`：AI 对话，默认 100 次/天。
+- `ai_image`：图片生成，默认 5 张/天。
+- `ai_translation`：智能翻译，默认 500 次/天。
+- `lan_upload`：局域网上传，默认 200 个文件/天。
+- `lan_download`：局域网下载，默认 200 个文件/天。
+
+Worker 使用 `quota_policy` 保存全局默认额度，`account_quota_policy` 保存账号覆盖额度，`quota_usage` 按 `account_id + quota_key + date` 记录今日已用。AI Key 租约在签发前按能力扣减 `ai_chat`、`ai_translation` 或 `ai_image`；局域网助手在线入队前通过 `/api/cloud/quota/reservations` 按实际展开的文件数扣减 `lan_upload` 或 `lan_download`。后台修改全局或账号额度都会写入 `admin_audit_log`。
 
 ## 本地命令
 

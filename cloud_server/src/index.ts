@@ -19,8 +19,20 @@ import {
   MANAGED_PROVIDER_KEY_ROTATION_STATES,
   type ManagedProviderCatalogEntry,
 } from "../../shared/ai/providers";
+import {
+  DAILY_QUOTA_BUCKETS,
+  DAILY_QUOTA_BUCKET_BY_KEY,
+  DEFAULT_DAILY_QUOTA_LIMITS,
+  getAiCapabilityQuotaKey,
+  getDailyQuotaWindow,
+  isDailyQuotaBucketKey,
+  normalizeDailyQuotaLimit,
+  type DailyQuotaBucketKey,
+  type DailyQuotaSnapshot,
+} from "../../shared/ai/quota";
 import type {
   AccountRow,
+  AccountQuotaPolicyRow,
   AdminAuditLogRow,
   AuthContext,
   DeviceRow,
@@ -31,6 +43,8 @@ import type {
   PasswordResetCodeRow,
   ProviderKeyLeaseRow,
   ProviderKeyRow,
+  QuotaPolicyRow,
+  QuotaUsageRow,
   SessionRow,
   SubscriptionRow,
   UsageReportRow,
@@ -373,6 +387,7 @@ function publicProviderKeyLease(
     accountId: row.account_id,
     providerKeyId: row.provider_key_id,
     providerId: row.provider_id,
+    requestedCapability: row.requested_capability,
     expiresAt: row.expires_at,
     allowedModels: parseJson<string[]>(row.allowed_models, []),
     capabilities: parseJson<string[]>(row.capabilities, []),
@@ -411,6 +426,494 @@ function publicAuditLog(row: AdminAuditLogRow): Record<string, unknown> {
     metadata: parseJson<Record<string, unknown>>(row.metadata, {}),
     createdAt: row.created_at,
   };
+}
+
+function publicQuotaBucketDefinition() {
+  return DAILY_QUOTA_BUCKETS.map((bucket) => ({
+    key: bucket.key,
+    label: bucket.label,
+    description: bucket.description,
+    defaultLimit: bucket.defaultLimit,
+    unit: bucket.unit,
+  }));
+}
+
+function publicQuotaSnapshot(
+  snapshot: DailyQuotaSnapshot,
+): Record<string, unknown> {
+  return {
+    key: snapshot.key,
+    label: snapshot.label,
+    limit: snapshot.limit,
+    used: snapshot.used,
+    remaining: snapshot.remaining,
+    date: snapshot.date,
+    resetAt: snapshot.resetAt,
+    timezone: snapshot.timezone,
+    source: snapshot.source,
+    defaultLimit: snapshot.defaultLimit,
+    overrideLimit: snapshot.overrideLimit,
+    unit: snapshot.unit,
+  };
+}
+
+async function ensureQuotaDefaults(env: Env): Promise<void> {
+  const now = nowIso();
+  await env.DB.batch(
+    DAILY_QUOTA_BUCKETS.map((bucket) =>
+      env.DB.prepare(
+        "INSERT OR IGNORE INTO quota_policy (quota_key, default_limit, created_at, updated_at) VALUES (?, ?, ?, ?)",
+      ).bind(bucket.key, bucket.defaultLimit, now, now),
+    ),
+  );
+}
+
+async function readQuotaDefaultLimits(
+  env: Env,
+): Promise<Record<DailyQuotaBucketKey, number>> {
+  await ensureQuotaDefaults(env);
+  const rows = await env.DB.prepare(
+    "SELECT * FROM quota_policy",
+  ).all<QuotaPolicyRow>();
+  const limits = { ...DEFAULT_DAILY_QUOTA_LIMITS };
+  for (const row of rows.results || []) {
+    if (!isDailyQuotaBucketKey(row.quota_key)) continue;
+    limits[row.quota_key] = Math.max(0, Math.floor(Number(row.default_limit)));
+  }
+  return limits;
+}
+
+async function readAccountQuotaOverrides(
+  env: Env,
+  accountId: string,
+): Promise<Partial<Record<DailyQuotaBucketKey, number>>> {
+  const rows = await env.DB.prepare(
+    "SELECT * FROM account_quota_policy WHERE account_id = ?",
+  )
+    .bind(accountId)
+    .all<AccountQuotaPolicyRow>();
+  const overrides: Partial<Record<DailyQuotaBucketKey, number>> = {};
+  for (const row of rows.results || []) {
+    if (!isDailyQuotaBucketKey(row.quota_key)) continue;
+    if (row.override_limit === null || row.override_limit === undefined) {
+      continue;
+    }
+    overrides[row.quota_key] = Math.max(
+      0,
+      Math.floor(Number(row.override_limit)),
+    );
+  }
+  return overrides;
+}
+
+async function readQuotaUsageForDate(
+  env: Env,
+  accountId: string,
+  date: string,
+): Promise<Partial<Record<DailyQuotaBucketKey, number>>> {
+  const rows = await env.DB.prepare(
+    "SELECT * FROM quota_usage WHERE account_id = ? AND usage_date = ?",
+  )
+    .bind(accountId, date)
+    .all<QuotaUsageRow>();
+  const usage: Partial<Record<DailyQuotaBucketKey, number>> = {};
+  for (const row of rows.results || []) {
+    if (!isDailyQuotaBucketKey(row.quota_key)) continue;
+    usage[row.quota_key] = Math.max(0, Math.floor(Number(row.used_count)));
+  }
+  return usage;
+}
+
+async function buildQuotaSnapshots(
+  env: Env,
+  accountId: string,
+): Promise<DailyQuotaSnapshot[]> {
+  const window = getDailyQuotaWindow();
+  const [defaultLimits, overrides, usage] = await Promise.all([
+    readQuotaDefaultLimits(env),
+    readAccountQuotaOverrides(env, accountId),
+    readQuotaUsageForDate(env, accountId, window.date),
+  ]);
+  return DAILY_QUOTA_BUCKETS.map((bucket) => {
+    const override = overrides[bucket.key];
+    const limit = override ?? defaultLimits[bucket.key] ?? bucket.defaultLimit;
+    const used = usage[bucket.key] ?? 0;
+    return {
+      key: bucket.key,
+      label: bucket.label,
+      limit,
+      used,
+      remaining: Math.max(0, limit - used),
+      date: window.date,
+      resetAt: window.resetAt,
+      timezone: window.timezone,
+      source: override === undefined ? "default" : "account",
+      defaultLimit: defaultLimits[bucket.key] ?? bucket.defaultLimit,
+      overrideLimit: override ?? null,
+      unit: bucket.unit,
+    };
+  });
+}
+
+async function buildQuotaSnapshot(
+  env: Env,
+  accountId: string,
+  quotaKey: DailyQuotaBucketKey,
+): Promise<DailyQuotaSnapshot> {
+  const snapshots = await buildQuotaSnapshots(env, accountId);
+  return (
+    snapshots.find((snapshot) => snapshot.key === quotaKey) ??
+    snapshots[0] ?? {
+      key: quotaKey,
+      label: DAILY_QUOTA_BUCKET_BY_KEY[quotaKey].label,
+      limit: DEFAULT_DAILY_QUOTA_LIMITS[quotaKey],
+      used: 0,
+      remaining: DEFAULT_DAILY_QUOTA_LIMITS[quotaKey],
+      ...getDailyQuotaWindow(),
+      source: "default",
+      defaultLimit: DEFAULT_DAILY_QUOTA_LIMITS[quotaKey],
+      overrideLimit: null,
+      unit: DAILY_QUOTA_BUCKET_BY_KEY[quotaKey].unit,
+    }
+  );
+}
+
+function quotaExceededResponse(snapshot: DailyQuotaSnapshot): Response {
+  return json(
+    {
+      error: {
+        code: "CLOUD_DAILY_QUOTA_EXCEEDED",
+        message: `${snapshot.label} daily quota exceeded.`,
+      },
+      quota: publicQuotaSnapshot(snapshot),
+    },
+    { status: 429 },
+  );
+}
+
+async function reserveDailyQuota(
+  env: Env,
+  accountId: string,
+  quotaKey: DailyQuotaBucketKey,
+  amount = 1,
+  sourceEventId?: string,
+): Promise<
+  | {
+      ok: true;
+      quota: DailyQuotaSnapshot;
+      reserved: boolean;
+    }
+  | { ok: false; response: Response }
+> {
+  const normalizedAmount = Math.max(0, Math.floor(Number(amount || 0)));
+  if (!Number.isFinite(normalizedAmount)) {
+    return {
+      ok: false,
+      response: fail(
+        400,
+        "CLOUD_QUOTA_AMOUNT_INVALID",
+        "Quota amount is invalid.",
+      ),
+    };
+  }
+  if (normalizedAmount === 0) {
+    return {
+      ok: true,
+      quota: await buildQuotaSnapshot(env, accountId, quotaKey),
+      reserved: false,
+    };
+  }
+
+  const cleanSourceEventId = String(sourceEventId || "").trim();
+  if (cleanSourceEventId) {
+    const existing = await env.DB.prepare(
+      "SELECT id FROM quota_reservation_event WHERE account_id = ? AND source_event_id = ?",
+    )
+      .bind(accountId, cleanSourceEventId)
+      .first<{ id: string }>();
+    if (existing) {
+      return {
+        ok: true,
+        quota: await buildQuotaSnapshot(env, accountId, quotaKey),
+        reserved: false,
+      };
+    }
+  }
+
+  const before = await buildQuotaSnapshot(env, accountId, quotaKey);
+  if (before.remaining < normalizedAmount) {
+    return { ok: false, response: quotaExceededResponse(before) };
+  }
+
+  const now = nowIso();
+  await env.DB.prepare(
+    "INSERT OR IGNORE INTO quota_usage (account_id, quota_key, usage_date, used_count, created_at, updated_at) VALUES (?, ?, ?, 0, ?, ?)",
+  )
+    .bind(accountId, quotaKey, before.date, now, now)
+    .run();
+
+  const update = await env.DB.prepare(
+    "UPDATE quota_usage SET used_count = used_count + ?, updated_at = ? WHERE account_id = ? AND quota_key = ? AND usage_date = ? AND used_count + ? <= ?",
+  )
+    .bind(
+      normalizedAmount,
+      now,
+      accountId,
+      quotaKey,
+      before.date,
+      normalizedAmount,
+      before.limit,
+    )
+    .run();
+  const changed = Number(update.meta?.changes || 0);
+  if (changed < 1) {
+    const refreshed = await buildQuotaSnapshot(env, accountId, quotaKey);
+    return { ok: false, response: quotaExceededResponse(refreshed) };
+  }
+
+  if (cleanSourceEventId) {
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO quota_reservation_event (id, account_id, source_event_id, quota_key, usage_date, amount, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    )
+      .bind(
+        randomId("qev"),
+        accountId,
+        cleanSourceEventId,
+        quotaKey,
+        before.date,
+        normalizedAmount,
+        now,
+      )
+      .run();
+  }
+
+  return {
+    ok: true,
+    quota: await buildQuotaSnapshot(env, accountId, quotaKey),
+    reserved: true,
+  };
+}
+
+function readQuotaLimitPatch(
+  input: Record<string, unknown>,
+): Array<{ key: DailyQuotaBucketKey; value: unknown }> | Response {
+  const source = input.limits ?? input.quotas ?? input;
+  if (Array.isArray(source)) {
+    const patches: Array<{ key: DailyQuotaBucketKey; value: unknown }> = [];
+    for (const item of source) {
+      const key = String((item as Record<string, unknown>).key || "");
+      if (!isDailyQuotaBucketKey(key)) {
+        return fail(400, "CLOUD_QUOTA_KEY_INVALID", "Quota key is invalid.");
+      }
+      patches.push({
+        key,
+        value: (item as Record<string, unknown>).limit,
+      });
+    }
+    return patches;
+  }
+  if (source && typeof source === "object") {
+    const patches: Array<{ key: DailyQuotaBucketKey; value: unknown }> = [];
+    for (const [key, value] of Object.entries(
+      source as Record<string, unknown>,
+    )) {
+      if (!isDailyQuotaBucketKey(key)) continue;
+      patches.push({ key, value });
+    }
+    return patches;
+  }
+  return fail(400, "CLOUD_QUOTA_PATCH_INVALID", "Quota patch is invalid.");
+}
+
+function parseQuotaLimitValue(
+  value: unknown,
+  allowNull: boolean,
+): number | null | Response {
+  if (value === null || value === undefined || value === "") {
+    return allowNull
+      ? null
+      : fail(400, "CLOUD_QUOTA_LIMIT_REQUIRED", "Quota limit is required.");
+  }
+  const normalized = normalizeDailyQuotaLimit(value);
+  if (normalized === null) {
+    return fail(400, "CLOUD_QUOTA_LIMIT_INVALID", "Quota limit is invalid.");
+  }
+  return normalized;
+}
+
+async function routeQuota(auth: AuthContext, env: Env): Promise<Response> {
+  const quotas = await buildQuotaSnapshots(env, auth.account.id);
+  return json({
+    quotas: quotas.map(publicQuotaSnapshot),
+    buckets: publicQuotaBucketDefinition(),
+  });
+}
+
+async function routeQuotaReservation(
+  request: Request,
+  auth: AuthContext,
+  env: Env,
+): Promise<Response> {
+  const input = await body<{
+    quotaKey?: unknown;
+    amount?: unknown;
+    sourceEventId?: unknown;
+  }>(request);
+  const quotaKey = String(input.quotaKey || "");
+  if (!isDailyQuotaBucketKey(quotaKey)) {
+    return fail(400, "CLOUD_QUOTA_KEY_INVALID", "Quota key is invalid.");
+  }
+  const amount = input.amount === undefined ? 1 : Number(input.amount);
+  if (!Number.isFinite(amount) || amount < 0) {
+    return fail(400, "CLOUD_QUOTA_AMOUNT_INVALID", "Quota amount is invalid.");
+  }
+  const reservation = await reserveDailyQuota(
+    env,
+    auth.account.id,
+    quotaKey,
+    amount,
+    String(input.sourceEventId || ""),
+  );
+  if (!reservation.ok) return reservation.response;
+  return json({
+    quota: publicQuotaSnapshot(reservation.quota),
+    reserved: reservation.reserved,
+  });
+}
+
+async function routeAdminQuotaPolicies(
+  request: Request,
+  auth: AuthContext,
+  env: Env,
+): Promise<Response> {
+  if (request.method === "GET") {
+    const limits = await readQuotaDefaultLimits(env);
+    return json({
+      buckets: publicQuotaBucketDefinition(),
+      quotas: DAILY_QUOTA_BUCKETS.map((bucket) => ({
+        key: bucket.key,
+        label: bucket.label,
+        description: bucket.description,
+        unit: bucket.unit,
+        defaultLimit: limits[bucket.key] ?? bucket.defaultLimit,
+      })),
+    });
+  }
+
+  const input = await body<Record<string, unknown>>(request);
+  const patches = readQuotaLimitPatch(input);
+  if (patches instanceof Response) return patches;
+  if (!patches.length) {
+    return fail(400, "CLOUD_QUOTA_PATCH_EMPTY", "Quota patch is empty.");
+  }
+
+  const now = nowIso();
+  const statements = [];
+  const changed: Record<string, number> = {};
+  for (const patch of patches) {
+    const limit = parseQuotaLimitValue(patch.value, false);
+    if (limit instanceof Response) return limit;
+    if (limit === null) {
+      return fail(
+        400,
+        "CLOUD_QUOTA_LIMIT_REQUIRED",
+        "Quota limit is required.",
+      );
+    }
+    statements.push(
+      env.DB.prepare(
+        "INSERT INTO quota_policy (quota_key, default_limit, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(quota_key) DO UPDATE SET default_limit = excluded.default_limit, updated_at = excluded.updated_at",
+      ).bind(patch.key, limit, now, now),
+    );
+    changed[patch.key] = limit;
+  }
+  await env.DB.batch(statements);
+  await writeAdminAudit(
+    env,
+    auth,
+    "quota_policy.defaults.patch",
+    "quota_policy",
+    "defaults",
+    changed,
+  );
+  const limits = await readQuotaDefaultLimits(env);
+  return json({
+    ok: true,
+    quotas: DAILY_QUOTA_BUCKETS.map((bucket) => ({
+      key: bucket.key,
+      label: bucket.label,
+      defaultLimit: limits[bucket.key] ?? bucket.defaultLimit,
+      unit: bucket.unit,
+    })),
+  });
+}
+
+async function routeAdminAccountQuotaPolicy(
+  request: Request,
+  auth: AuthContext,
+  env: Env,
+  accountId: string,
+): Promise<Response> {
+  if (!accountId) {
+    return fail(400, "CLOUD_ACCOUNT_ID_REQUIRED", "Account id is required.");
+  }
+  const account = await getAccountById(env, accountId);
+  if (!account) {
+    return fail(404, "CLOUD_ACCOUNT_NOT_FOUND", "Account not found.");
+  }
+
+  if (request.method === "GET") {
+    const quotas = await buildQuotaSnapshots(env, accountId);
+    return json({
+      account: publicAccount(account),
+      buckets: publicQuotaBucketDefinition(),
+      quotas: quotas.map(publicQuotaSnapshot),
+    });
+  }
+
+  const input = await body<Record<string, unknown>>(request);
+  const patches = readQuotaLimitPatch(input);
+  if (patches instanceof Response) return patches;
+  if (!patches.length) {
+    return fail(400, "CLOUD_QUOTA_PATCH_EMPTY", "Quota patch is empty.");
+  }
+
+  const now = nowIso();
+  const statements = [];
+  const changed: Record<string, number | null> = {};
+  for (const patch of patches) {
+    const limit = parseQuotaLimitValue(patch.value, true);
+    if (limit instanceof Response) return limit;
+    if (limit === null) {
+      statements.push(
+        env.DB.prepare(
+          "DELETE FROM account_quota_policy WHERE account_id = ? AND quota_key = ?",
+        ).bind(accountId, patch.key),
+      );
+    } else {
+      statements.push(
+        env.DB.prepare(
+          "INSERT INTO account_quota_policy (account_id, quota_key, override_limit, created_at, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(account_id, quota_key) DO UPDATE SET override_limit = excluded.override_limit, updated_at = excluded.updated_at",
+        ).bind(accountId, patch.key, limit, now, now),
+      );
+    }
+    changed[patch.key] = limit;
+  }
+  await env.DB.batch(statements);
+  await writeAdminAudit(
+    env,
+    auth,
+    "account_quota_policy.patch",
+    "account",
+    accountId,
+    changed,
+  );
+  const quotas = await buildQuotaSnapshots(env, accountId);
+  return json({
+    ok: true,
+    account: publicAccount(account),
+    quotas: quotas.map(publicQuotaSnapshot),
+  });
 }
 
 function isActiveSubscription(row: SubscriptionRow | null): boolean {
@@ -2167,6 +2670,7 @@ async function routeCredentialLease(
     providerId?: unknown;
     model?: unknown;
     capability?: unknown;
+    sourceEventId?: unknown;
   }>(request);
   const providerId = String(input.providerId || "").trim();
 
@@ -2262,18 +2766,33 @@ async function routeCredentialLease(
     monthlyLimit: selected.monthly_limit,
     leaseTtlSeconds: ttl,
   };
+  const quotaKey = getAiCapabilityQuotaKey(capability);
+  const quotaReservation = await reserveDailyQuota(
+    env,
+    auth.account.id,
+    quotaKey,
+    1,
+    String(input.sourceEventId || ""),
+  );
+  if (!quotaReservation.ok) return quotaReservation.response;
+  const leaseQuotaHint = {
+    ...quotaHint,
+    dailyQuotaKey: quotaKey,
+    dailyQuota: publicQuotaSnapshot(quotaReservation.quota),
+  };
   await env.DB.batch([
     env.DB.prepare(
-      "INSERT INTO provider_key_lease (id, account_id, provider_key_id, provider_id, expires_at, allowed_models, capabilities, quota_hint, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO provider_key_lease (id, account_id, provider_key_id, provider_id, requested_capability, expires_at, allowed_models, capabilities, quota_hint, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     ).bind(
       leaseId,
       auth.account.id,
       selected.id,
       selected.provider_id,
+      capability || "chat",
       expiresAt,
       jsonText(allowedModels),
       jsonText(capabilities),
-      jsonText(quotaHint),
+      jsonText(leaseQuotaHint),
       now,
     ),
     env.DB.prepare(
@@ -2293,7 +2812,8 @@ async function routeCredentialLease(
     expires_at: expiresAt,
     allowed_models: allowedModels,
     capabilities,
-    quota_hint: quotaHint,
+    quota_hint: leaseQuotaHint,
+    quota: publicQuotaSnapshot(quotaReservation.quota),
     leaseId,
     providerId: selected.provider_id,
     providerName: providerDefinition.name,
@@ -2302,7 +2822,7 @@ async function routeCredentialLease(
     apiKey: selected.api_key,
     expiresAt,
     allowedModels,
-    quotaHint,
+    quotaHint: leaseQuotaHint,
   });
 }
 
@@ -2482,9 +3002,16 @@ async function handle(request: Request, env: Env): Promise<Response> {
     return routeCredentialLease(request, auth, env);
   if (request.method === "POST" && path === "/api/cloud/ai/usage-reports")
     return routeUsageReport(request, auth, env);
+  if (request.method === "GET" && path === "/api/cloud/quota")
+    return routeQuota(auth, env);
+  if (request.method === "POST" && path === "/api/cloud/quota/reservations")
+    return routeQuotaReservation(request, auth, env);
   if (request.method === "POST" && path === "/api/cloud/offline-snapshots")
     return routeOfflineSnapshot(request, auth, env);
 
+  const accountQuotaPolicyMatch = path.match(
+    /^\/api\/cloud\/admin\/accounts\/([^/]+)\/quota-policy$/,
+  );
   const providerKeyMatch = path.match(
     /^\/api\/cloud\/admin\/provider-keys(?:\/([^/]+))?$/,
   );
@@ -2515,6 +3042,26 @@ async function handle(request: Request, env: Env): Promise<Response> {
       path === "/api/cloud/admin/provider-catalog"
     ) {
       return routeAdminProviderCatalog();
+    }
+    if (
+      request.method === "GET" &&
+      path === "/api/cloud/admin/quota-policies"
+    ) {
+      return routeAdminQuotaPolicies(request, auth, env);
+    }
+    if (
+      request.method === "PATCH" &&
+      path === "/api/cloud/admin/quota-policies/defaults"
+    ) {
+      return routeAdminQuotaPolicies(request, auth, env);
+    }
+    if (accountQuotaPolicyMatch && ["GET", "PATCH"].includes(request.method)) {
+      return routeAdminAccountQuotaPolicy(
+        request,
+        auth,
+        env,
+        accountQuotaPolicyMatch[1],
+      );
     }
     if (accountAdminMatch && ["GET", "PATCH"].includes(request.method)) {
       return routeAdminAccounts(request, auth, env, accountAdminMatch[1]);

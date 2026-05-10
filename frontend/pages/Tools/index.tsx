@@ -60,9 +60,15 @@ import {
 } from "@ant-design/icons";
 import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import {
+  CloudApiError,
+  cloudAuthApi,
+  type CloudQuotaSnapshot,
+} from "../../api";
 import { rendererIpc } from "../../ipc";
 import { fileAssistantIpc } from "../../ipc/fileAssistantIpc";
-import { useToolsStore } from "../../stores";
+import { useAuthStore, useToolsStore } from "../../stores";
+import type { DailyQuotaBucketKey } from "../../../shared/ai/quota";
 import type {
   CopyLocalEntriesResult,
   FileAssistantSessionRestoreResult,
@@ -78,6 +84,8 @@ import type {
   FileAssistantColumnKey,
   FileAssistantConnectionResult,
   FileAssistantGroup,
+  FileAssistantQuotaContext,
+  FileAssistantTransferQuotaSnapshot,
   FileAssistantSite,
   FileEntryKind,
   LocalDriveItem,
@@ -791,6 +799,25 @@ const isSupportedTool = (value: string | null): value is ToolKey =>
 const resolveToolFromSearchParam = (value: string | null): ToolKey =>
   isSupportedTool(value) ? value : "file-assistant";
 
+const lanQuotaKeys: DailyQuotaBucketKey[] = ["lan_upload", "lan_download"];
+
+const quotaLimitMapFromSnapshots = (
+  quotas: Array<CloudQuotaSnapshot | FileAssistantTransferQuotaSnapshot>,
+): FileAssistantQuotaContext["limits"] =>
+  Object.fromEntries(
+    quotas
+      .filter((quota) => lanQuotaKeys.includes(quota.key))
+      .map((quota) => [quota.key, quota.limit]),
+  ) as FileAssistantQuotaContext["limits"];
+
+const findLanQuota = (
+  quotas: FileAssistantTransferQuotaSnapshot[],
+  key: DailyQuotaBucketKey,
+) => quotas.find((quota) => quota.key === key);
+
+const makeLanQuotaEventId = (key: DailyQuotaBucketKey) =>
+  `${key}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+
 const normalizeSearchTokens = (keyword: string) =>
   keyword.trim().toLowerCase().split(/\s+/).filter(Boolean);
 
@@ -1265,6 +1292,9 @@ const dataTransferHasType = (dataTransfer: DataTransfer, mimeType: string) =>
 export const Tools = () => {
   const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const cloudToken = useAuthStore((state) => state.cloudToken);
+  const userInfo = useAuthStore((state) => state.userInfo);
+  const cloudAccountId = userInfo?.account_id || userInfo?.id || "local";
   const queuePollerRef = useRef<number | null>(null);
   const previousQueueStateRef = useRef<
     Record<string, { status: TransferQueueItem["status"]; progress: number }>
@@ -1400,6 +1430,12 @@ export const Tools = () => {
     null,
   );
   const [queueItems, setQueueItems] = useState<TransferQueueItem[]>([]);
+  const [lanQuota, setLanQuota] = useState<
+    FileAssistantTransferQuotaSnapshot[]
+  >([]);
+  const [lanQuotaLimits, setLanQuotaLimits] =
+    useState<FileAssistantQuotaContext["limits"]>();
+  const lanQuotaLimitsRef = useRef<FileAssistantQuotaContext["limits"]>();
   const [localBackStack, setLocalBackStack] = useState<string[]>([]);
   const [localForwardStack, setLocalForwardStack] = useState<string[]>([]);
   const [remoteBackStack, setRemoteBackStack] = useState<string[]>([]);
@@ -1493,6 +1529,10 @@ export const Tools = () => {
     [],
   );
   const isSyncBrowseEnabled = lanAssistantSyncBrowseEnabled;
+
+  useEffect(() => {
+    lanQuotaLimitsRef.current = lanQuotaLimits;
+  }, [lanQuotaLimits]);
 
   useEffect(() => {
     setSyncBrowseShortcutError(null);
@@ -1788,6 +1828,13 @@ export const Tools = () => {
         ? buildTransferAnimationSummary(queueItems)
         : null,
     [activeTool, queueItems],
+  );
+  const lanQuotaBadges = useMemo(
+    () =>
+      lanQuotaKeys
+        .map((key) => findLanQuota(lanQuota, key))
+        .filter(Boolean) as FileAssistantTransferQuotaSnapshot[],
+    [lanQuota],
   );
 
   const filteredFavorites = useMemo(
@@ -2483,6 +2530,93 @@ export const Tools = () => {
       console.error("Failed to load file assistant queue:", error);
     }
   }, []);
+
+  const refreshLanQuota = useCallback(async () => {
+    let limits = lanQuotaLimitsRef.current;
+    if (cloudToken) {
+      try {
+        const response = await cloudAuthApi.quota(cloudToken);
+        limits = quotaLimitMapFromSnapshots(response.quotas);
+        setLanQuotaLimits(limits);
+      } catch (error) {
+        console.warn("Failed to sync LAN quota from cloud:", error);
+      }
+    }
+
+    try {
+      const snapshots = await fileAssistantIpc.getTransferQuota(
+        cloudAccountId,
+        limits,
+      );
+      setLanQuota(snapshots);
+      return snapshots;
+    } catch (error) {
+      console.warn("Failed to load LAN transfer quota:", error);
+      return [];
+    }
+  }, [cloudAccountId, cloudToken]);
+
+  const assertLocalLanQuota = useCallback(
+    (quotaKey: DailyQuotaBucketKey, amount: number) => {
+      if (amount <= 0) return true;
+      const quota = findLanQuota(lanQuota, quotaKey);
+      if (!quota || quota.remaining >= amount) return true;
+      message.warning(
+        t("tools.fileAssistant.quota.exceeded", {
+          label: quota.label,
+          need: amount,
+          remaining: quota.remaining,
+        }),
+      );
+      return false;
+    },
+    [lanQuota, t],
+  );
+
+  const reserveCloudLanQuota = useCallback(
+    async (quotaKey: DailyQuotaBucketKey, amount: number) => {
+      if (amount <= 0) return true;
+      if (!assertLocalLanQuota(quotaKey, amount)) return false;
+      if (!cloudToken) return true;
+
+      try {
+        await cloudAuthApi.reserveQuota(cloudToken, {
+          quotaKey,
+          amount,
+          sourceEventId: makeLanQuotaEventId(quotaKey),
+        });
+        return true;
+      } catch (error) {
+        if (error instanceof CloudApiError && error.status === 429) {
+          message.warning(
+            error.message ||
+              t("tools.fileAssistant.quota.cloudExceeded", { amount }),
+          );
+          void refreshLanQuota();
+          return false;
+        }
+        console.warn(
+          "Cloud LAN quota reservation failed, using local quota.",
+          error,
+        );
+        return true;
+      }
+    },
+    [assertLocalLanQuota, cloudToken, refreshLanQuota, t],
+  );
+
+  const buildLanQuotaContext = useCallback(
+    (): FileAssistantQuotaContext => ({
+      accountId: cloudAccountId,
+      limits: lanQuotaLimitsRef.current,
+    }),
+    [cloudAccountId],
+  );
+
+  useEffect(() => {
+    if (activeTool !== "lan-assistant") return;
+    void refreshLanQuota();
+  }, [activeTool, refreshLanQuota]);
 
   const closePreviewSession = useCallback(async () => {
     previewSessionRef.current = null;
@@ -4067,25 +4201,41 @@ export const Tools = () => {
         options?.targetDirectory ||
         localPathRef.current ||
         activeSite.localPath;
-      const inspection = await fileAssistantIpc.inspectDownloadConflicts(
-        activeSite,
-        normalizedEntries,
-        targetDirectory,
-      );
-      const resolution = await resolveTransferConflictResolution(
-        inspection.conflicts,
-      );
-      if (inspection.conflicts.length > 0 && resolution === null) {
+      try {
+        const inspection = await fileAssistantIpc.inspectDownloadConflicts(
+          activeSite,
+          normalizedEntries,
+          targetDirectory,
+        );
+        const resolution = await resolveTransferConflictResolution(
+          inspection.conflicts,
+        );
+        if (inspection.conflicts.length > 0 && resolution === null) {
+          return false;
+        }
+        if (
+          !(await reserveCloudLanQuota("lan_download", inspection.fileCount))
+        ) {
+          return false;
+        }
+
+        await fileAssistantIpc.enqueueDownloadWithResolution(
+          activeSite,
+          normalizedEntries,
+          targetDirectory,
+          resolution || undefined,
+          buildLanQuotaContext(),
+        );
+      } catch (error) {
+        message.error(
+          error instanceof Error
+            ? error.message
+            : t("tools.fileAssistant.messages.queueFailed"),
+        );
         return false;
       }
-
-      await fileAssistantIpc.enqueueDownloadWithResolution(
-        activeSite,
-        normalizedEntries,
-        targetDirectory,
-        resolution || undefined,
-      );
       await loadQueue();
+      void refreshLanQuota();
       if (!options?.silentSuccess) {
         message.success(t("tools.fileAssistant.messages.queueCreated"));
       }
@@ -4093,8 +4243,11 @@ export const Tools = () => {
     },
     [
       activeSite,
+      buildLanQuotaContext,
       connectionState?.connected,
       loadQueue,
+      refreshLanQuota,
+      reserveCloudLanQuota,
       resolveTransferConflictResolution,
       t,
     ],
@@ -4126,25 +4279,39 @@ export const Tools = () => {
         options?.targetDirectory ||
         remotePathRef.current ||
         activeSite.remotePath;
-      const inspection = await fileAssistantIpc.inspectUploadConflicts(
-        activeSite,
-        sourcePaths,
-        targetDirectory,
-      );
-      const resolution = await resolveTransferConflictResolution(
-        inspection.conflicts,
-      );
-      if (inspection.conflicts.length > 0 && resolution === null) {
+      try {
+        const inspection = await fileAssistantIpc.inspectUploadConflicts(
+          activeSite,
+          sourcePaths,
+          targetDirectory,
+        );
+        const resolution = await resolveTransferConflictResolution(
+          inspection.conflicts,
+        );
+        if (inspection.conflicts.length > 0 && resolution === null) {
+          return false;
+        }
+        if (!(await reserveCloudLanQuota("lan_upload", inspection.fileCount))) {
+          return false;
+        }
+
+        await fileAssistantIpc.enqueueUploadWithResolution(
+          activeSite,
+          sourcePaths,
+          targetDirectory,
+          resolution || undefined,
+          buildLanQuotaContext(),
+        );
+      } catch (error) {
+        message.error(
+          error instanceof Error
+            ? error.message
+            : t("tools.fileAssistant.messages.queueFailed"),
+        );
         return false;
       }
-
-      await fileAssistantIpc.enqueueUploadWithResolution(
-        activeSite,
-        sourcePaths,
-        targetDirectory,
-        resolution || undefined,
-      );
       await loadQueue();
+      void refreshLanQuota();
       if (!options?.silentSuccess) {
         message.success(t("tools.fileAssistant.messages.queueCreated"));
       }
@@ -4152,8 +4319,11 @@ export const Tools = () => {
     },
     [
       activeSite,
+      buildLanQuotaContext,
       connectionState?.connected,
       loadQueue,
+      refreshLanQuota,
+      reserveCloudLanQuota,
       resolveTransferConflictResolution,
       t,
     ],
@@ -8982,6 +9152,28 @@ export const Tools = () => {
               onChange={(event) => setSearchKeyword(event.target.value)}
             />
           </label>
+
+          {activeTool === "lan-assistant" && lanQuotaBadges.length > 0 ? (
+            <div className="tools-proto-quota-strip">
+              {lanQuotaBadges.map((quota) => (
+                <span
+                  key={quota.key}
+                  className={`tools-proto-quota-chip${
+                    quota.remaining <= 0 ? " is-empty" : ""
+                  }`}
+                >
+                  <span>
+                    {quota.key === "lan_upload"
+                      ? t("tools.fileAssistant.quota.upload")
+                      : t("tools.fileAssistant.quota.download")}
+                  </span>
+                  <strong>
+                    {quota.remaining}/{quota.limit}
+                  </strong>
+                </span>
+              ))}
+            </div>
+          ) : null}
 
           {activeTool === "lan-assistant" ? (
             <>

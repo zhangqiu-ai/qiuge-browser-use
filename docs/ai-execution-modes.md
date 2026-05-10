@@ -17,6 +17,10 @@ AI 请求统一使用执行模式表达底层调用策略。
 
 离线免登录身份会得到 `requiresOnlineLogin = true` 的策略结果。AI 对话、翻译和图片生成界面必须显示遮挡层并阻止请求云端订阅、路线或 Key 租约；其他本地功能继续按本地 JWT 使用。
 
+## 每日额度
+
+订阅用户使用 `managed-direct-unsafe` 时，Key 租约接口会先按能力扣减云端每日额度：`ai_chat` 默认 100 次/天，`ai_image` 默认 5 张/天，`ai_translation` 默认 500 次/天。额度按北京时间自然日重置，并支持后台全局默认和单账号覆盖。桌面端会读取 `/api/cloud/quota` 展示当前有效额度；如果后台把额度调低到小于今日已用量，下一次租约请求会返回超限，已用量不会因配置变化清零。
+
 ## Usage lifecycle
 
 - `POST /api/v1/ai/usage-records` 在模型调用前创建 `started` 审计记录。

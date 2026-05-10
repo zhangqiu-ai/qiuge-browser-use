@@ -285,6 +285,10 @@
       "description": "当前是离线免登录模式，AI 对话、翻译和图片生成需要联网登录后才能使用。",
       "login": "去登录"
     },
+    "quota": {
+      "label": "今日额度",
+      "exceeded": "{{label}}今日额度已用完（上限 {{limit}}）"
+    },
     "chat": {
       "title": "AI 助手",
       "subtitle": "会话历史、流式输出和图片生成",
@@ -884,6 +888,7 @@
         "testFailed": "测试连接失败：{{message}}",
         "saved": "配置已保存",
         "queueCreated": "已加入传输队列",
+        "queueFailed": "加入传输队列失败",
         "selectEntryFirst": "请先选择条目",
         "openLocalFailed": "打开本地目录或文件失败",
         "revealLocalFailed": "定位本地文件失败",
@@ -917,6 +922,12 @@
         "confirmRemoteMoveTitle": "确认移动远端共享文件",
         "confirmRemoteMove": "远端文件属于共享目录，移动后会影响其他用户的访问路径。确定移动选中的 {{count}} 个条目吗？",
         "noHost": "未填写地址"
+      },
+      "quota": {
+        "upload": "上传",
+        "download": "下载",
+        "exceeded": "{{label}}额度不足：需要 {{need}} 个文件，今日剩余 {{remaining}} 个",
+        "cloudExceeded": "云端文件传输额度不足，无法加入队列"
       },
       "empty": {
         "title": "文件助手",

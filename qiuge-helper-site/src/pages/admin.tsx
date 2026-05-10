@@ -18,6 +18,7 @@ import {
   type ManagedProviderCapability,
   type ManagedProviderCatalogEntry,
 } from "../../../shared/ai/providers";
+import type { DailyQuotaBucketKey } from "../../../shared/ai/quota";
 
 type CloudAccount = {
   id: string;
@@ -150,6 +151,28 @@ type AuditLog = {
   createdAt: string;
 };
 
+type QuotaPolicyItem = {
+  key: DailyQuotaBucketKey;
+  label: string;
+  description: string;
+  unit: "request" | "image" | "file";
+  defaultLimit: number;
+};
+
+type QuotaSnapshot = {
+  key: DailyQuotaBucketKey;
+  label: string;
+  limit: number;
+  used: number;
+  remaining: number;
+  date: string;
+  resetAt: string;
+  source: "default" | "account";
+  defaultLimit: number;
+  overrideLimit: number | null;
+  unit: "request" | "image" | "file";
+};
+
 type CloudMe = {
   account: CloudAccount;
   memberships: CloudMembership[];
@@ -183,6 +206,7 @@ type AdminSection =
   | "memberships"
   | "subscriptions"
   | "providers"
+  | "quotas"
   | "leases"
   | "usage"
   | "sessions"
@@ -261,6 +285,7 @@ const adminCopy = {
       filterPlaceholder: "筛选当前分区",
       language: "EN",
       loading: "同步中",
+      quota: "额度",
       refresh: "刷新",
       rowView: "查看",
       searchPlaceholder: "搜索账号、工作台或 Provider",
@@ -273,6 +298,7 @@ const adminCopy = {
       leases: "暂无 Key 租约。",
       memberships: "暂无成员关系。",
       providers: "暂无 Provider Key。",
+      quotas: "暂无额度配置。",
       sessions: "暂无会话。",
       subscriptions: "暂无订阅。",
       usage: "暂无用量记录。",
@@ -303,6 +329,10 @@ const adminCopy = {
       plan: "套餐",
       providerId: "Provider ID",
       providerTitle: "新增 Provider Key",
+      quotaAccountTitle: "账号额度覆盖",
+      quotaDefaultsTitle: "全局默认额度",
+      quotaInherit: "留空继承全局默认",
+      quotaSubmit: "保存额度",
       rotationState: "轮换状态",
       status: "状态",
       submitKey: "新增 Key",
@@ -332,6 +362,7 @@ const adminCopy = {
       memberships: "成员关系",
       subscriptions: "订阅",
       providers: "Provider Key",
+      quotas: "额度",
       leases: "Key 租约",
       usage: "用量",
       sessions: "会话",
@@ -414,6 +445,7 @@ const adminCopy = {
       filterPlaceholder: "Filter current section",
       language: "中文",
       loading: "Syncing",
+      quota: "Quota",
       refresh: "Refresh",
       rowView: "View",
       searchPlaceholder: "Search accounts, workspaces, providers",
@@ -426,6 +458,7 @@ const adminCopy = {
       leases: "No key leases.",
       memberships: "No memberships.",
       providers: "No Provider Keys.",
+      quotas: "No quota policies.",
       sessions: "No sessions.",
       subscriptions: "No subscriptions.",
       usage: "No usage reports.",
@@ -456,6 +489,10 @@ const adminCopy = {
       plan: "Plan",
       providerId: "Provider ID",
       providerTitle: "New Provider Key",
+      quotaAccountTitle: "Account quota override",
+      quotaDefaultsTitle: "Global default quotas",
+      quotaInherit: "Leave empty to inherit the global default",
+      quotaSubmit: "Save quota",
       rotationState: "Rotation state",
       status: "Status",
       submitKey: "Add key",
@@ -485,6 +522,7 @@ const adminCopy = {
       memberships: "Memberships",
       subscriptions: "Subscriptions",
       providers: "Providers",
+      quotas: "Quotas",
       leases: "Leases",
       usage: "Usage",
       sessions: "Sessions",
@@ -508,7 +546,7 @@ const navSections: Array<{
   items: AdminSection[];
 }> = [
   { items: ["home", "accounts", "workspaces", "memberships"] },
-  { group: "control", items: ["subscriptions", "providers"] },
+  { group: "control", items: ["subscriptions", "providers", "quotas"] },
   { group: "operations", items: ["leases", "usage", "sessions", "audit"] },
 ];
 
@@ -694,6 +732,7 @@ function Icon({ name }: { name: string }) {
       <path d="M4 7h16M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm3 9h6m-6 4h3" />
     ),
     providers: <path d="M12 3v18m7-14H5m14 10H5m2-10 3 5-3 5m10-10-3 5 3 5" />,
+    quotas: <path d="M5 19V5m0 14h14M8 15l3-3 2 2 5-6M8 19v-4m5 4v-5m5 5V8" />,
     leases: <path d="M8 12h8m-4-4v8M5 4h14v16H5z" />,
     usage: <path d="M4 19V5m0 14h16M8 16v-5m4 5V8m4 8v-9" />,
     sessions: <path d="M4 5h16v10H4zM9 19h6m-3-4v4" />,
@@ -778,6 +817,13 @@ export default function AdminPage() {
   const [providerCatalog, setProviderCatalog] = useState(
     fallbackProviderCatalog,
   );
+  const [quotaPolicies, setQuotaPolicies] = useState<QuotaPolicyItem[]>([]);
+  const [quotaForm, setQuotaForm] = useState<Record<string, string>>({});
+  const [accountQuotaEditor, setAccountQuotaEditor] = useState<{
+    account: CloudAccount;
+    quotas: QuotaSnapshot[];
+    values: Record<string, string>;
+  } | null>(null);
   const [subscriptions, setSubscriptions] = useState<CloudSubscription[]>([]);
   const [sessions, setSessions] = useState<CloudSession[]>([]);
   const [devices, setDevices] = useState<CloudDevice[]>([]);
@@ -874,6 +920,7 @@ export default function AdminPage() {
           membershipResult,
           providerKeyResult,
           providerCatalogResult,
+          quotaPolicyResult,
           subscriptionResult,
           sessionResult,
           deviceResult,
@@ -908,6 +955,10 @@ export default function AdminPage() {
             {},
             nextSession,
           ),
+          cloudFetch<{
+            buckets: QuotaPolicyItem[];
+            quotas: QuotaPolicyItem[];
+          }>("/api/cloud/admin/quota-policies", {}, nextSession),
           cloudFetch<{ subscriptions: CloudSubscription[] }>(
             "/api/cloud/admin/subscriptions",
             {},
@@ -988,6 +1039,10 @@ export default function AdminPage() {
           "订阅",
           { subscriptions: [] },
         );
+        const quotaPolicyData = read<{
+          buckets: QuotaPolicyItem[];
+          quotas: QuotaPolicyItem[];
+        }>(quotaPolicyResult, "额度", { buckets: [], quotas: [] });
         const sessionData = read<{ sessions: CloudSession[] }>(
           sessionResult,
           "会话",
@@ -1016,6 +1071,17 @@ export default function AdminPage() {
         setMemberships(membershipData.memberships || []);
         setProviderKeys(providerKeyData.providerKeys || []);
         setProviderCatalog(providerCatalogData);
+        setQuotaPolicies(
+          quotaPolicyData.quotas || quotaPolicyData.buckets || [],
+        );
+        setQuotaForm(
+          Object.fromEntries(
+            (quotaPolicyData.quotas || []).map((quota) => [
+              quota.key,
+              String(quota.defaultLimit),
+            ]),
+          ),
+        );
         setSubscriptions(subscriptionData.subscriptions || []);
         setSessions(sessionData.sessions || []);
         setDevices(deviceData.devices || []);
@@ -1207,6 +1273,91 @@ export default function AdminPage() {
         method: "PATCH",
       });
       setMessage(success);
+      await refresh();
+    } catch (error) {
+      setMessage(formatError(error, locale));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function saveDefaultQuotas(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setLoading(true);
+    setMessage("");
+    try {
+      await cloudFetch("/api/cloud/admin/quota-policies/defaults", {
+        body: JSON.stringify({
+          limits: Object.fromEntries(
+            quotaPolicies.map((quota) => [
+              quota.key,
+              Number(quotaForm[quota.key] || 0),
+            ]),
+          ),
+        }),
+        method: "PATCH",
+      });
+      setMessage(
+        locale === "zh" ? "全局默认额度已更新。" : "Default quotas updated.",
+      );
+      await refresh();
+    } catch (error) {
+      setMessage(formatError(error, locale));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function openAccountQuotaEditor(account: CloudAccount) {
+    setLoading(true);
+    setMessage("");
+    try {
+      const result = await cloudFetch<{
+        account: CloudAccount;
+        quotas: QuotaSnapshot[];
+      }>(`/api/cloud/admin/accounts/${account.id}/quota-policy`);
+      setAccountQuotaEditor({
+        account: result.account || account,
+        quotas: result.quotas || [],
+        values: Object.fromEntries(
+          (result.quotas || []).map((quota) => [
+            quota.key,
+            quota.overrideLimit === null ? "" : String(quota.overrideLimit),
+          ]),
+        ),
+      });
+      setActiveSection("accounts");
+    } catch (error) {
+      setMessage(formatError(error, locale));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function saveAccountQuotas(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!accountQuotaEditor) return;
+    setLoading(true);
+    setMessage("");
+    try {
+      await cloudFetch(
+        `/api/cloud/admin/accounts/${accountQuotaEditor.account.id}/quota-policy`,
+        {
+          body: JSON.stringify({
+            limits: Object.fromEntries(
+              accountQuotaEditor.quotas.map((quota) => {
+                const value = accountQuotaEditor.values[quota.key] ?? "";
+                return [quota.key, value === "" ? null : Number(value)];
+              }),
+            ),
+          }),
+          method: "PATCH",
+        },
+      );
+      setMessage(
+        locale === "zh" ? "账号额度已更新。" : "Account quota updated.",
+      );
+      await openAccountQuotaEditor(accountQuotaEditor.account);
       await refresh();
     } catch (error) {
       setMessage(formatError(error, locale));
@@ -1531,7 +1682,10 @@ export default function AdminPage() {
   function renderTable() {
     if (activeSection === "accounts") {
       return (
-        <DataCard title={copy.sections.accounts}>
+        <DataCard
+          title={copy.sections.accounts}
+          aside={accountQuotaEditor ? <AccountQuotaForm /> : undefined}
+        >
           <TableTools />
           <div className="qg-admin-table-wrap">
             <table className="qg-admin-table">
@@ -1562,6 +1716,10 @@ export default function AdminPage() {
                         item={item}
                         actions={[
                           [
+                            copy.common.quota,
+                            () => void openAccountQuotaEditor(item),
+                          ],
+                          [
                             "active",
                             () =>
                               patch(
@@ -1590,6 +1748,41 @@ export default function AdminPage() {
               </tbody>
             </table>
           </div>
+        </DataCard>
+      );
+    }
+    if (activeSection === "quotas") {
+      return (
+        <DataCard title={copy.sections.quotas}>
+          <form className="qg-admin-form" onSubmit={saveDefaultQuotas}>
+            <h2>{copy.forms.quotaDefaultsTitle}</h2>
+            <div className="qg-admin-quota-grid">
+              {quotaPolicies.map((quota) => (
+                <Field key={quota.key} label={quota.label}>
+                  <input
+                    min={0}
+                    onChange={(event) =>
+                      setQuotaForm((current) => ({
+                        ...current,
+                        [quota.key]: event.target.value,
+                      }))
+                    }
+                    type="number"
+                    value={quotaForm[quota.key] ?? String(quota.defaultLimit)}
+                  />
+                  <small>
+                    {quota.description} / {quota.unit}
+                  </small>
+                </Field>
+              ))}
+            </div>
+            {quotaPolicies.length === 0 ? (
+              <div className="qg-admin-empty">{copy.empty.quotas}</div>
+            ) : null}
+            <button className="qg-admin-chip is-primary" disabled={loading}>
+              {copy.forms.quotaSubmit}
+            </button>
+          </form>
         </DataCard>
       );
     }
@@ -2113,6 +2306,59 @@ export default function AdminPage() {
           </table>
         </div>
       </DataCard>
+    );
+  }
+
+  function AccountQuotaForm() {
+    if (!accountQuotaEditor) return null;
+    return (
+      <form className="qg-admin-form" onSubmit={saveAccountQuotas}>
+        <div className="qg-admin-card__head">
+          <h2>{copy.forms.quotaAccountTitle}</h2>
+          <button
+            className="qg-admin-icon-button"
+            onClick={() => setAccountQuotaEditor(null)}
+            type="button"
+          >
+            <Icon name="dots" />
+          </button>
+        </div>
+        <p className="qg-admin-muted">
+          {accountQuotaEditor.account.email} / {accountQuotaEditor.account.id}
+        </p>
+        <div className="qg-admin-quota-grid">
+          {accountQuotaEditor.quotas.map((quota) => (
+            <Field key={quota.key} label={quota.label}>
+              <input
+                min={0}
+                onChange={(event) =>
+                  setAccountQuotaEditor((current) =>
+                    current
+                      ? {
+                          ...current,
+                          values: {
+                            ...current.values,
+                            [quota.key]: event.target.value,
+                          },
+                        }
+                      : current,
+                  )
+                }
+                placeholder={`${copy.forms.quotaInherit}: ${quota.defaultLimit}`}
+                type="number"
+                value={accountQuotaEditor.values[quota.key] ?? ""}
+              />
+              <small>
+                {locale === "zh" ? "今日已用" : "Used today"} {quota.used} /{" "}
+                {locale === "zh" ? "有效上限" : "Effective limit"} {quota.limit}
+              </small>
+            </Field>
+          ))}
+        </div>
+        <button className="qg-admin-chip is-primary" disabled={loading}>
+          {copy.forms.quotaSubmit}
+        </button>
+      </form>
     );
   }
 
