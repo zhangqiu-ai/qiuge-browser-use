@@ -40,6 +40,7 @@
 - `GET/PATCH /api/cloud/admin/accounts/:id?`：查看和更新平台账号显示名、用户名、状态，需要 `x-qiuge-admin-token`。
 - `GET/POST/PATCH /api/cloud/admin/workspaces/:id?`：查看、创建和更新工作台，需要 `x-qiuge-admin-token`。
 - `GET/POST/PATCH /api/cloud/admin/memberships/:id?`：查看、创建和更新 workspace membership，需要 `x-qiuge-admin-token`。
+- `GET /api/cloud/admin/provider-catalog`：返回后台创建 Provider Key 时可选的托管 Provider、模型、套餐、环境和轮换状态，需要 `x-qiuge-admin-token`。
 - `GET/POST/PATCH /api/cloud/admin/provider-keys/:id?`：管理平台 Provider Key 池，需要 `x-qiuge-admin-token`。
 - `GET/POST/PATCH /api/cloud/admin/subscriptions/:id?`：查看、手动创建和更新订阅，需要 `x-qiuge-admin-token`。
 - `GET/PATCH /api/cloud/admin/sessions/:id?`：查看和撤销云端 session，需要 `x-qiuge-admin-token`。
@@ -129,6 +130,8 @@ Provider Key 池支持更细颗粒度的运营字段：
 - `max_lease_ttl_seconds`：单个 Key 的最大租约 TTL；如果小于 Worker 默认 `LEASE_TTL_SECONDS`，实际租约 TTL 取更小值。
 
 租约选择顺序：只在 `status = active` 且未过期的 Key 中选择，先匹配订阅套餐、模型和能力，再按 `priority DESC, lease_count ASC, created_at ASC` 排序。
+
+后台新增 Provider Key 时必须与本地默认 AI Provider catalog 对齐。`providerId` 只能使用 OpenAI、Tuzi OpenAI、DeepSeek、GLM、Qwen、MiniMax 和 Kimi 等内置 Provider；`allowed_models` 为空表示不限模型，非空时只能选择该 Provider 的文本或图片模型；`capabilities` 允许 `text`、`chat`、`translation` 和 `image`，其中 `text/chat/translation` 需要 Provider 支持文本能力，`image` 需要 Provider 支持图片能力。后台表单通过 `/api/cloud/admin/provider-catalog` 渲染下拉选项，避免运营手写本地无法执行的 Provider Key 配置。
 
 ## 本地命令
 

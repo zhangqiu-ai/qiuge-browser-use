@@ -1250,6 +1250,61 @@ body.qg-admin-route-body [class*="localeDropdown"] {
   gap: 12px;
 }
 
+.qg-admin-model-picker {
+  display: grid;
+  gap: 8px;
+}
+
+.qg-admin-selection-chips,
+.qg-admin-choice-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 30px;
+  align-items: center;
+}
+
+.qg-admin-selection-chip,
+.qg-admin-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid #e1e3ea;
+  border-radius: 100px;
+  background: #f7f8fb;
+  color: #30303b;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.qg-admin-selection-chip {
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+}
+
+.qg-admin-selection-chip span,
+.qg-admin-choice span,
+.qg-admin-selection-empty {
+  color: inherit;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.qg-admin-selection-empty {
+  color: #8b8d98;
+}
+
+.qg-admin-choice input {
+  width: 14px;
+  height: 14px;
+  min-height: auto;
+  margin: 0;
+  padding: 0;
+}
+
 .qg-admin-message {
   margin-bottom: 18px;
   padding: 12px 14px;

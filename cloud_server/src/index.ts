@@ -11,6 +11,14 @@ import {
   verifyPassword,
   verifyToken,
 } from "./auth";
+import {
+  getManagedProviderModels,
+  MANAGED_PROVIDER_CATALOG,
+  MANAGED_PROVIDER_CATALOG_BY_ID,
+  MANAGED_PROVIDER_KEY_ENVIRONMENTS,
+  MANAGED_PROVIDER_KEY_ROTATION_STATES,
+  type ManagedProviderCatalogEntry,
+} from "../../shared/ai/providers";
 import type {
   AccountRow,
   AdminAuditLogRow,
@@ -67,67 +75,6 @@ const subscriptionPlans = [
     interval: "year",
   },
 ] as const;
-
-const managedProviderCatalog: Record<
-  string,
-  {
-    name: string;
-    type: "openai" | "anthropic" | "gemini" | "openai-compatible";
-    baseUrl: string;
-    textModels: string[];
-    imageModels: string[];
-  }
-> = {
-  openai: {
-    name: "OpenAI",
-    type: "openai",
-    baseUrl: "https://api.openai.com/v1",
-    textModels: ["gpt-4.1", "gpt-5.5", "gpt-5.4"],
-    imageModels: ["gpt-image-2", "gpt-image-1.5", "gpt-image-1", "dall-e-3"],
-  },
-  "tuzi-openai": {
-    name: "Tuzi OpenAI",
-    type: "openai-compatible",
-    baseUrl: "https://api.tu-zi.com/v1",
-    textModels: ["gpt-5", "gpt-4.1"],
-    imageModels: ["gpt-image-2", "gpt-image-1.5", "gpt-image-1", "dall-e-3"],
-  },
-  deepseek: {
-    name: "DeepSeek",
-    type: "openai-compatible",
-    baseUrl: "https://api.deepseek.com/v1",
-    textModels: ["deepseek-chat", "deepseek-reasoner"],
-    imageModels: [],
-  },
-  glm: {
-    name: "GLM",
-    type: "openai-compatible",
-    baseUrl: "https://open.bigmodel.cn/api/paas/v4",
-    textModels: ["glm-4.6", "glm-4.5"],
-    imageModels: [],
-  },
-  qwen: {
-    name: "Qwen",
-    type: "openai-compatible",
-    baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1",
-    textModels: ["qwen-plus", "qwen3-coder-plus"],
-    imageModels: ["qwen-image"],
-  },
-  minimax: {
-    name: "MiniMax",
-    type: "openai-compatible",
-    baseUrl: "https://api.minimax.chat/v1",
-    textModels: ["MiniMax-M2", "abab6.5s-chat"],
-    imageModels: [],
-  },
-  kimi: {
-    name: "Kimi",
-    type: "openai-compatible",
-    baseUrl: "https://api.moonshot.cn/v1",
-    textModels: ["kimi-k2-0711-preview", "moonshot-v1-128k"],
-    imageModels: [],
-  },
-};
 
 function json(data: unknown, init: ResponseInit = {}): Response {
   const headers = new Headers(init.headers);
@@ -376,6 +323,20 @@ function publicProviderKey(row: ProviderKeyRow): Record<string, unknown> {
   };
 }
 
+function publicProviderCatalogEntry(
+  provider: ManagedProviderCatalogEntry,
+): Record<string, unknown> {
+  return {
+    id: provider.id,
+    name: provider.name,
+    type: provider.type,
+    baseUrl: provider.baseUrl,
+    textModels: provider.textModels,
+    imageModels: provider.imageModels,
+    capabilities: provider.capabilities,
+  };
+}
+
 function publicSession(row: SessionRow): Record<string, unknown> {
   return {
     id: row.id,
@@ -505,6 +466,19 @@ async function getPaymentOrder(
 
 function routeSubscriptionPlans(): Response {
   return json({ plans: subscriptionPlans.map(publicPlan) });
+}
+
+function routeAdminProviderCatalog(): Response {
+  return json({
+    providers: MANAGED_PROVIDER_CATALOG.map(publicProviderCatalogEntry),
+    capabilityOptions: [
+      { key: "text", aliases: ["text", "chat", "translation"] },
+      { key: "image", aliases: ["image"] },
+    ],
+    planOptions: subscriptionPlans.map(publicPlan),
+    environmentOptions: MANAGED_PROVIDER_KEY_ENVIRONMENTS,
+    rotationStateOptions: MANAGED_PROVIDER_KEY_ROTATION_STATES,
+  });
 }
 
 async function writeAdminAudit(
@@ -1760,6 +1734,80 @@ async function routeAdminSubscriptions(
   return json({ id: subscriptionId }, { status: 201 });
 }
 
+const textCapabilityAliases = new Set(["text", "chat", "translation"]);
+const imageCapabilityAliases = new Set(["image"]);
+const validProviderPlanKeys = new Set<string>(
+  subscriptionPlans.map((plan) => plan.planKey),
+);
+
+function readStringList(value: unknown): string[] {
+  if (value === undefined || value === null) return [];
+  if (Array.isArray(value)) {
+    return value.map((item) => String(item).trim()).filter(Boolean);
+  }
+  return String(value)
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function validateProviderKeyFields(
+  provider: ManagedProviderCatalogEntry,
+  input: Record<string, unknown>,
+): Response | null {
+  const allowedModels =
+    input.allowedModels === undefined
+      ? []
+      : readStringList(input.allowedModels);
+  const capabilities =
+    input.capabilities === undefined ? [] : readStringList(input.capabilities);
+  const planKeys =
+    input.planKeys === undefined ? [] : readStringList(input.planKeys);
+  const providerModels = new Set(getManagedProviderModels(provider));
+  const providerCapabilities = new Set(provider.capabilities);
+
+  const invalidModels = allowedModels.filter(
+    (model) => !providerModels.has(model),
+  );
+  if (invalidModels.length) {
+    return fail(
+      400,
+      "CLOUD_PROVIDER_KEY_MODEL_INVALID",
+      `Unsupported model for provider ${provider.id}: ${invalidModels.join(", ")}`,
+    );
+  }
+
+  const invalidCapabilities = capabilities.filter((capability) => {
+    if (textCapabilityAliases.has(capability)) {
+      return !providerCapabilities.has("text");
+    }
+    if (imageCapabilityAliases.has(capability)) {
+      return !providerCapabilities.has("image");
+    }
+    return true;
+  });
+  if (invalidCapabilities.length) {
+    return fail(
+      400,
+      "CLOUD_PROVIDER_KEY_CAPABILITY_INVALID",
+      `Unsupported capability for provider ${provider.id}: ${invalidCapabilities.join(", ")}`,
+    );
+  }
+
+  const invalidPlanKeys = planKeys.filter(
+    (planKey) => !validProviderPlanKeys.has(planKey),
+  );
+  if (invalidPlanKeys.length) {
+    return fail(
+      400,
+      "CLOUD_PROVIDER_KEY_PLAN_INVALID",
+      `Unsupported plan key: ${invalidPlanKeys.join(", ")}`,
+    );
+  }
+
+  return null;
+}
+
 async function routeProviderKeys(
   request: Request,
   auth: AuthContext,
@@ -1776,19 +1824,36 @@ async function routeProviderKeys(
   const input = await body<Record<string, unknown>>(request);
   const now = nowIso();
   if (request.method === "POST") {
+    const providerId = String(input.providerId || "").trim();
+    const providerDefinition = MANAGED_PROVIDER_CATALOG_BY_ID[providerId];
+    if (!providerDefinition) {
+      return fail(
+        400,
+        "CLOUD_PROVIDER_KEY_PROVIDER_INVALID",
+        "Provider route is not configured for managed general AI.",
+      );
+    }
+    const validationError = validateProviderKeyFields(
+      providerDefinition,
+      input,
+    );
+    if (validationError) return validationError;
+    const allowedModels = readStringList(input.allowedModels);
+    const capabilities = readStringList(input.capabilities);
+    const planKeys = readStringList(input.planKeys);
     const keyId = randomId("pkey");
     await env.DB.prepare(
       "INSERT INTO provider_key_pool (id, provider_id, label, api_key, status, allowed_models, capabilities, plan_keys, daily_limit, monthly_limit, priority, environment, notes, expires_at, rotation_state, max_lease_ttl_seconds, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
       .bind(
         keyId,
-        String(input.providerId || ""),
+        providerId,
         String(input.label || "managed key"),
         String(input.apiKey || ""),
         String(input.status || "active"),
-        jsonText(input.allowedModels || []),
-        jsonText(input.capabilities || []),
-        jsonText(input.planKeys || []),
+        jsonText(allowedModels),
+        jsonText(capabilities),
+        jsonText(planKeys),
         input.dailyLimit ?? null,
         input.monthlyLimit ?? null,
         input.priority ?? 0,
@@ -1821,15 +1886,53 @@ async function routeProviderKeys(
       "CLOUD_PROVIDER_KEY_ID_REQUIRED",
       "Provider key id is required.",
     );
+  if (
+    input.allowedModels !== undefined ||
+    input.capabilities !== undefined ||
+    input.planKeys !== undefined
+  ) {
+    const current = await env.DB.prepare(
+      "SELECT * FROM provider_key_pool WHERE id = ?",
+    )
+      .bind(keyId)
+      .first<ProviderKeyRow>();
+    if (!current) {
+      return fail(
+        404,
+        "CLOUD_PROVIDER_KEY_NOT_FOUND",
+        "Provider key was not found.",
+      );
+    }
+    const providerDefinition =
+      MANAGED_PROVIDER_CATALOG_BY_ID[current.provider_id];
+    if (!providerDefinition) {
+      return fail(
+        400,
+        "CLOUD_PROVIDER_KEY_PROVIDER_INVALID",
+        "Provider route is not configured for managed general AI.",
+      );
+    }
+    const validationError = validateProviderKeyFields(
+      providerDefinition,
+      input,
+    );
+    if (validationError) return validationError;
+  }
   await env.DB.prepare(
     "UPDATE provider_key_pool SET label = COALESCE(?, label), status = COALESCE(?, status), allowed_models = COALESCE(?, allowed_models), capabilities = COALESCE(?, capabilities), plan_keys = COALESCE(?, plan_keys), daily_limit = COALESCE(?, daily_limit), monthly_limit = COALESCE(?, monthly_limit), priority = COALESCE(?, priority), environment = COALESCE(?, environment), notes = COALESCE(?, notes), expires_at = COALESCE(?, expires_at), rotation_state = COALESCE(?, rotation_state), max_lease_ttl_seconds = COALESCE(?, max_lease_ttl_seconds), updated_at = ? WHERE id = ?",
   )
     .bind(
       input.label === undefined ? null : String(input.label),
       input.status === undefined ? null : String(input.status),
-      input.allowedModels === undefined ? null : jsonText(input.allowedModels),
-      input.capabilities === undefined ? null : jsonText(input.capabilities),
-      input.planKeys === undefined ? null : jsonText(input.planKeys),
+      input.allowedModels === undefined
+        ? null
+        : jsonText(readStringList(input.allowedModels)),
+      input.capabilities === undefined
+        ? null
+        : jsonText(readStringList(input.capabilities)),
+      input.planKeys === undefined
+        ? null
+        : jsonText(readStringList(input.planKeys)),
       input.dailyLimit ?? null,
       input.monthlyLimit ?? null,
       input.priority ?? null,
@@ -2128,7 +2231,8 @@ async function routeCredentialLease(
   const leaseId = randomId("lease");
   const allowedModels = parseJson<string[]>(selected.allowed_models, []);
   const capabilities = parseJson<string[]>(selected.capabilities, []);
-  const providerDefinition = managedProviderCatalog[selected.provider_id];
+  const providerDefinition =
+    MANAGED_PROVIDER_CATALOG_BY_ID[selected.provider_id];
   if (!providerDefinition) {
     return fail(
       409,
@@ -2405,6 +2509,12 @@ async function handle(request: Request, env: Env): Promise<Response> {
     if (adminError) return adminError;
     if (request.method === "GET" && path === "/api/cloud/admin/overview") {
       return routeAdminOverview(env);
+    }
+    if (
+      request.method === "GET" &&
+      path === "/api/cloud/admin/provider-catalog"
+    ) {
+      return routeAdminProviderCatalog();
     }
     if (accountAdminMatch && ["GET", "PATCH"].includes(request.method)) {
       return routeAdminAccounts(request, auth, env, accountAdminMatch[1]);

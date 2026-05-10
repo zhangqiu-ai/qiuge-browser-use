@@ -82,3 +82,53 @@ export const DEFAULT_AI_MODEL_SETTINGS: AiModelSettings = {
 };
 
 export const AI_MODEL_SETTINGS_KEY = "ai_model_settings";
+
+export type ManagedProviderCapability = "text" | "image";
+
+export interface ManagedProviderCatalogEntry
+  extends Pick<
+    AiProviderConfig,
+    "id" | "name" | "type" | "baseUrl" | "textModels" | "imageModels"
+  > {
+  capabilities: ManagedProviderCapability[];
+}
+
+const toManagedProviderCatalogEntry = (
+  provider: AiProviderConfig,
+): ManagedProviderCatalogEntry => ({
+  id: provider.id,
+  name: provider.name,
+  type: provider.type,
+  baseUrl: provider.baseUrl,
+  textModels: provider.textModels,
+  imageModels: provider.imageModels,
+  capabilities: [
+    ...(provider.capabilities.text ? (["text"] as const) : []),
+    ...(provider.capabilities.image ? (["image"] as const) : []),
+  ],
+});
+
+export const MANAGED_PROVIDER_CATALOG: ManagedProviderCatalogEntry[] =
+  DEFAULT_AI_PROVIDERS.map(toManagedProviderCatalogEntry);
+
+export const MANAGED_PROVIDER_CATALOG_BY_ID: Record<
+  string,
+  ManagedProviderCatalogEntry
+> = Object.fromEntries(
+  MANAGED_PROVIDER_CATALOG.map((provider) => [provider.id, provider]),
+);
+
+export const MANAGED_PROVIDER_KEY_ENVIRONMENTS = [
+  "production",
+  "staging",
+] as const;
+
+export const MANAGED_PROVIDER_KEY_ROTATION_STATES = [
+  "current",
+  "warming",
+  "retiring",
+] as const;
+
+export const getManagedProviderModels = (
+  provider: ManagedProviderCatalogEntry,
+): string[] => [...provider.textModels, ...provider.imageModels];

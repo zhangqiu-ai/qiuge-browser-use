@@ -10,6 +10,14 @@ import {
 import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
 import Layout from "@theme/Layout";
 import type { SiteCustomFields } from "@site/src/data/siteContent";
+import {
+  getManagedProviderModels,
+  MANAGED_PROVIDER_CATALOG,
+  MANAGED_PROVIDER_KEY_ENVIRONMENTS,
+  MANAGED_PROVIDER_KEY_ROTATION_STATES,
+  type ManagedProviderCapability,
+  type ManagedProviderCatalogEntry,
+} from "../../../shared/ai/providers";
 
 type CloudAccount = {
   id: string;
@@ -71,6 +79,19 @@ type ProviderKey = {
   leaseCount: number;
   lastLeaseAt?: string | null;
   apiKeyPreview: string;
+};
+
+type ProviderCatalogResponse = {
+  providers: ManagedProviderCatalogEntry[];
+  planOptions: Array<{
+    currency: string;
+    interval: "month" | "year";
+    name: string;
+    planKey: string;
+    priceCents: number;
+  }>;
+  environmentOptions: string[];
+  rotationStateOptions: string[];
 };
 
 type CloudSession = {
@@ -262,6 +283,7 @@ const adminCopy = {
     },
     forms: {
       accountId: "Account ID",
+      allModels: "不限模型",
       apiKey: "API Key",
       capabilities: "能力",
       createSubscription: "创建订阅",
@@ -275,6 +297,8 @@ const adminCopy = {
       metadata: "Metadata JSON",
       monthlyLimit: "月上限",
       models: "模型",
+      imageCapability: "图片",
+      modelPlaceholder: "选择模型",
       notes: "备注",
       plan: "套餐",
       providerId: "Provider ID",
@@ -282,6 +306,7 @@ const adminCopy = {
       rotationState: "轮换状态",
       status: "状态",
       submitKey: "新增 Key",
+      textCapability: "文本",
       subscriptionTitle: "手动开通订阅",
       workspaceKey: "Workspace Key",
       workspaceName: "名称",
@@ -411,6 +436,7 @@ const adminCopy = {
     },
     forms: {
       accountId: "Account ID",
+      allModels: "All models",
       apiKey: "API Key",
       capabilities: "Capabilities",
       createSubscription: "Create subscription",
@@ -424,6 +450,8 @@ const adminCopy = {
       metadata: "Metadata JSON",
       monthlyLimit: "Monthly limit",
       models: "Models",
+      imageCapability: "Image",
+      modelPlaceholder: "Select model",
       notes: "Notes",
       plan: "Plan",
       providerId: "Provider ID",
@@ -431,6 +459,7 @@ const adminCopy = {
       rotationState: "Rotation state",
       status: "Status",
       submitKey: "Add key",
+      textCapability: "Text",
       subscriptionTitle: "Manual subscription",
       workspaceKey: "Workspace Key",
       workspaceName: "Name",
@@ -488,6 +517,125 @@ function splitCsv(value: string): string[] {
     .split(",")
     .map((item) => item.trim())
     .filter(Boolean);
+}
+
+type ProviderKeyFormState = {
+  allowedModels: string[];
+  apiKey: string;
+  capabilities: ManagedProviderCapability[];
+  dailyLimit: string;
+  environment: string;
+  expiresAt: string;
+  label: string;
+  maxLeaseTtlSeconds: string;
+  modelToAdd: string;
+  monthlyLimit: string;
+  notes: string;
+  planKey: string;
+  priority: string;
+  providerId: string;
+  rotationState: string;
+};
+
+const defaultProviderCatalog = MANAGED_PROVIDER_CATALOG;
+
+const defaultPlanOptions = [
+  {
+    planKey: "ai_monthly",
+    name: "通用 AI 月度订阅",
+    priceCents: 990,
+    currency: "CNY",
+    interval: "month" as const,
+  },
+  {
+    planKey: "ai_yearly",
+    name: "通用 AI 年度订阅",
+    priceCents: 9900,
+    currency: "CNY",
+    interval: "year" as const,
+  },
+];
+
+const fallbackProviderCatalog: ProviderCatalogResponse = {
+  providers: defaultProviderCatalog,
+  planOptions: defaultPlanOptions,
+  environmentOptions: [...MANAGED_PROVIDER_KEY_ENVIRONMENTS],
+  rotationStateOptions: [...MANAGED_PROVIDER_KEY_ROTATION_STATES],
+};
+
+function getProviderById(
+  providers: ManagedProviderCatalogEntry[],
+  providerId: string,
+) {
+  return (
+    providers.find((provider) => provider.id === providerId) || providers[0]
+  );
+}
+
+function getDefaultCapabilities(
+  provider?: ManagedProviderCatalogEntry,
+): ManagedProviderCapability[] {
+  if (!provider) return ["text"];
+  return provider.capabilities.includes("text")
+    ? ["text"]
+    : provider.capabilities.slice(0, 1);
+}
+
+function createDefaultProviderKeyForm(
+  providers: ManagedProviderCatalogEntry[] = defaultProviderCatalog,
+): ProviderKeyFormState {
+  const provider = providers[0];
+  return {
+    allowedModels: [],
+    apiKey: "",
+    capabilities: getDefaultCapabilities(provider),
+    dailyLimit: "",
+    environment: fallbackProviderCatalog.environmentOptions[0],
+    expiresAt: "",
+    label: provider ? `${provider.id} managed key` : "managed key",
+    maxLeaseTtlSeconds: "",
+    modelToAdd: "",
+    monthlyLimit: "",
+    notes: "",
+    planKey: fallbackProviderCatalog.planOptions[0].planKey,
+    priority: "0",
+    providerId: provider?.id || "openai",
+    rotationState: fallbackProviderCatalog.rotationStateOptions[0],
+  };
+}
+
+function reconcileProviderKeyForm(
+  current: ProviderKeyFormState,
+  providers: ManagedProviderCatalogEntry[],
+): ProviderKeyFormState {
+  const provider = getProviderById(providers, current.providerId);
+  if (!provider) return current;
+  const validModels = new Set(getManagedProviderModels(provider));
+  const allowedModels = current.allowedModels.filter((model) =>
+    validModels.has(model),
+  );
+  const capabilities = current.capabilities.filter((capability) =>
+    provider.capabilities.includes(capability),
+  );
+  const nextCapabilities = capabilities.length
+    ? capabilities
+    : getDefaultCapabilities(provider);
+
+  if (
+    provider.id === current.providerId &&
+    allowedModels.length === current.allowedModels.length &&
+    nextCapabilities.length === current.capabilities.length
+  ) {
+    return current;
+  }
+
+  return {
+    ...current,
+    allowedModels,
+    capabilities: nextCapabilities,
+    modelToAdd: "",
+    providerId: provider.id,
+  };
 }
 
 function compactDate(value?: string | null): string {
@@ -627,6 +775,9 @@ export default function AdminPage() {
   const [workspaces, setWorkspaces] = useState<CloudWorkspace[]>([]);
   const [memberships, setMemberships] = useState<CloudMembership[]>([]);
   const [providerKeys, setProviderKeys] = useState<ProviderKey[]>([]);
+  const [providerCatalog, setProviderCatalog] = useState(
+    fallbackProviderCatalog,
+  );
   const [subscriptions, setSubscriptions] = useState<CloudSubscription[]>([]);
   const [sessions, setSessions] = useState<CloudSession[]>([]);
   const [devices, setDevices] = useState<CloudDevice[]>([]);
@@ -634,22 +785,7 @@ export default function AdminPage() {
   const [usageReports, setUsageReports] = useState<UsageReport[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [selectedDetail, setSelectedDetail] = useState<unknown>(null);
-  const [keyForm, setKeyForm] = useState({
-    allowedModels: "",
-    apiKey: "",
-    capabilities: "chat",
-    dailyLimit: "",
-    environment: "production",
-    expiresAt: "",
-    label: "",
-    maxLeaseTtlSeconds: "",
-    monthlyLimit: "",
-    notes: "",
-    planKeys: "pro",
-    priority: "0",
-    providerId: "openai",
-    rotationState: "current",
-  });
+  const [keyForm, setKeyForm] = useState(() => createDefaultProviderKeyForm());
   const [subscriptionForm, setSubscriptionForm] = useState({
     accountId: "",
     expiresAt: "",
@@ -688,6 +824,12 @@ export default function AdminPage() {
       setLocale(stored);
     }
   }, []);
+
+  useEffect(() => {
+    setKeyForm((current) =>
+      reconcileProviderKeyForm(current, providerCatalog.providers),
+    );
+  }, [providerCatalog.providers]);
 
   function toggleLocale() {
     const nextLocale = locale === "zh" ? "en" : "zh";
@@ -731,6 +873,7 @@ export default function AdminPage() {
           workspaceResult,
           membershipResult,
           providerKeyResult,
+          providerCatalogResult,
           subscriptionResult,
           sessionResult,
           deviceResult,
@@ -757,6 +900,11 @@ export default function AdminPage() {
           ),
           cloudFetch<{ providerKeys: ProviderKey[] }>(
             "/api/cloud/admin/provider-keys",
+            {},
+            nextSession,
+          ),
+          cloudFetch<ProviderCatalogResponse>(
+            "/api/cloud/admin/provider-catalog",
             {},
             nextSession,
           ),
@@ -830,6 +978,11 @@ export default function AdminPage() {
           "Provider Key",
           { providerKeys: [] },
         );
+        const providerCatalogData = read<ProviderCatalogResponse>(
+          providerCatalogResult,
+          "Provider Catalog",
+          fallbackProviderCatalog,
+        );
         const subscriptionData = read<{ subscriptions: CloudSubscription[] }>(
           subscriptionResult,
           "订阅",
@@ -862,6 +1015,7 @@ export default function AdminPage() {
         setWorkspaces(workspaceData.workspaces || []);
         setMemberships(membershipData.memberships || []);
         setProviderKeys(providerKeyData.providerKeys || []);
+        setProviderCatalog(providerCatalogData);
         setSubscriptions(subscriptionData.subscriptions || []);
         setSessions(sessionData.sessions || []);
         setDevices(deviceData.devices || []);
@@ -1001,9 +1155,9 @@ export default function AdminPage() {
     try {
       await cloudFetch("/api/cloud/admin/provider-keys", {
         body: JSON.stringify({
-          allowedModels: splitCsv(keyForm.allowedModels),
+          allowedModels: keyForm.allowedModels,
           apiKey: keyForm.apiKey,
-          capabilities: splitCsv(keyForm.capabilities),
+          capabilities: keyForm.capabilities,
           dailyLimit: keyForm.dailyLimit ? Number(keyForm.dailyLimit) : null,
           environment: keyForm.environment,
           expiresAt: keyForm.expiresAt || null,
@@ -1015,7 +1169,7 @@ export default function AdminPage() {
             ? Number(keyForm.monthlyLimit)
             : null,
           notes: keyForm.notes || null,
-          planKeys: splitCsv(keyForm.planKeys),
+          planKeys: keyForm.planKey ? [keyForm.planKey] : [],
           priority: Number(keyForm.priority || 0),
           providerId: keyForm.providerId,
           rotationState: keyForm.rotationState,
@@ -1025,8 +1179,10 @@ export default function AdminPage() {
       });
       setKeyForm((current) => ({
         ...current,
+        allowedModels: [],
         apiKey: "",
-        label: "",
+        label: `${current.providerId} managed key`,
+        modelToAdd: "",
         notes: "",
       }));
       setMessage("Provider Key 已创建。");
@@ -1961,18 +2117,84 @@ export default function AdminPage() {
   }
 
   function ProviderForm() {
+    const selectedProvider = getProviderById(
+      providerCatalog.providers,
+      keyForm.providerId,
+    );
+    const providerModels = selectedProvider
+      ? getManagedProviderModels(selectedProvider)
+      : [];
+    const modelOptions = providerModels.filter(
+      (model) => !keyForm.allowedModels.includes(model),
+    );
+    const selectProvider = (providerId: string) => {
+      const provider = getProviderById(providerCatalog.providers, providerId);
+      if (!provider) return;
+      const validModels = new Set(getManagedProviderModels(provider));
+      setKeyForm((current) => {
+        const previousDefaultLabel = `${current.providerId} managed key`;
+        return {
+          ...current,
+          allowedModels: current.allowedModels.filter((model) =>
+            validModels.has(model),
+          ),
+          capabilities: getDefaultCapabilities(provider),
+          label:
+            current.label && current.label !== previousDefaultLabel
+              ? current.label
+              : `${provider.id} managed key`,
+          modelToAdd: "",
+          providerId: provider.id,
+        };
+      });
+    };
+    const addModel = (model: string) => {
+      if (!model) return;
+      setKeyForm((current) => ({
+        ...current,
+        allowedModels: current.allowedModels.includes(model)
+          ? current.allowedModels
+          : [...current.allowedModels, model],
+        modelToAdd: "",
+      }));
+    };
+    const removeModel = (model: string) => {
+      setKeyForm((current) => ({
+        ...current,
+        allowedModels: current.allowedModels.filter((item) => item !== model),
+      }));
+    };
+    const toggleCapability = (capability: ManagedProviderCapability) => {
+      setKeyForm((current) => {
+        const selected = current.capabilities.includes(capability);
+        const capabilities = selected
+          ? current.capabilities.filter((item) => item !== capability)
+          : [...current.capabilities, capability];
+        return {
+          ...current,
+          capabilities: capabilities.length
+            ? capabilities
+            : getDefaultCapabilities(selectedProvider),
+        };
+      });
+    };
+
     return (
       <form className="qg-admin-form" onSubmit={createProviderKey}>
         <h2>{copy.forms.providerTitle}</h2>
         <div className="qg-admin-form-row">
           <Field label={copy.forms.providerId}>
-            <input
-              onChange={(event) =>
-                setKeyForm({ ...keyForm, providerId: event.target.value })
-              }
+            <select
+              onChange={(event) => selectProvider(event.target.value)}
               required
               value={keyForm.providerId}
-            />
+            >
+              {providerCatalog.providers.map((provider) => (
+                <option key={provider.id} value={provider.id}>
+                  {provider.name} ({provider.id})
+                </option>
+              ))}
+            </select>
           </Field>
           <Field label={copy.forms.label}>
             <input
@@ -1995,38 +2217,94 @@ export default function AdminPage() {
         </Field>
         <div className="qg-admin-form-row">
           <Field label={copy.forms.models}>
-            <input
-              onChange={(event) =>
-                setKeyForm({ ...keyForm, allowedModels: event.target.value })
-              }
-              value={keyForm.allowedModels}
-            />
+            <div className="qg-admin-model-picker">
+              <select
+                onChange={(event) => addModel(event.target.value)}
+                value={keyForm.modelToAdd}
+              >
+                <option value="">
+                  {modelOptions.length
+                    ? copy.forms.modelPlaceholder
+                    : copy.forms.allModels}
+                </option>
+                {modelOptions.map((model) => (
+                  <option key={model} value={model}>
+                    {model}
+                  </option>
+                ))}
+              </select>
+              <div className="qg-admin-selection-chips">
+                {keyForm.allowedModels.length ? (
+                  keyForm.allowedModels.map((model) => (
+                    <button
+                      className="qg-admin-selection-chip"
+                      key={model}
+                      onClick={() => removeModel(model)}
+                      type="button"
+                    >
+                      {model}
+                      <span aria-hidden="true">×</span>
+                    </button>
+                  ))
+                ) : (
+                  <span className="qg-admin-selection-empty">
+                    {copy.forms.allModels}
+                  </span>
+                )}
+              </div>
+            </div>
           </Field>
           <Field label={copy.forms.capabilities}>
-            <input
-              onChange={(event) =>
-                setKeyForm({ ...keyForm, capabilities: event.target.value })
-              }
-              value={keyForm.capabilities}
-            />
+            <div className="qg-admin-choice-group">
+              {selectedProvider?.capabilities.map((capability) => {
+                const checked = keyForm.capabilities.includes(capability);
+                return (
+                  <label className="qg-admin-choice" key={capability}>
+                    <input
+                      checked={checked}
+                      disabled={checked && keyForm.capabilities.length === 1}
+                      onChange={() => toggleCapability(capability)}
+                      type="checkbox"
+                    />
+                    <span>
+                      {capability === "image"
+                        ? copy.forms.imageCapability
+                        : copy.forms.textCapability}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
           </Field>
         </div>
         <div className="qg-admin-form-row">
           <Field label={copy.forms.plan}>
-            <input
+            <select
               onChange={(event) =>
-                setKeyForm({ ...keyForm, planKeys: event.target.value })
+                setKeyForm({ ...keyForm, planKey: event.target.value })
               }
-              value={keyForm.planKeys}
-            />
+              value={keyForm.planKey}
+            >
+              {providerCatalog.planOptions.map((plan) => (
+                <option key={plan.planKey} value={plan.planKey}>
+                  {plan.planKey}
+                </option>
+              ))}
+            </select>
           </Field>
           <Field label={copy.forms.environment}>
-            <input
+            <select
               onChange={(event) =>
                 setKeyForm({ ...keyForm, environment: event.target.value })
               }
               value={keyForm.environment}
-            />
+            >
+              {providerCatalog.environmentOptions.map((environment) => (
+                <option key={environment} value={environment}>
+                  {environment}
+                </option>
+              ))}
+            </select>
           </Field>
         </div>
         <div className="qg-admin-form-row">
@@ -2040,12 +2318,18 @@ export default function AdminPage() {
             />
           </Field>
           <Field label={copy.forms.rotationState}>
-            <input
+            <select
               onChange={(event) =>
                 setKeyForm({ ...keyForm, rotationState: event.target.value })
               }
               value={keyForm.rotationState}
-            />
+            >
+              {providerCatalog.rotationStateOptions.map((state) => (
+                <option key={state} value={state}>
+                  {state}
+                </option>
+              ))}
+            </select>
           </Field>
         </div>
         <div className="qg-admin-form-row">
