@@ -176,7 +176,7 @@ Provider Key 池支持更细颗粒度的运营字段：
 - `lan_upload`：局域网上传，默认 200 个文件/天。
 - `lan_download`：局域网下载，默认 200 个文件/天。
 
-Worker 使用 `quota_policy` 保存全局默认额度，`account_quota_policy` 保存账号覆盖额度，`quota_usage` 按 `account_id + quota_key + date` 记录今日已用。AI Key 租约在签发前按能力扣减 `ai_chat`、`ai_translation` 或 `ai_image`；局域网助手在线入队前通过 `/api/cloud/quota/reservations` 按实际展开的文件数扣减 `lan_upload` 或 `lan_download`。后台修改全局或账号额度都会写入 `admin_audit_log`。
+Worker 使用 `quota_policy` 保存全局默认额度，`account_quota_policy` 保存账号覆盖额度，`quota_usage` 按 `account_id + quota_key + date` 记录今日已用。AI Key 租约在签发前按能力扣减 `ai_chat`、`ai_translation` 或 `ai_image`；局域网助手在线入队前通过 `/api/cloud/quota/reservations` 按实际展开的文件数扣减 `lan_upload` 或 `lan_download`。调用方传入 `sourceEventId` 时，Worker 先写入唯一事件记录再扣减额度，避免同一 AI 流或同一批局域网传输重试时重复扣减。后台修改全局或账号额度都会写入 `admin_audit_log`。
 
 ## 本地命令
 

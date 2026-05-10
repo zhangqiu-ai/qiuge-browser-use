@@ -81,6 +81,31 @@ test("Daily quota migration seeds configurable quota buckets", async () => {
   assert.match(sql, /ADD COLUMN requested_capability/);
 });
 
+test("Daily quota reservation guards idempotent source events before usage increment", async () => {
+  const source = await readFile(
+    new URL("../src/index.ts", import.meta.url),
+    "utf8",
+  );
+  const start = source.indexOf("async function reserveDailyQuota");
+  const end = source.indexOf("function readQuotaLimitPatch", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const implementation = source.slice(start, end);
+  const sourceEventInsert = implementation.indexOf(
+    "INSERT OR IGNORE INTO quota_reservation_event",
+  );
+  const quotaUsageUpdate = implementation.indexOf(
+    "UPDATE quota_usage SET used_count = used_count + ?",
+  );
+  assert.notEqual(sourceEventInsert, -1);
+  assert.notEqual(quotaUsageUpdate, -1);
+  assert.ok(sourceEventInsert < quotaUsageUpdate);
+  assert.match(
+    implementation,
+    /DELETE FROM quota_reservation_event WHERE account_id = \? AND source_event_id = \?/,
+  );
+});
+
 test("Admin expansion migration adds provider key controls", async () => {
   const sql = await readFile(
     new URL("../migrations/0004_admin_console_expansion.sql", import.meta.url),

@@ -290,6 +290,17 @@ export class AuthMiddleware {
       }
 
       try {
+        const userEntitlement =
+          await this.authService.getUserEntitlementSnapshot(req.user.sub);
+        if (userEntitlement) {
+          if (userEntitlement.effectiveModuleKeys.includes(moduleKey)) {
+            return next();
+          }
+          return res.status(403).json({
+            error: "模块未授权",
+          });
+        }
+
         const now = Date.now();
         if (
           this.moduleCache &&

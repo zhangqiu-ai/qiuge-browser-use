@@ -709,6 +709,31 @@ async function reserveDailyQuota(
   }
 
   const now = nowIso();
+  let insertedSourceEvent = false;
+  if (cleanSourceEventId) {
+    const eventInsert = await env.DB.prepare(
+      "INSERT OR IGNORE INTO quota_reservation_event (id, account_id, source_event_id, quota_key, usage_date, amount, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    )
+      .bind(
+        randomId("qev"),
+        accountId,
+        cleanSourceEventId,
+        quotaKey,
+        before.date,
+        normalizedAmount,
+        now,
+      )
+      .run();
+    insertedSourceEvent = Number(eventInsert.meta?.changes || 0) > 0;
+    if (!insertedSourceEvent) {
+      return {
+        ok: true,
+        quota: await buildQuotaSnapshot(env, accountId, quotaKey),
+        reserved: false,
+      };
+    }
+  }
+
   await env.DB.prepare(
     "INSERT OR IGNORE INTO quota_usage (account_id, quota_key, usage_date, used_count, created_at, updated_at) VALUES (?, ?, ?, 0, ?, ?)",
   )
@@ -730,24 +755,15 @@ async function reserveDailyQuota(
     .run();
   const changed = Number(update.meta?.changes || 0);
   if (changed < 1) {
+    if (cleanSourceEventId && insertedSourceEvent) {
+      await env.DB.prepare(
+        "DELETE FROM quota_reservation_event WHERE account_id = ? AND source_event_id = ?",
+      )
+        .bind(accountId, cleanSourceEventId)
+        .run();
+    }
     const refreshed = await buildQuotaSnapshot(env, accountId, quotaKey);
     return { ok: false, response: quotaExceededResponse(refreshed) };
-  }
-
-  if (cleanSourceEventId) {
-    await env.DB.prepare(
-      "INSERT OR IGNORE INTO quota_reservation_event (id, account_id, source_event_id, quota_key, usage_date, amount, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    )
-      .bind(
-        randomId("qev"),
-        accountId,
-        cleanSourceEventId,
-        quotaKey,
-        before.date,
-        normalizedAmount,
-        now,
-      )
-      .run();
   }
 
   return {
