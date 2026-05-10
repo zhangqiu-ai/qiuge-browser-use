@@ -23,8 +23,12 @@
 - `GET /api/cloud/workspaces`：返回当前账号可访问的工作台。
 - `POST /api/cloud/workspaces`：创建新工作台。
 - `POST /api/cloud/workspaces/:id/bind-device`：绑定本机设备到工作台。
+- `GET /api/cloud/subscription/plans`：返回可购买的订阅套餐，当前包含 `ai_monthly` 与 `ai_yearly`。
 - `GET /api/cloud/subscription`：返回当前账号最新订阅。
-- `POST /api/cloud/ai/credential-leases`：订阅用户领取短期平台 Key 租约。
+- `POST /api/cloud/subscription/checkout`：创建模拟支付订单。
+- `POST /api/cloud/subscription/payments/:id/complete`：完成模拟支付并创建或续期订阅。
+- `POST /api/cloud/subscription/cancel`：取消当前有效订阅，取消后通用 AI 权益立即失效。
+- `POST /api/cloud/ai/credential-leases`：订阅用户按 `chat`、`translation` 或 `image` 能力领取短期平台 Key 租约。
 - `POST /api/cloud/ai/usage-reports`：上报 AI usage。
 - `GET /api/cloud/admin/overview`：返回后台总览指标、近期租约、近期用量、设备和审计日志，需要 `x-qiuge-admin-token`。
 - `GET/PATCH /api/cloud/admin/accounts/:id?`：查看和更新平台账号显示名、用户名、状态，需要 `x-qiuge-admin-token`。
@@ -83,7 +87,7 @@ Codex 或自动化代理做生产云端后端 smoke test 时，只能复用固�
 
 ## Key 下发约束
 
-`managed-direct-unsafe` 是过渡模式。Worker 从 D1 Key 池选择启用的 Provider Key，返回短期租约：
+`managed-direct-unsafe` 是过渡模式。Worker 从 D1 Key 池选择启用的 Provider Key，返回短期租约。桌面端可不传 `providerId`，由 Worker 按订阅、能力、模型白名单、优先级和租约计数自动选择隐藏路线：
 
 ```json
 {
@@ -101,7 +105,11 @@ Codex 或自动化代理做生产云端后端 smoke test 时，只能复用固�
 }
 ```
 
-客户端必须把该 Key 放入短期 vault，不写入 BYOK 配置，不提供明文查看入口。未来切换到 `managed-cloud` 时，前端入口不变，只替换策略和执行器。
+未来切换到 `managed-cloud` 时，前端入口不变，只替换策略和执行器。
+
+订阅 v1 只做模拟支付闭环：`ai_monthly` 为 9.9 元/月，`ai_yearly` 为 99 元/年，权益一致。支付订单完成后同套餐续期会按当前有效期顺延，切换套餐会停用旧订阅并创建新订阅。用户取消订阅会把当前有效订阅改为 `cancelled`，通用 AI 权益立即停止；v1 不做真实支付网关、自动续费、退款和发票流程。
+
+客户端收到租约后只允许保存在 Electron AI Runtime 的内存请求对象中，不写入本地 vault、数据库、日志或消息 metadata。该模式不能做到服务端完全隐藏 Provider Key；安全边界依赖短 TTL、Key 轮换、供应商侧限额、租约审计和后续迁移到 `managed-cloud`。
 
 Provider Key 池支持更细颗粒度的运营字段：
 

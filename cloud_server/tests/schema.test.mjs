@@ -7,7 +7,8 @@ test("D1 migration contains required cloud account tables", async () => {
     readFile(new URL("../migrations/0001_init.sql", import.meta.url), "utf8"),
     readFile(new URL("../migrations/0002_password_reset_code.sql", import.meta.url), "utf8"),
     readFile(new URL("../migrations/0003_email_verification_code.sql", import.meta.url), "utf8"),
-    readFile(new URL("../migrations/0004_admin_console_expansion.sql", import.meta.url), "utf8")
+    readFile(new URL("../migrations/0004_admin_console_expansion.sql", import.meta.url), "utf8"),
+    readFile(new URL("../migrations/0005_subscription_checkout.sql", import.meta.url), "utf8")
   ]).then((parts) => parts.join("\n"));
   for (const table of [
     "account",
@@ -18,6 +19,7 @@ test("D1 migration contains required cloud account tables", async () => {
     "subscription",
     "provider_key_pool",
     "provider_key_lease",
+    "payment_order",
     "usage_report",
     "offline_auth_snapshot",
     "password_reset_code",
@@ -54,4 +56,11 @@ test("Cloud server package does not use Node Express or Prisma runtime", async (
   assert.equal(pkg.dependencies.express, undefined);
   assert.equal(pkg.dependencies.prisma, undefined);
   assert.equal(pkg.dependencies["@prisma/client"], undefined);
+});
+
+test("Subscription routes expose mock payment and cancellation endpoints", async () => {
+  const source = await readFile(new URL("../src/index.ts", import.meta.url), "utf8");
+  assert.ok(source.includes("/api/cloud/subscription/checkout"));
+  assert.ok(source.includes("routeCompleteMockPayment"));
+  assert.ok(source.includes("/api/cloud/subscription/cancel"));
 });

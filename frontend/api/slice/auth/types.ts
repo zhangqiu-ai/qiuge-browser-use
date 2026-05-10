@@ -16,6 +16,7 @@ export interface UserLoginResponse {
   account_id?: string;
   workspace_id?: string;
   membership_id?: string;
+  offline?: boolean;
 }
 
 // 用户信息（与后端 UserPublic 对齐）

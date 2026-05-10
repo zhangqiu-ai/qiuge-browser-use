@@ -36,16 +36,22 @@ const resolveExtension = (mimeType: string): string => {
 };
 
 export class AiService {
+  private prisma: any;
   private conversations: AiConversationRepository;
   private messages: AiMessageRepository;
   private assets: AiAssetRepository;
   private usage: AiUsageRepository;
 
   constructor(prisma: any) {
+    this.prisma = prisma;
     this.conversations = new AiConversationRepository(prisma);
     this.messages = new AiMessageRepository(prisma);
     this.assets = new AiAssetRepository(prisma);
     this.usage = new AiUsageRepository(prisma);
+  }
+
+  getClient(): any {
+    return this.prisma;
   }
 
   async listConversations(userId: string, includeArchived = false) {

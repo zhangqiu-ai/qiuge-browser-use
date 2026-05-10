@@ -4,14 +4,17 @@
 
 - UI code resides in `frontend/`, grouped by feature folders such as `pages/`, `components/`, `stores/`, and `hooks/`; shared assets live in `frontend/assets`, styles in `frontend/styles`, and cross-cutting config in `frontend/config`.
 - Electron process logic sits in `electron/`: `main.ts` boots the desktop shell, preload bridges are stored in `electron/preload/`, and IPC handlers in `electron/handlers/`.
-- Global runtime settings are defined in `config/index.ts`. Build output is written to `dist/` and `dist-electron/`. Infrastructure assets and sample env files stay in `local_server/`, which supports deployment automation but does not bundle with the desktop app.
+- Global runtime settings are defined in `config/index.ts`. Renderer output is written to `dist/`, compiled Electron/server output to `dist-electron/`, and Electron installer artifacts to `dist_electron/`. Infrastructure assets and sample env files stay in `local_server/`, which supports deployment automation but does not bundle with the desktop app.
 
 ## Build, Test, and Development Commands
 
 - `npm install` installs dependencies; run it after editing `package.json` or regenerating `package-lock.json`.
-- `npm run dev` serves the renderer; `npm run electron:dev` launches Electron against the same Vite dev server; prefer `npm run electron:start` when testing the compiled main process.
-- `npm run build` emits the production renderer to `dist/`; pair with `npm run electron:build` to create distributables. `npm run electron:watch` keeps the desktop shell hot-reloaded during deeper debugging.
-- Quality checks: `npm run ts:check` executes `tsc --noEmit`, `npm run lint` enforces ESLint, `npm run clean` clears `node_modules/.vite`, `dist/`, and Electron caches.
+- `npm run dev` serves the renderer and local server; `npm run react:dev` runs the web-only Vite renderer; `npm run electron:dev` uses the Electron Vite mode; prefer `npm run electron:start` when testing the compiled main process.
+- `npm run build` emits the production renderer to `dist/`; pair with `npm run electron:build` to create distributables. Use `npm run electron:build:win` for the Windows NSIS installer, `npm run electron:build:mac` for macOS, and `npm run electron:watch` while debugging the desktop shell.
+- Local server commands: `npm run server:dev`, `npm run server:build`, and `npm run server:start`. Database helpers: `npm run db:generate`, `npm run db:migrate -- --name <migration-name>`, `npm run db:check-drift`, and `npm run db:studio`.
+- Cloud Worker commands: `npm run cloud_server:typecheck`, `npm run cloud_server:test`, `npm run cloud_server:build`, `npm run cloud_server:dev`, and `npm run cloud_server:deploy`.
+- Marketing site commands: `npm run site:dev`, `npm run site:build`, and `npm run site:serve`.
+- Quality checks: `npm run ts:check` executes `tsc --noEmit`, `npm run lint` enforces ESLint, `npm run ui:check` runs i18n/text/theme checks, `npm run preview` previews the renderer build, and `npm run clean` clears `node_modules/.vite`, `dist/`, and Electron caches.
 
 ## Release Workflow
 
@@ -44,6 +47,7 @@
 
 - Design-related rules live in [DESIGN.md](DESIGN.md). Read that file before any UI, interaction, or motion change.
 - Theme-system rules live in [docs/theme-system.md](docs/theme-system.md). For theme-related work, use semantic tokens and the root theme contract instead of page-local color branching or hardcoded theme colors.
+- When AI-authored code touches a file or component area that still uses Ant Design components, replace those Ant Design components with HeroUI/shared `frontend/components/ui` primitives in the same change while preserving behavior. Do not add or leave Ant Design component usage in code that is actively being edited.
 - AI-related component motion may use the `border-beam` package directly for traveling edge highlights, soft glow layers, decorative non-interactive effect surfaces, and reduced-motion fallbacks. Keep the detailed motion rules in [DESIGN.md](DESIGN.md) and route surrounding colors/layout through project tokens.
 
 ## Windows-First Delivery
@@ -58,6 +62,7 @@
 - Use `prisma migrate dev` for all schema changes in development
 - Use `prisma migrate deploy` for all schema changes in production
 - Every schema change must be tracked as a migration file; no exceptions
+- For Cloudflare D1 schema changes in `cloud_server/`, add SQL migrations under `cloud_server/migrations/`; apply with `npm --prefix cloud_server run db:migrate:local` for local D1 and `npm --prefix cloud_server run db:migrate:remote` only when deploying remote Worker database changes.
 
 ## Testing Guidelines
 

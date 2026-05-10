@@ -73,6 +73,8 @@ export const UserSettingKeys = {
   CHAT_RECEIVE_ROOT_PATH: "chat_receive_root_path",
   GENERAL_THEME: "general_theme",
   GENERAL_LANGUAGE: "general_language",
+  AI_MODEL_SETTINGS: "ai_model_settings",
+  TRANSLATION_AGENT_SETTINGS: "translation_agent_settings",
 } as const;
 
 // 提醒设置接口

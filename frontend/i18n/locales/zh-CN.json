@@ -280,11 +280,17 @@
         "followup": "如需查看详细列表或筛选指定任务，请告诉我。"
       }
     },
+    "offline": {
+      "title": "联网登录后使用 AI 功能",
+      "description": "当前是离线免登录模式，AI 对话、翻译和图片生成需要联网登录后才能使用。",
+      "login": "去登录"
+    },
     "chat": {
       "title": "AI 助手",
       "subtitle": "会话历史、流式输出和图片生成",
       "newChat": "新建聊天",
       "settings": "模型设置",
+      "generalAi": "通用 AI",
       "noHistory": "暂无会话",
       "noModel": "未选择模型",
       "renamePlaceholder": "输入会话名称",
@@ -941,6 +947,7 @@
     "sidebar": {
       "appearance": "外观与语言",
       "workspace": "工作台",
+      "subscription": "订阅",
       "ai": "AI 模型",
       "serverEntry": "服务器入口",
       "app": "应用",
@@ -1076,6 +1083,42 @@
       "selectDirectory": "选择目录",
       "serverEntry": "服务器入口"
     },
+    "subscription": {
+      "title": "订阅",
+      "subtitle": "订阅后使用通用 AI，无需配置自定义模型 Key。",
+      "currentStatus": "当前状态",
+      "inactive": "未订阅",
+      "active": "已生效",
+      "monthly": "月付",
+      "yearly": "年付",
+      "monthUnit": "月",
+      "yearUnit": "年",
+      "longTerm": "长期有效",
+      "inactiveDescription": "订阅用户可直接使用通用 AI。",
+      "planDescription": "通用 AI、对话、翻译和图片生成使用同一权益。",
+      "expiresAt": "有效期至 {{date}}",
+      "subscribe": "立即订阅",
+      "renew": "续费",
+      "cancel": "取消订阅",
+      "mockPaymentNotice": "临时支付模式：点击后后台直接假设支付完成",
+      "plans": {
+        "monthly": "通用 AI 月度订阅",
+        "yearly": "通用 AI 年度订阅"
+      },
+      "confirmCancel": {
+        "title": "取消订阅？",
+        "content": "取消后通用 AI 将立即停止使用，之后可重新订阅。",
+        "confirm": "取消订阅"
+      },
+      "messages": {
+        "loadFailed": "订阅套餐加载失败",
+        "loginRequired": "请先联网登录平台账号",
+        "paymentSuccess": "订阅已生效",
+        "paymentFailed": "订阅支付失败",
+        "cancelSuccess": "订阅已取消",
+        "cancelFailed": "取消订阅失败"
+      }
+    },
     "confirmRestore": {
       "title": "确认恢复数据库",
       "intro": "恢复操作将会：",
@@ -1167,6 +1210,18 @@
   "profileInformation": "个人资料信息",
   "profilePage": {
     "accountTier": "账号档位",
+    "subscription": {
+      "title": "通用 AI 订阅",
+      "inactiveStatus": "未订阅",
+      "offlineStatus": "离线模式",
+      "inactiveDescription": "订阅后 AI 对话、翻译和图片生成会统一使用通用 AI。",
+      "offlineDescription": "离线免登录不会请求订阅状态，联网登录后可使用 AI 功能。",
+      "expiresAt": "有效期至 {{date}}",
+      "longTerm": "长期有效",
+      "subscribe": "购买订阅",
+      "renew": "续费订阅",
+      "onlineLogin": "联网登录"
+    },
     "tierDescriptions": {
       "free": "免费档适合轻量使用，保留基础工作台与常规业务能力。",
       "plus": "PLUS 档面向进阶团队，提供更完整的模块覆盖与更高效的协作体验。",
@@ -1730,6 +1785,12 @@
     },
     "messages": {
       "attachmentsTextOnly": "当前仅翻译文本，附件已保留在会话中"
+    },
+    "offline": {
+      "title": "联网登录后使用翻译",
+      "description": "当前是离线免登录模式，翻译需要联网登录后才能使用。",
+      "logout": "退出离线模式",
+      "error": "当前是离线免登录模式，请联网登录后使用翻译。"
     },
     "errors": {
       "modelRequired": "请先配置可用的翻译模型",

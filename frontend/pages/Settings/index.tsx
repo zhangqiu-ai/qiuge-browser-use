@@ -4,6 +4,7 @@ import {
   AppstoreOutlined,
   BgColorsOutlined,
   CheckCircleOutlined,
+  CreditCardOutlined,
   DatabaseOutlined,
   DownloadOutlined,
   ExclamationCircleOutlined,
@@ -38,7 +39,9 @@ import {
   useGlobalStore,
   useSettingsStore,
 } from "../../stores";
+import { isActiveSubscription } from "../../utils/subscription";
 import { AiSettingsPanel } from "./AiSettingsPanel";
+import { SubscriptionSettingsPanel } from "./SubscriptionSettingsPanel";
 import { TranslationAgentSettingsPanel } from "./TranslationAgentSettingsPanel";
 
 interface DatabaseSizeInfo {
@@ -49,6 +52,7 @@ interface DatabaseSizeInfo {
 type SettingsCategory =
   | "appearance"
   | "workspace"
+  | "subscription"
   | "ai"
   | "agents"
   | "app"
@@ -58,6 +62,7 @@ type SettingsCategory =
 const SETTINGS_CATEGORIES: SettingsCategory[] = [
   "appearance",
   "workspace",
+  "subscription",
   "ai",
   "agents",
   "app",
@@ -145,6 +150,7 @@ export const Settings = () => {
   const isElectronEnv = useGlobalStore((state) => state.runtimeEnv.isElectron);
 
   const userInfo = useAuthStore((state) => state.userInfo);
+  const hasActiveSubscription = isActiveSubscription(userInfo?.subscription);
   const syncProfilesFromIpc = useBackendServerStore(
     (state) => state.syncProfilesFromIpc,
   );
@@ -187,47 +193,65 @@ export const Settings = () => {
   const saveNoticeTimerRef = useRef<number | null>(null);
 
   const correctPassword = "www.zhangqiu.pro";
+  const visibleSettingsCategories = useMemo<SettingsCategory[]>(
+    () =>
+      hasActiveSubscription
+        ? SETTINGS_CATEGORIES.filter(
+            (category) => category !== "ai" && category !== "agents",
+          )
+        : SETTINGS_CATEGORIES,
+    [hasActiveSubscription],
+  );
 
   const sidebarItems = useMemo(
-    () => [
-      {
-        key: "appearance" as const,
-        icon: <BgColorsOutlined />,
-        title: t("settingsPage.sidebar.appearance"),
-      },
-      {
-        key: "workspace" as const,
-        icon: <AppstoreOutlined />,
-        title: t("settingsPage.sidebar.workspace"),
-      },
-      {
-        key: "ai" as const,
-        icon: <AiProviderIcon iconKey="openai" />,
-        title: t("settingsPage.sidebar.ai"),
-      },
-      {
-        key: "agents" as const,
-        icon: <AiProviderIcon iconKey="langchain" />,
-        title: t("settingsPage.sidebar.agents"),
-      },
-      {
-        key: "app" as const,
-        icon: <PlayCircleOutlined />,
-        title: t("settingsPage.sidebar.app"),
-      },
-      {
-        key: "data" as const,
-        icon: <DatabaseOutlined />,
-        title: t("settingsPage.sidebar.data"),
-      },
-      {
-        key: "storage" as const,
-        icon: <FolderOpenOutlined />,
-        title: t("settingsPage.sidebar.storage"),
-      },
-    ],
-    [t],
+    () =>
+      [
+        {
+          key: "appearance" as const,
+          icon: <BgColorsOutlined />,
+          title: t("settingsPage.sidebar.appearance"),
+        },
+        {
+          key: "workspace" as const,
+          icon: <AppstoreOutlined />,
+          title: t("settingsPage.sidebar.workspace"),
+        },
+        {
+          key: "subscription" as const,
+          icon: <CreditCardOutlined />,
+          title: t("settingsPage.sidebar.subscription"),
+        },
+        {
+          key: "ai" as const,
+          icon: <AiProviderIcon iconKey="openai" />,
+          title: t("settingsPage.sidebar.ai"),
+        },
+        {
+          key: "agents" as const,
+          icon: <AiProviderIcon iconKey="langchain" />,
+          title: t("settingsPage.sidebar.agents"),
+        },
+        {
+          key: "app" as const,
+          icon: <PlayCircleOutlined />,
+          title: t("settingsPage.sidebar.app"),
+        },
+        {
+          key: "data" as const,
+          icon: <DatabaseOutlined />,
+          title: t("settingsPage.sidebar.data"),
+        },
+        {
+          key: "storage" as const,
+          icon: <FolderOpenOutlined />,
+          title: t("settingsPage.sidebar.storage"),
+        },
+      ].filter((item) => visibleSettingsCategories.includes(item.key)),
+    [t, visibleSettingsCategories],
   );
+  const effectiveCategory = visibleSettingsCategories.includes(activeCategory)
+    ? activeCategory
+    : "subscription";
 
   const renderSettingsPageShell = ({
     icon,
@@ -279,6 +303,12 @@ export const Settings = () => {
   useEffect(() => {
     i18n.changeLanguage(language);
   }, [language, i18n]);
+
+  useEffect(() => {
+    if (!visibleSettingsCategories.includes(activeCategory)) {
+      setActiveCategory("subscription");
+    }
+  }, [activeCategory, visibleSettingsCategories]);
 
   useEffect(() => {
     const fetchInitialData = async () => {
@@ -877,12 +907,13 @@ export const Settings = () => {
   const content = {
     appearance: renderAppearance(),
     workspace: renderWorkspace(),
+    subscription: <SubscriptionSettingsPanel onClose={closeSettings} />,
     ai: <AiSettingsPanel onClose={closeSettings} />,
     agents: <TranslationAgentSettingsPanel onClose={closeSettings} />,
     app: renderApp(),
     data: renderData(),
     storage: renderStorage(),
-  }[activeCategory];
+  }[effectiveCategory];
 
   return (
     <div className="settings-route-page theme-app-shell">
@@ -891,7 +922,7 @@ export const Settings = () => {
           <aside className="settings-sidebar">
             <div className="settings-sidebar__nav">
               {sidebarItems.map((item) => {
-                const active = activeCategory === item.key;
+                const active = effectiveCategory === item.key;
 
                 return (
                   <button

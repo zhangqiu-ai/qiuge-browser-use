@@ -35,6 +35,44 @@ export interface CloudMeResponse {
   workspaces: CloudWorkspace[];
 }
 
+export interface CloudSubscriptionPlan {
+  planKey: string;
+  name: string;
+  priceCents: number;
+  currency: string;
+  interval: "month" | "year";
+}
+
+export interface CloudPaymentOrder {
+  id: string;
+  accountId: string;
+  planKey: string;
+  amountCents: number;
+  currency: string;
+  status: string;
+  provider: string;
+  subscriptionId?: string | null;
+  paidAt?: string | null;
+  expiresAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CloudCredentialLease {
+  leaseId: string;
+  providerId: string;
+  providerName?: string;
+  providerType: "openai" | "anthropic" | "gemini" | "openai-compatible";
+  protocol?: string;
+  baseUrl: string;
+  model: string;
+  apiKey: string;
+  expiresAt: string;
+  allowedModels: string[];
+  capabilities: string[];
+  quotaHint?: Record<string, unknown>;
+}
+
 export interface CloudPasswordResetRequestResponse {
   expiresAt: string;
   resetToken: string;
@@ -44,6 +82,23 @@ export interface CloudRegisterVerificationResponse {
   expiresAt: string;
   verificationToken: string;
 }
+
+export const DEFAULT_CLOUD_SUBSCRIPTION_PLANS: CloudSubscriptionPlan[] = [
+  {
+    planKey: "ai_monthly",
+    name: "General AI Monthly",
+    priceCents: 990,
+    currency: "CNY",
+    interval: "month",
+  },
+  {
+    planKey: "ai_yearly",
+    name: "General AI Yearly",
+    priceCents: 9900,
+    currency: "CNY",
+    interval: "year",
+  },
+];
 
 async function cloudFetch<T>(
   path: string,
@@ -123,6 +178,69 @@ export const cloudAuthApi = {
   }) =>
     cloudFetch<{ ok: true }>("/api/cloud/auth/password-reset/confirm", {
       body: JSON.stringify(data),
+      method: "POST",
+    }),
+
+  subscriptionPlans: async () => {
+    try {
+      return await cloudFetch<{ plans: CloudSubscriptionPlan[] }>(
+        "/api/cloud/subscription/plans",
+        {
+          method: "GET",
+        },
+      );
+    } catch {
+      return { plans: DEFAULT_CLOUD_SUBSCRIPTION_PLANS };
+    }
+  },
+
+  checkoutSubscription: (token: string, data: { planKey: string }) =>
+    cloudFetch<{
+      order: CloudPaymentOrder;
+      plan: CloudSubscriptionPlan;
+      payment: { mode: "mock"; status: string };
+    }>("/api/cloud/subscription/checkout", {
+      body: JSON.stringify(data),
+      headers: {
+        authorization: `Bearer ${token}`,
+      },
+      method: "POST",
+    }),
+
+  completeMockPayment: (token: string, paymentId: string) =>
+    cloudFetch<{
+      order: CloudPaymentOrder;
+      subscription: Record<string, unknown> | null;
+    }>(`/api/cloud/subscription/payments/${paymentId}/complete`, {
+      headers: {
+        authorization: `Bearer ${token}`,
+      },
+      method: "POST",
+    }),
+
+  cancelSubscription: (token: string) =>
+    cloudFetch<{
+      subscription: Record<string, unknown> | null;
+    }>("/api/cloud/subscription/cancel", {
+      headers: {
+        authorization: `Bearer ${token}`,
+      },
+      method: "POST",
+    }),
+
+  createCredentialLease: (
+    token: string,
+    data: {
+      providerId?: string;
+      model?: string;
+      capability?: string;
+    },
+  ) =>
+    cloudFetch<CloudCredentialLease>("/api/cloud/ai/credential-leases", {
+      body: JSON.stringify(data),
+      headers: {
+        authorization: `Bearer ${token}`,
+      },
       method: "POST",
     }),
 };

@@ -59,7 +59,7 @@ export interface AiAssetCreate {
 }
 
 export interface AiUsageCreate {
-  execution_mode?: "byok-local" | "managed-cloud";
+  execution_mode?: "byok-local" | "managed-direct-unsafe" | "managed-cloud";
   capability: string;
   provider_id?: string | null;
   model?: string | null;

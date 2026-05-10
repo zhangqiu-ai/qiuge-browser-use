@@ -37,6 +37,7 @@ import {
 } from "../../config/translationAgent";
 import { TRANSLATION_SYSTEM_PROMPT } from "../../../shared/ai/prompts";
 import { rendererIpc } from "../../ipc";
+import { useAuthStore } from "../../stores";
 import type {
   AiChatMessage,
   AiModelSettings,
@@ -145,6 +146,9 @@ interface TranslationAgentProps {
 
 export const TranslationAgent = ({ mini = false }: TranslationAgentProps) => {
   const { t } = useTranslation();
+  const userInfo = useAuthStore((state) => state.userInfo);
+  const logout = useAuthStore((state) => state.logout);
+  const isOfflineUser = userInfo?.identity_source === "offline";
   const [aiSettings, setAiSettings] = useState(DEFAULT_AI_MODEL_SETTINGS);
   const [settings, setSettings] = useState(DEFAULT_TRANSLATION_AGENT_SETTINGS);
   const [sourceText, setSourceText] = useState("");
@@ -324,6 +328,10 @@ export const TranslationAgent = ({ mini = false }: TranslationAgentProps) => {
   const runTranslation = useCallback(
     async (text?: string, target?: Exclude<TranslationLanguage, "auto">) => {
       const source = (text ?? sourceText).trim();
+      if (isOfflineUser) {
+        setError(t("translationAgent.offline.error"));
+        return;
+      }
       const targetLang = target || targetLanguage;
       const sourceLang =
         sourceLanguageRef.current === "auto"
@@ -401,6 +409,7 @@ export const TranslationAgent = ({ mini = false }: TranslationAgentProps) => {
     },
     [
       finishTranslation,
+      isOfflineUser,
       selectedModel,
       selectedProvider,
       settings.cacheEnabled,
@@ -880,9 +889,35 @@ export const TranslationAgent = ({ mini = false }: TranslationAgentProps) => {
   );
 
   return mini ? (
-    <div className="translation-agent-mini">{content}</div>
+    <div className="translation-agent-mini">
+      {content}
+      {isOfflineUser ? (
+        <div className="ai-network-blocker" role="status">
+          <div className="ai-network-blocker__panel">
+            <strong>{t("translationAgent.offline.title")}</strong>
+            <span>{t("translationAgent.offline.description")}</span>
+            <button type="button" onClick={() => void logout()}>
+              {t("translationAgent.offline.logout")}
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
   ) : (
-    content
+    <div className="translation-agent-page-shell">
+      {content}
+      {isOfflineUser ? (
+        <div className="ai-network-blocker" role="status">
+          <div className="ai-network-blocker__panel">
+            <strong>{t("translationAgent.offline.title")}</strong>
+            <span>{t("translationAgent.offline.description")}</span>
+            <button type="button" onClick={() => void logout()}>
+              {t("translationAgent.offline.logout")}
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 };
 

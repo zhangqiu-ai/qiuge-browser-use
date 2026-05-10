@@ -25,11 +25,14 @@ interface AuthState {
   isLoggedIn: boolean;
   userInfo: UserInfo | null;
   token: string | null;
+  cloudToken: string | null;
   verificationToken: string | null;
 
   // Login related actions
   login: (credentials: UserLoginRequest) => Promise<boolean>;
+  loginOffline: () => Promise<boolean>;
   logout: () => Promise<void>;
+  refreshCloudSession: () => Promise<boolean>;
 
   // Registration related actions
   requestRegisterCode: (email: string) => Promise<string | null>;
@@ -80,6 +83,7 @@ export const useAuthStore = create<AuthState>()(
       isLoggedIn: !config.appConfig.requireAuth,
       userInfo: null,
       token: null,
+      cloudToken: null,
       verificationToken: null,
 
       login: async (credentials) => {
@@ -104,6 +108,7 @@ export const useAuthStore = create<AuthState>()(
             set({
               isLoggedIn: false,
               token: response.access_token,
+              cloudToken: cloudSession.token,
               userInfo: null, // Will be loaded with getUserInfo
             });
 
@@ -140,6 +145,38 @@ export const useAuthStore = create<AuthState>()(
         }
       },
 
+      loginOffline: async () => {
+        try {
+          const response = await authApi.createOfflineSession();
+          if (!response?.access_token) {
+            message.error("离线会话创建失败");
+            return false;
+          }
+
+          myAxios.defaults.headers.common["Authorization"] =
+            `Bearer ${response.access_token}`;
+          set({
+            isLoggedIn: false,
+            token: response.access_token,
+            cloudToken: null,
+            userInfo: null,
+            verificationToken: null,
+          });
+          await idbManager.putData(
+            "settings",
+            "auth_token",
+            response.access_token,
+          );
+          await persistActiveAuthToCurrentServer();
+          await get().getUserInfo();
+          return get().isLoggedIn;
+        } catch (error: any) {
+          console.error("Offline login error:", error);
+          message.error(error.response?.data?.error || "离线使用入口不可用");
+          return false;
+        }
+      },
+
       logout: async () => {
         // If auth is not required, do nothing
         if (!config.appConfig.requireAuth) {
@@ -157,6 +194,7 @@ export const useAuthStore = create<AuthState>()(
             isLoggedIn: false,
             userInfo: null,
             token: null,
+            cloudToken: null,
             verificationToken: null,
           });
 
@@ -178,6 +216,7 @@ export const useAuthStore = create<AuthState>()(
             isLoggedIn: false,
             userInfo: null,
             token: null,
+            cloudToken: null,
             verificationToken: null,
           });
           await idbManager.deleteData("settings", "auth_token");
@@ -230,6 +269,7 @@ export const useAuthStore = create<AuthState>()(
             set({
               isLoggedIn: false,
               token: response.access_token,
+              cloudToken: cloudSession.token,
               userInfo: null,
             });
             await idbManager.putData(
@@ -253,6 +293,44 @@ export const useAuthStore = create<AuthState>()(
             error.message ||
             "注册失败，请稍后重试";
           message.error(errorMessage);
+          return false;
+        }
+      },
+
+      refreshCloudSession: async () => {
+        const cloudToken = get().cloudToken;
+        if (!cloudToken) return false;
+        try {
+          const response = await createLocalCloudSession(
+            {
+              account: {
+                id: "",
+                email: "",
+                status: "",
+              },
+              expiresAt: "",
+              token: cloudToken,
+            },
+            "登录",
+          );
+          if (!response?.access_token) return false;
+          myAxios.defaults.headers.common["Authorization"] =
+            `Bearer ${response.access_token}`;
+          set({
+            isLoggedIn: false,
+            token: response.access_token,
+            userInfo: null,
+          });
+          await idbManager.putData(
+            "settings",
+            "auth_token",
+            response.access_token,
+          );
+          await persistActiveAuthToCurrentServer();
+          await get().getUserInfo({ silent: true });
+          return get().isLoggedIn;
+        } catch (error) {
+          console.error("Refresh cloud session error:", error);
           return false;
         }
       },
@@ -349,7 +427,12 @@ export const useAuthStore = create<AuthState>()(
               !options?.preserveSessionOnNetworkError);
 
           if (shouldClearSession) {
-            set({ isLoggedIn: false, userInfo: null, token: null });
+            set({
+              isLoggedIn: false,
+              userInfo: null,
+              token: null,
+              cloudToken: null,
+            });
             delete myAxios.defaults.headers.common["Authorization"];
             await idbManager.deleteData("settings", "auth_token");
             await clearAuthSnapshotForProfile(
@@ -368,6 +451,7 @@ export const useAuthStore = create<AuthState>()(
       partialize: (state) => ({
         isLoggedIn: state.isLoggedIn,
         token: state.token,
+        cloudToken: state.cloudToken,
         userInfo: state.userInfo,
       }),
     },

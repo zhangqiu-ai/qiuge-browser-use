@@ -19,6 +19,7 @@ import type {
   EmailVerificationCodeRow,
   Env,
   MembershipRow,
+  PaymentOrderRow,
   PasswordResetCodeRow,
   ProviderKeyLeaseRow,
   ProviderKeyRow,
@@ -41,6 +42,85 @@ const emailVerificationTtlMs = 10 * 60 * 1000;
 const passwordResetTtlMs = 10 * 60 * 1000;
 const maxPasswordResetAttempts = 5;
 const maxEmailVerificationAttempts = 5;
+const checkoutTtlMs = 30 * 60 * 1000;
+
+const subscriptionPlans = [
+  {
+    planKey: "ai_monthly",
+    name: "通用 AI 月度订阅",
+    priceCents: 990,
+    currency: "CNY",
+    interval: "month",
+  },
+  {
+    planKey: "ai_yearly",
+    name: "通用 AI 年度订阅",
+    priceCents: 9900,
+    currency: "CNY",
+    interval: "year",
+  },
+] as const;
+
+const managedProviderCatalog: Record<
+  string,
+  {
+    name: string;
+    type: "openai" | "anthropic" | "gemini" | "openai-compatible";
+    baseUrl: string;
+    textModels: string[];
+    imageModels: string[];
+  }
+> = {
+  openai: {
+    name: "OpenAI",
+    type: "openai",
+    baseUrl: "https://api.openai.com/v1",
+    textModels: ["gpt-4.1", "gpt-5.5", "gpt-5.4"],
+    imageModels: ["gpt-image-2", "gpt-image-1.5", "gpt-image-1", "dall-e-3"],
+  },
+  "tuzi-openai": {
+    name: "Tuzi OpenAI",
+    type: "openai-compatible",
+    baseUrl: "https://api.tu-zi.com/v1",
+    textModels: ["gpt-5", "gpt-4.1"],
+    imageModels: ["gpt-image-2", "gpt-image-1.5", "gpt-image-1", "dall-e-3"],
+  },
+  deepseek: {
+    name: "DeepSeek",
+    type: "openai-compatible",
+    baseUrl: "https://api.deepseek.com/v1",
+    textModels: ["deepseek-chat", "deepseek-reasoner"],
+    imageModels: [],
+  },
+  glm: {
+    name: "GLM",
+    type: "openai-compatible",
+    baseUrl: "https://open.bigmodel.cn/api/paas/v4",
+    textModels: ["glm-4.6", "glm-4.5"],
+    imageModels: [],
+  },
+  qwen: {
+    name: "Qwen",
+    type: "openai-compatible",
+    baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    textModels: ["qwen-plus", "qwen3-coder-plus"],
+    imageModels: ["qwen-image"],
+  },
+  minimax: {
+    name: "MiniMax",
+    type: "openai-compatible",
+    baseUrl: "https://api.minimax.chat/v1",
+    textModels: ["MiniMax-M2", "abab6.5s-chat"],
+    imageModels: [],
+  },
+  kimi: {
+    name: "Kimi",
+    type: "openai-compatible",
+    baseUrl: "https://api.moonshot.cn/v1",
+    textModels: ["kimi-k2-0711-preview", "moonshot-v1-128k"],
+    imageModels: [],
+  },
+};
 
 function json(data: unknown, init: ResponseInit = {}): Response {
   const headers = new Headers(init.headers);
@@ -180,6 +260,33 @@ function publicSubscription(
   };
 }
 
+function publicPlan(plan: (typeof subscriptionPlans)[number]) {
+  return {
+    planKey: plan.planKey,
+    name: plan.name,
+    priceCents: plan.priceCents,
+    currency: plan.currency,
+    interval: plan.interval,
+  };
+}
+
+function publicPaymentOrder(row: PaymentOrderRow): Record<string, unknown> {
+  return {
+    id: row.id,
+    accountId: row.account_id,
+    planKey: row.plan_key,
+    amountCents: row.amount_cents,
+    currency: row.currency,
+    status: row.status,
+    provider: row.provider,
+    subscriptionId: row.subscription_id,
+    paidAt: row.paid_at,
+    expiresAt: row.expires_at,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
 function publicProviderKey(row: ProviderKeyRow): Record<string, unknown> {
   return {
     id: row.id,
@@ -307,6 +414,36 @@ async function getCurrentSubscription(
   )
     .bind(accountId)
     .first<SubscriptionRow>();
+}
+
+function getSubscriptionPlan(planKey: string) {
+  return subscriptionPlans.find((plan) => plan.planKey === planKey) || null;
+}
+
+function addPlanDuration(base: Date, interval: string): Date {
+  const next = new Date(base);
+  if (interval === "year") {
+    next.setFullYear(next.getFullYear() + 1);
+  } else {
+    next.setMonth(next.getMonth() + 1);
+  }
+  return next;
+}
+
+async function getPaymentOrder(
+  env: Env,
+  orderId: string,
+  accountId: string,
+): Promise<PaymentOrderRow | null> {
+  return env.DB.prepare(
+    "SELECT * FROM payment_order WHERE id = ? AND account_id = ?",
+  )
+    .bind(orderId, accountId)
+    .first<PaymentOrderRow>();
+}
+
+function routeSubscriptionPlans(): Response {
+  return json({ plans: subscriptionPlans.map(publicPlan) });
 }
 
 async function writeAdminAudit(
@@ -1399,6 +1536,204 @@ async function routeProviderKeys(
   return json({ ok: true, id: keyId });
 }
 
+async function routeSubscriptionCheckout(
+  request: Request,
+  auth: AuthContext,
+  env: Env,
+): Promise<Response> {
+  const input = await body<{ planKey?: unknown }>(request);
+  const planKey = String(input.planKey || "").trim();
+  const plan = getSubscriptionPlan(planKey);
+  if (!plan) {
+    return fail(400, "CLOUD_PLAN_INVALID", "Subscription plan is invalid.");
+  }
+
+  const now = nowIso();
+  const orderId = randomId("pay");
+  const expiresAt = new Date(Date.now() + checkoutTtlMs).toISOString();
+  await env.DB.prepare(
+    "INSERT INTO payment_order (id, account_id, plan_key, amount_cents, currency, status, provider, subscription_id, metadata, paid_at, expires_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  )
+    .bind(
+      orderId,
+      auth.account.id,
+      plan.planKey,
+      plan.priceCents,
+      plan.currency,
+      "pending",
+      "mock",
+      null,
+      jsonText({ source: "desktop-subscription" }),
+      null,
+      expiresAt,
+      now,
+      now,
+    )
+    .run();
+
+  const order = await getPaymentOrder(env, orderId, auth.account.id);
+  return json(
+    {
+      order: order ? publicPaymentOrder(order) : null,
+      plan: publicPlan(plan),
+      payment: {
+        mode: "mock",
+        status: "pending",
+      },
+    },
+    { status: 201 },
+  );
+}
+
+async function activateSubscriptionFromOrder(
+  env: Env,
+  auth: AuthContext,
+  order: PaymentOrderRow,
+): Promise<SubscriptionRow | null> {
+  const plan = getSubscriptionPlan(order.plan_key);
+  if (!plan) return null;
+
+  const now = nowIso();
+  const paidAt = now;
+  const current = await getCurrentSubscription(env, auth.account.id);
+  const currentActive = isActiveSubscription(current);
+  const currentExpiryTime = current?.expires_at
+    ? new Date(current.expires_at).getTime()
+    : 0;
+  const baseDate =
+    currentActive &&
+    current?.plan_key === plan.planKey &&
+    currentExpiryTime > Date.now()
+      ? new Date(current.expires_at!)
+      : new Date();
+  const expiresAt = addPlanDuration(baseDate, plan.interval).toISOString();
+
+  if (currentActive && current?.plan_key === plan.planKey) {
+    await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE subscription SET expires_at = ?, metadata = ?, updated_at = ? WHERE id = ?",
+      ).bind(
+        expiresAt,
+        jsonText({
+          source: "mock-payment",
+          latestOrderId: order.id,
+          renewedAt: paidAt,
+        }),
+        now,
+        current.id,
+      ),
+      env.DB.prepare(
+        "UPDATE payment_order SET status = 'paid', subscription_id = ?, paid_at = ?, updated_at = ? WHERE id = ?",
+      ).bind(current.id, paidAt, now, order.id),
+    ]);
+    return getCurrentSubscription(env, auth.account.id);
+  }
+
+  const subscriptionId = randomId("sub");
+  const statements = [
+    env.DB.prepare(
+      "UPDATE subscription SET status = 'cancelled', updated_at = ? WHERE account_id = ? AND status = 'active'",
+    ).bind(now, auth.account.id),
+    env.DB.prepare(
+      "INSERT INTO subscription (id, account_id, plan_key, status, starts_at, expires_at, metadata, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    ).bind(
+      subscriptionId,
+      auth.account.id,
+      plan.planKey,
+      "active",
+      now,
+      expiresAt,
+      jsonText({ source: "mock-payment", orderId: order.id }),
+      now,
+      now,
+    ),
+    env.DB.prepare(
+      "UPDATE payment_order SET status = 'paid', subscription_id = ?, paid_at = ?, updated_at = ? WHERE id = ?",
+    ).bind(subscriptionId, paidAt, now, order.id),
+  ];
+  await env.DB.batch(statements);
+  return getCurrentSubscription(env, auth.account.id);
+}
+
+async function routeCompleteMockPayment(
+  auth: AuthContext,
+  env: Env,
+  orderId: string,
+): Promise<Response> {
+  if (!orderId) {
+    return fail(400, "CLOUD_PAYMENT_ID_REQUIRED", "Payment id is required.");
+  }
+
+  const order = await getPaymentOrder(env, orderId, auth.account.id);
+  if (!order) {
+    return fail(404, "CLOUD_PAYMENT_NOT_FOUND", "Payment order not found.");
+  }
+  if (order.status === "paid") {
+    return json({
+      order: publicPaymentOrder(order),
+      subscription: publicSubscription(
+        await getCurrentSubscription(env, auth.account.id),
+      ),
+    });
+  }
+  if (order.status !== "pending") {
+    return fail(
+      409,
+      "CLOUD_PAYMENT_NOT_PAYABLE",
+      "Payment order cannot be completed.",
+    );
+  }
+  if (order.expires_at && new Date(order.expires_at).getTime() <= Date.now()) {
+    return fail(409, "CLOUD_PAYMENT_EXPIRED", "Payment order is expired.");
+  }
+
+  const subscription = await activateSubscriptionFromOrder(env, auth, order);
+  const paidOrder = await getPaymentOrder(env, order.id, auth.account.id);
+  return json({
+    order: paidOrder
+      ? publicPaymentOrder(paidOrder)
+      : publicPaymentOrder(order),
+    subscription: publicSubscription(subscription),
+  });
+}
+
+async function routeCancelSubscription(
+  auth: AuthContext,
+  env: Env,
+): Promise<Response> {
+  const subscription = await getCurrentSubscription(env, auth.account.id);
+  if (!isActiveSubscription(subscription)) {
+    return json({
+      subscription: publicSubscription(subscription),
+    });
+  }
+
+  const now = nowIso();
+  const metadata = parseJson<Record<string, unknown>>(
+    subscription?.metadata,
+    {},
+  );
+  await env.DB.prepare(
+    "UPDATE subscription SET status = 'cancelled', metadata = ?, updated_at = ? WHERE id = ?",
+  )
+    .bind(
+      jsonText({
+        ...metadata,
+        cancelledAt: now,
+        cancelledBy: "account",
+      }),
+      now,
+      subscription!.id,
+    )
+    .run();
+
+  return json({
+    subscription: publicSubscription(
+      await getCurrentSubscription(env, auth.account.id),
+    ),
+  });
+}
+
 async function routeCredentialLease(
   request: Request,
   auth: AuthContext,
@@ -1410,8 +1745,6 @@ async function routeCredentialLease(
     capability?: unknown;
   }>(request);
   const providerId = String(input.providerId || "").trim();
-  if (!providerId)
-    return fail(400, "CLOUD_PROVIDER_REQUIRED", "providerId is required.");
 
   const subscription = await getCurrentSubscription(env, auth.account.id);
   if (!isActiveSubscription(subscription)) {
@@ -1422,14 +1755,28 @@ async function routeCredentialLease(
     );
   }
 
-  const rows = await env.DB.prepare(
-    "SELECT * FROM provider_key_pool WHERE provider_id = ? AND status = 'active' AND (expires_at IS NULL OR expires_at > ?) ORDER BY priority DESC, lease_count ASC, created_at ASC",
-  )
-    .bind(providerId, nowIso())
-    .all<ProviderKeyRow>();
+  const rows = providerId
+    ? await env.DB.prepare(
+        "SELECT * FROM provider_key_pool WHERE provider_id = ? AND status = 'active' AND (expires_at IS NULL OR expires_at > ?) ORDER BY priority DESC, lease_count ASC, created_at ASC",
+      )
+        .bind(providerId, nowIso())
+        .all<ProviderKeyRow>()
+    : await env.DB.prepare(
+        "SELECT * FROM provider_key_pool WHERE status = 'active' AND (expires_at IS NULL OR expires_at > ?) ORDER BY priority DESC, lease_count ASC, created_at ASC",
+      )
+        .bind(nowIso())
+        .all<ProviderKeyRow>();
   const model = String(input.model || "");
   const capability = String(input.capability || "");
   const planKey = subscription?.plan_key || "";
+  const capabilityAliases =
+    capability === "translation"
+      ? ["translation", "chat", "text"]
+      : capability === "chat"
+        ? ["chat", "text"]
+        : capability
+          ? [capability]
+          : [];
   const selected = (rows.results || []).find((row) => {
     const plans = parseJson<string[]>(row.plan_keys, []);
     const models = parseJson<string[]>(row.allowed_models, []);
@@ -1437,9 +1784,9 @@ async function routeCredentialLease(
     return (
       (plans.length === 0 || plans.includes(planKey)) &&
       (!model || models.length === 0 || models.includes(model)) &&
-      (!capability ||
+      (capabilityAliases.length === 0 ||
         capabilities.length === 0 ||
-        capabilities.includes(capability))
+        capabilities.some((item) => capabilityAliases.includes(item)))
     );
   });
   if (!selected)
@@ -1460,6 +1807,31 @@ async function routeCredentialLease(
   const leaseId = randomId("lease");
   const allowedModels = parseJson<string[]>(selected.allowed_models, []);
   const capabilities = parseJson<string[]>(selected.capabilities, []);
+  const providerDefinition = managedProviderCatalog[selected.provider_id];
+  if (!providerDefinition) {
+    return fail(
+      409,
+      "CLOUD_PROVIDER_ROUTE_UNSUPPORTED",
+      "Provider route is not configured for managed general AI.",
+    );
+  }
+  const defaultModels =
+    capability === "image"
+      ? providerDefinition.imageModels
+      : providerDefinition.textModels;
+  const selectedModel =
+    model ||
+    allowedModels.find((item) => defaultModels.includes(item)) ||
+    allowedModels[0] ||
+    defaultModels[0] ||
+    "";
+  if (!selectedModel) {
+    return fail(
+      409,
+      "CLOUD_PROVIDER_MODEL_UNAVAILABLE",
+      "No model is configured for this provider route.",
+    );
+  }
   const quotaHint = {
     dailyLimit: selected.daily_limit,
     monthlyLimit: selected.monthly_limit,
@@ -1487,11 +1859,25 @@ async function routeCredentialLease(
   return json({
     lease_id: leaseId,
     provider_id: selected.provider_id,
+    provider_name: providerDefinition.name,
+    provider_type: providerDefinition.type,
+    protocol: providerDefinition.type,
+    base_url: providerDefinition.baseUrl,
+    model: selectedModel,
     api_key: selected.api_key,
     expires_at: expiresAt,
     allowed_models: allowedModels,
     capabilities,
     quota_hint: quotaHint,
+    leaseId,
+    providerId: selected.provider_id,
+    providerName: providerDefinition.name,
+    providerType: providerDefinition.type,
+    baseUrl: providerDefinition.baseUrl,
+    apiKey: selected.api_key,
+    expiresAt,
+    allowedModels,
+    quotaHint,
   });
 }
 
@@ -1605,6 +1991,8 @@ async function handle(request: Request, env: Env): Promise<Response> {
     path === "/api/cloud/auth/password-reset/confirm"
   )
     return routePasswordResetConfirm(request, env);
+  if (request.method === "GET" && path === "/api/cloud/subscription/plans")
+    return routeSubscriptionPlans();
 
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
@@ -1637,6 +2025,15 @@ async function handle(request: Request, env: Env): Promise<Response> {
       ),
     });
   }
+  if (request.method === "POST" && path === "/api/cloud/subscription/checkout")
+    return routeSubscriptionCheckout(request, auth, env);
+  if (request.method === "POST" && path === "/api/cloud/subscription/cancel")
+    return routeCancelSubscription(auth, env);
+  const paymentCompleteMatch = path.match(
+    /^\/api\/cloud\/subscription\/payments\/([^/]+)\/complete$/,
+  );
+  if (request.method === "POST" && paymentCompleteMatch)
+    return routeCompleteMockPayment(auth, env, paymentCompleteMatch[1]);
   if (request.method === "POST" && path === "/api/cloud/ai/credential-leases")
     return routeCredentialLease(request, auth, env);
   if (request.method === "POST" && path === "/api/cloud/ai/usage-reports")

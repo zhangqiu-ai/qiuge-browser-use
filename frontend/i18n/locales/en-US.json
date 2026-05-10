@@ -280,11 +280,17 @@
         "followup": "Tell me if you want the detailed list or a filtered task view."
       }
     },
+    "offline": {
+      "title": "Sign in online to use AI features",
+      "description": "You are using offline access. AI chat, translation, and image generation require an online sign-in.",
+      "login": "Sign in"
+    },
     "chat": {
       "title": "AI Assistant",
       "subtitle": "Conversation history, streaming output, and image generation",
       "newChat": "New Chat",
       "settings": "Model Settings",
+      "generalAi": "General AI",
       "noHistory": "No conversations",
       "noModel": "No model selected",
       "renamePlaceholder": "Enter a conversation name",
@@ -941,6 +947,7 @@
     "sidebar": {
       "appearance": "Appearance & Language",
       "workspace": "Workspace",
+      "subscription": "Subscription",
       "ai": "AI Models",
       "serverEntry": "Server Endpoints",
       "app": "App",
@@ -1076,6 +1083,42 @@
       "selectDirectory": "Choose Directory",
       "serverEntry": "Server Endpoints"
     },
+    "subscription": {
+      "title": "Subscription",
+      "subtitle": "Use General AI after subscribing, without configuring a custom model key.",
+      "currentStatus": "Current Status",
+      "inactive": "Not subscribed",
+      "active": "Active",
+      "monthly": "Monthly",
+      "yearly": "Yearly",
+      "monthUnit": "month",
+      "yearUnit": "year",
+      "longTerm": "No expiration",
+      "inactiveDescription": "Subscribers can use General AI directly.",
+      "planDescription": "General AI, chat, translation, and image generation share the same entitlement.",
+      "expiresAt": "Valid until {{date}}",
+      "subscribe": "Subscribe",
+      "renew": "Renew",
+      "cancel": "Cancel Subscription",
+      "mockPaymentNotice": "Temporary payment mode: clicking completes payment on the backend",
+      "plans": {
+        "monthly": "General AI Monthly",
+        "yearly": "General AI Yearly"
+      },
+      "confirmCancel": {
+        "title": "Cancel subscription?",
+        "content": "General AI access stops immediately after cancellation. You can subscribe again later.",
+        "confirm": "Cancel Subscription"
+      },
+      "messages": {
+        "loadFailed": "Failed to load subscription plans",
+        "loginRequired": "Sign in online with a platform account first",
+        "paymentSuccess": "Subscription is active",
+        "paymentFailed": "Subscription payment failed",
+        "cancelSuccess": "Subscription canceled",
+        "cancelFailed": "Failed to cancel subscription"
+      }
+    },
     "confirmRestore": {
       "title": "Confirm Database Restore",
       "intro": "This restore will:",
@@ -1167,6 +1210,18 @@
   "profileInformation": "Profile Information",
   "profilePage": {
     "accountTier": "Account Tier",
+    "subscription": {
+      "title": "General AI Subscription",
+      "inactiveStatus": "Not subscribed",
+      "offlineStatus": "Offline Mode",
+      "inactiveDescription": "After subscribing, AI chat, translation, and image generation use General AI.",
+      "offlineDescription": "Offline access does not fetch subscription status. Sign in online to use AI features.",
+      "expiresAt": "Valid until {{date}}",
+      "longTerm": "No expiration",
+      "subscribe": "Subscribe",
+      "renew": "Renew",
+      "onlineLogin": "Sign in online"
+    },
     "tierDescriptions": {
       "free": "The Free tier keeps the essential workspace and core business capabilities ready for lightweight use.",
       "plus": "PLUS is tuned for growing teams that need broader module coverage and smoother collaboration.",
@@ -1697,6 +1752,12 @@
     },
     "messages": {
       "attachmentsTextOnly": "Only text is translated for now. Attachments stay in the session."
+    },
+    "offline": {
+      "title": "Sign in online to use translation",
+      "description": "You are using offline access. Translation requires an online sign-in.",
+      "logout": "Exit offline mode",
+      "error": "You are using offline access. Sign in online to use translation."
     },
     "errors": {
       "modelRequired": "Configure an available translation model first",

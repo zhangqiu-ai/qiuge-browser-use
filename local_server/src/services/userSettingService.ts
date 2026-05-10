@@ -32,6 +32,16 @@ const getDefaultUserSettingValue = (settingKey: string) => {
         setting_value: DEFAULT_JOB_TASK_TREE_EXPAND,
         description: "任务树展开配置",
       };
+    case UserSettingKeys.AI_MODEL_SETTINGS:
+      return {
+        setting_value: null,
+        description: "AI 模型设置",
+      };
+    case UserSettingKeys.TRANSLATION_AGENT_SETTINGS:
+      return {
+        setting_value: null,
+        description: "翻译 Agent 设置",
+      };
     default:
       return null;
   }

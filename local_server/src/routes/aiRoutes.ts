@@ -95,6 +95,45 @@ export class AiRoutes {
     return (req.user as any)?.sub || (req.user as any)?.id || "";
   }
 
+  private isSubscriptionActive(subscription: unknown): boolean {
+    const value = subscription as
+      | { status?: unknown; expiresAt?: unknown; expires_at?: unknown }
+      | null
+      | undefined;
+    if (!value || typeof value !== "object") return false;
+    if (value.status !== "active") return false;
+    const expiresAt = String(value.expiresAt || value.expires_at || "");
+    return !expiresAt || new Date(expiresAt).getTime() > Date.now();
+  }
+
+  private async getExecutionPolicyContext(userId: string) {
+    const prisma: any = this.service.getClient();
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { identity_source: true },
+    });
+    if (user?.identity_source === "offline") {
+      return { isOfflineUser: true, hasActiveSubscription: false };
+    }
+
+    const membershipCache = await prisma.workspace_membership_cache.findUnique({
+      where: { user_id: userId },
+      select: { subscription: true },
+    });
+    let subscription: unknown = null;
+    try {
+      subscription = membershipCache?.subscription
+        ? JSON.parse(membershipCache.subscription)
+        : null;
+    } catch {
+      subscription = null;
+    }
+    return {
+      isOfflineUser: false,
+      hasActiveSubscription: this.isSubscriptionActive(subscription),
+    };
+  }
+
   private async listConversations(req: Request, res: Response) {
     try {
       const userId = this.getCurrentUserId(req);
@@ -124,7 +163,12 @@ export class AiRoutes {
 
   private async resolveExecutionPolicy(req: Request, res: Response) {
     try {
-      const data = this.policyResolver.resolveExecutionPolicy(req.body || {});
+      const userId = this.getCurrentUserId(req);
+      const context = await this.getExecutionPolicyContext(userId);
+      const data = this.policyResolver.resolveExecutionPolicy(
+        req.body || {},
+        context,
+      );
       res.json(data);
     } catch (error: any) {
       const status = error?.code === "AI_MANAGED_CLOUD_DISABLED" ? 409 : 400;

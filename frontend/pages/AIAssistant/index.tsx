@@ -85,7 +85,12 @@ import {
 } from "../../config/translationAgent";
 import { TRANSLATION_SYSTEM_PROMPT } from "../../../shared/ai/prompts";
 import { rendererIpc } from "../../ipc";
-import { useAiAssistantRuntimeStore } from "../../stores";
+import { useAiAssistantRuntimeStore, useAuthStore } from "../../stores";
+import {
+  MANAGED_GENERAL_MODEL,
+  MANAGED_GENERAL_PROVIDER_ID,
+  isActiveSubscription,
+} from "../../utils/subscription";
 import type {
   AiAsset,
   AiChatMessage,
@@ -112,6 +117,17 @@ type AiRequestTarget = {
   provider: AiProviderConfig;
   model: string;
   mode: AiGenerationMode;
+};
+
+const MANAGED_GENERAL_PROVIDER: AiProviderConfig = {
+  id: MANAGED_GENERAL_PROVIDER_ID,
+  name: "General AI",
+  type: "openai-compatible",
+  baseUrl: "",
+  enabled: true,
+  textModels: [MANAGED_GENERAL_MODEL],
+  imageModels: [MANAGED_GENERAL_MODEL],
+  capabilities: { text: true, image: true },
 };
 
 const TRANSLATION_LANGUAGE_LABELS: Record<string, string> = {
@@ -274,6 +290,10 @@ export const AIAssistant = ({
     (state) => state.attachUsageRecord,
   );
   const failAssistantRun = useAiAssistantRuntimeStore((state) => state.failRun);
+  const userInfo = useAuthStore((state) => state.userInfo);
+  const logout = useAuthStore((state) => state.logout);
+  const isOfflineUser = userInfo?.identity_source === "offline";
+  const hasManagedGeneralAi = isActiveSubscription(userInfo?.subscription);
 
   const [settings, setSettings] = useState<AiModelSettings>(
     DEFAULT_AI_MODEL_SETTINGS,
@@ -763,8 +783,12 @@ export const AIAssistant = ({
 
   const selectedProvider = useMemo(
     () =>
-      settings.providers.find((provider) => provider.id === selectedProviderId),
-    [selectedProviderId, settings.providers],
+      hasManagedGeneralAi
+        ? MANAGED_GENERAL_PROVIDER
+        : settings.providers.find(
+            (provider) => provider.id === selectedProviderId,
+          ),
+    [hasManagedGeneralAi, selectedProviderId, settings.providers],
   );
 
   const imageViewerItems = useMemo<AiImageViewerItem[]>(() => {
@@ -829,8 +853,12 @@ export const AIAssistant = ({
 
   const textProviders = useMemo(
     () =>
-      settings.providers.filter((provider) => supportsMode(provider, "chat")),
-    [settings.providers],
+      hasManagedGeneralAi
+        ? [MANAGED_GENERAL_PROVIDER]
+        : settings.providers.filter((provider) =>
+            supportsMode(provider, "chat"),
+          ),
+    [hasManagedGeneralAi, settings.providers],
   );
 
   const selectedTranslationProvider = useMemo(() => {
@@ -850,12 +878,17 @@ export const AIAssistant = ({
   ]);
 
   const selectedTranslationModel = useMemo(() => {
+    if (hasManagedGeneralAi) return MANAGED_GENERAL_MODEL;
     if (!selectedTranslationProvider) return translationSettings.defaultModel;
     const models = getModelsForMode(selectedTranslationProvider, "chat");
     return models.includes(translationSettings.defaultModel)
       ? translationSettings.defaultModel
       : models[0] || translationSettings.defaultModel;
-  }, [selectedTranslationProvider, translationSettings.defaultModel]);
+  }, [
+    hasManagedGeneralAi,
+    selectedTranslationProvider,
+    translationSettings.defaultModel,
+  ]);
 
   const targetLanguageOptions = useMemo(
     () =>
@@ -866,33 +899,54 @@ export const AIAssistant = ({
     [t],
   );
 
-  const modelOptions = useMemo(
-    () =>
-      settings.providers
-        .filter((provider) =>
-          mode === "image"
-            ? supportsMode(provider, "image")
-            : supportsMode(provider, "chat"),
-        )
-        .map((provider) => {
-          const models = getModelsForMode(provider, mode);
-          return {
-            label: renderAiProviderLabel(provider),
-            options: models.map((model) => ({
-              label: renderAiModelLabel(provider, model),
-              searchLabel: `${provider.name} ${model}`,
-              value: `${provider.id}::${model}`,
-              providerId: provider.id,
-              providerName: provider.name,
-              model,
-            })),
-          };
-        })
-        .filter((group) => group.options.length > 0),
-    [mode, settings.providers],
-  );
+  const modelOptions = useMemo(() => {
+    if (hasManagedGeneralAi) {
+      const managedProvider = {
+        ...MANAGED_GENERAL_PROVIDER,
+        name: t("aiAssistant.chat.generalAi"),
+      };
+      return [
+        {
+          label: renderAiProviderLabel(managedProvider),
+          options: [
+            {
+              label: renderAiProviderLabel(managedProvider),
+              searchLabel: `${t("aiAssistant.chat.generalAi")} general ai`,
+              value: `${MANAGED_GENERAL_PROVIDER_ID}::${MANAGED_GENERAL_MODEL}`,
+              providerId: MANAGED_GENERAL_PROVIDER_ID,
+              providerName: t("aiAssistant.chat.generalAi"),
+              model: MANAGED_GENERAL_MODEL,
+            },
+          ],
+        },
+      ];
+    }
+    return settings.providers
+      .filter((provider) =>
+        mode === "image"
+          ? supportsMode(provider, "image")
+          : supportsMode(provider, "chat"),
+      )
+      .map((provider) => {
+        const models = getModelsForMode(provider, mode);
+        return {
+          label: renderAiProviderLabel(provider),
+          options: models.map((model) => ({
+            label: renderAiModelLabel(provider, model),
+            searchLabel: `${provider.name} ${model}`,
+            value: `${provider.id}::${model}`,
+            providerId: provider.id,
+            providerName: provider.name,
+            model,
+          })),
+        };
+      })
+      .filter((group) => group.options.length > 0);
+  }, [hasManagedGeneralAi, mode, settings.providers, t]);
 
-  const selectedModelValue = `${selectedProviderId}::${selectedModel}`;
+  const selectedModelValue = hasManagedGeneralAi
+    ? `${MANAGED_GENERAL_PROVIDER_ID}::${MANAGED_GENERAL_MODEL}`
+    : `${selectedProviderId}::${selectedModel}`;
   const visibleConversations = useMemo(
     () =>
       conversations
@@ -1511,6 +1565,13 @@ export const AIAssistant = ({
         : shouldEditImage
           ? "image"
           : "chat";
+      if (hasManagedGeneralAi) {
+        return {
+          provider: MANAGED_GENERAL_PROVIDER,
+          model: MANAGED_GENERAL_MODEL,
+          mode: requestMode,
+        };
+      }
       let provider: AiProviderConfig | undefined;
       let requestModel = settings.defaultTextModel;
 
@@ -1582,6 +1643,7 @@ export const AIAssistant = ({
     [
       selectedModel,
       selectedProvider,
+      hasManagedGeneralAi,
       settings.defaultImageModel,
       settings.defaultImageProviderId,
       settings.defaultTextModel,
@@ -1718,9 +1780,11 @@ export const AIAssistant = ({
       setTranslationTargetLanguage(targetLanguage);
 
       try {
-        const secret = await rendererIpc.getProviderSecretStatus(
-          selectedTranslationProvider.id,
-        );
+        const secret = hasManagedGeneralAi
+          ? { configured: true }
+          : await rendererIpc.getProviderSecretStatus(
+              selectedTranslationProvider.id,
+            );
         if (!secret?.configured) {
           message.warning(t("aiAssistant.chat.apiKeyRequired"));
           setSelectedProviderId(selectedTranslationProvider.id);
@@ -1901,6 +1965,7 @@ export const AIAssistant = ({
       createConversationIfNeeded,
       draft,
       failAssistantRun,
+      hasManagedGeneralAi,
       isCurrentConversationRunning,
       loadConversations,
       navigate,
@@ -1953,7 +2018,9 @@ export const AIAssistant = ({
         if (!target) return;
 
         const { provider, model: requestModel, mode: requestMode } = target;
-        const secret = await rendererIpc.getProviderSecretStatus(provider.id);
+        const secret = hasManagedGeneralAi
+          ? { configured: true }
+          : await rendererIpc.getProviderSecretStatus(provider.id);
         if (!secret?.configured) {
           message.warning(t("aiAssistant.chat.apiKeyRequired"));
           setSelectedProviderId(provider.id);
@@ -2086,6 +2153,7 @@ export const AIAssistant = ({
       clearPendingImageAttachments,
       draft,
       failAssistantRun,
+      hasManagedGeneralAi,
       isCurrentConversationRunning,
       navigate,
       quotedMessage,
@@ -2803,7 +2871,9 @@ export const AIAssistant = ({
       if (!target) return;
 
       const { provider, model: requestModel, mode: requestMode } = target;
-      const secret = await rendererIpc.getProviderSecretStatus(provider.id);
+      const secret = hasManagedGeneralAi
+        ? { configured: true }
+        : await rendererIpc.getProviderSecretStatus(provider.id);
       if (!secret?.configured) {
         message.warning(t("aiAssistant.chat.apiKeyRequired"));
         setSelectedProviderId(provider.id);
@@ -2941,7 +3011,9 @@ export const AIAssistant = ({
       if (!target) return;
 
       const { provider, model: requestModel, mode: requestMode } = target;
-      const secret = await rendererIpc.getProviderSecretStatus(provider.id);
+      const secret = hasManagedGeneralAi
+        ? { configured: true }
+        : await rendererIpc.getProviderSecretStatus(provider.id);
       if (!secret?.configured) {
         message.warning(t("aiAssistant.chat.apiKeyRequired"));
         setSelectedProviderId(provider.id);
@@ -3405,6 +3477,7 @@ export const AIAssistant = ({
           isRegeneratingMessage={isRegeneratingMessage}
           draft={draft}
           selectedModelValue={selectedModelValue}
+          managedGeneralMode={hasManagedGeneralAi}
           translationTargetLanguage={translationTargetLanguage}
           modelOptions={modelOptions}
           targetLanguageOptions={targetLanguageOptions}
@@ -3460,6 +3533,25 @@ export const AIAssistant = ({
           onImagePreview={openImageViewer}
         />
       </div>
+
+      {isOfflineUser ? (
+        <div className="ai-network-blocker" role="status">
+          <div className="ai-network-blocker__panel">
+            <strong>{t("aiAssistant.offline.title")}</strong>
+            <span>{t("aiAssistant.offline.description")}</span>
+            <button
+              type="button"
+              onClick={() => {
+                void logout().finally(() => {
+                  navigate(config.routeKeys.auth.path);
+                });
+              }}
+            >
+              {t("aiAssistant.offline.login")}
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {isSearchModalOpen ? (
         <div

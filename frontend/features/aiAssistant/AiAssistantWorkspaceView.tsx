@@ -85,6 +85,7 @@ type AiAssistantWorkspaceViewProps = {
   isRegeneratingMessage?: boolean;
   draft: string;
   selectedModelValue: string;
+  managedGeneralMode?: boolean;
   translationTargetLanguage: TranslationTargetLanguage;
   modelOptions: AiAssistantModelOptionGroup[];
   targetLanguageOptions: Array<{
@@ -158,6 +159,7 @@ export const AiAssistantWorkspaceView = ({
   isRegeneratingMessage = false,
   draft,
   selectedModelValue,
+  managedGeneralMode = false,
   translationTargetLanguage,
   modelOptions,
   targetLanguageOptions,
@@ -887,42 +889,52 @@ export const AiAssistantWorkspaceView = ({
 
             {!isTranslationMode ? (
               <div className="ai-assistant-model-strip">
-                <Select
-                  className="ai-assistant-model-strip__select ai-assistant-model-strip__select--model"
-                  value={selectedModelValue}
-                  showSearch
-                  optionLabelProp="label"
-                  popupMatchSelectWidth={false}
-                  options={modelOptions}
-                  popupClassName="ai-assistant-model-dropdown"
-                  filterOption={(input, option) => {
-                    const keyword = input.toLowerCase();
-                    const searchLabel = String(
-                      (option as { searchLabel?: string })?.searchLabel || "",
-                    ).toLowerCase();
-                    const label = String(option?.label || "").toLowerCase();
-                    const providerName = String(
-                      (option as { providerName?: string })?.providerName || "",
-                    ).toLowerCase();
-                    return (
-                      searchLabel.includes(keyword) ||
-                      label.includes(keyword) ||
-                      providerName.includes(keyword)
-                    );
-                  }}
-                  onChange={(_, option) => {
-                    const selectedOption = Array.isArray(option)
-                      ? option[0]
-                      : option;
-                    const typedOption =
-                      selectedOption as unknown as AiAssistantModelOption;
-                    const nextProviderId = typedOption?.providerId;
-                    const nextModel = typedOption?.model;
+                {managedGeneralMode ? (
+                  <div className="ai-assistant-model-strip__managed">
+                    <RobotOutlined />
+                    <span>{t("aiAssistant.chat.generalAi")}</span>
+                  </div>
+                ) : (
+                  <Select
+                    className="ai-assistant-model-strip__select ai-assistant-model-strip__select--model"
+                    value={selectedModelValue}
+                    showSearch
+                    optionLabelProp="label"
+                    popupMatchSelectWidth={false}
+                    options={modelOptions}
+                    classNames={{
+                      popup: { root: "ai-assistant-model-dropdown" },
+                    }}
+                    filterOption={(input, option) => {
+                      const keyword = input.toLowerCase();
+                      const searchLabel = String(
+                        (option as { searchLabel?: string })?.searchLabel || "",
+                      ).toLowerCase();
+                      const label = String(option?.label || "").toLowerCase();
+                      const providerName = String(
+                        (option as { providerName?: string })?.providerName ||
+                          "",
+                      ).toLowerCase();
+                      return (
+                        searchLabel.includes(keyword) ||
+                        label.includes(keyword) ||
+                        providerName.includes(keyword)
+                      );
+                    }}
+                    onChange={(_, option) => {
+                      const selectedOption = Array.isArray(option)
+                        ? option[0]
+                        : option;
+                      const typedOption =
+                        selectedOption as unknown as AiAssistantModelOption;
+                      const nextProviderId = typedOption?.providerId;
+                      const nextModel = typedOption?.model;
 
-                    if (!nextProviderId || !nextModel) return;
-                    onModelChange(nextProviderId, nextModel);
-                  }}
-                />
+                      if (!nextProviderId || !nextModel) return;
+                      onModelChange(nextProviderId, nextModel);
+                    }}
+                  />
+                )}
               </div>
             ) : (
               <div className="ai-assistant-model-strip ai-assistant-language-strip">
@@ -938,7 +950,9 @@ export const AiAssistantWorkspaceView = ({
                   optionLabelProp="label"
                   popupMatchSelectWidth={false}
                   options={targetLanguageOptions}
-                  popupClassName="ai-assistant-model-dropdown"
+                  classNames={{
+                    popup: { root: "ai-assistant-model-dropdown" },
+                  }}
                   aria-label={t("translationAgent.targetLanguage")}
                   onChange={(value) => {
                     onTranslationTargetChange(

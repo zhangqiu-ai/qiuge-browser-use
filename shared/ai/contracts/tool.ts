@@ -14,7 +14,7 @@ export interface AiToolDefinition {
 export interface AiToolCallRequest {
   toolId: string;
   input: Record<string, unknown>;
-  executionMode?: "byok-local" | "managed-cloud";
+  executionMode?: "byok-local" | "managed-direct-unsafe" | "managed-cloud";
   metadata?: Record<string, unknown>;
 }
 

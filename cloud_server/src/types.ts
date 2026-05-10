@@ -74,6 +74,22 @@ export interface SubscriptionRow {
   updated_at: string;
 }
 
+export interface PaymentOrderRow {
+  id: string;
+  account_id: string;
+  plan_key: string;
+  amount_cents: number;
+  currency: string;
+  status: string;
+  provider: string;
+  subscription_id: string | null;
+  metadata: string;
+  paid_at: string | null;
+  expires_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface ProviderKeyRow {
   id: string;
   provider_id: string;

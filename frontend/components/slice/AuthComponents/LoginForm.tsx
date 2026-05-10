@@ -14,6 +14,7 @@ import {
   LoginOutlined,
   UserOutlined,
   SettingOutlined,
+  DisconnectOutlined,
 } from "@ant-design/icons";
 import { useAuthStore } from "../../../stores";
 import { UserLoginRequest } from "../../../api/slice/auth/types";
@@ -32,9 +33,11 @@ export const LoginForm = ({
 }: LoginFormProps) => {
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
+  const [offlineLoading, setOfflineLoading] = useState(false);
   const [showServerSettings, setShowServerSettings] = useState(false);
 
   const login = useAuthStore((state) => state.login);
+  const loginOffline = useAuthStore((state) => state.loginOffline);
 
   const onFinish = async (values: UserLoginRequest) => {
     setLoading(true);
@@ -45,6 +48,15 @@ export const LoginForm = ({
       });
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleOfflineLogin = async () => {
+    setOfflineLoading(true);
+    try {
+      await loginOffline();
+    } finally {
+      setOfflineLoading(false);
     }
   };
 
@@ -136,6 +148,17 @@ export const LoginForm = ({
             </Button>
           </Form.Item>
         </Form>
+
+        <Button
+          block
+          size="large"
+          icon={<DisconnectOutlined />}
+          loading={offlineLoading}
+          onClick={handleOfflineLogin}
+          className="h-11 rounded-lg"
+        >
+          离线使用
+        </Button>
 
         <Divider>
           <Text type="secondary">或者</Text>

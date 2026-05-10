@@ -53,6 +53,13 @@ export const authApi = {
     return response.data;
   },
 
+  createOfflineSession: async () => {
+    const response = await myAxios.post<UserLoginResponse>(
+      "/api/v1/auth/offline-session",
+    );
+    return response.data;
+  },
+
   // 获取用户信息
   getUserInfoApi: async (options?: { timeoutMs?: number }) => {
     const response = await myAxios.get<UserInfo>(

@@ -1,6 +1,9 @@
 import type { AiProviderConfig } from "./provider";
 
-export type AiExecutionMode = "byok-local" | "managed-cloud";
+export type AiExecutionMode =
+  | "byok-local"
+  | "managed-direct-unsafe"
+  | "managed-cloud";
 export type AiExecutionModePreference = AiExecutionMode | "auto";
 
 export type AiGenerationMode = "chat" | "image";
@@ -27,6 +30,13 @@ export interface AiChatMessage {
   attachments?: AiInputAttachment[];
 }
 
+export interface AiManagedCredentialLease {
+  leaseId: string;
+  providerId: string;
+  apiKey: string;
+  expiresAt: string;
+}
+
 export interface AiExecutionRequest {
   mode?: AiExecutionModePreference;
   streamId: string;
@@ -39,6 +49,7 @@ export interface AiExecutionRequest {
   preferredModel?: string;
   imageModel?: string;
   prompt?: string;
+  managedCredential?: AiManagedCredentialLease;
   metadata?: Record<string, unknown>;
 }
 
@@ -46,6 +57,8 @@ export interface AiExecutionPolicyResult {
   allowed: boolean;
   executionMode: AiExecutionMode;
   managedCloudEnabled: boolean;
+  credentialSource?: "byok" | "managed-lease";
+  requiresOnlineLogin?: boolean;
   capability?: AiCapability;
   reason: string;
   errorCode?: string;

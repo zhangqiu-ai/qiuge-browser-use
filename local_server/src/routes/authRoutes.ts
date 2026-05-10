@@ -242,6 +242,12 @@ export class AuthRoutes {
       this.cloudSession.bind(this),
     );
 
+    // 离线免登录会话，仅创建本地身份，不访问云端
+    this.router.post(
+      "/api/v1/auth/offline-session",
+      this.offlineSession.bind(this),
+    );
+
     // 用户登出
     this.router.post(
       apiPaths.auth.logout,
@@ -572,6 +578,128 @@ export class AuthRoutes {
     } catch (error) {
       console.error("云端会话绑定错误:", error);
       res.status(500).json({ error: "云端会话绑定失败" });
+    }
+  }
+
+  private async offlineSession(_: Request, res: Response) {
+    try {
+      const userService = this.authService.getUserService();
+      const prisma: any = userService.getClient();
+      const now = new Date();
+      const offlineAccountId = "local-offline-account";
+      const offlineWorkspaceId = "local-offline-workspace";
+      const offlineMembershipId = "local-offline-membership";
+      const offlineEmail = "offline@qiuge.local";
+      const offlineUsername = "offline-user";
+
+      const existingUser = await prisma.user.findFirst({
+        where: {
+          OR: [
+            { account_id: offlineAccountId },
+            { email: offlineEmail },
+            { username: offlineUsername },
+          ],
+        },
+        include: { role: true },
+      });
+
+      const userPayload = {
+        account_id: offlineAccountId,
+        workspace_id: offlineWorkspaceId,
+        membership_id: offlineMembershipId,
+        identity_source: "offline",
+        cloud_synced_at: now,
+        email: offlineEmail,
+        username: offlineUsername,
+        nickname: "离线用户",
+        is_active: true,
+        is_admin: true,
+        is_superuser: false,
+        permissions: JSON.stringify([]),
+      };
+
+      const user = existingUser
+        ? await prisma.user.update({
+            where: { id: existingUser.id },
+            data: userPayload,
+            include: { role: true },
+          })
+        : await prisma.user.create({
+            data: {
+              ...userPayload,
+              hashed_password: await this.authService.hashPassword(
+                crypto.randomBytes(32).toString("hex"),
+              ),
+            },
+            include: { role: true },
+          });
+
+      await prisma.workspace_membership_cache.upsert({
+        where: { user_id: user.id },
+        update: {
+          account_id: offlineAccountId,
+          workspace_id: offlineWorkspaceId,
+          membership_id: offlineMembershipId,
+          role_key: "offline",
+          status: "active",
+          permissions: JSON.stringify([]),
+          subscription: JSON.stringify({}),
+          offline_payload: JSON.stringify({
+            account: {
+              id: offlineAccountId,
+              email: offlineEmail,
+              status: "offline",
+            },
+            workspace: {
+              id: offlineWorkspaceId,
+              name: "离线工作台",
+              workspaceKey: "offline",
+              status: "active",
+            },
+          }),
+          synced_at: now,
+        },
+        create: {
+          user_id: user.id,
+          account_id: offlineAccountId,
+          workspace_id: offlineWorkspaceId,
+          membership_id: offlineMembershipId,
+          role_key: "offline",
+          status: "active",
+          permissions: JSON.stringify([]),
+          subscription: JSON.stringify({}),
+          offline_payload: JSON.stringify({
+            account: {
+              id: offlineAccountId,
+              email: offlineEmail,
+              status: "offline",
+            },
+            workspace: {
+              id: offlineWorkspaceId,
+              name: "离线工作台",
+              workspaceKey: "offline",
+              status: "active",
+            },
+          }),
+        },
+      });
+
+      const tokenResult = await this.authService.issueTokenForUser(user);
+      res.json({
+        username: user.username || user.email,
+        password: "",
+        role: user.role?.name || "",
+        roleId: user.role_id || "",
+        access_token: tokenResult.access_token,
+        user_id: tokenResult.user_id,
+        account_id: offlineAccountId,
+        workspace_id: offlineWorkspaceId,
+        membership_id: offlineMembershipId,
+        offline: true,
+      });
+    } catch (error) {
+      console.error("离线会话创建错误:", error);
+      res.status(500).json({ error: "离线会话创建失败" });
     }
   }
 
