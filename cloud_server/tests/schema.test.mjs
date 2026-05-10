@@ -8,7 +8,8 @@ test("D1 migration contains required cloud account tables", async () => {
     readFile(new URL("../migrations/0002_password_reset_code.sql", import.meta.url), "utf8"),
     readFile(new URL("../migrations/0003_email_verification_code.sql", import.meta.url), "utf8"),
     readFile(new URL("../migrations/0004_admin_console_expansion.sql", import.meta.url), "utf8"),
-    readFile(new URL("../migrations/0005_subscription_checkout.sql", import.meta.url), "utf8")
+    readFile(new URL("../migrations/0005_subscription_checkout.sql", import.meta.url), "utf8"),
+    readFile(new URL("../migrations/0006_account_profile.sql", import.meta.url), "utf8")
   ]).then((parts) => parts.join("\n"));
   for (const table of [
     "account",
@@ -44,11 +45,27 @@ test("Admin expansion migration adds provider key controls", async () => {
   }
 });
 
+test("Account profile migration adds cloud profile columns", async () => {
+  const sql = await readFile(new URL("../migrations/0006_account_profile.sql", import.meta.url), "utf8");
+  for (const column of [
+    "wxid",
+    "avatar_object_key",
+    "avatar_content_type",
+    "avatar_etag",
+    "avatar_updated_at"
+  ]) {
+    assert.match(sql, new RegExp(`ADD COLUMN ${column}`));
+  }
+  assert.match(sql, /idx_account_username_profile/);
+});
+
 test("Wrangler config binds Cloudflare D1 as the cloud database", async () => {
   const config = await readFile(new URL("../wrangler.jsonc", import.meta.url), "utf8");
   assert.match(config, /"name": "qiuge-cloud-server"/);
   assert.match(config, /"binding": "DB"/);
   assert.match(config, /"database_name": "qiuge_cloud"/);
+  assert.match(config, /"binding": "AVATAR_BUCKET"/);
+  assert.match(config, /"bucket_name": "qiuge-cloud-avatars"/);
 });
 
 test("Cloud server package does not use Node Express or Prisma runtime", async () => {

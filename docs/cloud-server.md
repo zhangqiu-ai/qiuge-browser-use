@@ -6,6 +6,7 @@
 
 - 运行时：Cloudflare Worker。
 - 数据库：Cloudflare D1，绑定名固定为 `DB`。
+- 头像存储：Cloudflare R2，绑定名固定为 `AVATAR_BUCKET`，bucket 名为 `qiuge-cloud-avatars`，当前账号已创建 APAC 标准存储 bucket。
 - 配置：`cloud_server/wrangler.jsonc`。
 - Schema：`cloud_server/migrations/0001_init.sql` 和后续 D1 migration。
 
@@ -20,6 +21,11 @@
 - `POST /api/cloud/auth/password-reset/confirm`：使用邮箱、验证码、`resetToken` 和新密码完成密码重置。
 - `POST /api/cloud/auth/refresh`：刷新云端 session。
 - `GET /api/cloud/me`：返回账号、工作台、membership 和订阅快照。
+- `PATCH /api/cloud/me`：更新当前账号显示名、用户名和微信号。
+- `GET /api/cloud/me/avatar`：返回当前账号头像；未上传头像时返回默认 SVG 头像。
+- `PUT/POST /api/cloud/me/avatar`：上传当前账号头像，支持 JPG、PNG、WebP，最大 2MB，文件写入私有 R2 bucket。
+- `POST /api/cloud/me/email-change/request`：向新邮箱发送邮箱变更验证码，返回一次性 `verificationToken`。
+- `POST /api/cloud/me/email-change/confirm`：校验新邮箱验证码后更新登录邮箱。
 - `GET /api/cloud/workspaces`：返回当前账号可访问的工作台。
 - `POST /api/cloud/workspaces`：创建新工作台。
 - `POST /api/cloud/workspaces/:id/bind-device`：绑定本机设备到工作台。
@@ -66,6 +72,8 @@
 
 云端认证成功后，桌面端会先由 renderer 使用 cloud token 读取 `/api/cloud/me` 快照，再调用本机 `local_server` 的 `POST /api/v1/auth/cloud-session`。本地后端仍优先用 cloud token 自行校验 `/api/cloud/me`，再创建或更新本地 `users` 工作台成员镜像和 `workspace_membership_cache`；如果 Windows 生产环境中的 Node 子进程无法直连云端 API，但 renderer 已经成功取回同一 token 对应的云端快照，本地后端可在回环请求中使用该快照完成绑定兜底。本地业务 API 继续使用本地 JWT 和 `/api/v1/*` 路径。
 
+个人资料页的云端账号资料、头像、邮箱变更和密码重置都通过 `cloud_server`。头像对象不公开 R2 URL，只能经 `/api/cloud/me/avatar` 鉴权读取；没有自定义头像时 Worker 返回默认 SVG 头像，避免桌面端继续请求本地 `/api/v1/users/me/avatar` 并产生 404。邮箱变更必须先对新邮箱发送验证码，再用验证码确认更新登录邮箱。
+
 本地后端启动迁移完成后，会额外校验并修复云端会话绑定依赖的本地表结构，包括 `users` 的云端身份字段和 `workspace_membership_cache` 的账号、工作台、membership、权限、订阅快照与时间字段。这样旧版本或半迁移生产库不会因为缓存表缺列而在登录/注册后返回“云端会话绑定失败”。
 
 如果云端注册或登录成功但 `local_server` 未启动，客户端必须提示“平台账号已创建/登录成功，但本地功能服务未启动，请重新打开应用或检查本地服务”，避免把本地连接失败误报为平台注册失败。
@@ -107,7 +115,7 @@ Codex 或自动化代理做生产云端后端 smoke test 时，只能复用固�
 
 未来切换到 `managed-cloud` 时，前端入口不变，只替换策略和执行器。
 
-订阅 v1 只做模拟支付闭环：`ai_monthly` 为 9.9 元/月，`ai_yearly` 为 99 元/年，权益一致。支付订单完成后同套餐续期会按当前有效期顺延，切换套餐会停用旧订阅并创建新订阅。用户取消订阅会把当前有效订阅改为 `cancelled`，通用 AI 权益立即停止；v1 不做真实支付网关、自动续费、退款和发票流程。
+订阅 v1 只做模拟支付闭环：`ai_monthly` 为 9.9 元/月，`ai_yearly` 为 99 元/年，权益一致。当前桌面端前端只展示月付权益，并以免费赠送样式引导开通；云端仍保留年付计划定义，供后续运营恢复。支付订单完成后同套餐续期会按当前有效期顺延，切换套餐会停用旧订阅并创建新订阅。用户取消订阅会把当前有效订阅改为 `cancelled`，通用 AI 权益立即停止；v1 不做真实支付网关、自动续费、退款和发票流程。
 
 客户端收到租约后只允许保存在 Electron AI Runtime 的内存请求对象中，不写入本地 vault、数据库、日志或消息 metadata。该模式不能做到服务端完全隐藏 Provider Key；安全边界依赖短 TTL、Key 轮换、供应商侧限额、租约审计和后续迁移到 `managed-cloud`。
 

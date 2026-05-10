@@ -37,7 +37,6 @@ import {
   useGlobalStore,
   useWorkspaceStore,
 } from "../../stores";
-import { authApi } from "../../api";
 import config from "../../../config";
 import { CustomTitleBar } from "./CustomTitleBar";
 import { NotificationDropdown } from "./NotificationDropdown";
@@ -131,6 +130,8 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
     shellLocation.pathname.startsWith(`${config.routeKeys.aiAssistant.path}/`);
   const isSettingsRoute =
     shellLocation.pathname === config.routeKeys.settings.path;
+  const isProfileRoute =
+    shellLocation.pathname === config.routeKeys.profile.path;
   const isChatWorkspaceRoute = shellLocation.pathname.startsWith(
     config.routeKeys.myChat.path,
   );
@@ -138,6 +139,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
     isToolsRoute ||
     isAIAssistantRoute ||
     isSettingsRoute ||
+    isProfileRoute ||
     isChatWorkspaceRoute;
   const navigate = useNavigate();
   const requireAuth = config.appConfig.requireAuth;
@@ -146,6 +148,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
   const isLoggedIn = useAuthStore((state) => state.isLoggedIn);
   const userInfo = useAuthStore((state) => state.userInfo);
   const logout = useAuthStore((state) => state.logout);
+  const getAvatarUrl = useAuthStore((state) => state.getAvatarUrl);
   const serverProfiles = useBackendServerStore((state) => state.profiles);
   const activeServerProfileId = useBackendServerStore(
     (state) => state.activeServerProfileId,
@@ -249,7 +252,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
     const fetchAvatar = async () => {
       if (!requireAuth || !isLoggedIn || !userInfo) return;
       try {
-        const url = await authApi.getAvatarApi();
+        const url = await getAvatarUrl();
         setAvatarUrl(url);
       } catch (error) {
         console.error("Failed to load avatar in layout:", error);
@@ -257,7 +260,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
     };
 
     void fetchAvatar();
-  }, [isLoggedIn, requireAuth, userInfo]);
+  }, [getAvatarUrl, isLoggedIn, requireAuth, userInfo]);
 
   const processedRoutes = useMemo(() => {
     const allowedRouteKeys = userInfo?.allowed_route_keys || [];

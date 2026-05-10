@@ -3,8 +3,12 @@ import config from "../../../../config";
 export interface CloudAccount {
   id: string;
   email: string;
+  avatarUpdatedAt?: string | null;
   displayName?: string | null;
+  hasAvatar?: boolean;
   status: string;
+  username?: string | null;
+  wechatId?: string | null;
 }
 
 export interface CloudAuthResponse {
@@ -83,6 +87,11 @@ export interface CloudRegisterVerificationResponse {
   verificationToken: string;
 }
 
+export interface CloudEmailChangeResponse {
+  expiresAt: string;
+  verificationToken: string;
+}
+
 export const DEFAULT_CLOUD_SUBSCRIPTION_PLANS: CloudSubscriptionPlan[] = [
   {
     planKey: "ai_monthly",
@@ -105,7 +114,11 @@ async function cloudFetch<T>(
   options: RequestInit = {},
 ): Promise<T> {
   const headers = new Headers(options.headers);
-  if (options.body && !headers.has("content-type")) {
+  if (
+    options.body &&
+    !(options.body instanceof FormData) &&
+    !headers.has("content-type")
+  ) {
     headers.set("content-type", "application/json");
   }
 
@@ -139,6 +152,52 @@ export const cloudAuthApi = {
       },
       method: "GET",
     }),
+
+  updateMe: (
+    token: string,
+    data: {
+      displayName?: string | null;
+      username?: string | null;
+      wechatId?: string | null;
+    },
+  ) =>
+    cloudFetch<CloudMeResponse>("/api/cloud/me", {
+      body: JSON.stringify(data),
+      headers: {
+        authorization: `Bearer ${token}`,
+      },
+      method: "PATCH",
+    }),
+
+  avatarUrl: async (token: string) => {
+    const response = await fetch(
+      `${config.cloud.apiBaseUrl}/api/cloud/me/avatar`,
+      {
+        headers: {
+          accept: "image/*",
+          authorization: `Bearer ${token}`,
+        },
+        method: "GET",
+      },
+    );
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+    const blob = await response.blob();
+    return URL.createObjectURL(blob);
+  },
+
+  updateAvatar: async (token: string, file: File) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    return cloudFetch<{ account: CloudAccount }>("/api/cloud/me/avatar", {
+      body: formData,
+      headers: {
+        authorization: `Bearer ${token}`,
+      },
+      method: "POST",
+    });
+  },
 
   requestRegisterVerification: (data: { email: string }) =>
     cloudFetch<CloudRegisterVerificationResponse>(
@@ -178,6 +237,31 @@ export const cloudAuthApi = {
   }) =>
     cloudFetch<{ ok: true }>("/api/cloud/auth/password-reset/confirm", {
       body: JSON.stringify(data),
+      method: "POST",
+    }),
+
+  requestEmailChange: (token: string, data: { email: string }) =>
+    cloudFetch<CloudEmailChangeResponse>("/api/cloud/me/email-change/request", {
+      body: JSON.stringify(data),
+      headers: {
+        authorization: `Bearer ${token}`,
+      },
+      method: "POST",
+    }),
+
+  confirmEmailChange: (
+    token: string,
+    data: {
+      code: string;
+      email: string;
+      verificationToken: string;
+    },
+  ) =>
+    cloudFetch<CloudMeResponse>("/api/cloud/me/email-change/confirm", {
+      body: JSON.stringify(data),
+      headers: {
+        authorization: `Bearer ${token}`,
+      },
       method: "POST",
     }),
 

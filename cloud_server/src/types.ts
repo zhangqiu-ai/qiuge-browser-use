@@ -18,8 +18,31 @@ export interface D1Database {
   ): Promise<D1Result<T>[]>;
 }
 
+export interface R2ObjectBody {
+  body: ReadableStream;
+  httpEtag?: string;
+  writeHttpMetadata(headers: Headers): void;
+}
+
+export interface R2Bucket {
+  get(key: string): Promise<R2ObjectBody | null>;
+  put(
+    key: string,
+    value: ReadableStream | ArrayBuffer | ArrayBufferView | string | Blob,
+    options?: {
+      httpMetadata?: {
+        contentType?: string;
+        cacheControl?: string;
+      };
+      customMetadata?: Record<string, string>;
+    },
+  ): Promise<{ etag: string; httpEtag?: string }>;
+  delete(key: string): Promise<void>;
+}
+
 export interface Env {
   DB: D1Database;
+  AVATAR_BUCKET?: R2Bucket;
   JWT_ISSUER?: string;
   JWT_SECRET?: string;
   MAIL_FROM?: string;
@@ -34,6 +57,11 @@ export interface AccountRow {
   email: string;
   username: string | null;
   display_name: string | null;
+  wxid: string | null;
+  avatar_object_key: string | null;
+  avatar_content_type: string | null;
+  avatar_etag: string | null;
+  avatar_updated_at: string | null;
   password_salt: string;
   password_hash: string;
   status: string;

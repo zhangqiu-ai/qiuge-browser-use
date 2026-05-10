@@ -4,7 +4,6 @@ import {
   AppstoreOutlined,
   BgColorsOutlined,
   CheckCircleOutlined,
-  CreditCardOutlined,
   DatabaseOutlined,
   DownloadOutlined,
   ExclamationCircleOutlined,
@@ -39,9 +38,7 @@ import {
   useGlobalStore,
   useSettingsStore,
 } from "../../stores";
-import { isActiveSubscription } from "../../utils/subscription";
 import { AiSettingsPanel } from "./AiSettingsPanel";
-import { SubscriptionSettingsPanel } from "./SubscriptionSettingsPanel";
 import { TranslationAgentSettingsPanel } from "./TranslationAgentSettingsPanel";
 
 interface DatabaseSizeInfo {
@@ -52,7 +49,6 @@ interface DatabaseSizeInfo {
 type SettingsCategory =
   | "appearance"
   | "workspace"
-  | "subscription"
   | "ai"
   | "agents"
   | "app"
@@ -62,7 +58,6 @@ type SettingsCategory =
 const SETTINGS_CATEGORIES: SettingsCategory[] = [
   "appearance",
   "workspace",
-  "subscription",
   "ai",
   "agents",
   "app",
@@ -150,7 +145,6 @@ export const Settings = () => {
   const isElectronEnv = useGlobalStore((state) => state.runtimeEnv.isElectron);
 
   const userInfo = useAuthStore((state) => state.userInfo);
-  const hasActiveSubscription = isActiveSubscription(userInfo?.subscription);
   const syncProfilesFromIpc = useBackendServerStore(
     (state) => state.syncProfilesFromIpc,
   );
@@ -194,13 +188,8 @@ export const Settings = () => {
 
   const correctPassword = "www.zhangqiu.pro";
   const visibleSettingsCategories = useMemo<SettingsCategory[]>(
-    () =>
-      hasActiveSubscription
-        ? SETTINGS_CATEGORIES.filter(
-            (category) => category !== "ai" && category !== "agents",
-          )
-        : SETTINGS_CATEGORIES,
-    [hasActiveSubscription],
+    () => SETTINGS_CATEGORIES,
+    [],
   );
 
   const sidebarItems = useMemo(
@@ -215,11 +204,6 @@ export const Settings = () => {
           key: "workspace" as const,
           icon: <AppstoreOutlined />,
           title: t("settingsPage.sidebar.workspace"),
-        },
-        {
-          key: "subscription" as const,
-          icon: <CreditCardOutlined />,
-          title: t("settingsPage.sidebar.subscription"),
         },
         {
           key: "ai" as const,
@@ -251,7 +235,7 @@ export const Settings = () => {
   );
   const effectiveCategory = visibleSettingsCategories.includes(activeCategory)
     ? activeCategory
-    : "subscription";
+    : "appearance";
 
   const renderSettingsPageShell = ({
     icon,
@@ -306,7 +290,7 @@ export const Settings = () => {
 
   useEffect(() => {
     if (!visibleSettingsCategories.includes(activeCategory)) {
-      setActiveCategory("subscription");
+      setActiveCategory("appearance");
     }
   }, [activeCategory, visibleSettingsCategories]);
 
@@ -907,7 +891,6 @@ export const Settings = () => {
   const content = {
     appearance: renderAppearance(),
     workspace: renderWorkspace(),
-    subscription: <SubscriptionSettingsPanel onClose={closeSettings} />,
     ai: <AiSettingsPanel onClose={closeSettings} />,
     agents: <TranslationAgentSettingsPanel onClose={closeSettings} />,
     app: renderApp(),

@@ -9,11 +9,13 @@ import {
   UserLoginResponse,
   ResetPasswordRequest,
   SignupRequest,
+  UpdateUserInfo,
 } from "../../api/slice/auth/types";
 import type { CloudAuthResponse } from "../../api/slice/cloud-auth";
 import { idbManager } from "../../db";
 import { myAxios } from "../../common/utils";
 import config from "../../../config";
+import { getDefaultAvatarDataUrl } from "../../utils/avatar";
 import {
   clearActiveRuntimeAuth,
   clearAuthSnapshotForProfile,
@@ -48,6 +50,15 @@ interface AuthState {
     preserveSessionOnNetworkError?: boolean;
     timeoutMs?: number;
   }) => Promise<boolean>;
+  getAvatarUrl: () => Promise<string>;
+  requestEmailChangeCode: (email: string) => Promise<string | null>;
+  confirmEmailChange: (data: {
+    code: string;
+    email: string;
+    verification_token: string;
+  }) => Promise<boolean>;
+  updateAvatar: (file: File) => Promise<boolean>;
+  updateProfile: (data: UpdateUserInfo) => Promise<boolean>;
 }
 
 const createLocalCloudSession = async (
@@ -74,6 +85,13 @@ const createLocalCloudSession = async (
     }
     throw error;
   }
+};
+
+const applyLocalSession = async (response: UserLoginResponse) => {
+  myAxios.defaults.headers.common["Authorization"] =
+    `Bearer ${response.access_token}`;
+  await idbManager.putData("settings", "auth_token", response.access_token);
+  await persistActiveAuthToCurrentServer();
 };
 
 export const useAuthStore = create<AuthState>()(
@@ -317,9 +335,7 @@ export const useAuthStore = create<AuthState>()(
           myAxios.defaults.headers.common["Authorization"] =
             `Bearer ${response.access_token}`;
           set({
-            isLoggedIn: false,
             token: response.access_token,
-            userInfo: null,
           });
           await idbManager.putData(
             "settings",
@@ -383,6 +399,169 @@ export const useAuthStore = create<AuthState>()(
             error.message ||
             "密码重置失败，请稍后重试";
           message.error(errorMessage);
+          return false;
+        }
+      },
+
+      getAvatarUrl: async () => {
+        const { cloudToken, userInfo } = get();
+        const label =
+          userInfo?.nickname || userInfo?.username || userInfo?.email || "QG";
+
+        if (userInfo?.identity_source === "cloud" && cloudToken) {
+          try {
+            return await cloudAuthApi.avatarUrl(cloudToken);
+          } catch (error) {
+            console.error("Cloud avatar load error:", error);
+            return getDefaultAvatarDataUrl(label);
+          }
+        }
+
+        if (userInfo?.identity_source === "offline") {
+          return getDefaultAvatarDataUrl(label);
+        }
+
+        try {
+          return await authApi.getAvatarApi();
+        } catch (error) {
+          console.error("Local avatar load error:", error);
+          return getDefaultAvatarDataUrl(label);
+        }
+      },
+
+      requestEmailChangeCode: async (email) => {
+        const cloudToken = get().cloudToken;
+        if (!cloudToken) {
+          message.error("请先登录平台账号");
+          return null;
+        }
+        try {
+          const response = await cloudAuthApi.requestEmailChange(cloudToken, {
+            email,
+          });
+          if (response?.verificationToken) {
+            set({ verificationToken: response.verificationToken });
+            return response.verificationToken;
+          }
+          return null;
+        } catch (error: any) {
+          console.error("Request email change code error:", error);
+          message.error(error.message || "发送验证码失败");
+          return null;
+        }
+      },
+
+      confirmEmailChange: async (data) => {
+        const cloudToken = get().cloudToken;
+        if (!cloudToken) {
+          message.error("请先登录平台账号");
+          return false;
+        }
+        try {
+          await cloudAuthApi.confirmEmailChange(cloudToken, {
+            code: data.code,
+            email: data.email,
+            verificationToken: data.verification_token,
+          });
+          const response = await createLocalCloudSession(
+            {
+              account: { id: "", email: data.email, status: "active" },
+              expiresAt: "",
+              token: cloudToken,
+            },
+            "登录",
+          );
+          await applyLocalSession(response);
+          set({
+            isLoggedIn: false,
+            token: response.access_token,
+            userInfo: null,
+          });
+          await get().getUserInfo({ silent: true });
+          return get().isLoggedIn;
+        } catch (error: any) {
+          console.error("Confirm email change error:", error);
+          message.error(error.message || "邮箱修改失败");
+          return false;
+        }
+      },
+
+      updateAvatar: async (file) => {
+        const { cloudToken, userInfo } = get();
+        try {
+          if (userInfo?.identity_source === "cloud" && cloudToken) {
+            await cloudAuthApi.updateAvatar(cloudToken, file);
+            const response = await createLocalCloudSession(
+              {
+                account: {
+                  id: userInfo.account_id || "",
+                  email: userInfo.email,
+                  status: "active",
+                },
+                expiresAt: "",
+                token: cloudToken,
+              },
+              "登录",
+            );
+            await applyLocalSession(response);
+            set({
+              isLoggedIn: false,
+              token: response.access_token,
+              userInfo: null,
+            });
+            await get().getUserInfo({ silent: true });
+            return true;
+          }
+
+          await authApi.updateAvatarApi(file);
+          await get().getUserInfo({ silent: true });
+          return true;
+        } catch (error: any) {
+          console.error("Update avatar error:", error);
+          message.error(error.message || "头像更新失败");
+          return false;
+        }
+      },
+
+      updateProfile: async (data) => {
+        const { cloudToken, userInfo } = get();
+        try {
+          if (userInfo?.identity_source === "cloud" && cloudToken) {
+            await cloudAuthApi.updateMe(cloudToken, {
+              displayName: data.nickname ?? null,
+              username: data.username ?? null,
+              wechatId: data.wxid ?? null,
+            });
+            const response = await createLocalCloudSession(
+              {
+                account: {
+                  id: userInfo.account_id || "",
+                  email: userInfo.email,
+                  status: "active",
+                },
+                expiresAt: "",
+                token: cloudToken,
+              },
+              "登录",
+            );
+            await applyLocalSession(response);
+            set({
+              isLoggedIn: false,
+              token: response.access_token,
+              userInfo: null,
+            });
+            await get().getUserInfo({ silent: true });
+            return true;
+          }
+
+          await authApi.updateUserInfoApi(data);
+          await get().getUserInfo({ silent: true });
+          return true;
+        } catch (error: any) {
+          console.error("Update profile error:", error);
+          message.error(
+            error.response?.data?.error || error.message || "个人资料更新失败",
+          );
           return false;
         }
       },

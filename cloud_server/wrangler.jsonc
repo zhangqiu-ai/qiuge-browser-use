@@ -18,5 +18,11 @@
       "database_name": "qiuge_cloud",
       "database_id": "b72106e7-ffa5-4207-a503-d91999875cd7"
     }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "AVATAR_BUCKET",
+      "bucket_name": "qiuge-cloud-avatars"
+    }
   ]
 }

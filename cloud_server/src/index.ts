@@ -33,7 +33,7 @@ const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
     "authorization, content-type, x-qiuge-admin-token",
-  "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, OPTIONS",
   "Access-Control-Max-Age": "86400",
 };
 
@@ -43,6 +43,13 @@ const passwordResetTtlMs = 10 * 60 * 1000;
 const maxPasswordResetAttempts = 5;
 const maxEmailVerificationAttempts = 5;
 const checkoutTtlMs = 30 * 60 * 1000;
+const maxAvatarBytes = 2 * 1024 * 1024;
+const avatarContentTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
+const avatarFileExtensions: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+};
 
 const subscriptionPlans = [
   {
@@ -155,6 +162,11 @@ function cleanEmail(email: unknown): string {
     .toLowerCase();
 }
 
+function cleanOptionalString(value: unknown): string | null {
+  const text = String(value ?? "").trim();
+  return text || null;
+}
+
 function randomNumericCode(): string {
   const values = new Uint32Array(1);
   crypto.getRandomValues(values);
@@ -212,6 +224,9 @@ function publicAccount(row: AccountRow): Record<string, unknown> {
     email: row.email,
     username: row.username,
     displayName: row.display_name,
+    wechatId: row.wxid,
+    hasAvatar: Boolean(row.avatar_object_key),
+    avatarUpdatedAt: row.avatar_updated_at,
     status: row.status,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -241,6 +256,52 @@ function publicMembership(row: MembershipRow): Record<string, unknown> {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+function defaultAvatarSvg(account: AccountRow): string {
+  const label = (
+    account.display_name ||
+    account.username ||
+    account.email.split("@")[0] ||
+    "QG"
+  )
+    .trim()
+    .slice(0, 2)
+    .toUpperCase();
+  const escapedLabel = label.replace(/[&<>"']/g, (char) => {
+    const replacements: Record<string, string> = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    };
+    return replacements[char] || char;
+  });
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="QiuGe avatar">
+  <defs>
+    <linearGradient id="bg" x1="40" y1="24" x2="216" y2="232" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff7d6"/>
+      <stop offset="0.48" stop-color="#dff7ef"/>
+      <stop offset="1" stop-color="#e6edff"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="128" fill="url(#bg)"/>
+  <circle cx="87" cy="105" r="18" fill="#111827"/>
+  <circle cx="169" cy="105" r="18" fill="#111827"/>
+  <path d="M86 154c18 22 66 22 84 0" fill="none" stroke="#111827" stroke-width="14" stroke-linecap="round"/>
+  <text x="128" y="220" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="34" font-weight="700" fill="#111827">${escapedLabel || "QG"}</text>
+</svg>`;
+}
+
+function defaultAvatarResponse(account: AccountRow): Response {
+  return new Response(defaultAvatarSvg(account), {
+    headers: {
+      ...corsHeaders,
+      "content-type": "image/svg+xml; charset=utf-8",
+      "cache-control": "no-store",
+    },
+  });
 }
 
 function publicSubscription(
@@ -610,17 +671,18 @@ async function routeRegisterVerificationRequest(
   return json({ verificationToken, expiresAt });
 }
 
-async function verifyRegisterEmailCode(
+async function verifyEmailCode(
   env: Env,
+  purpose: string,
   email: string,
   verificationToken: string,
   code: string,
 ): Promise<Response | EmailVerificationCodeRow> {
   const tokenHash = await emailVerificationTokenHash(verificationToken, env);
   const row = await env.DB.prepare(
-    "SELECT * FROM email_verification_code WHERE email = ? AND purpose = 'register' AND verification_token_hash = ? ORDER BY created_at DESC LIMIT 1",
+    "SELECT * FROM email_verification_code WHERE email = ? AND purpose = ? AND verification_token_hash = ? ORDER BY created_at DESC LIMIT 1",
   )
-    .bind(email, tokenHash)
+    .bind(email, purpose, tokenHash)
     .first<EmailVerificationCodeRow>();
 
   if (!row || row.used_at) {
@@ -646,7 +708,7 @@ async function verifyRegisterEmailCode(
   }
 
   const codeHash = await emailVerificationCodeHash(
-    "register",
+    purpose,
     email,
     verificationToken,
     code,
@@ -666,6 +728,15 @@ async function verifyRegisterEmailCode(
   }
 
   return row;
+}
+
+async function verifyRegisterEmailCode(
+  env: Env,
+  email: string,
+  verificationToken: string,
+  code: string,
+): Promise<Response | EmailVerificationCodeRow> {
+  return verifyEmailCode(env, "register", email, verificationToken, code);
 }
 
 async function routeAuthRegister(
@@ -913,6 +984,256 @@ async function routeMe(auth: AuthContext, env: Env): Promise<Response> {
     memberships: (memberships.results || []).map(publicMembership),
     subscription: publicSubscription(subscription),
   });
+}
+
+async function routeUpdateMe(
+  request: Request,
+  auth: AuthContext,
+  env: Env,
+): Promise<Response> {
+  const input = await body<{
+    displayName?: unknown;
+    username?: unknown;
+    wechatId?: unknown;
+  }>(request);
+  const displayName =
+    input.displayName === undefined
+      ? auth.account.display_name
+      : cleanOptionalString(input.displayName);
+  const username =
+    input.username === undefined
+      ? auth.account.username
+      : cleanOptionalString(input.username);
+  const wechatId =
+    input.wechatId === undefined
+      ? auth.account.wxid
+      : cleanOptionalString(input.wechatId);
+
+  if (username) {
+    const existing = await env.DB.prepare(
+      "SELECT id FROM account WHERE username = ? AND id != ? LIMIT 1",
+    )
+      .bind(username, auth.account.id)
+      .first<{ id: string }>();
+    if (existing) {
+      return fail(409, "CLOUD_USERNAME_EXISTS", "Username is already in use.");
+    }
+  }
+
+  const now = nowIso();
+  await env.DB.prepare(
+    "UPDATE account SET display_name = ?, username = ?, wxid = ?, updated_at = ? WHERE id = ?",
+  )
+    .bind(displayName, username, wechatId, now, auth.account.id)
+    .run();
+
+  const account = await getAccountById(env, auth.account.id);
+  if (!account)
+    return fail(404, "CLOUD_ACCOUNT_NOT_FOUND", "Account not found.");
+  return routeMe({ ...auth, account }, env);
+}
+
+async function routeAvatar(auth: AuthContext, env: Env): Promise<Response> {
+  const key = auth.account.avatar_object_key;
+  if (!key) return defaultAvatarResponse(auth.account);
+
+  if (!env.AVATAR_BUCKET) {
+    return fail(
+      503,
+      "CLOUD_AVATAR_BUCKET_MISSING",
+      "Avatar storage is not configured.",
+    );
+  }
+
+  const object = await env.AVATAR_BUCKET.get(key);
+  if (!object) return defaultAvatarResponse(auth.account);
+
+  const headers = new Headers(corsHeaders);
+  object.writeHttpMetadata(headers);
+  headers.set(
+    "content-type",
+    auth.account.avatar_content_type ||
+      headers.get("content-type") ||
+      "image/png",
+  );
+  headers.set("cache-control", "private, max-age=300");
+  if (object.httpEtag) headers.set("etag", object.httpEtag);
+  return new Response(object.body, { headers });
+}
+
+async function routeUpdateAvatar(
+  request: Request,
+  auth: AuthContext,
+  env: Env,
+): Promise<Response> {
+  if (!env.AVATAR_BUCKET) {
+    return fail(
+      503,
+      "CLOUD_AVATAR_BUCKET_MISSING",
+      "Avatar storage is not configured.",
+    );
+  }
+
+  const form = await request.formData().catch(() => null);
+  const value = form?.get("file") || form?.get("avatar");
+  if (!(value instanceof File)) {
+    return fail(400, "CLOUD_AVATAR_FILE_REQUIRED", "Avatar file is required.");
+  }
+
+  const contentType = value.type.toLowerCase();
+  if (!avatarContentTypes.has(contentType)) {
+    return fail(
+      400,
+      "CLOUD_AVATAR_TYPE_INVALID",
+      "Avatar must be a JPG, PNG or WebP image.",
+    );
+  }
+  if (value.size <= 0 || value.size > maxAvatarBytes) {
+    return fail(
+      400,
+      "CLOUD_AVATAR_SIZE_INVALID",
+      "Avatar image must be smaller than 2 MB.",
+    );
+  }
+
+  const extension = avatarFileExtensions[contentType] || "bin";
+  const objectKey = `avatars/${auth.account.id}/${randomId("avatar")}.${extension}`;
+  const previousKey = auth.account.avatar_object_key;
+  const object = await env.AVATAR_BUCKET.put(
+    objectKey,
+    await value.arrayBuffer(),
+    {
+      httpMetadata: {
+        contentType,
+        cacheControl: "private, max-age=300",
+      },
+      customMetadata: {
+        accountId: auth.account.id,
+      },
+    },
+  );
+  const now = nowIso();
+  await env.DB.prepare(
+    "UPDATE account SET avatar_object_key = ?, avatar_content_type = ?, avatar_etag = ?, avatar_updated_at = ?, updated_at = ? WHERE id = ?",
+  )
+    .bind(objectKey, contentType, object.etag, now, now, auth.account.id)
+    .run();
+
+  if (previousKey && previousKey !== objectKey) {
+    await env.AVATAR_BUCKET.delete(previousKey).catch((error) => {
+      console.warn("Failed to delete previous avatar object:", error);
+    });
+  }
+
+  const account = await getAccountById(env, auth.account.id);
+  if (!account)
+    return fail(404, "CLOUD_ACCOUNT_NOT_FOUND", "Account not found.");
+  return json({ account: publicAccount(account) });
+}
+
+async function routeEmailChangeRequest(
+  request: Request,
+  auth: AuthContext,
+  env: Env,
+): Promise<Response> {
+  const input = await body<{ email?: unknown }>(request);
+  const email = cleanEmail(input.email);
+  if (!email) return fail(400, "CLOUD_EMAIL_REQUIRED", "Email is required.");
+  if (email === auth.account.email) {
+    return fail(
+      400,
+      "CLOUD_EMAIL_UNCHANGED",
+      "New email must be different from the current email.",
+    );
+  }
+
+  const existing = await env.DB.prepare(
+    "SELECT id FROM account WHERE email = ? AND id != ?",
+  )
+    .bind(email, auth.account.id)
+    .first<{ id: string }>();
+  if (existing)
+    return fail(409, "CLOUD_ACCOUNT_EXISTS", "Account already exists.");
+
+  const code = randomNumericCode();
+  const verificationToken = randomToken();
+  const expiresAt = new Date(Date.now() + emailVerificationTtlMs).toISOString();
+  const tokenHash = await emailVerificationTokenHash(verificationToken, env);
+  const codeHash = await emailVerificationCodeHash(
+    "email-change",
+    email,
+    verificationToken,
+    code,
+    env,
+  );
+
+  await env.DB.prepare(
+    "INSERT INTO email_verification_code (id, email, purpose, code_hash, verification_token_hash, expires_at, created_at) VALUES (?, ?, 'email-change', ?, ?, ?, ?)",
+  )
+    .bind(randomId("evc"), email, codeHash, tokenHash, expiresAt, nowIso())
+    .run();
+
+  const mailError = await sendVerificationEmail(env, email, code, {
+    subject: "QiuGe Helper 邮箱变更验证码",
+    title: "邮箱变更验证码",
+  });
+  if (mailError) return mailError;
+
+  return json({ verificationToken, expiresAt });
+}
+
+async function routeEmailChangeConfirm(
+  request: Request,
+  auth: AuthContext,
+  env: Env,
+): Promise<Response> {
+  const input = await body<{
+    code?: unknown;
+    email?: unknown;
+    verificationToken?: unknown;
+  }>(request);
+  const email = cleanEmail(input.email);
+  const code = String(input.code || "").trim();
+  const verificationToken = String(input.verificationToken || "").trim();
+  if (!email || !code || !verificationToken) {
+    return fail(
+      400,
+      "CLOUD_EMAIL_CHANGE_INVALID",
+      "Email, code and verificationToken are required.",
+    );
+  }
+
+  const existing = await env.DB.prepare(
+    "SELECT id FROM account WHERE email = ? AND id != ?",
+  )
+    .bind(email, auth.account.id)
+    .first<{ id: string }>();
+  if (existing)
+    return fail(409, "CLOUD_ACCOUNT_EXISTS", "Account already exists.");
+
+  const verified = await verifyEmailCode(
+    env,
+    "email-change",
+    email,
+    verificationToken,
+    code,
+  );
+  if (verified instanceof Response) return verified;
+
+  const now = nowIso();
+  await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE account SET email = ?, updated_at = ? WHERE id = ?",
+    ).bind(email, now, auth.account.id),
+    env.DB.prepare(
+      "UPDATE email_verification_code SET used_at = ? WHERE id = ?",
+    ).bind(now, verified.id),
+  ]);
+
+  const account = await getAccountById(env, auth.account.id);
+  if (!account)
+    return fail(404, "CLOUD_ACCOUNT_NOT_FOUND", "Account not found.");
+  return routeMe({ ...auth, account }, env);
 }
 
 async function routeCreateWorkspace(
@@ -2007,6 +2328,25 @@ async function handle(request: Request, env: Env): Promise<Response> {
   }
   if (request.method === "GET" && path === "/api/cloud/me")
     return routeMe(auth, env);
+  if (request.method === "PATCH" && path === "/api/cloud/me")
+    return routeUpdateMe(request, auth, env);
+  if (request.method === "GET" && path === "/api/cloud/me/avatar")
+    return routeAvatar(auth, env);
+  if (
+    (request.method === "PUT" || request.method === "POST") &&
+    path === "/api/cloud/me/avatar"
+  )
+    return routeUpdateAvatar(request, auth, env);
+  if (
+    request.method === "POST" &&
+    path === "/api/cloud/me/email-change/request"
+  )
+    return routeEmailChangeRequest(request, auth, env);
+  if (
+    request.method === "POST" &&
+    path === "/api/cloud/me/email-change/confirm"
+  )
+    return routeEmailChangeConfirm(request, auth, env);
   if (request.method === "GET" && path === "/api/cloud/workspaces")
     return routeMe(auth, env);
   if (request.method === "POST" && path === "/api/cloud/workspaces")

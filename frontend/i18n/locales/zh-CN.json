@@ -1085,9 +1085,9 @@
     },
     "subscription": {
       "title": "订阅",
-      "subtitle": "订阅后使用通用 AI，无需配置自定义模型 Key。",
+      "subtitle": "通用 AI 权益免费赠送",
       "currentStatus": "当前状态",
-      "inactive": "未订阅",
+      "inactive": "未开通",
       "active": "已生效",
       "monthly": "月付",
       "yearly": "年付",
@@ -1097,13 +1097,23 @@
       "inactiveDescription": "订阅用户可直接使用通用 AI。",
       "planDescription": "通用 AI、对话、翻译和图片生成使用同一权益。",
       "expiresAt": "有效期至 {{date}}",
-      "subscribe": "立即订阅",
+      "subscribe": "立即开通",
       "renew": "续费",
       "cancel": "取消订阅",
+      "freeGift": "免费赠送",
+      "freeGiftNotice": "当前权益为免费赠送，可直接开通使用",
+      "freeGiftNoticeActive": "当前权益为免费赠送，可直接使用全部通用 AI 功能",
+      "originalPrice": "原价 {{price}}/月",
+      "benefitsTitle": "权益概览",
       "mockPaymentNotice": "临时支付模式：点击后后台直接假设支付完成",
       "plans": {
-        "monthly": "通用 AI 月度订阅",
+        "monthly": "通用 AI 月付",
         "yearly": "通用 AI 年度订阅"
+      },
+      "benefits": {
+        "chat": "AI 对话",
+        "translation": "翻译",
+        "image": "生图"
       },
       "confirmCancel": {
         "title": "取消订阅？",
@@ -1210,6 +1220,14 @@
   "profileInformation": "个人资料信息",
   "profilePage": {
     "accountTier": "账号档位",
+    "personalInfo": "个人信息",
+    "notSet": "未设置",
+    "benefits": {
+      "aiAssistant": "AI 助手基础功能",
+      "dailyQuota": "每日基础额度",
+      "responseSpeed": "标准响应速度",
+      "viewGift": "查看赠送权益"
+    },
     "subscription": {
       "title": "通用 AI 订阅",
       "inactiveStatus": "未订阅",
@@ -1221,6 +1239,21 @@
       "subscribe": "购买订阅",
       "renew": "续费订阅",
       "onlineLogin": "联网登录"
+    },
+    "avatar": {
+      "invalidFile": "请上传小于 2MB 的 JPG、PNG 或 WebP 图片"
+    },
+    "emailChange": {
+      "action": "修改邮箱",
+      "confirm": "确认修改",
+      "newEmail": "新邮箱",
+      "required": "请输入新邮箱和验证码",
+      "title": "修改邮箱",
+      "updated": "邮箱已更新"
+    },
+    "password": {
+      "hint": "密码需包含 8-20 位字符，至少包含字母、数字和特殊字符",
+      "required": "请输入验证码和新密码"
     },
     "tierDescriptions": {
       "free": "免费档适合轻量使用，保留基础工作台与常规业务能力。",
@@ -1238,6 +1271,7 @@
   "saveChanges": "保存更改",
   "invalidEmail": "请输入有效的邮箱地址",
   "emailRequired": "请输入邮箱地址",
+  "usernameRequired": "请输入用户名",
   "profileUpdated": "个人资料已更新",
   "profileUpdateFailed": "个人资料更新失败",
   "onlyJpgPngAllowed": "只能上传JPG/PNG格式的图片",

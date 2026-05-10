@@ -51,6 +51,7 @@ export interface UpdateUserInfo {
   is_superuser?: boolean;
   full_name?: string;
   nickname?: string;
+  username?: string;
   wxid?: string;
   avatar?: string;
   password?: string;

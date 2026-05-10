@@ -1085,9 +1085,9 @@
     },
     "subscription": {
       "title": "Subscription",
-      "subtitle": "Use General AI after subscribing, without configuring a custom model key.",
+      "subtitle": "General AI entitlement is currently free",
       "currentStatus": "Current Status",
-      "inactive": "Not subscribed",
+      "inactive": "Inactive",
       "active": "Active",
       "monthly": "Monthly",
       "yearly": "Yearly",
@@ -1097,13 +1097,23 @@
       "inactiveDescription": "Subscribers can use General AI directly.",
       "planDescription": "General AI, chat, translation, and image generation share the same entitlement.",
       "expiresAt": "Valid until {{date}}",
-      "subscribe": "Subscribe",
+      "subscribe": "Activate Now",
       "renew": "Renew",
       "cancel": "Cancel Subscription",
+      "freeGift": "Free",
+      "freeGiftNotice": "Current entitlement is free and can be activated directly",
+      "freeGiftNoticeActive": "Current entitlement is free and includes all General AI features",
+      "originalPrice": "Original {{price}}/month",
+      "benefitsTitle": "Benefits",
       "mockPaymentNotice": "Temporary payment mode: clicking completes payment on the backend",
       "plans": {
         "monthly": "General AI Monthly",
         "yearly": "General AI Yearly"
+      },
+      "benefits": {
+        "chat": "AI Chat",
+        "translation": "Translation",
+        "image": "Image"
       },
       "confirmCancel": {
         "title": "Cancel subscription?",
@@ -1210,6 +1220,14 @@
   "profileInformation": "Profile Information",
   "profilePage": {
     "accountTier": "Account Tier",
+    "personalInfo": "Personal Information",
+    "notSet": "Not set",
+    "benefits": {
+      "aiAssistant": "Basic AI assistant features",
+      "dailyQuota": "Daily starter quota",
+      "responseSpeed": "Standard response speed",
+      "viewGift": "View gifted benefits"
+    },
     "subscription": {
       "title": "General AI Subscription",
       "inactiveStatus": "Not subscribed",
@@ -1221,6 +1239,21 @@
       "subscribe": "Subscribe",
       "renew": "Renew",
       "onlineLogin": "Sign in online"
+    },
+    "avatar": {
+      "invalidFile": "Upload a JPG, PNG, or WebP image smaller than 2 MB"
+    },
+    "emailChange": {
+      "action": "Change email",
+      "confirm": "Confirm change",
+      "newEmail": "New email",
+      "required": "Enter the new email and verification code",
+      "title": "Change Email",
+      "updated": "Email updated"
+    },
+    "password": {
+      "hint": "Use 8-20 characters with at least letters, numbers, and symbols.",
+      "required": "Enter the verification code and new password"
     },
     "tierDescriptions": {
       "free": "The Free tier keeps the essential workspace and core business capabilities ready for lightweight use.",
@@ -1238,6 +1271,7 @@
   "saveChanges": "Save Changes",
   "invalidEmail": "Please enter a valid email address",
   "emailRequired": "Email is required",
+  "usernameRequired": "Username is required",
   "profileUpdated": "Profile updated successfully",
   "profileUpdateFailed": "Failed to update profile",
   "onlyJpgPngAllowed": "Only JPG/PNG files are allowed",

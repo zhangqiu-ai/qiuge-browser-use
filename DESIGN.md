@@ -65,6 +65,7 @@ Read it before building or redesigning any user-facing screen.
 - When guidance is necessary, prefer icons first and add short text only if the icon alone would be ambiguous.
 - Settings, dialogs, and management panels should feel operational rather than tutorial.
 - In settings and management detail panels, remove descriptive model/provider summaries when the title, type, and controls already communicate the state. Do not keep a second explanatory sentence just to fill space.
+- Do not repeat a route title when the shell, navigation state, or active tab already identifies the page. Redundant page headers consume vertical space and should be removed, especially in desktop detail screens.
 
 ## Component Rules
 
@@ -96,6 +97,13 @@ Read it before building or redesigning any user-facing screen.
 - When a screen has a lot of structure, separate intent with sections, tabs, drawers, overlays, and only the cards that genuinely need surface distinction.
 - In split-pane management views, keep list panes and detail panes visually balanced: list rows stay compact, detail actions stay consolidated, and the pane header should not compete with the form below it.
 - In form-heavy settings screens, prefer vertical scrolling at the page content level over stacking multiple cramped internal scroll regions.
+- Profile, account, security, and settings detail pages must fit in one visible shell viewport when the content is small enough to do so. Do not introduce page scrolling for a single card/form workflow that can reasonably fit by tightening spacing, card height, or panel structure.
+- "Fit in one viewport" does not mean hard-coding fixed card heights. These pages must adapt to the shell viewport: reduce spacing, card padding, avatar/media size, and form rhythm as height decreases; keep content visible instead of clipping controls or leaving unused top space.
+- Tabbed settings/detail pages must use a stable page skeleton: the page title, tab list, panel start position, and available panel height must not shift when switching tabs. Different tab contents may have different internal composition, but the surrounding frame must feel unchanged.
+- When two tabs are alternative views of the same settings/detail page, align their first meaningful content row/card to the same vertical start unless a deliberate product reason is documented in the design task.
+- Do not rely on a component library tab implementation if its default layout causes parent width, height, scroll behavior, or anchor positions to change between tabs. Use a controlled lightweight tab shell or a shared layout wrapper instead.
+- Tab controls in settings/profile/detail pages should be visually quiet: text plus icon with an underline or equivalent minimal active indicator. Do not show a rounded rectangular focus/active box around the tab label unless the design explicitly calls for segmented controls.
+- Secondary commercial, entitlement, or account-detail flows should open as a modal or drawer from the owning context when they are not broad application preferences. Do not pin a subscription or purchase-detail page as a persistent Settings category unless it has independent settings responsibilities.
 
 ## Component Strategy
 
@@ -109,6 +117,7 @@ Read it before building or redesigning any user-facing screen.
 - Controls that sit in the same horizontal group must use the same explicit height, not merely similar `min-height` values. Search fields, action buttons, segmented toggles, and switch containers in one row should read as one system.
 - When two or more controls in the same row are intentionally pill-shaped, make all of them pill-shaped with the same visual height and vertical centering. Do not mix rounded-rectangle inputs with pill buttons in a single toolbar.
 - Inputs and buttons that are visually paired must align by content baseline and outer box height. If a native component cannot do this by default, wrap it in a shared shell rather than accepting mismatch.
+- Modal forms should use stable external labels when the field is part of a compact grid or paired with an inline action button. Do not use floating/default input labels if they collide with icons, borders, or adjacent controls.
 
 ## Motion & Interaction
 
@@ -169,3 +178,8 @@ Read it before building or redesigning any user-facing screen.
 - Check both light and dark surfaces for contrast, depth, and consistency before shipping.
 - Check every horizontal control group for explicit equal heights, aligned inner content, and matching corner treatment.
 - Check settings/detail headers for redundant summary sentences and remove them unless they add real state information.
+- Check route/detail pages for redundant page titles and remove them when the selected navigation item or tabs already provide the same context.
+- Check subscription, entitlement, and purchase details are launched from the relevant profile/account context as a modal or drawer, not as a permanent Settings category by default.
+- For profile/settings/account/security pages, verify the default desktop viewport does not scroll when all content can fit on one screen.
+- For the same pages, also verify a reduced-height desktop viewport: content must compress proportionally and must not clip primary actions, form rows, or tab controls.
+- For tabbed detail pages, verify tab switching preserves the same title position, tab list position, panel top edge, and outer page height.

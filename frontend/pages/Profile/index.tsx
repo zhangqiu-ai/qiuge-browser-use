@@ -1,44 +1,41 @@
-import { useState, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
-  Card,
-  Avatar,
-  Typography,
-  Button,
-  Form,
-  Input,
-  Row,
-  Col,
-  Upload,
-  message,
-  Spin,
-  Tabs,
-  Tooltip,
-} from "antd";
-import {
-  UserOutlined,
-  MailOutlined,
-  EditOutlined,
-  SaveOutlined,
-  LockOutlined,
-  CameraOutlined,
-  IdcardOutlined,
-  SendOutlined,
+  CheckCircleOutlined,
   CreditCardOutlined,
+  GiftOutlined,
+  GlobalOutlined,
+  LockOutlined,
+  MailOutlined,
+  RightOutlined,
+  SafetyOutlined,
+  SaveOutlined,
+  SendOutlined,
+  UserOutlined,
+  WechatOutlined,
 } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
+
 import config from "../../../config";
-import { useAuthStore, useSettingsStore } from "../../stores";
-import { authApi } from "../../api";
-import type { UploadProps } from "antd/es/upload/interface";
+import {
+  Avatar,
+  Spinner,
+  Tooltip,
+  UiButton,
+  UiInput,
+  UiModal,
+  UiSectionCard,
+} from "../../components/ui";
+import { uiToast } from "../../components/ui/toast";
+import { useAuthStore } from "../../stores";
 import type { UpdateUserInfo } from "../../api/slice/auth/types";
 import {
   getSubscriptionExpiresAt,
   getSubscriptionPlanLabel,
   isActiveSubscription,
 } from "../../utils/subscription";
-
-const { Title, Text } = Typography;
+import { SubscriptionSettingsPanel } from "../Settings/SubscriptionSettingsPanel";
+import "./index.css";
 
 const PROFILE_TIER_STYLES: Record<
   string,
@@ -61,21 +58,54 @@ const PROFILE_TIER_STYLES: Record<
   },
 };
 
+const isValidAvatarFile = (file: File) =>
+  ["image/jpeg", "image/png", "image/webp"].includes(file.type) &&
+  file.size > 0 &&
+  file.size < 2 * 1024 * 1024;
+
 export const Profile = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const userInfo = useAuthStore((state) => state.userInfo);
   const logout = useAuthStore((state) => state.logout);
-  const isDarkMode = useSettingsStore((state) => state.isDarkMode);
+  const getAvatarUrl = useAuthStore((state) => state.getAvatarUrl);
+  const updateAvatar = useAuthStore((state) => state.updateAvatar);
+  const updateProfile = useAuthStore((state) => state.updateProfile);
+  const requestEmailChangeCode = useAuthStore(
+    (state) => state.requestEmailChangeCode,
+  );
+  const confirmEmailChange = useAuthStore((state) => state.confirmEmailChange);
+  const requestResetCode = useAuthStore((state) => state.requestResetCode);
+  const resetPassword = useAuthStore((state) => state.resetPassword);
 
-  const [form] = Form.useForm();
-  const [passwordForm] = Form.useForm();
-  const [editMode, setEditMode] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [avatarUrl, setAvatarUrl] = useState("");
+  const [activeTab, setActiveTab] = useState<"profile" | "security">("profile");
+  const [subscriptionModalOpen, setSubscriptionModalOpen] = useState(false);
   const [avatarLoading, setAvatarLoading] = useState(false);
-  const [avatarUrl, setAvatarUrl] = useState<string>("");
-  const [sendingCode, setSendingCode] = useState(false);
-  const [countdown, setCountdown] = useState(0);
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileForm, setProfileForm] = useState({
+    nickname: "",
+    username: "",
+    wxid: "",
+  });
+  const [emailModalOpen, setEmailModalOpen] = useState(false);
+  const [emailForm, setEmailForm] = useState({
+    code: "",
+    email: "",
+    verificationToken: "",
+  });
+  const [sendingEmailCode, setSendingEmailCode] = useState(false);
+  const [emailChanging, setEmailChanging] = useState(false);
+  const [emailCountdown, setEmailCountdown] = useState(0);
+  const [passwordForm, setPasswordForm] = useState({
+    code: "",
+    confirmPassword: "",
+    newPassword: "",
+    verificationToken: "",
+  });
+  const [sendingPasswordCode, setSendingPasswordCode] = useState(false);
+  const [passwordCountdown, setPasswordCountdown] = useState(0);
   const [resetPasswordLoading, setResetPasswordLoading] = useState(false);
 
   const packageKey = userInfo?.package_key?.toLowerCase() || "free";
@@ -86,47 +116,61 @@ export const Profile = () => {
     userInfo?.subscription,
   );
   const isOfflineUser = userInfo?.identity_source === "offline";
+  const isCloudUser = userInfo?.identity_source === "cloud";
 
   useEffect(() => {
-    let timer: NodeJS.Timeout;
-    if (countdown > 0) {
-      timer = setTimeout(() => setCountdown(countdown - 1), 1000);
-    }
-    return () => clearTimeout(timer);
-  }, [countdown]);
+    if (!userInfo) return;
+    setProfileForm({
+      nickname: userInfo.nickname || "",
+      username: userInfo.username || "",
+      wxid: userInfo.wxid || "",
+    });
+  }, [userInfo]);
 
   useEffect(() => {
-    if (userInfo) {
-      form.setFieldsValue({
-        email: userInfo.email,
-        nickname: userInfo.nickname,
-        username: userInfo.username,
-        wxid: userInfo.wxid,
-      });
-    }
-  }, [userInfo, form]);
-
-  useEffect(() => {
+    let ignore = false;
     const fetchAvatar = async () => {
+      if (!userInfo) return;
       try {
         setAvatarLoading(true);
-        const avatarUrl = await authApi.getAvatarApi();
-        setAvatarUrl(avatarUrl);
-      } catch (error) {
-        console.error("Failed to load avatar:", error);
+        const nextAvatarUrl = await getAvatarUrl();
+        if (!ignore) setAvatarUrl(nextAvatarUrl);
       } finally {
-        setAvatarLoading(false);
+        if (!ignore) setAvatarLoading(false);
       }
     };
 
-    if (userInfo) {
-      fetchAvatar();
-    }
-  }, [userInfo]);
+    void fetchAvatar();
+    return () => {
+      ignore = true;
+    };
+  }, [getAvatarUrl, userInfo]);
 
-  const handleEdit = () => {
-    setEditMode(true);
-  };
+  useEffect(() => {
+    if (emailCountdown <= 0) return undefined;
+    const timer = window.setTimeout(
+      () => setEmailCountdown(emailCountdown - 1),
+      1000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [emailCountdown]);
+
+  useEffect(() => {
+    if (passwordCountdown <= 0) return undefined;
+    const timer = window.setTimeout(
+      () => setPasswordCountdown(passwordCountdown - 1),
+      1000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [passwordCountdown]);
+
+  if (!userInfo) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <Spinner size="lg" />
+      </div>
+    );
+  }
 
   const formatDate = (value: string | null) => {
     if (!value) return t("profilePage.subscription.longTerm");
@@ -135,206 +179,291 @@ export const Profile = () => {
     return date.toLocaleDateString();
   };
 
-  const openSubscriptionSettings = () => {
-    navigate(config.routeKeys.settings.path, {
-      state: { settingsCategory: "subscription" },
-    });
-  };
-
   const switchToOnlineLogin = async () => {
     await logout();
     navigate(config.routeKeys.auth.path, { replace: true });
   };
 
-  const handleCancel = () => {
-    form.setFieldsValue({
-      email: userInfo?.email,
-      nickname: userInfo?.nickname,
-      username: userInfo?.username,
-      wxid: userInfo?.wxid,
+  const saveProfile = async () => {
+    if (!profileForm.username.trim()) {
+      uiToast.error(t("usernameRequired"));
+      return;
+    }
+    const payload: UpdateUserInfo = {
+      nickname: profileForm.nickname.trim(),
+      username: profileForm.username.trim(),
+      wxid: profileForm.wxid.trim(),
+    };
+
+    setProfileSaving(true);
+    const ok = await updateProfile(payload);
+    setProfileSaving(false);
+    if (ok) {
+      uiToast.success(t("profileUpdated"));
+    }
+  };
+
+  const handleAvatarFile = async (file: File | undefined) => {
+    if (!file) return;
+    if (!isValidAvatarFile(file)) {
+      uiToast.error(t("profilePage.avatar.invalidFile"));
+      return;
+    }
+
+    setAvatarLoading(true);
+    const ok = await updateAvatar(file);
+    if (ok) {
+      setAvatarUrl(await getAvatarUrl());
+      uiToast.success(t("avatarUpdated"));
+    }
+    setAvatarLoading(false);
+  };
+
+  const sendEmailChangeCode = async () => {
+    const email = emailForm.email.trim();
+    if (!email) {
+      uiToast.error(t("emailRequired"));
+      return;
+    }
+    setSendingEmailCode(true);
+    const token = await requestEmailChangeCode(email);
+    setSendingEmailCode(false);
+    if (token) {
+      setEmailForm((current) => ({ ...current, verificationToken: token }));
+      setEmailCountdown(60);
+      uiToast.success(t("verificationCodeSent"));
+    }
+  };
+
+  const submitEmailChange = async () => {
+    if (!emailForm.email.trim() || !emailForm.code.trim()) {
+      uiToast.error(t("profilePage.emailChange.required"));
+      return;
+    }
+    setEmailChanging(true);
+    const ok = await confirmEmailChange({
+      code: emailForm.code.trim(),
+      email: emailForm.email.trim(),
+      verification_token: emailForm.verificationToken,
     });
-    setEditMode(false);
-  };
-
-  const handleSubmit = async (values: UpdateUserInfo) => {
-    try {
-      setLoading(true);
-      await authApi.updateUserInfoApi(values);
-      await useAuthStore.getState().getUserInfo();
-      setEditMode(false);
-      message.success(t("profileUpdated"));
-    } catch (error: any) {
-      console.error("Update failed:", error);
-      // 提取后端返回的具体错误信息
-      const errorMessage =
-        error.response?.data?.error || t("profileUpdateFailed");
-      message.error(errorMessage);
-    } finally {
-      setLoading(false);
+    setEmailChanging(false);
+    if (ok) {
+      setEmailModalOpen(false);
+      setEmailForm({ code: "", email: "", verificationToken: "" });
+      uiToast.success(t("profilePage.emailChange.updated"));
     }
   };
 
-  const validateFileType = (file: File) => {
-    const isJpgOrPng = file.type === "image/jpeg" || file.type === "image/png";
-    if (!isJpgOrPng) {
-      message.error(t("onlyJpgPngAllowed"));
+  const sendPasswordCode = async () => {
+    if (!userInfo.email) {
+      uiToast.error(t("emailRequired"));
+      return;
     }
-    return isJpgOrPng;
-  };
-
-  const validateFileSize = (file: File) => {
-    const isLessThan2MB = file.size / 1024 / 1024 < 2;
-    if (!isLessThan2MB) {
-      message.error(t("imageMustSmallerThan2MB"));
-    }
-    return isLessThan2MB;
-  };
-
-  const handleAvatarChange: UploadProps["onChange"] = (info) => {
-    if (info.file.status === "uploading") {
-      setAvatarLoading(true);
-    } else {
-      setAvatarLoading(false);
+    setSendingPasswordCode(true);
+    const token = await requestResetCode(userInfo.email);
+    setSendingPasswordCode(false);
+    if (token) {
+      setPasswordForm((current) => ({ ...current, verificationToken: token }));
+      setPasswordCountdown(60);
     }
   };
 
-  const beforeUpload = (file: File) => {
-    return validateFileType(file) && validateFileSize(file);
-  };
-
-  const handleSendCode = async () => {
-    try {
-      const email = userInfo?.email;
-      if (!email) {
-        message.error(t("emailRequired"));
-        return;
-      }
-
-      setSendingCode(true);
-      const response = await authApi.getResetPasswordCodeApi({ email });
-
-      if (response && response.data.verification_token) {
-        // 保存验证token
-        passwordForm.setFieldsValue({
-          verification_token: response.data.verification_token,
-          email,
-        });
-        message.success(t("verificationCodeSent"));
-        setCountdown(60); // 60秒倒计时
-      }
-    } catch (error: any) {
-      console.error("Send code error:", error);
-      // 提取后端返回的具体错误信息
-      const errorMessage = error.response?.data?.error || t("sendCodeFailed");
-      message.error(errorMessage);
-    } finally {
-      setSendingCode(false);
+  const submitPasswordReset = async () => {
+    if (!passwordForm.code.trim() || !passwordForm.newPassword) {
+      uiToast.error(t("profilePage.password.required"));
+      return;
+    }
+    if (passwordForm.newPassword.length < 8) {
+      uiToast.error(t("passwordLength"));
+      return;
+    }
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      uiToast.error(t("passwordsMustMatch"));
+      return;
+    }
+    setResetPasswordLoading(true);
+    const ok = await resetPassword({
+      code: passwordForm.code.trim(),
+      email: userInfo.email,
+      new_password: passwordForm.newPassword,
+      verification_token: passwordForm.verificationToken,
+    });
+    setResetPasswordLoading(false);
+    if (ok) {
+      setPasswordForm({
+        code: "",
+        confirmPassword: "",
+        newPassword: "",
+        verificationToken: "",
+      });
+      uiToast.success(t("passwordUpdated"));
     }
   };
 
-  const handleResetPassword = async (values: any) => {
-    try {
-      setResetPasswordLoading(true);
-      const resetData = {
-        email: userInfo?.email || "",
-        code: values.code,
-        verification_token: values.verification_token,
-        new_password: values.new_password,
-      };
-
-      await authApi.resetPasswordApi(resetData);
-      message.success(t("passwordUpdated"));
-      passwordForm.resetFields();
-    } catch (error: any) {
-      console.error("Reset password error:", error);
-      // 提取后端返回的具体错误信息
-      const errorMessage =
-        error.response?.data?.error || t("passwordUpdateFailed");
-      message.error(errorMessage);
-    } finally {
-      setResetPasswordLoading(false);
-    }
+  const profileName = userInfo.nickname || userInfo.username || userInfo.email;
+  const inputClassNames = {
+    base: "w-full max-w-none",
+    innerWrapper: "w-full",
+    input:
+      "border-0 bg-transparent text-sm text-[var(--text-primary)] shadow-none outline-none",
+    mainWrapper: "w-full",
+    inputWrapper:
+      "h-12 w-full max-w-none rounded-[6.08px] !border !border-[var(--border-default)] bg-[var(--surface-1)] px-4 ring-1 ring-inset ring-[var(--border-default)] data-[hover=true]:!border-[var(--border-strong)] data-[hover=true]:ring-[var(--border-strong)] group-data-[focus=true]:!border-[var(--accent)] group-data-[focus=true]:ring-[var(--accent)]",
   };
-
-  if (!userInfo) {
-    return (
-      <div className="flex justify-center items-center min-h-screen">
-        <Spin size="large" />
-      </div>
-    );
-  }
+  const planTitle = isOfflineUser
+    ? t("profilePage.subscription.offlineStatus")
+    : hasActiveSubscription
+      ? getSubscriptionPlanLabel(userInfo.subscription)
+      : t("profilePage.subscription.inactiveStatus");
+  const planDescription = isOfflineUser
+    ? t("profilePage.subscription.offlineDescription")
+    : hasActiveSubscription
+      ? t("profilePage.subscription.expiresAt", {
+          date: formatDate(subscriptionExpiresAt),
+        })
+      : t("profilePage.subscription.inactiveDescription");
+  const benefitItems = [
+    t("profilePage.benefits.aiAssistant"),
+    t("profilePage.benefits.responseSpeed"),
+    t("profilePage.benefits.dailyQuota"),
+  ];
 
   return (
-    <div
-      className={`p-6 min-h-screen ${isDarkMode ? "bg-gray-900" : "bg-gray-50"}`}
-    >
-      <div className="max-w-4xl mx-auto">
-        <Title
-          level={2}
-          className={`mb-6 ${isDarkMode ? "text-white" : "text-gray-800"}`}
-        >
-          {t("profile")}
-        </Title>
+    <div className="theme-page theme-page--management profile-page">
+      <div className="profile-shell">
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div
+            role="tablist"
+            aria-label={t("profile")}
+            className="profile-tabs"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "profile"}
+              className={`profile-tab ${
+                activeTab === "profile"
+                  ? "profile-tab--active"
+                  : "profile-tab--inactive"
+              }`}
+              onClick={() => setActiveTab("profile")}
+            >
+              <UserOutlined />
+              {t("profileInformation")}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "security"}
+              className={`profile-tab ${
+                activeTab === "security"
+                  ? "profile-tab--active"
+                  : "profile-tab--inactive"
+              }`}
+              onClick={() => setActiveTab("security")}
+            >
+              <LockOutlined />
+              {t("security")}
+            </button>
+          </div>
 
-        <Tabs
-          defaultActiveKey="profile"
-          className={`${isDarkMode ? "ant-tabs-dark" : ""}`}
-          items={[
-            {
-              key: "profile",
-              label: (
-                <span>
-                  <UserOutlined className="mr-2" />
-                  {t("profileInformation")}
-                </span>
-              ),
-              children: (
-                <>
-                  <Card
-                    className={`profile-subscription-card shadow-lg overflow-hidden transition-all duration-300 ${
-                      isDarkMode
-                        ? "bg-gray-800 border-gray-700 text-gray-100"
-                        : "bg-white border-gray-100"
-                    }`}
-                    variant="borderless"
-                    style={{ borderRadius: "12px", marginBottom: 16 }}
-                  >
-                    <div className="profile-subscription-card__body">
-                      <div>
-                        <Text className="profile-subscription-card__eyebrow">
-                          {t("profilePage.subscription.title")}
-                        </Text>
-                        <Title
-                          level={4}
-                          className={`profile-subscription-card__title ${isDarkMode ? "text-white" : "text-gray-800"}`}
+          <div className="profile-panel">
+            {activeTab === "profile" ? (
+              <div className="profile-grid">
+                <UiSectionCard className="profile-card profile-side-card">
+                  <div className="flex h-full flex-col items-center">
+                    <div className="flex flex-col items-center">
+                      <button
+                        type="button"
+                        className="group relative rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+                        onClick={() => fileInputRef.current?.click()}
+                      >
+                        <span className="relative inline-flex">
+                          {avatarLoading ? (
+                            <span className="profile-avatar-loader">
+                              <Spinner />
+                            </span>
+                          ) : (
+                            <Avatar
+                              src={avatarUrl}
+                              icon={<UserOutlined />}
+                              className="profile-avatar"
+                            />
+                          )}
+                          <Tooltip
+                            content={`${t("profilePage.accountTier")}: ${
+                              userInfo.package_name || packageMeta.label
+                            }`}
+                          >
+                            <span
+                              className={`absolute right-1 top-1 inline-flex h-8 min-w-11 items-center justify-center rounded-full border border-[var(--border-default)] bg-[var(--surface-1)] px-3 text-xs font-semibold text-[var(--accent)] shadow-sm ${packageMeta.className}`}
+                            >
+                              {packageMeta.badgeText}
+                            </span>
+                          </Tooltip>
+                        </span>
+                      </button>
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="hidden"
+                        onChange={(event) => {
+                          void handleAvatarFile(event.target.files?.[0]);
+                          event.target.value = "";
+                        }}
+                      />
+                      <div className="profile-name">{profileName}</div>
+                      <div className="profile-name-label">{t("nickname")}</div>
+                    </div>
+
+                    <div className="profile-side-divider" />
+
+                    <div className="profile-benefits">
+                      {benefitItems.map((item) => (
+                        <div
+                          key={item}
+                          className="flex items-center gap-3 text-sm text-[var(--text-muted)]"
                         >
-                          {isOfflineUser
-                            ? t("profilePage.subscription.offlineStatus")
-                            : hasActiveSubscription
-                              ? getSubscriptionPlanLabel(userInfo.subscription)
-                              : t("profilePage.subscription.inactiveStatus")}
-                        </Title>
-                        <Text
-                          className={`profile-subscription-card__description ${isDarkMode ? "text-gray-400" : "text-gray-500"}`}
-                        >
-                          {isOfflineUser
-                            ? t("profilePage.subscription.offlineDescription")
-                            : hasActiveSubscription
-                              ? t("profilePage.subscription.expiresAt", {
-                                  date: formatDate(subscriptionExpiresAt),
-                                })
-                              : t(
-                                  "profilePage.subscription.inactiveDescription",
-                                )}
-                        </Text>
+                          <CheckCircleOutlined className="text-[var(--accent)]" />
+                          <span>{item}</span>
+                        </div>
+                      ))}
+                    </div>
+
+                    <UiButton
+                      className="profile-benefit-button"
+                      startContent={<GiftOutlined />}
+                      variant="flat"
+                      onPress={() => setSubscriptionModalOpen(true)}
+                    >
+                      {t("profilePage.benefits.viewGift")}
+                    </UiButton>
+                  </div>
+                </UiSectionCard>
+
+                <div className="profile-main-column">
+                  <UiSectionCard className="profile-card profile-plan-card">
+                    <div className="flex items-center gap-6">
+                      <div className="profile-plan-icon">
+                        <GlobalOutlined />
                       </div>
-                      <Button
-                        type="primary"
-                        icon={<CreditCardOutlined />}
-                        onClick={() =>
+                      <div className="min-w-0 flex-1">
+                        <div className="whitespace-nowrap text-xl font-semibold text-[var(--text-primary)]">
+                          {planTitle}
+                        </div>
+                        <div className="mt-2 whitespace-nowrap text-sm text-[var(--text-muted)]">
+                          {planDescription}
+                        </div>
+                      </div>
+                      <UiButton
+                        className="h-10 shrink-0 rounded-[6.08px] border-[var(--accent)] px-6 text-sm font-semibold text-[var(--accent)]"
+                        startContent={<CreditCardOutlined />}
+                        variant="bordered"
+                        onPress={() =>
                           isOfflineUser
                             ? void switchToOnlineLogin()
-                            : openSubscriptionSettings()
+                            : setSubscriptionModalOpen(true)
                         }
                       >
                         {isOfflineUser
@@ -342,462 +471,297 @@ export const Profile = () => {
                           : hasActiveSubscription
                             ? t("profilePage.subscription.renew")
                             : t("profilePage.subscription.subscribe")}
-                      </Button>
+                      </UiButton>
+                      <RightOutlined className="text-lg text-[var(--text-muted)]" />
                     </div>
-                  </Card>
+                  </UiSectionCard>
 
-                  <Card
-                    className={`shadow-lg overflow-hidden transition-all duration-300 ${
-                      isDarkMode
-                        ? "bg-gray-800 border-gray-700 text-gray-100"
-                        : "bg-white border-gray-100"
-                    }`}
-                    variant="borderless"
-                    style={{ borderRadius: "12px" }}
-                  >
-                    <div className="flex flex-col md:flex-row gap-6 md:items-start">
-                      <div className="flex flex-col items-center">
-                        <Upload
-                          name="avatar"
-                          showUploadList={false}
-                          beforeUpload={beforeUpload}
-                          onChange={handleAvatarChange}
-                          customRequest={async ({
-                            file,
-                            onSuccess,
-                            onError,
-                          }) => {
-                            try {
-                              if (
-                                file &&
-                                validateFileType(file as File) &&
-                                validateFileSize(file as File)
-                              ) {
-                                await authApi.updateAvatarApi(file as File);
-                                const newAvatarUrl =
-                                  await authApi.getAvatarApi();
-                                setAvatarUrl(newAvatarUrl);
-                                message.success(t("avatarUpdated"));
-                                onSuccess?.(file);
-                              } else {
-                                onError?.(new Error("Invalid file"));
-                              }
-                            } catch (error) {
-                              console.error("Avatar update failed:", error);
-                              message.error(t("avatarUpdateFailed"));
-                              onError?.(error as Error);
-                            }
+                  <UiSectionCard className="profile-card profile-info-card">
+                    <h2 className="profile-section-title">
+                      {t("profilePage.personalInfo")}
+                    </h2>
+                    <div className="profile-info-grid">
+                      <div className="flex items-center gap-3 text-sm font-medium text-[var(--text-primary)]">
+                        <UserOutlined className="text-[var(--text-secondary)]" />
+                        <span>{t("username")}</span>
+                      </div>
+                      <UiInput
+                        aria-label={t("username")}
+                        value={profileForm.username}
+                        isRequired
+                        classNames={inputClassNames}
+                        onValueChange={(value) =>
+                          setProfileForm((current) => ({
+                            ...current,
+                            username: value,
+                          }))
+                        }
+                      />
+                      <div />
+
+                      <div className="flex items-center gap-3 text-sm font-medium text-[var(--text-primary)]">
+                        <MailOutlined className="text-[var(--text-secondary)]" />
+                        <span>{t("email")}</span>
+                      </div>
+                      <UiInput
+                        aria-label={t("email")}
+                        value={userInfo.email}
+                        isReadOnly
+                        classNames={inputClassNames}
+                      />
+                      {isCloudUser ? (
+                        <UiButton
+                          size="sm"
+                          variant="light"
+                          className="h-9 justify-start px-0 text-sm font-semibold text-[var(--accent)]"
+                          onPress={() => {
+                            setEmailForm({
+                              code: "",
+                              email: "",
+                              verificationToken: "",
+                            });
+                            setEmailModalOpen(true);
                           }}
                         >
-                          <div className="relative cursor-pointer group">
-                            {avatarLoading ? (
-                              <div className="w-32 h-32 rounded-full flex items-center justify-center bg-gray-200">
-                                <Spin />
-                              </div>
-                            ) : (
-                              <>
-                                <div className="relative inline-flex">
-                                  <Avatar
-                                    src={avatarUrl}
-                                    icon={<UserOutlined />}
-                                    size={128}
-                                    className="border-4 border-blue-500 shadow-lg transition-all duration-200 group-hover:opacity-80"
-                                  />
-                                  <Tooltip
-                                    title={`${t("profilePage.accountTier")}: ${userInfo.package_name || packageMeta.label}`}
-                                  >
-                                    <span
-                                      className={`absolute right-1 top-1 inline-flex h-8 min-w-8 items-center justify-center rounded-full border text-[11px] font-semibold tracking-[0.08em] shadow-sm ${packageMeta.className}`}
-                                      style={{
-                                        paddingInline:
-                                          packageMeta.badgeText.length > 2
-                                            ? 7
-                                            : 0,
-                                        background:
-                                          packageMeta.className === "is-pro"
-                                            ? "color-mix(in srgb, var(--surface-1) 88%, var(--text-primary) 12%)"
-                                            : packageMeta.className ===
-                                                "is-plus"
-                                              ? "color-mix(in srgb, var(--surface-1) 92%, color-mix(in srgb, var(--accent) 16%, transparent))"
-                                              : "color-mix(in srgb, var(--surface-1) 92%, color-mix(in srgb, var(--text-secondary) 12%, transparent))",
-                                        color:
-                                          packageMeta.className === "is-pro"
-                                            ? "var(--text-primary)"
-                                            : packageMeta.className ===
-                                                "is-plus"
-                                              ? "var(--accent)"
-                                              : "var(--text-secondary)",
-                                        borderColor:
-                                          packageMeta.className === "is-pro"
-                                            ? "color-mix(in srgb, var(--text-primary) 12%, var(--border-default))"
-                                            : packageMeta.className ===
-                                                "is-plus"
-                                              ? "color-mix(in srgb, var(--accent) 24%, var(--border-default))"
-                                              : "color-mix(in srgb, var(--text-secondary) 12%, var(--border-default))",
-                                        backdropFilter: "blur(10px)",
-                                      }}
-                                    >
-                                      {packageMeta.badgeText}
-                                    </span>
-                                  </Tooltip>
-                                </div>
-                                <div className="absolute inset-0 flex items-center justify-center bg-black bg-opacity-30 rounded-full opacity-0 group-hover:opacity-100 transition-all duration-200">
-                                  <CameraOutlined className="text-white text-2xl" />
-                                </div>
-                              </>
-                            )}
-                          </div>
-                        </Upload>
-                        <Title
-                          level={4}
-                          className={`mt-3 mb-0 ${isDarkMode ? "text-white" : "text-gray-800"}`}
-                        >
-                          {userInfo.nickname || userInfo.username}
-                        </Title>
-                        {userInfo.role_name ? (
-                          <Text
-                            className={`mt-2 text-sm ${isDarkMode ? "text-gray-400" : "text-gray-500"}`}
-                          >
-                            {userInfo.role_name}
-                          </Text>
-                        ) : null}
-                      </div>
+                          {t("profilePage.emailChange.action")}
+                        </UiButton>
+                      ) : (
+                        <div />
+                      )}
 
-                      <div className="flex-1">
-                        <Form
-                          form={form}
-                          layout="vertical"
-                          onFinish={handleSubmit}
-                          className="w-full"
-                          initialValues={{
-                            email: userInfo.email,
-                            nickname: userInfo.nickname,
-                            username: userInfo.username,
-                            wxid: userInfo.wxid,
-                          }}
-                        >
-                          <Row gutter={16}>
-                            <Col xs={24} md={12}>
-                              <Form.Item
-                                name="username"
-                                label={
-                                  <span
-                                    className={`${isDarkMode ? "text-white" : "text-gray-700"}`}
-                                  >
-                                    {t("username")}
-                                  </span>
-                                }
-                                rules={[
-                                  {
-                                    required: true,
-                                    message: t("usernameRequired"),
-                                  },
-                                ]}
-                              >
-                                <Input
-                                  prefix={<IdcardOutlined />}
-                                  disabled={!editMode}
-                                  className={
-                                    isDarkMode
-                                      ? "bg-gray-700 text-white border-gray-600"
-                                      : ""
-                                  }
-                                />
-                              </Form.Item>
-                            </Col>
-                            <Col xs={24} md={12}>
-                              <Form.Item
-                                name="email"
-                                label={
-                                  <span
-                                    className={`${isDarkMode ? "text-white" : "text-gray-700"}`}
-                                  >
-                                    {t("email")}
-                                  </span>
-                                }
-                                rules={[
-                                  {
-                                    required: true,
-                                    message: t("emailRequired"),
-                                  },
-                                  { type: "email", message: t("invalidEmail") },
-                                ]}
-                              >
-                                <Input
-                                  id="profile-email"
-                                  prefix={<MailOutlined />}
-                                  disabled={!editMode}
-                                  className={
-                                    isDarkMode
-                                      ? "bg-gray-700 text-white border-gray-600"
-                                      : ""
-                                  }
-                                />
-                              </Form.Item>
-                            </Col>
-                          </Row>
-                          <Row gutter={16}>
-                            <Col xs={24} md={12}>
-                              <Form.Item
-                                name="nickname"
-                                label={
-                                  <span
-                                    className={`${isDarkMode ? "text-white" : "text-gray-700"}`}
-                                  >
-                                    {t("nickname")}
-                                  </span>
-                                }
-                              >
-                                <Input
-                                  prefix={<UserOutlined />}
-                                  disabled={!editMode}
-                                  className={
-                                    isDarkMode
-                                      ? "bg-gray-700 text-white border-gray-600"
-                                      : ""
-                                  }
-                                />
-                              </Form.Item>
-                            </Col>
-                            <Col xs={24} md={12}>
-                              <Form.Item
-                                name="wxid"
-                                label={
-                                  <span
-                                    className={`${isDarkMode ? "text-white" : "text-gray-700"}`}
-                                  >
-                                    {t("wxid")}
-                                  </span>
-                                }
-                              >
-                                <Input
-                                  prefix={<IdcardOutlined />}
-                                  disabled={!editMode}
-                                  className={
-                                    isDarkMode
-                                      ? "bg-gray-700 text-white border-gray-600"
-                                      : ""
-                                  }
-                                />
-                              </Form.Item>
-                            </Col>
-                          </Row>
-                          <div className="flex justify-end mt-4">
-                            {!editMode ? (
-                              <Button
-                                onClick={handleEdit}
-                                icon={<EditOutlined />}
-                                type="primary"
-                                className="rounded-md"
-                              >
-                                {t("edit")}
-                              </Button>
-                            ) : (
-                              <>
-                                <Button
-                                  onClick={handleCancel}
-                                  className={`rounded-md mr-2 ${isDarkMode ? "text-white border-gray-600" : ""}`}
-                                >
-                                  {t("cancel")}
-                                </Button>
-                                <Button
-                                  type="primary"
-                                  htmlType="submit"
-                                  loading={loading}
-                                  icon={<SaveOutlined />}
-                                  className="rounded-md"
-                                >
-                                  {t("saveChanges")}
-                                </Button>
-                              </>
-                            )}
-                          </div>
-                        </Form>
+                      <div className="flex items-center gap-3 text-sm font-medium text-[var(--text-primary)]">
+                        <UserOutlined className="text-[var(--text-secondary)]" />
+                        <span>{t("nickname")}</span>
                       </div>
+                      <UiInput
+                        aria-label={t("nickname")}
+                        value={profileForm.nickname}
+                        placeholder={t("profilePage.notSet")}
+                        classNames={inputClassNames}
+                        onValueChange={(value) =>
+                          setProfileForm((current) => ({
+                            ...current,
+                            nickname: value,
+                          }))
+                        }
+                      />
+                      <div />
+
+                      <div className="flex items-center gap-3 text-sm font-medium text-[var(--text-primary)]">
+                        <WechatOutlined className="text-[var(--text-secondary)]" />
+                        <span>{t("wxid")}</span>
+                      </div>
+                      <UiInput
+                        aria-label={t("wxid")}
+                        value={profileForm.wxid}
+                        placeholder={t("profilePage.notSet")}
+                        classNames={inputClassNames}
+                        onValueChange={(value) =>
+                          setProfileForm((current) => ({
+                            ...current,
+                            wxid: value,
+                          }))
+                        }
+                      />
+                      <div />
                     </div>
-                  </Card>
-                </>
-              ),
-            },
-            {
-              key: "security",
-              label: (
-                <span>
-                  <LockOutlined className="mr-2" />
-                  {t("security")}
-                </span>
-              ),
-              children: (
-                <>
-                  <Card
-                    className={`shadow-lg overflow-hidden transition-all duration-300 ${
-                      isDarkMode
-                        ? "bg-gray-800 border-gray-700 text-gray-100"
-                        : "bg-white border-gray-100"
-                    }`}
-                    variant="borderless"
-                    style={{ borderRadius: "12px" }}
-                  >
-                    <Title
-                      level={4}
-                      className={`mb-2 ${isDarkMode ? "text-white" : "text-gray-800"}`}
-                    >
+                    <div className="profile-info-actions">
+                      <UiButton
+                        className="profile-save-button"
+                        isLoading={profileSaving}
+                        startContent={<SaveOutlined />}
+                        onPress={() => void saveProfile()}
+                      >
+                        {t("common.actions.save")}
+                      </UiButton>
+                    </div>
+                  </UiSectionCard>
+                </div>
+              </div>
+            ) : (
+              <div className="profile-security-panel">
+                <UiSectionCard className="profile-card profile-security-card">
+                  <div className="profile-security-inner">
+                    <div className="profile-security-icon">
+                      <SafetyOutlined />
+                    </div>
+                    <h2 className="profile-security-title">
                       {t("changePassword")}
-                    </Title>
-                    <Text
-                      className={`block mb-6 ${isDarkMode ? "text-gray-400" : "text-gray-600"}`}
-                    >
+                    </h2>
+                    <p className="profile-security-description">
                       {t("passwordDescription")}
-                    </Text>
+                    </p>
 
-                    <Form
-                      form={passwordForm}
-                      layout="vertical"
-                      onFinish={handleResetPassword}
-                      className="max-w-lg mx-auto"
+                    <div className="profile-security-form">
+                      <label className="text-sm font-semibold text-[var(--text-primary)]">
+                        {t("verificationCode")}
+                      </label>
+                      <UiInput
+                        aria-label={t("verificationCode")}
+                        value={passwordForm.code}
+                        isDisabled={isOfflineUser}
+                        classNames={inputClassNames}
+                        onValueChange={(value) =>
+                          setPasswordForm((current) => ({
+                            ...current,
+                            code: value,
+                          }))
+                        }
+                      />
+                      <UiButton
+                        className="h-12 rounded-[6.08px] border-[var(--accent)] px-4 text-sm font-semibold text-[var(--accent)]"
+                        isDisabled={isOfflineUser || passwordCountdown > 0}
+                        isLoading={sendingPasswordCode}
+                        startContent={<SendOutlined />}
+                        variant="bordered"
+                        onPress={() => void sendPasswordCode()}
+                      >
+                        {passwordCountdown > 0
+                          ? `${passwordCountdown}s`
+                          : t("getCode")}
+                      </UiButton>
+
+                      <label className="text-sm font-semibold text-[var(--text-primary)]">
+                        {t("newPassword")}
+                      </label>
+                      <div className="col-span-2">
+                        <UiInput
+                          aria-label={t("newPassword")}
+                          type="password"
+                          value={passwordForm.newPassword}
+                          isDisabled={isOfflineUser}
+                          classNames={inputClassNames}
+                          onValueChange={(value) =>
+                            setPasswordForm((current) => ({
+                              ...current,
+                              newPassword: value,
+                            }))
+                          }
+                        />
+                        <div className="mt-2 text-sm text-[var(--text-muted)]">
+                          {t("profilePage.password.hint")}
+                        </div>
+                      </div>
+
+                      <label className="text-sm font-semibold text-[var(--text-primary)]">
+                        {t("confirmPassword")}
+                      </label>
+                      <div className="col-span-2">
+                        <UiInput
+                          aria-label={t("confirmPassword")}
+                          type="password"
+                          value={passwordForm.confirmPassword}
+                          isDisabled={isOfflineUser}
+                          classNames={inputClassNames}
+                          onValueChange={(value) =>
+                            setPasswordForm((current) => ({
+                              ...current,
+                              confirmPassword: value,
+                            }))
+                          }
+                        />
+                      </div>
+                    </div>
+                    <UiButton
+                      className="profile-security-save-button"
+                      isDisabled={isOfflineUser}
+                      isLoading={resetPasswordLoading}
+                      startContent={<LockOutlined />}
+                      onPress={() => void submitPasswordReset()}
                     >
-                      <Form.Item name="email" hidden>
-                        <Input id="reset-password-email" />
-                      </Form.Item>
-
-                      <Form.Item name="verification_token" hidden>
-                        <Input />
-                      </Form.Item>
-
-                      <Form.Item
-                        label={
-                          <span
-                            className={`${isDarkMode ? "text-white" : "text-gray-700"}`}
-                          >
-                            {t("verificationCode")}
-                          </span>
-                        }
-                        required
-                      >
-                        <Row gutter={8}>
-                          <Col span={16}>
-                            <Form.Item
-                              name="code"
-                              noStyle
-                              rules={[
-                                {
-                                  required: true,
-                                  message: t("verificationCodeRequired"),
-                                },
-                                {
-                                  pattern: /^\d+$/,
-                                  message: t("verificationCodeFormat"),
-                                },
-                              ]}
-                            >
-                              <Input
-                                placeholder={t("enterVerificationCode")}
-                                className={
-                                  isDarkMode
-                                    ? "bg-gray-700 text-white border-gray-600"
-                                    : ""
-                                }
-                              />
-                            </Form.Item>
-                          </Col>
-                          <Col span={8}>
-                            <Button
-                              type="primary"
-                              loading={sendingCode}
-                              onClick={handleSendCode}
-                              disabled={countdown > 0}
-                              icon={<SendOutlined />}
-                              className="w-full"
-                            >
-                              {countdown > 0 ? `${countdown}s` : t("getCode")}
-                            </Button>
-                          </Col>
-                        </Row>
-                      </Form.Item>
-
-                      <Form.Item
-                        name="new_password"
-                        label={
-                          <span
-                            className={`${isDarkMode ? "text-white" : "text-gray-700"}`}
-                          >
-                            {t("newPassword")}
-                          </span>
-                        }
-                        rules={[
-                          { required: true, message: t("newPasswordRequired") },
-                          { min: 8, message: t("passwordLength") },
-                        ]}
-                      >
-                        <Input.Password
-                          placeholder={t("enterNewPassword")}
-                          className={
-                            isDarkMode
-                              ? "bg-gray-700 text-white border-gray-600"
-                              : ""
-                          }
-                        />
-                      </Form.Item>
-
-                      <Form.Item
-                        name="confirm_password"
-                        label={
-                          <span
-                            className={`${isDarkMode ? "text-white" : "text-gray-700"}`}
-                          >
-                            {t("confirmPassword")}
-                          </span>
-                        }
-                        dependencies={["new_password"]}
-                        rules={[
-                          {
-                            required: true,
-                            message: t("confirmPasswordRequired"),
-                          },
-                          ({ getFieldValue }) => ({
-                            validator(_, value) {
-                              if (
-                                !value ||
-                                getFieldValue("new_password") === value
-                              ) {
-                                return Promise.resolve();
-                              }
-                              return Promise.reject(
-                                new Error(t("passwordsMustMatch")),
-                              );
-                            },
-                          }),
-                        ]}
-                      >
-                        <Input.Password
-                          placeholder={t("enterConfirmPassword")}
-                          className={
-                            isDarkMode
-                              ? "bg-gray-700 text-white border-gray-600"
-                              : ""
-                          }
-                        />
-                      </Form.Item>
-
-                      <Form.Item className="mt-6">
-                        <Button
-                          type="primary"
-                          htmlType="submit"
-                          loading={resetPasswordLoading}
-                          icon={<LockOutlined />}
-                          className="w-full"
-                        >
-                          {t("updatePassword")}
-                        </Button>
-                      </Form.Item>
-                    </Form>
-                  </Card>
-                </>
-              ),
-            },
-          ]}
-        />
+                      {t("updatePassword")}
+                    </UiButton>
+                  </div>
+                </UiSectionCard>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
+
+      <UiModal
+        isOpen={emailModalOpen}
+        onOpenChange={setEmailModalOpen}
+        title={t("profilePage.emailChange.title")}
+        footer={
+          <div className="profile-email-modal-actions">
+            <UiButton
+              className="profile-email-modal-cancel"
+              variant="light"
+              onPress={() => setEmailModalOpen(false)}
+            >
+              {t("cancel")}
+            </UiButton>
+            <UiButton
+              className="profile-email-modal-confirm"
+              isLoading={emailChanging}
+              startContent={<SaveOutlined />}
+              onPress={() => void submitEmailChange()}
+            >
+              {t("profilePage.emailChange.confirm")}
+            </UiButton>
+          </div>
+        }
+      >
+        <div className="profile-email-modal">
+          <label
+            className="profile-email-modal-label"
+            htmlFor="profile-email-change-email"
+          >
+            {t("profilePage.emailChange.newEmail")}
+          </label>
+          <div className="profile-email-modal-field">
+            <UiInput
+              id="profile-email-change-email"
+              aria-label={t("profilePage.emailChange.newEmail")}
+              type="email"
+              value={emailForm.email}
+              classNames={inputClassNames}
+              startContent={<MailOutlined />}
+              onValueChange={(value) =>
+                setEmailForm((current) => ({ ...current, email: value }))
+              }
+            />
+          </div>
+
+          <label
+            className="profile-email-modal-label"
+            htmlFor="profile-email-change-code"
+          >
+            {t("verificationCode")}
+          </label>
+          <div className="profile-email-modal-code-row">
+            <UiInput
+              id="profile-email-change-code"
+              aria-label={t("verificationCode")}
+              value={emailForm.code}
+              classNames={inputClassNames}
+              onValueChange={(value) =>
+                setEmailForm((current) => ({ ...current, code: value }))
+              }
+            />
+            <UiButton
+              className="profile-email-modal-code-button"
+              isDisabled={emailCountdown > 0}
+              isLoading={sendingEmailCode}
+              startContent={<SendOutlined />}
+              onPress={() => void sendEmailChangeCode()}
+            >
+              {emailCountdown > 0 ? `${emailCountdown}s` : t("getCode")}
+            </UiButton>
+          </div>
+        </div>
+      </UiModal>
+
+      <UiModal
+        isOpen={subscriptionModalOpen}
+        onOpenChange={setSubscriptionModalOpen}
+        size="4xl"
+      >
+        <SubscriptionSettingsPanel
+          onClose={() => setSubscriptionModalOpen(false)}
+        />
+      </UiModal>
     </div>
   );
 };

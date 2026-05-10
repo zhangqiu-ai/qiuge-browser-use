@@ -22,8 +22,11 @@ interface CloudMeResponse {
   account: {
     id: string;
     email: string;
+    avatarUpdatedAt?: string | null;
     displayName?: string | null;
+    hasAvatar?: boolean;
     username?: string | null;
+    wechatId?: string | null;
     status: string;
   };
   memberships: Array<{
@@ -141,8 +144,15 @@ export class AuthRoutes {
         email: account.email,
         displayName:
           typeof account.displayName === "string" ? account.displayName : null,
+        hasAvatar: Boolean(account.hasAvatar),
         username:
           typeof account.username === "string" ? account.username : null,
+        wechatId:
+          typeof account.wechatId === "string" ? account.wechatId : null,
+        avatarUpdatedAt:
+          typeof account.avatarUpdatedAt === "string"
+            ? account.avatarUpdatedAt
+            : null,
         status: account.status,
       },
       memberships: memberships
@@ -509,6 +519,7 @@ export class AuthRoutes {
         cloud_synced_at: new Date(),
         email: cloudData.account.email,
         username: cloudData.account.username || cloudData.account.email,
+        wxid: cloudData.account.wechatId || null,
         nickname: displayName,
         is_active: cloudData.account.status === "active",
         is_admin: isOwner,
@@ -763,6 +774,17 @@ export class AuthRoutes {
           return null;
         }
       })();
+      const cloudProfileSnapshot = (() => {
+        if (!membershipCache?.offline_payload) return null;
+        try {
+          const payload = JSON.parse(membershipCache.offline_payload);
+          return payload?.account && typeof payload.account === "object"
+            ? payload.account
+            : null;
+        } catch {
+          return null;
+        }
+      })();
 
       // 直接返回用户信息，匹配前端期望的 UserInfo 结构
       res.json({
@@ -777,7 +799,9 @@ export class AuthRoutes {
         is_admin: user.is_admin,
         username: user.username || "",
         wxid: user.wxid || null,
-        has_avatar: Boolean((user as any).avatar),
+        has_avatar: Boolean(
+          (user as any).avatar || cloudProfileSnapshot?.hasAvatar,
+        ),
         nickname: user.nickname || null,
         employee_id: user.employee_id || null,
         role_id: (user as any).role_id || null,
