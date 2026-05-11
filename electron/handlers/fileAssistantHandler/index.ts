@@ -2285,11 +2285,7 @@ export class FileAssistantHandler {
       accountId,
       quotaContext?.limits,
     ).find((item) => item.key === quotaKey);
-    if (!snapshot || snapshot.remaining < amount) {
-      throw new Error(
-        `${direction === "upload" ? "上传" : "下载"}额度不足：需要 ${amount} 个文件，今日剩余 ${snapshot?.remaining ?? 0} 个`,
-      );
-    }
+    if (!snapshot) return;
 
     const usage = this.readQuotaUsage();
     const accountUsage = usage[accountId] || {};

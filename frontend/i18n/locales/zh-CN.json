@@ -285,6 +285,13 @@
       "description": "当前是离线免登录模式，AI 对话、翻译和图片生成需要联网登录后才能使用。",
       "login": "去登录"
     },
+    "modelUnavailable": {
+      "eyebrow": "AI 模型未启用",
+      "title": "开通通用 AI 或配置自有模型",
+      "description": "当前没有可用模型，开通通用 AI 后可直接使用对话、翻译和图片生成；也可以在设置中启用自有 Provider。",
+      "subscribe": "开通通用 AI",
+      "configure": "配置自有模型"
+    },
     "quota": {
       "label": "今日额度",
       "exceeded": "{{label}}今日额度已用完（上限 {{limit}}）"
@@ -853,6 +860,9 @@
         "download": "下载",
         "uploadTask": "正在上传 {{name}} 到远程主机",
         "downloadTask": "下载 {{name}} 从远程主机",
+        "preparing": "准备中",
+        "preparingUploadSummary": "正在准备上传 {{count}} 个文件...",
+        "preparingDownloadSummary": "正在准备下载 {{count}} 个文件...",
         "currentUploadSummary": "正在上传 {{count}} 个文件到远端...",
         "currentDownloadSummary": "正在下载 {{count}} 个文件到本地...",
         "cancelTransfer": "取消传输",

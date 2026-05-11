@@ -45,6 +45,7 @@ import {
   AI_MODEL_SETTINGS_KEY,
   DEFAULT_AI_MODEL_SETTINGS,
 } from "../../config/aiProviders";
+import { UiButton, UiModal } from "../../components/ui";
 import {
   AI_ASSISTANT_ATTACHMENT_MAX_BYTES,
   AI_ASSISTANT_ATTACHMENT_MAX_COUNT,
@@ -100,6 +101,7 @@ import {
   MANAGED_GENERAL_PROVIDER_ID,
   isActiveSubscription,
 } from "../../utils/subscription";
+import { SubscriptionSettingsPanel } from "../Settings/SubscriptionSettingsPanel";
 import type {
   AiAsset,
   AiChatMessage,
@@ -377,6 +379,7 @@ export const AIAssistant = ({
   });
   const [isResizingSidebar, setIsResizingSidebar] = useState(false);
   const [managedQuota, setManagedQuota] = useState<CloudQuotaSnapshot[]>([]);
+  const [subscriptionModalOpen, setSubscriptionModalOpen] = useState(false);
 
   const pendingAssistantRef = useRef<AiMessage | null>(null);
   const currentConversationRef = useRef<AiConversation | null>(null);
@@ -1004,6 +1007,8 @@ export const AIAssistant = ({
       })
       .filter((group) => group.options.length > 0);
   }, [hasManagedGeneralAi, mode, settings.providers, t]);
+
+  const hasNoEnabledModel = !hasManagedGeneralAi && modelOptions.length === 0;
 
   const selectedModelValue = hasManagedGeneralAi
     ? `${MANAGED_GENERAL_PROVIDER_ID}::${MANAGED_GENERAL_MODEL}`
@@ -2049,6 +2054,9 @@ export const AIAssistant = ({
 
   const submitPrompt = useCallback(
     async (overridePrompt?: string) => {
+      if (hasNoEnabledModel) {
+        return;
+      }
       if (workspaceMode === "translation") {
         await submitTranslation(overridePrompt);
         return;
@@ -2230,6 +2238,7 @@ export const AIAssistant = ({
       draft,
       ensureManagedQuotaAvailable,
       failAssistantRun,
+      hasNoEnabledModel,
       hasManagedGeneralAi,
       isCurrentConversationRunning,
       navigate,
@@ -3570,6 +3579,7 @@ export const AIAssistant = ({
           isCurrentConversationRunning={isCurrentConversationRunning}
           isRegeneratingMessage={isRegeneratingMessage}
           draft={draft}
+          isComposerDisabled={hasNoEnabledModel}
           selectedModelValue={selectedModelValue}
           managedGeneralMode={hasManagedGeneralAi}
           quotaItems={managedQuotaItems}
@@ -3628,6 +3638,39 @@ export const AIAssistant = ({
           onImagePreview={openImageViewer}
         />
       </div>
+
+      {hasNoEnabledModel && !isOfflineUser ? (
+        <div className="ai-model-unavailable-blocker" role="status">
+          <div className="ai-model-unavailable-blocker__panel">
+            <span className="ai-model-unavailable-blocker__eyebrow">
+              {t("aiAssistant.modelUnavailable.eyebrow")}
+            </span>
+            <strong>{t("aiAssistant.modelUnavailable.title")}</strong>
+            <span>{t("aiAssistant.modelUnavailable.description")}</span>
+            <div className="ai-model-unavailable-blocker__actions">
+              <UiButton
+                className="ai-model-unavailable-blocker__primary"
+                onPress={() => setSubscriptionModalOpen(true)}
+              >
+                {t("aiAssistant.modelUnavailable.subscribe")}
+              </UiButton>
+              <UiButton
+                className="ai-model-unavailable-blocker__secondary"
+                variant="bordered"
+                onPress={() =>
+                  navigate(config.routeKeys.settings.path, {
+                    state: {
+                      settingsCategory: "ai",
+                    },
+                  })
+                }
+              >
+                {t("aiAssistant.modelUnavailable.configure")}
+              </UiButton>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {isOfflineUser ? (
         <div className="ai-network-blocker" role="status">
@@ -3745,6 +3788,16 @@ export const AIAssistant = ({
           onSaveEditedImage={replacePendingImageFromEditor}
         />
       ) : null}
+
+      <UiModal
+        isOpen={subscriptionModalOpen}
+        onOpenChange={setSubscriptionModalOpen}
+        size="4xl"
+      >
+        <SubscriptionSettingsPanel
+          onClose={() => setSubscriptionModalOpen(false)}
+        />
+      </UiModal>
     </div>
   );
 };

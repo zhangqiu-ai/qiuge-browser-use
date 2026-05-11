@@ -44,7 +44,8 @@ npm run serve
 - Cloudflare Pages 构建命令：`npm run build`
 - Cloudflare Pages 输出目录：`build`
 - 自定义域名：`qiugeapp.zhangqiu.pro`
-- Windows 安装包下载仍使用国内服务器存储桶，不随官网静态站点一起托管。
+- Windows 安装包下载使用 Cloudflare R2 自定义域名
+  `https://download.qiugeapp.zhangqiu.pro/qiuge-helper/`，不随官网静态站点一起托管。
 - 后台管理页仍由 Docusaurus 静态站点承载，但公共官网导航和页脚不暴露入口；运营人员直接访问 `/admin` 并通过平台账号 + Cloud admin token 登录，可在账号分区调整账号类型、单账号模块授权覆盖和账号额度覆盖。
 
 ## 版本与内容来源
@@ -60,10 +61,10 @@ npm run serve
 
 - 中文为默认语言，英文站点保持完整镜像
 - Windows 下载是首页主 CTA
-- Windows 安装包仍托管在 HTTP 国内服务器存储桶；官网主按钮优先进入
+- Windows 安装包托管在 Cloudflare R2；官网主按钮优先进入
   `/download/windows?version=<version>` 这个同源 HTTPS Pages Function 中转页。
-  中转页在当前标签页跳转到原始安装包直链，并同时展示复制链接与手动打开入口。
-- 下载页必须保留兜底面板：如果中转下载未开始，展示原始 HTTP 直链、复制按钮和
+  中转页在当前标签页跳转到 R2 安装包直链，并同时展示复制链接与手动打开入口。
+- 下载页必须保留兜底面板：如果中转下载未开始，展示 R2 HTTPS 直链、复制按钮和
   手动打开入口。
 - 前台和后台必须明确区分：前台不能出现后台入口或管理控件，后台使用独立全屏控制台布局。
 - 若主仓库版本变化，需同步确认：

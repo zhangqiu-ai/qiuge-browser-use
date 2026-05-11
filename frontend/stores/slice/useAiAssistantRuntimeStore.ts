@@ -196,6 +196,11 @@ const finishImageRun = async (streamId: string, event: Record<string, any>) => {
   if (!run) return;
 
   let asset: AiAsset | null = null;
+  const revisedPrompt =
+    typeof event.revisedPrompt === "string" ? event.revisedPrompt.trim() : "";
+  const originalPrompt = (run.prompt || "").trim();
+  const assistantContent =
+    revisedPrompt && revisedPrompt !== originalPrompt ? revisedPrompt : "";
   if (event.imageBase64) {
     const mimeType = event.mimeType || "image/png";
     const blob = base64ToBlob(String(event.imageBase64), mimeType);
@@ -208,14 +213,17 @@ const finishImageRun = async (streamId: string, event: Record<string, any>) => {
       prompt: run.prompt,
       provider_id: run.providerId,
       model: run.model,
-      metadata: { revisedPrompt: event.revisedPrompt },
+      metadata: revisedPrompt ? { revisedPrompt } : {},
     });
   }
 
   await aiApi.updateMessage(run.assistantMessageId, {
-    content: event.revisedPrompt || run.prompt || "",
+    content: assistantContent,
     status: "completed",
-    metadata: asset ? { assetIds: [asset.id] } : { imageUrl: event.imageUrl },
+    metadata: {
+      ...(asset ? { assetIds: [asset.id] } : { imageUrl: event.imageUrl }),
+      ...(revisedPrompt ? { revisedPrompt } : {}),
+    },
   });
   await updateRunUsage(run, "completed");
   markRunCompleted(streamId);

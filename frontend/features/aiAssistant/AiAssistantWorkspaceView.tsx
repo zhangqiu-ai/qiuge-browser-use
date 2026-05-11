@@ -85,6 +85,7 @@ type AiAssistantWorkspaceViewProps = {
   isCurrentConversationRunning: boolean;
   isRegeneratingMessage?: boolean;
   draft: string;
+  isComposerDisabled?: boolean;
   selectedModelValue: string;
   managedGeneralMode?: boolean;
   quotaItems?: DailyQuotaSnapshot[];
@@ -160,6 +161,7 @@ export const AiAssistantWorkspaceView = ({
   isCurrentConversationRunning,
   isRegeneratingMessage = false,
   draft,
+  isComposerDisabled = false,
   selectedModelValue,
   managedGeneralMode = false,
   quotaItems = [],
@@ -221,15 +223,23 @@ export const AiAssistantWorkspaceView = ({
   const canUseQuote = enableQuote && !isTranslationMode;
   const canUseEdit = enableEdit && !isTranslationMode;
   const canUseRegenerate = enableRegenerate && !isTranslationMode;
+  const canInteractWithComposer = !isComposerDisabled;
 
   const composerField = (
     <div
-      className="ai-assistant-composer__field"
-      onClick={() => composerInputRef.current?.focus()}
+      className={`ai-assistant-composer__field${
+        isComposerDisabled ? " is-disabled" : ""
+      }`}
+      onClick={() => {
+        if (canInteractWithComposer) {
+          composerInputRef.current?.focus();
+        }
+      }}
     >
       <TextArea
         ref={composerInputRef as RefObject<TextAreaRef>}
         value={draft}
+        disabled={isComposerDisabled}
         autoSize={{ minRows: 2, maxRows: 4 }}
         placeholder={
           isTranslationMode
@@ -241,7 +251,7 @@ export const AiAssistantWorkspaceView = ({
         onChange={(event) => onDraftChange(event.target.value)}
         onPaste={onComposerPaste}
         onPressEnter={(event) => {
-          if (!event.shiftKey) {
+          if (!event.shiftKey && canInteractWithComposer) {
             event.preventDefault();
             void onSubmitPrompt();
           }
@@ -707,6 +717,7 @@ export const AiAssistantWorkspaceView = ({
             type="file"
             accept="image/*"
             multiple
+            disabled={isComposerDisabled}
             onChange={onAttachmentInputChange}
           />
           {quotedMessage && canUseQuote ? (
@@ -875,6 +886,7 @@ export const AiAssistantWorkspaceView = ({
                   <button
                     type="button"
                     className="ai-assistant-composer__tool"
+                    disabled={isComposerDisabled}
                     onClick={
                       item.key === "attach"
                         ? () => attachmentInputRef.current?.click()
@@ -924,6 +936,7 @@ export const AiAssistantWorkspaceView = ({
                         providerName.includes(keyword)
                       );
                     }}
+                    disabled={isComposerDisabled}
                     onChange={(_, option) => {
                       const selectedOption = Array.isArray(option)
                         ? option[0]
@@ -962,6 +975,7 @@ export const AiAssistantWorkspaceView = ({
                       value as TranslationTargetLanguage,
                     );
                   }}
+                  disabled={isComposerDisabled}
                 />
               </div>
             )}
@@ -993,6 +1007,7 @@ export const AiAssistantWorkspaceView = ({
                 <button
                   type="button"
                   className="ai-assistant-composer__send is-danger"
+                  disabled={isComposerDisabled}
                   onClick={() => void onStopStream()}
                   aria-label={t("common.actions.stop")}
                 >
@@ -1003,6 +1018,7 @@ export const AiAssistantWorkspaceView = ({
                 <button
                   type="button"
                   className="ai-assistant-composer__send ai-assistant-composer__send--submit"
+                  disabled={isComposerDisabled}
                   onClick={() => void onSubmitPrompt()}
                   aria-label={
                     isTranslationMode

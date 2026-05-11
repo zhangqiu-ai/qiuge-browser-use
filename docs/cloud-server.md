@@ -37,7 +37,7 @@
 - `POST /api/cloud/ai/credential-leases`：订阅用户按 `chat`、`translation` 或 `image` 能力领取短期平台 Key 租约。
 - `POST /api/cloud/ai/usage-reports`：上报 AI usage。
 - `GET /api/cloud/quota`：返回当前账号的有效每日额度、今日已用、剩余量和北京时间重置时间。
-- `POST /api/cloud/quota/reservations`：按 `quotaKey` 和 `amount` 扣减当前账号额度，局域网助手在线入队前使用。
+- `POST /api/cloud/quota/reservations`：按 `quotaKey` 和 `amount` 扣减当前账号额度；AI 能力用于执行前校验，局域网助手仅在本地传输完成后静默上报实际完成文件数。
 - `GET /api/cloud/admin/overview`：返回后台总览指标、近期租约、近期用量、设备和审计日志，需要 `x-qiuge-admin-token`。
 - `GET/PATCH /api/cloud/admin/accounts/:id?`：查看和更新平台账号显示名、用户名、状态、账号类型和单账号模块授权覆盖，需要 `x-qiuge-admin-token`。
 - `GET/POST/PATCH /api/cloud/admin/workspaces/:id?`：查看、创建和更新工作台，需要 `x-qiuge-admin-token`。
@@ -176,7 +176,7 @@ Provider Key 池支持更细颗粒度的运营字段：
 - `lan_upload`：局域网上传，默认 200 个文件/天。
 - `lan_download`：局域网下载，默认 200 个文件/天。
 
-Worker 使用 `quota_policy` 保存全局默认额度，`account_quota_policy` 保存账号覆盖额度，`quota_usage` 按 `account_id + quota_key + date` 记录今日已用。AI Key 租约在签发前按能力扣减 `ai_chat`、`ai_translation` 或 `ai_image`；局域网助手在线入队前通过 `/api/cloud/quota/reservations` 按实际展开的文件数扣减 `lan_upload` 或 `lan_download`。调用方传入 `sourceEventId` 时，Worker 先写入唯一事件记录再扣减额度，避免同一 AI 流或同一批局域网传输重试时重复扣减。后台修改全局或账号额度都会写入 `admin_audit_log`。
+Worker 使用 `quota_policy` 保存全局默认额度，`account_quota_policy` 保存账号覆盖额度，`quota_usage` 按 `account_id + quota_key + date` 记录今日已用。AI Key 租约在签发前按能力扣减 `ai_chat`、`ai_translation` 或 `ai_image`；局域网助手上传和下载属于本地传输能力，不在点击或入队前做云端阻断校验，传输完成后再通过 `/api/cloud/quota/reservations` 按实际完成文件数静默同步 `lan_upload` 或 `lan_download` 用量。调用方传入 `sourceEventId` 时，Worker 先写入唯一事件记录再扣减额度，避免同一 AI 流或同一批局域网传输重试时重复扣减。后台修改全局或账号额度都会写入 `admin_audit_log`。
 
 ## 本地命令
 

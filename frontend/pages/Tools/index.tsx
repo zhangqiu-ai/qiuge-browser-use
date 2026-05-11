@@ -60,11 +60,7 @@ import {
 } from "@ant-design/icons";
 import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import {
-  CloudApiError,
-  cloudAuthApi,
-  type CloudQuotaSnapshot,
-} from "../../api";
+import { cloudAuthApi, type CloudQuotaSnapshot } from "../../api";
 import { rendererIpc } from "../../ipc";
 import { fileAssistantIpc } from "../../ipc/fileAssistantIpc";
 import { useAuthStore, useToolsStore } from "../../stores";
@@ -405,14 +401,26 @@ type FileSyncDiffMaps = {
 };
 type TransferAnimationSummary = {
   direction: TransferQueueItem["direction"];
-  rootItemId: string;
+  phase: "preparing" | "running";
+  rootItemId?: string;
   count: number;
   progress: number;
   transferredBytes: number;
   totalBytes?: number;
 };
+type PendingTransferFeedback = {
+  id: string;
+  direction: TransferQueueItem["direction"];
+  count: number;
+  createdAt: string;
+};
 
 const FILE_SYNC_DIFF_TOLERANCE_MS = 60 * 1000;
+
+const createTransferFeedbackId = () =>
+  typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `transfer-feedback-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
 const parseEntryModifiedAt = (value?: string) => {
   if (!value) {
@@ -563,18 +571,47 @@ const getTransferRootItem = (
   return rootItem;
 };
 
+const countCompletedTransferFilesForRoot = (
+  rootItem: TransferQueueItem,
+  queueItems: TransferQueueItem[],
+  itemById: Map<string, TransferQueueItem>,
+) => {
+  if (rootItem.itemType === "file") {
+    return rootItem.status === "completed" ? 1 : 0;
+  }
+
+  return queueItems.filter((item) => {
+    if (item.itemType !== "file" || item.status !== "completed") {
+      return false;
+    }
+    return getTransferRootItem(item, itemById).id === rootItem.id;
+  }).length;
+};
+
 const buildTransferAnimationSummary = (
   queueItems: TransferQueueItem[],
+  pendingFeedback?: PendingTransferFeedback | null,
 ): TransferAnimationSummary | null => {
   const itemById = new Map(queueItems.map((item) => [item.id, item] as const));
   const runningItems = queueItems.filter((item) => item.status === "running");
+  const pendingItems = queueItems.filter((item) => item.status === "pending");
+  const activeItems = runningItems.length ? runningItems : pendingItems;
 
-  if (!runningItems.length) {
-    return null;
+  if (!activeItems.length) {
+    if (!pendingFeedback) {
+      return null;
+    }
+    return {
+      direction: pendingFeedback.direction,
+      phase: "preparing",
+      count: pendingFeedback.count,
+      progress: 0,
+      transferredBytes: 0,
+    };
   }
 
   const rootById = new Map<string, TransferQueueItem>();
-  runningItems.forEach((item) => {
+  activeItems.forEach((item) => {
     const rootItem = getTransferRootItem(item, itemById);
     rootById.set(rootItem.id, rootItem);
   });
@@ -619,6 +656,7 @@ const buildTransferAnimationSummary = (
 
   return {
     direction: activeRoot.direction,
+    phase: runningItems.length ? "running" : "preparing",
     rootItemId: activeRoot.id,
     count: Math.max(1, activeRoots.length),
     progress,
@@ -815,8 +853,10 @@ const findLanQuota = (
   key: DailyQuotaBucketKey,
 ) => quotas.find((quota) => quota.key === key);
 
-const makeLanQuotaEventId = (key: DailyQuotaBucketKey) =>
-  `${key}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+const makeCompletedLanQuotaEventId = (
+  key: DailyQuotaBucketKey,
+  transferId: string,
+) => `${key}-completed-${transferId}`;
 
 const normalizeSearchTokens = (keyword: string) =>
   keyword.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -1430,6 +1470,8 @@ export const Tools = () => {
     null,
   );
   const [queueItems, setQueueItems] = useState<TransferQueueItem[]>([]);
+  const [pendingTransferFeedback, setPendingTransferFeedback] =
+    useState<PendingTransferFeedback | null>(null);
   const [lanQuota, setLanQuota] = useState<
     FileAssistantTransferQuotaSnapshot[]
   >([]);
@@ -1825,9 +1867,9 @@ export const Tools = () => {
   const transferAnimationSummary = useMemo(
     () =>
       activeTool === "lan-assistant"
-        ? buildTransferAnimationSummary(queueItems)
+        ? buildTransferAnimationSummary(queueItems, pendingTransferFeedback)
         : null,
-    [activeTool, queueItems],
+    [activeTool, pendingTransferFeedback, queueItems],
   );
   const lanQuotaBadges = useMemo(
     () =>
@@ -2531,6 +2573,23 @@ export const Tools = () => {
     }
   }, []);
 
+  const loadLocalLanQuota = useCallback(
+    async (limits = lanQuotaLimitsRef.current) => {
+      try {
+        const snapshots = await fileAssistantIpc.getTransferQuota(
+          cloudAccountId,
+          limits,
+        );
+        setLanQuota(snapshots);
+        return snapshots;
+      } catch (error) {
+        console.warn("Failed to load LAN transfer quota:", error);
+        return [];
+      }
+    },
+    [cloudAccountId],
+  );
+
   const refreshLanQuota = useCallback(async () => {
     let limits = lanQuotaLimitsRef.current;
     if (cloudToken) {
@@ -2543,66 +2602,30 @@ export const Tools = () => {
       }
     }
 
-    try {
-      const snapshots = await fileAssistantIpc.getTransferQuota(
-        cloudAccountId,
-        limits,
-      );
-      setLanQuota(snapshots);
-      return snapshots;
-    } catch (error) {
-      console.warn("Failed to load LAN transfer quota:", error);
-      return [];
-    }
-  }, [cloudAccountId, cloudToken]);
+    return loadLocalLanQuota(limits);
+  }, [cloudToken, loadLocalLanQuota]);
 
-  const assertLocalLanQuota = useCallback(
-    (quotaKey: DailyQuotaBucketKey, amount: number) => {
-      if (amount <= 0) return true;
-      const quota = findLanQuota(lanQuota, quotaKey);
-      if (!quota || quota.remaining >= amount) return true;
-      message.warning(
-        t("tools.fileAssistant.quota.exceeded", {
-          label: quota.label,
-          need: amount,
-          remaining: quota.remaining,
-        }),
-      );
-      return false;
-    },
-    [lanQuota, t],
-  );
-
-  const reserveCloudLanQuota = useCallback(
-    async (quotaKey: DailyQuotaBucketKey, amount: number) => {
-      if (amount <= 0) return true;
-      if (!assertLocalLanQuota(quotaKey, amount)) return false;
-      if (!cloudToken) return true;
+  const reportCompletedLanQuotaUsage = useCallback(
+    async (
+      quotaKey: DailyQuotaBucketKey,
+      amount: number,
+      sourceEventId: string,
+    ) => {
+      if (!cloudToken || amount <= 0) return;
 
       try {
         await cloudAuthApi.reserveQuota(cloudToken, {
           quotaKey,
           amount,
-          sourceEventId: makeLanQuotaEventId(quotaKey),
+          sourceEventId,
         });
-        return true;
       } catch (error) {
-        if (error instanceof CloudApiError && error.status === 429) {
-          message.warning(
-            error.message ||
-              t("tools.fileAssistant.quota.cloudExceeded", { amount }),
-          );
-          void refreshLanQuota();
-          return false;
-        }
-        console.warn(
-          "Cloud LAN quota reservation failed, using local quota.",
-          error,
-        );
-        return true;
+        console.warn("Failed to silently sync completed LAN quota:", error);
+      } finally {
+        void loadLocalLanQuota();
       }
     },
-    [assertLocalLanQuota, cloudToken, refreshLanQuota, t],
+    [cloudToken, loadLocalLanQuota],
   );
 
   const buildLanQuotaContext = useCallback(
@@ -2612,6 +2635,37 @@ export const Tools = () => {
     }),
     [cloudAccountId],
   );
+
+  const startTransferFeedback = useCallback(
+    (direction: TransferQueueItem["direction"], count: number) => {
+      const feedback: PendingTransferFeedback = {
+        id: createTransferFeedbackId(),
+        direction,
+        count: Math.max(1, count),
+        createdAt: new Date().toISOString(),
+      };
+      setPendingTransferFeedback(feedback);
+      return feedback.id;
+    },
+    [],
+  );
+
+  const updateTransferFeedbackCount = useCallback(
+    (feedbackId: string, count: number) => {
+      setPendingTransferFeedback((current) =>
+        current?.id === feedbackId
+          ? { ...current, count: Math.max(1, count) }
+          : current,
+      );
+    },
+    [],
+  );
+
+  const clearTransferFeedback = useCallback((feedbackId: string) => {
+    setPendingTransferFeedback((current) =>
+      current?.id === feedbackId ? null : current,
+    );
+  }, []);
 
   useEffect(() => {
     if (activeTool !== "lan-assistant") return;
@@ -3058,6 +3112,7 @@ export const Tools = () => {
 
   useEffect(() => {
     const previousState = previousQueueStateRef.current;
+    const itemById = new Map(queueItems.map((item) => [item.id, item]));
     const nextState = Object.fromEntries(
       queueItems.map((item) => [
         item.id,
@@ -3088,6 +3143,26 @@ export const Tools = () => {
     });
 
     previousQueueStateRef.current = nextState;
+
+    completedRootItems
+      .filter((item) => {
+        const previous = previousState[item.id];
+        return previous?.status && previous.status !== "completed";
+      })
+      .forEach((item) => {
+        const quotaKey: DailyQuotaBucketKey =
+          item.direction === "upload" ? "lan_upload" : "lan_download";
+        const amount = countCompletedTransferFilesForRoot(
+          item,
+          queueItems,
+          itemById,
+        );
+        void reportCompletedLanQuotaUsage(
+          quotaKey,
+          amount,
+          makeCompletedLanQuotaEventId(quotaKey, item.id),
+        );
+      });
 
     if (!completedRootItems.length || isTransferRefreshRunningRef.current) {
       return;
@@ -3131,6 +3206,7 @@ export const Tools = () => {
     loadLocal,
     loadRemote,
     queueItems,
+    reportCompletedLanQuotaUsage,
   ]);
 
   const handleTrustRequest = useCallback(
@@ -4201,21 +4277,22 @@ export const Tools = () => {
         options?.targetDirectory ||
         localPathRef.current ||
         activeSite.localPath;
+      const feedbackId = startTransferFeedback(
+        "download",
+        normalizedEntries.length,
+      );
       try {
         const inspection = await fileAssistantIpc.inspectDownloadConflicts(
           activeSite,
           normalizedEntries,
           targetDirectory,
         );
+        updateTransferFeedbackCount(feedbackId, inspection.fileCount);
         const resolution = await resolveTransferConflictResolution(
           inspection.conflicts,
         );
         if (inspection.conflicts.length > 0 && resolution === null) {
-          return false;
-        }
-        if (
-          !(await reserveCloudLanQuota("lan_download", inspection.fileCount))
-        ) {
+          clearTransferFeedback(feedbackId);
           return false;
         }
 
@@ -4226,7 +4303,10 @@ export const Tools = () => {
           resolution || undefined,
           buildLanQuotaContext(),
         );
+        await loadQueue();
+        clearTransferFeedback(feedbackId);
       } catch (error) {
+        clearTransferFeedback(feedbackId);
         message.error(
           error instanceof Error
             ? error.message
@@ -4234,8 +4314,7 @@ export const Tools = () => {
         );
         return false;
       }
-      await loadQueue();
-      void refreshLanQuota();
+      void loadLocalLanQuota();
       if (!options?.silentSuccess) {
         message.success(t("tools.fileAssistant.messages.queueCreated"));
       }
@@ -4244,12 +4323,14 @@ export const Tools = () => {
     [
       activeSite,
       buildLanQuotaContext,
+      clearTransferFeedback,
       connectionState?.connected,
+      loadLocalLanQuota,
       loadQueue,
-      refreshLanQuota,
-      reserveCloudLanQuota,
       resolveTransferConflictResolution,
+      startTransferFeedback,
       t,
+      updateTransferFeedbackCount,
     ],
   );
 
@@ -4279,19 +4360,19 @@ export const Tools = () => {
         options?.targetDirectory ||
         remotePathRef.current ||
         activeSite.remotePath;
+      const feedbackId = startTransferFeedback("upload", sourcePaths.length);
       try {
         const inspection = await fileAssistantIpc.inspectUploadConflicts(
           activeSite,
           sourcePaths,
           targetDirectory,
         );
+        updateTransferFeedbackCount(feedbackId, inspection.fileCount);
         const resolution = await resolveTransferConflictResolution(
           inspection.conflicts,
         );
         if (inspection.conflicts.length > 0 && resolution === null) {
-          return false;
-        }
-        if (!(await reserveCloudLanQuota("lan_upload", inspection.fileCount))) {
+          clearTransferFeedback(feedbackId);
           return false;
         }
 
@@ -4302,7 +4383,10 @@ export const Tools = () => {
           resolution || undefined,
           buildLanQuotaContext(),
         );
+        await loadQueue();
+        clearTransferFeedback(feedbackId);
       } catch (error) {
+        clearTransferFeedback(feedbackId);
         message.error(
           error instanceof Error
             ? error.message
@@ -4310,8 +4394,7 @@ export const Tools = () => {
         );
         return false;
       }
-      await loadQueue();
-      void refreshLanQuota();
+      void loadLocalLanQuota();
       if (!options?.silentSuccess) {
         message.success(t("tools.fileAssistant.messages.queueCreated"));
       }
@@ -4320,12 +4403,14 @@ export const Tools = () => {
     [
       activeSite,
       buildLanQuotaContext,
+      clearTransferFeedback,
       connectionState?.connected,
+      loadLocalLanQuota,
       loadQueue,
-      refreshLanQuota,
-      reserveCloudLanQuota,
       resolveTransferConflictResolution,
+      startTransferFeedback,
       t,
+      updateTransferFeedbackCount,
     ],
   );
 
@@ -7271,13 +7356,20 @@ export const Tools = () => {
 
   const getTransferSummaryText = (summary: TransferAnimationSummary) =>
     t(
-      summary.direction === "upload"
-        ? "tools.fileAssistant.queue.currentUploadSummary"
-        : "tools.fileAssistant.queue.currentDownloadSummary",
+      summary.phase === "preparing"
+        ? summary.direction === "upload"
+          ? "tools.fileAssistant.queue.preparingUploadSummary"
+          : "tools.fileAssistant.queue.preparingDownloadSummary"
+        : summary.direction === "upload"
+          ? "tools.fileAssistant.queue.currentUploadSummary"
+          : "tools.fileAssistant.queue.currentDownloadSummary",
       { count: summary.count },
     );
 
   const getTransferProgressText = (summary: TransferAnimationSummary) => {
+    if (summary.phase === "preparing") {
+      return t("tools.fileAssistant.queue.preparing");
+    }
     if (!summary.totalBytes) {
       return `${summary.progress}%`;
     }
@@ -7288,6 +7380,9 @@ export const Tools = () => {
   const handleCancelTransferSummary = async (
     summary: TransferAnimationSummary,
   ) => {
+    if (!summary.rootItemId) {
+      return;
+    }
     await fileAssistantIpc.cancelQueueItem(summary.rootItemId);
     await loadQueue();
   };
@@ -7314,7 +7409,7 @@ export const Tools = () => {
 
   const renderTransferAnimation = (summary: TransferAnimationSummary) => (
     <div
-      className={`tools-proto-transfer-float tools-proto-transfer-float--${summary.direction}`}
+      className={`tools-proto-transfer-float tools-proto-transfer-float--${summary.direction} tools-proto-transfer-float--${summary.phase}`}
       role="status"
       aria-live="polite"
     >
@@ -9620,7 +9715,7 @@ export const Tools = () => {
                 </div>
               ) : null}
 
-              {transferAnimationSummary ? (
+              {transferAnimationSummary?.phase === "running" ? (
                 <button
                   type="button"
                   className="tools-proto-text-button tools-proto-text-button--danger tools-proto-queue__cancel"

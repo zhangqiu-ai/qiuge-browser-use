@@ -285,6 +285,13 @@
       "description": "You are using offline access. AI chat, translation, and image generation require an online sign-in.",
       "login": "Sign in"
     },
+    "modelUnavailable": {
+      "eyebrow": "No AI model enabled",
+      "title": "Subscribe to General AI or configure your own model",
+      "description": "No model is available right now. Subscribe to General AI to use chat, translation, and image generation, or enable your own provider in Settings.",
+      "subscribe": "Subscribe to General AI",
+      "configure": "Configure models"
+    },
     "quota": {
       "label": "Daily quota",
       "exceeded": "{{label}} quota is used up today (limit {{limit}})"
@@ -853,6 +860,9 @@
         "download": "Download",
         "uploadTask": "Uploading {{name}} to remote host",
         "downloadTask": "Downloading {{name}} from remote host",
+        "preparing": "Preparing",
+        "preparingUploadSummary": "Preparing {{count}} upload item(s)...",
+        "preparingDownloadSummary": "Preparing {{count}} download item(s)...",
         "currentUploadSummary": "Uploading {{count}} item(s) to remote...",
         "currentDownloadSummary": "Downloading {{count}} item(s) to local...",
         "cancelTransfer": "Cancel Transfer",
