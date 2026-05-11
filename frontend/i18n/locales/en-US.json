@@ -927,8 +927,13 @@
         "renameFailed": "Rename failed",
         "droppedPathUnavailable": "{{count}} dropped entries could not expose a local path and were skipped",
         "confirmDelete": "Delete the selected {{count}} entries?",
+        "deleteFailed": "Delete failed",
         "confirmRemoteDeleteTitle": "Delete Remote Shared Files",
         "confirmRemoteDelete": "Remote files are shared. Deleting them can affect other users. Delete the selected {{count}} entries?",
+        "confirmRemoteDeleteKeyword": "删除",
+        "confirmRemoteDeleteInstruction": "Type “{{keyword}}” to enable deletion.",
+        "confirmRemoteDeleteInputLabel": "Delete confirmation text",
+        "confirmRemoteDeletePlaceholder": "Type {{keyword}}",
         "confirmRemoteMoveTitle": "Move Remote Shared Files",
         "confirmRemoteMove": "Remote files are shared. Moving them can change paths used by other users. Move the selected {{count}} entries?",
         "noHost": "Host not set"

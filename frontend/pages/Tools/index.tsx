@@ -64,6 +64,7 @@ import { cloudAuthApi, type CloudQuotaSnapshot } from "../../api";
 import { rendererIpc } from "../../ipc";
 import { fileAssistantIpc } from "../../ipc/fileAssistantIpc";
 import { useAuthStore, useToolsStore } from "../../stores";
+import { UiButton, UiInput, UiModal } from "../../components/ui";
 import type { DailyQuotaBucketKey } from "../../../shared/ai/quota";
 import type {
   CopyLocalEntriesResult,
@@ -1243,6 +1244,10 @@ type TransferConflictPromptState = {
   remainingCount: number;
 };
 
+type RemoteDeletePromptState = {
+  entries: Array<Pick<RemoteEntry, "path" | "kind">>;
+};
+
 const getInlineRenameSelectionEnd = (name: string, kind?: FileEntryKind) => {
   if (!kind || kind === "directory") {
     return name.length;
@@ -1508,6 +1513,12 @@ export const Tools = () => {
     useState<SyncBrowsePromptState | null>(null);
   const [transferConflictPrompt, setTransferConflictPrompt] =
     useState<TransferConflictPromptState | null>(null);
+  const [remoteDeletePrompt, setRemoteDeletePrompt] =
+    useState<RemoteDeletePromptState | null>(null);
+  const [remoteDeleteConfirmationText, setRemoteDeleteConfirmationText] =
+    useState("");
+  const [isRemoteDeleteSubmitting, setIsRemoteDeleteSubmitting] =
+    useState(false);
   const [previewPayload, setPreviewPayload] =
     useState<FilePreviewPayload | null>(null);
   const [isPreviewPayloadLoading, setIsPreviewPayloadLoading] = useState(false);
@@ -1878,6 +1889,11 @@ export const Tools = () => {
         .filter(Boolean) as FileAssistantTransferQuotaSnapshot[],
     [lanQuota],
   );
+  const remoteDeleteConfirmKeyword = t(
+    "tools.fileAssistant.messages.remoteDeleteConfirmKeyword",
+  );
+  const canConfirmRemoteDelete =
+    remoteDeleteConfirmationText.trim() === remoteDeleteConfirmKeyword;
 
   const filteredFavorites = useMemo(
     () =>
@@ -4149,21 +4165,23 @@ export const Tools = () => {
         message.warning(t("tools.fileAssistant.messages.selectEntryFirst"));
         return;
       }
+      if (target === "remote") {
+        setRemoteDeleteConfirmationText("");
+        setRemoteDeletePrompt({
+          entries: selected.map((entry) => ({
+            path: entry.path,
+            kind: entry.kind,
+          })),
+        });
+        return;
+      }
       Modal.confirm({
-        title:
-          target === "remote"
-            ? t("tools.fileAssistant.messages.confirmRemoteDeleteTitle")
-            : t("tools.fileAssistant.actions.delete"),
-        content:
-          target === "remote"
-            ? t("tools.fileAssistant.messages.confirmRemoteDelete", {
-                count: selected.length,
-              })
-            : t("tools.fileAssistant.messages.confirmDelete", {
-                count: selected.length,
-              }),
+        title: t("tools.fileAssistant.actions.delete"),
+        content: t("tools.fileAssistant.messages.confirmDelete", {
+          count: selected.length,
+        }),
         okText: t("common.actions.delete"),
-        okButtonProps: { danger: target === "remote" },
+        okButtonProps: { danger: false },
         cancelText: t("common.actions.cancel"),
         onOk: async () => {
           await fileAssistantIpc.delete(
@@ -4195,6 +4213,43 @@ export const Tools = () => {
       t,
     ],
   );
+
+  const closeRemoteDeletePrompt = useCallback(() => {
+    if (isRemoteDeleteSubmitting) return;
+    setRemoteDeletePrompt(null);
+    setRemoteDeleteConfirmationText("");
+  }, [isRemoteDeleteSubmitting]);
+
+  const confirmRemoteDelete = useCallback(async () => {
+    if (!activeSite || !remoteDeletePrompt || !canConfirmRemoteDelete) {
+      return;
+    }
+
+    setIsRemoteDeleteSubmitting(true);
+    try {
+      await fileAssistantIpc.delete(
+        activeSite.id,
+        "remote",
+        remoteDeletePrompt.entries.map((entry) => ({
+          path: entry.path,
+          kind: entry.kind === "directory" ? "directory" : "file",
+        })),
+      );
+      await loadRemote(remotePathRef.current || undefined);
+      selectionAnchorPathsRef.current.remote = null;
+      setSelectedRemoteEntries([]);
+      setRemoteDeletePrompt(null);
+      setRemoteDeleteConfirmationText("");
+    } catch (error) {
+      message.error(
+        error instanceof Error
+          ? error.message
+          : t("tools.fileAssistant.messages.deleteFailed"),
+      );
+    } finally {
+      setIsRemoteDeleteSubmitting(false);
+    }
+  }, [activeSite, canConfirmRemoteDelete, loadRemote, remoteDeletePrompt, t]);
 
   const resolveTransferConflictResolution = useCallback(
     async (conflicts: TransferConflictEntry[]) => {
@@ -10521,6 +10576,68 @@ export const Tools = () => {
           </button>
         </div>
       ) : null}
+
+      <UiModal
+        isOpen={Boolean(remoteDeletePrompt)}
+        onOpenChange={(open) => {
+          if (!open) closeRemoteDeletePrompt();
+        }}
+        title={t("tools.fileAssistant.messages.confirmRemoteDeleteTitle")}
+        description={t("tools.fileAssistant.messages.confirmRemoteDelete", {
+          count: remoteDeletePrompt?.entries.length || 0,
+        })}
+        size="md"
+        footer={
+          <>
+            <UiButton
+              variant="light"
+              onPress={closeRemoteDeletePrompt}
+              isDisabled={isRemoteDeleteSubmitting}
+            >
+              {t("common.actions.cancel")}
+            </UiButton>
+            <UiButton
+              color="danger"
+              variant="solid"
+              isDisabled={!canConfirmRemoteDelete}
+              isLoading={isRemoteDeleteSubmitting}
+              onPress={() => void confirmRemoteDelete()}
+            >
+              {t("common.actions.delete")}
+            </UiButton>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <p className="m-0 text-sm leading-6 text-[var(--text-secondary)]">
+            {t("tools.fileAssistant.messages.confirmRemoteDeleteInstruction", {
+              keyword: remoteDeleteConfirmKeyword,
+            })}
+          </p>
+          <UiInput
+            autoFocus
+            aria-label={t(
+              "tools.fileAssistant.messages.confirmRemoteDeleteInputLabel",
+            )}
+            value={remoteDeleteConfirmationText}
+            placeholder={t(
+              "tools.fileAssistant.messages.confirmRemoteDeletePlaceholder",
+              { keyword: remoteDeleteConfirmKeyword },
+            )}
+            isDisabled={isRemoteDeleteSubmitting}
+            isInvalid={
+              remoteDeleteConfirmationText.length > 0 && !canConfirmRemoteDelete
+            }
+            onValueChange={setRemoteDeleteConfirmationText}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && canConfirmRemoteDelete) {
+                event.preventDefault();
+                void confirmRemoteDelete();
+              }
+            }}
+          />
+        </div>
+      </UiModal>
 
       <Modal
         open={activeTool === "lan-assistant" && Boolean(syncBrowsePrompt)}

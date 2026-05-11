@@ -902,57 +902,49 @@ export const AiAssistantWorkspaceView = ({
               ))}
             </div>
 
-            {!isTranslationMode ? (
+            {!isTranslationMode && !managedGeneralMode ? (
               <div className="ai-assistant-model-strip">
-                {managedGeneralMode ? (
-                  <div className="ai-assistant-model-strip__managed">
-                    <RobotOutlined />
-                    <span>{t("aiAssistant.chat.generalAi")}</span>
-                  </div>
-                ) : (
-                  <Select
-                    className="ai-assistant-model-strip__select ai-assistant-model-strip__select--model"
-                    value={selectedModelValue}
-                    showSearch
-                    optionLabelProp="label"
-                    popupMatchSelectWidth={false}
-                    options={modelOptions}
-                    classNames={{
-                      popup: { root: "ai-assistant-model-dropdown" },
-                    }}
-                    filterOption={(input, option) => {
-                      const keyword = input.toLowerCase();
-                      const searchLabel = String(
-                        (option as { searchLabel?: string })?.searchLabel || "",
-                      ).toLowerCase();
-                      const label = String(option?.label || "").toLowerCase();
-                      const providerName = String(
-                        (option as { providerName?: string })?.providerName ||
-                          "",
-                      ).toLowerCase();
-                      return (
-                        searchLabel.includes(keyword) ||
-                        label.includes(keyword) ||
-                        providerName.includes(keyword)
-                      );
-                    }}
-                    disabled={isComposerDisabled}
-                    onChange={(_, option) => {
-                      const selectedOption = Array.isArray(option)
-                        ? option[0]
-                        : option;
-                      const typedOption =
-                        selectedOption as unknown as AiAssistantModelOption;
-                      const nextProviderId = typedOption?.providerId;
-                      const nextModel = typedOption?.model;
+                <Select
+                  className="ai-assistant-model-strip__select ai-assistant-model-strip__select--model"
+                  value={selectedModelValue}
+                  showSearch
+                  optionLabelProp="label"
+                  popupMatchSelectWidth={false}
+                  options={modelOptions}
+                  classNames={{
+                    popup: { root: "ai-assistant-model-dropdown" },
+                  }}
+                  filterOption={(input, option) => {
+                    const keyword = input.toLowerCase();
+                    const searchLabel = String(
+                      (option as { searchLabel?: string })?.searchLabel || "",
+                    ).toLowerCase();
+                    const label = String(option?.label || "").toLowerCase();
+                    const providerName = String(
+                      (option as { providerName?: string })?.providerName || "",
+                    ).toLowerCase();
+                    return (
+                      searchLabel.includes(keyword) ||
+                      label.includes(keyword) ||
+                      providerName.includes(keyword)
+                    );
+                  }}
+                  disabled={isComposerDisabled}
+                  onChange={(_, option) => {
+                    const selectedOption = Array.isArray(option)
+                      ? option[0]
+                      : option;
+                    const typedOption =
+                      selectedOption as unknown as AiAssistantModelOption;
+                    const nextProviderId = typedOption?.providerId;
+                    const nextModel = typedOption?.model;
 
-                      if (!nextProviderId || !nextModel) return;
-                      onModelChange(nextProviderId, nextModel);
-                    }}
-                  />
-                )}
+                    if (!nextProviderId || !nextModel) return;
+                    onModelChange(nextProviderId, nextModel);
+                  }}
+                />
               </div>
-            ) : (
+            ) : isTranslationMode ? (
               <div className="ai-assistant-model-strip ai-assistant-language-strip">
                 <span
                   className="ai-assistant-model-strip__icon"
@@ -978,7 +970,7 @@ export const AiAssistantWorkspaceView = ({
                   disabled={isComposerDisabled}
                 />
               </div>
-            )}
+            ) : null}
 
             {managedGeneralMode && quotaItems.length > 0 ? (
               <div

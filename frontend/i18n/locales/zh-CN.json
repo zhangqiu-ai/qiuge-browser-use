@@ -927,8 +927,13 @@
         "renameFailed": "重命名失败",
         "droppedPathUnavailable": "{{count}} 个拖入条目无法读取本地路径，已跳过",
         "confirmDelete": "确定删除选中的 {{count}} 个条目吗？",
+        "deleteFailed": "删除失败",
         "confirmRemoteDeleteTitle": "确认删除远端共享文件",
         "confirmRemoteDelete": "远端文件属于共享目录，删除后会影响其他用户。确定删除选中的 {{count}} 个条目吗？",
+        "confirmRemoteDeleteKeyword": "删除",
+        "confirmRemoteDeleteInstruction": "请输入“{{keyword}}”后才能确认删除。",
+        "confirmRemoteDeleteInputLabel": "删除确认文本",
+        "confirmRemoteDeletePlaceholder": "输入 {{keyword}}",
         "confirmRemoteMoveTitle": "确认移动远端共享文件",
         "confirmRemoteMove": "远端文件属于共享目录，移动后会影响其他用户的访问路径。确定移动选中的 {{count}} 个条目吗？",
         "noHost": "未填写地址"
