@@ -403,7 +403,9 @@
         "select": "Select",
         "arrow": "Arrow",
         "line": "Line",
+        "freehand": "Freehand",
         "circle": "Circle",
+        "rectangle": "Rectangle",
         "text": "Text",
         "number": "Number"
       }

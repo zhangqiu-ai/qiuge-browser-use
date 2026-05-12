@@ -403,7 +403,9 @@
         "select": "选择",
         "arrow": "箭头",
         "line": "直线",
+        "freehand": "自由线",
         "circle": "画圆",
+        "rectangle": "矩形",
         "text": "文字",
         "number": "序号"
       }

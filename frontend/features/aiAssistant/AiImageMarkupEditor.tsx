@@ -1,9 +1,11 @@
 import {
+  AimOutlined,
   ArrowRightOutlined,
-  BorderOutlined,
+  BorderOuterOutlined,
   CheckOutlined,
   DeleteOutlined,
   FontSizeOutlined,
+  HighlightOutlined,
   MinusOutlined,
   NumberOutlined,
   RollbackOutlined,
@@ -28,13 +30,22 @@ import {
   Image as KonvaImage,
   Layer,
   Line,
+  Rect,
   Stage,
   Text,
   Group,
 } from "react-konva";
 import { useTranslation } from "react-i18next";
 
-type MarkupTool = "select" | "arrow" | "line" | "circle" | "text" | "number";
+type MarkupTool =
+  | "select"
+  | "arrow"
+  | "line"
+  | "freehand"
+  | "circle"
+  | "rectangle"
+  | "text"
+  | "number";
 
 type MarkupShapeBase = {
   id: string;
@@ -46,12 +57,25 @@ type MarkupLineShape = MarkupShapeBase & {
   points: [number, number, number, number];
 };
 
+type MarkupFreehandShape = MarkupShapeBase & {
+  type: "freehand";
+  points: number[];
+};
+
 type MarkupCircleShape = MarkupShapeBase & {
   type: "circle";
   x: number;
   y: number;
   radiusX: number;
   radiusY: number;
+};
+
+type MarkupRectangleShape = MarkupShapeBase & {
+  type: "rectangle";
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 };
 
 type MarkupTextShape = MarkupShapeBase & {
@@ -72,7 +96,9 @@ type MarkupNumberShape = MarkupShapeBase & {
 
 type MarkupShape =
   | MarkupLineShape
+  | MarkupFreehandShape
   | MarkupCircleShape
+  | MarkupRectangleShape
   | MarkupTextShape
   | MarkupNumberShape;
 
@@ -140,6 +166,17 @@ const isEditableTextShape = (
 ): shape is MarkupTextShape | MarkupNumberShape =>
   shape.type === "text" || shape.type === "number";
 
+const getPolylineLength = (points: number[]) => {
+  let length = 0;
+  for (let index = 2; index < points.length; index += 2) {
+    length += Math.hypot(
+      points[index] - points[index - 2],
+      points[index + 1] - points[index - 1],
+    );
+  }
+  return length;
+};
+
 export const AiImageMarkupEditor = ({
   src,
   fileName,
@@ -149,6 +186,7 @@ export const AiImageMarkupEditor = ({
 }: AiImageMarkupEditorProps) => {
   const { t } = useTranslation();
   const stageRef = useRef<Konva.Stage | null>(null);
+  const draftStartPointRef = useRef<Point | null>(null);
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [imageSize, setImageSize] = useState({ width: 1, height: 1 });
   const [loadFailed, setLoadFailed] = useState(false);
@@ -294,6 +332,13 @@ export const AiImageMarkupEditor = ({
     points: [point.x, point.y, point.x, point.y],
   });
 
+  const createFreehandDraft = (point: Point): MarkupFreehandShape => ({
+    id: createShapeId(),
+    type: "freehand",
+    color,
+    points: [point.x, point.y],
+  });
+
   const createCircleDraft = (point: Point): MarkupCircleShape => ({
     id: createShapeId(),
     type: "circle",
@@ -302,6 +347,16 @@ export const AiImageMarkupEditor = ({
     y: point.y,
     radiusX: 1,
     radiusY: 1,
+  });
+
+  const createRectangleDraft = (point: Point): MarkupRectangleShape => ({
+    id: createShapeId(),
+    type: "rectangle",
+    color,
+    x: point.x,
+    y: point.y,
+    width: 1,
+    height: 1,
   });
 
   const createNumberShape = (point: Point): MarkupNumberShape => {
@@ -344,16 +399,20 @@ export const AiImageMarkupEditor = ({
     if (tool === "number") {
       const nextShape = createNumberShape(point);
       commitShapes([...shapes, nextShape], {
-        selectedShapeId: nextShape.id,
-        tool: "select",
+        selectedShapeId: null,
       });
       return;
     }
 
+    draftStartPointRef.current = point;
     setDraftShape(
-      tool === "circle"
-        ? createCircleDraft(point)
-        : createLineDraft(tool, point),
+      tool === "freehand"
+        ? createFreehandDraft(point)
+        : tool === "circle"
+          ? createCircleDraft(point)
+          : tool === "rectangle"
+            ? createRectangleDraft(point)
+            : createLineDraft(tool, point),
     );
   };
 
@@ -370,11 +429,37 @@ export const AiImageMarkupEditor = ({
       return;
     }
 
+    if (draftShape.type === "freehand") {
+      const lastX = draftShape.points[draftShape.points.length - 2];
+      const lastY = draftShape.points[draftShape.points.length - 1];
+      if (Math.hypot(point.x - lastX, point.y - lastY) < 2) return;
+      setDraftShape({
+        ...draftShape,
+        points: [...draftShape.points, point.x, point.y],
+      });
+      return;
+    }
+
     if (draftShape.type === "circle") {
       setDraftShape({
         ...draftShape,
         radiusX: Math.abs(point.x - draftShape.x),
         radiusY: Math.abs(point.y - draftShape.y),
+      });
+      return;
+    }
+
+    if (draftShape.type === "rectangle") {
+      const start = draftStartPointRef.current ?? {
+        x: draftShape.x,
+        y: draftShape.y,
+      };
+      setDraftShape({
+        ...draftShape,
+        x: Math.min(start.x, point.x),
+        y: Math.min(start.y, point.y),
+        width: Math.abs(point.x - start.x),
+        height: Math.abs(point.y - start.y),
       });
     }
   };
@@ -387,17 +472,21 @@ export const AiImageMarkupEditor = ({
           draftShape.points[2] - draftShape.points[0],
           draftShape.points[3] - draftShape.points[1],
         ) > 4
-      : draftShape.type === "circle" &&
-        draftShape.radiusX > 4 &&
-        draftShape.radiusY > 4;
+      : draftShape.type === "freehand"
+        ? getPolylineLength(draftShape.points) > 4
+        : draftShape.type === "rectangle"
+          ? draftShape.width > 4 && draftShape.height > 4
+          : draftShape.type === "circle" &&
+            draftShape.radiusX > 4 &&
+            draftShape.radiusY > 4;
 
     if (shouldCommit) {
       commitShapes([...shapes, draftShape], {
-        selectedShapeId: draftShape.id,
-        tool: "select",
+        selectedShapeId: null,
       });
     }
     setDraftShape(null);
+    draftStartPointRef.current = null;
   };
 
   const updateShape = (
@@ -448,8 +537,7 @@ export const AiImageMarkupEditor = ({
         fontSize: 34,
       };
       commitShapes([...shapes, nextShape], {
-        selectedShapeId: nextShape.id,
-        tool: "select",
+        selectedShapeId: null,
       });
     } else {
       updateShape(textDraft.shapeId, (current) =>
@@ -596,6 +684,39 @@ export const AiImageMarkupEditor = ({
       );
     }
 
+    if (shape.type === "freehand") {
+      return (
+        <Line
+          key={shape.id}
+          {...commonProps}
+          points={shape.points}
+          stroke={shape.color}
+          strokeWidth={5}
+          lineCap="round"
+          lineJoin="round"
+          tension={0.35}
+          shadowColor={isSelected ? shape.color : undefined}
+          shadowBlur={isSelected ? 8 : 0}
+          onDragEnd={(event) => {
+            const node = event.target;
+            const dx = node.x();
+            const dy = node.y();
+            node.position({ x: 0, y: 0 });
+            updateShape(shape.id, (current) =>
+              current.type === "freehand"
+                ? {
+                    ...current,
+                    points: current.points.map((value, index) =>
+                      index % 2 === 0 ? value + dx : value + dy,
+                    ),
+                  }
+                : current,
+            );
+          }}
+        />
+      );
+    }
+
     if (shape.type === "circle") {
       return (
         <Ellipse
@@ -611,6 +732,29 @@ export const AiImageMarkupEditor = ({
           onDragEnd={(event) => {
             updateShape(shape.id, (current) =>
               current.type === "circle"
+                ? { ...current, x: event.target.x(), y: event.target.y() }
+                : current,
+            );
+          }}
+        />
+      );
+    }
+
+    if (shape.type === "rectangle") {
+      return (
+        <Rect
+          key={shape.id}
+          {...commonProps}
+          x={shape.x}
+          y={shape.y}
+          width={shape.width}
+          height={shape.height}
+          stroke={shape.color}
+          strokeWidth={5}
+          dash={isSelected ? [12, 8] : undefined}
+          onDragEnd={(event) => {
+            updateShape(shape.id, (current) =>
+              current.type === "rectangle"
                 ? { ...current, x: event.target.x(), y: event.target.y() }
                 : current,
             );
@@ -781,7 +925,9 @@ export const AiImageMarkupEditor = ({
               ["select", <SelectOutlined />],
               ["arrow", <ArrowRightOutlined />],
               ["line", <MinusOutlined />],
-              ["circle", <BorderOutlined />],
+              ["freehand", <HighlightOutlined />],
+              ["circle", <AimOutlined />],
+              ["rectangle", <BorderOuterOutlined />],
               ["text", <FontSizeOutlined />],
               ["number", <NumberOutlined />],
             ] as const
@@ -795,7 +941,9 @@ export const AiImageMarkupEditor = ({
               title={t(`aiAssistant.imageEditor.tools.${toolKey}`)}
             >
               {icon}
-              <span>{t(`aiAssistant.imageEditor.tools.${toolKey}`)}</span>
+              <span className="ai-image-markup-editor__button-label">
+                {t(`aiAssistant.imageEditor.tools.${toolKey}`)}
+              </span>
             </button>
           ))}
         </div>
@@ -829,7 +977,9 @@ export const AiImageMarkupEditor = ({
             title={t("aiAssistant.imageEditor.undo")}
           >
             <UndoOutlined />
-            <span>{t("aiAssistant.imageEditor.undo")}</span>
+            <span className="ai-image-markup-editor__button-label">
+              {t("aiAssistant.imageEditor.undo")}
+            </span>
           </button>
           <button
             type="button"
@@ -839,7 +989,9 @@ export const AiImageMarkupEditor = ({
             title={t("aiAssistant.imageEditor.redo")}
           >
             <RollbackOutlined />
-            <span>{t("aiAssistant.imageEditor.redo")}</span>
+            <span className="ai-image-markup-editor__button-label">
+              {t("aiAssistant.imageEditor.redo")}
+            </span>
           </button>
           <button
             type="button"
@@ -849,7 +1001,9 @@ export const AiImageMarkupEditor = ({
             title={t("aiAssistant.imageEditor.deleteSelected")}
           >
             <DeleteOutlined />
-            <span>{t("aiAssistant.imageEditor.delete")}</span>
+            <span className="ai-image-markup-editor__button-label">
+              {t("aiAssistant.imageEditor.delete")}
+            </span>
           </button>
         </div>
 
