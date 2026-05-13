@@ -51,7 +51,7 @@ If the target version already matches `package.json`, `release:prepare` only cre
 - Uploads the installer and blockmap first, then uploads `latest.yml` last so clients only see a complete release
 - Uses the R2 bucket `qiuge-helper-releases` and object prefix `qiuge-helper/` by default
 - Supports `QIUGE_R2_RELEASE_BUCKET`, `QIUGE_R2_RELEASE_PREFIX`, and `QIUGE_RELEASE_BASE_URL` environment overrides
-- Invokes `wrangler@4` through `npx --yes` by default, so GitHub Actions does not require a preinstalled global Wrangler CLI
+- Invokes `wrangler@4` through `npm exec --yes --package wrangler@4 -- wrangler` by default, so GitHub Actions does not require a preinstalled global Wrangler CLI
 - Supports `QIUGE_WRANGLER_PACKAGE` when a specific Wrangler package version is required
 
 ## GitHub Actions Windows packaging

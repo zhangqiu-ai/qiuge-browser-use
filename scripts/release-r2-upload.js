@@ -21,7 +21,7 @@ const objectPrefix = (
 const publicBaseUrl =
   process.env.QIUGE_RELEASE_BASE_URL ||
   "https://download.qiugeapp.zhangqiu.pro/qiuge-helper/";
-const npxCommand = process.platform === "win32" ? "npx.cmd" : "npx";
+const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
 const wranglerPackage = process.env.QIUGE_WRANGLER_PACKAGE || "wrangler@4";
 
 const dryRun = process.argv.includes("--dry-run");
@@ -62,8 +62,12 @@ function runWranglerUpload({
   cacheControl,
 }) {
   const args = [
+    "exec",
     "--yes",
+    "--package",
     wranglerPackage,
+    "--",
+    "wrangler",
     "r2",
     "object",
     "put",
@@ -79,12 +83,12 @@ function runWranglerUpload({
   ];
 
   if (dryRun) {
-    console.log(`DRY RUN: ${npxCommand} ${args.join(" ")}`);
+    console.log(`DRY RUN: ${npmCommand} ${args.join(" ")}`);
     return;
   }
 
   if (process.platform === "win32") {
-    const command = [npxCommand, ...args.map(quoteWindowsArg)].join(" ");
+    const command = [npmCommand, ...args.map(quoteWindowsArg)].join(" ");
     execFileSync("cmd.exe", ["/d", "/s", "/c", command], {
       cwd: rootDir,
       stdio: "inherit",
@@ -92,7 +96,7 @@ function runWranglerUpload({
     return;
   }
 
-  execFileSync(npxCommand, args, {
+  execFileSync(npmCommand, args, {
     cwd: rootDir,
     stdio: "inherit",
   });
