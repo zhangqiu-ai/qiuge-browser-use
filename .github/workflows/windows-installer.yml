@@ -11,6 +11,11 @@ on:
         required: true
         type: boolean
         default: true
+      source_run_id:
+        description: "Optional workflow run ID to reuse an existing windows-installer artifact instead of rebuilding"
+        required: false
+        type: string
+        default: ""
 
 concurrency:
   group: windows-installer-${{ github.ref }}
@@ -41,11 +46,29 @@ jobs:
           node-version: 20
           cache: npm
 
+      - name: Read package version
+        id: package
+        shell: pwsh
+        run: |
+          $package = Get-Content package.json | ConvertFrom-Json
+          "version=$($package.version)" >> $env:GITHUB_OUTPUT
+
       - name: Install dependencies
+        if: github.event_name == 'push' || inputs.source_run_id == ''
         run: npm ci
 
       - name: Build Windows NSIS installer
+        if: github.event_name == 'push' || inputs.source_run_id == ''
         run: npm run electron:build:win -- --publish never
+
+      - name: Download existing Windows installer artifact
+        if: github.event_name == 'workflow_dispatch' && inputs.source_run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-installer-${{ steps.package.outputs.version }}
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ github.token }}
+          path: dist_electron
 
       - name: Verify release artifacts
         id: artifacts

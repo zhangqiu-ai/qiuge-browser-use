@@ -63,7 +63,9 @@ Actions artifact, and then runs `npm run release:r2:upload`.
 
 The workflow runs automatically for pushed tags matching `v*`. It can also be started
 manually from GitHub Actions with `workflow_dispatch`; manual runs may disable the R2
-upload for build-only verification.
+upload for build-only verification. Manual runs can also set `source_run_id` to reuse
+the `windows-installer-<version>` artifact from an earlier run, which is useful when
+the installer already built successfully and only the R2 upload needs to be retried.
 
 Required repository secrets:
 
