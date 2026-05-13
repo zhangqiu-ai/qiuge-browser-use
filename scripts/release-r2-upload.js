@@ -51,6 +51,10 @@ function objectPath(fileName) {
     : `${bucketName}/${fileName}`;
 }
 
+function quoteWindowsArg(value) {
+  return `"${String(value).replace(/"/g, '""')}"`;
+}
+
 function runWranglerUpload({
   localPath,
   remoteName,
@@ -79,10 +83,18 @@ function runWranglerUpload({
     return;
   }
 
+  if (process.platform === "win32") {
+    const command = [npxCommand, ...args.map(quoteWindowsArg)].join(" ");
+    execFileSync("cmd.exe", ["/d", "/s", "/c", command], {
+      cwd: rootDir,
+      stdio: "inherit",
+    });
+    return;
+  }
+
   execFileSync(npxCommand, args, {
     cwd: rootDir,
     stdio: "inherit",
-    shell: process.platform === "win32",
   });
 }
 
