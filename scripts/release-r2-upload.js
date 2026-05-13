@@ -82,6 +82,7 @@ function runWranglerUpload({
   execFileSync(npxCommand, args, {
     cwd: rootDir,
     stdio: "inherit",
+    shell: process.platform === "win32",
   });
 }
 
