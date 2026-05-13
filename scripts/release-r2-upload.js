@@ -129,19 +129,19 @@ function main() {
       localPath: installerPath,
       remoteName: installerName,
       contentType: "application/vnd.microsoft.portable-executable",
-      cacheControl: "public, max-age=31536000, immutable",
+      cacheControl: "public,max-age=31536000,immutable",
     },
     {
       localPath: blockmapPath,
       remoteName: blockmapName,
       contentType: "application/octet-stream",
-      cacheControl: "public, max-age=31536000, immutable",
+      cacheControl: "public,max-age=31536000,immutable",
     },
     {
       localPath: latestPath,
       remoteName: latestName,
-      contentType: "text/yaml; charset=utf-8",
-      cacheControl: "no-cache, no-store, must-revalidate",
+      contentType: "text/yaml;charset=utf-8",
+      cacheControl: "no-cache,no-store,must-revalidate",
     },
   ];
 
