@@ -55,6 +55,7 @@ If the target version already matches `package.json`, `release:prepare` only cre
 - Supports `QIUGE_WRANGLER_PACKAGE` when a specific Wrangler package version is required
 - Purges Cloudflare cache for the uploaded `latest.yml`, installer, and blockmap URLs after upload
 - Supports `QIUGE_RELEASE_PURGE_ZONE_ID` for overriding the default `zhangqiu.pro` zone used by the download domain
+- Supports `QIUGE_RELEASE_PURGE_REQUIRED=true` when cache purge failures should fail the release job
 
 ## GitHub Actions Windows packaging
 
@@ -76,7 +77,9 @@ Required repository secrets:
 
 The Cloudflare API token must allow R2 object writes and zone cache purge for
 `download.qiugeapp.zhangqiu.pro`; otherwise uploaded objects may exist in R2 while
-the public download domain continues serving stale cached metadata.
+the public download domain continues serving stale cached metadata. Purge failures are
+logged as warnings by default so a successful R2 upload does not become a failed release
+only because the token lacks zone cache permissions.
 
 Local Windows packaging remains a fallback for debugging packaging issues, but release
 builds should not be produced on macOS because this app targets Windows users and includes

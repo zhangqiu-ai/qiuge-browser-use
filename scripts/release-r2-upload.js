@@ -25,6 +25,7 @@ const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
 const wranglerPackage = process.env.QIUGE_WRANGLER_PACKAGE || "wrangler@4";
 const purgeZoneId =
   process.env.QIUGE_RELEASE_PURGE_ZONE_ID || "f8ea0101bc15e201a26290ddb248a608";
+const purgeRequired = process.env.QIUGE_RELEASE_PURGE_REQUIRED === "true";
 
 const dryRun = process.argv.includes("--dry-run");
 
@@ -137,9 +138,15 @@ async function purgeCloudflareCache(files) {
 
   const payload = await response.json().catch(() => null);
   if (!response.ok || !payload?.success) {
-    throw new Error(
-      `Cloudflare cache purge failed: ${JSON.stringify(payload)}`,
+    const message = `Cloudflare cache purge failed: ${JSON.stringify(payload)}`;
+    if (purgeRequired) {
+      throw new Error(message);
+    }
+    console.warn(`Warning: ${message}`);
+    console.warn(
+      "Uploaded R2 objects are available, but the public download domain may serve stale cached content until Cloudflare cache expires or is purged manually.",
     );
+    return;
   }
 
   console.log("");
