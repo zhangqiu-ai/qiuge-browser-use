@@ -2,6 +2,17 @@
 
 本文档说明如何构建和打包集成了 Node.js 后端服务器的 Electron 应用。
 
+## Windows 发布通道
+
+Windows 安装包发布优先使用 GitHub Actions 自动执行：`.github/workflows/windows-installer.yml` 会在推送 `v*` 标签时运行，使用 `windows-latest` 构建 NSIS 安装包，上传构建产物到 GitHub Actions artifact，并通过 `npm run release:r2:upload` 上传到 Cloudflare R2。
+
+GitHub 仓库需要配置以下 repository secrets：
+
+- `CLOUDFLARE_ACCOUNT_ID`
+- `CLOUDFLARE_API_TOKEN`
+
+手动调试仍可在 Windows 机器执行 `npm run electron:build:win`，但正式发布不应在 macOS 上产出 Windows 安装包。
+
 ## 架构说明
 
 本应用采用 Electron + Node.js 后端的架构：
@@ -49,6 +60,8 @@ npm run electron:build:mac
 # 仅打包 Windows 安装包（建议在 Windows 机器上执行）
 npm run electron:build:win
 ```
+
+正式发布时，Windows 安装包由 GitHub Actions 的 `Windows Installer` 工作流生成并上传到 R2；本地命令主要用于 Windows 环境下排查打包问题。
 
 打包步骤详解：
 

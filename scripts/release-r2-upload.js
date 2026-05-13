@@ -21,6 +21,8 @@ const objectPrefix = (
 const publicBaseUrl =
   process.env.QIUGE_RELEASE_BASE_URL ||
   "https://download.qiugeapp.zhangqiu.pro/qiuge-helper/";
+const npxCommand = process.platform === "win32" ? "npx.cmd" : "npx";
+const wranglerPackage = process.env.QIUGE_WRANGLER_PACKAGE || "wrangler@4";
 
 const dryRun = process.argv.includes("--dry-run");
 
@@ -56,7 +58,8 @@ function runWranglerUpload({
   cacheControl,
 }) {
   const args = [
-    "wrangler",
+    "--yes",
+    wranglerPackage,
     "r2",
     "object",
     "put",
@@ -72,11 +75,11 @@ function runWranglerUpload({
   ];
 
   if (dryRun) {
-    console.log(`DRY RUN: npx ${args.join(" ")}`);
+    console.log(`DRY RUN: ${npxCommand} ${args.join(" ")}`);
     return;
   }
 
-  execFileSync("npx", args, {
+  execFileSync(npxCommand, args, {
     cwd: rootDir,
     stdio: "inherit",
   });
@@ -128,6 +131,7 @@ function main() {
   console.log(`- bucket: ${bucketName}`);
   console.log(`- prefix: ${objectPrefix || "(root)"}`);
   console.log(`- public URL: ${publicBaseUrl}`);
+  console.log(`- wrangler: ${wranglerPackage}`);
 
   uploads.forEach(runWranglerUpload);
 

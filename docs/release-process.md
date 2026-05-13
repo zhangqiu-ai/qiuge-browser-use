@@ -21,10 +21,10 @@ npm run release:publish
 2. Prepare the next version.
 3. Review and edit `docs/app-changes/<version>.md` in Chinese for user-visible app changes only.
 4. Review and edit `docs/releases/<version>.md` for internal release details and verification.
-5. Run validation commands such as `npm run ts:check`, `npm run lint`, and `npm run electron:build:win`.
-6. Upload the Windows updater artifacts with `npm run release:r2:upload`.
-7. Commit the release files with a message like `release: v0.2.16`.
-8. Run `npm run release:publish`.
+5. Run validation commands such as `npm run ts:check` and `npm run lint`.
+6. Commit the release files with a message like `release: v0.2.16`.
+7. Run `npm run release:publish`.
+8. Let the `Windows Installer` GitHub Actions workflow build the Windows installer on `windows-latest` and upload the updater artifacts to R2 from the pushed `v<version>` tag.
 
 ## What `release:prepare` does
 
@@ -51,6 +51,28 @@ If the target version already matches `package.json`, `release:prepare` only cre
 - Uploads the installer and blockmap first, then uploads `latest.yml` last so clients only see a complete release
 - Uses the R2 bucket `qiuge-helper-releases` and object prefix `qiuge-helper/` by default
 - Supports `QIUGE_R2_RELEASE_BUCKET`, `QIUGE_R2_RELEASE_PREFIX`, and `QIUGE_RELEASE_BASE_URL` environment overrides
+- Invokes `wrangler@4` through `npx --yes` by default, so GitHub Actions does not require a preinstalled global Wrangler CLI
+- Supports `QIUGE_WRANGLER_PACKAGE` when a specific Wrangler package version is required
+
+## GitHub Actions Windows packaging
+
+The `.github/workflows/windows-installer.yml` workflow is the preferred Windows release path.
+It runs on `windows-latest`, executes `npm run electron:build:win -- --publish never`,
+verifies that the git tag matches `package.json`, stores the installer files as a GitHub
+Actions artifact, and then runs `npm run release:r2:upload`.
+
+The workflow runs automatically for pushed tags matching `v*`. It can also be started
+manually from GitHub Actions with `workflow_dispatch`; manual runs may disable the R2
+upload for build-only verification.
+
+Required repository secrets:
+
+- `CLOUDFLARE_ACCOUNT_ID`
+- `CLOUDFLARE_API_TOKEN`
+
+Local Windows packaging remains a fallback for debugging packaging issues, but release
+builds should not be produced on macOS because this app targets Windows users and includes
+Windows-specific native packaging assumptions.
 
 ## Auto-update artifacts
 
