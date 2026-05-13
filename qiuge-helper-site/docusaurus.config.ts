@@ -24,7 +24,7 @@ const currentReleaseNote = fs.existsSync(currentReleaseNotePath)
   : "";
 const releaseDateMatch = currentReleaseNote.match(/发布日期：([0-9-]+)/);
 const latestReleaseDate = releaseDateMatch?.[1] ?? "2026-04-26";
-const downloadBaseUrl = "https://download.qiugeapp.zhangqiu.pro/qiuge-helper";
+const downloadBaseUrl = "https://download.qiugeapp.zhangqiu.pro";
 const cloudApiBaseUrl = "https://qiugeapi.zhangqiu.pro";
 const windowsInstallerName = `QiuGe-Helper-Setup-${currentVersion}.exe`;
 const windowsDownloadUrl = `${downloadBaseUrl}/${windowsInstallerName}`;

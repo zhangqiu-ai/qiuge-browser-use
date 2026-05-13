@@ -45,7 +45,7 @@ npm run serve
 - Cloudflare Pages 输出目录：`build`
 - 自定义域名：`qiugeapp.zhangqiu.pro`
 - Windows 安装包下载使用 Cloudflare R2 自定义域名
-  `https://download.qiugeapp.zhangqiu.pro/qiuge-helper/`，不随官网静态站点一起托管。
+  `https://download.qiugeapp.zhangqiu.pro/`，不随官网静态站点一起托管。
 - 后台管理页仍由 Docusaurus 静态站点承载，但公共官网导航和页脚不暴露入口；运营人员直接访问 `/admin` 并通过平台账号 + Cloud admin token 登录，可在账号分区调整账号类型、单账号模块授权覆盖和账号额度覆盖。
 
 ## 版本与内容来源

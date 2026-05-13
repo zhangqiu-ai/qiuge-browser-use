@@ -393,7 +393,7 @@ npm run electron:build
   "build": {
     "publish": {
       "provider": "generic",
-      "url": "https://download.qiugeapp.zhangqiu.pro/qiuge-helper/"
+      "url": "https://download.qiugeapp.zhangqiu.pro/"
     }
   }
 }
