@@ -49,7 +49,7 @@ If the target version already matches `package.json`, `release:prepare` only cre
 - Reads the current version from `package.json`
 - Requires `dist_electron/QiuGe-Helper-Setup-<version>.exe`, `dist_electron/QiuGe-Helper-Setup-<version>.exe.blockmap`, and `dist_electron/latest.yml`
 - Uploads the installer and blockmap first, then uploads `latest.yml` last so clients only see a complete release
-- Uses the R2 bucket `qiuge-helper-releases` and object prefix `qiuge-helper/` by default
+- Uses the R2 bucket `qiuge-helper-releases` and uploads objects to the bucket root by default
 - Supports `QIUGE_R2_RELEASE_BUCKET`, `QIUGE_R2_RELEASE_PREFIX`, and `QIUGE_RELEASE_BASE_URL` environment overrides
 - Invokes `wrangler@4` through `npm exec --yes --package wrangler@4 -- wrangler` by default, so GitHub Actions does not require a preinstalled global Wrangler CLI
 - Supports `QIUGE_WRANGLER_PACKAGE` when a specific Wrangler package version is required
@@ -90,15 +90,15 @@ Windows-specific native packaging assumptions.
 When publishing a desktop build that should be available through in-app updates,
 upload the Windows Electron Builder output to the R2 generic update directory
 configured in `package.json > build.publish.url`:
-`https://download.qiugeapp.zhangqiu.pro/qiuge-helper/`.
+`https://download.qiugeapp.zhangqiu.pro/`.
 
 For Windows NSIS builds, publish the installer, `latest.yml`, and the generated
 blockmap file together. The upload script intentionally uploads `latest.yml`
 last because clients rely on that metadata to discover and verify the update.
 The installer and blockmap are uploaded with long-lived immutable cache headers;
 `latest.yml` is uploaded with no-cache headers. Cloudflare cache rules for
-`download.qiugeapp.zhangqiu.pro/qiuge-helper/latest.yml` should preserve that
-short-cache behavior, while installer and blockmap URLs may use long edge TTLs.
+`download.qiugeapp.zhangqiu.pro/latest.yml` should preserve that short-cache
+behavior, while installer and blockmap URLs may use long edge TTLs.
 
 ## Notes
 

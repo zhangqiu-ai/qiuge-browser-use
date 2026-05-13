@@ -4,7 +4,7 @@
 
 ## Windows 发布通道
 
-Windows 安装包发布优先使用 GitHub Actions 自动执行：`.github/workflows/windows-installer.yml` 会在推送 `v*` 标签时运行，使用 `windows-latest` 构建 NSIS 安装包，上传构建产物到 GitHub Actions artifact，并通过 `npm run release:r2:upload` 上传到 Cloudflare R2。
+Windows 安装包发布优先使用 GitHub Actions 自动执行：`.github/workflows/windows-installer.yml` 会在推送 `v*` 标签时运行，使用 `windows-latest` 构建 NSIS 安装包，上传构建产物到 GitHub Actions artifact，并通过 `npm run release:r2:upload` 上传到 Cloudflare R2 bucket 根目录。
 
 GitHub 仓库需要配置以下 repository secrets：
 

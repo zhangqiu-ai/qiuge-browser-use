@@ -15,12 +15,13 @@ const distElectronDir = path.join(rootDir, "dist_electron");
 
 const bucketName =
   process.env.QIUGE_R2_RELEASE_BUCKET || "qiuge-helper-releases";
-const objectPrefix = (
-  process.env.QIUGE_R2_RELEASE_PREFIX || "qiuge-helper"
-).replace(/^\/+|\/+$/g, "");
+const objectPrefix = (process.env.QIUGE_R2_RELEASE_PREFIX || "").replace(
+  /^\/+|\/+$/g,
+  "",
+);
 const publicBaseUrl =
   process.env.QIUGE_RELEASE_BASE_URL ||
-  "https://download.qiugeapp.zhangqiu.pro/qiuge-helper/";
+  "https://download.qiugeapp.zhangqiu.pro/";
 const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
 const wranglerPackage = process.env.QIUGE_WRANGLER_PACKAGE || "wrangler@4";
 const purgeZoneId =
