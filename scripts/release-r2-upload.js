@@ -52,7 +52,8 @@ function objectPath(fileName) {
 }
 
 function quoteWindowsArg(value) {
-  return `"${String(value).replace(/"/g, '""')}"`;
+  const text = String(value);
+  return /\s/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 function runWranglerUpload({
