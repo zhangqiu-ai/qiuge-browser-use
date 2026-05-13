@@ -81,6 +81,11 @@ const avatarFileExtensions: Record<string, string> = {
   "image/png": "png",
   "image/webp": "webp",
 };
+const aiQuotaBucketKeys = new Set<DailyQuotaBucketKey>([
+  "ai_chat",
+  "ai_image",
+  "ai_translation",
+]);
 
 const subscriptionPlans = [
   {
@@ -654,17 +659,22 @@ function quotaExceededResponse(snapshot: DailyQuotaSnapshot): Response {
   );
 }
 
+const quotaOverageAmount = (snapshot: DailyQuotaSnapshot) =>
+  Math.max(0, snapshot.used - snapshot.limit);
+
 async function reserveDailyQuota(
   env: Env,
   accountId: string,
   quotaKey: DailyQuotaBucketKey,
   amount = 1,
   sourceEventId?: string,
+  options: { allowOverage?: boolean } = {},
 ): Promise<
   | {
       ok: true;
       quota: DailyQuotaSnapshot;
       reserved: boolean;
+      overage: number;
     }
   | { ok: false; response: Response }
 > {
@@ -680,14 +690,18 @@ async function reserveDailyQuota(
     };
   }
   if (normalizedAmount === 0) {
+    const quota = await buildQuotaSnapshot(env, accountId, quotaKey);
     return {
       ok: true,
-      quota: await buildQuotaSnapshot(env, accountId, quotaKey),
+      quota,
       reserved: false,
+      overage: quotaOverageAmount(quota),
     };
   }
 
   const cleanSourceEventId = String(sourceEventId || "").trim();
+  const allowOverage =
+    options.allowOverage === true && aiQuotaBucketKeys.has(quotaKey);
   if (cleanSourceEventId) {
     const existing = await env.DB.prepare(
       "SELECT id FROM quota_reservation_event WHERE account_id = ? AND source_event_id = ?",
@@ -695,16 +709,21 @@ async function reserveDailyQuota(
       .bind(accountId, cleanSourceEventId)
       .first<{ id: string }>();
     if (existing) {
+      const quota = await buildQuotaSnapshot(env, accountId, quotaKey);
       return {
         ok: true,
-        quota: await buildQuotaSnapshot(env, accountId, quotaKey),
+        quota,
         reserved: false,
+        overage: quotaOverageAmount(quota),
       };
     }
   }
 
   const before = await buildQuotaSnapshot(env, accountId, quotaKey);
-  if (before.remaining < normalizedAmount) {
+  if (
+    before.limit <= 0 ||
+    (!allowOverage && before.remaining < normalizedAmount)
+  ) {
     return { ok: false, response: quotaExceededResponse(before) };
   }
 
@@ -726,10 +745,12 @@ async function reserveDailyQuota(
       .run();
     insertedSourceEvent = Number(eventInsert.meta?.changes || 0) > 0;
     if (!insertedSourceEvent) {
+      const quota = await buildQuotaSnapshot(env, accountId, quotaKey);
       return {
         ok: true,
-        quota: await buildQuotaSnapshot(env, accountId, quotaKey),
+        quota,
         reserved: false,
+        overage: quotaOverageAmount(quota),
       };
     }
   }
@@ -740,19 +761,25 @@ async function reserveDailyQuota(
     .bind(accountId, quotaKey, before.date, now, now)
     .run();
 
-  const update = await env.DB.prepare(
-    "UPDATE quota_usage SET used_count = used_count + ?, updated_at = ? WHERE account_id = ? AND quota_key = ? AND usage_date = ? AND used_count + ? <= ?",
-  )
-    .bind(
-      normalizedAmount,
-      now,
-      accountId,
-      quotaKey,
-      before.date,
-      normalizedAmount,
-      before.limit,
-    )
-    .run();
+  const update = allowOverage
+    ? await env.DB.prepare(
+        "UPDATE quota_usage SET used_count = used_count + ?, updated_at = ? WHERE account_id = ? AND quota_key = ? AND usage_date = ?",
+      )
+        .bind(normalizedAmount, now, accountId, quotaKey, before.date)
+        .run()
+    : await env.DB.prepare(
+        "UPDATE quota_usage SET used_count = used_count + ?, updated_at = ? WHERE account_id = ? AND quota_key = ? AND usage_date = ? AND used_count + ? <= ?",
+      )
+        .bind(
+          normalizedAmount,
+          now,
+          accountId,
+          quotaKey,
+          before.date,
+          normalizedAmount,
+          before.limit,
+        )
+        .run();
   const changed = Number(update.meta?.changes || 0);
   if (changed < 1) {
     if (cleanSourceEventId && insertedSourceEvent) {
@@ -766,10 +793,12 @@ async function reserveDailyQuota(
     return { ok: false, response: quotaExceededResponse(refreshed) };
   }
 
+  const quota = await buildQuotaSnapshot(env, accountId, quotaKey);
   return {
     ok: true,
-    quota: await buildQuotaSnapshot(env, accountId, quotaKey),
+    quota,
     reserved: true,
+    overage: quotaOverageAmount(quota),
   };
 }
 
@@ -837,6 +866,7 @@ async function routeQuotaReservation(
     quotaKey?: unknown;
     amount?: unknown;
     sourceEventId?: unknown;
+    allowOverage?: unknown;
   }>(request);
   const quotaKey = String(input.quotaKey || "");
   if (!isDailyQuotaBucketKey(quotaKey)) {
@@ -852,11 +882,13 @@ async function routeQuotaReservation(
     quotaKey,
     amount,
     String(input.sourceEventId || ""),
+    { allowOverage: input.allowOverage === true },
   );
   if (!reservation.ok) return reservation.response;
   return json({
     quota: publicQuotaSnapshot(reservation.quota),
     reserved: reservation.reserved,
+    overage: reservation.overage,
   });
 }
 
@@ -2887,18 +2919,9 @@ async function routeCredentialLease(
     leaseTtlSeconds: ttl,
   };
   const quotaKey = getAiCapabilityQuotaKey(capability);
-  const quotaReservation = await reserveDailyQuota(
-    env,
-    auth.account.id,
-    quotaKey,
-    1,
-    String(input.sourceEventId || ""),
-  );
-  if (!quotaReservation.ok) return quotaReservation.response;
   const leaseQuotaHint = {
     ...quotaHint,
     dailyQuotaKey: quotaKey,
-    dailyQuota: publicQuotaSnapshot(quotaReservation.quota),
   };
   await env.DB.batch([
     env.DB.prepare(
@@ -2933,7 +2956,6 @@ async function routeCredentialLease(
     allowed_models: allowedModels,
     capabilities,
     quota_hint: leaseQuotaHint,
-    quota: publicQuotaSnapshot(quotaReservation.quota),
     leaseId,
     providerId: selected.provider_id,
     providerName: providerDefinition.name,

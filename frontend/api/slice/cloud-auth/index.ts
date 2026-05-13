@@ -108,6 +108,7 @@ export interface CloudQuotaResponse {
 export interface CloudQuotaReservationResponse {
   quota: CloudQuotaSnapshot;
   reserved: boolean;
+  overage?: number;
 }
 
 export class CloudApiError extends Error {
@@ -388,6 +389,7 @@ export const cloudAuthApi = {
       quotaKey: DailyQuotaBucketKey;
       amount?: number;
       sourceEventId?: string;
+      allowOverage?: boolean;
     },
   ) =>
     cloudFetch<CloudQuotaReservationResponse>("/api/cloud/quota/reservations", {

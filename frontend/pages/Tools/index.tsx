@@ -1890,7 +1890,7 @@ export const Tools = () => {
     [lanQuota],
   );
   const remoteDeleteConfirmKeyword = t(
-    "tools.fileAssistant.messages.remoteDeleteConfirmKeyword",
+    "tools.fileAssistant.messages.confirmRemoteDeleteKeyword",
   );
   const canConfirmRemoteDelete =
     remoteDeleteConfirmationText.trim() === remoteDeleteConfirmKeyword;

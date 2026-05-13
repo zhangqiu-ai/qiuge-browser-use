@@ -19,8 +19,16 @@ import {
 } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 
-import { startAiExecution } from "../../ai/client";
-import { aiApi, translationApi, userSettingApi } from "../../api";
+import {
+  beginManagedQuotaRequest,
+  completeManagedQuotaRequest,
+  getManagedQuotaAccountId,
+  prewarmManagedCredentialLease,
+  releaseManagedQuotaRequest,
+  setManagedQuotaSnapshots,
+  startAiExecution,
+} from "../../ai/client";
+import { aiApi, cloudAuthApi, translationApi, userSettingApi } from "../../api";
 import { UiSelect, type UiSelectOption } from "../../components/ui";
 import {
   AI_MODEL_SETTINGS_KEY,
@@ -38,6 +46,7 @@ import {
 import { TRANSLATION_SYSTEM_PROMPT } from "../../../shared/ai/prompts";
 import { rendererIpc } from "../../ipc";
 import { useAuthStore } from "../../stores";
+import { isActiveSubscription } from "../../utils/subscription";
 import type {
   AiChatMessage,
   AiModelSettings,
@@ -147,8 +156,11 @@ interface TranslationAgentProps {
 export const TranslationAgent = ({ mini = false }: TranslationAgentProps) => {
   const { t } = useTranslation();
   const userInfo = useAuthStore((state) => state.userInfo);
+  const cloudToken = useAuthStore((state) => state.cloudToken);
   const logout = useAuthStore((state) => state.logout);
   const isOfflineUser = userInfo?.identity_source === "offline";
+  const hasManagedGeneralAi = isActiveSubscription(userInfo?.subscription);
+  const managedQuotaAccountId = getManagedQuotaAccountId(userInfo);
   const [aiSettings, setAiSettings] = useState(DEFAULT_AI_MODEL_SETTINGS);
   const [settings, setSettings] = useState(DEFAULT_TRANSLATION_AGENT_SETTINGS);
   const [sourceText, setSourceText] = useState("");
@@ -375,6 +387,24 @@ export const TranslationAgent = ({ mini = false }: TranslationAgentProps) => {
 
         const streamId = createStreamId();
         activeStreamIdRef.current = streamId;
+        if (hasManagedGeneralAi) {
+          const quotaGate = beginManagedQuotaRequest({
+            accountId: managedQuotaAccountId,
+            quotaKey: "ai_translation",
+            streamId,
+          });
+          if (!quotaGate.allowed) {
+            activeStreamIdRef.current = null;
+            setIsTranslating(false);
+            setError(
+              t("aiAssistant.quota.exceeded", {
+                label: quotaGate.quota?.label || "AI translation",
+                limit: quotaGate.quota?.limit ?? 0,
+              }),
+            );
+            return;
+          }
+        }
         await startAiExecution({
           channel: "translation",
           request: {
@@ -402,6 +432,10 @@ export const TranslationAgent = ({ mini = false }: TranslationAgentProps) => {
           },
         });
       } catch (requestError: any) {
+        if (activeStreamIdRef.current) {
+          releaseManagedQuotaRequest(activeStreamIdRef.current);
+          activeStreamIdRef.current = null;
+        }
         setIsTranslating(false);
         usageRecordIdRef.current = null;
         setError(requestError?.message || t("translationAgent.errors.failed"));
@@ -409,7 +443,9 @@ export const TranslationAgent = ({ mini = false }: TranslationAgentProps) => {
     },
     [
       finishTranslation,
+      hasManagedGeneralAi,
       isOfflineUser,
+      managedQuotaAccountId,
       selectedModel,
       selectedProvider,
       settings.cacheEnabled,
@@ -423,6 +459,19 @@ export const TranslationAgent = ({ mini = false }: TranslationAgentProps) => {
     void loadSettings();
     void loadHistory();
   }, [loadHistory, loadSettings]);
+
+  useEffect(() => {
+    if (!hasManagedGeneralAi || !cloudToken) return;
+    void prewarmManagedCredentialLease("translation");
+    void cloudAuthApi
+      .quota(cloudToken)
+      .then((response) => {
+        setManagedQuotaSnapshots(managedQuotaAccountId, response.quotas);
+      })
+      .catch((error) => {
+        console.warn("[AI] Failed to refresh translation quota", error);
+      });
+  }, [cloudToken, hasManagedGeneralAi, managedQuotaAccountId]);
 
   useEffect(() => {
     if (!mini) return;
@@ -459,8 +508,12 @@ export const TranslationAgent = ({ mini = false }: TranslationAgentProps) => {
           return;
         }
         if (event.type === "done") {
+          const completedStreamId = activeStreamIdRef.current;
           setIsTranslating(false);
           activeStreamIdRef.current = null;
+          if (completedStreamId) {
+            completeManagedQuotaRequest(completedStreamId);
+          }
           if (usageRecordIdRef.current) {
             void aiApi
               .updateUsageRecord(usageRecordIdRef.current, {
@@ -476,8 +529,12 @@ export const TranslationAgent = ({ mini = false }: TranslationAgentProps) => {
           return;
         }
         if (event.type === "error") {
+          const failedStreamId = activeStreamIdRef.current;
           setIsTranslating(false);
           activeStreamIdRef.current = null;
+          if (failedStreamId) {
+            releaseManagedQuotaRequest(failedStreamId);
+          }
           if (usageRecordIdRef.current) {
             void aiApi
               .updateUsageRecord(usageRecordIdRef.current, {
@@ -492,8 +549,12 @@ export const TranslationAgent = ({ mini = false }: TranslationAgentProps) => {
           setError(event.message || t("translationAgent.errors.failed"));
         }
         if (event.type === "cancelled") {
+          const cancelledStreamId = activeStreamIdRef.current;
           setIsTranslating(false);
           activeStreamIdRef.current = null;
+          if (cancelledStreamId) {
+            releaseManagedQuotaRequest(cancelledStreamId);
+          }
           if (usageRecordIdRef.current) {
             void aiApi
               .updateUsageRecord(usageRecordIdRef.current, {
@@ -562,6 +623,7 @@ export const TranslationAgent = ({ mini = false }: TranslationAgentProps) => {
   const stopTranslation = () => {
     if (activeStreamIdRef.current) {
       void rendererIpc.cancelTranslationStream(activeStreamIdRef.current);
+      releaseManagedQuotaRequest(activeStreamIdRef.current);
       activeStreamIdRef.current = null;
     }
     if (usageRecordIdRef.current) {

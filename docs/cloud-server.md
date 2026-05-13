@@ -34,10 +34,10 @@
 - `POST /api/cloud/subscription/checkout`：创建模拟支付订单。
 - `POST /api/cloud/subscription/payments/:id/complete`：完成模拟支付并创建或续期订阅。
 - `POST /api/cloud/subscription/cancel`：取消当前有效订阅，取消后通用 AI 权益立即失效。
-- `POST /api/cloud/ai/credential-leases`：订阅用户按 `chat`、`translation` 或 `image` 能力领取短期平台 Key 租约。
+- `POST /api/cloud/ai/credential-leases`：订阅用户按 `chat`、`translation` 或 `image` 能力领取短期平台 Key 租约；租约签发不再同步扣减每日额度。
 - `POST /api/cloud/ai/usage-reports`：上报 AI usage。
 - `GET /api/cloud/quota`：返回当前账号的有效每日额度、今日已用、剩余量和北京时间重置时间。
-- `POST /api/cloud/quota/reservations`：按 `quotaKey` 和 `amount` 扣减当前账号额度；AI 能力用于执行前校验，局域网助手仅在本地传输完成后静默上报实际完成文件数。
+- `POST /api/cloud/quota/reservations`：按 `quotaKey` 和 `amount` 扣减当前账号额度；AI 能力和局域网助手都在任务完成后静默上报实际用量。AI 调用可传 `allowOverage=true` 允许少量完成后超额，`limit=0` 仍会阻断。
 - `GET /api/cloud/admin/overview`：返回后台总览指标、近期租约、近期用量、设备和审计日志，需要 `x-qiuge-admin-token`。
 - `GET/PATCH /api/cloud/admin/accounts/:id?`：查看和更新平台账号显示名、用户名、状态、账号类型和单账号模块授权覆盖，需要 `x-qiuge-admin-token`。
 - `GET/POST/PATCH /api/cloud/admin/workspaces/:id?`：查看、创建和更新工作台，需要 `x-qiuge-admin-token`。
@@ -133,14 +133,7 @@ Codex 或自动化代理做生产云端后端 smoke test 时，只能复用固�
     "dailyLimit": 1000,
     "monthlyLimit": 30000,
     "leaseTtlSeconds": 7200,
-    "dailyQuotaKey": "ai_chat",
-    "dailyQuota": {
-      "limit": 100,
-      "used": 1,
-      "remaining": 99,
-      "date": "2026-05-10",
-      "resetAt": "2026-05-10T16:00:00.000Z"
-    }
+    "dailyQuotaKey": "ai_chat"
   }
 }
 ```
@@ -176,7 +169,7 @@ Provider Key 池支持更细颗粒度的运营字段：
 - `lan_upload`：局域网上传，默认 200 个文件/天。
 - `lan_download`：局域网下载，默认 200 个文件/天。
 
-Worker 使用 `quota_policy` 保存全局默认额度，`account_quota_policy` 保存账号覆盖额度，`quota_usage` 按 `account_id + quota_key + date` 记录今日已用。AI Key 租约在签发前按能力扣减 `ai_chat`、`ai_translation` 或 `ai_image`；局域网助手上传和下载属于本地传输能力，不在点击或入队前做云端阻断校验，传输完成后再通过 `/api/cloud/quota/reservations` 按实际完成文件数静默同步 `lan_upload` 或 `lan_download` 用量。调用方传入 `sourceEventId` 时，Worker 先写入唯一事件记录再扣减额度，避免同一 AI 流或同一批局域网传输重试时重复扣减。后台修改全局或账号额度都会写入 `admin_audit_log`。
+Worker 使用 `quota_policy` 保存全局默认额度，`account_quota_policy` 保存账号覆盖额度，`quota_usage` 按 `account_id + quota_key + date` 记录今日已用。AI Key 租约只验证订阅、Provider Key、能力和模型，不在签发前扣减 `ai_chat`、`ai_translation` 或 `ai_image`；桌面端在模型流成功完成后通过 `/api/cloud/quota/reservations` 静默同步 1 次实际用量，并可对 AI bucket 传 `allowOverage=true` 接受保守软超额。局域网助手上传和下载同样不在点击或入队前做云端阻断校验，传输完成后再按实际完成文件数静默同步 `lan_upload` 或 `lan_download` 用量。调用方传入 `sourceEventId` 时，Worker 先写入唯一事件记录再扣减额度，避免同一 AI 流或同一批局域网传输重试时重复扣减。后台修改全局或账号额度都会写入 `admin_audit_log`。
 
 ## 本地命令
 

@@ -5938,7 +5938,9 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 
 .ai-image-markup-editor__stage--arrow,
 .ai-image-markup-editor__stage--line,
+.ai-image-markup-editor__stage--freehand,
 .ai-image-markup-editor__stage--circle,
+.ai-image-markup-editor__stage--rectangle,
 .ai-image-markup-editor__stage--text,
 .ai-image-markup-editor__stage--number {
   cursor: crosshair;

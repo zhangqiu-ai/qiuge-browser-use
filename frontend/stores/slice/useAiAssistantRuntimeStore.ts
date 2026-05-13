@@ -1,6 +1,10 @@
 import { create } from "zustand";
 
 import { aiApi, translationApi } from "../../api";
+import {
+  completeManagedQuotaRequest,
+  releaseManagedQuotaRequest,
+} from "../../ai/client/managedQuotaRuntime";
 import { TRANSLATION_PROMPT_VERSION } from "../../config/translationAgent";
 import { rendererIpc } from "../../ipc";
 import type {
@@ -136,6 +140,11 @@ const finishTextRun = async (
     metadata: errorMessage ? { error: errorMessage } : {},
   });
   await updateRunUsage(run, status, errorMessage);
+  if (status === "completed") {
+    completeManagedQuotaRequest(streamId);
+  } else {
+    releaseManagedQuotaRequest(streamId);
+  }
   markRunCompleted(streamId);
 };
 
@@ -188,6 +197,11 @@ const finishTranslationRun = async (
     },
   });
   await updateRunUsage(run, status, errorMessage);
+  if (status === "completed") {
+    completeManagedQuotaRequest(streamId);
+  } else {
+    releaseManagedQuotaRequest(streamId);
+  }
   markRunCompleted(streamId);
 };
 
@@ -226,6 +240,7 @@ const finishImageRun = async (streamId: string, event: Record<string, any>) => {
     },
   });
   await updateRunUsage(run, "completed");
+  completeManagedQuotaRequest(streamId);
   markRunCompleted(streamId);
 };
 

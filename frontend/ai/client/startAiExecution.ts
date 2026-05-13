@@ -1,9 +1,13 @@
 import { aiApi } from "../../api";
-import { cloudAuthApi } from "../../api/slice/cloud-auth";
+import {
+  cloudAuthApi,
+  type CloudCredentialLease,
+} from "../../api/slice/cloud-auth";
 import { rendererIpc } from "../../ipc";
-import type { AiExecutionRequest } from "../../../shared/ai";
-import { useAuthStore } from "../../stores";
+import type { AiCapability, AiExecutionRequest } from "../../../shared/ai";
+import { useAuthStore } from "../../stores/slice/useAuthStore";
 import { aiExecutionClient } from "./aiExecutionClient";
+import { getManagedQuotaAccountId } from "./managedQuotaRuntime";
 
 type AiExecutionChannel = "ai" | "translation";
 
@@ -18,6 +22,53 @@ const getErrorMessage = (error: unknown): string =>
 
 const capabilityToLeaseCapability = (capability: string) =>
   capability === "tool-call" ? "chat" : capability;
+
+const MANAGED_LEASE_EXPIRY_GUARD_MS = 60 * 1000;
+const managedLeaseCache = new Map<string, CloudCredentialLease>();
+
+const getManagedLeaseCacheKey = (capability: string) => {
+  const userInfo = useAuthStore.getState().userInfo;
+  return `${getManagedQuotaAccountId(userInfo)}:${capability}`;
+};
+
+const isManagedLeaseUsable = (lease?: CloudCredentialLease) =>
+  Boolean(
+    lease?.apiKey &&
+      new Date(lease.expiresAt).getTime() - Date.now() >
+        MANAGED_LEASE_EXPIRY_GUARD_MS,
+  );
+
+const getManagedCredentialLease = async (
+  cloudToken: string,
+  capability: string,
+) => {
+  const cacheKey = getManagedLeaseCacheKey(capability);
+  const cached = managedLeaseCache.get(cacheKey);
+  if (isManagedLeaseUsable(cached)) {
+    return cached as CloudCredentialLease;
+  }
+
+  const lease = await cloudAuthApi.createCredentialLease(cloudToken, {
+    capability,
+  });
+  managedLeaseCache.set(cacheKey, lease);
+  return lease;
+};
+
+export const prewarmManagedCredentialLease = async (
+  capability: AiCapability,
+) => {
+  const cloudToken = useAuthStore.getState().cloudToken;
+  if (!cloudToken) return;
+  try {
+    await getManagedCredentialLease(
+      cloudToken,
+      capabilityToLeaseCapability(capability),
+    );
+  } catch (error) {
+    console.warn("[AI] Failed to prewarm managed credential lease", error);
+  }
+};
 
 export const startAiExecution = async ({
   request,
@@ -41,10 +92,10 @@ export const startAiExecution = async ({
     if (!cloudToken) {
       throw new Error("通用 AI 需要联网登录后使用");
     }
-    const lease = await cloudAuthApi.createCredentialLease(cloudToken, {
-      capability: capabilityToLeaseCapability(request.capability),
-      sourceEventId: request.streamId,
-    });
+    const lease = await getManagedCredentialLease(
+      cloudToken,
+      capabilityToLeaseCapability(request.capability),
+    );
     executionRequest = {
       ...request,
       mode: "managed-direct-unsafe",

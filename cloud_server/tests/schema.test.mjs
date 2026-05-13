@@ -104,6 +104,24 @@ test("Daily quota reservation guards idempotent source events before usage incre
     implementation,
     /DELETE FROM quota_reservation_event WHERE account_id = \? AND source_event_id = \?/,
   );
+  assert.match(
+    implementation,
+    /UPDATE quota_usage SET used_count = used_count \+ \?, updated_at = \? WHERE account_id = \? AND quota_key = \? AND usage_date = \?"/,
+  );
+});
+
+test("Credential leases do not synchronously reserve daily quota", async () => {
+  const source = await readFile(
+    new URL("../src/index.ts", import.meta.url),
+    "utf8",
+  );
+  const start = source.indexOf("async function routeCredentialLease");
+  const end = source.indexOf("async function routeUsageReport", start);
+  assert.notEqual(start, -1);
+  assert.notEqual(end, -1);
+  const implementation = source.slice(start, end);
+  assert.doesNotMatch(implementation, /reserveDailyQuota/);
+  assert.match(implementation, /dailyQuotaKey/);
 });
 
 test("Admin expansion migration adds provider key controls", async () => {

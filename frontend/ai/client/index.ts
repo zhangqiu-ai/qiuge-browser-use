@@ -1,6 +1,7 @@
 export * from "./aiClient";
 export * from "./aiExecutionClient";
 export * from "./startAiExecution";
+export * from "./managedQuotaRuntime";
 export * from "./aiStreamClient";
 export * from "./aiToolClient";
 export * from "./aiSkillClient";
