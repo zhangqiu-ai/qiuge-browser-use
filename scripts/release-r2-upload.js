@@ -23,6 +23,8 @@ const publicBaseUrl =
   "https://download.qiugeapp.zhangqiu.pro/qiuge-helper/";
 const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
 const wranglerPackage = process.env.QIUGE_WRANGLER_PACKAGE || "wrangler@4";
+const purgeZoneId =
+  process.env.QIUGE_RELEASE_PURGE_ZONE_ID || "f8ea0101bc15e201a26290ddb248a608";
 
 const dryRun = process.argv.includes("--dry-run");
 
@@ -103,7 +105,48 @@ function runWranglerUpload({
   });
 }
 
-function main() {
+async function purgeCloudflareCache(files) {
+  const token = process.env.CLOUDFLARE_API_TOKEN;
+
+  if (!token || !purgeZoneId) {
+    console.log("");
+    console.log("Skipping Cloudflare cache purge.");
+    console.log(
+      "- CLOUDFLARE_API_TOKEN and QIUGE_RELEASE_PURGE_ZONE_ID are required.",
+    );
+    return;
+  }
+
+  if (dryRun) {
+    console.log("");
+    console.log(`DRY RUN: purge Cloudflare cache for ${files.join(", ")}`);
+    return;
+  }
+
+  const response = await fetch(
+    `https://api.cloudflare.com/client/v4/zones/${purgeZoneId}/purge_cache`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ files }),
+    },
+  );
+
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || !payload?.success) {
+    throw new Error(
+      `Cloudflare cache purge failed: ${JSON.stringify(payload)}`,
+    );
+  }
+
+  console.log("");
+  console.log("Cloudflare cache purge complete.");
+}
+
+async function main() {
   const version = readPackageJson().version;
   const installerName = `QiuGe-Helper-Setup-${version}.exe`;
   const blockmapName = `${installerName}.blockmap`;
@@ -153,6 +196,10 @@ function main() {
 
   uploads.forEach(runWranglerUpload);
 
+  await purgeCloudflareCache(
+    uploads.map(({ remoteName }) => joinUrl(publicBaseUrl, remoteName)),
+  );
+
   console.log("");
   console.log("R2 upload complete.");
   console.log(`- latest.yml: ${joinUrl(publicBaseUrl, latestName)}`);
@@ -161,7 +208,7 @@ function main() {
 }
 
 try {
-  main();
+  await main();
 } catch (error) {
   console.error("");
   console.error(error instanceof Error ? error.message : String(error));
