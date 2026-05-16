@@ -1,21 +1,39 @@
 import Translate, { translate } from "@docusaurus/Translate";
+import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
 import Layout from "@theme/Layout";
+import { SeoJsonLd } from "@site/src/components/SeoJsonLd";
 import { SiteGlyph } from "@site/src/components/SiteGlyph";
 import { getCoreFeatures } from "@site/src/data/siteContent";
+import {
+  getLocalizedPath,
+  getSoftwareApplicationStructuredData,
+} from "@site/src/data/seo";
 
 export default function ProductPage() {
+  const { i18n, siteConfig } = useDocusaurusContext();
   const features = getCoreFeatures();
   const featurePreview = features.slice(0, 3);
+  const title = translate({
+    id: "product.meta.title",
+    message: "产品能力与生产管理模块",
+  });
+  const description = translate({
+    id: "product.meta.description",
+    message:
+      "查看秋割助手当前版本在生产管理、任务协同、业务模块、文件工作台、离线授权和 Windows 桌面稳定性上的已实现能力。",
+  });
+  const locale = i18n.currentLocale;
+  const structuredData = getSoftwareApplicationStructuredData({
+    siteUrl: siteConfig.url,
+    locale,
+    pagePath: getLocalizedPath(locale, "/product"),
+    description,
+    featureList: features.map((feature) => feature.title),
+  });
 
   return (
-    <Layout
-      title={translate({ id: "product.meta.title", message: "产品能力" })}
-      description={translate({
-        id: "product.meta.description",
-        message:
-          "查看秋割助手当前版本在任务协同、业务模块、文件工作台、离线授权和桌面稳定性上的已实现能力。",
-      })}
-    >
+    <Layout title={title} description={description}>
+      <SeoJsonLd data={structuredData} />
       <main className="qg-page">
         <section className="qg-page-hero qg-page-hero--split">
           <div className="qg-container qg-page-hero__grid">
@@ -30,8 +48,8 @@ export default function ProductPage() {
               </h1>
               <p className="qg-page-lead">
                 <Translate id="product.hero.description">
-                  秋割助手当前并不追求“大而全”的泛办公叙事，而是先把制造业务团队最常用的工作台切换、
-                  任务协同、对象管理、文件流转和授权边界打磨到可持续使用的桌面体验。
+                  秋割助手当前并不追求“大而全”的泛办公叙事，而是先把制造业务团队最常用的生产管理、
+                  工作台切换、任务协同、对象管理、文件流转和授权边界打磨到可持续使用的桌面体验。
                 </Translate>
               </p>
             </div>

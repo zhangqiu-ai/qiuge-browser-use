@@ -1,0 +1,15 @@
+import { useBlogPostStructuredData } from "@docusaurus/plugin-content-blog/client";
+import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
+import type { ReactNode } from "react";
+import { SeoJsonLd } from "@site/src/components/SeoJsonLd";
+import { withArticlePublisher } from "@site/src/data/seo";
+
+export default function BlogPostStructuredData(): ReactNode {
+  const { siteConfig } = useDocusaurusContext();
+  const structuredData = withArticlePublisher(
+    useBlogPostStructuredData() as Record<string, unknown>,
+    siteConfig.url,
+  );
+
+  return <SeoJsonLd data={structuredData} />;
+}

@@ -2,19 +2,46 @@ import Translate, { translate } from "@docusaurus/Translate";
 import Link from "@docusaurus/Link";
 import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
 import Layout from "@theme/Layout";
+import { SeoJsonLd } from "@site/src/components/SeoJsonLd";
 import { SiteGlyph } from "@site/src/components/SiteGlyph";
 import {
   getReleaseHighlights,
   type SiteCustomFields,
 } from "@site/src/data/siteContent";
+import {
+  getLocalizedPath,
+  getSoftwareApplicationStructuredData,
+} from "@site/src/data/seo";
 import { useState } from "react";
 
 export default function DownloadPage() {
-  const { siteConfig } = useDocusaurusContext();
+  const { i18n, siteConfig } = useDocusaurusContext();
   const fields = siteConfig.customFields as SiteCustomFields;
   const releases = getReleaseHighlights();
   const [isCopied, setIsCopied] = useState(false);
   const downloadUrl = fields.windowsDownloadRelayPath;
+  const title = translate({
+    id: "download.meta.title",
+    message: "Windows 客户端下载",
+  });
+  const description = translate({
+    id: "download.meta.description",
+    message:
+      "下载秋割助手当前 Windows 客户端安装包，查看版本号、系统交付方式、安装产物名称以及近期用户可见更新。",
+  });
+  const locale = i18n.currentLocale;
+  const structuredData = getSoftwareApplicationStructuredData({
+    siteUrl: siteConfig.url,
+    locale,
+    pagePath: getLocalizedPath(locale, "/download"),
+    description,
+    downloadUrl,
+    featureList: [
+      "Windows 客户端安装包",
+      "版本与发布日期同步主仓库发布事实",
+      "安装包中转页保留复制链接与手动打开兜底",
+    ],
+  });
   const copyPromptLabel = translate({
     id: "download.fallback.prompt",
     message: "复制下载链接",
@@ -30,14 +57,8 @@ export default function DownloadPage() {
   };
 
   return (
-    <Layout
-      title={translate({ id: "download.meta.title", message: "下载" })}
-      description={translate({
-        id: "download.meta.description",
-        message:
-          "下载秋割助手当前 Windows 安装包，查看版本号、安装产物名称以及近期用户可见更新。",
-      })}
-    >
+    <Layout title={title} description={description}>
+      <SeoJsonLd data={structuredData} />
       <main className="qg-page">
         <section className="qg-page-hero qg-page-hero--split">
           <div className="qg-container qg-page-hero__grid">

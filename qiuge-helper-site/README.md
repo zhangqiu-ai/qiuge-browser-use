@@ -66,3 +66,19 @@ Cloudflare Pages settings:
 - Node.js: `20` or newer
 
 The Windows installer download URL is intentionally served from the domestic storage bucket configured in `docusaurus.config.ts`.
+
+## Agent-ready discovery
+
+The site now publishes public discovery metadata for agents and automation:
+
+- `robots.txt` with explicit crawler and AI-agent rules.
+- `Link` response headers on the homepage.
+- `/.well-known/api-catalog`
+- `/.well-known/qiuge-cloud-api.openapi.json`
+- `/.well-known/agent-skills/index.json`
+
+Markdown negotiation is implemented in `functions/_middleware.js`. Requests that
+send `Accept: text/markdown` to public HTML pages receive a markdown response
+with `Content-Type: text/markdown`, `Vary: Accept`, `x-markdown-tokens`, and a
+site-controlled `Content-Signal` policy of `ai-train=no, search=yes,
+ai-input=yes`.

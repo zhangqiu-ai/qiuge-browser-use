@@ -2,6 +2,7 @@ import Link from "@docusaurus/Link";
 import Translate, { translate } from "@docusaurus/Translate";
 import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
 import Layout from "@theme/Layout";
+import { SeoJsonLd } from "@site/src/components/SeoJsonLd";
 import { SiteGlyph } from "@site/src/components/SiteGlyph";
 import {
   getCoreFeatures,
@@ -11,28 +12,51 @@ import {
   getScenarioCards,
   type SiteCustomFields,
 } from "@site/src/data/siteContent";
+import {
+  getLocalizedPath,
+  getOrganizationStructuredData,
+  getSoftwareApplicationStructuredData,
+  getWebsiteStructuredData,
+} from "@site/src/data/seo";
 
 export default function Home() {
-  const { siteConfig } = useDocusaurusContext();
+  const { i18n, siteConfig } = useDocusaurusContext();
   const fields = siteConfig.customFields as SiteCustomFields;
   const features = getCoreFeatures();
   const releaseHighlights = getReleaseHighlights();
   const scenarios = getScenarioCards();
   const quickLinks = getQuickLinks();
   const heroSignals = getHeroSignals();
+  const locale = i18n.currentLocale;
+  const title = translate({
+    id: "home.meta.title",
+    message: "制造业生产管理与文件协同桌面工作台",
+  });
+  const description = translate({
+    id: "home.meta.description",
+    message:
+      "秋割助手是面向制造团队的 Windows 桌面工作台，覆盖生产管理、任务协同、文件工作台、离线授权、弱联网运行与本地优先交付。",
+  });
+  const pagePath = getLocalizedPath(locale, "/");
+  const structuredData = [
+    getOrganizationStructuredData(siteConfig.url),
+    getWebsiteStructuredData(siteConfig.url, locale),
+    getSoftwareApplicationStructuredData({
+      siteUrl: siteConfig.url,
+      locale,
+      pagePath,
+      description,
+      downloadUrl: fields.windowsDownloadRelayPath,
+      featureList: [
+        ...heroSignals,
+        ...features.map((feature) => feature.title),
+      ],
+    }),
+  ];
 
   return (
-    <Layout
-      title={translate({
-        id: "home.meta.title",
-        message: "制造业务桌面工作台",
-      })}
-      description={translate({
-        id: "home.meta.description",
-        message:
-          "秋割助手是面向制造团队的桌面工作台，覆盖任务协同、业务模块、文件工作台、离线授权与 Windows 优先交付。",
-      })}
-    >
+    <Layout title={title} description={description}>
+      <SeoJsonLd data={structuredData} />
       <main className="qg-page">
         <section className="qg-hero">
           <div className="qg-container qg-hero__grid">
@@ -47,8 +71,9 @@ export default function Home() {
               </h1>
               <p className="qg-lead">
                 <Translate id="home.hero.description">
-                  用一个本地优先的桌面壳层承接任务协同、模具与项目管理、文件工作台、邀请码授权和多工作台切换，
-                  让业务流、文件流和站点流转回到同一张操作台上。
+                  用一个本地优先的 Windows
+                  桌面壳层承接生产管理、任务协同、模具与项目管理、文件工作台、
+                  邀请码授权和多工作台切换，让业务流、文件流和站点流转回到同一张操作台上。
                 </Translate>
               </p>
               <div className="qg-actions">

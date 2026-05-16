@@ -16,6 +16,7 @@ const sidebars: SidebarsConfig = {
         "workbench-navigation",
         "file-workbench",
         "tasks-and-business-modules",
+        "cloud-api",
       ],
     },
   ],

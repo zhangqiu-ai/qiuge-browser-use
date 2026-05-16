@@ -1,0 +1,12 @@
+{
+  "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+  "skills": [
+    {
+      "name": "qiuge-helper-site-discovery",
+      "type": "skill-md",
+      "description": "Discover QiuGe Helper product pages, docs, download facts, and API metadata.",
+      "url": "https://qiugeapp.zhangqiu.pro/.well-known/agent-skills/qiuge-helper-site/SKILL.md",
+      "digest": "sha256:660bd521b346f79503ac144d444a70ab2607c192bc96d2a223add368a5a1d3f4"
+    }
+  ]
+}

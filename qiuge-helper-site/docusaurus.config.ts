@@ -44,6 +44,57 @@ const releaseSlugByVersion: Record<string, string> = {
   "0.2.17": "/updates/v0.2.17-session-recovery",
 };
 
+function getSitemapPriority(pathname: string): number {
+  if (pathname === "/" || pathname === "/en/") {
+    return 1.0;
+  }
+
+  if (
+    ["/product", "/solutions", "/download", "/faq", "/docs/intro"].includes(
+      pathname,
+    ) ||
+    [
+      "/en/product",
+      "/en/solutions",
+      "/en/download",
+      "/en/faq",
+      "/en/docs/intro",
+    ].includes(pathname)
+  ) {
+    return 0.9;
+  }
+
+  if (pathname.startsWith("/docs/") || pathname.startsWith("/en/docs/")) {
+    return 0.8;
+  }
+
+  if (pathname === "/updates" || pathname === "/en/updates") {
+    return 0.7;
+  }
+
+  if (pathname.startsWith("/updates/") || pathname.startsWith("/en/updates/")) {
+    return 0.6;
+  }
+
+  return 0.5;
+}
+
+function getSitemapChangefreq(pathname: string) {
+  if (pathname === "/" || pathname === "/en/") {
+    return "daily" as const;
+  }
+
+  if (pathname === "/updates" || pathname === "/en/updates") {
+    return "daily" as const;
+  }
+
+  if (pathname.startsWith("/updates/") || pathname.startsWith("/en/updates/")) {
+    return "monthly" as const;
+  }
+
+  return "weekly" as const;
+}
+
 const config: Config = {
   title: "QiuGe Helper",
   tagline: "制造业务桌面工作台",
@@ -100,6 +151,26 @@ const config: Config = {
         theme: {
           customCss: "./src/css/custom.css",
         },
+        sitemap: {
+          ignorePatterns: ["/admin", "/admin/**", "/en/admin", "/en/admin/**"],
+          lastmod: "date",
+          createSitemapItems: async ({
+            defaultCreateSitemapItems,
+            ...params
+          }) => {
+            const items = await defaultCreateSitemapItems(params);
+
+            return items.map((item) => {
+              const pathname = new URL(item.url).pathname;
+
+              return {
+                ...item,
+                changefreq: getSitemapChangefreq(pathname),
+                priority: getSitemapPriority(pathname),
+              };
+            });
+          },
+        },
       } satisfies Preset.Options,
     ],
   ],
@@ -115,7 +186,7 @@ const config: Config = {
   },
 
   themeConfig: {
-    image: "img/qiuge-social-card.svg",
+    image: "img/qiuge-social-card.png",
     colorMode: {
       defaultMode: "light",
       respectPrefersColorScheme: false,

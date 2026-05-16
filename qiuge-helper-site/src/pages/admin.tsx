@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import Head from "@docusaurus/Head";
 import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
 import Layout from "@theme/Layout";
 import type { SiteCustomFields } from "@site/src/data/siteContent";
@@ -3130,6 +3131,10 @@ export default function AdminPage() {
   if (!session) {
     return (
       <Layout title="后台管理" description="QiuGe Cloud 管理后台" noFooter>
+        <Head>
+          <meta name="robots" content="noindex, nofollow, noarchive" />
+          <meta name="googlebot" content="noindex, nofollow, noarchive" />
+        </Head>
         <main className="qg-admin-shell qg-admin-auth">
           <section className="qg-admin-auth__copy">
             <div className="qg-admin-auth__topline">
@@ -3287,6 +3292,10 @@ export default function AdminPage() {
 
   return (
     <Layout title="后台管理" description="QiuGe Cloud 管理后台" noFooter>
+      <Head>
+        <meta name="robots" content="noindex, nofollow, noarchive" />
+        <meta name="googlebot" content="noindex, nofollow, noarchive" />
+      </Head>
       <main className="qg-admin-shell">
         <div className="qg-admin-layout">
           <aside className="qg-admin-sidebar">

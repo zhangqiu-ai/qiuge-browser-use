@@ -1,21 +1,40 @@
 import Translate, { translate } from "@docusaurus/Translate";
+import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
 import Layout from "@theme/Layout";
+import { SeoJsonLd } from "@site/src/components/SeoJsonLd";
 import { SiteGlyph } from "@site/src/components/SiteGlyph";
 import { getHeroSignals, getScenarioCards } from "@site/src/data/siteContent";
+import {
+  getCollectionPageStructuredData,
+  getLocalizedPath,
+} from "@site/src/data/seo";
 
 export default function SolutionsPage() {
+  const { i18n, siteConfig } = useDocusaurusContext();
   const scenarios = getScenarioCards();
   const heroSignals = getHeroSignals();
+  const title = translate({
+    id: "solutions.meta.title",
+    message: "制造团队与文件协同适用场景",
+  });
+  const description = translate({
+    id: "solutions.meta.description",
+    message:
+      "查看秋割助手更适合哪些制造团队、生产管理、文件流转与弱联网桌面场景，以及它为什么适合 Windows 优先交付环境。",
+  });
+  const locale = i18n.currentLocale;
+  const structuredData = getCollectionPageStructuredData({
+    siteUrl: siteConfig.url,
+    locale,
+    pagePath: getLocalizedPath(locale, "/solutions"),
+    title,
+    description,
+    items: scenarios.map((scenario) => scenario.title),
+  });
 
   return (
-    <Layout
-      title={translate({ id: "solutions.meta.title", message: "适用场景" })}
-      description={translate({
-        id: "solutions.meta.description",
-        message:
-          "查看秋割助手当前更适合哪些制造业务和文件流转场景，以及它为什么适合本地优先和弱联网桌面环境。",
-      })}
-    >
+    <Layout title={title} description={description}>
+      <SeoJsonLd data={structuredData} />
       <main className="qg-page">
         <section className="qg-page-hero qg-page-hero--split">
           <div className="qg-container qg-page-hero__grid">
