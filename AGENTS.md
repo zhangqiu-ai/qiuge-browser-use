@@ -49,6 +49,7 @@
 - Theme-system rules live in [docs/theme-system.md](docs/theme-system.md). For theme-related work, use semantic tokens and the root theme contract instead of page-local color branching or hardcoded theme colors.
 - When AI-authored code touches a file or component area that still uses Ant Design components, replace those Ant Design components with HeroUI/shared `frontend/components/ui` primitives in the same change while preserving behavior. Do not add or leave Ant Design component usage in code that is actively being edited.
 - AI-related component motion may use the `border-beam` package directly for traveling edge highlights, soft glow layers, decorative non-interactive effect surfaces, and reduced-motion fallbacks. Keep the detailed motion rules in [DESIGN.md](DESIGN.md) and route surrounding colors/layout through project tokens.
+- Animated UI icons may use Its Hover (`https://www.itshover.com/icons`) when the icon motion clarifies hover, press, loading, status, or mode changes. Prefer its shadcn registry install path (`npx shadcn@latest add https://itshover.com/r/<icon-name>.json`) when adopting an icon, keep colors routed through project tokens, and preserve reduced-motion fallbacks.
 
 ## Windows-First Delivery
 

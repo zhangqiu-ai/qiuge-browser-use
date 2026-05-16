@@ -27,3 +27,16 @@ export interface ModuleState {
 export interface InvitationActivationPayload {
   invitation_code: string;
 }
+
+export interface LocalLicenseState {
+  id: string | null;
+  invitation_code: string | null;
+  package_key: string;
+  package_name: string;
+  granted_modules: string[];
+  is_active: boolean;
+  activated_by_user_id?: string | null;
+  activated_by_email?: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}

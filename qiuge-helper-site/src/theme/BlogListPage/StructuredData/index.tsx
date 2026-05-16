@@ -8,15 +8,16 @@ import {
   withArticlePublisher,
 } from "@site/src/data/seo";
 
+type StructuredData = Record<string, unknown>;
+
 export default function BlogListPageStructuredData(props: Props): ReactNode {
   const { siteConfig } = useDocusaurusContext();
-  const structuredData = useBlogListPageStructuredData(props) as Record<
-    string,
-    unknown
-  >;
+  const structuredData = useBlogListPageStructuredData(
+    props,
+  ) as unknown as StructuredData;
   const blogPosts = Array.isArray(structuredData.blogPost)
     ? structuredData.blogPost.map((post) =>
-        withArticlePublisher(post as Record<string, unknown>, siteConfig.url),
+        withArticlePublisher(post as StructuredData, siteConfig.url),
       )
     : structuredData.blogPost;
 

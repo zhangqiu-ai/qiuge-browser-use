@@ -8,6 +8,7 @@ import {
   DownloadOutlined,
   ExclamationCircleOutlined,
   FolderOpenOutlined,
+  KeyOutlined,
   LockOutlined,
   PlayCircleOutlined,
   ReloadOutlined,
@@ -16,6 +17,7 @@ import {
 import { useTranslation } from "react-i18next";
 
 import config from "../../../config";
+import { licenseApiService, type LocalLicenseState } from "../../api";
 import { AiProviderIcon } from "../../components/AiProviderIcon";
 import { BackendServerSettings } from "../../components/slice/AuthComponents/BackendServerSettings";
 import {
@@ -52,6 +54,7 @@ type SettingsCategory =
   | "ai"
   | "agents"
   | "app"
+  | "license"
   | "data"
   | "storage";
 
@@ -61,6 +64,7 @@ const SETTINGS_CATEGORIES: SettingsCategory[] = [
   "ai",
   "agents",
   "app",
+  "license",
   "data",
   "storage",
 ];
@@ -145,6 +149,7 @@ export const Settings = () => {
   const isElectronEnv = useGlobalStore((state) => state.runtimeEnv.isElectron);
 
   const userInfo = useAuthStore((state) => state.userInfo);
+  const getUserInfo = useAuthStore((state) => state.getUserInfo);
   const syncProfilesFromIpc = useBackendServerStore(
     (state) => state.syncProfilesFromIpc,
   );
@@ -152,7 +157,12 @@ export const Settings = () => {
     !config.appConfig.requireAuth ||
     !!userInfo?.is_admin ||
     !!userInfo?.is_superuser;
-  const canManageLicenses = !!userInfo?.is_superuser;
+  const canManageLocalLicense =
+    !!userInfo &&
+    userInfo.identity_source !== "cloud" &&
+    (!!userInfo.is_admin || !!userInfo.is_superuser);
+  const canOpenFullLicenseManagement =
+    canManageLocalLicense && !!userInfo?.is_superuser;
   const licenseManagementPath = config.routeKeys.licenseManagement.path;
 
   const [activeCategory, setActiveCategory] = useState<SettingsCategory>(() => {
@@ -181,6 +191,12 @@ export const Settings = () => {
   const [shortcutInput, setShortcutInput] = useState("");
   const [shortcutLoading, setShortcutLoading] = useState(false);
   const [shortcutError, setShortcutError] = useState<string | null>(null);
+  const [localLicense, setLocalLicense] = useState<LocalLicenseState | null>(
+    null,
+  );
+  const [localLicenseLoading, setLocalLicenseLoading] = useState(false);
+  const [localInvitationCode, setLocalInvitationCode] = useState("");
+  const [localLicenseActivating, setLocalLicenseActivating] = useState(false);
   const [saveNoticeVisible, setSaveNoticeVisible] = useState(false);
   const [restoreConfirmOpen, setRestoreConfirmOpen] = useState(false);
   const [restartConfirmOpen, setRestartConfirmOpen] = useState(false);
@@ -188,8 +204,11 @@ export const Settings = () => {
 
   const correctPassword = "www.zhangqiu.pro";
   const visibleSettingsCategories = useMemo<SettingsCategory[]>(
-    () => SETTINGS_CATEGORIES,
-    [],
+    () =>
+      SETTINGS_CATEGORIES.filter(
+        (category) => category !== "license" || canManageLocalLicense,
+      ),
+    [canManageLocalLicense],
   );
 
   const sidebarItems = useMemo(
@@ -219,6 +238,11 @@ export const Settings = () => {
           key: "app" as const,
           icon: <PlayCircleOutlined />,
           title: t("settingsPage.sidebar.app"),
+        },
+        {
+          key: "license" as const,
+          icon: <KeyOutlined />,
+          title: t("settingsPage.sidebar.license"),
         },
         {
           key: "data" as const,
@@ -332,6 +356,28 @@ export const Settings = () => {
     })();
   }, [getAutoLaunch, getDebugMode, getMainWindowShortcut, syncProfilesFromIpc]);
 
+  useEffect(() => {
+    if (!canManageLocalLicense || effectiveCategory !== "license") return;
+
+    const loadLocalLicense = async () => {
+      try {
+        setLocalLicenseLoading(true);
+        const data = await licenseApiService.getCurrentLocalLicense();
+        setLocalLicense(data);
+      } catch (error: any) {
+        console.error("加载本地授权信息失败:", error);
+        uiToast.error(
+          error?.response?.data?.error ||
+            t("settingsPage.messages.loadLocalLicenseFailed"),
+        );
+      } finally {
+        setLocalLicenseLoading(false);
+      }
+    };
+
+    void loadLocalLicense();
+  }, [canManageLocalLicense, effectiveCategory, t]);
+
   useEffect(
     () => () => {
       if (saveNoticeTimerRef.current) {
@@ -350,6 +396,20 @@ export const Settings = () => {
       setSaveNoticeVisible(false);
       saveNoticeTimerRef.current = null;
     }, 2800);
+  };
+
+  const refreshLocalLicense = async () => {
+    const data = await licenseApiService.getCurrentLocalLicense();
+    setLocalLicense(data);
+    return data;
+  };
+
+  const handleLocalInvitationChange = (
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    setLocalInvitationCode(
+      event.target.value.replace(/[^a-zA-Z0-9]/g, "").toUpperCase(),
+    );
   };
 
   const closeSettings = () => {
@@ -495,6 +555,31 @@ export const Settings = () => {
     } catch (error) {
       console.error("刷新数据库信息失败:", error);
       uiToast.error(t("settingsPage.messages.refreshDatabaseInfoFailed"));
+    }
+  };
+
+  const handleLocalLicenseActivate = async () => {
+    if (!/^[A-Z0-9]{12}$/.test(localInvitationCode)) {
+      uiToast.error(t("settingsPage.messages.invitationCodeInvalid"));
+      return;
+    }
+
+    try {
+      setLocalLicenseActivating(true);
+      await licenseApiService.activateLocalCode({
+        invitation_code: localInvitationCode,
+      });
+      await Promise.all([refreshLocalLicense(), getUserInfo({ silent: true })]);
+      setLocalInvitationCode("");
+      uiToast.success(t("settingsPage.messages.localLicenseActivated"));
+    } catch (error: any) {
+      console.error("激活本地邀请码失败:", error);
+      uiToast.error(
+        error?.response?.data?.error ||
+          t("settingsPage.messages.localLicenseActivationFailed"),
+      );
+    } finally {
+      setLocalLicenseActivating(false);
     }
   };
 
@@ -803,26 +888,96 @@ export const Settings = () => {
               </UiButton>
             </UiFieldRow>
           </div>
+        </UiSectionCard>
+      ),
+    });
 
-          {canManageLicenses ? (
-            <UiFieldRow className="mt-5 flex items-center justify-between gap-4">
-              <div>
-                <div className="text-base font-semibold text-foreground">
-                  {t("settingsPage.data.licenseManagement")}
+  const renderLicense = () =>
+    renderSettingsPageShell({
+      icon: <KeyOutlined />,
+      title: t("settingsPage.license.title"),
+      description: t("settingsPage.license.subtitle"),
+      children: (
+        <UiSectionCard>
+          <div className="settings-section-stack">
+            <UiFieldRow>
+              <div className="grid gap-4 md:grid-cols-2">
+                <div>
+                  <div className="text-sm text-[var(--text-secondary)]">
+                    {t("settingsPage.license.currentPackage")}
+                  </div>
+                  <div className="mt-2 text-2xl font-semibold text-foreground">
+                    {localLicenseLoading
+                      ? t("settingsPage.license.loading")
+                      : localLicense?.package_name ||
+                        t("settingsPage.license.freePackage")}
+                  </div>
                 </div>
-                <div className="text-sm text-[var(--text-secondary)]">
-                  {t("settingsPage.data.licenseDescription")}
+                <div>
+                  <div className="text-sm text-[var(--text-secondary)]">
+                    {t("settingsPage.license.currentInvitationCode")}
+                  </div>
+                  <div className="mt-2 font-mono text-lg font-semibold text-foreground">
+                    {localLicenseLoading
+                      ? "-"
+                      : localLicense?.invitation_code ||
+                        t("settingsPage.license.notEntered")}
+                  </div>
                 </div>
               </div>
-              <UiButton
-                variant="light"
-                startContent={<LockOutlined />}
-                onPress={() => navigate(licenseManagementPath)}
-              >
-                {t("settingsPage.data.open")}
-              </UiButton>
             </UiFieldRow>
-          ) : null}
+
+            <UiFieldRow>
+              <div className="mb-3 text-base font-semibold text-foreground">
+                {t("settingsPage.license.activateTitle")}
+              </div>
+              <div className="flex flex-wrap items-start gap-2">
+                <UiInput
+                  value={localInvitationCode}
+                  maxLength={12}
+                  onChange={handleLocalInvitationChange}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      void handleLocalLicenseActivate();
+                    }
+                  }}
+                  className="min-w-[260px] max-w-[320px]"
+                  placeholder={t("settingsPage.license.invitationPlaceholder")}
+                  isDisabled={localLicenseActivating}
+                />
+                <UiButton
+                  color="primary"
+                  variant="solid"
+                  startContent={<KeyOutlined />}
+                  isLoading={localLicenseActivating}
+                  isDisabled={localInvitationCode.length !== 12}
+                  onPress={() => void handleLocalLicenseActivate()}
+                >
+                  {t("settingsPage.license.activate")}
+                </UiButton>
+              </div>
+            </UiFieldRow>
+
+            {canOpenFullLicenseManagement ? (
+              <UiFieldRow className="flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-base font-semibold text-foreground">
+                    {t("settingsPage.license.fullManagement")}
+                  </div>
+                  <div className="text-sm text-[var(--text-secondary)]">
+                    {t("settingsPage.license.fullManagementDescription")}
+                  </div>
+                </div>
+                <UiButton
+                  variant="light"
+                  startContent={<LockOutlined />}
+                  onPress={() => navigate(licenseManagementPath)}
+                >
+                  {t("settingsPage.license.openFullManagement")}
+                </UiButton>
+              </UiFieldRow>
+            ) : null}
+          </div>
         </UiSectionCard>
       ),
     });
@@ -894,6 +1049,7 @@ export const Settings = () => {
     ai: <AiSettingsPanel onClose={closeSettings} />,
     agents: <TranslationAgentSettingsPanel onClose={closeSettings} />,
     app: renderApp(),
+    license: renderLicense(),
     data: renderData(),
     storage: renderStorage(),
   }[effectiveCategory];

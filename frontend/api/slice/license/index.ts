@@ -3,6 +3,7 @@ import config from "../../../../config";
 import type {
   InvitationActivation,
   InvitationActivationPayload,
+  LocalLicenseState,
   ModuleState,
 } from "./types";
 
@@ -38,5 +39,22 @@ export const licenseApiService = {
       licenseApi.getModuleStates,
     );
     return response.data.data || [];
+  },
+
+  getCurrentLocalLicense: async (): Promise<LocalLicenseState> => {
+    const response = await myAxios.get<{ data: LocalLicenseState }>(
+      licenseApi.getCurrent,
+    );
+    return response.data.data;
+  },
+
+  activateLocalCode: async (
+    payload: InvitationActivationPayload,
+  ): Promise<InvitationActivation> => {
+    const response = await myAxios.post<{ data: InvitationActivation }>(
+      licenseApi.activateLocal,
+      payload,
+    );
+    return response.data.data;
   },
 };

@@ -4,10 +4,12 @@ import type { ReactNode } from "react";
 import { SeoJsonLd } from "@site/src/components/SeoJsonLd";
 import { withArticlePublisher } from "@site/src/data/seo";
 
+type StructuredData = Record<string, unknown>;
+
 export default function BlogPostStructuredData(): ReactNode {
   const { siteConfig } = useDocusaurusContext();
   const structuredData = withArticlePublisher(
-    useBlogPostStructuredData() as Record<string, unknown>,
+    useBlogPostStructuredData() as unknown as StructuredData,
     siteConfig.url,
   );
 

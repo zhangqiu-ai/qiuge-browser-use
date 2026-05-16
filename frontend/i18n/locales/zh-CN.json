@@ -44,6 +44,9 @@
     "logout": "退出",
     "translation-mini": "翻译"
   },
+  "auth": {
+    "offlineLicenseHint": "离线进入后可在设置 > 授权填写邀请码。"
+  },
   "workspaceShell": {
     "workspaceLabel": "当前工作台",
     "defaultWorkspace": "本机服务器",
@@ -979,6 +982,7 @@
       "ai": "AI 模型",
       "serverEntry": "服务器入口",
       "app": "应用",
+      "license": "授权",
       "data": "数据",
       "storage": "存储",
       "agents": "Agents"
@@ -1102,6 +1106,21 @@
       "licenseDescription": "查看当前激活码、模块状态与切换记录",
       "open": "打开"
     },
+    "license": {
+      "title": "授权",
+      "subtitle": "管理本机邀请码与模块包。",
+      "currentPackage": "当前模块包",
+      "currentInvitationCode": "当前邀请码",
+      "freePackage": "免费",
+      "notEntered": "未录入",
+      "loading": "加载中...",
+      "activateTitle": "切换模块包",
+      "invitationPlaceholder": "输入 12 位邀请码",
+      "activate": "激活并切换模块",
+      "fullManagement": "完整授权维护",
+      "fullManagementDescription": "查看激活历史、模块状态并重新同步",
+      "openFullManagement": "打开维护页"
+    },
     "storage": {
       "title": "存储",
       "subtitle": "配置本机和共享文件存储位置。",
@@ -1196,7 +1215,11 @@
       "selectDirectoryFailed": "选择目录失败",
       "storageAdminOnly": "只有管理员可以修改共享存储根目录",
       "storagePathSaved": "共享存储根目录已应用",
-      "applyStorageRootFailed": "应用共享存储根目录失败"
+      "applyStorageRootFailed": "应用共享存储根目录失败",
+      "loadLocalLicenseFailed": "加载本机授权失败",
+      "invitationCodeInvalid": "邀请码必须是 12 位字母或数字",
+      "localLicenseActivated": "邀请码已激活，模块权限已刷新",
+      "localLicenseActivationFailed": "激活邀请码失败"
     },
     "agents": {
       "title": "Agents",

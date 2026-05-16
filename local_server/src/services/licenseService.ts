@@ -8,6 +8,10 @@ import {
   getInvitationCodeDefinition,
   validateInvitationCode,
 } from "../config/invitationCodes";
+import {
+  DEFAULT_ENTITLEMENT_TIER_KEY,
+  getTierModuleKeys,
+} from "../../../shared/auth/entitlements";
 
 const LEGACY_AGGREGATE_MODULE_ALIASES: Record<string, string[]> = {
   job_tasks: ["regular_tasks", "recurring_tasks"],
@@ -217,6 +221,14 @@ export class LicenseService {
     return this.toActivationRead(syncedRow);
   }
 
+  async getUserIdentitySource(userId: string): Promise<string | null> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { identity_source: true },
+    });
+    return user?.identity_source || null;
+  }
+
   async activateInvitationCode(
     payload: InvitationActivationCreate,
     operator?: { userId?: string | null; email?: string | null },
@@ -282,11 +294,7 @@ export class LicenseService {
 
     const enabledModuleKeys = activeActivation
       ? new Set(normalizedActiveModules)
-      : new Set(
-          modules
-            .filter((module: any) => Boolean(module.default_enabled))
-            .map((module: any) => module.key),
-        );
+      : new Set(getTierModuleKeys(DEFAULT_ENTITLEMENT_TIER_KEY));
 
     for (const module of modules) {
       const enabled = enabledModuleKeys.has(module.key);

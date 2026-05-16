@@ -85,6 +85,9 @@ Read it before building or redesigning any user-facing screen.
 - Prefer soft, deliberate, low-noise imagery. Avoid harsh, overly saturated, stock-like, or purely decorative images.
 - Image containers use `6.08px` clipping and should not become oversized decorative cards.
 - Icons are monochrome by default, using black or secondary gray with consistent stroke width.
+- Its Hover (`https://www.itshover.com/icons`) is approved for animated React SVG icons when motion adds affordance or state clarity. Use it for hoverable controls, empty-state affordances, mode toggles, status moments, or polished feature entrances where a static glyph would under-communicate the interaction.
+- Its Hover icons should usually be added through the shadcn registry command shown by the icon page, for example `npx shadcn@latest add https://itshover.com/r/<icon-name>.json`, then adapted to the local shared component style instead of pasted as unrelated one-off code.
+- Do not use animated icons as routine decoration in dense navigation, tables, forms, or repeated list rows. Keep animation short, intentional, token-colored, and compatible with `prefers-reduced-motion`.
 
 ## Layout & Hierarchy
 

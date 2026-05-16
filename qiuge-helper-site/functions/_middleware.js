@@ -1,4 +1,9 @@
-const PUBLIC_MARKDOWN_BLOCKED_PREFIXES = ["/admin", "/download/windows"];
+const PUBLIC_MARKDOWN_BLOCKED_PATHS = [
+  "/admin",
+  "/download/windows",
+  "/en/admin",
+  "/en/download/windows",
+];
 
 function wantsMarkdown(request) {
   const accept = request.headers.get("accept") || "";
@@ -6,8 +11,8 @@ function wantsMarkdown(request) {
 }
 
 function isMarkdownEligiblePath(pathname) {
-  return !PUBLIC_MARKDOWN_BLOCKED_PREFIXES.some((prefix) =>
-    pathname.startsWith(prefix),
+  return !PUBLIC_MARKDOWN_BLOCKED_PATHS.some(
+    (path) => pathname === path || pathname.startsWith(`${path}/`),
   );
 }
 

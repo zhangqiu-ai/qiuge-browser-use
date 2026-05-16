@@ -397,6 +397,8 @@ const config = {
       create: "/api/v1/admin/licenses",
       recalculate: "/api/v1/admin/licenses/recalculate",
       getModuleStates: "/api/v1/admin/modules/state",
+      getCurrent: "/api/v1/licenses/current",
+      activateLocal: "/api/v1/licenses/activate",
     },
     user: {
       getAll: "/api/v1/users",

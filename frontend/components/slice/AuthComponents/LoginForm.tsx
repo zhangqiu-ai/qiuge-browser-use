@@ -16,6 +16,7 @@ import {
   SettingOutlined,
   DisconnectOutlined,
 } from "@ant-design/icons";
+import { useTranslation } from "react-i18next";
 import { useAuthStore } from "../../../stores";
 import { UserLoginRequest } from "../../../api/slice/auth/types";
 import { BackendServerSettings } from "./BackendServerSettings";
@@ -31,6 +32,7 @@ export const LoginForm = ({
   onSwitchToRegister,
   onSwitchToForgotPassword,
 }: LoginFormProps) => {
+  const { t } = useTranslation();
   const [form] = Form.useForm();
   const [loading, setLoading] = useState(false);
   const [offlineLoading, setOfflineLoading] = useState(false);
@@ -159,6 +161,9 @@ export const LoginForm = ({
         >
           离线使用
         </Button>
+        <Text type="secondary" className="mt-2 block text-center text-xs">
+          {t("auth.offlineLicenseHint")}
+        </Text>
 
         <Divider>
           <Text type="secondary">或者</Text>

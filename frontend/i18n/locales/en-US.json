@@ -44,6 +44,9 @@
     "logout": "Logout",
     "translation-mini": "Translate"
   },
+  "auth": {
+    "offlineLicenseHint": "After entering offline mode, add an invitation code in Settings > Access."
+  },
   "workspaceShell": {
     "workspaceLabel": "Current Workspace",
     "defaultWorkspace": "Local Server",
@@ -979,6 +982,7 @@
       "ai": "AI Models",
       "serverEntry": "Server Endpoints",
       "app": "App",
+      "license": "Access",
       "data": "Data",
       "storage": "Storage",
       "agents": "Agents"
@@ -1102,6 +1106,21 @@
       "licenseDescription": "View the active code, module status, and switch history",
       "open": "Open"
     },
+    "license": {
+      "title": "Access",
+      "subtitle": "Manage the local invitation code and module package.",
+      "currentPackage": "Current Package",
+      "currentInvitationCode": "Current Invitation Code",
+      "freePackage": "Free",
+      "notEntered": "Not entered",
+      "loading": "Loading...",
+      "activateTitle": "Switch Package",
+      "invitationPlaceholder": "Enter 12-character code",
+      "activate": "Activate and Switch",
+      "fullManagement": "Full Access Maintenance",
+      "fullManagementDescription": "View activation history, module status, and resync modules",
+      "openFullManagement": "Open Maintenance"
+    },
     "storage": {
       "title": "Storage",
       "subtitle": "Configure local and shared file storage locations.",
@@ -1196,7 +1215,11 @@
       "selectDirectoryFailed": "Failed to choose a directory",
       "storageAdminOnly": "Only administrators can change the shared storage root",
       "storagePathSaved": "Shared storage root applied",
-      "applyStorageRootFailed": "Failed to apply the shared storage root"
+      "applyStorageRootFailed": "Failed to apply the shared storage root",
+      "loadLocalLicenseFailed": "Failed to load local access",
+      "invitationCodeInvalid": "Invitation code must be 12 letters or numbers",
+      "localLicenseActivated": "Invitation code activated and module access refreshed",
+      "localLicenseActivationFailed": "Failed to activate invitation code"
     },
     "agents": {
       "title": "Agents",
