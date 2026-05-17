@@ -3,6 +3,7 @@ import { persist } from "zustand/middleware";
 import { message } from "antd";
 import { authApi } from "../../api";
 import { cloudAuthApi } from "../../api/slice/cloud-auth";
+import { i18n } from "../../i18n";
 import {
   UserInfo,
   UserLoginRequest,
@@ -25,6 +26,101 @@ import {
   persistActiveAuthToCurrentServer,
 } from "../../common/utils/slice/serverSession";
 
+const AUTH_ERROR_CODE_KEYS: Record<string, string> = {
+  CLOUD_ACCOUNT_EXISTS: "auth.errors.accountExists",
+  CLOUD_ACCOUNT_NOT_FOUND: "auth.errors.accountNotFound",
+  CLOUD_AUTH_REQUIRED: "auth.errors.authRequired",
+  CLOUD_EMAIL_CHANGE_INVALID: "auth.errors.verificationInvalid",
+  CLOUD_EMAIL_REQUIRED: "auth.errors.emailRequired",
+  CLOUD_EMAIL_UNCHANGED: "auth.errors.emailUnchanged",
+  CLOUD_EMAIL_VERIFICATION_EXPIRED: "auth.errors.verificationExpired",
+  CLOUD_EMAIL_VERIFICATION_INVALID: "auth.errors.verificationInvalid",
+  CLOUD_EMAIL_VERIFICATION_LOCKED: "auth.errors.verificationLocked",
+  CLOUD_LOGIN_FAILED: "auth.errors.cloudLoginFailed",
+  CLOUD_MAIL_NOT_CONFIGURED: "auth.errors.mailNotConfigured",
+  CLOUD_MAIL_SEND_FAILED: "auth.errors.mailSendFailed",
+  CLOUD_PASSWORD_RESET_EXPIRED: "auth.errors.passwordResetExpired",
+  CLOUD_PASSWORD_RESET_INVALID: "auth.errors.passwordResetInvalid",
+  CLOUD_PASSWORD_RESET_LOCKED: "auth.errors.passwordResetLocked",
+  CLOUD_REGISTER_FAILED: "auth.errors.registerFailed",
+  CLOUD_REGISTER_INVALID: "auth.errors.registerInvalid",
+  CLOUD_SESSION_INVALID: "auth.errors.sessionInvalid",
+  CLOUD_TOKEN_INVALID: "auth.errors.tokenInvalid",
+  CLOUD_USERNAME_EXISTS: "auth.errors.usernameExists",
+  CLOUD_WORKSPACE_FORBIDDEN: "auth.errors.workspaceForbidden",
+  DEVICE_KEY_REQUIRED: "auth.errors.deviceKeyRequired",
+  ERR_NETWORK: "auth.errors.network",
+  JOIN_PENDING: "auth.errors.joinPending",
+  JOIN_REQUIRED: "auth.errors.joinRequired",
+  LOCAL_SERVICE_UNAVAILABLE: "auth.errors.localServiceUnavailable",
+  LOCAL_SERVICE_UNAVAILABLE_LOGIN: "auth.errors.localServiceUnavailableLogin",
+  LOCAL_SERVICE_UNAVAILABLE_REGISTER:
+    "auth.errors.localServiceUnavailableRegister",
+  MEMBER_DISABLED: "auth.errors.memberDisabled",
+  OFFLINE_DISABLED: "auth.errors.offlineDisabled",
+};
+
+const AUTH_ERROR_TEXT_KEYS: Record<string, string> = {
+  "Account already exists.": "auth.errors.accountExists",
+  "Account creation failed.": "auth.errors.registerFailed",
+  "Account not found.": "auth.errors.accountNotFound",
+  "Email is required.": "auth.errors.emailRequired",
+  "Failed to fetch": "auth.errors.cloudUnavailable",
+  "Failed to send verification email.": "auth.errors.mailSendFailed",
+  "Invalid email or password.": "auth.errors.cloudLoginFailed",
+  "Invalid or expired reset code.": "auth.errors.passwordResetInvalid",
+  "Invalid or expired token.": "auth.errors.tokenInvalid",
+  "Invalid or expired verification code.": "auth.errors.verificationInvalid",
+  "Network Error": "auth.errors.network",
+  "Password reset code has expired.": "auth.errors.passwordResetExpired",
+  "Session is no longer active.": "auth.errors.sessionInvalid",
+  "Too many password reset attempts.": "auth.errors.passwordResetLocked",
+  "Too many verification attempts.": "auth.errors.verificationLocked",
+  "Username is already in use.": "auth.errors.usernameExists",
+  "Verification code has expired.": "auth.errors.verificationExpired",
+  "Verification email is not configured.": "auth.errors.mailNotConfigured",
+};
+
+const hasChineseText = (value?: string) => /[\u3400-\u9fff]/.test(value || "");
+
+const getAuthErrorCode = (error: any): string | undefined => {
+  const responseError = error?.response?.data?.error;
+  return (
+    error?.response?.data?.code ||
+    (typeof responseError === "object" ? responseError?.code : undefined) ||
+    error?.code
+  );
+};
+
+const getAuthErrorRawMessage = (error: any): string | undefined => {
+  const responseError = error?.response?.data?.error;
+  if (typeof responseError === "string") return responseError;
+  return (
+    responseError?.message || error?.response?.data?.message || error?.message
+  );
+};
+
+const getAuthErrorMessage = (error: any, fallbackKey: string): string => {
+  const code = getAuthErrorCode(error);
+  if (code && AUTH_ERROR_CODE_KEYS[code]) {
+    return i18n.t(AUTH_ERROR_CODE_KEYS[code]);
+  }
+
+  const rawMessage = getAuthErrorRawMessage(error)?.trim();
+  if (rawMessage && AUTH_ERROR_TEXT_KEYS[rawMessage]) {
+    return i18n.t(AUTH_ERROR_TEXT_KEYS[rawMessage]);
+  }
+  if (
+    rawMessage &&
+    (/failed to fetch/i.test(rawMessage) || /network/i.test(rawMessage))
+  ) {
+    return i18n.t("auth.errors.cloudUnavailable");
+  }
+  if (rawMessage && hasChineseText(rawMessage)) return rawMessage;
+
+  return i18n.t(fallbackKey);
+};
+
 interface AuthState {
   isLoggedIn: boolean;
   userInfo: UserInfo | null;
@@ -33,7 +129,9 @@ interface AuthState {
   verificationToken: string | null;
 
   // Login related actions
-  login: (credentials: UserLoginRequest & { joinCode?: string }) => Promise<boolean>;
+  login: (
+    credentials: UserLoginRequest & { joinCode?: string },
+  ) => Promise<boolean>;
   loginOffline: (joinCode?: string) => Promise<boolean>;
   logout: () => Promise<void>;
   refreshCloudSession: () => Promise<boolean>;
@@ -65,7 +163,7 @@ interface AuthState {
 
 const createLocalCloudSession = async (
   cloudSession: CloudAuthResponse,
-  actionLabel: "登录" | "注册",
+  action: "login" | "register",
   joinCode?: string,
 ): Promise<UserLoginResponse> => {
   const cloudSnapshot = await cloudAuthApi
@@ -86,9 +184,18 @@ const createLocalCloudSession = async (
     });
   } catch (error: any) {
     if (error?.code === "ERR_NETWORK") {
-      throw new Error(
-        `平台账号${actionLabel}成功，但本地功能服务未启动，请重新打开应用或检查本地服务`,
+      const localServiceError = new Error(
+        i18n.t(
+          action === "login"
+            ? "auth.errors.localServiceUnavailableLogin"
+            : "auth.errors.localServiceUnavailableRegister",
+        ),
       );
+      (localServiceError as any).code =
+        action === "login"
+          ? "LOCAL_SERVICE_UNAVAILABLE_LOGIN"
+          : "LOCAL_SERVICE_UNAVAILABLE_REGISTER";
+      throw localServiceError;
     }
     throw error;
   }
@@ -125,7 +232,7 @@ export const useAuthStore = create<AuthState>()(
           });
           const response = await createLocalCloudSession(
             cloudSession,
-            "登录",
+            "login",
             credentials.joinCode,
           );
 
@@ -156,20 +263,15 @@ export const useAuthStore = create<AuthState>()(
               return true;
             }
 
-            message.error("无法获取用户信息，请检查服务器连接");
+            message.error(i18n.t("auth.errors.userInfoFailed"));
             return false;
           }
 
-          message.error("登录失败");
+          message.error(i18n.t("auth.errors.loginFailed"));
           return false;
         } catch (error: any) {
           console.error("Login error:", error);
-          // 提取后端返回的具体错误信息
-          const errorMessage =
-            error.response?.data?.error ||
-            error.message ||
-            "登录失败，请检查邮箱和密码";
-          message.error(errorMessage);
+          message.error(getAuthErrorMessage(error, "auth.errors.loginFailed"));
           return false;
         }
       },
@@ -183,7 +285,7 @@ export const useAuthStore = create<AuthState>()(
             platform: navigator.platform,
           });
           if (!response?.access_token) {
-            message.error("离线会话创建失败");
+            message.error(i18n.t("auth.errors.offlineSessionFailed"));
             return false;
           }
 
@@ -206,7 +308,9 @@ export const useAuthStore = create<AuthState>()(
           return get().isLoggedIn;
         } catch (error: any) {
           console.error("Offline login error:", error);
-          message.error(error.response?.data?.error || "离线使用入口不可用");
+          message.error(
+            getAuthErrorMessage(error, "auth.errors.offlineUnavailable"),
+          );
           return false;
         }
       },
@@ -273,15 +377,13 @@ export const useAuthStore = create<AuthState>()(
             return response.verificationToken;
           }
 
-          message.error("发送验证码失败");
+          message.error(i18n.t("auth.errors.registerCodeSendFailed"));
           return null;
         } catch (error: any) {
           console.error("Request register code error:", error);
-          const errorMessage =
-            error.response?.data?.error ||
-            error.message ||
-            "发送验证码失败，请稍后重试";
-          message.error(errorMessage);
+          message.error(
+            getAuthErrorMessage(error, "auth.errors.registerCodeSendFailed"),
+          );
           return null;
         }
       },
@@ -297,7 +399,7 @@ export const useAuthStore = create<AuthState>()(
           });
           const response = await createLocalCloudSession(
             cloudSession,
-            "注册",
+            "register",
             data.invitation_code,
           );
 
@@ -321,16 +423,13 @@ export const useAuthStore = create<AuthState>()(
             return true;
           }
 
-          message.error("注册失败");
+          message.error(i18n.t("auth.errors.registerFailed"));
           return false;
         } catch (error: any) {
           console.error("Register error:", error);
-          // 提取后端返回的具体错误信息
-          const errorMessage =
-            error.response?.data?.error ||
-            error.message ||
-            "注册失败，请稍后重试";
-          message.error(errorMessage);
+          message.error(
+            getAuthErrorMessage(error, "auth.errors.registerFailed"),
+          );
           return false;
         }
       },
@@ -349,7 +448,7 @@ export const useAuthStore = create<AuthState>()(
               expiresAt: "",
               token: cloudToken,
             },
-            "登录",
+            "login",
           );
           if (!response?.access_token) return false;
           myAxios.defaults.headers.common["Authorization"] =
@@ -381,16 +480,13 @@ export const useAuthStore = create<AuthState>()(
             return response.resetToken;
           }
 
-          message.error("发送验证码失败");
+          message.error(i18n.t("auth.errors.resetCodeSendFailed"));
           return null;
         } catch (error: any) {
           console.error("Request reset code error:", error);
-          // 提取后端返回的具体错误信息
-          const errorMessage =
-            error.response?.data?.error ||
-            error.message ||
-            "发送验证码失败，请稍后重试";
-          message.error(errorMessage);
+          message.error(
+            getAuthErrorMessage(error, "auth.errors.resetCodeSendFailed"),
+          );
           return null;
         }
       },
@@ -409,16 +505,13 @@ export const useAuthStore = create<AuthState>()(
             return true;
           }
 
-          message.error("密码重置失败");
+          message.error(i18n.t("auth.errors.resetPasswordFailed"));
           return false;
         } catch (error: any) {
           console.error("Reset password error:", error);
-          // 提取后端返回的具体错误信息
-          const errorMessage =
-            error.response?.data?.error ||
-            error.message ||
-            "密码重置失败，请稍后重试";
-          message.error(errorMessage);
+          message.error(
+            getAuthErrorMessage(error, "auth.errors.resetPasswordFailed"),
+          );
           return false;
         }
       },
@@ -452,7 +545,7 @@ export const useAuthStore = create<AuthState>()(
       requestEmailChangeCode: async (email) => {
         const cloudToken = get().cloudToken;
         if (!cloudToken) {
-          message.error("请先登录平台账号");
+          message.error(i18n.t("auth.errors.authRequired"));
           return null;
         }
         try {
@@ -466,7 +559,7 @@ export const useAuthStore = create<AuthState>()(
           return null;
         } catch (error: any) {
           console.error("Request email change code error:", error);
-          message.error(error.message || "发送验证码失败");
+          message.error(getAuthErrorMessage(error, "sendCodeFailed"));
           return null;
         }
       },
@@ -474,7 +567,7 @@ export const useAuthStore = create<AuthState>()(
       confirmEmailChange: async (data) => {
         const cloudToken = get().cloudToken;
         if (!cloudToken) {
-          message.error("请先登录平台账号");
+          message.error(i18n.t("auth.errors.authRequired"));
           return false;
         }
         try {
@@ -489,7 +582,7 @@ export const useAuthStore = create<AuthState>()(
               expiresAt: "",
               token: cloudToken,
             },
-            "登录",
+            "login",
           );
           await applyLocalSession(response);
           set({
@@ -501,7 +594,9 @@ export const useAuthStore = create<AuthState>()(
           return get().isLoggedIn;
         } catch (error: any) {
           console.error("Confirm email change error:", error);
-          message.error(error.message || "邮箱修改失败");
+          message.error(
+            getAuthErrorMessage(error, "auth.errors.emailChangeFailed"),
+          );
           return false;
         }
       },
@@ -521,7 +616,7 @@ export const useAuthStore = create<AuthState>()(
                 expiresAt: "",
                 token: cloudToken,
               },
-              "登录",
+              "login",
             );
             await applyLocalSession(response);
             set({
@@ -538,7 +633,7 @@ export const useAuthStore = create<AuthState>()(
           return true;
         } catch (error: any) {
           console.error("Update avatar error:", error);
-          message.error(error.message || "头像更新失败");
+          message.error(getAuthErrorMessage(error, "avatarUpdateFailed"));
           return false;
         }
       },
@@ -562,7 +657,7 @@ export const useAuthStore = create<AuthState>()(
                 expiresAt: "",
                 token: cloudToken,
               },
-              "登录",
+              "login",
             );
             await applyLocalSession(response);
             set({
@@ -579,9 +674,7 @@ export const useAuthStore = create<AuthState>()(
           return true;
         } catch (error: any) {
           console.error("Update profile error:", error);
-          message.error(
-            error.response?.data?.error || error.message || "个人资料更新失败",
-          );
+          message.error(getAuthErrorMessage(error, "profileUpdateFailed"));
           return false;
         }
       },
