@@ -20,7 +20,6 @@ import { AiProviderIcon } from "../../components/AiProviderIcon";
 import { rendererIpc } from "../../ipc";
 import type { AiModelSettings, TranslationAgentSettings } from "../../types";
 import {
-  UiButton,
   UiFieldRow,
   UiInput,
   UiSectionCard,
@@ -72,13 +71,7 @@ const renderProviderSelectLabel = (
   </span>
 );
 
-interface TranslationAgentSettingsPanelProps {
-  onClose: () => void;
-}
-
-export const TranslationAgentSettingsPanel = ({
-  onClose,
-}: TranslationAgentSettingsPanelProps) => {
+export const TranslationAgentSettingsPanel = () => {
   const { t } = useTranslation();
   const [aiSettings, setAiSettings] = useState(DEFAULT_AI_MODEL_SETTINGS);
   const [settings, setSettings] = useState(DEFAULT_TRANSLATION_AGENT_SETTINGS);
@@ -204,6 +197,17 @@ export const TranslationAgentSettingsPanel = ({
             </p>
           </div>
         </div>
+        <span
+          className={`settings-page-save-status ${
+            saving || saveNoticeVisible ? "is-visible" : ""
+          }`}
+          aria-live="polite"
+        >
+          {saving ? null : <CheckCircleOutlined />}
+          {saving
+            ? t("settingsPage.agents.saving")
+            : t("settingsPage.footer.savedStatus")}
+        </span>
       </header>
       <main className="settings-page-body">
         <div className="settings-agent-groups">
@@ -361,24 +365,6 @@ export const TranslationAgentSettingsPanel = ({
           </section>
         </div>
       </main>
-      <footer className="settings-page-footer">
-        <span
-          className={`settings-page-footer__status ${
-            saving || saveNoticeVisible ? "is-visible" : ""
-          }`}
-          aria-live="polite"
-        >
-          {saving ? null : <CheckCircleOutlined />}
-          {saving
-            ? t("settingsPage.agents.saving")
-            : t("settingsPage.footer.savedStatus")}
-        </span>
-        <div className="settings-page-footer__actions">
-          <UiButton variant="light" onPress={onClose}>
-            {t("common.actions.close")}
-          </UiButton>
-        </div>
-      </footer>
     </div>
   );
 };

@@ -12,7 +12,6 @@ import {
   LockOutlined,
   PlayCircleOutlined,
   ReloadOutlined,
-  SaveOutlined,
 } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 
@@ -117,8 +116,6 @@ interface SettingsPageShellProps {
   title: string;
   description: string;
   children: ReactNode;
-  onSave?: () => void;
-  saveLoading?: boolean;
 }
 
 export const Settings = () => {
@@ -266,8 +263,6 @@ export const Settings = () => {
     title,
     description,
     children,
-    onSave,
-    saveLoading,
   }: SettingsPageShellProps) => (
     <div className="settings-page">
       <header className="settings-page-header">
@@ -278,11 +273,8 @@ export const Settings = () => {
             <p className="settings-page-description">{description}</p>
           </div>
         </div>
-      </header>
-      <main className="settings-page-body">{children}</main>
-      <footer className="settings-page-footer">
         <span
-          className={`settings-page-footer__status ${
+          className={`settings-page-save-status ${
             saveNoticeVisible ? "is-visible" : ""
           }`}
           aria-live="polite"
@@ -290,21 +282,8 @@ export const Settings = () => {
           <CheckCircleOutlined />
           {t("settingsPage.footer.savedStatus")}
         </span>
-        <div className="settings-page-footer__actions">
-          <UiButton variant="light" onPress={closeSettings}>
-            {t("common.actions.close")}
-          </UiButton>
-          <UiButton
-            color="primary"
-            variant="solid"
-            startContent={<SaveOutlined />}
-            isLoading={saveLoading}
-            onPress={onSave || showSavedIndicator}
-          >
-            {t("common.actions.save")}
-          </UiButton>
-        </div>
-      </footer>
+      </header>
+      <main className="settings-page-body">{children}</main>
     </div>
   );
 
@@ -410,15 +389,6 @@ export const Settings = () => {
     setLocalInvitationCode(
       event.target.value.replace(/[^a-zA-Z0-9]/g, "").toUpperCase(),
     );
-  };
-
-  const closeSettings = () => {
-    const fallback = `${config.routeKeys.jobTasks.path}/${config.routeKeys.regularTasks.path}`;
-    if (window.history.length > 1) {
-      navigate(-1);
-      return;
-    }
-    navigate(fallback, { replace: true });
   };
 
   const handleLanguageChange = (value: string) => {
@@ -605,20 +575,44 @@ export const Settings = () => {
     setShortcutError(null);
   };
 
-  const handleShortcutSave = async () => {
-    if (!validateShortcut(shortcutInput)) {
+  const handleShortcutSave = async (nextShortcut = shortcutInput) => {
+    if (!validateShortcut(nextShortcut)) {
       setShortcutError(t("settingsPage.messages.shortcutInvalid"));
       return;
     }
     try {
       setShortcutLoading(true);
-      await setMainWindowShortcut(shortcutInput);
+      await setMainWindowShortcut(nextShortcut);
+      setShortcutInput(nextShortcut);
       showSavedIndicator();
       setShortcutError(null);
     } catch {
       uiToast.error(t("settingsPage.messages.shortcutSaveFailed"));
     } finally {
       setShortcutLoading(false);
+    }
+  };
+
+  const handleSaveStoragePath = async (nextPath = baseStoragePath) => {
+    if (!canManageStorage) {
+      uiToast.warning(t("settingsPage.messages.storageAdminOnly"));
+      return;
+    }
+    try {
+      setStorageLoading(true);
+      const result = await rendererIpc.applyStorageRoot(nextPath);
+      setBaseStoragePath(result.rootDir || nextPath);
+      setEffectiveStoragePath(result.rootDir || nextPath);
+      showSavedIndicator();
+    } catch (error) {
+      console.error("保存存储路径失败:", error);
+      uiToast.error(
+        error instanceof Error
+          ? error.message
+          : t("settingsPage.messages.applyStorageRootFailed"),
+      );
+    } finally {
+      setStorageLoading(false);
     }
   };
 
@@ -630,32 +624,10 @@ export const Settings = () => {
         : selectedPath;
       if (nextPath) {
         setBaseStoragePath(nextPath);
+        await handleSaveStoragePath(nextPath);
       }
     } catch {
       uiToast.error(t("settingsPage.messages.selectDirectoryFailed"));
-    }
-  };
-
-  const handleSaveStoragePath = async () => {
-    if (!canManageStorage) {
-      uiToast.warning(t("settingsPage.messages.storageAdminOnly"));
-      return;
-    }
-    try {
-      setStorageLoading(true);
-      const result = await rendererIpc.applyStorageRoot(baseStoragePath);
-      setBaseStoragePath(result.rootDir || baseStoragePath);
-      setEffectiveStoragePath(result.rootDir || baseStoragePath);
-      showSavedIndicator();
-    } catch (error) {
-      console.error("保存存储路径失败:", error);
-      uiToast.error(
-        error instanceof Error
-          ? error.message
-          : t("settingsPage.messages.applyStorageRootFailed"),
-      );
-    } finally {
-      setStorageLoading(false);
     }
   };
 
@@ -734,7 +706,7 @@ export const Settings = () => {
                 />
                 <UiButton
                   variant="light"
-                  onPress={() => setShortcutInput("ALT+SPACE")}
+                  onPress={() => void handleShortcutSave("ALT+SPACE")}
                 >
                   {t("settingsPage.app.resetDefault")}
                 </UiButton>
@@ -747,15 +719,6 @@ export const Settings = () => {
                   }}
                 >
                   {t("settingsPage.app.clearShortcut")}
-                </UiButton>
-                <UiButton
-                  color="primary"
-                  variant="solid"
-                  startContent={<SaveOutlined />}
-                  isLoading={shortcutLoading}
-                  onPress={() => void handleShortcutSave()}
-                >
-                  {t("common.actions.save")}
                 </UiButton>
               </div>
             </UiFieldRow>
@@ -1024,18 +987,10 @@ export const Settings = () => {
               <UiButton
                 variant="light"
                 onPress={() => void handleSelectStoragePath()}
-                isDisabled={!canManageStorage}
-              >
-                {t("settingsPage.storage.selectDirectory")}
-              </UiButton>
-              <UiButton
-                color="primary"
-                variant="solid"
-                onPress={() => void handleSaveStoragePath()}
                 isLoading={storageLoading}
                 isDisabled={!canManageStorage}
               >
-                {t("common.actions.save")}
+                {t("settingsPage.storage.selectDirectory")}
               </UiButton>
             </div>
           </UiFieldRow>
@@ -1046,8 +1001,8 @@ export const Settings = () => {
   const content = {
     appearance: renderAppearance(),
     workspace: renderWorkspace(),
-    ai: <AiSettingsPanel onClose={closeSettings} />,
-    agents: <TranslationAgentSettingsPanel onClose={closeSettings} />,
+    ai: <AiSettingsPanel />,
+    agents: <TranslationAgentSettingsPanel />,
     app: renderApp(),
     license: renderLicense(),
     data: renderData(),

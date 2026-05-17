@@ -16,7 +16,6 @@ import {
   FontSizeOutlined,
   PictureOutlined,
   PlusOutlined,
-  SaveOutlined,
   SearchOutlined,
   ToolOutlined,
 } from "@ant-design/icons";
@@ -43,10 +42,6 @@ import type {
   AiProviderConfig,
   AiProviderModelConfig,
 } from "../../types";
-
-interface AiSettingsPanelProps {
-  onClose?: () => void;
-}
 
 interface ModelScrollSnapshot {
   anchorModelId?: string;
@@ -232,7 +227,7 @@ const mergeSettings = (value?: Partial<AiModelSettings>): AiModelSettings => {
   };
 };
 
-export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
+export const AiSettingsPanel = () => {
   const { t } = useTranslation();
   const [settings, setSettings] = useState<AiModelSettings>(
     DEFAULT_AI_MODEL_SETTINGS,
@@ -638,14 +633,6 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
     });
   };
 
-  const saveSettings = async () => {
-    if (autoSaveTimerRef.current) {
-      window.clearTimeout(autoSaveTimerRef.current);
-      autoSaveTimerRef.current = null;
-    }
-    await persistSettings(settings);
-  };
-
   const saveSecret = async (
     providerId: string,
     options?: { silentEmpty?: boolean },
@@ -948,6 +935,17 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
             </p>
           </div>
         </div>
+        <span
+          className={`settings-page-save-status ${
+            saving || saveNoticeVisible ? "is-visible" : ""
+          }`}
+          aria-live="polite"
+        >
+          {saving ? null : <CheckCircleOutlined />}
+          {saving
+            ? t("settingsPage.agents.saving")
+            : t("aiAssistant.settings.savedStatus")}
+        </span>
       </header>
 
       <main className="settings-page-body">
@@ -1390,31 +1388,6 @@ export const AiSettingsPanel = ({ onClose }: AiSettingsPanelProps) => {
         </section>
       </main>
 
-      <footer className="settings-page-footer">
-        <span
-          className={`settings-page-footer__status ${
-            saveNoticeVisible ? "is-visible" : ""
-          }`}
-          aria-live="polite"
-        >
-          <CheckCircleOutlined />
-          {t("aiAssistant.settings.savedStatus")}
-        </span>
-        <div className="settings-page-footer__actions">
-          <UiButton variant="light" onPress={onClose}>
-            {t("common.actions.close")}
-          </UiButton>
-          <UiButton
-            color="primary"
-            variant="solid"
-            startContent={<SaveOutlined />}
-            isLoading={saving}
-            onPress={() => void saveSettings()}
-          >
-            {t("common.actions.save")}
-          </UiButton>
-        </div>
-      </footer>
     </div>
   );
 };
