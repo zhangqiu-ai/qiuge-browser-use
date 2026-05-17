@@ -13,8 +13,15 @@ import { useTranslation } from "react-i18next";
 import { useAuthStore } from "../../../stores";
 import { BackendServerSettings } from "./BackendServerSettings";
 import { UiButton, UiCard, UiInput } from "../../ui";
+import { PendingWorkspaceJoinSummary } from "./PendingWorkspaceJoinSummary";
+import type { PendingWorkspaceJoinDraft } from "./workspaceJoinDraft";
 
 interface LoginFormProps {
+  pendingWorkspaceJoin: PendingWorkspaceJoinDraft | null;
+  onPendingWorkspaceJoinChange: (
+    draft: PendingWorkspaceJoinDraft | null,
+  ) => void;
+  onClearPendingWorkspaceJoin: () => void;
   onSwitchToRegister: () => void;
   onSwitchToForgotPassword: () => void;
 }
@@ -65,6 +72,9 @@ const AuthInput = ({
 );
 
 export const LoginForm = ({
+  pendingWorkspaceJoin,
+  onPendingWorkspaceJoinChange,
+  onClearPendingWorkspaceJoin,
   onSwitchToRegister,
   onSwitchToForgotPassword,
 }: LoginFormProps) => {
@@ -99,6 +109,7 @@ export const LoginForm = ({
       await login({
         username: normalizedEmail,
         password,
+        joinCode: pendingWorkspaceJoin?.invitationCode,
       });
     } finally {
       setLoading(false);
@@ -130,6 +141,12 @@ export const LoginForm = ({
           </div>
 
           <form className="space-y-3" onSubmit={handleSubmit}>
+            {pendingWorkspaceJoin ? (
+              <PendingWorkspaceJoinSummary
+                draft={pendingWorkspaceJoin}
+                onClear={onClearPendingWorkspaceJoin}
+              />
+            ) : null}
             <AuthInput
               isRequired
               type="email"
@@ -234,6 +251,9 @@ export const LoginForm = ({
 
       <BackendServerSettings
         visible={showServerSettings}
+        authEntryMode
+        pendingWorkspaceJoin={pendingWorkspaceJoin}
+        onPendingWorkspaceJoinChange={onPendingWorkspaceJoinChange}
         onClose={() => setShowServerSettings(false)}
       />
     </div>

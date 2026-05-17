@@ -46,9 +46,14 @@
     "translation-mini": "Translate"
   },
   "auth": {
-    "offlineLicenseHint": "Cloud sign-in and personal offline use enter directly. Join shared workspaces from Workspace settings after signing in.",
+    "offlineLicenseHint": "Cloud sign-in and personal offline use enter directly. The personal offline account is persistent and can manage the local default workspace. To join a shared workspace, enter the connection URL and invitation code in Workspace Management first.",
     "showPassword": "Show password",
     "hidePassword": "Hide password",
+    "workspaceJoin": {
+      "readyTitle": "Shared workspace selected",
+      "readyBadge": "Enter after sign-in",
+      "clear": "Clear shared workspace"
+    },
     "errors": {
       "accountExists": "This account already exists",
       "accountNotFound": "Account not found",
@@ -62,7 +67,7 @@
       "emailRequired": "Enter your email",
       "emailUnchanged": "The new email must be different from the current email",
       "joinPending": "Join request submitted. Waiting for admin approval.",
-      "joinRequired": "Enter a valid workspace invitation code and wait for admin approval.",
+      "joinRequired": "Enter a valid workspace invitation code.",
       "localServiceUnavailable": "The platform account was verified, but the local service is not running. Reopen the app or check the local service.",
       "localServiceUnavailableLogin": "Platform sign-in succeeded, but the local service is not running. Reopen the app or check the local service.",
       "localServiceUnavailableRegister": "Platform registration succeeded, but the local service is not running. Reopen the app or check the local service.",
@@ -1174,7 +1179,7 @@
         "description": "Manage join requests, member status, and one-time connection details.",
         "generate": "Generate Connection Info",
         "shareTitle": "Connection details for members",
-        "shareHint": "Send the connection URL, port, and invitation code together. Members add the workspace, enter the code, then wait for approval.",
+        "shareHint": "Send the connection URL, port, and invitation code together. Members enter them in Workspace Management on the sign-in page to get in.",
         "copyShare": "Copy Connection Info",
         "chooseAddress": "Choose the LAN address to share",
         "connectionUrl": "Connection URL",
@@ -1187,7 +1192,7 @@
         "reject": "Reject",
         "disable": "Disable",
         "enable": "Enable",
-        "shareText": "QiuGe Helper LAN workspace connection details\nConnection URL: {{url}}\nAddress: {{host}}\nPort: {{port}}\nInvitation code: {{code}}\n\nAfter signing in, open Settings > Workspace, enter the connection URL and invitation code, then wait for admin approval.",
+        "shareText": "QiuGe Helper LAN workspace connection details\nConnection URL: {{url}}\nAddress: {{host}}\nPort: {{port}}\nInvitation code: {{code}}\n\nOn the sign-in page, open Workspace Management, enter the connection URL and invitation code, then sign in or register to enter this workspace.",
         "messages": {
           "generated": "Workspace connection details generated",
           "generateFailed": "Failed to generate workspace connection details",
@@ -1202,13 +1207,16 @@
       "joinShared": {
         "title": "Join Shared Workspace",
         "description": "After signing in, enter the connection URL and invitation code from the admin to request access.",
+        "authDescription": "Enter the connection URL and invitation code from the admin. After signing in or registering, you will enter that workspace directly.",
         "cloudOnly": "Cloud Account",
+        "authOnly": "Before Sign-In",
         "connectionUrl": "Connection URL",
         "connectionPlaceholder": "Example: 192.168.1.227:8008",
         "invitationCode": "Workspace Invitation Code",
         "invitationPlaceholder": "Enter invitation code",
         "name": "Shared Workspace",
         "submit": "Request Access",
+        "prepareSubmit": "Use for Sign-In",
         "messages": {
           "loginRequired": "Sign in with a cloud account first",
           "invalidUrl": "Enter a valid connection URL and port",
@@ -1216,6 +1224,7 @@
           "invalidCode": "Invalid invitation code. Check it and try again.",
           "pending": "Join request submitted. Waiting for admin approval.",
           "joined": "Joined and switched to the shared workspace",
+          "prepared": "Shared workspace selected. Continue to sign in or register.",
           "failed": "Failed to join shared workspace"
         }
       },
@@ -1536,7 +1545,8 @@
       "manage": "Manage",
       "update": "Update",
       "copy": "Copy",
-      "paste": "Paste"
+      "paste": "Paste",
+      "clear": "Clear"
     },
     "empty": {
       "noData": "No data",

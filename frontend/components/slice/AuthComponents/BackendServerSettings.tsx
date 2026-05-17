@@ -36,6 +36,7 @@ import {
 } from "../../../common/constants/serverProfileIcons";
 import {
   clearAuthSnapshotForProfile,
+  clearActiveRuntimeAuth,
   getLanWorkspaceDeviceKey,
   getLanWorkspaceDeviceName,
   persistActiveAuthToCurrentServer,
@@ -50,8 +51,14 @@ import {
   UiStatusChip,
 } from "../../../components/ui";
 import { uiToast } from "../../../components/ui/toast";
+import type { PendingWorkspaceJoinDraft } from "./workspaceJoinDraft";
 
 interface BackendServerSettingsProps {
+  authEntryMode?: boolean;
+  pendingWorkspaceJoin?: PendingWorkspaceJoinDraft | null;
+  onPendingWorkspaceJoinChange?: (
+    draft: PendingWorkspaceJoinDraft | null,
+  ) => void;
   visible?: boolean;
   onClose?: () => void;
   embedded?: boolean;
@@ -137,7 +144,23 @@ const ServerEditorInput = ({
   );
 };
 
-const Content = ({ onClose }: { onClose?: () => void }) => {
+interface ContentProps {
+  authEntryMode?: boolean;
+  pendingWorkspaceJoin?: PendingWorkspaceJoinDraft | null;
+  onPendingWorkspaceJoinChange?: (
+    draft: PendingWorkspaceJoinDraft | null,
+  ) => void;
+  onClose?: () => void;
+}
+
+type LanWorkspaceModalType = "share" | "requests" | "members" | null;
+
+const Content = ({
+  authEntryMode = false,
+  pendingWorkspaceJoin,
+  onPendingWorkspaceJoinChange,
+  onClose,
+}: ContentProps) => {
   const { t } = useTranslation();
   const [localIPs, setLocalIPs] = useState<string[]>([]);
   const [editorOpen, setEditorOpen] = useState(false);
@@ -161,6 +184,8 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
   const [joinConnectionUrl, setJoinConnectionUrl] = useState("");
   const [joinInvitationCode, setJoinInvitationCode] = useState("");
   const [joiningWorkspace, setJoiningWorkspace] = useState(false);
+  const [lanWorkspaceModal, setLanWorkspaceModal] =
+    useState<LanWorkspaceModalType>(null);
 
   const userInfo = useAuthStore((state) => state.userInfo);
   const cloudToken = useAuthStore((state) => state.cloudToken);
@@ -246,6 +271,7 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
   const canManageWorkspace = !!userInfo?.is_admin || !!userInfo?.is_superuser;
   const canJoinSharedWorkspace =
     userInfo?.identity_source === "cloud" && !!cloudToken;
+  const showJoinSharedWorkspace = authEntryMode || canJoinSharedWorkspace;
 
   const refreshWorkspaceMembers = useCallback(async () => {
     if (!canManageWorkspace) return;
@@ -267,6 +293,15 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
   useEffect(() => {
     void refreshWorkspaceMembers();
   }, [refreshWorkspaceMembers]);
+
+  const openLanWorkspaceModal = (
+    type: Exclude<LanWorkspaceModalType, null>,
+  ) => {
+    setLanWorkspaceModal(type);
+    if (type === "requests" || type === "members") {
+      void refreshWorkspaceMembers();
+    }
+  };
 
   const handleRegenerateInvitation = async () => {
     try {
@@ -305,6 +340,95 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
       uiToast.error(
         t("settingsPage.serverEntry.lanMembers.messages.copyFailed"),
       );
+    }
+  };
+
+  const handlePrepareSharedWorkspaceForAuth = async () => {
+    const connection = parseWorkspaceConnection(joinConnectionUrl);
+    if (!connection) {
+      uiToast.error(
+        t("settingsPage.serverEntry.joinShared.messages.invalidUrl"),
+      );
+      return;
+    }
+
+    const code = joinInvitationCode.trim().toUpperCase();
+    if (!code) {
+      uiToast.error(
+        t("settingsPage.serverEntry.joinShared.messages.codeRequired"),
+      );
+      return;
+    }
+
+    try {
+      setJoiningWorkspace(true);
+      const identity = await lanWorkspaceApi.identity(connection.baseURL);
+      const existingProfile = profiles.find(
+        (profile) =>
+          profile.mode === "remote" &&
+          ((identity.workspaceInstanceId &&
+            profile.workspaceInstanceId === identity.workspaceInstanceId) ||
+            (profile.host === connection.host &&
+              profile.port === connection.port)),
+      );
+      const nextProfiles = await saveServerProfile({
+        id: existingProfile?.id,
+        name: identity.name || t("settingsPage.serverEntry.joinShared.name"),
+        mode: "remote",
+        iconKey: "global",
+        host: connection.host,
+        port: connection.port,
+        enabled: true,
+        isBuiltIn: false,
+        lastHealthStatus: "healthy",
+        workspaceInstanceId: identity.workspaceInstanceId,
+        workspaceFingerprint: identity.fingerprint,
+        trustedAt: existingProfile?.trustedAt || new Date().toISOString(),
+        lastVerifiedAt: new Date().toISOString(),
+      });
+      const savedProfile =
+        nextProfiles.find((profile) => profile.id === existingProfile?.id) ||
+        nextProfiles.find(
+          (profile) =>
+            profile.mode === "remote" &&
+            profile.host === connection.host &&
+            profile.port === connection.port,
+        );
+
+      if (!savedProfile) {
+        uiToast.error(t("settingsPage.serverEntry.joinShared.messages.failed"));
+        return;
+      }
+
+      await clearActiveRuntimeAuth();
+      delete myAxios.defaults.headers.common["Authorization"];
+      const activated = await activateServerProfile(savedProfile.id);
+      if (!activated) {
+        uiToast.error(t("workspaceShell.serverSwitchFailed"));
+        return;
+      }
+
+      onPendingWorkspaceJoinChange?.({
+        baseURL: connection.baseURL,
+        host: connection.host,
+        port: connection.port,
+        invitationCode: code,
+        workspaceInstanceId: identity.workspaceInstanceId,
+        fingerprint: identity.fingerprint,
+        profileId: savedProfile.id,
+        name: savedProfile.name || identity.name,
+      });
+      uiToast.success(
+        t("settingsPage.serverEntry.joinShared.messages.prepared"),
+      );
+      setJoinConnectionUrl("");
+      setJoinInvitationCode("");
+      onClose?.();
+    } catch (error) {
+      console.error("选择共享工作台失败:", error);
+      uiToast.error(t("settingsPage.serverEntry.joinShared.messages.failed"));
+    } finally {
+      setJoiningWorkspace(false);
     }
   };
 
@@ -545,6 +669,14 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
           ? undefined
           : editingProfile?.lastVerifiedAt,
       });
+      if (
+        authEntryMode &&
+        hostChanged &&
+        editingProfile?.id &&
+        pendingWorkspaceJoin?.profileId === editingProfile.id
+      ) {
+        onPendingWorkspaceJoinChange?.(null);
+      }
       uiToast.success(
         editingProfile
           ? t("settingsPage.serverEntry.messages.updated")
@@ -563,7 +695,14 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
     if (!profilePendingDelete) return;
 
     try {
+      const deletedProfileId = profilePendingDelete.id;
       await deleteServerProfile(profilePendingDelete.id);
+      if (
+        authEntryMode &&
+        pendingWorkspaceJoin?.profileId === deletedProfileId
+      ) {
+        onPendingWorkspaceJoinChange?.(null);
+      }
       uiToast.success(t("settingsPage.serverEntry.messages.deleted"));
       setProfilePendingDelete(null);
     } catch (error) {
@@ -611,7 +750,9 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
 
     try {
       setSwitchingProfileId(profile.id);
-      await persistActiveAuthToCurrentServer();
+      if (!authEntryMode) {
+        await persistActiveAuthToCurrentServer();
+      }
       const identity = await lanWorkspaceApi.identity(
         `http://${profile.host}:${profile.port}`,
       );
@@ -620,6 +761,9 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
         profile.workspaceFingerprint !== identity.fingerprint
       ) {
         await clearAuthSnapshotForProfile(profile.id);
+        if (authEntryMode && pendingWorkspaceJoin?.profileId === profile.id) {
+          onPendingWorkspaceJoinChange?.(null);
+        }
         uiToast.error("工作台身份已变化，请重新确认连接后登录");
         await saveServerProfile({
           ...profile,
@@ -637,6 +781,22 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
         trustedAt: profile.trustedAt || new Date().toISOString(),
         lastVerifiedAt: new Date().toISOString(),
       });
+      if (authEntryMode) {
+        await clearActiveRuntimeAuth();
+        delete myAxios.defaults.headers.common["Authorization"];
+        const activated = await activateServerProfile(profile.id);
+        if (!activated) {
+          uiToast.error(t("workspaceShell.serverSwitchFailed"));
+          return;
+        }
+        if (pendingWorkspaceJoin?.profileId !== activated.id) {
+          onPendingWorkspaceJoinChange?.(null);
+        }
+        uiToast.success(
+          t("workspaceShell.serverSwitched", { name: profile.name }),
+        );
+        return;
+      }
       useChatStore.getState().disconnectWebSocket();
       const activated = await activateServerProfile(profile.id);
       const restoredToken = activated
@@ -702,6 +862,45 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
       </div>
     );
   };
+
+  const renderLanWorkspaceManagement = () => (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 className="text-base font-semibold text-[var(--text-primary)]">
+          {t("settingsPage.serverEntry.lanMembers.title")}
+        </h2>
+        <p className="mt-1 text-sm text-[var(--text-secondary)]">
+          {t("settingsPage.serverEntry.lanMembers.description")}
+        </p>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <UiButton
+          variant="solid"
+          onPress={() => openLanWorkspaceModal("share")}
+          className="h-9 min-h-9 rounded-[var(--radius-pill)] bg-[var(--text-primary)] px-4 text-[13px] font-semibold text-[var(--surface-1)]"
+        >
+          {t("settingsPage.serverEntry.lanMembers.generate")}
+        </UiButton>
+        <UiButton
+          variant="flat"
+          onPress={() => openLanWorkspaceModal("requests")}
+          className="h-9 min-h-9 rounded-[var(--radius-pill)] border border-[var(--border-default)] bg-[var(--surface-1)] px-3 text-[13px] text-[var(--text-primary)]"
+        >
+          {t("settingsPage.serverEntry.lanMembers.pendingRequests")}
+          {joinRequests.length > 0 ? ` (${joinRequests.length})` : ""}
+        </UiButton>
+        <UiButton
+          variant="flat"
+          onPress={() => openLanWorkspaceModal("members")}
+          className="h-9 min-h-9 rounded-[var(--radius-pill)] border border-[var(--border-default)] bg-[var(--surface-1)] px-3 text-[13px] text-[var(--text-primary)]"
+        >
+          {t("settingsPage.serverEntry.lanMembers.joinedMembers")}
+          {members.length > 0 ? ` (${members.length})` : ""}
+        </UiButton>
+      </div>
+    </div>
+  );
 
   return (
     <div className="space-y-5">
@@ -819,12 +1018,17 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
                   ) : null}
                 </div>
               </div>
+              {canManageWorkspace && isActive ? (
+                <div className="mt-4 border-t border-[var(--border-default)] pt-4">
+                  {renderLanWorkspaceManagement()}
+                </div>
+              ) : null}
             </UiCard>
           );
         })}
       </div>
 
-      {canJoinSharedWorkspace ? (
+      {showJoinSharedWorkspace ? (
         <div className="theme-workspace-members space-y-4 p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
@@ -832,11 +1036,19 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
                 {t("settingsPage.serverEntry.joinShared.title")}
               </h2>
               <p className="mt-1 text-sm text-[var(--text-secondary)]">
-                {t("settingsPage.serverEntry.joinShared.description")}
+                {t(
+                  authEntryMode
+                    ? "settingsPage.serverEntry.joinShared.authDescription"
+                    : "settingsPage.serverEntry.joinShared.description",
+                )}
               </p>
             </div>
             <UiStatusChip>
-              {t("settingsPage.serverEntry.joinShared.cloudOnly")}
+              {t(
+                authEntryMode
+                  ? "settingsPage.serverEntry.joinShared.authOnly"
+                  : "settingsPage.serverEntry.joinShared.cloudOnly",
+              )}
             </UiStatusChip>
           </div>
           <div className="grid gap-3 md:grid-cols-[minmax(0,1.35fr)_minmax(0,0.85fr)]">
@@ -863,57 +1075,49 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
             <UiButton
               variant="solid"
               isLoading={joiningWorkspace}
-              onPress={() => void handleJoinSharedWorkspace()}
+              onPress={() =>
+                void (authEntryMode
+                  ? handlePrepareSharedWorkspaceForAuth()
+                  : handleJoinSharedWorkspace())
+              }
               className="h-9 min-h-9 rounded-[var(--radius-pill)] bg-[var(--text-primary)] px-4 text-[13px] font-semibold text-[var(--surface-1)]"
             >
-              {t("settingsPage.serverEntry.joinShared.submit")}
+              {t(
+                authEntryMode
+                  ? "settingsPage.serverEntry.joinShared.prepareSubmit"
+                  : "settingsPage.serverEntry.joinShared.submit",
+              )}
             </UiButton>
           </div>
         </div>
       ) : null}
 
-      {canManageWorkspace ? (
-        <div className="theme-workspace-members space-y-5 p-4">
+      <UiModal
+        isOpen={lanWorkspaceModal === "share"}
+        onOpenChange={(open) => {
+          if (!open) setLanWorkspaceModal(null);
+        }}
+        title={t("settingsPage.serverEntry.lanMembers.generate")}
+        description={t("settingsPage.serverEntry.lanMembers.shareHint")}
+        size="3xl"
+        footer={
+          <UiButton variant="light" onPress={() => setLanWorkspaceModal(null)}>
+            {t("common.actions.close")}
+          </UiButton>
+        }
+      >
+        <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-[var(--text-primary)]">
-                {t("settingsPage.serverEntry.lanMembers.title")}
-              </h2>
-              <p className="mt-1 text-sm text-[var(--text-secondary)]">
-                {t("settingsPage.serverEntry.lanMembers.description")}
-              </p>
+              <div className="text-sm font-semibold text-[var(--text-primary)]">
+                {t("settingsPage.serverEntry.lanMembers.shareTitle")}
+              </div>
+              <div className="mt-1 text-xs text-[var(--text-secondary)]">
+                {t("settingsPage.serverEntry.lanMembers.shareHint")}
+              </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <UiButton
-                variant="flat"
-                isLoading={loadingMembers}
-                onPress={() => void refreshWorkspaceMembers()}
-                startContent={<SyncOutlined />}
-                className="h-9 min-h-9 rounded-[var(--radius-pill)] border border-[var(--border-default)] bg-[var(--surface-1)] px-3 text-[13px] text-[var(--text-primary)]"
-              >
-                {t("common.actions.refresh")}
-              </UiButton>
-              <UiButton
-                variant="solid"
-                onPress={() => void handleRegenerateInvitation()}
-                className="h-9 min-h-9 rounded-[var(--radius-pill)] bg-[var(--text-primary)] px-4 text-[13px] font-semibold text-[var(--surface-1)]"
-              >
-                {t("settingsPage.serverEntry.lanMembers.generate")}
-              </UiButton>
-            </div>
-          </div>
-
-          {invitationCode ? (
-            <div className="rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--surface-2)] px-4 py-3 text-sm text-[var(--text-primary)]">
-              <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <div className="font-semibold">
-                    {t("settingsPage.serverEntry.lanMembers.shareTitle")}
-                  </div>
-                  <div className="mt-1 text-xs text-[var(--text-secondary)]">
-                    {t("settingsPage.serverEntry.lanMembers.shareHint")}
-                  </div>
-                </div>
+              {invitationCode ? (
                 <UiButton
                   size="sm"
                   variant="bordered"
@@ -923,151 +1127,221 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
                 >
                   {t("settingsPage.serverEntry.lanMembers.copyShare")}
                 </UiButton>
-              </div>
-
-              {activeProfile?.mode === "local" && localIPs.length > 1 ? (
-                <div className="mb-3">
-                  <div className="mb-1.5 text-xs text-[var(--text-secondary)]">
-                    {t("settingsPage.serverEntry.lanMembers.chooseAddress")}
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {localIPs.map((ip) => (
-                      <button
-                        key={ip}
-                        type="button"
-                        className={`rounded-full border px-3 py-1 text-xs transition-colors ${
-                          shareHost === ip
-                            ? "border-[var(--text-primary)] bg-[var(--text-primary)] text-[var(--surface-1)]"
-                            : "border-[var(--border-default)] text-[var(--text-secondary)] hover:bg-[var(--surface-3)]"
-                        }`}
-                        onClick={() => setShareHostOverride(ip)}
-                      >
-                        {ip}
-                      </button>
-                    ))}
-                  </div>
-                </div>
               ) : null}
+              <UiButton
+                size="sm"
+                variant="solid"
+                onPress={() => void handleRegenerateInvitation()}
+                className="h-8 min-h-8 rounded-[var(--radius-pill)] bg-[var(--text-primary)] px-3 text-[var(--surface-1)]"
+              >
+                {t("settingsPage.serverEntry.lanMembers.generate")}
+              </UiButton>
+            </div>
+          </div>
 
-              <div className="grid gap-2 md:grid-cols-3">
-                <div className="rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--surface-1)] px-3 py-2">
-                  <div className="text-xs text-[var(--text-secondary)]">
-                    {t("settingsPage.serverEntry.lanMembers.connectionUrl")}
-                  </div>
-                  <div className="mt-1 break-all font-mono text-sm">
-                    {shareUrl}
-                  </div>
-                </div>
-                <div className="rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--surface-1)] px-3 py-2">
-                  <div className="text-xs text-[var(--text-secondary)]">
-                    {t("settingsPage.serverEntry.lanMembers.port")}
-                  </div>
-                  <div className="mt-1 font-mono text-sm">{sharePort}</div>
-                </div>
-                <div className="rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--surface-1)] px-3 py-2">
-                  <div className="text-xs text-[var(--text-secondary)]">
-                    {t("settingsPage.serverEntry.lanMembers.invitationCode")}
-                  </div>
-                  <div className="mt-1 font-mono text-sm">{invitationCode}</div>
-                </div>
+          {activeProfile?.mode === "local" && localIPs.length > 1 ? (
+            <div>
+              <div className="mb-1.5 text-xs text-[var(--text-secondary)]">
+                {t("settingsPage.serverEntry.lanMembers.chooseAddress")}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {localIPs.map((ip) => (
+                  <button
+                    key={ip}
+                    type="button"
+                    className={`rounded-full border px-3 py-1 text-xs transition-colors ${
+                      shareHost === ip
+                        ? "border-[var(--text-primary)] bg-[var(--text-primary)] text-[var(--surface-1)]"
+                        : "border-[var(--border-default)] text-[var(--text-secondary)] hover:bg-[var(--surface-3)]"
+                    }`}
+                    onClick={() => setShareHostOverride(ip)}
+                  >
+                    {ip}
+                  </button>
+                ))}
               </div>
             </div>
           ) : null}
 
-          <div>
-            <div className="mb-2 text-sm font-semibold text-foreground">
-              {t("settingsPage.serverEntry.lanMembers.pendingRequests")}
-            </div>
-            <div className="space-y-2">
-              {joinRequests.length === 0 ? (
-                <div className="rounded-[var(--radius-sm)] border border-dashed border-[var(--border-default)] px-4 py-3 text-sm text-[var(--text-secondary)]">
-                  {t("settingsPage.serverEntry.lanMembers.noPendingRequests")}
+          {invitationCode ? (
+            <div className="grid gap-2 md:grid-cols-3">
+              <div className="rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--surface-1)] px-3 py-2">
+                <div className="text-xs text-[var(--text-secondary)]">
+                  {t("settingsPage.serverEntry.lanMembers.connectionUrl")}
                 </div>
-              ) : (
-                joinRequests.map((request) => (
-                  <div
-                    key={request.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-sm)] border border-[var(--border-default)] px-4 py-3"
-                  >
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-medium text-[var(--text-primary)]">
-                        {request.display_name ||
-                          request.username ||
-                          request.email ||
-                          request.device_name ||
-                          request.device_key}
-                      </div>
-                      <div className="text-xs text-[var(--text-secondary)]">
-                        {request.identity_source} ·{" "}
-                        {request.email || request.device_key}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <UiButton
-                        size="sm"
-                        variant="solid"
-                        onPress={() => void handleApproveRequest(request.id)}
-                        className="bg-[var(--text-primary)] text-[var(--surface-1)]"
-                      >
-                        {t("settingsPage.serverEntry.lanMembers.approve")}
-                      </UiButton>
-                      <UiButton
-                        size="sm"
-                        color="danger"
-                        variant="flat"
-                        onPress={() => void handleRejectRequest(request.id)}
-                      >
-                        {t("settingsPage.serverEntry.lanMembers.reject")}
-                      </UiButton>
-                    </div>
-                  </div>
-                ))
-              )}
+                <div className="mt-1 break-all font-mono text-sm text-[var(--text-primary)]">
+                  {shareUrl}
+                </div>
+              </div>
+              <div className="rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--surface-1)] px-3 py-2">
+                <div className="text-xs text-[var(--text-secondary)]">
+                  {t("settingsPage.serverEntry.lanMembers.port")}
+                </div>
+                <div className="mt-1 font-mono text-sm text-[var(--text-primary)]">
+                  {sharePort}
+                </div>
+              </div>
+              <div className="rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--surface-1)] px-3 py-2">
+                <div className="text-xs text-[var(--text-secondary)]">
+                  {t("settingsPage.serverEntry.lanMembers.invitationCode")}
+                </div>
+                <div className="mt-1 font-mono text-sm text-[var(--text-primary)]">
+                  {invitationCode}
+                </div>
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="rounded-[var(--radius-sm)] border border-dashed border-[var(--border-default)] px-4 py-3 text-sm text-[var(--text-secondary)]">
+              {t("common.empty.noData")}
+            </div>
+          )}
+        </div>
+      </UiModal>
 
-          <div>
-            <div className="mb-2 text-sm font-semibold text-foreground">
-              {t("settingsPage.serverEntry.lanMembers.joinedMembers")}
+      <UiModal
+        isOpen={lanWorkspaceModal === "requests"}
+        onOpenChange={(open) => {
+          if (!open) setLanWorkspaceModal(null);
+        }}
+        title={t("settingsPage.serverEntry.lanMembers.pendingRequests")}
+        size="3xl"
+        footer={
+          <>
+            <UiButton
+              variant="light"
+              onPress={() => setLanWorkspaceModal(null)}
+            >
+              {t("common.actions.close")}
+            </UiButton>
+            <UiButton
+              variant="flat"
+              isLoading={loadingMembers}
+              startContent={<SyncOutlined />}
+              onPress={() => void refreshWorkspaceMembers()}
+              className="h-9 min-h-9 rounded-[var(--radius-pill)] border border-[var(--border-default)] bg-[var(--surface-1)] px-3 text-[13px] text-[var(--text-primary)]"
+            >
+              {t("common.actions.refresh")}
+            </UiButton>
+          </>
+        }
+      >
+        <div className="max-h-[58vh] space-y-2 overflow-y-auto pr-1">
+          {joinRequests.length === 0 ? (
+            <div className="rounded-[var(--radius-sm)] border border-dashed border-[var(--border-default)] px-4 py-3 text-sm text-[var(--text-secondary)]">
+              {t("settingsPage.serverEntry.lanMembers.noPendingRequests")}
             </div>
-            <div className="space-y-2">
-              {members.map((member) => (
-                <div
-                  key={member.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-sm)] border border-[var(--border-default)] px-4 py-3"
-                >
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-medium text-[var(--text-primary)]">
-                      {member.display_name ||
-                        member.username ||
-                        member.email ||
-                        member.account_id}
-                    </div>
-                    <div className="text-xs text-[var(--text-secondary)]">
-                      {member.identity_source} · {member.role_key} ·{" "}
-                      {member.status}
-                    </div>
+          ) : (
+            joinRequests.map((request) => (
+              <div
+                key={request.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-sm)] border border-[var(--border-default)] px-4 py-3"
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-medium text-[var(--text-primary)]">
+                    {request.display_name ||
+                      request.username ||
+                      request.email ||
+                      request.device_name ||
+                      request.device_key}
                   </div>
+                  <div className="text-xs text-[var(--text-secondary)]">
+                    {request.identity_source} ·{" "}
+                    {request.email || request.device_key}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
                   <UiButton
                     size="sm"
-                    variant="flat"
-                    onPress={() => void handleToggleMember(member)}
-                    className={
-                      member.status === "active"
-                        ? "text-[var(--danger)]"
-                        : "text-[var(--text-primary)]"
-                    }
+                    variant="solid"
+                    onPress={() => void handleApproveRequest(request.id)}
+                    className="bg-[var(--text-primary)] text-[var(--surface-1)]"
                   >
-                    {member.status === "active"
-                      ? t("settingsPage.serverEntry.lanMembers.disable")
-                      : t("settingsPage.serverEntry.lanMembers.enable")}
+                    {t("settingsPage.serverEntry.lanMembers.approve")}
+                  </UiButton>
+                  <UiButton
+                    size="sm"
+                    color="danger"
+                    variant="flat"
+                    onPress={() => void handleRejectRequest(request.id)}
+                  >
+                    {t("settingsPage.serverEntry.lanMembers.reject")}
                   </UiButton>
                 </div>
-              ))}
-            </div>
-          </div>
+              </div>
+            ))
+          )}
         </div>
-      ) : null}
+      </UiModal>
+
+      <UiModal
+        isOpen={lanWorkspaceModal === "members"}
+        onOpenChange={(open) => {
+          if (!open) setLanWorkspaceModal(null);
+        }}
+        title={t("settingsPage.serverEntry.lanMembers.joinedMembers")}
+        size="3xl"
+        footer={
+          <>
+            <UiButton
+              variant="light"
+              onPress={() => setLanWorkspaceModal(null)}
+            >
+              {t("common.actions.close")}
+            </UiButton>
+            <UiButton
+              variant="flat"
+              isLoading={loadingMembers}
+              startContent={<SyncOutlined />}
+              onPress={() => void refreshWorkspaceMembers()}
+              className="h-9 min-h-9 rounded-[var(--radius-pill)] border border-[var(--border-default)] bg-[var(--surface-1)] px-3 text-[13px] text-[var(--text-primary)]"
+            >
+              {t("common.actions.refresh")}
+            </UiButton>
+          </>
+        }
+      >
+        <div className="max-h-[58vh] space-y-2 overflow-y-auto pr-1">
+          {members.length === 0 ? (
+            <div className="rounded-[var(--radius-sm)] border border-dashed border-[var(--border-default)] px-4 py-3 text-sm text-[var(--text-secondary)]">
+              {t("common.empty.noData")}
+            </div>
+          ) : (
+            members.map((member) => (
+              <div
+                key={member.id}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-sm)] border border-[var(--border-default)] px-4 py-3"
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-medium text-[var(--text-primary)]">
+                    {member.display_name ||
+                      member.username ||
+                      member.email ||
+                      member.account_id}
+                  </div>
+                  <div className="text-xs text-[var(--text-secondary)]">
+                    {member.identity_source} · {member.role_key} ·{" "}
+                    {member.status}
+                  </div>
+                </div>
+                <UiButton
+                  size="sm"
+                  variant="flat"
+                  onPress={() => void handleToggleMember(member)}
+                  className={
+                    member.status === "active"
+                      ? "text-[var(--danger)]"
+                      : "text-[var(--text-primary)]"
+                  }
+                >
+                  {member.status === "active"
+                    ? t("settingsPage.serverEntry.lanMembers.disable")
+                    : t("settingsPage.serverEntry.lanMembers.enable")}
+                </UiButton>
+              </div>
+            ))
+          )}
+        </div>
+      </UiModal>
 
       <UiModal
         isOpen={editorOpen}
@@ -1224,6 +1498,9 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
 };
 
 export const BackendServerSettings = ({
+  authEntryMode = false,
+  pendingWorkspaceJoin,
+  onPendingWorkspaceJoinChange,
   visible = true,
   onClose,
   embedded = false,
@@ -1231,7 +1508,14 @@ export const BackendServerSettings = ({
   const { t } = useTranslation();
 
   if (embedded) {
-    return <Content onClose={onClose} />;
+    return (
+      <Content
+        authEntryMode={authEntryMode}
+        pendingWorkspaceJoin={pendingWorkspaceJoin}
+        onPendingWorkspaceJoinChange={onPendingWorkspaceJoinChange}
+        onClose={onClose}
+      />
+    );
   }
 
   return (
@@ -1248,7 +1532,12 @@ export const BackendServerSettings = ({
       }
       size="5xl"
     >
-      <Content onClose={onClose} />
+      <Content
+        authEntryMode={authEntryMode}
+        pendingWorkspaceJoin={pendingWorkspaceJoin}
+        onPendingWorkspaceJoinChange={onPendingWorkspaceJoinChange}
+        onClose={onClose}
+      />
     </UiModal>
   );
 };

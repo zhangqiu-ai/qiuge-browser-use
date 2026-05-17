@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 import { LoginForm } from "./LoginForm";
 import { RegisterForm } from "./RegisterForm";
 import { ForgotPasswordForm } from "./ForgotPasswordForm";
 import { useAuthStore } from "../../../stores";
 import { Navigate, useLocation } from "react-router-dom";
+import type { PendingWorkspaceJoinDraft } from "./workspaceJoinDraft";
 
 enum AuthMode {
   LOGIN = "login",
@@ -14,8 +15,14 @@ enum AuthMode {
 
 export const AuthContainer = () => {
   const [authMode, setAuthMode] = useState<AuthMode>(AuthMode.LOGIN);
+  const [pendingWorkspaceJoin, setPendingWorkspaceJoin] =
+    useState<PendingWorkspaceJoinDraft | null>(null);
   const isLoggedIn = useAuthStore((state) => state.isLoggedIn);
   const location = useLocation();
+  const clearPendingWorkspaceJoin = useCallback(
+    () => setPendingWorkspaceJoin(null),
+    [],
+  );
 
   // If user is already logged in, redirect to dashboard
   // or to the page they were trying to access
@@ -34,12 +41,19 @@ export const AuthContainer = () => {
         <div className="relative w-full">
           {authMode === AuthMode.LOGIN && (
             <LoginForm
+              pendingWorkspaceJoin={pendingWorkspaceJoin}
+              onPendingWorkspaceJoinChange={setPendingWorkspaceJoin}
+              onClearPendingWorkspaceJoin={clearPendingWorkspaceJoin}
               onSwitchToRegister={switchToRegister}
               onSwitchToForgotPassword={switchToForgotPassword}
             />
           )}
           {authMode === AuthMode.REGISTER && (
-            <RegisterForm onSwitchToLogin={switchToLogin} />
+            <RegisterForm
+              pendingWorkspaceJoin={pendingWorkspaceJoin}
+              onClearPendingWorkspaceJoin={clearPendingWorkspaceJoin}
+              onSwitchToLogin={switchToLogin}
+            />
           )}
           {authMode === AuthMode.FORGOT_PASSWORD && (
             <ForgotPasswordForm onSwitchToLogin={switchToLogin} />

@@ -701,6 +701,9 @@ export class AuthRoutes {
       const offlineMembershipId = `local-offline-membership-${normalizedDeviceKey.slice(0, 24)}`;
       const offlineEmail = `offline+${normalizedDeviceKey}@qiuge.local`;
       const offlineUsername = `offline-${normalizedDeviceKey.slice(0, 24)}`;
+      const offlineRoleKey = String(offlineMember?.role_key || "member");
+      const isWorkspaceAdmin =
+        offlineRoleKey === "owner" || offlineRoleKey === "admin";
 
       const existingUser = await prisma.user.findFirst({
         where: {
@@ -716,18 +719,14 @@ export class AuthRoutes {
         where: { name: "user" },
       });
 
-      const userPayload = {
+      const sessionUserPayload = {
         account_id: offlineAccountId,
         workspace_id: offlineWorkspaceId,
         membership_id: offlineMembershipId,
         identity_source: "offline",
         cloud_synced_at: now,
-        email: offlineEmail,
-        username: offlineUsername,
-        nickname:
-          offlineMember?.display_name || joinContext.deviceName || "离线用户",
         is_active: true,
-        is_admin: false,
+        is_admin: isWorkspaceAdmin,
         is_superuser: false,
         role_id: defaultRole?.id || null,
         permissions: JSON.stringify([]),
@@ -736,12 +735,18 @@ export class AuthRoutes {
       const user = existingUser
         ? await prisma.user.update({
             where: { id: existingUser.id },
-            data: userPayload,
+            data: sessionUserPayload,
             include: { role: true },
           })
         : await prisma.user.create({
             data: {
-              ...userPayload,
+              ...sessionUserPayload,
+              email: offlineEmail,
+              username: offlineUsername,
+              nickname:
+                offlineMember?.display_name ||
+                joinContext.deviceName ||
+                "离线用户",
               hashed_password: await this.authService.hashPassword(
                 crypto.randomBytes(32).toString("hex"),
               ),
@@ -755,14 +760,14 @@ export class AuthRoutes {
           account_id: offlineAccountId,
           workspace_id: offlineWorkspaceId,
           membership_id: offlineMembershipId,
-          role_key: "offline",
+          role_key: offlineRoleKey,
           status: "active",
           permissions: JSON.stringify([]),
           subscription: JSON.stringify({}),
           offline_payload: JSON.stringify({
             account: {
               id: offlineAccountId,
-              email: offlineEmail,
+              email: user.email,
               status: "offline",
               deviceKey: joinContext.deviceKey,
             },
@@ -780,14 +785,14 @@ export class AuthRoutes {
           account_id: offlineAccountId,
           workspace_id: offlineWorkspaceId,
           membership_id: offlineMembershipId,
-          role_key: "offline",
+          role_key: offlineRoleKey,
           status: "active",
           permissions: JSON.stringify([]),
           subscription: JSON.stringify({}),
           offline_payload: JSON.stringify({
             account: {
               id: offlineAccountId,
-              email: offlineEmail,
+              email: user.email,
               status: "offline",
               deviceKey: joinContext.deviceKey,
             },

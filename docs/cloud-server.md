@@ -79,6 +79,8 @@
 
 云端认证成功后，桌面端会先由 renderer 使用 cloud token 读取 `/api/cloud/me` 快照，再调用本机 `local_server` 的 `POST /api/v1/auth/cloud-session`。本地后端仍优先用 cloud token 自行校验 `/api/cloud/me`，再创建或更新本地 `users` 工作台成员镜像和 `workspace_membership_cache`；如果 Windows 生产环境中的 Node 子进程无法直连云端 API，但 renderer 已经成功取回同一 token 对应的云端快照，本地后端可在回环请求中使用该快照完成绑定兜底。本地业务 API 继续使用本地 JWT 和 `/api/v1/*` 路径。
 
+加入局域网共享工作台时，桌面端在登录页“工作台管理”中先填写管理员提供的连接地址和工作台邀请码，校验目标 `/api/v1/workspace/identity` 后保存并激活远程工作台入口；随后云端登录或注册会把该邀请码提交给目标 `local_server`。有效邀请码会直接创建或激活普通成员并签发目标工作台本地 JWT，不再创建待审批申请。本机默认工作台的 loopback 云端登录或个人离线登录不需要工作台邀请码，并会把该云端账号或当前设备的持久离线账号作为本机工作台管理员，用于生成连接信息和管理成员；离线账号再次登录时保留用户已编辑的用户名、昵称等本地资料。
+
 云端账号的业务路由授权由账号全局字段控制，不按 workspace membership 拆分。`account.tier_key` 默认为 `free`，`module_allow_keys` 和 `module_deny_keys` 保存单账号模块覆盖，字段内容是 JSON 数组文本；最终有效模块为“账号类型基线 + allow - deny”，其中 deny 优先。`GET /api/cloud/me` 会返回：
 
 ```json

@@ -142,10 +142,11 @@ export class LanWorkspaceService {
           email: user.email,
           username: user.username || null,
           display_name: user.nickname || user.username || user.email,
-          role_key:
-            identitySource !== "offline" && (user.is_superuser || user.is_admin)
-              ? "admin"
-              : "member",
+          role_key: this.resolveBootstrappedRoleKey(
+            identitySource,
+            accountId,
+            user.is_admin || user.is_superuser,
+          ),
           status: user.is_active ? "active" : "disabled",
           approved_at: new Date(),
           last_seen_at: new Date(),
@@ -166,9 +167,14 @@ export class LanWorkspaceService {
       );
     }
 
+    const hasJoinCode = Boolean(String(joinCode || "").trim());
     const member = await this.findMember("cloud", context.accountId);
     if (member?.status === "active") {
-      await this.touchMember(member.id, context);
+      if (options?.allowStandalone && !hasJoinCode) {
+        await this.ensureCloudAdminRole(member, context);
+      } else {
+        await this.touchMember(member.id, context);
+      }
       return;
     }
     if (member?.status === "disabled") {
@@ -178,12 +184,20 @@ export class LanWorkspaceService {
       );
     }
 
-    if (options?.allowStandalone && !String(joinCode || "").trim()) {
-      await this.createStandaloneCloudMember(context);
+    if (options?.allowStandalone && !hasJoinCode) {
+      await this.createStandaloneCloudMember(context, { roleKey: "admin" });
       return;
     }
 
-    await this.ensureJoinRequest("cloud", context, joinCode);
+    if (hasJoinCode) {
+      await this.createInvitedCloudMember(context, joinCode);
+      return;
+    }
+
+    throw new LanWorkspaceAccessError(
+      "JOIN_REQUIRED",
+      "需要输入有效的工作台邀请码",
+    );
   }
 
   async assertOfflineAccess(
@@ -209,9 +223,14 @@ export class LanWorkspaceService {
     }
 
     const accountId = this.getOfflineAccountId(deviceKey);
+    const hasJoinCode = Boolean(String(joinCode || "").trim());
     const member = await this.findMember("offline", accountId);
     if (member?.status === "active") {
-      await this.touchMember(member.id, { ...context, accountId });
+      if (options?.allowStandalone && !hasJoinCode) {
+        return this.ensureOfflineAdminRole(member, { ...context, accountId });
+      } else {
+        await this.touchMember(member.id, { ...context, accountId });
+      }
       return member;
     }
     if (member?.status === "disabled") {
@@ -229,8 +248,10 @@ export class LanWorkspaceService {
       displayName: context.displayName || context.deviceName || "离线用户",
     };
 
-    if (options?.allowStandalone && !String(joinCode || "").trim()) {
-      return this.createStandaloneOfflineMember(offlineContext);
+    if (options?.allowStandalone && !hasJoinCode) {
+      return this.createStandaloneOfflineMember(offlineContext, {
+        roleKey: "admin",
+      });
     }
 
     await this.ensureJoinRequest("offline", offlineContext, joinCode);
@@ -521,7 +542,21 @@ export class LanWorkspaceService {
     }
   }
 
-  private async createStandaloneOfflineMember(context: JoinContext) {
+  private resolveBootstrappedRoleKey(
+    identitySource: string,
+    accountId: string,
+    isPrivileged: boolean,
+  ) {
+    if (identitySource === "offline" && accountId === "legacy-offline") {
+      return "member";
+    }
+    return isPrivileged ? "admin" : "member";
+  }
+
+  private async createStandaloneOfflineMember(
+    context: JoinContext,
+    options?: { roleKey?: "admin" | "member" },
+  ) {
     if (!context.accountId) {
       throw new LanWorkspaceAccessError(
         "JOIN_REQUEST_INVALID",
@@ -531,6 +566,7 @@ export class LanWorkspaceService {
     }
 
     const now = new Date();
+    const roleKey = options?.roleKey || "member";
     const member = await this.prisma.lan_workspace_member.upsert({
       where: {
         identity_source_account_id: {
@@ -542,6 +578,7 @@ export class LanWorkspaceService {
         email: context.email || null,
         username: context.username || null,
         display_name: context.displayName || context.deviceName || "离线用户",
+        role_key: roleKey,
         status: "active",
         last_seen_at: now,
       },
@@ -551,7 +588,7 @@ export class LanWorkspaceService {
         email: context.email || null,
         username: context.username || null,
         display_name: context.displayName || context.deviceName || "离线用户",
-        role_key: "member",
+        role_key: roleKey,
         status: "active",
         approved_at: now,
         last_seen_at: now,
@@ -566,12 +603,77 @@ export class LanWorkspaceService {
       metadata: {
         accountId: context.accountId,
         deviceKey: context.deviceKey,
+        roleKey,
       },
     });
     return member;
   }
 
-  private async createStandaloneCloudMember(context: JoinContext) {
+  private async ensureOfflineAdminRole(member: any, context: JoinContext) {
+    if (member.role_key === "owner" || member.role_key === "admin") {
+      await this.touchMember(member.id, context);
+      return member;
+    }
+
+    const updatedMember = await this.prisma.lan_workspace_member.update({
+      where: { id: member.id },
+      data: {
+        role_key: "admin",
+        status: "active",
+        last_seen_at: new Date(),
+      },
+    });
+    await this.upsertDevice(member.id, context.userId, context);
+    await this.writeAudit({
+      action: "lan_workspace.offline.local_admin",
+      targetType: "member",
+      targetId: member.id,
+      metadata: {
+        accountId: context.accountId,
+        deviceKey: context.deviceKey,
+      },
+    });
+    return updatedMember;
+  }
+
+  private async ensureCloudAdminRole(member: any, context: JoinContext) {
+    if (member.role_key === "owner" || member.role_key === "admin") {
+      await this.touchMember(member.id, context);
+      return;
+    }
+
+    await this.prisma.lan_workspace_member.update({
+      where: { id: member.id },
+      data: {
+        role_key: "admin",
+        status: "active",
+        last_seen_at: new Date(),
+      },
+    });
+    await this.upsertDevice(member.id, context.userId, context);
+    await this.writeAudit({
+      action: "lan_workspace.cloud.local_admin",
+      targetType: "member",
+      targetId: member.id,
+      metadata: {
+        accountId: context.accountId,
+        email: context.email,
+        deviceKey: context.deviceKey,
+      },
+    });
+  }
+
+  private async createInvitedCloudMember(
+    context: JoinContext,
+    joinCode?: string,
+  ) {
+    const invitationOk = await this.verifyInvitationCode(joinCode);
+    if (!invitationOk) {
+      throw new LanWorkspaceAccessError(
+        "JOIN_REQUIRED",
+        "需要输入有效的工作台邀请码",
+      );
+    }
     if (!context.accountId) {
       throw new LanWorkspaceAccessError(
         "JOIN_REQUEST_INVALID",
@@ -596,7 +698,9 @@ export class LanWorkspaceService {
           context.username ||
           context.email ||
           "在线用户",
+        role_key: "member",
         status: "active",
+        approved_at: now,
         last_seen_at: now,
       },
       create: {
@@ -616,6 +720,87 @@ export class LanWorkspaceService {
       },
     });
 
+    if (context.deviceKey) {
+      await this.upsertDevice(member.id, context.userId, context);
+    }
+
+    await this.prisma.lan_workspace_join_request.updateMany({
+      where: {
+        identity_source: "cloud",
+        status: "pending",
+        OR: [
+          { account_id: context.accountId },
+          context.deviceKey ? { device_key: context.deviceKey } : undefined,
+        ].filter(Boolean),
+      },
+      data: {
+        status: "approved",
+        decided_at: now,
+      },
+    });
+    await this.writeAudit({
+      action: "lan_workspace.cloud.invite_join",
+      targetType: "member",
+      targetId: member.id,
+      metadata: {
+        accountId: context.accountId,
+        email: context.email,
+        deviceKey: context.deviceKey,
+      },
+    });
+    return member;
+  }
+
+  private async createStandaloneCloudMember(
+    context: JoinContext,
+    options?: { roleKey?: "admin" | "member" },
+  ) {
+    if (!context.accountId) {
+      throw new LanWorkspaceAccessError(
+        "JOIN_REQUEST_INVALID",
+        "在线成员缺少账号身份",
+        400,
+      );
+    }
+
+    const now = new Date();
+    const roleKey = options?.roleKey || "member";
+    const member = await this.prisma.lan_workspace_member.upsert({
+      where: {
+        identity_source_account_id: {
+          identity_source: "cloud",
+          account_id: context.accountId,
+        },
+      },
+      update: {
+        email: context.email || null,
+        username: context.username || null,
+        display_name:
+          context.displayName ||
+          context.username ||
+          context.email ||
+          "在线用户",
+        role_key: roleKey,
+        status: "active",
+        last_seen_at: now,
+      },
+      create: {
+        identity_source: "cloud",
+        account_id: context.accountId,
+        email: context.email || null,
+        username: context.username || null,
+        display_name:
+          context.displayName ||
+          context.username ||
+          context.email ||
+          "在线用户",
+        role_key: roleKey,
+        status: "active",
+        approved_at: now,
+        last_seen_at: now,
+      },
+    });
+
     await this.upsertDevice(member.id, context.userId, context);
     await this.writeAudit({
       action: "lan_workspace.cloud.standalone",
@@ -625,6 +810,7 @@ export class LanWorkspaceService {
         accountId: context.accountId,
         email: context.email,
         deviceKey: context.deviceKey,
+        roleKey,
       },
     });
     return member;

@@ -18,8 +18,12 @@ import { uiToast } from "../../ui/toast";
 import { useAuthStore } from "../../../stores";
 import { SignupRequest } from "../../../api/slice/auth/types";
 import { UiButton, UiCard, UiInput } from "../../ui";
+import { PendingWorkspaceJoinSummary } from "./PendingWorkspaceJoinSummary";
+import type { PendingWorkspaceJoinDraft } from "./workspaceJoinDraft";
 
 interface RegisterFormProps {
+  pendingWorkspaceJoin: PendingWorkspaceJoinDraft | null;
+  onClearPendingWorkspaceJoin: () => void;
   onSwitchToLogin: () => void;
 }
 
@@ -68,14 +72,17 @@ const AuthInput = ({
   </div>
 );
 
-export const RegisterForm = ({ onSwitchToLogin }: RegisterFormProps) => {
+export const RegisterForm = ({
+  pendingWorkspaceJoin,
+  onClearPendingWorkspaceJoin,
+  onSwitchToLogin,
+}: RegisterFormProps) => {
   const { t } = useTranslation();
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [joinCode, setJoinCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [sendingCode, setSendingCode] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -146,7 +153,7 @@ export const RegisterForm = ({ onSwitchToLogin }: RegisterFormProps) => {
         password,
         verification_code: code.trim(),
         verification_token: verificationToken || "",
-        invitation_code: joinCode.trim() || undefined,
+        invitation_code: pendingWorkspaceJoin?.invitationCode,
       };
 
       await register(registerData);
@@ -171,6 +178,14 @@ export const RegisterForm = ({ onSwitchToLogin }: RegisterFormProps) => {
           </div>
 
           <form className="grid gap-2.5 sm:grid-cols-2" onSubmit={handleSubmit}>
+            {pendingWorkspaceJoin ? (
+              <div className="sm:col-span-2">
+                <PendingWorkspaceJoinSummary
+                  draft={pendingWorkspaceJoin}
+                  onClear={onClearPendingWorkspaceJoin}
+                />
+              </div>
+            ) : null}
             <AuthInput
               value={displayName}
               label="显示名称"
@@ -267,24 +282,6 @@ export const RegisterForm = ({ onSwitchToLogin }: RegisterFormProps) => {
               autoComplete="new-password"
               onValueChange={setConfirm}
             />
-            <div className="rounded-[var(--radius-sm)] border border-dashed border-[var(--border-default)] bg-[var(--surface-2)] p-2 sm:col-span-2">
-              <div className="mb-1.5 flex items-center justify-between gap-2 text-xs leading-5 text-[var(--text-secondary)]">
-                <span className="font-medium text-[var(--text-primary)]">
-                  加入共享工作台
-                </span>
-                <span>可选</span>
-              </div>
-              <UiInput
-                aria-label="工作台邀请码"
-                radius="sm"
-                variant="bordered"
-                classNames={authInputClassNames}
-                value={joinCode}
-                placeholder="填写工作台邀请码"
-                onValueChange={(value) => setJoinCode(value.toUpperCase())}
-              />
-            </div>
-
             <UiButton
               type="submit"
               variant="solid"
