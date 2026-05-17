@@ -67,6 +67,8 @@ import { AiService } from "./services/aiService";
 import { AiRoutes } from "./routes/aiRoutes";
 import { TranslationService } from "./services/translationService";
 import { TranslationRoutes } from "./routes/translationRoutes";
+import { LanWorkspaceService } from "./services/lanWorkspaceService";
+import { LanWorkspaceRoutes } from "./routes/lanWorkspaceRoutes";
 import config from "../../config";
 import { DeadlineScheduler } from "./services/deadlineScheduler";
 
@@ -112,6 +114,7 @@ class Server {
   private maintenanceRoutes: MaintenanceRoutes;
   private aiRoutes: AiRoutes;
   private translationRoutes: TranslationRoutes;
+  private lanWorkspaceRoutes: LanWorkspaceRoutes;
   private jobTaskCardBoardRoutes: JobTaskCardBoardRoutes;
   private authMiddleware: AuthMiddleware;
   private deadlineScheduler: DeadlineScheduler | null;
@@ -249,6 +252,10 @@ class Server {
       new TranslationService(this.db.getClient()),
       this.authMiddleware,
     );
+    this.lanWorkspaceRoutes = new LanWorkspaceRoutes(
+      new LanWorkspaceService(this.db.getClient()),
+      this.authMiddleware,
+    );
 
     const cleanupIntervalMs = this.parseEnvMs(
       process.env.MAINTENANCE_CHAT_FILE_CLEANUP_INTERVAL_MS,
@@ -323,6 +330,9 @@ class Server {
 
     // 系统相关路由
     this.app.use(this.systemRoutes.getRouter());
+
+    // 本地/局域网工作台身份与成员准入路由
+    this.app.use(this.lanWorkspaceRoutes.getRouter());
 
     // 任务相关路由
     this.app.use(this.jobTaskRoutes.getRouter());

@@ -45,17 +45,39 @@ export const authApi = {
   createCloudSession: async (data: {
     cloudSnapshot?: CloudMeResponse;
     cloudToken: string;
+    joinCode?: string;
+    deviceKey?: string;
+    deviceName?: string;
+    platform?: string;
   }) => {
     const response = await myAxios.post<UserLoginResponse>(
       "/api/v1/auth/cloud-session",
-      data,
+      {
+        cloudSnapshot: data.cloudSnapshot,
+        cloudToken: data.cloudToken,
+        join_code: data.joinCode,
+        device_key: data.deviceKey,
+        device_name: data.deviceName,
+        platform: data.platform,
+      },
     );
     return response.data;
   },
 
-  createOfflineSession: async () => {
+  createOfflineSession: async (data?: {
+    joinCode?: string;
+    deviceKey?: string;
+    deviceName?: string;
+    platform?: string;
+  }) => {
     const response = await myAxios.post<UserLoginResponse>(
       "/api/v1/auth/offline-session",
+      {
+        join_code: data?.joinCode,
+        device_key: data?.deviceKey,
+        device_name: data?.deviceName,
+        platform: data?.platform,
+      },
     );
     return response.data;
   },

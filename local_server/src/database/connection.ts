@@ -3,6 +3,7 @@
 import bcrypt from "bcrypt";
 import { prisma } from "../lib/prisma";
 import { LicenseService } from "../services/licenseService";
+import { LanWorkspaceService } from "../services/lanWorkspaceService";
 import { RoleService } from "../services/roleService";
 import logger from "../utils/logger";
 
@@ -13,9 +14,11 @@ export class DatabaseConnection {
   // 创建角色服务
   private roleService: RoleService;
   private licenseService: LicenseService;
+  private lanWorkspaceService: LanWorkspaceService;
   constructor() {
     this.roleService = new RoleService(prisma);
     this.licenseService = new LicenseService(prisma);
+    this.lanWorkspaceService = new LanWorkspaceService(prisma);
   }
 
   // 初始化数据库连接
@@ -51,6 +54,7 @@ export class DatabaseConnection {
       }
 
       await this.ensureDefaultAdmin(adminRole.id);
+      await this.lanWorkspaceService.bootstrapExistingUsers();
 
       logger.info("✅ 默认数据插入完成");
     } catch (error) {

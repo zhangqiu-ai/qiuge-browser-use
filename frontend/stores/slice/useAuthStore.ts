@@ -20,6 +20,8 @@ import {
   clearActiveRuntimeAuth,
   clearAuthSnapshotForProfile,
   getActiveServerProfileIdFromStorage,
+  getLanWorkspaceDeviceKey,
+  getLanWorkspaceDeviceName,
   persistActiveAuthToCurrentServer,
 } from "../../common/utils/slice/serverSession";
 
@@ -31,8 +33,8 @@ interface AuthState {
   verificationToken: string | null;
 
   // Login related actions
-  login: (credentials: UserLoginRequest) => Promise<boolean>;
-  loginOffline: () => Promise<boolean>;
+  login: (credentials: UserLoginRequest & { joinCode?: string }) => Promise<boolean>;
+  loginOffline: (joinCode?: string) => Promise<boolean>;
   logout: () => Promise<void>;
   refreshCloudSession: () => Promise<boolean>;
 
@@ -64,6 +66,7 @@ interface AuthState {
 const createLocalCloudSession = async (
   cloudSession: CloudAuthResponse,
   actionLabel: "登录" | "注册",
+  joinCode?: string,
 ): Promise<UserLoginResponse> => {
   const cloudSnapshot = await cloudAuthApi
     .me(cloudSession.token)
@@ -76,6 +79,10 @@ const createLocalCloudSession = async (
     return await authApi.createCloudSession({
       cloudSnapshot,
       cloudToken: cloudSession.token,
+      joinCode,
+      deviceKey: getLanWorkspaceDeviceKey(),
+      deviceName: getLanWorkspaceDeviceName(),
+      platform: navigator.platform,
     });
   } catch (error: any) {
     if (error?.code === "ERR_NETWORK") {
@@ -116,7 +123,11 @@ export const useAuthStore = create<AuthState>()(
             email: credentials.username,
             password: credentials.password,
           });
-          const response = await createLocalCloudSession(cloudSession, "登录");
+          const response = await createLocalCloudSession(
+            cloudSession,
+            "登录",
+            credentials.joinCode,
+          );
 
           if (response && response.access_token) {
             // Set token in axios headers for future requests
@@ -163,9 +174,14 @@ export const useAuthStore = create<AuthState>()(
         }
       },
 
-      loginOffline: async () => {
+      loginOffline: async (joinCode) => {
         try {
-          const response = await authApi.createOfflineSession();
+          const response = await authApi.createOfflineSession({
+            joinCode,
+            deviceKey: getLanWorkspaceDeviceKey(),
+            deviceName: getLanWorkspaceDeviceName(),
+            platform: navigator.platform,
+          });
           if (!response?.access_token) {
             message.error("离线会话创建失败");
             return false;
@@ -279,7 +295,11 @@ export const useAuthStore = create<AuthState>()(
             verificationCode: data.verification_code || "",
             verificationToken: data.verification_token || "",
           });
-          const response = await createLocalCloudSession(cloudSession, "注册");
+          const response = await createLocalCloudSession(
+            cloudSession,
+            "注册",
+            data.invitation_code,
+          );
 
           if (response && response.access_token) {
             myAxios.defaults.headers.common["Authorization"] =

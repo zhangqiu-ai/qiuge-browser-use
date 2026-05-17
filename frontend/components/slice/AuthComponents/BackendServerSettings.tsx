@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type CSSProperties,
+} from "react";
 import {
   CheckCircleFilled,
   DeleteOutlined,
@@ -11,7 +17,8 @@ import {
 } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 
-import { useBackendServerStore, useChatStore } from "../../../stores";
+import { useAuthStore, useBackendServerStore, useChatStore } from "../../../stores";
+import { lanWorkspaceApi } from "../../../api";
 import type { ServerProfile } from "../../../ipc/appIpc";
 import { sysIpc } from "../../../ipc/sysIpc";
 import {
@@ -21,6 +28,7 @@ import {
   type ServerProfileIconKey,
 } from "../../../common/constants/serverProfileIcons";
 import {
+  clearAuthSnapshotForProfile,
   persistActiveAuthToCurrentServer,
   restoreAuthSnapshotForProfile,
 } from "../../../common/utils/slice/serverSession";
@@ -74,7 +82,12 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
   const [switchingProfileId, setSwitchingProfileId] = useState<string>("");
   const [profilePendingDelete, setProfilePendingDelete] =
     useState<ServerProfile | null>(null);
+  const [joinRequests, setJoinRequests] = useState<any[]>([]);
+  const [members, setMembers] = useState<any[]>([]);
+  const [invitationCode, setInvitationCode] = useState("");
+  const [loadingMembers, setLoadingMembers] = useState(false);
 
+  const userInfo = useAuthStore((state) => state.userInfo);
   const profiles = useBackendServerStore((state) => state.profiles);
   const activeServerProfileId = useBackendServerStore(
     (state) => state.activeServerProfileId,
@@ -123,6 +136,60 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
       }
     })();
   }, [syncProfilesFromIpc]);
+
+  const canManageWorkspace = !!userInfo?.is_admin || !!userInfo?.is_superuser;
+
+  const refreshWorkspaceMembers = useCallback(async () => {
+    if (!canManageWorkspace) return;
+    try {
+      setLoadingMembers(true);
+      const [nextRequests, nextMembers] = await Promise.all([
+        lanWorkspaceApi.joinRequests(),
+        lanWorkspaceApi.members(),
+      ]);
+      setJoinRequests(nextRequests);
+      setMembers(nextMembers);
+    } catch (error) {
+      console.error("加载工作台成员失败:", error);
+    } finally {
+      setLoadingMembers(false);
+    }
+  }, [canManageWorkspace]);
+
+  useEffect(() => {
+    void refreshWorkspaceMembers();
+  }, [refreshWorkspaceMembers]);
+
+  const handleRegenerateInvitation = async () => {
+    try {
+      const result = await lanWorkspaceApi.regenerateInvitation();
+      setInvitationCode(result.invitationCode);
+      uiToast.success("已生成新的工作台邀请码");
+    } catch (error) {
+      console.error("生成工作台邀请码失败:", error);
+      uiToast.error("生成工作台邀请码失败");
+    }
+  };
+
+  const handleApproveRequest = async (id: string) => {
+    await lanWorkspaceApi.approveJoinRequest(id);
+    uiToast.success("已批准加入申请");
+    await refreshWorkspaceMembers();
+  };
+
+  const handleRejectRequest = async (id: string) => {
+    await lanWorkspaceApi.rejectJoinRequest(id);
+    uiToast.success("已拒绝加入申请");
+    await refreshWorkspaceMembers();
+  };
+
+  const handleToggleMember = async (member: any) => {
+    await lanWorkspaceApi.updateMember(member.id, {
+      status: member.status === "active" ? "disabled" : "active",
+    });
+    uiToast.success(member.status === "active" ? "成员已停用" : "成员已启用");
+    await refreshWorkspaceMembers();
+  };
 
   const resetEditor = () => {
     setEditorOpen(false);
@@ -189,6 +256,13 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
 
     try {
       setSaving(true);
+      const hostChanged =
+        editingProfile &&
+        (editingProfile.host !== formData.host.trim() ||
+          editingProfile.port !== formData.port.trim());
+      if (editingProfile?.id && hostChanged) {
+        await clearAuthSnapshotForProfile(editingProfile.id);
+      }
       await saveServerProfile({
         id: editingProfile?.id,
         name: formData.name.trim(),
@@ -197,6 +271,14 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
         host: formData.host.trim(),
         port: formData.port.trim(),
         enabled: true,
+        workspaceInstanceId: hostChanged
+          ? undefined
+          : editingProfile?.workspaceInstanceId,
+        workspaceFingerprint: hostChanged
+          ? undefined
+          : editingProfile?.workspaceFingerprint,
+        trustedAt: hostChanged ? undefined : editingProfile?.trustedAt,
+        lastVerifiedAt: hostChanged ? undefined : editingProfile?.lastVerifiedAt,
       });
       uiToast.success(
         editingProfile
@@ -230,6 +312,16 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
       setTestingProfileId(profile.id);
       const result = await testServerProfile(profile);
       if (result.ok) {
+        const identity = await lanWorkspaceApi.identity(
+          `http://${profile.host}:${profile.port}`,
+        );
+        await saveServerProfile({
+          ...profile,
+          workspaceInstanceId: identity.workspaceInstanceId,
+          workspaceFingerprint: identity.fingerprint,
+          trustedAt: profile.trustedAt || new Date().toISOString(),
+          lastVerifiedAt: new Date().toISOString(),
+        });
         uiToast.success(t("settingsPage.serverEntry.messages.testSuccess"));
       } else {
         uiToast.error(
@@ -256,6 +348,31 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
       setSwitchingProfileId(profile.id);
       await persistActiveAuthToCurrentServer();
       useChatStore.getState().disconnectWebSocket();
+      const identity = await lanWorkspaceApi.identity(
+        `http://${profile.host}:${profile.port}`,
+      );
+      if (
+        profile.workspaceFingerprint &&
+        profile.workspaceFingerprint !== identity.fingerprint
+      ) {
+        await clearAuthSnapshotForProfile(profile.id);
+        uiToast.error("工作台身份已变化，请重新确认连接后登录");
+        await saveServerProfile({
+          ...profile,
+          workspaceInstanceId: identity.workspaceInstanceId,
+          workspaceFingerprint: identity.fingerprint,
+          trustedAt: new Date().toISOString(),
+          lastVerifiedAt: new Date().toISOString(),
+        });
+        return;
+      }
+      await saveServerProfile({
+        ...profile,
+        workspaceInstanceId: identity.workspaceInstanceId,
+        workspaceFingerprint: identity.fingerprint,
+        trustedAt: profile.trustedAt || new Date().toISOString(),
+        lastVerifiedAt: new Date().toISOString(),
+      });
       const activated = await activateServerProfile(profile.id);
       const restoredToken = activated
         ? await restoreAuthSnapshotForProfile(activated.id)
@@ -440,6 +557,131 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
           );
         })}
       </div>
+
+      {canManageWorkspace ? (
+        <div className="theme-panel space-y-5 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-foreground">
+                局域网工作台成员
+              </h2>
+              <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                管理加入申请、成员状态和一次性展示的邀请码。
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <UiButton
+                variant="flat"
+                isLoading={loadingMembers}
+                onPress={() => void refreshWorkspaceMembers()}
+                startContent={<SyncOutlined />}
+              >
+                刷新
+              </UiButton>
+              <UiButton
+                color="primary"
+                variant="solid"
+                onPress={() => void handleRegenerateInvitation()}
+              >
+                生成邀请码
+              </UiButton>
+            </div>
+          </div>
+
+          {invitationCode ? (
+            <div className="rounded-md border border-divider bg-content2 px-4 py-3 font-mono text-sm text-foreground">
+              {invitationCode}
+            </div>
+          ) : null}
+
+          <div>
+            <div className="mb-2 text-sm font-semibold text-foreground">
+              待审批申请
+            </div>
+            <div className="space-y-2">
+              {joinRequests.length === 0 ? (
+                <div className="rounded-md border border-dashed border-divider px-4 py-3 text-sm text-[var(--text-secondary)]">
+                  暂无待审批申请
+                </div>
+              ) : (
+                joinRequests.map((request) => (
+                  <div
+                    key={request.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-divider px-4 py-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-medium text-foreground">
+                        {request.display_name ||
+                          request.username ||
+                          request.email ||
+                          request.device_name ||
+                          request.device_key}
+                      </div>
+                      <div className="text-xs text-[var(--text-secondary)]">
+                        {request.identity_source} ·{" "}
+                        {request.email || request.device_key}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <UiButton
+                        size="sm"
+                        color="primary"
+                        variant="solid"
+                        onPress={() => void handleApproveRequest(request.id)}
+                      >
+                        批准
+                      </UiButton>
+                      <UiButton
+                        size="sm"
+                        color="danger"
+                        variant="flat"
+                        onPress={() => void handleRejectRequest(request.id)}
+                      >
+                        拒绝
+                      </UiButton>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          <div>
+            <div className="mb-2 text-sm font-semibold text-foreground">
+              已加入成员
+            </div>
+            <div className="space-y-2">
+              {members.map((member) => (
+                <div
+                  key={member.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-divider px-4 py-3"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-medium text-foreground">
+                      {member.display_name ||
+                        member.username ||
+                        member.email ||
+                        member.account_id}
+                    </div>
+                    <div className="text-xs text-[var(--text-secondary)]">
+                      {member.identity_source} · {member.role_key} ·{" "}
+                      {member.status}
+                    </div>
+                  </div>
+                  <UiButton
+                    size="sm"
+                    color={member.status === "active" ? "danger" : "primary"}
+                    variant="flat"
+                    onPress={() => void handleToggleMember(member)}
+                  >
+                    {member.status === "active" ? "停用" : "启用"}
+                  </UiButton>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       <UiModal
         isOpen={editorOpen}

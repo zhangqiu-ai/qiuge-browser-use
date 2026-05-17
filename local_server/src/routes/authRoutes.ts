@@ -5,6 +5,10 @@ import multer from "multer";
 import { AuthService } from "../services/authService";
 import { UserService } from "../services/userService";
 import { AuthMiddleware } from "../middleware/authMiddleware";
+import {
+  LanWorkspaceAccessError,
+  LanWorkspaceService,
+} from "../services/lanWorkspaceService";
 import { LoginRequest } from "../models/auth";
 import config from "../../../config/index";
 import crypto from "crypto";
@@ -59,6 +63,7 @@ export class AuthRoutes {
   private router: Router;
   private authService: AuthService;
   private authMiddleware: AuthMiddleware;
+  private lanWorkspaceService: LanWorkspaceService;
   private upload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: 2 * 1024 * 1024 },
@@ -77,6 +82,7 @@ export class AuthRoutes {
 
     this.authService = new AuthService(userService, authConfig);
     this.authMiddleware = new AuthMiddleware(this.authService);
+    this.lanWorkspaceService = new LanWorkspaceService(userService.getClient());
 
     this.setupRoutes();
   }
@@ -255,6 +261,31 @@ export class AuthRoutes {
       this.isLoopbackAddress(req.ip) ||
       this.isLoopbackAddress(req.socket.remoteAddress)
     );
+  }
+
+  private getWorkspaceJoinContext(req: Request) {
+    return {
+      joinCode: String(req.body?.join_code || req.body?.joinCode || "").trim(),
+      deviceKey: String(
+        req.body?.device_key || req.body?.deviceKey || "",
+      ).trim(),
+      deviceName:
+        String(req.body?.device_name || req.body?.deviceName || "").trim() ||
+        null,
+      platform:
+        String(req.body?.platform || req.body?.devicePlatform || "").trim() ||
+        null,
+    };
+  }
+
+  private handleLanWorkspaceError(error: unknown, res: Response): boolean {
+    if (!(error instanceof LanWorkspaceAccessError)) return false;
+    res.status(error.status).json({
+      error: error.message,
+      code: error.code,
+      requestId: error.requestId,
+    });
+    return true;
   }
 
   private setupRoutes() {
@@ -509,6 +540,27 @@ export class AuthRoutes {
         });
       }
 
+      const joinContext = this.getWorkspaceJoinContext(req);
+      await this.lanWorkspaceService.assertCloudAccess(
+        {
+          accountId: cloudData.account.id,
+          email: cloudData.account.email,
+          username: cloudData.account.username || cloudData.account.email,
+          displayName:
+            cloudData.account.displayName ||
+            cloudData.account.username ||
+            cloudData.account.email,
+          deviceKey: joinContext.deviceKey || null,
+          deviceName: joinContext.deviceName,
+          platform: joinContext.platform,
+        },
+        joinContext.joinCode,
+      );
+      const lanMember = await this.lanWorkspaceService.getMember(
+        "cloud",
+        cloudData.account.id,
+      );
+
       const userService = this.authService.getUserService();
       const prisma: any = userService.getClient();
       const displayName =
@@ -519,7 +571,7 @@ export class AuthRoutes {
         ? membership.permissions
         : [];
       const isOwner =
-        membership.roleKey === "owner" || permissions.includes("*");
+        lanMember?.role_key === "owner" || lanMember?.role_key === "admin";
       const existingUser = await prisma.user.findFirst({
         where: {
           OR: [
@@ -560,6 +612,16 @@ export class AuthRoutes {
             },
             include: { role: true },
           });
+
+      await this.lanWorkspaceService.bindCloudUserToMember(user, {
+        accountId: cloudData.account.id,
+        email: cloudData.account.email,
+        username: user.username || cloudData.account.username,
+        displayName: user.nickname || displayName,
+        deviceKey: joinContext.deviceKey || null,
+        deviceName: joinContext.deviceName,
+        platform: joinContext.platform,
+      });
 
       const cloudOfflinePayload = {
         account: cloudData.account,
@@ -606,21 +668,36 @@ export class AuthRoutes {
         membership_id: membership.id,
       });
     } catch (error) {
+      if (this.handleLanWorkspaceError(error, res)) return;
       console.error("云端会话绑定错误:", error);
       res.status(500).json({ error: "云端会话绑定失败" });
     }
   }
 
-  private async offlineSession(_: Request, res: Response) {
+  private async offlineSession(req: Request, res: Response) {
     try {
       const userService = this.authService.getUserService();
       const prisma: any = userService.getClient();
       const now = new Date();
-      const offlineAccountId = "local-offline-account";
+      const joinContext = this.getWorkspaceJoinContext(req);
+      const offlineMember = await this.lanWorkspaceService.assertOfflineAccess(
+        {
+          deviceKey: joinContext.deviceKey,
+          deviceName: joinContext.deviceName,
+          platform: joinContext.platform,
+          displayName: "离线用户",
+        },
+        joinContext.joinCode,
+      );
+      const normalizedDeviceKey = this.lanWorkspaceService.normalizeDeviceKey(
+        joinContext.deviceKey,
+      );
+      const offlineAccountId =
+        this.lanWorkspaceService.getOfflineAccountId(joinContext.deviceKey);
       const offlineWorkspaceId = "local-offline-workspace";
-      const offlineMembershipId = "local-offline-membership";
-      const offlineEmail = "offline@qiuge.local";
-      const offlineUsername = "offline-user";
+      const offlineMembershipId = `local-offline-membership-${normalizedDeviceKey.slice(0, 24)}`;
+      const offlineEmail = `offline+${normalizedDeviceKey}@qiuge.local`;
+      const offlineUsername = `offline-${normalizedDeviceKey.slice(0, 24)}`;
 
       const existingUser = await prisma.user.findFirst({
         where: {
@@ -632,6 +709,9 @@ export class AuthRoutes {
         },
         include: { role: true },
       });
+      const defaultRole = await prisma.role.findUnique({
+        where: { name: "user" },
+      });
 
       const userPayload = {
         account_id: offlineAccountId,
@@ -641,10 +721,14 @@ export class AuthRoutes {
         cloud_synced_at: now,
         email: offlineEmail,
         username: offlineUsername,
-        nickname: "离线用户",
+        nickname:
+          offlineMember?.display_name ||
+          joinContext.deviceName ||
+          "离线用户",
         is_active: true,
-        is_admin: true,
+        is_admin: false,
         is_superuser: false,
+        role_id: defaultRole?.id || null,
         permissions: JSON.stringify([]),
       };
 
@@ -679,6 +763,7 @@ export class AuthRoutes {
               id: offlineAccountId,
               email: offlineEmail,
               status: "offline",
+              deviceKey: joinContext.deviceKey,
             },
             workspace: {
               id: offlineWorkspaceId,
@@ -703,6 +788,7 @@ export class AuthRoutes {
               id: offlineAccountId,
               email: offlineEmail,
               status: "offline",
+              deviceKey: joinContext.deviceKey,
             },
             workspace: {
               id: offlineWorkspaceId,
@@ -712,6 +798,13 @@ export class AuthRoutes {
             },
           }),
         },
+      });
+
+      await this.lanWorkspaceService.bindOfflineUserToMember(user, {
+        accountId: offlineAccountId,
+        deviceKey: joinContext.deviceKey,
+        deviceName: joinContext.deviceName,
+        platform: joinContext.platform,
       });
 
       const tokenResult = await this.authService.issueTokenForUser(user);
@@ -728,6 +821,7 @@ export class AuthRoutes {
         offline: true,
       });
     } catch (error) {
+      if (this.handleLanWorkspaceError(error, res)) return;
       console.error("离线会话创建错误:", error);
       res.status(500).json({ error: "离线会话创建失败" });
     }

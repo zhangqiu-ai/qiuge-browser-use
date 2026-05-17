@@ -3,6 +3,8 @@ import { Prisma } from "@prisma/client";
 // List of fields that are defined as String in schema but should be treated as JSON at runtime
 const jsonFields: Record<string, string[]> = {
   user: ["permissions"],
+  workspace_membership_cache: ["permissions", "subscription", "offline_payload"],
+  lan_workspace_audit_log: ["metadata"],
   role: ["permissions"],
   module_definition: ["route_keys", "permission_codes"],
   invitation_activation: ["granted_modules"],

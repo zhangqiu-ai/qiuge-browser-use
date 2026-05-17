@@ -81,7 +81,7 @@
     "message": "The most common questions around the current release"
   },
   "faq.hero.description": {
-    "message": "This FAQ focuses on platform, licensing, the file workbench, module scope, and download facts. It does not turn future roadmap ideas into promises."
+    "message": "This FAQ answers platform, licensing, file-workbench, module-scope, and download questions directly. It does not turn roadmap ideas into promises."
   },
   "home.meta.title": {
     "message": "A desktop workspace for manufacturing operations"
@@ -111,7 +111,7 @@
     "message": "Bring business objects, task execution, and file flow back into one desktop workflow"
   },
   "home.features.description": {
-    "message": "The current product focuses on real manufacturing-team scenarios across tasks, projects, molds, products, customers, and file handling. It does not package unfinished modules as roadmap promises."
+    "message": "The current release focuses on shipped manufacturing-team workflows across tasks, projects, molds, products, customers, and the file workspace. The site only describes what already exists."
   },
   "home.story.title": {
     "message": "This is not generic office SaaS. It is a desktop workspace designed around manufacturing realities."
@@ -135,7 +135,7 @@
     "message": "Recent releases have gone deeper on the tool workspace and desktop stability"
   },
   "home.updates.description": {
-    "message": "The first website release is based directly on existing release facts rather than speculative future plans."
+    "message": "These notes come straight from shipped releases and stick to user-visible changes."
   },
   "home.updates.action": {
     "message": "Read the latest release note"
@@ -210,7 +210,7 @@
     "message": "Long-running desktop operations"
   },
   "solutions.fit.desktop.description": {
-    "message": "The welcome screen, session retry, workspace rollback, and local state recovery are all built around desktop runtime behavior rather than single-page browser sessions."
+    "message": "The welcome screen, session retry, workspace rollback, and local state recovery are all built around long-running desktop runtime behavior."
   },
   "solutions.fit.file.title": {
     "message": "Files matter as much as business objects"
@@ -384,7 +384,7 @@
     "message": "Review the core interaction model behind tools, preview, and transfer."
   },
   "site.release.v0219.title": {
-    "message": "The file workbench became a more complete in-app processing center"
+    "message": "The file workbench became a stronger in-app processing center"
   },
   "site.release.v0219.description": {
     "message": "Quick preview now covers PDF, spreadsheets, Word, code, JSON, images, and media, with remote files saved through a local working copy."
@@ -417,7 +417,7 @@
     "message": "Cloud admin, email verification, and image editing landed in one release"
   },
   "site.release.v0350.description": {
-    "message": "The app gained a cloud admin console, account verification and reset flows, plus a more complete image editing path inside AI conversations."
+    "message": "The app gained a cloud admin console, account verification and reset flows, plus a fuller image-editing path inside AI conversations."
   },
   "site.release.v0360.title": {
     "message": "The website admin console became bilingual and easier to operate"
@@ -435,7 +435,7 @@
     "message": "Which platform is the top priority right now?"
   },
   "site.faq.platform.answer": {
-    "message": "Windows is the explicit primary target today, including packaging, installation, file preview, and local file-system interaction. Other desktop platforms may run some capabilities, but the website does not present them as equally mature."
+    "message": "Windows is the primary target today for packaging, installation, file preview, and local file-system interaction. Other desktop platforms may run some capabilities, but the site does not present them as equally mature."
   },
   "site.faq.auth.question": {
     "message": "Does the app require constant connectivity or online-only licensing?"

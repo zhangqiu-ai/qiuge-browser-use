@@ -29,6 +29,7 @@ import {
   getRoutesByNavScope,
   type AppRoute,
 } from "../../router";
+import { lanWorkspaceApi } from "../../api";
 import { processMenuRoutes } from "../../common/utils/slice/routeUtils";
 import {
   useAuthStore,
@@ -45,6 +46,7 @@ import { UnreadMessageDock } from "./UnreadMessageDock";
 import { GlobalAIAssistant } from "./GlobalAIAssistant";
 import { rendererIpc } from "../../ipc";
 import {
+  clearAuthSnapshotForProfile,
   persistActiveAuthToCurrentServer,
   restoreAuthSnapshotForProfile,
 } from "../../common/utils/slice/serverSession";
@@ -473,6 +475,31 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
           );
           return;
         }
+        const identity = await lanWorkspaceApi.identity(
+          `http://${targetProfile.host}:${targetProfile.port}`,
+        );
+        if (
+          targetProfile.workspaceFingerprint &&
+          targetProfile.workspaceFingerprint !== identity.fingerprint
+        ) {
+          await clearAuthSnapshotForProfile(targetProfile.id);
+          await useBackendServerStore.getState().saveServerProfile({
+            ...targetProfile,
+            workspaceInstanceId: identity.workspaceInstanceId,
+            workspaceFingerprint: identity.fingerprint,
+            trustedAt: new Date().toISOString(),
+            lastVerifiedAt: new Date().toISOString(),
+          });
+          message.error("工作台身份已变化，请重新确认连接后登录");
+          return;
+        }
+        await useBackendServerStore.getState().saveServerProfile({
+          ...targetProfile,
+          workspaceInstanceId: identity.workspaceInstanceId,
+          workspaceFingerprint: identity.fingerprint,
+          trustedAt: targetProfile.trustedAt || new Date().toISOString(),
+          lastVerifiedAt: new Date().toISOString(),
+        });
       }
 
       const activated = await activateServerProfile(profileId);

@@ -13,12 +13,12 @@ export default function FAQPage() {
   const previewGlyphs = ["desktop", "access", "file", "modules"] as const;
   const title = translate({
     id: "faq.meta.title",
-    message: "常见问题与安装授权说明",
+    message: "常见问题",
   });
   const description = translate({
     id: "faq.meta.description",
     message:
-      "查看秋割助手当前关于 Windows 客户端、离线授权、文件工作台、模块控制、安装下载和本地优先交付的常见问题。",
+      "查看秋割助手当前关于 Windows 客户端、授权方式、文件工作台、模块控制和下载入口的常见问题。",
   });
   const locale = i18n.currentLocale;
   const structuredData = getFaqPageStructuredData(
@@ -38,13 +38,12 @@ export default function FAQPage() {
               <span className="qg-kicker">FAQ</span>
               <h1 className="qg-page-title">
                 <Translate id="faq.hero.title">
-                  围绕当前版本最常被问到的几个问题
+                  当前版本最常被问到的问题
                 </Translate>
               </h1>
               <p className="qg-page-lead">
                 <Translate id="faq.hero.description">
-                  这里优先回答平台、授权、文件工作台、模块范围和下载方式等事实性问题，不把未来路线图写进
-                  FAQ。
+                  这里直接回答平台、授权、文件工作台、模块范围和下载方式，不把路线图塞进 FAQ。
                 </Translate>
               </p>
             </div>

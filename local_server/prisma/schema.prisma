@@ -50,6 +50,9 @@ model User {
   translation_records    Translation_record[]
   translation_caches     Translation_cache[]
   workspace_membership_cache Workspace_membership_cache?
+  lan_workspace_members  Lan_workspace_member[]
+  lan_join_requests      Lan_workspace_join_request[]
+  lan_member_devices     Lan_workspace_member_device[]
 
   @@index([account_id])
   @@index([workspace_id])
@@ -81,6 +84,116 @@ model Workspace_membership_cache {
   @@index([workspace_id])
   @@index([membership_id])
   @@map("workspace_membership_cache")
+}
+
+/// Local/LAN workspace identity and join policy.
+model Lan_workspace_identity {
+  id                   String   @id @default(uuid())
+  workspace_instance_id String  @unique
+  name                 String
+  fingerprint          String   @unique
+  join_policy          String   @default("invite_approval") // invite_approval
+  offline_policy       String   @default("invite_approval") // invite_approval | disabled
+  invitation_code_hash String?
+  invitation_rotated_at DateTime?
+  created_at           DateTime @default(now())
+  updated_at           DateTime @updatedAt
+
+  @@map("lan_workspace_identity")
+}
+
+/// Approved or disabled members for the current local/LAN workspace.
+model Lan_workspace_member {
+  id              String   @id @default(uuid())
+  user_id         String?
+  identity_source String   // cloud | offline | local
+  account_id      String?
+  email           String?
+  username        String?
+  display_name    String?
+  role_key        String   @default("member") // owner | admin | member
+  status          String   @default("active") // active | disabled
+  approved_by     String?
+  approved_at     DateTime?
+  last_seen_at    DateTime?
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  user    User?                         @relation(fields: [user_id], references: [id], onDelete: SetNull)
+  devices Lan_workspace_member_device[]
+
+  @@unique([identity_source, account_id])
+  @@index([user_id])
+  @@index([status])
+  @@index([email])
+  @@map("lan_workspace_member")
+}
+
+/// Devices known for local/LAN workspace members.
+model Lan_workspace_member_device {
+  id             String   @id @default(uuid())
+  member_id      String
+  user_id        String?
+  device_key     String
+  device_name    String?
+  platform       String?
+  trusted_at     DateTime?
+  first_seen_at  DateTime @default(now())
+  last_seen_at   DateTime @default(now())
+  created_at     DateTime @default(now())
+  updated_at     DateTime @updatedAt
+
+  member Lan_workspace_member @relation(fields: [member_id], references: [id], onDelete: Cascade)
+  user   User?                @relation(fields: [user_id], references: [id], onDelete: SetNull)
+
+  @@unique([device_key])
+  @@index([member_id])
+  @@index([user_id])
+  @@map("lan_workspace_member_device")
+}
+
+/// Pending/rejected local/LAN workspace join requests.
+model Lan_workspace_join_request {
+  id              String   @id @default(uuid())
+  identity_source String   // cloud | offline | local
+  account_id      String?
+  user_id         String?
+  email           String?
+  username        String?
+  display_name    String?
+  device_key      String?
+  device_name     String?
+  platform        String?
+  status          String   @default("pending") // pending | approved | rejected
+  requested_at    DateTime @default(now())
+  decided_at      DateTime?
+  decided_by      String?
+  decision_note   String?
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  user User? @relation(fields: [user_id], references: [id], onDelete: SetNull)
+
+  @@index([identity_source, account_id])
+  @@index([device_key])
+  @@index([status])
+  @@map("lan_workspace_join_request")
+}
+
+/// Auditable security/member events for the local/LAN workspace.
+model Lan_workspace_audit_log {
+  id            String   @id @default(uuid())
+  actor_user_id String?
+  action        String
+  target_type   String?
+  target_id     String?
+  metadata      String   @default("{}")
+  created_at    DateTime @default(now())
+
+  @@index([actor_user_id])
+  @@index([action])
+  @@index([created_at])
+  @@map("lan_workspace_audit_log")
 }
 
 model Role {

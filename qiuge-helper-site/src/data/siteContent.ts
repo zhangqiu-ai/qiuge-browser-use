@@ -31,15 +31,15 @@ export type FAQItem = {
 };
 
 export const getHeroSignals = () => [
-  translate({ id: "site.hero.signal.windows", message: "Windows 优先交付" }),
+  translate({ id: "site.hero.signal.windows", message: "Windows 优先" }),
   translate({
     id: "site.hero.signal.localFirst",
     message: "本地优先与弱联网可用",
   }),
-  translate({ id: "site.hero.signal.modules", message: "邀请码驱动模块授权" }),
+  translate({ id: "site.hero.signal.modules", message: "邀请码模块授权" }),
   translate({
     id: "site.hero.signal.fileWorkbench",
-    message: "内置文件工作台与站点传输",
+    message: "文件工作台与站点传输",
   }),
 ];
 
@@ -51,17 +51,17 @@ export const getCoreFeatures = (): FeatureCard[] => [
     }),
     title: translate({
       id: "site.feature.workbench.title",
-      message: "统一工作台与服务器切换",
+      message: "工作台切换和统一桌面壳层",
     }),
     description: translate({
       id: "site.feature.workbench.description",
       message:
-        "一个服务器入口就是一个工作台。业务页面、工具页和发现页在同一个桌面壳层中切换，尽量减少重启、重登和上下文丢失。",
+        "每个服务器入口对应一个工作台。业务页面、工具页和发现页都留在同一个桌面壳层里，减少重登和上下文丢失。",
     }),
     bullets: [
       translate({
         id: "site.feature.workbench.bullet.restore",
-        message: "记住上次停留页面与导航展开状态",
+        message: "记住上次页面和导航展开状态",
       }),
       translate({
         id: "site.feature.workbench.bullet.rollback",
@@ -81,12 +81,12 @@ export const getCoreFeatures = (): FeatureCard[] => [
     }),
     title: translate({
       id: "site.feature.tasks.title",
-      message: "任务协同与看板",
+      message: "任务推进和看板协同",
     }),
     description: translate({
       id: "site.feature.tasks.description",
       message:
-        "常规任务和循环任务拆分授权，任务创建、查看、编辑统一到同一工作模态，卡片看板、附件预览和任务池更适合持续推进制造业务。",
+        "常规任务和循环任务分开授权，新建、查看、编辑收进同一工作模态。看板、附件预览和任务池围绕持续推进的制造任务设计。",
     }),
     bullets: [
       translate({
@@ -111,12 +111,12 @@ export const getCoreFeatures = (): FeatureCard[] => [
     }),
     title: translate({
       id: "site.feature.modules.title",
-      message: "模具、项目、产品、客户等业务模块",
+      message: "模具、项目、产品和客户模块",
     }),
     description: translate({
       id: "site.feature.modules.description",
       message:
-        "面向制造团队的核心对象管理已覆盖模具管理、模具开发、改模管理、项目、产品、客户、供应商、材料等工作区。",
+        "当前版本已经覆盖制造团队常用的模具、模具开发、改模、项目、产品、客户、供应商和材料。",
     }),
     bullets: [
       translate({
@@ -141,12 +141,12 @@ export const getCoreFeatures = (): FeatureCard[] => [
     }),
     title: translate({
       id: "site.feature.file.title",
-      message: "Windows 优先的文件工作台",
+      message: "Windows 文件工作台",
     }),
     description: translate({
       id: "site.feature.file.description",
       message:
-        "工具工作区内置文件助手和局域网助手，覆盖本地整理、站点连接、远端浏览、传输队列以及常见文件类型的应用内预览与编辑。",
+        "工具工作区把文件助手和局域网助手放在一起，处理本地整理、站点连接、远端浏览、传输队列和应用内预览编辑。",
     }),
     bullets: [
       translate({
@@ -171,12 +171,12 @@ export const getCoreFeatures = (): FeatureCard[] => [
     }),
     title: translate({
       id: "site.feature.access.title",
-      message: "邀请码驱动的离线授权",
+      message: "邀请码离线授权",
     }),
     description: translate({
       id: "site.feature.access.description",
       message:
-        "模块开放状态由邀请码档位与本地激活记录共同决定，适合需要离线授权、弱联网部署和按模块售卖的桌面业务软件场景。",
+        "本地或离线账号会按邀请码档位和本地激活记录决定模块范围，适合弱联网部署和按模块交付的桌面业务场景。",
     }),
     bullets: [
       translate({
@@ -201,12 +201,12 @@ export const getCoreFeatures = (): FeatureCard[] => [
     }),
     title: translate({
       id: "site.feature.desktop.title",
-      message: "本地优先与桌面稳定性",
+      message: "本地优先和桌面稳定性",
     }),
     description: translate({
       id: "site.feature.desktop.description",
       message:
-        "应用内置数据库与服务能力，启动时优先恢复会话和工作台状态，对长时运行、弱网络和本地数据场景做了持续优化。",
+        "应用带本地数据库和服务能力，启动时会先恢复会话和工作台状态，更适合长时运行、弱网络和本地数据场景。",
     }),
     bullets: [
       translate({
@@ -235,7 +235,7 @@ export const getScenarioCards = () => [
     description: translate({
       id: "site.scenario.moldFactory.description",
       message:
-        "围绕模具、项目、产品、客户与任务形成统一工作台，减少 Excel、聊天、共享盘和多个本地工具之间来回切换。",
+        "把模具、项目、产品、客户和任务放进同一工作台，少在 Excel、聊天、共享盘和多个本地工具之间来回切换。",
     }),
     bullets: [
       translate({
@@ -261,7 +261,7 @@ export const getScenarioCards = () => [
     description: translate({
       id: "site.scenario.fileOps.description",
       message:
-        "面向本地文件、远端目录和生产资料流转，统一完成连接、浏览、拖放传输、预览、编辑、同步浏览和快捷路径管理。",
+        "在一个工具工作区里处理站点连接、远端目录、本地文件、拖放传输、预览、编辑和同步浏览。",
     }),
     bullets: [
       translate({
@@ -287,7 +287,7 @@ export const getScenarioCards = () => [
     description: translate({
       id: "site.scenario.localFirst.description",
       message:
-        "适合需要离线授权、本地数据库、弱联网运行和桌面端长期使用的业务软件场景，不依赖持续联网才能保障核心流程。",
+        "适合需要本地数据库、弱联网运行、离线授权和 Windows 桌面交付的业务软件场景。",
     }),
     bullets: [
       translate({
@@ -312,7 +312,7 @@ export const getQuickLinks = (): LinkCard[] => [
     title: translate({ id: "site.links.overview.title", message: "产品概览" }),
     description: translate({
       id: "site.links.overview.description",
-      message: "先理解秋割助手的定位、适用团队和整体信息架构。",
+      message: "先看产品定位、能力边界和适用团队。",
     }),
     href: "/docs/intro",
   },
@@ -323,7 +323,7 @@ export const getQuickLinks = (): LinkCard[] => [
     }),
     description: translate({
       id: "site.links.quickStart.description",
-      message: "从安装、登录到进入第一个工作台的最短上手路径。",
+      message: "按最短路径完成安装、登录和第一次进入工作台。",
     }),
     href: "/docs/getting-started",
   },
@@ -334,7 +334,7 @@ export const getQuickLinks = (): LinkCard[] => [
     }),
     description: translate({
       id: "site.links.fileWorkbench.description",
-      message: "查看工具工作区、预览能力和站点传输的核心交互。",
+      message: "了解工具工作区、文件预览和站点传输怎么协同。",
     }),
     href: "/docs/file-workbench",
   },
@@ -345,48 +345,48 @@ export const getReleaseHighlights = () => [
     version: "0.3.6",
     title: translate({
       id: "site.release.v0360.title",
-      message: "网站后台支持中英文切换，官网下载入口更顺手",
+      message: "后台支持中英切换，官网下载入口更顺",
     }),
     description: translate({
       id: "site.release.v0360.description",
       message:
-        "网站后台补齐中英文切换、控制台分区整理和下载入口细节，官网与后台体验开始一起收口。",
+        "这一版整理了后台分区、语言切换和官网下载路径，公共站点和后台衔接更顺。",
     }),
   },
   {
     version: "0.3.5",
     title: translate({
       id: "site.release.v0350.title",
-      message: "云端管理后台与 AI 图片编辑同步上线",
+      message: "云端后台和 AI 图片编辑一起落地",
     }),
     description: translate({
       id: "site.release.v0350.description",
       message:
-        "云端管理后台、邮箱验证码流程和 AI 图片编辑链路一起落地，桌面端开始具备更完整的平台管理能力。",
+        "云端后台、邮箱验证码和 AI 图片编辑都进入可用状态，平台管理链路补得更完整。",
     }),
   },
   {
     version: "0.3.4",
     title: translate({
       id: "site.release.v0340.title",
-      message: "AI 图片查看、标注与生产稳定性一起升级",
+      message: "AI 图片查看和生产稳定性继续补强",
     }),
     description: translate({
       id: "site.release.v0340.description",
       message:
-        "AI 助手补齐图片画廊、轻量标注编辑与会话稳定性，文件工作区和官网发布链路也继续收敛。",
+        "这一版补上图片画廊、轻量标注和会话稳定性，文件工作区和官网发布链路也更稳。",
     }),
   },
   {
     version: "0.3.3",
     title: translate({
       id: "site.release.v0330.title",
-      message: "翻译 Agent 与桌面自动更新正式可用",
+      message: "翻译 Agent 和桌面自动更新可用了",
     }),
     description: translate({
       id: "site.release.v0330.description",
       message:
-        "翻译 Agent、滑词翻译和桌面自动更新上线，AI 助手正式从聊天入口扩展成持续可用的工具工作台。",
+        "翻译 Agent、滑词翻译和桌面自动更新一起上线，AI 工作台开始覆盖更多高频桌面动作。",
     }),
   },
 ];
@@ -400,7 +400,7 @@ export const getFAQItems = (): FAQItem[] => [
     answer: translate({
       id: "site.faq.platform.answer",
       message:
-        "当前交付明确以 Windows 为优先目标，包括打包、安装、文件预览和本地文件系统交互。其他桌面平台可运行部分能力，但官网不把它们描述为首要路径。",
+        "当前交付以 Windows 为优先目标，打包、安装、文件预览和本地文件系统交互都按 Windows 验收。其他桌面平台能运行部分能力，但不是官网主路径。",
     }),
   },
   {
@@ -411,7 +411,7 @@ export const getFAQItems = (): FAQItem[] => [
     answer: translate({
       id: "site.faq.auth.answer",
       message:
-        "不是。秋割助手的模块开放状态由邀请码配置和本地数据库中的激活记录共同决定，适合需要离线授权、局域网部署或弱联网运行的场景。",
+        "不需要。秋割助手会按邀请码配置和本地数据库里的激活记录决定模块范围，适合离线授权、局域网部署和弱联网运行。",
     }),
   },
   {
@@ -422,7 +422,7 @@ export const getFAQItems = (): FAQItem[] => [
     answer: translate({
       id: "site.faq.file.answer",
       message:
-        "当前已覆盖本地文件整理、FTP / FTPS / SFTP 站点连接、双栏浏览、上传下载队列、同步浏览，以及 PDF、表格、Word、代码、JSON、图片和音视频等应用内打开能力。",
+        "当前已经覆盖本地文件整理、FTP / FTPS / SFTP 站点连接、双栏浏览、上传下载队列、同步浏览，以及 PDF、表格、Word、代码、JSON、图片和音视频的应用内打开。",
     }),
   },
   {
@@ -433,7 +433,7 @@ export const getFAQItems = (): FAQItem[] => [
     answer: translate({
       id: "site.faq.modules.answer",
       message:
-        "模块由邀请码档位控制，并且已经细化到子模块粒度。常规任务、循环任务、模具、产品、客户、聊天和权限相关模块都可以按布尔开关决定是否开放。",
+        "模块按邀请码档位控制，并且已经细化到子模块粒度。常规任务、循环任务、模具、产品、客户、聊天和权限相关模块都能单独开关。",
     }),
   },
   {
@@ -444,7 +444,7 @@ export const getFAQItems = (): FAQItem[] => [
     answer: translate({
       id: "site.faq.data.answer",
       message:
-        "应用内置数据库与本地状态持久化能力。重启后会优先恢复最近使用的工作台、导航展开状态、活跃站点以及部分工具页上下文，减少重复进入流程。",
+        "应用自带数据库和本地状态持久化。重启后会先恢复最近使用的工作台、导航展开状态、活跃站点和部分工具页上下文。",
     }),
   },
   {
@@ -455,7 +455,7 @@ export const getFAQItems = (): FAQItem[] => [
     answer: translate({
       id: "site.faq.download.answer",
       message:
-        "首版官网把 Windows 安装包作为主 CTA，并在下载页展示当前版本号、安装包名称、最近更新时间和更新日志入口。",
+        "官网把 Windows 安装包放在主下载入口，下载页会直接展示当前版本号、安装包名称、发布日期和更新日志入口。",
     }),
   },
 ];

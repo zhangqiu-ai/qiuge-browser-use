@@ -97,7 +97,7 @@ function getSitemapChangefreq(pathname: string) {
 
 const config: Config = {
   title: "QiuGe Helper",
-  tagline: "制造业务桌面工作台",
+  tagline: "制造团队桌面工作台",
   favicon: "img/qiuge-mark.svg",
 
   future: {
@@ -134,7 +134,7 @@ const config: Config = {
         blog: {
           routeBasePath: "updates",
           blogTitle: "更新日志",
-          blogDescription: "跟踪秋割助手的近期用户可见变化。",
+          blogDescription: "记录秋割助手每个版本里用户真正能看到的变化。",
           blogSidebarCount: "ALL",
           blogSidebarTitle: "最近更新",
           showReadingTime: false,

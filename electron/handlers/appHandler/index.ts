@@ -26,6 +26,10 @@ interface ServerProfile {
   isBuiltIn: boolean;
   lastHealthStatus: "unknown" | "healthy" | "unreachable";
   lastActivatedAt?: string;
+  workspaceInstanceId?: string;
+  workspaceFingerprint?: string;
+  trustedAt?: string;
+  lastVerifiedAt?: string;
 }
 
 const appLauncher = new AutoLaunch({
@@ -74,6 +78,22 @@ const normalizeServerProfiles = (profiles: any[]): ServerProfile[] => {
             lastActivatedAt:
               typeof profile?.lastActivatedAt === "string"
                 ? profile.lastActivatedAt
+                : undefined,
+            workspaceInstanceId:
+              typeof profile?.workspaceInstanceId === "string"
+                ? profile.workspaceInstanceId
+                : undefined,
+            workspaceFingerprint:
+              typeof profile?.workspaceFingerprint === "string"
+                ? profile.workspaceFingerprint
+                : undefined,
+            trustedAt:
+              typeof profile?.trustedAt === "string"
+                ? profile.trustedAt
+                : undefined,
+            lastVerifiedAt:
+              typeof profile?.lastVerifiedAt === "string"
+                ? profile.lastVerifiedAt
                 : undefined,
           }),
         )
@@ -302,6 +322,20 @@ export const appHandler = {
       lastActivatedAt:
         typeof profile.lastActivatedAt === "string"
           ? profile.lastActivatedAt
+          : undefined,
+      workspaceInstanceId:
+        typeof profile.workspaceInstanceId === "string"
+          ? profile.workspaceInstanceId
+          : undefined,
+      workspaceFingerprint:
+        typeof profile.workspaceFingerprint === "string"
+          ? profile.workspaceFingerprint
+          : undefined,
+      trustedAt:
+        typeof profile.trustedAt === "string" ? profile.trustedAt : undefined,
+      lastVerifiedAt:
+        typeof profile.lastVerifiedAt === "string"
+          ? profile.lastVerifiedAt
           : undefined,
     };
 

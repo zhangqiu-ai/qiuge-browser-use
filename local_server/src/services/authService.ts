@@ -52,6 +52,10 @@ export class AuthService {
     if (!user.is_active) {
       throw new Error("用户账户已被禁用");
     }
+    const memberStatus = await this.getLanWorkspaceMemberStatus(user.id);
+    if (memberStatus === "disabled") {
+      throw new Error("工作台成员已停用");
+    }
 
     if (loginData.invitation_code?.trim()) {
       await this.activateInvitationCode(loginData.invitation_code, {
@@ -80,6 +84,15 @@ export class AuthService {
       expires_in: this.getTokenExpiration(),
       user_id: user.id,
     };
+  }
+
+  async getLanWorkspaceMemberStatus(userId: string): Promise<string | null> {
+    const client: any = this.userService.getClient();
+    const member = await client.lan_workspace_member.findFirst({
+      where: { user_id: userId },
+      select: { status: true },
+    });
+    return member?.status || null;
   }
 
   // 生成 JWT token

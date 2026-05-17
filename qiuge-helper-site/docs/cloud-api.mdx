@@ -1,13 +1,13 @@
 ---
 title: Cloud API
-description: 面向自动化客户端公开的 QiuGe Helper Cloud API 子集、认证方式与发现入口。
+description: 面向自动化客户端公开的 QiuGe Helper Cloud API 子集、认证方式和发现入口。
 ---
 
 # Cloud API
 
 这个页面说明官网当前公开给自动化客户端和集成方的 Cloud API 发现入口。
 
-当前策略是只公开**真实存在且已有文档支撑**的接口子集，不把后台私有能力、未稳定能力或不存在的 OAuth / MCP 发现文件包装成已上线能力。
+当前策略很简单：只公开**真实存在并且已经有文档**的接口子集。后台私有能力、未稳定能力和不存在的 OAuth / MCP 发现文件都不会写成已上线能力。
 
 ## 发现入口
 
@@ -55,7 +55,7 @@ description: 面向自动化客户端公开的 QiuGe Helper Cloud API 子集、�
 
 ## 响应格式
 
-OpenAPI 文件当前使用 JSON 发布，面向机器读取。文档页则保留中文说明和上下文边界，便于人和 agent 同时理解。
+OpenAPI 文件当前以 JSON 发布，给机器读取。文档页保留中文说明和上下文边界，方便人和 agent 一起使用。
 
 ## 相关链接
 

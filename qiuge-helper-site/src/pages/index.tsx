@@ -30,12 +30,12 @@ export default function Home() {
   const locale = i18n.currentLocale;
   const title = translate({
     id: "home.meta.title",
-    message: "制造业生产管理与文件协同桌面工作台",
+    message: "制造团队生产管理与文件协同桌面工作台",
   });
   const description = translate({
     id: "home.meta.description",
     message:
-      "秋割助手是面向制造团队的 Windows 桌面工作台，覆盖生产管理、任务协同、文件工作台、离线授权、弱联网运行与本地优先交付。",
+      "秋割助手是面向制造团队的 Windows 桌面工作台，覆盖生产管理、任务推进、文件处理、本地授权和弱联网运行。",
   });
   const pagePath = getLocalizedPath(locale, "/");
   const structuredData = [
@@ -66,14 +66,13 @@ export default function Home() {
               </span>
               <h1 className="qg-hero__title">
                 <Translate id="home.hero.title">
-                  面向制造团队的桌面业务工作台
+                  把制造业务、任务和文件放回同一张桌面操作台
                 </Translate>
               </h1>
               <p className="qg-lead">
                 <Translate id="home.hero.description">
-                  用一个本地优先的 Windows
-                  桌面壳层承接生产管理、任务协同、模具与项目管理、文件工作台、
-                  邀请码授权和多工作台切换，让业务流、文件流和站点流转回到同一张操作台上。
+                  秋割助手把生产管理、任务推进、模具与项目、文件工作台、邀请码授权和工作台切换放进同一个
+                  Windows 桌面应用。你可以在一套界面里处理业务对象、文件和站点连接。
                 </Translate>
               </p>
               <div className="qg-actions">
@@ -149,13 +148,12 @@ export default function Home() {
               </span>
               <h2>
                 <Translate id="home.features.title">
-                  把业务管理、任务推进和文件流转拉回一体化桌面体验
+                  让业务对象、任务推进和文件处理在一套桌面流程里协同
                 </Translate>
               </h2>
               <p>
                 <Translate id="home.features.description">
-                  当前产品能力重点覆盖制造团队常见的任务、项目、模具、产品、客户和文件操作场景，
-                  不把未实现模块包装成路线图承诺。
+                  当前版本围绕制造团队已经落地的场景展开，重点覆盖任务、项目、模具、产品、客户和文件工作区。官网只写已上线能力。
                 </Translate>
               </p>
             </div>
@@ -188,14 +186,12 @@ export default function Home() {
                 </span>
                 <h2>
                   <Translate id="home.story.title">
-                    它不是泛办公
-                    SaaS，而是一套贴着制造业务运行方式设计的桌面工作台
+                    围绕制造团队的桌面约束来设计
                   </Translate>
                 </h2>
                 <p>
                   <Translate id="home.story.description">
-                    统一工作模态、邀请码授权、站点传输、文件工作台和多服务器工作台切换，
-                    都是围绕桌面端长期运行、本地数据和业务对象强关联这几个现实约束来设计的。
+                    统一工作模态、邀请码授权、站点传输、文件工作台和多服务器工作台切换，都服务于几个明确约束：桌面端长期运行、本地数据和业务对象强关联。
                   </Translate>
                 </p>
                 <div className="qg-story__stats">
@@ -281,12 +277,12 @@ export default function Home() {
               </span>
               <h2>
                 <Translate id="home.updates.title">
-                  最近几个版本主要在把工具工作区和桌面稳定性做深
+                  最近几个版本继续把工具工作区和桌面稳定性做深
                 </Translate>
               </h2>
               <p>
                 <Translate id="home.updates.description">
-                  首版官网直接根据现有发布记录整理，不额外包装尚未完成的未来路线。
+                  这里直接按已发布版本整理，只写用户已经能看到的变化。
                 </Translate>
               </p>
             </div>
@@ -320,7 +316,7 @@ export default function Home() {
               </span>
               <h2>
                 <Translate id="home.docs.title">
-                  用文档把安装、授权、工作台和工具页串成完整上手路径
+                  文档会把安装、授权、工作台和工具页接成一条上手路径
                 </Translate>
               </h2>
             </div>
@@ -349,7 +345,7 @@ export default function Home() {
                 </span>
                 <h2>
                   <Translate id="home.cta.title">
-                    直接进入当前版本，先从 Windows 安装包开始
+                    先下载当前版本，再按你的团队流程试起来
                   </Translate>
                 </h2>
                 <p>
@@ -357,7 +353,7 @@ export default function Home() {
                     {
                       id: "home.cta.description",
                       message:
-                        "当前主下载产物是 {installerName}。如果你想先看能力结构，可以先浏览产品页与文档，再决定是否部署到真实团队流程中。",
+                        "当前主下载产物是 {installerName}。想先看能力边界，可以先读产品页和文档，再决定怎么放进真实团队流程。",
                     },
                     { installerName: fields.windowsInstallerName },
                   )}
