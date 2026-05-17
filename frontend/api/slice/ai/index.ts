@@ -15,9 +15,23 @@ export interface AiConversationListResponse {
   count: number;
 }
 
+export interface AiAssetListResponse {
+  data: AiAsset[];
+  count: number;
+}
+
 export const aiApi = {
   listConversations: async (): Promise<AiConversationListResponse> => {
     const response = await myAxios.get("/api/v1/ai/conversations");
+    return response.data;
+  },
+
+  listAssets: async (params?: {
+    asset_type?: "image";
+    source?: "generated" | "uploaded";
+    limit?: number;
+  }): Promise<AiAssetListResponse> => {
+    const response = await myAxios.get("/api/v1/ai/assets", { params });
     return response.data;
   },
 

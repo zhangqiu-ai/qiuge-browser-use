@@ -31,6 +31,7 @@
     "recurring-tasks": "循环任务",
     "ai-assistant": "AI 助手",
     "ai-assistant-chat": "AI 聊天",
+    "ai-assistant-images": "图片",
     "ai-assistant-translation": "智能翻译",
     "discover": "发现",
     "tools": "工具",
@@ -52,10 +53,12 @@
       "accountExists": "该账号已存在",
       "accountNotFound": "账号不存在",
       "authRequired": "登录状态已失效，请重新登录",
+      "avatarUpdateFailed": "头像更新失败，请稍后重试",
       "cloudLoginFailed": "邮箱或密码错误",
       "cloudUnavailable": "无法连接平台服务，请检查网络后重试",
       "deviceKeyRequired": "缺少设备标识，无法进入离线工作台",
       "emailChangeFailed": "邮箱修改失败，请稍后重试",
+      "emailInvalid": "请输入有效的邮箱地址",
       "emailRequired": "请输入邮箱",
       "emailUnchanged": "新邮箱不能与当前邮箱相同",
       "joinPending": "加入申请已提交，等待管理员审批",
@@ -74,11 +77,14 @@
       "passwordResetExpired": "密码重置验证码已过期，请重新获取",
       "passwordResetInvalid": "密码重置验证码无效或已过期，请重新获取",
       "passwordResetLocked": "密码重置尝试次数过多，请稍后再试",
+      "passwordRequired": "请输入密码",
       "registerCodeSendFailed": "发送注册验证码失败，请稍后重试",
       "registerFailed": "注册失败，请稍后重试",
       "registerInvalid": "请输入邮箱、验证码和至少 8 位密码",
       "resetCodeSendFailed": "发送重置密码验证码失败，请稍后重试",
       "resetPasswordFailed": "密码重置失败，请稍后重试",
+      "profileUpdateFailed": "个人资料更新失败，请稍后重试",
+      "sendCodeFailed": "验证码发送失败，请稍后重试",
       "sessionInvalid": "登录会话已失效，请重新登录",
       "tokenInvalid": "登录状态已过期，请重新登录",
       "userInfoFailed": "无法获取用户信息，请检查服务器连接",
@@ -214,6 +220,7 @@
         "actions": {
           "newChat": "新建聊天",
           "search": "搜索聊天",
+          "image": "图片",
           "history": "查看历史",
           "plugins": "插件",
           "automations": "自动化"
@@ -340,6 +347,67 @@
     "quota": {
       "label": "今日额度",
       "exceeded": "{{label}}今日额度已用完（上限 {{limit}}）"
+    },
+    "imageHome": {
+      "title": "图片",
+      "placeholder": "描述新图片",
+      "addPhoto": "添加照片",
+      "generatedTitle": "生成图片",
+      "previousExamples": "上一组示例",
+      "nextExamples": "下一组示例",
+      "mineTitle": "我的图片",
+      "emptyMine": "暂无生成图片",
+      "loadMineFailed": "加载图片失败",
+      "presets": {
+        "cityMap": {
+          "label": "手绘城市地图",
+          "prompt": "生成一张手绘水彩风格的「西安」城市地图，包含当地特色美食、地标建筑及城市特色。"
+        },
+        "aiGlasses": {
+          "label": "产品拆解",
+          "prompt": "生成一张 AI 眼镜的爆炸视图，包含每个组件的名称以及这款产品的几大核心卖点。"
+        },
+        "rag": {
+          "label": "技术详解图",
+          "prompt": "帮我生成一张 RAG 技术的详细讲解图，要求结构清晰、层级明确、中文排版可读。"
+        },
+        "naturePoster": {
+          "label": "自然科普海报",
+          "prompt": "生成一张 Apple keynote 风格的 9:16 竖版自然科普海报，纯白背景、主体动物极度放大、底部四列极简科普信息。"
+        },
+        "redPortrait": {
+          "label": "红妆人像",
+          "prompt": "生成一张异质感 OC 红妆女子画面，人物位于彼岸花丛中，画面有强张力和古典诗词意境。"
+        },
+        "mathInfographic": {
+          "label": "数学信息图",
+          "prompt": "创建一张数学概念可视化信息图，像高质量课堂讲义结合手绘教育海报，清晰解释概念、直觉和使用场景。"
+        },
+        "seasonalPackaging": {
+          "label": "四季包装",
+          "prompt": "生成一个 2x2 四季 Campaign 宫格，同一产品包装在四个季节品牌世界中展示，保持产品轮廓一致但色彩和场景不同。"
+        },
+        "fashionCover": {
+          "label": "时尚封面",
+          "prompt": "生成一张高定时尚杂志封面，近景人像、夏季高级成衣、奢华棚拍光影和精致杂志标题排版。"
+        },
+        "streetwearCampaign": {
+          "label": "街头 Campaign",
+          "prompt": "为 NOIR 街头服饰品牌生成一张 1:1 高端写实 Campaign 海报，主角是一件 oversized hoodie，湿润水泥地、低调烟雾和强烈街头质感。"
+        },
+        "paperPoster": {
+          "label": "撕纸电影海报",
+          "prompt": "生成一张法新浪潮气质的竖版电影海报，旧纸、撕纸边缘、杂志拼贴、半调纹理和红蓝黄黑的手工印刷感。"
+        },
+        "embroideryBirds": {
+          "label": "立体刺绣",
+          "prompt": "生成精致立体刺绣风插画，数只小鸟停在蜿蜒花枝上，奶白底色、细腻丝线质感、柔和光影和充足留白。"
+        },
+        "actionSheet": {
+          "label": "动作分解表",
+          "prompt": "生成一张 4×4 动作分解参考表，白底灰阶 3D 角色，16 个面板展示连续动作、编号、箭头和技术说明。"
+        }
+      }
     },
     "chat": {
       "title": "AI 助手",

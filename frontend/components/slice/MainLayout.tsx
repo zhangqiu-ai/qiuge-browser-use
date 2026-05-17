@@ -1130,6 +1130,9 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
                               "translation";
                           const isChatChild =
                             child.key === config.routeKeys.aiAssistantChat.key;
+                          const isImagesChild =
+                            child.key ===
+                            config.routeKeys.aiAssistantImages.key;
                           const isTranslationChild =
                             child.key ===
                             config.routeKeys.aiAssistantTranslation.key;
@@ -1141,6 +1144,9 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
                                 location.pathname ===
                                   config.routeKeys.aiAssistantChat.path) &&
                               !isLegacyTranslationMode) ||
+                            (isImagesChild &&
+                              location.pathname ===
+                                config.routeKeys.aiAssistantImages.path) ||
                             (isTranslationChild && isLegacyTranslationMode);
 
                           return {

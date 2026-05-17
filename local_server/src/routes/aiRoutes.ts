@@ -85,6 +85,7 @@ export class AiRoutes {
       this.upload.single("file"),
       this.uploadAsset.bind(this),
     );
+    this.router.get(apiPaths.ai.assets, this.listAssets.bind(this));
     this.router.delete(
       apiPaths.ai.asset.replace("{assetId}", ":assetId"),
       this.deleteAsset.bind(this),
@@ -294,6 +295,25 @@ export class AiRoutes {
     } catch (error: any) {
       const status = /not found/.test(error.message) ? 404 : 400;
       res.status(status).json({ error: error.message || "upload failed" });
+    }
+  }
+
+  private async listAssets(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const limitValue = Number(req.query.limit || 30);
+      const source =
+        req.query.source === "generated" || req.query.source === "uploaded"
+          ? req.query.source
+          : undefined;
+      const data = await this.service.listAssets(userId, {
+        assetType: String(req.query.asset_type || "image"),
+        source,
+        limit: Number.isFinite(limitValue) ? limitValue : 30,
+      });
+      res.json(data);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message || "获取图片失败" });
     }
   }
 

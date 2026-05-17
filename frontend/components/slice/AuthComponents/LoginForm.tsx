@@ -8,6 +8,7 @@ import {
   SettingOutlined,
   UserOutlined,
 } from "@ant-design/icons";
+import { message } from "antd";
 import { useTranslation } from "react-i18next";
 import { useAuthStore } from "../../../stores";
 import { BackendServerSettings } from "./BackendServerSettings";
@@ -81,11 +82,23 @@ export const LoginForm = ({
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!email.trim() || !password) return;
+    const normalizedEmail = email.trim();
+    if (!normalizedEmail) {
+      message.error(t("auth.errors.emailRequired"));
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      message.error(t("auth.errors.emailInvalid"));
+      return;
+    }
+    if (!password) {
+      message.error(t("auth.errors.passwordRequired"));
+      return;
+    }
     setLoading(true);
     try {
       await login({
-        username: email.trim(),
+        username: normalizedEmail,
         password,
         joinCode: joinCode.trim() || undefined,
       });

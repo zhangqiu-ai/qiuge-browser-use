@@ -175,6 +175,17 @@ export class AiService {
     return asset;
   }
 
+  async listAssets(
+    userId: string,
+    options: {
+      assetType?: string;
+      source?: "generated" | "uploaded";
+      limit?: number;
+    } = {},
+  ) {
+    return await this.assets.listByUser(userId, options);
+  }
+
   async getAsset(userId: string, assetId: string) {
     return await this.assets.getByUser(userId, assetId);
   }

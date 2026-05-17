@@ -67,7 +67,9 @@ const AUTH_ERROR_TEXT_KEYS: Record<string, string> = {
   "Email is required.": "auth.errors.emailRequired",
   "Failed to fetch": "auth.errors.cloudUnavailable",
   "Failed to send verification email.": "auth.errors.mailSendFailed",
+  "Invalid email or password": "auth.errors.cloudLoginFailed",
   "Invalid email or password.": "auth.errors.cloudLoginFailed",
+  "Invalid credentials": "auth.errors.cloudLoginFailed",
   "Invalid or expired reset code.": "auth.errors.passwordResetInvalid",
   "Invalid or expired token.": "auth.errors.tokenInvalid",
   "Invalid or expired verification code.": "auth.errors.verificationInvalid",
@@ -81,7 +83,28 @@ const AUTH_ERROR_TEXT_KEYS: Record<string, string> = {
   "Verification email is not configured.": "auth.errors.mailNotConfigured",
 };
 
+const AUTH_ERROR_NORMALIZED_TEXT_KEYS: Record<string, string> = {
+  accountnotfound: "auth.errors.accountNotFound",
+  emailisrequired: "auth.errors.emailRequired",
+  failedtofetch: "auth.errors.cloudUnavailable",
+  invalidemailorpassword: "auth.errors.cloudLoginFailed",
+  invalidcredentials: "auth.errors.cloudLoginFailed",
+  networkerror: "auth.errors.network",
+  sessionisnolongeractive: "auth.errors.sessionInvalid",
+  unauthorized: "auth.errors.authRequired",
+};
+
 const hasChineseText = (value?: string) => /[\u3400-\u9fff]/.test(value || "");
+
+const normalizeAuthErrorText = (value: string) =>
+  value
+    .trim()
+    .toLowerCase()
+    .replace(/^error:\s*/i, "")
+    .replace(/[。.!?？\s_-]+/g, "");
+
+const translateAuthKey = (key: string) =>
+  i18n.exists(key) ? i18n.t(key) : i18n.t("auth.errors.loginFailed");
 
 const getAuthErrorCode = (error: any): string | undefined => {
   const responseError = error?.response?.data?.error;
@@ -103,22 +126,35 @@ const getAuthErrorRawMessage = (error: any): string | undefined => {
 const getAuthErrorMessage = (error: any, fallbackKey: string): string => {
   const code = getAuthErrorCode(error);
   if (code && AUTH_ERROR_CODE_KEYS[code]) {
-    return i18n.t(AUTH_ERROR_CODE_KEYS[code]);
+    return translateAuthKey(AUTH_ERROR_CODE_KEYS[code]);
   }
 
   const rawMessage = getAuthErrorRawMessage(error)?.trim();
   if (rawMessage && AUTH_ERROR_TEXT_KEYS[rawMessage]) {
-    return i18n.t(AUTH_ERROR_TEXT_KEYS[rawMessage]);
+    return translateAuthKey(AUTH_ERROR_TEXT_KEYS[rawMessage]);
+  }
+  if (rawMessage) {
+    const normalizedKey =
+      AUTH_ERROR_NORMALIZED_TEXT_KEYS[normalizeAuthErrorText(rawMessage)];
+    if (normalizedKey) {
+      return translateAuthKey(normalizedKey);
+    }
   }
   if (
     rawMessage &&
     (/failed to fetch/i.test(rawMessage) || /network/i.test(rawMessage))
   ) {
-    return i18n.t("auth.errors.cloudUnavailable");
+    return translateAuthKey("auth.errors.cloudUnavailable");
+  }
+  if (error?.response?.status === 401) {
+    return translateAuthKey("auth.errors.authRequired");
+  }
+  if (error?.response?.status === 403) {
+    return translateAuthKey("auth.errors.workspaceForbidden");
   }
   if (rawMessage && hasChineseText(rawMessage)) return rawMessage;
 
-  return i18n.t(fallbackKey);
+  return translateAuthKey(fallbackKey);
 };
 
 interface AuthState {
@@ -559,7 +595,7 @@ export const useAuthStore = create<AuthState>()(
           return null;
         } catch (error: any) {
           console.error("Request email change code error:", error);
-          message.error(getAuthErrorMessage(error, "sendCodeFailed"));
+          message.error(getAuthErrorMessage(error, "auth.errors.sendCodeFailed"));
           return null;
         }
       },
@@ -633,7 +669,9 @@ export const useAuthStore = create<AuthState>()(
           return true;
         } catch (error: any) {
           console.error("Update avatar error:", error);
-          message.error(getAuthErrorMessage(error, "avatarUpdateFailed"));
+          message.error(
+            getAuthErrorMessage(error, "auth.errors.avatarUpdateFailed"),
+          );
           return false;
         }
       },
@@ -674,7 +712,9 @@ export const useAuthStore = create<AuthState>()(
           return true;
         } catch (error: any) {
           console.error("Update profile error:", error);
-          message.error(getAuthErrorMessage(error, "profileUpdateFailed"));
+          message.error(
+            getAuthErrorMessage(error, "auth.errors.profileUpdateFailed"),
+          );
           return false;
         }
       },
