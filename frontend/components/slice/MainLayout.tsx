@@ -458,7 +458,6 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
       }
 
       await persistActiveAuthToCurrentServer();
-      useChatStore.getState().disconnectWebSocket();
 
       if (targetProfile?.mode === "remote") {
         const reachability = await useBackendServerStore
@@ -502,6 +501,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
         });
       }
 
+      useChatStore.getState().disconnectWebSocket();
       const activated = await activateServerProfile(profileId);
       const token = activated
         ? await restoreAuthSnapshotForProfile(activated.id)

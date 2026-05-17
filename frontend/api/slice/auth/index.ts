@@ -49,6 +49,7 @@ export const authApi = {
     deviceKey?: string;
     deviceName?: string;
     platform?: string;
+    baseURL?: string;
   }) => {
     const response = await myAxios.post<UserLoginResponse>(
       "/api/v1/auth/cloud-session",
@@ -60,6 +61,7 @@ export const authApi = {
         device_name: data.deviceName,
         platform: data.platform,
       },
+      data.baseURL ? { baseURL: data.baseURL } : undefined,
     );
     return response.data;
   },

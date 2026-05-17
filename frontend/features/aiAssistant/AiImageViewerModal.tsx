@@ -35,6 +35,7 @@ type AiImageViewerModalProps = {
   onNavigate: (index: number) => void;
   onCopy: (item: AiImageViewerItem) => void | Promise<void>;
   onDelete: (item: AiImageViewerItem) => void | Promise<void>;
+  onEdit?: (item: AiImageViewerItem) => void;
   onAddToInput?: (item: AiImageViewerItem) => void | Promise<void>;
   onSaveEditedImage: (
     item: AiImageViewerItem,
@@ -70,6 +71,7 @@ export const AiImageViewerModal = ({
   onNavigate,
   onCopy,
   onDelete,
+  onEdit,
   onAddToInput,
   onSaveEditedImage,
 }: AiImageViewerModalProps) => {
@@ -211,7 +213,7 @@ export const AiImageViewerModal = ({
         key: "edit",
         icon: <EditOutlined />,
         label: t("aiAssistant.chat.actions.editImage"),
-        onClick: () => setIsEditing(true),
+        onClick: () => (onEdit ? onEdit(activeItem) : setIsEditing(true)),
       },
       activeItem.source === "asset" && onAddToInput
         ? {
@@ -235,7 +237,7 @@ export const AiImageViewerModal = ({
         },
       },
     ].filter(Boolean) as MenuProps["items"];
-  }, [activeItem, confirmDiscard, onAddToInput, onCopy, onDelete, t]);
+  }, [activeItem, confirmDiscard, onAddToInput, onCopy, onDelete, onEdit, t]);
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (isEditing || scale <= 1) return;
@@ -336,7 +338,9 @@ export const AiImageViewerModal = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setIsEditing(true)}
+                  onClick={() =>
+                    onEdit ? onEdit(activeItem) : setIsEditing(true)
+                  }
                   aria-label={t("aiAssistant.chat.actions.editImage")}
                   title={t("aiAssistant.chat.actions.editImage")}
                 >

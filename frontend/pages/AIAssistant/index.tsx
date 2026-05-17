@@ -948,6 +948,17 @@ export const AIAssistant = ({
       : imageViewer
         ? Math.min(imageViewer.fallbackIndex, imageViewerItems.length - 1)
         : -1;
+  const activeImageEditorItem =
+    imageViewer?.mode === "edit" && activeImageViewerIndex >= 0
+      ? imageViewerItems[activeImageViewerIndex]
+      : null;
+  const activeImageEditorCounter =
+    activeImageEditorItem && activeImageViewerIndex >= 0
+      ? t("aiAssistant.imageViewer.counter", {
+          current: activeImageViewerIndex + 1,
+          total: imageViewerItems.length,
+        })
+      : null;
 
   useEffect(() => {
     if (!imageViewer) return;
@@ -966,6 +977,7 @@ export const AIAssistant = ({
     setImageViewer({
       activeKey: imageViewerItems[nextIndex].key,
       fallbackIndex: nextIndex,
+      mode: imageViewer.mode,
     });
   }, [imageViewer, imageViewerItems]);
 
@@ -2156,6 +2168,7 @@ export const AIAssistant = ({
         forceMode?: AiGenerationMode;
         forceNewConversation?: boolean;
         navigateToChat?: boolean;
+        closeImageEditorOnSubmit?: boolean;
       } = {},
     ) => {
       if (hasNoEnabledModel) {
@@ -2303,6 +2316,9 @@ export const AIAssistant = ({
           prompt,
         });
         setStreamId(nextStreamId);
+        if (options.closeImageEditorOnSubmit) {
+          setImageViewer(null);
+        }
         if (options.navigateToChat && !isFloatingVariant) {
           navigate(config.routeKeys.aiAssistantChat.path);
         }
@@ -2771,6 +2787,9 @@ export const AIAssistant = ({
         fallbackIndex: itemIndex >= 0 ? itemIndex : 0,
         mode: viewerMode,
       });
+      if (viewerMode === "edit") {
+        setMode("image");
+      }
     },
     [imageViewerItems],
   );
@@ -3729,7 +3748,7 @@ export const AIAssistant = ({
           </>
         ) : null}
 
-        {isImageHomeMode ? (
+        {isImageHomeMode && imageViewer?.mode !== "edit" ? (
           <AiImageHomeView
             draft={draft}
             isComposerDisabled={hasNoEnabledModel}
@@ -3743,7 +3762,7 @@ export const AIAssistant = ({
             onSubmit={submitImageHomePrompt}
             onApplyPreset={applyImagePreset}
             onRemovePendingImageAttachment={removePendingImageAttachment}
-            onImagePreview={openImageViewer}
+            onImagePreview={(item) => openImageViewer(item, "edit")}
           />
         ) : (
           <AiAssistantWorkspaceView
@@ -3763,6 +3782,8 @@ export const AIAssistant = ({
             modelOptions={modelOptions}
             targetLanguageOptions={targetLanguageOptions}
             pendingImageAttachments={pendingImageAttachments}
+            imageEditorItem={activeImageEditorItem}
+            imageEditorCounter={activeImageEditorCounter}
             quotedMessage={quotedMessage}
             highlightedMessageId={highlightedMessageId}
             editingMessageId={editingMessageId}
@@ -3782,7 +3803,13 @@ export const AIAssistant = ({
             onComposerPaste={handleComposerPaste}
             onPasteFromClipboard={pasteFromClipboard}
             onDraftChange={setDraft}
-            onSubmitPrompt={() => void submitPrompt()}
+            onSubmitPrompt={() =>
+              void submitPrompt(undefined, {
+                forceMode: activeImageEditorItem ? "image" : undefined,
+                closeImageEditorOnSubmit: !!activeImageEditorItem,
+                navigateToChat: !!activeImageEditorItem,
+              })
+            }
             onStopStream={stopStream}
             onModelChange={(nextProviderId, nextModel) => {
               setSelectedProviderId(nextProviderId);
@@ -3799,6 +3826,8 @@ export const AIAssistant = ({
             onEditViewerImage={(item) => openImageViewer(item, "edit")}
             onDeleteViewerImage={deleteViewerImage}
             onAddViewerImageToInput={addViewerImageToInput}
+            onCloseImageEditor={() => setImageViewer(null)}
+            onSaveEditedImage={replacePendingImageFromEditor}
             onCopyMessageOrSelection={copyMessageOrSelection}
             onCopyMessageContent={copyMessageContent}
             onQuoteAssistantMessage={quoteAssistantMessage}
@@ -3946,7 +3975,9 @@ export const AIAssistant = ({
         </div>
       ) : null}
 
-      {imageViewer && activeImageViewerIndex >= 0 ? (
+      {imageViewer &&
+      imageViewer.mode !== "edit" &&
+      activeImageViewerIndex >= 0 ? (
         <AiImageViewerModal
           items={imageViewerItems}
           activeIndex={activeImageViewerIndex}
@@ -3961,6 +3992,7 @@ export const AIAssistant = ({
           }
           onCopy={copyViewerImage}
           onDelete={deleteViewerImage}
+          onEdit={(item) => openImageViewer(item, "edit")}
           onAddToInput={addViewerImageToInput}
           onSaveEditedImage={replacePendingImageFromEditor}
         />

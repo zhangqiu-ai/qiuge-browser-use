@@ -157,6 +157,7 @@ export class LanWorkspaceService {
   async assertCloudAccess(
     context: JoinContext,
     joinCode?: string,
+    options?: { allowStandalone?: boolean },
   ): Promise<void> {
     if (!context.accountId) {
       throw new LanWorkspaceAccessError(
@@ -175,6 +176,11 @@ export class LanWorkspaceService {
         "MEMBER_DISABLED",
         "当前账号已被此工作台禁用",
       );
+    }
+
+    if (options?.allowStandalone && !String(joinCode || "").trim()) {
+      await this.createStandaloneCloudMember(context);
+      return;
     }
 
     await this.ensureJoinRequest("cloud", context, joinCode);
@@ -559,6 +565,65 @@ export class LanWorkspaceService {
       targetId: member.id,
       metadata: {
         accountId: context.accountId,
+        deviceKey: context.deviceKey,
+      },
+    });
+    return member;
+  }
+
+  private async createStandaloneCloudMember(context: JoinContext) {
+    if (!context.accountId) {
+      throw new LanWorkspaceAccessError(
+        "JOIN_REQUEST_INVALID",
+        "在线成员缺少账号身份",
+        400,
+      );
+    }
+
+    const now = new Date();
+    const member = await this.prisma.lan_workspace_member.upsert({
+      where: {
+        identity_source_account_id: {
+          identity_source: "cloud",
+          account_id: context.accountId,
+        },
+      },
+      update: {
+        email: context.email || null,
+        username: context.username || null,
+        display_name:
+          context.displayName ||
+          context.username ||
+          context.email ||
+          "在线用户",
+        status: "active",
+        last_seen_at: now,
+      },
+      create: {
+        identity_source: "cloud",
+        account_id: context.accountId,
+        email: context.email || null,
+        username: context.username || null,
+        display_name:
+          context.displayName ||
+          context.username ||
+          context.email ||
+          "在线用户",
+        role_key: "member",
+        status: "active",
+        approved_at: now,
+        last_seen_at: now,
+      },
+    });
+
+    await this.upsertDevice(member.id, context.userId, context);
+    await this.writeAudit({
+      action: "lan_workspace.cloud.standalone",
+      targetType: "member",
+      targetId: member.id,
+      metadata: {
+        accountId: context.accountId,
+        email: context.email,
         deviceKey: context.deviceKey,
       },
     });

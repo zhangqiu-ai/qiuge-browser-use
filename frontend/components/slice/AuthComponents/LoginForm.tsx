@@ -71,7 +71,6 @@ export const LoginForm = ({
   const { t } = useTranslation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [joinCode, setJoinCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [offlineLoading, setOfflineLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -100,7 +99,6 @@ export const LoginForm = ({
       await login({
         username: normalizedEmail,
         password,
-        joinCode: joinCode.trim() || undefined,
       });
     } finally {
       setLoading(false);
@@ -110,7 +108,7 @@ export const LoginForm = ({
   const handleOfflineLogin = async () => {
     setOfflineLoading(true);
     try {
-      await loginOffline(joinCode.trim() || undefined);
+      await loginOffline();
     } finally {
       setOfflineLoading(false);
     }
@@ -194,24 +192,6 @@ export const LoginForm = ({
               >
                 忘记密码?
               </UiButton>
-            </div>
-
-            <div className="rounded-[var(--radius-sm)] border border-dashed border-[var(--border-default)] bg-[var(--surface-2)] p-2.5">
-              <div className="mb-1.5 flex items-center justify-between gap-2 text-xs leading-5 text-[var(--text-secondary)]">
-                <span className="font-medium text-[var(--text-primary)]">
-                  加入共享工作台
-                </span>
-                <span>可选</span>
-              </div>
-              <UiInput
-                aria-label="工作台邀请码"
-                radius="sm"
-                variant="bordered"
-                classNames={authInputClassNames}
-                value={joinCode}
-                placeholder="填写工作台邀请码"
-                onValueChange={(value) => setJoinCode(value.toUpperCase())}
-              />
             </div>
 
             <UiButton

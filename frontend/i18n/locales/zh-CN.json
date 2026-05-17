@@ -46,7 +46,7 @@
     "translation-mini": "翻译"
   },
   "auth": {
-    "offlineLicenseHint": "个人离线可直接进入；加入共享工作台才需要邀请码。",
+    "offlineLicenseHint": "在线登录和个人离线可直接进入；加入共享工作台请登录后到工作台设置填写邀请码。",
     "showPassword": "显示密码",
     "hidePassword": "隐藏密码",
     "errors": {
@@ -428,6 +428,8 @@
       "imagePlaceholder": "描述要生成的图片",
       "thinking": "正在生成回复...",
       "generatingImage": "正在生成图片...",
+      "elapsed": "已用时 {{time}}",
+      "elapsedTotal": "共用时 {{time}}",
       "running": "正在运行",
       "imageGenerated": "图片已生成",
       "streamFailed": "生成失败",
@@ -500,6 +502,7 @@
       "deleteConfirmContent": "删除后，这张历史图片会从当前会话中移除。"
     },
     "imageEditor": {
+      "title": "编辑图片",
       "loading": "正在载入图片...",
       "loadFailed": "图片载入失败",
       "finish": "完成并添加",
@@ -1184,7 +1187,7 @@
         "reject": "拒绝",
         "disable": "停用",
         "enable": "启用",
-        "shareText": "秋割助手局域网工作台连接信息\n连接地址：{{url}}\n地址：{{host}}\n端口：{{port}}\n邀请码：{{code}}\n\n添加工作台后，登录或离线加入共享工作台时填写邀请码，并等待管理员审批。",
+        "shareText": "秋割助手局域网工作台连接信息\n连接地址：{{url}}\n地址：{{host}}\n端口：{{port}}\n邀请码：{{code}}\n\n登录后进入设置 > 工作台，填写连接地址和邀请码申请加入，并等待管理员审批。",
         "messages": {
           "generated": "已生成新的工作台连接信息",
           "generateFailed": "生成工作台连接信息失败",
@@ -1194,6 +1197,26 @@
           "rejected": "已拒绝加入申请",
           "disabled": "成员已停用",
           "enabled": "成员已启用"
+        }
+      },
+      "joinShared": {
+        "title": "加入共享工作台",
+        "description": "登录后填写管理员发送的连接地址和邀请码，申请加入局域网工作台。",
+        "cloudOnly": "在线账号",
+        "connectionUrl": "连接地址",
+        "connectionPlaceholder": "例如 192.168.1.227:8008",
+        "invitationCode": "工作台邀请码",
+        "invitationPlaceholder": "填写邀请码",
+        "name": "共享工作台",
+        "submit": "申请加入",
+        "messages": {
+          "loginRequired": "请先登录在线账号",
+          "invalidUrl": "请输入有效的连接地址和端口",
+          "codeRequired": "请输入工作台邀请码",
+          "invalidCode": "邀请码无效，请确认后重试",
+          "pending": "加入申请已提交，等待管理员审批",
+          "joined": "已加入并切换到共享工作台",
+          "failed": "加入共享工作台失败"
         }
       },
       "icons": {

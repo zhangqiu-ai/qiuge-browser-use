@@ -18,8 +18,14 @@ import {
 } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 
-import { useAuthStore, useBackendServerStore, useChatStore } from "../../../stores";
-import { lanWorkspaceApi } from "../../../api";
+import {
+  useAuthStore,
+  useBackendServerStore,
+  useChatStore,
+} from "../../../stores";
+import { authApi, lanWorkspaceApi } from "../../../api";
+import { cloudAuthApi } from "../../../api/slice/cloud-auth";
+import { idbManager } from "../../../db";
 import type { ServerProfile } from "../../../ipc/appIpc";
 import { sysIpc } from "../../../ipc/sysIpc";
 import {
@@ -30,6 +36,8 @@ import {
 } from "../../../common/constants/serverProfileIcons";
 import {
   clearAuthSnapshotForProfile,
+  getLanWorkspaceDeviceKey,
+  getLanWorkspaceDeviceName,
   persistActiveAuthToCurrentServer,
   restoreAuthSnapshotForProfile,
 } from "../../../common/utils/slice/serverSession";
@@ -64,6 +72,27 @@ const DEFAULT_FORM_DATA: ServerFormData = {
   host: "",
   port: "8008",
   iconKey: "global",
+};
+
+const parseWorkspaceConnection = (value: string) => {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+
+  try {
+    const url = new URL(
+      /^https?:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`,
+    );
+    const host = url.hostname.trim();
+    const port = (url.port || "8008").trim();
+    if (!host || !/^\d{1,5}$/.test(port)) return null;
+    return {
+      baseURL: `${url.protocol}//${host}:${port}`,
+      host,
+      port,
+    };
+  } catch {
+    return null;
+  }
 };
 
 type ServerEditorInputProps = {
@@ -129,8 +158,12 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
   const [invitationCode, setInvitationCode] = useState("");
   const [shareHostOverride, setShareHostOverride] = useState("");
   const [loadingMembers, setLoadingMembers] = useState(false);
+  const [joinConnectionUrl, setJoinConnectionUrl] = useState("");
+  const [joinInvitationCode, setJoinInvitationCode] = useState("");
+  const [joiningWorkspace, setJoiningWorkspace] = useState(false);
 
   const userInfo = useAuthStore((state) => state.userInfo);
+  const cloudToken = useAuthStore((state) => state.cloudToken);
   const profiles = useBackendServerStore((state) => state.profiles);
   const activeServerProfileId = useBackendServerStore(
     (state) => state.activeServerProfileId,
@@ -211,6 +244,8 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
   }, [syncProfilesFromIpc]);
 
   const canManageWorkspace = !!userInfo?.is_admin || !!userInfo?.is_superuser;
+  const canJoinSharedWorkspace =
+    userInfo?.identity_source === "cloud" && !!cloudToken;
 
   const refreshWorkspaceMembers = useCallback(async () => {
     if (!canManageWorkspace) return;
@@ -270,6 +305,128 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
       uiToast.error(
         t("settingsPage.serverEntry.lanMembers.messages.copyFailed"),
       );
+    }
+  };
+
+  const handleJoinSharedWorkspace = async () => {
+    if (!cloudToken) {
+      uiToast.error(
+        t("settingsPage.serverEntry.joinShared.messages.loginRequired"),
+      );
+      return;
+    }
+
+    const connection = parseWorkspaceConnection(joinConnectionUrl);
+    if (!connection) {
+      uiToast.error(
+        t("settingsPage.serverEntry.joinShared.messages.invalidUrl"),
+      );
+      return;
+    }
+
+    const code = joinInvitationCode.trim().toUpperCase();
+    if (!code) {
+      uiToast.error(
+        t("settingsPage.serverEntry.joinShared.messages.codeRequired"),
+      );
+      return;
+    }
+
+    try {
+      setJoiningWorkspace(true);
+      const identity = await lanWorkspaceApi.identity(connection.baseURL);
+      const existingProfile = profiles.find(
+        (profile) =>
+          profile.mode === "remote" &&
+          ((identity.workspaceInstanceId &&
+            profile.workspaceInstanceId === identity.workspaceInstanceId) ||
+            (profile.host === connection.host &&
+              profile.port === connection.port)),
+      );
+      const nextProfiles = await saveServerProfile({
+        id: existingProfile?.id,
+        name: identity.name || t("settingsPage.serverEntry.joinShared.name"),
+        mode: "remote",
+        iconKey: "global",
+        host: connection.host,
+        port: connection.port,
+        enabled: true,
+        isBuiltIn: false,
+        lastHealthStatus: "healthy",
+        workspaceInstanceId: identity.workspaceInstanceId,
+        workspaceFingerprint: identity.fingerprint,
+        trustedAt: existingProfile?.trustedAt || new Date().toISOString(),
+        lastVerifiedAt: new Date().toISOString(),
+      });
+      const savedProfile =
+        nextProfiles.find((profile) => profile.id === existingProfile?.id) ||
+        nextProfiles.find(
+          (profile) =>
+            profile.mode === "remote" &&
+            profile.host === connection.host &&
+            profile.port === connection.port,
+        );
+
+      const cloudSnapshot = await cloudAuthApi.me(cloudToken).catch((error) => {
+        console.warn("Fetch cloud account snapshot failed:", error);
+        return undefined;
+      });
+      const response = await authApi.createCloudSession({
+        baseURL: connection.baseURL,
+        cloudSnapshot,
+        cloudToken,
+        joinCode: code,
+        deviceKey: getLanWorkspaceDeviceKey(),
+        deviceName: getLanWorkspaceDeviceName(),
+        platform: navigator.platform,
+      });
+
+      if (!response?.access_token || !savedProfile) {
+        uiToast.error(t("settingsPage.serverEntry.joinShared.messages.failed"));
+        return;
+      }
+
+      await persistActiveAuthToCurrentServer();
+      const activated = await activateServerProfile(savedProfile.id);
+      if (!activated) {
+        uiToast.error(t("workspaceShell.serverSwitchFailed"));
+        return;
+      }
+
+      myAxios.defaults.headers.common["Authorization"] =
+        `Bearer ${response.access_token}`;
+      useAuthStore.setState((state) => ({
+        ...state,
+        isLoggedIn: false,
+        token: response.access_token,
+        userInfo: null,
+      }));
+      await idbManager.putData("settings", "auth_token", response.access_token);
+      await persistActiveAuthToCurrentServer();
+      await useAuthStore.getState().getUserInfo({ silent: true });
+      uiToast.success(t("settingsPage.serverEntry.joinShared.messages.joined"));
+      setJoinConnectionUrl("");
+      setJoinInvitationCode("");
+      onClose?.();
+      window.location.reload();
+    } catch (error: any) {
+      const code = error?.response?.data?.code || error?.code;
+      if (code === "JOIN_PENDING") {
+        uiToast.success(
+          t("settingsPage.serverEntry.joinShared.messages.pending"),
+        );
+        return;
+      }
+      if (code === "JOIN_REQUIRED") {
+        uiToast.error(
+          t("settingsPage.serverEntry.joinShared.messages.invalidCode"),
+        );
+        return;
+      }
+      console.error("加入共享工作台失败:", error);
+      uiToast.error(t("settingsPage.serverEntry.joinShared.messages.failed"));
+    } finally {
+      setJoiningWorkspace(false);
     }
   };
 
@@ -384,7 +541,9 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
           ? undefined
           : editingProfile?.workspaceFingerprint,
         trustedAt: hostChanged ? undefined : editingProfile?.trustedAt,
-        lastVerifiedAt: hostChanged ? undefined : editingProfile?.lastVerifiedAt,
+        lastVerifiedAt: hostChanged
+          ? undefined
+          : editingProfile?.lastVerifiedAt,
       });
       uiToast.success(
         editingProfile
@@ -453,7 +612,6 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
     try {
       setSwitchingProfileId(profile.id);
       await persistActiveAuthToCurrentServer();
-      useChatStore.getState().disconnectWebSocket();
       const identity = await lanWorkspaceApi.identity(
         `http://${profile.host}:${profile.port}`,
       );
@@ -479,6 +637,7 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
         trustedAt: profile.trustedAt || new Date().toISOString(),
         lastVerifiedAt: new Date().toISOString(),
       });
+      useChatStore.getState().disconnectWebSocket();
       const activated = await activateServerProfile(profile.id);
       const restoredToken = activated
         ? await restoreAuthSnapshotForProfile(activated.id)
@@ -665,6 +824,54 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
         })}
       </div>
 
+      {canJoinSharedWorkspace ? (
+        <div className="theme-workspace-members space-y-4 p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-[var(--text-primary)]">
+                {t("settingsPage.serverEntry.joinShared.title")}
+              </h2>
+              <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                {t("settingsPage.serverEntry.joinShared.description")}
+              </p>
+            </div>
+            <UiStatusChip>
+              {t("settingsPage.serverEntry.joinShared.cloudOnly")}
+            </UiStatusChip>
+          </div>
+          <div className="grid gap-3 md:grid-cols-[minmax(0,1.35fr)_minmax(0,0.85fr)]">
+            <ServerEditorInput
+              label={t("settingsPage.serverEntry.joinShared.connectionUrl")}
+              placeholder={t(
+                "settingsPage.serverEntry.joinShared.connectionPlaceholder",
+              )}
+              value={joinConnectionUrl}
+              onValueChange={setJoinConnectionUrl}
+            />
+            <ServerEditorInput
+              label={t("settingsPage.serverEntry.joinShared.invitationCode")}
+              placeholder={t(
+                "settingsPage.serverEntry.joinShared.invitationPlaceholder",
+              )}
+              value={joinInvitationCode}
+              onValueChange={(value) =>
+                setJoinInvitationCode(value.toUpperCase())
+              }
+            />
+          </div>
+          <div className="flex justify-end">
+            <UiButton
+              variant="solid"
+              isLoading={joiningWorkspace}
+              onPress={() => void handleJoinSharedWorkspace()}
+              className="h-9 min-h-9 rounded-[var(--radius-pill)] bg-[var(--text-primary)] px-4 text-[13px] font-semibold text-[var(--surface-1)]"
+            >
+              {t("settingsPage.serverEntry.joinShared.submit")}
+            </UiButton>
+          </div>
+        </div>
+      ) : null}
+
       {canManageWorkspace ? (
         <div className="theme-workspace-members space-y-5 p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -761,9 +968,7 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
                   <div className="text-xs text-[var(--text-secondary)]">
                     {t("settingsPage.serverEntry.lanMembers.invitationCode")}
                   </div>
-                  <div className="mt-1 font-mono text-sm">
-                    {invitationCode}
-                  </div>
+                  <div className="mt-1 font-mono text-sm">{invitationCode}</div>
                 </div>
               </div>
             </div>

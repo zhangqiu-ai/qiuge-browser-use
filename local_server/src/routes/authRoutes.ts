@@ -555,6 +555,7 @@ export class AuthRoutes {
           platform: joinContext.platform,
         },
         joinContext.joinCode,
+        { allowStandalone: this.isLoopbackRequest(req) },
       );
       const lanMember = await this.lanWorkspaceService.getMember(
         "cloud",

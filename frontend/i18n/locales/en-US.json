@@ -46,7 +46,7 @@
     "translation-mini": "Translate"
   },
   "auth": {
-    "offlineLicenseHint": "Personal offline use can enter directly; shared workspaces require an invitation code.",
+    "offlineLicenseHint": "Cloud sign-in and personal offline use enter directly. Join shared workspaces from Workspace settings after signing in.",
     "showPassword": "Show password",
     "hidePassword": "Hide password",
     "errors": {
@@ -428,6 +428,8 @@
       "imagePlaceholder": "Describe the image to generate",
       "thinking": "Generating response...",
       "generatingImage": "Generating image...",
+      "elapsed": "Elapsed {{time}}",
+      "elapsedTotal": "Total {{time}}",
       "running": "Running",
       "imageGenerated": "Image generated",
       "streamFailed": "Generation failed",
@@ -500,6 +502,7 @@
       "deleteConfirmContent": "This image will be removed from the current conversation."
     },
     "imageEditor": {
+      "title": "Edit image",
       "loading": "Loading image...",
       "loadFailed": "Failed to load image",
       "finish": "Done and add",
@@ -1184,7 +1187,7 @@
         "reject": "Reject",
         "disable": "Disable",
         "enable": "Enable",
-        "shareText": "QiuGe Helper LAN workspace connection details\nConnection URL: {{url}}\nAddress: {{host}}\nPort: {{port}}\nInvitation code: {{code}}\n\nAfter adding the workspace, enter the invitation code when signing in or joining offline, then wait for admin approval.",
+        "shareText": "QiuGe Helper LAN workspace connection details\nConnection URL: {{url}}\nAddress: {{host}}\nPort: {{port}}\nInvitation code: {{code}}\n\nAfter signing in, open Settings > Workspace, enter the connection URL and invitation code, then wait for admin approval.",
         "messages": {
           "generated": "Workspace connection details generated",
           "generateFailed": "Failed to generate workspace connection details",
@@ -1194,6 +1197,26 @@
           "rejected": "Join request rejected",
           "disabled": "Member disabled",
           "enabled": "Member enabled"
+        }
+      },
+      "joinShared": {
+        "title": "Join Shared Workspace",
+        "description": "After signing in, enter the connection URL and invitation code from the admin to request access.",
+        "cloudOnly": "Cloud Account",
+        "connectionUrl": "Connection URL",
+        "connectionPlaceholder": "Example: 192.168.1.227:8008",
+        "invitationCode": "Workspace Invitation Code",
+        "invitationPlaceholder": "Enter invitation code",
+        "name": "Shared Workspace",
+        "submit": "Request Access",
+        "messages": {
+          "loginRequired": "Sign in with a cloud account first",
+          "invalidUrl": "Enter a valid connection URL and port",
+          "codeRequired": "Enter the workspace invitation code",
+          "invalidCode": "Invalid invitation code. Check it and try again.",
+          "pending": "Join request submitted. Waiting for admin approval.",
+          "joined": "Joined and switched to the shared workspace",
+          "failed": "Failed to join shared workspace"
         }
       },
       "icons": {

@@ -20,6 +20,8 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+  type WheelEvent as ReactWheelEvent,
 } from "react";
 import type Konva from "konva";
 import type { KonvaEventObject } from "konva/lib/Node";
@@ -132,6 +134,14 @@ type CommitShapeOptions = {
   tool?: MarkupTool;
 };
 
+type PanDragState = {
+  pointerId: number;
+  x: number;
+  y: number;
+  scrollLeft: number;
+  scrollTop: number;
+};
+
 const MIN_ZOOM = 0.3;
 const MAX_ZOOM = 3;
 const DEFAULT_ANNOTATION_COLOR = "#ef4444";
@@ -166,6 +176,12 @@ const isEditableTextShape = (
 ): shape is MarkupTextShape | MarkupNumberShape =>
   shape.type === "text" || shape.type === "number";
 
+const isEditableTarget = (target: EventTarget | null) =>
+  target instanceof HTMLInputElement ||
+  target instanceof HTMLTextAreaElement ||
+  target instanceof HTMLSelectElement ||
+  (target instanceof HTMLElement && target.isContentEditable);
+
 const getPolylineLength = (points: number[]) => {
   let length = 0;
   for (let index = 2; index < points.length; index += 2) {
@@ -186,7 +202,9 @@ export const AiImageMarkupEditor = ({
 }: AiImageMarkupEditorProps) => {
   const { t } = useTranslation();
   const stageRef = useRef<Konva.Stage | null>(null);
+  const canvasScrollRef = useRef<HTMLDivElement | null>(null);
   const draftStartPointRef = useRef<Point | null>(null);
+  const panDragRef = useRef<PanDragState | null>(null);
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [imageSize, setImageSize] = useState({ width: 1, height: 1 });
   const [loadFailed, setLoadFailed] = useState(false);
@@ -198,6 +216,7 @@ export const AiImageMarkupEditor = ({
   const [draftShape, setDraftShape] = useState<MarkupShape | null>(null);
   const [selectedShapeId, setSelectedShapeId] = useState<string | null>(null);
   const [textDraft, setTextDraft] = useState<TextDraft | null>(null);
+  const [isPanning, setIsPanning] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
 
@@ -206,6 +225,7 @@ export const AiImageMarkupEditor = ({
   const canUndo = historyIndex > 0;
   const canRedo = historyIndex < history.length - 1;
   const selectedShape = shapes.find((shape) => shape.id === selectedShapeId);
+  const canPanCanvas = tool === "select" && zoom > 1;
 
   useEffect(() => {
     let objectUrl: string | null = null;
@@ -260,13 +280,7 @@ export const AiImageMarkupEditor = ({
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (
-        !selectedShapeId ||
-        event.target instanceof HTMLInputElement ||
-        event.target instanceof HTMLTextAreaElement ||
-        event.target instanceof HTMLSelectElement ||
-        (event.target instanceof HTMLElement && event.target.isContentEditable)
-      ) {
+      if (!selectedShapeId || isEditableTarget(event.target)) {
         return;
       }
 
@@ -279,6 +293,32 @@ export const AiImageMarkupEditor = ({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   });
+
+  useEffect(() => {
+    const handleZoomKeyDown = (event: KeyboardEvent) => {
+      if (isEditableTarget(event.target)) return;
+
+      if (event.key === "+" || event.key === "=") {
+        event.preventDefault();
+        setZoom((current) => clampZoom(current + 0.15));
+        return;
+      }
+
+      if (event.key === "-" || event.key === "_") {
+        event.preventDefault();
+        setZoom((current) => clampZoom(current - 0.15));
+        return;
+      }
+
+      if (event.key === "0") {
+        event.preventDefault();
+        setZoom(1);
+      }
+    };
+
+    window.addEventListener("keydown", handleZoomKeyDown);
+    return () => window.removeEventListener("keydown", handleZoomKeyDown);
+  }, []);
 
   const fitScale = useMemo(() => {
     const maxWidth = 1060;
@@ -320,6 +360,88 @@ export const AiImageMarkupEditor = ({
       x: pointer.x / displayScale,
       y: pointer.y / displayScale,
     };
+  };
+
+  const zoomFromCanvasPoint = (
+    nextZoom: number,
+    canvasX: number,
+    canvasY: number,
+  ) => {
+    const scrollContainer = canvasScrollRef.current;
+    if (!scrollContainer) {
+      setZoom(nextZoom);
+      return;
+    }
+
+    const previousZoom = zoom;
+    const ratio = nextZoom / previousZoom;
+    const nextScrollLeft =
+      canvasX * ratio - canvasX + scrollContainer.scrollLeft;
+    const nextScrollTop = canvasY * ratio - canvasY + scrollContainer.scrollTop;
+    setZoom(nextZoom);
+    window.requestAnimationFrame(() => {
+      scrollContainer.scrollLeft = nextScrollLeft;
+      scrollContainer.scrollTop = nextScrollTop;
+    });
+  };
+
+  const handleCanvasWheel = (event: ReactWheelEvent<HTMLDivElement>) => {
+    if (!event.ctrlKey && !event.metaKey && !event.altKey) return;
+    event.preventDefault();
+    const scrollContainer = canvasScrollRef.current;
+    if (!scrollContainer) return;
+    const rect = scrollContainer.getBoundingClientRect();
+    const canvasX = event.clientX - rect.left + scrollContainer.scrollLeft;
+    const canvasY = event.clientY - rect.top + scrollContainer.scrollTop;
+    const delta = event.deltaY > 0 ? -0.12 : 0.12;
+    zoomFromCanvasPoint(clampZoom(zoom + delta), canvasX, canvasY);
+  };
+
+  const handleCanvasPointerDown = (
+    event: ReactPointerEvent<HTMLDivElement>,
+  ) => {
+    if (
+      !canPanCanvas ||
+      event.button !== 0 ||
+      textDraft ||
+      selectedShapeId ||
+      !(event.target instanceof HTMLCanvasElement)
+    ) {
+      return;
+    }
+
+    const scrollContainer = canvasScrollRef.current;
+    if (!scrollContainer) return;
+    scrollContainer.setPointerCapture(event.pointerId);
+    panDragRef.current = {
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      scrollLeft: scrollContainer.scrollLeft,
+      scrollTop: scrollContainer.scrollTop,
+    };
+    setIsPanning(true);
+  };
+
+  const handleCanvasPointerMove = (
+    event: ReactPointerEvent<HTMLDivElement>,
+  ) => {
+    const drag = panDragRef.current;
+    const scrollContainer = canvasScrollRef.current;
+    if (!drag || !scrollContainer || drag.pointerId !== event.pointerId) return;
+    scrollContainer.scrollLeft = drag.scrollLeft - (event.clientX - drag.x);
+    scrollContainer.scrollTop = drag.scrollTop - (event.clientY - drag.y);
+  };
+
+  const finishCanvasPan = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = panDragRef.current;
+    const scrollContainer = canvasScrollRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    panDragRef.current = null;
+    setIsPanning(false);
+    if (scrollContainer?.hasPointerCapture(event.pointerId)) {
+      scrollContainer.releasePointerCapture(event.pointerId);
+    }
   };
 
   const createLineDraft = (
@@ -848,7 +970,17 @@ export const AiImageMarkupEditor = ({
             {t("aiAssistant.imageEditor.loading")}
           </div>
         ) : (
-          <div className="ai-image-markup-editor__canvas-scroll">
+          <div
+            ref={canvasScrollRef}
+            className={`ai-image-markup-editor__canvas-scroll${
+              canPanCanvas ? " can-pan" : ""
+            }${isPanning ? " is-panning" : ""}`}
+            onWheel={handleCanvasWheel}
+            onPointerDown={handleCanvasPointerDown}
+            onPointerMove={handleCanvasPointerMove}
+            onPointerUp={finishCanvasPan}
+            onPointerCancel={finishCanvasPan}
+          >
             <Stage
               ref={stageRef}
               width={stageWidth}
