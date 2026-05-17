@@ -43,6 +43,9 @@ release-builds/
 prisma/migrations/
 
 # Database
+local_server/prisma/*.db
+local_server/prisma/*.db-wal
+local_server/prisma/*.db-shm
 *.db-journal
 
 # Logs directory

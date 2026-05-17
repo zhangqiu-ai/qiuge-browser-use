@@ -950,11 +950,7 @@ export const Settings = () => {
       icon: <AppstoreOutlined />,
       title: t("settingsPage.workspace.title"),
       description: t("settingsPage.workspace.subtitle"),
-      children: (
-        <UiSectionCard>
-          <BackendServerSettings embedded />
-        </UiSectionCard>
-      ),
+      children: <BackendServerSettings embedded />,
     });
 
   const renderStorage = () =>

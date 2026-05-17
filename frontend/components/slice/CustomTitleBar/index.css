@@ -86,6 +86,30 @@
   font-size: 16px;
 }
 
+.title-bar-window-control {
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-primary);
+  outline: none;
+  transition:
+    background-color 0.18s ease,
+    color 0.18s ease,
+    opacity 0.18s ease;
+}
+
+.title-bar-window-control:hover,
+.title-bar-window-control:focus-visible {
+  background: color-mix(in srgb, var(--surface-3) 78%, transparent);
+  color: var(--text-primary);
+}
+
+.title-bar-window-control--close:hover,
+.title-bar-window-control--close:focus-visible {
+  background: color-mix(in srgb, var(--danger) 88%, transparent);
+  color: var(--surface-1);
+}
+
 .title-bar button,
 .title-bar a,
 .title-bar .ant-dropdown-trigger,

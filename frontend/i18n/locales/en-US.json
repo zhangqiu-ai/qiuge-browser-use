@@ -1058,6 +1058,36 @@
         "testFailed": "Connection failed: {{message}}",
         "testRequestFailed": "Failed to test connection"
       },
+      "lanMembers": {
+        "title": "LAN Workspace Members",
+        "description": "Manage join requests, member status, and one-time connection details.",
+        "generate": "Generate Connection Info",
+        "shareTitle": "Connection details for members",
+        "shareHint": "Send the connection URL, port, and invitation code together. Members add the workspace, enter the code, then wait for approval.",
+        "copyShare": "Copy Connection Info",
+        "chooseAddress": "Choose the LAN address to share",
+        "connectionUrl": "Connection URL",
+        "port": "Port",
+        "invitationCode": "Invitation Code",
+        "pendingRequests": "Pending Requests",
+        "noPendingRequests": "No pending requests",
+        "joinedMembers": "Joined Members",
+        "approve": "Approve",
+        "reject": "Reject",
+        "disable": "Disable",
+        "enable": "Enable",
+        "shareText": "QiuGe Helper LAN workspace connection details\nConnection URL: {{url}}\nAddress: {{host}}\nPort: {{port}}\nInvitation code: {{code}}\n\nAfter adding the workspace, enter the invitation code when signing in or joining offline, then wait for admin approval.",
+        "messages": {
+          "generated": "Workspace connection details generated",
+          "generateFailed": "Failed to generate workspace connection details",
+          "copied": "Connection details copied",
+          "copyFailed": "Failed to copy connection details",
+          "approved": "Join request approved",
+          "rejected": "Join request rejected",
+          "disabled": "Member disabled",
+          "enabled": "Member enabled"
+        }
+      },
       "icons": {
         "desktop": "Desktop",
         "global": "Global",

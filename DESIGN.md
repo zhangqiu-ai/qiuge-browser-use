@@ -121,6 +121,7 @@ Read it before building or redesigning any user-facing screen.
 - When two or more controls in the same row are intentionally pill-shaped, make all of them pill-shaped with the same visual height and vertical centering. Do not mix rounded-rectangle inputs with pill buttons in a single toolbar.
 - Inputs and buttons that are visually paired must align by content baseline and outer box height. If a native component cannot do this by default, wrap it in a shared shell rather than accepting mismatch.
 - Modal forms should use stable external labels when the field is part of a compact grid or paired with an inline action button. Do not use floating/default input labels if they collide with icons, borders, or adjacent controls.
+- Form inputs must always retain a visible, token-colored boundary in normal, hover, focus, error, disabled, light, and dark states. Do not ship borderless text-only fields for editable settings forms, and do not rely on a component library default if the input wrapper can lose its border; explicitly style the wrapper border and reset the native input border/outline when needed.
 
 ## Motion & Interaction
 

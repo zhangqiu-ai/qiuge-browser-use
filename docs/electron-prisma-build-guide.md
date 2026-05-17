@@ -60,6 +60,7 @@ Error: Cannot find module '.prisma/client/default'
 - 确保在打包前运行了 `prisma generate`。
 - 之前尝试的将 `.prisma` 复制到 `dist-electron` 的步骤可以移除，因为我们现在直接引用 `node_modules` 中的源文件。
 - `prebuild.js` 会删除 `dist-electron/prisma/qiuge_helper.db`，并基于 `local_server/prisma/migrations/` 重新执行 `prisma migrate deploy` 生成一个全新的空数据库模板。
+- `local_server/prisma/qiuge_helper.db` 是开发运行期本地 SQLite 文件，必须保持 Git 忽略；发布使用的内置空数据库模板只应在 `dist-electron/prisma/` 中由构建脚本生成。
 - 本地后端启动时会在开发和生产环境都先检查并应用 `local_server/prisma/migrations/` 中未执行的 migration，再初始化默认数据；避免开发库或用户旧库停留在旧 schema 时，Prisma Client 先查询新字段导致启动失败。
 - 当前仓库已在首个公开版本前将迁移历史重置为单一初始基线迁移，安装包内置数据库因此不会携带旧的历史迁移链或测试数据。
 

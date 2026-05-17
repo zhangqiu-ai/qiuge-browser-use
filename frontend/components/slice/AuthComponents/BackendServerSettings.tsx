@@ -7,6 +7,7 @@ import {
 } from "react";
 import {
   CheckCircleFilled,
+  CopyOutlined,
   DeleteOutlined,
   EditOutlined,
   PlusOutlined,
@@ -37,7 +38,6 @@ import {
   UiButton,
   UiCard,
   UiConfirmDialog,
-  UiInput,
   UiModal,
   UiStatusChip,
 } from "../../../components/ui";
@@ -66,6 +66,48 @@ const DEFAULT_FORM_DATA: ServerFormData = {
   iconKey: "global",
 };
 
+type ServerEditorInputProps = {
+  errorMessage?: string;
+  isInvalid?: boolean;
+  label: string;
+  onValueChange: (value: string) => void;
+  placeholder?: string;
+  value: string;
+};
+
+const ServerEditorInput = ({
+  errorMessage,
+  isInvalid,
+  label,
+  onValueChange,
+  placeholder,
+  value,
+}: ServerEditorInputProps) => {
+  return (
+    <div>
+      <div className="mb-1.5 text-sm font-medium leading-5 text-[var(--text-primary)]">
+        {label}
+      </div>
+      <input
+        aria-label={label}
+        value={value}
+        placeholder={placeholder}
+        onChange={(event) => onValueChange(event.target.value)}
+        className={`h-10 w-full rounded-[var(--radius-sm)] border bg-[var(--surface-1)] px-3 text-sm text-[var(--text-primary)] outline-none transition-colors placeholder:text-[var(--text-muted)] focus:border-[var(--text-primary)] ${
+          isInvalid
+            ? "border-[var(--danger)]"
+            : "border-[var(--border-default)] hover:border-[var(--border-strong)]"
+        }`}
+      />
+      {isInvalid && errorMessage ? (
+        <div className="mt-1.5 text-xs leading-5 text-[var(--danger)]">
+          {errorMessage}
+        </div>
+      ) : null}
+    </div>
+  );
+};
+
 const Content = ({ onClose }: { onClose?: () => void }) => {
   const { t } = useTranslation();
   const [localIPs, setLocalIPs] = useState<string[]>([]);
@@ -85,6 +127,7 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
   const [joinRequests, setJoinRequests] = useState<any[]>([]);
   const [members, setMembers] = useState<any[]>([]);
   const [invitationCode, setInvitationCode] = useState("");
+  const [shareHostOverride, setShareHostOverride] = useState("");
   const [loadingMembers, setLoadingMembers] = useState(false);
 
   const userInfo = useAuthStore((state) => state.userInfo);
@@ -123,6 +166,36 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
       ...profiles.slice(activeIndex + 1),
     ];
   }, [activeServerProfileId, profiles]);
+
+  const activeProfile = useMemo(
+    () =>
+      profiles.find((profile) => profile.id === activeServerProfileId) ||
+      profiles.find((profile) => profile.id === LOCAL_SERVER_PROFILE_ID),
+    [activeServerProfileId, profiles],
+  );
+
+  const suggestedShareHost = useMemo(() => {
+    if (activeProfile?.mode === "local") {
+      return localIPs[0] || activeProfile.host || "localhost";
+    }
+
+    return activeProfile?.host || "localhost";
+  }, [activeProfile, localIPs]);
+
+  const shareHost = shareHostOverride || suggestedShareHost;
+  const sharePort = activeProfile?.port || "8008";
+  const shareUrl = `http://${shareHost}:${sharePort}`;
+
+  const invitationShareText = useMemo(
+    () =>
+      t("settingsPage.serverEntry.lanMembers.shareText", {
+        url: shareUrl,
+        host: shareHost,
+        port: sharePort,
+        code: invitationCode,
+      }),
+    [invitationCode, shareHost, sharePort, shareUrl, t],
+  );
 
   useEffect(() => {
     void syncProfilesFromIpc();
@@ -164,22 +237,51 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
     try {
       const result = await lanWorkspaceApi.regenerateInvitation();
       setInvitationCode(result.invitationCode);
-      uiToast.success("已生成新的工作台邀请码");
+      setShareHostOverride("");
+      uiToast.success(
+        t("settingsPage.serverEntry.lanMembers.messages.generated"),
+      );
     } catch (error) {
       console.error("生成工作台邀请码失败:", error);
-      uiToast.error("生成工作台邀请码失败");
+      uiToast.error(
+        t("settingsPage.serverEntry.lanMembers.messages.generateFailed"),
+      );
+    }
+  };
+
+  const handleCopyInvitationShare = async () => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(invitationShareText);
+      } else {
+        const textarea = document.createElement("textarea");
+        textarea.value = invitationShareText;
+        textarea.setAttribute("readonly", "true");
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand("copy");
+        document.body.removeChild(textarea);
+      }
+      uiToast.success(t("settingsPage.serverEntry.lanMembers.messages.copied"));
+    } catch (error) {
+      console.error("复制工作台连接信息失败:", error);
+      uiToast.error(
+        t("settingsPage.serverEntry.lanMembers.messages.copyFailed"),
+      );
     }
   };
 
   const handleApproveRequest = async (id: string) => {
     await lanWorkspaceApi.approveJoinRequest(id);
-    uiToast.success("已批准加入申请");
+    uiToast.success(t("settingsPage.serverEntry.lanMembers.messages.approved"));
     await refreshWorkspaceMembers();
   };
 
   const handleRejectRequest = async (id: string) => {
     await lanWorkspaceApi.rejectJoinRequest(id);
-    uiToast.success("已拒绝加入申请");
+    uiToast.success(t("settingsPage.serverEntry.lanMembers.messages.rejected"));
     await refreshWorkspaceMembers();
   };
 
@@ -187,7 +289,11 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
     await lanWorkspaceApi.updateMember(member.id, {
       status: member.status === "active" ? "disabled" : "active",
     });
-    uiToast.success(member.status === "active" ? "成员已停用" : "成员已启用");
+    uiToast.success(
+      member.status === "active"
+        ? t("settingsPage.serverEntry.lanMembers.messages.disabled")
+        : t("settingsPage.serverEntry.lanMembers.messages.enabled"),
+    );
     await refreshWorkspaceMembers();
   };
 
@@ -439,20 +545,19 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex justify-end">
         <UiButton
-          color="primary"
           variant="solid"
           startContent={<PlusOutlined />}
           onPress={() => openCreate()}
-          className="h-9 min-h-9 rounded-[var(--radius-pill)] px-4 text-[13px] font-semibold"
+          className="h-9 min-h-9 rounded-[var(--radius-pill)] bg-[var(--text-primary)] px-4 text-[13px] font-semibold text-[var(--surface-1)]"
         >
           {t("settingsPage.serverEntry.actions.add")}
         </UiButton>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+      <div className="space-y-2.5">
         {orderedProfiles.map((profile) => {
           const isActive = profile.id === activeServerProfileId;
           const iconOption = getServerProfileIconOption(
@@ -463,7 +568,7 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
           return (
             <UiCard
               key={profile.id}
-              className={`theme-panel theme-server-profile-card p-5 ${
+              className={`theme-server-profile-card p-4 ${
                 isActive ? "is-active" : ""
               } ${!isActive ? "is-inactive" : ""}`}
               style={
@@ -473,58 +578,61 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
                 ) as CSSProperties
               }
             >
-              <div className="flex items-start gap-4">
-                <div className="theme-server-profile-card__icon">
-                  {switchingProfileId === profile.id ? (
-                    <SyncOutlined spin />
-                  ) : (
-                    iconOption.icon
-                  )}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="mb-2 flex flex-wrap items-center gap-2">
-                    <div className="truncate text-[18px] font-semibold text-foreground">
-                      {profile.name}
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="theme-server-profile-card__icon">
+                    {switchingProfileId === profile.id ? (
+                      <SyncOutlined spin />
+                    ) : (
+                      iconOption.icon
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="truncate text-base font-semibold text-[var(--text-primary)]">
+                        {profile.name}
+                      </div>
+                      {isActive ? (
+                        <UiStatusChip tone="success">
+                          {t("settingsPage.serverEntry.profile.active")}
+                        </UiStatusChip>
+                      ) : null}
                     </div>
-                    {isActive ? (
-                      <UiStatusChip tone="success">
-                        {t("settingsPage.serverEntry.profile.active")}
-                      </UiStatusChip>
-                    ) : null}
-                  </div>
-                  <div className="block text-[15px] text-[var(--text-secondary)]">
-                    {profile.host}:{profile.port}
-                  </div>
-                  <div className="mt-3">
-                    {renderProfileTags(profile, false)}
+                    <div className="mt-1 break-all font-mono text-sm text-[var(--text-secondary)]">
+                      {profile.host}:{profile.port}
+                    </div>
+                    <div className="mt-2">
+                      {renderProfileTags(profile, false)}
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-                <UiButton
-                  color={isActive ? "default" : "primary"}
-                  variant={isActive ? "flat" : "solid"}
-                  startContent={
-                    isActive ? <CheckCircleFilled /> : <ThunderboltOutlined />
-                  }
-                  isLoading={switchingProfileId === profile.id}
-                  isDisabled={isActive}
-                  onPress={() => void handleActivate(profile)}
-                  className="h-8 min-h-8 rounded-[var(--radius-pill)] px-3 text-[13px] font-semibold"
-                >
-                  {isActive
-                    ? t("settingsPage.serverEntry.actions.active")
-                    : t("settingsPage.serverEntry.actions.activate")}
-                </UiButton>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  <UiButton
+                    variant={isActive ? "bordered" : "solid"}
+                    startContent={
+                      isActive ? <CheckCircleFilled /> : <ThunderboltOutlined />
+                    }
+                    isLoading={switchingProfileId === profile.id}
+                    isDisabled={isActive}
+                    onPress={() => void handleActivate(profile)}
+                    className={`h-8 min-h-8 rounded-[var(--radius-pill)] px-3 text-[13px] font-semibold ${
+                      isActive
+                        ? "border-[var(--border-default)] bg-[var(--surface-1)] text-[var(--text-secondary)]"
+                        : "bg-[var(--text-primary)] text-[var(--surface-1)]"
+                    }`}
+                  >
+                    {isActive
+                      ? t("settingsPage.serverEntry.actions.active")
+                      : t("settingsPage.serverEntry.actions.activate")}
+                  </UiButton>
                   <UiButton
                     isIconOnly
                     variant="light"
                     aria-label={t("settingsPage.serverEntry.actions.test")}
                     isLoading={testingProfileId === profile.id}
                     onPress={() => void handleTest(profile)}
-                    className="h-8 min-h-8 w-8 min-w-8 rounded-full"
+                    className="h-8 min-h-8 w-8 min-w-8 rounded-full text-[var(--text-primary)]"
                   >
                     <SyncOutlined />
                   </UiButton>
@@ -534,7 +642,7 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
                       variant="light"
                       aria-label={t("common.actions.edit")}
                       onPress={() => openEdit(profile)}
-                      className="h-8 min-h-8 w-8 min-w-8 rounded-full"
+                      className="h-8 min-h-8 w-8 min-w-8 rounded-full text-[var(--text-primary)]"
                     >
                       <EditOutlined />
                     </UiButton>
@@ -543,10 +651,9 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
                     <UiButton
                       isIconOnly
                       variant="light"
-                      color="danger"
                       aria-label={t("common.actions.delete")}
                       onPress={() => setProfilePendingDelete(profile)}
-                      className="h-8 min-h-8 w-8 min-w-8 rounded-full"
+                      className="h-8 min-h-8 w-8 min-w-8 rounded-full text-[var(--danger)]"
                     >
                       <DeleteOutlined />
                     </UiButton>
@@ -559,14 +666,14 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
       </div>
 
       {canManageWorkspace ? (
-        <div className="theme-panel space-y-5 p-5">
+        <div className="theme-workspace-members space-y-5 p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-semibold text-foreground">
-                局域网工作台成员
+              <h2 className="text-base font-semibold text-[var(--text-primary)]">
+                {t("settingsPage.serverEntry.lanMembers.title")}
               </h2>
               <p className="mt-1 text-sm text-[var(--text-secondary)]">
-                管理加入申请、成员状态和一次性展示的邀请码。
+                {t("settingsPage.serverEntry.lanMembers.description")}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -575,42 +682,110 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
                 isLoading={loadingMembers}
                 onPress={() => void refreshWorkspaceMembers()}
                 startContent={<SyncOutlined />}
+                className="h-9 min-h-9 rounded-[var(--radius-pill)] border border-[var(--border-default)] bg-[var(--surface-1)] px-3 text-[13px] text-[var(--text-primary)]"
               >
-                刷新
+                {t("common.actions.refresh")}
               </UiButton>
               <UiButton
-                color="primary"
                 variant="solid"
                 onPress={() => void handleRegenerateInvitation()}
+                className="h-9 min-h-9 rounded-[var(--radius-pill)] bg-[var(--text-primary)] px-4 text-[13px] font-semibold text-[var(--surface-1)]"
               >
-                生成邀请码
+                {t("settingsPage.serverEntry.lanMembers.generate")}
               </UiButton>
             </div>
           </div>
 
           {invitationCode ? (
-            <div className="rounded-md border border-divider bg-content2 px-4 py-3 font-mono text-sm text-foreground">
-              {invitationCode}
+            <div className="rounded-[var(--radius-md)] border border-[var(--border-default)] bg-[var(--surface-2)] px-4 py-3 text-sm text-[var(--text-primary)]">
+              <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div className="font-semibold">
+                    {t("settingsPage.serverEntry.lanMembers.shareTitle")}
+                  </div>
+                  <div className="mt-1 text-xs text-[var(--text-secondary)]">
+                    {t("settingsPage.serverEntry.lanMembers.shareHint")}
+                  </div>
+                </div>
+                <UiButton
+                  size="sm"
+                  variant="bordered"
+                  startContent={<CopyOutlined />}
+                  onPress={() => void handleCopyInvitationShare()}
+                  className="h-8 min-h-8 rounded-[var(--radius-pill)] border-[var(--border-default)] text-[var(--text-primary)]"
+                >
+                  {t("settingsPage.serverEntry.lanMembers.copyShare")}
+                </UiButton>
+              </div>
+
+              {activeProfile?.mode === "local" && localIPs.length > 1 ? (
+                <div className="mb-3">
+                  <div className="mb-1.5 text-xs text-[var(--text-secondary)]">
+                    {t("settingsPage.serverEntry.lanMembers.chooseAddress")}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {localIPs.map((ip) => (
+                      <button
+                        key={ip}
+                        type="button"
+                        className={`rounded-full border px-3 py-1 text-xs transition-colors ${
+                          shareHost === ip
+                            ? "border-[var(--text-primary)] bg-[var(--text-primary)] text-[var(--surface-1)]"
+                            : "border-[var(--border-default)] text-[var(--text-secondary)] hover:bg-[var(--surface-3)]"
+                        }`}
+                        onClick={() => setShareHostOverride(ip)}
+                      >
+                        {ip}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              <div className="grid gap-2 md:grid-cols-3">
+                <div className="rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--surface-1)] px-3 py-2">
+                  <div className="text-xs text-[var(--text-secondary)]">
+                    {t("settingsPage.serverEntry.lanMembers.connectionUrl")}
+                  </div>
+                  <div className="mt-1 break-all font-mono text-sm">
+                    {shareUrl}
+                  </div>
+                </div>
+                <div className="rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--surface-1)] px-3 py-2">
+                  <div className="text-xs text-[var(--text-secondary)]">
+                    {t("settingsPage.serverEntry.lanMembers.port")}
+                  </div>
+                  <div className="mt-1 font-mono text-sm">{sharePort}</div>
+                </div>
+                <div className="rounded-[var(--radius-sm)] border border-[var(--border-default)] bg-[var(--surface-1)] px-3 py-2">
+                  <div className="text-xs text-[var(--text-secondary)]">
+                    {t("settingsPage.serverEntry.lanMembers.invitationCode")}
+                  </div>
+                  <div className="mt-1 font-mono text-sm">
+                    {invitationCode}
+                  </div>
+                </div>
+              </div>
             </div>
           ) : null}
 
           <div>
             <div className="mb-2 text-sm font-semibold text-foreground">
-              待审批申请
+              {t("settingsPage.serverEntry.lanMembers.pendingRequests")}
             </div>
             <div className="space-y-2">
               {joinRequests.length === 0 ? (
-                <div className="rounded-md border border-dashed border-divider px-4 py-3 text-sm text-[var(--text-secondary)]">
-                  暂无待审批申请
+                <div className="rounded-[var(--radius-sm)] border border-dashed border-[var(--border-default)] px-4 py-3 text-sm text-[var(--text-secondary)]">
+                  {t("settingsPage.serverEntry.lanMembers.noPendingRequests")}
                 </div>
               ) : (
                 joinRequests.map((request) => (
                   <div
                     key={request.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-divider px-4 py-3"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-sm)] border border-[var(--border-default)] px-4 py-3"
                   >
                     <div className="min-w-0">
-                      <div className="truncate text-sm font-medium text-foreground">
+                      <div className="truncate text-sm font-medium text-[var(--text-primary)]">
                         {request.display_name ||
                           request.username ||
                           request.email ||
@@ -625,11 +800,11 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
                     <div className="flex items-center gap-2">
                       <UiButton
                         size="sm"
-                        color="primary"
                         variant="solid"
                         onPress={() => void handleApproveRequest(request.id)}
+                        className="bg-[var(--text-primary)] text-[var(--surface-1)]"
                       >
-                        批准
+                        {t("settingsPage.serverEntry.lanMembers.approve")}
                       </UiButton>
                       <UiButton
                         size="sm"
@@ -637,7 +812,7 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
                         variant="flat"
                         onPress={() => void handleRejectRequest(request.id)}
                       >
-                        拒绝
+                        {t("settingsPage.serverEntry.lanMembers.reject")}
                       </UiButton>
                     </div>
                   </div>
@@ -648,16 +823,16 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
 
           <div>
             <div className="mb-2 text-sm font-semibold text-foreground">
-              已加入成员
+              {t("settingsPage.serverEntry.lanMembers.joinedMembers")}
             </div>
             <div className="space-y-2">
               {members.map((member) => (
                 <div
                   key={member.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-divider px-4 py-3"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-sm)] border border-[var(--border-default)] px-4 py-3"
                 >
                   <div className="min-w-0">
-                    <div className="truncate text-sm font-medium text-foreground">
+                    <div className="truncate text-sm font-medium text-[var(--text-primary)]">
                       {member.display_name ||
                         member.username ||
                         member.email ||
@@ -670,11 +845,17 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
                   </div>
                   <UiButton
                     size="sm"
-                    color={member.status === "active" ? "danger" : "primary"}
                     variant="flat"
                     onPress={() => void handleToggleMember(member)}
+                    className={
+                      member.status === "active"
+                        ? "text-[var(--danger)]"
+                        : "text-[var(--text-primary)]"
+                    }
                   >
-                    {member.status === "active" ? "停用" : "启用"}
+                    {member.status === "active"
+                      ? t("settingsPage.serverEntry.lanMembers.disable")
+                      : t("settingsPage.serverEntry.lanMembers.enable")}
                   </UiButton>
                 </div>
               ))}
@@ -701,11 +882,11 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
               {t("common.actions.cancel")}
             </UiButton>
             <UiButton
-              color="primary"
               variant="solid"
               startContent={<SaveOutlined />}
               isLoading={saving}
               onPress={() => void handleSave()}
+              className="h-10 bg-[var(--text-primary)] px-4 text-sm font-semibold text-[var(--surface-1)]"
             >
               {t("common.actions.save")}
             </UiButton>
@@ -735,7 +916,7 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
         ) : null}
 
         <div className="space-y-4">
-          <UiInput
+          <ServerEditorInput
             label={t("settingsPage.serverEntry.form.name")}
             placeholder={t("settingsPage.serverEntry.form.namePlaceholder")}
             value={formData.name}
@@ -747,7 +928,7 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
           />
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <UiInput
+            <ServerEditorInput
               label={t("settingsPage.serverEntry.form.host")}
               placeholder={t("settingsPage.serverEntry.form.hostPlaceholder")}
               value={formData.host}
@@ -757,7 +938,7 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
               isInvalid={!!formErrors.host}
               errorMessage={formErrors.host}
             />
-            <UiInput
+            <ServerEditorInput
               label={t("settingsPage.serverEntry.form.port")}
               placeholder="8008"
               value={formData.port}
@@ -773,7 +954,7 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
             <div className="mb-3 text-sm font-medium text-foreground">
               {t("settingsPage.serverEntry.form.icon")}
             </div>
-            <div className="grid grid-cols-4 gap-3 sm:grid-cols-6">
+            <div className="flex flex-wrap gap-4">
               {SERVER_PROFILE_ICON_OPTIONS.map((option) => {
                 const isSelected = formData.iconKey === option.key;
 
@@ -782,7 +963,8 @@ const Content = ({ onClose }: { onClose?: () => void }) => {
                     key={option.key}
                     type="button"
                     aria-label={t(option.labelKey)}
-                    className={`theme-server-icon-option min-h-[84px] justify-center ${
+                    aria-pressed={isSelected}
+                    className={`theme-server-icon-option ${
                       isSelected ? "is-selected" : ""
                     }`}
                     style={

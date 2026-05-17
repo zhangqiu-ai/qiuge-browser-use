@@ -1058,6 +1058,36 @@
         "testFailed": "连接失败：{{message}}",
         "testRequestFailed": "测试连接失败"
       },
+      "lanMembers": {
+        "title": "局域网工作台成员",
+        "description": "管理加入申请、成员状态和一次性展示的连接信息。",
+        "generate": "生成连接信息",
+        "shareTitle": "发送给成员的连接信息",
+        "shareHint": "把连接地址、端口和邀请码一起发给成员，对方添加工作台并填写邀请码后等待审批。",
+        "copyShare": "复制连接信息",
+        "chooseAddress": "选择要发送的局域网地址",
+        "connectionUrl": "连接地址",
+        "port": "端口",
+        "invitationCode": "邀请码",
+        "pendingRequests": "待审批申请",
+        "noPendingRequests": "暂无待审批申请",
+        "joinedMembers": "已加入成员",
+        "approve": "批准",
+        "reject": "拒绝",
+        "disable": "停用",
+        "enable": "启用",
+        "shareText": "秋割助手局域网工作台连接信息\n连接地址：{{url}}\n地址：{{host}}\n端口：{{port}}\n邀请码：{{code}}\n\n添加工作台后，登录或离线加入共享工作台时填写邀请码，并等待管理员审批。",
+        "messages": {
+          "generated": "已生成新的工作台连接信息",
+          "generateFailed": "生成工作台连接信息失败",
+          "copied": "连接信息已复制",
+          "copyFailed": "复制连接信息失败",
+          "approved": "已批准加入申请",
+          "rejected": "已拒绝加入申请",
+          "disabled": "成员已停用",
+          "enabled": "成员已启用"
+        }
+      },
       "icons": {
         "desktop": "桌面",
         "global": "全球",
