@@ -41,6 +41,22 @@ Use this guide for:
 Do not use this guide to override the desktop app's product UI rules in the
 root `DESIGN.md` or `docs/theme-system.md`.
 
+## Admin Console Exception
+
+The `/admin` console may use a dedicated operations-dashboard baseline when a
+task explicitly asks it to follow an external prototype or a control-plane
+reference more strictly than the public site language.
+
+In that case:
+
+- Preserve the public site rules for marketing, docs, download, blog, and
+  release pages.
+- Allow `/admin` to switch to a neutral analytical shell with a left rail,
+  sticky top bar, data panels, compact mono metadata, and a restrained status
+  accent.
+- Keep the admin console flat, precise, and information-dense; do not mix the
+  admin shell back into public-facing pages.
+
 ## Color Tokens
 
 | Name           | Value     | Token                    | Role                                                            |

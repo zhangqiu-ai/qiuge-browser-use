@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   Button,
-  Card,
   Empty,
   message,
   Space,
@@ -19,11 +18,7 @@ import type {
 
 const { Text } = Typography;
 
-interface MaintenanceTaskPanelProps {
-  isDarkMode: boolean;
-}
-
-const MaintenanceTaskPanel = ({ isDarkMode }: MaintenanceTaskPanelProps) => {
+const MaintenanceTaskPanel = () => {
   const [maintenanceStatus, setMaintenanceStatus] =
     useState<MaintenanceSchedulerStatus | null>(null);
   const [maintenanceLoading, setMaintenanceLoading] = useState(false);
@@ -154,14 +149,14 @@ const MaintenanceTaskPanel = ({ isDarkMode }: MaintenanceTaskPanelProps) => {
   ];
 
   return (
-    <Card
-      className={`shadow-lg overflow-hidden transition-all duration-300 mt-6 ${
-        isDarkMode ? "bg-gray-800 border-gray-700 text-gray-100" : "bg-white"
-      }`}
-      variant="borderless"
-      style={{ borderRadius: "12px" }}
-      title="维护任务管理"
-      extra={
+    <div className="theme-page-panel theme-entity-table mt-6">
+      <div
+        className="theme-page-toolbar flex items-center justify-between"
+        style={{ padding: 16, borderBottom: "1px solid var(--border-default)" }}
+      >
+        <Text strong style={{ color: "var(--text-primary)" }}>
+          维护任务管理
+        </Text>
         <Button
           icon={<ReloadOutlined />}
           onClick={fetchMaintenanceStatus}
@@ -169,8 +164,7 @@ const MaintenanceTaskPanel = ({ isDarkMode }: MaintenanceTaskPanelProps) => {
         >
           刷新状态
         </Button>
-      }
-    >
+      </div>
       <Table
         rowKey="name"
         loading={maintenanceLoading}
@@ -186,7 +180,7 @@ const MaintenanceTaskPanel = ({ isDarkMode }: MaintenanceTaskPanelProps) => {
           ),
         }}
       />
-    </Card>
+    </div>
   );
 };
 

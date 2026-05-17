@@ -225,36 +225,38 @@ export const MoldDevelopments = memo(() => {
 
   return (
     <>
-      <MoldDevelopmentTable
-        moldDevelopments={moldDevelopments}
-        count={count}
-        isLoading={isLoading}
-        queryParams={queryParams}
-        molds={molds}
-        projects={projects}
-        users={users}
-        searchText={searchText}
-        selectedRowId={selectedRowId}
-        canCreate={canCreate}
-        canEdit={canEdit}
-        canDelete={canDelete}
-        onSearchChange={setSearchText}
-        onSearch={handleSearch}
-        onReset={handleResetFilters}
-        onRefresh={() =>
-          fetchMoldDevelopments({
-            page: queryParams.page || 1,
-            size: queryParams.size || 10,
-            keyword: appliedKeyword || undefined,
-          })
-        }
-        onAdd={openCreate}
-        onEdit={openEdit}
-        onDelete={handleDelete}
-        onSelect={(record) => setSelectedRowId(record.id)}
-        onOpenView={openView}
-        onTableChange={handleTableChange}
-      />
+      <div className="theme-page theme-page--management">
+        <MoldDevelopmentTable
+          moldDevelopments={moldDevelopments}
+          count={count}
+          isLoading={isLoading}
+          queryParams={queryParams}
+          molds={molds}
+          projects={projects}
+          users={users}
+          searchText={searchText}
+          selectedRowId={selectedRowId}
+          canCreate={canCreate}
+          canEdit={canEdit}
+          canDelete={canDelete}
+          onSearchChange={setSearchText}
+          onSearch={handleSearch}
+          onReset={handleResetFilters}
+          onRefresh={() =>
+            fetchMoldDevelopments({
+              page: queryParams.page || 1,
+              size: queryParams.size || 10,
+              keyword: appliedKeyword || undefined,
+            })
+          }
+          onAdd={openCreate}
+          onEdit={openEdit}
+          onDelete={handleDelete}
+          onSelect={(record) => setSelectedRowId(record.id)}
+          onOpenView={openView}
+          onTableChange={handleTableChange}
+        />
+      </div>
 
       <MoldDevelopmentWorkspaceModal
         open={Boolean(modalMode)}

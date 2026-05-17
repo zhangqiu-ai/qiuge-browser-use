@@ -345,28 +345,31 @@ export const Users = memo(() => {
   }
 
   return (
-    <div style={{ padding: 24 }}>
-      <Space style={{ marginBottom: 16 }}>
-        <Button
-          type="primary"
-          icon={<PlusOutlined />}
-          onClick={() => showDrawer(null)}
-        >
-          添加用户
-        </Button>
-        <Input.Search
-          allowClear
-          placeholder="搜索用户名/昵称/邮箱/角色/工号/微信号"
-          style={{ width: 360 }}
-          value={searchText}
-          onChange={(e) => {
-            setSearchText(e.target.value);
-            setTablePage(1);
-          }}
-        />
-      </Space>
+    <div className="theme-page theme-page--management">
+      <div className="theme-page-toolbar">
+        <Space>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => showDrawer(null)}
+          >
+            添加用户
+          </Button>
+          <Input.Search
+            allowClear
+            placeholder="搜索用户名/昵称/邮箱/角色/工号/微信号"
+            style={{ width: 360 }}
+            value={searchText}
+            onChange={(e) => {
+              setSearchText(e.target.value);
+              setTablePage(1);
+            }}
+          />
+        </Space>
+      </div>
 
       <Table
+        className="theme-page-panel theme-entity-table"
         columns={userColumns}
         dataSource={pagedUsers}
         loading={isLoading}

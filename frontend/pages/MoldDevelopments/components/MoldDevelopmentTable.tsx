@@ -412,21 +412,13 @@ export const MoldDevelopmentTable = memo(
     );
 
     return (
-      <div
-        style={{
-          background: "var(--surface-1)",
-          border: "1px solid var(--border-default)",
-          borderRadius: 24,
-          overflow: "hidden",
-        }}
-      >
+      <>
         <div
+          className="theme-page-toolbar"
           style={{
-            padding: "10px 12px",
             display: "flex",
             gap: 10,
             alignItems: "center",
-            borderBottom: "1px solid var(--border-default)",
           }}
         >
           <Input.Search
@@ -450,36 +442,38 @@ export const MoldDevelopmentTable = memo(
           ) : null}
         </div>
 
-        <Table
-          rowKey="id"
-          size="small"
-          loading={isLoading}
-          columns={columns}
-          dataSource={sortedRows}
-          scroll={{ x: 1280 }}
-          pagination={{
-            current: queryParams.page,
-            pageSize: queryParams.size,
-            total: count,
-            showSizeChanger: true,
-            showTotal: (total) => `共 ${total} 条`,
-          }}
-          onChange={(pagination) =>
-            onTableChange({
-              current: pagination.current,
-              pageSize: pagination.pageSize,
-            })
-          }
-          rowClassName={(record) =>
-            record.id === selectedRowId ? "workspace-row-selected" : ""
-          }
-          onRow={(record) => ({
-            onClick: () => onSelect(record),
-            onDoubleClick: () => onOpenView(record),
-            style: { cursor: "pointer" },
-          })}
-        />
-      </div>
+        <div className="theme-page-panel theme-entity-table">
+          <Table
+            rowKey="id"
+            size="small"
+            loading={isLoading}
+            columns={columns}
+            dataSource={sortedRows}
+            scroll={{ x: 1280 }}
+            pagination={{
+              current: queryParams.page,
+              pageSize: queryParams.size,
+              total: count,
+              showSizeChanger: true,
+              showTotal: (total) => `共 ${total} 条`,
+            }}
+            onChange={(pagination) =>
+              onTableChange({
+                current: pagination.current,
+                pageSize: pagination.pageSize,
+              })
+            }
+            rowClassName={(record) =>
+              record.id === selectedRowId ? "workspace-row-selected" : ""
+            }
+            onRow={(record) => ({
+              onClick: () => onSelect(record),
+              onDoubleClick: () => onOpenView(record),
+              style: { cursor: "pointer" },
+            })}
+          />
+        </div>
+      </>
     );
   },
 );

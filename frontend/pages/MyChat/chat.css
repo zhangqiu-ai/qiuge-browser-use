@@ -73,11 +73,11 @@
 
 .my-chat-empty-state__card {
   width: min(360px, 100%);
-  padding: 28px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--page-panel-radius);
-  background: color-mix(in srgb, var(--surface-1) 94%, transparent);
-  box-shadow: var(--shadow-soft);
+  padding: 28px 16px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
   text-align: center;
 }
 
@@ -88,8 +88,8 @@
   border-radius: 18px;
   display: grid;
   place-items: center;
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface-1));
-  color: var(--accent);
+  background: var(--surface-2);
+  color: var(--text-primary);
   font-size: 24px;
 }
 

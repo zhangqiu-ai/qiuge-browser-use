@@ -51,11 +51,13 @@ If the target version already matches `package.json`, `release:prepare` only cre
 - Uploads the installer and blockmap first, then uploads `latest.yml` last so clients only see a complete release
 - Uses the R2 bucket `qiuge-helper-releases` and uploads objects to the bucket root by default
 - Supports `QIUGE_R2_RELEASE_BUCKET`, `QIUGE_R2_RELEASE_PREFIX`, and `QIUGE_RELEASE_BASE_URL` environment overrides
+- After a successful upload, deletes obsolete installer and blockmap objects from the same R2 prefix, keeping only the most recent release versions configured by `QIUGE_R2_RELEASE_KEEP_VERSIONS`
 - Invokes `wrangler@4` through `npm exec --yes --package wrangler@4 -- wrangler` by default, so GitHub Actions does not require a preinstalled global Wrangler CLI
 - Supports `QIUGE_WRANGLER_PACKAGE` when a specific Wrangler package version is required
 - Purges Cloudflare cache for the uploaded `latest.yml`, installer, and blockmap URLs after upload
 - Supports `QIUGE_RELEASE_PURGE_ZONE_ID` for overriding the default `zhangqiu.pro` zone used by the download domain
 - Supports `QIUGE_RELEASE_PURGE_REQUIRED=true` when cache purge failures should fail the release job
+- Supports `QIUGE_R2_RELEASE_PRUNE_OLD=false` to disable post-upload cleanup and `QIUGE_R2_RELEASE_KEEP_VERSIONS` to keep more than one release version
 
 ## GitHub Actions Windows packaging
 
@@ -63,6 +65,9 @@ The `.github/workflows/windows-installer.yml` workflow is the preferred Windows 
 It runs on `windows-latest`, executes `npm run electron:build:win -- --publish never`,
 verifies that the git tag matches `package.json`, stores the installer files as a GitHub
 Actions artifact, and then runs `npm run release:r2:upload`.
+By default the workflow sets `QIUGE_R2_RELEASE_KEEP_VERSIONS=1`, so once the new
+installer, blockmap, and `latest.yml` are uploaded successfully, older installer
+and blockmap files in the same R2 prefix are deleted to control bucket growth.
 
 The workflow runs automatically for pushed tags matching `v*`. It can also be started
 manually from GitHub Actions with `workflow_dispatch`; manual runs may disable the R2
@@ -98,7 +103,9 @@ last because clients rely on that metadata to discover and verify the update.
 The installer and blockmap are uploaded with long-lived immutable cache headers;
 `latest.yml` is uploaded with no-cache headers. Cloudflare cache rules for
 `download.qiugeapp.zhangqiu.pro/latest.yml` should preserve that short-cache
-behavior, while installer and blockmap URLs may use long edge TTLs.
+behavior, while installer and blockmap URLs may use long edge TTLs. After the
+new version is published, the upload step can automatically delete old installer
+and blockmap files from the same R2 prefix.
 
 ## Notes
 

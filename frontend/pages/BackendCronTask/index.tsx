@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
 import {
-  Card,
   Table,
   Button,
   Input,
@@ -25,7 +24,6 @@ import {
   PlayCircleOutlined,
   PauseCircleOutlined,
   FilterOutlined,
-  ScheduleOutlined,
   CloseOutlined,
   SaveOutlined,
 } from "@ant-design/icons";
@@ -49,7 +47,7 @@ import {
   overlayActionButtonStyle,
 } from "../../components/slice/modalViewport";
 
-const { Title, Text } = Typography;
+const { Text } = Typography;
 const { Option } = Select;
 
 export const BackendCronTask = () => {
@@ -363,35 +361,18 @@ export const BackendCronTask = () => {
 
   // Render content
   return (
-    <div
-      className={`p-6 min-h-screen ${isDarkMode ? "bg-gray-900" : "bg-gray-50"}`}
-    >
-      <div className="max-w-7xl mx-auto">
-        {/* Header */}
-        <div className="mb-6 flex items-center">
-          <ScheduleOutlined
-            className={`text-2xl mr-3 ${isDarkMode ? "text-blue-400" : "text-blue-500"}`}
-          />
-          <Title
-            level={2}
-            className={`mb-0 ${isDarkMode ? "text-white" : "text-gray-800"}`}
+    <div className="theme-page theme-page--management">
+        <div className="theme-page-panel theme-entity-table">
+          <div
+            className="theme-page-toolbar flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4"
+            style={{
+              padding: 16,
+              borderBottom: "1px solid var(--border-default)",
+            }}
           >
-            {t("backendCronTask.scheduledTasks")}
-          </Title>
-        </div>
-
-        <Card
-          className={`shadow-lg overflow-hidden transition-all duration-300 ${
-            isDarkMode
-              ? "bg-gray-800 border-gray-700 text-gray-100"
-              : "bg-white"
-          }`}
-          variant="borderless"
-          style={{ borderRadius: "12px" }}
-        >
-          <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-6 gap-4">
             <Text
-              className={`text-lg font-medium ${isDarkMode ? "text-gray-300" : "text-gray-700"}`}
+              className="text-lg font-medium"
+              style={{ color: "var(--text-secondary)" }}
             >
               {t("backendCronTask.total")}: {total} {t("backendCronTask.tasks")}
             </Text>
@@ -488,9 +469,9 @@ export const BackendCronTask = () => {
               isDarkMode ? "bg-gray-800 hover:bg-gray-700" : ""
             }
           />
-        </Card>
+        </div>
 
-        <MaintenanceTaskPanel isDarkMode={isDarkMode} />
+        <MaintenanceTaskPanel />
 
         {/* Task form drawer */}
         <Drawer
@@ -554,9 +535,6 @@ export const BackendCronTask = () => {
         <Modal
           title={
             <div className="flex items-center">
-              <ScheduleOutlined
-                className={`mr-2 ${isDarkMode ? "text-blue-400" : "text-blue-500"}`}
-              />
               <span>{t("backendCronTask.taskDetail")}</span>
             </div>
           }
@@ -598,7 +576,6 @@ export const BackendCronTask = () => {
             <TaskDetail task={detailTask} isDarkMode={isDarkMode} />
           )}
         </Modal>
-      </div>
     </div>
   );
 };

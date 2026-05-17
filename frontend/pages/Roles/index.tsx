@@ -279,16 +279,8 @@ export const Roles = memo(() => {
   }
 
   return (
-    <div style={{ padding: 24 }}>
-      {/* 搜索和操作区域 */}
-      <div
-        style={{
-          marginBottom: 16,
-          background: "#fafafa",
-          padding: 16,
-          borderRadius: 6,
-        }}
-      >
+    <div className="theme-page theme-page--management">
+      <div className="theme-page-toolbar">
         <Row gutter={16} align="middle">
           <Col span={16}>
             <Input.Search
@@ -315,6 +307,7 @@ export const Roles = memo(() => {
       </div>
       <Spin spinning={isLoading}>
         <Table
+          className="theme-page-panel theme-entity-table"
           columns={columns}
           dataSource={filteredRoles}
           rowKey="id"
@@ -406,7 +399,11 @@ export const Roles = memo(() => {
                         render: (_: unknown, row: any) => {
                           const cell = row.actionMap[action];
                           if (!cell)
-                            return <span style={{ color: "#bbb" }}>-</span>;
+                            return (
+                              <span style={{ color: "var(--text-muted)" }}>
+                                -
+                              </span>
+                            );
                           const selectedCount = cell.codes.filter(
                             (code: string) =>
                               selectedPermissions.includes(code),

@@ -453,7 +453,7 @@ export const Quotations = memo(() => {
   }
 
   return (
-    <div style={{ padding: 24 }}>
+    <div className="theme-page theme-page--management">
       <Tabs
         items={[
           {
@@ -470,6 +470,7 @@ export const Quotations = memo(() => {
                 </Button>
                 <Spin spinning={isLoading}>
                   <Table
+                    className="theme-page-panel theme-entity-table"
                     columns={columns}
                     dataSource={quotations}
                     rowKey="id"
@@ -510,6 +511,7 @@ export const Quotations = memo(() => {
                 </Space>
                 <Spin spinning={isLoading}>
                   <Table
+                    className="theme-page-panel theme-entity-table"
                     columns={templateColumns}
                     dataSource={templates}
                     rowKey="id"

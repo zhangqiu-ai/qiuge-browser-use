@@ -824,19 +824,8 @@ export const ProductTable = memo(
     ]);
 
     return (
-      <div
-        className="theme-panel"
-        style={{
-          borderRadius: 22,
-          overflow: "hidden",
-        }}
-      >
-        <div
-          style={{
-            padding: isCompact ? "10px 12px" : "12px 14px",
-            borderBottom: "1px solid var(--border-default)",
-          }}
-        >
+      <div className="theme-page theme-page--management">
+        <div className="theme-page-toolbar">
           <Row gutter={isCompact ? 8 : 16} align="middle">
             <Col span={16}>
               <Input.Search
@@ -874,7 +863,7 @@ export const ProductTable = memo(
 
         <Spin spinning={isLoading}>
           <Table
-            className="theme-entity-table"
+            className="theme-page-panel theme-entity-table"
             columns={visibleColumns}
             dataSource={sortedProducts}
             rowKey="id"

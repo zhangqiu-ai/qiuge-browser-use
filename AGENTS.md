@@ -11,7 +11,9 @@
 - `npm install` installs dependencies; run it after editing `package.json` or regenerating `package-lock.json`.
 - `npm run dev` serves the renderer and local server; `npm run react:dev` runs the web-only Vite renderer; `npm run electron:dev` uses the Electron Vite mode; prefer `npm run electron:start` when testing the compiled main process.
 - `npm run build` emits the production renderer to `dist/`; pair with `npm run electron:build` to create distributables. Use `npm run electron:build:win` for the Windows NSIS installer, `npm run electron:build:mac` for macOS, and `npm run electron:watch` while debugging the desktop shell.
-- Local server commands: `npm run server:dev`, `npm run server:build`, and `npm run server:start`. Database helpers: `npm run db:generate`, `npm run db:migrate -- --name <migration-name>`, `npm run db:check-drift`, and `npm run db:studio`.
+- Local server commands: `npm run server:dev`, `npm run server:build`, and `npm run server:start`; `npm run local_server:dev`, `npm run local_server:build`, and `npm run local_server:start` are aliases. `npm run server:clean` runs the Windows PowerShell port cleanup script, but verify the target port before using it because the script currently targets port `3000` while the local backend defaults to `8008`.
+- Invitation-code helper: `npm run invitation:generate` incrementally appends generated `free`, `plus`, and `pro` codes to `local_server/src/config/generatedInvitationCodes.ts`; do not edit that generated file by hand.
+- Database helpers: `npm run db:generate`, `npm run db:migrate -- --name <migration-name>`, `npm run db:check-drift`, and `npm run db:studio`.
 - Cloud Worker commands: `npm run cloud_server:typecheck`, `npm run cloud_server:test`, `npm run cloud_server:build`, `npm run cloud_server:dev`, and `npm run cloud_server:deploy`.
 - Marketing site commands: `npm run site:dev`, `npm run site:build`, and `npm run site:serve`.
 - Quality checks: `npm run ts:check` executes `tsc --noEmit`, `npm run lint` enforces ESLint, `npm run ui:check` runs i18n/text/theme checks, `npm run preview` previews the renderer build, and `npm run clean` clears `node_modules/.vite`, `dist/`, and Electron caches.
@@ -19,8 +21,9 @@
 ## Release Workflow
 
 - Treat requests like `发布版本`, `发版`, `cut a release`, or `publish a version` as an AI-executed workflow, not as a reminder to the user to run commands manually.
-- For this repository, use the release entry points in `package.json`: `npm run release:patch`, `npm run release:minor`, `npm run release:major`, `npm run release:prepare -- <version>`, and `npm run release:publish`.
-- The AI should perform the full flow when the user asks to release: inspect git status, determine the intended bump, run the appropriate release script, update `docs/app-changes/<version>.md` in Chinese for user-visible app changes, update `docs/releases/<version>.md` for internal release details, run validation, commit release files, push the branch and tag, and publish the GitHub Release.
+- For this repository, use the release entry points in `package.json`: `npm run release:patch`, `npm run release:minor`, `npm run release:major`, `npm run release:prepare -- <version>`, `npm run release:publish`, `npm run release:r2:upload`, and `npm run release:r2:upload -- --dry-run`.
+- The AI should perform the full flow when the user asks to release: inspect git status, determine the intended bump, run the appropriate release script, update `docs/app-changes/<version>.md` in Chinese for user-visible app changes, update `docs/releases/<version>.md` for internal release details, run validation, commit release files, push the branch and tag, publish the GitHub Release, and let the pushed `v<version>` tag trigger the `Windows Installer` GitHub Actions workflow to build and upload the Windows NSIS updater artifacts to R2.
+- The `.github/workflows/windows-installer.yml` workflow is the preferred Windows release path. Use local `npm run electron:build:win` or `npm run release:r2:upload` mainly for Windows packaging/debugging, and use the workflow's `source_run_id` input when retrying an R2 upload from an existing `windows-installer-<version>` artifact.
 - Pause only when the release scope is ambiguous or risky, especially if the worktree is dirty and it is unclear whether local changes belong in the release.
 
 ## Documentation Workflow
