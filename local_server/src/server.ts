@@ -655,13 +655,18 @@ class Server {
       "system_module_state",
       "user_permission",
       "workspace_membership_cache",
+      "lan_workspace_identity",
+      "lan_workspace_member",
+      "lan_workspace_member_device",
+      "lan_workspace_join_request",
+      "lan_workspace_audit_log",
     ];
     const rows = await this.db.getClient().$queryRawUnsafe<{ name: string }[]>(
       `
       SELECT name
       FROM sqlite_master
       WHERE type = 'table'
-        AND name IN ('permission_definition', 'module_definition', 'invitation_activation', 'role_permission', 'system_module_state', 'user_permission', 'workspace_membership_cache')
+        AND name IN ('permission_definition', 'module_definition', 'invitation_activation', 'role_permission', 'system_module_state', 'user_permission', 'workspace_membership_cache', 'lan_workspace_identity', 'lan_workspace_member', 'lan_workspace_member_device', 'lan_workspace_join_request', 'lan_workspace_audit_log')
       `,
     );
     const existing = new Set(rows.map((row) => row.name));

@@ -688,12 +688,14 @@ export class AuthRoutes {
           displayName: "离线用户",
         },
         joinContext.joinCode,
+        { allowStandalone: this.isLoopbackRequest(req) },
       );
       const normalizedDeviceKey = this.lanWorkspaceService.normalizeDeviceKey(
         joinContext.deviceKey,
       );
-      const offlineAccountId =
-        this.lanWorkspaceService.getOfflineAccountId(joinContext.deviceKey);
+      const offlineAccountId = this.lanWorkspaceService.getOfflineAccountId(
+        joinContext.deviceKey,
+      );
       const offlineWorkspaceId = "local-offline-workspace";
       const offlineMembershipId = `local-offline-membership-${normalizedDeviceKey.slice(0, 24)}`;
       const offlineEmail = `offline+${normalizedDeviceKey}@qiuge.local`;
@@ -722,9 +724,7 @@ export class AuthRoutes {
         email: offlineEmail,
         username: offlineUsername,
         nickname:
-          offlineMember?.display_name ||
-          joinContext.deviceName ||
-          "离线用户",
+          offlineMember?.display_name || joinContext.deviceName || "离线用户",
         is_active: true,
         is_admin: false,
         is_superuser: false,

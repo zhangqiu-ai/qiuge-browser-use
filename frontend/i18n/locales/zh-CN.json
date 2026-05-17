@@ -45,7 +45,9 @@
     "translation-mini": "翻译"
   },
   "auth": {
-    "offlineLicenseHint": "离线进入后可在设置 > 授权填写邀请码。"
+    "offlineLicenseHint": "个人离线可直接进入；加入共享工作台才需要邀请码。",
+    "showPassword": "显示密码",
+    "hidePassword": "隐藏密码"
   },
   "workspaceShell": {
     "workspaceLabel": "当前工作台",

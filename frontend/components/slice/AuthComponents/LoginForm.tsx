@@ -1,6 +1,8 @@
-import { useState, type FormEvent } from "react";
+import { useState, type ComponentProps, type FormEvent } from "react";
 import {
   DisconnectOutlined,
+  EyeInvisibleOutlined,
+  EyeOutlined,
   LockOutlined,
   LoginOutlined,
   SettingOutlined,
@@ -16,6 +18,51 @@ interface LoginFormProps {
   onSwitchToForgotPassword: () => void;
 }
 
+const authInputClassNames = {
+  inputWrapper:
+    "h-10 min-h-10 border border-[var(--border-strong)] " +
+    "bg-[var(--surface-1)] shadow-[inset_0_0_0_1px_var(--border-default)] " +
+    "data-[hover=true]:border-[var(--border-strong)] " +
+    "group-data-[focus=true]:border-[var(--text-primary)]",
+  input:
+    "border-0 bg-transparent shadow-none outline-none " +
+    "focus:outline-none focus-visible:!outline-none focus-visible:outline-0",
+};
+
+type AuthInputProps = ComponentProps<typeof UiInput> & {
+  description?: string;
+  fieldClassName?: string;
+  label: string;
+};
+
+const AuthInput = ({
+  description,
+  fieldClassName,
+  isRequired,
+  label,
+  ...props
+}: AuthInputProps) => (
+  <div className={fieldClassName}>
+    <div className="mb-1.5 flex items-center gap-1 text-sm font-medium leading-5 text-[var(--text-primary)]">
+      <span>{label}</span>
+      {isRequired ? <span className="text-[var(--danger)]">*</span> : null}
+    </div>
+    <UiInput
+      aria-label={label}
+      isRequired={isRequired}
+      radius="sm"
+      variant="bordered"
+      classNames={authInputClassNames}
+      {...props}
+    />
+    {description ? (
+      <p className="mt-1.5 text-xs leading-5 text-[var(--text-secondary)]">
+        {description}
+      </p>
+    ) : null}
+  </div>
+);
+
 export const LoginForm = ({
   onSwitchToRegister,
   onSwitchToForgotPassword,
@@ -26,6 +73,7 @@ export const LoginForm = ({
   const [joinCode, setJoinCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [offlineLoading, setOfflineLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [showServerSettings, setShowServerSettings] = useState(false);
 
   const login = useAuthStore((state) => state.login);
@@ -56,69 +104,108 @@ export const LoginForm = ({
   };
 
   return (
-    <div className="mx-auto w-full max-w-md">
-      <UiCard className="overflow-hidden bg-content1/95 shadow-xl">
-        <div className="p-7">
-          <div className="mb-7 text-center">
-            <div className="mb-4 flex justify-center">
-              <div className="rounded-full bg-primary p-4 text-primary-foreground shadow-lg">
-                <LoginOutlined style={{ fontSize: 28 }} />
+    <div className="mx-auto w-full max-w-[390px]">
+      <UiCard className="overflow-hidden border border-[var(--border-strong)] bg-[var(--surface-1)] shadow-sm">
+        <div className="p-5 sm:p-6">
+          <div className="mb-3.5 text-center">
+            <div className="mb-2.5 flex justify-center">
+              <div className="rounded-full bg-[var(--text-primary)] p-2.5 text-[var(--surface-1)] shadow-sm">
+                <LoginOutlined style={{ fontSize: 22 }} />
               </div>
             </div>
-            <h1 className="m-0 text-2xl font-semibold text-foreground">
+            <h1 className="m-0 text-[22px] font-semibold leading-tight text-foreground">
               欢迎登录
             </h1>
-            <p className="mt-2 text-sm text-[var(--text-secondary)]">
-              使用平台账号邮箱登录
-            </p>
           </div>
 
-          <form className="space-y-4" onSubmit={handleSubmit}>
-            <UiInput
+          <form className="space-y-3" onSubmit={handleSubmit}>
+            <AuthInput
               isRequired
               type="email"
               value={email}
-              label="平台账号邮箱"
+              label="邮箱"
               placeholder="name@example.com"
               startContent={<UserOutlined className="text-default-400" />}
               autoComplete="email"
               onValueChange={setEmail}
             />
-            <UiInput
+            <AuthInput
               isRequired
-              type="password"
+              type={showPassword ? "text" : "password"}
               value={password}
               label="密码"
               placeholder="输入密码"
               startContent={<LockOutlined className="text-default-400" />}
+              endContent={
+                <UiButton
+                  isIconOnly
+                  type="button"
+                  variant="light"
+                  size="sm"
+                  aria-label={
+                    showPassword
+                      ? t("auth.hidePassword")
+                      : t("auth.showPassword")
+                  }
+                  aria-pressed={showPassword}
+                  className="-mr-1 h-8 min-w-8 px-0 text-[var(--text-secondary)]"
+                  onPress={() => setShowPassword((current) => !current)}
+                >
+                  {showPassword ? <EyeInvisibleOutlined /> : <EyeOutlined />}
+                </UiButton>
+              }
               autoComplete="current-password"
               onValueChange={setPassword}
             />
-            <UiInput
-              value={joinCode}
-              label="工作台邀请码"
-              placeholder="首次加入局域网工作台时填写"
-              description="已获批准的成员可留空。"
-              onValueChange={(value) => setJoinCode(value.toUpperCase())}
-            />
 
-            <div className="flex items-center justify-end">
+            <div className="-mt-1 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-1 text-sm">
+                <span className="text-[var(--text-secondary)]">
+                  还没有账号?
+                </span>
+                <UiButton
+                  variant="light"
+                  size="sm"
+                  onPress={onSwitchToRegister}
+                  className="h-8 px-1 text-[var(--text-primary)]"
+                >
+                  立即注册
+                </UiButton>
+              </div>
               <UiButton
                 type="button"
                 variant="light"
                 size="sm"
                 onPress={onSwitchToForgotPassword}
+                className="h-8 px-1 text-[var(--text-primary)]"
               >
                 忘记密码?
               </UiButton>
             </div>
 
+            <div className="rounded-[var(--radius-sm)] border border-dashed border-[var(--border-default)] bg-[var(--surface-2)] p-2.5">
+              <div className="mb-1.5 flex items-center justify-between gap-2 text-xs leading-5 text-[var(--text-secondary)]">
+                <span className="font-medium text-[var(--text-primary)]">
+                  加入共享工作台
+                </span>
+                <span>可选</span>
+              </div>
+              <UiInput
+                aria-label="工作台邀请码"
+                radius="sm"
+                variant="bordered"
+                classNames={authInputClassNames}
+                value={joinCode}
+                placeholder="填写工作台邀请码"
+                onValueChange={(value) => setJoinCode(value.toUpperCase())}
+              />
+            </div>
+
             <UiButton
               type="submit"
-              color="primary"
               variant="solid"
               isLoading={loading}
-              className="h-12 w-full text-base font-semibold"
+              className="h-10 w-full bg-[var(--text-primary)] text-sm font-semibold text-[var(--surface-1)] shadow-sm"
               startContent={!loading ? <LoginOutlined /> : undefined}
             >
               登录
@@ -129,7 +216,7 @@ export const LoginForm = ({
             variant="bordered"
             isLoading={offlineLoading}
             onPress={handleOfflineLogin}
-            className="mt-3 h-11 w-full"
+            className="mt-2.5 h-10 w-full border-[var(--border-default)] text-sm font-medium text-[var(--text-primary)]"
             startContent={!offlineLoading ? <DisconnectOutlined /> : undefined}
           >
             离线使用
@@ -138,32 +225,13 @@ export const LoginForm = ({
             {t("auth.offlineLicenseHint")}
           </p>
 
-          <div className="my-5 flex items-center gap-3 text-xs text-[var(--text-secondary)]">
-            <span className="h-px flex-1 bg-divider" />
-            或者
-            <span className="h-px flex-1 bg-divider" />
-          </div>
-
-          <div className="space-y-3 text-center text-sm">
-            <div>
-              <span className="mr-2 text-[var(--text-secondary)]">
-                还没有账号?
-              </span>
-              <UiButton
-                variant="light"
-                size="sm"
-                onPress={onSwitchToRegister}
-                className="px-1"
-              >
-                立即注册
-              </UiButton>
-            </div>
+          <div className="mt-3 flex items-center justify-center text-center text-sm">
             <UiButton
               variant="light"
               size="sm"
               startContent={<SettingOutlined />}
               onPress={() => setShowServerSettings(true)}
-              className="text-[var(--text-secondary)]"
+              className="h-8 px-1 text-[var(--text-secondary)]"
             >
               工作台管理
             </UiButton>

@@ -45,7 +45,9 @@
     "translation-mini": "Translate"
   },
   "auth": {
-    "offlineLicenseHint": "After entering offline mode, add an invitation code in Settings > Access."
+    "offlineLicenseHint": "Personal offline use can enter directly; shared workspaces require an invitation code.",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password"
   },
   "workspaceShell": {
     "workspaceLabel": "Current Workspace",

@@ -183,6 +183,7 @@ export class LanWorkspaceService {
   async assertOfflineAccess(
     context: JoinContext,
     joinCode?: string,
+    options?: { allowStandalone?: boolean },
   ): Promise<any> {
     const deviceKey = String(context.deviceKey || "").trim();
     if (!deviceKey) {
@@ -214,17 +215,19 @@ export class LanWorkspaceService {
       );
     }
 
-    await this.ensureJoinRequest(
-      "offline",
-      {
-        ...context,
-        accountId,
-        email: `offline+${this.normalizeDeviceKey(deviceKey)}@qiuge.local`,
-        username: `offline-${this.normalizeDeviceKey(deviceKey).slice(0, 12)}`,
-        displayName: context.displayName || "离线用户",
-      },
-      joinCode,
-    );
+    const offlineContext = {
+      ...context,
+      accountId,
+      email: `offline+${this.normalizeDeviceKey(deviceKey)}@qiuge.local`,
+      username: `offline-${this.normalizeDeviceKey(deviceKey).slice(0, 12)}`,
+      displayName: context.displayName || context.deviceName || "离线用户",
+    };
+
+    if (options?.allowStandalone && !String(joinCode || "").trim()) {
+      return this.createStandaloneOfflineMember(offlineContext);
+    }
+
+    await this.ensureJoinRequest("offline", offlineContext, joinCode);
   }
 
   async bindCloudUserToMember(user: any, context: JoinContext) {
@@ -510,6 +513,56 @@ export class LanWorkspaceService {
     if (context.deviceKey) {
       await this.upsertDevice(memberId, context.userId, context);
     }
+  }
+
+  private async createStandaloneOfflineMember(context: JoinContext) {
+    if (!context.accountId) {
+      throw new LanWorkspaceAccessError(
+        "JOIN_REQUEST_INVALID",
+        "离线成员缺少设备身份",
+        400,
+      );
+    }
+
+    const now = new Date();
+    const member = await this.prisma.lan_workspace_member.upsert({
+      where: {
+        identity_source_account_id: {
+          identity_source: "offline",
+          account_id: context.accountId,
+        },
+      },
+      update: {
+        email: context.email || null,
+        username: context.username || null,
+        display_name: context.displayName || context.deviceName || "离线用户",
+        status: "active",
+        last_seen_at: now,
+      },
+      create: {
+        identity_source: "offline",
+        account_id: context.accountId,
+        email: context.email || null,
+        username: context.username || null,
+        display_name: context.displayName || context.deviceName || "离线用户",
+        role_key: "member",
+        status: "active",
+        approved_at: now,
+        last_seen_at: now,
+      },
+    });
+
+    await this.upsertDevice(member.id, context.userId, context);
+    await this.writeAudit({
+      action: "lan_workspace.offline.standalone",
+      targetType: "member",
+      targetId: member.id,
+      metadata: {
+        accountId: context.accountId,
+        deviceKey: context.deviceKey,
+      },
+    });
+    return member;
   }
 
   private async upsertDevice(
