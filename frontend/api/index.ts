@@ -71,6 +71,7 @@ export * from "./slice/favorite";
 // License
 export * from "./slice/license";
 export * from "./slice/license/types";
+export * from "./slice/lan-workspace";
 
 // AI
 export * from "./slice/ai";

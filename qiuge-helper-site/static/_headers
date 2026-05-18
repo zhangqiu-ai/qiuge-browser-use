@@ -1,0 +1,42 @@
+/
+  Link: </.well-known/api-catalog>; rel="api-catalog"
+  Link: </.well-known/qiuge-cloud-api.openapi.json>; rel="service-desc"
+  Link: </docs/cloud-api>; rel="service-doc"
+  Link: </.well-known/agent-skills/index.json>; rel="describedby"
+
+/en/
+  Link: </.well-known/api-catalog>; rel="api-catalog"
+  Link: </.well-known/qiuge-cloud-api.openapi.json>; rel="service-desc"
+  Link: </en/docs/cloud-api>; rel="service-doc"
+  Link: </.well-known/agent-skills/index.json>; rel="describedby"
+
+/admin
+  X-Robots-Tag: noindex, nofollow, noarchive
+
+/admin/
+  X-Robots-Tag: noindex, nofollow, noarchive
+
+/en/admin
+  X-Robots-Tag: noindex, nofollow, noarchive
+
+/en/admin/
+  X-Robots-Tag: noindex, nofollow, noarchive
+
+/download/windows
+  X-Robots-Tag: noindex, nofollow, noarchive
+
+/.well-known/api-catalog
+  Content-Type: application/linkset+json; charset=utf-8
+  X-Content-Type-Options: nosniff
+
+/.well-known/qiuge-cloud-api.openapi.json
+  Content-Type: application/json; charset=utf-8
+  X-Content-Type-Options: nosniff
+
+/.well-known/agent-skills/index.json
+  Content-Type: application/json; charset=utf-8
+  X-Content-Type-Options: nosniff
+
+/.well-known/agent-skills/qiuge-helper-site/SKILL.md
+  Content-Type: text/markdown; charset=utf-8
+  X-Content-Type-Options: nosniff

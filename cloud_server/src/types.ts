@@ -18,8 +18,31 @@ export interface D1Database {
   ): Promise<D1Result<T>[]>;
 }
 
+export interface R2ObjectBody {
+  body: ReadableStream;
+  httpEtag?: string;
+  writeHttpMetadata(headers: Headers): void;
+}
+
+export interface R2Bucket {
+  get(key: string): Promise<R2ObjectBody | null>;
+  put(
+    key: string,
+    value: ReadableStream | ArrayBuffer | ArrayBufferView | string | Blob,
+    options?: {
+      httpMetadata?: {
+        contentType?: string;
+        cacheControl?: string;
+      };
+      customMetadata?: Record<string, string>;
+    },
+  ): Promise<{ etag: string; httpEtag?: string }>;
+  delete(key: string): Promise<void>;
+}
+
 export interface Env {
   DB: D1Database;
+  AVATAR_BUCKET?: R2Bucket;
   JWT_ISSUER?: string;
   JWT_SECRET?: string;
   MAIL_FROM?: string;
@@ -34,6 +57,14 @@ export interface AccountRow {
   email: string;
   username: string | null;
   display_name: string | null;
+  wxid: string | null;
+  avatar_object_key: string | null;
+  avatar_content_type: string | null;
+  avatar_etag: string | null;
+  avatar_updated_at: string | null;
+  tier_key: string | null;
+  module_allow_keys: string | null;
+  module_deny_keys: string | null;
   password_salt: string;
   password_hash: string;
   status: string;
@@ -70,6 +101,22 @@ export interface SubscriptionRow {
   starts_at: string;
   expires_at: string | null;
   metadata: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PaymentOrderRow {
+  id: string;
+  account_id: string;
+  plan_key: string;
+  amount_cents: number;
+  currency: string;
+  status: string;
+  provider: string;
+  subscription_id: string | null;
+  metadata: string;
+  paid_at: string | null;
+  expires_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -123,11 +170,36 @@ export interface ProviderKeyLeaseRow {
   account_id: string;
   provider_key_id: string;
   provider_id: string;
+  requested_capability: string | null;
   expires_at: string;
   allowed_models: string;
   capabilities: string;
   quota_hint: string;
   created_at: string;
+}
+
+export interface QuotaPolicyRow {
+  quota_key: string;
+  default_limit: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AccountQuotaPolicyRow {
+  account_id: string;
+  quota_key: string;
+  override_limit: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface QuotaUsageRow {
+  account_id: string;
+  quota_key: string;
+  usage_date: string;
+  used_count: number;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface UsageReportRow {

@@ -98,6 +98,7 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
     windowControls: {
       WebkitAppRegion: isElectronEnv ? ("no-drag" as const) : undefined,
       display: "flex",
+      alignItems: "center",
     } as CSSProperties,
     controlButton: {
       width: "34px",
@@ -106,13 +107,7 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
       alignItems: "center",
       justifyContent: "center",
       WebkitAppRegion: isElectronEnv ? ("no-drag" as const) : undefined,
-      background: "transparent",
-      border:
-        "1px solid color-mix(in srgb, var(--border-default) 62%, transparent)",
-      borderRadius: "10px",
-      outline: "none",
       cursor: "pointer",
-      transition: "background-color 0.2s",
     } as CSSProperties,
   };
 
@@ -223,8 +218,8 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
               <button
                 style={themeStyles.controlButton}
                 onClick={onElectronMinimize}
-                className="hover:bg-gray-200 dark:hover:bg-gray-800"
-                title={t("minimize")}
+                className="title-bar-window-control"
+                aria-label={t("minimize")}
               >
                 <MinusOutlined />
               </button>
@@ -232,8 +227,8 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
               <button
                 style={themeStyles.controlButton}
                 onClick={onElectronMaximize}
-                className="hover:bg-gray-200 dark:hover:bg-gray-800"
-                title={maximized ? t("restore") : t("maximize")}
+                className="title-bar-window-control"
+                aria-label={maximized ? t("restore") : t("maximize")}
               >
                 {maximized ? <BorderOutlined /> : <BlockOutlined />}
               </button>
@@ -241,8 +236,8 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
               <button
                 style={themeStyles.controlButton}
                 onClick={onElectronClose}
-                className="hover:bg-red-500 hover:text-white"
-                title={t("close")}
+                className="title-bar-window-control title-bar-window-control--close"
+                aria-label={t("close")}
               >
                 <CloseOutlined />
               </button>

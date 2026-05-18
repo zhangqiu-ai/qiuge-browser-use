@@ -15,9 +15,11 @@ import {
   ToolOutlined,
   TranslationOutlined,
   UpOutlined,
+  FileImageOutlined,
 } from "@ant-design/icons";
 import { Dropdown, Input, Select, Tag, Tooltip } from "antd";
 import type { TextAreaRef } from "antd/es/input/TextArea";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import type {
   ChangeEvent,
   ClipboardEvent as ReactClipboardEvent,
@@ -32,6 +34,7 @@ import type {
   AiMessage,
   TranslationLanguage,
 } from "../../types";
+import type { DailyQuotaSnapshot } from "../../../shared/ai/quota";
 import { AI_ASSISTANT_CARDS, type AiAssistantCard } from "./constants";
 import {
   AiAssistantMarkdown,
@@ -46,6 +49,26 @@ import {
 } from "./shared";
 
 const { TextArea } = Input;
+const AiImageMarkupEditor = lazy(() => import("./AiImageMarkupEditor"));
+
+const formatRunningElapsed = (startedAt: string, now: number) => {
+  const startedAtMs = new Date(startedAt).getTime();
+  if (!Number.isFinite(startedAtMs)) {
+    return null;
+  }
+
+  const elapsedSeconds = Math.max(0, Math.floor((now - startedAtMs) / 1000));
+  const hours = Math.floor(elapsedSeconds / 3600);
+  const minutes = Math.floor((elapsedSeconds % 3600) / 60);
+  const seconds = elapsedSeconds % 60;
+  const twoDigits = (value: number) => String(value).padStart(2, "0");
+
+  if (hours > 0) {
+    return `${hours}:${twoDigits(minutes)}:${twoDigits(seconds)}`;
+  }
+
+  return `${twoDigits(minutes)}:${twoDigits(seconds)}`;
+};
 
 export type AiAssistantModelOption = {
   label: ReactNode;
@@ -84,7 +107,10 @@ type AiAssistantWorkspaceViewProps = {
   isCurrentConversationRunning: boolean;
   isRegeneratingMessage?: boolean;
   draft: string;
+  isComposerDisabled?: boolean;
   selectedModelValue: string;
+  managedGeneralMode?: boolean;
+  quotaItems?: DailyQuotaSnapshot[];
   translationTargetLanguage: TranslationTargetLanguage;
   modelOptions: AiAssistantModelOptionGroup[];
   targetLanguageOptions: Array<{
@@ -92,6 +118,8 @@ type AiAssistantWorkspaceViewProps = {
     value: TranslationTargetLanguage;
   }>;
   pendingImageAttachments: PendingImageAttachment[];
+  imageEditorItem?: AiImageViewerItem | null;
+  imageEditorCounter?: string | null;
   quotedMessage?: AiMessageQuote | null;
   highlightedMessageId?: string | null;
   editingMessageId?: string | null;
@@ -127,6 +155,11 @@ type AiAssistantWorkspaceViewProps = {
   onEditViewerImage?: (item: AiImageViewerItem) => void;
   onDeleteViewerImage?: (item: AiImageViewerItem) => void | Promise<void>;
   onAddViewerImageToInput?: (item: AiImageViewerItem) => void | Promise<void>;
+  onCloseImageEditor?: () => void;
+  onSaveEditedImage?: (
+    item: AiImageViewerItem,
+    file: File,
+  ) => boolean | void | Promise<boolean | void>;
   onCopyMessageOrSelection?: (
     messageId: string,
     content: string,
@@ -157,11 +190,16 @@ export const AiAssistantWorkspaceView = ({
   isCurrentConversationRunning,
   isRegeneratingMessage = false,
   draft,
+  isComposerDisabled = false,
   selectedModelValue,
+  managedGeneralMode = false,
+  quotaItems = [],
   translationTargetLanguage,
   modelOptions,
   targetLanguageOptions,
   pendingImageAttachments,
+  imageEditorItem = null,
+  imageEditorCounter = null,
   quotedMessage = null,
   highlightedMessageId = null,
   editingMessageId = null,
@@ -197,6 +235,8 @@ export const AiAssistantWorkspaceView = ({
   onEditViewerImage,
   onDeleteViewerImage,
   onAddViewerImageToInput,
+  onCloseImageEditor,
+  onSaveEditedImage,
   onCopyMessageOrSelection,
   onCopyMessageContent,
   onQuoteAssistantMessage,
@@ -216,27 +256,84 @@ export const AiAssistantWorkspaceView = ({
   const canUseQuote = enableQuote && !isTranslationMode;
   const canUseEdit = enableEdit && !isTranslationMode;
   const canUseRegenerate = enableRegenerate && !isTranslationMode;
+  const canInteractWithComposer = !isComposerDisabled;
+  const effectiveMode = imageEditorItem ? "image" : mode;
+  const [isImageEditorDirty, setIsImageEditorDirty] = useState(false);
+  const hasLiveElapsedMessage = useMemo(
+    () =>
+      messages.some(
+        (message) =>
+          message.role === "assistant" &&
+          currentAssistantRun?.assistantMessageId === message.id &&
+          (message.status === "pending" || message.status === "streaming"),
+      ),
+    [currentAssistantRun?.assistantMessageId, messages],
+  );
+  const [elapsedNow, setElapsedNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!hasLiveElapsedMessage) {
+      return undefined;
+    }
+
+    setElapsedNow(Date.now());
+    const timer = window.setInterval(() => {
+      setElapsedNow(Date.now());
+    }, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [hasLiveElapsedMessage]);
+
+  useEffect(() => {
+    setIsImageEditorDirty(false);
+  }, [imageEditorItem?.key]);
+
+  const closeImageEditor = () => {
+    if (
+      isImageEditorDirty &&
+      !window.confirm(t("aiAssistant.imageEditor.unsavedChanges"))
+    ) {
+      return;
+    }
+    setIsImageEditorDirty(false);
+    onCloseImageEditor?.();
+  };
+
+  const saveEditedImage = async (file: File) => {
+    if (!imageEditorItem || !onSaveEditedImage) return false;
+    const saved = await onSaveEditedImage(imageEditorItem, file);
+    if (saved === false) return false;
+    setIsImageEditorDirty(false);
+    return true;
+  };
 
   const composerField = (
     <div
-      className="ai-assistant-composer__field"
-      onClick={() => composerInputRef.current?.focus()}
+      className={`ai-assistant-composer__field${
+        isComposerDisabled ? " is-disabled" : ""
+      }`}
+      onClick={() => {
+        if (canInteractWithComposer) {
+          composerInputRef.current?.focus();
+        }
+      }}
     >
       <TextArea
         ref={composerInputRef as RefObject<TextAreaRef>}
         value={draft}
+        disabled={isComposerDisabled}
         autoSize={{ minRows: 2, maxRows: 4 }}
         placeholder={
           isTranslationMode
             ? t("translationAgent.sourcePlaceholder")
-            : mode === "image"
+            : effectiveMode === "image"
               ? t("aiAssistant.chat.imagePlaceholder")
               : t("aiAssistant.page.composer.placeholder")
         }
         onChange={(event) => onDraftChange(event.target.value)}
         onPaste={onComposerPaste}
         onPressEnter={(event) => {
-          if (!event.shiftKey) {
+          if (!event.shiftKey && canInteractWithComposer) {
             event.preventDefault();
             void onSubmitPrompt();
           }
@@ -251,7 +348,46 @@ export const AiAssistantWorkspaceView = ({
       <div className="ai-assistant-workspace__halo ai-assistant-workspace__halo--bottom" />
 
       <div className="ai-assistant-overview">
-        {hasMessages ? (
+        {imageEditorItem ? (
+          <section
+            className="ai-assistant-image-edit-page"
+            aria-label={t("aiAssistant.imageEditor.title")}
+          >
+            <div className="ai-assistant-image-edit-page__topbar">
+              <div className="ai-assistant-image-edit-page__meta">
+                <span className="ai-assistant-image-edit-page__file-icon">
+                  <FileImageOutlined />
+                </span>
+                <strong>{imageEditorItem.fileName}</strong>
+                {imageEditorCounter ? <span>{imageEditorCounter}</span> : null}
+              </div>
+              <button
+                type="button"
+                className="ai-assistant-image-edit-page__close"
+                onClick={closeImageEditor}
+                aria-label={t("common.actions.close")}
+                title={t("common.actions.close")}
+              >
+                <CloseOutlined />
+              </button>
+            </div>
+            <Suspense
+              fallback={
+                <div className="ai-assistant-image-edit-page__loading">
+                  {t("aiAssistant.imageEditor.loading")}
+                </div>
+              }
+            >
+              <AiImageMarkupEditor
+                src={imageEditorItem.src}
+                fileName={imageEditorItem.fileName}
+                onCancel={closeImageEditor}
+                onDirtyChange={setIsImageEditorDirty}
+                onSave={saveEditedImage}
+              />
+            </Suspense>
+          </section>
+        ) : hasMessages ? (
           <>
             <section
               ref={messageListRef as RefObject<HTMLElement>}
@@ -277,6 +413,33 @@ export const AiAssistantWorkspaceView = ({
                   isPending &&
                   !content &&
                   (item.status === "pending" || item.status === "streaming");
+                const isRunningAssistantMessage =
+                  item.role === "assistant" &&
+                  isPending &&
+                  (item.status === "pending" || item.status === "streaming");
+                const runningElapsed = isRunningAssistantMessage
+                  ? formatRunningElapsed(item.created_at, elapsedNow)
+                  : null;
+                const completedElapsed =
+                  item.role === "assistant" &&
+                  !isRunningAssistantMessage &&
+                  (item.status === "completed" ||
+                    item.status === "failed" ||
+                    item.status === "cancelled")
+                    ? formatRunningElapsed(
+                        item.created_at,
+                        new Date(item.updated_at).getTime(),
+                      )
+                    : null;
+                const messageElapsed = runningElapsed || completedElapsed;
+                const messageElapsedLabel = messageElapsed
+                  ? t(
+                      runningElapsed
+                        ? "aiAssistant.chat.elapsed"
+                        : "aiAssistant.chat.elapsedTotal",
+                      { time: messageElapsed },
+                    )
+                  : "";
                 const waitingMode =
                   item.status === "pending" ? "image" : "text";
                 const waitingLabel = isTranslationMode
@@ -381,7 +544,11 @@ export const AiAssistantWorkspaceView = ({
                         <button
                           type="button"
                           className="ai-assistant-generated-image-button"
-                          onClick={() => onImagePreview(viewerItem)}
+                          onClick={() =>
+                            onEditViewerImage
+                              ? onEditViewerImage(viewerItem)
+                              : onImagePreview(viewerItem)
+                          }
                           aria-label={imageAlt}
                         >
                           <img
@@ -446,6 +613,19 @@ export const AiAssistantWorkspaceView = ({
                         <span key={asset.id}>{imageButton}</span>
                       );
                     })}
+                    {messageElapsed ? (
+                      <span
+                        className={`ai-assistant-message__elapsed${
+                          runningElapsed
+                            ? " ai-assistant-message__elapsed--running"
+                            : ""
+                        }`}
+                        aria-label={messageElapsedLabel}
+                        title={messageElapsedLabel}
+                      >
+                        {messageElapsed}
+                      </span>
+                    ) : null}
                   </div>
                 );
 
@@ -702,6 +882,7 @@ export const AiAssistantWorkspaceView = ({
             type="file"
             accept="image/*"
             multiple
+            disabled={isComposerDisabled}
             onChange={onAttachmentInputChange}
           />
           {quotedMessage && canUseQuote ? (
@@ -775,7 +956,11 @@ export const AiAssistantWorkspaceView = ({
                     <button
                       type="button"
                       className="ai-assistant-composer__attachment-preview"
-                      onClick={() => onImagePreview(viewerItem)}
+                      onClick={() =>
+                        onEditViewerImage
+                          ? onEditViewerImage(viewerItem)
+                          : onImagePreview(viewerItem)
+                      }
                       aria-label={attachment.fileName}
                     >
                       <img
@@ -786,7 +971,11 @@ export const AiAssistantWorkspaceView = ({
                     <button
                       type="button"
                       className="ai-assistant-composer__attachment-copy"
-                      onClick={() => onImagePreview(viewerItem)}
+                      onClick={() =>
+                        onEditViewerImage
+                          ? onEditViewerImage(viewerItem)
+                          : onImagePreview(viewerItem)
+                      }
                       aria-label={attachment.fileName}
                     >
                       <strong>{attachment.fileName}</strong>
@@ -870,6 +1059,7 @@ export const AiAssistantWorkspaceView = ({
                   <button
                     type="button"
                     className="ai-assistant-composer__tool"
+                    disabled={isComposerDisabled}
                     onClick={
                       item.key === "attach"
                         ? () => attachmentInputRef.current?.click()
@@ -885,7 +1075,7 @@ export const AiAssistantWorkspaceView = ({
               ))}
             </div>
 
-            {!isTranslationMode ? (
+            {!isTranslationMode && !managedGeneralMode ? (
               <div className="ai-assistant-model-strip">
                 <Select
                   className="ai-assistant-model-strip__select ai-assistant-model-strip__select--model"
@@ -894,7 +1084,9 @@ export const AiAssistantWorkspaceView = ({
                   optionLabelProp="label"
                   popupMatchSelectWidth={false}
                   options={modelOptions}
-                  popupClassName="ai-assistant-model-dropdown"
+                  classNames={{
+                    popup: { root: "ai-assistant-model-dropdown" },
+                  }}
                   filterOption={(input, option) => {
                     const keyword = input.toLowerCase();
                     const searchLabel = String(
@@ -910,6 +1102,7 @@ export const AiAssistantWorkspaceView = ({
                       providerName.includes(keyword)
                     );
                   }}
+                  disabled={isComposerDisabled}
                   onChange={(_, option) => {
                     const selectedOption = Array.isArray(option)
                       ? option[0]
@@ -924,7 +1117,7 @@ export const AiAssistantWorkspaceView = ({
                   }}
                 />
               </div>
-            ) : (
+            ) : isTranslationMode ? (
               <div className="ai-assistant-model-strip ai-assistant-language-strip">
                 <span
                   className="ai-assistant-model-strip__icon"
@@ -938,16 +1131,40 @@ export const AiAssistantWorkspaceView = ({
                   optionLabelProp="label"
                   popupMatchSelectWidth={false}
                   options={targetLanguageOptions}
-                  popupClassName="ai-assistant-model-dropdown"
+                  classNames={{
+                    popup: { root: "ai-assistant-model-dropdown" },
+                  }}
                   aria-label={t("translationAgent.targetLanguage")}
                   onChange={(value) => {
                     onTranslationTargetChange(
                       value as TranslationTargetLanguage,
                     );
                   }}
+                  disabled={isComposerDisabled}
                 />
               </div>
-            )}
+            ) : null}
+
+            {managedGeneralMode && quotaItems.length > 0 ? (
+              <div
+                className="ai-assistant-quota-strip"
+                aria-label={t("aiAssistant.quota.label")}
+              >
+                {quotaItems.map((quota) => (
+                  <span
+                    key={quota.key}
+                    className={`ai-assistant-quota-chip${
+                      quota.remaining <= 0 ? " is-empty" : ""
+                    }`}
+                  >
+                    <span>{quota.label}</span>
+                    <strong>
+                      {quota.remaining}/{quota.limit}
+                    </strong>
+                  </span>
+                ))}
+              </div>
+            ) : null}
 
             <div className="ai-assistant-composer__actions">
               {currentStreamingStatus === "streaming" ||
@@ -955,6 +1172,7 @@ export const AiAssistantWorkspaceView = ({
                 <button
                   type="button"
                   className="ai-assistant-composer__send is-danger"
+                  disabled={isComposerDisabled}
                   onClick={() => void onStopStream()}
                   aria-label={t("common.actions.stop")}
                 >
@@ -965,6 +1183,7 @@ export const AiAssistantWorkspaceView = ({
                 <button
                   type="button"
                   className="ai-assistant-composer__send ai-assistant-composer__send--submit"
+                  disabled={isComposerDisabled}
                   onClick={() => void onSubmitPrompt()}
                   aria-label={
                     isTranslationMode

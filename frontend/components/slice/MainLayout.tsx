@@ -29,6 +29,7 @@ import {
   getRoutesByNavScope,
   type AppRoute,
 } from "../../router";
+import { lanWorkspaceApi } from "../../api";
 import { processMenuRoutes } from "../../common/utils/slice/routeUtils";
 import {
   useAuthStore,
@@ -37,7 +38,6 @@ import {
   useGlobalStore,
   useWorkspaceStore,
 } from "../../stores";
-import { authApi } from "../../api";
 import config from "../../../config";
 import { CustomTitleBar } from "./CustomTitleBar";
 import { NotificationDropdown } from "./NotificationDropdown";
@@ -46,6 +46,7 @@ import { UnreadMessageDock } from "./UnreadMessageDock";
 import { GlobalAIAssistant } from "./GlobalAIAssistant";
 import { rendererIpc } from "../../ipc";
 import {
+  clearAuthSnapshotForProfile,
   persistActiveAuthToCurrentServer,
   restoreAuthSnapshotForProfile,
 } from "../../common/utils/slice/serverSession";
@@ -131,6 +132,8 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
     shellLocation.pathname.startsWith(`${config.routeKeys.aiAssistant.path}/`);
   const isSettingsRoute =
     shellLocation.pathname === config.routeKeys.settings.path;
+  const isProfileRoute =
+    shellLocation.pathname === config.routeKeys.profile.path;
   const isChatWorkspaceRoute = shellLocation.pathname.startsWith(
     config.routeKeys.myChat.path,
   );
@@ -138,6 +141,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
     isToolsRoute ||
     isAIAssistantRoute ||
     isSettingsRoute ||
+    isProfileRoute ||
     isChatWorkspaceRoute;
   const navigate = useNavigate();
   const requireAuth = config.appConfig.requireAuth;
@@ -146,6 +150,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
   const isLoggedIn = useAuthStore((state) => state.isLoggedIn);
   const userInfo = useAuthStore((state) => state.userInfo);
   const logout = useAuthStore((state) => state.logout);
+  const getAvatarUrl = useAuthStore((state) => state.getAvatarUrl);
   const serverProfiles = useBackendServerStore((state) => state.profiles);
   const activeServerProfileId = useBackendServerStore(
     (state) => state.activeServerProfileId,
@@ -249,7 +254,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
     const fetchAvatar = async () => {
       if (!requireAuth || !isLoggedIn || !userInfo) return;
       try {
-        const url = await authApi.getAvatarApi();
+        const url = await getAvatarUrl();
         setAvatarUrl(url);
       } catch (error) {
         console.error("Failed to load avatar in layout:", error);
@@ -257,7 +262,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
     };
 
     void fetchAvatar();
-  }, [isLoggedIn, requireAuth, userInfo]);
+  }, [getAvatarUrl, isLoggedIn, requireAuth, userInfo]);
 
   const processedRoutes = useMemo(() => {
     const allowedRouteKeys = userInfo?.allowed_route_keys || [];
@@ -453,7 +458,6 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
       }
 
       await persistActiveAuthToCurrentServer();
-      useChatStore.getState().disconnectWebSocket();
 
       if (targetProfile?.mode === "remote") {
         const reachability = await useBackendServerStore
@@ -470,8 +474,34 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
           );
           return;
         }
+        const identity = await lanWorkspaceApi.identity(
+          `http://${targetProfile.host}:${targetProfile.port}`,
+        );
+        if (
+          targetProfile.workspaceFingerprint &&
+          targetProfile.workspaceFingerprint !== identity.fingerprint
+        ) {
+          await clearAuthSnapshotForProfile(targetProfile.id);
+          await useBackendServerStore.getState().saveServerProfile({
+            ...targetProfile,
+            workspaceInstanceId: identity.workspaceInstanceId,
+            workspaceFingerprint: identity.fingerprint,
+            trustedAt: new Date().toISOString(),
+            lastVerifiedAt: new Date().toISOString(),
+          });
+          message.error("工作台身份已变化，请重新确认连接后登录");
+          return;
+        }
+        await useBackendServerStore.getState().saveServerProfile({
+          ...targetProfile,
+          workspaceInstanceId: identity.workspaceInstanceId,
+          workspaceFingerprint: identity.fingerprint,
+          trustedAt: targetProfile.trustedAt || new Date().toISOString(),
+          lastVerifiedAt: new Date().toISOString(),
+        });
       }
 
+      useChatStore.getState().disconnectWebSocket();
       const activated = await activateServerProfile(profileId);
       const token = activated
         ? await restoreAuthSnapshotForProfile(activated.id)
@@ -1100,6 +1130,9 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
                               "translation";
                           const isChatChild =
                             child.key === config.routeKeys.aiAssistantChat.key;
+                          const isImagesChild =
+                            child.key ===
+                            config.routeKeys.aiAssistantImages.key;
                           const isTranslationChild =
                             child.key ===
                             config.routeKeys.aiAssistantTranslation.key;
@@ -1111,6 +1144,9 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
                                 location.pathname ===
                                   config.routeKeys.aiAssistantChat.path) &&
                               !isLegacyTranslationMode) ||
+                            (isImagesChild &&
+                              location.pathname ===
+                                config.routeKeys.aiAssistantImages.path) ||
                             (isTranslationChild && isLegacyTranslationMode);
 
                           return {

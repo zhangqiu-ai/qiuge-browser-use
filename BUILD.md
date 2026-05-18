@@ -2,6 +2,17 @@
 
 本文档说明如何构建和打包集成了 Node.js 后端服务器的 Electron 应用。
 
+## Windows 发布通道
+
+Windows 安装包发布优先使用 GitHub Actions 自动执行：`.github/workflows/windows-installer.yml` 会在推送 `v*` 标签时运行，使用 `windows-latest` 构建 NSIS 安装包，上传构建产物到 GitHub Actions artifact，并通过 `npm run release:r2:upload` 上传到 Cloudflare R2 bucket 根目录。
+
+GitHub 仓库需要配置以下 repository secrets：
+
+- `CLOUDFLARE_ACCOUNT_ID`
+- `CLOUDFLARE_API_TOKEN`
+
+手动调试仍可在 Windows 机器执行 `npm run electron:build:win`，但正式发布不应在 macOS 上产出 Windows 安装包。
+
 ## 架构说明
 
 本应用采用 Electron + Node.js 后端的架构：
@@ -49,6 +60,8 @@ npm run electron:build:mac
 # 仅打包 Windows 安装包（建议在 Windows 机器上执行）
 npm run electron:build:win
 ```
+
+正式发布时，Windows 安装包由 GitHub Actions 的 `Windows Installer` 工作流生成并上传到 R2；本地命令主要用于 Windows 环境下排查打包问题。
 
 打包步骤详解：
 
@@ -380,14 +393,19 @@ npm run electron:build
   "build": {
     "publish": {
       "provider": "generic",
-      "url": "http://your-update-server.com/updates"
+      "url": "https://download.qiugeapp.zhangqiu.pro/"
     }
   }
 }
 ```
 
-发布应用内更新时，需要把同一次 `electron-builder` 产出的安装包、`latest.yml` 和对应
-blockmap 文件一起上传到该 generic 目录。客户端会在启动后和运行中定时读取
+发布应用内更新时，只发布 Windows NSIS 产物。先运行 `npm run electron:build:win`
+生成 `dist_electron/QiuGe-Helper-Setup-<version>.exe`、`latest.yml` 和对应
+`.exe.blockmap`，再运行 `npm run release:r2:upload` 上传到 Cloudflare R2。
+上传脚本会先上传安装包和 blockmap，最后上传 `latest.yml`，避免客户端读取到不完整
+发布。上传成功后脚本还会清理同一 R2 前缀下的旧版安装包和 blockmap，默认只保留
+最近 1 个版本；可通过 `QIUGE_R2_RELEASE_KEEP_VERSIONS` 调整保留数量，或通过
+`QIUGE_R2_RELEASE_PRUNE_OLD=false` 禁用清理。客户端会在启动后和运行中定时读取
 `latest.yml`，下载完成后再提示用户确认安装。
 
 ## 相关文档

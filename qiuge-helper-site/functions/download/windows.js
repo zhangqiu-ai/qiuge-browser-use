@@ -1,4 +1,4 @@
-const downloadBaseUrl = "http://47.116.21.233:9000/qiuge-helper";
+const downloadBaseUrl = "https://download.qiugeapp.zhangqiu.pro";
 
 function escapeHtml(value) {
   return value
@@ -31,6 +31,8 @@ export async function onRequest(context) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>正在下载 QiuGe Helper</title>
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="googlebot" content="noindex, nofollow, noarchive">
   <style>
     :root {
       color-scheme: light;
@@ -147,6 +149,7 @@ export async function onRequest(context) {
       headers: {
         "cache-control": "public, max-age=300",
         "content-type": "text/html; charset=utf-8",
+        "x-robots-tag": "noindex, nofollow, noarchive",
       },
     },
   );

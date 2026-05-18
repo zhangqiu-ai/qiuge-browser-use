@@ -60,9 +60,12 @@ import {
 } from "@ant-design/icons";
 import { useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { cloudAuthApi, type CloudQuotaSnapshot } from "../../api";
 import { rendererIpc } from "../../ipc";
 import { fileAssistantIpc } from "../../ipc/fileAssistantIpc";
-import { useToolsStore } from "../../stores";
+import { useAuthStore, useToolsStore } from "../../stores";
+import { UiButton, UiInput, UiModal } from "../../components/ui";
+import type { DailyQuotaBucketKey } from "../../../shared/ai/quota";
 import type {
   CopyLocalEntriesResult,
   FileAssistantSessionRestoreResult,
@@ -78,6 +81,9 @@ import type {
   FileAssistantColumnKey,
   FileAssistantConnectionResult,
   FileAssistantGroup,
+  FileAssistantQuotaContext,
+  FileAssistantColumnWidths,
+  FileAssistantTransferQuotaSnapshot,
   FileAssistantSite,
   FileEntryKind,
   LocalDriveItem,
@@ -160,10 +166,85 @@ const FILE_TABLE_COLUMN_LIMITS: Record<
   FileAssistantColumnKey,
   { min: number; max: number }
 > = {
-  name: { min: 180, max: 720 },
-  type: { min: 76, max: 160 },
-  modifiedAt: { min: 148, max: 280 },
-  size: { min: 72, max: 160 },
+  name: { min: 160, max: 720 },
+  type: { min: 56, max: 96 },
+  modifiedAt: { min: 132, max: 220 },
+  size: { min: 76, max: 120 },
+};
+
+const FILE_TABLE_COLUMN_SHRINK_PRIORITY: FileAssistantColumnKey[] = [
+  "type",
+  "modifiedAt",
+  "name",
+  "size",
+];
+
+const FILE_TABLE_COLUMN_GROW_PRIORITY: FileAssistantColumnKey[] = [
+  "name",
+  "modifiedAt",
+  "size",
+  "type",
+];
+
+const getFileTableWidthTotal = (widths: FileAssistantColumnWidths) =>
+  FILE_TABLE_COLUMNS.reduce((total, column) => total + widths[column], 0);
+
+const clampFileTableColumnWidth = (
+  column: FileAssistantColumnKey,
+  width: number,
+) => {
+  const limits = FILE_TABLE_COLUMN_LIMITS[column];
+  return Math.min(limits.max, Math.max(limits.min, width));
+};
+
+const getAdaptiveFileTableColumnWidths = (
+  preferredWidths: FileAssistantColumnWidths,
+  availableWidth: number,
+): FileAssistantColumnWidths => {
+  const widths = FILE_TABLE_COLUMNS.reduce(
+    (nextWidths, column) => ({
+      ...nextWidths,
+      [column]: clampFileTableColumnWidth(column, preferredWidths[column]),
+    }),
+    {} as FileAssistantColumnWidths,
+  );
+
+  if (!Number.isFinite(availableWidth) || availableWidth <= 0) {
+    return widths;
+  }
+
+  const minTotal = FILE_TABLE_COLUMNS.reduce(
+    (total, column) => total + FILE_TABLE_COLUMN_LIMITS[column].min,
+    0,
+  );
+  const targetWidth = Math.max(minTotal, Math.floor(availableWidth));
+  let delta = getFileTableWidthTotal(widths) - targetWidth;
+
+  if (delta > 0) {
+    for (const column of FILE_TABLE_COLUMN_SHRINK_PRIORITY) {
+      const shrinkBy = Math.min(
+        delta,
+        widths[column] - FILE_TABLE_COLUMN_LIMITS[column].min,
+      );
+      widths[column] -= shrinkBy;
+      delta -= shrinkBy;
+      if (delta <= 0) break;
+    }
+    return widths;
+  }
+
+  delta = targetWidth - getFileTableWidthTotal(widths);
+  for (const column of FILE_TABLE_COLUMN_GROW_PRIORITY) {
+    const growBy = Math.min(
+      delta,
+      FILE_TABLE_COLUMN_LIMITS[column].max - widths[column],
+    );
+    widths[column] += growBy;
+    delta -= growBy;
+    if (delta <= 0) break;
+  }
+
+  return widths;
 };
 
 const LOCAL_PANEL_AUTO_REFRESH_INTERVAL_MS = 4000;
@@ -397,14 +478,26 @@ type FileSyncDiffMaps = {
 };
 type TransferAnimationSummary = {
   direction: TransferQueueItem["direction"];
-  rootItemId: string;
+  phase: "preparing" | "running";
+  rootItemId?: string;
   count: number;
   progress: number;
   transferredBytes: number;
   totalBytes?: number;
 };
+type PendingTransferFeedback = {
+  id: string;
+  direction: TransferQueueItem["direction"];
+  count: number;
+  createdAt: string;
+};
 
 const FILE_SYNC_DIFF_TOLERANCE_MS = 60 * 1000;
+
+const createTransferFeedbackId = () =>
+  typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `transfer-feedback-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
 const parseEntryModifiedAt = (value?: string) => {
   if (!value) {
@@ -555,18 +648,47 @@ const getTransferRootItem = (
   return rootItem;
 };
 
+const countCompletedTransferFilesForRoot = (
+  rootItem: TransferQueueItem,
+  queueItems: TransferQueueItem[],
+  itemById: Map<string, TransferQueueItem>,
+) => {
+  if (rootItem.itemType === "file") {
+    return rootItem.status === "completed" ? 1 : 0;
+  }
+
+  return queueItems.filter((item) => {
+    if (item.itemType !== "file" || item.status !== "completed") {
+      return false;
+    }
+    return getTransferRootItem(item, itemById).id === rootItem.id;
+  }).length;
+};
+
 const buildTransferAnimationSummary = (
   queueItems: TransferQueueItem[],
+  pendingFeedback?: PendingTransferFeedback | null,
 ): TransferAnimationSummary | null => {
   const itemById = new Map(queueItems.map((item) => [item.id, item] as const));
   const runningItems = queueItems.filter((item) => item.status === "running");
+  const pendingItems = queueItems.filter((item) => item.status === "pending");
+  const activeItems = runningItems.length ? runningItems : pendingItems;
 
-  if (!runningItems.length) {
-    return null;
+  if (!activeItems.length) {
+    if (!pendingFeedback) {
+      return null;
+    }
+    return {
+      direction: pendingFeedback.direction,
+      phase: "preparing",
+      count: pendingFeedback.count,
+      progress: 0,
+      transferredBytes: 0,
+    };
   }
 
   const rootById = new Map<string, TransferQueueItem>();
-  runningItems.forEach((item) => {
+  activeItems.forEach((item) => {
     const rootItem = getTransferRootItem(item, itemById);
     rootById.set(rootItem.id, rootItem);
   });
@@ -611,6 +733,7 @@ const buildTransferAnimationSummary = (
 
   return {
     direction: activeRoot.direction,
+    phase: runningItems.length ? "running" : "preparing",
     rootItemId: activeRoot.id,
     count: Math.max(1, activeRoots.length),
     progress,
@@ -790,6 +913,27 @@ const isSupportedTool = (value: string | null): value is ToolKey =>
 
 const resolveToolFromSearchParam = (value: string | null): ToolKey =>
   isSupportedTool(value) ? value : "file-assistant";
+
+const lanQuotaKeys: DailyQuotaBucketKey[] = ["lan_upload", "lan_download"];
+
+const quotaLimitMapFromSnapshots = (
+  quotas: Array<CloudQuotaSnapshot | FileAssistantTransferQuotaSnapshot>,
+): FileAssistantQuotaContext["limits"] =>
+  Object.fromEntries(
+    quotas
+      .filter((quota) => lanQuotaKeys.includes(quota.key))
+      .map((quota) => [quota.key, quota.limit]),
+  ) as FileAssistantQuotaContext["limits"];
+
+const findLanQuota = (
+  quotas: FileAssistantTransferQuotaSnapshot[],
+  key: DailyQuotaBucketKey,
+) => quotas.find((quota) => quota.key === key);
+
+const makeCompletedLanQuotaEventId = (
+  key: DailyQuotaBucketKey,
+  transferId: string,
+) => `${key}-completed-${transferId}`;
 
 const normalizeSearchTokens = (keyword: string) =>
   keyword.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -1176,6 +1320,10 @@ type TransferConflictPromptState = {
   remainingCount: number;
 };
 
+type RemoteDeletePromptState = {
+  entries: Array<Pick<RemoteEntry, "path" | "kind">>;
+};
+
 const getInlineRenameSelectionEnd = (name: string, kind?: FileEntryKind) => {
   if (!kind || kind === "directory") {
     return name.length;
@@ -1265,6 +1413,9 @@ const dataTransferHasType = (dataTransfer: DataTransfer, mimeType: string) =>
 export const Tools = () => {
   const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const cloudToken = useAuthStore((state) => state.cloudToken);
+  const userInfo = useAuthStore((state) => state.userInfo);
+  const cloudAccountId = userInfo?.account_id || userInfo?.id || "local";
   const queuePollerRef = useRef<number | null>(null);
   const previousQueueStateRef = useRef<
     Record<string, { status: TransferQueueItem["status"]; progress: number }>
@@ -1383,6 +1534,16 @@ export const Tools = () => {
     local: { column: "name", direction: "asc" },
     remote: { column: "name", direction: "asc" },
   });
+  const [filePanelBodyWidths, setFilePanelBodyWidths] = useState<
+    Record<FilePanelKey, number>
+  >({
+    local: 0,
+    remote: 0,
+  });
+  const [resizingFileColumn, setResizingFileColumn] = useState<{
+    target: FilePanelKey;
+    column: FileAssistantColumnKey;
+  } | null>(null);
   const [selectedLocalEntries, setSelectedLocalEntries] = useState<
     LocalEntry[]
   >([]);
@@ -1400,6 +1561,14 @@ export const Tools = () => {
     null,
   );
   const [queueItems, setQueueItems] = useState<TransferQueueItem[]>([]);
+  const [pendingTransferFeedback, setPendingTransferFeedback] =
+    useState<PendingTransferFeedback | null>(null);
+  const [lanQuota, setLanQuota] = useState<
+    FileAssistantTransferQuotaSnapshot[]
+  >([]);
+  const [lanQuotaLimits, setLanQuotaLimits] =
+    useState<FileAssistantQuotaContext["limits"]>();
+  const lanQuotaLimitsRef = useRef<FileAssistantQuotaContext["limits"]>();
   const [localBackStack, setLocalBackStack] = useState<string[]>([]);
   const [localForwardStack, setLocalForwardStack] = useState<string[]>([]);
   const [remoteBackStack, setRemoteBackStack] = useState<string[]>([]);
@@ -1430,6 +1599,12 @@ export const Tools = () => {
     useState<SyncBrowsePromptState | null>(null);
   const [transferConflictPrompt, setTransferConflictPrompt] =
     useState<TransferConflictPromptState | null>(null);
+  const [remoteDeletePrompt, setRemoteDeletePrompt] =
+    useState<RemoteDeletePromptState | null>(null);
+  const [remoteDeleteConfirmationText, setRemoteDeleteConfirmationText] =
+    useState("");
+  const [isRemoteDeleteSubmitting, setIsRemoteDeleteSubmitting] =
+    useState(false);
   const [previewPayload, setPreviewPayload] =
     useState<FilePreviewPayload | null>(null);
   const [isPreviewPayloadLoading, setIsPreviewPayloadLoading] = useState(false);
@@ -1493,6 +1668,10 @@ export const Tools = () => {
     [],
   );
   const isSyncBrowseEnabled = lanAssistantSyncBrowseEnabled;
+
+  useEffect(() => {
+    lanQuotaLimitsRef.current = lanQuotaLimits;
+  }, [lanQuotaLimits]);
 
   useEffect(() => {
     setSyncBrowseShortcutError(null);
@@ -1785,10 +1964,22 @@ export const Tools = () => {
   const transferAnimationSummary = useMemo(
     () =>
       activeTool === "lan-assistant"
-        ? buildTransferAnimationSummary(queueItems)
+        ? buildTransferAnimationSummary(queueItems, pendingTransferFeedback)
         : null,
-    [activeTool, queueItems],
+    [activeTool, pendingTransferFeedback, queueItems],
   );
+  const lanQuotaBadges = useMemo(
+    () =>
+      lanQuotaKeys
+        .map((key) => findLanQuota(lanQuota, key))
+        .filter(Boolean) as FileAssistantTransferQuotaSnapshot[],
+    [lanQuota],
+  );
+  const remoteDeleteConfirmKeyword = t(
+    "tools.fileAssistant.messages.confirmRemoteDeleteKeyword",
+  );
+  const canConfirmRemoteDelete =
+    remoteDeleteConfirmationText.trim() === remoteDeleteConfirmKeyword;
 
   const filteredFavorites = useMemo(
     () =>
@@ -2106,14 +2297,6 @@ export const Tools = () => {
     [],
   );
 
-  const clampColumnWidth = useCallback(
-    (column: FileAssistantColumnKey, width: number) => {
-      const limits = FILE_TABLE_COLUMN_LIMITS[column];
-      return Math.min(limits.max, Math.max(limits.min, width));
-    },
-    [],
-  );
-
   const handleFavoritesResizeStart = useCallback(
     (event: MouseEvent<HTMLDivElement>) => {
       event.preventDefault();
@@ -2176,6 +2359,15 @@ export const Tools = () => {
       window.addEventListener("mouseup", handleMouseUp);
     },
     [clampLanPaneRatio, setLanAssistantPaneRatio],
+  );
+
+  const handleLanResizeReset = useCallback(
+    (event: MouseEvent<HTMLDivElement>) => {
+      event.preventDefault();
+      event.stopPropagation();
+      setLanAssistantPaneRatio(0.5);
+    },
+    [setLanAssistantPaneRatio],
   );
 
   const favoriteWorkspaceStyle = useMemo(
@@ -2404,20 +2596,78 @@ export const Tools = () => {
     }
   }, [isWindowsPlatform, loadLocalDrives]);
 
+  useEffect(() => {
+    const updatePanelWidth = (
+      target: FilePanelKey,
+      node: HTMLDivElement | null,
+    ) => {
+      if (!node) return;
+      const nextWidth = Math.floor(node.clientWidth);
+      setFilePanelBodyWidths((current) =>
+        current[target] === nextWidth
+          ? current
+          : { ...current, [target]: nextWidth },
+      );
+    };
+
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver((entries) => {
+            setFilePanelBodyWidths((current) => {
+              let next = current;
+
+              for (const entry of entries) {
+                const target = (entry.target as HTMLElement).dataset
+                  .filePanelTarget as FilePanelKey | undefined;
+                if (!target) continue;
+
+                const nextWidth = Math.floor(entry.contentRect.width);
+                if (current[target] === nextWidth) continue;
+
+                if (next === current) {
+                  next = { ...current };
+                }
+                next[target] = nextWidth;
+              }
+
+              return next;
+            });
+          });
+
+    const panels: Array<[FilePanelKey, HTMLDivElement | null]> = [
+      ["local", localPanelBodyRef.current],
+      ["remote", remotePanelBodyRef.current],
+    ];
+
+    panels.forEach(([target, node]) => {
+      if (!node) return;
+      node.dataset.filePanelTarget = target;
+      updatePanelWidth(target, node);
+      if (observer) {
+        observer.observe(node);
+      }
+    });
+
+    return () => observer?.disconnect();
+  }, [activeTool]);
+
   const handleColumnResizeStart = useCallback(
     (
       target: "local" | "remote",
       column: FileAssistantColumnKey,
       event: MouseEvent<HTMLSpanElement>,
+      currentWidth: number,
     ) => {
       event.preventDefault();
       event.stopPropagation();
+      setResizingFileColumn({ target, column });
 
       const startX = event.clientX;
-      const startWidth = fileAssistantColumnWidths[target][column];
+      const startWidth = currentWidth;
 
       const handleMouseMove = (moveEvent: globalThis.MouseEvent) => {
-        const nextWidth = clampColumnWidth(
+        const nextWidth = clampFileTableColumnWidth(
           column,
           startWidth + (moveEvent.clientX - startX),
         );
@@ -2425,6 +2675,7 @@ export const Tools = () => {
       };
 
       const handleMouseUp = () => {
+        setResizingFileColumn(null);
         window.removeEventListener("mousemove", handleMouseMove);
         window.removeEventListener("mouseup", handleMouseUp);
       };
@@ -2432,7 +2683,7 @@ export const Tools = () => {
       window.addEventListener("mousemove", handleMouseMove);
       window.addEventListener("mouseup", handleMouseUp);
     },
-    [clampColumnWidth, fileAssistantColumnWidths, setFileAssistantColumnWidth],
+    [setFileAssistantColumnWidth],
   );
 
   const handleFilePanelSort = useCallback(
@@ -2483,6 +2734,105 @@ export const Tools = () => {
       console.error("Failed to load file assistant queue:", error);
     }
   }, []);
+
+  const loadLocalLanQuota = useCallback(
+    async (limits = lanQuotaLimitsRef.current) => {
+      try {
+        const snapshots = await fileAssistantIpc.getTransferQuota(
+          cloudAccountId,
+          limits,
+        );
+        setLanQuota(snapshots);
+        return snapshots;
+      } catch (error) {
+        console.warn("Failed to load LAN transfer quota:", error);
+        return [];
+      }
+    },
+    [cloudAccountId],
+  );
+
+  const refreshLanQuota = useCallback(async () => {
+    let limits = lanQuotaLimitsRef.current;
+    if (cloudToken) {
+      try {
+        const response = await cloudAuthApi.quota(cloudToken);
+        limits = quotaLimitMapFromSnapshots(response.quotas);
+        setLanQuotaLimits(limits);
+      } catch (error) {
+        console.warn("Failed to sync LAN quota from cloud:", error);
+      }
+    }
+
+    return loadLocalLanQuota(limits);
+  }, [cloudToken, loadLocalLanQuota]);
+
+  const reportCompletedLanQuotaUsage = useCallback(
+    async (
+      quotaKey: DailyQuotaBucketKey,
+      amount: number,
+      sourceEventId: string,
+    ) => {
+      if (!cloudToken || amount <= 0) return;
+
+      try {
+        await cloudAuthApi.reserveQuota(cloudToken, {
+          quotaKey,
+          amount,
+          sourceEventId,
+        });
+      } catch (error) {
+        console.warn("Failed to silently sync completed LAN quota:", error);
+      } finally {
+        void loadLocalLanQuota();
+      }
+    },
+    [cloudToken, loadLocalLanQuota],
+  );
+
+  const buildLanQuotaContext = useCallback(
+    (): FileAssistantQuotaContext => ({
+      accountId: cloudAccountId,
+      limits: lanQuotaLimitsRef.current,
+    }),
+    [cloudAccountId],
+  );
+
+  const startTransferFeedback = useCallback(
+    (direction: TransferQueueItem["direction"], count: number) => {
+      const feedback: PendingTransferFeedback = {
+        id: createTransferFeedbackId(),
+        direction,
+        count: Math.max(1, count),
+        createdAt: new Date().toISOString(),
+      };
+      setPendingTransferFeedback(feedback);
+      return feedback.id;
+    },
+    [],
+  );
+
+  const updateTransferFeedbackCount = useCallback(
+    (feedbackId: string, count: number) => {
+      setPendingTransferFeedback((current) =>
+        current?.id === feedbackId
+          ? { ...current, count: Math.max(1, count) }
+          : current,
+      );
+    },
+    [],
+  );
+
+  const clearTransferFeedback = useCallback((feedbackId: string) => {
+    setPendingTransferFeedback((current) =>
+      current?.id === feedbackId ? null : current,
+    );
+  }, []);
+
+  useEffect(() => {
+    if (activeTool !== "lan-assistant") return;
+    void refreshLanQuota();
+  }, [activeTool, refreshLanQuota]);
 
   const closePreviewSession = useCallback(async () => {
     previewSessionRef.current = null;
@@ -2924,6 +3274,7 @@ export const Tools = () => {
 
   useEffect(() => {
     const previousState = previousQueueStateRef.current;
+    const itemById = new Map(queueItems.map((item) => [item.id, item]));
     const nextState = Object.fromEntries(
       queueItems.map((item) => [
         item.id,
@@ -2954,6 +3305,26 @@ export const Tools = () => {
     });
 
     previousQueueStateRef.current = nextState;
+
+    completedRootItems
+      .filter((item) => {
+        const previous = previousState[item.id];
+        return previous?.status && previous.status !== "completed";
+      })
+      .forEach((item) => {
+        const quotaKey: DailyQuotaBucketKey =
+          item.direction === "upload" ? "lan_upload" : "lan_download";
+        const amount = countCompletedTransferFilesForRoot(
+          item,
+          queueItems,
+          itemById,
+        );
+        void reportCompletedLanQuotaUsage(
+          quotaKey,
+          amount,
+          makeCompletedLanQuotaEventId(quotaKey, item.id),
+        );
+      });
 
     if (!completedRootItems.length || isTransferRefreshRunningRef.current) {
       return;
@@ -2997,6 +3368,7 @@ export const Tools = () => {
     loadLocal,
     loadRemote,
     queueItems,
+    reportCompletedLanQuotaUsage,
   ]);
 
   const handleTrustRequest = useCallback(
@@ -3939,21 +4311,23 @@ export const Tools = () => {
         message.warning(t("tools.fileAssistant.messages.selectEntryFirst"));
         return;
       }
+      if (target === "remote") {
+        setRemoteDeleteConfirmationText("");
+        setRemoteDeletePrompt({
+          entries: selected.map((entry) => ({
+            path: entry.path,
+            kind: entry.kind,
+          })),
+        });
+        return;
+      }
       Modal.confirm({
-        title:
-          target === "remote"
-            ? t("tools.fileAssistant.messages.confirmRemoteDeleteTitle")
-            : t("tools.fileAssistant.actions.delete"),
-        content:
-          target === "remote"
-            ? t("tools.fileAssistant.messages.confirmRemoteDelete", {
-                count: selected.length,
-              })
-            : t("tools.fileAssistant.messages.confirmDelete", {
-                count: selected.length,
-              }),
+        title: t("tools.fileAssistant.actions.delete"),
+        content: t("tools.fileAssistant.messages.confirmDelete", {
+          count: selected.length,
+        }),
         okText: t("common.actions.delete"),
-        okButtonProps: { danger: target === "remote" },
+        okButtonProps: { danger: false },
         cancelText: t("common.actions.cancel"),
         onOk: async () => {
           await fileAssistantIpc.delete(
@@ -3985,6 +4359,43 @@ export const Tools = () => {
       t,
     ],
   );
+
+  const closeRemoteDeletePrompt = useCallback(() => {
+    if (isRemoteDeleteSubmitting) return;
+    setRemoteDeletePrompt(null);
+    setRemoteDeleteConfirmationText("");
+  }, [isRemoteDeleteSubmitting]);
+
+  const confirmRemoteDelete = useCallback(async () => {
+    if (!activeSite || !remoteDeletePrompt || !canConfirmRemoteDelete) {
+      return;
+    }
+
+    setIsRemoteDeleteSubmitting(true);
+    try {
+      await fileAssistantIpc.delete(
+        activeSite.id,
+        "remote",
+        remoteDeletePrompt.entries.map((entry) => ({
+          path: entry.path,
+          kind: entry.kind === "directory" ? "directory" : "file",
+        })),
+      );
+      await loadRemote(remotePathRef.current || undefined);
+      selectionAnchorPathsRef.current.remote = null;
+      setSelectedRemoteEntries([]);
+      setRemoteDeletePrompt(null);
+      setRemoteDeleteConfirmationText("");
+    } catch (error) {
+      message.error(
+        error instanceof Error
+          ? error.message
+          : t("tools.fileAssistant.messages.deleteFailed"),
+      );
+    } finally {
+      setIsRemoteDeleteSubmitting(false);
+    }
+  }, [activeSite, canConfirmRemoteDelete, loadRemote, remoteDeletePrompt, t]);
 
   const resolveTransferConflictResolution = useCallback(
     async (conflicts: TransferConflictEntry[]) => {
@@ -4067,25 +4478,44 @@ export const Tools = () => {
         options?.targetDirectory ||
         localPathRef.current ||
         activeSite.localPath;
-      const inspection = await fileAssistantIpc.inspectDownloadConflicts(
-        activeSite,
-        normalizedEntries,
-        targetDirectory,
+      const feedbackId = startTransferFeedback(
+        "download",
+        normalizedEntries.length,
       );
-      const resolution = await resolveTransferConflictResolution(
-        inspection.conflicts,
-      );
-      if (inspection.conflicts.length > 0 && resolution === null) {
+      try {
+        const inspection = await fileAssistantIpc.inspectDownloadConflicts(
+          activeSite,
+          normalizedEntries,
+          targetDirectory,
+        );
+        updateTransferFeedbackCount(feedbackId, inspection.fileCount);
+        const resolution = await resolveTransferConflictResolution(
+          inspection.conflicts,
+        );
+        if (inspection.conflicts.length > 0 && resolution === null) {
+          clearTransferFeedback(feedbackId);
+          return false;
+        }
+
+        await fileAssistantIpc.enqueueDownloadWithResolution(
+          activeSite,
+          normalizedEntries,
+          targetDirectory,
+          resolution || undefined,
+          buildLanQuotaContext(),
+        );
+        await loadQueue();
+        clearTransferFeedback(feedbackId);
+      } catch (error) {
+        clearTransferFeedback(feedbackId);
+        message.error(
+          error instanceof Error
+            ? error.message
+            : t("tools.fileAssistant.messages.queueFailed"),
+        );
         return false;
       }
-
-      await fileAssistantIpc.enqueueDownloadWithResolution(
-        activeSite,
-        normalizedEntries,
-        targetDirectory,
-        resolution || undefined,
-      );
-      await loadQueue();
+      void loadLocalLanQuota();
       if (!options?.silentSuccess) {
         message.success(t("tools.fileAssistant.messages.queueCreated"));
       }
@@ -4093,10 +4523,15 @@ export const Tools = () => {
     },
     [
       activeSite,
+      buildLanQuotaContext,
+      clearTransferFeedback,
       connectionState?.connected,
+      loadLocalLanQuota,
       loadQueue,
       resolveTransferConflictResolution,
+      startTransferFeedback,
       t,
+      updateTransferFeedbackCount,
     ],
   );
 
@@ -4126,25 +4561,41 @@ export const Tools = () => {
         options?.targetDirectory ||
         remotePathRef.current ||
         activeSite.remotePath;
-      const inspection = await fileAssistantIpc.inspectUploadConflicts(
-        activeSite,
-        sourcePaths,
-        targetDirectory,
-      );
-      const resolution = await resolveTransferConflictResolution(
-        inspection.conflicts,
-      );
-      if (inspection.conflicts.length > 0 && resolution === null) {
+      const feedbackId = startTransferFeedback("upload", sourcePaths.length);
+      try {
+        const inspection = await fileAssistantIpc.inspectUploadConflicts(
+          activeSite,
+          sourcePaths,
+          targetDirectory,
+        );
+        updateTransferFeedbackCount(feedbackId, inspection.fileCount);
+        const resolution = await resolveTransferConflictResolution(
+          inspection.conflicts,
+        );
+        if (inspection.conflicts.length > 0 && resolution === null) {
+          clearTransferFeedback(feedbackId);
+          return false;
+        }
+
+        await fileAssistantIpc.enqueueUploadWithResolution(
+          activeSite,
+          sourcePaths,
+          targetDirectory,
+          resolution || undefined,
+          buildLanQuotaContext(),
+        );
+        await loadQueue();
+        clearTransferFeedback(feedbackId);
+      } catch (error) {
+        clearTransferFeedback(feedbackId);
+        message.error(
+          error instanceof Error
+            ? error.message
+            : t("tools.fileAssistant.messages.queueFailed"),
+        );
         return false;
       }
-
-      await fileAssistantIpc.enqueueUploadWithResolution(
-        activeSite,
-        sourcePaths,
-        targetDirectory,
-        resolution || undefined,
-      );
-      await loadQueue();
+      void loadLocalLanQuota();
       if (!options?.silentSuccess) {
         message.success(t("tools.fileAssistant.messages.queueCreated"));
       }
@@ -4152,10 +4603,15 @@ export const Tools = () => {
     },
     [
       activeSite,
+      buildLanQuotaContext,
+      clearTransferFeedback,
       connectionState?.connected,
+      loadLocalLanQuota,
       loadQueue,
       resolveTransferConflictResolution,
+      startTransferFeedback,
       t,
+      updateTransferFeedbackCount,
     ],
   );
 
@@ -7101,13 +7557,20 @@ export const Tools = () => {
 
   const getTransferSummaryText = (summary: TransferAnimationSummary) =>
     t(
-      summary.direction === "upload"
-        ? "tools.fileAssistant.queue.currentUploadSummary"
-        : "tools.fileAssistant.queue.currentDownloadSummary",
+      summary.phase === "preparing"
+        ? summary.direction === "upload"
+          ? "tools.fileAssistant.queue.preparingUploadSummary"
+          : "tools.fileAssistant.queue.preparingDownloadSummary"
+        : summary.direction === "upload"
+          ? "tools.fileAssistant.queue.currentUploadSummary"
+          : "tools.fileAssistant.queue.currentDownloadSummary",
       { count: summary.count },
     );
 
   const getTransferProgressText = (summary: TransferAnimationSummary) => {
+    if (summary.phase === "preparing") {
+      return t("tools.fileAssistant.queue.preparing");
+    }
     if (!summary.totalBytes) {
       return `${summary.progress}%`;
     }
@@ -7118,6 +7581,9 @@ export const Tools = () => {
   const handleCancelTransferSummary = async (
     summary: TransferAnimationSummary,
   ) => {
+    if (!summary.rootItemId) {
+      return;
+    }
     await fileAssistantIpc.cancelQueueItem(summary.rootItemId);
     await loadQueue();
   };
@@ -7144,7 +7610,7 @@ export const Tools = () => {
 
   const renderTransferAnimation = (summary: TransferAnimationSummary) => (
     <div
-      className={`tools-proto-transfer-float tools-proto-transfer-float--${summary.direction}`}
+      className={`tools-proto-transfer-float tools-proto-transfer-float--${summary.direction} tools-proto-transfer-float--${summary.phase}`}
       role="status"
       aria-live="polite"
     >
@@ -7263,11 +7729,11 @@ export const Tools = () => {
         ? getLocalPathSegments(currentPath)
         : getRemotePathSegments(currentPath)
       : [];
-    const columnWidths = fileAssistantColumnWidths[target];
-    const tableMinWidth = FILE_TABLE_COLUMNS.reduce(
-      (total, column) => total + columnWidths[column],
-      0,
+    const columnWidths = getAdaptiveFileTableColumnWidths(
+      fileAssistantColumnWidths[target],
+      filePanelBodyWidths[target],
     );
+    const tableMinWidth = getFileTableWidthTotal(columnWidths);
     const scrollAreaActive = Boolean(activeScrollAreas[target]);
     const shouldShowPathMenu = openPathMenuTarget === target;
     const isPathHovered = hoveredPathTarget === target;
@@ -7513,7 +7979,12 @@ export const Tools = () => {
                 {FILE_TABLE_COLUMNS.map((column) => (
                   <th
                     key={column}
-                    className={`tools-proto-table__head tools-proto-table__head--${column}`}
+                    className={`tools-proto-table__head tools-proto-table__head--${column} ${
+                      resizingFileColumn?.target === target &&
+                      resizingFileColumn.column === column
+                        ? "is-resizing"
+                        : ""
+                    }`}
                     aria-sort={
                       currentSort.column === column
                         ? currentSort.direction === "asc"
@@ -7544,7 +8015,12 @@ export const Tools = () => {
                       <span
                         className="tools-proto-table__resizer"
                         onMouseDown={(event) =>
-                          handleColumnResizeStart(target, column, event)
+                          handleColumnResizeStart(
+                            target,
+                            column,
+                            event,
+                            columnWidths[column],
+                          )
                         }
                       />
                     </div>
@@ -8983,6 +9459,28 @@ export const Tools = () => {
             />
           </label>
 
+          {activeTool === "lan-assistant" && lanQuotaBadges.length > 0 ? (
+            <div className="tools-proto-quota-strip">
+              {lanQuotaBadges.map((quota) => (
+                <span
+                  key={quota.key}
+                  className={`tools-proto-quota-chip${
+                    quota.remaining <= 0 ? " is-empty" : ""
+                  }`}
+                >
+                  <span>
+                    {quota.key === "lan_upload"
+                      ? t("tools.fileAssistant.quota.upload")
+                      : t("tools.fileAssistant.quota.download")}
+                  </span>
+                  <strong>
+                    {quota.remaining}/{quota.limit}
+                  </strong>
+                </span>
+              ))}
+            </div>
+          ) : null}
+
           {activeTool === "lan-assistant" ? (
             <>
               <button
@@ -9124,7 +9622,10 @@ export const Tools = () => {
                 isDraggingFavoritesResizer ? "is-dragging" : ""
               } ${expandedPane ? "is-hidden" : ""}`}
               onMouseDown={handleFavoritesResizeStart}
-              aria-hidden="true"
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={t("tools.fileAssistant.paneActions.resizePanes")}
+              title={t("tools.fileAssistant.paneActions.resizePanes")}
             />
             {renderFavoritesPanel()}
           </div>
@@ -9250,7 +9751,11 @@ export const Tools = () => {
                 isDraggingLanResizer ? "is-dragging" : ""
               } ${expandedPane ? "is-hidden" : ""}`}
               onMouseDown={handleLanResizeStart}
-              aria-hidden="true"
+              onDoubleClick={handleLanResizeReset}
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={t("tools.fileAssistant.paneActions.resizeLanPanes")}
+              title={t("tools.fileAssistant.paneActions.resizeLanPanes")}
             />
 
             {renderFilePanel({
@@ -9428,7 +9933,7 @@ export const Tools = () => {
                 </div>
               ) : null}
 
-              {transferAnimationSummary ? (
+              {transferAnimationSummary?.phase === "running" ? (
                 <button
                   type="button"
                   className="tools-proto-text-button tools-proto-text-button--danger tools-proto-queue__cancel"
@@ -10234,6 +10739,68 @@ export const Tools = () => {
           </button>
         </div>
       ) : null}
+
+      <UiModal
+        isOpen={Boolean(remoteDeletePrompt)}
+        onOpenChange={(open) => {
+          if (!open) closeRemoteDeletePrompt();
+        }}
+        title={t("tools.fileAssistant.messages.confirmRemoteDeleteTitle")}
+        description={t("tools.fileAssistant.messages.confirmRemoteDelete", {
+          count: remoteDeletePrompt?.entries.length || 0,
+        })}
+        size="md"
+        footer={
+          <>
+            <UiButton
+              variant="light"
+              onPress={closeRemoteDeletePrompt}
+              isDisabled={isRemoteDeleteSubmitting}
+            >
+              {t("common.actions.cancel")}
+            </UiButton>
+            <UiButton
+              color="danger"
+              variant="solid"
+              isDisabled={!canConfirmRemoteDelete}
+              isLoading={isRemoteDeleteSubmitting}
+              onPress={() => void confirmRemoteDelete()}
+            >
+              {t("common.actions.delete")}
+            </UiButton>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <p className="m-0 text-sm leading-6 text-[var(--text-secondary)]">
+            {t("tools.fileAssistant.messages.confirmRemoteDeleteInstruction", {
+              keyword: remoteDeleteConfirmKeyword,
+            })}
+          </p>
+          <UiInput
+            autoFocus
+            aria-label={t(
+              "tools.fileAssistant.messages.confirmRemoteDeleteInputLabel",
+            )}
+            value={remoteDeleteConfirmationText}
+            placeholder={t(
+              "tools.fileAssistant.messages.confirmRemoteDeletePlaceholder",
+              { keyword: remoteDeleteConfirmKeyword },
+            )}
+            isDisabled={isRemoteDeleteSubmitting}
+            isInvalid={
+              remoteDeleteConfirmationText.length > 0 && !canConfirmRemoteDelete
+            }
+            onValueChange={setRemoteDeleteConfirmationText}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && canConfirmRemoteDelete) {
+                event.preventDefault();
+                void confirmRemoteDelete();
+              }
+            }}
+          />
+        </div>
+      </UiModal>
 
       <Modal
         open={activeTool === "lan-assistant" && Boolean(syncBrowsePrompt)}

@@ -5,10 +5,18 @@ import multer from "multer";
 import { AuthService } from "../services/authService";
 import { UserService } from "../services/userService";
 import { AuthMiddleware } from "../middleware/authMiddleware";
+import {
+  LanWorkspaceAccessError,
+  LanWorkspaceService,
+} from "../services/lanWorkspaceService";
 import { LoginRequest } from "../models/auth";
 import config from "../../../config/index";
 import crypto from "crypto";
 import { validateInvitationCode } from "../config/invitationCodes";
+import {
+  buildEntitlementSnapshot,
+  type EntitlementSnapshot,
+} from "../../../shared/auth/entitlements";
 
 const apiPaths = config.apiPaths;
 
@@ -22,8 +30,14 @@ interface CloudMeResponse {
   account: {
     id: string;
     email: string;
+    avatarUpdatedAt?: string | null;
     displayName?: string | null;
+    hasAvatar?: boolean;
+    tierKey?: string | null;
+    moduleAllowKeys?: string[];
+    moduleDenyKeys?: string[];
     username?: string | null;
+    wechatId?: string | null;
     status: string;
   };
   memberships: Array<{
@@ -34,6 +48,7 @@ interface CloudMeResponse {
     permissions: string[];
   }>;
   subscription: Record<string, unknown> | null;
+  entitlement: EntitlementSnapshot;
   workspaces: Array<{
     id: string;
     name: string;
@@ -48,6 +63,7 @@ export class AuthRoutes {
   private router: Router;
   private authService: AuthService;
   private authMiddleware: AuthMiddleware;
+  private lanWorkspaceService: LanWorkspaceService;
   private upload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: 2 * 1024 * 1024 },
@@ -66,6 +82,7 @@ export class AuthRoutes {
 
     this.authService = new AuthService(userService, authConfig);
     this.authMiddleware = new AuthMiddleware(this.authService);
+    this.lanWorkspaceService = new LanWorkspaceService(userService.getClient());
 
     this.setupRoutes();
   }
@@ -131,6 +148,11 @@ export class AuthRoutes {
     const workspaces = Array.isArray((value as any).workspaces)
       ? (value as any).workspaces
       : [];
+    const rawEntitlement =
+      (value as any).entitlement &&
+      typeof (value as any).entitlement === "object"
+        ? (value as any).entitlement
+        : {};
     if (memberships.length === 0 || workspaces.length === 0) {
       return null;
     }
@@ -141,8 +163,15 @@ export class AuthRoutes {
         email: account.email,
         displayName:
           typeof account.displayName === "string" ? account.displayName : null,
+        hasAvatar: Boolean(account.hasAvatar),
         username:
           typeof account.username === "string" ? account.username : null,
+        wechatId:
+          typeof account.wechatId === "string" ? account.wechatId : null,
+        avatarUpdatedAt:
+          typeof account.avatarUpdatedAt === "string"
+            ? account.avatarUpdatedAt
+            : null,
         status: account.status,
       },
       memberships: memberships
@@ -169,6 +198,12 @@ export class AuthRoutes {
         value.subscription && typeof value.subscription === "object"
           ? value.subscription
           : null,
+      entitlement: buildEntitlementSnapshot({
+        tierKey: rawEntitlement.tierKey || account.tierKey,
+        moduleAllowKeys:
+          rawEntitlement.moduleAllowKeys || account.moduleAllowKeys,
+        moduleDenyKeys: rawEntitlement.moduleDenyKeys || account.moduleDenyKeys,
+      }),
       workspaces: workspaces
         .filter(
           (item: any) =>
@@ -228,6 +263,31 @@ export class AuthRoutes {
     );
   }
 
+  private getWorkspaceJoinContext(req: Request) {
+    return {
+      joinCode: String(req.body?.join_code || req.body?.joinCode || "").trim(),
+      deviceKey: String(
+        req.body?.device_key || req.body?.deviceKey || "",
+      ).trim(),
+      deviceName:
+        String(req.body?.device_name || req.body?.deviceName || "").trim() ||
+        null,
+      platform:
+        String(req.body?.platform || req.body?.devicePlatform || "").trim() ||
+        null,
+    };
+  }
+
+  private handleLanWorkspaceError(error: unknown, res: Response): boolean {
+    if (!(error instanceof LanWorkspaceAccessError)) return false;
+    res.status(error.status).json({
+      error: error.message,
+      code: error.code,
+      requestId: error.requestId,
+    });
+    return true;
+  }
+
   private setupRoutes() {
     // 用户登录
     this.router.post(
@@ -240,6 +300,12 @@ export class AuthRoutes {
     this.router.post(
       "/api/v1/auth/cloud-session",
       this.cloudSession.bind(this),
+    );
+
+    // 离线免登录会话，仅创建本地身份，不访问云端
+    this.router.post(
+      "/api/v1/auth/offline-session",
+      this.offlineSession.bind(this),
     );
 
     // 用户登出
@@ -474,6 +540,28 @@ export class AuthRoutes {
         });
       }
 
+      const joinContext = this.getWorkspaceJoinContext(req);
+      await this.lanWorkspaceService.assertCloudAccess(
+        {
+          accountId: cloudData.account.id,
+          email: cloudData.account.email,
+          username: cloudData.account.username || cloudData.account.email,
+          displayName:
+            cloudData.account.displayName ||
+            cloudData.account.username ||
+            cloudData.account.email,
+          deviceKey: joinContext.deviceKey || null,
+          deviceName: joinContext.deviceName,
+          platform: joinContext.platform,
+        },
+        joinContext.joinCode,
+        { allowStandalone: this.isLoopbackRequest(req) },
+      );
+      const lanMember = await this.lanWorkspaceService.getMember(
+        "cloud",
+        cloudData.account.id,
+      );
+
       const userService = this.authService.getUserService();
       const prisma: any = userService.getClient();
       const displayName =
@@ -484,7 +572,7 @@ export class AuthRoutes {
         ? membership.permissions
         : [];
       const isOwner =
-        membership.roleKey === "owner" || permissions.includes("*");
+        lanMember?.role_key === "owner" || lanMember?.role_key === "admin";
       const existingUser = await prisma.user.findFirst({
         where: {
           OR: [
@@ -503,6 +591,7 @@ export class AuthRoutes {
         cloud_synced_at: new Date(),
         email: cloudData.account.email,
         username: cloudData.account.username || cloudData.account.email,
+        wxid: cloudData.account.wechatId || null,
         nickname: displayName,
         is_active: cloudData.account.status === "active",
         is_admin: isOwner,
@@ -525,6 +614,22 @@ export class AuthRoutes {
             include: { role: true },
           });
 
+      await this.lanWorkspaceService.bindCloudUserToMember(user, {
+        accountId: cloudData.account.id,
+        email: cloudData.account.email,
+        username: user.username || cloudData.account.username,
+        displayName: user.nickname || displayName,
+        deviceKey: joinContext.deviceKey || null,
+        deviceName: joinContext.deviceName,
+        platform: joinContext.platform,
+      });
+
+      const cloudOfflinePayload = {
+        account: cloudData.account,
+        workspace,
+        entitlement: cloudData.entitlement,
+      };
+
       await prisma.workspace_membership_cache.upsert({
         where: { user_id: user.id },
         update: {
@@ -535,10 +640,7 @@ export class AuthRoutes {
           status: membership.status,
           permissions: JSON.stringify(permissions),
           subscription: JSON.stringify(cloudData.subscription || {}),
-          offline_payload: JSON.stringify({
-            account: cloudData.account,
-            workspace,
-          }),
+          offline_payload: JSON.stringify(cloudOfflinePayload),
           synced_at: new Date(),
         },
         create: {
@@ -550,10 +652,7 @@ export class AuthRoutes {
           status: membership.status,
           permissions: JSON.stringify(permissions),
           subscription: JSON.stringify(cloudData.subscription || {}),
-          offline_payload: JSON.stringify({
-            account: cloudData.account,
-            workspace,
-          }),
+          offline_payload: JSON.stringify(cloudOfflinePayload),
         },
       });
 
@@ -570,8 +669,172 @@ export class AuthRoutes {
         membership_id: membership.id,
       });
     } catch (error) {
+      if (this.handleLanWorkspaceError(error, res)) return;
       console.error("云端会话绑定错误:", error);
       res.status(500).json({ error: "云端会话绑定失败" });
+    }
+  }
+
+  private async offlineSession(req: Request, res: Response) {
+    try {
+      const userService = this.authService.getUserService();
+      const prisma: any = userService.getClient();
+      const now = new Date();
+      const joinContext = this.getWorkspaceJoinContext(req);
+      const offlineMember = await this.lanWorkspaceService.assertOfflineAccess(
+        {
+          deviceKey: joinContext.deviceKey,
+          deviceName: joinContext.deviceName,
+          platform: joinContext.platform,
+          displayName: "离线用户",
+        },
+        joinContext.joinCode,
+        { allowStandalone: this.isLoopbackRequest(req) },
+      );
+      const normalizedDeviceKey = this.lanWorkspaceService.normalizeDeviceKey(
+        joinContext.deviceKey,
+      );
+      const offlineAccountId = this.lanWorkspaceService.getOfflineAccountId(
+        joinContext.deviceKey,
+      );
+      const workspaceIdentity =
+        await this.lanWorkspaceService.ensureWorkspaceIdentity();
+      const offlineWorkspaceId =
+        workspaceIdentity.workspace_instance_id || "local-offline-workspace";
+      const offlineMembershipId =
+        offlineMember?.id ||
+        `local-offline-membership-${normalizedDeviceKey.slice(0, 24)}`;
+      const offlineEmail = `offline+${normalizedDeviceKey}@qiuge.local`;
+      const offlineUsername = `offline-${normalizedDeviceKey.slice(0, 24)}`;
+      const offlineRoleKey = String(offlineMember?.role_key || "member");
+      const isWorkspaceAdmin =
+        offlineRoleKey === "owner" || offlineRoleKey === "admin";
+
+      const existingUser = await prisma.user.findFirst({
+        where: {
+          OR: [
+            { account_id: offlineAccountId },
+            { email: offlineEmail },
+            { username: offlineUsername },
+          ],
+        },
+        include: { role: true },
+      });
+      const defaultRole = await prisma.role.findUnique({
+        where: { name: "user" },
+      });
+
+      const sessionUserPayload = {
+        account_id: offlineAccountId,
+        workspace_id: offlineWorkspaceId,
+        membership_id: offlineMembershipId,
+        identity_source: "offline",
+        cloud_synced_at: now,
+        is_active: true,
+        is_admin: isWorkspaceAdmin,
+        is_superuser: false,
+        role_id: defaultRole?.id || null,
+        permissions: JSON.stringify([]),
+      };
+
+      const user = existingUser
+        ? await prisma.user.update({
+            where: { id: existingUser.id },
+            data: sessionUserPayload,
+            include: { role: true },
+          })
+        : await prisma.user.create({
+            data: {
+              ...sessionUserPayload,
+              email: offlineEmail,
+              username: offlineUsername,
+              nickname:
+                offlineMember?.display_name ||
+                joinContext.deviceName ||
+                "离线用户",
+              hashed_password: await this.authService.hashPassword(
+                crypto.randomBytes(32).toString("hex"),
+              ),
+            },
+            include: { role: true },
+          });
+
+      await prisma.workspace_membership_cache.upsert({
+        where: { user_id: user.id },
+        update: {
+          account_id: offlineAccountId,
+          workspace_id: offlineWorkspaceId,
+          membership_id: offlineMembershipId,
+          role_key: offlineRoleKey,
+          status: "active",
+          permissions: JSON.stringify([]),
+          subscription: JSON.stringify({}),
+          offline_payload: JSON.stringify({
+            account: {
+              id: offlineAccountId,
+              email: user.email,
+              status: "offline",
+              deviceKey: joinContext.deviceKey,
+            },
+            workspace: {
+              id: offlineWorkspaceId,
+              name: workspaceIdentity.name || "离线工作台",
+              workspaceKey: workspaceIdentity.workspace_instance_id || "offline",
+              status: "active",
+            },
+          }),
+          synced_at: now,
+        },
+        create: {
+          user_id: user.id,
+          account_id: offlineAccountId,
+          workspace_id: offlineWorkspaceId,
+          membership_id: offlineMembershipId,
+          role_key: offlineRoleKey,
+          status: "active",
+          permissions: JSON.stringify([]),
+          subscription: JSON.stringify({}),
+          offline_payload: JSON.stringify({
+            account: {
+              id: offlineAccountId,
+              email: user.email,
+              status: "offline",
+              deviceKey: joinContext.deviceKey,
+            },
+            workspace: {
+              id: offlineWorkspaceId,
+              name: workspaceIdentity.name || "离线工作台",
+              workspaceKey: workspaceIdentity.workspace_instance_id || "offline",
+              status: "active",
+            },
+          }),
+        },
+      });
+
+      await this.lanWorkspaceService.bindOfflineUserToMember(user, {
+        accountId: offlineAccountId,
+        deviceKey: joinContext.deviceKey,
+        deviceName: joinContext.deviceName,
+        platform: joinContext.platform,
+      });
+
+      const tokenResult = await this.authService.issueTokenForUser(user);
+      res.json({
+        username: user.username || user.email,
+        password: "",
+        role: user.role?.name || "",
+        roleId: user.role_id || "",
+        access_token: tokenResult.access_token,
+        user_id: tokenResult.user_id,
+        account_id: offlineAccountId,
+        workspace_id: offlineWorkspaceId,
+        membership_id: offlineMembershipId,
+        offline: true,
+      });
+    } catch (error) {
+      if (this.handleLanWorkspaceError(error, res)) return;
+      console.error("离线会话创建错误:", error);
+      res.status(500).json({ error: "离线会话创建失败" });
     }
   }
 
@@ -616,7 +879,10 @@ export class AuthRoutes {
         user.is_admin,
         user.is_superuser,
       );
-      const currentActivation = await this.authService.getCurrentActivation();
+      const entitlement = await this.authService.getUserEntitlementSnapshot(
+        user.id,
+      );
+      const packageInfo = await this.authService.getUserPackageInfo(user.id);
       const allowedRouteKeys = await this.authService.getAllowedRouteKeys(
         user.id,
         user.is_admin,
@@ -635,6 +901,17 @@ export class AuthRoutes {
           return null;
         }
       })();
+      const cloudProfileSnapshot = (() => {
+        if (!membershipCache?.offline_payload) return null;
+        try {
+          const payload = JSON.parse(membershipCache.offline_payload);
+          return payload?.account && typeof payload.account === "object"
+            ? payload.account
+            : null;
+        } catch {
+          return null;
+        }
+      })();
 
       // 直接返回用户信息，匹配前端期望的 UserInfo 结构
       res.json({
@@ -649,15 +926,18 @@ export class AuthRoutes {
         is_admin: user.is_admin,
         username: user.username || "",
         wxid: user.wxid || null,
-        has_avatar: Boolean((user as any).avatar),
+        has_avatar: Boolean(
+          (user as any).avatar || cloudProfileSnapshot?.hasAvatar,
+        ),
         nickname: user.nickname || null,
         employee_id: user.employee_id || null,
         role_id: (user as any).role_id || null,
         role_name: (user as any).role?.name || null,
-        package_key: currentActivation?.package_key || null,
-        package_name: currentActivation?.package_name || null,
+        package_key: packageInfo.package_key,
+        package_name: packageInfo.package_name,
         permissions: mergedPermissions,
         allowed_route_keys: allowedRouteKeys,
+        entitlement,
         subscription: subscriptionSnapshot,
       });
     } catch (error) {
@@ -724,7 +1004,12 @@ export class AuthRoutes {
         updatedUser.is_admin,
         updatedUser.is_superuser,
       );
-      const currentActivation = await this.authService.getCurrentActivation();
+      const entitlement = await this.authService.getUserEntitlementSnapshot(
+        updatedUser.id,
+      );
+      const packageInfo = await this.authService.getUserPackageInfo(
+        updatedUser.id,
+      );
       const allowedRouteKeys = await this.authService.getAllowedRouteKeys(
         updatedUser.id,
         updatedUser.is_admin,
@@ -743,10 +1028,11 @@ export class AuthRoutes {
         employee_id: updatedUser.employee_id || null,
         role_id: updatedUser.role_id || null,
         role_name: (updatedUser as any).role?.name || null,
-        package_key: currentActivation?.package_key || null,
-        package_name: currentActivation?.package_name || null,
+        package_key: packageInfo.package_key,
+        package_name: packageInfo.package_name,
         permissions,
         allowed_route_keys: allowedRouteKeys,
+        entitlement,
       });
     } catch (error) {
       console.error("更新用户信息错误:", error);

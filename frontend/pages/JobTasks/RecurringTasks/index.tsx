@@ -373,32 +373,19 @@ export const RecurringTasks = memo(() => {
   }
 
   const summaryCardStyle = {
-    backgroundColor: "var(--surface-1)",
-    border: "1px solid var(--border-default)",
-    borderRadius: 18,
-    boxShadow: "var(--shadow-soft)",
-  };
-
-  const pageSurfaceStyle = {
-    backgroundColor: "var(--surface-1)",
-    border: "1px solid var(--border-default)",
-    borderRadius: 20,
-    boxShadow: "var(--shadow-soft)",
-    overflow: "hidden" as const,
+    backgroundColor: "var(--page-stat-bg)",
+    border: "1px solid var(--page-stat-border)",
+    borderRadius: "var(--page-stat-radius)",
+    boxShadow: "none",
   };
 
   return (
-    <div
-      style={{
-        backgroundColor: "var(--app-bg)",
-        minHeight: "100%",
-        paddingBottom: 72,
-      }}
-    >
+    <div className="theme-page theme-page--management">
       {/* 统计卡片 */}
-      <Row gutter={16} style={{ marginBottom: 16 }}>
+      <Row gutter={[16, 16]}>
         <Col xs={12} sm={6}>
           <Card
+            className="theme-stat-card"
             size="small"
             loading={statisticsLoading}
             style={summaryCardStyle}
@@ -407,13 +394,14 @@ export const RecurringTasks = memo(() => {
             <Statistic
               title="全部任务"
               value={statistics?.total || 0}
-              prefix={<SyncOutlined style={{ color: "#1890ff" }} />}
+              prefix={<SyncOutlined style={{ color: "var(--text-muted)" }} />}
               valueStyle={{ fontSize: 22 }}
             />
           </Card>
         </Col>
         <Col xs={12} sm={6}>
           <Card
+            className="theme-stat-card"
             size="small"
             loading={statisticsLoading}
             style={summaryCardStyle}
@@ -422,13 +410,16 @@ export const RecurringTasks = memo(() => {
             <Statistic
               title="活跃中"
               value={statistics?.active || 0}
-              prefix={<ClockCircleOutlined style={{ color: "#52c41a" }} />}
-              valueStyle={{ color: "#52c41a", fontSize: 22 }}
+              prefix={
+                <ClockCircleOutlined style={{ color: "var(--text-muted)" }} />
+              }
+              valueStyle={{ fontSize: 22 }}
             />
           </Card>
         </Col>
         <Col xs={12} sm={6}>
           <Card
+            className="theme-stat-card"
             size="small"
             loading={statisticsLoading}
             style={summaryCardStyle}
@@ -437,13 +428,16 @@ export const RecurringTasks = memo(() => {
             <Statistic
               title="已暂停"
               value={statistics?.paused || 0}
-              prefix={<PauseCircleOutlined style={{ color: "#faad14" }} />}
-              valueStyle={{ color: "#faad14", fontSize: 22 }}
+              prefix={
+                <PauseCircleOutlined style={{ color: "var(--text-muted)" }} />
+              }
+              valueStyle={{ fontSize: 22 }}
             />
           </Card>
         </Col>
         <Col xs={12} sm={6}>
           <Card
+            className="theme-stat-card"
             size="small"
             loading={statisticsLoading}
             style={summaryCardStyle}
@@ -452,15 +446,18 @@ export const RecurringTasks = memo(() => {
             <Statistic
               title="今日执行"
               value={statistics?.today_executions || 0}
-              prefix={<CheckCircleOutlined style={{ color: "#722ed1" }} />}
-              valueStyle={{ color: "#722ed1", fontSize: 22 }}
+              prefix={
+                <CheckCircleOutlined style={{ color: "var(--text-muted)" }} />
+              }
+              valueStyle={{ fontSize: 22 }}
             />
           </Card>
         </Col>
       </Row>
 
-      <div style={pageSurfaceStyle}>
+      <div className="theme-page-panel theme-entity-table">
         <div
+          className="theme-page-toolbar"
           style={{
             display: "flex",
             alignItems: "center",
@@ -468,7 +465,6 @@ export const RecurringTasks = memo(() => {
             flexWrap: "wrap",
             gap: 12,
             padding: "12px 14px",
-            backgroundColor: "var(--surface-1)",
             borderBottom: "1px solid var(--border-default)",
           }}
         >
@@ -536,9 +532,8 @@ export const RecurringTasks = memo(() => {
               onClick={handleCreate}
               style={{
                 boxShadow: "none",
-                height: 38,
+                height: 40,
                 paddingInline: 16,
-                borderRadius: 12,
               }}
             >
               新建循环任务

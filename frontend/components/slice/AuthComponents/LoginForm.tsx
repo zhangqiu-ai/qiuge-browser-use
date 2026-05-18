@@ -1,174 +1,259 @@
-import { useState } from "react";
+import { useState, type ComponentProps, type FormEvent } from "react";
 import {
-  Form,
-  Input,
-  Button,
-  Checkbox,
-  Card,
-  Typography,
-  Divider,
-  Space,
-} from "antd";
-import {
+  DisconnectOutlined,
+  EyeInvisibleOutlined,
+  EyeOutlined,
   LockOutlined,
   LoginOutlined,
-  UserOutlined,
   SettingOutlined,
+  UserOutlined,
 } from "@ant-design/icons";
+import { message } from "antd";
+import { useTranslation } from "react-i18next";
 import { useAuthStore } from "../../../stores";
-import { UserLoginRequest } from "../../../api/slice/auth/types";
 import { BackendServerSettings } from "./BackendServerSettings";
-
-const { Title, Text } = Typography;
+import { UiButton, UiCard, UiInput } from "../../ui";
+import { PendingWorkspaceJoinSummary } from "./PendingWorkspaceJoinSummary";
+import type { PendingWorkspaceJoinDraft } from "./workspaceJoinDraft";
 
 interface LoginFormProps {
+  pendingWorkspaceJoin: PendingWorkspaceJoinDraft | null;
+  onPendingWorkspaceJoinChange: (
+    draft: PendingWorkspaceJoinDraft | null,
+  ) => void;
+  onClearPendingWorkspaceJoin: () => void;
   onSwitchToRegister: () => void;
   onSwitchToForgotPassword: () => void;
 }
 
+const authInputClassNames = {
+  inputWrapper:
+    "h-10 min-h-10 border border-[var(--border-strong)] " +
+    "bg-[var(--surface-1)] shadow-[inset_0_0_0_1px_var(--border-default)] " +
+    "data-[hover=true]:border-[var(--border-strong)] " +
+    "group-data-[focus=true]:border-[var(--text-primary)]",
+  input:
+    "border-0 bg-transparent shadow-none outline-none " +
+    "focus:outline-none focus-visible:!outline-none focus-visible:outline-0",
+};
+
+type AuthInputProps = ComponentProps<typeof UiInput> & {
+  description?: string;
+  fieldClassName?: string;
+  label: string;
+};
+
+const AuthInput = ({
+  description,
+  fieldClassName,
+  isRequired,
+  label,
+  ...props
+}: AuthInputProps) => (
+  <div className={fieldClassName}>
+    <div className="mb-1.5 flex items-center gap-1 text-sm font-medium leading-5 text-[var(--text-primary)]">
+      <span>{label}</span>
+      {isRequired ? <span className="text-[var(--danger)]">*</span> : null}
+    </div>
+    <UiInput
+      aria-label={label}
+      isRequired={isRequired}
+      radius="sm"
+      variant="bordered"
+      classNames={authInputClassNames}
+      {...props}
+    />
+    {description ? (
+      <p className="mt-1.5 text-xs leading-5 text-[var(--text-secondary)]">
+        {description}
+      </p>
+    ) : null}
+  </div>
+);
+
 export const LoginForm = ({
+  pendingWorkspaceJoin,
+  onPendingWorkspaceJoinChange,
+  onClearPendingWorkspaceJoin,
   onSwitchToRegister,
   onSwitchToForgotPassword,
 }: LoginFormProps) => {
-  const [form] = Form.useForm();
+  const { t } = useTranslation();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [offlineLoading, setOfflineLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [showServerSettings, setShowServerSettings] = useState(false);
 
   const login = useAuthStore((state) => state.login);
+  const loginOffline = useAuthStore((state) => state.loginOffline);
 
-  const onFinish = async (values: UserLoginRequest) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const normalizedEmail = email.trim();
+    if (!normalizedEmail) {
+      message.error(t("auth.errors.emailRequired"));
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      message.error(t("auth.errors.emailInvalid"));
+      return;
+    }
+    if (!password) {
+      message.error(t("auth.errors.passwordRequired"));
+      return;
+    }
     setLoading(true);
     try {
       await login({
-        username: values.username.trim(),
-        password: values.password,
+        username: normalizedEmail,
+        password,
+        joinCode: pendingWorkspaceJoin?.invitationCode,
       });
     } finally {
       setLoading(false);
     }
   };
 
+  const handleOfflineLogin = async () => {
+    setOfflineLoading(true);
+    try {
+      await loginOffline(pendingWorkspaceJoin?.invitationCode);
+    } finally {
+      setOfflineLoading(false);
+    }
+  };
+
   return (
-    <div className="max-w-md w-full mx-auto">
-      <Card
-        variant="borderless"
-        className="shadow-xl rounded-lg overflow-hidden backdrop-blur-md bg-white/90"
-        styles={{ body: { padding: "30px" } }}
-      >
-        <div className="text-center mb-8">
-          <div className="flex justify-center mb-4">
-            <div className="bg-blue-500 text-white rounded-full p-4 shadow-lg">
-              <LoginOutlined style={{ fontSize: "28px" }} />
+    <div className="mx-auto w-full max-w-[390px]">
+      <UiCard className="overflow-hidden border border-[var(--border-strong)] bg-[var(--surface-1)] shadow-sm">
+        <div className="p-5 sm:p-6">
+          <div className="mb-3.5 text-center">
+            <div className="mb-2.5 flex justify-center">
+              <div className="rounded-full bg-[var(--text-primary)] p-2.5 text-[var(--surface-1)] shadow-sm">
+                <LoginOutlined style={{ fontSize: 22 }} />
+              </div>
             </div>
+            <h1 className="m-0 text-[22px] font-semibold leading-tight text-foreground">
+              欢迎登录
+            </h1>
           </div>
-          <Title level={2} className="m-0">
-            欢迎登录
-          </Title>
-          <Text type="secondary">使用平台账号邮箱登录</Text>
-        </div>
 
-        <Form
-          form={form}
-          name="login"
-          initialValues={{ remember: true }}
-          onFinish={onFinish}
-          size="large"
-          layout="vertical"
-        >
-          <Form.Item
-            name="username"
-            rules={[
-              { required: true, message: "请输入邮箱!" },
-              { type: "email", message: "请输入有效的邮箱地址!" },
-            ]}
-          >
-            <Input
-              prefix={
-                <UserOutlined className="site-form-item-icon text-gray-400" />
-              }
-              placeholder="平台账号邮箱"
+          <form className="space-y-3" onSubmit={handleSubmit}>
+            {pendingWorkspaceJoin ? (
+              <PendingWorkspaceJoinSummary
+                draft={pendingWorkspaceJoin}
+                onClear={onClearPendingWorkspaceJoin}
+              />
+            ) : null}
+            <AuthInput
+              isRequired
+              type="email"
+              value={email}
+              label="邮箱"
+              placeholder="name@example.com"
+              startContent={<UserOutlined className="text-default-400" />}
               autoComplete="email"
-              className="rounded-lg py-2"
+              onValueChange={setEmail}
             />
-          </Form.Item>
-
-          <Form.Item
-            name="password"
-            rules={[{ required: true, message: "请输入密码!" }]}
-          >
-            <Input.Password
-              prefix={
-                <LockOutlined className="site-form-item-icon text-gray-400" />
+            <AuthInput
+              isRequired
+              type={showPassword ? "text" : "password"}
+              value={password}
+              label="密码"
+              placeholder="输入密码"
+              startContent={<LockOutlined className="text-default-400" />}
+              endContent={
+                <UiButton
+                  isIconOnly
+                  type="button"
+                  variant="light"
+                  size="sm"
+                  aria-label={
+                    showPassword
+                      ? t("auth.hidePassword")
+                      : t("auth.showPassword")
+                  }
+                  aria-pressed={showPassword}
+                  className="-mr-1 h-8 min-w-8 px-0 text-[var(--text-secondary)]"
+                  onPress={() => setShowPassword((current) => !current)}
+                >
+                  {showPassword ? <EyeInvisibleOutlined /> : <EyeOutlined />}
+                </UiButton>
               }
-              placeholder="密码"
               autoComplete="current-password"
-              className="rounded-lg py-2"
+              onValueChange={setPassword}
             />
-          </Form.Item>
 
-          <Form.Item>
-            <div className="flex justify-between items-center">
-              <Form.Item name="remember" valuePropName="checked" noStyle>
-                <Checkbox>记住我</Checkbox>
-              </Form.Item>
-
-              <Button
-                type="link"
-                onClick={onSwitchToForgotPassword}
-                className="p-0"
+            <div className="-mt-1 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-1 text-sm">
+                <span className="text-[var(--text-secondary)]">
+                  还没有账号?
+                </span>
+                <UiButton
+                  variant="light"
+                  size="sm"
+                  onPress={onSwitchToRegister}
+                  className="h-8 px-1 text-[var(--text-primary)]"
+                >
+                  立即注册
+                </UiButton>
+              </div>
+              <UiButton
+                type="button"
+                variant="light"
+                size="sm"
+                onPress={onSwitchToForgotPassword}
+                className="h-8 px-1 text-[var(--text-primary)]"
               >
                 忘记密码?
-              </Button>
+              </UiButton>
             </div>
-          </Form.Item>
 
-          <Form.Item className="mb-3">
-            <Button
-              type="primary"
-              htmlType="submit"
-              loading={loading}
-              className="w-full h-12 rounded-lg text-lg font-medium"
+            <UiButton
+              type="submit"
+              variant="solid"
+              isLoading={loading}
+              className="h-10 w-full bg-[var(--text-primary)] text-sm font-semibold text-[var(--surface-1)] shadow-sm"
+              startContent={!loading ? <LoginOutlined /> : undefined}
             >
-              <Space>
-                <LoginOutlined />
-                登录
-              </Space>
-            </Button>
-          </Form.Item>
-        </Form>
+              登录
+            </UiButton>
+          </form>
 
-        <Divider>
-          <Text type="secondary">或者</Text>
-        </Divider>
+          <UiButton
+            variant="bordered"
+            isLoading={offlineLoading}
+            onPress={handleOfflineLogin}
+            className="mt-2.5 h-10 w-full border-[var(--border-default)] text-sm font-medium text-[var(--text-primary)]"
+            startContent={!offlineLoading ? <DisconnectOutlined /> : undefined}
+          >
+            离线使用
+          </UiButton>
+          <p className="mt-2 text-center text-xs text-[var(--text-secondary)]">
+            {t("auth.offlineLicenseHint")}
+          </p>
 
-        <div className="text-center space-y-3">
-          <div>
-            <Text type="secondary" className="mr-2">
-              还没有账号?
-            </Text>
-            <Button type="link" onClick={onSwitchToRegister} className="p-0">
-              立即注册
-            </Button>
-          </div>
-
-          <Divider className="my-2" />
-
-          <div>
-            <Button
-              type="link"
-              icon={<SettingOutlined />}
-              onClick={() => setShowServerSettings(true)}
-              className="p-0 text-gray-500"
-              size="small"
+          <div className="mt-3 flex items-center justify-center text-center text-sm">
+            <UiButton
+              variant="light"
+              size="sm"
+              startContent={<SettingOutlined />}
+              onPress={() => setShowServerSettings(true)}
+              className="h-8 px-1 text-[var(--text-secondary)]"
             >
-              工作台管理
-            </Button>
+              {t("auth.workspaceJoin.open")}
+            </UiButton>
           </div>
         </div>
-      </Card>
+      </UiCard>
 
       <BackendServerSettings
         visible={showServerSettings}
+        authEntryMode
+        pendingWorkspaceJoin={pendingWorkspaceJoin}
+        onPendingWorkspaceJoinChange={onPendingWorkspaceJoinChange}
         onClose={() => setShowServerSettings(false)}
       />
     </div>

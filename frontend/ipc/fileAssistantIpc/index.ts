@@ -3,6 +3,8 @@ import type {
   CopyLocalEntriesResult,
   FileAssistantPathExistsResult,
   FileAssistantListOptions,
+  FileAssistantQuotaContext,
+  FileAssistantTransferQuotaSnapshot,
   FileAssistantSessionSnapshot,
   FileAssistantSessionRestoreResult,
   LocalDriveItem,
@@ -162,6 +164,16 @@ export const fileAssistantIpc = {
   getQueue: async () =>
     await window.ipcRenderer.invoke(fileAssistantKeys.getQueue),
 
+  getTransferQuota: async (
+    accountId?: string,
+    limits?: FileAssistantQuotaContext["limits"],
+  ) =>
+    (await window.ipcRenderer.invoke(
+      fileAssistantKeys.getTransferQuota,
+      accountId,
+      limits,
+    )) as FileAssistantTransferQuotaSnapshot[],
+
   cancelQueueItem: async (queueItemId: string) =>
     await window.ipcRenderer.invoke(
       fileAssistantKeys.cancelQueueItem,
@@ -269,6 +281,7 @@ export const fileAssistantIpc = {
     sourcePaths: string[],
     targetDirectory: string,
     resolution?: TransferConflictResolution,
+    quotaContext?: FileAssistantQuotaContext,
   ) =>
     await window.ipcRenderer.invoke(
       fileAssistantKeys.enqueueUpload,
@@ -276,6 +289,7 @@ export const fileAssistantIpc = {
       sourcePaths,
       targetDirectory,
       resolution,
+      quotaContext,
     ),
 
   enqueueDownloadWithResolution: async (
@@ -283,6 +297,7 @@ export const fileAssistantIpc = {
     sourcePaths: Array<{ path: string; kind: "file" | "directory" }>,
     targetDirectory: string,
     resolution?: TransferConflictResolution,
+    quotaContext?: FileAssistantQuotaContext,
   ) =>
     await window.ipcRenderer.invoke(
       fileAssistantKeys.enqueueDownload,
@@ -290,5 +305,6 @@ export const fileAssistantIpc = {
       sourcePaths,
       targetDirectory,
       resolution,
+      quotaContext,
     ),
 };

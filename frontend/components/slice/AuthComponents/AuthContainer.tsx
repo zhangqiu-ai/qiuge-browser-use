@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 import { LoginForm } from "./LoginForm";
 import { RegisterForm } from "./RegisterForm";
 import { ForgotPasswordForm } from "./ForgotPasswordForm";
 import { useAuthStore } from "../../../stores";
 import { Navigate, useLocation } from "react-router-dom";
+import type { PendingWorkspaceJoinDraft } from "./workspaceJoinDraft";
 
 enum AuthMode {
   LOGIN = "login",
@@ -14,8 +15,14 @@ enum AuthMode {
 
 export const AuthContainer = () => {
   const [authMode, setAuthMode] = useState<AuthMode>(AuthMode.LOGIN);
+  const [pendingWorkspaceJoin, setPendingWorkspaceJoin] =
+    useState<PendingWorkspaceJoinDraft | null>(null);
   const isLoggedIn = useAuthStore((state) => state.isLoggedIn);
   const location = useLocation();
+  const clearPendingWorkspaceJoin = useCallback(
+    () => setPendingWorkspaceJoin(null),
+    [],
+  );
 
   // If user is already logged in, redirect to dashboard
   // or to the page they were trying to access
@@ -29,29 +36,29 @@ export const AuthContainer = () => {
   const switchToForgotPassword = () => setAuthMode(AuthMode.FORGOT_PASSWORD);
 
   return (
-    <div
-      className="flex items-center justify-center min-h-screen bg-gradient-to-r from-blue-100 to-purple-100 py-12 px-4 sm:px-6 lg:px-8"
-      style={{
-        backgroundImage:
-          'url("https://images.unsplash.com/photo-1507842217343-583bb7270b66?ixlib=rb-1.2.1&auto=format&fit=crop&w=1350&q=80")',
-        backgroundSize: "cover",
-        backgroundPosition: "center",
-      }}
-    >
-      <div className="absolute inset-0 bg-black bg-opacity-50 backdrop-blur-sm"></div>
-      <div className="w-full max-w-md space-y-8 relative z-10">
-        {authMode === AuthMode.LOGIN && (
-          <LoginForm
-            onSwitchToRegister={switchToRegister}
-            onSwitchToForgotPassword={switchToForgotPassword}
-          />
-        )}
-        {authMode === AuthMode.REGISTER && (
-          <RegisterForm onSwitchToLogin={switchToLogin} />
-        )}
-        {authMode === AuthMode.FORGOT_PASSWORD && (
-          <ForgotPasswordForm onSwitchToLogin={switchToLogin} />
-        )}
+    <div className="h-screen overflow-y-auto bg-[var(--surface-2)]">
+      <div className="flex min-h-full items-center justify-center px-4 py-4 sm:px-6 sm:py-6 lg:px-8">
+        <div className="relative w-full">
+          {authMode === AuthMode.LOGIN && (
+            <LoginForm
+              pendingWorkspaceJoin={pendingWorkspaceJoin}
+              onPendingWorkspaceJoinChange={setPendingWorkspaceJoin}
+              onClearPendingWorkspaceJoin={clearPendingWorkspaceJoin}
+              onSwitchToRegister={switchToRegister}
+              onSwitchToForgotPassword={switchToForgotPassword}
+            />
+          )}
+          {authMode === AuthMode.REGISTER && (
+            <RegisterForm
+              pendingWorkspaceJoin={pendingWorkspaceJoin}
+              onClearPendingWorkspaceJoin={clearPendingWorkspaceJoin}
+              onSwitchToLogin={switchToLogin}
+            />
+          )}
+          {authMode === AuthMode.FORGOT_PASSWORD && (
+            <ForgotPasswordForm onSwitchToLogin={switchToLogin} />
+          )}
+        </div>
       </div>
     </div>
   );

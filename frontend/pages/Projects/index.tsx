@@ -215,36 +215,38 @@ export const Projects = memo(() => {
 
   return (
     <>
-      <ProjectTable
-        projects={projects}
-        customers={customers}
-        products={products}
-        molds={molds}
-        users={users}
-        count={count}
-        isLoading={isLoading}
-        queryParams={queryParams}
-        searchText={searchText}
-        selectedRowId={selectedRowId}
-        canManage={canManage}
-        onSearchChange={setSearchText}
-        onSearch={handleSearch}
-        onReset={handleReset}
-        onRefresh={() =>
-          fetchProjects({
-            page: queryParams.page || 1,
-            size: queryParams.size || 10,
-            project_number: appliedKeyword || undefined,
-            name: appliedKeyword || undefined,
-          })
-        }
-        onAdd={openCreate}
-        onEdit={openEdit}
-        onDelete={handleDelete}
-        onSelect={(project) => setSelectedRowId(project.id)}
-        onOpenView={openView}
-        onTableChange={handleTableChange}
-      />
+      <div className="theme-page theme-page--management">
+        <ProjectTable
+          projects={projects}
+          customers={customers}
+          products={products}
+          molds={molds}
+          users={users}
+          count={count}
+          isLoading={isLoading}
+          queryParams={queryParams}
+          searchText={searchText}
+          selectedRowId={selectedRowId}
+          canManage={canManage}
+          onSearchChange={setSearchText}
+          onSearch={handleSearch}
+          onReset={handleReset}
+          onRefresh={() =>
+            fetchProjects({
+              page: queryParams.page || 1,
+              size: queryParams.size || 10,
+              project_number: appliedKeyword || undefined,
+              name: appliedKeyword || undefined,
+            })
+          }
+          onAdd={openCreate}
+          onEdit={openEdit}
+          onDelete={handleDelete}
+          onSelect={(project) => setSelectedRowId(project.id)}
+          onOpenView={openView}
+          onTableChange={handleTableChange}
+        />
+      </div>
 
       <ProjectWorkspaceModal
         open={Boolean(modalMode)}

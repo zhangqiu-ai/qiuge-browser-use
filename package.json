@@ -1,7 +1,7 @@
 {
   "name": "qiuge-helper",
   "private": true,
-  "version": "0.3.7",
+  "version": "0.3.17",
   "type": "module",
   "description": "秋割助手 - QiuGe Helper",
   "author": {
@@ -42,6 +42,7 @@
     "release:major": "node scripts/release.js major",
     "release:prepare": "node scripts/release.js prepare",
     "release:publish": "node scripts/release.js publish",
+    "release:r2:upload": "node scripts/release-r2-upload.js",
     "site:dev": "npm --prefix qiuge-helper-site run start",
     "site:build": "npm --prefix qiuge-helper-site run build",
     "site:serve": "npm --prefix qiuge-helper-site run serve",
@@ -79,7 +80,7 @@
     },
     "publish": {
       "provider": "generic",
-      "url": "http://47.116.21.233:9000/qiuge-helper/"
+      "url": "https://download.qiugeapp.zhangqiu.pro/"
     },
     "files": [
       "dist/**/*",

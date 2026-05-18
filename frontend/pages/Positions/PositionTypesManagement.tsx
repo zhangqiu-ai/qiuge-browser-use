@@ -185,8 +185,8 @@ export const PositionTypesManagement = memo(() => {
   }
 
   return (
-    <div style={{ padding: 24 }}>
-      <div style={{ marginBottom: 16 }}>
+    <div className="theme-page theme-page--management">
+      <div className="theme-page-toolbar">
         <Space>
           <Button
             type="primary"
@@ -202,6 +202,7 @@ export const PositionTypesManagement = memo(() => {
       </div>
 
       <Table
+        className="theme-page-panel theme-entity-table"
         columns={columns}
         dataSource={positionTypes}
         loading={isLoading}

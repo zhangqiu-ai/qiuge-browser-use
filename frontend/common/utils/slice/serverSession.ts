@@ -5,6 +5,7 @@ const AUTH_STORAGE_PREFIX = "auth-storage";
 const AUTH_TOKEN_PREFIX = "auth_token";
 const BACKEND_SERVER_STORAGE_KEY = "backend-server-storage";
 const FALLBACK_SERVER_PROFILE_ID = "local-server";
+const LAN_DEVICE_KEY = "lan-workspace-device-key";
 
 const safeParse = <T>(raw: string | null): T | null => {
   if (!raw) return null;
@@ -80,6 +81,25 @@ export const clearAuthSnapshotForProfile = async (
     "settings",
     getServerScopedAuthTokenKey(profileId),
   );
+};
+
+export const getLanWorkspaceDeviceKey = (): string => {
+  const existing = localStorage.getItem(LAN_DEVICE_KEY);
+  if (existing) return existing;
+  const generated =
+    typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID()
+      : `dev-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  localStorage.setItem(LAN_DEVICE_KEY, generated);
+  return generated;
+};
+
+export const getLanWorkspaceDeviceName = (): string => {
+  const platform =
+    typeof navigator !== "undefined" && navigator.platform
+      ? navigator.platform
+      : "Desktop";
+  return `QiuGe ${platform}`;
 };
 
 export const restoreAuthSnapshotForProfile = async (

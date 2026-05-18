@@ -11,17 +11,49 @@ import {
   verifyPassword,
   verifyToken,
 } from "./auth";
+import {
+  getManagedProviderModels,
+  MANAGED_PROVIDER_CATALOG,
+  MANAGED_PROVIDER_CATALOG_BY_ID,
+  MANAGED_PROVIDER_KEY_ENVIRONMENTS,
+  MANAGED_PROVIDER_KEY_ROTATION_STATES,
+  type ManagedProviderCatalogEntry,
+} from "../../shared/ai/providers";
+import {
+  DAILY_QUOTA_BUCKETS,
+  DAILY_QUOTA_BUCKET_BY_KEY,
+  DEFAULT_DAILY_QUOTA_LIMITS,
+  getAiCapabilityQuotaKey,
+  getDailyQuotaWindow,
+  isDailyQuotaBucketKey,
+  normalizeDailyQuotaLimit,
+  type DailyQuotaBucketKey,
+  type DailyQuotaSnapshot,
+} from "../../shared/ai/quota";
+import {
+  buildEntitlementSnapshot,
+  getEntitlementCatalog,
+  isEntitlementTierKey,
+  normalizeModuleKeys,
+  type EntitlementSnapshot,
+  type EntitlementTierKey,
+  type ModuleKey,
+} from "../../shared/auth/entitlements";
 import type {
   AccountRow,
+  AccountQuotaPolicyRow,
   AdminAuditLogRow,
   AuthContext,
   DeviceRow,
   EmailVerificationCodeRow,
   Env,
   MembershipRow,
+  PaymentOrderRow,
   PasswordResetCodeRow,
   ProviderKeyLeaseRow,
   ProviderKeyRow,
+  QuotaPolicyRow,
+  QuotaUsageRow,
   SessionRow,
   SubscriptionRow,
   UsageReportRow,
@@ -32,7 +64,7 @@ const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
     "authorization, content-type, x-qiuge-admin-token",
-  "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, OPTIONS",
   "Access-Control-Max-Age": "86400",
 };
 
@@ -41,6 +73,36 @@ const emailVerificationTtlMs = 10 * 60 * 1000;
 const passwordResetTtlMs = 10 * 60 * 1000;
 const maxPasswordResetAttempts = 5;
 const maxEmailVerificationAttempts = 5;
+const checkoutTtlMs = 30 * 60 * 1000;
+const maxAvatarBytes = 2 * 1024 * 1024;
+const avatarContentTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
+const avatarFileExtensions: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+};
+const aiQuotaBucketKeys = new Set<DailyQuotaBucketKey>([
+  "ai_chat",
+  "ai_image",
+  "ai_translation",
+]);
+
+const subscriptionPlans = [
+  {
+    planKey: "ai_monthly",
+    name: "通用 AI 月度订阅",
+    priceCents: 990,
+    currency: "CNY",
+    interval: "month",
+  },
+  {
+    planKey: "ai_yearly",
+    name: "通用 AI 年度订阅",
+    priceCents: 9900,
+    currency: "CNY",
+    interval: "year",
+  },
+] as const;
 
 function json(data: unknown, init: ResponseInit = {}): Response {
   const headers = new Headers(init.headers);
@@ -73,6 +135,59 @@ function cleanEmail(email: unknown): string {
   return String(email || "")
     .trim()
     .toLowerCase();
+}
+
+function cleanOptionalString(value: unknown): string | null {
+  const text = String(value ?? "").trim();
+  return text || null;
+}
+
+function parseJsonArray(value: string | null | undefined): unknown[] {
+  const parsed = parseJson<unknown[]>(value, []);
+  return Array.isArray(parsed) ? parsed : [];
+}
+
+function buildAccountEntitlement(row: AccountRow): EntitlementSnapshot {
+  return buildEntitlementSnapshot({
+    tierKey: row.tier_key,
+    moduleAllowKeys: parseJsonArray(row.module_allow_keys),
+    moduleDenyKeys: parseJsonArray(row.module_deny_keys),
+  });
+}
+
+function parseModuleKeysPatch(
+  value: unknown,
+  fieldName: string,
+): ModuleKey[] | Response {
+  if (!Array.isArray(value)) {
+    return fail(
+      400,
+      "CLOUD_ENTITLEMENT_MODULE_KEYS_INVALID",
+      `${fieldName} must be an array of known module keys.`,
+    );
+  }
+
+  const rawKeys = value.map((item) =>
+    typeof item === "string" ? item.trim() : "",
+  );
+  if (rawKeys.some((item) => !item)) {
+    return fail(
+      400,
+      "CLOUD_ENTITLEMENT_MODULE_KEYS_INVALID",
+      `${fieldName} must be an array of known module keys.`,
+    );
+  }
+
+  const uniqueRawKeys = Array.from(new Set(rawKeys));
+  const normalizedKeys = normalizeModuleKeys(uniqueRawKeys);
+  if (normalizedKeys.length !== uniqueRawKeys.length) {
+    return fail(
+      400,
+      "CLOUD_ENTITLEMENT_MODULE_KEYS_INVALID",
+      `${fieldName} contains unknown module keys.`,
+    );
+  }
+  return normalizedKeys;
 }
 
 function randomNumericCode(): string {
@@ -127,11 +242,20 @@ async function emailVerificationTokenHash(
 }
 
 function publicAccount(row: AccountRow): Record<string, unknown> {
+  const entitlement = buildAccountEntitlement(row);
   return {
     id: row.id,
     email: row.email,
     username: row.username,
     displayName: row.display_name,
+    wechatId: row.wxid,
+    hasAvatar: Boolean(row.avatar_object_key),
+    avatarUpdatedAt: row.avatar_updated_at,
+    tierKey: entitlement.tierKey,
+    moduleAllowKeys: entitlement.moduleAllowKeys,
+    moduleDenyKeys: entitlement.moduleDenyKeys,
+    effectiveModuleKeys: entitlement.effectiveModuleKeys,
+    allowedRouteKeys: entitlement.allowedRouteKeys,
     status: row.status,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -163,6 +287,52 @@ function publicMembership(row: MembershipRow): Record<string, unknown> {
   };
 }
 
+function defaultAvatarSvg(account: AccountRow): string {
+  const label = (
+    account.display_name ||
+    account.username ||
+    account.email.split("@")[0] ||
+    "QG"
+  )
+    .trim()
+    .slice(0, 2)
+    .toUpperCase();
+  const escapedLabel = label.replace(/[&<>"']/g, (char) => {
+    const replacements: Record<string, string> = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    };
+    return replacements[char] || char;
+  });
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="QiuGe avatar">
+  <defs>
+    <linearGradient id="bg" x1="40" y1="24" x2="216" y2="232" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff7d6"/>
+      <stop offset="0.48" stop-color="#dff7ef"/>
+      <stop offset="1" stop-color="#e6edff"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="128" fill="url(#bg)"/>
+  <circle cx="87" cy="105" r="18" fill="#111827"/>
+  <circle cx="169" cy="105" r="18" fill="#111827"/>
+  <path d="M86 154c18 22 66 22 84 0" fill="none" stroke="#111827" stroke-width="14" stroke-linecap="round"/>
+  <text x="128" y="220" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="34" font-weight="700" fill="#111827">${escapedLabel || "QG"}</text>
+</svg>`;
+}
+
+function defaultAvatarResponse(account: AccountRow): Response {
+  return new Response(defaultAvatarSvg(account), {
+    headers: {
+      ...corsHeaders,
+      "content-type": "image/svg+xml; charset=utf-8",
+      "cache-control": "no-store",
+    },
+  });
+}
+
 function publicSubscription(
   row: SubscriptionRow | null,
 ): Record<string, unknown> | null {
@@ -175,6 +345,33 @@ function publicSubscription(
     startsAt: row.starts_at,
     expiresAt: row.expires_at,
     metadata: parseJson<Record<string, unknown>>(row.metadata, {}),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function publicPlan(plan: (typeof subscriptionPlans)[number]) {
+  return {
+    planKey: plan.planKey,
+    name: plan.name,
+    priceCents: plan.priceCents,
+    currency: plan.currency,
+    interval: plan.interval,
+  };
+}
+
+function publicPaymentOrder(row: PaymentOrderRow): Record<string, unknown> {
+  return {
+    id: row.id,
+    accountId: row.account_id,
+    planKey: row.plan_key,
+    amountCents: row.amount_cents,
+    currency: row.currency,
+    status: row.status,
+    provider: row.provider,
+    subscriptionId: row.subscription_id,
+    paidAt: row.paid_at,
+    expiresAt: row.expires_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -205,6 +402,20 @@ function publicProviderKey(row: ProviderKeyRow): Record<string, unknown> {
         : "configured",
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+  };
+}
+
+function publicProviderCatalogEntry(
+  provider: ManagedProviderCatalogEntry,
+): Record<string, unknown> {
+  return {
+    id: provider.id,
+    name: provider.name,
+    type: provider.type,
+    baseUrl: provider.baseUrl,
+    textModels: provider.textModels,
+    imageModels: provider.imageModels,
+    capabilities: provider.capabilities,
   };
 }
 
@@ -244,6 +455,7 @@ function publicProviderKeyLease(
     accountId: row.account_id,
     providerKeyId: row.provider_key_id,
     providerId: row.provider_id,
+    requestedCapability: row.requested_capability,
     expiresAt: row.expires_at,
     allowedModels: parseJson<string[]>(row.allowed_models, []),
     capabilities: parseJson<string[]>(row.capabilities, []),
@@ -284,6 +496,537 @@ function publicAuditLog(row: AdminAuditLogRow): Record<string, unknown> {
   };
 }
 
+function publicQuotaBucketDefinition() {
+  return DAILY_QUOTA_BUCKETS.map((bucket) => ({
+    key: bucket.key,
+    label: bucket.label,
+    description: bucket.description,
+    defaultLimit: bucket.defaultLimit,
+    unit: bucket.unit,
+  }));
+}
+
+function publicQuotaSnapshot(
+  snapshot: DailyQuotaSnapshot,
+): Record<string, unknown> {
+  return {
+    key: snapshot.key,
+    label: snapshot.label,
+    limit: snapshot.limit,
+    used: snapshot.used,
+    remaining: snapshot.remaining,
+    date: snapshot.date,
+    resetAt: snapshot.resetAt,
+    timezone: snapshot.timezone,
+    source: snapshot.source,
+    defaultLimit: snapshot.defaultLimit,
+    overrideLimit: snapshot.overrideLimit,
+    unit: snapshot.unit,
+  };
+}
+
+async function ensureQuotaDefaults(env: Env): Promise<void> {
+  const now = nowIso();
+  await env.DB.batch(
+    DAILY_QUOTA_BUCKETS.map((bucket) =>
+      env.DB.prepare(
+        "INSERT OR IGNORE INTO quota_policy (quota_key, default_limit, created_at, updated_at) VALUES (?, ?, ?, ?)",
+      ).bind(bucket.key, bucket.defaultLimit, now, now),
+    ),
+  );
+}
+
+async function readQuotaDefaultLimits(
+  env: Env,
+): Promise<Record<DailyQuotaBucketKey, number>> {
+  await ensureQuotaDefaults(env);
+  const rows = await env.DB.prepare(
+    "SELECT * FROM quota_policy",
+  ).all<QuotaPolicyRow>();
+  const limits = { ...DEFAULT_DAILY_QUOTA_LIMITS };
+  for (const row of rows.results || []) {
+    if (!isDailyQuotaBucketKey(row.quota_key)) continue;
+    limits[row.quota_key] = Math.max(0, Math.floor(Number(row.default_limit)));
+  }
+  return limits;
+}
+
+async function readAccountQuotaOverrides(
+  env: Env,
+  accountId: string,
+): Promise<Partial<Record<DailyQuotaBucketKey, number>>> {
+  const rows = await env.DB.prepare(
+    "SELECT * FROM account_quota_policy WHERE account_id = ?",
+  )
+    .bind(accountId)
+    .all<AccountQuotaPolicyRow>();
+  const overrides: Partial<Record<DailyQuotaBucketKey, number>> = {};
+  for (const row of rows.results || []) {
+    if (!isDailyQuotaBucketKey(row.quota_key)) continue;
+    if (row.override_limit === null || row.override_limit === undefined) {
+      continue;
+    }
+    overrides[row.quota_key] = Math.max(
+      0,
+      Math.floor(Number(row.override_limit)),
+    );
+  }
+  return overrides;
+}
+
+async function readQuotaUsageForDate(
+  env: Env,
+  accountId: string,
+  date: string,
+): Promise<Partial<Record<DailyQuotaBucketKey, number>>> {
+  const rows = await env.DB.prepare(
+    "SELECT * FROM quota_usage WHERE account_id = ? AND usage_date = ?",
+  )
+    .bind(accountId, date)
+    .all<QuotaUsageRow>();
+  const usage: Partial<Record<DailyQuotaBucketKey, number>> = {};
+  for (const row of rows.results || []) {
+    if (!isDailyQuotaBucketKey(row.quota_key)) continue;
+    usage[row.quota_key] = Math.max(0, Math.floor(Number(row.used_count)));
+  }
+  return usage;
+}
+
+async function buildQuotaSnapshots(
+  env: Env,
+  accountId: string,
+): Promise<DailyQuotaSnapshot[]> {
+  const window = getDailyQuotaWindow();
+  const [defaultLimits, overrides, usage] = await Promise.all([
+    readQuotaDefaultLimits(env),
+    readAccountQuotaOverrides(env, accountId),
+    readQuotaUsageForDate(env, accountId, window.date),
+  ]);
+  return DAILY_QUOTA_BUCKETS.map((bucket) => {
+    const override = overrides[bucket.key];
+    const limit = override ?? defaultLimits[bucket.key] ?? bucket.defaultLimit;
+    const used = usage[bucket.key] ?? 0;
+    return {
+      key: bucket.key,
+      label: bucket.label,
+      limit,
+      used,
+      remaining: Math.max(0, limit - used),
+      date: window.date,
+      resetAt: window.resetAt,
+      timezone: window.timezone,
+      source: override === undefined ? "default" : "account",
+      defaultLimit: defaultLimits[bucket.key] ?? bucket.defaultLimit,
+      overrideLimit: override ?? null,
+      unit: bucket.unit,
+    };
+  });
+}
+
+async function buildQuotaSnapshot(
+  env: Env,
+  accountId: string,
+  quotaKey: DailyQuotaBucketKey,
+): Promise<DailyQuotaSnapshot> {
+  const snapshots = await buildQuotaSnapshots(env, accountId);
+  return (
+    snapshots.find((snapshot) => snapshot.key === quotaKey) ??
+    snapshots[0] ?? {
+      key: quotaKey,
+      label: DAILY_QUOTA_BUCKET_BY_KEY[quotaKey].label,
+      limit: DEFAULT_DAILY_QUOTA_LIMITS[quotaKey],
+      used: 0,
+      remaining: DEFAULT_DAILY_QUOTA_LIMITS[quotaKey],
+      ...getDailyQuotaWindow(),
+      source: "default",
+      defaultLimit: DEFAULT_DAILY_QUOTA_LIMITS[quotaKey],
+      overrideLimit: null,
+      unit: DAILY_QUOTA_BUCKET_BY_KEY[quotaKey].unit,
+    }
+  );
+}
+
+function quotaExceededResponse(snapshot: DailyQuotaSnapshot): Response {
+  return json(
+    {
+      error: {
+        code: "CLOUD_DAILY_QUOTA_EXCEEDED",
+        message: `${snapshot.label} daily quota exceeded.`,
+      },
+      quota: publicQuotaSnapshot(snapshot),
+    },
+    { status: 429 },
+  );
+}
+
+const quotaOverageAmount = (snapshot: DailyQuotaSnapshot) =>
+  Math.max(0, snapshot.used - snapshot.limit);
+
+async function reserveDailyQuota(
+  env: Env,
+  accountId: string,
+  quotaKey: DailyQuotaBucketKey,
+  amount = 1,
+  sourceEventId?: string,
+  options: { allowOverage?: boolean } = {},
+): Promise<
+  | {
+      ok: true;
+      quota: DailyQuotaSnapshot;
+      reserved: boolean;
+      overage: number;
+    }
+  | { ok: false; response: Response }
+> {
+  const normalizedAmount = Math.max(0, Math.floor(Number(amount || 0)));
+  if (!Number.isFinite(normalizedAmount)) {
+    return {
+      ok: false,
+      response: fail(
+        400,
+        "CLOUD_QUOTA_AMOUNT_INVALID",
+        "Quota amount is invalid.",
+      ),
+    };
+  }
+  if (normalizedAmount === 0) {
+    const quota = await buildQuotaSnapshot(env, accountId, quotaKey);
+    return {
+      ok: true,
+      quota,
+      reserved: false,
+      overage: quotaOverageAmount(quota),
+    };
+  }
+
+  const cleanSourceEventId = String(sourceEventId || "").trim();
+  const allowOverage =
+    options.allowOverage === true && aiQuotaBucketKeys.has(quotaKey);
+  if (cleanSourceEventId) {
+    const existing = await env.DB.prepare(
+      "SELECT id FROM quota_reservation_event WHERE account_id = ? AND source_event_id = ?",
+    )
+      .bind(accountId, cleanSourceEventId)
+      .first<{ id: string }>();
+    if (existing) {
+      const quota = await buildQuotaSnapshot(env, accountId, quotaKey);
+      return {
+        ok: true,
+        quota,
+        reserved: false,
+        overage: quotaOverageAmount(quota),
+      };
+    }
+  }
+
+  const before = await buildQuotaSnapshot(env, accountId, quotaKey);
+  if (
+    before.limit <= 0 ||
+    (!allowOverage && before.remaining < normalizedAmount)
+  ) {
+    return { ok: false, response: quotaExceededResponse(before) };
+  }
+
+  const now = nowIso();
+  let insertedSourceEvent = false;
+  if (cleanSourceEventId) {
+    const eventInsert = await env.DB.prepare(
+      "INSERT OR IGNORE INTO quota_reservation_event (id, account_id, source_event_id, quota_key, usage_date, amount, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    )
+      .bind(
+        randomId("qev"),
+        accountId,
+        cleanSourceEventId,
+        quotaKey,
+        before.date,
+        normalizedAmount,
+        now,
+      )
+      .run();
+    insertedSourceEvent = Number(eventInsert.meta?.changes || 0) > 0;
+    if (!insertedSourceEvent) {
+      const quota = await buildQuotaSnapshot(env, accountId, quotaKey);
+      return {
+        ok: true,
+        quota,
+        reserved: false,
+        overage: quotaOverageAmount(quota),
+      };
+    }
+  }
+
+  await env.DB.prepare(
+    "INSERT OR IGNORE INTO quota_usage (account_id, quota_key, usage_date, used_count, created_at, updated_at) VALUES (?, ?, ?, 0, ?, ?)",
+  )
+    .bind(accountId, quotaKey, before.date, now, now)
+    .run();
+
+  const update = allowOverage
+    ? await env.DB.prepare(
+        "UPDATE quota_usage SET used_count = used_count + ?, updated_at = ? WHERE account_id = ? AND quota_key = ? AND usage_date = ?",
+      )
+        .bind(normalizedAmount, now, accountId, quotaKey, before.date)
+        .run()
+    : await env.DB.prepare(
+        "UPDATE quota_usage SET used_count = used_count + ?, updated_at = ? WHERE account_id = ? AND quota_key = ? AND usage_date = ? AND used_count + ? <= ?",
+      )
+        .bind(
+          normalizedAmount,
+          now,
+          accountId,
+          quotaKey,
+          before.date,
+          normalizedAmount,
+          before.limit,
+        )
+        .run();
+  const changed = Number(update.meta?.changes || 0);
+  if (changed < 1) {
+    if (cleanSourceEventId && insertedSourceEvent) {
+      await env.DB.prepare(
+        "DELETE FROM quota_reservation_event WHERE account_id = ? AND source_event_id = ?",
+      )
+        .bind(accountId, cleanSourceEventId)
+        .run();
+    }
+    const refreshed = await buildQuotaSnapshot(env, accountId, quotaKey);
+    return { ok: false, response: quotaExceededResponse(refreshed) };
+  }
+
+  const quota = await buildQuotaSnapshot(env, accountId, quotaKey);
+  return {
+    ok: true,
+    quota,
+    reserved: true,
+    overage: quotaOverageAmount(quota),
+  };
+}
+
+function readQuotaLimitPatch(
+  input: Record<string, unknown>,
+): Array<{ key: DailyQuotaBucketKey; value: unknown }> | Response {
+  const source = input.limits ?? input.quotas ?? input;
+  if (Array.isArray(source)) {
+    const patches: Array<{ key: DailyQuotaBucketKey; value: unknown }> = [];
+    for (const item of source) {
+      const key = String((item as Record<string, unknown>).key || "");
+      if (!isDailyQuotaBucketKey(key)) {
+        return fail(400, "CLOUD_QUOTA_KEY_INVALID", "Quota key is invalid.");
+      }
+      patches.push({
+        key,
+        value: (item as Record<string, unknown>).limit,
+      });
+    }
+    return patches;
+  }
+  if (source && typeof source === "object") {
+    const patches: Array<{ key: DailyQuotaBucketKey; value: unknown }> = [];
+    for (const [key, value] of Object.entries(
+      source as Record<string, unknown>,
+    )) {
+      if (!isDailyQuotaBucketKey(key)) continue;
+      patches.push({ key, value });
+    }
+    return patches;
+  }
+  return fail(400, "CLOUD_QUOTA_PATCH_INVALID", "Quota patch is invalid.");
+}
+
+function parseQuotaLimitValue(
+  value: unknown,
+  allowNull: boolean,
+): number | null | Response {
+  if (value === null || value === undefined || value === "") {
+    return allowNull
+      ? null
+      : fail(400, "CLOUD_QUOTA_LIMIT_REQUIRED", "Quota limit is required.");
+  }
+  const normalized = normalizeDailyQuotaLimit(value);
+  if (normalized === null) {
+    return fail(400, "CLOUD_QUOTA_LIMIT_INVALID", "Quota limit is invalid.");
+  }
+  return normalized;
+}
+
+async function routeQuota(auth: AuthContext, env: Env): Promise<Response> {
+  const quotas = await buildQuotaSnapshots(env, auth.account.id);
+  return json({
+    quotas: quotas.map(publicQuotaSnapshot),
+    buckets: publicQuotaBucketDefinition(),
+  });
+}
+
+async function routeQuotaReservation(
+  request: Request,
+  auth: AuthContext,
+  env: Env,
+): Promise<Response> {
+  const input = await body<{
+    quotaKey?: unknown;
+    amount?: unknown;
+    sourceEventId?: unknown;
+    allowOverage?: unknown;
+  }>(request);
+  const quotaKey = String(input.quotaKey || "");
+  if (!isDailyQuotaBucketKey(quotaKey)) {
+    return fail(400, "CLOUD_QUOTA_KEY_INVALID", "Quota key is invalid.");
+  }
+  const amount = input.amount === undefined ? 1 : Number(input.amount);
+  if (!Number.isFinite(amount) || amount < 0) {
+    return fail(400, "CLOUD_QUOTA_AMOUNT_INVALID", "Quota amount is invalid.");
+  }
+  const reservation = await reserveDailyQuota(
+    env,
+    auth.account.id,
+    quotaKey,
+    amount,
+    String(input.sourceEventId || ""),
+    { allowOverage: input.allowOverage === true },
+  );
+  if (!reservation.ok) return reservation.response;
+  return json({
+    quota: publicQuotaSnapshot(reservation.quota),
+    reserved: reservation.reserved,
+    overage: reservation.overage,
+  });
+}
+
+async function routeAdminQuotaPolicies(
+  request: Request,
+  auth: AuthContext,
+  env: Env,
+): Promise<Response> {
+  if (request.method === "GET") {
+    const limits = await readQuotaDefaultLimits(env);
+    return json({
+      buckets: publicQuotaBucketDefinition(),
+      quotas: DAILY_QUOTA_BUCKETS.map((bucket) => ({
+        key: bucket.key,
+        label: bucket.label,
+        description: bucket.description,
+        unit: bucket.unit,
+        defaultLimit: limits[bucket.key] ?? bucket.defaultLimit,
+      })),
+    });
+  }
+
+  const input = await body<Record<string, unknown>>(request);
+  const patches = readQuotaLimitPatch(input);
+  if (patches instanceof Response) return patches;
+  if (!patches.length) {
+    return fail(400, "CLOUD_QUOTA_PATCH_EMPTY", "Quota patch is empty.");
+  }
+
+  const now = nowIso();
+  const statements = [];
+  const changed: Record<string, number> = {};
+  for (const patch of patches) {
+    const limit = parseQuotaLimitValue(patch.value, false);
+    if (limit instanceof Response) return limit;
+    if (limit === null) {
+      return fail(
+        400,
+        "CLOUD_QUOTA_LIMIT_REQUIRED",
+        "Quota limit is required.",
+      );
+    }
+    statements.push(
+      env.DB.prepare(
+        "INSERT INTO quota_policy (quota_key, default_limit, created_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(quota_key) DO UPDATE SET default_limit = excluded.default_limit, updated_at = excluded.updated_at",
+      ).bind(patch.key, limit, now, now),
+    );
+    changed[patch.key] = limit;
+  }
+  await env.DB.batch(statements);
+  await writeAdminAudit(
+    env,
+    auth,
+    "quota_policy.defaults.patch",
+    "quota_policy",
+    "defaults",
+    changed,
+  );
+  const limits = await readQuotaDefaultLimits(env);
+  return json({
+    ok: true,
+    quotas: DAILY_QUOTA_BUCKETS.map((bucket) => ({
+      key: bucket.key,
+      label: bucket.label,
+      defaultLimit: limits[bucket.key] ?? bucket.defaultLimit,
+      unit: bucket.unit,
+    })),
+  });
+}
+
+async function routeAdminAccountQuotaPolicy(
+  request: Request,
+  auth: AuthContext,
+  env: Env,
+  accountId: string,
+): Promise<Response> {
+  if (!accountId) {
+    return fail(400, "CLOUD_ACCOUNT_ID_REQUIRED", "Account id is required.");
+  }
+  const account = await getAccountById(env, accountId);
+  if (!account) {
+    return fail(404, "CLOUD_ACCOUNT_NOT_FOUND", "Account not found.");
+  }
+
+  if (request.method === "GET") {
+    const quotas = await buildQuotaSnapshots(env, accountId);
+    return json({
+      account: publicAccount(account),
+      buckets: publicQuotaBucketDefinition(),
+      quotas: quotas.map(publicQuotaSnapshot),
+    });
+  }
+
+  const input = await body<Record<string, unknown>>(request);
+  const patches = readQuotaLimitPatch(input);
+  if (patches instanceof Response) return patches;
+  if (!patches.length) {
+    return fail(400, "CLOUD_QUOTA_PATCH_EMPTY", "Quota patch is empty.");
+  }
+
+  const now = nowIso();
+  const statements = [];
+  const changed: Record<string, number | null> = {};
+  for (const patch of patches) {
+    const limit = parseQuotaLimitValue(patch.value, true);
+    if (limit instanceof Response) return limit;
+    if (limit === null) {
+      statements.push(
+        env.DB.prepare(
+          "DELETE FROM account_quota_policy WHERE account_id = ? AND quota_key = ?",
+        ).bind(accountId, patch.key),
+      );
+    } else {
+      statements.push(
+        env.DB.prepare(
+          "INSERT INTO account_quota_policy (account_id, quota_key, override_limit, created_at, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(account_id, quota_key) DO UPDATE SET override_limit = excluded.override_limit, updated_at = excluded.updated_at",
+        ).bind(accountId, patch.key, limit, now, now),
+      );
+    }
+    changed[patch.key] = limit;
+  }
+  await env.DB.batch(statements);
+  await writeAdminAudit(
+    env,
+    auth,
+    "account_quota_policy.patch",
+    "account",
+    accountId,
+    changed,
+  );
+  const quotas = await buildQuotaSnapshots(env, accountId);
+  return json({
+    ok: true,
+    account: publicAccount(account),
+    quotas: quotas.map(publicQuotaSnapshot),
+  });
+}
+
 function isActiveSubscription(row: SubscriptionRow | null): boolean {
   if (!row || row.status !== "active") return false;
   return !row.expires_at || new Date(row.expires_at).getTime() > Date.now();
@@ -307,6 +1050,49 @@ async function getCurrentSubscription(
   )
     .bind(accountId)
     .first<SubscriptionRow>();
+}
+
+function getSubscriptionPlan(planKey: string) {
+  return subscriptionPlans.find((plan) => plan.planKey === planKey) || null;
+}
+
+function addPlanDuration(base: Date, interval: string): Date {
+  const next = new Date(base);
+  if (interval === "year") {
+    next.setFullYear(next.getFullYear() + 1);
+  } else {
+    next.setMonth(next.getMonth() + 1);
+  }
+  return next;
+}
+
+async function getPaymentOrder(
+  env: Env,
+  orderId: string,
+  accountId: string,
+): Promise<PaymentOrderRow | null> {
+  return env.DB.prepare(
+    "SELECT * FROM payment_order WHERE id = ? AND account_id = ?",
+  )
+    .bind(orderId, accountId)
+    .first<PaymentOrderRow>();
+}
+
+function routeSubscriptionPlans(): Response {
+  return json({ plans: subscriptionPlans.map(publicPlan) });
+}
+
+function routeAdminProviderCatalog(): Response {
+  return json({
+    providers: MANAGED_PROVIDER_CATALOG.map(publicProviderCatalogEntry),
+    capabilityOptions: [
+      { key: "text", aliases: ["text", "chat", "translation"] },
+      { key: "image", aliases: ["image"] },
+    ],
+    planOptions: subscriptionPlans.map(publicPlan),
+    environmentOptions: MANAGED_PROVIDER_KEY_ENVIRONMENTS,
+    rotationStateOptions: MANAGED_PROVIDER_KEY_ROTATION_STATES,
+  });
 }
 
 async function writeAdminAudit(
@@ -473,17 +1259,18 @@ async function routeRegisterVerificationRequest(
   return json({ verificationToken, expiresAt });
 }
 
-async function verifyRegisterEmailCode(
+async function verifyEmailCode(
   env: Env,
+  purpose: string,
   email: string,
   verificationToken: string,
   code: string,
 ): Promise<Response | EmailVerificationCodeRow> {
   const tokenHash = await emailVerificationTokenHash(verificationToken, env);
   const row = await env.DB.prepare(
-    "SELECT * FROM email_verification_code WHERE email = ? AND purpose = 'register' AND verification_token_hash = ? ORDER BY created_at DESC LIMIT 1",
+    "SELECT * FROM email_verification_code WHERE email = ? AND purpose = ? AND verification_token_hash = ? ORDER BY created_at DESC LIMIT 1",
   )
-    .bind(email, tokenHash)
+    .bind(email, purpose, tokenHash)
     .first<EmailVerificationCodeRow>();
 
   if (!row || row.used_at) {
@@ -509,7 +1296,7 @@ async function verifyRegisterEmailCode(
   }
 
   const codeHash = await emailVerificationCodeHash(
-    "register",
+    purpose,
     email,
     verificationToken,
     code,
@@ -529,6 +1316,15 @@ async function verifyRegisterEmailCode(
   }
 
   return row;
+}
+
+async function verifyRegisterEmailCode(
+  env: Env,
+  email: string,
+  verificationToken: string,
+  code: string,
+): Promise<Response | EmailVerificationCodeRow> {
+  return verifyEmailCode(env, "register", email, verificationToken, code);
 }
 
 async function routeAuthRegister(
@@ -772,10 +1568,261 @@ async function routeMe(auth: AuthContext, env: Env): Promise<Response> {
   ]);
   return json({
     account: publicAccount(auth.account),
+    entitlement: buildAccountEntitlement(auth.account),
     workspaces: (workspaces.results || []).map(publicWorkspace),
     memberships: (memberships.results || []).map(publicMembership),
     subscription: publicSubscription(subscription),
   });
+}
+
+async function routeUpdateMe(
+  request: Request,
+  auth: AuthContext,
+  env: Env,
+): Promise<Response> {
+  const input = await body<{
+    displayName?: unknown;
+    username?: unknown;
+    wechatId?: unknown;
+  }>(request);
+  const displayName =
+    input.displayName === undefined
+      ? auth.account.display_name
+      : cleanOptionalString(input.displayName);
+  const username =
+    input.username === undefined
+      ? auth.account.username
+      : cleanOptionalString(input.username);
+  const wechatId =
+    input.wechatId === undefined
+      ? auth.account.wxid
+      : cleanOptionalString(input.wechatId);
+
+  if (username) {
+    const existing = await env.DB.prepare(
+      "SELECT id FROM account WHERE username = ? AND id != ? LIMIT 1",
+    )
+      .bind(username, auth.account.id)
+      .first<{ id: string }>();
+    if (existing) {
+      return fail(409, "CLOUD_USERNAME_EXISTS", "Username is already in use.");
+    }
+  }
+
+  const now = nowIso();
+  await env.DB.prepare(
+    "UPDATE account SET display_name = ?, username = ?, wxid = ?, updated_at = ? WHERE id = ?",
+  )
+    .bind(displayName, username, wechatId, now, auth.account.id)
+    .run();
+
+  const account = await getAccountById(env, auth.account.id);
+  if (!account)
+    return fail(404, "CLOUD_ACCOUNT_NOT_FOUND", "Account not found.");
+  return routeMe({ ...auth, account }, env);
+}
+
+async function routeAvatar(auth: AuthContext, env: Env): Promise<Response> {
+  const key = auth.account.avatar_object_key;
+  if (!key) return defaultAvatarResponse(auth.account);
+
+  if (!env.AVATAR_BUCKET) {
+    return fail(
+      503,
+      "CLOUD_AVATAR_BUCKET_MISSING",
+      "Avatar storage is not configured.",
+    );
+  }
+
+  const object = await env.AVATAR_BUCKET.get(key);
+  if (!object) return defaultAvatarResponse(auth.account);
+
+  const headers = new Headers(corsHeaders);
+  object.writeHttpMetadata(headers);
+  headers.set(
+    "content-type",
+    auth.account.avatar_content_type ||
+      headers.get("content-type") ||
+      "image/png",
+  );
+  headers.set("cache-control", "private, max-age=300");
+  if (object.httpEtag) headers.set("etag", object.httpEtag);
+  return new Response(object.body, { headers });
+}
+
+async function routeUpdateAvatar(
+  request: Request,
+  auth: AuthContext,
+  env: Env,
+): Promise<Response> {
+  if (!env.AVATAR_BUCKET) {
+    return fail(
+      503,
+      "CLOUD_AVATAR_BUCKET_MISSING",
+      "Avatar storage is not configured.",
+    );
+  }
+
+  const form = await request.formData().catch(() => null);
+  const value = form?.get("file") || form?.get("avatar");
+  if (!(value instanceof File)) {
+    return fail(400, "CLOUD_AVATAR_FILE_REQUIRED", "Avatar file is required.");
+  }
+
+  const contentType = value.type.toLowerCase();
+  if (!avatarContentTypes.has(contentType)) {
+    return fail(
+      400,
+      "CLOUD_AVATAR_TYPE_INVALID",
+      "Avatar must be a JPG, PNG or WebP image.",
+    );
+  }
+  if (value.size <= 0 || value.size > maxAvatarBytes) {
+    return fail(
+      400,
+      "CLOUD_AVATAR_SIZE_INVALID",
+      "Avatar image must be smaller than 2 MB.",
+    );
+  }
+
+  const extension = avatarFileExtensions[contentType] || "bin";
+  const objectKey = `avatars/${auth.account.id}/${randomId("avatar")}.${extension}`;
+  const previousKey = auth.account.avatar_object_key;
+  const object = await env.AVATAR_BUCKET.put(
+    objectKey,
+    await value.arrayBuffer(),
+    {
+      httpMetadata: {
+        contentType,
+        cacheControl: "private, max-age=300",
+      },
+      customMetadata: {
+        accountId: auth.account.id,
+      },
+    },
+  );
+  const now = nowIso();
+  await env.DB.prepare(
+    "UPDATE account SET avatar_object_key = ?, avatar_content_type = ?, avatar_etag = ?, avatar_updated_at = ?, updated_at = ? WHERE id = ?",
+  )
+    .bind(objectKey, contentType, object.etag, now, now, auth.account.id)
+    .run();
+
+  if (previousKey && previousKey !== objectKey) {
+    await env.AVATAR_BUCKET.delete(previousKey).catch((error) => {
+      console.warn("Failed to delete previous avatar object:", error);
+    });
+  }
+
+  const account = await getAccountById(env, auth.account.id);
+  if (!account)
+    return fail(404, "CLOUD_ACCOUNT_NOT_FOUND", "Account not found.");
+  return json({ account: publicAccount(account) });
+}
+
+async function routeEmailChangeRequest(
+  request: Request,
+  auth: AuthContext,
+  env: Env,
+): Promise<Response> {
+  const input = await body<{ email?: unknown }>(request);
+  const email = cleanEmail(input.email);
+  if (!email) return fail(400, "CLOUD_EMAIL_REQUIRED", "Email is required.");
+  if (email === auth.account.email) {
+    return fail(
+      400,
+      "CLOUD_EMAIL_UNCHANGED",
+      "New email must be different from the current email.",
+    );
+  }
+
+  const existing = await env.DB.prepare(
+    "SELECT id FROM account WHERE email = ? AND id != ?",
+  )
+    .bind(email, auth.account.id)
+    .first<{ id: string }>();
+  if (existing)
+    return fail(409, "CLOUD_ACCOUNT_EXISTS", "Account already exists.");
+
+  const code = randomNumericCode();
+  const verificationToken = randomToken();
+  const expiresAt = new Date(Date.now() + emailVerificationTtlMs).toISOString();
+  const tokenHash = await emailVerificationTokenHash(verificationToken, env);
+  const codeHash = await emailVerificationCodeHash(
+    "email-change",
+    email,
+    verificationToken,
+    code,
+    env,
+  );
+
+  await env.DB.prepare(
+    "INSERT INTO email_verification_code (id, email, purpose, code_hash, verification_token_hash, expires_at, created_at) VALUES (?, ?, 'email-change', ?, ?, ?, ?)",
+  )
+    .bind(randomId("evc"), email, codeHash, tokenHash, expiresAt, nowIso())
+    .run();
+
+  const mailError = await sendVerificationEmail(env, email, code, {
+    subject: "QiuGe Helper 邮箱变更验证码",
+    title: "邮箱变更验证码",
+  });
+  if (mailError) return mailError;
+
+  return json({ verificationToken, expiresAt });
+}
+
+async function routeEmailChangeConfirm(
+  request: Request,
+  auth: AuthContext,
+  env: Env,
+): Promise<Response> {
+  const input = await body<{
+    code?: unknown;
+    email?: unknown;
+    verificationToken?: unknown;
+  }>(request);
+  const email = cleanEmail(input.email);
+  const code = String(input.code || "").trim();
+  const verificationToken = String(input.verificationToken || "").trim();
+  if (!email || !code || !verificationToken) {
+    return fail(
+      400,
+      "CLOUD_EMAIL_CHANGE_INVALID",
+      "Email, code and verificationToken are required.",
+    );
+  }
+
+  const existing = await env.DB.prepare(
+    "SELECT id FROM account WHERE email = ? AND id != ?",
+  )
+    .bind(email, auth.account.id)
+    .first<{ id: string }>();
+  if (existing)
+    return fail(409, "CLOUD_ACCOUNT_EXISTS", "Account already exists.");
+
+  const verified = await verifyEmailCode(
+    env,
+    "email-change",
+    email,
+    verificationToken,
+    code,
+  );
+  if (verified instanceof Response) return verified;
+
+  const now = nowIso();
+  await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE account SET email = ?, updated_at = ? WHERE id = ?",
+    ).bind(email, now, auth.account.id),
+    env.DB.prepare(
+      "UPDATE email_verification_code SET used_at = ? WHERE id = ?",
+    ).bind(now, verified.id),
+  ]);
+
+  const account = await getAccountById(env, auth.account.id);
+  if (!account)
+    return fail(404, "CLOUD_ACCOUNT_NOT_FOUND", "Account not found.");
+  return routeMe({ ...auth, account }, env);
 }
 
 async function routeCreateWorkspace(
@@ -905,6 +1952,10 @@ async function routeAdminOverview(env: Env): Promise<Response> {
   });
 }
 
+function routeAdminEntitlementCatalog(): Response {
+  return json(getEntitlementCatalog());
+}
+
 async function routeAdminAccounts(
   request: Request,
   auth: AuthContext,
@@ -934,14 +1985,41 @@ async function routeAdminAccounts(
   const accountId = id || String(input.id || "");
   if (!accountId)
     return fail(400, "CLOUD_ACCOUNT_ID_REQUIRED", "Account id is required.");
+  const tierKeyInput =
+    input.tierKey === undefined ? undefined : String(input.tierKey).trim();
+  if (tierKeyInput !== undefined && !isEntitlementTierKey(tierKeyInput)) {
+    return fail(
+      400,
+      "CLOUD_ENTITLEMENT_TIER_INVALID",
+      "tierKey must be one of free, plus, or pro.",
+    );
+  }
+  const tierKeyPatch = tierKeyInput as EntitlementTierKey | undefined;
+  const moduleAllowKeysPatch =
+    input.moduleAllowKeys === undefined
+      ? undefined
+      : parseModuleKeysPatch(input.moduleAllowKeys, "moduleAllowKeys");
+  if (moduleAllowKeysPatch instanceof Response) return moduleAllowKeysPatch;
+  const moduleDenyKeysPatch =
+    input.moduleDenyKeys === undefined
+      ? undefined
+      : parseModuleKeysPatch(input.moduleDenyKeys, "moduleDenyKeys");
+  if (moduleDenyKeysPatch instanceof Response) return moduleDenyKeysPatch;
   const now = nowIso();
   await env.DB.prepare(
-    "UPDATE account SET display_name = COALESCE(?, display_name), username = COALESCE(?, username), status = COALESCE(?, status), updated_at = ? WHERE id = ?",
+    "UPDATE account SET display_name = COALESCE(?, display_name), username = COALESCE(?, username), status = COALESCE(?, status), tier_key = COALESCE(?, tier_key), module_allow_keys = COALESCE(?, module_allow_keys), module_deny_keys = COALESCE(?, module_deny_keys), updated_at = ? WHERE id = ?",
   )
     .bind(
       input.displayName === undefined ? null : String(input.displayName),
       input.username === undefined ? null : String(input.username),
       input.status === undefined ? null : String(input.status),
+      tierKeyPatch === undefined ? null : tierKeyPatch,
+      moduleAllowKeysPatch === undefined
+        ? null
+        : JSON.stringify(moduleAllowKeysPatch),
+      moduleDenyKeysPatch === undefined
+        ? null
+        : JSON.stringify(moduleDenyKeysPatch),
       now,
       accountId,
     )
@@ -954,7 +2032,16 @@ async function routeAdminAccounts(
     accountId,
     input,
   );
-  return json({ ok: true, id: accountId });
+  const updatedAccount = await env.DB.prepare(
+    "SELECT * FROM account WHERE id = ?",
+  )
+    .bind(accountId)
+    .first<AccountRow>();
+  return json({
+    ok: true,
+    id: accountId,
+    account: updatedAccount ? publicAccount(updatedAccount) : null,
+  });
 }
 
 async function routeAdminWorkspaces(
@@ -1302,6 +2389,80 @@ async function routeAdminSubscriptions(
   return json({ id: subscriptionId }, { status: 201 });
 }
 
+const textCapabilityAliases = new Set(["text", "chat", "translation"]);
+const imageCapabilityAliases = new Set(["image"]);
+const validProviderPlanKeys = new Set<string>(
+  subscriptionPlans.map((plan) => plan.planKey),
+);
+
+function readStringList(value: unknown): string[] {
+  if (value === undefined || value === null) return [];
+  if (Array.isArray(value)) {
+    return value.map((item) => String(item).trim()).filter(Boolean);
+  }
+  return String(value)
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function validateProviderKeyFields(
+  provider: ManagedProviderCatalogEntry,
+  input: Record<string, unknown>,
+): Response | null {
+  const allowedModels =
+    input.allowedModels === undefined
+      ? []
+      : readStringList(input.allowedModels);
+  const capabilities =
+    input.capabilities === undefined ? [] : readStringList(input.capabilities);
+  const planKeys =
+    input.planKeys === undefined ? [] : readStringList(input.planKeys);
+  const providerModels = new Set(getManagedProviderModels(provider));
+  const providerCapabilities = new Set(provider.capabilities);
+
+  const invalidModels = allowedModels.filter(
+    (model) => !providerModels.has(model),
+  );
+  if (invalidModels.length) {
+    return fail(
+      400,
+      "CLOUD_PROVIDER_KEY_MODEL_INVALID",
+      `Unsupported model for provider ${provider.id}: ${invalidModels.join(", ")}`,
+    );
+  }
+
+  const invalidCapabilities = capabilities.filter((capability) => {
+    if (textCapabilityAliases.has(capability)) {
+      return !providerCapabilities.has("text");
+    }
+    if (imageCapabilityAliases.has(capability)) {
+      return !providerCapabilities.has("image");
+    }
+    return true;
+  });
+  if (invalidCapabilities.length) {
+    return fail(
+      400,
+      "CLOUD_PROVIDER_KEY_CAPABILITY_INVALID",
+      `Unsupported capability for provider ${provider.id}: ${invalidCapabilities.join(", ")}`,
+    );
+  }
+
+  const invalidPlanKeys = planKeys.filter(
+    (planKey) => !validProviderPlanKeys.has(planKey),
+  );
+  if (invalidPlanKeys.length) {
+    return fail(
+      400,
+      "CLOUD_PROVIDER_KEY_PLAN_INVALID",
+      `Unsupported plan key: ${invalidPlanKeys.join(", ")}`,
+    );
+  }
+
+  return null;
+}
+
 async function routeProviderKeys(
   request: Request,
   auth: AuthContext,
@@ -1318,19 +2479,36 @@ async function routeProviderKeys(
   const input = await body<Record<string, unknown>>(request);
   const now = nowIso();
   if (request.method === "POST") {
+    const providerId = String(input.providerId || "").trim();
+    const providerDefinition = MANAGED_PROVIDER_CATALOG_BY_ID[providerId];
+    if (!providerDefinition) {
+      return fail(
+        400,
+        "CLOUD_PROVIDER_KEY_PROVIDER_INVALID",
+        "Provider route is not configured for managed general AI.",
+      );
+    }
+    const validationError = validateProviderKeyFields(
+      providerDefinition,
+      input,
+    );
+    if (validationError) return validationError;
+    const allowedModels = readStringList(input.allowedModels);
+    const capabilities = readStringList(input.capabilities);
+    const planKeys = readStringList(input.planKeys);
     const keyId = randomId("pkey");
     await env.DB.prepare(
       "INSERT INTO provider_key_pool (id, provider_id, label, api_key, status, allowed_models, capabilities, plan_keys, daily_limit, monthly_limit, priority, environment, notes, expires_at, rotation_state, max_lease_ttl_seconds, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
       .bind(
         keyId,
-        String(input.providerId || ""),
+        providerId,
         String(input.label || "managed key"),
         String(input.apiKey || ""),
         String(input.status || "active"),
-        jsonText(input.allowedModels || []),
-        jsonText(input.capabilities || []),
-        jsonText(input.planKeys || []),
+        jsonText(allowedModels),
+        jsonText(capabilities),
+        jsonText(planKeys),
         input.dailyLimit ?? null,
         input.monthlyLimit ?? null,
         input.priority ?? 0,
@@ -1363,15 +2541,53 @@ async function routeProviderKeys(
       "CLOUD_PROVIDER_KEY_ID_REQUIRED",
       "Provider key id is required.",
     );
+  if (
+    input.allowedModels !== undefined ||
+    input.capabilities !== undefined ||
+    input.planKeys !== undefined
+  ) {
+    const current = await env.DB.prepare(
+      "SELECT * FROM provider_key_pool WHERE id = ?",
+    )
+      .bind(keyId)
+      .first<ProviderKeyRow>();
+    if (!current) {
+      return fail(
+        404,
+        "CLOUD_PROVIDER_KEY_NOT_FOUND",
+        "Provider key was not found.",
+      );
+    }
+    const providerDefinition =
+      MANAGED_PROVIDER_CATALOG_BY_ID[current.provider_id];
+    if (!providerDefinition) {
+      return fail(
+        400,
+        "CLOUD_PROVIDER_KEY_PROVIDER_INVALID",
+        "Provider route is not configured for managed general AI.",
+      );
+    }
+    const validationError = validateProviderKeyFields(
+      providerDefinition,
+      input,
+    );
+    if (validationError) return validationError;
+  }
   await env.DB.prepare(
     "UPDATE provider_key_pool SET label = COALESCE(?, label), status = COALESCE(?, status), allowed_models = COALESCE(?, allowed_models), capabilities = COALESCE(?, capabilities), plan_keys = COALESCE(?, plan_keys), daily_limit = COALESCE(?, daily_limit), monthly_limit = COALESCE(?, monthly_limit), priority = COALESCE(?, priority), environment = COALESCE(?, environment), notes = COALESCE(?, notes), expires_at = COALESCE(?, expires_at), rotation_state = COALESCE(?, rotation_state), max_lease_ttl_seconds = COALESCE(?, max_lease_ttl_seconds), updated_at = ? WHERE id = ?",
   )
     .bind(
       input.label === undefined ? null : String(input.label),
       input.status === undefined ? null : String(input.status),
-      input.allowedModels === undefined ? null : jsonText(input.allowedModels),
-      input.capabilities === undefined ? null : jsonText(input.capabilities),
-      input.planKeys === undefined ? null : jsonText(input.planKeys),
+      input.allowedModels === undefined
+        ? null
+        : jsonText(readStringList(input.allowedModels)),
+      input.capabilities === undefined
+        ? null
+        : jsonText(readStringList(input.capabilities)),
+      input.planKeys === undefined
+        ? null
+        : jsonText(readStringList(input.planKeys)),
       input.dailyLimit ?? null,
       input.monthlyLimit ?? null,
       input.priority ?? null,
@@ -1399,6 +2615,204 @@ async function routeProviderKeys(
   return json({ ok: true, id: keyId });
 }
 
+async function routeSubscriptionCheckout(
+  request: Request,
+  auth: AuthContext,
+  env: Env,
+): Promise<Response> {
+  const input = await body<{ planKey?: unknown }>(request);
+  const planKey = String(input.planKey || "").trim();
+  const plan = getSubscriptionPlan(planKey);
+  if (!plan) {
+    return fail(400, "CLOUD_PLAN_INVALID", "Subscription plan is invalid.");
+  }
+
+  const now = nowIso();
+  const orderId = randomId("pay");
+  const expiresAt = new Date(Date.now() + checkoutTtlMs).toISOString();
+  await env.DB.prepare(
+    "INSERT INTO payment_order (id, account_id, plan_key, amount_cents, currency, status, provider, subscription_id, metadata, paid_at, expires_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+  )
+    .bind(
+      orderId,
+      auth.account.id,
+      plan.planKey,
+      plan.priceCents,
+      plan.currency,
+      "pending",
+      "mock",
+      null,
+      jsonText({ source: "desktop-subscription" }),
+      null,
+      expiresAt,
+      now,
+      now,
+    )
+    .run();
+
+  const order = await getPaymentOrder(env, orderId, auth.account.id);
+  return json(
+    {
+      order: order ? publicPaymentOrder(order) : null,
+      plan: publicPlan(plan),
+      payment: {
+        mode: "mock",
+        status: "pending",
+      },
+    },
+    { status: 201 },
+  );
+}
+
+async function activateSubscriptionFromOrder(
+  env: Env,
+  auth: AuthContext,
+  order: PaymentOrderRow,
+): Promise<SubscriptionRow | null> {
+  const plan = getSubscriptionPlan(order.plan_key);
+  if (!plan) return null;
+
+  const now = nowIso();
+  const paidAt = now;
+  const current = await getCurrentSubscription(env, auth.account.id);
+  const currentActive = isActiveSubscription(current);
+  const currentExpiryTime = current?.expires_at
+    ? new Date(current.expires_at).getTime()
+    : 0;
+  const baseDate =
+    currentActive &&
+    current?.plan_key === plan.planKey &&
+    currentExpiryTime > Date.now()
+      ? new Date(current.expires_at!)
+      : new Date();
+  const expiresAt = addPlanDuration(baseDate, plan.interval).toISOString();
+
+  if (currentActive && current?.plan_key === plan.planKey) {
+    await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE subscription SET expires_at = ?, metadata = ?, updated_at = ? WHERE id = ?",
+      ).bind(
+        expiresAt,
+        jsonText({
+          source: "mock-payment",
+          latestOrderId: order.id,
+          renewedAt: paidAt,
+        }),
+        now,
+        current.id,
+      ),
+      env.DB.prepare(
+        "UPDATE payment_order SET status = 'paid', subscription_id = ?, paid_at = ?, updated_at = ? WHERE id = ?",
+      ).bind(current.id, paidAt, now, order.id),
+    ]);
+    return getCurrentSubscription(env, auth.account.id);
+  }
+
+  const subscriptionId = randomId("sub");
+  const statements = [
+    env.DB.prepare(
+      "UPDATE subscription SET status = 'cancelled', updated_at = ? WHERE account_id = ? AND status = 'active'",
+    ).bind(now, auth.account.id),
+    env.DB.prepare(
+      "INSERT INTO subscription (id, account_id, plan_key, status, starts_at, expires_at, metadata, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    ).bind(
+      subscriptionId,
+      auth.account.id,
+      plan.planKey,
+      "active",
+      now,
+      expiresAt,
+      jsonText({ source: "mock-payment", orderId: order.id }),
+      now,
+      now,
+    ),
+    env.DB.prepare(
+      "UPDATE payment_order SET status = 'paid', subscription_id = ?, paid_at = ?, updated_at = ? WHERE id = ?",
+    ).bind(subscriptionId, paidAt, now, order.id),
+  ];
+  await env.DB.batch(statements);
+  return getCurrentSubscription(env, auth.account.id);
+}
+
+async function routeCompleteMockPayment(
+  auth: AuthContext,
+  env: Env,
+  orderId: string,
+): Promise<Response> {
+  if (!orderId) {
+    return fail(400, "CLOUD_PAYMENT_ID_REQUIRED", "Payment id is required.");
+  }
+
+  const order = await getPaymentOrder(env, orderId, auth.account.id);
+  if (!order) {
+    return fail(404, "CLOUD_PAYMENT_NOT_FOUND", "Payment order not found.");
+  }
+  if (order.status === "paid") {
+    return json({
+      order: publicPaymentOrder(order),
+      subscription: publicSubscription(
+        await getCurrentSubscription(env, auth.account.id),
+      ),
+    });
+  }
+  if (order.status !== "pending") {
+    return fail(
+      409,
+      "CLOUD_PAYMENT_NOT_PAYABLE",
+      "Payment order cannot be completed.",
+    );
+  }
+  if (order.expires_at && new Date(order.expires_at).getTime() <= Date.now()) {
+    return fail(409, "CLOUD_PAYMENT_EXPIRED", "Payment order is expired.");
+  }
+
+  const subscription = await activateSubscriptionFromOrder(env, auth, order);
+  const paidOrder = await getPaymentOrder(env, order.id, auth.account.id);
+  return json({
+    order: paidOrder
+      ? publicPaymentOrder(paidOrder)
+      : publicPaymentOrder(order),
+    subscription: publicSubscription(subscription),
+  });
+}
+
+async function routeCancelSubscription(
+  auth: AuthContext,
+  env: Env,
+): Promise<Response> {
+  const subscription = await getCurrentSubscription(env, auth.account.id);
+  if (!isActiveSubscription(subscription)) {
+    return json({
+      subscription: publicSubscription(subscription),
+    });
+  }
+
+  const now = nowIso();
+  const metadata = parseJson<Record<string, unknown>>(
+    subscription?.metadata,
+    {},
+  );
+  await env.DB.prepare(
+    "UPDATE subscription SET status = 'cancelled', metadata = ?, updated_at = ? WHERE id = ?",
+  )
+    .bind(
+      jsonText({
+        ...metadata,
+        cancelledAt: now,
+        cancelledBy: "account",
+      }),
+      now,
+      subscription!.id,
+    )
+    .run();
+
+  return json({
+    subscription: publicSubscription(
+      await getCurrentSubscription(env, auth.account.id),
+    ),
+  });
+}
+
 async function routeCredentialLease(
   request: Request,
   auth: AuthContext,
@@ -1408,10 +2822,9 @@ async function routeCredentialLease(
     providerId?: unknown;
     model?: unknown;
     capability?: unknown;
+    sourceEventId?: unknown;
   }>(request);
   const providerId = String(input.providerId || "").trim();
-  if (!providerId)
-    return fail(400, "CLOUD_PROVIDER_REQUIRED", "providerId is required.");
 
   const subscription = await getCurrentSubscription(env, auth.account.id);
   if (!isActiveSubscription(subscription)) {
@@ -1422,14 +2835,28 @@ async function routeCredentialLease(
     );
   }
 
-  const rows = await env.DB.prepare(
-    "SELECT * FROM provider_key_pool WHERE provider_id = ? AND status = 'active' AND (expires_at IS NULL OR expires_at > ?) ORDER BY priority DESC, lease_count ASC, created_at ASC",
-  )
-    .bind(providerId, nowIso())
-    .all<ProviderKeyRow>();
+  const rows = providerId
+    ? await env.DB.prepare(
+        "SELECT * FROM provider_key_pool WHERE provider_id = ? AND status = 'active' AND (expires_at IS NULL OR expires_at > ?) ORDER BY priority DESC, lease_count ASC, created_at ASC",
+      )
+        .bind(providerId, nowIso())
+        .all<ProviderKeyRow>()
+    : await env.DB.prepare(
+        "SELECT * FROM provider_key_pool WHERE status = 'active' AND (expires_at IS NULL OR expires_at > ?) ORDER BY priority DESC, lease_count ASC, created_at ASC",
+      )
+        .bind(nowIso())
+        .all<ProviderKeyRow>();
   const model = String(input.model || "");
   const capability = String(input.capability || "");
   const planKey = subscription?.plan_key || "";
+  const capabilityAliases =
+    capability === "translation"
+      ? ["translation", "chat", "text"]
+      : capability === "chat"
+        ? ["chat", "text"]
+        : capability
+          ? [capability]
+          : [];
   const selected = (rows.results || []).find((row) => {
     const plans = parseJson<string[]>(row.plan_keys, []);
     const models = parseJson<string[]>(row.allowed_models, []);
@@ -1437,9 +2864,9 @@ async function routeCredentialLease(
     return (
       (plans.length === 0 || plans.includes(planKey)) &&
       (!model || models.length === 0 || models.includes(model)) &&
-      (!capability ||
+      (capabilityAliases.length === 0 ||
         capabilities.length === 0 ||
-        capabilities.includes(capability))
+        capabilities.some((item) => capabilityAliases.includes(item)))
     );
   });
   if (!selected)
@@ -1460,23 +2887,55 @@ async function routeCredentialLease(
   const leaseId = randomId("lease");
   const allowedModels = parseJson<string[]>(selected.allowed_models, []);
   const capabilities = parseJson<string[]>(selected.capabilities, []);
+  const providerDefinition =
+    MANAGED_PROVIDER_CATALOG_BY_ID[selected.provider_id];
+  if (!providerDefinition) {
+    return fail(
+      409,
+      "CLOUD_PROVIDER_ROUTE_UNSUPPORTED",
+      "Provider route is not configured for managed general AI.",
+    );
+  }
+  const defaultModels =
+    capability === "image"
+      ? providerDefinition.imageModels
+      : providerDefinition.textModels;
+  const selectedModel =
+    model ||
+    allowedModels.find((item) => defaultModels.includes(item)) ||
+    allowedModels[0] ||
+    defaultModels[0] ||
+    "";
+  if (!selectedModel) {
+    return fail(
+      409,
+      "CLOUD_PROVIDER_MODEL_UNAVAILABLE",
+      "No model is configured for this provider route.",
+    );
+  }
   const quotaHint = {
     dailyLimit: selected.daily_limit,
     monthlyLimit: selected.monthly_limit,
     leaseTtlSeconds: ttl,
   };
+  const quotaKey = getAiCapabilityQuotaKey(capability);
+  const leaseQuotaHint = {
+    ...quotaHint,
+    dailyQuotaKey: quotaKey,
+  };
   await env.DB.batch([
     env.DB.prepare(
-      "INSERT INTO provider_key_lease (id, account_id, provider_key_id, provider_id, expires_at, allowed_models, capabilities, quota_hint, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO provider_key_lease (id, account_id, provider_key_id, provider_id, requested_capability, expires_at, allowed_models, capabilities, quota_hint, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     ).bind(
       leaseId,
       auth.account.id,
       selected.id,
       selected.provider_id,
+      capability || "chat",
       expiresAt,
       jsonText(allowedModels),
       jsonText(capabilities),
-      jsonText(quotaHint),
+      jsonText(leaseQuotaHint),
       now,
     ),
     env.DB.prepare(
@@ -1487,11 +2946,25 @@ async function routeCredentialLease(
   return json({
     lease_id: leaseId,
     provider_id: selected.provider_id,
+    provider_name: providerDefinition.name,
+    provider_type: providerDefinition.type,
+    protocol: providerDefinition.type,
+    base_url: providerDefinition.baseUrl,
+    model: selectedModel,
     api_key: selected.api_key,
     expires_at: expiresAt,
     allowed_models: allowedModels,
     capabilities,
-    quota_hint: quotaHint,
+    quota_hint: leaseQuotaHint,
+    leaseId,
+    providerId: selected.provider_id,
+    providerName: providerDefinition.name,
+    providerType: providerDefinition.type,
+    baseUrl: providerDefinition.baseUrl,
+    apiKey: selected.api_key,
+    expiresAt,
+    allowedModels,
+    quotaHint: leaseQuotaHint,
   });
 }
 
@@ -1605,6 +3078,8 @@ async function handle(request: Request, env: Env): Promise<Response> {
     path === "/api/cloud/auth/password-reset/confirm"
   )
     return routePasswordResetConfirm(request, env);
+  if (request.method === "GET" && path === "/api/cloud/subscription/plans")
+    return routeSubscriptionPlans();
 
   const auth = await requireAuth(request, env);
   if (auth instanceof Response) return auth;
@@ -1619,6 +3094,25 @@ async function handle(request: Request, env: Env): Promise<Response> {
   }
   if (request.method === "GET" && path === "/api/cloud/me")
     return routeMe(auth, env);
+  if (request.method === "PATCH" && path === "/api/cloud/me")
+    return routeUpdateMe(request, auth, env);
+  if (request.method === "GET" && path === "/api/cloud/me/avatar")
+    return routeAvatar(auth, env);
+  if (
+    (request.method === "PUT" || request.method === "POST") &&
+    path === "/api/cloud/me/avatar"
+  )
+    return routeUpdateAvatar(request, auth, env);
+  if (
+    request.method === "POST" &&
+    path === "/api/cloud/me/email-change/request"
+  )
+    return routeEmailChangeRequest(request, auth, env);
+  if (
+    request.method === "POST" &&
+    path === "/api/cloud/me/email-change/confirm"
+  )
+    return routeEmailChangeConfirm(request, auth, env);
   if (request.method === "GET" && path === "/api/cloud/workspaces")
     return routeMe(auth, env);
   if (request.method === "POST" && path === "/api/cloud/workspaces")
@@ -1637,13 +3131,29 @@ async function handle(request: Request, env: Env): Promise<Response> {
       ),
     });
   }
+  if (request.method === "POST" && path === "/api/cloud/subscription/checkout")
+    return routeSubscriptionCheckout(request, auth, env);
+  if (request.method === "POST" && path === "/api/cloud/subscription/cancel")
+    return routeCancelSubscription(auth, env);
+  const paymentCompleteMatch = path.match(
+    /^\/api\/cloud\/subscription\/payments\/([^/]+)\/complete$/,
+  );
+  if (request.method === "POST" && paymentCompleteMatch)
+    return routeCompleteMockPayment(auth, env, paymentCompleteMatch[1]);
   if (request.method === "POST" && path === "/api/cloud/ai/credential-leases")
     return routeCredentialLease(request, auth, env);
   if (request.method === "POST" && path === "/api/cloud/ai/usage-reports")
     return routeUsageReport(request, auth, env);
+  if (request.method === "GET" && path === "/api/cloud/quota")
+    return routeQuota(auth, env);
+  if (request.method === "POST" && path === "/api/cloud/quota/reservations")
+    return routeQuotaReservation(request, auth, env);
   if (request.method === "POST" && path === "/api/cloud/offline-snapshots")
     return routeOfflineSnapshot(request, auth, env);
 
+  const accountQuotaPolicyMatch = path.match(
+    /^\/api\/cloud\/admin\/accounts\/([^/]+)\/quota-policy$/,
+  );
   const providerKeyMatch = path.match(
     /^\/api\/cloud\/admin\/provider-keys(?:\/([^/]+))?$/,
   );
@@ -1668,6 +3178,38 @@ async function handle(request: Request, env: Env): Promise<Response> {
     if (adminError) return adminError;
     if (request.method === "GET" && path === "/api/cloud/admin/overview") {
       return routeAdminOverview(env);
+    }
+    if (
+      request.method === "GET" &&
+      path === "/api/cloud/admin/provider-catalog"
+    ) {
+      return routeAdminProviderCatalog();
+    }
+    if (
+      request.method === "GET" &&
+      path === "/api/cloud/admin/entitlement-catalog"
+    ) {
+      return routeAdminEntitlementCatalog();
+    }
+    if (
+      request.method === "GET" &&
+      path === "/api/cloud/admin/quota-policies"
+    ) {
+      return routeAdminQuotaPolicies(request, auth, env);
+    }
+    if (
+      request.method === "PATCH" &&
+      path === "/api/cloud/admin/quota-policies/defaults"
+    ) {
+      return routeAdminQuotaPolicies(request, auth, env);
+    }
+    if (accountQuotaPolicyMatch && ["GET", "PATCH"].includes(request.method)) {
+      return routeAdminAccountQuotaPolicy(
+        request,
+        auth,
+        env,
+        accountQuotaPolicyMatch[1],
+      );
     }
     if (accountAdminMatch && ["GET", "PATCH"].includes(request.method)) {
       return routeAdminAccounts(request, auth, env, accountAdminMatch[1]);

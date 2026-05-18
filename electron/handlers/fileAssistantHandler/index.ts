@@ -25,6 +25,14 @@ import SftpClient, {
   type SftpFastTransferOptions,
 } from "ssh2-sftp-client";
 import config from "../../../config";
+import {
+  DAILY_QUOTA_BUCKETS,
+  DEFAULT_DAILY_QUOTA_LIMITS,
+  getDailyQuotaWindow,
+  getLanTransferQuotaKey,
+  type DailyQuotaBucketKey,
+  type DailyQuotaSnapshot,
+} from "../../../shared/ai/quota";
 import { appStore } from "../../stores";
 import { filesHandler } from "../filesHandler";
 import type {
@@ -34,6 +42,7 @@ import type {
   FileAssistantConnectionResult,
   FileAssistantConnectionState,
   FileAssistantConnectionType,
+  FileAssistantQuotaContext,
   FileAssistantListOptions,
   FileAssistantSite,
   LocalDriveItem,
@@ -170,11 +179,32 @@ interface ProtocolAdapter {
 const {
   appStoreKeys: {
     fileAssistantLastSession,
+    fileAssistantQuotaPolicyCache,
+    fileAssistantQuotaUsage,
     fileAssistantRecentConnections,
     fileAssistantTransferQueue,
     fileAssistantTrustedHosts,
   },
 } = config;
+
+type StoredQuotaUsage = Record<
+  string,
+  Partial<Record<DailyQuotaBucketKey, { date: string; used: number }>>
+>;
+
+type StoredQuotaPolicyCache = Record<
+  string,
+  {
+    limits: Partial<Record<DailyQuotaBucketKey, number>>;
+    updatedAt: string;
+  }
+>;
+
+const localQuotaAccountId = (accountId?: string) =>
+  (accountId || "local").trim() || "local";
+
+const countTransferFiles = (items: InternalTransferQueueItem[]) =>
+  items.filter((item) => item.itemType === "file").length;
 
 const toErrorMessage = (error: unknown) =>
   error instanceof Error ? error.message : "Unknown error";
@@ -1678,6 +1708,17 @@ export class FileAssistantHandler {
     return [...this.queue];
   }
 
+  getTransferQuota(
+    accountId?: string,
+    limits?: Partial<Record<DailyQuotaBucketKey, number>>,
+  ) {
+    const quotaAccountId = localQuotaAccountId(accountId);
+    if (limits) {
+      this.persistQuotaPolicyCache(quotaAccountId, limits);
+    }
+    return this.buildTransferQuotaSnapshots(quotaAccountId, limits);
+  }
+
   async cancelQueueItem(queueItemId: string) {
     const item = this.queue.find((entry) => entry.id === queueItemId);
     if (!item) {
@@ -1721,6 +1762,7 @@ export class FileAssistantHandler {
     sourcePaths: string[],
     targetDirectory: string,
     resolution?: TransferConflictResolution,
+    quotaContext?: FileAssistantQuotaContext,
   ) {
     const created = await this.createTransferTasks(
       "upload",
@@ -1729,6 +1771,7 @@ export class FileAssistantHandler {
       targetDirectory,
       resolution,
     );
+    this.reserveTransferQuota("upload", created, quotaContext);
     this.queue.push(...created);
     this.persistQueueSnapshot();
     void this.processQueue();
@@ -1740,6 +1783,7 @@ export class FileAssistantHandler {
     sourcePaths: RenameTarget[],
     targetDirectory: string,
     resolution?: TransferConflictResolution,
+    quotaContext?: FileAssistantQuotaContext,
   ) {
     const created = await this.createTransferTasks(
       "download",
@@ -1748,6 +1792,7 @@ export class FileAssistantHandler {
       targetDirectory,
       resolution,
     );
+    this.reserveTransferQuota("download", created, quotaContext);
     this.queue.push(...created);
     this.persistQueueSnapshot();
     void this.processQueue();
@@ -1769,7 +1814,10 @@ export class FileAssistantHandler {
 
     try {
       await adapter.connect(site);
-      return await this.inspectConflictsForTasks("upload", tasks, adapter);
+      return {
+        ...(await this.inspectConflictsForTasks("upload", tasks, adapter)),
+        fileCount: countTransferFiles(tasks),
+      };
     } finally {
       await adapter.disconnect();
     }
@@ -1792,7 +1840,10 @@ export class FileAssistantHandler {
         undefined,
         adapter,
       );
-      return await this.inspectConflictsForTasks("download", tasks);
+      return {
+        ...(await this.inspectConflictsForTasks("download", tasks)),
+        fileCount: countTransferFiles(tasks),
+      };
     } finally {
       await adapter.disconnect();
     }
@@ -2141,6 +2192,114 @@ export class FileAssistantHandler {
     };
   }
 
+  private readQuotaUsage(): StoredQuotaUsage {
+    return (appStore?.get?.(fileAssistantQuotaUsage, {}) ||
+      {}) as StoredQuotaUsage;
+  }
+
+  private persistQuotaUsage(usage: StoredQuotaUsage) {
+    appStore?.set?.(fileAssistantQuotaUsage, usage);
+  }
+
+  private readQuotaPolicyCache(): StoredQuotaPolicyCache {
+    return (appStore?.get?.(fileAssistantQuotaPolicyCache, {}) ||
+      {}) as StoredQuotaPolicyCache;
+  }
+
+  private persistQuotaPolicyCache(
+    accountId: string,
+    limits: Partial<Record<DailyQuotaBucketKey, number>>,
+  ) {
+    const cache = this.readQuotaPolicyCache();
+    cache[accountId] = {
+      limits,
+      updatedAt: new Date().toISOString(),
+    };
+    appStore?.set?.(fileAssistantQuotaPolicyCache, cache);
+  }
+
+  private getQuotaLimit(
+    accountId: string,
+    quotaKey: DailyQuotaBucketKey,
+    limits?: Partial<Record<DailyQuotaBucketKey, number>>,
+  ) {
+    const contextLimit = limits?.[quotaKey];
+    if (typeof contextLimit === "number" && Number.isFinite(contextLimit)) {
+      return Math.max(0, Math.floor(contextLimit));
+    }
+    const cachedLimit =
+      this.readQuotaPolicyCache()[accountId]?.limits?.[quotaKey];
+    if (typeof cachedLimit === "number" && Number.isFinite(cachedLimit)) {
+      return Math.max(0, Math.floor(cachedLimit));
+    }
+    return DEFAULT_DAILY_QUOTA_LIMITS[quotaKey];
+  }
+
+  private buildTransferQuotaSnapshots(
+    accountId: string,
+    limits?: Partial<Record<DailyQuotaBucketKey, number>>,
+  ): DailyQuotaSnapshot[] {
+    const window = getDailyQuotaWindow();
+    const usage = this.readQuotaUsage();
+    const accountUsage = usage[accountId] || {};
+    const cachedLimits = this.readQuotaPolicyCache()[accountId]?.limits || {};
+    return DAILY_QUOTA_BUCKETS.filter((bucket) =>
+      bucket.key.startsWith("lan_"),
+    ).map((bucket) => {
+      const entry = accountUsage[bucket.key];
+      const used = entry?.date === window.date ? Math.max(0, entry.used) : 0;
+      const limit = this.getQuotaLimit(accountId, bucket.key, limits);
+      const hasCachedLimit = cachedLimits[bucket.key] !== undefined;
+      const hasContextLimit = limits?.[bucket.key] !== undefined;
+      return {
+        key: bucket.key,
+        label: bucket.label,
+        limit,
+        used,
+        remaining: Math.max(0, limit - used),
+        date: window.date,
+        resetAt: window.resetAt,
+        timezone: window.timezone,
+        source: hasContextLimit || hasCachedLimit ? "account" : "default",
+        defaultLimit: DEFAULT_DAILY_QUOTA_LIMITS[bucket.key],
+        overrideLimit: null,
+        unit: bucket.unit,
+      };
+    });
+  }
+
+  private reserveTransferQuota(
+    direction: "upload" | "download",
+    created: InternalTransferQueueItem[],
+    quotaContext?: FileAssistantQuotaContext,
+  ) {
+    const amount = countTransferFiles(created);
+    if (amount <= 0) return;
+
+    const quotaKey = getLanTransferQuotaKey(direction);
+    const accountId = localQuotaAccountId(quotaContext?.accountId);
+    if (quotaContext?.limits) {
+      this.persistQuotaPolicyCache(accountId, quotaContext.limits);
+    }
+    const snapshot = this.buildTransferQuotaSnapshots(
+      accountId,
+      quotaContext?.limits,
+    ).find((item) => item.key === quotaKey);
+    if (!snapshot) return;
+
+    const usage = this.readQuotaUsage();
+    const accountUsage = usage[accountId] || {};
+    const current = accountUsage[quotaKey];
+    const used =
+      current?.date === snapshot.date ? Math.max(0, current.used) : 0;
+    accountUsage[quotaKey] = {
+      date: snapshot.date,
+      used: used + amount,
+    };
+    usage[accountId] = accountUsage;
+    this.persistQuotaUsage(usage);
+  }
+
   private async expandRemoteDirectoryTasks(
     adapter: ProtocolAdapter,
     site: ConnectionSitePayload,
@@ -2213,7 +2372,7 @@ export class FileAssistantHandler {
       });
     }
 
-    return { conflicts };
+    return { conflicts, fileCount: countTransferFiles(tasks) };
   }
 
   private async getRemotePathInfo(

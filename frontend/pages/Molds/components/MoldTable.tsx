@@ -651,19 +651,8 @@ export const MoldTable = memo(
     ];
 
     return (
-      <div
-        className="theme-panel"
-        style={{
-          borderRadius: 22,
-          overflow: "hidden",
-        }}
-      >
-        <div
-          style={{
-            padding: "10px 12px",
-            borderBottom: "1px solid var(--border-default)",
-          }}
-        >
+      <>
+        <div className="theme-page-toolbar">
           <Row gutter={16} align="middle">
             <Col span={16}>
               <Input.Search
@@ -686,35 +675,36 @@ export const MoldTable = memo(
           </Row>
         </div>
 
-        <Spin spinning={isLoading}>
-          <Table
-            className="theme-entity-table"
-            columns={columns}
-            dataSource={sortedMolds}
-            rowKey="id"
-            scroll={{ x: 1000 }}
-            size="small"
-            pagination={{
-              current: queryParams.page,
-              pageSize: queryParams.size,
-              total: count,
-              showSizeChanger: true,
-              showQuickJumper: true,
-              showTotal: (total: number, range: [number, number]) =>
-                `第 ${range[0]}-${range[1]} 条/共 ${total} 条`,
-            }}
-            onChange={onTableChange}
-            rowClassName={(record) =>
-              record.id === selectedRowId ? "row-selected" : ""
-            }
-            onRow={(record) => ({
-              onClick: (e) => handleRowClick(record, e),
-              onDoubleClick: (e) => handleRowDoubleClick(record, e),
-              onContextMenu: (e) => handleContextMenu(e, record),
-              style: { cursor: "pointer" },
-            })}
-          />
-        </Spin>
+        <div className="theme-page-panel theme-entity-table">
+          <Spin spinning={isLoading}>
+            <Table
+              columns={columns}
+              dataSource={sortedMolds}
+              rowKey="id"
+              scroll={{ x: 1000 }}
+              size="small"
+              pagination={{
+                current: queryParams.page,
+                pageSize: queryParams.size,
+                total: count,
+                showSizeChanger: true,
+                showQuickJumper: true,
+                showTotal: (total: number, range: [number, number]) =>
+                  `第 ${range[0]}-${range[1]} 条/共 ${total} 条`,
+              }}
+              onChange={onTableChange}
+              rowClassName={(record) =>
+                record.id === selectedRowId ? "row-selected" : ""
+              }
+              onRow={(record) => ({
+                onClick: (e) => handleRowClick(record, e),
+                onDoubleClick: (e) => handleRowDoubleClick(record, e),
+                onContextMenu: (e) => handleContextMenu(e, record),
+                style: { cursor: "pointer" },
+              })}
+            />
+          </Spin>
+        </div>
 
         {/* 右键上下文菜单 */}
         {contextMenu.visible && (
@@ -804,7 +794,7 @@ export const MoldTable = memo(
             onSearch();
           }}
         />
-      </div>
+      </>
     );
   },
 );

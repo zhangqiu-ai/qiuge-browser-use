@@ -24,12 +24,14 @@ const currentReleaseNote = fs.existsSync(currentReleaseNotePath)
   : "";
 const releaseDateMatch = currentReleaseNote.match(/发布日期：([0-9-]+)/);
 const latestReleaseDate = releaseDateMatch?.[1] ?? "2026-04-26";
-const downloadBaseUrl = "http://47.116.21.233:9000/qiuge-helper";
+const downloadBaseUrl = "https://download.qiugeapp.zhangqiu.pro";
 const cloudApiBaseUrl = "https://qiugeapi.zhangqiu.pro";
 const windowsInstallerName = `QiuGe-Helper-Setup-${currentVersion}.exe`;
 const windowsDownloadUrl = `${downloadBaseUrl}/${windowsInstallerName}`;
 const windowsDownloadRelayPath = `/download/windows?version=${currentVersion}`;
 const releaseSlugByVersion: Record<string, string> = {
+  "0.3.8": "/updates/v0.3.8-profile-and-provider-catalog",
+  "0.3.7": "/updates/v0.3.7-subscription-and-offline-mode",
   "0.3.6": "/updates/v0.3.6-admin-console-and-bilingual-site",
   "0.3.5": "/updates/v0.3.5-cloud-admin-and-image-editing",
   "0.3.4": "/updates/v0.3.4-ai-gallery-and-production-stability",
@@ -42,9 +44,60 @@ const releaseSlugByVersion: Record<string, string> = {
   "0.2.17": "/updates/v0.2.17-session-recovery",
 };
 
+function getSitemapPriority(pathname: string): number {
+  if (pathname === "/" || pathname === "/en/") {
+    return 1.0;
+  }
+
+  if (
+    ["/product", "/solutions", "/download", "/faq", "/docs/intro"].includes(
+      pathname,
+    ) ||
+    [
+      "/en/product",
+      "/en/solutions",
+      "/en/download",
+      "/en/faq",
+      "/en/docs/intro",
+    ].includes(pathname)
+  ) {
+    return 0.9;
+  }
+
+  if (pathname.startsWith("/docs/") || pathname.startsWith("/en/docs/")) {
+    return 0.8;
+  }
+
+  if (pathname === "/updates" || pathname === "/en/updates") {
+    return 0.7;
+  }
+
+  if (pathname.startsWith("/updates/") || pathname.startsWith("/en/updates/")) {
+    return 0.6;
+  }
+
+  return 0.5;
+}
+
+function getSitemapChangefreq(pathname: string) {
+  if (pathname === "/" || pathname === "/en/") {
+    return "daily" as const;
+  }
+
+  if (pathname === "/updates" || pathname === "/en/updates") {
+    return "daily" as const;
+  }
+
+  if (pathname.startsWith("/updates/") || pathname.startsWith("/en/updates/")) {
+    return "monthly" as const;
+  }
+
+  return "weekly" as const;
+}
+
 const config: Config = {
   title: "QiuGe Helper",
-  tagline: "制造业务桌面工作台",
+  tagline: "制造团队桌面工作台",
   favicon: "img/qiuge-mark.svg",
 
   future: {
@@ -81,7 +134,7 @@ const config: Config = {
         blog: {
           routeBasePath: "updates",
           blogTitle: "更新日志",
-          blogDescription: "跟踪秋割助手的近期用户可见变化。",
+          blogDescription: "记录秋割助手每个版本里用户真正能看到的变化。",
           blogSidebarCount: "ALL",
           blogSidebarTitle: "最近更新",
           showReadingTime: false,
@@ -98,6 +151,26 @@ const config: Config = {
         theme: {
           customCss: "./src/css/custom.css",
         },
+        sitemap: {
+          ignorePatterns: ["/admin", "/admin/**", "/en/admin", "/en/admin/**"],
+          lastmod: "date",
+          createSitemapItems: async ({
+            defaultCreateSitemapItems,
+            ...params
+          }) => {
+            const items = await defaultCreateSitemapItems(params);
+
+            return items.map((item) => {
+              const pathname = new URL(item.url).pathname;
+
+              return {
+                ...item,
+                changefreq: getSitemapChangefreq(pathname),
+                priority: getSitemapPriority(pathname),
+              };
+            });
+          },
+        },
       } satisfies Preset.Options,
     ],
   ],
@@ -113,7 +186,7 @@ const config: Config = {
   },
 
   themeConfig: {
-    image: "img/qiuge-social-card.svg",
+    image: "img/qiuge-social-card.png",
     colorMode: {
       defaultMode: "light",
       respectPrefersColorScheme: false,

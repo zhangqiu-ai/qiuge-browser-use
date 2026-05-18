@@ -17,6 +17,7 @@ import {
   ContactsOutlined,
   StarOutlined,
   CompassOutlined,
+  PictureOutlined,
   TranslationOutlined,
 } from "@ant-design/icons";
 
@@ -297,6 +298,16 @@ export const routes: AppRoute[] = [
         key: config.routeKeys.aiAssistantChat.key,
         name: config.routeKeys.aiAssistantChat.name,
         icon: <AiProviderIcon iconKey="openai" />,
+        element: <AIAssistant />,
+        hideInMenu: false,
+        navScope: "global",
+        requiresAuth: true,
+      },
+      {
+        path: config.routeKeys.aiAssistantImages.path,
+        key: config.routeKeys.aiAssistantImages.key,
+        name: config.routeKeys.aiAssistantImages.name,
+        icon: <PictureOutlined />,
         element: <AIAssistant />,
         hideInMenu: false,
         navScope: "global",
@@ -599,6 +610,7 @@ export const filterRoutesByAllowedRouteKeys = (
     if (
       route.key === config.routeKeys.aiAssistant.key ||
       route.key === config.routeKeys.aiAssistantChat.key ||
+      route.key === config.routeKeys.aiAssistantImages.key ||
       route.key === config.routeKeys.aiAssistantTranslation.key ||
       route.key === config.routeKeys.translationMini.key ||
       route.key === config.routeKeys.discover.key ||

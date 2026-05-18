@@ -41,6 +41,11 @@ const config = {
       key: "ai-assistant-chat",
       name: "menu.ai-assistant-chat",
     },
+    aiAssistantImages: {
+      path: "/ai-assistant/images",
+      key: "ai-assistant-images",
+      name: "menu.ai-assistant-images",
+    },
     aiAssistantTranslation: {
       path: "/ai-assistant/translation",
       key: "ai-assistant-translation",
@@ -397,6 +402,8 @@ const config = {
       create: "/api/v1/admin/licenses",
       recalculate: "/api/v1/admin/licenses/recalculate",
       getModuleStates: "/api/v1/admin/modules/state",
+      getCurrent: "/api/v1/licenses/current",
+      activateLocal: "/api/v1/licenses/activate",
     },
     user: {
       getAll: "/api/v1/users",
@@ -685,6 +692,7 @@ const config = {
       delete: "fileAssistant:delete",
       enqueueUpload: "fileAssistant:enqueueUpload",
       enqueueDownload: "fileAssistant:enqueueDownload",
+      getTransferQuota: "fileAssistant:getTransferQuota",
       getQueue: "fileAssistant:getQueue",
       cancelQueueItem: "fileAssistant:cancelQueueItem",
       retryQueueItem: "fileAssistant:retryQueueItem",
@@ -752,6 +760,8 @@ const config = {
     activeServerProfileId: "activeServerProfileId",
     fileAssistantTrustedHosts: "fileAssistantTrustedHosts",
     fileAssistantTransferQueue: "fileAssistantTransferQueue",
+    fileAssistantQuotaUsage: "fileAssistantQuotaUsage",
+    fileAssistantQuotaPolicyCache: "fileAssistantQuotaPolicyCache",
     fileAssistantRecentConnections: "fileAssistantRecentConnections",
     fileAssistantLastSession: "fileAssistantLastSession",
     aiProviderSecrets: "aiProviderSecrets",

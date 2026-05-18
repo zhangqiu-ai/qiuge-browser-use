@@ -7,6 +7,7 @@ import {
   LeftOutlined,
   MessageOutlined,
   MoreOutlined,
+  PictureOutlined,
   PlusOutlined,
   PushpinOutlined,
   RightOutlined,
@@ -31,8 +32,20 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import config from "../../../config";
-import { startAiExecution } from "../../ai/client";
-import { aiApi, translationApi } from "../../api";
+import {
+  beginManagedQuotaRequest,
+  getManagedQuotaAccountId,
+  prewarmManagedCredentialLease,
+  releaseManagedQuotaRequest,
+  setManagedQuotaSnapshots,
+  startAiExecution,
+} from "../../ai/client";
+import {
+  aiApi,
+  cloudAuthApi,
+  translationApi,
+  type CloudQuotaSnapshot,
+} from "../../api";
 import { userSettingApi } from "../../api/slice/user-setting";
 import { AiProviderIcon } from "../../components/AiProviderIcon";
 import { HighlightText } from "../../components/HighlightText";
@@ -40,6 +53,7 @@ import {
   AI_MODEL_SETTINGS_KEY,
   DEFAULT_AI_MODEL_SETTINGS,
 } from "../../config/aiProviders";
+import { UiButton, UiModal } from "../../components/ui";
 import {
   AI_ASSISTANT_ATTACHMENT_MAX_BYTES,
   AI_ASSISTANT_ATTACHMENT_MAX_COUNT,
@@ -69,6 +83,7 @@ import {
   type PendingImageAttachment,
 } from "../../features/aiAssistant/shared";
 import { AiAssistantWorkspaceView } from "../../features/aiAssistant/AiAssistantWorkspaceView";
+import { AiImageHomeView } from "../../features/aiAssistant/AiImageHomeView";
 import { AiImageViewerModal } from "../../features/aiAssistant/AiImageViewerModal";
 import {
   AI_ASSISTANT_CARDS,
@@ -84,8 +99,18 @@ import {
   resolveDefaultTargetLanguage,
 } from "../../config/translationAgent";
 import { TRANSLATION_SYSTEM_PROMPT } from "../../../shared/ai/prompts";
+import {
+  getAiCapabilityQuotaKey,
+  type DailyQuotaBucketKey,
+} from "../../../shared/ai/quota";
 import { rendererIpc } from "../../ipc";
-import { useAiAssistantRuntimeStore } from "../../stores";
+import { useAiAssistantRuntimeStore, useAuthStore } from "../../stores";
+import {
+  MANAGED_GENERAL_MODEL,
+  MANAGED_GENERAL_PROVIDER_ID,
+  isActiveSubscription,
+} from "../../utils/subscription";
+import { SubscriptionSettingsPanel } from "../Settings/SubscriptionSettingsPanel";
 import type {
   AiAsset,
   AiChatMessage,
@@ -100,8 +125,13 @@ import type {
   TranslationLanguage,
 } from "../../types";
 
-export type AssistantWorkspaceMode = "chat" | "translation";
-type SidebarActionKey = "newChat" | "search" | "switchMode" | "plugins";
+export type AssistantWorkspaceMode = "chat" | "translation" | "image";
+type SidebarActionKey =
+  | "newChat"
+  | "search"
+  | "image"
+  | "switchMode"
+  | "plugins";
 
 type SidebarAction = {
   key: SidebarActionKey;
@@ -112,6 +142,17 @@ type AiRequestTarget = {
   provider: AiProviderConfig;
   model: string;
   mode: AiGenerationMode;
+};
+
+const MANAGED_GENERAL_PROVIDER: AiProviderConfig = {
+  id: MANAGED_GENERAL_PROVIDER_ID,
+  name: "General AI",
+  type: "openai-compatible",
+  baseUrl: "",
+  enabled: true,
+  textModels: [MANAGED_GENERAL_MODEL],
+  imageModels: [MANAGED_GENERAL_MODEL],
+  capabilities: { text: true, image: true },
 };
 
 const TRANSLATION_LANGUAGE_LABELS: Record<string, string> = {
@@ -175,6 +216,7 @@ type AIAssistantProps = {
 const sidebarActions: SidebarAction[] = [
   { key: "newChat", icon: <PlusOutlined /> },
   { key: "search", icon: <SearchOutlined /> },
+  { key: "image", icon: <PictureOutlined /> },
   { key: "switchMode", icon: <TranslationOutlined /> },
 ];
 
@@ -206,11 +248,20 @@ const isConversationPinned = (conversation: AiConversation) =>
 const getRouteWorkspaceMode = (
   pathname: string,
   search: string,
-): AssistantWorkspaceMode =>
-  pathname.replace(/\/+$/, "").endsWith("/translation") ||
-  new URLSearchParams(search).get("mode") === "translation"
-    ? "translation"
-    : "chat";
+): AssistantWorkspaceMode => {
+  const normalizedPath = pathname.replace(/\/+$/, "");
+  const params = new URLSearchParams(search);
+  if (normalizedPath.endsWith("/images") || params.get("mode") === "image") {
+    return "image";
+  }
+  if (
+    normalizedPath.endsWith("/translation") ||
+    params.get("mode") === "translation"
+  ) {
+    return "translation";
+  }
+  return "chat";
+};
 
 const isSameCalendarDay = (left: Date, right: Date) =>
   left.getFullYear() === right.getFullYear() &&
@@ -239,6 +290,11 @@ const formatConversationTime = (value: string) => {
 
   return date.toLocaleDateString(undefined, { weekday: "short" });
 };
+
+const findQuotaSnapshot = (
+  quotas: CloudQuotaSnapshot[],
+  key: DailyQuotaBucketKey,
+) => quotas.find((quota) => quota.key === key);
 
 export const AIAssistant = ({
   variant = "page",
@@ -274,6 +330,12 @@ export const AIAssistant = ({
     (state) => state.attachUsageRecord,
   );
   const failAssistantRun = useAiAssistantRuntimeStore((state) => state.failRun);
+  const userInfo = useAuthStore((state) => state.userInfo);
+  const cloudToken = useAuthStore((state) => state.cloudToken);
+  const logout = useAuthStore((state) => state.logout);
+  const isOfflineUser = userInfo?.identity_source === "offline";
+  const hasManagedGeneralAi = isActiveSubscription(userInfo?.subscription);
+  const managedQuotaAccountId = getManagedQuotaAccountId(userInfo);
 
   const [settings, setSettings] = useState<AiModelSettings>(
     DEFAULT_AI_MODEL_SETTINGS,
@@ -284,6 +346,8 @@ export const AIAssistant = ({
   const [currentConversation, setCurrentConversation] =
     useState<AiConversation | null>(null);
   const [messages, setMessages] = useState<AiMessage[]>([]);
+  const [imageAssets, setImageAssets] = useState<AiAsset[]>([]);
+  const [isImageAssetsLoading, setIsImageAssetsLoading] = useState(false);
   const [draft, setDraft] = useState(initialPrompt || "");
   const [mode, setMode] = useState<AiGenerationMode>("chat");
   const [translationTargetLanguage, setTranslationTargetLanguage] =
@@ -341,6 +405,8 @@ export const AIAssistant = ({
       : AI_ASSISTANT_SIDEBAR_DEFAULT_WIDTH;
   });
   const [isResizingSidebar, setIsResizingSidebar] = useState(false);
+  const [managedQuota, setManagedQuota] = useState<CloudQuotaSnapshot[]>([]);
+  const [subscriptionModalOpen, setSubscriptionModalOpen] = useState(false);
 
   const pendingAssistantRef = useRef<AiMessage | null>(null);
   const currentConversationRef = useRef<AiConversation | null>(null);
@@ -383,6 +449,7 @@ export const AIAssistant = ({
   const latestSidebarWidthRef = useRef(sidebarWidth);
   const sidebarResizeRafRef = useRef<number | null>(null);
   const isTranslationMode = workspaceMode === "translation";
+  const isImageHomeMode = workspaceMode === "image";
   const activeRunList = useMemo(
     () => Object.values(activeAssistantRuns),
     [activeAssistantRuns],
@@ -471,9 +538,68 @@ export const AIAssistant = ({
     });
   }, [setThreadScrollButtonVisible]);
 
+  const refreshManagedQuota = useCallback(async () => {
+    if (!hasManagedGeneralAi || !cloudToken) {
+      setManagedQuota([]);
+      return [];
+    }
+    try {
+      const response = await cloudAuthApi.quota(cloudToken);
+      setManagedQuotaSnapshots(managedQuotaAccountId, response.quotas);
+      setManagedQuota(response.quotas);
+      return response.quotas;
+    } catch (error) {
+      console.warn("[AI] Failed to refresh cloud quota", error);
+      return [];
+    }
+  }, [cloudToken, hasManagedGeneralAi, managedQuotaAccountId]);
+
+  const beginManagedQuotaRun = useCallback(
+    (quotaKey: DailyQuotaBucketKey, streamId: string) => {
+      if (!hasManagedGeneralAi) return true;
+      const result = beginManagedQuotaRequest({
+        accountId: managedQuotaAccountId,
+        quotaKey,
+        streamId,
+      });
+      if (result.allowed) return true;
+
+      const quota = result.quota || findQuotaSnapshot(managedQuota, quotaKey);
+      message.warning(
+        t("aiAssistant.quota.exceeded", {
+          label: quota?.label || quotaKey,
+          limit: quota?.limit ?? 0,
+        }),
+      );
+      return false;
+    },
+    [hasManagedGeneralAi, managedQuota, managedQuotaAccountId, t],
+  );
+
+  const managedQuotaItems = useMemo(() => {
+    if (!hasManagedGeneralAi) return [];
+    const keys: DailyQuotaBucketKey[] = isTranslationMode
+      ? ["ai_translation"]
+      : ["ai_chat", "ai_image"];
+    return keys
+      .map((key) => findQuotaSnapshot(managedQuota, key))
+      .filter(Boolean) as CloudQuotaSnapshot[];
+  }, [hasManagedGeneralAi, isTranslationMode, managedQuota]);
+
   useEffect(() => {
     currentConversationRef.current = currentConversation;
   }, [currentConversation]);
+
+  useEffect(() => {
+    void refreshManagedQuota();
+  }, [refreshManagedQuota]);
+
+  useEffect(() => {
+    if (!hasManagedGeneralAi || !cloudToken) return;
+    void prewarmManagedCredentialLease(
+      isTranslationMode ? "translation" : "chat",
+    );
+  }, [cloudToken, hasManagedGeneralAi, isTranslationMode]);
 
   useEffect(() => {
     if (!currentAssistantRun) {
@@ -763,11 +889,27 @@ export const AIAssistant = ({
 
   const selectedProvider = useMemo(
     () =>
-      settings.providers.find((provider) => provider.id === selectedProviderId),
-    [selectedProviderId, settings.providers],
+      hasManagedGeneralAi
+        ? MANAGED_GENERAL_PROVIDER
+        : settings.providers.find(
+            (provider) => provider.id === selectedProviderId,
+          ),
+    [hasManagedGeneralAi, selectedProviderId, settings.providers],
   );
 
   const imageViewerItems = useMemo<AiImageViewerItem[]>(() => {
+    const imageHomeItems = isImageHomeMode
+      ? imageAssets.map((asset) => ({
+          key: `image-home:${asset.id}`,
+          src: toAssetUrl(asset),
+          alt: asset.prompt || asset.file_name,
+          fileName: asset.file_name,
+          mimeType: asset.mime_type,
+          source: "asset" as const,
+          messageId: asset.message_id || undefined,
+          assetId: asset.id,
+        }))
+      : [];
     const messageItems = messages.flatMap((item) =>
       (item.assets || []).map((asset) => {
         const src = toAssetUrl(asset);
@@ -794,8 +936,8 @@ export const AIAssistant = ({
       pendingAttachmentId: attachment.id,
     }));
 
-    return [...messageItems, ...pendingItems];
-  }, [messages, pendingImageAttachments]);
+    return [...imageHomeItems, ...messageItems, ...pendingItems];
+  }, [imageAssets, isImageHomeMode, messages, pendingImageAttachments]);
 
   const imageViewerActiveIndex = imageViewer
     ? imageViewerItems.findIndex((item) => item.key === imageViewer.activeKey)
@@ -806,6 +948,17 @@ export const AIAssistant = ({
       : imageViewer
         ? Math.min(imageViewer.fallbackIndex, imageViewerItems.length - 1)
         : -1;
+  const activeImageEditorItem =
+    imageViewer?.mode === "edit" && activeImageViewerIndex >= 0
+      ? imageViewerItems[activeImageViewerIndex]
+      : null;
+  const activeImageEditorCounter =
+    activeImageEditorItem && activeImageViewerIndex >= 0
+      ? t("aiAssistant.imageViewer.counter", {
+          current: activeImageViewerIndex + 1,
+          total: imageViewerItems.length,
+        })
+      : null;
 
   useEffect(() => {
     if (!imageViewer) return;
@@ -824,13 +977,18 @@ export const AIAssistant = ({
     setImageViewer({
       activeKey: imageViewerItems[nextIndex].key,
       fallbackIndex: nextIndex,
+      mode: imageViewer.mode,
     });
   }, [imageViewer, imageViewerItems]);
 
   const textProviders = useMemo(
     () =>
-      settings.providers.filter((provider) => supportsMode(provider, "chat")),
-    [settings.providers],
+      hasManagedGeneralAi
+        ? [MANAGED_GENERAL_PROVIDER]
+        : settings.providers.filter((provider) =>
+            supportsMode(provider, "chat"),
+          ),
+    [hasManagedGeneralAi, settings.providers],
   );
 
   const selectedTranslationProvider = useMemo(() => {
@@ -850,12 +1008,17 @@ export const AIAssistant = ({
   ]);
 
   const selectedTranslationModel = useMemo(() => {
+    if (hasManagedGeneralAi) return MANAGED_GENERAL_MODEL;
     if (!selectedTranslationProvider) return translationSettings.defaultModel;
     const models = getModelsForMode(selectedTranslationProvider, "chat");
     return models.includes(translationSettings.defaultModel)
       ? translationSettings.defaultModel
       : models[0] || translationSettings.defaultModel;
-  }, [selectedTranslationProvider, translationSettings.defaultModel]);
+  }, [
+    hasManagedGeneralAi,
+    selectedTranslationProvider,
+    translationSettings.defaultModel,
+  ]);
 
   const targetLanguageOptions = useMemo(
     () =>
@@ -866,33 +1029,56 @@ export const AIAssistant = ({
     [t],
   );
 
-  const modelOptions = useMemo(
-    () =>
-      settings.providers
-        .filter((provider) =>
-          mode === "image"
-            ? supportsMode(provider, "image")
-            : supportsMode(provider, "chat"),
-        )
-        .map((provider) => {
-          const models = getModelsForMode(provider, mode);
-          return {
-            label: renderAiProviderLabel(provider),
-            options: models.map((model) => ({
-              label: renderAiModelLabel(provider, model),
-              searchLabel: `${provider.name} ${model}`,
-              value: `${provider.id}::${model}`,
-              providerId: provider.id,
-              providerName: provider.name,
-              model,
-            })),
-          };
-        })
-        .filter((group) => group.options.length > 0),
-    [mode, settings.providers],
-  );
+  const modelOptions = useMemo(() => {
+    if (hasManagedGeneralAi) {
+      const managedProvider = {
+        ...MANAGED_GENERAL_PROVIDER,
+        name: t("aiAssistant.chat.generalAi"),
+      };
+      return [
+        {
+          label: renderAiProviderLabel(managedProvider),
+          options: [
+            {
+              label: renderAiProviderLabel(managedProvider),
+              searchLabel: `${t("aiAssistant.chat.generalAi")} general ai`,
+              value: `${MANAGED_GENERAL_PROVIDER_ID}::${MANAGED_GENERAL_MODEL}`,
+              providerId: MANAGED_GENERAL_PROVIDER_ID,
+              providerName: t("aiAssistant.chat.generalAi"),
+              model: MANAGED_GENERAL_MODEL,
+            },
+          ],
+        },
+      ];
+    }
+    return settings.providers
+      .filter((provider) =>
+        mode === "image"
+          ? supportsMode(provider, "image")
+          : supportsMode(provider, "chat"),
+      )
+      .map((provider) => {
+        const models = getModelsForMode(provider, mode);
+        return {
+          label: renderAiProviderLabel(provider),
+          options: models.map((model) => ({
+            label: renderAiModelLabel(provider, model),
+            searchLabel: `${provider.name} ${model}`,
+            value: `${provider.id}::${model}`,
+            providerId: provider.id,
+            providerName: provider.name,
+            model,
+          })),
+        };
+      })
+      .filter((group) => group.options.length > 0);
+  }, [hasManagedGeneralAi, mode, settings.providers, t]);
 
-  const selectedModelValue = `${selectedProviderId}::${selectedModel}`;
+  const hasNoEnabledModel = !hasManagedGeneralAi && modelOptions.length === 0;
+
+  const selectedModelValue = hasManagedGeneralAi
+    ? `${MANAGED_GENERAL_PROVIDER_ID}::${MANAGED_GENERAL_MODEL}`
+    : `${selectedProviderId}::${selectedModel}`;
   const visibleConversations = useMemo(
     () =>
       conversations
@@ -966,6 +1152,25 @@ export const AIAssistant = ({
     setConversations(result.data);
     return result.data;
   }, []);
+
+  const loadImageAssets = useCallback(async () => {
+    setIsImageAssetsLoading(true);
+    try {
+      const result = await aiApi.listAssets({
+        asset_type: "image",
+        source: "generated",
+        limit: 30,
+      });
+      setImageAssets(result.data);
+      return result.data;
+    } catch (error) {
+      console.error("Load AI image assets failed:", error);
+      message.error(t("aiAssistant.imageHome.loadMineFailed"));
+      return [];
+    } finally {
+      setIsImageAssetsLoading(false);
+    }
+  }, [t]);
 
   const loadModelSettings = useCallback(async () => {
     let nextAiSettings = DEFAULT_AI_MODEL_SETTINGS;
@@ -1284,6 +1489,7 @@ export const AIAssistant = ({
     if (loading || completedRunRevision === 0) return;
 
     void loadConversations();
+    void refreshManagedQuota();
     if (!currentConversation) return;
 
     const stillRunning = activeRunList.some(
@@ -1310,6 +1516,7 @@ export const AIAssistant = ({
     loadConversations,
     loading,
     openConversation,
+    refreshManagedQuota,
   ]);
 
   const startNewConversation = useCallback(
@@ -1343,16 +1550,18 @@ export const AIAssistant = ({
       if (isFloatingVariant) {
         onWorkspaceModeChange?.(nextMode);
         setMode("chat");
-        startNewConversation();
+        startNewConversation({ skipAutoOpen: nextMode === "image" });
         return;
       }
-      navigate(
+      const nextPath =
         nextMode === "translation"
           ? config.routeKeys.aiAssistantTranslation.path
-          : config.routeKeys.aiAssistantChat.path,
-      );
+          : nextMode === "image"
+            ? config.routeKeys.aiAssistantImages.path
+            : config.routeKeys.aiAssistantChat.path;
+      navigate(nextPath);
       setMode("chat");
-      startNewConversation();
+      startNewConversation({ skipAutoOpen: nextMode === "image" });
     },
     [isFloatingVariant, navigate, onWorkspaceModeChange, startNewConversation],
   );
@@ -1372,6 +1581,11 @@ export const AIAssistant = ({
   }, [loadConversations, loadModelSettings]);
 
   useEffect(() => {
+    if (loading || !isImageHomeMode) return;
+    void loadImageAssets();
+  }, [completedRunRevision, isImageHomeMode, loadImageAssets, loading]);
+
+  useEffect(() => {
     if (
       loading ||
       !initialConversationId ||
@@ -1388,6 +1602,12 @@ export const AIAssistant = ({
   useEffect(() => {
     if (loading) return;
     if (initialConversationId && !initialConversationOpenedRef.current) {
+      return;
+    }
+    if (isImageHomeMode) {
+      if (currentConversation || messagesRef.current.length > 0) {
+        startNewConversation({ skipAutoOpen: true });
+      }
       return;
     }
     if (
@@ -1413,6 +1633,7 @@ export const AIAssistant = ({
     startNewConversation();
   }, [
     currentConversation,
+    isImageHomeMode,
     loading,
     openConversation,
     startNewConversation,
@@ -1469,9 +1690,11 @@ export const AIAssistant = ({
       provider: AiProviderConfig,
       conversationMode: AiConversationMode,
       model: string,
+      options: { forceNew?: boolean } = {},
     ) => {
       const current = currentConversationRef.current;
       const canReuseCurrent =
+        !options.forceNew &&
         current &&
         (conversationMode === "translation"
           ? current.mode === "translation"
@@ -1501,16 +1724,22 @@ export const AIAssistant = ({
     async (
       prompt: string,
       hasAttachments: boolean,
+      forceMode?: AiGenerationMode,
     ): Promise<AiRequestTarget | null> => {
       const shouldGenerateImage =
         isImageGenerationPrompt(prompt) &&
         !(hasAttachments && isImageUnderstandingPrompt(prompt));
       const shouldEditImage = hasAttachments && isImageEditPrompt(prompt);
-      const requestMode: AiGenerationMode = shouldGenerateImage
-        ? "image"
-        : shouldEditImage
-          ? "image"
-          : "chat";
+      const requestMode: AiGenerationMode =
+        forceMode ||
+        (shouldGenerateImage ? "image" : shouldEditImage ? "image" : "chat");
+      if (hasManagedGeneralAi) {
+        return {
+          provider: MANAGED_GENERAL_PROVIDER,
+          model: MANAGED_GENERAL_MODEL,
+          mode: requestMode,
+        };
+      }
       let provider: AiProviderConfig | undefined;
       let requestModel = settings.defaultTextModel;
 
@@ -1582,6 +1811,7 @@ export const AIAssistant = ({
     [
       selectedModel,
       selectedProvider,
+      hasManagedGeneralAi,
       settings.defaultImageModel,
       settings.defaultImageProviderId,
       settings.defaultTextModel,
@@ -1708,6 +1938,7 @@ export const AIAssistant = ({
       }
 
       let startedStreamId: string | null = null;
+      let nextStreamId: string | null = null;
       const targetLanguage = translationTargetTouched
         ? translationTargetLanguageRef.current
         : resolveDefaultTargetLanguage(
@@ -1718,9 +1949,11 @@ export const AIAssistant = ({
       setTranslationTargetLanguage(targetLanguage);
 
       try {
-        const secret = await rendererIpc.getProviderSecretStatus(
-          selectedTranslationProvider.id,
-        );
+        const secret = hasManagedGeneralAi
+          ? { configured: true }
+          : await rendererIpc.getProviderSecretStatus(
+              selectedTranslationProvider.id,
+            );
         if (!secret?.configured) {
           message.warning(t("aiAssistant.chat.apiKeyRequired"));
           setSelectedProviderId(selectedTranslationProvider.id);
@@ -1731,6 +1964,25 @@ export const AIAssistant = ({
             },
           });
           return;
+        }
+
+        const cachedTranslation = translationSettingsRef.current.cacheEnabled
+          ? await translationApi.lookupCache({
+              source_text: sourceText,
+              source_language: sourceLanguage,
+              target_language: targetLanguage,
+              provider_id: selectedTranslationProvider.id,
+              model: selectedTranslationModel,
+              prompt_version: TRANSLATION_PROMPT_VERSION,
+            })
+          : null;
+        if (!(cachedTranslation?.hit && cachedTranslation.data)) {
+          nextStreamId = createAssistantStreamId("translation");
+          startedStreamId = nextStreamId;
+          if (!beginManagedQuotaRun("ai_translation", nextStreamId)) {
+            startedStreamId = null;
+            return;
+          }
         }
 
         const conversation = await createConversationIfNeeded(
@@ -1784,47 +2036,38 @@ export const AIAssistant = ({
             ? { ...userMessage, assets: userAssets }
             : userMessage;
 
-        if (translationSettingsRef.current.cacheEnabled) {
-          const cached = await translationApi.lookupCache({
-            source_text: sourceText,
-            source_language: sourceLanguage,
-            target_language: targetLanguage,
+        if (cachedTranslation?.hit && cachedTranslation.data) {
+          const assistantMessage = await aiApi.createMessage({
+            conversation_id: conversation.id,
+            role: "assistant",
+            content: cachedTranslation.data.translated_text,
+            status: "completed",
             provider_id: selectedTranslationProvider.id,
             model: selectedTranslationModel,
-            prompt_version: TRANSLATION_PROMPT_VERSION,
-          });
-          if (cached.hit && cached.data) {
-            const assistantMessage = await aiApi.createMessage({
-              conversation_id: conversation.id,
-              role: "assistant",
-              content: cached.data.translated_text,
-              status: "completed",
-              provider_id: selectedTranslationProvider.id,
-              model: selectedTranslationModel,
-              metadata: {
-                translation: {
-                  sourceLanguage,
-                  targetLanguage,
-                  promptVersion: TRANSLATION_PROMPT_VERSION,
-                  fromCache: true,
-                },
+            metadata: {
+              translation: {
+                sourceLanguage,
+                targetLanguage,
+                promptVersion: TRANSLATION_PROMPT_VERSION,
+                fromCache: true,
               },
-            });
-            shouldStickToBottomRef.current = true;
-            setMessages((current) => [
-              ...current,
-              userMessageWithAssets,
-              assistantMessage,
-            ]);
-            setDraft("");
-            clearPendingImageAttachments();
-            setStreamingStatus("idle");
-            void persistTranslationTargetLanguage(targetLanguage);
-            void loadConversations();
-            return;
-          }
+            },
+          });
+          shouldStickToBottomRef.current = true;
+          setMessages((current) => [
+            ...current,
+            userMessageWithAssets,
+            assistantMessage,
+          ]);
+          setDraft("");
+          clearPendingImageAttachments();
+          setStreamingStatus("idle");
+          void persistTranslationTargetLanguage(targetLanguage);
+          void loadConversations();
+          return;
         }
 
+        if (!nextStreamId) return;
         const assistantMessage = await aiApi.createMessage({
           conversation_id: conversation.id,
           role: "assistant",
@@ -1852,8 +2095,6 @@ export const AIAssistant = ({
         clearPendingImageAttachments();
         setStreamingStatus("streaming");
         void persistTranslationTargetLanguage(targetLanguage);
-        const nextStreamId = createAssistantStreamId("translation");
-        startedStreamId = nextStreamId;
         registerAssistantRun({
           streamId: nextStreamId,
           conversationId: conversation.id,
@@ -1882,11 +2123,14 @@ export const AIAssistant = ({
           sourceLanguage,
           targetLanguage,
         });
+        void refreshManagedQuota();
       } catch (error: any) {
         message.error(error?.message || t("translationAgent.errors.failed"));
+        void refreshManagedQuota();
         pendingAssistantRef.current = null;
         setStreamingStatus("error");
         if (startedStreamId) {
+          releaseManagedQuotaRequest(startedStreamId);
           void failAssistantRun(
             startedStreamId,
             error?.message || t("translationAgent.errors.failed"),
@@ -1898,14 +2142,17 @@ export const AIAssistant = ({
     },
     [
       clearPendingImageAttachments,
+      beginManagedQuotaRun,
       createConversationIfNeeded,
       draft,
       failAssistantRun,
+      hasManagedGeneralAi,
       isCurrentConversationRunning,
       loadConversations,
       navigate,
       persistTranslationTargetLanguage,
       registerAssistantRun,
+      refreshManagedQuota,
       selectedTranslationModel,
       selectedTranslationProvider,
       startTranslationExecution,
@@ -1915,7 +2162,18 @@ export const AIAssistant = ({
   );
 
   const submitPrompt = useCallback(
-    async (overridePrompt?: string) => {
+    async (
+      overridePrompt?: string,
+      options: {
+        forceMode?: AiGenerationMode;
+        forceNewConversation?: boolean;
+        navigateToChat?: boolean;
+        closeImageEditorOnSubmit?: boolean;
+      } = {},
+    ) => {
+      if (hasNoEnabledModel) {
+        return;
+      }
       if (workspaceMode === "translation") {
         await submitTranslation(overridePrompt);
         return;
@@ -1949,11 +2207,17 @@ export const AIAssistant = ({
         const target = await resolveRequestTarget(
           prompt,
           requestAttachments.length > 0,
+          options.forceMode,
         );
         if (!target) return;
 
         const { provider, model: requestModel, mode: requestMode } = target;
-        const secret = await rendererIpc.getProviderSecretStatus(provider.id);
+        const quotaKey = getAiCapabilityQuotaKey(
+          requestMode === "image" ? "image" : "chat",
+        );
+        const secret = hasManagedGeneralAi
+          ? { configured: true }
+          : await rendererIpc.getProviderSecretStatus(provider.id);
         if (!secret?.configured) {
           message.warning(t("aiAssistant.chat.apiKeyRequired"));
           setSelectedProviderId(provider.id);
@@ -1966,6 +2230,12 @@ export const AIAssistant = ({
           });
           return;
         }
+        const nextStreamId = createAssistantStreamId();
+        startedStreamId = nextStreamId;
+        if (!beginManagedQuotaRun(quotaKey, nextStreamId)) {
+          startedStreamId = null;
+          return;
+        }
         const quote = quotedMessage;
         setSelectedProviderId(provider.id);
         setSelectedModel(requestModel);
@@ -1975,6 +2245,7 @@ export const AIAssistant = ({
           provider,
           requestMode,
           requestModel,
+          { forceNew: options.forceNewConversation },
         );
         const userMessage = await aiApi.createMessage({
           conversation_id: conversation.id,
@@ -2035,8 +2306,6 @@ export const AIAssistant = ({
         setQuotedMessage(null);
         clearPendingImageAttachments();
         setStreamingStatus(requestMode === "image" ? "image" : "streaming");
-        const nextStreamId = createAssistantStreamId();
-        startedStreamId = nextStreamId;
         registerAssistantRun({
           streamId: nextStreamId,
           conversationId: conversation.id,
@@ -2047,6 +2316,12 @@ export const AIAssistant = ({
           prompt,
         });
         setStreamId(nextStreamId);
+        if (options.closeImageEditorOnSubmit) {
+          setImageViewer(null);
+        }
+        if (options.navigateToChat && !isFloatingVariant) {
+          navigate(config.routeKeys.aiAssistantChat.path);
+        }
         await startAssistantExecution({
           streamId: nextStreamId,
           conversationId: conversation.id,
@@ -2068,10 +2343,13 @@ export const AIAssistant = ({
             },
           ],
         });
+        void refreshManagedQuota();
       } catch (error: any) {
         message.error(error?.message || t("aiAssistant.chat.sendFailed"));
+        void refreshManagedQuota();
         setStreamingStatus("error");
         if (startedStreamId) {
+          releaseManagedQuotaRequest(startedStreamId);
           void failAssistantRun(
             startedStreamId,
             error?.message || t("aiAssistant.chat.sendFailed"),
@@ -2084,13 +2362,18 @@ export const AIAssistant = ({
     [
       createConversationIfNeeded,
       clearPendingImageAttachments,
+      beginManagedQuotaRun,
       draft,
       failAssistantRun,
+      hasNoEnabledModel,
+      hasManagedGeneralAi,
+      isFloatingVariant,
       isCurrentConversationRunning,
       navigate,
       quotedMessage,
       registerAssistantRun,
       resolveRequestTarget,
+      refreshManagedQuota,
       startAssistantExecution,
       submitTranslation,
       t,
@@ -2249,12 +2532,21 @@ export const AIAssistant = ({
 
   const handleSidebarAction = (actionKey: SidebarActionKey) => {
     if (actionKey === "newChat") {
+      if (isImageHomeMode) {
+        switchWorkspaceMode("chat");
+        return;
+      }
       startNewConversation({ skipAutoOpen: true });
       return;
     }
 
     if (actionKey === "search") {
       openSearchModal();
+      return;
+    }
+
+    if (actionKey === "image") {
+      switchWorkspaceMode("image");
       return;
     }
 
@@ -2310,6 +2602,17 @@ export const AIAssistant = ({
     setDraft(prompt);
     composerInputRef.current?.focus();
   };
+
+  const applyImagePreset = (prompt: string) => {
+    setDraft(prompt);
+  };
+
+  const submitImageHomePrompt = () =>
+    submitPrompt(undefined, {
+      forceMode: "image",
+      forceNewConversation: true,
+      navigateToChat: true,
+    });
 
   const getClosestAssistantMessage = (node: Node | null) => {
     const element =
@@ -2484,6 +2787,9 @@ export const AIAssistant = ({
         fallbackIndex: itemIndex >= 0 ? itemIndex : 0,
         mode: viewerMode,
       });
+      if (viewerMode === "edit") {
+        setMode("image");
+      }
     },
     [imageViewerItems],
   );
@@ -2647,6 +2953,9 @@ export const AIAssistant = ({
       onOk: async () => {
         try {
           await aiApi.deleteAsset(item.assetId as string);
+          setImageAssets((current) =>
+            current.filter((asset) => asset.id !== item.assetId),
+          );
           setMessages((current) =>
             current.map((messageItem) => ({
               ...messageItem,
@@ -2803,7 +3112,12 @@ export const AIAssistant = ({
       if (!target) return;
 
       const { provider, model: requestModel, mode: requestMode } = target;
-      const secret = await rendererIpc.getProviderSecretStatus(provider.id);
+      const quotaKey = getAiCapabilityQuotaKey(
+        requestMode === "image" ? "image" : "chat",
+      );
+      const secret = hasManagedGeneralAi
+        ? { configured: true }
+        : await rendererIpc.getProviderSecretStatus(provider.id);
       if (!secret?.configured) {
         message.warning(t("aiAssistant.chat.apiKeyRequired"));
         setSelectedProviderId(provider.id);
@@ -2814,6 +3128,12 @@ export const AIAssistant = ({
             settingsCategory: "ai",
           },
         });
+        return;
+      }
+      const nextStreamId = createAssistantStreamId();
+      startedStreamId = nextStreamId;
+      if (!beginManagedQuotaRun(quotaKey, nextStreamId)) {
+        startedStreamId = null;
         return;
       }
 
@@ -2862,8 +3182,6 @@ export const AIAssistant = ({
       setEditingContent("");
       setStreamingStatus(requestMode === "image" ? "image" : "streaming");
 
-      const nextStreamId = createAssistantStreamId();
-      startedStreamId = nextStreamId;
       registerAssistantRun({
         streamId: nextStreamId,
         conversationId: userMessage.conversation_id,
@@ -2896,11 +3214,14 @@ export const AIAssistant = ({
           },
         ],
       });
+      void refreshManagedQuota();
       void loadConversations();
     } catch (error: any) {
       message.error(error?.message || t("aiAssistant.chat.regenerateFailed"));
+      void refreshManagedQuota();
       setStreamingStatus("error");
       if (startedStreamId) {
+        releaseManagedQuotaRequest(startedStreamId);
         void failAssistantRun(
           startedStreamId,
           error?.message || t("aiAssistant.chat.regenerateFailed"),
@@ -2941,7 +3262,12 @@ export const AIAssistant = ({
       if (!target) return;
 
       const { provider, model: requestModel, mode: requestMode } = target;
-      const secret = await rendererIpc.getProviderSecretStatus(provider.id);
+      const quotaKey = getAiCapabilityQuotaKey(
+        requestMode === "image" ? "image" : "chat",
+      );
+      const secret = hasManagedGeneralAi
+        ? { configured: true }
+        : await rendererIpc.getProviderSecretStatus(provider.id);
       if (!secret?.configured) {
         message.warning(t("aiAssistant.chat.apiKeyRequired"));
         setSelectedProviderId(provider.id);
@@ -2952,6 +3278,12 @@ export const AIAssistant = ({
             settingsCategory: "ai",
           },
         });
+        return;
+      }
+      const nextStreamId = createAssistantStreamId();
+      startedStreamId = nextStreamId;
+      if (!beginManagedQuotaRun(quotaKey, nextStreamId)) {
+        startedStreamId = null;
         return;
       }
 
@@ -3000,8 +3332,6 @@ export const AIAssistant = ({
       setEditingMessageId(null);
       setEditingContent("");
       setStreamingStatus(requestMode === "image" ? "image" : "streaming");
-      const nextStreamId = createAssistantStreamId();
-      startedStreamId = nextStreamId;
       registerAssistantRun({
         streamId: nextStreamId,
         conversationId: item.conversation_id,
@@ -3034,11 +3364,14 @@ export const AIAssistant = ({
           },
         ],
       });
+      void refreshManagedQuota();
       void loadConversations();
     } catch (error: any) {
       message.error(error?.message || t("aiAssistant.chat.editFailed"));
+      void refreshManagedQuota();
       setStreamingStatus("error");
       if (startedStreamId) {
+        releaseManagedQuotaRequest(startedStreamId);
         void failAssistantRun(
           startedStreamId,
           error?.message || t("aiAssistant.chat.editFailed"),
@@ -3062,6 +3395,7 @@ export const AIAssistant = ({
   const sidebarSearchLabel = isTranslationMode
     ? t("translationAgent.chat.searchTranslation")
     : t("aiAssistant.page.sidebar.actions.search");
+  const sidebarImageLabel = t("aiAssistant.page.sidebar.actions.image");
   const sidebarSwitchLabel = isTranslationMode
     ? t("aiAssistant.page.sidebar.modeSwitch.aiAssistant")
     : t("aiAssistant.page.sidebar.modeSwitch.translationAgent");
@@ -3109,6 +3443,17 @@ export const AIAssistant = ({
                     <SearchOutlined />
                   </span>
                   <span>{sidebarSearchLabel}</span>
+                </button>
+
+                <button
+                  type="button"
+                  className={`ai-assistant-history-panel__action ai-assistant-history-panel__action--image${isImageHomeMode ? " is-active" : ""}`}
+                  onClick={() => handleSidebarAction("image")}
+                >
+                  <span className="ai-assistant-history-panel__action-icon">
+                    <PictureOutlined />
+                  </span>
+                  <span>{sidebarImageLabel}</span>
                 </button>
 
                 <div className="ai-assistant-history-panel__mode-divider" />
@@ -3350,17 +3695,25 @@ export const AIAssistant = ({
                     <button
                       key={item.key}
                       type="button"
-                      className="ai-assistant-compact-rail__button"
+                      className={`ai-assistant-compact-rail__button${
+                        item.key === "image" && isImageHomeMode
+                          ? " is-active"
+                          : ""
+                      }`}
                       aria-label={
                         item.key === "newChat"
                           ? sidebarNewLabel
                           : item.key === "search"
                             ? sidebarSearchLabel
-                            : sidebarSwitchLabel
+                            : item.key === "image"
+                              ? sidebarImageLabel
+                              : sidebarSwitchLabel
                       }
                       onClick={() => handleSidebarAction(item.key)}
                     >
-                      {item.key === "switchMode" ? (
+                      {item.key === "image" ? (
+                        <PictureOutlined />
+                      ) : item.key === "switchMode" ? (
                         isTranslationMode ? (
                           <AiProviderIcon iconKey="openai" />
                         ) : (
@@ -3395,71 +3748,154 @@ export const AIAssistant = ({
           </>
         ) : null}
 
-        <AiAssistantWorkspaceView
-          messages={messages}
-          isTranslationMode={isTranslationMode}
-          mode={mode}
-          currentAssistantRun={currentAssistantRun}
-          currentStreamingStatus={currentStreamingStatus}
-          isCurrentConversationRunning={isCurrentConversationRunning}
-          isRegeneratingMessage={isRegeneratingMessage}
-          draft={draft}
-          selectedModelValue={selectedModelValue}
-          translationTargetLanguage={translationTargetLanguage}
-          modelOptions={modelOptions}
-          targetLanguageOptions={targetLanguageOptions}
-          pendingImageAttachments={pendingImageAttachments}
-          quotedMessage={quotedMessage}
-          highlightedMessageId={highlightedMessageId}
-          editingMessageId={editingMessageId}
-          editingContent={editingContent}
-          isSubmittingEdit={isSubmittingEdit}
-          selectionToolbar={selectionToolbar}
-          showScrollToBottom={showScrollToBottom}
-          assistantCards={AI_ASSISTANT_CARDS}
-          messageListRef={messageListRef}
-          threadBottomSentinelRef={threadBottomSentinelRef}
-          composerInputRef={composerInputRef}
-          attachmentInputRef={attachmentInputRef}
-          onThreadScroll={updateThreadScrollState}
-          onThreadSelectionMouseUp={handleThreadSelectionMouseUp}
-          onThreadSelectionKeyUp={handleThreadSelectionKeyUp}
-          onAttachmentInputChange={handleAttachmentInputChange}
-          onComposerPaste={handleComposerPaste}
-          onPasteFromClipboard={pasteFromClipboard}
-          onDraftChange={setDraft}
-          onSubmitPrompt={() => void submitPrompt()}
-          onStopStream={stopStream}
-          onModelChange={(nextProviderId, nextModel) => {
-            setSelectedProviderId(nextProviderId);
-            setSelectedModel(nextModel);
-          }}
-          onTranslationTargetChange={(nextLanguage) => {
-            setTranslationTargetTouched(true);
-            void persistTranslationTargetLanguage(nextLanguage);
-          }}
-          onRemovePendingImageAttachment={removePendingImageAttachment}
-          onClearQuote={() => setQuotedMessage(null)}
-          onApplyCardPrompt={applyCardPrompt}
-          onCopyViewerImage={copyViewerImage}
-          onEditViewerImage={(item) => openImageViewer(item, "edit")}
-          onDeleteViewerImage={deleteViewerImage}
-          onAddViewerImageToInput={addViewerImageToInput}
-          onCopyMessageOrSelection={copyMessageOrSelection}
-          onCopyMessageContent={copyMessageContent}
-          onQuoteAssistantMessage={quoteAssistantMessage}
-          onRegenerateAssistantMessage={regenerateAssistantMessage}
-          onStartEditingMessage={startEditingMessage}
-          onCancelEditingMessage={cancelEditingMessage}
-          onSubmitEditedMessage={submitEditedMessage}
-          onEditingContentChange={setEditingContent}
-          onScrollToMessage={scrollToMessage}
-          onCopySelectedText={copySelectedText}
-          onQuoteSelectedText={quoteSelectedText}
-          onScrollThreadToBottom={scrollThreadToBottom}
-          onImagePreview={openImageViewer}
-        />
+        {isImageHomeMode && imageViewer?.mode !== "edit" ? (
+          <AiImageHomeView
+            draft={draft}
+            isComposerDisabled={hasNoEnabledModel}
+            isCurrentConversationRunning={isCurrentConversationRunning}
+            imageAssets={imageAssets}
+            isImageAssetsLoading={isImageAssetsLoading}
+            pendingImageAttachments={pendingImageAttachments}
+            attachmentInputRef={attachmentInputRef}
+            onAttachmentInputChange={handleAttachmentInputChange}
+            onDraftChange={setDraft}
+            onSubmit={submitImageHomePrompt}
+            onApplyPreset={applyImagePreset}
+            onRemovePendingImageAttachment={removePendingImageAttachment}
+            onImagePreview={(item) => openImageViewer(item, "edit")}
+          />
+        ) : (
+          <AiAssistantWorkspaceView
+            messages={messages}
+            isTranslationMode={isTranslationMode}
+            mode={mode}
+            currentAssistantRun={currentAssistantRun}
+            currentStreamingStatus={currentStreamingStatus}
+            isCurrentConversationRunning={isCurrentConversationRunning}
+            isRegeneratingMessage={isRegeneratingMessage}
+            draft={draft}
+            isComposerDisabled={hasNoEnabledModel}
+            selectedModelValue={selectedModelValue}
+            managedGeneralMode={hasManagedGeneralAi}
+            quotaItems={managedQuotaItems}
+            translationTargetLanguage={translationTargetLanguage}
+            modelOptions={modelOptions}
+            targetLanguageOptions={targetLanguageOptions}
+            pendingImageAttachments={pendingImageAttachments}
+            imageEditorItem={activeImageEditorItem}
+            imageEditorCounter={activeImageEditorCounter}
+            quotedMessage={quotedMessage}
+            highlightedMessageId={highlightedMessageId}
+            editingMessageId={editingMessageId}
+            editingContent={editingContent}
+            isSubmittingEdit={isSubmittingEdit}
+            selectionToolbar={selectionToolbar}
+            showScrollToBottom={showScrollToBottom}
+            assistantCards={AI_ASSISTANT_CARDS}
+            messageListRef={messageListRef}
+            threadBottomSentinelRef={threadBottomSentinelRef}
+            composerInputRef={composerInputRef}
+            attachmentInputRef={attachmentInputRef}
+            onThreadScroll={updateThreadScrollState}
+            onThreadSelectionMouseUp={handleThreadSelectionMouseUp}
+            onThreadSelectionKeyUp={handleThreadSelectionKeyUp}
+            onAttachmentInputChange={handleAttachmentInputChange}
+            onComposerPaste={handleComposerPaste}
+            onPasteFromClipboard={pasteFromClipboard}
+            onDraftChange={setDraft}
+            onSubmitPrompt={() =>
+              void submitPrompt(undefined, {
+                forceMode: activeImageEditorItem ? "image" : undefined,
+                closeImageEditorOnSubmit: !!activeImageEditorItem,
+                navigateToChat: !!activeImageEditorItem,
+              })
+            }
+            onStopStream={stopStream}
+            onModelChange={(nextProviderId, nextModel) => {
+              setSelectedProviderId(nextProviderId);
+              setSelectedModel(nextModel);
+            }}
+            onTranslationTargetChange={(nextLanguage) => {
+              setTranslationTargetTouched(true);
+              void persistTranslationTargetLanguage(nextLanguage);
+            }}
+            onRemovePendingImageAttachment={removePendingImageAttachment}
+            onClearQuote={() => setQuotedMessage(null)}
+            onApplyCardPrompt={applyCardPrompt}
+            onCopyViewerImage={copyViewerImage}
+            onEditViewerImage={(item) => openImageViewer(item, "edit")}
+            onDeleteViewerImage={deleteViewerImage}
+            onAddViewerImageToInput={addViewerImageToInput}
+            onCloseImageEditor={() => setImageViewer(null)}
+            onSaveEditedImage={replacePendingImageFromEditor}
+            onCopyMessageOrSelection={copyMessageOrSelection}
+            onCopyMessageContent={copyMessageContent}
+            onQuoteAssistantMessage={quoteAssistantMessage}
+            onRegenerateAssistantMessage={regenerateAssistantMessage}
+            onStartEditingMessage={startEditingMessage}
+            onCancelEditingMessage={cancelEditingMessage}
+            onSubmitEditedMessage={submitEditedMessage}
+            onEditingContentChange={setEditingContent}
+            onScrollToMessage={scrollToMessage}
+            onCopySelectedText={copySelectedText}
+            onQuoteSelectedText={quoteSelectedText}
+            onScrollThreadToBottom={scrollThreadToBottom}
+            onImagePreview={openImageViewer}
+          />
+        )}
       </div>
+
+      {hasNoEnabledModel && !isOfflineUser ? (
+        <div className="ai-model-unavailable-blocker" role="status">
+          <div className="ai-model-unavailable-blocker__panel">
+            <span className="ai-model-unavailable-blocker__eyebrow">
+              {t("aiAssistant.modelUnavailable.eyebrow")}
+            </span>
+            <strong>{t("aiAssistant.modelUnavailable.title")}</strong>
+            <span>{t("aiAssistant.modelUnavailable.description")}</span>
+            <div className="ai-model-unavailable-blocker__actions">
+              <UiButton
+                className="ai-model-unavailable-blocker__primary"
+                onPress={() => setSubscriptionModalOpen(true)}
+              >
+                {t("aiAssistant.modelUnavailable.subscribe")}
+              </UiButton>
+              <UiButton
+                className="ai-model-unavailable-blocker__secondary"
+                variant="bordered"
+                onPress={() =>
+                  navigate(config.routeKeys.settings.path, {
+                    state: {
+                      settingsCategory: "ai",
+                    },
+                  })
+                }
+              >
+                {t("aiAssistant.modelUnavailable.configure")}
+              </UiButton>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {isOfflineUser ? (
+        <div className="ai-network-blocker" role="status">
+          <div className="ai-network-blocker__panel">
+            <strong>{t("aiAssistant.offline.title")}</strong>
+            <span>{t("aiAssistant.offline.description")}</span>
+            <button
+              type="button"
+              onClick={() => {
+                void logout().finally(() => {
+                  navigate(config.routeKeys.auth.path);
+                });
+              }}
+            >
+              {t("aiAssistant.offline.login")}
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {isSearchModalOpen ? (
         <div
@@ -3539,7 +3975,9 @@ export const AIAssistant = ({
         </div>
       ) : null}
 
-      {imageViewer && activeImageViewerIndex >= 0 ? (
+      {imageViewer &&
+      imageViewer.mode !== "edit" &&
+      activeImageViewerIndex >= 0 ? (
         <AiImageViewerModal
           items={imageViewerItems}
           activeIndex={activeImageViewerIndex}
@@ -3554,10 +3992,21 @@ export const AIAssistant = ({
           }
           onCopy={copyViewerImage}
           onDelete={deleteViewerImage}
+          onEdit={(item) => openImageViewer(item, "edit")}
           onAddToInput={addViewerImageToInput}
           onSaveEditedImage={replacePendingImageFromEditor}
         />
       ) : null}
+
+      <UiModal
+        isOpen={subscriptionModalOpen}
+        onOpenChange={setSubscriptionModalOpen}
+        size="4xl"
+      >
+        <SubscriptionSettingsPanel
+          onClose={() => setSubscriptionModalOpen(false)}
+        />
+      </UiModal>
     </div>
   );
 };

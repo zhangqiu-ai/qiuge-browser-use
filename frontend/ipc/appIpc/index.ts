@@ -29,6 +29,10 @@ export interface ServerProfile {
   isBuiltIn: boolean;
   lastHealthStatus: "unknown" | "healthy" | "unreachable";
   lastActivatedAt?: string;
+  workspaceInstanceId?: string;
+  workspaceFingerprint?: string;
+  trustedAt?: string;
+  lastVerifiedAt?: string;
 }
 
 interface TestServerProfileOptions {

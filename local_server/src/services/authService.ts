@@ -11,6 +11,13 @@ import {
   AuthConfig,
 } from "../models/auth";
 import type { InvitationActivationRead } from "../models/license";
+import {
+  buildEntitlementSnapshot,
+  DEFAULT_ENTITLEMENT_TIER_KEY,
+  type EntitlementSnapshot,
+  type ModuleKey,
+} from "../../../shared/auth/entitlements";
+import { MODULE_CATALOG } from "../config/moduleCatalog";
 
 export class AuthService {
   private userService: UserService;
@@ -45,6 +52,10 @@ export class AuthService {
     if (!user.is_active) {
       throw new Error("用户账户已被禁用");
     }
+    const memberStatus = await this.getLanWorkspaceMemberStatus(user.id);
+    if (memberStatus === "disabled") {
+      throw new Error("工作台成员已停用");
+    }
 
     if (loginData.invitation_code?.trim()) {
       await this.activateInvitationCode(loginData.invitation_code, {
@@ -73,6 +84,15 @@ export class AuthService {
       expires_in: this.getTokenExpiration(),
       user_id: user.id,
     };
+  }
+
+  async getLanWorkspaceMemberStatus(userId: string): Promise<string | null> {
+    const client: any = this.userService.getClient();
+    const member = await client.lan_workspace_member.findFirst({
+      where: { user_id: userId },
+      select: { status: true },
+    });
+    return member?.status || null;
   }
 
   // 生成 JWT token
@@ -146,12 +166,88 @@ export class AuthService {
     } as any);
   }
 
+  private parseJsonObject(value: unknown): Record<string, any> {
+    if (typeof value !== "string" || !value.trim()) return {};
+    try {
+      const parsed = JSON.parse(value);
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? parsed
+        : {};
+    } catch {
+      return {};
+    }
+  }
+
+  private getPermissionCodesForModuleKeys(moduleKeys: ModuleKey[]): string[] {
+    const moduleKeySet = new Set<string>(moduleKeys);
+    const permissionCodes = new Set<string>();
+    MODULE_CATALOG.forEach((module) => {
+      if (!moduleKeySet.has(module.key)) return;
+      module.permissionCodes.forEach((code) => permissionCodes.add(code));
+    });
+    return Array.from(permissionCodes);
+  }
+
+  async getUserEntitlementSnapshot(
+    userId: string,
+  ): Promise<EntitlementSnapshot | null> {
+    const client: any = this.userService.getClient();
+    const user = await client.user.findUnique({
+      where: { id: userId },
+      select: { identity_source: true },
+    });
+    if (user?.identity_source !== "cloud") return null;
+
+    const membershipCache = await client.workspace_membership_cache.findUnique({
+      where: { user_id: userId },
+      select: { offline_payload: true },
+    });
+    const payload = this.parseJsonObject(membershipCache?.offline_payload);
+    const entitlement =
+      payload.entitlement &&
+      typeof payload.entitlement === "object" &&
+      !Array.isArray(payload.entitlement)
+        ? payload.entitlement
+        : null;
+
+    return buildEntitlementSnapshot({
+      tierKey: entitlement?.tierKey || DEFAULT_ENTITLEMENT_TIER_KEY,
+      moduleAllowKeys: entitlement?.moduleAllowKeys,
+      moduleDenyKeys: entitlement?.moduleDenyKeys,
+    });
+  }
+
+  async getUserPackageInfo(
+    userId: string,
+  ): Promise<{ package_key: string | null; package_name: string | null }> {
+    const entitlement = await this.getUserEntitlementSnapshot(userId);
+    if (entitlement) {
+      return {
+        package_key: entitlement.tierKey,
+        package_name: entitlement.tierName,
+      };
+    }
+
+    const currentActivation = await this.getCurrentActivation();
+    return {
+      package_key: currentActivation?.package_key || null,
+      package_name: currentActivation?.package_name || null,
+    };
+  }
+
   // 获取用户权限编码（数据库驱动）
   async getUserPermissionCodes(
     userId: string,
     isAdmin?: boolean,
     isSuperuser?: boolean,
   ): Promise<string[]> {
+    const entitlement = await this.getUserEntitlementSnapshot(userId);
+    if (entitlement) {
+      return this.getPermissionCodesForModuleKeys(
+        entitlement.effectiveModuleKeys as ModuleKey[],
+      );
+    }
+
     const client: any = this.userService.getClient();
     const roleBindings = await client.role_permission.findMany({
       where: {
@@ -203,6 +299,11 @@ export class AuthService {
     isAdmin?: boolean,
     isSuperuser?: boolean,
   ): Promise<string[]> {
+    const entitlement = await this.getUserEntitlementSnapshot(userId);
+    if (entitlement) {
+      return entitlement.allowedRouteKeys;
+    }
+
     const client: any = this.userService.getClient();
     const permissionCodes = await this.getUserPermissionCodes(
       userId,

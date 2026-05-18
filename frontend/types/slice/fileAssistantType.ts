@@ -1,3 +1,8 @@
+import type {
+  DailyQuotaBucketKey,
+  DailyQuotaSnapshot,
+} from "../../../shared/ai/quota";
+
 export type ToolKey = "file-assistant" | "lan-assistant" | "coming-soon";
 
 export type FileAssistantColumnKey = "name" | "type" | "modifiedAt" | "size";
@@ -177,12 +182,20 @@ export type TransferConflictEntry = {
 
 export type TransferConflictInspectionResult = {
   conflicts: TransferConflictEntry[];
+  fileCount: number;
 };
 
 export type TransferConflictResolution = {
   defaultAction?: TransferConflictAction;
   actions?: Record<string, TransferConflictAction>;
 };
+
+export type FileAssistantQuotaContext = {
+  accountId?: string;
+  limits?: Partial<Record<DailyQuotaBucketKey, number>>;
+};
+
+export type FileAssistantTransferQuotaSnapshot = DailyQuotaSnapshot;
 
 export type TransferQueueItem = {
   id: string;

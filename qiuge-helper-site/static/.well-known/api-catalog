@@ -1,0 +1,33 @@
+{
+  "linkset": [
+    {
+      "anchor": "https://qiugeapi.zhangqiu.pro/api/cloud",
+      "service-desc": [
+        {
+          "href": "https://qiugeapp.zhangqiu.pro/.well-known/qiuge-cloud-api.openapi.json",
+          "type": "application/json"
+        }
+      ],
+      "service-doc": [
+        {
+          "href": "https://qiugeapp.zhangqiu.pro/docs/cloud-api",
+          "hreflang": [
+            "zh-Hans"
+          ]
+        },
+        {
+          "href": "https://qiugeapp.zhangqiu.pro/en/docs/cloud-api",
+          "hreflang": [
+            "en"
+          ]
+        }
+      ],
+      "status": [
+        {
+          "href": "https://qiugeapi.zhangqiu.pro/api/cloud/health",
+          "type": "application/json"
+        }
+      ]
+    }
+  ]
+}

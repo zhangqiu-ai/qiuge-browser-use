@@ -346,23 +346,25 @@ export const Molds = memo(() => {
 
   return (
     <>
-      <MoldTable
-        molds={molds}
-        count={count}
-        isLoading={isLoading}
-        queryParams={queryParams}
-        products={products}
-        searchText={searchText}
-        onSearchChange={handleSearchChange}
-        onSearch={handleSearch}
-        onReset={handleReset}
-        onShowMoldInfo={handleOpenView}
-        onShowMoldProducts={handleOpenRelatedProduct}
-        onEdit={handleOpenEdit}
-        onDelete={deleteMold}
-        onAdd={handleOpenCreate}
-        onTableChange={handleTableChange}
-      />
+      <div className="theme-page theme-page--management">
+        <MoldTable
+          molds={molds}
+          count={count}
+          isLoading={isLoading}
+          queryParams={queryParams}
+          products={products}
+          searchText={searchText}
+          onSearchChange={handleSearchChange}
+          onSearch={handleSearch}
+          onReset={handleReset}
+          onShowMoldInfo={handleOpenView}
+          onShowMoldProducts={handleOpenRelatedProduct}
+          onEdit={handleOpenEdit}
+          onDelete={deleteMold}
+          onAdd={handleOpenCreate}
+          onTableChange={handleTableChange}
+        />
+      </div>
 
       <MoldWorkspaceModal
         open={Boolean(modalMode)}

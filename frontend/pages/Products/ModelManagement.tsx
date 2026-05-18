@@ -313,7 +313,7 @@ export const ModelManagement = memo(() => {
   return (
     <>
       {typeList.length === 0 ? (
-        <div style={{ padding: 24 }}>
+        <div className="theme-page theme-page--management">
           <Empty description="暂无产品数据" />
         </div>
       ) : (
@@ -347,15 +347,7 @@ export const ModelManagement = memo(() => {
             ]}
             density="compact"
             afterSearchContent={
-              <div
-                style={{
-                  background: "#f5f7fa",
-                  borderRadius: 10,
-                  padding: "8px 12px",
-                  border: "1px solid #e6e8ec",
-                  overflowX: "auto",
-                }}
-              >
+              <div className="theme-tab-strip" style={{ overflowX: "auto" }}>
                 <Tabs
                   activeKey={activeType}
                   items={tabItems}

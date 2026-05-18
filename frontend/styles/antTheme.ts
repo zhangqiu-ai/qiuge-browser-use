@@ -20,22 +20,23 @@ interface AppPalette {
 }
 
 const LIGHT_PALETTE: AppPalette = {
-  appBg: "#eef3fb",
+  appBg: "#ffffff",
   surface1: "#ffffff",
-  surface2: "#f6f8fc",
-  surface3: "#e7efff",
+  surface2: "#f7f7f7",
+  surface3: "#f1f1f1",
   surfaceOverlay: "#ffffff",
-  borderDefault: "rgba(148, 163, 184, 0.22)",
-  textPrimary: "#0f172a",
-  textSecondary: "#334155",
-  textMuted: "#64748b",
-  accent: "#2563eb",
-  accentHover: "#1d4ed8",
+  borderDefault: "#e5e7eb",
+  textPrimary: "#000000",
+  textSecondary: "#666666",
+  textMuted: "#8f8f8f",
+  accent: "#000000",
+  accentHover: "#333333",
   danger: "#dc2626",
   success: "#059669",
-  focusRing: "rgba(37, 99, 235, 0.32)",
-  shadowSoft: "0 14px 40px rgba(15, 23, 42, 0.06)",
-  shadowElevated: "0 24px 56px rgba(15, 23, 42, 0.16)",
+  focusRing: "rgba(0, 0, 0, 0.18)",
+  shadowSoft:
+    "rgba(0, 0, 0, 0.02) 0px 4px 6px 0px, rgba(0, 0, 0, 0.05) 0px 0px 2px 0px",
+  shadowElevated: "0 18px 48px rgba(0, 0, 0, 0.12)",
 };
 
 const DARK_PALETTE: AppPalette = {
@@ -86,9 +87,9 @@ export const getAppThemeConfig = (isDarkMode: boolean): ThemeConfig =>
         controlOutline: palette.focusRing,
         boxShadow: palette.shadowSoft,
         boxShadowSecondary: palette.shadowElevated,
-        borderRadius: 18,
-        borderRadiusLG: 24,
-        borderRadiusSM: 14,
+        borderRadius: 8,
+        borderRadiusLG: 8,
+        borderRadiusSM: 6,
       },
       components: {
         Layout: {
@@ -158,7 +159,7 @@ export const getAppThemeConfig = (isDarkMode: boolean): ThemeConfig =>
           defaultBorderColor: palette.borderDefault,
           defaultColor: palette.textPrimary,
           defaultHoverBg: palette.surface2,
-          defaultHoverBorderColor: palette.accentHover,
+          defaultHoverBorderColor: palette.borderDefault,
           defaultHoverColor: palette.textPrimary,
           defaultActiveBg: palette.surface2,
           defaultActiveBorderColor: palette.accent,
@@ -166,7 +167,7 @@ export const getAppThemeConfig = (isDarkMode: boolean): ThemeConfig =>
           defaultShadow: "none",
           primaryShadow: "none",
           dangerShadow: "none",
-          colorTextLightSolid: "#eff6ff",
+          colorTextLightSolid: "#ffffff",
         },
         Input: {
           activeBg: palette.surface1,

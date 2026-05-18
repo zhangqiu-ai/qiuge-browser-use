@@ -104,6 +104,16 @@ export class AuthMiddleware {
               message: "当前账号已被停用，请重新登录",
             });
           }
+          const memberStatus =
+            await this.authService.getLanWorkspaceMemberStatus(latestUser.id);
+          if (memberStatus === "disabled") {
+            this.userCache.delete(userId);
+            return res.status(403).json({
+              error: "工作台成员已停用",
+              code: "MEMBER_DISABLED",
+              message: "当前账号已被此工作台禁用，请联系管理员",
+            });
+          }
 
           // 使用数据库中的最新权限覆盖 Token 中的旧权限
           payload.is_active = latestUser.is_active;
@@ -290,6 +300,17 @@ export class AuthMiddleware {
       }
 
       try {
+        const userEntitlement =
+          await this.authService.getUserEntitlementSnapshot(req.user.sub);
+        if (userEntitlement) {
+          if (userEntitlement.effectiveModuleKeys.includes(moduleKey)) {
+            return next();
+          }
+          return res.status(403).json({
+            error: "模块未授权",
+          });
+        }
+
         const now = Date.now();
         if (
           this.moduleCache &&

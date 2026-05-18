@@ -45,6 +45,10 @@ const normalizeProfiles = (profiles: ServerProfile[]): ServerProfile[] => {
               profile.lastHealthStatus === "unreachable"
                 ? profile.lastHealthStatus
                 : "unknown",
+            workspaceInstanceId: profile.workspaceInstanceId,
+            workspaceFingerprint: profile.workspaceFingerprint,
+            trustedAt: profile.trustedAt,
+            lastVerifiedAt: profile.lastVerifiedAt,
           }),
         )
     : [];

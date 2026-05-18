@@ -31,6 +31,7 @@
     "recurring-tasks": "Recurring Tasks",
     "ai-assistant": "AI Assistant",
     "ai-assistant-chat": "AI Chat",
+    "ai-assistant-images": "Images",
     "ai-assistant-translation": "Smart Translation",
     "discover": "Discover",
     "tools": "Tools",
@@ -43,6 +44,62 @@
     "favorites": "Favorites",
     "logout": "Logout",
     "translation-mini": "Translate"
+  },
+  "auth": {
+    "offlineLicenseHint": "Cloud sign-in and personal offline use enter directly. The personal offline account is persistent and can manage the local default workspace. To join a shared workspace, enter the connection URL and invitation code in Workspace Management first.",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "workspaceJoin": {
+      "open": "Join Workspace",
+      "readyTitle": "Shared workspace selected",
+      "readyBadge": "Enter after sign-in",
+      "clear": "Clear shared workspace"
+    },
+    "errors": {
+      "accountExists": "This account already exists",
+      "accountNotFound": "Account not found",
+      "authRequired": "Your sign-in has expired. Sign in again.",
+      "avatarUpdateFailed": "Failed to update avatar. Try again later.",
+      "cloudLoginFailed": "Invalid email or password",
+      "cloudUnavailable": "Could not connect to the platform service. Check your network and try again.",
+      "deviceKeyRequired": "Missing device identity. Offline workspace access is unavailable.",
+      "emailChangeFailed": "Failed to change email. Try again later.",
+      "emailInvalid": "Enter a valid email address",
+      "emailRequired": "Enter your email",
+      "emailUnchanged": "The new email must be different from the current email",
+      "joinPending": "Join request submitted. Waiting for admin approval.",
+      "joinRequired": "Enter a valid workspace invitation code.",
+      "localServiceUnavailable": "The platform account was verified, but the local service is not running. Reopen the app or check the local service.",
+      "localServiceUnavailableLogin": "Platform sign-in succeeded, but the local service is not running. Reopen the app or check the local service.",
+      "localServiceUnavailableRegister": "Platform registration succeeded, but the local service is not running. Reopen the app or check the local service.",
+      "loginFailed": "Sign-in failed. Check your email and password.",
+      "mailNotConfigured": "Verification email service is not configured",
+      "mailSendFailed": "Failed to send the verification code. Try again later.",
+      "memberDisabled": "This account or device has been disabled for the workspace.",
+      "network": "Network connection failed. Check the current workspace service.",
+      "offlineDisabled": "This workspace does not allow offline access.",
+      "offlineSessionFailed": "Failed to create an offline session",
+      "offlineUnavailable": "Offline access is unavailable",
+      "passwordResetExpired": "The password reset code has expired. Request a new one.",
+      "passwordResetInvalid": "The password reset code is invalid or expired. Request a new one.",
+      "passwordResetLocked": "Too many password reset attempts. Try again later.",
+      "passwordRequired": "Enter your password",
+      "registerCodeSendFailed": "Failed to send the registration code. Try again later.",
+      "registerFailed": "Registration failed. Try again later.",
+      "registerInvalid": "Enter an email, verification code, and a password with at least 8 characters.",
+      "resetCodeSendFailed": "Failed to send the password reset code. Try again later.",
+      "resetPasswordFailed": "Failed to reset password. Try again later.",
+      "profileUpdateFailed": "Failed to update profile. Try again later.",
+      "sendCodeFailed": "Failed to send the verification code. Try again later.",
+      "sessionInvalid": "Your session has expired. Sign in again.",
+      "tokenInvalid": "Your sign-in has expired. Sign in again.",
+      "userInfoFailed": "Could not load user info. Check the server connection.",
+      "usernameExists": "Username is already in use",
+      "verificationExpired": "The verification code has expired. Request a new one.",
+      "verificationInvalid": "The verification code is invalid or expired",
+      "verificationLocked": "Too many verification attempts. Try again later.",
+      "workspaceForbidden": "This account cannot access the workspace"
+    }
   },
   "workspaceShell": {
     "workspaceLabel": "Current Workspace",
@@ -169,6 +226,7 @@
         "actions": {
           "newChat": "New Chat",
           "search": "Search conversations",
+          "image": "Images",
           "history": "View history",
           "plugins": "Plugins",
           "automations": "Automations"
@@ -280,11 +338,89 @@
         "followup": "Tell me if you want the detailed list or a filtered task view."
       }
     },
+    "offline": {
+      "title": "Sign in online to use AI features",
+      "description": "You are using offline access. AI chat, translation, and image generation require an online sign-in.",
+      "login": "Sign in"
+    },
+    "modelUnavailable": {
+      "eyebrow": "No AI model enabled",
+      "title": "Subscribe to General AI or configure your own model",
+      "description": "No model is available right now. Subscribe to General AI to use chat, translation, and image generation, or enable your own provider in Settings.",
+      "subscribe": "Subscribe to General AI",
+      "configure": "Configure models"
+    },
+    "quota": {
+      "label": "Daily quota",
+      "exceeded": "{{label}} quota is used up today (limit {{limit}})"
+    },
+    "imageHome": {
+      "title": "Images",
+      "placeholder": "Describe a new image",
+      "addPhoto": "Add photo",
+      "generatedTitle": "Generate Images",
+      "previousExamples": "Previous examples",
+      "nextExamples": "Next examples",
+      "mineTitle": "My Images",
+      "emptyMine": "No generated images yet",
+      "loadMineFailed": "Failed to load images",
+      "presets": {
+        "cityMap": {
+          "label": "Hand-drawn Map",
+          "prompt": "Generate a hand-drawn watercolor city map of Xi'an with local food, landmark buildings, and distinctive city features."
+        },
+        "aiGlasses": {
+          "label": "Product Exploded View",
+          "prompt": "Generate an exploded-view diagram of AI glasses, labeling each component and the product's key selling points."
+        },
+        "rag": {
+          "label": "Technical Explainer",
+          "prompt": "Generate a detailed RAG technology explainer diagram with a clear structure, strong hierarchy, and readable Chinese typography."
+        },
+        "naturePoster": {
+          "label": "Nature Poster",
+          "prompt": "Generate a 9:16 Apple keynote style nature science poster with a pure white background, an oversized hero animal, and four minimal fact columns at the bottom."
+        },
+        "redPortrait": {
+          "label": "Red Portrait",
+          "prompt": "Generate an otherworldly original-character portrait of a beautiful woman in red makeup among red spider lilies, with dramatic tension and classical poetry mood."
+        },
+        "mathInfographic": {
+          "label": "Math Infographic",
+          "prompt": "Create a mathematical visualization infographic that feels like a high-quality lecture handout mixed with a hand-drawn educational poster, explaining the concept, intuition, and use cases."
+        },
+        "seasonalPackaging": {
+          "label": "Seasonal Packaging",
+          "prompt": "Generate a 2x2 seasonal campaign grid showing the same product packaging in four distinct seasonal brand worlds with consistent product silhouette and different palettes."
+        },
+        "fashionCover": {
+          "label": "Fashion Cover",
+          "prompt": "Generate a high-fashion magazine cover with a close-up editorial portrait, luxury summer outfit, premium studio lighting, and refined magazine typography."
+        },
+        "streetwearCampaign": {
+          "label": "Streetwear Campaign",
+          "prompt": "Create a realistic 1:1 campaign poster for NOIR streetwear with an oversized hoodie as the hero product, wet concrete, low dramatic light, subtle smoke, and raw street energy."
+        },
+        "paperPoster": {
+          "label": "Torn Paper Poster",
+          "prompt": "Create a French New Wave inspired vertical movie poster using aged paper, ripped edges, magazine cutouts, halftone texture, and handmade red, blue, yellow, black, and ivory print styling."
+        },
+        "embroideryBirds": {
+          "label": "Embroidery Birds",
+          "prompt": "Generate a refined dimensional embroidery illustration of small birds on winding flower branches, with silk-white background, delicate thread texture, soft lighting, and generous whitespace."
+        },
+        "actionSheet": {
+          "label": "Action Sheet",
+          "prompt": "Generate a 4x4 action breakdown reference sheet on a white background with a grayscale 3D character, 16 panels, numbers, movement arrows, and technical notes."
+        }
+      }
+    },
     "chat": {
       "title": "AI Assistant",
       "subtitle": "Conversation history, streaming output, and image generation",
       "newChat": "New Chat",
       "settings": "Model Settings",
+      "generalAi": "General AI",
       "noHistory": "No conversations",
       "noModel": "No model selected",
       "renamePlaceholder": "Enter a conversation name",
@@ -298,6 +434,8 @@
       "imagePlaceholder": "Describe the image to generate",
       "thinking": "Generating response...",
       "generatingImage": "Generating image...",
+      "elapsed": "Elapsed {{time}}",
+      "elapsedTotal": "Total {{time}}",
       "running": "Running",
       "imageGenerated": "Image generated",
       "streamFailed": "Generation failed",
@@ -370,6 +508,7 @@
       "deleteConfirmContent": "This image will be removed from the current conversation."
     },
     "imageEditor": {
+      "title": "Edit image",
       "loading": "Loading image...",
       "loadFailed": "Failed to load image",
       "finish": "Done and add",
@@ -386,7 +525,9 @@
         "select": "Select",
         "arrow": "Arrow",
         "line": "Line",
+        "freehand": "Freehand",
         "circle": "Circle",
+        "rectangle": "Rectangle",
         "text": "Text",
         "number": "Number"
       }
@@ -549,6 +690,8 @@
         "expand": "Expand",
         "collapse": "Collapse",
         "forward": "Forward",
+        "resizePanes": "Drag to resize panes",
+        "resizeLanPanes": "Drag to resize panes. Double-click for equal widths.",
         "up": "Up"
       },
       "statusHint": {
@@ -843,6 +986,9 @@
         "download": "Download",
         "uploadTask": "Uploading {{name}} to remote host",
         "downloadTask": "Downloading {{name}} from remote host",
+        "preparing": "Preparing",
+        "preparingUploadSummary": "Preparing {{count}} upload item(s)...",
+        "preparingDownloadSummary": "Preparing {{count}} download item(s)...",
         "currentUploadSummary": "Uploading {{count}} item(s) to remote...",
         "currentDownloadSummary": "Downloading {{count}} item(s) to local...",
         "cancelTransfer": "Cancel Transfer",
@@ -878,6 +1024,7 @@
         "testFailed": "Connection test failed: {{message}}",
         "saved": "Configuration saved",
         "queueCreated": "Added to transfer queue",
+        "queueFailed": "Failed to add to transfer queue",
         "selectEntryFirst": "Select at least one entry first",
         "openLocalFailed": "Failed to open the local file or folder",
         "revealLocalFailed": "Failed to reveal the local file",
@@ -906,11 +1053,22 @@
         "renameFailed": "Rename failed",
         "droppedPathUnavailable": "{{count}} dropped entries could not expose a local path and were skipped",
         "confirmDelete": "Delete the selected {{count}} entries?",
+        "deleteFailed": "Delete failed",
         "confirmRemoteDeleteTitle": "Delete Remote Shared Files",
         "confirmRemoteDelete": "Remote files are shared. Deleting them can affect other users. Delete the selected {{count}} entries?",
+        "confirmRemoteDeleteKeyword": "删除",
+        "confirmRemoteDeleteInstruction": "Type “{{keyword}}” to enable deletion.",
+        "confirmRemoteDeleteInputLabel": "Delete confirmation text",
+        "confirmRemoteDeletePlaceholder": "Type {{keyword}}",
         "confirmRemoteMoveTitle": "Move Remote Shared Files",
         "confirmRemoteMove": "Remote files are shared. Moving them can change paths used by other users. Move the selected {{count}} entries?",
         "noHost": "Host not set"
+      },
+      "quota": {
+        "upload": "Upload",
+        "download": "Download",
+        "exceeded": "Not enough {{label}} quota: {{need}} file(s) needed, {{remaining}} remaining today",
+        "cloudExceeded": "Cloud transfer quota is not enough to add this queue item"
       },
       "empty": {
         "title": "File Assistant",
@@ -941,9 +1099,11 @@
     "sidebar": {
       "appearance": "Appearance & Language",
       "workspace": "Workspace",
+      "subscription": "Subscription",
       "ai": "AI Models",
       "serverEntry": "Server Endpoints",
       "app": "App",
+      "license": "Access",
       "data": "Data",
       "storage": "Storage",
       "agents": "Agents"
@@ -1017,6 +1177,60 @@
         "testFailed": "Connection failed: {{message}}",
         "testRequestFailed": "Failed to test connection"
       },
+      "lanMembers": {
+        "title": "LAN Workspace Members",
+        "description": "Manage join requests, member status, and one-time connection details.",
+        "generate": "Generate Connection Info",
+        "shareTitle": "Connection details for members",
+        "shareHint": "Send the connection URL, port, and invitation code together. Members enter them in Join Workspace on the sign-in page to get in.",
+        "copyShare": "Copy Connection Info",
+        "chooseAddress": "Choose the LAN address to share",
+        "connectionUrl": "Connection URL",
+        "port": "Port",
+        "invitationCode": "Invitation Code",
+        "pendingRequests": "Pending Requests",
+        "noPendingRequests": "No pending requests",
+        "joinedMembers": "Joined Members",
+        "approve": "Approve",
+        "reject": "Reject",
+        "disable": "Disable",
+        "enable": "Enable",
+        "shareText": "QiuGe Helper LAN workspace connection details\nConnection URL: {{url}}\nAddress: {{host}}\nPort: {{port}}\nInvitation code: {{code}}\n\nOn the sign-in page, open Join Workspace, enter the connection URL and invitation code, then sign in, register, or use offline mode to enter this workspace.",
+        "messages": {
+          "generated": "Workspace connection details generated",
+          "generateFailed": "Failed to generate workspace connection details",
+          "copied": "Connection details copied",
+          "copyFailed": "Failed to copy connection details",
+          "approved": "Join request approved",
+          "rejected": "Join request rejected",
+          "disabled": "Member disabled",
+          "enabled": "Member enabled"
+        }
+      },
+      "joinShared": {
+        "title": "Join Shared Workspace",
+        "description": "After signing in, enter the connection URL and invitation code from the admin to request access.",
+        "authDescription": "Enter the connection URL and invitation code from the admin, then sign in, register, or continue offline to enter that workspace.",
+        "cloudOnly": "Cloud Account",
+        "authOnly": "Before Sign-In",
+        "connectionUrl": "Connection URL",
+        "connectionPlaceholder": "Example: 192.168.1.227:8008",
+        "invitationCode": "Workspace Invitation Code",
+        "invitationPlaceholder": "Enter invitation code",
+        "name": "Shared Workspace",
+        "submit": "Request Access",
+        "prepareSubmit": "Confirm Join",
+        "messages": {
+          "loginRequired": "Sign in with a cloud account first",
+          "invalidUrl": "Enter a valid connection URL and port",
+          "codeRequired": "Enter the workspace invitation code",
+          "invalidCode": "Invalid invitation code. Check it and try again.",
+          "pending": "Join request submitted. Waiting for admin approval.",
+          "joined": "Joined and switched to the shared workspace",
+          "prepared": "Shared workspace selected. Continue to sign in, register, or use offline mode.",
+          "failed": "Failed to join shared workspace"
+        }
+      },
       "icons": {
         "desktop": "Desktop",
         "global": "Global",
@@ -1067,6 +1281,21 @@
       "licenseDescription": "View the active code, module status, and switch history",
       "open": "Open"
     },
+    "license": {
+      "title": "Access",
+      "subtitle": "Manage the local invitation code and module package.",
+      "currentPackage": "Current Package",
+      "currentInvitationCode": "Current Invitation Code",
+      "freePackage": "Free",
+      "notEntered": "Not entered",
+      "loading": "Loading...",
+      "activateTitle": "Switch Package",
+      "invitationPlaceholder": "Enter 12-character code",
+      "activate": "Activate and Switch",
+      "fullManagement": "Full Access Maintenance",
+      "fullManagementDescription": "View activation history, module status, and resync modules",
+      "openFullManagement": "Open Maintenance"
+    },
     "storage": {
       "title": "Storage",
       "subtitle": "Configure local and shared file storage locations.",
@@ -1075,6 +1304,52 @@
       "defaultStoragePath": "Use the system default path",
       "selectDirectory": "Choose Directory",
       "serverEntry": "Server Endpoints"
+    },
+    "subscription": {
+      "title": "Subscription",
+      "subtitle": "General AI entitlement is currently free",
+      "currentStatus": "Current Status",
+      "inactive": "Inactive",
+      "active": "Active",
+      "monthly": "Monthly",
+      "yearly": "Yearly",
+      "monthUnit": "month",
+      "yearUnit": "year",
+      "longTerm": "No expiration",
+      "inactiveDescription": "Subscribers can use General AI directly.",
+      "planDescription": "General AI, chat, translation, and image generation share the same entitlement.",
+      "expiresAt": "Valid until {{date}}",
+      "subscribe": "Activate Now",
+      "renew": "Renew",
+      "cancel": "Cancel Subscription",
+      "freeGift": "Free",
+      "freeGiftNotice": "Current entitlement is free and can be activated directly",
+      "freeGiftNoticeActive": "Current entitlement is free and includes all General AI features",
+      "originalPrice": "Original {{price}}/month",
+      "benefitsTitle": "Benefits",
+      "mockPaymentNotice": "Temporary payment mode: clicking completes payment on the backend",
+      "plans": {
+        "monthly": "General AI Monthly",
+        "yearly": "General AI Yearly"
+      },
+      "benefits": {
+        "chat": "AI Chat",
+        "translation": "Translation",
+        "image": "Image"
+      },
+      "confirmCancel": {
+        "title": "Cancel subscription?",
+        "content": "General AI access stops immediately after cancellation. You can subscribe again later.",
+        "confirm": "Cancel Subscription"
+      },
+      "messages": {
+        "loadFailed": "Failed to load subscription plans",
+        "loginRequired": "Sign in online with a platform account first",
+        "paymentSuccess": "Subscription is active",
+        "paymentFailed": "Subscription payment failed",
+        "cancelSuccess": "Subscription canceled",
+        "cancelFailed": "Failed to cancel subscription"
+      }
     },
     "confirmRestore": {
       "title": "Confirm Database Restore",
@@ -1115,7 +1390,11 @@
       "selectDirectoryFailed": "Failed to choose a directory",
       "storageAdminOnly": "Only administrators can change the shared storage root",
       "storagePathSaved": "Shared storage root applied",
-      "applyStorageRootFailed": "Failed to apply the shared storage root"
+      "applyStorageRootFailed": "Failed to apply the shared storage root",
+      "loadLocalLicenseFailed": "Failed to load local access",
+      "invitationCodeInvalid": "Invitation code must be 12 letters or numbers",
+      "localLicenseActivated": "Invitation code activated and module access refreshed",
+      "localLicenseActivationFailed": "Failed to activate invitation code"
     },
     "agents": {
       "title": "Agents",
@@ -1167,6 +1446,41 @@
   "profileInformation": "Profile Information",
   "profilePage": {
     "accountTier": "Account Tier",
+    "personalInfo": "Personal Information",
+    "notSet": "Not set",
+    "benefits": {
+      "aiAssistant": "Basic AI assistant features",
+      "dailyQuota": "Daily starter quota",
+      "responseSpeed": "Standard response speed",
+      "viewGift": "View gifted benefits"
+    },
+    "subscription": {
+      "title": "General AI Subscription",
+      "inactiveStatus": "Not subscribed",
+      "offlineStatus": "Offline Mode",
+      "inactiveDescription": "After subscribing, AI chat, translation, and image generation use General AI.",
+      "offlineDescription": "Offline access does not fetch subscription status. Sign in online to use AI features.",
+      "expiresAt": "Valid until {{date}}",
+      "longTerm": "No expiration",
+      "subscribe": "Subscribe",
+      "renew": "Renew",
+      "onlineLogin": "Sign in online"
+    },
+    "avatar": {
+      "invalidFile": "Upload a JPG, PNG, or WebP image smaller than 2 MB"
+    },
+    "emailChange": {
+      "action": "Change email",
+      "confirm": "Confirm change",
+      "newEmail": "New email",
+      "required": "Enter the new email and verification code",
+      "title": "Change Email",
+      "updated": "Email updated"
+    },
+    "password": {
+      "hint": "Use 8-20 characters with at least letters, numbers, and symbols.",
+      "required": "Enter the verification code and new password"
+    },
     "tierDescriptions": {
       "free": "The Free tier keeps the essential workspace and core business capabilities ready for lightweight use.",
       "plus": "PLUS is tuned for growing teams that need broader module coverage and smoother collaboration.",
@@ -1183,6 +1497,7 @@
   "saveChanges": "Save Changes",
   "invalidEmail": "Please enter a valid email address",
   "emailRequired": "Email is required",
+  "usernameRequired": "Username is required",
   "profileUpdated": "Profile updated successfully",
   "profileUpdateFailed": "Failed to update profile",
   "onlyJpgPngAllowed": "Only JPG/PNG files are allowed",
@@ -1233,7 +1548,8 @@
       "manage": "Manage",
       "update": "Update",
       "copy": "Copy",
-      "paste": "Paste"
+      "paste": "Paste",
+      "clear": "Clear"
     },
     "empty": {
       "noData": "No data",
@@ -1697,6 +2013,12 @@
     },
     "messages": {
       "attachmentsTextOnly": "Only text is translated for now. Attachments stay in the session."
+    },
+    "offline": {
+      "title": "Sign in online to use translation",
+      "description": "You are using offline access. Translation requires an online sign-in.",
+      "logout": "Exit offline mode",
+      "error": "You are using offline access. Sign in online to use translation."
     },
     "errors": {
       "modelRequired": "Configure an available translation model first",

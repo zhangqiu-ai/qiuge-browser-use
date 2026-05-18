@@ -10,6 +10,8 @@ npm run release:patch
 npm run release:minor
 npm run release:major
 npm run release:prepare -- 0.2.16
+npm run release:r2:upload
+npm run release:r2:upload -- --dry-run
 npm run release:publish
 ```
 
@@ -19,9 +21,10 @@ npm run release:publish
 2. Prepare the next version.
 3. Review and edit `docs/app-changes/<version>.md` in Chinese for user-visible app changes only.
 4. Review and edit `docs/releases/<version>.md` for internal release details and verification.
-5. Run validation commands such as `npm run ts:check`, `npm run lint`, and `npm run electron:build`.
+5. Run validation commands such as `npm run ts:check` and `npm run lint`.
 6. Commit the release files with a message like `release: v0.2.16`.
 7. Run `npm run release:publish`.
+8. Let the `Windows Installer` GitHub Actions workflow build the Windows installer on `windows-latest` and upload the updater artifacts to R2 from the pushed `v<version>` tag.
 
 ## What `release:prepare` does
 
@@ -40,13 +43,69 @@ If the target version already matches `package.json`, `release:prepare` only cre
 - Pushes the current branch and the tag to `origin`
 - Creates a GitHub Release from `docs/app-changes/<version>.md`
 
+## What `release:r2:upload` does
+
+- Uploads Windows NSIS release artifacts only; macOS and Linux artifacts are not part of this release channel
+- Reads the current version from `package.json`
+- Requires `dist_electron/QiuGe-Helper-Setup-<version>.exe`, `dist_electron/QiuGe-Helper-Setup-<version>.exe.blockmap`, and `dist_electron/latest.yml`
+- Uploads the installer and blockmap first, then uploads `latest.yml` last so clients only see a complete release
+- Uses the R2 bucket `qiuge-helper-releases` and uploads objects to the bucket root by default
+- Supports `QIUGE_R2_RELEASE_BUCKET`, `QIUGE_R2_RELEASE_PREFIX`, and `QIUGE_RELEASE_BASE_URL` environment overrides
+- After a successful upload, deletes obsolete installer and blockmap objects from the same R2 prefix, keeping only the most recent release versions configured by `QIUGE_R2_RELEASE_KEEP_VERSIONS`
+- Invokes `wrangler@4` through `npm exec --yes --package wrangler@4 -- wrangler` by default, so GitHub Actions does not require a preinstalled global Wrangler CLI
+- Supports `QIUGE_WRANGLER_PACKAGE` when a specific Wrangler package version is required
+- Purges Cloudflare cache for the uploaded `latest.yml`, installer, and blockmap URLs after upload
+- Supports `QIUGE_RELEASE_PURGE_ZONE_ID` for overriding the default `zhangqiu.pro` zone used by the download domain
+- Supports `QIUGE_RELEASE_PURGE_REQUIRED=true` when cache purge failures should fail the release job
+- Supports `QIUGE_R2_RELEASE_PRUNE_OLD=false` to disable post-upload cleanup and `QIUGE_R2_RELEASE_KEEP_VERSIONS` to keep more than one release version
+
+## GitHub Actions Windows packaging
+
+The `.github/workflows/windows-installer.yml` workflow is the preferred Windows release path.
+It runs on `windows-latest`, executes `npm run electron:build:win -- --publish never`,
+verifies that the git tag matches `package.json`, stores the installer files as a GitHub
+Actions artifact, and then runs `npm run release:r2:upload`.
+By default the workflow sets `QIUGE_R2_RELEASE_KEEP_VERSIONS=1`, so once the new
+installer, blockmap, and `latest.yml` are uploaded successfully, older installer
+and blockmap files in the same R2 prefix are deleted to control bucket growth.
+
+The workflow runs automatically for pushed tags matching `v*`. It can also be started
+manually from GitHub Actions with `workflow_dispatch`; manual runs may disable the R2
+upload for build-only verification. Manual runs can also set `source_run_id` to reuse
+the `windows-installer-<version>` artifact from an earlier run, which is useful when
+the installer already built successfully and only the R2 upload needs to be retried.
+
+Required repository secrets:
+
+- `CLOUDFLARE_ACCOUNT_ID`
+- `CLOUDFLARE_API_TOKEN`
+
+The Cloudflare API token must allow R2 object writes and zone cache purge for
+`download.qiugeapp.zhangqiu.pro`; otherwise uploaded objects may exist in R2 while
+the public download domain continues serving stale cached metadata. Purge failures are
+logged as warnings by default so a successful R2 upload does not become a failed release
+only because the token lacks zone cache permissions.
+
+Local Windows packaging remains a fallback for debugging packaging issues, but release
+builds should not be produced on macOS because this app targets Windows users and includes
+Windows-specific native packaging assumptions.
+
 ## Auto-update artifacts
 
 When publishing a desktop build that should be available through in-app updates,
-copy the Electron Builder output for the target platform to the generic update
-directory configured in `package.json > build.publish.url`. For Windows NSIS
-builds, publish the installer, `latest.yml`, and any generated blockmap files
-together; clients rely on that metadata to discover and verify the update.
+upload the Windows Electron Builder output to the R2 generic update directory
+configured in `package.json > build.publish.url`:
+`https://download.qiugeapp.zhangqiu.pro/`.
+
+For Windows NSIS builds, publish the installer, `latest.yml`, and the generated
+blockmap file together. The upload script intentionally uploads `latest.yml`
+last because clients rely on that metadata to discover and verify the update.
+The installer and blockmap are uploaded with long-lived immutable cache headers;
+`latest.yml` is uploaded with no-cache headers. Cloudflare cache rules for
+`download.qiugeapp.zhangqiu.pro/latest.yml` should preserve that short-cache
+behavior, while installer and blockmap URLs may use long edge TTLs. After the
+new version is published, the upload step can automatically delete old installer
+and blockmap files from the same R2 prefix.
 
 ## Notes
 

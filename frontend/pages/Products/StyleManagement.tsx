@@ -15,7 +15,6 @@ import {
   Select,
   Tag,
   Empty,
-  Divider,
   Image,
   Table,
   Tooltip,
@@ -918,46 +917,49 @@ export const StyleManagement = memo(() => {
   }
 
   return (
-    <div style={{ padding: 24 }}>
-      {/* 搜索和操作区域 */}
-      <Row gutter={16} align="middle" style={{ marginBottom: 16 }}>
-        <Col span={10}>
-          <Input.Search
-            allowClear
-            placeholder="搜索款式名称/编号/分类/描述"
-            value={keyword}
-            onChange={(event) => handleKeywordChange(event.target.value)}
-          />
-        </Col>
-        <Col span={14} style={{ textAlign: "right" }}>
-          <Space>
-            <Button onClick={handleReset}>重置</Button>
-            <Space align="center" size={8}>
-              <Switch
-                checked={viewMode === "table"}
-                onChange={(checked) => setViewMode(checked ? "table" : "card")}
-                checkedChildren="表格"
-                unCheckedChildren="卡片"
-              />
+    <div className="theme-page theme-page--management">
+      <div className="theme-page-toolbar">
+        <Row gutter={16} align="middle">
+          <Col span={10}>
+            <Input.Search
+              allowClear
+              placeholder="搜索款式名称/编号/分类/描述"
+              value={keyword}
+              onChange={(event) => handleKeywordChange(event.target.value)}
+            />
+          </Col>
+          <Col span={14} style={{ textAlign: "right" }}>
+            <Space>
+              <Button onClick={handleReset}>重置</Button>
+              <Space align="center" size={8}>
+                <Switch
+                  checked={viewMode === "table"}
+                  onChange={(checked) =>
+                    setViewMode(checked ? "table" : "card")
+                  }
+                  checkedChildren="表格"
+                  unCheckedChildren="卡片"
+                />
+              </Space>
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                style={{ fontWeight: 600 }}
+                onClick={() => showDrawer(null)}
+              >
+                新建款式
+              </Button>
             </Space>
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              style={{ fontWeight: 600 }}
-              onClick={() => showDrawer(null)}
-            >
-              新建款式
-            </Button>
-          </Space>
-        </Col>
-      </Row>
-
-      <Divider style={{ margin: "16px 0" }} />
+          </Col>
+        </Row>
+      </div>
 
       {/* 款式列表 */}
       <Spin spinning={isLoading}>
         {filteredStyles.length === 0 ? (
-          <Empty description="暂无款式数据" />
+          <div className="theme-page-empty">
+            <Empty description="暂无款式数据" />
+          </div>
         ) : viewMode === "card" ? (
           <Row gutter={[12, 12]}>
             {filteredStyles.map((style) => (
@@ -1170,6 +1172,7 @@ export const StyleManagement = memo(() => {
         ) : (
           <>
             <Table
+              className="theme-page-panel theme-entity-table"
               columns={columns}
               dataSource={sortedTableStyles}
               rowKey="id"

@@ -36,16 +36,22 @@ const resolveExtension = (mimeType: string): string => {
 };
 
 export class AiService {
+  private prisma: any;
   private conversations: AiConversationRepository;
   private messages: AiMessageRepository;
   private assets: AiAssetRepository;
   private usage: AiUsageRepository;
 
   constructor(prisma: any) {
+    this.prisma = prisma;
     this.conversations = new AiConversationRepository(prisma);
     this.messages = new AiMessageRepository(prisma);
     this.assets = new AiAssetRepository(prisma);
     this.usage = new AiUsageRepository(prisma);
+  }
+
+  getClient(): any {
+    return this.prisma;
   }
 
   async listConversations(userId: string, includeArchived = false) {
@@ -167,6 +173,17 @@ export class AiService {
     });
     await this.conversations.touch(input.conversation_id);
     return asset;
+  }
+
+  async listAssets(
+    userId: string,
+    options: {
+      assetType?: string;
+      source?: "generated" | "uploaded";
+      limit?: number;
+    } = {},
+  ) {
+    return await this.assets.listByUser(userId, options);
   }
 
   async getAsset(userId: string, assetId: string) {

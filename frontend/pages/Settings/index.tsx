@@ -8,14 +8,15 @@ import {
   DownloadOutlined,
   ExclamationCircleOutlined,
   FolderOpenOutlined,
+  KeyOutlined,
   LockOutlined,
   PlayCircleOutlined,
   ReloadOutlined,
-  SaveOutlined,
 } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 
 import config from "../../../config";
+import { licenseApiService, type LocalLicenseState } from "../../api";
 import { AiProviderIcon } from "../../components/AiProviderIcon";
 import { BackendServerSettings } from "../../components/slice/AuthComponents/BackendServerSettings";
 import {
@@ -52,6 +53,7 @@ type SettingsCategory =
   | "ai"
   | "agents"
   | "app"
+  | "license"
   | "data"
   | "storage";
 
@@ -61,6 +63,7 @@ const SETTINGS_CATEGORIES: SettingsCategory[] = [
   "ai",
   "agents",
   "app",
+  "license",
   "data",
   "storage",
 ];
@@ -113,8 +116,6 @@ interface SettingsPageShellProps {
   title: string;
   description: string;
   children: ReactNode;
-  onSave?: () => void;
-  saveLoading?: boolean;
 }
 
 export const Settings = () => {
@@ -145,6 +146,7 @@ export const Settings = () => {
   const isElectronEnv = useGlobalStore((state) => state.runtimeEnv.isElectron);
 
   const userInfo = useAuthStore((state) => state.userInfo);
+  const getUserInfo = useAuthStore((state) => state.getUserInfo);
   const syncProfilesFromIpc = useBackendServerStore(
     (state) => state.syncProfilesFromIpc,
   );
@@ -152,7 +154,12 @@ export const Settings = () => {
     !config.appConfig.requireAuth ||
     !!userInfo?.is_admin ||
     !!userInfo?.is_superuser;
-  const canManageLicenses = !!userInfo?.is_superuser;
+  const canManageLocalLicense =
+    !!userInfo &&
+    userInfo.identity_source !== "cloud" &&
+    (!!userInfo.is_admin || !!userInfo.is_superuser);
+  const canOpenFullLicenseManagement =
+    canManageLocalLicense && !!userInfo?.is_superuser;
   const licenseManagementPath = config.routeKeys.licenseManagement.path;
 
   const [activeCategory, setActiveCategory] = useState<SettingsCategory>(() => {
@@ -181,61 +188,81 @@ export const Settings = () => {
   const [shortcutInput, setShortcutInput] = useState("");
   const [shortcutLoading, setShortcutLoading] = useState(false);
   const [shortcutError, setShortcutError] = useState<string | null>(null);
+  const [localLicense, setLocalLicense] = useState<LocalLicenseState | null>(
+    null,
+  );
+  const [localLicenseLoading, setLocalLicenseLoading] = useState(false);
+  const [localInvitationCode, setLocalInvitationCode] = useState("");
+  const [localLicenseActivating, setLocalLicenseActivating] = useState(false);
   const [saveNoticeVisible, setSaveNoticeVisible] = useState(false);
   const [restoreConfirmOpen, setRestoreConfirmOpen] = useState(false);
   const [restartConfirmOpen, setRestartConfirmOpen] = useState(false);
   const saveNoticeTimerRef = useRef<number | null>(null);
 
   const correctPassword = "www.zhangqiu.pro";
+  const visibleSettingsCategories = useMemo<SettingsCategory[]>(
+    () =>
+      SETTINGS_CATEGORIES.filter(
+        (category) => category !== "license" || canManageLocalLicense,
+      ),
+    [canManageLocalLicense],
+  );
 
   const sidebarItems = useMemo(
-    () => [
-      {
-        key: "appearance" as const,
-        icon: <BgColorsOutlined />,
-        title: t("settingsPage.sidebar.appearance"),
-      },
-      {
-        key: "workspace" as const,
-        icon: <AppstoreOutlined />,
-        title: t("settingsPage.sidebar.workspace"),
-      },
-      {
-        key: "ai" as const,
-        icon: <AiProviderIcon iconKey="openai" />,
-        title: t("settingsPage.sidebar.ai"),
-      },
-      {
-        key: "agents" as const,
-        icon: <AiProviderIcon iconKey="langchain" />,
-        title: t("settingsPage.sidebar.agents"),
-      },
-      {
-        key: "app" as const,
-        icon: <PlayCircleOutlined />,
-        title: t("settingsPage.sidebar.app"),
-      },
-      {
-        key: "data" as const,
-        icon: <DatabaseOutlined />,
-        title: t("settingsPage.sidebar.data"),
-      },
-      {
-        key: "storage" as const,
-        icon: <FolderOpenOutlined />,
-        title: t("settingsPage.sidebar.storage"),
-      },
-    ],
-    [t],
+    () =>
+      [
+        {
+          key: "appearance" as const,
+          icon: <BgColorsOutlined />,
+          title: t("settingsPage.sidebar.appearance"),
+        },
+        {
+          key: "workspace" as const,
+          icon: <AppstoreOutlined />,
+          title: t("settingsPage.sidebar.workspace"),
+        },
+        {
+          key: "ai" as const,
+          icon: <AiProviderIcon iconKey="openai" />,
+          title: t("settingsPage.sidebar.ai"),
+        },
+        {
+          key: "agents" as const,
+          icon: <AiProviderIcon iconKey="langchain" />,
+          title: t("settingsPage.sidebar.agents"),
+        },
+        {
+          key: "app" as const,
+          icon: <PlayCircleOutlined />,
+          title: t("settingsPage.sidebar.app"),
+        },
+        {
+          key: "license" as const,
+          icon: <KeyOutlined />,
+          title: t("settingsPage.sidebar.license"),
+        },
+        {
+          key: "data" as const,
+          icon: <DatabaseOutlined />,
+          title: t("settingsPage.sidebar.data"),
+        },
+        {
+          key: "storage" as const,
+          icon: <FolderOpenOutlined />,
+          title: t("settingsPage.sidebar.storage"),
+        },
+      ].filter((item) => visibleSettingsCategories.includes(item.key)),
+    [t, visibleSettingsCategories],
   );
+  const effectiveCategory = visibleSettingsCategories.includes(activeCategory)
+    ? activeCategory
+    : "appearance";
 
   const renderSettingsPageShell = ({
     icon,
     title,
     description,
     children,
-    onSave,
-    saveLoading,
   }: SettingsPageShellProps) => (
     <div className="settings-page">
       <header className="settings-page-header">
@@ -246,11 +273,8 @@ export const Settings = () => {
             <p className="settings-page-description">{description}</p>
           </div>
         </div>
-      </header>
-      <main className="settings-page-body">{children}</main>
-      <footer className="settings-page-footer">
         <span
-          className={`settings-page-footer__status ${
+          className={`settings-page-save-status ${
             saveNoticeVisible ? "is-visible" : ""
           }`}
           aria-live="polite"
@@ -258,27 +282,20 @@ export const Settings = () => {
           <CheckCircleOutlined />
           {t("settingsPage.footer.savedStatus")}
         </span>
-        <div className="settings-page-footer__actions">
-          <UiButton variant="light" onPress={closeSettings}>
-            {t("common.actions.close")}
-          </UiButton>
-          <UiButton
-            color="primary"
-            variant="solid"
-            startContent={<SaveOutlined />}
-            isLoading={saveLoading}
-            onPress={onSave || showSavedIndicator}
-          >
-            {t("common.actions.save")}
-          </UiButton>
-        </div>
-      </footer>
+      </header>
+      <main className="settings-page-body">{children}</main>
     </div>
   );
 
   useEffect(() => {
     i18n.changeLanguage(language);
   }, [language, i18n]);
+
+  useEffect(() => {
+    if (!visibleSettingsCategories.includes(activeCategory)) {
+      setActiveCategory("appearance");
+    }
+  }, [activeCategory, visibleSettingsCategories]);
 
   useEffect(() => {
     const fetchInitialData = async () => {
@@ -318,6 +335,28 @@ export const Settings = () => {
     })();
   }, [getAutoLaunch, getDebugMode, getMainWindowShortcut, syncProfilesFromIpc]);
 
+  useEffect(() => {
+    if (!canManageLocalLicense || effectiveCategory !== "license") return;
+
+    const loadLocalLicense = async () => {
+      try {
+        setLocalLicenseLoading(true);
+        const data = await licenseApiService.getCurrentLocalLicense();
+        setLocalLicense(data);
+      } catch (error: any) {
+        console.error("加载本地授权信息失败:", error);
+        uiToast.error(
+          error?.response?.data?.error ||
+            t("settingsPage.messages.loadLocalLicenseFailed"),
+        );
+      } finally {
+        setLocalLicenseLoading(false);
+      }
+    };
+
+    void loadLocalLicense();
+  }, [canManageLocalLicense, effectiveCategory, t]);
+
   useEffect(
     () => () => {
       if (saveNoticeTimerRef.current) {
@@ -338,13 +377,18 @@ export const Settings = () => {
     }, 2800);
   };
 
-  const closeSettings = () => {
-    const fallback = `${config.routeKeys.jobTasks.path}/${config.routeKeys.regularTasks.path}`;
-    if (window.history.length > 1) {
-      navigate(-1);
-      return;
-    }
-    navigate(fallback, { replace: true });
+  const refreshLocalLicense = async () => {
+    const data = await licenseApiService.getCurrentLocalLicense();
+    setLocalLicense(data);
+    return data;
+  };
+
+  const handleLocalInvitationChange = (
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    setLocalInvitationCode(
+      event.target.value.replace(/[^a-zA-Z0-9]/g, "").toUpperCase(),
+    );
   };
 
   const handleLanguageChange = (value: string) => {
@@ -484,6 +528,31 @@ export const Settings = () => {
     }
   };
 
+  const handleLocalLicenseActivate = async () => {
+    if (!/^[A-Z0-9]{12}$/.test(localInvitationCode)) {
+      uiToast.error(t("settingsPage.messages.invitationCodeInvalid"));
+      return;
+    }
+
+    try {
+      setLocalLicenseActivating(true);
+      await licenseApiService.activateLocalCode({
+        invitation_code: localInvitationCode,
+      });
+      await Promise.all([refreshLocalLicense(), getUserInfo({ silent: true })]);
+      setLocalInvitationCode("");
+      uiToast.success(t("settingsPage.messages.localLicenseActivated"));
+    } catch (error: any) {
+      console.error("激活本地邀请码失败:", error);
+      uiToast.error(
+        error?.response?.data?.error ||
+          t("settingsPage.messages.localLicenseActivationFailed"),
+      );
+    } finally {
+      setLocalLicenseActivating(false);
+    }
+  };
+
   const handleMinimizeOnEscChange = async (checked: boolean) => {
     try {
       await rendererIpc.updateMinimizeOnEsc(checked);
@@ -506,20 +575,44 @@ export const Settings = () => {
     setShortcutError(null);
   };
 
-  const handleShortcutSave = async () => {
-    if (!validateShortcut(shortcutInput)) {
+  const handleShortcutSave = async (nextShortcut = shortcutInput) => {
+    if (!validateShortcut(nextShortcut)) {
       setShortcutError(t("settingsPage.messages.shortcutInvalid"));
       return;
     }
     try {
       setShortcutLoading(true);
-      await setMainWindowShortcut(shortcutInput);
+      await setMainWindowShortcut(nextShortcut);
+      setShortcutInput(nextShortcut);
       showSavedIndicator();
       setShortcutError(null);
     } catch {
       uiToast.error(t("settingsPage.messages.shortcutSaveFailed"));
     } finally {
       setShortcutLoading(false);
+    }
+  };
+
+  const handleSaveStoragePath = async (nextPath = baseStoragePath) => {
+    if (!canManageStorage) {
+      uiToast.warning(t("settingsPage.messages.storageAdminOnly"));
+      return;
+    }
+    try {
+      setStorageLoading(true);
+      const result = await rendererIpc.applyStorageRoot(nextPath);
+      setBaseStoragePath(result.rootDir || nextPath);
+      setEffectiveStoragePath(result.rootDir || nextPath);
+      showSavedIndicator();
+    } catch (error) {
+      console.error("保存存储路径失败:", error);
+      uiToast.error(
+        error instanceof Error
+          ? error.message
+          : t("settingsPage.messages.applyStorageRootFailed"),
+      );
+    } finally {
+      setStorageLoading(false);
     }
   };
 
@@ -531,32 +624,10 @@ export const Settings = () => {
         : selectedPath;
       if (nextPath) {
         setBaseStoragePath(nextPath);
+        await handleSaveStoragePath(nextPath);
       }
     } catch {
       uiToast.error(t("settingsPage.messages.selectDirectoryFailed"));
-    }
-  };
-
-  const handleSaveStoragePath = async () => {
-    if (!canManageStorage) {
-      uiToast.warning(t("settingsPage.messages.storageAdminOnly"));
-      return;
-    }
-    try {
-      setStorageLoading(true);
-      const result = await rendererIpc.applyStorageRoot(baseStoragePath);
-      setBaseStoragePath(result.rootDir || baseStoragePath);
-      setEffectiveStoragePath(result.rootDir || baseStoragePath);
-      showSavedIndicator();
-    } catch (error) {
-      console.error("保存存储路径失败:", error);
-      uiToast.error(
-        error instanceof Error
-          ? error.message
-          : t("settingsPage.messages.applyStorageRootFailed"),
-      );
-    } finally {
-      setStorageLoading(false);
     }
   };
 
@@ -635,7 +706,7 @@ export const Settings = () => {
                 />
                 <UiButton
                   variant="light"
-                  onPress={() => setShortcutInput("ALT+SPACE")}
+                  onPress={() => void handleShortcutSave("ALT+SPACE")}
                 >
                   {t("settingsPage.app.resetDefault")}
                 </UiButton>
@@ -648,15 +719,6 @@ export const Settings = () => {
                   }}
                 >
                   {t("settingsPage.app.clearShortcut")}
-                </UiButton>
-                <UiButton
-                  color="primary"
-                  variant="solid"
-                  startContent={<SaveOutlined />}
-                  isLoading={shortcutLoading}
-                  onPress={() => void handleShortcutSave()}
-                >
-                  {t("common.actions.save")}
                 </UiButton>
               </div>
             </UiFieldRow>
@@ -789,26 +851,96 @@ export const Settings = () => {
               </UiButton>
             </UiFieldRow>
           </div>
+        </UiSectionCard>
+      ),
+    });
 
-          {canManageLicenses ? (
-            <UiFieldRow className="mt-5 flex items-center justify-between gap-4">
-              <div>
-                <div className="text-base font-semibold text-foreground">
-                  {t("settingsPage.data.licenseManagement")}
+  const renderLicense = () =>
+    renderSettingsPageShell({
+      icon: <KeyOutlined />,
+      title: t("settingsPage.license.title"),
+      description: t("settingsPage.license.subtitle"),
+      children: (
+        <UiSectionCard>
+          <div className="settings-section-stack">
+            <UiFieldRow>
+              <div className="grid gap-4 md:grid-cols-2">
+                <div>
+                  <div className="text-sm text-[var(--text-secondary)]">
+                    {t("settingsPage.license.currentPackage")}
+                  </div>
+                  <div className="mt-2 text-2xl font-semibold text-foreground">
+                    {localLicenseLoading
+                      ? t("settingsPage.license.loading")
+                      : localLicense?.package_name ||
+                        t("settingsPage.license.freePackage")}
+                  </div>
                 </div>
-                <div className="text-sm text-[var(--text-secondary)]">
-                  {t("settingsPage.data.licenseDescription")}
+                <div>
+                  <div className="text-sm text-[var(--text-secondary)]">
+                    {t("settingsPage.license.currentInvitationCode")}
+                  </div>
+                  <div className="mt-2 font-mono text-lg font-semibold text-foreground">
+                    {localLicenseLoading
+                      ? "-"
+                      : localLicense?.invitation_code ||
+                        t("settingsPage.license.notEntered")}
+                  </div>
                 </div>
               </div>
-              <UiButton
-                variant="light"
-                startContent={<LockOutlined />}
-                onPress={() => navigate(licenseManagementPath)}
-              >
-                {t("settingsPage.data.open")}
-              </UiButton>
             </UiFieldRow>
-          ) : null}
+
+            <UiFieldRow>
+              <div className="mb-3 text-base font-semibold text-foreground">
+                {t("settingsPage.license.activateTitle")}
+              </div>
+              <div className="flex flex-wrap items-start gap-2">
+                <UiInput
+                  value={localInvitationCode}
+                  maxLength={12}
+                  onChange={handleLocalInvitationChange}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      void handleLocalLicenseActivate();
+                    }
+                  }}
+                  className="min-w-[260px] max-w-[320px]"
+                  placeholder={t("settingsPage.license.invitationPlaceholder")}
+                  isDisabled={localLicenseActivating}
+                />
+                <UiButton
+                  color="primary"
+                  variant="solid"
+                  startContent={<KeyOutlined />}
+                  isLoading={localLicenseActivating}
+                  isDisabled={localInvitationCode.length !== 12}
+                  onPress={() => void handleLocalLicenseActivate()}
+                >
+                  {t("settingsPage.license.activate")}
+                </UiButton>
+              </div>
+            </UiFieldRow>
+
+            {canOpenFullLicenseManagement ? (
+              <UiFieldRow className="flex items-center justify-between gap-4">
+                <div>
+                  <div className="text-base font-semibold text-foreground">
+                    {t("settingsPage.license.fullManagement")}
+                  </div>
+                  <div className="text-sm text-[var(--text-secondary)]">
+                    {t("settingsPage.license.fullManagementDescription")}
+                  </div>
+                </div>
+                <UiButton
+                  variant="light"
+                  startContent={<LockOutlined />}
+                  onPress={() => navigate(licenseManagementPath)}
+                >
+                  {t("settingsPage.license.openFullManagement")}
+                </UiButton>
+              </UiFieldRow>
+            ) : null}
+          </div>
         </UiSectionCard>
       ),
     });
@@ -818,11 +950,7 @@ export const Settings = () => {
       icon: <AppstoreOutlined />,
       title: t("settingsPage.workspace.title"),
       description: t("settingsPage.workspace.subtitle"),
-      children: (
-        <UiSectionCard>
-          <BackendServerSettings embedded />
-        </UiSectionCard>
-      ),
+      children: <BackendServerSettings embedded />,
     });
 
   const renderStorage = () =>
@@ -855,18 +983,10 @@ export const Settings = () => {
               <UiButton
                 variant="light"
                 onPress={() => void handleSelectStoragePath()}
-                isDisabled={!canManageStorage}
-              >
-                {t("settingsPage.storage.selectDirectory")}
-              </UiButton>
-              <UiButton
-                color="primary"
-                variant="solid"
-                onPress={() => void handleSaveStoragePath()}
                 isLoading={storageLoading}
                 isDisabled={!canManageStorage}
               >
-                {t("common.actions.save")}
+                {t("settingsPage.storage.selectDirectory")}
               </UiButton>
             </div>
           </UiFieldRow>
@@ -877,12 +997,13 @@ export const Settings = () => {
   const content = {
     appearance: renderAppearance(),
     workspace: renderWorkspace(),
-    ai: <AiSettingsPanel onClose={closeSettings} />,
-    agents: <TranslationAgentSettingsPanel onClose={closeSettings} />,
+    ai: <AiSettingsPanel />,
+    agents: <TranslationAgentSettingsPanel />,
     app: renderApp(),
+    license: renderLicense(),
     data: renderData(),
     storage: renderStorage(),
-  }[activeCategory];
+  }[effectiveCategory];
 
   return (
     <div className="settings-route-page theme-app-shell">
@@ -891,7 +1012,7 @@ export const Settings = () => {
           <aside className="settings-sidebar">
             <div className="settings-sidebar__nav">
               {sidebarItems.map((item) => {
-                const active = activeCategory === item.key;
+                const active = effectiveCategory === item.key;
 
                 return (
                   <button

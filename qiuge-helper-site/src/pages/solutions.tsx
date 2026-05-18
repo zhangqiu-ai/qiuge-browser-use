@@ -1,21 +1,40 @@
 import Translate, { translate } from "@docusaurus/Translate";
+import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
 import Layout from "@theme/Layout";
+import { SeoJsonLd } from "@site/src/components/SeoJsonLd";
 import { SiteGlyph } from "@site/src/components/SiteGlyph";
 import { getHeroSignals, getScenarioCards } from "@site/src/data/siteContent";
+import {
+  getCollectionPageStructuredData,
+  getLocalizedPath,
+} from "@site/src/data/seo";
 
 export default function SolutionsPage() {
+  const { i18n, siteConfig } = useDocusaurusContext();
   const scenarios = getScenarioCards();
   const heroSignals = getHeroSignals();
+  const title = translate({
+    id: "solutions.meta.title",
+    message: "制造团队与文件协同适用场景",
+  });
+  const description = translate({
+    id: "solutions.meta.description",
+    message:
+      "查看秋割助手更适合哪些制造团队、文件流转和弱联网桌面场景，以及它在 Windows 环境里的落地方式。",
+  });
+  const locale = i18n.currentLocale;
+  const structuredData = getCollectionPageStructuredData({
+    siteUrl: siteConfig.url,
+    locale,
+    pagePath: getLocalizedPath(locale, "/solutions"),
+    title,
+    description,
+    items: scenarios.map((scenario) => scenario.title),
+  });
 
   return (
-    <Layout
-      title={translate({ id: "solutions.meta.title", message: "适用场景" })}
-      description={translate({
-        id: "solutions.meta.description",
-        message:
-          "查看秋割助手当前更适合哪些制造业务和文件流转场景，以及它为什么适合本地优先和弱联网桌面环境。",
-      })}
-    >
+    <Layout title={title} description={description}>
+      <SeoJsonLd data={structuredData} />
       <main className="qg-page">
         <section className="qg-page-hero qg-page-hero--split">
           <div className="qg-container qg-page-hero__grid">
@@ -25,12 +44,12 @@ export default function SolutionsPage() {
               </span>
               <h1 className="qg-page-title">
                 <Translate id="solutions.hero.title">
-                  更贴近制造业务现实约束的三类使用场景
+                  当前版本最贴近的三类使用场景
                 </Translate>
               </h1>
               <p className="qg-page-lead">
                 <Translate id="solutions.hero.description">
-                  当前版本最适合那些既需要任务和业务对象协同，又需要处理本地文件、远端站点、弱网络和桌面长期运行问题的团队。
+                  这套产品更适合那些既要处理任务和业务对象，又离不开本地文件、远端站点、弱网络和桌面长期运行的团队。
                 </Translate>
               </p>
             </div>
@@ -85,7 +104,7 @@ export default function SolutionsPage() {
               </span>
               <h2>
                 <Translate id="solutions.fit.title">
-                  如果你在乎这些约束，它会比泛网页系统更贴合
+                  这些约束越重，它越容易贴合你的日常流程
                 </Translate>
               </h2>
             </div>
@@ -101,7 +120,7 @@ export default function SolutionsPage() {
                 </h3>
                 <p>
                   <Translate id="solutions.fit.desktop.description">
-                    应用启动欢迎页、会话重试、工作台回滚、本地状态恢复，都是围绕桌面端长时间运行而设计的，而不是一次性打开网页就结束。
+                    欢迎页、会话重试、工作台回滚和本地状态恢复，都是按桌面端长时间运行来设计的。
                   </Translate>
                 </p>
               </article>
@@ -116,8 +135,7 @@ export default function SolutionsPage() {
                 </h3>
                 <p>
                   <Translate id="solutions.fit.file.description">
-                    当团队既离不开任务、项目、模具等业务对象，也离不开共享盘、远端站点和格式繁杂的生产文件时，
-                    把二者放进同一桌面操作台会更有效率。
+                    团队既要处理任务、项目、模具，又要处理共享盘、远端站点和复杂生产文件时，把两条流放进同一桌面操作台会更顺手。
                   </Translate>
                 </p>
               </article>

@@ -78,7 +78,7 @@ const legacyStreamToExecutionRequest = (
   },
 });
 
-const assertLocalByokRequest = (request: AiExecutionRequest) => {
+const assertExecutableLocalRequest = (request: AiExecutionRequest) => {
   if (request.mode === "managed-cloud") {
     throw new AiRuntimeError(
       AI_MANAGED_CLOUD_DISABLED,
@@ -91,6 +91,27 @@ const assertLocalByokRequest = (request: AiExecutionRequest) => {
   if (!request.preferredModel) {
     throw new Error("AI model is required for BYOK local execution.");
   }
+};
+
+const resolveRequestApiKey = (
+  request: AiExecutionRequest,
+  providerId: string,
+): string => {
+  if (request.mode === "managed-direct-unsafe") {
+    const credential = request.managedCredential;
+    if (!credential?.apiKey) {
+      throw new Error("平台 AI 临时凭据缺失，请重新发起请求");
+    }
+    if (credential.providerId !== providerId) {
+      throw new Error("平台 AI 临时凭据与供应商不匹配");
+    }
+    if (new Date(credential.expiresAt).getTime() <= Date.now()) {
+      throw new Error("平台 AI 临时凭据已过期，请重新发起请求");
+    }
+    return credential.apiKey;
+  }
+
+  return providerSecretVault.requireApiKey(providerId);
 };
 
 export const localAiExecutor = {
@@ -136,10 +157,10 @@ export const localAiExecutor = {
     sendEvent: SendStreamEvent,
     options: LocalAiExecuteOptions = {},
   ) {
-    assertLocalByokRequest(request);
+    assertExecutableLocalRequest(request);
     const provider = request.provider!;
     const model = request.preferredModel!;
-    const apiKey = providerSecretVault.requireApiKey(provider.id);
+    const apiKey = resolveRequestApiKey(request, provider.id);
     const controller = streamControllerRegistry.create(request.streamId);
 
     void (async () => {

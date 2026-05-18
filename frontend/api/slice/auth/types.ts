@@ -1,3 +1,5 @@
+import type { EntitlementSnapshot } from "../../../../shared/auth/entitlements";
+
 // 登录请求类型
 export interface UserLoginRequest {
   username: string;
@@ -16,6 +18,7 @@ export interface UserLoginResponse {
   account_id?: string;
   workspace_id?: string;
   membership_id?: string;
+  offline?: boolean;
 }
 
 // 用户信息（与后端 UserPublic 对齐）
@@ -40,6 +43,7 @@ export interface UserInfo {
   package_name?: string | null;
   permissions: string[];
   allowed_route_keys?: string[];
+  entitlement?: EntitlementSnapshot | null;
   subscription?: Record<string, unknown> | null;
 }
 
@@ -50,6 +54,7 @@ export interface UpdateUserInfo {
   is_superuser?: boolean;
   full_name?: string;
   nickname?: string;
+  username?: string;
   wxid?: string;
   avatar?: string;
   password?: string;

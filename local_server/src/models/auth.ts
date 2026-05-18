@@ -1,5 +1,7 @@
 // 认证相关类型定义和接口
 
+import type { EntitlementSnapshot } from "../../../shared/auth/entitlements";
+
 export interface LoginRequest {
   username: string; // 登录标识，支持邮箱或用户名
   password: string;
@@ -22,6 +24,7 @@ export interface UserInfo {
   is_superuser: boolean;
   is_admin: boolean;
   permissions: string[];
+  entitlement?: EntitlementSnapshot | null;
 }
 
 export interface JwtPayload {

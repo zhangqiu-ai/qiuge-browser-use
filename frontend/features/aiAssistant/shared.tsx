@@ -258,8 +258,12 @@ export const isImageEditPrompt = (prompt: string): boolean => {
     /(图片|图像|照片|画面|原图|这张|该图|这个|这里|那里|此处|图里|图中|箭头|标记|位置|区域|背景|人物|主体|她|它|image|picture|photo|original|reference|arrow|marked|area|background|subject|this|there|here)/i.test(
       normalized,
     );
+  const visualEditTarget =
+    /(颜色|色彩|换色|材质|磨砂|透明|背景|人物|主体|衣服|服装|上衣|裤子|裙子|鞋子|包|手机壳|壳|产品|商品|logo|图案|文字|表情|发型|头发|脸|眼睛|皮肤|color|colour|material|matte|transparent|clothes|shirt|dress|shoes|phone case|case|product|pattern|text|hair|face|eyes|skin)/i.test(
+      normalized,
+    );
 
-  return editIntent && imageReference;
+  return editIntent && (imageReference || visualEditTarget);
 };
 
 export const isImageUnderstandingPrompt = (prompt: string): boolean => {

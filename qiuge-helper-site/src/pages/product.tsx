@@ -1,21 +1,39 @@
 import Translate, { translate } from "@docusaurus/Translate";
+import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
 import Layout from "@theme/Layout";
+import { SeoJsonLd } from "@site/src/components/SeoJsonLd";
 import { SiteGlyph } from "@site/src/components/SiteGlyph";
 import { getCoreFeatures } from "@site/src/data/siteContent";
+import {
+  getLocalizedPath,
+  getSoftwareApplicationStructuredData,
+} from "@site/src/data/seo";
 
 export default function ProductPage() {
+  const { i18n, siteConfig } = useDocusaurusContext();
   const features = getCoreFeatures();
   const featurePreview = features.slice(0, 3);
+  const title = translate({
+    id: "product.meta.title",
+    message: "产品能力与业务模块",
+  });
+  const description = translate({
+    id: "product.meta.description",
+    message:
+      "查看秋割助手当前版本已经交付的任务、业务模块、文件工作台、授权控制和桌面稳定性能力。",
+  });
+  const locale = i18n.currentLocale;
+  const structuredData = getSoftwareApplicationStructuredData({
+    siteUrl: siteConfig.url,
+    locale,
+    pagePath: getLocalizedPath(locale, "/product"),
+    description,
+    featureList: features.map((feature) => feature.title),
+  });
 
   return (
-    <Layout
-      title={translate({ id: "product.meta.title", message: "产品能力" })}
-      description={translate({
-        id: "product.meta.description",
-        message:
-          "查看秋割助手当前版本在任务协同、业务模块、文件工作台、离线授权和桌面稳定性上的已实现能力。",
-      })}
-    >
+    <Layout title={title} description={description}>
+      <SeoJsonLd data={structuredData} />
       <main className="qg-page">
         <section className="qg-page-hero qg-page-hero--split">
           <div className="qg-container qg-page-hero__grid">
@@ -25,13 +43,12 @@ export default function ProductPage() {
               </span>
               <h1 className="qg-page-title">
                 <Translate id="product.hero.title">
-                  当前版本的产品能力，以真实已实现范围为准
+                  当前版本已经交付的能力
                 </Translate>
               </h1>
               <p className="qg-page-lead">
                 <Translate id="product.hero.description">
-                  秋割助手当前并不追求“大而全”的泛办公叙事，而是先把制造业务团队最常用的工作台切换、
-                  任务协同、对象管理、文件流转和授权边界打磨到可持续使用的桌面体验。
+                  秋割助手先把制造团队每天都要用的几段流程做好：工作台切换、任务推进、对象管理、文件处理和授权控制。这里写的都是现在已经能用的部分。
                 </Translate>
               </p>
             </div>
@@ -97,14 +114,12 @@ export default function ProductPage() {
               </span>
               <h2>
                 <Translate id="product.tasks.title">
-                  任务与业务对象不是分开的两套界面，而是同一工作流中的两种入口
+                  任务和业务对象在同一条工作流里
                 </Translate>
               </h2>
               <p>
                 <Translate id="product.tasks.description">
-                  常规任务、循环任务、模具、项目、产品、客户等对象都在统一桌面壳层内组织，
-                  详情查看和编辑优先收敛到同一工作模态，减少“列表页 + 详情弹窗 +
-                  编辑抽屉”的重复切换。
+                  常规任务、循环任务、模具、项目、产品、客户等对象都放在统一桌面壳层里。查看和编辑尽量收进同一工作模态，少做重复跳转。
                 </Translate>
               </p>
               <ul className="qg-list qg-list--dense">
@@ -146,13 +161,12 @@ export default function ProductPage() {
               </span>
               <h2>
                 <Translate id="product.tools.title">
-                  文件助手与局域网助手正在成为桌面端的第二操作台
+                  文件助手和局域网助手已经是一套独立工作区
                 </Translate>
               </h2>
               <p>
                 <Translate id="product.tools.description">
-                  工具工作区从“预览入口”扩展到了更完整的文件工作台：本地文件、收藏、远端目录、
-                  传输队列、同步浏览和应用内编辑在一个空间中完成。
+                  工具工作区已经从预览扩展到完整处理流程。本地文件、收藏、远端目录、传输队列、同步浏览和应用内编辑都放在一个空间里处理。
                 </Translate>
               </p>
               <div className="qg-mini-grid">
@@ -168,7 +182,7 @@ export default function ProductPage() {
                   <span className="qg-mini-card__label">Local-first</span>
                   <strong>
                     <Translate id="product.tools.localFirst">
-                      远端写回前保留本地工作副本
+                      远端写回前先保留本地工作副本
                     </Translate>
                   </strong>
                 </div>

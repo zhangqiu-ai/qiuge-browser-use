@@ -7,18 +7,53 @@ import {
   useRef,
   useState,
 } from "react";
+import Head from "@docusaurus/Head";
 import useDocusaurusContext from "@docusaurus/useDocusaurusContext";
 import Layout from "@theme/Layout";
 import type { SiteCustomFields } from "@site/src/data/siteContent";
+import {
+  getManagedProviderModels,
+  MANAGED_PROVIDER_CATALOG,
+  MANAGED_PROVIDER_KEY_ENVIRONMENTS,
+  MANAGED_PROVIDER_KEY_ROTATION_STATES,
+  type ManagedProviderCapability,
+  type ManagedProviderCatalogEntry,
+} from "../../../shared/ai/providers";
+import type { DailyQuotaBucketKey } from "../../../shared/ai/quota";
+import {
+  ENTITLEMENT_TIER_KEYS,
+  type EntitlementSnapshot,
+  type EntitlementTierKey,
+} from "../../../shared/auth/entitlements";
 
 type CloudAccount = {
   id: string;
   email: string;
   username?: string | null;
   displayName?: string | null;
+  tierKey?: EntitlementTierKey;
+  moduleAllowKeys?: string[];
+  moduleDenyKeys?: string[];
+  effectiveModuleKeys?: string[];
+  allowedRouteKeys?: string[];
   status: string;
   createdAt?: string;
   updatedAt?: string;
+};
+
+type EntitlementCatalog = {
+  tiers: Array<{
+    key: EntitlementTierKey;
+    name: string;
+    description: string;
+    moduleKeys: string[];
+  }>;
+  modules: Array<{
+    key: string;
+    name: string;
+    description?: string | null;
+    routeKeys: string[];
+  }>;
 };
 
 type CloudWorkspace = {
@@ -71,6 +106,19 @@ type ProviderKey = {
   leaseCount: number;
   lastLeaseAt?: string | null;
   apiKeyPreview: string;
+};
+
+type ProviderCatalogResponse = {
+  providers: ManagedProviderCatalogEntry[];
+  planOptions: Array<{
+    currency: string;
+    interval: "month" | "year";
+    name: string;
+    planKey: string;
+    priceCents: number;
+  }>;
+  environmentOptions: string[];
+  rotationStateOptions: string[];
 };
 
 type CloudSession = {
@@ -129,8 +177,31 @@ type AuditLog = {
   createdAt: string;
 };
 
+type QuotaPolicyItem = {
+  key: DailyQuotaBucketKey;
+  label: string;
+  description: string;
+  unit: "request" | "image" | "file";
+  defaultLimit: number;
+};
+
+type QuotaSnapshot = {
+  key: DailyQuotaBucketKey;
+  label: string;
+  limit: number;
+  used: number;
+  remaining: number;
+  date: string;
+  resetAt: string;
+  source: "default" | "account";
+  defaultLimit: number;
+  overrideLimit: number | null;
+  unit: "request" | "image" | "file";
+};
+
 type CloudMe = {
   account: CloudAccount;
+  entitlement: EntitlementSnapshot;
   memberships: CloudMembership[];
   subscription: CloudSubscription | null;
   workspaces: CloudWorkspace[];
@@ -162,6 +233,7 @@ type AdminSection =
   | "memberships"
   | "subscriptions"
   | "providers"
+  | "quotas"
   | "leases"
   | "usage"
   | "sessions"
@@ -206,6 +278,7 @@ const adminCopy = {
     columns: {
       account: "账号",
       accountId: "账号 ID",
+      accountType: "账号类型",
       action: "动作",
       actorAccountId: "操作者",
       capability: "能力",
@@ -217,6 +290,7 @@ const adminCopy = {
       membership: "成员关系",
       model: "模型",
       mode: "模式",
+      moduleCount: "模块",
       name: "名称",
       operations: "操作",
       outputTokens: "输出 Token",
@@ -237,12 +311,16 @@ const adminCopy = {
       createMembership: "创建成员关系",
       customize: "详情",
       detail: "详情",
+      entitlement: "授权",
+      endpoint: "接口",
       filterPlaceholder: "筛选当前分区",
       language: "EN",
       loading: "同步中",
+      quota: "额度",
       refresh: "刷新",
       rowView: "查看",
       searchPlaceholder: "搜索账号、工作台或 Provider",
+      syncedAt: "已同步",
       welcomePrefix: "欢迎",
     },
     empty: {
@@ -252,6 +330,7 @@ const adminCopy = {
       leases: "暂无 Key 租约。",
       memberships: "暂无成员关系。",
       providers: "暂无 Provider Key。",
+      quotas: "暂无额度配置。",
       sessions: "暂无会话。",
       subscriptions: "暂无订阅。",
       usage: "暂无用量记录。",
@@ -262,11 +341,18 @@ const adminCopy = {
     },
     forms: {
       accountId: "Account ID",
+      accountTier: "账号类型",
+      allModels: "不限模型",
       apiKey: "API Key",
       capabilities: "能力",
       createSubscription: "创建订阅",
       createWorkspace: "创建工作台",
       dailyLimit: "日上限",
+      entitlementAllow: "单账号允许",
+      entitlementDeny: "单账号禁用",
+      entitlementInherit: "继承账号类型",
+      entitlementSubmit: "保存授权",
+      entitlementTitle: "账号路由授权",
       environment: "环境",
       expiresAt: "过期时间",
       label: "标签",
@@ -275,13 +361,20 @@ const adminCopy = {
       metadata: "Metadata JSON",
       monthlyLimit: "月上限",
       models: "模型",
+      imageCapability: "图片",
+      modelPlaceholder: "选择模型",
       notes: "备注",
       plan: "套餐",
       providerId: "Provider ID",
       providerTitle: "新增 Provider Key",
+      quotaAccountTitle: "账号额度覆盖",
+      quotaDefaultsTitle: "全局默认额度",
+      quotaInherit: "留空继承全局默认",
+      quotaSubmit: "保存额度",
       rotationState: "轮换状态",
       status: "状态",
       submitKey: "新增 Key",
+      textCapability: "文本",
       subscriptionTitle: "手动开通订阅",
       workspaceKey: "Workspace Key",
       workspaceName: "名称",
@@ -292,10 +385,25 @@ const adminCopy = {
       operations: "运营",
     },
     home: {
+      accountsTable: "平台账号快照",
+      accountsTableNote: "按最近更新时间展示关键账号状态",
       auditTrail: "审计追踪",
+      stateCoverage: "系统状态覆盖",
+      stateCoverageNote: "关键后台对象的当前运行状态",
       balance: "云端总览",
+      issueHealthy:
+        "当前未发现阻断性告警，后台接口与数据同步保持可用。",
+      issueWarning: "部分后台接口返回异常，页面已保留其余可用数据。",
       leasePressure: "租约压力",
+      performance: "控制台活动趋势",
+      performanceNote: "按关键管理对象和最近运营事件绘制",
       providerHealth: "Provider 健康度",
+      recentActivity: "最近审计事件",
+      recentActivityNote: "来自后台操作日志的最近动作",
+      resourceMix: "资源构成",
+      resourceMixNote: "账号、工作台、订阅与 Key 池的当前占比",
+      serviceLoad: "运营负载",
+      serviceLoadNote: "活跃状态、租约和会话保留情况",
       activeSubscriptions: "活跃订阅",
       accounts: "平台账号",
       workspaces: "工作台",
@@ -307,6 +415,7 @@ const adminCopy = {
       memberships: "成员关系",
       subscriptions: "订阅",
       providers: "Provider Key",
+      quotas: "额度",
       leases: "Key 租约",
       usage: "用量",
       sessions: "会话",
@@ -355,6 +464,7 @@ const adminCopy = {
     columns: {
       account: "Account",
       accountId: "Account ID",
+      accountType: "Account type",
       action: "Action",
       actorAccountId: "Actor",
       capability: "Capability",
@@ -366,6 +476,7 @@ const adminCopy = {
       membership: "Membership",
       model: "Model",
       mode: "Mode",
+      moduleCount: "Modules",
       name: "Name",
       operations: "Actions",
       outputTokens: "Output tokens",
@@ -386,12 +497,16 @@ const adminCopy = {
       createMembership: "Create membership",
       customize: "Details",
       detail: "Detail",
+      entitlement: "Entitlement",
+      endpoint: "Endpoint",
       filterPlaceholder: "Filter current section",
       language: "中文",
       loading: "Syncing",
+      quota: "Quota",
       refresh: "Refresh",
       rowView: "View",
       searchPlaceholder: "Search accounts, workspaces, providers",
+      syncedAt: "Synced",
       welcomePrefix: "Welcome",
     },
     empty: {
@@ -401,6 +516,7 @@ const adminCopy = {
       leases: "No key leases.",
       memberships: "No memberships.",
       providers: "No Provider Keys.",
+      quotas: "No quota policies.",
       sessions: "No sessions.",
       subscriptions: "No subscriptions.",
       usage: "No usage reports.",
@@ -411,11 +527,18 @@ const adminCopy = {
     },
     forms: {
       accountId: "Account ID",
+      accountTier: "Account type",
+      allModels: "All models",
       apiKey: "API Key",
       capabilities: "Capabilities",
       createSubscription: "Create subscription",
       createWorkspace: "Create workspace",
       dailyLimit: "Daily limit",
+      entitlementAllow: "Force allow",
+      entitlementDeny: "Force deny",
+      entitlementInherit: "Inherit tier",
+      entitlementSubmit: "Save entitlement",
+      entitlementTitle: "Account route entitlement",
       environment: "Environment",
       expiresAt: "Expires at",
       label: "Label",
@@ -424,13 +547,20 @@ const adminCopy = {
       metadata: "Metadata JSON",
       monthlyLimit: "Monthly limit",
       models: "Models",
+      imageCapability: "Image",
+      modelPlaceholder: "Select model",
       notes: "Notes",
       plan: "Plan",
       providerId: "Provider ID",
       providerTitle: "New Provider Key",
+      quotaAccountTitle: "Account quota override",
+      quotaDefaultsTitle: "Global default quotas",
+      quotaInherit: "Leave empty to inherit the global default",
+      quotaSubmit: "Save quota",
       rotationState: "Rotation state",
       status: "Status",
       submitKey: "Add key",
+      textCapability: "Text",
       subscriptionTitle: "Manual subscription",
       workspaceKey: "Workspace Key",
       workspaceName: "Name",
@@ -441,10 +571,27 @@ const adminCopy = {
       operations: "Operations",
     },
     home: {
+      accountsTable: "Account snapshot",
+      accountsTableNote: "Key platform accounts sorted by latest update",
       auditTrail: "Audit trail",
+      stateCoverage: "System state coverage",
+      stateCoverageNote: "Current operating status for critical admin objects",
       balance: "Cloud balance",
+      issueHealthy:
+        "No blocking alerts detected. Admin endpoints and sync remain available.",
+      issueWarning:
+        "Some admin endpoints returned errors. The page keeps the remaining data available.",
       leasePressure: "Lease pressure",
+      performance: "Control-plane activity trend",
+      performanceNote: "Rendered from key managed entities and recent operations",
       providerHealth: "Provider health",
+      recentActivity: "Recent audit events",
+      recentActivityNote: "Latest actions from the admin audit log",
+      resourceMix: "Resource mix",
+      resourceMixNote:
+        "Current share of accounts, workspaces, subscriptions, and key pool",
+      serviceLoad: "Operational load",
+      serviceLoadNote: "Active status, leases, and session retention",
       activeSubscriptions: "Active subscriptions",
       accounts: "Accounts",
       workspaces: "Workspaces",
@@ -456,6 +603,7 @@ const adminCopy = {
       memberships: "Memberships",
       subscriptions: "Subscriptions",
       providers: "Providers",
+      quotas: "Quotas",
       leases: "Leases",
       usage: "Usage",
       sessions: "Sessions",
@@ -479,7 +627,7 @@ const navSections: Array<{
   items: AdminSection[];
 }> = [
   { items: ["home", "accounts", "workspaces", "memberships"] },
-  { group: "control", items: ["subscriptions", "providers"] },
+  { group: "control", items: ["subscriptions", "providers", "quotas"] },
   { group: "operations", items: ["leases", "usage", "sessions", "audit"] },
 ];
 
@@ -490,9 +638,163 @@ function splitCsv(value: string): string[] {
     .filter(Boolean);
 }
 
+type ProviderKeyFormState = {
+  allowedModels: string[];
+  apiKey: string;
+  capabilities: ManagedProviderCapability[];
+  dailyLimit: string;
+  environment: string;
+  expiresAt: string;
+  label: string;
+  maxLeaseTtlSeconds: string;
+  modelToAdd: string;
+  monthlyLimit: string;
+  notes: string;
+  planKey: string;
+  priority: string;
+  providerId: string;
+  rotationState: string;
+};
+
+const defaultProviderCatalog = MANAGED_PROVIDER_CATALOG;
+
+const defaultPlanOptions = [
+  {
+    planKey: "ai_monthly",
+    name: "通用 AI 月度订阅",
+    priceCents: 990,
+    currency: "CNY",
+    interval: "month" as const,
+  },
+  {
+    planKey: "ai_yearly",
+    name: "通用 AI 年度订阅",
+    priceCents: 9900,
+    currency: "CNY",
+    interval: "year" as const,
+  },
+];
+
+const fallbackProviderCatalog: ProviderCatalogResponse = {
+  providers: defaultProviderCatalog,
+  planOptions: defaultPlanOptions,
+  environmentOptions: [...MANAGED_PROVIDER_KEY_ENVIRONMENTS],
+  rotationStateOptions: [...MANAGED_PROVIDER_KEY_ROTATION_STATES],
+};
+
+function getProviderById(
+  providers: ManagedProviderCatalogEntry[],
+  providerId: string,
+) {
+  return (
+    providers.find((provider) => provider.id === providerId) || providers[0]
+  );
+}
+
+function getDefaultCapabilities(
+  provider?: ManagedProviderCatalogEntry,
+): ManagedProviderCapability[] {
+  if (!provider) return ["text"];
+  return provider.capabilities.includes("text")
+    ? ["text"]
+    : provider.capabilities.slice(0, 1);
+}
+
+function createDefaultProviderKeyForm(
+  providers: ManagedProviderCatalogEntry[] = defaultProviderCatalog,
+): ProviderKeyFormState {
+  const provider = providers[0];
+  return {
+    allowedModels: [],
+    apiKey: "",
+    capabilities: getDefaultCapabilities(provider),
+    dailyLimit: "",
+    environment: fallbackProviderCatalog.environmentOptions[0],
+    expiresAt: "",
+    label: provider ? `${provider.id} managed key` : "managed key",
+    maxLeaseTtlSeconds: "",
+    modelToAdd: "",
+    monthlyLimit: "",
+    notes: "",
+    planKey: fallbackProviderCatalog.planOptions[0].planKey,
+    priority: "0",
+    providerId: provider?.id || "openai",
+    rotationState: fallbackProviderCatalog.rotationStateOptions[0],
+  };
+}
+
+function reconcileProviderKeyForm(
+  current: ProviderKeyFormState,
+  providers: ManagedProviderCatalogEntry[],
+): ProviderKeyFormState {
+  const provider = getProviderById(providers, current.providerId);
+  if (!provider) return current;
+  const validModels = new Set(getManagedProviderModels(provider));
+  const allowedModels = current.allowedModels.filter((model) =>
+    validModels.has(model),
+  );
+  const capabilities = current.capabilities.filter((capability) =>
+    provider.capabilities.includes(capability),
+  );
+  const nextCapabilities = capabilities.length
+    ? capabilities
+    : getDefaultCapabilities(provider);
+
+  if (
+    provider.id === current.providerId &&
+    allowedModels.length === current.allowedModels.length &&
+    nextCapabilities.length === current.capabilities.length
+  ) {
+    return current;
+  }
+
+  return {
+    ...current,
+    allowedModels,
+    capabilities: nextCapabilities,
+    modelToAdd: "",
+    providerId: provider.id,
+  };
+}
+
 function compactDate(value?: string | null): string {
   if (!value) return "-";
   return value.replace("T", " ").replace(/\.\d{3}Z$/, "");
+}
+
+function formatAdminDate(
+  value: string | number | Date,
+  locale: AdminLocale,
+  options: Intl.DateTimeFormatOptions,
+): string {
+  const date = value instanceof Date ? value : new Date(value);
+  return new Intl.DateTimeFormat(
+    locale === "zh" ? "zh-CN" : "en-US",
+    options,
+  ).format(date);
+}
+
+function formatCompactNumber(value: number, locale: AdminLocale): string {
+  return new Intl.NumberFormat(locale === "zh" ? "zh-CN" : "en-US", {
+    maximumFractionDigits: 1,
+    notation: "compact",
+  }).format(value);
+}
+
+function extractHostLabel(url: string): string {
+  return url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+}
+
+function getAvatarLabel(account?: CloudAccount | null): string {
+  const source = account?.displayName?.trim() || account?.email?.trim() || "A";
+  const words = source
+    .split(/[\s@._-]+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+  if (words.length >= 2) {
+    return `${words[0][0] || ""}${words[1][0] || ""}`.toUpperCase();
+  }
+  return source.slice(0, 2).toUpperCase();
 }
 
 function asJson(value: unknown): string {
@@ -515,6 +817,12 @@ async function parseResponse<T>(response: Response): Promise<T> {
     throw new Error(message);
   }
   return data as T;
+}
+
+function normalizeTierKey(value: unknown): EntitlementTierKey {
+  return ENTITLEMENT_TIER_KEYS.includes(value as EntitlementTierKey)
+    ? (value as EntitlementTierKey)
+    : "free";
 }
 
 function Field({ label, children }: { children: ReactNode; label: string }) {
@@ -546,6 +854,7 @@ function Icon({ name }: { name: string }) {
       <path d="M4 7h16M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm3 9h6m-6 4h3" />
     ),
     providers: <path d="M12 3v18m7-14H5m14 10H5m2-10 3 5-3 5m10-10-3 5 3 5" />,
+    quotas: <path d="M5 19V5m0 14h14M8 15l3-3 2 2 5-6M8 19v-4m5 4v-5m5 5V8" />,
     leases: <path d="M8 12h8m-4-4v8M5 4h14v16H5z" />,
     usage: <path d="M4 19V5m0 14h16M8 16v-5m4 5V8m4 8v-9" />,
     sessions: <path d="M4 5h16v10H4zM9 19h6m-3-4v4" />,
@@ -627,6 +936,24 @@ export default function AdminPage() {
   const [workspaces, setWorkspaces] = useState<CloudWorkspace[]>([]);
   const [memberships, setMemberships] = useState<CloudMembership[]>([]);
   const [providerKeys, setProviderKeys] = useState<ProviderKey[]>([]);
+  const [providerCatalog, setProviderCatalog] = useState(
+    fallbackProviderCatalog,
+  );
+  const [entitlementCatalog, setEntitlementCatalog] =
+    useState<EntitlementCatalog>({ modules: [], tiers: [] });
+  const [quotaPolicies, setQuotaPolicies] = useState<QuotaPolicyItem[]>([]);
+  const [quotaForm, setQuotaForm] = useState<Record<string, string>>({});
+  const [accountQuotaEditor, setAccountQuotaEditor] = useState<{
+    account: CloudAccount;
+    quotas: QuotaSnapshot[];
+    values: Record<string, string>;
+  } | null>(null);
+  const [accountEntitlementEditor, setAccountEntitlementEditor] = useState<{
+    account: CloudAccount;
+    moduleAllowKeys: string[];
+    moduleDenyKeys: string[];
+    tierKey: EntitlementTierKey;
+  } | null>(null);
   const [subscriptions, setSubscriptions] = useState<CloudSubscription[]>([]);
   const [sessions, setSessions] = useState<CloudSession[]>([]);
   const [devices, setDevices] = useState<CloudDevice[]>([]);
@@ -634,22 +961,7 @@ export default function AdminPage() {
   const [usageReports, setUsageReports] = useState<UsageReport[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [selectedDetail, setSelectedDetail] = useState<unknown>(null);
-  const [keyForm, setKeyForm] = useState({
-    allowedModels: "",
-    apiKey: "",
-    capabilities: "chat",
-    dailyLimit: "",
-    environment: "production",
-    expiresAt: "",
-    label: "",
-    maxLeaseTtlSeconds: "",
-    monthlyLimit: "",
-    notes: "",
-    planKeys: "pro",
-    priority: "0",
-    providerId: "openai",
-    rotationState: "current",
-  });
+  const [keyForm, setKeyForm] = useState(() => createDefaultProviderKeyForm());
   const [subscriptionForm, setSubscriptionForm] = useState({
     accountId: "",
     expiresAt: "",
@@ -671,6 +983,7 @@ export default function AdminPage() {
     workspaceId: "",
   });
   const copy = adminCopy[locale];
+  const endpointHost = extractHostLabel(apiBase);
 
   useEffect(() => {
     document.body.classList.add("qg-admin-route-body");
@@ -688,6 +1001,12 @@ export default function AdminPage() {
       setLocale(stored);
     }
   }, []);
+
+  useEffect(() => {
+    setKeyForm((current) =>
+      reconcileProviderKeyForm(current, providerCatalog.providers),
+    );
+  }, [providerCatalog.providers]);
 
   function toggleLocale() {
     const nextLocale = locale === "zh" ? "en" : "zh";
@@ -731,6 +1050,9 @@ export default function AdminPage() {
           workspaceResult,
           membershipResult,
           providerKeyResult,
+          providerCatalogResult,
+          entitlementCatalogResult,
+          quotaPolicyResult,
           subscriptionResult,
           sessionResult,
           deviceResult,
@@ -760,6 +1082,20 @@ export default function AdminPage() {
             {},
             nextSession,
           ),
+          cloudFetch<ProviderCatalogResponse>(
+            "/api/cloud/admin/provider-catalog",
+            {},
+            nextSession,
+          ),
+          cloudFetch<EntitlementCatalog>(
+            "/api/cloud/admin/entitlement-catalog",
+            {},
+            nextSession,
+          ),
+          cloudFetch<{
+            buckets: QuotaPolicyItem[];
+            quotas: QuotaPolicyItem[];
+          }>("/api/cloud/admin/quota-policies", {}, nextSession),
           cloudFetch<{ subscriptions: CloudSubscription[] }>(
             "/api/cloud/admin/subscriptions",
             {},
@@ -830,11 +1166,25 @@ export default function AdminPage() {
           "Provider Key",
           { providerKeys: [] },
         );
+        const providerCatalogData = read<ProviderCatalogResponse>(
+          providerCatalogResult,
+          "Provider Catalog",
+          fallbackProviderCatalog,
+        );
+        const entitlementCatalogData = read<EntitlementCatalog>(
+          entitlementCatalogResult,
+          locale === "zh" ? "授权目录" : "Entitlement catalog",
+          { modules: [], tiers: [] },
+        );
         const subscriptionData = read<{ subscriptions: CloudSubscription[] }>(
           subscriptionResult,
           "订阅",
           { subscriptions: [] },
         );
+        const quotaPolicyData = read<{
+          buckets: QuotaPolicyItem[];
+          quotas: QuotaPolicyItem[];
+        }>(quotaPolicyResult, "额度", { buckets: [], quotas: [] });
         const sessionData = read<{ sessions: CloudSession[] }>(
           sessionResult,
           "会话",
@@ -862,6 +1212,19 @@ export default function AdminPage() {
         setWorkspaces(workspaceData.workspaces || []);
         setMemberships(membershipData.memberships || []);
         setProviderKeys(providerKeyData.providerKeys || []);
+        setProviderCatalog(providerCatalogData);
+        setEntitlementCatalog(entitlementCatalogData);
+        setQuotaPolicies(
+          quotaPolicyData.quotas || quotaPolicyData.buckets || [],
+        );
+        setQuotaForm(
+          Object.fromEntries(
+            (quotaPolicyData.quotas || []).map((quota) => [
+              quota.key,
+              String(quota.defaultLimit),
+            ]),
+          ),
+        );
         setSubscriptions(subscriptionData.subscriptions || []);
         setSessions(sessionData.sessions || []);
         setDevices(deviceData.devices || []);
@@ -1001,9 +1364,9 @@ export default function AdminPage() {
     try {
       await cloudFetch("/api/cloud/admin/provider-keys", {
         body: JSON.stringify({
-          allowedModels: splitCsv(keyForm.allowedModels),
+          allowedModels: keyForm.allowedModels,
           apiKey: keyForm.apiKey,
-          capabilities: splitCsv(keyForm.capabilities),
+          capabilities: keyForm.capabilities,
           dailyLimit: keyForm.dailyLimit ? Number(keyForm.dailyLimit) : null,
           environment: keyForm.environment,
           expiresAt: keyForm.expiresAt || null,
@@ -1015,7 +1378,7 @@ export default function AdminPage() {
             ? Number(keyForm.monthlyLimit)
             : null,
           notes: keyForm.notes || null,
-          planKeys: splitCsv(keyForm.planKeys),
+          planKeys: keyForm.planKey ? [keyForm.planKey] : [],
           priority: Number(keyForm.priority || 0),
           providerId: keyForm.providerId,
           rotationState: keyForm.rotationState,
@@ -1025,8 +1388,10 @@ export default function AdminPage() {
       });
       setKeyForm((current) => ({
         ...current,
+        allowedModels: [],
         apiKey: "",
-        label: "",
+        label: `${current.providerId} managed key`,
+        modelToAdd: "",
         notes: "",
       }));
       setMessage("Provider Key 已创建。");
@@ -1051,6 +1416,154 @@ export default function AdminPage() {
         method: "PATCH",
       });
       setMessage(success);
+      await refresh();
+    } catch (error) {
+      setMessage(formatError(error, locale));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function saveDefaultQuotas(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setLoading(true);
+    setMessage("");
+    try {
+      await cloudFetch("/api/cloud/admin/quota-policies/defaults", {
+        body: JSON.stringify({
+          limits: Object.fromEntries(
+            quotaPolicies.map((quota) => [
+              quota.key,
+              Number(quotaForm[quota.key] || 0),
+            ]),
+          ),
+        }),
+        method: "PATCH",
+      });
+      setMessage(
+        locale === "zh" ? "全局默认额度已更新。" : "Default quotas updated.",
+      );
+      await refresh();
+    } catch (error) {
+      setMessage(formatError(error, locale));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function openAccountQuotaEditor(account: CloudAccount) {
+    setAccountEntitlementEditor(null);
+    setLoading(true);
+    setMessage("");
+    try {
+      const result = await cloudFetch<{
+        account: CloudAccount;
+        quotas: QuotaSnapshot[];
+      }>(`/api/cloud/admin/accounts/${account.id}/quota-policy`);
+      setAccountQuotaEditor({
+        account: result.account || account,
+        quotas: result.quotas || [],
+        values: Object.fromEntries(
+          (result.quotas || []).map((quota) => [
+            quota.key,
+            quota.overrideLimit === null ? "" : String(quota.overrideLimit),
+          ]),
+        ),
+      });
+      setActiveSection("accounts");
+    } catch (error) {
+      setMessage(formatError(error, locale));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function openAccountEntitlementEditor(account: CloudAccount) {
+    setAccountQuotaEditor(null);
+    setAccountEntitlementEditor({
+      account,
+      moduleAllowKeys: account.moduleAllowKeys || [],
+      moduleDenyKeys: account.moduleDenyKeys || [],
+      tierKey: normalizeTierKey(account.tierKey),
+    });
+    setActiveSection("accounts");
+  }
+
+  function setAccountModuleMode(moduleKey: string, mode: string) {
+    setAccountEntitlementEditor((current) => {
+      if (!current) return current;
+      const allowKeys = new Set(current.moduleAllowKeys);
+      const denyKeys = new Set(current.moduleDenyKeys);
+      allowKeys.delete(moduleKey);
+      denyKeys.delete(moduleKey);
+      if (mode === "allow") {
+        allowKeys.add(moduleKey);
+      } else if (mode === "deny") {
+        denyKeys.add(moduleKey);
+      }
+      return {
+        ...current,
+        moduleAllowKeys: Array.from(allowKeys),
+        moduleDenyKeys: Array.from(denyKeys),
+      };
+    });
+  }
+
+  async function saveAccountEntitlement(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!accountEntitlementEditor) return;
+    setLoading(true);
+    setMessage("");
+    try {
+      await cloudFetch(
+        `/api/cloud/admin/accounts/${accountEntitlementEditor.account.id}`,
+        {
+          body: JSON.stringify({
+            moduleAllowKeys: accountEntitlementEditor.moduleAllowKeys,
+            moduleDenyKeys: accountEntitlementEditor.moduleDenyKeys,
+            tierKey: accountEntitlementEditor.tierKey,
+          }),
+          method: "PATCH",
+        },
+      );
+      setMessage(
+        locale === "zh"
+          ? "账号路由授权已更新。"
+          : "Account entitlement updated.",
+      );
+      setAccountEntitlementEditor(null);
+      await refresh();
+    } catch (error) {
+      setMessage(formatError(error, locale));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function saveAccountQuotas(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!accountQuotaEditor) return;
+    setLoading(true);
+    setMessage("");
+    try {
+      await cloudFetch(
+        `/api/cloud/admin/accounts/${accountQuotaEditor.account.id}/quota-policy`,
+        {
+          body: JSON.stringify({
+            limits: Object.fromEntries(
+              accountQuotaEditor.quotas.map((quota) => {
+                const value = accountQuotaEditor.values[quota.key] ?? "";
+                return [quota.key, value === "" ? null : Number(value)];
+              }),
+            ),
+          }),
+          method: "PATCH",
+        },
+      );
+      setMessage(
+        locale === "zh" ? "账号额度已更新。" : "Account quota updated.",
+      );
+      await openAccountQuotaEditor(accountQuotaEditor.account);
       await refresh();
     } catch (error) {
       setMessage(formatError(error, locale));
@@ -1134,6 +1647,30 @@ export default function AdminPage() {
     }
   }
 
+  const entitlementTierOptions = useMemo(
+    () =>
+      entitlementCatalog.tiers.length
+        ? entitlementCatalog.tiers
+        : ENTITLEMENT_TIER_KEYS.map((key) => ({
+            key,
+            name: key === "free" ? "Free" : key.toUpperCase(),
+            description: "",
+            moduleKeys: [],
+          })),
+    [entitlementCatalog.tiers],
+  );
+
+  const getTierLabel = useCallback(
+    (tierKey: unknown) => {
+      const normalizedKey = normalizeTierKey(tierKey);
+      return (
+        entitlementTierOptions.find((tier) => tier.key === normalizedKey)
+          ?.name || normalizedKey
+      );
+    },
+    [entitlementTierOptions],
+  );
+
   const activeItems = useMemo(() => {
     const term = search.trim().toLowerCase();
     const filter = <T extends { status?: string }>(
@@ -1148,7 +1685,10 @@ export default function AdminPage() {
     return {
       accounts: filter(
         accounts,
-        (item) => `${item.email} ${item.id} ${item.displayName || ""}`,
+        (item) =>
+          `${item.email} ${item.id} ${item.displayName || ""} ${
+            item.tierKey || ""
+          }`,
       ),
       workspaces: filter(
         workspaces,
@@ -1208,165 +1748,477 @@ export default function AdminPage() {
     workspaces,
   ]);
 
+  const syncedLabel = formatAdminDate(new Date(), locale, {
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    month: "short",
+  });
+  const activeSubscriptionCount = subscriptions.filter(
+    (item) => item.status === "active",
+  ).length;
+  const activeAccountCount = accounts.filter(
+    (item) => item.status === "active",
+  ).length;
+  const activeProviderCount = providerKeys.filter(
+    (item) => item.status === "active",
+  ).length;
+  const retainedSessionCount = sessions.filter(
+    (item) => item.status !== "revoked",
+  ).length;
+  const latestAuditTimestamp = (overview?.auditLogs?.[0] || auditLogs[0])
+    ?.createdAt;
+  const sidebarStatusCopy = loading
+    ? copy.common.loading
+    : `${accounts.length} ${copy.sections.accounts} · ${providerKeys.length} ${copy.sections.providers}`;
+  const activeSectionSubtitle = `${copy.common.endpoint} ${endpointHost} · ${copy.common.syncedAt} ${syncedLabel}`;
+
   function renderHome() {
     const metrics = overview?.metrics;
+    const accountCount = metrics?.accounts ?? accounts.length;
+    const workspaceCount = metrics?.workspaces ?? workspaces.length;
+    const providerCount = metrics?.activeProviderKeys ?? providerKeys.length;
     const leaseRatio = providerKeys.length
-      ? Math.min(
-          100,
-          Math.round((leases.length / Math.max(providerKeys.length, 1)) * 18),
-        )
+      ? Math.min(100, Math.round((leases.length / providerKeys.length) * 100))
       : 0;
+    const activitySeries = [
+      Math.max(accountCount, 1),
+      Math.max(workspaceCount, 1),
+      Math.max(activeSubscriptionCount, 1),
+      Math.max(providerCount, 1),
+      Math.max(leases.length, 1),
+      Math.max(auditLogs.length, 1),
+    ];
+    const seriesMax = Math.max(...activitySeries, 1);
+    const plotLeft = 54;
+    const plotTop = 48;
+    const plotWidth = 846;
+    const plotHeight = 238;
+    const stepX = plotWidth / Math.max(activitySeries.length - 1, 1);
+    const chartPoints = activitySeries.map((value, index) => {
+      const x = plotLeft + stepX * index;
+      const y = plotTop + plotHeight - (value / seriesMax) * (plotHeight - 36);
+      return [x, y] as const;
+    });
+    const lastChartPoint = chartPoints[chartPoints.length - 1];
+    const linePoints = chartPoints.map(([x, y]) => `${x},${y}`).join(" ");
+    const areaPath = [
+      `M${chartPoints[0]?.[0] ?? plotLeft} ${plotTop + plotHeight}`,
+      ...chartPoints.map(([x, y]) => `L${x} ${y}`),
+      `L${lastChartPoint?.[0] ?? plotLeft + plotWidth} ${plotTop + plotHeight}`,
+      "Z",
+    ].join(" ");
+    const categoryValues = [
+      { label: copy.sections.accounts, value: Math.max(accountCount, 0) },
+      { label: copy.sections.workspaces, value: Math.max(workspaceCount, 0) },
+      {
+        label: copy.sections.subscriptions,
+        value: Math.max(activeSubscriptionCount, 0),
+      },
+      { label: copy.sections.providers, value: Math.max(providerCount, 0) },
+    ];
+    const totalCategoryValue =
+      categoryValues.reduce((sum, item) => sum + item.value, 0) || 1;
+    const allocationRatios = categoryValues.map((item) => ({
+      ...item,
+      ratio: Math.round((item.value / totalCategoryValue) * 100),
+    }));
+    const donutStops = allocationRatios.reduce<string[]>(
+      (parts, item, index, array) => {
+        const previous = array
+          .slice(0, index)
+          .reduce((sum, current) => sum + current.ratio, 0);
+        const next = previous + item.ratio;
+        const colorVar = ["var(--qg-admin-fg)", "var(--qg-admin-muted)", "color-mix(in oklch, var(--qg-admin-fg) 28%, var(--qg-admin-border))", "var(--qg-admin-border)"][index];
+        parts.push(`${colorVar} ${previous}% ${Math.min(next, 100)}%`);
+        return parts;
+      },
+      [],
+    );
+    const loadBars = [
+      {
+        label:
+          locale === "zh" ? "活跃账号" : "Active accounts",
+        value: accountCount
+          ? Math.round((activeAccountCount / accountCount) * 100)
+          : 0,
+        meta: `${activeAccountCount}/${accountCount || 0}`,
+      },
+      {
+        label:
+          locale === "zh" ? "订阅覆盖" : "Subscription coverage",
+        value: accountCount
+          ? Math.min(
+              100,
+              Math.round((activeSubscriptionCount / accountCount) * 100),
+            )
+          : 0,
+        meta: `${activeSubscriptionCount}/${accountCount || 0}`,
+      },
+      {
+        label: locale === "zh" ? "Key 租约" : "Key leases",
+        value: leaseRatio,
+        meta: `${leases.length}/${providerKeys.length || 0}`,
+      },
+      {
+        label: locale === "zh" ? "有效会话" : "Session retention",
+        value: sessions.length
+          ? Math.round((retainedSessionCount / sessions.length) * 100)
+          : 0,
+        meta: `${retainedSessionCount}/${sessions.length || 0}`,
+      },
+    ];
+    const homeRows = accounts.slice(0, 5);
+    const warningSummary = loadWarnings.length
+      ? copy.home.issueWarning
+      : copy.home.issueHealthy;
+    const homeStates = [
+      {
+        title: copy.sections.accounts,
+        body:
+          locale === "zh"
+            ? `${activeAccountCount} 个账号处于启用状态。`
+            : `${activeAccountCount} accounts are currently active.`,
+        meta: `${formatCompactNumber(accountCount, locale)} total`,
+      },
+      {
+        title: copy.sections.workspaces,
+        body:
+          locale === "zh"
+            ? `${workspaceCount} 个工作台已同步到控制面。`
+            : `${workspaceCount} workspaces are synced into the control plane.`,
+        meta: `${formatCompactNumber(workspaceCount, locale)} total`,
+      },
+      {
+        title: copy.sections.subscriptions,
+        body:
+          locale === "zh"
+            ? `${activeSubscriptionCount} 个订阅保持有效。`
+            : `${activeSubscriptionCount} subscriptions remain active.`,
+        meta: `${formatCompactNumber(activeSubscriptionCount, locale)} active`,
+      },
+      {
+        title: copy.sections.providers,
+        body:
+          locale === "zh"
+            ? `${activeProviderCount} 个 Provider Key 当前可签发。`
+            : `${activeProviderCount} Provider Keys are currently assignable.`,
+        meta: `${formatCompactNumber(providerCount, locale)} pool`,
+      },
+      {
+        title: copy.sections.audit,
+        body:
+          locale === "zh"
+            ? `最近后台动作持续写入审计日志。`
+            : `Recent admin actions continue to land in audit logs.`,
+        meta: latestAuditTimestamp
+          ? compactDate(latestAuditTimestamp)
+          : copy.empty.audit,
+      },
+    ];
     return (
-      <div className="qg-admin-card-grid">
-        <section className="qg-admin-card">
-          <div className="qg-admin-card__head">
-            <h2>{copy.home.balance}</h2>
-            <button
-              className="qg-admin-icon-button"
-              onClick={() => setSelectedDetail(metrics)}
-              type="button"
-            >
-              <Icon name="usage" />
-            </button>
-          </div>
-          <div className="qg-admin-metric">
-            {metrics?.accounts ?? accounts.length}
-          </div>
-          <div className="qg-admin-trend">
-            <span>{copy.home.accounts}</span>
-            <span>
-              {copy.home.workspaces} {metrics?.workspaces ?? workspaces.length}
-            </span>
-            <span>
-              {copy.home.activeSubscriptions}{" "}
-              {metrics?.activeSubscriptions ?? 0}
-            </span>
-          </div>
-          <svg className="qg-admin-chart" role="img" viewBox="0 0 640 160">
-            <defs>
-              <linearGradient id="qgAdminChartFill" x1="0" x2="0" y1="0" y2="1">
-                <stop offset="0%" stopColor="#5367e9" stopOpacity="0.2" />
-                <stop offset="100%" stopColor="#5367e9" stopOpacity="0" />
-              </linearGradient>
-            </defs>
-            <path
-              className="area"
-              d="M0 120 C60 130 80 90 130 100 S210 80 260 86 330 54 390 66 470 38 520 46 600 38 640 18 V160 H0Z"
-            />
-            <path
-              className="line"
-              d="M0 120 C60 130 80 90 130 100 S210 80 260 86 330 54 390 66 470 38 520 46 600 38 640 18"
-            />
-          </svg>
+      <div className="qg-admin-home">
+        <section className="qg-admin-snapshot" aria-label={copy.home.balance}>
+          <article className="qg-admin-kpi">
+            <div>
+              <div className="qg-admin-metric-label">{copy.home.accounts}</div>
+              <div className="qg-admin-metric-value">
+                {formatCompactNumber(accountCount, locale)}
+              </div>
+            </div>
+            <div className="qg-admin-delta-row">
+              <span>{locale === "zh" ? "活跃状态" : "Active status"}</span>
+              <strong>{activeAccountCount}</strong>
+            </div>
+          </article>
+
+          <article className="qg-admin-kpi">
+            <div>
+              <div className="qg-admin-metric-label">{copy.home.workspaces}</div>
+              <div className="qg-admin-metric-value">
+                {formatCompactNumber(workspaceCount, locale)}
+              </div>
+            </div>
+            <div className="qg-admin-delta-row">
+              <span>{locale === "zh" ? "近期同步" : "Recent sync"}</span>
+              <strong>{loading ? copy.common.loading : syncedLabel}</strong>
+            </div>
+          </article>
+
+          <article className="qg-admin-kpi">
+            <div>
+              <div className="qg-admin-metric-label">
+                {copy.home.activeSubscriptions}
+              </div>
+              <div className="qg-admin-metric-value">
+                {formatCompactNumber(activeSubscriptionCount, locale)}
+              </div>
+            </div>
+            <div className="qg-admin-delta-row">
+              <span>{locale === "zh" ? "账号覆盖" : "Account coverage"}</span>
+              <strong>
+                {accountCount
+                  ? `${Math.round((activeSubscriptionCount / accountCount) * 100)}%`
+                  : "0%"}
+              </strong>
+            </div>
+          </article>
+
+          <article className="qg-admin-kpi">
+            <div>
+              <div className="qg-admin-metric-label">
+                {copy.sections.providers}
+              </div>
+              <div className="qg-admin-metric-value">
+                {formatCompactNumber(providerCount, locale)}
+              </div>
+            </div>
+            <div className="qg-admin-delta-row">
+              <span>{copy.sections.leases}</span>
+              <strong>{leases.length}</strong>
+            </div>
+          </article>
         </section>
 
-        <section className="qg-admin-card">
-          <div className="qg-admin-card__head">
-            <h2>{copy.home.providerHealth}</h2>
-            <div className="qg-admin-card__actions">
-              <button
-                className="qg-admin-icon-button"
-                onClick={() => setActiveSection("providers")}
-                type="button"
-              >
-                <Icon name="plus" />
-              </button>
-              <button className="qg-admin-icon-button" type="button">
-                <Icon name="dots" />
-              </button>
+        <section className="qg-admin-overview-grid">
+          <article className="qg-admin-panel qg-admin-panel--chart">
+            <div className="qg-admin-panel-header">
+              <div className="qg-admin-panel-title">
+                <div className="qg-admin-eyebrow">{copy.sections.home}</div>
+                <h2>{copy.home.performance}</h2>
+              </div>
+              <p className="qg-admin-panel-note">{copy.home.performanceNote}</p>
+            </div>
+            <div className="qg-admin-panel-body">
+              <div className="qg-admin-chart-shell">
+                <svg
+                  viewBox="0 0 920 334"
+                  role="img"
+                  aria-labelledby="admin-trend-title admin-trend-desc"
+                >
+                  <title id="admin-trend-title">{copy.home.performance}</title>
+                  <desc id="admin-trend-desc">{copy.home.performanceNote}</desc>
+                  <path className="qg-admin-chart-grid" d="M54 48H900M54 116H900M54 184H900M54 252H900" />
+                  <path className="qg-admin-chart-grid" d="M54 48V286M223 48V286M392 48V286M561 48V286M730 48V286M900 48V286" />
+                  <text className="qg-admin-axis-label" x="8" y="52">
+                    {seriesMax}
+                  </text>
+                  <text className="qg-admin-axis-label" x="8" y="120">
+                    {Math.round(seriesMax * 0.75)}
+                  </text>
+                  <text className="qg-admin-axis-label" x="8" y="188">
+                    {Math.round(seriesMax * 0.5)}
+                  </text>
+                  <text className="qg-admin-axis-label" x="8" y="256">
+                    {Math.round(seriesMax * 0.25)}
+                  </text>
+                  <text className="qg-admin-axis-label" x="54" y="318">
+                    {copy.sections.accounts}
+                  </text>
+                  <text className="qg-admin-axis-label" x="208" y="318">
+                    {copy.sections.workspaces}
+                  </text>
+                  <text className="qg-admin-axis-label" x="350" y="318">
+                    {copy.sections.subscriptions}
+                  </text>
+                  <text className="qg-admin-axis-label" x="548" y="318">
+                    {copy.sections.providers}
+                  </text>
+                  <text className="qg-admin-axis-label" x="736" y="318">
+                    {copy.sections.leases}
+                  </text>
+                  <text className="qg-admin-axis-label" x="850" y="318">
+                    {copy.sections.audit}
+                  </text>
+                  <path className="qg-admin-chart-area" d={areaPath} />
+                  <polyline className="qg-admin-chart-line" points={linePoints} />
+                </svg>
+              </div>
+            </div>
+          </article>
+
+          <div className="qg-admin-overview-side">
+            <article className="qg-admin-panel">
+              <div className="qg-admin-panel-header">
+                <div className="qg-admin-panel-title">
+                  <div className="qg-admin-eyebrow">{copy.sections.home}</div>
+                  <h2>{copy.home.resourceMix}</h2>
+                </div>
+                <span className="qg-admin-pill">
+                  {formatCompactNumber(totalCategoryValue, locale)}
+                </span>
+              </div>
+              <div className="qg-admin-panel-body qg-admin-allocation">
+                <div
+                  className="qg-admin-donut"
+                  style={{
+                    background: `radial-gradient(circle at center, var(--qg-admin-surface) 0 52%, transparent 53%), conic-gradient(${donutStops.join(", ")})`,
+                  }}
+                >
+                  <div className="qg-admin-donut-label">
+                    <strong>{allocationRatios[0]?.ratio ?? 0}%</strong>
+                    {allocationRatios[0]?.label ?? copy.sections.accounts}
+                  </div>
+                </div>
+                <div className="qg-admin-legend">
+                  {allocationRatios.map((item, index) => (
+                    <div className="qg-admin-legend-row" key={item.label}>
+                      <span className={`qg-admin-swatch qg-admin-swatch--${index + 1}`} />
+                      <span>{item.label}</span>
+                      <strong>{item.ratio}%</strong>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </article>
+
+            <article className="qg-admin-panel">
+              <div className="qg-admin-panel-header">
+                <div className="qg-admin-panel-title">
+                  <div className="qg-admin-eyebrow">{copy.sections.home}</div>
+                  <h2>{copy.home.serviceLoad}</h2>
+                </div>
+              </div>
+              <div className="qg-admin-panel-body qg-admin-mini-bars">
+                {loadBars.map((bar) => (
+                  <div className="qg-admin-bar-row" key={bar.label}>
+                    <span>{bar.label}</span>
+                    <div className="qg-admin-bar-track">
+                      <div
+                        className="qg-admin-bar-fill"
+                        style={{ width: `${bar.value}%` }}
+                      />
+                    </div>
+                    <strong>{bar.meta}</strong>
+                  </div>
+                ))}
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <section className="qg-admin-panel">
+          <div className="qg-admin-panel-header">
+            <div className="qg-admin-panel-title">
+              <div className="qg-admin-eyebrow">{copy.sections.accounts}</div>
+              <h2>{copy.home.accountsTable}</h2>
+            </div>
+            <p className="qg-admin-panel-note">{copy.home.accountsTableNote}</p>
+          </div>
+          <div className="qg-admin-panel-body">
+            <div className="qg-admin-table-wrap">
+              <table className="qg-admin-table qg-admin-table--home">
+                <thead>
+                  <tr>
+                    <th>{copy.columns.account}</th>
+                    <th>{copy.columns.accountType}</th>
+                    <th>{copy.columns.moduleCount}</th>
+                    <th>{copy.columns.createdAt}</th>
+                    <th>{copy.columns.status}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {homeRows.map((item) => (
+                    <tr key={item.id}>
+                      <td>
+                        <button
+                          className="qg-admin-entity"
+                          onClick={() => setSelectedDetail(item)}
+                          type="button"
+                        >
+                          <span className="qg-admin-entity-mark">
+                            {item.email.slice(0, 2).toUpperCase()}
+                          </span>
+                          <span className="qg-admin-entity-copy">
+                            <strong>{item.displayName || item.email}</strong>
+                            <span>{item.email}</span>
+                          </span>
+                        </button>
+                      </td>
+                      <td>{getTierLabel(item.tierKey)}</td>
+                      <td>{item.effectiveModuleKeys?.length ?? 0}</td>
+                      <td>{compactDate(item.updatedAt || item.createdAt)}</td>
+                      <td>
+                        <Status labels={copy.status} value={item.status} />
+                      </td>
+                    </tr>
+                  ))}
+                  {homeRows.length === 0 ? (
+                    <EmptyRow colSpan={5} label={copy.empty.accounts} />
+                  ) : null}
+                </tbody>
+              </table>
+            </div>
+            <div className="qg-admin-alert" role="status">
+              <Icon name={loadWarnings.length ? "audit" : "refresh"} />
+              <div className="qg-admin-alert-text">
+                <strong>
+                  {loadWarnings.length
+                    ? copy.warningsPrefix
+                    : copy.home.balance}
+                </strong>
+                <span>{warningSummary}</span>
+              </div>
             </div>
           </div>
-          <div className="qg-admin-list">
-            {providerKeys.slice(0, 5).map((item) => (
-              <button
-                className="qg-admin-list-row"
-                key={item.id}
-                onClick={() => setSelectedDetail(item)}
-                type="button"
-              >
-                <span className="qg-admin-token-icon">
-                  {item.providerId.slice(0, 2).toUpperCase()}
-                </span>
-                <span>
-                  <strong>{item.label}</strong>
-                  <span>{item.allowedModels.join(", ") || "不限模型"}</span>
-                </span>
-                <Status labels={copy.status} value={item.status} />
-              </button>
-            ))}
-            {providerKeys.length === 0 ? (
-              <div className="qg-admin-empty">{copy.empty.providers}</div>
-            ) : null}
-          </div>
         </section>
 
-        <section className="qg-admin-card">
-          <div className="qg-admin-card__head">
-            <h2>{copy.home.leasePressure}</h2>
-            <span className="qg-admin-muted">
-              {leases.length} {copy.sections.leases}
-            </span>
-          </div>
-          <div className="qg-admin-metric">{leaseRatio}%</div>
-          <div className="qg-admin-progress">
-            <span style={{ width: `${leaseRatio}%` }} />
-          </div>
-          <div className="qg-admin-list">
-            {(overview?.recentLeases || leases).slice(0, 3).map((item) => (
-              <button
-                className="qg-admin-list-row"
-                key={item.id}
-                onClick={() => setSelectedDetail(item)}
-                type="button"
-              >
-                <span className="qg-admin-token-icon">
-                  {item.providerId.slice(0, 2).toUpperCase()}
-                </span>
-                <span>
-                  <strong>{item.providerId}</strong>
-                  <span>{compactDate(item.expiresAt)}</span>
-                </span>
-                <Status labels={copy.status} value={item.status} />
-              </button>
-            ))}
-          </div>
-        </section>
+        <section className="qg-admin-wide-grid">
+          <article className="qg-admin-panel">
+            <div className="qg-admin-panel-header">
+              <div className="qg-admin-panel-title">
+                <div className="qg-admin-eyebrow">{copy.sections.home}</div>
+                <h2>{copy.home.stateCoverage}</h2>
+              </div>
+              <p className="qg-admin-panel-note">{copy.home.stateCoverageNote}</p>
+            </div>
+            <div className="qg-admin-panel-body qg-admin-state-grid">
+              {homeStates.map((state) => (
+                <div className="qg-admin-state-card" key={state.title}>
+                  <strong>{state.title}</strong>
+                  <p>{state.body}</p>
+                  <span className="qg-admin-state-meta">{state.meta}</span>
+                </div>
+              ))}
+            </div>
+          </article>
 
-        <section className="qg-admin-card">
-          <div className="qg-admin-card__head">
-            <h2>{copy.home.auditTrail}</h2>
-            <button
-              className="qg-admin-icon-button"
-              onClick={() => setActiveSection("audit")}
-              type="button"
-            >
-              <Icon name="audit" />
-            </button>
-          </div>
-          <div className="qg-admin-list">
-            {(overview?.auditLogs || auditLogs).slice(0, 5).map((item) => (
-              <button
-                className="qg-admin-list-row"
-                key={item.id}
-                onClick={() => setSelectedDetail(item)}
-                type="button"
-              >
-                <span className="qg-admin-token-icon">A</span>
-                <span>
-                  <strong>{item.action}</strong>
-                  <span>
-                    {item.targetType} / {item.targetId}
+          <article className="qg-admin-panel">
+            <div className="qg-admin-panel-header">
+              <div className="qg-admin-panel-title">
+                <div className="qg-admin-eyebrow">{copy.sections.audit}</div>
+                <h2>{copy.home.recentActivity}</h2>
+              </div>
+              <p className="qg-admin-panel-note">{copy.home.recentActivityNote}</p>
+            </div>
+            <div className="qg-admin-panel-body qg-admin-activity-list">
+              {(overview?.auditLogs || auditLogs).slice(0, 4).map((item) => (
+                <button
+                  className="qg-admin-activity-item"
+                  key={item.id}
+                  onClick={() => setSelectedDetail(item)}
+                  type="button"
+                >
+                  <span className="qg-admin-time">
+                    {formatAdminDate(item.createdAt, locale, {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
                   </span>
-                </span>
-                <span className="qg-admin-muted">
-                  {compactDate(item.createdAt)}
-                </span>
-              </button>
-            ))}
-            {auditLogs.length === 0 ? (
-              <div className="qg-admin-empty">{copy.empty.audit}</div>
-            ) : null}
-          </div>
+                  <span className="qg-admin-activity-copy">
+                    <strong>{item.action}</strong>
+                    <span>
+                      {item.targetType} / {item.targetId}
+                    </span>
+                  </span>
+                  <Status labels={copy.status} value="pending" />
+                </button>
+              ))}
+              {auditLogs.length === 0 ? (
+                <div className="qg-admin-empty">{copy.empty.audit}</div>
+              ) : null}
+            </div>
+          </article>
         </section>
       </div>
     );
@@ -1375,7 +2227,16 @@ export default function AdminPage() {
   function renderTable() {
     if (activeSection === "accounts") {
       return (
-        <DataCard title={copy.sections.accounts}>
+        <DataCard
+          title={copy.sections.accounts}
+          aside={
+            accountEntitlementEditor ? (
+              <AccountEntitlementForm />
+            ) : accountQuotaEditor ? (
+              <AccountQuotaForm />
+            ) : undefined
+          }
+        >
           <TableTools />
           <div className="qg-admin-table-wrap">
             <table className="qg-admin-table">
@@ -1383,6 +2244,8 @@ export default function AdminPage() {
                 <tr>
                   <th>{copy.columns.email}</th>
                   <th>{copy.columns.name}</th>
+                  <th>{copy.columns.accountType}</th>
+                  <th>{copy.columns.moduleCount}</th>
                   <th>{copy.columns.status}</th>
                   <th>{copy.columns.createdAt}</th>
                   <th>{copy.columns.operations}</th>
@@ -1398,6 +2261,21 @@ export default function AdminPage() {
                     </td>
                     <td>{item.displayName || item.username || "-"}</td>
                     <td>
+                      {getTierLabel(item.tierKey)}
+                      <br />
+                      <span className="qg-admin-muted">
+                        {item.tierKey || "free"}
+                      </span>
+                    </td>
+                    <td>
+                      {(item.effectiveModuleKeys || []).length}
+                      <br />
+                      <span className="qg-admin-muted">
+                        +{(item.moduleAllowKeys || []).length} / -
+                        {(item.moduleDenyKeys || []).length}
+                      </span>
+                    </td>
+                    <td>
                       <Status labels={copy.status} value={item.status} />
                     </td>
                     <td>{compactDate(item.createdAt)}</td>
@@ -1405,6 +2283,14 @@ export default function AdminPage() {
                       <RowActions
                         item={item}
                         actions={[
+                          [
+                            copy.common.entitlement,
+                            () => openAccountEntitlementEditor(item),
+                          ],
+                          [
+                            copy.common.quota,
+                            () => void openAccountQuotaEditor(item),
+                          ],
                           [
                             "active",
                             () =>
@@ -1429,11 +2315,46 @@ export default function AdminPage() {
                   </tr>
                 ))}
                 {activeItems.accounts.length === 0 ? (
-                  <EmptyRow colSpan={5} label={copy.empty.accounts} />
+                  <EmptyRow colSpan={7} label={copy.empty.accounts} />
                 ) : null}
               </tbody>
             </table>
           </div>
+        </DataCard>
+      );
+    }
+    if (activeSection === "quotas") {
+      return (
+        <DataCard title={copy.sections.quotas}>
+          <form className="qg-admin-form" onSubmit={saveDefaultQuotas}>
+            <h2>{copy.forms.quotaDefaultsTitle}</h2>
+            <div className="qg-admin-quota-grid">
+              {quotaPolicies.map((quota) => (
+                <Field key={quota.key} label={quota.label}>
+                  <input
+                    min={0}
+                    onChange={(event) =>
+                      setQuotaForm((current) => ({
+                        ...current,
+                        [quota.key]: event.target.value,
+                      }))
+                    }
+                    type="number"
+                    value={quotaForm[quota.key] ?? String(quota.defaultLimit)}
+                  />
+                  <small>
+                    {quota.description} / {quota.unit}
+                  </small>
+                </Field>
+              ))}
+            </div>
+            {quotaPolicies.length === 0 ? (
+              <div className="qg-admin-empty">{copy.empty.quotas}</div>
+            ) : null}
+            <button className="qg-admin-chip is-primary" disabled={loading}>
+              {copy.forms.quotaSubmit}
+            </button>
+          </form>
         </DataCard>
       );
     }
@@ -1960,19 +2881,239 @@ export default function AdminPage() {
     );
   }
 
+  function AccountEntitlementForm() {
+    if (!accountEntitlementEditor) return null;
+    const selectedTier = entitlementTierOptions.find(
+      (tier) => tier.key === accountEntitlementEditor.tierKey,
+    );
+    const effectivePreview = new Set(selectedTier?.moduleKeys || []);
+    accountEntitlementEditor.moduleAllowKeys.forEach((key) =>
+      effectivePreview.add(key),
+    );
+    accountEntitlementEditor.moduleDenyKeys.forEach((key) =>
+      effectivePreview.delete(key),
+    );
+
+    return (
+      <form className="qg-admin-form" onSubmit={saveAccountEntitlement}>
+        <div className="qg-admin-card__head">
+          <h2>{copy.forms.entitlementTitle}</h2>
+          <button
+            className="qg-admin-icon-button"
+            onClick={() => setAccountEntitlementEditor(null)}
+            type="button"
+          >
+            <Icon name="dots" />
+          </button>
+        </div>
+        <p className="qg-admin-muted">
+          {accountEntitlementEditor.account.email} /{" "}
+          {accountEntitlementEditor.account.id}
+        </p>
+        <Field label={copy.forms.accountTier}>
+          <select
+            onChange={(event) =>
+              setAccountEntitlementEditor((current) =>
+                current
+                  ? {
+                      ...current,
+                      tierKey: normalizeTierKey(event.target.value),
+                    }
+                  : current,
+              )
+            }
+            value={accountEntitlementEditor.tierKey}
+          >
+            {entitlementTierOptions.map((tier) => (
+              <option key={tier.key} value={tier.key}>
+                {tier.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <div className="qg-admin-entitlement-summary">
+          <span>
+            {effectivePreview.size} {copy.columns.moduleCount}
+          </span>
+          <span>
+            +{accountEntitlementEditor.moduleAllowKeys.length} / -
+            {accountEntitlementEditor.moduleDenyKeys.length}
+          </span>
+        </div>
+        <div className="qg-admin-module-grid">
+          {entitlementCatalog.modules.map((module) => {
+            const mode = accountEntitlementEditor.moduleDenyKeys.includes(
+              module.key,
+            )
+              ? "deny"
+              : accountEntitlementEditor.moduleAllowKeys.includes(module.key)
+                ? "allow"
+                : "inherit";
+            const enabledByTier = selectedTier?.moduleKeys.includes(module.key);
+            return (
+              <div className="qg-admin-module-row" key={module.key}>
+                <span>
+                  <strong>{module.name}</strong>
+                  <small>
+                    {module.key} · {module.routeKeys.join(", ")}
+                  </small>
+                </span>
+                <select
+                  onChange={(event) =>
+                    setAccountModuleMode(module.key, event.target.value)
+                  }
+                  value={mode}
+                >
+                  <option value="inherit">
+                    {copy.forms.entitlementInherit}
+                    {enabledByTier ? " · on" : " · off"}
+                  </option>
+                  <option value="allow">{copy.forms.entitlementAllow}</option>
+                  <option value="deny">{copy.forms.entitlementDeny}</option>
+                </select>
+              </div>
+            );
+          })}
+        </div>
+        <button className="qg-admin-chip is-primary" disabled={loading}>
+          {copy.forms.entitlementSubmit}
+        </button>
+      </form>
+    );
+  }
+
+  function AccountQuotaForm() {
+    if (!accountQuotaEditor) return null;
+    return (
+      <form className="qg-admin-form" onSubmit={saveAccountQuotas}>
+        <div className="qg-admin-card__head">
+          <h2>{copy.forms.quotaAccountTitle}</h2>
+          <button
+            className="qg-admin-icon-button"
+            onClick={() => setAccountQuotaEditor(null)}
+            type="button"
+          >
+            <Icon name="dots" />
+          </button>
+        </div>
+        <p className="qg-admin-muted">
+          {accountQuotaEditor.account.email} / {accountQuotaEditor.account.id}
+        </p>
+        <div className="qg-admin-quota-grid">
+          {accountQuotaEditor.quotas.map((quota) => (
+            <Field key={quota.key} label={quota.label}>
+              <input
+                min={0}
+                onChange={(event) =>
+                  setAccountQuotaEditor((current) =>
+                    current
+                      ? {
+                          ...current,
+                          values: {
+                            ...current.values,
+                            [quota.key]: event.target.value,
+                          },
+                        }
+                      : current,
+                  )
+                }
+                placeholder={`${copy.forms.quotaInherit}: ${quota.defaultLimit}`}
+                type="number"
+                value={accountQuotaEditor.values[quota.key] ?? ""}
+              />
+              <small>
+                {locale === "zh" ? "今日已用" : "Used today"} {quota.used} /{" "}
+                {locale === "zh" ? "有效上限" : "Effective limit"} {quota.limit}
+              </small>
+            </Field>
+          ))}
+        </div>
+        <button className="qg-admin-chip is-primary" disabled={loading}>
+          {copy.forms.quotaSubmit}
+        </button>
+      </form>
+    );
+  }
+
   function ProviderForm() {
+    const selectedProvider = getProviderById(
+      providerCatalog.providers,
+      keyForm.providerId,
+    );
+    const providerModels = selectedProvider
+      ? getManagedProviderModels(selectedProvider)
+      : [];
+    const modelOptions = providerModels.filter(
+      (model) => !keyForm.allowedModels.includes(model),
+    );
+    const selectProvider = (providerId: string) => {
+      const provider = getProviderById(providerCatalog.providers, providerId);
+      if (!provider) return;
+      const validModels = new Set(getManagedProviderModels(provider));
+      setKeyForm((current) => {
+        const previousDefaultLabel = `${current.providerId} managed key`;
+        return {
+          ...current,
+          allowedModels: current.allowedModels.filter((model) =>
+            validModels.has(model),
+          ),
+          capabilities: getDefaultCapabilities(provider),
+          label:
+            current.label && current.label !== previousDefaultLabel
+              ? current.label
+              : `${provider.id} managed key`,
+          modelToAdd: "",
+          providerId: provider.id,
+        };
+      });
+    };
+    const addModel = (model: string) => {
+      if (!model) return;
+      setKeyForm((current) => ({
+        ...current,
+        allowedModels: current.allowedModels.includes(model)
+          ? current.allowedModels
+          : [...current.allowedModels, model],
+        modelToAdd: "",
+      }));
+    };
+    const removeModel = (model: string) => {
+      setKeyForm((current) => ({
+        ...current,
+        allowedModels: current.allowedModels.filter((item) => item !== model),
+      }));
+    };
+    const toggleCapability = (capability: ManagedProviderCapability) => {
+      setKeyForm((current) => {
+        const selected = current.capabilities.includes(capability);
+        const capabilities = selected
+          ? current.capabilities.filter((item) => item !== capability)
+          : [...current.capabilities, capability];
+        return {
+          ...current,
+          capabilities: capabilities.length
+            ? capabilities
+            : getDefaultCapabilities(selectedProvider),
+        };
+      });
+    };
+
     return (
       <form className="qg-admin-form" onSubmit={createProviderKey}>
         <h2>{copy.forms.providerTitle}</h2>
         <div className="qg-admin-form-row">
           <Field label={copy.forms.providerId}>
-            <input
-              onChange={(event) =>
-                setKeyForm({ ...keyForm, providerId: event.target.value })
-              }
+            <select
+              onChange={(event) => selectProvider(event.target.value)}
               required
               value={keyForm.providerId}
-            />
+            >
+              {providerCatalog.providers.map((provider) => (
+                <option key={provider.id} value={provider.id}>
+                  {provider.name} ({provider.id})
+                </option>
+              ))}
+            </select>
           </Field>
           <Field label={copy.forms.label}>
             <input
@@ -1995,38 +3136,94 @@ export default function AdminPage() {
         </Field>
         <div className="qg-admin-form-row">
           <Field label={copy.forms.models}>
-            <input
-              onChange={(event) =>
-                setKeyForm({ ...keyForm, allowedModels: event.target.value })
-              }
-              value={keyForm.allowedModels}
-            />
+            <div className="qg-admin-model-picker">
+              <select
+                onChange={(event) => addModel(event.target.value)}
+                value={keyForm.modelToAdd}
+              >
+                <option value="">
+                  {modelOptions.length
+                    ? copy.forms.modelPlaceholder
+                    : copy.forms.allModels}
+                </option>
+                {modelOptions.map((model) => (
+                  <option key={model} value={model}>
+                    {model}
+                  </option>
+                ))}
+              </select>
+              <div className="qg-admin-selection-chips">
+                {keyForm.allowedModels.length ? (
+                  keyForm.allowedModels.map((model) => (
+                    <button
+                      className="qg-admin-selection-chip"
+                      key={model}
+                      onClick={() => removeModel(model)}
+                      type="button"
+                    >
+                      {model}
+                      <span aria-hidden="true">×</span>
+                    </button>
+                  ))
+                ) : (
+                  <span className="qg-admin-selection-empty">
+                    {copy.forms.allModels}
+                  </span>
+                )}
+              </div>
+            </div>
           </Field>
           <Field label={copy.forms.capabilities}>
-            <input
-              onChange={(event) =>
-                setKeyForm({ ...keyForm, capabilities: event.target.value })
-              }
-              value={keyForm.capabilities}
-            />
+            <div className="qg-admin-choice-group">
+              {selectedProvider?.capabilities.map((capability) => {
+                const checked = keyForm.capabilities.includes(capability);
+                return (
+                  <label className="qg-admin-choice" key={capability}>
+                    <input
+                      checked={checked}
+                      disabled={checked && keyForm.capabilities.length === 1}
+                      onChange={() => toggleCapability(capability)}
+                      type="checkbox"
+                    />
+                    <span>
+                      {capability === "image"
+                        ? copy.forms.imageCapability
+                        : copy.forms.textCapability}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
           </Field>
         </div>
         <div className="qg-admin-form-row">
           <Field label={copy.forms.plan}>
-            <input
+            <select
               onChange={(event) =>
-                setKeyForm({ ...keyForm, planKeys: event.target.value })
+                setKeyForm({ ...keyForm, planKey: event.target.value })
               }
-              value={keyForm.planKeys}
-            />
+              value={keyForm.planKey}
+            >
+              {providerCatalog.planOptions.map((plan) => (
+                <option key={plan.planKey} value={plan.planKey}>
+                  {plan.planKey}
+                </option>
+              ))}
+            </select>
           </Field>
           <Field label={copy.forms.environment}>
-            <input
+            <select
               onChange={(event) =>
                 setKeyForm({ ...keyForm, environment: event.target.value })
               }
               value={keyForm.environment}
-            />
+            >
+              {providerCatalog.environmentOptions.map((environment) => (
+                <option key={environment} value={environment}>
+                  {environment}
+                </option>
+              ))}
+            </select>
           </Field>
         </div>
         <div className="qg-admin-form-row">
@@ -2040,12 +3237,18 @@ export default function AdminPage() {
             />
           </Field>
           <Field label={copy.forms.rotationState}>
-            <input
+            <select
               onChange={(event) =>
                 setKeyForm({ ...keyForm, rotationState: event.target.value })
               }
               value={keyForm.rotationState}
-            />
+            >
+              {providerCatalog.rotationStateOptions.map((state) => (
+                <option key={state} value={state}>
+                  {state}
+                </option>
+              ))}
+            </select>
           </Field>
         </div>
         <div className="qg-admin-form-row">
@@ -2312,6 +3515,10 @@ export default function AdminPage() {
   if (!session) {
     return (
       <Layout title="后台管理" description="QiuGe Cloud 管理后台" noFooter>
+        <Head>
+          <meta name="robots" content="noindex, nofollow, noarchive" />
+          <meta name="googlebot" content="noindex, nofollow, noarchive" />
+        </Head>
         <main className="qg-admin-shell qg-admin-auth">
           <section className="qg-admin-auth__copy">
             <div className="qg-admin-auth__topline">
@@ -2469,6 +3676,10 @@ export default function AdminPage() {
 
   return (
     <Layout title="后台管理" description="QiuGe Cloud 管理后台" noFooter>
+      <Head>
+        <meta name="robots" content="noindex, nofollow, noarchive" />
+        <meta name="googlebot" content="noindex, nofollow, noarchive" />
+      </Head>
       <main className="qg-admin-shell">
         <div className="qg-admin-layout">
           <aside className="qg-admin-sidebar">
@@ -2498,7 +3709,9 @@ export default function AdminPage() {
                       type="button"
                     >
                       <Icon name={item} />
-                      {copy.sections[item]}
+                      <span className="qg-admin-nav__label">
+                        {copy.sections[item]}
+                      </span>
                       {item === "providers" ? (
                         <span className="qg-admin-badge">
                           {providerKeys.length}
@@ -2509,20 +3722,32 @@ export default function AdminPage() {
                 </div>
               ))}
             </nav>
+            <div className="qg-admin-sidebar-footer">
+              <strong>
+                {locale === "zh" ? "Cloud 同步" : "Cloud sync"}
+              </strong>
+              <span>
+                {sidebarStatusCopy}
+                {" · "}
+                {endpointHost}
+              </span>
+            </div>
           </aside>
           <section className="qg-admin-main">
             <div className="qg-admin-topbar">
-              <div className="qg-admin-search">
-                <Icon name="search" />
-                <input
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder={copy.common.searchPlaceholder}
-                  value={search}
-                />
-                <kbd>⌘</kbd>
-                <kbd>K</kbd>
+              <div className="qg-admin-title-block">
+                <h1>{copy.sections[activeSection]}</h1>
+                <p className="qg-admin-subtitle">{activeSectionSubtitle}</p>
               </div>
               <div className="qg-admin-top-actions">
+                <div className="qg-admin-search">
+                  <Icon name="search" />
+                  <input
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder={copy.common.searchPlaceholder}
+                    value={search}
+                  />
+                </div>
                 <button
                   className="qg-admin-pill-action"
                   onClick={() => refresh()}
@@ -2544,92 +3769,77 @@ export default function AdminPage() {
                 >
                   <Icon name="eye" />
                 </button>
-                <button className="qg-admin-round-action" type="button">
-                  <Icon name="bell" />
-                </button>
                 <button
                   className="qg-admin-avatar"
                   onClick={logout}
                   title={locale === "zh" ? "退出" : "Sign out"}
                   type="button"
                 >
-                  {(me?.account.email || "A").slice(0, 1).toUpperCase()}
+                  {getAvatarLabel(me?.account)}
                 </button>
               </div>
             </div>
-            <div className="qg-admin-welcome">
-              <div>
-                <h1>
-                  {copy.common.welcomePrefix},{" "}
-                  {me?.account.displayName || me?.account.email || "Admin"}
-                </h1>
-                <p>
-                  {copy.sections[activeSection]} · {accounts.length}{" "}
-                  {copy.sections.accounts} · {workspaces.length}{" "}
-                  {copy.sections.workspaces} · {providerKeys.length}{" "}
-                  {copy.sections.providers}
-                </p>
-              </div>
-              <button
-                className="qg-admin-small-button"
-                onClick={() => setSelectedDetail({ session, me })}
-                type="button"
-              >
-                {copy.common.customize}
-              </button>
-            </div>
-            {message ? <div className="qg-admin-message">{message}</div> : null}
-            {loadWarnings.length ? (
-              <div className="qg-admin-warning-list">
-                {loadWarnings.map((warning) => (
-                  <span key={warning}>{warning}</span>
-                ))}
-              </div>
-            ) : null}
-            <div className="qg-admin-chip-row">
-              <button
-                className="qg-admin-chip is-primary"
-                onClick={() => setActiveSection("providers")}
-                type="button"
-              >
-                <Icon name="plus" /> {copy.chips.provider}
-              </button>
-              <button
-                className="qg-admin-chip"
-                onClick={() => setActiveSection("subscriptions")}
-                type="button"
-              >
-                {copy.chips.subscription}
-              </button>
-              <button
-                className="qg-admin-chip"
-                onClick={() => setActiveSection("workspaces")}
-                type="button"
-              >
-                {copy.chips.workspace}
-              </button>
-              <button
-                className="qg-admin-chip"
-                onClick={() => setActiveSection("audit")}
-                type="button"
-              >
-                {copy.chips.audit}
-              </button>
-            </div>
-            {activeSection === "home" ? renderHome() : renderTable()}
-            {selectedDetail ? (
-              <aside className="qg-admin-detail">
-                <h2>{copy.common.detail}</h2>
-                <code>{asJson(selectedDetail)}</code>
+            <div className="qg-admin-main-content">
+              {message ? <div className="qg-admin-message">{message}</div> : null}
+              {loadWarnings.length ? (
+                <div className="qg-admin-warning-list">
+                  {loadWarnings.map((warning) => (
+                    <span key={warning}>{warning}</span>
+                  ))}
+                </div>
+              ) : null}
+              <div className="qg-admin-chip-row">
                 <button
-                  className="qg-admin-small-button"
-                  onClick={() => setSelectedDetail(null)}
+                  className="qg-admin-chip is-primary"
+                  onClick={() => setActiveSection("providers")}
                   type="button"
                 >
-                  {copy.common.close}
+                  <Icon name="plus" /> {copy.chips.provider}
                 </button>
-              </aside>
-            ) : null}
+                <button
+                  className="qg-admin-chip"
+                  onClick={() => setActiveSection("subscriptions")}
+                  type="button"
+                >
+                  {copy.chips.subscription}
+                </button>
+                <button
+                  className="qg-admin-chip"
+                  onClick={() => setActiveSection("workspaces")}
+                  type="button"
+                >
+                  {copy.chips.workspace}
+                </button>
+                <button
+                  className="qg-admin-chip"
+                  onClick={() => {
+                    setSelectedDetail({ session, me });
+                  }}
+                  type="button"
+                >
+                  {copy.common.customize}
+                </button>
+              </div>
+              {activeSection === "home" ? renderHome() : renderTable()}
+              {selectedDetail ? (
+                <aside className="qg-admin-detail">
+                  <div className="qg-admin-panel-header">
+                    <div className="qg-admin-panel-title">
+                      <div className="qg-admin-eyebrow">{copy.common.detail}</div>
+                      <h2>{copy.common.customize}</h2>
+                    </div>
+                    <button
+                      className="qg-admin-small-button"
+                      onClick={() => setSelectedDetail(null)}
+                      type="button"
+                    >
+                      {copy.common.close}
+                    </button>
+                  </div>
+                  <code>{asJson(selectedDetail)}</code>
+                </aside>
+              ) : null}
+            </div>
           </section>
         </div>
       </main>

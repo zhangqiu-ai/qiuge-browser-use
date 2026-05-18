@@ -31,6 +31,7 @@
     "recurring-tasks": "循环任务",
     "ai-assistant": "AI 助手",
     "ai-assistant-chat": "AI 聊天",
+    "ai-assistant-images": "图片",
     "ai-assistant-translation": "智能翻译",
     "discover": "发现",
     "tools": "工具",
@@ -43,6 +44,62 @@
     "favorites": "收藏",
     "logout": "退出",
     "translation-mini": "翻译"
+  },
+  "auth": {
+    "offlineLicenseHint": "在线登录和个人离线可直接进入；个人离线账号会持久保留并可管理本机默认工作台。加入共享工作台请先到工作台管理填写连接地址和邀请码。",
+    "showPassword": "显示密码",
+    "hidePassword": "隐藏密码",
+    "workspaceJoin": {
+      "open": "加入工作台",
+      "readyTitle": "已选择共享工作台",
+      "readyBadge": "登录后进入",
+      "clear": "清除共享工作台"
+    },
+    "errors": {
+      "accountExists": "该账号已存在",
+      "accountNotFound": "账号不存在",
+      "authRequired": "登录状态已失效，请重新登录",
+      "avatarUpdateFailed": "头像更新失败，请稍后重试",
+      "cloudLoginFailed": "邮箱或密码错误",
+      "cloudUnavailable": "无法连接平台服务，请检查网络后重试",
+      "deviceKeyRequired": "缺少设备标识，无法进入离线工作台",
+      "emailChangeFailed": "邮箱修改失败，请稍后重试",
+      "emailInvalid": "请输入有效的邮箱地址",
+      "emailRequired": "请输入邮箱",
+      "emailUnchanged": "新邮箱不能与当前邮箱相同",
+      "joinPending": "加入申请已提交，等待管理员审批",
+      "joinRequired": "请输入有效的工作台邀请码",
+      "localServiceUnavailable": "平台账号已验证，但本地功能服务未启动，请重新打开应用或检查本地服务",
+      "localServiceUnavailableLogin": "平台账号登录成功，但本地功能服务未启动，请重新打开应用或检查本地服务",
+      "localServiceUnavailableRegister": "平台账号注册成功，但本地功能服务未启动，请重新打开应用或检查本地服务",
+      "loginFailed": "登录失败，请检查邮箱和密码",
+      "mailNotConfigured": "验证码邮件服务未配置",
+      "mailSendFailed": "验证码发送失败，请稍后重试",
+      "memberDisabled": "当前账号或设备已被此工作台禁用",
+      "network": "网络连接失败，请检查当前工作台服务",
+      "offlineDisabled": "当前工作台未开放离线加入",
+      "offlineSessionFailed": "离线会话创建失败",
+      "offlineUnavailable": "离线使用入口不可用",
+      "passwordResetExpired": "密码重置验证码已过期，请重新获取",
+      "passwordResetInvalid": "密码重置验证码无效或已过期，请重新获取",
+      "passwordResetLocked": "密码重置尝试次数过多，请稍后再试",
+      "passwordRequired": "请输入密码",
+      "registerCodeSendFailed": "发送注册验证码失败，请稍后重试",
+      "registerFailed": "注册失败，请稍后重试",
+      "registerInvalid": "请输入邮箱、验证码和至少 8 位密码",
+      "resetCodeSendFailed": "发送重置密码验证码失败，请稍后重试",
+      "resetPasswordFailed": "密码重置失败，请稍后重试",
+      "profileUpdateFailed": "个人资料更新失败，请稍后重试",
+      "sendCodeFailed": "验证码发送失败，请稍后重试",
+      "sessionInvalid": "登录会话已失效，请重新登录",
+      "tokenInvalid": "登录状态已过期，请重新登录",
+      "userInfoFailed": "无法获取用户信息，请检查服务器连接",
+      "usernameExists": "用户名已被使用",
+      "verificationExpired": "验证码已过期，请重新获取",
+      "verificationInvalid": "验证码无效或已过期",
+      "verificationLocked": "验证码尝试次数过多，请稍后再试",
+      "workspaceForbidden": "当前账号无权访问该工作台"
+    }
   },
   "workspaceShell": {
     "workspaceLabel": "当前工作台",
@@ -169,6 +226,7 @@
         "actions": {
           "newChat": "新建聊天",
           "search": "搜索聊天",
+          "image": "图片",
           "history": "查看历史",
           "plugins": "插件",
           "automations": "自动化"
@@ -280,11 +338,89 @@
         "followup": "如需查看详细列表或筛选指定任务，请告诉我。"
       }
     },
+    "offline": {
+      "title": "联网登录后使用 AI 功能",
+      "description": "当前是离线免登录模式，AI 对话、翻译和图片生成需要联网登录后才能使用。",
+      "login": "去登录"
+    },
+    "modelUnavailable": {
+      "eyebrow": "AI 模型未启用",
+      "title": "开通通用 AI 或配置自有模型",
+      "description": "当前没有可用模型，开通通用 AI 后可直接使用对话、翻译和图片生成；也可以在设置中启用自有 Provider。",
+      "subscribe": "开通通用 AI",
+      "configure": "配置自有模型"
+    },
+    "quota": {
+      "label": "今日额度",
+      "exceeded": "{{label}}今日额度已用完（上限 {{limit}}）"
+    },
+    "imageHome": {
+      "title": "图片",
+      "placeholder": "描述新图片",
+      "addPhoto": "添加照片",
+      "generatedTitle": "生成图片",
+      "previousExamples": "上一组示例",
+      "nextExamples": "下一组示例",
+      "mineTitle": "我的图片",
+      "emptyMine": "暂无生成图片",
+      "loadMineFailed": "加载图片失败",
+      "presets": {
+        "cityMap": {
+          "label": "手绘城市地图",
+          "prompt": "生成一张手绘水彩风格的「西安」城市地图，包含当地特色美食、地标建筑及城市特色。"
+        },
+        "aiGlasses": {
+          "label": "产品拆解",
+          "prompt": "生成一张 AI 眼镜的爆炸视图，包含每个组件的名称以及这款产品的几大核心卖点。"
+        },
+        "rag": {
+          "label": "技术详解图",
+          "prompt": "帮我生成一张 RAG 技术的详细讲解图，要求结构清晰、层级明确、中文排版可读。"
+        },
+        "naturePoster": {
+          "label": "自然科普海报",
+          "prompt": "生成一张 Apple keynote 风格的 9:16 竖版自然科普海报，纯白背景、主体动物极度放大、底部四列极简科普信息。"
+        },
+        "redPortrait": {
+          "label": "红妆人像",
+          "prompt": "生成一张异质感 OC 红妆女子画面，人物位于彼岸花丛中，画面有强张力和古典诗词意境。"
+        },
+        "mathInfographic": {
+          "label": "数学信息图",
+          "prompt": "创建一张数学概念可视化信息图，像高质量课堂讲义结合手绘教育海报，清晰解释概念、直觉和使用场景。"
+        },
+        "seasonalPackaging": {
+          "label": "四季包装",
+          "prompt": "生成一个 2x2 四季 Campaign 宫格，同一产品包装在四个季节品牌世界中展示，保持产品轮廓一致但色彩和场景不同。"
+        },
+        "fashionCover": {
+          "label": "时尚封面",
+          "prompt": "生成一张高定时尚杂志封面，近景人像、夏季高级成衣、奢华棚拍光影和精致杂志标题排版。"
+        },
+        "streetwearCampaign": {
+          "label": "街头 Campaign",
+          "prompt": "为 NOIR 街头服饰品牌生成一张 1:1 高端写实 Campaign 海报，主角是一件 oversized hoodie，湿润水泥地、低调烟雾和强烈街头质感。"
+        },
+        "paperPoster": {
+          "label": "撕纸电影海报",
+          "prompt": "生成一张法新浪潮气质的竖版电影海报，旧纸、撕纸边缘、杂志拼贴、半调纹理和红蓝黄黑的手工印刷感。"
+        },
+        "embroideryBirds": {
+          "label": "立体刺绣",
+          "prompt": "生成精致立体刺绣风插画，数只小鸟停在蜿蜒花枝上，奶白底色、细腻丝线质感、柔和光影和充足留白。"
+        },
+        "actionSheet": {
+          "label": "动作分解表",
+          "prompt": "生成一张 4×4 动作分解参考表，白底灰阶 3D 角色，16 个面板展示连续动作、编号、箭头和技术说明。"
+        }
+      }
+    },
     "chat": {
       "title": "AI 助手",
       "subtitle": "会话历史、流式输出和图片生成",
       "newChat": "新建聊天",
       "settings": "模型设置",
+      "generalAi": "通用 AI",
       "noHistory": "暂无会话",
       "noModel": "未选择模型",
       "renamePlaceholder": "输入会话名称",
@@ -298,6 +434,8 @@
       "imagePlaceholder": "描述要生成的图片",
       "thinking": "正在生成回复...",
       "generatingImage": "正在生成图片...",
+      "elapsed": "已用时 {{time}}",
+      "elapsedTotal": "共用时 {{time}}",
       "running": "正在运行",
       "imageGenerated": "图片已生成",
       "streamFailed": "生成失败",
@@ -370,6 +508,7 @@
       "deleteConfirmContent": "删除后，这张历史图片会从当前会话中移除。"
     },
     "imageEditor": {
+      "title": "编辑图片",
       "loading": "正在载入图片...",
       "loadFailed": "图片载入失败",
       "finish": "完成并添加",
@@ -386,7 +525,9 @@
         "select": "选择",
         "arrow": "箭头",
         "line": "直线",
+        "freehand": "自由线",
         "circle": "画圆",
+        "rectangle": "矩形",
         "text": "文字",
         "number": "序号"
       }
@@ -549,6 +690,8 @@
         "expand": "展开",
         "collapse": "收缩",
         "forward": "前进",
+        "resizePanes": "拖拽调整面板宽度",
+        "resizeLanPanes": "拖拽调整面板宽度，双击恢复等宽",
         "up": "上级目录"
       },
       "statusHint": {
@@ -843,6 +986,9 @@
         "download": "下载",
         "uploadTask": "正在上传 {{name}} 到远程主机",
         "downloadTask": "下载 {{name}} 从远程主机",
+        "preparing": "准备中",
+        "preparingUploadSummary": "正在准备上传 {{count}} 个文件...",
+        "preparingDownloadSummary": "正在准备下载 {{count}} 个文件...",
         "currentUploadSummary": "正在上传 {{count}} 个文件到远端...",
         "currentDownloadSummary": "正在下载 {{count}} 个文件到本地...",
         "cancelTransfer": "取消传输",
@@ -878,6 +1024,7 @@
         "testFailed": "测试连接失败：{{message}}",
         "saved": "配置已保存",
         "queueCreated": "已加入传输队列",
+        "queueFailed": "加入传输队列失败",
         "selectEntryFirst": "请先选择条目",
         "openLocalFailed": "打开本地目录或文件失败",
         "revealLocalFailed": "定位本地文件失败",
@@ -906,11 +1053,22 @@
         "renameFailed": "重命名失败",
         "droppedPathUnavailable": "{{count}} 个拖入条目无法读取本地路径，已跳过",
         "confirmDelete": "确定删除选中的 {{count}} 个条目吗？",
+        "deleteFailed": "删除失败",
         "confirmRemoteDeleteTitle": "确认删除远端共享文件",
         "confirmRemoteDelete": "远端文件属于共享目录，删除后会影响其他用户。确定删除选中的 {{count}} 个条目吗？",
+        "confirmRemoteDeleteKeyword": "删除",
+        "confirmRemoteDeleteInstruction": "请输入“{{keyword}}”后才能确认删除。",
+        "confirmRemoteDeleteInputLabel": "删除确认文本",
+        "confirmRemoteDeletePlaceholder": "输入 {{keyword}}",
         "confirmRemoteMoveTitle": "确认移动远端共享文件",
         "confirmRemoteMove": "远端文件属于共享目录，移动后会影响其他用户的访问路径。确定移动选中的 {{count}} 个条目吗？",
         "noHost": "未填写地址"
+      },
+      "quota": {
+        "upload": "上传",
+        "download": "下载",
+        "exceeded": "{{label}}额度不足：需要 {{need}} 个文件，今日剩余 {{remaining}} 个",
+        "cloudExceeded": "云端文件传输额度不足，无法加入队列"
       },
       "empty": {
         "title": "文件助手",
@@ -941,9 +1099,11 @@
     "sidebar": {
       "appearance": "外观与语言",
       "workspace": "工作台",
+      "subscription": "订阅",
       "ai": "AI 模型",
       "serverEntry": "服务器入口",
       "app": "应用",
+      "license": "授权",
       "data": "数据",
       "storage": "存储",
       "agents": "Agents"
@@ -1017,6 +1177,60 @@
         "testFailed": "连接失败：{{message}}",
         "testRequestFailed": "测试连接失败"
       },
+      "lanMembers": {
+        "title": "局域网工作台成员",
+        "description": "管理加入申请、成员状态和一次性展示的连接信息。",
+        "generate": "生成连接信息",
+        "shareTitle": "发送给成员的连接信息",
+        "shareHint": "把连接地址、端口和邀请码一起发给成员，对方在登录页加入工作台中填写后即可进入。",
+        "copyShare": "复制连接信息",
+        "chooseAddress": "选择要发送的局域网地址",
+        "connectionUrl": "连接地址",
+        "port": "端口",
+        "invitationCode": "邀请码",
+        "pendingRequests": "待审批申请",
+        "noPendingRequests": "暂无待审批申请",
+        "joinedMembers": "已加入成员",
+        "approve": "批准",
+        "reject": "拒绝",
+        "disable": "停用",
+        "enable": "启用",
+        "shareText": "秋割助手局域网工作台连接信息\n连接地址：{{url}}\n地址：{{host}}\n端口：{{port}}\n邀请码：{{code}}\n\n在登录页打开加入工作台，填写连接地址和邀请码后登录、注册或离线使用，即可进入该工作台。",
+        "messages": {
+          "generated": "已生成新的工作台连接信息",
+          "generateFailed": "生成工作台连接信息失败",
+          "copied": "连接信息已复制",
+          "copyFailed": "复制连接信息失败",
+          "approved": "已批准加入申请",
+          "rejected": "已拒绝加入申请",
+          "disabled": "成员已停用",
+          "enabled": "成员已启用"
+        }
+      },
+      "joinShared": {
+        "title": "加入共享工作台",
+        "description": "登录后填写管理员发送的连接地址和邀请码，申请加入局域网工作台。",
+        "authDescription": "填写管理员发送的连接地址和邀请码，随后登录、注册或离线使用即可进入该工作台。",
+        "cloudOnly": "在线账号",
+        "authOnly": "登录前",
+        "connectionUrl": "连接地址",
+        "connectionPlaceholder": "例如 192.168.1.227:8008",
+        "invitationCode": "工作台邀请码",
+        "invitationPlaceholder": "填写邀请码",
+        "name": "共享工作台",
+        "submit": "申请加入",
+        "prepareSubmit": "确认加入",
+        "messages": {
+          "loginRequired": "请先登录在线账号",
+          "invalidUrl": "请输入有效的连接地址和端口",
+          "codeRequired": "请输入工作台邀请码",
+          "invalidCode": "邀请码无效，请确认后重试",
+          "pending": "加入申请已提交，等待管理员审批",
+          "joined": "已加入并切换到共享工作台",
+          "prepared": "已选择共享工作台，请继续登录、注册或离线使用",
+          "failed": "加入共享工作台失败"
+        }
+      },
       "icons": {
         "desktop": "桌面",
         "global": "全球",
@@ -1067,6 +1281,21 @@
       "licenseDescription": "查看当前激活码、模块状态与切换记录",
       "open": "打开"
     },
+    "license": {
+      "title": "授权",
+      "subtitle": "管理本机邀请码与模块包。",
+      "currentPackage": "当前模块包",
+      "currentInvitationCode": "当前邀请码",
+      "freePackage": "免费",
+      "notEntered": "未录入",
+      "loading": "加载中...",
+      "activateTitle": "切换模块包",
+      "invitationPlaceholder": "输入 12 位邀请码",
+      "activate": "激活并切换模块",
+      "fullManagement": "完整授权维护",
+      "fullManagementDescription": "查看激活历史、模块状态并重新同步",
+      "openFullManagement": "打开维护页"
+    },
     "storage": {
       "title": "存储",
       "subtitle": "配置本机和共享文件存储位置。",
@@ -1075,6 +1304,52 @@
       "defaultStoragePath": "使用系统默认路径",
       "selectDirectory": "选择目录",
       "serverEntry": "服务器入口"
+    },
+    "subscription": {
+      "title": "订阅",
+      "subtitle": "通用 AI 权益免费赠送",
+      "currentStatus": "当前状态",
+      "inactive": "未开通",
+      "active": "已生效",
+      "monthly": "月付",
+      "yearly": "年付",
+      "monthUnit": "月",
+      "yearUnit": "年",
+      "longTerm": "长期有效",
+      "inactiveDescription": "订阅用户可直接使用通用 AI。",
+      "planDescription": "通用 AI、对话、翻译和图片生成使用同一权益。",
+      "expiresAt": "有效期至 {{date}}",
+      "subscribe": "立即开通",
+      "renew": "续费",
+      "cancel": "取消订阅",
+      "freeGift": "免费赠送",
+      "freeGiftNotice": "当前权益为免费赠送，可直接开通使用",
+      "freeGiftNoticeActive": "当前权益为免费赠送，可直接使用全部通用 AI 功能",
+      "originalPrice": "原价 {{price}}/月",
+      "benefitsTitle": "权益概览",
+      "mockPaymentNotice": "临时支付模式：点击后后台直接假设支付完成",
+      "plans": {
+        "monthly": "通用 AI 月付",
+        "yearly": "通用 AI 年度订阅"
+      },
+      "benefits": {
+        "chat": "AI 对话",
+        "translation": "翻译",
+        "image": "生图"
+      },
+      "confirmCancel": {
+        "title": "取消订阅？",
+        "content": "取消后通用 AI 将立即停止使用，之后可重新订阅。",
+        "confirm": "取消订阅"
+      },
+      "messages": {
+        "loadFailed": "订阅套餐加载失败",
+        "loginRequired": "请先联网登录平台账号",
+        "paymentSuccess": "订阅已生效",
+        "paymentFailed": "订阅支付失败",
+        "cancelSuccess": "订阅已取消",
+        "cancelFailed": "取消订阅失败"
+      }
     },
     "confirmRestore": {
       "title": "确认恢复数据库",
@@ -1115,7 +1390,11 @@
       "selectDirectoryFailed": "选择目录失败",
       "storageAdminOnly": "只有管理员可以修改共享存储根目录",
       "storagePathSaved": "共享存储根目录已应用",
-      "applyStorageRootFailed": "应用共享存储根目录失败"
+      "applyStorageRootFailed": "应用共享存储根目录失败",
+      "loadLocalLicenseFailed": "加载本机授权失败",
+      "invitationCodeInvalid": "邀请码必须是 12 位字母或数字",
+      "localLicenseActivated": "邀请码已激活，模块权限已刷新",
+      "localLicenseActivationFailed": "激活邀请码失败"
     },
     "agents": {
       "title": "Agents",
@@ -1167,6 +1446,41 @@
   "profileInformation": "个人资料信息",
   "profilePage": {
     "accountTier": "账号档位",
+    "personalInfo": "个人信息",
+    "notSet": "未设置",
+    "benefits": {
+      "aiAssistant": "AI 助手基础功能",
+      "dailyQuota": "每日基础额度",
+      "responseSpeed": "标准响应速度",
+      "viewGift": "查看赠送权益"
+    },
+    "subscription": {
+      "title": "通用 AI 订阅",
+      "inactiveStatus": "未订阅",
+      "offlineStatus": "离线模式",
+      "inactiveDescription": "订阅后 AI 对话、翻译和图片生成会统一使用通用 AI。",
+      "offlineDescription": "离线免登录不会请求订阅状态，联网登录后可使用 AI 功能。",
+      "expiresAt": "有效期至 {{date}}",
+      "longTerm": "长期有效",
+      "subscribe": "购买订阅",
+      "renew": "续费订阅",
+      "onlineLogin": "联网登录"
+    },
+    "avatar": {
+      "invalidFile": "请上传小于 2MB 的 JPG、PNG 或 WebP 图片"
+    },
+    "emailChange": {
+      "action": "修改邮箱",
+      "confirm": "确认修改",
+      "newEmail": "新邮箱",
+      "required": "请输入新邮箱和验证码",
+      "title": "修改邮箱",
+      "updated": "邮箱已更新"
+    },
+    "password": {
+      "hint": "密码需包含 8-20 位字符，至少包含字母、数字和特殊字符",
+      "required": "请输入验证码和新密码"
+    },
     "tierDescriptions": {
       "free": "免费档适合轻量使用，保留基础工作台与常规业务能力。",
       "plus": "PLUS 档面向进阶团队，提供更完整的模块覆盖与更高效的协作体验。",
@@ -1183,6 +1497,7 @@
   "saveChanges": "保存更改",
   "invalidEmail": "请输入有效的邮箱地址",
   "emailRequired": "请输入邮箱地址",
+  "usernameRequired": "请输入用户名",
   "profileUpdated": "个人资料已更新",
   "profileUpdateFailed": "个人资料更新失败",
   "onlyJpgPngAllowed": "只能上传JPG/PNG格式的图片",
@@ -1233,7 +1548,8 @@
       "manage": "管理",
       "update": "更新",
       "copy": "复制",
-      "paste": "粘贴"
+      "paste": "粘贴",
+      "clear": "清除"
     },
     "empty": {
       "noData": "暂无数据",
@@ -1730,6 +2046,12 @@
     },
     "messages": {
       "attachmentsTextOnly": "当前仅翻译文本，附件已保留在会话中"
+    },
+    "offline": {
+      "title": "联网登录后使用翻译",
+      "description": "当前是离线免登录模式，翻译需要联网登录后才能使用。",
+      "logout": "退出离线模式",
+      "error": "当前是离线免登录模式，请联网登录后使用翻译。"
     },
     "errors": {
       "modelRequired": "请先配置可用的翻译模型",
