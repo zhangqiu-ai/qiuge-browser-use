@@ -50,6 +50,7 @@
     "showPassword": "显示密码",
     "hidePassword": "隐藏密码",
     "workspaceJoin": {
+      "open": "加入工作台",
       "readyTitle": "已选择共享工作台",
       "readyBadge": "登录后进入",
       "clear": "清除共享工作台"
@@ -689,6 +690,8 @@
         "expand": "展开",
         "collapse": "收缩",
         "forward": "前进",
+        "resizePanes": "拖拽调整面板宽度",
+        "resizeLanPanes": "拖拽调整面板宽度，双击恢复等宽",
         "up": "上级目录"
       },
       "statusHint": {
@@ -1179,7 +1182,7 @@
         "description": "管理加入申请、成员状态和一次性展示的连接信息。",
         "generate": "生成连接信息",
         "shareTitle": "发送给成员的连接信息",
-        "shareHint": "把连接地址、端口和邀请码一起发给成员，对方在登录页工作台管理中填写后即可进入。",
+        "shareHint": "把连接地址、端口和邀请码一起发给成员，对方在登录页加入工作台中填写后即可进入。",
         "copyShare": "复制连接信息",
         "chooseAddress": "选择要发送的局域网地址",
         "connectionUrl": "连接地址",
@@ -1192,7 +1195,7 @@
         "reject": "拒绝",
         "disable": "停用",
         "enable": "启用",
-        "shareText": "秋割助手局域网工作台连接信息\n连接地址：{{url}}\n地址：{{host}}\n端口：{{port}}\n邀请码：{{code}}\n\n在登录页打开工作台管理，填写连接地址和邀请码后登录或注册，即可进入该工作台。",
+        "shareText": "秋割助手局域网工作台连接信息\n连接地址：{{url}}\n地址：{{host}}\n端口：{{port}}\n邀请码：{{code}}\n\n在登录页打开加入工作台，填写连接地址和邀请码后登录、注册或离线使用，即可进入该工作台。",
         "messages": {
           "generated": "已生成新的工作台连接信息",
           "generateFailed": "生成工作台连接信息失败",
@@ -1207,7 +1210,7 @@
       "joinShared": {
         "title": "加入共享工作台",
         "description": "登录后填写管理员发送的连接地址和邀请码，申请加入局域网工作台。",
-        "authDescription": "填写管理员发送的连接地址和邀请码，登录或注册后会直接进入该工作台。",
+        "authDescription": "填写管理员发送的连接地址和邀请码，随后登录、注册或离线使用即可进入该工作台。",
         "cloudOnly": "在线账号",
         "authOnly": "登录前",
         "connectionUrl": "连接地址",
@@ -1216,7 +1219,7 @@
         "invitationPlaceholder": "填写邀请码",
         "name": "共享工作台",
         "submit": "申请加入",
-        "prepareSubmit": "用于登录",
+        "prepareSubmit": "确认加入",
         "messages": {
           "loginRequired": "请先登录在线账号",
           "invalidUrl": "请输入有效的连接地址和端口",
@@ -1224,7 +1227,7 @@
           "invalidCode": "邀请码无效，请确认后重试",
           "pending": "加入申请已提交，等待管理员审批",
           "joined": "已加入并切换到共享工作台",
-          "prepared": "已选择共享工作台，请继续登录或注册",
+          "prepared": "已选择共享工作台，请继续登录、注册或离线使用",
           "failed": "加入共享工作台失败"
         }
       },

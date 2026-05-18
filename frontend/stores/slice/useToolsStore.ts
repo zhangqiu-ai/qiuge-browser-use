@@ -78,16 +78,16 @@ const createDefaultSite = (groupId: string): FileAssistantSite => {
 
 const DEFAULT_FILE_ASSISTANT_COLUMN_WIDTHS: FileAssistantColumnWidthState = {
   local: {
-    name: 240,
-    type: 96,
-    modifiedAt: 184,
-    size: 88,
+    name: 224,
+    type: 64,
+    modifiedAt: 152,
+    size: 84,
   },
   remote: {
-    name: 240,
-    type: 96,
-    modifiedAt: 184,
-    size: 88,
+    name: 224,
+    type: 64,
+    modifiedAt: 152,
+    size: 84,
   },
 };
 

@@ -902,40 +902,106 @@ const Content = ({
     </div>
   );
 
+  const renderJoinSharedWorkspace = () =>
+    showJoinSharedWorkspace ? (
+      <div className="theme-workspace-members space-y-4 p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-[var(--text-primary)]">
+              {t("settingsPage.serverEntry.joinShared.title")}
+            </h2>
+            <p className="mt-1 text-sm text-[var(--text-secondary)]">
+              {t(
+                authEntryMode
+                  ? "settingsPage.serverEntry.joinShared.authDescription"
+                  : "settingsPage.serverEntry.joinShared.description",
+              )}
+            </p>
+          </div>
+          <UiStatusChip>
+            {t(
+              authEntryMode
+                ? "settingsPage.serverEntry.joinShared.authOnly"
+                : "settingsPage.serverEntry.joinShared.cloudOnly",
+            )}
+          </UiStatusChip>
+        </div>
+        <div className="grid gap-3 md:grid-cols-[minmax(0,1.35fr)_minmax(0,0.85fr)]">
+          <ServerEditorInput
+            label={t("settingsPage.serverEntry.joinShared.connectionUrl")}
+            placeholder={t(
+              "settingsPage.serverEntry.joinShared.connectionPlaceholder",
+            )}
+            value={joinConnectionUrl}
+            onValueChange={setJoinConnectionUrl}
+          />
+          <ServerEditorInput
+            label={t("settingsPage.serverEntry.joinShared.invitationCode")}
+            placeholder={t(
+              "settingsPage.serverEntry.joinShared.invitationPlaceholder",
+            )}
+            value={joinInvitationCode}
+            onValueChange={(value) => setJoinInvitationCode(value.toUpperCase())}
+          />
+        </div>
+        <div className="flex justify-end">
+          <UiButton
+            variant="solid"
+            isLoading={joiningWorkspace}
+            onPress={() =>
+              void (authEntryMode
+                ? handlePrepareSharedWorkspaceForAuth()
+                : handleJoinSharedWorkspace())
+            }
+            className="h-9 min-h-9 rounded-[var(--radius-pill)] bg-[var(--text-primary)] px-4 text-[13px] font-semibold text-[var(--surface-1)]"
+          >
+            {t(
+              authEntryMode
+                ? "settingsPage.serverEntry.joinShared.prepareSubmit"
+                : "settingsPage.serverEntry.joinShared.submit",
+            )}
+          </UiButton>
+        </div>
+      </div>
+    ) : null;
+
   return (
     <div className="space-y-5">
-      <div className="flex justify-end">
-        <UiButton
-          variant="solid"
-          startContent={<PlusOutlined />}
-          onPress={() => openCreate()}
-          className="h-9 min-h-9 rounded-[var(--radius-pill)] bg-[var(--text-primary)] px-4 text-[13px] font-semibold text-[var(--surface-1)]"
-        >
-          {t("settingsPage.serverEntry.actions.add")}
-        </UiButton>
-      </div>
+      {!authEntryMode ? (
+        <div className="flex justify-end">
+          <UiButton
+            variant="solid"
+            startContent={<PlusOutlined />}
+            onPress={() => openCreate()}
+            className="h-9 min-h-9 rounded-[var(--radius-pill)] bg-[var(--text-primary)] px-4 text-[13px] font-semibold text-[var(--surface-1)]"
+          >
+            {t("settingsPage.serverEntry.actions.add")}
+          </UiButton>
+        </div>
+      ) : null}
 
-      <div className="space-y-2.5">
-        {orderedProfiles.map((profile) => {
-          const isActive = profile.id === activeServerProfileId;
-          const iconOption = getServerProfileIconOption(
-            profile.iconKey,
-            profile.mode,
-          );
+      {!authEntryMode ? (
+        <div className="space-y-2.5">
+          {orderedProfiles.map((profile) => {
+            const isActive = profile.id === activeServerProfileId;
+            const iconOption = getServerProfileIconOption(
+              profile.iconKey,
+              profile.mode,
+            );
 
-          return (
-            <UiCard
-              key={profile.id}
-              className={`theme-server-profile-card p-4 ${
-                isActive ? "is-active" : ""
-              } ${!isActive ? "is-inactive" : ""}`}
-              style={
-                getServerProfileIconStyle(
-                  profile.iconKey,
-                  profile.mode,
-                ) as CSSProperties
-              }
-            >
+            return (
+              <UiCard
+                key={profile.id}
+                className={`theme-server-profile-card p-4 ${
+                  isActive ? "is-active" : ""
+                } ${!isActive ? "is-inactive" : ""}`}
+                style={
+                  getServerProfileIconStyle(
+                    profile.iconKey,
+                    profile.mode,
+                  ) as CSSProperties
+                }
+              >
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex min-w-0 items-center gap-3">
                   <div className="theme-server-profile-card__icon">
@@ -1026,71 +1092,10 @@ const Content = ({
             </UiCard>
           );
         })}
-      </div>
-
-      {showJoinSharedWorkspace ? (
-        <div className="theme-workspace-members space-y-4 p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h2 className="text-base font-semibold text-[var(--text-primary)]">
-                {t("settingsPage.serverEntry.joinShared.title")}
-              </h2>
-              <p className="mt-1 text-sm text-[var(--text-secondary)]">
-                {t(
-                  authEntryMode
-                    ? "settingsPage.serverEntry.joinShared.authDescription"
-                    : "settingsPage.serverEntry.joinShared.description",
-                )}
-              </p>
-            </div>
-            <UiStatusChip>
-              {t(
-                authEntryMode
-                  ? "settingsPage.serverEntry.joinShared.authOnly"
-                  : "settingsPage.serverEntry.joinShared.cloudOnly",
-              )}
-            </UiStatusChip>
-          </div>
-          <div className="grid gap-3 md:grid-cols-[minmax(0,1.35fr)_minmax(0,0.85fr)]">
-            <ServerEditorInput
-              label={t("settingsPage.serverEntry.joinShared.connectionUrl")}
-              placeholder={t(
-                "settingsPage.serverEntry.joinShared.connectionPlaceholder",
-              )}
-              value={joinConnectionUrl}
-              onValueChange={setJoinConnectionUrl}
-            />
-            <ServerEditorInput
-              label={t("settingsPage.serverEntry.joinShared.invitationCode")}
-              placeholder={t(
-                "settingsPage.serverEntry.joinShared.invitationPlaceholder",
-              )}
-              value={joinInvitationCode}
-              onValueChange={(value) =>
-                setJoinInvitationCode(value.toUpperCase())
-              }
-            />
-          </div>
-          <div className="flex justify-end">
-            <UiButton
-              variant="solid"
-              isLoading={joiningWorkspace}
-              onPress={() =>
-                void (authEntryMode
-                  ? handlePrepareSharedWorkspaceForAuth()
-                  : handleJoinSharedWorkspace())
-              }
-              className="h-9 min-h-9 rounded-[var(--radius-pill)] bg-[var(--text-primary)] px-4 text-[13px] font-semibold text-[var(--surface-1)]"
-            >
-              {t(
-                authEntryMode
-                  ? "settingsPage.serverEntry.joinShared.prepareSubmit"
-                  : "settingsPage.serverEntry.joinShared.submit",
-              )}
-            </UiButton>
-          </div>
         </div>
       ) : null}
+
+      {renderJoinSharedWorkspace()}
 
       <UiModal
         isOpen={lanWorkspaceModal === "share"}
@@ -1527,7 +1532,13 @@ export const BackendServerSettings = ({
       title={
         <div className="flex items-center gap-2">
           <SettingOutlined />
-          <span>{t("settingsPage.workspace.title")}</span>
+          <span>
+            {t(
+              authEntryMode
+                ? "settingsPage.serverEntry.joinShared.title"
+                : "settingsPage.workspace.title",
+            )}
+          </span>
         </div>
       }
       size="5xl"

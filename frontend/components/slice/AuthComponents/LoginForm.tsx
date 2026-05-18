@@ -119,7 +119,7 @@ export const LoginForm = ({
   const handleOfflineLogin = async () => {
     setOfflineLoading(true);
     try {
-      await loginOffline();
+      await loginOffline(pendingWorkspaceJoin?.invitationCode);
     } finally {
       setOfflineLoading(false);
     }
@@ -243,7 +243,7 @@ export const LoginForm = ({
               onPress={() => setShowServerSettings(true)}
               className="h-8 px-1 text-[var(--text-secondary)]"
             >
-              工作台管理
+              {t("auth.workspaceJoin.open")}
             </UiButton>
           </div>
         </div>

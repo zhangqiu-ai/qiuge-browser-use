@@ -82,6 +82,7 @@ import type {
   FileAssistantConnectionResult,
   FileAssistantGroup,
   FileAssistantQuotaContext,
+  FileAssistantColumnWidths,
   FileAssistantTransferQuotaSnapshot,
   FileAssistantSite,
   FileEntryKind,
@@ -165,10 +166,85 @@ const FILE_TABLE_COLUMN_LIMITS: Record<
   FileAssistantColumnKey,
   { min: number; max: number }
 > = {
-  name: { min: 180, max: 720 },
-  type: { min: 76, max: 160 },
-  modifiedAt: { min: 148, max: 280 },
-  size: { min: 72, max: 160 },
+  name: { min: 160, max: 720 },
+  type: { min: 56, max: 96 },
+  modifiedAt: { min: 132, max: 220 },
+  size: { min: 76, max: 120 },
+};
+
+const FILE_TABLE_COLUMN_SHRINK_PRIORITY: FileAssistantColumnKey[] = [
+  "type",
+  "modifiedAt",
+  "name",
+  "size",
+];
+
+const FILE_TABLE_COLUMN_GROW_PRIORITY: FileAssistantColumnKey[] = [
+  "name",
+  "modifiedAt",
+  "size",
+  "type",
+];
+
+const getFileTableWidthTotal = (widths: FileAssistantColumnWidths) =>
+  FILE_TABLE_COLUMNS.reduce((total, column) => total + widths[column], 0);
+
+const clampFileTableColumnWidth = (
+  column: FileAssistantColumnKey,
+  width: number,
+) => {
+  const limits = FILE_TABLE_COLUMN_LIMITS[column];
+  return Math.min(limits.max, Math.max(limits.min, width));
+};
+
+const getAdaptiveFileTableColumnWidths = (
+  preferredWidths: FileAssistantColumnWidths,
+  availableWidth: number,
+): FileAssistantColumnWidths => {
+  const widths = FILE_TABLE_COLUMNS.reduce(
+    (nextWidths, column) => ({
+      ...nextWidths,
+      [column]: clampFileTableColumnWidth(column, preferredWidths[column]),
+    }),
+    {} as FileAssistantColumnWidths,
+  );
+
+  if (!Number.isFinite(availableWidth) || availableWidth <= 0) {
+    return widths;
+  }
+
+  const minTotal = FILE_TABLE_COLUMNS.reduce(
+    (total, column) => total + FILE_TABLE_COLUMN_LIMITS[column].min,
+    0,
+  );
+  const targetWidth = Math.max(minTotal, Math.floor(availableWidth));
+  let delta = getFileTableWidthTotal(widths) - targetWidth;
+
+  if (delta > 0) {
+    for (const column of FILE_TABLE_COLUMN_SHRINK_PRIORITY) {
+      const shrinkBy = Math.min(
+        delta,
+        widths[column] - FILE_TABLE_COLUMN_LIMITS[column].min,
+      );
+      widths[column] -= shrinkBy;
+      delta -= shrinkBy;
+      if (delta <= 0) break;
+    }
+    return widths;
+  }
+
+  delta = targetWidth - getFileTableWidthTotal(widths);
+  for (const column of FILE_TABLE_COLUMN_GROW_PRIORITY) {
+    const growBy = Math.min(
+      delta,
+      FILE_TABLE_COLUMN_LIMITS[column].max - widths[column],
+    );
+    widths[column] += growBy;
+    delta -= growBy;
+    if (delta <= 0) break;
+  }
+
+  return widths;
 };
 
 const LOCAL_PANEL_AUTO_REFRESH_INTERVAL_MS = 4000;
@@ -1458,6 +1534,16 @@ export const Tools = () => {
     local: { column: "name", direction: "asc" },
     remote: { column: "name", direction: "asc" },
   });
+  const [filePanelBodyWidths, setFilePanelBodyWidths] = useState<
+    Record<FilePanelKey, number>
+  >({
+    local: 0,
+    remote: 0,
+  });
+  const [resizingFileColumn, setResizingFileColumn] = useState<{
+    target: FilePanelKey;
+    column: FileAssistantColumnKey;
+  } | null>(null);
   const [selectedLocalEntries, setSelectedLocalEntries] = useState<
     LocalEntry[]
   >([]);
@@ -2211,14 +2297,6 @@ export const Tools = () => {
     [],
   );
 
-  const clampColumnWidth = useCallback(
-    (column: FileAssistantColumnKey, width: number) => {
-      const limits = FILE_TABLE_COLUMN_LIMITS[column];
-      return Math.min(limits.max, Math.max(limits.min, width));
-    },
-    [],
-  );
-
   const handleFavoritesResizeStart = useCallback(
     (event: MouseEvent<HTMLDivElement>) => {
       event.preventDefault();
@@ -2281,6 +2359,15 @@ export const Tools = () => {
       window.addEventListener("mouseup", handleMouseUp);
     },
     [clampLanPaneRatio, setLanAssistantPaneRatio],
+  );
+
+  const handleLanResizeReset = useCallback(
+    (event: MouseEvent<HTMLDivElement>) => {
+      event.preventDefault();
+      event.stopPropagation();
+      setLanAssistantPaneRatio(0.5);
+    },
+    [setLanAssistantPaneRatio],
   );
 
   const favoriteWorkspaceStyle = useMemo(
@@ -2509,20 +2596,78 @@ export const Tools = () => {
     }
   }, [isWindowsPlatform, loadLocalDrives]);
 
+  useEffect(() => {
+    const updatePanelWidth = (
+      target: FilePanelKey,
+      node: HTMLDivElement | null,
+    ) => {
+      if (!node) return;
+      const nextWidth = Math.floor(node.clientWidth);
+      setFilePanelBodyWidths((current) =>
+        current[target] === nextWidth
+          ? current
+          : { ...current, [target]: nextWidth },
+      );
+    };
+
+    const observer =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver((entries) => {
+            setFilePanelBodyWidths((current) => {
+              let next = current;
+
+              for (const entry of entries) {
+                const target = (entry.target as HTMLElement).dataset
+                  .filePanelTarget as FilePanelKey | undefined;
+                if (!target) continue;
+
+                const nextWidth = Math.floor(entry.contentRect.width);
+                if (current[target] === nextWidth) continue;
+
+                if (next === current) {
+                  next = { ...current };
+                }
+                next[target] = nextWidth;
+              }
+
+              return next;
+            });
+          });
+
+    const panels: Array<[FilePanelKey, HTMLDivElement | null]> = [
+      ["local", localPanelBodyRef.current],
+      ["remote", remotePanelBodyRef.current],
+    ];
+
+    panels.forEach(([target, node]) => {
+      if (!node) return;
+      node.dataset.filePanelTarget = target;
+      updatePanelWidth(target, node);
+      if (observer) {
+        observer.observe(node);
+      }
+    });
+
+    return () => observer?.disconnect();
+  }, [activeTool]);
+
   const handleColumnResizeStart = useCallback(
     (
       target: "local" | "remote",
       column: FileAssistantColumnKey,
       event: MouseEvent<HTMLSpanElement>,
+      currentWidth: number,
     ) => {
       event.preventDefault();
       event.stopPropagation();
+      setResizingFileColumn({ target, column });
 
       const startX = event.clientX;
-      const startWidth = fileAssistantColumnWidths[target][column];
+      const startWidth = currentWidth;
 
       const handleMouseMove = (moveEvent: globalThis.MouseEvent) => {
-        const nextWidth = clampColumnWidth(
+        const nextWidth = clampFileTableColumnWidth(
           column,
           startWidth + (moveEvent.clientX - startX),
         );
@@ -2530,6 +2675,7 @@ export const Tools = () => {
       };
 
       const handleMouseUp = () => {
+        setResizingFileColumn(null);
         window.removeEventListener("mousemove", handleMouseMove);
         window.removeEventListener("mouseup", handleMouseUp);
       };
@@ -2537,7 +2683,7 @@ export const Tools = () => {
       window.addEventListener("mousemove", handleMouseMove);
       window.addEventListener("mouseup", handleMouseUp);
     },
-    [clampColumnWidth, fileAssistantColumnWidths, setFileAssistantColumnWidth],
+    [setFileAssistantColumnWidth],
   );
 
   const handleFilePanelSort = useCallback(
@@ -7583,11 +7729,11 @@ export const Tools = () => {
         ? getLocalPathSegments(currentPath)
         : getRemotePathSegments(currentPath)
       : [];
-    const columnWidths = fileAssistantColumnWidths[target];
-    const tableMinWidth = FILE_TABLE_COLUMNS.reduce(
-      (total, column) => total + columnWidths[column],
-      0,
+    const columnWidths = getAdaptiveFileTableColumnWidths(
+      fileAssistantColumnWidths[target],
+      filePanelBodyWidths[target],
     );
+    const tableMinWidth = getFileTableWidthTotal(columnWidths);
     const scrollAreaActive = Boolean(activeScrollAreas[target]);
     const shouldShowPathMenu = openPathMenuTarget === target;
     const isPathHovered = hoveredPathTarget === target;
@@ -7833,7 +7979,12 @@ export const Tools = () => {
                 {FILE_TABLE_COLUMNS.map((column) => (
                   <th
                     key={column}
-                    className={`tools-proto-table__head tools-proto-table__head--${column}`}
+                    className={`tools-proto-table__head tools-proto-table__head--${column} ${
+                      resizingFileColumn?.target === target &&
+                      resizingFileColumn.column === column
+                        ? "is-resizing"
+                        : ""
+                    }`}
                     aria-sort={
                       currentSort.column === column
                         ? currentSort.direction === "asc"
@@ -7864,7 +8015,12 @@ export const Tools = () => {
                       <span
                         className="tools-proto-table__resizer"
                         onMouseDown={(event) =>
-                          handleColumnResizeStart(target, column, event)
+                          handleColumnResizeStart(
+                            target,
+                            column,
+                            event,
+                            columnWidths[column],
+                          )
                         }
                       />
                     </div>
@@ -9466,7 +9622,10 @@ export const Tools = () => {
                 isDraggingFavoritesResizer ? "is-dragging" : ""
               } ${expandedPane ? "is-hidden" : ""}`}
               onMouseDown={handleFavoritesResizeStart}
-              aria-hidden="true"
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={t("tools.fileAssistant.paneActions.resizePanes")}
+              title={t("tools.fileAssistant.paneActions.resizePanes")}
             />
             {renderFavoritesPanel()}
           </div>
@@ -9592,7 +9751,11 @@ export const Tools = () => {
                 isDraggingLanResizer ? "is-dragging" : ""
               } ${expandedPane ? "is-hidden" : ""}`}
               onMouseDown={handleLanResizeStart}
-              aria-hidden="true"
+              onDoubleClick={handleLanResizeReset}
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={t("tools.fileAssistant.paneActions.resizeLanPanes")}
+              title={t("tools.fileAssistant.paneActions.resizeLanPanes")}
             />
 
             {renderFilePanel({

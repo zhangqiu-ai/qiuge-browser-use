@@ -697,8 +697,13 @@ export class AuthRoutes {
       const offlineAccountId = this.lanWorkspaceService.getOfflineAccountId(
         joinContext.deviceKey,
       );
-      const offlineWorkspaceId = "local-offline-workspace";
-      const offlineMembershipId = `local-offline-membership-${normalizedDeviceKey.slice(0, 24)}`;
+      const workspaceIdentity =
+        await this.lanWorkspaceService.ensureWorkspaceIdentity();
+      const offlineWorkspaceId =
+        workspaceIdentity.workspace_instance_id || "local-offline-workspace";
+      const offlineMembershipId =
+        offlineMember?.id ||
+        `local-offline-membership-${normalizedDeviceKey.slice(0, 24)}`;
       const offlineEmail = `offline+${normalizedDeviceKey}@qiuge.local`;
       const offlineUsername = `offline-${normalizedDeviceKey.slice(0, 24)}`;
       const offlineRoleKey = String(offlineMember?.role_key || "member");
@@ -773,8 +778,8 @@ export class AuthRoutes {
             },
             workspace: {
               id: offlineWorkspaceId,
-              name: "离线工作台",
-              workspaceKey: "offline",
+              name: workspaceIdentity.name || "离线工作台",
+              workspaceKey: workspaceIdentity.workspace_instance_id || "offline",
               status: "active",
             },
           }),
@@ -798,8 +803,8 @@ export class AuthRoutes {
             },
             workspace: {
               id: offlineWorkspaceId,
-              name: "离线工作台",
-              workspaceKey: "offline",
+              name: workspaceIdentity.name || "离线工作台",
+              workspaceKey: workspaceIdentity.workspace_instance_id || "offline",
               status: "active",
             },
           }),

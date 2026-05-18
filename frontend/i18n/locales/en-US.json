@@ -50,6 +50,7 @@
     "showPassword": "Show password",
     "hidePassword": "Hide password",
     "workspaceJoin": {
+      "open": "Join Workspace",
       "readyTitle": "Shared workspace selected",
       "readyBadge": "Enter after sign-in",
       "clear": "Clear shared workspace"
@@ -689,6 +690,8 @@
         "expand": "Expand",
         "collapse": "Collapse",
         "forward": "Forward",
+        "resizePanes": "Drag to resize panes",
+        "resizeLanPanes": "Drag to resize panes. Double-click for equal widths.",
         "up": "Up"
       },
       "statusHint": {
@@ -1179,7 +1182,7 @@
         "description": "Manage join requests, member status, and one-time connection details.",
         "generate": "Generate Connection Info",
         "shareTitle": "Connection details for members",
-        "shareHint": "Send the connection URL, port, and invitation code together. Members enter them in Workspace Management on the sign-in page to get in.",
+        "shareHint": "Send the connection URL, port, and invitation code together. Members enter them in Join Workspace on the sign-in page to get in.",
         "copyShare": "Copy Connection Info",
         "chooseAddress": "Choose the LAN address to share",
         "connectionUrl": "Connection URL",
@@ -1192,7 +1195,7 @@
         "reject": "Reject",
         "disable": "Disable",
         "enable": "Enable",
-        "shareText": "QiuGe Helper LAN workspace connection details\nConnection URL: {{url}}\nAddress: {{host}}\nPort: {{port}}\nInvitation code: {{code}}\n\nOn the sign-in page, open Workspace Management, enter the connection URL and invitation code, then sign in or register to enter this workspace.",
+        "shareText": "QiuGe Helper LAN workspace connection details\nConnection URL: {{url}}\nAddress: {{host}}\nPort: {{port}}\nInvitation code: {{code}}\n\nOn the sign-in page, open Join Workspace, enter the connection URL and invitation code, then sign in, register, or use offline mode to enter this workspace.",
         "messages": {
           "generated": "Workspace connection details generated",
           "generateFailed": "Failed to generate workspace connection details",
@@ -1207,7 +1210,7 @@
       "joinShared": {
         "title": "Join Shared Workspace",
         "description": "After signing in, enter the connection URL and invitation code from the admin to request access.",
-        "authDescription": "Enter the connection URL and invitation code from the admin. After signing in or registering, you will enter that workspace directly.",
+        "authDescription": "Enter the connection URL and invitation code from the admin, then sign in, register, or continue offline to enter that workspace.",
         "cloudOnly": "Cloud Account",
         "authOnly": "Before Sign-In",
         "connectionUrl": "Connection URL",
@@ -1216,7 +1219,7 @@
         "invitationPlaceholder": "Enter invitation code",
         "name": "Shared Workspace",
         "submit": "Request Access",
-        "prepareSubmit": "Use for Sign-In",
+        "prepareSubmit": "Confirm Join",
         "messages": {
           "loginRequired": "Sign in with a cloud account first",
           "invalidUrl": "Enter a valid connection URL and port",
@@ -1224,7 +1227,7 @@
           "invalidCode": "Invalid invitation code. Check it and try again.",
           "pending": "Join request submitted. Waiting for admin approval.",
           "joined": "Joined and switched to the shared workspace",
-          "prepared": "Shared workspace selected. Continue to sign in or register.",
+          "prepared": "Shared workspace selected. Continue to sign in, register, or use offline mode.",
           "failed": "Failed to join shared workspace"
         }
       },

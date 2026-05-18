@@ -7518,14 +7518,14 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 .tools-proto__favorites-resizer::before {
   content: "";
   position: absolute;
-  top: 12px;
-  bottom: 12px;
+  top: 10px;
+  bottom: 10px;
   left: 50%;
-  width: 2px;
+  width: 3px;
   border-radius: 999px;
   transform: translateX(-50%);
-  background: color-mix(in srgb, var(--border-default) 48%, transparent);
-  opacity: 0.18;
+  background: color-mix(in srgb, var(--border-strong) 58%, transparent);
+  opacity: 0.42;
   transition:
     opacity 160ms ease,
     background-color 160ms ease;
@@ -7533,8 +7533,8 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 
 .tools-proto__favorites-resizer:hover::before,
 .tools-proto__favorites-resizer.is-dragging::before {
-  opacity: 0.72;
-  background: color-mix(in srgb, var(--accent) 38%, var(--border-default));
+  opacity: 0.94;
+  background: color-mix(in srgb, var(--accent) 46%, var(--border-strong));
 }
 
 .tools-proto-panel {
@@ -9077,7 +9077,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   top: 0;
   z-index: 1;
   text-align: left;
-  padding: 11px 16px;
+  padding: 10px 10px;
   font-size: 11px;
   font-weight: 600;
   color: var(--text-secondary);
@@ -9095,7 +9095,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   display: flex;
   align-items: center;
   min-height: 18px;
-  padding-right: 12px;
+  padding-right: 10px;
   white-space: nowrap;
 }
 
@@ -9130,7 +9130,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 .tools-proto-table__resizer {
   position: absolute;
   top: -12px;
-  right: -10px;
+  right: -8px;
   bottom: -12px;
   width: 16px;
   cursor: col-resize;
@@ -9142,23 +9142,25 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   top: 10px;
   bottom: 10px;
   left: 50%;
-  width: 2px;
+  width: 3px;
   border-radius: 999px;
   transform: translateX(-50%);
-  background: color-mix(in srgb, var(--border-default) 52%, transparent);
-  opacity: 0;
+  background: color-mix(in srgb, var(--border-strong) 58%, transparent);
+  opacity: 0.34;
   transition:
     opacity 160ms ease,
     background-color 160ms ease;
 }
 
-.tools-proto-table__head:hover .tools-proto-table__resizer::before {
-  opacity: 0.7;
+.tools-proto-table__head:hover .tools-proto-table__resizer::before,
+.tools-proto-table__head.is-resizing .tools-proto-table__resizer::before {
+  opacity: 0.92;
+  background: color-mix(in srgb, var(--accent) 42%, var(--border-strong));
 }
 
 .tools-proto-table tbody td,
 .tools-proto-queue__table tbody td {
-  padding: 12px 16px;
+  padding: 11px 10px;
   font-size: 12px;
   border-bottom: 1px solid
     color-mix(in srgb, var(--border-default) 54%, transparent);

@@ -254,6 +254,10 @@ export class LanWorkspaceService {
       });
     }
 
+    if (hasJoinCode) {
+      return this.createInvitedOfflineMember(offlineContext, joinCode);
+    }
+
     await this.ensureJoinRequest("offline", offlineContext, joinCode);
   }
 
@@ -604,6 +608,82 @@ export class LanWorkspaceService {
         accountId: context.accountId,
         deviceKey: context.deviceKey,
         roleKey,
+      },
+    });
+    return member;
+  }
+
+  private async createInvitedOfflineMember(
+    context: JoinContext,
+    joinCode?: string,
+  ) {
+    const invitationOk = await this.verifyInvitationCode(joinCode);
+    if (!invitationOk) {
+      throw new LanWorkspaceAccessError(
+        "JOIN_REQUIRED",
+        "需要输入有效的工作台邀请码",
+      );
+    }
+    if (!context.accountId) {
+      throw new LanWorkspaceAccessError(
+        "JOIN_REQUEST_INVALID",
+        "离线成员缺少设备身份",
+        400,
+      );
+    }
+
+    const now = new Date();
+    const member = await this.prisma.lan_workspace_member.upsert({
+      where: {
+        identity_source_account_id: {
+          identity_source: "offline",
+          account_id: context.accountId,
+        },
+      },
+      update: {
+        email: context.email || null,
+        username: context.username || null,
+        display_name: context.displayName || context.deviceName || "离线用户",
+        role_key: "member",
+        status: "active",
+        approved_at: now,
+        last_seen_at: now,
+      },
+      create: {
+        identity_source: "offline",
+        account_id: context.accountId,
+        email: context.email || null,
+        username: context.username || null,
+        display_name: context.displayName || context.deviceName || "离线用户",
+        role_key: "member",
+        status: "active",
+        approved_at: now,
+        last_seen_at: now,
+      },
+    });
+
+    await this.upsertDevice(member.id, context.userId, context);
+    await this.prisma.lan_workspace_join_request.updateMany({
+      where: {
+        identity_source: "offline",
+        status: "pending",
+        OR: [
+          { account_id: context.accountId },
+          context.deviceKey ? { device_key: context.deviceKey } : undefined,
+        ].filter(Boolean),
+      },
+      data: {
+        status: "approved",
+        decided_at: now,
+      },
+    });
+    await this.writeAudit({
+      action: "lan_workspace.offline.invite_join",
+      targetType: "member",
+      targetId: member.id,
+      metadata: {
+        accountId: context.accountId,
+        deviceKey: context.deviceKey,
       },
     });
     return member;
