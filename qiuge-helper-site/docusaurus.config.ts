@@ -30,6 +30,15 @@ const windowsInstallerName = `QiuGe-Helper-Setup-${currentVersion}.exe`;
 const windowsDownloadUrl = `${downloadBaseUrl}/${windowsInstallerName}`;
 const windowsDownloadRelayPath = `/download/windows?version=${currentVersion}`;
 const releaseSlugByVersion: Record<string, string> = {
+  "0.3.17": "/updates/v0.3.17-shared-workspace-join-polish",
+  "0.3.16": "/updates/v0.3.16-shared-workspace-entry-and-image-updates",
+  "0.3.15": "/updates/v0.3.15-image-home-and-inline-editor",
+  "0.3.14": "/updates/v0.3.14-login-and-workspace-join-flow",
+  "0.3.13": "/updates/v0.3.13-lan-workspace-access-and-members",
+  "0.3.12": "/updates/v0.3.12-auto-save-settings-and-lighter-workbench",
+  "0.3.11": "/updates/v0.3.11-local-authorization-and-admin-pages-refresh",
+  "0.3.10": "/updates/v0.3.10-windows-release-automation",
+  "0.3.9": "/updates/v0.3.9-image-editing-and-changelog-sync",
   "0.3.8": "/updates/v0.3.8-profile-and-provider-catalog",
   "0.3.7": "/updates/v0.3.7-subscription-and-offline-mode",
   "0.3.6": "/updates/v0.3.6-admin-console-and-bilingual-site",
@@ -42,6 +51,7 @@ const releaseSlugByVersion: Record<string, string> = {
   "0.2.19": "/updates/v0.2.19-file-workbench-upgrade",
   "0.2.18": "/updates/v0.2.18-tools-workspace",
   "0.2.17": "/updates/v0.2.17-session-recovery",
+  "0.2.16": "/updates/v0.2.16-versioned-records-and-chat-actions",
 };
 
 function getSitemapPriority(pathname: string): number {

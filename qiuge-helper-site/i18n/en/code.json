@@ -425,6 +425,30 @@
   "site.release.v0360.description": {
     "message": "The latest release adds Chinese and English switching in the website admin, cleans up console sections, and smooths the official-site download flow."
   },
+  "site.release.v0317.title": {
+    "message": "Shared workspace joining became more direct, and default-workspace management became steadier"
+  },
+  "site.release.v0317.description": {
+    "message": "The login page can now carry connection details and invite codes into shared-workspace joining, while default-workspace member management and profile persistence behave more reliably."
+  },
+  "site.release.v0316.title": {
+    "message": "The login page can launch shared-workspace joining, and image flows keep improving"
+  },
+  "site.release.v0316.description": {
+    "message": "Shared-workspace entry moved onto the login page, and image generation, editing, default-workspace management, and switching stability all improved together."
+  },
+  "site.release.v0315.title": {
+    "message": "The AI image home and in-page editing flow now connect end to end"
+  },
+  "site.release.v0315.description": {
+    "message": "The image entry, history, editing toolbar, and elapsed-time feedback now form one smoother path, and generation or editing can return to the conversation timeline."
+  },
+  "site.release.v0314.title": {
+    "message": "Login, offline use, and shared-workspace joining were separated into clearer flows"
+  },
+  "site.release.v0314.description": {
+    "message": "Cloud login no longer mixes in workspace invite codes, personal offline use can enter directly, and admins can copy full connection details for members in one step."
+  },
   "site.release.v0300.title": {
     "message": "Global chat search and the unread dock are now available"
   },
