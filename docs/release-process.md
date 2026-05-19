@@ -26,7 +26,8 @@ npm run release:publish
 7. Run validation commands such as `npm run ts:check` and `npm run lint`.
 8. Commit the release files with a message like `release: v0.2.16`.
 9. Run `npm run release:publish`.
-10. Let the `Windows Installer` GitHub Actions workflow build the Windows installer on `windows-latest` and upload the updater artifacts to R2 from the pushed `v<version>` tag.
+10. Let the `Windows Installer` GitHub Actions workflow build the Windows installer on `windows-latest`, upload the updater artifacts to R2, and attach the installer artifacts to the GitHub Release Assets from the pushed `v<version>` tag.
+11. After release verification and documentation commits are pushed to `main`, switch the local working branch back to `qiuge_new`.
 
 ## What `release:prepare` does
 
@@ -66,7 +67,8 @@ If the target version already matches `package.json`, `release:prepare` only cre
 The `.github/workflows/windows-installer.yml` workflow is the preferred Windows release path.
 It runs on `windows-latest`, executes `npm run electron:build:win -- --publish never`,
 verifies that the git tag matches `package.json`, stores the installer files as a GitHub
-Actions artifact, and then runs `npm run release:r2:upload`.
+Actions artifact, runs `npm run release:r2:upload`, and attaches the installer, blockmap,
+and `latest.yml` files to the matching GitHub Release Assets.
 By default the workflow sets `QIUGE_R2_RELEASE_KEEP_VERSIONS=1`, so once the new
 installer, blockmap, and `latest.yml` are uploaded successfully, older installer
 and blockmap files in the same R2 prefix are deleted to control bucket growth.
@@ -92,6 +94,17 @@ Local Windows packaging remains a fallback for debugging packaging issues, but r
 builds should not be produced on macOS because this app targets Windows users and includes
 Windows-specific native packaging assumptions.
 
+## Local branch after release
+
+Release preparation and release documentation commits happen on `main`, but normal follow-up
+work should resume from `qiuge_new`. After the GitHub Release, Windows workflow, R2 URLs,
+GitHub Release Assets, and site deployment have all been verified and the verification docs
+have been pushed to `main`, switch the local checkout back with:
+
+```bash
+git switch qiuge_new
+```
+
 ## Marketing site deployment
 
 `qiuge-helper-site` production deployments should track the `main` branch. The site reads
@@ -115,7 +128,9 @@ The installer and blockmap are uploaded with long-lived immutable cache headers;
 `download.qiugeapp.zhangqiu.pro/latest.yml` should preserve that short-cache
 behavior, while installer and blockmap URLs may use long edge TTLs. After the
 new version is published, the upload step can automatically delete old installer
-and blockmap files from the same R2 prefix.
+and blockmap files from the same R2 prefix. The same three files should also be
+present in the GitHub Release Assets so users can download the Windows installer
+directly from the release page.
 
 ## Notes
 

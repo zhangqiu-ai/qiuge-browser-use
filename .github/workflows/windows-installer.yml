@@ -23,7 +23,7 @@ concurrency:
 
 permissions:
   actions: read
-  contents: read
+  contents: write
 
 jobs:
   build-and-upload:
@@ -124,3 +124,18 @@ jobs:
       - name: Upload installer artifacts to Cloudflare R2
         if: github.event_name == 'push' || inputs.upload_to_r2
         run: npm run release:r2:upload
+
+      - name: Upload installer artifacts to GitHub Release assets
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = "${{ steps.artifacts.outputs.version }}"
+          $tag = "v$version"
+          $installer = "dist_electron/QiuGe-Helper-Setup-$version.exe"
+          $blockmap = "$installer.blockmap"
+          $latest = "dist_electron/latest.yml"
+
+          gh release view $tag --repo $env:GITHUB_REPOSITORY
+          gh release upload $tag $installer $blockmap $latest --repo $env:GITHUB_REPOSITORY --clobber
