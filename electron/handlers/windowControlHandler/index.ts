@@ -101,7 +101,7 @@ export const windowControlHandler = {
       minWidth: 620,
       minHeight: 620,
       show: false,
-      title: "用户反馈",
+      title: "使用反馈",
       autoHideMenuBar: true,
       backgroundColor: "#ffffff",
       webPreferences: {

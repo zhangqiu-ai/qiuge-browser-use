@@ -44,7 +44,7 @@
     "favorites": "收藏",
     "logout": "退出",
     "translation-mini": "翻译",
-    "feedback": "用户反馈"
+    "feedback": "使用反馈"
   },
   "auth": {
     "offlineLicenseHint": "在线登录和个人离线可直接进入；个人离线账号会持久保留并可管理本机默认工作台。加入共享工作台请先到工作台管理填写连接地址和邀请码。",
@@ -129,9 +129,9 @@
     }
   },
   "feedbackPage": {
-    "windowTitle": "用户反馈",
+    "windowTitle": "使用反馈",
     "eyebrow": "问题与建议",
-    "title": "用户反馈",
+    "title": "使用反馈",
     "fields": {
       "type": "类型",
       "contact": "联系方式",
