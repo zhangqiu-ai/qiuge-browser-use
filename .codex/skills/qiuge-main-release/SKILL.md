@@ -84,6 +84,8 @@ Edit:
 
 The website reads the root `package.json` version, so each release also updates `qiuge-helper-site` automatically through the version bump. If site content or changelog pages need version-specific copy, update them before tagging.
 
+`qiuge-helper-site` production deployments should track `main`. If Cloudflare Pages is still deploying another production branch, update the Pages project to use `main` before treating the site verification as complete.
+
 ## Validate
 
 Run:

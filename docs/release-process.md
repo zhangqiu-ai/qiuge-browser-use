@@ -18,13 +18,15 @@ npm run release:publish
 ## Recommended flow
 
 1. Start from a clean worktree.
-2. Prepare the next version.
-3. Review and edit `docs/app-changes/<version>.md` in Chinese for user-visible app changes only.
-4. Review and edit `docs/releases/<version>.md` for internal release details and verification.
-5. Run validation commands such as `npm run ts:check` and `npm run lint`.
-6. Commit the release files with a message like `release: v0.2.16`.
-7. Run `npm run release:publish`.
-8. Let the `Windows Installer` GitHub Actions workflow build the Windows installer on `windows-latest` and upload the updater artifacts to R2 from the pushed `v<version>` tag.
+2. Switch to `main`, fast-forward from `origin/main`, and verify `HEAD` equals `origin/main`.
+3. Check open PRs and branches that are not merged into `main`. If a branch contains newer code that should ship, create a PR to `main`, wait for checks, merge it, and fast-forward local `main` before preparing the version.
+4. Prepare the next version.
+5. Review and edit `docs/app-changes/<version>.md` in Chinese for user-visible app changes only.
+6. Review and edit `docs/releases/<version>.md` for internal release details and verification.
+7. Run validation commands such as `npm run ts:check` and `npm run lint`.
+8. Commit the release files with a message like `release: v0.2.16`.
+9. Run `npm run release:publish`.
+10. Let the `Windows Installer` GitHub Actions workflow build the Windows installer on `windows-latest` and upload the updater artifacts to R2 from the pushed `v<version>` tag.
 
 ## What `release:prepare` does
 
@@ -89,6 +91,14 @@ only because the token lacks zone cache permissions.
 Local Windows packaging remains a fallback for debugging packaging issues, but release
 builds should not be produced on macOS because this app targets Windows users and includes
 Windows-specific native packaging assumptions.
+
+## Marketing site deployment
+
+`qiuge-helper-site` production deployments should track the `main` branch. The site reads
+the root `package.json` version and release metadata during `npm run site:build`, so release
+verification must check both `https://qiugeapp.zhangqiu.pro` and
+`https://qiugeapp.zhangqiu.pro/download` for the new version and installer filename after
+the Pages production deployment completes.
 
 ## Auto-update artifacts
 
