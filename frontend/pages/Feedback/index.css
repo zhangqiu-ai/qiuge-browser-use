@@ -1,6 +1,11 @@
 .feedback-window {
-  min-height: 100vh;
+  box-sizing: border-box;
+  display: block;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--page-canvas-management);
   color: var(--text-primary);
 }
@@ -8,7 +13,7 @@
 .feedback-window__shell {
   width: min(100%, 760px);
   margin: 0 auto;
-  padding: 40px 28px;
+  padding: 40px 28px 56px;
 }
 
 .feedback-window__header {
