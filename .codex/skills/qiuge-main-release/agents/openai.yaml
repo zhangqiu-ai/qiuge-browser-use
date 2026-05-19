@@ -1,0 +1,4 @@
+interface:
+  display_name: "QiuGe Main Release"
+  short_description: "Publish QiuGe Helper releases only from main."
+  default_prompt: "Use $qiuge-main-release to publish the next QiuGe Helper release from main and verify GitHub Actions, R2, and the site."

@@ -12,6 +12,8 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
   const location = useLocation();
   const isLoggedIn = useAuthStore((state) => state.isLoggedIn);
   const requireAuth = config.appConfig.requireAuth;
+  const isPublicUtilityRoute =
+    location.pathname === config.routeKeys.feedback.path;
 
   useEffect(() => {
     // If auth is not required, don't restrict navigation
@@ -24,6 +26,10 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
     }
 
     // Auth is required - handle auth flow
+    if (isPublicUtilityRoute) {
+      return;
+    }
+
     if (!isLoggedIn) {
       // User is not logged in
       if (location.pathname !== config.routeKeys.auth.path) {
@@ -31,7 +37,13 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
         navigate(config.routeKeys.auth.path);
       }
     }
-  }, [isLoggedIn, location.pathname, navigate, requireAuth]);
+  }, [
+    isLoggedIn,
+    isPublicUtilityRoute,
+    location.pathname,
+    navigate,
+    requireAuth,
+  ]);
 
   return <>{children}</>;
 };
