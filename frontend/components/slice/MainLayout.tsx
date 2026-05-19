@@ -16,6 +16,7 @@ import {
   LogoutOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
+  MessageOutlined,
   RightOutlined,
   SettingOutlined,
   UserOutlined,
@@ -415,6 +416,20 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
     }
   };
 
+  const handleOpenFeedback = async () => {
+    if (!isElectronEnv || !window.ipcRenderer) {
+      window.open(`/#${config.routeKeys.feedback.path}`, "_blank", "noopener");
+      return;
+    }
+
+    try {
+      await rendererIpc.openFeedbackWindow();
+    } catch (error) {
+      console.error("Open feedback window failed:", error);
+      navigate(config.routeKeys.feedback.path);
+    }
+  };
+
   const handleNavigateBack = () => {
     if (shellHistory.index <= 0) return;
     pendingHistoryActionRef.current = "back";
@@ -684,6 +699,12 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
                 icon: <UserOutlined />,
                 label: t("profile"),
                 onClick: () => navigate(config.routeKeys.profile.path),
+              },
+              {
+                key: "feedback",
+                icon: <MessageOutlined />,
+                label: t("menu.feedback"),
+                onClick: () => void handleOpenFeedback(),
               },
               {
                 type: "divider",

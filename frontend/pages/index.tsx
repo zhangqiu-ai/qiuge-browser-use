@@ -20,3 +20,4 @@ export { Discover } from "./Discover";
 export { AIAssistant } from "./AIAssistant";
 export { TranslationMini } from "./TranslationAgent";
 export { Tools } from "./Tools";
+export { Feedback } from "./Feedback";

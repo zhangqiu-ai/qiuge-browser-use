@@ -104,6 +104,10 @@ export const appIpc = {
     return await window.ipcRenderer.invoke(appKeys.installDownloadedUpdate);
   },
 
+  openFeedbackWindow: async (): Promise<boolean> => {
+    return await window.ipcRenderer.invoke(appKeys.openFeedbackWindow);
+  },
+
   onUpdateStateChanged: (listener: (state: AppUpdateState) => void) => {
     const handler = (_event: unknown, state: AppUpdateState) => listener(state);
     window.ipcRenderer.on(appKeys.updateStateChanged, handler);

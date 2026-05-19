@@ -5,6 +5,10 @@ const config = {
   cloud: {
     apiBaseUrl: "https://qiugeapi.zhangqiu.pro",
   },
+  feedback: {
+    apiBaseUrl: "https://admin.zhangqiu.pro",
+    projectKey: "qiuge-helper",
+  },
   dbKeys: {
     mainDB: "mainDB",
     logs: "logs",
@@ -55,6 +59,11 @@ const config = {
       path: "/translation-mini",
       key: "translation-mini",
       name: "menu.translation-mini",
+    },
+    feedback: {
+      path: "/feedback",
+      key: "feedback",
+      name: "menu.feedback",
     },
     tools: {
       path: "/tools",
@@ -637,6 +646,7 @@ const config = {
       checkForUpdates: "checkForUpdates",
       getUpdateState: "getUpdateState",
       installDownloadedUpdate: "installDownloadedUpdate",
+      openFeedbackWindow: "openFeedbackWindow",
       updateStateChanged: "updateStateChanged",
       checkingForUpdate: "checkingForUpdate",
       updateAvailable: "updateAvailable",

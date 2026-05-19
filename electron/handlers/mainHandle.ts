@@ -479,6 +479,10 @@ const mainHandle = (mainWindow: BrowserWindow) => {
     return await installDownloadedUpdate();
   });
 
+  ipcMain.handle(appKeys.openFeedbackWindow, async () => {
+    return await windowControlHandler.openFeedbackWindow();
+  });
+
   ipcMain.handle(appKeys.getMinimizeOnEsc, async () => {
     return await appHandler.getMinimizeOnEsc();
   });

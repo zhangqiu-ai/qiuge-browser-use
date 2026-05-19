@@ -43,7 +43,8 @@
     "contacts": "通讯录",
     "favorites": "收藏",
     "logout": "退出",
-    "translation-mini": "翻译"
+    "translation-mini": "翻译",
+    "feedback": "用户反馈"
   },
   "auth": {
     "offlineLicenseHint": "在线登录和个人离线可直接进入；个人离线账号会持久保留并可管理本机默认工作台。加入共享工作台请先到工作台管理填写连接地址和邀请码。",
@@ -125,6 +126,62 @@
       "unknown": "待检查",
       "healthy": "连接正常",
       "unreachable": "连接异常"
+    }
+  },
+  "feedbackPage": {
+    "windowTitle": "用户反馈",
+    "eyebrow": "问题与建议",
+    "title": "用户反馈",
+    "fields": {
+      "type": "类型",
+      "contact": "联系方式",
+      "title": "标题",
+      "content": "反馈内容",
+      "attachments": "截图"
+    },
+    "types": {
+      "bug": "问题",
+      "feature": "需求",
+      "question": "咨询",
+      "other": "其它"
+    },
+    "placeholders": {
+      "contact": "邮箱、微信或手机号",
+      "title": "概括遇到的问题或想要的能力",
+      "content": "请写清复现步骤、期望结果和实际结果"
+    },
+    "actions": {
+      "addImage": "添加截图",
+      "removeImage": "移除",
+      "retryImages": "重试截图上传",
+      "newFeedback": "继续反馈",
+      "submit": "提交反馈",
+      "uploading": "上传截图"
+    },
+    "status": {
+      "checking": "检查项目",
+      "ready": "可提交",
+      "unavailable": "项目不可用",
+      "uploaded": "已上传"
+    },
+    "validation": {
+      "titleRequired": "请填写反馈标题",
+      "titleTooLong": "标题不能超过 {{count}} 个字",
+      "contentRequired": "请填写反馈内容",
+      "projectUnavailable": "反馈项目不可用，请稍后再试",
+      "imageCount": "最多只能上传 {{count}} 张截图",
+      "imageType": "截图只支持 JPG、PNG 或 WebP",
+      "imageSize": "单张截图不能超过 {{size}}",
+      "totalImageSize": "截图总大小不能超过 {{size}}"
+    },
+    "messages": {
+      "success": "反馈已提交",
+      "successWithId": "反馈已提交，编号 #{{id}}",
+      "submitFailed": "反馈提交失败，请稍后重试",
+      "imageUploadFailed": "截图上传失败",
+      "partialUploadFailed": "{{count}} 张截图上传失败",
+      "submittedWithUploadWarning": "反馈 #{{id}} 已提交，部分截图需要重试上传",
+      "retrySuccess": "截图已补充上传"
     }
   },
   "discover": {
