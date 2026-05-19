@@ -538,6 +538,24 @@ const sanitizeFileName = (name: string): string => {
   return cleaned || "未命名文件";
 };
 
+const toBinaryBuffer = (content: unknown): Buffer => {
+  if (Buffer.isBuffer(content)) return content;
+  if (typeof content === "string") return Buffer.from(content, "base64");
+  if (content instanceof ArrayBuffer) return Buffer.from(content);
+  if (ArrayBuffer.isView(content)) {
+    return Buffer.from(content.buffer, content.byteOffset, content.byteLength);
+  }
+  if (Array.isArray(content)) return Buffer.from(content);
+  if (
+    content &&
+    typeof content === "object" &&
+    Array.isArray((content as { data?: unknown }).data)
+  ) {
+    return Buffer.from((content as { data: number[] }).data);
+  }
+  throw new Error("Unsupported binary file content");
+};
+
 const resolveUniquePath = async (
   rootDir: string,
   fileName: string,
@@ -643,7 +661,7 @@ export const filesHandler = {
   saveBinaryFile: async (
     rootDir: string,
     preferredName: string,
-    base64Content: string,
+    binaryContent: unknown,
   ) => {
     try {
       const fallbackRoot = await filesHandler.getDefaultChatReceiveRootPath();
@@ -652,7 +670,7 @@ export const filesHandler = {
 
       const normalizedName = sanitizeFileName(preferredName);
       const targetPath = await resolveUniquePath(targetRoot, normalizedName);
-      const buffer = Buffer.from(base64Content, "base64");
+      const buffer = toBinaryBuffer(binaryContent);
       await writeFile(targetPath, buffer);
       return {
         ok: true,

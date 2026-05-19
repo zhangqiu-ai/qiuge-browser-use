@@ -342,51 +342,51 @@ export const getQuickLinks = (): LinkCard[] => [
 
 export const getReleaseHighlights = () => [
   {
-    version: "0.3.6",
+    version: "0.3.17",
     title: translate({
-      id: "site.release.v0360.title",
-      message: "后台支持中英切换，官网下载入口更顺",
+      id: "site.release.v0317.title",
+      message: "共享工作台加入路径更直接，默认工作台管理更稳",
     }),
     description: translate({
-      id: "site.release.v0360.description",
+      id: "site.release.v0317.description",
       message:
-        "这一版整理了后台分区、语言切换和官网下载路径，公共站点和后台衔接更顺。",
+        "登录页可先带连接地址和邀请码进入共享工作台，默认工作台成员管理和资料保留也更稳定。",
     }),
   },
   {
-    version: "0.3.5",
+    version: "0.3.16",
     title: translate({
-      id: "site.release.v0350.title",
-      message: "云端后台和 AI 图片编辑一起落地",
+      id: "site.release.v0316.title",
+      message: "登录页可直接发起共享工作台加入，图片流程继续补强",
     }),
     description: translate({
-      id: "site.release.v0350.description",
+      id: "site.release.v0316.description",
       message:
-        "云端后台、邮箱验证码和 AI 图片编辑都进入可用状态，平台管理链路补得更完整。",
+        "共享工作台入口前移到登录页，图片生成与编辑的衔接、默认工作台管理和切换稳定性也一起增强。",
     }),
   },
   {
-    version: "0.3.4",
+    version: "0.3.15",
     title: translate({
-      id: "site.release.v0340.title",
-      message: "AI 图片查看和生产稳定性继续补强",
+      id: "site.release.v0315.title",
+      message: "AI 图片首页和页面内编辑链路打通",
     }),
     description: translate({
-      id: "site.release.v0340.description",
+      id: "site.release.v0315.description",
       message:
-        "这一版补上图片画廊、轻量标注和会话稳定性，文件工作区和官网发布链路也更稳。",
+        "图片入口、历史区、编辑工具条和耗时反馈连成一条路径，生成与编辑过程能继续回到对话里查看。",
     }),
   },
   {
-    version: "0.3.3",
+    version: "0.3.14",
     title: translate({
-      id: "site.release.v0330.title",
-      message: "翻译 Agent 和桌面自动更新可用了",
+      id: "site.release.v0314.title",
+      message: "登录、离线使用和共享工作台加入流程重新拆清",
     }),
     description: translate({
-      id: "site.release.v0330.description",
+      id: "site.release.v0314.description",
       message:
-        "翻译 Agent、滑词翻译和桌面自动更新一起上线，AI 工作台开始覆盖更多高频桌面动作。",
+        "在线登录不再混入工作台邀请码，个人离线可直接进入，管理员也能一键复制完整连接信息发给成员。",
     }),
   },
 ];

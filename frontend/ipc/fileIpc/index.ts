@@ -21,13 +21,13 @@ export const fileHandler = {
   saveBinaryFile: async (
     rootDir: string,
     preferredName: string,
-    base64Content: string,
+    binaryContent: string | ArrayBuffer | ArrayBufferView | number[],
   ) => {
     return await window.ipcRenderer.invoke(
       fileKeys.saveBinaryFile,
       rootDir,
       preferredName,
-      base64Content,
+      binaryContent,
     );
   },
 

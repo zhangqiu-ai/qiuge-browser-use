@@ -273,12 +273,12 @@ const mainHandle = (mainWindow: BrowserWindow) => {
       _event,
       rootDir: string,
       preferredName: string,
-      base64Content: string,
+      binaryContent: unknown,
     ) => {
       return await filesHandler.saveBinaryFile(
         rootDir,
         preferredName,
-        base64Content,
+        binaryContent,
       );
     },
   );
