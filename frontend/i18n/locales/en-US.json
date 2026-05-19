@@ -177,6 +177,7 @@
     "messages": {
       "success": "Feedback submitted",
       "successWithId": "Feedback submitted as #{{id}}",
+      "imagesAdded": "Added {{count}} screenshot(s)",
       "submitFailed": "Failed to submit feedback. Try again later.",
       "imageUploadFailed": "Screenshot upload failed",
       "partialUploadFailed": "{{count}} screenshot uploads failed",

@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ClipboardEvent,
+} from "react";
 import { useTranslation } from "react-i18next";
 import config from "../../../config";
 import {
@@ -22,6 +28,11 @@ const MAX_ATTACHMENT_COUNT = 3;
 const MAX_ATTACHMENT_SIZE = 2 * 1024 * 1024;
 const MAX_TOTAL_ATTACHMENT_SIZE = 6 * 1024 * 1024;
 const ACCEPTED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const IMAGE_EXTENSION_BY_TYPE: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+};
 
 interface SelectedFeedbackImage {
   id: string;
@@ -219,13 +230,8 @@ export const Feedback = () => {
     setStatusMessage("");
   };
 
-  const handleFileSelect = async (
-    event: React.ChangeEvent<HTMLInputElement>,
-  ) => {
-    const files = Array.from(event.target.files || []);
-    event.target.value = "";
-    if (!files.length) return;
-
+  const addImageFiles = async (files: File[]) => {
+    if (!files.length) return 0;
     const nextImages: SelectedFeedbackImage[] = [];
     let nextTotal = selectedSize;
     let rejectedMessage = "";
@@ -273,6 +279,48 @@ export const Feedback = () => {
     }
     if (rejectedMessage) {
       uiToast.warning(rejectedMessage);
+    }
+    return nextImages.length;
+  };
+
+  const handleFileSelect = async (
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) => {
+    const files = Array.from(event.target.files || []);
+    event.target.value = "";
+    await addImageFiles(files);
+  };
+
+  const handlePaste = async (event: ClipboardEvent<HTMLDivElement>) => {
+    if (submittedFeedback) return;
+
+    const imageFiles = Array.from(event.clipboardData?.items || [])
+      .filter((item) => item.kind === "file" && item.type.startsWith("image/"))
+      .map((item, index) => {
+        const file = item.getAsFile();
+        if (!file) return null;
+        if (file.name) return file;
+
+        const extension = IMAGE_EXTENSION_BY_TYPE[file.type] || "png";
+        return new File(
+          [file],
+          `pasted-screenshot-${Date.now()}-${index + 1}.${extension}`,
+          {
+            type: file.type,
+            lastModified: file.lastModified,
+          },
+        );
+      })
+      .filter((file): file is File => Boolean(file));
+
+    if (!imageFiles.length) return;
+
+    event.preventDefault();
+    const addedCount = await addImageFiles(imageFiles);
+    if (addedCount > 0) {
+      uiToast.success(
+        t("feedbackPage.messages.imagesAdded", { count: addedCount }),
+      );
     }
   };
 
@@ -416,7 +464,10 @@ export const Feedback = () => {
   const hasFailedImages = images.some((item) => item.error && !item.uploaded);
 
   return (
-    <div className="feedback-window theme-page theme-page--management">
+    <div
+      className="feedback-window theme-page theme-page--management"
+      onPaste={(event) => void handlePaste(event)}
+    >
       <main className="feedback-window__shell">
         <header className="feedback-window__header">
           <div>
