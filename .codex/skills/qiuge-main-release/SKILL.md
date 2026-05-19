@@ -13,6 +13,8 @@ Never create a release tag from `qiuge_new`, a feature branch, a PR branch, or a
 
 Do not silently merge unrelated branches. If the user wants a non-main change included, first get that change into `main` through the repo's normal merge process, then release from `main`.
 
+If a local or remote branch contains commits newer than `main` and those changes should ship, create a GitHub PR from that branch to `main`, wait for required checks, merge the PR, update local `main` to `origin/main`, and only then prepare the release. Do not publish from an unreviewed local merge commit.
+
 ## Preflight
 
 Run these before preparing a version:
@@ -54,6 +56,14 @@ Look for work that may be expected but not merged:
 git branch --no-merged main
 gh pr list --state open --repo zhangqiu-ai/qiuge-helper
 ```
+
+For each branch that should ship:
+
+1. Push it to a remote branch if needed.
+2. Create a PR with `--base main`.
+3. Wait for checks to pass.
+4. Merge the PR on GitHub.
+5. Fetch and fast-forward local `main`.
 
 Do not include these branches by guessing. Mention them only when relevant and ask whether they should be merged before release.
 
