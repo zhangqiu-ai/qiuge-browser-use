@@ -1114,14 +1114,15 @@ export const useChatStore = create<ChatState>((set, get) => ({
         }
 
         const response = await chatApi.messages.downloadBlob(messageId);
-        const arrayBuffer = response.data as ArrayBuffer;
-        const bytes = new Uint8Array(arrayBuffer);
-        let binary = "";
-        const chunkSize = 0x8000;
-        for (let i = 0; i < bytes.length; i += chunkSize) {
-          binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
-        }
-        const base64Content = btoa(binary);
+        const responseData = response.data as ArrayBuffer | ArrayBufferView;
+        const bytes =
+          responseData instanceof ArrayBuffer
+            ? new Uint8Array(responseData)
+            : new Uint8Array(
+                responseData.buffer,
+                responseData.byteOffset,
+                responseData.byteLength,
+              );
         const rootDir = await getChatReceiveRootPath();
         const preferredName =
           effectiveMessage.attachment?.display_name ||
@@ -1130,7 +1131,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         const saveResult = await rendererIpc.saveBinaryFile(
           rootDir,
           preferredName,
-          base64Content,
+          bytes,
         );
 
         if (!saveResult?.ok || !saveResult.path) {

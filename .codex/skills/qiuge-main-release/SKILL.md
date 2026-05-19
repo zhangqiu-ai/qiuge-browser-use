@@ -13,6 +13,8 @@ Never create a release tag from `qiuge_new`, a feature branch, a PR branch, or a
 
 Do not silently merge unrelated branches. If the user wants a non-main change included, first get that change into `main` through the repo's normal merge process, then release from `main`.
 
+If a local or remote branch contains commits newer than `main` and those changes should ship, create a GitHub PR from that branch to `main`, wait for required checks, merge the PR, update local `main` to `origin/main`, and only then prepare the release. Do not publish from an unreviewed local merge commit.
+
 ## Preflight
 
 Run these before preparing a version:
@@ -55,6 +57,14 @@ git branch --no-merged main
 gh pr list --state open --repo zhangqiu-ai/qiuge-helper
 ```
 
+For each branch that should ship:
+
+1. Push it to a remote branch if needed.
+2. Create a PR with `--base main`.
+3. Wait for checks to pass.
+4. Merge the PR on GitHub.
+5. Fetch and fast-forward local `main`.
+
 Do not include these branches by guessing. Mention them only when relevant and ask whether they should be merged before release.
 
 ## Prepare Release
@@ -73,6 +83,8 @@ Edit:
 - `docs/releases/<version>.md`: internal release details and verification.
 
 The website reads the root `package.json` version, so each release also updates `qiuge-helper-site` automatically through the version bump. If site content or changelog pages need version-specific copy, update them before tagging.
+
+`qiuge-helper-site` production deployments should track `main`. If Cloudflare Pages is still deploying another production branch, update the Pages project to use `main` before treating the site verification as complete.
 
 ## Validate
 
@@ -116,7 +128,7 @@ gh run list --repo zhangqiu-ai/qiuge-helper --workflow "Windows Installer" --lim
   --json databaseId,displayTitle,event,headBranch,headSha,status,conclusion,createdAt,url
 ```
 
-Wait for the workflow to complete. The expected workflow builds on `windows-latest`, uploads the Windows installer artifact, uploads to Cloudflare R2, and prunes old installer/blockmap objects.
+Wait for the workflow to complete. The expected workflow builds on `windows-latest`, uploads the Windows installer artifact, uploads to Cloudflare R2, prunes old installer/blockmap objects, and attaches the installer artifacts to the GitHub Release Assets.
 
 ## Final Verification
 
@@ -124,6 +136,7 @@ Verify all of these:
 
 ```bash
 gh release view v<version> --repo zhangqiu-ai/qiuge-helper --json tagName,url,name,targetCommitish,publishedAt
+gh release view v<version> --repo zhangqiu-ai/qiuge-helper --json assets
 gh run view <run_id> --repo zhangqiu-ai/qiuge-helper --json status,conclusion,url,headSha
 curl -fsSL https://download.qiugeapp.zhangqiu.pro/latest.yml
 curl -fsSI https://download.qiugeapp.zhangqiu.pro/QiuGe-Helper-Setup-<version>.exe
@@ -137,9 +150,10 @@ Expected:
 - New `.exe` returns `200`.
 - New `.exe.blockmap` returns `200`.
 - Previous installer returns `404` when R2 pruning keeps only the latest version.
+- GitHub Release Assets include `QiuGe-Helper-Setup-<version>.exe`, its `.blockmap`, and `latest.yml`.
 - `https://qiugeapp.zhangqiu.pro` and `/download` contain the new version and installer name.
 
-After remote verification, mark the remote checkboxes in `docs/releases/<version>.md`, commit that documentation update on `main`, and push it.
+After remote verification, mark the remote checkboxes in `docs/releases/<version>.md`, commit that documentation update on `main`, push it, and switch the local checkout back to `qiuge_new`.
 
 ## Final Response
 
@@ -148,6 +162,8 @@ Report:
 - Version and GitHub Release URL.
 - Windows Installer Actions URL and conclusion.
 - R2 `latest.yml`, installer, blockmap, and old-version cleanup results.
+- GitHub Release Assets result.
 - Site verification result.
 - Local validation commands.
 - Confirm no local macOS Windows packaging was run.
+- Confirm the local branch was switched back to `qiuge_new` after publishing.

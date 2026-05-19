@@ -18,13 +18,16 @@ npm run release:publish
 ## Recommended flow
 
 1. Start from a clean worktree.
-2. Prepare the next version.
-3. Review and edit `docs/app-changes/<version>.md` in Chinese for user-visible app changes only.
-4. Review and edit `docs/releases/<version>.md` for internal release details and verification.
-5. Run validation commands such as `npm run ts:check` and `npm run lint`.
-6. Commit the release files with a message like `release: v0.2.16`.
-7. Run `npm run release:publish`.
-8. Let the `Windows Installer` GitHub Actions workflow build the Windows installer on `windows-latest` and upload the updater artifacts to R2 from the pushed `v<version>` tag.
+2. Switch to `main`, fast-forward from `origin/main`, and verify `HEAD` equals `origin/main`.
+3. Check open PRs and branches that are not merged into `main`. If a branch contains newer code that should ship, create a PR to `main`, wait for checks, merge it, and fast-forward local `main` before preparing the version.
+4. Prepare the next version.
+5. Review and edit `docs/app-changes/<version>.md` in Chinese for user-visible app changes only.
+6. Review and edit `docs/releases/<version>.md` for internal release details and verification.
+7. Run validation commands such as `npm run ts:check` and `npm run lint`.
+8. Commit the release files with a message like `release: v0.2.16`.
+9. Run `npm run release:publish`.
+10. Let the `Windows Installer` GitHub Actions workflow build the Windows installer on `windows-latest`, upload the updater artifacts to R2, and attach the installer artifacts to the GitHub Release Assets from the pushed `v<version>` tag.
+11. After release verification and documentation commits are pushed to `main`, switch the local working branch back to `qiuge_new`.
 
 ## What `release:prepare` does
 
@@ -64,7 +67,8 @@ If the target version already matches `package.json`, `release:prepare` only cre
 The `.github/workflows/windows-installer.yml` workflow is the preferred Windows release path.
 It runs on `windows-latest`, executes `npm run electron:build:win -- --publish never`,
 verifies that the git tag matches `package.json`, stores the installer files as a GitHub
-Actions artifact, and then runs `npm run release:r2:upload`.
+Actions artifact, runs `npm run release:r2:upload`, and attaches the installer, blockmap,
+and `latest.yml` files to the matching GitHub Release Assets.
 By default the workflow sets `QIUGE_R2_RELEASE_KEEP_VERSIONS=1`, so once the new
 installer, blockmap, and `latest.yml` are uploaded successfully, older installer
 and blockmap files in the same R2 prefix are deleted to control bucket growth.
@@ -90,6 +94,25 @@ Local Windows packaging remains a fallback for debugging packaging issues, but r
 builds should not be produced on macOS because this app targets Windows users and includes
 Windows-specific native packaging assumptions.
 
+## Local branch after release
+
+Release preparation and release documentation commits happen on `main`, but normal follow-up
+work should resume from `qiuge_new`. After the GitHub Release, Windows workflow, R2 URLs,
+GitHub Release Assets, and site deployment have all been verified and the verification docs
+have been pushed to `main`, switch the local checkout back with:
+
+```bash
+git switch qiuge_new
+```
+
+## Marketing site deployment
+
+`qiuge-helper-site` production deployments should track the `main` branch. The site reads
+the root `package.json` version and release metadata during `npm run site:build`, so release
+verification must check both `https://qiugeapp.zhangqiu.pro` and
+`https://qiugeapp.zhangqiu.pro/download` for the new version and installer filename after
+the Pages production deployment completes.
+
 ## Auto-update artifacts
 
 When publishing a desktop build that should be available through in-app updates,
@@ -105,7 +128,9 @@ The installer and blockmap are uploaded with long-lived immutable cache headers;
 `download.qiugeapp.zhangqiu.pro/latest.yml` should preserve that short-cache
 behavior, while installer and blockmap URLs may use long edge TTLs. After the
 new version is published, the upload step can automatically delete old installer
-and blockmap files from the same R2 prefix.
+and blockmap files from the same R2 prefix. The same three files should also be
+present in the GitHub Release Assets so users can download the Windows installer
+directly from the release page.
 
 ## Notes
 
