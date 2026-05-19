@@ -43,7 +43,8 @@
     "contacts": "Contacts",
     "favorites": "Favorites",
     "logout": "Logout",
-    "translation-mini": "Translate"
+    "translation-mini": "Translate",
+    "feedback": "Feedback"
   },
   "auth": {
     "offlineLicenseHint": "Cloud sign-in and personal offline use enter directly. The personal offline account is persistent and can manage the local default workspace. To join a shared workspace, enter the connection URL and invitation code in Workspace Management first.",
@@ -125,6 +126,62 @@
       "unknown": "Pending",
       "healthy": "Healthy",
       "unreachable": "Offline"
+    }
+  },
+  "feedbackPage": {
+    "windowTitle": "Feedback",
+    "eyebrow": "Issues and suggestions",
+    "title": "Feedback",
+    "fields": {
+      "type": "Type",
+      "contact": "Contact",
+      "title": "Title",
+      "content": "Details",
+      "attachments": "Screenshots"
+    },
+    "types": {
+      "bug": "Bug",
+      "feature": "Feature",
+      "question": "Question",
+      "other": "Other"
+    },
+    "placeholders": {
+      "contact": "Email, WeChat, or phone",
+      "title": "Summarize the issue or request",
+      "content": "Include steps, expected result, and actual result"
+    },
+    "actions": {
+      "addImage": "Add Screenshot",
+      "removeImage": "Remove",
+      "retryImages": "Retry Uploads",
+      "newFeedback": "New Feedback",
+      "submit": "Submit",
+      "uploading": "Uploading"
+    },
+    "status": {
+      "checking": "Checking project",
+      "ready": "Ready",
+      "unavailable": "Project unavailable",
+      "uploaded": "Uploaded"
+    },
+    "validation": {
+      "titleRequired": "Enter a feedback title",
+      "titleTooLong": "Title must be {{count}} characters or fewer",
+      "contentRequired": "Enter feedback details",
+      "projectUnavailable": "Feedback project is unavailable. Try again later.",
+      "imageCount": "You can upload up to {{count}} screenshots",
+      "imageType": "Screenshots must be JPG, PNG, or WebP",
+      "imageSize": "Each screenshot must be under {{size}}",
+      "totalImageSize": "Total screenshot size must be under {{size}}"
+    },
+    "messages": {
+      "success": "Feedback submitted",
+      "successWithId": "Feedback submitted as #{{id}}",
+      "submitFailed": "Failed to submit feedback. Try again later.",
+      "imageUploadFailed": "Screenshot upload failed",
+      "partialUploadFailed": "{{count}} screenshot uploads failed",
+      "submittedWithUploadWarning": "Feedback #{{id}} was submitted. Retry the failed screenshots.",
+      "retrySuccess": "Screenshots uploaded"
     }
   },
   "discover": {

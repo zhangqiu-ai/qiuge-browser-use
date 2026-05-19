@@ -35,6 +35,7 @@ import {
   AIAssistant,
   TranslationMini,
   Tools,
+  Feedback,
   LicenseManagement,
   Users,
 } from "../pages";
@@ -335,6 +336,15 @@ export const routes: AppRoute[] = [
     requiresAuth: true,
   },
   {
+    path: config.routeKeys.feedback.path,
+    key: config.routeKeys.feedback.key,
+    name: config.routeKeys.feedback.name,
+    icon: <MessageOutlined />,
+    element: <Feedback />,
+    hideInMenu: true,
+    navScope: "utility",
+  },
+  {
     path: `${config.routeKeys.discoverImagePrompts.path}/:caseId`,
     key: config.routeKeys.discoverImagePrompts.key,
     name: config.routeKeys.discoverImagePrompts.name,
@@ -613,6 +623,7 @@ export const filterRoutesByAllowedRouteKeys = (
       route.key === config.routeKeys.aiAssistantImages.key ||
       route.key === config.routeKeys.aiAssistantTranslation.key ||
       route.key === config.routeKeys.translationMini.key ||
+      route.key === config.routeKeys.feedback.key ||
       route.key === config.routeKeys.discover.key ||
       route.key === config.routeKeys.discoverImagePrompts.key ||
       route.key === config.routeKeys.tools.key ||
@@ -669,6 +680,7 @@ export const getFirstAccessiblePath = (
   for (const route of routes) {
     if (
       route.key === config.routeKeys.auth.key ||
+      route.key === config.routeKeys.feedback.key ||
       route.key === config.routeKeys.settings.key ||
       route.key === config.routeKeys.profile.key ||
       route.key === config.routeKeys.licenseManagement.key

@@ -78,3 +78,6 @@ export * from "./slice/ai";
 
 // Translation Agent
 export * from "./slice/translation";
+
+// Product Feedback
+export * from "./slice/feedback";

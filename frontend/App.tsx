@@ -343,9 +343,10 @@ const App = () => {
   const isAuthPage = location.pathname === config.routeKeys.auth.path;
   const isTranslationMiniPage =
     location.pathname === config.routeKeys.translationMini.path;
+  const isFeedbackPage = location.pathname === config.routeKeys.feedback.path;
 
   // 如果是认证页面，直接渲染路由内容，不使用MainLayout
-  if (isAuthPage || isTranslationMiniPage)
+  if (isAuthPage || isTranslationMiniPage || isFeedbackPage)
     return renderWithProviders(
       <>
         <div style={appShellStyle} className="theme-app-shell">
