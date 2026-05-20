@@ -44,7 +44,7 @@
     "favorites": "收藏",
     "logout": "退出",
     "translation-mini": "翻译",
-    "feedback": "使用反馈"
+    "feedback": "建议反馈"
   },
   "auth": {
     "offlineLicenseHint": "在线登录和个人离线可直接进入；个人离线账号会持久保留并可管理本机默认工作台。加入共享工作台请先到工作台管理填写连接地址和邀请码。",
@@ -129,9 +129,9 @@
     }
   },
   "feedbackPage": {
-    "windowTitle": "使用反馈",
+    "windowTitle": "建议反馈",
     "eyebrow": "问题与建议",
-    "title": "使用反馈",
+    "title": "建议反馈",
     "fields": {
       "type": "类型",
       "contact": "联系方式",
@@ -177,6 +177,7 @@
     "messages": {
       "success": "反馈已提交",
       "successWithId": "反馈已提交，编号 #{{id}}",
+      "imagesAdded": "已添加 {{count}} 张截图",
       "submitFailed": "反馈提交失败，请稍后重试",
       "imageUploadFailed": "截图上传失败",
       "partialUploadFailed": "{{count}} 张截图上传失败",
