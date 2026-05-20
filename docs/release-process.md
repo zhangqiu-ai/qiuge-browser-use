@@ -69,15 +69,19 @@ It runs on `windows-latest`, executes `npm run electron:build:win -- --publish n
 verifies that the git tag matches `package.json`, stores the installer files as a GitHub
 Actions artifact, runs `npm run release:r2:upload`, and attaches the installer, blockmap,
 and `latest.yml` files to the matching GitHub Release Assets.
+The GitHub Actions artifact upload is best-effort because repository artifact storage can
+hit quota limits; R2 upload and GitHub Release Assets are the authoritative release outputs.
 By default the workflow sets `QIUGE_R2_RELEASE_KEEP_VERSIONS=1`, so once the new
 installer, blockmap, and `latest.yml` are uploaded successfully, older installer
 and blockmap files in the same R2 prefix are deleted to control bucket growth.
 
 The workflow runs automatically for pushed tags matching `v*`. It can also be started
 manually from GitHub Actions with `workflow_dispatch`; manual runs may disable the R2
-upload for build-only verification. Manual runs can also set `source_run_id` to reuse
-the `windows-installer-<version>` artifact from an earlier run, which is useful when
-the installer already built successfully and only the R2 upload needs to be retried.
+upload for build-only verification. Manual runs can build the current package version,
+upload it to R2, and attach it to the matching GitHub Release Assets. They can also set
+`source_run_id` to reuse the `windows-installer-<version>` artifact from an earlier run,
+which is useful when the installer already built successfully and only the R2 upload needs
+to be retried.
 
 Required repository secrets:
 

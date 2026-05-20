@@ -101,6 +101,7 @@ jobs:
 
       - name: Upload GitHub Actions artifact
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: windows-installer-${{ steps.artifacts.outputs.version }}
           if-no-files-found: error
@@ -126,7 +127,7 @@ jobs:
         run: npm run release:r2:upload
 
       - name: Upload installer artifacts to GitHub Release assets
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}

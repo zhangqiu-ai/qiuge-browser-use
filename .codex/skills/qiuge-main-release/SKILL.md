@@ -128,7 +128,7 @@ gh run list --repo zhangqiu-ai/qiuge-helper --workflow "Windows Installer" --lim
   --json databaseId,displayTitle,event,headBranch,headSha,status,conclusion,createdAt,url
 ```
 
-Wait for the workflow to complete. The expected workflow builds on `windows-latest`, uploads the Windows installer artifact, uploads to Cloudflare R2, prunes old installer/blockmap objects, and attaches the installer artifacts to the GitHub Release Assets.
+Wait for the workflow to complete. The expected workflow builds on `windows-latest`, uploads the Windows installer artifact on a best-effort basis, uploads to Cloudflare R2, prunes old installer/blockmap objects, and attaches the installer artifacts to the GitHub Release Assets. If the Actions artifact upload fails because repository artifact storage quota is full, update or use the workflow so that R2 and GitHub Release Assets still run; the Actions artifact is not the authoritative release output.
 
 ## Final Verification
 
