@@ -342,6 +342,30 @@ export const getQuickLinks = (): LinkCard[] => [
 
 export const getReleaseHighlights = () => [
   {
+    version: "0.3.19",
+    title: translate({
+      id: "site.release.v0319.title",
+      message: "意见反馈窗口补齐，局域网附件接收更稳",
+    }),
+    description: translate({
+      id: "site.release.v0319.description",
+      message:
+        "应用内可以直接填写反馈类型、复现步骤和附件信息，局域网聊天接收附件的二进制处理也更稳定。",
+    }),
+  },
+  {
+    version: "0.3.18",
+    title: translate({
+      id: "site.release.v0318.title",
+      message: "使用反馈入口上线，离线账号也能加入共享工作台",
+    }),
+    description: translate({
+      id: "site.release.v0318.description",
+      message:
+        "头像菜单新增独立反馈窗口，离线使用可携带工作台邀请码进入共享工作台，窄窗口下的文件表格也更顺手。",
+    }),
+  },
+  {
     version: "0.3.17",
     title: translate({
       id: "site.release.v0317.title",
