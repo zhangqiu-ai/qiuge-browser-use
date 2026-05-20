@@ -342,6 +342,18 @@ export const getQuickLinks = (): LinkCard[] => [
 
 export const getReleaseHighlights = () => [
   {
+    version: "0.3.20",
+    title: translate({
+      id: "site.release.v0320.title",
+      message: "反馈截图粘贴更顺手，官网更新记录补齐",
+    }),
+    description: translate({
+      id: "site.release.v0320.description",
+      message:
+        "意见反馈窗口可以更直接地粘贴截图，官网也补齐近期版本记录和首页更新摘要。",
+    }),
+  },
+  {
     version: "0.3.19",
     title: translate({
       id: "site.release.v0319.title",
