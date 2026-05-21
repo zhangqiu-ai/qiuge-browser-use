@@ -525,6 +525,7 @@
       "actions": {
         "copy": "复制",
         "copyImage": "复制图片",
+        "previewImage": "预览图片",
         "editImage": "编辑图片",
         "deleteImage": "删除图片",
         "addImageToInput": "添加到输入框",

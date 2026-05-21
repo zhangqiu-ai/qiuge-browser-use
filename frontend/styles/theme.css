@@ -4584,15 +4584,24 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   gap: 10px;
 }
 
-.ai-image-home__asset {
+.ai-image-home__asset-shell {
+  position: relative;
   aspect-ratio: 1.38;
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--border-default);
   border-radius: 4px;
   background: var(--surface-2);
+}
+
+.ai-image-home__asset {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border: 0;
   padding: 0;
-  cursor: pointer;
+  background: transparent;
+  cursor: zoom-in;
 }
 
 .ai-image-home__asset img {
@@ -4600,6 +4609,52 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   height: 100%;
   display: block;
   object-fit: cover;
+}
+
+.ai-image-home__asset-actions {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  background: color-mix(in srgb, black 18%, transparent);
+  transition:
+    opacity 160ms ease,
+    visibility 160ms ease;
+}
+
+.ai-image-home__asset-shell:hover .ai-image-home__asset-actions,
+.ai-image-home__asset-shell:focus-within .ai-image-home__asset-actions {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.ai-image-home__asset-action {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--border-default) 78%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--surface-overlay) 88%, transparent);
+  color: var(--text-primary);
+  cursor: pointer;
+  font-size: 15px;
+  backdrop-filter: blur(10px);
+  transition:
+    transform 160ms ease,
+    background-color 160ms ease;
+}
+
+.ai-image-home__asset-action:hover {
+  transform: translateY(-1px);
+  background: var(--surface-overlay);
 }
 
 .ai-image-home__asset-state {
@@ -5879,6 +5934,15 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   white-space: nowrap;
 }
 
+.ai-assistant-generated-image-wrap {
+  position: relative;
+  display: block;
+  max-width: min(420px, 100%);
+  margin-top: 12px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
 .ai-assistant-generated-image {
   display: block;
   width: 100%;
@@ -5888,17 +5952,82 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 
 .ai-assistant-generated-image-button {
   display: block;
-  max-width: min(420px, 100%);
-  margin-top: 12px;
+  width: 100%;
   padding: 0;
   border: 0;
   border-radius: var(--radius-md);
   background: transparent;
-  cursor: crosshair;
-  overflow: hidden;
+  cursor: zoom-in;
 }
 
-.ai-assistant-message--user .ai-assistant-generated-image-button {
+.ai-assistant-image-actions {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  background: color-mix(in srgb, black 16%, transparent);
+  transition:
+    opacity 160ms ease,
+    visibility 160ms ease;
+}
+
+.ai-assistant-generated-image-wrap:hover .ai-assistant-image-actions,
+.ai-assistant-generated-image-wrap:focus-within .ai-assistant-image-actions {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.ai-assistant-generated-image-wrap.is-context-open .ai-assistant-image-actions {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.ai-assistant-image-actions button {
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--border-default) 78%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--surface-overlay) 90%, transparent);
+  color: var(--text-primary);
+  cursor: pointer;
+  font-size: 16px;
+  backdrop-filter: blur(10px);
+  transition:
+    transform 160ms ease,
+    background-color 160ms ease;
+}
+
+.ai-assistant-image-actions button:hover {
+  transform: translateY(-1px);
+  background: var(--surface-overlay);
+}
+
+.ai-assistant-message:has(.ai-assistant-generated-image-wrap.is-context-open)
+  .ai-assistant-message__hover-row {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.ai-assistant-image-context-menu .ant-dropdown-menu {
+  min-width: 168px;
+}
+
+.ai-assistant-image-context-menu .ant-dropdown-menu-title-content {
+  white-space: nowrap;
+}
+
+.ai-assistant-message--user .ai-assistant-generated-image-wrap {
   max-width: min(210px, 100%);
   margin-left: auto;
 }
@@ -5990,226 +6119,36 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   font-size: 13px;
 }
 
-.ai-assistant-image-viewer__backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 150;
-  display: flex;
+.ai-assistant-image-preview__toolbar {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  padding: 28px;
-  background: color-mix(in srgb, black 54%, transparent);
-  backdrop-filter: blur(14px);
+  gap: 8px;
 }
 
-.ai-assistant-image-viewer {
-  position: relative;
-  width: min(1240px, calc(100vw - 56px));
-  max-width: min(1240px, calc(100vw - 56px));
-  max-height: calc(100vh - 56px);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-}
-
-.ai-assistant-image-viewer.is-editing {
-  width: min(1460px, calc(100vw - 112px));
-  height: min(780px, calc(100vh - 96px));
-  max-width: calc(100vw - 56px);
-  max-height: calc(100vh - 56px);
-  align-items: stretch;
-  justify-content: flex-start;
-  gap: 0;
-  overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--accent) 8%, var(--border-default));
-  border-radius: 18px;
-  background: color-mix(in srgb, var(--surface-overlay) 96%, var(--surface-1));
-  box-shadow: 0 30px 92px color-mix(in srgb, black 32%, transparent);
-  backdrop-filter: blur(22px) saturate(116%);
-}
-
-.ai-assistant-image-viewer__topbar {
-  width: 100%;
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 6px 8px 6px 14px;
-  border: 1px solid color-mix(in srgb, white 16%, var(--border-default));
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--surface-overlay) 82%, transparent);
-  box-shadow: 0 16px 48px color-mix(in srgb, black 18%, transparent);
-  backdrop-filter: blur(18px) saturate(116%);
-}
-
-.ai-assistant-image-viewer__meta {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--text-primary);
-}
-
-.ai-assistant-image-viewer__file-icon {
-  width: 32px;
-  height: 32px;
-  flex: 0 0 auto;
+.ai-assistant-image-preview__toolbar-action {
+  width: 44px;
+  height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid color-mix(in srgb, var(--accent) 10%, var(--border-default));
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--surface-1) 90%, transparent);
-  color: var(--text-secondary);
-  font-size: 16px;
-}
-
-.ai-assistant-image-viewer__meta strong {
-  max-width: min(520px, 45vw);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13px;
-  font-weight: 650;
-}
-
-.ai-assistant-image-viewer__meta span {
-  color: var(--text-muted);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.ai-assistant-image-viewer__actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.ai-assistant-image-viewer__actions button,
-.ai-assistant-image-viewer__nav {
-  width: 34px;
-  height: 34px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid color-mix(in srgb, var(--accent) 10%, var(--border-default));
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--surface-1) 76%, transparent);
-  color: var(--text-primary);
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, black 40%, transparent);
+  color: white;
   cursor: pointer;
+  font-size: 18px;
   transition:
     background-color 160ms ease,
-    border-color 160ms ease,
-    color 160ms ease,
-    opacity 160ms ease;
+    transform 160ms ease;
 }
 
-.ai-assistant-image-viewer__actions button:hover,
-.ai-assistant-image-viewer__nav:hover {
-  background: color-mix(in srgb, var(--accent) 9%, var(--surface-1));
-  border-color: color-mix(in srgb, var(--accent) 28%, var(--border-default));
+.ai-assistant-image-preview__toolbar-action:hover {
+  background: color-mix(in srgb, var(--accent) 46%, black 28%);
+  transform: translateY(-1px);
 }
 
-.ai-assistant-image-viewer__actions button:disabled,
-.ai-assistant-image-viewer__nav:disabled {
-  opacity: 0.38;
-  cursor: not-allowed;
-}
-
-.ai-assistant-image-viewer.is-editing .ai-assistant-image-viewer__topbar {
-  min-height: 64px;
-  padding: 0 26px 0 28px;
-  border-width: 0 0 1px;
-  border-radius: 0;
-  background: color-mix(in srgb, var(--surface-overlay) 98%, var(--surface-1));
-  box-shadow: none;
-  backdrop-filter: none;
-}
-
-.ai-assistant-image-viewer.is-editing .ai-assistant-image-viewer__meta {
-  gap: 14px;
-}
-
-.ai-assistant-image-viewer.is-editing .ai-assistant-image-viewer__file-icon {
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
-  font-size: 19px;
-}
-
-.ai-assistant-image-viewer.is-editing .ai-assistant-image-viewer__meta strong {
-  max-width: min(760px, 55vw);
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.ai-assistant-image-viewer.is-editing .ai-assistant-image-viewer__meta span {
-  font-size: 14px;
-}
-
-.ai-assistant-image-viewer.is-editing
-  .ai-assistant-image-viewer__actions
-  button {
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--surface-1) 92%, transparent);
-  font-size: 18px;
-}
-
-.ai-assistant-image-viewer__stage {
-  width: 100%;
-  max-height: calc(100vh - 124px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  cursor: zoom-in;
-  touch-action: none;
-}
-
-.ai-assistant-image-viewer__stage img {
-  max-width: 100%;
-  max-height: calc(100vh - 124px);
-  object-fit: contain;
-  border-radius: var(--radius-lg);
-  box-shadow: 0 26px 72px color-mix(in srgb, black 28%, transparent);
-  transform-origin: center center;
-  transition: transform 120ms ease;
-  user-select: none;
-}
-
-.ai-assistant-image-viewer__nav {
-  position: absolute;
-  top: 50%;
-  z-index: 2;
-  transform: translateY(-50%);
-  width: 42px;
-  height: 42px;
-  box-shadow: 0 12px 34px color-mix(in srgb, black 16%, transparent);
-}
-
-.ai-assistant-image-viewer__nav--prev {
-  left: -58px;
-}
-
-.ai-assistant-image-viewer__nav--next {
-  right: -58px;
-}
-
-.ai-assistant-image-viewer__editor-loading {
-  width: 100%;
-  min-height: min(620px, calc(100vh - 124px));
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--surface-overlay) 86%, var(--surface-2));
-  color: var(--text-secondary);
-  box-shadow: 0 26px 72px color-mix(in srgb, black 24%, transparent);
+.ai-assistant-image-preview .ant-image-preview-img {
+  border-radius: var(--radius-sm);
 }
 
 .ai-image-markup-editor {
@@ -6968,49 +6907,6 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 
   .ai-assistant-composer__attachment {
     max-width: 100%;
-  }
-
-  .ai-assistant-image-viewer {
-    width: calc(100vw - 28px);
-    max-width: calc(100vw - 28px);
-  }
-
-  .ai-assistant-image-viewer.is-editing {
-    width: calc(100vw - 28px);
-    height: calc(100vh - 28px);
-    max-width: calc(100vw - 28px);
-    max-height: calc(100vh - 28px);
-    border-radius: 16px;
-  }
-
-  .ai-assistant-image-viewer__backdrop {
-    padding: 14px;
-  }
-
-  .ai-assistant-image-viewer__topbar {
-    border-radius: var(--radius-lg);
-  }
-
-  .ai-assistant-image-viewer__meta strong {
-    max-width: 42vw;
-  }
-
-  .ai-assistant-image-viewer.is-editing .ai-assistant-image-viewer__topbar {
-    min-height: 58px;
-    padding: 0 14px;
-  }
-
-  .ai-assistant-image-viewer.is-editing .ai-assistant-image-viewer__file-icon {
-    width: 36px;
-    height: 36px;
-  }
-
-  .ai-assistant-image-viewer__nav--prev {
-    left: 8px;
-  }
-
-  .ai-assistant-image-viewer__nav--next {
-    right: 8px;
   }
 
   .ai-image-markup-editor__toolbar {

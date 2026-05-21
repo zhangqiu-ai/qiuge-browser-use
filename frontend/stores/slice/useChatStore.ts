@@ -54,6 +54,79 @@ const toDisplayFileUrl = (rawUrl?: string): string | undefined => {
   return appendToken(normalized);
 };
 
+const normalizeMimeType = (mimeType?: string): string =>
+  String(mimeType || "")
+    .split(";")[0]
+    .trim()
+    .toLowerCase();
+
+const mimeTypeExtensions: Record<string, string[]> = {
+  "image/jpeg": [".jpg", ".jpeg"],
+  "image/png": [".png"],
+  "image/gif": [".gif"],
+  "image/webp": [".webp"],
+  "image/bmp": [".bmp"],
+  "image/svg+xml": [".svg"],
+  "audio/mpeg": [".mp3"],
+  "audio/wav": [".wav"],
+  "audio/ogg": [".ogg"],
+  "video/mp4": [".mp4", ".m4v", ".mov"],
+  "video/webm": [".webm"],
+  "application/pdf": [".pdf"],
+};
+
+const extensionMimeTypes: Record<string, string> = Object.entries(
+  mimeTypeExtensions,
+).reduce(
+  (acc, [mimeType, extensions]) => {
+    extensions.forEach((extension) => {
+      acc[extension] = mimeType;
+    });
+    return acc;
+  },
+  {} as Record<string, string>,
+);
+
+const isInlineAttachmentMimeType = (mimeType?: string): boolean => {
+  const normalized = normalizeMimeType(mimeType);
+  return (
+    normalized.startsWith("image/") ||
+    normalized.startsWith("audio/") ||
+    normalized.startsWith("video/") ||
+    normalized === "application/pdf"
+  );
+};
+
+const getFileExtension = (fileName: string): string => {
+  const normalized = String(fileName || "");
+  const lastSegment = normalized.split(/[\\/]/).pop() || normalized;
+  const dotIndex = lastSegment.lastIndexOf(".");
+  if (dotIndex <= 0 || dotIndex === lastSegment.length - 1) return "";
+  return lastSegment.slice(dotIndex).toLowerCase();
+};
+
+const normalizeAttachmentFileNameForMimeType = (
+  fileName: string,
+  mimeType?: string,
+): string => {
+  const normalizedMimeType = normalizeMimeType(mimeType);
+  const preferredExtensions = mimeTypeExtensions[normalizedMimeType] || [];
+  if (!preferredExtensions.length) return fileName;
+
+  const ext = getFileExtension(fileName);
+  if (ext && preferredExtensions.includes(ext)) return fileName;
+
+  const mimeTypeFromExtension = ext ? extensionMimeTypes[ext] : "";
+  const shouldRewrite =
+    !ext ||
+    isInlineAttachmentMimeType(normalizedMimeType) ||
+    isInlineAttachmentMimeType(mimeTypeFromExtension);
+  if (!shouldRewrite) return fileName;
+
+  const baseName = ext ? fileName.slice(0, -ext.length) : fileName;
+  return `${baseName || "附件"}${preferredExtensions[0]}`;
+};
+
 const resolveUserAvatarUrl = (
   senderId?: string,
   rawAvatar?: string,
@@ -1114,6 +1187,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
         }
 
         const response = await chatApi.messages.downloadBlob(messageId);
+        const responseMimeType = normalizeMimeType(
+          String(response.headers?.["content-type"] || ""),
+        );
         const responseData = response.data as ArrayBuffer | ArrayBufferView;
         const bytes =
           responseData instanceof ArrayBuffer
@@ -1124,10 +1200,14 @@ export const useChatStore = create<ChatState>((set, get) => ({
                 responseData.byteLength,
               );
         const rootDir = await getChatReceiveRootPath();
-        const preferredName =
+        const rawPreferredName =
           effectiveMessage.attachment?.display_name ||
           effectiveMessage.file_name ||
           "附件";
+        const preferredName = normalizeAttachmentFileNameForMimeType(
+          rawPreferredName,
+          responseMimeType || effectiveMessage.attachment?.mime_type,
+        );
         const saveResult = await rendererIpc.saveBinaryFile(
           rootDir,
           preferredName,

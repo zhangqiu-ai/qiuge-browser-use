@@ -212,9 +212,8 @@ const finishImageRun = async (streamId: string, event: Record<string, any>) => {
   let asset: AiAsset | null = null;
   const revisedPrompt =
     typeof event.revisedPrompt === "string" ? event.revisedPrompt.trim() : "";
-  const originalPrompt = (run.prompt || "").trim();
-  const assistantContent =
-    revisedPrompt && revisedPrompt !== originalPrompt ? revisedPrompt : "";
+  const hasGeneratedImage = Boolean(event.imageBase64 || event.imageUrl);
+  const assistantContent = hasGeneratedImage ? "" : revisedPrompt;
   if (event.imageBase64) {
     const mimeType = event.mimeType || "image/png";
     const blob = base64ToBlob(String(event.imageBase64), mimeType);
@@ -255,6 +254,7 @@ const handleAiStreamEvent = async ({
   if (!run) return;
 
   if (event.type === "text_delta") {
+    if (run.kind === "image") return;
     appendRunText(streamId, String(event.delta || ""));
     return;
   }

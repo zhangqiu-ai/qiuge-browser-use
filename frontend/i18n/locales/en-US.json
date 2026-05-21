@@ -525,6 +525,7 @@
       "actions": {
         "copy": "Copy",
         "copyImage": "Copy image",
+        "previewImage": "Preview image",
         "editImage": "Edit image",
         "deleteImage": "Delete image",
         "addImageToInput": "Add to composer",

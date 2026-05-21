@@ -3762,7 +3762,8 @@ export const AIAssistant = ({
             onSubmit={submitImageHomePrompt}
             onApplyPreset={applyImagePreset}
             onRemovePendingImageAttachment={removePendingImageAttachment}
-            onImagePreview={(item) => openImageViewer(item, "edit")}
+            onImagePreview={openImageViewer}
+            onImageEdit={(item) => openImageViewer(item, "edit")}
           />
         ) : (
           <AiAssistantWorkspaceView
@@ -3981,7 +3982,6 @@ export const AIAssistant = ({
         <AiImageViewerModal
           items={imageViewerItems}
           activeIndex={activeImageViewerIndex}
-          initialMode={imageViewer.mode}
           onClose={() => setImageViewer(null)}
           onNavigate={(nextIndex) =>
             setImageViewer({
@@ -3990,11 +3990,7 @@ export const AIAssistant = ({
               mode: "preview",
             })
           }
-          onCopy={copyViewerImage}
-          onDelete={deleteViewerImage}
           onEdit={(item) => openImageViewer(item, "edit")}
-          onAddToInput={addViewerImageToInput}
-          onSaveEditedImage={replacePendingImageFromEditor}
         />
       ) : null}
 

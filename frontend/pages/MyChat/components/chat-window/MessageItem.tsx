@@ -175,17 +175,19 @@ export const MessageItem = memo<MessageItemProps>(
       ) {
         return localPath;
       }
-      return `local-media://${encodeURIComponent(localPath)}`;
+      return `local-media://file/${encodeURIComponent(localPath.replace(/\\/g, "/"))}`;
     };
     const resolveInlineMediaUrl = (msg: Message) => {
-      if (msg.localFile) {
-        return URL.createObjectURL(msg.localFile);
-      }
-      return toLocalFileUrl(msg.localPath) || msg.imageUrl;
+      if (msg.localPath) return toLocalFileUrl(msg.localPath);
+      if (msg.imageUrl && msg.uploadStatus !== "uploading") return msg.imageUrl;
+      if (msg.localFile) return URL.createObjectURL(msg.localFile);
+      return msg.imageUrl;
     };
     const isOpenableFileMessage = (msg: Message) =>
       (["file", "image", "audio", "video"].includes(msg.type) &&
-        (!!msg.localPath || !!resolveChatFileRelativePath(msg.imageUrl))) ||
+        (!!msg.localPath ||
+          !!msg.attachmentHash ||
+          !!resolveChatFileRelativePath(msg.imageUrl))) ||
       (msg.type === "folder" &&
         !!(msg.referenceSnapshot?.data?.root_path as string | undefined));
     const resolveOpenRelativePath = (msg: Message) => {
@@ -204,6 +206,15 @@ export const MessageItem = memo<MessageItemProps>(
     };
     const openMessageBySystem = (targetMsg: Message) => {
       const relativePath = resolveOpenRelativePath(targetMsg);
+      if (!relativePath && targetMsg.attachmentHash) {
+        useChatStore
+          .getState()
+          .receiveAttachment(targetMsg, { openAfterSave: true })
+          .catch(() => {
+            message.error("文件下载失败");
+          });
+        return;
+      }
       if (!relativePath) {
         message.warning("无法定位该文件");
         return;
@@ -292,6 +303,26 @@ export const MessageItem = memo<MessageItemProps>(
         }
         if (e.key === "open-file-folder") {
           const relativePath = resolveOpenRelativePath(targetMsg);
+          if (!relativePath && targetMsg.attachmentHash) {
+            useChatStore
+              .getState()
+              .receiveAttachment(targetMsg)
+              .then((localPath) => {
+                if (!localPath) {
+                  message.warning("无法定位该文件");
+                  return;
+                }
+                rendererIpc.openFileDirectory(localPath).then((ok) => {
+                  if (!ok) {
+                    message.warning("打开文件夹失败");
+                  }
+                });
+              })
+              .catch(() => {
+                message.warning("打开文件夹失败");
+              });
+            return;
+          }
           if (!relativePath) {
             message.warning("无法定位该文件");
             return;
