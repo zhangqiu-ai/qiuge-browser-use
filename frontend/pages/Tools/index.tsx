@@ -1968,6 +1968,9 @@ export const Tools = () => {
         : null,
     [activeTool, pendingTransferFeedback, queueItems],
   );
+  const visibleTransferAnimationSummary = transferConflictPrompt
+    ? null
+    : transferAnimationSummary;
   const lanQuotaBadges = useMemo(
     () =>
       lanQuotaKeys
@@ -4478,7 +4481,7 @@ export const Tools = () => {
         options?.targetDirectory ||
         localPathRef.current ||
         activeSite.localPath;
-      const feedbackId = startTransferFeedback(
+      let feedbackId = startTransferFeedback(
         "download",
         normalizedEntries.length,
       );
@@ -4489,12 +4492,17 @@ export const Tools = () => {
           targetDirectory,
         );
         updateTransferFeedbackCount(feedbackId, inspection.fileCount);
-        const resolution = await resolveTransferConflictResolution(
-          inspection.conflicts,
-        );
-        if (inspection.conflicts.length > 0 && resolution === null) {
+        let resolution: TransferConflictResolution | undefined;
+        if (inspection.conflicts.length > 0) {
           clearTransferFeedback(feedbackId);
-          return false;
+          const conflictResolution = await resolveTransferConflictResolution(
+            inspection.conflicts,
+          );
+          if (conflictResolution === null) {
+            return false;
+          }
+          resolution = conflictResolution;
+          feedbackId = startTransferFeedback("download", inspection.fileCount);
         }
 
         await fileAssistantIpc.enqueueDownloadWithResolution(
@@ -4561,7 +4569,7 @@ export const Tools = () => {
         options?.targetDirectory ||
         remotePathRef.current ||
         activeSite.remotePath;
-      const feedbackId = startTransferFeedback("upload", sourcePaths.length);
+      let feedbackId = startTransferFeedback("upload", sourcePaths.length);
       try {
         const inspection = await fileAssistantIpc.inspectUploadConflicts(
           activeSite,
@@ -4569,12 +4577,17 @@ export const Tools = () => {
           targetDirectory,
         );
         updateTransferFeedbackCount(feedbackId, inspection.fileCount);
-        const resolution = await resolveTransferConflictResolution(
-          inspection.conflicts,
-        );
-        if (inspection.conflicts.length > 0 && resolution === null) {
+        let resolution: TransferConflictResolution | undefined;
+        if (inspection.conflicts.length > 0) {
           clearTransferFeedback(feedbackId);
-          return false;
+          const conflictResolution = await resolveTransferConflictResolution(
+            inspection.conflicts,
+          );
+          if (conflictResolution === null) {
+            return false;
+          }
+          resolution = conflictResolution;
+          feedbackId = startTransferFeedback("upload", inspection.fileCount);
         }
 
         await fileAssistantIpc.enqueueUploadWithResolution(
@@ -9882,8 +9895,8 @@ export const Tools = () => {
               entryDiffStates: lanFileDiffMaps.remote,
               showDiffLegend: lanFileDiffMaps.hasComparableEntries,
             })}
-            {transferAnimationSummary
-              ? renderTransferAnimation(transferAnimationSummary)
+            {visibleTransferAnimationSummary
+              ? renderTransferAnimation(visibleTransferAnimationSummary)
               : null}
           </div>
         )}

@@ -76,9 +76,7 @@ export class ChatService {
       throw new Error("file is required");
     }
 
-    const normalizedOriginalName = this.normalizeIncomingFileName(
-      file.originalname,
-    );
+    const uploadMeta = this.resolveUploadedFileMeta(file);
     const hashSha256 = createHash("sha256").update(file.buffer).digest("hex");
     const existing = await this.prisma.chat_blob.findUnique({
       where: { hash_sha256: hashSha256 },
@@ -96,8 +94,8 @@ export class ChatService {
         where: { hash_sha256: hashSha256 },
         update: {
           size_bytes: file.size,
-          mime_type: file.mimetype || "application/octet-stream",
-          canonical_name: normalizedOriginalName,
+          mime_type: uploadMeta.mimeType,
+          canonical_name: uploadMeta.fileName,
           storage_path: objectPath,
           storage_status: "available",
           available_until: ttlAt,
@@ -107,8 +105,8 @@ export class ChatService {
         create: {
           hash_sha256: hashSha256,
           size_bytes: file.size,
-          mime_type: file.mimetype || "application/octet-stream",
-          canonical_name: normalizedOriginalName,
+          mime_type: uploadMeta.mimeType,
+          canonical_name: uploadMeta.fileName,
           storage_path: objectPath,
           storage_status: "available",
           source_mode: "relay_frozen",
@@ -121,9 +119,9 @@ export class ChatService {
 
     return {
       hash_sha256: hashSha256,
-      file_name: normalizedOriginalName,
+      file_name: uploadMeta.fileName,
       file_size: file.size,
-      file_type: file.mimetype || "application/octet-stream",
+      file_type: uploadMeta.mimeType,
     };
   }
 
@@ -306,9 +304,10 @@ export class ChatService {
         return null;
       }
       const buffer = await fs.readFile(filePath);
+      const detectedMimeType = this.detectMimeTypeFromBuffer(buffer);
       return {
         buffer,
-        mimeType: attachment.mime_type || blob.mime_type,
+        mimeType: detectedMimeType || attachment.mime_type || blob.mime_type,
         fileName: attachment.display_name || blob.canonical_name,
       };
     } catch {
@@ -331,13 +330,11 @@ export class ChatService {
     const datedFolder = path.join(storageRoot, datePath);
     await fs.mkdir(datedFolder, { recursive: true });
 
-    const normalizedOriginalName = this.normalizeIncomingFileName(
-      file.originalname,
-    );
+    const uploadMeta = this.resolveUploadedFileMeta(file);
     const storedFileName = await this.resolveNonConflictingFileName(
       datedFolder,
-      normalizedOriginalName,
-      file.mimetype,
+      uploadMeta.fileName,
+      uploadMeta.mimeType,
     );
     const outputPath = path.join(datedFolder, storedFileName);
     await fs.writeFile(outputPath, file.buffer);
@@ -347,7 +344,7 @@ export class ChatService {
       file_url: this.buildChatFileUrl(objectPath),
       file_name: storedFileName,
       file_size: file.size,
-      file_type: file.mimetype || "application/octet-stream",
+      file_type: uploadMeta.mimeType,
     };
   }
 
@@ -417,23 +414,22 @@ export class ChatService {
       );
       const fileDirAbs = path.join(folderAbsPath, ...safeDirSegments);
       await fs.mkdir(fileDirAbs, { recursive: true });
-      const normalizedName = this.normalizeIncomingFileName(rawFileName);
+      const uploadMeta = this.resolveUploadedFileMeta(file, rawFileName);
       const storedFileName = await this.resolveNonConflictingFileName(
         fileDirAbs,
-        normalizedName,
-        file.mimetype,
+        uploadMeta.fileName,
+        uploadMeta.mimeType,
       );
       const outputPath = path.join(fileDirAbs, storedFileName);
       await fs.writeFile(outputPath, file.buffer);
       const relativePath = path.posix.join(...safeDirSegments, storedFileName);
       const objectPath = path.posix.join(datePath, folderName, relativePath);
-      const fileType = file.mimetype || "application/octet-stream";
       storedFiles.push({
         relative_path: relativePath,
         file_url: this.buildChatFileUrl(objectPath),
         file_name: storedFileName,
         file_size: file.size,
-        file_type: fileType,
+        file_type: uploadMeta.mimeType,
       });
       totalSize += file.size;
     }
@@ -471,10 +467,13 @@ export class ChatService {
         return null;
       }
       const buffer = await fs.readFile(filePath);
+      const detectedMimeType = this.detectMimeTypeFromBuffer(buffer);
       return {
         buffer,
         mimeType:
-          accessInfo.file_type || this.resolveMimeTypeFromName(safeObjectPath),
+          detectedMimeType ||
+          accessInfo.file_type ||
+          this.resolveMimeTypeFromName(safeObjectPath),
         fileName: accessInfo.file_name || path.basename(safeObjectPath),
       };
     } catch {
@@ -2481,6 +2480,110 @@ export class ChatService {
     return normalized || "文件夹/未命名文件";
   }
 
+  private resolveUploadedFileMeta(
+    file: Express.Multer.File,
+    preferredName?: string,
+  ): { fileName: string; mimeType: string } {
+    const sourceName = preferredName || file.originalname || "未命名文件";
+    const detectedMimeType = this.detectMimeTypeFromBuffer(file.buffer);
+    const mimeType =
+      detectedMimeType ||
+      file.mimetype ||
+      this.resolveMimeTypeFromName(sourceName);
+    const normalizedName = this.normalizeIncomingFileName(sourceName);
+
+    return {
+      fileName: this.normalizeFileNameForMimeType(normalizedName, mimeType),
+      mimeType,
+    };
+  }
+
+  private normalizeFileNameForMimeType(
+    fileName: string,
+    mimeType: string,
+  ): string {
+    const preferredExtensions = this.resolveFileExtensions(mimeType);
+    if (!preferredExtensions.length) return fileName;
+
+    const ext = path.extname(fileName || "").toLowerCase();
+    if (ext && preferredExtensions.includes(ext)) return fileName;
+
+    const mimeFromName = ext ? this.resolveMimeTypeFromName(fileName) : "";
+    const shouldRewrite =
+      !ext ||
+      this.isInlineTransferMimeType(mimeType) ||
+      this.isInlineTransferMimeType(mimeFromName);
+    if (!shouldRewrite) return fileName;
+
+    const rawBase = ext ? fileName.slice(0, -ext.length) : fileName;
+    const baseName = this.sanitizeFileBaseName(rawBase || "未命名文件");
+    return `${baseName}${preferredExtensions[0]}`;
+  }
+
+  private detectMimeTypeFromBuffer(
+    buffer?: Buffer | Uint8Array,
+  ): string | null {
+    if (!buffer || buffer.length < 4) return null;
+    const header = Buffer.isBuffer(buffer) ? buffer : Buffer.from(buffer);
+    if (header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff) {
+      return "image/jpeg";
+    }
+    if (
+      header.length >= 8 &&
+      header[0] === 0x89 &&
+      header[1] === 0x50 &&
+      header[2] === 0x4e &&
+      header[3] === 0x47 &&
+      header[4] === 0x0d &&
+      header[5] === 0x0a &&
+      header[6] === 0x1a &&
+      header[7] === 0x0a
+    ) {
+      return "image/png";
+    }
+    const firstFour = header.subarray(0, 4).toString("ascii");
+    const firstSix = header.subarray(0, 6).toString("ascii");
+    if (firstSix === "GIF87a" || firstSix === "GIF89a") return "image/gif";
+    if (
+      header.length >= 12 &&
+      firstFour === "RIFF" &&
+      header.subarray(8, 12).toString("ascii") === "WEBP"
+    ) {
+      return "image/webp";
+    }
+    if (header[0] === 0x42 && header[1] === 0x4d) return "image/bmp";
+    if (firstFour === "%PDF") return "application/pdf";
+    if (header.subarray(0, 3).toString("ascii") === "ID3") {
+      return "audio/mpeg";
+    }
+    if (header[0] === 0xff && (header[1] & 0xe0) === 0xe0) {
+      return "audio/mpeg";
+    }
+    if (
+      header.length >= 12 &&
+      firstFour === "RIFF" &&
+      header.subarray(8, 12).toString("ascii") === "WAVE"
+    ) {
+      return "audio/wav";
+    }
+    if (firstFour === "OggS") return "audio/ogg";
+    if (
+      header.length >= 12 &&
+      header.subarray(4, 8).toString("ascii") === "ftyp"
+    ) {
+      return "video/mp4";
+    }
+    if (
+      header[0] === 0x1a &&
+      header[1] === 0x45 &&
+      header[2] === 0xdf &&
+      header[3] === 0xa3
+    ) {
+      return "video/webm";
+    }
+    return null;
+  }
+
   private async resolveNonConflictingFileName(
     folderPath: string,
     originalName: string,
@@ -2591,17 +2694,37 @@ export class ChatService {
       return originalExt;
     }
 
-    const fallbackMap: Record<string, string> = {
-      "image/jpeg": ".jpg",
-      "image/png": ".png",
-      "image/gif": ".gif",
-      "image/webp": ".webp",
-      "audio/mpeg": ".mp3",
-      "audio/wav": ".wav",
-      "video/mp4": ".mp4",
-      "application/pdf": ".pdf",
+    return this.resolveFileExtensions(mimeType)[0] || "";
+  }
+
+  private resolveFileExtensions(mimeType: string | null | undefined): string[] {
+    const fallbackMap: Record<string, string[]> = {
+      "image/jpeg": [".jpg", ".jpeg"],
+      "image/png": [".png"],
+      "image/gif": [".gif"],
+      "image/webp": [".webp"],
+      "image/bmp": [".bmp"],
+      "image/svg+xml": [".svg"],
+      "audio/mpeg": [".mp3"],
+      "audio/wav": [".wav"],
+      "audio/ogg": [".ogg"],
+      "video/mp4": [".mp4", ".m4v", ".mov"],
+      "video/webm": [".webm"],
+      "application/pdf": [".pdf"],
     };
-    return fallbackMap[mimeType || ""] || "";
+    return fallbackMap[mimeType || ""] || [];
+  }
+
+  private isInlineTransferMimeType(
+    mimeType: string | null | undefined,
+  ): boolean {
+    const normalized = String(mimeType || "");
+    return (
+      normalized.startsWith("image/") ||
+      normalized.startsWith("audio/") ||
+      normalized.startsWith("video/") ||
+      normalized === "application/pdf"
+    );
   }
 
   private resolveMimeTypeFromName(fileName: string): string {
@@ -2612,10 +2735,16 @@ export class ChatService {
       ".png": "image/png",
       ".gif": "image/gif",
       ".webp": "image/webp",
+      ".bmp": "image/bmp",
+      ".svg": "image/svg+xml",
       ".pdf": "application/pdf",
       ".mp3": "audio/mpeg",
       ".wav": "audio/wav",
+      ".ogg": "audio/ogg",
       ".mp4": "video/mp4",
+      ".m4v": "video/mp4",
+      ".mov": "video/mp4",
+      ".webm": "video/webm",
     };
     return mimeMap[ext] || "application/octet-stream";
   }

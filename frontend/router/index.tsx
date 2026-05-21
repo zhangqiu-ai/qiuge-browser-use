@@ -310,7 +310,7 @@ export const routes: AppRoute[] = [
         name: config.routeKeys.aiAssistantImages.name,
         icon: <PictureOutlined />,
         element: <AIAssistant />,
-        hideInMenu: false,
+        hideInMenu: true,
         navScope: "global",
         requiresAuth: true,
       },

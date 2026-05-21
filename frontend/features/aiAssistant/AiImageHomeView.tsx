@@ -1,6 +1,8 @@
 import {
   ArrowUpOutlined,
   CloseOutlined,
+  EditOutlined,
+  EyeOutlined,
   LeftOutlined,
   PictureOutlined,
   RightOutlined,
@@ -130,6 +132,7 @@ type AiImageHomeViewProps = {
   onApplyPreset: (prompt: string) => void;
   onRemovePendingImageAttachment: (attachmentId: string) => void;
   onImagePreview: (image: AiImageViewerItem) => void;
+  onImageEdit?: (image: AiImageViewerItem) => void;
 };
 
 export const AiImageHomeView = ({
@@ -146,6 +149,7 @@ export const AiImageHomeView = ({
   onApplyPreset,
   onRemovePendingImageAttachment,
   onImagePreview,
+  onImageEdit,
 }: AiImageHomeViewProps) => {
   const { t } = useTranslation();
   const presetRowRef = useRef<HTMLDivElement | null>(null);
@@ -319,15 +323,50 @@ export const AiImageHomeView = ({
                   messageId: asset.message_id || undefined,
                 };
                 return (
-                  <button
-                    key={asset.id}
-                    type="button"
-                    className="ai-image-home__asset"
-                    onClick={() => onImagePreview(viewerItem)}
-                    aria-label={viewerItem.alt}
-                  >
-                    <img src={viewerItem.src} alt={viewerItem.alt} />
-                  </button>
+                  <div key={asset.id} className="ai-image-home__asset-shell">
+                    <button
+                      type="button"
+                      className="ai-image-home__asset"
+                      onClick={() => onImagePreview(viewerItem)}
+                      aria-label={viewerItem.alt}
+                    >
+                      <img src={viewerItem.src} alt={viewerItem.alt} />
+                    </button>
+                    <div className="ai-image-home__asset-actions">
+                      <Tooltip
+                        content={t("aiAssistant.chat.actions.previewImage")}
+                        placement="top"
+                      >
+                        <button
+                          type="button"
+                          className="ai-image-home__asset-action"
+                          onClick={() => onImagePreview(viewerItem)}
+                          aria-label={t(
+                            "aiAssistant.chat.actions.previewImage",
+                          )}
+                        >
+                          <EyeOutlined />
+                        </button>
+                      </Tooltip>
+                      {onImageEdit ? (
+                        <Tooltip
+                          content={t("aiAssistant.chat.actions.editImage")}
+                          placement="top"
+                        >
+                          <button
+                            type="button"
+                            className="ai-image-home__asset-action"
+                            onClick={() => onImageEdit(viewerItem)}
+                            aria-label={t(
+                              "aiAssistant.chat.actions.editImage",
+                            )}
+                          >
+                            <EditOutlined />
+                          </button>
+                        </Tooltip>
+                      ) : null}
+                    </div>
+                  </div>
                 );
               })}
             </div>

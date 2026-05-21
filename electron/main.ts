@@ -2,6 +2,7 @@
 import { app, BrowserWindow, dialog, net, protocol } from "electron";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
+import { open } from "node:fs/promises";
 import WinState from "electron-win-state";
 import { autoUpdater } from "electron-updater";
 
@@ -43,6 +44,83 @@ protocol.registerSchemesAsPrivileged([
     },
   },
 ]);
+
+const detectMimeTypeFromHeader = (header: Buffer): string | null => {
+  if (header.length < 4) return null;
+  if (header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff) {
+    return "image/jpeg";
+  }
+  if (
+    header.length >= 8 &&
+    header[0] === 0x89 &&
+    header[1] === 0x50 &&
+    header[2] === 0x4e &&
+    header[3] === 0x47 &&
+    header[4] === 0x0d &&
+    header[5] === 0x0a &&
+    header[6] === 0x1a &&
+    header[7] === 0x0a
+  ) {
+    return "image/png";
+  }
+  const firstFour = header.subarray(0, 4).toString("ascii");
+  const firstSix = header.subarray(0, 6).toString("ascii");
+  if (firstSix === "GIF87a" || firstSix === "GIF89a") return "image/gif";
+  if (
+    header.length >= 12 &&
+    firstFour === "RIFF" &&
+    header.subarray(8, 12).toString("ascii") === "WEBP"
+  ) {
+    return "image/webp";
+  }
+  if (header[0] === 0x42 && header[1] === 0x4d) return "image/bmp";
+  if (firstFour === "%PDF") return "application/pdf";
+  if (header.subarray(0, 3).toString("ascii") === "ID3") {
+    return "audio/mpeg";
+  }
+  if (header[0] === 0xff && (header[1] & 0xe0) === 0xe0) {
+    return "audio/mpeg";
+  }
+  if (
+    header.length >= 12 &&
+    firstFour === "RIFF" &&
+    header.subarray(8, 12).toString("ascii") === "WAVE"
+  ) {
+    return "audio/wav";
+  }
+  if (firstFour === "OggS") return "audio/ogg";
+  if (
+    header.length >= 12 &&
+    header.subarray(4, 8).toString("ascii") === "ftyp"
+  ) {
+    return "video/mp4";
+  }
+  if (
+    header[0] === 0x1a &&
+    header[1] === 0x45 &&
+    header[2] === 0xdf &&
+    header[3] === 0xa3
+  ) {
+    return "video/webm";
+  }
+  return null;
+};
+
+const sniffLocalMediaMimeType = async (
+  localPath: string,
+): Promise<string | null> => {
+  let handle: Awaited<ReturnType<typeof open>> | null = null;
+  try {
+    handle = await open(localPath, "r");
+    const header = Buffer.alloc(32);
+    const { bytesRead } = await handle.read(header, 0, header.length, 0);
+    return detectMimeTypeFromHeader(header.subarray(0, bytesRead));
+  } catch {
+    return null;
+  } finally {
+    await handle?.close().catch(() => undefined);
+  }
+};
 
 // 初始化退出标志
 electronApp.isQuitting = false;
@@ -310,7 +388,7 @@ if (!gotTheLock) {
     handleWarnings();
     await initializeStore();
 
-    protocol.handle("local-media", (request) => {
+    protocol.handle("local-media", async (request) => {
       try {
         const parsedUrl = new URL(request.url);
         const localPath =
@@ -320,7 +398,18 @@ if (!gotTheLock) {
         if (!localPath) {
           return new Response("Not found", { status: 404 });
         }
-        return net.fetch(pathToFileURL(localPath).toString());
+        const response = await net.fetch(pathToFileURL(localPath).toString());
+        const mimeType = await sniffLocalMediaMimeType(localPath);
+        if (!mimeType) {
+          return response;
+        }
+        const headers = new Headers(response.headers);
+        headers.set("Content-Type", mimeType);
+        return new Response(response.body, {
+          status: response.status,
+          statusText: response.statusText,
+          headers,
+        });
       } catch (error) {
         log.error("local-media 协议读取失败", error as Error);
         return new Response("Not found", { status: 404 });

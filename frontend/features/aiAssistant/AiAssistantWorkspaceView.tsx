@@ -5,6 +5,7 @@ import {
   CopyOutlined,
   DeleteOutlined,
   EditOutlined,
+  EyeOutlined,
   PaperClipOutlined,
   ReloadOutlined,
   RightOutlined,
@@ -259,6 +260,9 @@ export const AiAssistantWorkspaceView = ({
   const canInteractWithComposer = !isComposerDisabled;
   const effectiveMode = imageEditorItem ? "image" : mode;
   const [isImageEditorDirty, setIsImageEditorDirty] = useState(false);
+  const [openImageContextKey, setOpenImageContextKey] = useState<string | null>(
+    null,
+  );
   const hasLiveElapsedMessage = useMemo(
     () =>
       messages.some(
@@ -306,6 +310,37 @@ export const AiAssistantWorkspaceView = ({
     setIsImageEditorDirty(false);
     return true;
   };
+
+  const renderImageHoverActions = (viewerItem: AiImageViewerItem) => (
+    <div className="ai-assistant-image-actions">
+      <Tooltip title={t("aiAssistant.chat.actions.previewImage")}>
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            onImagePreview(viewerItem);
+          }}
+          aria-label={t("aiAssistant.chat.actions.previewImage")}
+        >
+          <EyeOutlined />
+        </button>
+      </Tooltip>
+      {onEditViewerImage ? (
+        <Tooltip title={t("aiAssistant.chat.actions.editImage")}>
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              onEditViewerImage(viewerItem);
+            }}
+            aria-label={t("aiAssistant.chat.actions.editImage")}
+          >
+            <EditOutlined />
+          </button>
+        </Tooltip>
+      ) : null}
+    </div>
+  );
 
   const composerField = (
     <div
@@ -451,8 +486,8 @@ export const AiAssistantWorkspaceView = ({
                   item.status === "pending" || item.status === "streaming"
                     ? waitingLabel
                     : t(`aiAssistant.chat.status.${item.status}`);
-                const messageContent = (
-                  <div className="ai-assistant-message__content">
+                const messageTextContent = (
+                  <div className="ai-assistant-message__text-region">
                     {item.status !== "completed" && !isWaiting ? (
                       <Tag className="ai-assistant-message__status">
                         {t(`aiAssistant.chat.status.${item.status}`)}
@@ -527,7 +562,9 @@ export const AiAssistantWorkspaceView = ({
                         {fallbackLabel}
                       </p>
                     )}
-                    {assets.map((asset) => {
+                  </div>
+                );
+                const messageImageNodes = assets.map((asset) => {
                       const imageUrl = getAiAssetUrl(asset);
                       const imageAlt = asset.prompt || asset.file_name;
                       const viewerItem: AiImageViewerItem = {
@@ -540,23 +577,35 @@ export const AiAssistantWorkspaceView = ({
                         messageId: item.id,
                         assetId: asset.id,
                       };
-                      const imageButton = (
-                        <button
-                          type="button"
-                          className="ai-assistant-generated-image-button"
-                          onClick={() =>
-                            onEditViewerImage
-                              ? onEditViewerImage(viewerItem)
-                              : onImagePreview(viewerItem)
-                          }
-                          aria-label={imageAlt}
+                      const imagePreview = (
+                        <div
+                          className={`ai-assistant-generated-image-wrap${
+                            openImageContextKey === viewerItem.key
+                              ? " is-context-open"
+                              : ""
+                          }`}
+                          onMouseDown={(event) => event.stopPropagation()}
+                          onMouseUp={(event) => event.stopPropagation()}
+                          onClick={(event) => event.stopPropagation()}
+                          onContextMenu={(event) => event.stopPropagation()}
                         >
-                          <img
-                            className="ai-assistant-generated-image"
-                            src={imageUrl}
-                            alt={imageAlt}
-                          />
-                        </button>
+                          <button
+                            type="button"
+                            className="ai-assistant-generated-image-button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              onImagePreview(viewerItem);
+                            }}
+                            aria-label={imageAlt}
+                          >
+                            <img
+                              className="ai-assistant-generated-image"
+                              src={imageUrl}
+                              alt={imageAlt}
+                            />
+                          </button>
+                          {renderImageHoverActions(viewerItem)}
+                        </div>
                       );
                       const imageMenuItems = [
                         onCopyViewerImage
@@ -605,27 +654,65 @@ export const AiAssistantWorkspaceView = ({
                         <Dropdown
                           key={asset.id}
                           trigger={["contextMenu"]}
+                          overlayClassName="ai-assistant-image-context-menu"
                           menu={{ items: imageMenuItems }}
+                          onOpenChange={(open) =>
+                            setOpenImageContextKey((current) =>
+                              open
+                                ? viewerItem.key
+                                : current === viewerItem.key
+                                  ? null
+                                  : current,
+                            )
+                          }
                         >
-                          {imageButton}
+                          {imagePreview}
                         </Dropdown>
                       ) : (
-                        <span key={asset.id}>{imageButton}</span>
+                        <span key={asset.id}>{imagePreview}</span>
                       );
-                    })}
-                    {messageElapsed ? (
-                      <span
-                        className={`ai-assistant-message__elapsed${
-                          runningElapsed
-                            ? " ai-assistant-message__elapsed--running"
-                            : ""
-                        }`}
-                        aria-label={messageElapsedLabel}
-                        title={messageElapsedLabel}
+                    });
+                const messageElapsedNode = messageElapsed ? (
+                  <span
+                    className={`ai-assistant-message__elapsed${
+                      runningElapsed
+                        ? " ai-assistant-message__elapsed--running"
+                        : ""
+                    }`}
+                    aria-label={messageElapsedLabel}
+                    title={messageElapsedLabel}
+                  >
+                    {messageElapsed}
+                  </span>
+                ) : null;
+                const messageContent = (
+                  <div className="ai-assistant-message__content">
+                    {onCopyMessageOrSelection ? (
+                      <Dropdown
+                        trigger={["contextMenu"]}
+                        disabled={!content || isEditing}
+                        menu={{
+                          items: [
+                            {
+                              key: "copy",
+                              icon: <CopyOutlined />,
+                              label: t("aiAssistant.chat.actions.copy"),
+                              onClick: () =>
+                                void onCopyMessageOrSelection(
+                                  item.id,
+                                  content,
+                                ),
+                            },
+                          ],
+                        }}
                       >
-                        {messageElapsed}
-                      </span>
-                    ) : null}
+                        {messageTextContent}
+                      </Dropdown>
+                    ) : (
+                      messageTextContent
+                    )}
+                    {messageImageNodes}
+                    {messageElapsedNode}
                   </div>
                 );
 
@@ -639,30 +726,7 @@ export const AiAssistantWorkspaceView = ({
                     <div
                       className={`ai-assistant-message__body${isWaiting ? " is-waiting" : ""}${isWaiting && waitingMode === "image" ? " is-image-waiting" : ""}`}
                     >
-                      {onCopyMessageOrSelection ? (
-                        <Dropdown
-                          trigger={["contextMenu"]}
-                          disabled={!content || isEditing}
-                          menu={{
-                            items: [
-                              {
-                                key: "copy",
-                                icon: <CopyOutlined />,
-                                label: t("aiAssistant.chat.actions.copy"),
-                                onClick: () =>
-                                  void onCopyMessageOrSelection(
-                                    item.id,
-                                    content,
-                                  ),
-                              },
-                            ],
-                          }}
-                        >
-                          {messageContent}
-                        </Dropdown>
-                      ) : (
-                        messageContent
-                      )}
+                      {messageContent}
 
                       <div className="ai-assistant-message__hover-row">
                         {item.role === "assistant" ? (
@@ -956,11 +1020,7 @@ export const AiAssistantWorkspaceView = ({
                     <button
                       type="button"
                       className="ai-assistant-composer__attachment-preview"
-                      onClick={() =>
-                        onEditViewerImage
-                          ? onEditViewerImage(viewerItem)
-                          : onImagePreview(viewerItem)
-                      }
+                      onClick={() => onImagePreview(viewerItem)}
                       aria-label={attachment.fileName}
                     >
                       <img
@@ -971,11 +1031,7 @@ export const AiAssistantWorkspaceView = ({
                     <button
                       type="button"
                       className="ai-assistant-composer__attachment-copy"
-                      onClick={() =>
-                        onEditViewerImage
-                          ? onEditViewerImage(viewerItem)
-                          : onImagePreview(viewerItem)
-                      }
+                      onClick={() => onImagePreview(viewerItem)}
                       aria-label={attachment.fileName}
                     >
                       <strong>{attachment.fileName}</strong>
