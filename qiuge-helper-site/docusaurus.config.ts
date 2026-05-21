@@ -30,6 +30,7 @@ const windowsInstallerName = `QiuGe-Helper-Setup-${currentVersion}.exe`;
 const windowsDownloadUrl = `${downloadBaseUrl}/${windowsInstallerName}`;
 const windowsDownloadRelayPath = `/download/windows?version=${currentVersion}`;
 const releaseSlugByVersion: Record<string, string> = {
+  "0.3.21": "/updates/v0.3.21-ai-image-preview-and-lan-media-fix",
   "0.3.20": "/updates/v0.3.20-feedback-screenshot-paste-and-site-history",
   "0.3.19": "/updates/v0.3.19-feedback-window-and-lan-attachment-fix",
   "0.3.18": "/updates/v0.3.18-feedback-window-and-offline-workspace-join",

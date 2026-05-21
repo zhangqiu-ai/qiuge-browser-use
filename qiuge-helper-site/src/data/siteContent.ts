@@ -342,6 +342,18 @@ export const getQuickLinks = (): LinkCard[] => [
 
 export const getReleaseHighlights = () => [
   {
+    version: "0.3.21",
+    title: translate({
+      id: "site.release.v0321.title",
+      message: "AI 图片预览升级，局域网媒体发送更稳",
+    }),
+    description: translate({
+      id: "site.release.v0321.description",
+      message:
+        "AI 助手图片预览支持缩放、旋转和切换图片，局域网聊天发送图片或附件时也能更准确处理真实媒体格式。",
+    }),
+  },
+  {
     version: "0.3.20",
     title: translate({
       id: "site.release.v0320.title",
