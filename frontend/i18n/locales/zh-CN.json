@@ -753,6 +753,10 @@
         "resizeLanPanes": "拖拽调整面板宽度，双击恢复等宽",
         "up": "上级目录"
       },
+      "parentDrop": {
+        "title": "拖到这里移动到上一级目录",
+        "description": "目标：{{path}}"
+      },
       "statusHint": {
         "watching": "正在监听局域网中的共享设备...",
         "notConnected": "连接站点后浏览远端文件"

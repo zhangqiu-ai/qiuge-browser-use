@@ -753,6 +753,10 @@
         "resizeLanPanes": "Drag to resize panes. Double-click for equal widths.",
         "up": "Up"
       },
+      "parentDrop": {
+        "title": "Drop here to move to the parent folder",
+        "description": "Target: {{path}}"
+      },
       "statusHint": {
         "watching": "Listening for shared devices on the LAN...",
         "notConnected": "Connect to browse remote files"
