@@ -1,4 +1,4 @@
-import { type InputRef, Dropdown, Input, Modal, message } from "antd";
+import { type InputRef, Dropdown, Input, Modal, Tooltip, message } from "antd";
 import type { TextAreaRef } from "antd/es/input/TextArea";
 import {
   AppstoreOutlined,
@@ -82,7 +82,10 @@ import {
   type AiMessageQuote,
   type PendingImageAttachment,
 } from "../../features/aiAssistant/shared";
-import { AiAssistantWorkspaceView } from "../../features/aiAssistant/AiAssistantWorkspaceView";
+import {
+  AiAssistantWorkspaceView,
+  type AgentWorkbenchTab,
+} from "../../features/aiAssistant/AiAssistantWorkspaceView";
 import { AiImageHomeView } from "../../features/aiAssistant/AiImageHomeView";
 import { AiImageViewerModal } from "../../features/aiAssistant/AiImageViewerModal";
 import {
@@ -104,7 +107,11 @@ import {
   type DailyQuotaBucketKey,
 } from "../../../shared/ai/quota";
 import { rendererIpc } from "../../ipc";
-import { useAiAssistantRuntimeStore, useAuthStore } from "../../stores";
+import {
+  useAiAssistantRuntimeStore,
+  useAuthStore,
+  useBackendServerStore,
+} from "../../stores";
 import {
   MANAGED_GENERAL_MODEL,
   MANAGED_GENERAL_PROVIDER_ID,
@@ -113,6 +120,9 @@ import {
 import { SubscriptionSettingsPanel } from "../Settings/SubscriptionSettingsPanel";
 import type {
   AiAsset,
+  AiAgentApproval,
+  AiAgentRun,
+  AiAgentWorkflow,
   AiChatMessage,
   AiConversation,
   AiGenerationMode,
@@ -130,6 +140,8 @@ type SidebarActionKey =
   | "newChat"
   | "search"
   | "image"
+  | "agentRuns"
+  | "automations"
   | "switchMode"
   | "plugins";
 
@@ -191,6 +203,57 @@ const buildTranslationExecutionMessages = ({
   },
 ];
 
+const extractExplicitMemoryCandidate = (text: string) => {
+  const normalized = text.trim();
+  const matched = normalized.match(
+    /(?:请)?记住[:：]?\s*([\s\S]+)$|remember(?: that)?[:：]?\s*([\s\S]+)$/i,
+  );
+  const value = (matched?.[1] || matched?.[2] || "").trim();
+  if (!value || value.length < 4) return null;
+  return value.slice(0, 800);
+};
+
+const loadActiveMemoryPromptEntries = async (scope?: {
+  workspaceId?: string | null;
+  serverProfileId?: string | null;
+}) => {
+  try {
+    const response = await aiApi.listMemoryEntries({
+      status: "active",
+      ...(scope?.workspaceId ? { workspace_id: scope.workspaceId } : {}),
+      ...(scope?.serverProfileId
+        ? { server_profile_id: scope.serverProfileId }
+        : {}),
+      limit: 8,
+    });
+    return response.data
+      .map((memory) => {
+        const content = memory.content_text?.trim();
+        if (!content) return "";
+        return `[${memory.category}] ${content}`;
+      })
+      .filter(Boolean);
+  } catch (error) {
+    console.warn("[AI] Failed to load memory entries", error);
+    return [];
+  }
+};
+
+const resolveRunPrompt = (run: AiAgentRun) => {
+  const input = run.input || {};
+  if (typeof input.prompt === "string" && input.prompt.trim()) {
+    return input.prompt.trim();
+  }
+  if (input.workflowInput && typeof input.workflowInput === "object") {
+    const workflowInput = input.workflowInput as Record<string, unknown>;
+    if (typeof workflowInput.goal === "string" && workflowInput.goal.trim()) {
+      return workflowInput.goal.trim();
+    }
+  }
+  if (run.title?.trim()) return run.title.trim();
+  return run.agent_id;
+};
+
 type AiSelectionToolbar = {
   messageId: string;
   content: string;
@@ -217,6 +280,8 @@ const sidebarActions: SidebarAction[] = [
   { key: "newChat", icon: <PlusOutlined /> },
   { key: "search", icon: <SearchOutlined /> },
   { key: "image", icon: <PictureOutlined /> },
+  { key: "agentRuns", icon: <MessageOutlined /> },
+  { key: "automations", icon: <AppstoreOutlined /> },
   { key: "switchMode", icon: <TranslationOutlined /> },
 ];
 
@@ -296,6 +361,17 @@ const findQuotaSnapshot = (
   key: DailyQuotaBucketKey,
 ) => quotas.find((quota) => quota.key === key);
 
+const getAgentApprovalScopes = (approval: AiAgentApproval | null) => {
+  const scopes = approval?.metadata?.allowedApprovalScopes;
+  const normalized = Array.isArray(scopes)
+    ? scopes.filter(
+        (scope): scope is "once" | "run" | "workflow" =>
+          scope === "once" || scope === "run" || scope === "workflow",
+      )
+    : [];
+  return normalized.length ? normalized : ["once"];
+};
+
 export const AIAssistant = ({
   variant = "page",
   workspaceMode: workspaceModeOverride,
@@ -329,13 +405,39 @@ export const AIAssistant = ({
   const attachUsageRecord = useAiAssistantRuntimeStore(
     (state) => state.attachUsageRecord,
   );
+  const attachAgentRunRecord = useAiAssistantRuntimeStore(
+    (state) => state.attachAgentRunRecord,
+  );
   const failAssistantRun = useAiAssistantRuntimeStore((state) => state.failRun);
+  const pendingApprovalNotice = useAiAssistantRuntimeStore(
+    (state) => state.pendingApprovalNotice,
+  );
+  const clearApprovalNotice = useAiAssistantRuntimeStore(
+    (state) => state.clearApprovalNotice,
+  );
   const userInfo = useAuthStore((state) => state.userInfo);
   const cloudToken = useAuthStore((state) => state.cloudToken);
   const logout = useAuthStore((state) => state.logout);
+  const activeServerProfile = useBackendServerStore((state) =>
+    state.getActiveProfile(),
+  );
   const isOfflineUser = userInfo?.identity_source === "offline";
   const hasManagedGeneralAi = isActiveSubscription(userInfo?.subscription);
   const managedQuotaAccountId = getManagedQuotaAccountId(userInfo);
+  const aiMemoryScope = useMemo(
+    () => ({
+      workspaceId:
+        activeServerProfile.workspaceInstanceId ||
+        activeServerProfile.workspaceFingerprint ||
+        activeServerProfile.id,
+      serverProfileId: activeServerProfile.id,
+    }),
+    [
+      activeServerProfile.id,
+      activeServerProfile.workspaceFingerprint,
+      activeServerProfile.workspaceInstanceId,
+    ],
+  );
 
   const [settings, setSettings] = useState<AiModelSettings>(
     DEFAULT_AI_MODEL_SETTINGS,
@@ -407,6 +509,11 @@ export const AIAssistant = ({
   const [isResizingSidebar, setIsResizingSidebar] = useState(false);
   const [managedQuota, setManagedQuota] = useState<CloudQuotaSnapshot[]>([]);
   const [subscriptionModalOpen, setSubscriptionModalOpen] = useState(false);
+  const [agentWorkbenchTab, setAgentWorkbenchTab] =
+    useState<AgentWorkbenchTab | null>(null);
+  const [approvalNoticeAction, setApprovalNoticeAction] = useState<
+    "once" | "run" | "workflow" | "reject" | null
+  >(null);
 
   const pendingAssistantRef = useRef<AiMessage | null>(null);
   const currentConversationRef = useRef<AiConversation | null>(null);
@@ -444,6 +551,7 @@ export const AIAssistant = ({
   const initialConversationOpenedRef = useRef(false);
   const skipConversationAutoOpenRef = useRef(false);
   const manualBlankConversationRef = useRef(false);
+  const queuedWorkflowAutoRunIdsRef = useRef<Set<string>>(new Set());
   const resizeStartXRef = useRef(0);
   const resizeStartWidthRef = useRef(sidebarWidth);
   const latestSidebarWidthRef = useRef(sidebarWidth);
@@ -1451,6 +1559,7 @@ export const AIAssistant = ({
       setThreadScrollButtonVisible(false);
       setHighlightedMessageId(null);
       setSelectionToolbar(null);
+      setAgentWorkbenchTab(null);
       pendingThreadJumpToBottomRef.current = shouldJumpToBottom;
       shouldStickToBottomRef.current = false;
       setCurrentConversation(conversation);
@@ -1535,6 +1644,7 @@ export const AIAssistant = ({
       setThreadScrollButtonVisible(false);
       setHighlightedMessageId(null);
       setSelectionToolbar(null);
+      setAgentWorkbenchTab(null);
       clearPendingImageAttachments();
       pendingAssistantRef.current = null;
       setStreamId(null);
@@ -1547,6 +1657,7 @@ export const AIAssistant = ({
 
   const switchWorkspaceMode = useCallback(
     (nextMode: AssistantWorkspaceMode) => {
+      setAgentWorkbenchTab(null);
       if (isFloatingVariant) {
         onWorkspaceModeChange?.(nextMode);
         setMode("chat");
@@ -1841,6 +1952,10 @@ export const AIAssistant = ({
       messages: AiChatMessage[];
       metadata?: Record<string, unknown>;
     }) => {
+      const memoryEntries =
+        requestMode === "chat" || requestMode === "image"
+          ? await loadActiveMemoryPromptEntries(aiMemoryScope)
+          : [];
       await startAiExecution({
         request: {
           streamId,
@@ -1855,6 +1970,7 @@ export const AIAssistant = ({
           messages,
           metadata: {
             source: "ai-assistant",
+            ...(memoryEntries.length ? { memoryEntries } : {}),
             ...metadata,
           },
         },
@@ -1862,10 +1978,477 @@ export const AIAssistant = ({
         onUsageRecord: (usageRecordId) => {
           attachUsageRecord(streamId, usageRecordId);
         },
+        onAgentRunRecord: (agentRunId) => {
+          attachAgentRunRecord(streamId, agentRunId);
+        },
       });
     },
-    [attachUsageRecord],
+    [aiMemoryScope, attachAgentRunRecord, attachUsageRecord],
   );
+
+  const triggerAgentWorkflowExecution = useCallback(
+    async (workflow: AiAgentWorkflow) => {
+      const workflowGoal =
+        typeof workflow.input_template?.goal === "string"
+          ? workflow.input_template.goal
+          : workflow.description || workflow.name;
+      const prompt = t("aiAssistant.page.agentWorkbench.workflows.runPrompt", {
+        name: workflow.name,
+        goal: workflowGoal,
+      });
+      let startedStreamId: string | null = null;
+      let reservedAgentRunId: string | null = null;
+      try {
+        const target = await resolveRequestTarget(prompt, false, "chat");
+        if (!target) return;
+
+        const { provider, model: requestModel } = target;
+        const secret = hasManagedGeneralAi
+          ? { configured: true }
+          : await rendererIpc.getProviderSecretStatus(provider.id);
+        if (!secret?.configured) {
+          message.warning(t("aiAssistant.chat.apiKeyRequired"));
+          setSelectedProviderId(provider.id);
+          setSelectedModel(requestModel);
+          navigate(config.routeKeys.settings.path, {
+            state: {
+              settingsCategory: "ai",
+            },
+          });
+          return;
+        }
+
+        const nextStreamId = createAssistantStreamId("workflow");
+        startedStreamId = nextStreamId;
+        if (
+          !beginManagedQuotaRun(getAiCapabilityQuotaKey("chat"), nextStreamId)
+        ) {
+          startedStreamId = null;
+          return;
+        }
+
+        const workflowRun = await aiApi.createAgentWorkflowRun(workflow.id, {
+          trigger_source: "manual",
+          trigger_payload: {
+            requestedAt: new Date().toISOString(),
+          },
+        });
+        reservedAgentRunId = workflowRun.agent_run?.id || null;
+        const conversation = await createConversationIfNeeded(
+          workflow.name,
+          provider,
+          "chat",
+          requestModel,
+          { forceNew: true },
+        );
+        const userMessage = await aiApi.createMessage({
+          conversation_id: conversation.id,
+          role: "user",
+          content: prompt,
+          status: "completed",
+          provider_id: provider.id,
+          model: requestModel,
+          metadata: {
+            workflowId: workflow.id,
+            workflowRunId: workflowRun.id,
+          },
+        });
+        const assistantMessage = await aiApi.createMessage({
+          conversation_id: conversation.id,
+          role: "assistant",
+          content: "",
+          status: "streaming",
+          provider_id: provider.id,
+          model: requestModel,
+          metadata: {
+            workflowId: workflow.id,
+            workflowRunId: workflowRun.id,
+          },
+        });
+
+        pendingAssistantRef.current = assistantMessage;
+        shouldStickToBottomRef.current = true;
+        setMessages([userMessage, assistantMessage]);
+        setDraft("");
+        setQuotedMessage(null);
+        clearPendingImageAttachments();
+        setMode("chat");
+        setStreamingStatus("streaming");
+        registerAssistantRun({
+          streamId: nextStreamId,
+          conversationId: conversation.id,
+          assistantMessageId: assistantMessage.id,
+          kind: "chat",
+          providerId: provider.id,
+          model: requestModel,
+          prompt,
+          agentRunId: reservedAgentRunId || undefined,
+        });
+        setStreamId(nextStreamId);
+        if (!isFloatingVariant) {
+          navigate(config.routeKeys.aiAssistantChat.path);
+        }
+        await startAssistantExecution({
+          streamId: nextStreamId,
+          conversationId: conversation.id,
+          provider,
+          model: requestModel,
+          requestMode: "chat",
+          prompt,
+          messages: [
+            { role: "system", content: SYSTEM_PROMPT },
+            {
+              role: "user",
+              content: prompt,
+            },
+          ],
+          metadata: {
+            backgroundRun: true,
+            workflowId: workflow.id,
+            workflowRunId: workflowRun.id,
+            existingAgentRunId: reservedAgentRunId,
+            allowedToolIds: workflow.tool_scope || [],
+            budget: workflow.execution_budget || {},
+            workspaceContext: {
+              workflowName: workflow.name,
+              triggerSource: "manual",
+            },
+            extraInstructions: [
+              t("aiAssistant.page.agentWorkbench.workflows.manualInstruction"),
+            ],
+          },
+        });
+        void refreshManagedQuota();
+      } catch (error: any) {
+        message.error(error?.message || t("aiAssistant.chat.sendFailed"));
+        void refreshManagedQuota();
+        if (reservedAgentRunId) {
+          void aiApi.updateAgentRun(reservedAgentRunId, {
+            status: "failed",
+            error: error?.message || t("aiAssistant.chat.sendFailed"),
+            completed_at: new Date().toISOString(),
+          });
+        }
+        if (startedStreamId) {
+          releaseManagedQuotaRequest(startedStreamId);
+          void failAssistantRun(
+            startedStreamId,
+            error?.message || t("aiAssistant.chat.sendFailed"),
+          );
+        }
+      }
+    },
+    [
+      beginManagedQuotaRun,
+      clearPendingImageAttachments,
+      createConversationIfNeeded,
+      failAssistantRun,
+      hasManagedGeneralAi,
+      isFloatingVariant,
+      navigate,
+      refreshManagedQuota,
+      registerAssistantRun,
+      resolveRequestTarget,
+      startAssistantExecution,
+      t,
+    ],
+  );
+
+  const resumeAgentRunExecution = useCallback(
+    async (run: AiAgentRun) => {
+      if (
+        (run.server_profile_id &&
+          run.server_profile_id !== aiMemoryScope.serverProfileId) ||
+        (run.workspace_id && run.workspace_id !== aiMemoryScope.workspaceId)
+      ) {
+        message.error(
+          t("aiAssistant.page.agentWorkbench.running.workspaceMismatch"),
+        );
+        return;
+      }
+      const prompt = t("aiAssistant.page.agentWorkbench.running.resumePrompt", {
+        title: run.title || run.agent_id,
+        goal: resolveRunPrompt(run),
+      });
+      let startedStreamId: string | null = null;
+      try {
+        const requestMode: AiGenerationMode =
+          run.capability === "image" ? "image" : "chat";
+        const target = await resolveRequestTarget(prompt, false, requestMode);
+        if (!target) return;
+
+        const { provider, model: requestModel } = target;
+        const secret = hasManagedGeneralAi
+          ? { configured: true }
+          : await rendererIpc.getProviderSecretStatus(provider.id);
+        if (!secret?.configured) {
+          message.warning(t("aiAssistant.chat.apiKeyRequired"));
+          setSelectedProviderId(provider.id);
+          setSelectedModel(requestModel);
+          navigate(config.routeKeys.settings.path, {
+            state: {
+              settingsCategory: "ai",
+            },
+          });
+          return;
+        }
+
+        const nextStreamId = createAssistantStreamId("run");
+        startedStreamId = nextStreamId;
+        if (
+          !beginManagedQuotaRun(
+            getAiCapabilityQuotaKey(requestMode === "image" ? "image" : "chat"),
+            nextStreamId,
+          )
+        ) {
+          startedStreamId = null;
+          return;
+        }
+
+        const conversation = run.conversation_id
+          ? await aiApi.getConversation(run.conversation_id).catch(() => null)
+          : null;
+        const targetConversation =
+          conversation ||
+          (await createConversationIfNeeded(
+            prompt,
+            provider,
+            requestMode,
+            requestModel,
+            { forceNew: true },
+          ));
+        const userMessage = await aiApi.createMessage({
+          conversation_id: targetConversation.id,
+          role: "user",
+          content: prompt,
+          status: "completed",
+          provider_id: provider.id,
+          model: requestModel,
+          metadata: {
+            resumedAgentRunId: run.id,
+            workflowId: run.workflow_id,
+            workflowRunId: run.workflow_run_id,
+          },
+        });
+        const assistantMessage = await aiApi.createMessage({
+          conversation_id: targetConversation.id,
+          role: "assistant",
+          content: "",
+          status: requestMode === "image" ? "pending" : "streaming",
+          provider_id: provider.id,
+          model: requestModel,
+          metadata: {
+            resumedAgentRunId: run.id,
+            workflowId: run.workflow_id,
+            workflowRunId: run.workflow_run_id,
+          },
+        });
+
+        setCurrentConversation(targetConversation);
+        pendingAssistantRef.current = assistantMessage;
+        shouldStickToBottomRef.current = true;
+        setMessages((current) =>
+          targetConversation.id === currentConversation?.id
+            ? [...current, userMessage, assistantMessage]
+            : [
+                ...(targetConversation.messages || []).filter(
+                  (item) => item.id !== userMessage.id,
+                ),
+                userMessage,
+                assistantMessage,
+              ],
+        );
+        setDraft("");
+        setQuotedMessage(null);
+        clearPendingImageAttachments();
+        setMode(requestMode);
+        setStreamingStatus(requestMode === "image" ? "image" : "streaming");
+        registerAssistantRun({
+          streamId: nextStreamId,
+          conversationId: targetConversation.id,
+          assistantMessageId: assistantMessage.id,
+          kind: requestMode === "image" ? "image" : "chat",
+          providerId: provider.id,
+          model: requestModel,
+          prompt,
+          agentRunId: run.id,
+        });
+        setStreamId(nextStreamId);
+        if (!isFloatingVariant) {
+          navigate(config.routeKeys.aiAssistantChat.path);
+        }
+        await startAssistantExecution({
+          streamId: nextStreamId,
+          conversationId: targetConversation.id,
+          provider,
+          model: requestModel,
+          requestMode,
+          prompt,
+          messages: [
+            { role: "system", content: SYSTEM_PROMPT },
+            {
+              role: "user",
+              content: prompt,
+            },
+          ],
+          metadata: {
+            ...(run.metadata || {}),
+            existingAgentRunId: run.id,
+            backgroundRun: run.trigger_source === "background",
+            workflowId: run.workflow_id || undefined,
+            workflowRunId: run.workflow_run_id || undefined,
+            budget: run.budget || {},
+            workspaceContext: {
+              resumedAgentRunId: run.id,
+              triggerSource: run.trigger_source,
+            },
+          },
+        });
+        void refreshManagedQuota();
+      } catch (error: any) {
+        message.error(error?.message || t("aiAssistant.chat.sendFailed"));
+        void refreshManagedQuota();
+        void aiApi.updateAgentRun(run.id, {
+          status: "failed",
+          error: error?.message || t("aiAssistant.chat.sendFailed"),
+          completed_at: new Date().toISOString(),
+        });
+        if (startedStreamId) {
+          releaseManagedQuotaRequest(startedStreamId);
+          void failAssistantRun(
+            startedStreamId,
+            error?.message || t("aiAssistant.chat.sendFailed"),
+          );
+        }
+      }
+    },
+    [
+      beginManagedQuotaRun,
+      clearPendingImageAttachments,
+      createConversationIfNeeded,
+      currentConversation?.id,
+      failAssistantRun,
+      hasManagedGeneralAi,
+      aiMemoryScope,
+      isFloatingVariant,
+      navigate,
+      refreshManagedQuota,
+      registerAssistantRun,
+      resolveRequestTarget,
+      startAssistantExecution,
+      t,
+    ],
+  );
+
+  const openAgentRunResult = useCallback(
+    async (run: AiAgentRun) => {
+      if (!run.conversation_id) return;
+      await openConversation(run.conversation_id, { jumpToBottom: true });
+    },
+    [openConversation],
+  );
+
+  const decideApprovalNotice = useCallback(
+    async (
+      status: "approved" | "rejected",
+      scope: "once" | "run" | "workflow" = "once",
+    ) => {
+      if (!pendingApprovalNotice) return;
+      const action = status === "rejected" ? "reject" : scope;
+      setApprovalNoticeAction(action);
+      try {
+        await aiApi.decideAgentApproval(pendingApprovalNotice.id, {
+          status,
+          scope,
+        });
+        clearApprovalNotice(pendingApprovalNotice.id);
+        const shouldResume =
+          status === "approved" ||
+          pendingApprovalNotice.metadata?.approvalKind !== "plan";
+        if (shouldResume) {
+          const run = await aiApi.getAgentRun(pendingApprovalNotice.run_id);
+          if (run.status === "queued") {
+            await resumeAgentRunExecution(run);
+          }
+        }
+        message.success(
+          t(
+            status === "approved"
+              ? "aiAssistant.page.agentWorkbench.approvalModal.approved"
+              : "aiAssistant.page.agentWorkbench.approvalModal.rejected",
+          ),
+        );
+      } catch (error: any) {
+        message.error(
+          error?.message ||
+            t("aiAssistant.page.agentWorkbench.approvalModal.failed"),
+        );
+      } finally {
+        setApprovalNoticeAction(null);
+      }
+    },
+    [
+      clearApprovalNotice,
+      pendingApprovalNotice,
+      resumeAgentRunExecution,
+      t,
+    ],
+  );
+
+  const pendingApprovalScopes = useMemo(
+    () => getAgentApprovalScopes(pendingApprovalNotice),
+    [pendingApprovalNotice],
+  );
+
+  useEffect(() => {
+    if (isOfflineUser || Object.keys(activeAssistantRuns).length > 0) {
+      return undefined;
+    }
+
+    let disposed = false;
+    const pickQueuedWorkflowRun = async () => {
+      try {
+        const result = await aiApi.listAgentRuns({
+          status: "queued",
+          limit: 8,
+        });
+        if (disposed || Object.keys(activeAssistantRuns).length > 0) return;
+        const nextRun = result.data.find((run) => {
+          if (queuedWorkflowAutoRunIdsRef.current.has(run.id)) return false;
+          const metadata = run.metadata || {};
+          return (
+            metadata.queuedForAgentRuntime === true &&
+            (run.trigger_source === "workflow" ||
+              run.trigger_source === "event") &&
+            (!run.server_profile_id ||
+              run.server_profile_id === aiMemoryScope.serverProfileId) &&
+            (!run.workspace_id || run.workspace_id === aiMemoryScope.workspaceId)
+          );
+        });
+        if (!nextRun) return;
+        queuedWorkflowAutoRunIdsRef.current.add(nextRun.id);
+        await resumeAgentRunExecution(nextRun);
+      } catch (error) {
+        console.warn("[AI] Failed to pick queued workflow Agent Run", error);
+      }
+    };
+
+    void pickQueuedWorkflowRun();
+    const intervalId = window.setInterval(() => {
+      void pickQueuedWorkflowRun();
+    }, 30_000);
+
+    return () => {
+      disposed = true;
+      window.clearInterval(intervalId);
+    };
+  }, [
+    activeAssistantRuns,
+    aiMemoryScope.serverProfileId,
+    aiMemoryScope.workspaceId,
+    isOfflineUser,
+    resumeAgentRunExecution,
+  ]);
 
   const startTranslationExecution = useCallback(
     async ({
@@ -1885,6 +2468,7 @@ export const AIAssistant = ({
       sourceLanguage: TranslationLanguage | string | null;
       targetLanguage: TranslationLanguage;
     }) => {
+      const memoryEntries = await loadActiveMemoryPromptEntries(aiMemoryScope);
       await startAiExecution({
         request: {
           streamId,
@@ -1905,15 +2489,19 @@ export const AIAssistant = ({
             sourceLanguage: sourceLanguage || "auto",
             targetLanguage,
             promptVersion: TRANSLATION_PROMPT_VERSION,
+            ...(memoryEntries.length ? { memoryEntries } : {}),
           },
         },
         channel: "translation",
         onUsageRecord: (usageRecordId) => {
           attachUsageRecord(streamId, usageRecordId);
         },
+        onAgentRunRecord: (agentRunId) => {
+          attachAgentRunRecord(streamId, agentRunId);
+        },
       });
     },
-    [attachUsageRecord],
+    [aiMemoryScope, attachAgentRunRecord, attachUsageRecord],
   );
 
   const submitTranslation = useCallback(
@@ -2169,6 +2757,7 @@ export const AIAssistant = ({
         forceNewConversation?: boolean;
         navigateToChat?: boolean;
         closeImageEditorOnSubmit?: boolean;
+        backgroundRun?: boolean;
       } = {},
     ) => {
       if (hasNoEnabledModel) {
@@ -2194,6 +2783,7 @@ export const AIAssistant = ({
 
       let startedStreamId: string | null = null;
       try {
+        setAgentWorkbenchTab(null);
         const requestAttachments: AiInputAttachment[] =
           pendingAttachments.length > 0
             ? await Promise.all(
@@ -2261,6 +2851,26 @@ export const AIAssistant = ({
             ...(quote ? { quote } : {}),
           },
         });
+        const explicitMemory = extractExplicitMemoryCandidate(prompt);
+        if (explicitMemory) {
+          void aiApi
+            .createMemoryEntry({
+              workspace_id: aiMemoryScope.workspaceId,
+              server_profile_id: aiMemoryScope.serverProfileId,
+              category: "user_preference",
+              status: "candidate",
+              content_text: explicitMemory,
+              source_type: "message",
+              source_id: userMessage.id,
+              conversation_id: conversation.id,
+              message_id: userMessage.id,
+              sensitivity: "normal",
+              tags: ["explicit"],
+            })
+            .catch((error) => {
+              console.warn("[AI] Failed to create memory candidate", error);
+            });
+        }
         const userAssets =
           pendingAttachments.length > 0
             ? await Promise.all(
@@ -2342,6 +2952,7 @@ export const AIAssistant = ({
               attachments: requestAttachments,
             },
           ],
+          metadata: options.backgroundRun ? { backgroundRun: true } : undefined,
         });
         void refreshManagedQuota();
       } catch (error: any) {
@@ -2360,6 +2971,7 @@ export const AIAssistant = ({
       }
     },
     [
+      aiMemoryScope,
       createConversationIfNeeded,
       clearPendingImageAttachments,
       beginManagedQuotaRun,
@@ -2532,6 +3144,7 @@ export const AIAssistant = ({
 
   const handleSidebarAction = (actionKey: SidebarActionKey) => {
     if (actionKey === "newChat") {
+      setAgentWorkbenchTab(null);
       if (isImageHomeMode) {
         switchWorkspaceMode("chat");
         return;
@@ -2546,11 +3159,24 @@ export const AIAssistant = ({
     }
 
     if (actionKey === "image") {
+      setAgentWorkbenchTab(null);
       switchWorkspaceMode("image");
       return;
     }
 
+    if (actionKey === "agentRuns" || actionKey === "automations") {
+      setAgentWorkbenchTab(actionKey === "agentRuns" ? "runs" : "workflows");
+      setMode("chat");
+      if (isFloatingVariant) {
+        onWorkspaceModeChange?.("chat");
+      } else if (location.pathname !== config.routeKeys.aiAssistantChat.path) {
+        navigate(config.routeKeys.aiAssistantChat.path);
+      }
+      return;
+    }
+
     if (actionKey === "switchMode") {
+      setAgentWorkbenchTab(null);
       switchWorkspaceMode(isTranslationMode ? "chat" : "translation");
       return;
     }
@@ -3396,9 +4022,29 @@ export const AIAssistant = ({
     ? t("translationAgent.chat.searchTranslation")
     : t("aiAssistant.page.sidebar.actions.search");
   const sidebarImageLabel = t("aiAssistant.page.sidebar.actions.image");
+  const sidebarAgentRunsLabel = t("aiAssistant.page.sidebar.actions.agentRuns");
+  const sidebarAutomationsLabel = t(
+    "aiAssistant.page.sidebar.actions.automations",
+  );
   const sidebarSwitchLabel = isTranslationMode
     ? t("aiAssistant.page.sidebar.modeSwitch.aiAssistant")
     : t("aiAssistant.page.sidebar.modeSwitch.translationAgent");
+  const getSidebarActionLabel = (actionKey: SidebarActionKey) => {
+    switch (actionKey) {
+      case "newChat":
+        return sidebarNewLabel;
+      case "search":
+        return sidebarSearchLabel;
+      case "image":
+        return sidebarImageLabel;
+      case "agentRuns":
+        return sidebarAgentRunsLabel;
+      case "automations":
+        return sidebarAutomationsLabel;
+      default:
+        return sidebarSwitchLabel;
+    }
+  };
   const searchPlaceholder = isTranslationMode
     ? t("translationAgent.chat.searchTranslation")
     : t("aiAssistant.page.searchModal.placeholder");
@@ -3455,6 +4101,32 @@ export const AIAssistant = ({
                   </span>
                   <span>{sidebarImageLabel}</span>
                 </button>
+
+                {!isTranslationMode ? (
+                  <>
+                    <button
+                      type="button"
+                      className="ai-assistant-history-panel__action"
+                      onClick={() => handleSidebarAction("agentRuns")}
+                    >
+                      <span className="ai-assistant-history-panel__action-icon">
+                        <MessageOutlined />
+                      </span>
+                      <span>{sidebarAgentRunsLabel}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="ai-assistant-history-panel__action"
+                      onClick={() => handleSidebarAction("automations")}
+                    >
+                      <span className="ai-assistant-history-panel__action-icon">
+                        <AppstoreOutlined />
+                      </span>
+                      <span>{sidebarAutomationsLabel}</span>
+                    </button>
+                  </>
+                ) : null}
 
                 <div className="ai-assistant-history-panel__mode-divider" />
 
@@ -3681,49 +4353,63 @@ export const AIAssistant = ({
                 className="ai-assistant-compact-rail"
                 aria-label={t("aiAssistant.page.sidebar.label")}
               >
-                <button
-                  type="button"
-                  className="ai-assistant-compact-rail__button ai-assistant-compact-rail__button--expand"
-                  onClick={() => openSidebar()}
-                  aria-label={t("aiAssistant.page.sidebar.expand")}
+                <Tooltip
+                  title={t("aiAssistant.page.sidebar.expand")}
+                  placement="right"
+                  mouseEnterDelay={0.2}
                 >
-                  <RightOutlined />
-                </button>
+                  <button
+                    type="button"
+                    className="ai-assistant-compact-rail__button ai-assistant-compact-rail__button--expand"
+                    onClick={() => openSidebar()}
+                    aria-label={t("aiAssistant.page.sidebar.expand")}
+                  >
+                    <RightOutlined />
+                  </button>
+                </Tooltip>
 
                 <div className="ai-assistant-compact-rail__body">
-                  {sidebarActions.map((item) => (
-                    <button
-                      key={item.key}
-                      type="button"
-                      className={`ai-assistant-compact-rail__button${
-                        item.key === "image" && isImageHomeMode
-                          ? " is-active"
-                          : ""
-                      }`}
-                      aria-label={
-                        item.key === "newChat"
-                          ? sidebarNewLabel
-                          : item.key === "search"
-                            ? sidebarSearchLabel
-                            : item.key === "image"
-                              ? sidebarImageLabel
-                              : sidebarSwitchLabel
-                      }
-                      onClick={() => handleSidebarAction(item.key)}
-                    >
-                      {item.key === "image" ? (
-                        <PictureOutlined />
-                      ) : item.key === "switchMode" ? (
-                        isTranslationMode ? (
-                          <AiProviderIcon iconKey="openai" />
-                        ) : (
-                          <TranslationOutlined />
-                        )
-                      ) : (
-                        item.icon
-                      )}
-                    </button>
-                  ))}
+                  {sidebarActions
+                    .filter(
+                      (item) =>
+                        !isTranslationMode ||
+                        !["agentRuns", "automations"].includes(item.key),
+                    )
+                    .map((item) => {
+                      const actionLabel = getSidebarActionLabel(item.key);
+
+                      return (
+                        <Tooltip
+                          key={item.key}
+                          title={actionLabel}
+                          placement="right"
+                          mouseEnterDelay={0.2}
+                        >
+                          <button
+                            type="button"
+                            className={`ai-assistant-compact-rail__button${
+                              item.key === "image" && isImageHomeMode
+                                ? " is-active"
+                                : ""
+                            }`}
+                            aria-label={actionLabel}
+                            onClick={() => handleSidebarAction(item.key)}
+                          >
+                            {item.key === "image" ? (
+                              <PictureOutlined />
+                            ) : item.key === "switchMode" ? (
+                              isTranslationMode ? (
+                                <AiProviderIcon iconKey="openai" />
+                              ) : (
+                                <TranslationOutlined />
+                              )
+                            ) : (
+                              item.icon
+                            )}
+                          </button>
+                        </Tooltip>
+                      );
+                    })}
                 </div>
               </aside>
             </div>
@@ -3811,6 +4497,12 @@ export const AIAssistant = ({
                 navigateToChat: !!activeImageEditorItem,
               })
             }
+            onSubmitBackgroundRun={() =>
+              void submitPrompt(undefined, {
+                backgroundRun: true,
+                navigateToChat: true,
+              })
+            }
             onStopStream={stopStream}
             onModelChange={(nextProviderId, nextModel) => {
               setSelectedProviderId(nextProviderId);
@@ -3842,6 +4534,11 @@ export const AIAssistant = ({
             onQuoteSelectedText={quoteSelectedText}
             onScrollThreadToBottom={scrollThreadToBottom}
             onImagePreview={openImageViewer}
+            onTriggerWorkflow={triggerAgentWorkflowExecution}
+            onResumeRun={resumeAgentRunExecution}
+            onOpenRunResult={openAgentRunResult}
+            agentWorkbenchTab={agentWorkbenchTab}
+            memoryScope={aiMemoryScope}
           />
         )}
       </div>
@@ -3993,6 +4690,106 @@ export const AIAssistant = ({
           onEdit={(item) => openImageViewer(item, "edit")}
         />
       ) : null}
+
+      <UiModal
+        isOpen={Boolean(pendingApprovalNotice)}
+        onOpenChange={(open) => {
+          if (!open) {
+            clearApprovalNotice();
+          }
+        }}
+        size="xl"
+        title={t("aiAssistant.page.agentWorkbench.approvalModal.title")}
+        description={t(
+          "aiAssistant.page.agentWorkbench.approvalModal.description",
+        )}
+        footer={
+          pendingApprovalNotice ? (
+            <div className="flex w-full flex-wrap items-center justify-end gap-2">
+              <UiButton
+                variant="light"
+                onPress={() => clearApprovalNotice(pendingApprovalNotice.id)}
+              >
+                {t("aiAssistant.page.agentWorkbench.approvalModal.dismiss")}
+              </UiButton>
+              <UiButton
+                color="danger"
+                variant="flat"
+                isLoading={approvalNoticeAction === "reject"}
+                onPress={() => void decideApprovalNotice("rejected", "once")}
+              >
+                {t("aiAssistant.page.agentWorkbench.actions.reject")}
+              </UiButton>
+              {pendingApprovalScopes.includes("once") ? (
+                <UiButton
+                  color="primary"
+                  isLoading={approvalNoticeAction === "once"}
+                  onPress={() => void decideApprovalNotice("approved", "once")}
+                >
+                  {t("aiAssistant.page.agentWorkbench.actions.allowOnce")}
+                </UiButton>
+              ) : null}
+              {pendingApprovalScopes.includes("run") ? (
+                <UiButton
+                  color="primary"
+                  variant="flat"
+                  isLoading={approvalNoticeAction === "run"}
+                  onPress={() => void decideApprovalNotice("approved", "run")}
+                >
+                  {t("aiAssistant.page.agentWorkbench.actions.allowRun")}
+                </UiButton>
+              ) : null}
+              {pendingApprovalScopes.includes("workflow") ? (
+                <UiButton
+                  color="primary"
+                  variant="flat"
+                  isLoading={approvalNoticeAction === "workflow"}
+                  onPress={() =>
+                    void decideApprovalNotice("approved", "workflow")
+                  }
+                >
+                  {t("aiAssistant.page.agentWorkbench.actions.allowWorkflow")}
+                </UiButton>
+              ) : null}
+            </div>
+          ) : null
+        }
+      >
+        {pendingApprovalNotice ? (
+          <div className="space-y-4 text-sm">
+            <div className="rounded-lg border border-divider bg-content2/60 p-4">
+              <div className="mb-2 flex flex-wrap items-center gap-2">
+                <strong className="text-base text-foreground">
+                  {String(
+                    pendingApprovalNotice.tool_id ||
+                      pendingApprovalNotice.metadata?.approvalKind ||
+                      pendingApprovalNotice.risk_level,
+                  )}
+                </strong>
+                <span className="ai-agent-status is-warning">
+                  {pendingApprovalNotice.risk_level}
+                </span>
+              </div>
+              <p className="m-0 text-[var(--text-secondary)]">
+                {pendingApprovalNotice.impact_summary ||
+                  pendingApprovalNotice.input_summary}
+              </p>
+            </div>
+            {pendingApprovalNotice.input_summary ? (
+              <div>
+                <div className="mb-1 font-medium text-foreground">
+                  {t(
+                    "aiAssistant.page.agentWorkbench.approvalModal.inputLabel",
+                  )}
+                </div>
+                <p className="m-0 rounded-lg border border-divider bg-content1 p-3 text-[var(--text-secondary)]">
+                  {pendingApprovalNotice.input_summary}
+                </p>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </UiModal>
 
       <UiModal
         isOpen={subscriptionModalOpen}

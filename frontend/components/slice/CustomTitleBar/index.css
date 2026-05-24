@@ -86,6 +86,56 @@
   font-size: 16px;
 }
 
+.title-bar-devtools-button {
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  outline: none;
+  cursor: pointer;
+  transition:
+    background-color 0.18s ease,
+    color 0.18s ease,
+    opacity 0.18s ease;
+}
+
+.title-bar-devtools-button:hover,
+.title-bar-devtools-button:focus-visible,
+.title-bar-devtools-button.is-active {
+  background: color-mix(in srgb, var(--surface-3) 78%, transparent);
+  color: var(--text-primary);
+}
+
+.title-bar-devtools-button__icon {
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+  font-size: 16px;
+}
+
+.title-bar-divider {
+  width: 1px;
+  height: 24px;
+  margin: 0 12px;
+  background: color-mix(in srgb, var(--border-default) 42%, transparent);
+}
+
+.title-bar-status-dot {
+  width: 6px;
+  height: 6px;
+  display: inline-flex;
+  border-radius: 999px;
+  background: var(--success);
+}
+
 .title-bar-window-control {
   border: none;
   border-radius: var(--radius-sm);
@@ -126,6 +176,10 @@
 
 .title-bar.dark .ant-divider-vertical {
   border-color: var(--border-strong);
+}
+
+.title-bar.dark .title-bar-divider {
+  background: var(--border-strong);
 }
 
 /* Make avatar area more clickable */

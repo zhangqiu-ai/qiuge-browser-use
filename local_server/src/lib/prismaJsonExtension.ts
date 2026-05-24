@@ -2,57 +2,185 @@ import { Prisma } from "@prisma/client";
 
 // List of fields that are defined as String in schema but should be treated as JSON at runtime
 const jsonFields: Record<string, string[]> = {
-  user: ["permissions"],
-  workspace_membership_cache: ["permissions", "subscription", "offline_payload"],
-  lan_workspace_audit_log: ["metadata"],
-  role: ["permissions"],
-  module_definition: ["route_keys", "permission_codes"],
-  invitation_activation: ["granted_modules"],
-  job_task: ["images"],
-  job_task_log: ["images"],
-  job_task_card_board: ["board_state"],
-  task_template: ["template_data"],
-  mold: ["design_files", "attributes", "images"],
-  steel: ["attributes"],
-  plastic: ["attributes"],
-  supplier: ["attributes"],
-  product: [
+  "user": [
+    "permissions"
+  ],
+  "workspace_membership_cache": [
+    "permissions",
+    "subscription",
+    "offline_payload"
+  ],
+  "lan_workspace_audit_log": [
+    "metadata"
+  ],
+  "role": [
+    "permissions"
+  ],
+  "module_definition": [
+    "route_keys",
+    "permission_codes"
+  ],
+  "invitation_activation": [
+    "granted_modules"
+  ],
+  "job_task": [
+    "images"
+  ],
+  "job_task_log": [
+    "images"
+  ],
+  "job_task_card_board": [
+    "board_state"
+  ],
+  "task_template": [
+    "template_data"
+  ],
+  "mold": [
+    "design_files",
+    "attributes",
+    "images"
+  ],
+  "steel": [
+    "attributes"
+  ],
+  "plastic": [
+    "attributes"
+  ],
+  "supplier": [
+    "attributes"
+  ],
+  "product": [
     "images",
     "specifications",
     "technical_parameters",
     "packaging_info",
     "design_files",
-    "attributes",
+    "attributes"
   ],
-  project: ["product_ids", "mold_ids", "attributes"],
-  mold_development: ["issues", "attachments", "attributes"],
-  mold_modification: [
+  "project": [
+    "product_ids",
+    "mold_ids",
+    "attributes"
+  ],
+  "mold_development": [
+    "issues",
+    "attachments",
+    "attributes"
+  ],
+  "mold_modification": [
     "modification_details",
     "verification_result",
     "attachments",
-    "attributes",
+    "attributes"
   ],
-  mold_development_history: ["details"],
-  mold_modification_history: ["details"],
-  customer: ["attributes"],
-  quotation: ["items", "attributes"],
-  product_assembly: ["attributes"],
-  product_style: ["images", "attributes"],
-  product_style_item: ["versions"],
-  user_setting: ["setting_value"],
-  ai_conversation: ["metadata"],
-  ai_message: ["metadata"],
-  ai_asset: ["metadata"],
-  ai_usage: ["metadata"],
-  ai_tool_call: ["input", "output", "metadata"],
-  ai_skill_run: ["input", "output", "metadata"],
-  ai_mcp_server: ["config", "metadata"],
-  translation_record: ["metadata"],
-  translation_cache: ["metadata"],
-  chat_message: ["read_by"],
-  recurring_task: ["recurrence_days", "reminder_user_ids"],
-  mold_version: ["changed_fields", "snapshot_data", "images"],
-  product_version: ["changed_fields", "snapshot_data", "images"],
+  "mold_development_history": [
+    "details"
+  ],
+  "mold_modification_history": [
+    "details"
+  ],
+  "customer": [
+    "attributes"
+  ],
+  "quotation": [
+    "items",
+    "attributes"
+  ],
+  "product_assembly": [
+    "attributes"
+  ],
+  "product_style": [
+    "images",
+    "attributes"
+  ],
+  "product_style_item": [
+    "versions"
+  ],
+  "user_setting": [
+    "setting_value"
+  ],
+  "ai_conversation": [
+    "metadata"
+  ],
+  "ai_message": [
+    "metadata"
+  ],
+  "ai_asset": [
+    "metadata"
+  ],
+  "ai_usage": [
+    "metadata"
+  ],
+  "ai_tool_call": [
+    "input",
+    "output",
+    "metadata"
+  ],
+  "ai_skill_run": [
+    "input",
+    "output",
+    "metadata"
+  ],
+  "ai_mcp_server": [
+    "config",
+    "metadata"
+  ],
+  "ai_agent_run": [
+    "budget",
+    "input",
+    "output",
+    "plan",
+    "metadata"
+  ],
+  "ai_agent_step": [
+    "input",
+    "output",
+    "metadata"
+  ],
+  "ai_agent_approval": [
+    "metadata"
+  ],
+  "ai_agent_workflow": [
+    "trigger_config",
+    "input_template",
+    "tool_scope",
+    "execution_budget",
+    "approval_policy",
+    "notification_policy",
+    "metadata"
+  ],
+  "ai_agent_workflow_run": [
+    "trigger_payload",
+    "metadata"
+  ],
+  "ai_memory_entry": [
+    "structured_value",
+    "tags",
+    "metadata"
+  ],
+  "translation_record": [
+    "metadata"
+  ],
+  "translation_cache": [
+    "metadata"
+  ],
+  "chat_message": [
+    "read_by"
+  ],
+  "recurring_task": [
+    "recurrence_days",
+    "reminder_user_ids"
+  ],
+  "mold_version": [
+    "changed_fields",
+    "snapshot_data",
+    "images"
+  ],
+  "product_version": [
+    "changed_fields",
+    "snapshot_data",
+    "images"
+  ]
 };
 
 // Helper to safe parse JSON

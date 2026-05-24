@@ -35,6 +35,11 @@ export interface ServerProfile {
   lastVerifiedAt?: string;
 }
 
+export interface DevToolsState {
+  available: boolean;
+  isOpen: boolean;
+}
+
 interface TestServerProfileOptions {
   timeoutMs?: number;
 }
@@ -88,6 +93,14 @@ export const appIpc = {
   // 检查窗口是否最大化
   isMaximized: async () => {
     return await window.ipcRenderer.invoke(appKeys.windowIsMaximized);
+  },
+
+  getDevToolsState: async (): Promise<DevToolsState> => {
+    return await window.ipcRenderer.invoke(appKeys.getDevToolsState);
+  },
+
+  setDevToolsOpen: async (isOpen: boolean): Promise<DevToolsState> => {
+    return await window.ipcRenderer.invoke(appKeys.setDevToolsOpen, isOpen);
   },
 
   checkForUpdates: async (options?: {

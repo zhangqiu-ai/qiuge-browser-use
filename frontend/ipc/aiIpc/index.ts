@@ -97,6 +97,8 @@ export const aiIpc = {
     await invokeAiIpc<ProviderActionResult>(aiKeys.startStream, request),
   cancelAiStream: async (streamId: string) =>
     await invokeAiIpc<ProviderActionResult>(aiKeys.cancelStream, streamId),
+  pauseAiStream: async (streamId: string) =>
+    await invokeAiIpc<ProviderActionResult>(aiKeys.pauseStream, streamId),
   onAiStreamEvent: (listener: (payload: AiStreamEventEnvelope) => void) => {
     const ipcRenderer = getIpcRenderer();
     if (!ipcRenderer?.on || !ipcRenderer.off) {

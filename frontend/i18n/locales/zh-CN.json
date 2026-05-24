@@ -122,6 +122,8 @@
     "navigationForward": "前进",
     "navigationBackDisabled": "没有可后退的页面",
     "navigationForwardDisabled": "没有可前进的页面",
+    "openDevTools": "打开调试工具",
+    "closeDevTools": "关闭调试工具",
     "health": {
       "unknown": "待检查",
       "healthy": "连接正常",
@@ -285,6 +287,7 @@
           "newChat": "新建聊天",
           "search": "搜索聊天",
           "image": "图片",
+          "agentRuns": "Agent Run",
           "history": "查看历史",
           "plugins": "插件",
           "automations": "自动化"
@@ -332,6 +335,133 @@
           "description": "激发创意思想，辅助内容创作"
         }
       },
+      "agentWorkbench": {
+        "title": "Agent 工作台",
+        "subtitle": "可审批、可追踪、可自动化的 AI 执行中心",
+        "tabs": {
+          "chat": "对话",
+          "runs": "Agent Run",
+          "workflows": "工作流",
+          "memory": "记忆"
+        },
+        "running": {
+          "title": "正在运行",
+          "empty": "暂无运行中的 Agent Run",
+          "step": "当前：{{step}}",
+          "budget": "步骤 {{used}}/{{total}}",
+          "resumePrompt": "继续执行 Agent Run：{{title}}\n目标：{{goal}}",
+          "recent": "最近运行",
+          "workspaceMismatch": "当前工作台与该 Agent Run 不一致，请切回原工作台后继续。"
+        },
+        "approvals": {
+          "title": "审批中心",
+          "empty": "暂无待确认项"
+        },
+        "approvalModal": {
+          "title": "需要你确认",
+          "description": "仅文件编辑或删除类高风险操作会打断执行。",
+          "inputLabel": "请求内容",
+          "dismiss": "稍后处理",
+          "approved": "已允许，Agent 将继续执行",
+          "rejected": "已拒绝该请求",
+          "failed": "审批处理失败"
+        },
+        "plan": {
+          "title": "执行计划",
+          "count": "{{count}} 步",
+          "noTools": "无需工具",
+          "needsApproval": "需确认"
+        },
+        "actions": {
+          "allowOnce": "本次允许",
+          "allowRun": "本 Run 允许",
+          "allowWorkflow": "本工作流允许",
+          "reject": "拒绝",
+          "pause": "暂停",
+          "resume": "继续",
+          "retrySafe": "安全重试",
+          "openResult": "打开结果",
+          "history": "历史",
+          "run": "运行",
+          "enable": "启用",
+          "disable": "停用"
+        },
+        "workflows": {
+          "title": "自动化工作流",
+          "empty": "暂无工作流",
+          "basicSection": "基础信息",
+          "triggerSection": "触发条件",
+          "guardrailSection": "审批与提醒",
+          "namePlaceholder": "工作流名称",
+          "goalPlaceholder": "业务目标，例如每天汇总临期任务并生成跟进草稿",
+          "intervalPlaceholder": "间隔分钟",
+          "dailyRunLimitPlaceholder": "每日上限",
+          "copyName": "{{name}} 副本",
+          "historyTitle": "{{name}} 运行历史",
+          "historyEmpty": "暂无运行历史",
+          "runPrompt": "运行工作流：{{name}}\n目标：{{goal}}",
+          "manualInstruction": "这是用户显式手动触发的 Agent 工作流；必须遵守预算和审批策略。",
+          "triggers": {
+            "manual": "手动触发",
+            "schedule": "定时触发",
+            "event": "事件触发"
+          },
+          "schedules": {
+            "daily": "每天",
+            "weekly": "每周",
+            "interval": "自定义间隔"
+          },
+          "weekdays": {
+            "0": "周日",
+            "1": "周一",
+            "2": "周二",
+            "3": "周三",
+            "4": "周四",
+            "5": "周五",
+            "6": "周六"
+          },
+          "events": {
+            "task_due": "任务临期",
+            "task_status_changed": "任务状态变化",
+            "quotation_drafted": "报价草稿生成"
+          },
+          "approvalPolicyHint": "仅文件编辑或删除会弹窗确认；业务查询和草稿生成按权限直接执行并保留审计。",
+          "notificationModes": {
+            "important": "重要状态提醒",
+            "silent": "静默运行"
+          }
+        },
+        "memory": {
+          "title": "业务记忆",
+          "empty": "暂无业务记忆"
+        },
+        "steps": {
+          "plan": "规划任务",
+          "model": "分析意图",
+          "tool": "查询数据",
+          "approval": "等待审批",
+          "final": "生成结果"
+        },
+        "status": {
+          "queued": "排队中",
+          "running": "运行中",
+          "waiting_confirmation": "等待审批",
+          "paused": "已暂停",
+          "completed": "已完成",
+          "failed": "失败",
+          "cancelled": "已取消",
+          "expired": "已过期",
+          "interrupted": "已中断"
+        },
+        "memoryStatus": {
+          "candidate": "待确认",
+          "active": "已确认",
+          "disabled": "已停用",
+          "rejected": "已拒绝",
+          "deleted": "已删除"
+        },
+        "chatHint": "继续在下方输入任务，Agent 会在预算和审批边界内规划执行。"
+      },
       "recents": {
         "todayProgress": {
           "title": "帮我总结一下今天...",
@@ -370,6 +500,7 @@
           "folder": "选择文件夹",
           "tools": "工具",
           "magic": "智能增强",
+          "background": "后台 Agent Run",
           "ideas": "提示建议"
         }
       }

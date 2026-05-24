@@ -42,6 +42,12 @@ export const translationIpc = {
       streamId,
     ),
 
+  pauseTranslationStream: async (streamId: string) =>
+    await invokeTranslationIpc<{ success: boolean }>(
+      translationKeys.pauseStream,
+      streamId,
+    ),
+
   getSelectionRequest: async () => {
     if (!getIpcRenderer()?.invoke) return null;
     return await invokeTranslationIpc<{

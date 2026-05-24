@@ -152,6 +152,32 @@ export const localAiExecutor = {
     });
   },
 
+  async collectText(
+    request: AiExecutionRequest,
+    signal: AbortSignal,
+    onDelta?: (delta: string, currentText: string) => void,
+  ) {
+    assertExecutableLocalRequest(request);
+    const provider = request.provider!;
+    const model = request.preferredModel!;
+    const apiKey = resolveRequestApiKey(request, provider.id);
+    let text = "";
+    await streamProviderText(
+      {
+        provider,
+        model,
+        messages: request.messages,
+      },
+      apiKey,
+      signal,
+      (delta) => {
+        text += delta;
+        onDelta?.(delta, text);
+      },
+    );
+    return text;
+  },
+
   execute(
     request: AiExecutionRequest,
     sendEvent: SendStreamEvent,

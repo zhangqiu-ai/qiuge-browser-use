@@ -3,13 +3,27 @@ import multer from "multer";
 import config from "../../../config";
 import type { AuthMiddleware } from "../middleware/authMiddleware";
 import type {
+  AiAgentApprovalCreate,
+  AiAgentApprovalDecision,
+  AiAgentRunCreate,
+  AiAgentRunUpdate,
+  AiAgentStepCreate,
+  AiAgentStepUpdate,
+  AiAgentWorkflowCreate,
+  AiAgentWorkflowRunCreate,
+  AiAgentWorkflowUpdate,
+  AiMemoryEntryCreate,
+  AiMemoryEntryUpdate,
   AiConversationCreate,
   AiConversationUpdate,
   AiMessageCreate,
   AiMessageUpdate,
+  AiSkillRunCreate,
+  AiSkillRunUpdate,
   AiUsageCreate,
   AiUsageUpdate,
 } from "../models/ai";
+import type { AiToolCallRequest } from "../../../shared/ai";
 import { AiPolicyResolver } from "../ai/control-plane";
 import { AiService } from "../services/aiService";
 
@@ -51,6 +65,8 @@ export class AiRoutes {
       apiPaths.ai.executionPolicy,
       this.resolveExecutionPolicy.bind(this),
     );
+    this.router.get(apiPaths.ai.tools, this.listToolDefinitions.bind(this));
+    this.router.post(apiPaths.ai.toolCall, this.callTool.bind(this));
     this.router.post(
       apiPaths.ai.conversations,
       this.createConversation.bind(this),
@@ -58,6 +74,93 @@ export class AiRoutes {
     this.router.post(
       apiPaths.ai.usageRecords,
       this.createUsageRecord.bind(this),
+    );
+    this.router.post(apiPaths.ai.skillRuns, this.createSkillRun.bind(this));
+    this.router.patch(
+      apiPaths.ai.skillRun.replace("{id}", ":id"),
+      this.updateSkillRun.bind(this),
+    );
+    this.router.get(apiPaths.ai.agentRuns, this.listAgentRuns.bind(this));
+    this.router.post(apiPaths.ai.agentRuns, this.createAgentRun.bind(this));
+    this.router.get(
+      apiPaths.ai.agentRun.replace("{runId}", ":runId"),
+      this.getAgentRun.bind(this),
+    );
+    this.router.patch(
+      apiPaths.ai.agentRun.replace("{runId}", ":runId"),
+      this.updateAgentRun.bind(this),
+    );
+    this.router.post(
+      apiPaths.ai.agentRunSteps.replace("{runId}", ":runId"),
+      this.createAgentStep.bind(this),
+    );
+    this.router.patch(
+      apiPaths.ai.agentStep.replace("{stepId}", ":stepId"),
+      this.updateAgentStep.bind(this),
+    );
+    this.router.get(
+      apiPaths.ai.agentApprovals,
+      this.listAgentApprovals.bind(this),
+    );
+    this.router.post(
+      apiPaths.ai.agentApprovals,
+      this.createAgentApproval.bind(this),
+    );
+    this.router.patch(
+      apiPaths.ai.agentApproval.replace("{approvalId}", ":approvalId"),
+      this.decideAgentApproval.bind(this),
+    );
+    this.router.get(
+      apiPaths.ai.agentWorkflows,
+      this.listAgentWorkflows.bind(this),
+    );
+    this.router.post(
+      apiPaths.ai.agentWorkflows,
+      this.createAgentWorkflow.bind(this),
+    );
+    this.router.post(
+      apiPaths.ai.agentWorkflowEvents.replace("{eventType}", ":eventType"),
+      this.triggerAgentWorkflowEvent.bind(this),
+    );
+    this.router.get(
+      apiPaths.ai.agentWorkflow.replace("{workflowId}", ":workflowId"),
+      this.getAgentWorkflow.bind(this),
+    );
+    this.router.patch(
+      apiPaths.ai.agentWorkflow.replace("{workflowId}", ":workflowId"),
+      this.updateAgentWorkflow.bind(this),
+    );
+    this.router.delete(
+      apiPaths.ai.agentWorkflow.replace("{workflowId}", ":workflowId"),
+      this.deleteAgentWorkflow.bind(this),
+    );
+    this.router.get(
+      apiPaths.ai.agentWorkflowRuns.replace("{workflowId}", ":workflowId"),
+      this.listAgentWorkflowRuns.bind(this),
+    );
+    this.router.post(
+      apiPaths.ai.agentWorkflowRuns.replace("{workflowId}", ":workflowId"),
+      this.createAgentWorkflowRun.bind(this),
+    );
+    this.router.get(
+      apiPaths.ai.agentMemoryEntries,
+      this.listMemoryEntries.bind(this),
+    );
+    this.router.post(
+      apiPaths.ai.agentMemoryEntries,
+      this.createMemoryEntry.bind(this),
+    );
+    this.router.patch(
+      apiPaths.ai.agentMemoryEntry.replace("{memoryId}", ":memoryId"),
+      this.updateMemoryEntry.bind(this),
+    );
+    this.router.post(
+      apiPaths.ai.agentMemoryConfirm.replace("{memoryId}", ":memoryId"),
+      this.confirmMemoryEntry.bind(this),
+    );
+    this.router.delete(
+      apiPaths.ai.agentMemoryEntry.replace("{memoryId}", ":memoryId"),
+      this.deleteMemoryEntry.bind(this),
     );
     this.router.patch(
       apiPaths.ai.usageRecord.replace("{id}", ":id"),
@@ -219,6 +322,420 @@ export class AiRoutes {
       res
         .status(status)
         .json({ error: error.message || "update usage failed" });
+    }
+  }
+
+  private async listToolDefinitions(req: Request, res: Response) {
+    try {
+      void req;
+      res.json(this.service.listToolDefinitions());
+    } catch (error: any) {
+      res.status(500).json({ error: error.message || "tools failed" });
+    }
+  }
+
+  private async callTool(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const user = req.user as any;
+      const data = await this.service.callTool(
+        userId,
+        req.body as AiToolCallRequest,
+        {
+          permissions: Array.isArray(user?.permissions) ? user.permissions : [],
+          isAdmin: Boolean(user?.is_admin),
+          isSuperuser: Boolean(user?.is_superuser),
+        },
+      );
+      const status = data.status === "waiting_confirmation" ? 202 : 200;
+      res.status(status).json(data);
+    } catch (error: any) {
+      const status = error?.code === "AI_PERMISSION_DENIED" ? 403 : 400;
+      res.status(status).json({
+        error: error?.code || "AI_TOOL_CALL_FAILED",
+        message: error.message || "tool call failed",
+      });
+    }
+  }
+
+  private parseBooleanQuery(value: unknown): boolean | undefined {
+    if (value === "true") return true;
+    if (value === "false") return false;
+    return undefined;
+  }
+
+  private async createSkillRun(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.createSkillRun(
+        userId,
+        req.body as AiSkillRunCreate,
+      );
+      res.status(201).json(data);
+    } catch (error: any) {
+      res
+        .status(400)
+        .json({ error: error.message || "create skill run failed" });
+    }
+  }
+
+  private async updateSkillRun(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.updateSkillRun(
+        userId,
+        req.params.id,
+        req.body as AiSkillRunUpdate,
+      );
+      res.json(data);
+    } catch (error: any) {
+      const status = /not found/.test(error.message) ? 404 : 400;
+      res
+        .status(status)
+        .json({ error: error.message || "update skill run failed" });
+    }
+  }
+
+  private async listAgentRuns(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.listAgentRuns(userId, {
+        status: req.query.status ? String(req.query.status) : undefined,
+        trigger_source: req.query.trigger_source
+          ? String(req.query.trigger_source)
+          : undefined,
+        conversation_id: req.query.conversation_id
+          ? String(req.query.conversation_id)
+          : undefined,
+        workflow_id: req.query.workflow_id
+          ? String(req.query.workflow_id)
+          : undefined,
+        limit: req.query.limit ? Number(req.query.limit) : undefined,
+      });
+      res.json(data);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message || "agent runs failed" });
+    }
+  }
+
+  private async getAgentRun(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.getAgentRun(userId, req.params.runId);
+      res.json(data);
+    } catch (error: any) {
+      const status = /not found/.test(error.message) ? 404 : 500;
+      res.status(status).json({ error: error.message || "agent run failed" });
+    }
+  }
+
+  private async createAgentRun(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.createAgentRun(
+        userId,
+        req.body as AiAgentRunCreate,
+      );
+      res.status(201).json(data);
+    } catch (error: any) {
+      res.status(400).json({ error: error.message || "create run failed" });
+    }
+  }
+
+  private async updateAgentRun(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.updateAgentRun(
+        userId,
+        req.params.runId,
+        req.body as AiAgentRunUpdate,
+      );
+      res.json(data);
+    } catch (error: any) {
+      const status = /not found/.test(error.message) ? 404 : 400;
+      res.status(status).json({ error: error.message || "update run failed" });
+    }
+  }
+
+  private async createAgentStep(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.createAgentStep(userId, {
+        ...(req.body as AiAgentStepCreate),
+        run_id: req.params.runId,
+      });
+      res.status(201).json(data);
+    } catch (error: any) {
+      const status = /not found/.test(error.message) ? 404 : 400;
+      res.status(status).json({ error: error.message || "create step failed" });
+    }
+  }
+
+  private async updateAgentStep(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.updateAgentStep(
+        userId,
+        req.params.stepId,
+        req.body as AiAgentStepUpdate,
+      );
+      res.json(data);
+    } catch (error: any) {
+      const status = /not found/.test(error.message) ? 404 : 400;
+      res.status(status).json({ error: error.message || "update step failed" });
+    }
+  }
+
+  private async listAgentApprovals(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.listPendingAgentApprovals(
+        userId,
+        req.query.limit ? Number(req.query.limit) : undefined,
+      );
+      res.json(data);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message || "approvals failed" });
+    }
+  }
+
+  private async createAgentApproval(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.createAgentApproval(
+        userId,
+        req.body as AiAgentApprovalCreate,
+      );
+      res.status(201).json(data);
+    } catch (error: any) {
+      const status = /not found/.test(error.message) ? 404 : 400;
+      res
+        .status(status)
+        .json({ error: error.message || "create approval failed" });
+    }
+  }
+
+  private async decideAgentApproval(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.decideAgentApproval(
+        userId,
+        req.params.approvalId,
+        req.body as AiAgentApprovalDecision,
+      );
+      res.json(data);
+    } catch (error: any) {
+      const status = /not found/.test(error.message) ? 404 : 400;
+      res
+        .status(status)
+        .json({ error: error.message || "decide approval failed" });
+    }
+  }
+
+  private async listAgentWorkflows(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.listAgentWorkflows(userId, {
+        status: req.query.status ? String(req.query.status) : undefined,
+        enabled: this.parseBooleanQuery(req.query.enabled),
+        limit: req.query.limit ? Number(req.query.limit) : undefined,
+      });
+      res.json(data);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message || "workflows failed" });
+    }
+  }
+
+  private async getAgentWorkflow(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.getAgentWorkflow(
+        userId,
+        req.params.workflowId,
+      );
+      res.json(data);
+    } catch (error: any) {
+      const status = /not found/.test(error.message) ? 404 : 500;
+      res.status(status).json({ error: error.message || "workflow failed" });
+    }
+  }
+
+  private async createAgentWorkflow(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.createAgentWorkflow(
+        userId,
+        req.body as AiAgentWorkflowCreate,
+      );
+      res.status(201).json(data);
+    } catch (error: any) {
+      res
+        .status(400)
+        .json({ error: error.message || "create workflow failed" });
+    }
+  }
+
+  private async updateAgentWorkflow(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.updateAgentWorkflow(
+        userId,
+        req.params.workflowId,
+        req.body as AiAgentWorkflowUpdate,
+      );
+      res.json(data);
+    } catch (error: any) {
+      const status = /not found/.test(error.message) ? 404 : 400;
+      res
+        .status(status)
+        .json({ error: error.message || "update workflow failed" });
+    }
+  }
+
+  private async deleteAgentWorkflow(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.deleteAgentWorkflow(
+        userId,
+        req.params.workflowId,
+      );
+      res.json(data);
+    } catch (error: any) {
+      const status = /not found/.test(error.message) ? 404 : 400;
+      res
+        .status(status)
+        .json({ error: error.message || "delete workflow failed" });
+    }
+  }
+
+  private async listAgentWorkflowRuns(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.listAgentWorkflowRuns(
+        userId,
+        req.params.workflowId,
+        req.query.limit ? Number(req.query.limit) : undefined,
+      );
+      res.json(data);
+    } catch (error: any) {
+      const status = /not found/.test(error.message) ? 404 : 500;
+      res
+        .status(status)
+        .json({ error: error.message || "workflow runs failed" });
+    }
+  }
+
+  private async createAgentWorkflowRun(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.createAgentWorkflowRun(userId, {
+        ...(req.body as AiAgentWorkflowRunCreate),
+        workflow_id: req.params.workflowId,
+      });
+      res.status(201).json(data);
+    } catch (error: any) {
+      const status = /not found/.test(error.message) ? 404 : 400;
+      res
+        .status(status)
+        .json({ error: error.message || "create workflow run failed" });
+    }
+  }
+
+  private async triggerAgentWorkflowEvent(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.triggerAgentWorkflowEvent(
+        userId,
+        req.params.eventType,
+        req.body && typeof req.body === "object" ? req.body : {},
+      );
+      res.status(201).json(data);
+    } catch (error: any) {
+      res
+        .status(400)
+        .json({ error: error.message || "trigger workflow event failed" });
+    }
+  }
+
+  private async listMemoryEntries(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.listMemoryEntries(userId, {
+        status: req.query.status ? String(req.query.status) : undefined,
+        category: req.query.category ? String(req.query.category) : undefined,
+        workspace_id: req.query.workspace_id
+          ? String(req.query.workspace_id)
+          : undefined,
+        server_profile_id: req.query.server_profile_id
+          ? String(req.query.server_profile_id)
+          : undefined,
+        limit: req.query.limit ? Number(req.query.limit) : undefined,
+      });
+      res.json(data);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message || "memory failed" });
+    }
+  }
+
+  private async createMemoryEntry(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.createMemoryEntry(
+        userId,
+        req.body as AiMemoryEntryCreate,
+      );
+      res.status(201).json(data);
+    } catch (error: any) {
+      res.status(400).json({ error: error.message || "create memory failed" });
+    }
+  }
+
+  private async updateMemoryEntry(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.updateMemoryEntry(
+        userId,
+        req.params.memoryId,
+        req.body as AiMemoryEntryUpdate,
+      );
+      res.json(data);
+    } catch (error: any) {
+      const status = /not found/.test(error.message) ? 404 : 400;
+      res
+        .status(status)
+        .json({ error: error.message || "update memory failed" });
+    }
+  }
+
+  private async confirmMemoryEntry(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.confirmMemoryEntry(
+        userId,
+        req.params.memoryId,
+      );
+      res.json(data);
+    } catch (error: any) {
+      const status = /not found/.test(error.message) ? 404 : 400;
+      res
+        .status(status)
+        .json({ error: error.message || "confirm memory failed" });
+    }
+  }
+
+  private async deleteMemoryEntry(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.deleteMemoryEntry(
+        userId,
+        req.params.memoryId,
+      );
+      res.json(data);
+    } catch (error: any) {
+      const status = /not found/.test(error.message) ? 404 : 400;
+      res
+        .status(status)
+        .json({ error: error.message || "delete memory failed" });
     }
   }
 

@@ -9,6 +9,7 @@ import { autoUpdater } from "electron-updater";
 // 导入自定义组件
 import { mainHandle } from "./handlers/mainHandle";
 import { handleWarnings } from "./warningHandler";
+import { localAgentRuntime } from "./ai-runtime";
 import {
   createTray,
   appStartRegisterShortcut,
@@ -150,6 +151,7 @@ process.env.VITE_PUBLIC = VITE_DEV_SERVER_URL
 let win: BrowserWindow | null;
 let mainWindowRecoveryAttempt = 0;
 let lastMainWindowRecoveryAt = 0;
+let isHandlingBeforeQuit = false;
 
 const loadMainWindowContent = async (targetWindow: BrowserWindow) => {
   if (VITE_DEV_SERVER_URL) {
@@ -454,14 +456,28 @@ if (!gotTheLock) {
     });
   });
 
-  // 应用退出前关闭服务器（仅生产模式）
+  // 应用退出前中断本地 Agent Run 并关闭服务器（仅生产模式）
   app.on("before-quit", async (event) => {
+    if (isHandlingBeforeQuit) {
+      return;
+    }
+
+    event.preventDefault();
+    isHandlingBeforeQuit = true;
+    electronApp.isQuitting = true;
+
+    log.info("应用退出中，正在中断本地 Agent Run...");
+    try {
+      await localAgentRuntime.interruptActiveRuns("Application quit");
+    } catch (error) {
+      log.error("中断本地 Agent Run 失败", error as Error);
+    }
+
     if (app.isPackaged && serverManager.isServerRunning()) {
-      event.preventDefault();
       log.info("应用退出中，正在关闭服务器...");
       await serverManager.stop();
-      electronApp.isQuitting = true;
-      app.quit();
     }
+
+    app.quit();
   });
 }

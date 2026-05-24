@@ -146,6 +146,7 @@ Error: Cannot find module '.prisma/client/default'
 
 - 文件助手的 SFTP 能力依赖 `ssh2` 与 `ssh2-sftp-client`；其中 `ssh2` 会在运行时按需加载可选原生绑定 `sshcrypto.node`，`ssh2-sftp-client` 则是主进程访问 SFTP 的直接入口。
 - 开发模式下，Electron 主进程构建必须将 `ssh2` 与 `ssh2-sftp-client` 标记为外部依赖；否则 Vite / Rollup 可能直接解析原生绑定或在 Windows 环境下报 `Rollup failed to resolve import "ssh2-sftp-client"`，进一步表现为新加的 IPC handler 看起来“未注册”或构建直接中断。
+- 开发模式下，主窗口标题栏会显示 DevTools 调试开关；该入口只在 Electron renderer 的 `import.meta.env.DEV` 下渲染，主进程 IPC 也必须继续通过 `VITE_DEV_SERVER_URL` 拦截，避免生产包打开浏览器调试工具。
 - 当前仓库已经在 `vite.config.ts` 中将这两个依赖外置，并在 `package.json` 的 `build.files` 中显式保留：
   - `node_modules/ssh2/**/*`
   - `node_modules/ssh2-sftp-client/**/*`

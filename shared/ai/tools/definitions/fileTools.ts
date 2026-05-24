@@ -16,6 +16,9 @@ export const fileToolDefinitions: AiToolDefinition[] = [
     inputSchema: searchFilesInputSchema,
     executionScope: "local",
     permissions: [AI_TOOL_PERMISSIONS.fileSearch],
+    riskLevel: "local-file",
+    canRunInBackground: false,
+    allowedApprovalScopes: ["once"],
   },
   {
     id: AI_TOOL_IDS.readFile,
@@ -24,6 +27,9 @@ export const fileToolDefinitions: AiToolDefinition[] = [
     inputSchema: readFileInputSchema,
     executionScope: "local",
     permissions: [AI_TOOL_PERMISSIONS.fileRead],
+    riskLevel: "local-file",
+    canRunInBackground: false,
+    allowedApprovalScopes: ["once"],
   },
   {
     id: AI_TOOL_IDS.writeFile,
@@ -33,6 +39,9 @@ export const fileToolDefinitions: AiToolDefinition[] = [
     executionScope: "local",
     permissions: [AI_TOOL_PERMISSIONS.fileWrite],
     requiresConfirmation: true,
+    riskLevel: "local-file",
+    canRunInBackground: false,
+    allowedApprovalScopes: ["once"],
   },
   {
     id: AI_TOOL_IDS.openFile,
@@ -41,6 +50,8 @@ export const fileToolDefinitions: AiToolDefinition[] = [
     inputSchema: openFileInputSchema,
     executionScope: "local",
     permissions: [AI_TOOL_PERMISSIONS.fileOpen],
-    requiresConfirmation: true,
+    riskLevel: "local-file",
+    canRunInBackground: false,
+    allowedApprovalScopes: ["once"],
   },
 ];

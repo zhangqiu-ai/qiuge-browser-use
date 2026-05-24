@@ -6,10 +6,10 @@ import {
   DeleteOutlined,
   EditOutlined,
   EyeOutlined,
+  MessageOutlined,
   PaperClipOutlined,
   ReloadOutlined,
   RightOutlined,
-  RobotOutlined,
   RollbackOutlined,
   StopOutlined,
   ThunderboltOutlined,
@@ -20,7 +20,14 @@ import {
 } from "@ant-design/icons";
 import { Dropdown, Input, Select, Tag, Tooltip } from "antd";
 import type { TextAreaRef } from "antd/es/input/TextArea";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import type {
   ChangeEvent,
   ClipboardEvent as ReactClipboardEvent,
@@ -30,12 +37,21 @@ import type {
 } from "react";
 import { useTranslation } from "react-i18next";
 
+import { aiApi } from "../../api";
+import { rendererIpc } from "../../ipc";
 import type {
+  AiAgentApproval,
+  AiAgentPlanItem,
+  AiAgentRun,
+  AiAgentWorkflow,
+  AiAgentWorkflowRun,
   AiGenerationMode,
+  AiMemoryEntry,
   AiMessage,
   TranslationLanguage,
 } from "../../types";
 import type { DailyQuotaSnapshot } from "../../../shared/ai/quota";
+import { AI_TOOL_IDS } from "../../../shared/ai";
 import { AI_ASSISTANT_CARDS, type AiAssistantCard } from "./constants";
 import {
   AiAssistantMarkdown,
@@ -69,6 +85,1386 @@ const formatRunningElapsed = (startedAt: string, now: number) => {
   }
 
   return `${twoDigits(minutes)}:${twoDigits(seconds)}`;
+};
+
+export type AgentWorkbenchTab = "chat" | "runs" | "workflows" | "memory";
+
+type AgentWorkbenchSnapshot = {
+  runs: AiAgentRun[];
+  approvals: AiAgentApproval[];
+  workflows: AiAgentWorkflow[];
+  memories: AiMemoryEntry[];
+};
+
+type AgentMemoryScope = {
+  workspaceId?: string | null;
+  serverProfileId?: string | null;
+};
+
+type WorkflowDraftState = {
+  name: string;
+  goal: string;
+  triggerType: "manual" | "schedule" | "event";
+  scheduleType: "daily" | "weekly" | "interval";
+  timeOfDay: string;
+  intervalMinutes: string;
+  weekDay: string;
+  eventType: string;
+  notificationMode: "important" | "silent";
+  dailyRunLimit: string;
+};
+
+const EMPTY_AGENT_WORKBENCH: AgentWorkbenchSnapshot = {
+  runs: [],
+  approvals: [],
+  workflows: [],
+  memories: [],
+};
+
+const EMPTY_WORKFLOW_DRAFT: WorkflowDraftState = {
+  name: "",
+  goal: "",
+  triggerType: "manual",
+  scheduleType: "daily",
+  timeOfDay: "09:00",
+  intervalMinutes: "60",
+  weekDay: "1",
+  eventType: "task_due",
+  notificationMode: "important",
+  dailyRunLimit: "5",
+};
+
+const getRunStatusTone = (status: string) => {
+  if (status === "completed") return "is-success";
+  if (status === "failed" || status === "cancelled" || status === "expired") {
+    return "is-danger";
+  }
+  if (
+    status === "waiting_confirmation" ||
+    status === "paused" ||
+    status === "interrupted"
+  ) {
+    return "is-warning";
+  }
+  return "is-neutral";
+};
+
+const formatAgentTime = (value?: string | null) => {
+  if (!value) return "";
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "";
+  return date.toLocaleString([], {
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+};
+
+const formatMemoryPreview = (value: string, maxLength = 32) => {
+  const text = value.trim();
+  if (!text) return "";
+  return text.length > maxLength ? `${text.slice(0, maxLength)}...` : text;
+};
+
+const getLatestAgentStep = (run: AiAgentRun) => {
+  const steps = run.steps || [];
+  return steps.length ? steps[steps.length - 1] : null;
+};
+
+const getRunPlanItems = (run: AiAgentRun): AiAgentPlanItem[] =>
+  Array.isArray(run.plan)
+    ? run.plan.filter(
+        (item): item is AiAgentPlanItem =>
+          Boolean(item) &&
+          typeof item === "object" &&
+          typeof item.id === "string" &&
+          typeof item.title === "string",
+      )
+    : [];
+
+const getApprovalScopes = (approval: AiAgentApproval) => {
+  const scopes = approval.metadata?.allowedApprovalScopes;
+  return Array.isArray(scopes)
+    ? scopes.filter(
+        (scope): scope is "once" | "run" | "workflow" =>
+          scope === "once" || scope === "run" || scope === "workflow",
+      )
+    : ["once"];
+};
+
+const isTerminalAgentRunStatus = (status?: string | null) =>
+  Boolean(
+    status && ["completed", "failed", "cancelled", "expired"].includes(status),
+  );
+
+const isResumableAgentRunStatus = (status?: string | null) =>
+  Boolean(status && ["queued", "paused", "interrupted"].includes(status));
+
+type AgentWorkbenchPanelProps = {
+  initialTab?: AgentWorkbenchTab;
+  onTriggerWorkflow?: (workflow: AiAgentWorkflow) => Promise<void> | void;
+  onResumeRun?: (run: AiAgentRun) => Promise<void> | void;
+  onOpenRunResult?: (run: AiAgentRun) => Promise<void> | void;
+  memoryScope?: AgentMemoryScope;
+};
+
+const AgentWorkbenchPanel = ({
+  initialTab = "runs",
+  onTriggerWorkflow,
+  onResumeRun,
+  onOpenRunResult,
+  memoryScope,
+}: AgentWorkbenchPanelProps) => {
+  const { t } = useTranslation();
+  const [activeTab, setActiveTab] = useState<AgentWorkbenchTab>(initialTab);
+  const [snapshot, setSnapshot] = useState<AgentWorkbenchSnapshot>(
+    EMPTY_AGENT_WORKBENCH,
+  );
+  const [isLoading, setIsLoading] = useState(false);
+  const [actionId, setActionId] = useState<string | null>(null);
+  const [workflowDraft, setWorkflowDraft] =
+    useState<WorkflowDraftState>(EMPTY_WORKFLOW_DRAFT);
+  const [editingWorkflowId, setEditingWorkflowId] = useState<string | null>(
+    null,
+  );
+  const [workflowHistory, setWorkflowHistory] = useState<{
+    workflowId: string;
+    workflowName: string;
+    runs: AiAgentWorkflowRun[];
+  } | null>(null);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
+
+  const loadSnapshot = useCallback(
+    async (options?: { silent?: boolean }) => {
+      if (!options?.silent) setIsLoading(true);
+      try {
+        const [runs, approvals, workflows, memories] = await Promise.all([
+          aiApi.listAgentRuns({ limit: 6 }),
+          aiApi.listAgentApprovals({ limit: 6 }),
+          aiApi.listAgentWorkflows({ limit: 6 }),
+          aiApi.listMemoryEntries({
+            limit: 6,
+            ...(memoryScope?.workspaceId
+              ? { workspace_id: memoryScope.workspaceId }
+              : {}),
+            ...(memoryScope?.serverProfileId
+              ? { server_profile_id: memoryScope.serverProfileId }
+              : {}),
+          }),
+        ]);
+        setSnapshot({
+          runs: runs.data,
+          approvals: approvals.data,
+          workflows: workflows.data,
+          memories: memories.data,
+        });
+      } catch (error) {
+        console.error("[AI] Failed to load agent workbench", error);
+      } finally {
+        if (!options?.silent) setIsLoading(false);
+      }
+    },
+    [memoryScope?.serverProfileId, memoryScope?.workspaceId],
+  );
+
+  useEffect(() => {
+    let disposed = false;
+    const load = async () => {
+      await loadSnapshot();
+      if (disposed) return;
+    };
+    void load();
+    const intervalId = window.setInterval(() => {
+      void loadSnapshot({ silent: true });
+    }, 15_000);
+    return () => {
+      disposed = true;
+      window.clearInterval(intervalId);
+    };
+  }, [loadSnapshot]);
+
+  const runWorkbenchAction = useCallback(
+    async (id: string, action: () => Promise<void>) => {
+      setActionId(id);
+      try {
+        await action();
+        await loadSnapshot({ silent: true });
+      } catch (error) {
+        console.error("[AI] Agent workbench action failed", error);
+      } finally {
+        setActionId(null);
+      }
+    },
+    [loadSnapshot],
+  );
+
+  const updateRunStatus = useCallback(
+    async (
+      run: AiAgentRun,
+      status: "queued" | "paused" | "cancelled",
+      error?: string,
+    ) => {
+      await runWorkbenchAction(`run:${run.id}:${status}`, async () => {
+        if ((status === "cancelled" || status === "paused") && run.stream_id) {
+          if (run.capability === "translation") {
+            if (status === "paused") {
+              await rendererIpc.pauseTranslationStream(run.stream_id);
+            } else {
+              await rendererIpc.cancelTranslationStream(run.stream_id);
+            }
+          } else {
+            if (status === "paused") {
+              await rendererIpc.pauseAiStream(run.stream_id);
+            } else {
+              await rendererIpc.cancelAiStream(run.stream_id);
+            }
+          }
+        }
+        await aiApi.updateAgentRun(run.id, {
+          status,
+          error: error || null,
+          completed_at:
+            status === "cancelled" ? new Date().toISOString() : null,
+        });
+      });
+    },
+    [runWorkbenchAction],
+  );
+
+  const decideApproval = useCallback(
+    async (
+      approval: AiAgentApproval,
+      status: "approved" | "rejected",
+      scope: "once" | "run" | "workflow" = "once",
+    ) => {
+      await runWorkbenchAction(
+        `approval:${approval.id}:${status}:${scope}`,
+        async () => {
+          await aiApi.decideAgentApproval(approval.id, {
+            status,
+            scope,
+          });
+          if (onResumeRun && status === "approved") {
+            const run = await aiApi.getAgentRun(approval.run_id);
+            if (run.status === "queued") {
+              await onResumeRun(run);
+            }
+          }
+          if (
+            onResumeRun &&
+            status === "rejected" &&
+            approval.metadata?.approvalKind !== "plan"
+          ) {
+            const run = await aiApi.getAgentRun(approval.run_id);
+            if (run.status === "queued") {
+              await onResumeRun(run);
+            }
+          }
+        },
+      );
+    },
+    [onResumeRun, runWorkbenchAction],
+  );
+
+  const toggleWorkflow = useCallback(
+    async (workflow: AiAgentWorkflow) => {
+      const nextEnabled = !workflow.enabled;
+      await runWorkbenchAction(`workflow:${workflow.id}:toggle`, async () => {
+        await aiApi.updateAgentWorkflow(workflow.id, {
+          enabled: nextEnabled,
+          status: nextEnabled ? "active" : "paused",
+        });
+      });
+    },
+    [runWorkbenchAction],
+  );
+
+  const startWorkflowEdit = useCallback((workflow: AiAgentWorkflow) => {
+    const triggerConfig = workflow.trigger_config || {};
+    const executionBudget = workflow.execution_budget || {};
+    const notificationPolicy = workflow.notification_policy || {};
+    const notifyOn = Array.isArray(notificationPolicy.notifyOn)
+      ? notificationPolicy.notifyOn
+      : [];
+    setEditingWorkflowId(workflow.id);
+    setWorkflowDraft({
+      name: workflow.name || "",
+      goal:
+        typeof workflow.input_template?.goal === "string"
+          ? workflow.input_template.goal
+          : workflow.description || "",
+      triggerType:
+        workflow.trigger_type === "schedule" ||
+        workflow.trigger_type === "event"
+          ? workflow.trigger_type
+          : "manual",
+      scheduleType:
+        triggerConfig.scheduleType === "weekly" ||
+        triggerConfig.scheduleType === "interval"
+          ? triggerConfig.scheduleType
+          : "daily",
+      timeOfDay:
+        typeof triggerConfig.timeOfDay === "string"
+          ? triggerConfig.timeOfDay
+          : "09:00",
+      intervalMinutes:
+        typeof triggerConfig.intervalMinutes === "number"
+          ? String(triggerConfig.intervalMinutes)
+          : "60",
+      weekDay: Array.isArray(triggerConfig.daysOfWeek)
+        ? String(triggerConfig.daysOfWeek[0] ?? 1)
+        : "1",
+      eventType:
+        typeof triggerConfig.eventType === "string"
+          ? triggerConfig.eventType
+          : "task_due",
+      notificationMode: notifyOn.length ? "important" : "silent",
+      dailyRunLimit:
+        typeof executionBudget.dailyRunLimit === "number"
+          ? String(executionBudget.dailyRunLimit)
+          : "5",
+    });
+  }, []);
+
+  const resetWorkflowDraft = useCallback(() => {
+    setEditingWorkflowId(null);
+    setWorkflowDraft(EMPTY_WORKFLOW_DRAFT);
+  }, []);
+
+  const buildWorkflowPayload = useCallback(() => {
+    const triggerConfig =
+      workflowDraft.triggerType === "schedule"
+        ? {
+            scheduleType: workflowDraft.scheduleType,
+            timeOfDay: workflowDraft.timeOfDay,
+            intervalMinutes: Number(workflowDraft.intervalMinutes) || 60,
+            ...(workflowDraft.scheduleType === "weekly"
+              ? { daysOfWeek: [Number(workflowDraft.weekDay) || 1] }
+              : {}),
+          }
+        : workflowDraft.triggerType === "event"
+          ? { eventType: workflowDraft.eventType || "task_due" }
+          : {};
+
+    return {
+      name: workflowDraft.name.trim(),
+      description: workflowDraft.goal.trim(),
+      enabled: false,
+      trigger_type: workflowDraft.triggerType,
+      trigger_config: triggerConfig,
+      agent_id: "chat-agent",
+      capability: "chat",
+      input_template: {
+        goal: workflowDraft.goal.trim(),
+      },
+      tool_scope: [
+        AI_TOOL_IDS.searchTasks,
+        AI_TOOL_IDS.searchCustomers,
+        AI_TOOL_IDS.searchMolds,
+        AI_TOOL_IDS.getConversationContext,
+        AI_TOOL_IDS.createFollowUpReminderDraft,
+      ],
+      risk_level: "read-sensitive",
+      execution_budget: {
+        maxSteps: 12,
+        maxToolCalls: 6,
+        maxModelCalls: 8,
+        maxRuntimeSeconds: 600,
+        maxStepSeconds: 90,
+        dailyRunLimit: Math.max(Number(workflowDraft.dailyRunLimit) || 5, 1),
+      },
+      approval_policy: {
+        defaultScope: "once",
+        requireApprovalFor: ["local-file-mutation"],
+      },
+      notification_policy: {
+        notifyOn:
+          workflowDraft.notificationMode === "silent"
+            ? []
+            : ["waiting_confirmation", "failed", "completed"],
+      },
+      status: "active",
+      metadata: {
+        workspaceId: memoryScope?.workspaceId || null,
+        serverProfileId: memoryScope?.serverProfileId || null,
+      },
+    };
+  }, [memoryScope?.serverProfileId, memoryScope?.workspaceId, workflowDraft]);
+
+  const saveWorkflow = useCallback(async () => {
+    if (!workflowDraft.name.trim() || !workflowDraft.goal.trim()) return;
+    await runWorkbenchAction(
+      editingWorkflowId
+        ? `workflow:${editingWorkflowId}:save`
+        : "workflow:create",
+      async () => {
+        const payload = buildWorkflowPayload();
+        if (editingWorkflowId) {
+          await aiApi.updateAgentWorkflow(editingWorkflowId, payload);
+        } else {
+          await aiApi.createAgentWorkflow(payload);
+        }
+        resetWorkflowDraft();
+      },
+    );
+  }, [
+    buildWorkflowPayload,
+    editingWorkflowId,
+    resetWorkflowDraft,
+    runWorkbenchAction,
+    workflowDraft.goal,
+    workflowDraft.name,
+  ]);
+
+  const duplicateWorkflow = useCallback(
+    async (workflow: AiAgentWorkflow) => {
+      await runWorkbenchAction(`workflow:${workflow.id}:copy`, async () => {
+        await aiApi.createAgentWorkflow({
+          name: t("aiAssistant.page.agentWorkbench.workflows.copyName", {
+            name: workflow.name,
+          }),
+          description: workflow.description || null,
+          enabled: false,
+          trigger_type: workflow.trigger_type,
+          trigger_config: workflow.trigger_config || {},
+          agent_id: workflow.agent_id,
+          capability: workflow.capability,
+          input_template: workflow.input_template || {},
+          tool_scope: workflow.tool_scope || [],
+          risk_level: workflow.risk_level,
+          execution_budget: workflow.execution_budget || {},
+          approval_policy: workflow.approval_policy || {},
+          notification_policy: workflow.notification_policy || {},
+          status: "active",
+          metadata: workflow.metadata || {},
+        });
+      });
+    },
+    [runWorkbenchAction, t],
+  );
+
+  const triggerWorkflow = useCallback(
+    async (workflow: AiAgentWorkflow) => {
+      await runWorkbenchAction(`workflow:${workflow.id}:run`, async () => {
+        if (onTriggerWorkflow) {
+          await onTriggerWorkflow(workflow);
+          return;
+        }
+        await aiApi.createAgentWorkflowRun(workflow.id, {
+          trigger_source: "manual",
+          trigger_payload: {
+            requestedAt: new Date().toISOString(),
+          },
+        });
+      });
+    },
+    [onTriggerWorkflow, runWorkbenchAction],
+  );
+
+  const deleteWorkflow = useCallback(
+    async (workflow: AiAgentWorkflow) => {
+      await runWorkbenchAction(`workflow:${workflow.id}:delete`, async () => {
+        await aiApi.deleteAgentWorkflow(workflow.id);
+        if (workflowHistory?.workflowId === workflow.id) {
+          setWorkflowHistory(null);
+        }
+      });
+    },
+    [runWorkbenchAction, workflowHistory?.workflowId],
+  );
+
+  const loadWorkflowHistory = useCallback(
+    async (workflow: AiAgentWorkflow) => {
+      await runWorkbenchAction(`workflow:${workflow.id}:history`, async () => {
+        const history = await aiApi.listAgentWorkflowRuns(workflow.id, {
+          limit: 5,
+        });
+        setWorkflowHistory({
+          workflowId: workflow.id,
+          workflowName: workflow.name,
+          runs: history.data,
+        });
+      });
+    },
+    [runWorkbenchAction],
+  );
+
+  const resumeRun = useCallback(
+    async (run: AiAgentRun, actionLabel: string) => {
+      await runWorkbenchAction(`run:${run.id}:${actionLabel}`, async () => {
+        if (onResumeRun) {
+          await onResumeRun(run);
+          return;
+        }
+        await updateRunStatus(run, "queued");
+      });
+    },
+    [onResumeRun, runWorkbenchAction, updateRunStatus],
+  );
+
+  const openRunResult = useCallback(
+    async (run: AiAgentRun) => {
+      if (!onOpenRunResult || !run.conversation_id) return;
+      await runWorkbenchAction(`run:${run.id}:open`, async () => {
+        await onOpenRunResult(run);
+      });
+    },
+    [onOpenRunResult, runWorkbenchAction],
+  );
+
+  const confirmMemory = useCallback(
+    async (memory: AiMemoryEntry) => {
+      await runWorkbenchAction(`memory:${memory.id}:confirm`, async () => {
+        await aiApi.confirmMemoryEntry(memory.id);
+      });
+    },
+    [runWorkbenchAction],
+  );
+
+  const disableMemory = useCallback(
+    async (memory: AiMemoryEntry) => {
+      await runWorkbenchAction(`memory:${memory.id}:disable`, async () => {
+        await aiApi.updateMemoryEntry(memory.id, { status: "disabled" });
+      });
+    },
+    [runWorkbenchAction],
+  );
+
+  const deleteMemory = useCallback(
+    async (memory: AiMemoryEntry) => {
+      await runWorkbenchAction(`memory:${memory.id}:delete`, async () => {
+        await aiApi.deleteMemoryEntry(memory.id);
+      });
+    },
+    [runWorkbenchAction],
+  );
+
+  const activeRun =
+    snapshot.runs.find(
+      (run) => !isTerminalAgentRunStatus(String(run.status)),
+    ) || null;
+  const recentRuns = activeRun
+    ? snapshot.runs.filter((run) => run.id !== activeRun.id)
+    : snapshot.runs;
+  const waitingApproval = snapshot.approvals[0] || null;
+  const runningStep = activeRun ? getLatestAgentStep(activeRun) : null;
+  const activeRunPlan = activeRun ? getRunPlanItems(activeRun) : [];
+  const waitingApprovalScopes = waitingApproval
+    ? getApprovalScopes(waitingApproval)
+    : [];
+  const showRunPanel = activeTab === "chat" || activeTab === "runs";
+  const showApprovalPanel = activeTab === "chat" || activeTab === "runs";
+  const showWorkflowPanel = activeTab === "workflows";
+  const showMemoryPanel = activeTab === "memory";
+
+  return (
+    <section
+      className="ai-agent-workbench"
+      aria-label={t("aiAssistant.page.agentWorkbench.title")}
+    >
+      <div className="ai-agent-workbench__header">
+        <div>
+          <h1>{t("aiAssistant.page.agentWorkbench.title")}</h1>
+          <p>{t("aiAssistant.page.agentWorkbench.subtitle")}</p>
+        </div>
+        <div className="ai-agent-workbench__tabs" role="tablist">
+          {(["chat", "runs", "workflows", "memory"] as AgentWorkbenchTab[]).map(
+            (tab) => (
+              <button
+                key={tab}
+                type="button"
+                className={activeTab === tab ? "is-active" : ""}
+                onClick={() => setActiveTab(tab)}
+                role="tab"
+                aria-selected={activeTab === tab}
+              >
+                {t(`aiAssistant.page.agentWorkbench.tabs.${tab}`)}
+              </button>
+            ),
+          )}
+          <button
+            type="button"
+            onClick={() => void loadSnapshot()}
+            disabled={isLoading}
+          >
+            {t("common.actions.refresh")}
+          </button>
+        </div>
+      </div>
+
+      <div
+        className={`ai-agent-workbench__grid ai-agent-workbench__grid--${activeTab}`}
+      >
+        {showRunPanel ? (
+          <article className="ai-agent-workbench__panel ai-agent-workbench__panel--wide">
+            <div className="ai-agent-workbench__panel-title">
+              <strong>
+                {t("aiAssistant.page.agentWorkbench.running.title")}
+              </strong>
+              <span>
+                {isLoading
+                  ? t("common.status.loading")
+                  : `${snapshot.runs.length}`}
+              </span>
+            </div>
+            {activeRun ? (
+              <>
+                <div className="ai-agent-workbench__run-head">
+                  <span>{activeRun.title || activeRun.agent_id}</span>
+                  <em
+                    className={`ai-agent-status ${getRunStatusTone(String(activeRun.status))}`}
+                  >
+                    {t(
+                      `aiAssistant.page.agentWorkbench.status.${activeRun.status}`,
+                      {
+                        defaultValue: activeRun.status,
+                      },
+                    )}
+                  </em>
+                </div>
+                <div className="ai-agent-workbench__timeline">
+                  {[
+                    "plan",
+                    "model",
+                    "tool",
+                    activeRun.status === "waiting_confirmation"
+                      ? "approval"
+                      : "final",
+                  ].map((step, index) => (
+                    <div
+                      key={`${step}-${index}`}
+                      className={`ai-agent-workbench__timeline-step${
+                        index <= (runningStep?.step_index ?? 0)
+                          ? " is-done"
+                          : ""
+                      }`}
+                    >
+                      <span>{index + 1}</span>
+                      <strong>
+                        {t(`aiAssistant.page.agentWorkbench.steps.${step}`)}
+                      </strong>
+                    </div>
+                  ))}
+                </div>
+                <div className="ai-agent-workbench__meta">
+                  <span>
+                    {t("aiAssistant.page.agentWorkbench.running.step", {
+                      step: runningStep?.summary || activeRun.summary || "-",
+                    })}
+                  </span>
+                  <span>
+                    {t("aiAssistant.page.agentWorkbench.running.budget", {
+                      used: activeRun.steps?.length || 0,
+                      total: activeRun.budget?.maxSteps || 5,
+                    })}
+                  </span>
+                  <span>{formatAgentTime(activeRun.updated_at)}</span>
+                </div>
+                {activeRunPlan.length ? (
+                  <div className="ai-agent-workbench__plan">
+                    <div className="ai-agent-workbench__plan-title">
+                      <strong>
+                        {t("aiAssistant.page.agentWorkbench.plan.title")}
+                      </strong>
+                      <span>
+                        {t("aiAssistant.page.agentWorkbench.plan.count", {
+                          count: activeRunPlan.length,
+                        })}
+                      </span>
+                    </div>
+                    <div className="ai-agent-workbench__plan-list">
+                      {activeRunPlan.slice(0, 4).map((item, index) => (
+                        <div
+                          key={item.id || `${item.title}-${index}`}
+                          className="ai-agent-workbench__plan-item"
+                        >
+                          <span>{index + 1}</span>
+                          <div>
+                            <strong>{item.title}</strong>
+                            <small>
+                              {item.tools.length
+                                ? item.tools.join(" / ")
+                                : t(
+                                    "aiAssistant.page.agentWorkbench.plan.noTools",
+                                  )}
+                            </small>
+                          </div>
+                          <em
+                            className={`ai-agent-status ${
+                              item.requires_confirmation
+                                ? "is-warning"
+                                : "is-neutral"
+                            }`}
+                          >
+                            {item.requires_confirmation
+                              ? t(
+                                  "aiAssistant.page.agentWorkbench.plan.needsApproval",
+                                )
+                              : item.risk_level}
+                          </em>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+                <div className="ai-agent-workbench__actions">
+                  {isResumableAgentRunStatus(String(activeRun.status)) ? (
+                    <button
+                      type="button"
+                      disabled={actionId === `run:${activeRun.id}:resume`}
+                      onClick={() => void resumeRun(activeRun, "resume")}
+                    >
+                      {t("aiAssistant.page.agentWorkbench.actions.resume")}
+                    </button>
+                  ) : null}
+                  {activeRun.status === "failed" ? (
+                    <button
+                      type="button"
+                      disabled={actionId === `run:${activeRun.id}:retry`}
+                      onClick={() => void resumeRun(activeRun, "retry")}
+                    >
+                      {t("aiAssistant.page.agentWorkbench.actions.retrySafe")}
+                    </button>
+                  ) : null}
+                  {activeRun.conversation_id && onOpenRunResult ? (
+                    <button
+                      type="button"
+                      disabled={actionId === `run:${activeRun.id}:open`}
+                      onClick={() => void openRunResult(activeRun)}
+                    >
+                      {t("aiAssistant.page.agentWorkbench.actions.openResult")}
+                    </button>
+                  ) : null}
+                  {["running", "queued", "waiting_confirmation"].includes(
+                    String(activeRun.status),
+                  ) ? (
+                    <button
+                      type="button"
+                      disabled={actionId === `run:${activeRun.id}:paused`}
+                      onClick={() => void updateRunStatus(activeRun, "paused")}
+                    >
+                      {t("aiAssistant.page.agentWorkbench.actions.pause")}
+                    </button>
+                  ) : null}
+                  {!isTerminalAgentRunStatus(String(activeRun.status)) ? (
+                    <button
+                      type="button"
+                      disabled={actionId === `run:${activeRun.id}:cancelled`}
+                      onClick={() =>
+                        void updateRunStatus(activeRun, "cancelled")
+                      }
+                    >
+                      {t("common.actions.stop")}
+                    </button>
+                  ) : null}
+                </div>
+              </>
+            ) : (
+              <p className="ai-agent-workbench__empty">
+                {t("aiAssistant.page.agentWorkbench.running.empty")}
+              </p>
+            )}
+            {recentRuns.length ? (
+              <div className="ai-agent-workbench__recent-runs">
+                <div className="ai-agent-workbench__plan-title">
+                  <strong>
+                    {t("aiAssistant.page.agentWorkbench.running.recent")}
+                  </strong>
+                  <span>{recentRuns.length}</span>
+                </div>
+                <div className="ai-agent-workbench__list">
+                  {recentRuns.slice(0, 4).map((run) => (
+                    <div key={run.id} className="ai-agent-workbench__list-row">
+                      <span>{run.title || run.agent_id}</span>
+                      <div className="ai-agent-workbench__row-actions">
+                        <em
+                          className={`ai-agent-status ${getRunStatusTone(String(run.status))}`}
+                        >
+                          {t(
+                            `aiAssistant.page.agentWorkbench.status.${run.status}`,
+                            {
+                              defaultValue: run.status,
+                            },
+                          )}
+                        </em>
+                        {isResumableAgentRunStatus(String(run.status)) ? (
+                          <button
+                            type="button"
+                            disabled={actionId === `run:${run.id}:resume`}
+                            onClick={() => void resumeRun(run, "resume")}
+                          >
+                            {t(
+                              "aiAssistant.page.agentWorkbench.actions.resume",
+                            )}
+                          </button>
+                        ) : null}
+                        {run.status === "failed" ? (
+                          <button
+                            type="button"
+                            disabled={actionId === `run:${run.id}:retry`}
+                            onClick={() => void resumeRun(run, "retry")}
+                          >
+                            {t(
+                              "aiAssistant.page.agentWorkbench.actions.retrySafe",
+                            )}
+                          </button>
+                        ) : null}
+                        {run.conversation_id && onOpenRunResult ? (
+                          <button
+                            type="button"
+                            disabled={actionId === `run:${run.id}:open`}
+                            onClick={() => void openRunResult(run)}
+                          >
+                            {t(
+                              "aiAssistant.page.agentWorkbench.actions.openResult",
+                            )}
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+          </article>
+        ) : null}
+
+        {showApprovalPanel ? (
+          <article className="ai-agent-workbench__panel">
+            <div className="ai-agent-workbench__panel-title">
+              <strong>
+                {t("aiAssistant.page.agentWorkbench.approvals.title")}
+              </strong>
+              <span>{snapshot.approvals.length}</span>
+            </div>
+            {waitingApproval ? (
+              <div className="ai-agent-workbench__approval">
+                <strong>
+                  {waitingApproval.tool_id || waitingApproval.risk_level}
+                </strong>
+                <p>
+                  {waitingApproval.impact_summary ||
+                    waitingApproval.input_summary}
+                </p>
+                <div>
+                  <em className="ai-agent-status is-warning">
+                    {waitingApproval.risk_level}
+                  </em>
+                  {waitingApprovalScopes.includes("once") ? (
+                    <button
+                      type="button"
+                      disabled={
+                        actionId ===
+                        `approval:${waitingApproval.id}:approved:once`
+                      }
+                      onClick={() =>
+                        void decideApproval(waitingApproval, "approved", "once")
+                      }
+                    >
+                      {t("aiAssistant.page.agentWorkbench.actions.allowOnce")}
+                    </button>
+                  ) : null}
+                  {waitingApprovalScopes.includes("run") ? (
+                    <button
+                      type="button"
+                      disabled={
+                        actionId ===
+                        `approval:${waitingApproval.id}:approved:run`
+                      }
+                      onClick={() =>
+                        void decideApproval(waitingApproval, "approved", "run")
+                      }
+                    >
+                      {t("aiAssistant.page.agentWorkbench.actions.allowRun")}
+                    </button>
+                  ) : null}
+                  {waitingApprovalScopes.includes("workflow") ? (
+                    <button
+                      type="button"
+                      disabled={
+                        actionId ===
+                        `approval:${waitingApproval.id}:approved:workflow`
+                      }
+                      onClick={() =>
+                        void decideApproval(
+                          waitingApproval,
+                          "approved",
+                          "workflow",
+                        )
+                      }
+                    >
+                      {t(
+                        "aiAssistant.page.agentWorkbench.actions.allowWorkflow",
+                      )}
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    disabled={
+                      actionId ===
+                      `approval:${waitingApproval.id}:rejected:once`
+                    }
+                    onClick={() =>
+                      void decideApproval(waitingApproval, "rejected", "once")
+                    }
+                  >
+                    {t("aiAssistant.page.agentWorkbench.actions.reject")}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <p className="ai-agent-workbench__empty">
+                {t("aiAssistant.page.agentWorkbench.approvals.empty")}
+              </p>
+            )}
+          </article>
+        ) : null}
+
+        {showWorkflowPanel ? (
+          <article
+            className={`ai-agent-workbench__panel ai-agent-workbench__panel--workflow${
+              activeTab === "workflows"
+                ? " ai-agent-workbench__panel--wide"
+                : ""
+            }`}
+          >
+            <div className="ai-agent-workbench__panel-title">
+              <strong>
+                {t("aiAssistant.page.agentWorkbench.workflows.title")}
+              </strong>
+              <span>{snapshot.workflows.length}</span>
+            </div>
+            <div className="ai-agent-workbench__form">
+              <div className="ai-agent-workbench__form-section">
+                <span className="ai-agent-workbench__section-label">
+                  {t("aiAssistant.page.agentWorkbench.workflows.basicSection")}
+                </span>
+                <input
+                  value={workflowDraft.name}
+                  onChange={(event) =>
+                    setWorkflowDraft((draft) => ({
+                      ...draft,
+                      name: event.target.value,
+                    }))
+                  }
+                  placeholder={t(
+                    "aiAssistant.page.agentWorkbench.workflows.namePlaceholder",
+                  )}
+                />
+                <textarea
+                  value={workflowDraft.goal}
+                  onChange={(event) =>
+                    setWorkflowDraft((draft) => ({
+                      ...draft,
+                      goal: event.target.value,
+                    }))
+                  }
+                  placeholder={t(
+                    "aiAssistant.page.agentWorkbench.workflows.goalPlaceholder",
+                  )}
+                />
+              </div>
+              <div className="ai-agent-workbench__form-section">
+                <span className="ai-agent-workbench__section-label">
+                  {t(
+                    "aiAssistant.page.agentWorkbench.workflows.triggerSection",
+                  )}
+                </span>
+                <div className="ai-agent-workbench__form-row">
+                  <select
+                    value={workflowDraft.triggerType}
+                    onChange={(event) =>
+                      setWorkflowDraft((draft) => ({
+                        ...draft,
+                        triggerType: event.target
+                          .value as WorkflowDraftState["triggerType"],
+                      }))
+                    }
+                  >
+                    {(["manual", "schedule", "event"] as const).map(
+                      (trigger) => (
+                        <option key={trigger} value={trigger}>
+                          {t(
+                            `aiAssistant.page.agentWorkbench.workflows.triggers.${trigger}`,
+                          )}
+                        </option>
+                      ),
+                    )}
+                  </select>
+                  {workflowDraft.triggerType === "schedule" ? (
+                    <>
+                      <select
+                        value={workflowDraft.scheduleType}
+                        onChange={(event) =>
+                          setWorkflowDraft((draft) => ({
+                            ...draft,
+                            scheduleType: event.target
+                              .value as WorkflowDraftState["scheduleType"],
+                          }))
+                        }
+                      >
+                        {(["daily", "weekly", "interval"] as const).map(
+                          (schedule) => (
+                            <option key={schedule} value={schedule}>
+                              {t(
+                                `aiAssistant.page.agentWorkbench.workflows.schedules.${schedule}`,
+                              )}
+                            </option>
+                          ),
+                        )}
+                      </select>
+                      {workflowDraft.scheduleType === "interval" ? (
+                        <input
+                          value={workflowDraft.intervalMinutes}
+                          onChange={(event) =>
+                            setWorkflowDraft((draft) => ({
+                              ...draft,
+                              intervalMinutes: event.target.value,
+                            }))
+                          }
+                          inputMode="numeric"
+                          placeholder={t(
+                            "aiAssistant.page.agentWorkbench.workflows.intervalPlaceholder",
+                          )}
+                        />
+                      ) : workflowDraft.scheduleType === "weekly" ? (
+                        <select
+                          value={workflowDraft.weekDay}
+                          onChange={(event) =>
+                            setWorkflowDraft((draft) => ({
+                              ...draft,
+                              weekDay: event.target.value,
+                            }))
+                          }
+                        >
+                          {[1, 2, 3, 4, 5, 6, 0].map((day) => (
+                            <option key={day} value={day}>
+                              {t(
+                                `aiAssistant.page.agentWorkbench.workflows.weekdays.${day}`,
+                              )}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          value={workflowDraft.timeOfDay}
+                          onChange={(event) =>
+                            setWorkflowDraft((draft) => ({
+                              ...draft,
+                              timeOfDay: event.target.value,
+                            }))
+                          }
+                          placeholder="09:00"
+                        />
+                      )}
+                    </>
+                  ) : null}
+                  {workflowDraft.triggerType === "event" ? (
+                    <select
+                      value={workflowDraft.eventType}
+                      onChange={(event) =>
+                        setWorkflowDraft((draft) => ({
+                          ...draft,
+                          eventType: event.target.value,
+                        }))
+                      }
+                    >
+                      {(
+                        [
+                          "task_due",
+                          "task_status_changed",
+                          "quotation_drafted",
+                        ] as const
+                      ).map((eventType) => (
+                        <option key={eventType} value={eventType}>
+                          {t(
+                            `aiAssistant.page.agentWorkbench.workflows.events.${eventType}`,
+                          )}
+                        </option>
+                      ))}
+                    </select>
+                  ) : null}
+                </div>
+              </div>
+              <div className="ai-agent-workbench__form-section">
+                <span className="ai-agent-workbench__section-label">
+                  {t(
+                    "aiAssistant.page.agentWorkbench.workflows.guardrailSection",
+                  )}
+                </span>
+                <div className="ai-agent-workbench__form-row">
+                  <p className="ai-agent-workbench__policy-note">
+                    {t(
+                      "aiAssistant.page.agentWorkbench.workflows.approvalPolicyHint",
+                    )}
+                  </p>
+                  <select
+                    value={workflowDraft.notificationMode}
+                    onChange={(event) =>
+                      setWorkflowDraft((draft) => ({
+                        ...draft,
+                        notificationMode: event.target
+                          .value as WorkflowDraftState["notificationMode"],
+                      }))
+                    }
+                  >
+                    {(["important", "silent"] as const).map((mode) => (
+                      <option key={mode} value={mode}>
+                        {t(
+                          `aiAssistant.page.agentWorkbench.workflows.notificationModes.${mode}`,
+                        )}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    value={workflowDraft.dailyRunLimit}
+                    onChange={(event) =>
+                      setWorkflowDraft((draft) => ({
+                        ...draft,
+                        dailyRunLimit: event.target.value,
+                      }))
+                    }
+                    inputMode="numeric"
+                    placeholder={t(
+                      "aiAssistant.page.agentWorkbench.workflows.dailyRunLimitPlaceholder",
+                    )}
+                  />
+                </div>
+              </div>
+              <div className="ai-agent-workbench__form-actions">
+                <button
+                  type="button"
+                  disabled={
+                    actionId === "workflow:create" ||
+                    Boolean(
+                      editingWorkflowId &&
+                        actionId === `workflow:${editingWorkflowId}:save`,
+                    ) ||
+                    !workflowDraft.name.trim() ||
+                    !workflowDraft.goal.trim()
+                  }
+                  onClick={() => void saveWorkflow()}
+                >
+                  {editingWorkflowId
+                    ? t("common.actions.save")
+                    : t("common.actions.create")}
+                </button>
+                {editingWorkflowId ? (
+                  <button type="button" onClick={resetWorkflowDraft}>
+                    {t("common.actions.cancel")}
+                  </button>
+                ) : null}
+              </div>
+            </div>
+            <div className="ai-agent-workbench__list">
+              {snapshot.workflows.length ? (
+                snapshot.workflows.slice(0, 3).map((workflow) => (
+                  <div
+                    key={workflow.id}
+                    className="ai-agent-workbench__list-row"
+                  >
+                    <span>{workflow.name}</span>
+                    <div className="ai-agent-workbench__row-actions">
+                      <em
+                        className={`ai-agent-status ${workflow.enabled ? "is-success" : "is-neutral"}`}
+                      >
+                        {workflow.enabled
+                          ? t("common.status.active")
+                          : t("common.status.inactive")}
+                      </em>
+                      <button
+                        type="button"
+                        disabled={actionId === `workflow:${workflow.id}:run`}
+                        onClick={() => void triggerWorkflow(workflow)}
+                      >
+                        {t("aiAssistant.page.agentWorkbench.actions.run")}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={actionId === `workflow:${workflow.id}:toggle`}
+                        onClick={() => void toggleWorkflow(workflow)}
+                      >
+                        {workflow.enabled
+                          ? t("aiAssistant.page.agentWorkbench.actions.pause")
+                          : t("aiAssistant.page.agentWorkbench.actions.enable")}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => startWorkflowEdit(workflow)}
+                      >
+                        {t("common.actions.edit")}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={
+                          actionId === `workflow:${workflow.id}:history`
+                        }
+                        onClick={() => void loadWorkflowHistory(workflow)}
+                      >
+                        {t("aiAssistant.page.agentWorkbench.actions.history")}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={actionId === `workflow:${workflow.id}:copy`}
+                        onClick={() => void duplicateWorkflow(workflow)}
+                      >
+                        {t("common.actions.copy")}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={actionId === `workflow:${workflow.id}:delete`}
+                        onClick={() => void deleteWorkflow(workflow)}
+                      >
+                        {t("common.actions.delete")}
+                      </button>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <p className="ai-agent-workbench__empty">
+                  {t("aiAssistant.page.agentWorkbench.workflows.empty")}
+                </p>
+              )}
+            </div>
+            {workflowHistory ? (
+              <div className="ai-agent-workbench__history">
+                <div className="ai-agent-workbench__plan-title">
+                  <strong>
+                    {t(
+                      "aiAssistant.page.agentWorkbench.workflows.historyTitle",
+                      {
+                        name: workflowHistory.workflowName,
+                      },
+                    )}
+                  </strong>
+                  <span>{workflowHistory.runs.length}</span>
+                </div>
+                <div className="ai-agent-workbench__list">
+                  {workflowHistory.runs.length ? (
+                    workflowHistory.runs.map((run) => (
+                      <div
+                        key={run.id}
+                        className="ai-agent-workbench__list-row"
+                      >
+                        <span>{formatAgentTime(run.created_at)}</span>
+                        <div className="ai-agent-workbench__row-actions">
+                          <em
+                            className={`ai-agent-status ${getRunStatusTone(String(run.status))}`}
+                          >
+                            {t(
+                              `aiAssistant.page.agentWorkbench.status.${run.status}`,
+                              {
+                                defaultValue: run.status,
+                              },
+                            )}
+                          </em>
+                          {run.agent_run ? (
+                            <button
+                              type="button"
+                              disabled={
+                                actionId === `run:${run.agent_run.id}:open`
+                              }
+                              onClick={() => void openRunResult(run.agent_run!)}
+                            >
+                              {t(
+                                "aiAssistant.page.agentWorkbench.actions.openResult",
+                              )}
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="ai-agent-workbench__empty">
+                      {t(
+                        "aiAssistant.page.agentWorkbench.workflows.historyEmpty",
+                      )}
+                    </p>
+                  )}
+                </div>
+              </div>
+            ) : null}
+          </article>
+        ) : null}
+
+        {showMemoryPanel ? (
+          <article
+            className={`ai-agent-workbench__panel${
+              activeTab === "memory" ? " ai-agent-workbench__panel--wide" : ""
+            }`}
+          >
+            <div className="ai-agent-workbench__panel-title">
+              <strong>
+                {t("aiAssistant.page.agentWorkbench.memory.title")}
+              </strong>
+              <span>{snapshot.memories.length}</span>
+            </div>
+            <div className="ai-agent-workbench__list">
+              {snapshot.memories.length ? (
+                snapshot.memories.slice(0, 3).map((memory) => (
+                  <div key={memory.id} className="ai-agent-workbench__list-row">
+                    <span>
+                      {formatMemoryPreview(memory.content_text) ||
+                        memory.category}
+                    </span>
+                    <div className="ai-agent-workbench__row-actions">
+                      <em className="ai-agent-status is-success">
+                        {t(
+                          `aiAssistant.page.agentWorkbench.memoryStatus.${memory.status}`,
+                          {
+                            defaultValue: memory.status,
+                          },
+                        )}
+                      </em>
+                      {memory.status === "candidate" ? (
+                        <button
+                          type="button"
+                          disabled={actionId === `memory:${memory.id}:confirm`}
+                          onClick={() => void confirmMemory(memory)}
+                        >
+                          {t("common.actions.confirm")}
+                        </button>
+                      ) : null}
+                      {memory.status === "active" ? (
+                        <button
+                          type="button"
+                          disabled={actionId === `memory:${memory.id}:disable`}
+                          onClick={() => void disableMemory(memory)}
+                        >
+                          {t("aiAssistant.page.agentWorkbench.actions.disable")}
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        disabled={actionId === `memory:${memory.id}:delete`}
+                        onClick={() => void deleteMemory(memory)}
+                      >
+                        {t("common.actions.delete")}
+                      </button>
+                    </div>
+                  </div>
+                ))
+              ) : (
+                <p className="ai-agent-workbench__empty">
+                  {t("aiAssistant.page.agentWorkbench.memory.empty")}
+                </p>
+              )}
+            </div>
+          </article>
+        ) : null}
+      </div>
+
+      {activeTab === "chat" ? (
+        <div className="ai-agent-workbench__hint">
+          {t("aiAssistant.page.agentWorkbench.chatHint")}
+        </div>
+      ) : null}
+    </section>
+  );
 };
 
 export type AiAssistantModelOption = {
@@ -146,6 +1542,7 @@ type AiAssistantWorkspaceViewProps = {
   onPasteFromClipboard?: () => void | Promise<void>;
   onDraftChange: (value: string) => void;
   onSubmitPrompt: () => void | Promise<void>;
+  onSubmitBackgroundRun?: () => void | Promise<void>;
   onStopStream: () => void | Promise<void>;
   onModelChange: (providerId: string, model: string) => void;
   onTranslationTargetChange: (language: TranslationTargetLanguage) => void;
@@ -180,6 +1577,11 @@ type AiAssistantWorkspaceViewProps = {
   onQuoteSelectedText?: () => void;
   onScrollThreadToBottom?: () => void;
   onImagePreview: (image: AiImageViewerItem) => void;
+  onTriggerWorkflow?: (workflow: AiAgentWorkflow) => Promise<void> | void;
+  onResumeRun?: (run: AiAgentRun) => Promise<void> | void;
+  onOpenRunResult?: (run: AiAgentRun) => Promise<void> | void;
+  agentWorkbenchTab?: AgentWorkbenchTab | null;
+  memoryScope?: AgentMemoryScope;
 };
 
 export const AiAssistantWorkspaceView = ({
@@ -226,6 +1628,7 @@ export const AiAssistantWorkspaceView = ({
   onPasteFromClipboard,
   onDraftChange,
   onSubmitPrompt,
+  onSubmitBackgroundRun,
   onStopStream,
   onModelChange,
   onTranslationTargetChange,
@@ -251,6 +1654,11 @@ export const AiAssistantWorkspaceView = ({
   onQuoteSelectedText,
   onScrollThreadToBottom,
   onImagePreview,
+  onTriggerWorkflow,
+  onResumeRun,
+  onOpenRunResult,
+  agentWorkbenchTab = null,
+  memoryScope,
 }: AiAssistantWorkspaceViewProps) => {
   const { t } = useTranslation();
   const hasMessages = messages.length > 0;
@@ -377,12 +1785,18 @@ export const AiAssistantWorkspaceView = ({
     </div>
   );
 
+  const isWorkbenchMode = Boolean(agentWorkbenchTab);
+
   return (
     <section className="ai-assistant-workspace">
       <div className="ai-assistant-workspace__halo ai-assistant-workspace__halo--top" />
       <div className="ai-assistant-workspace__halo ai-assistant-workspace__halo--bottom" />
 
-      <div className="ai-assistant-overview">
+      <div
+        className={`ai-assistant-overview${
+          isWorkbenchMode ? " ai-assistant-overview--workbench" : ""
+        }`}
+      >
         {imageEditorItem ? (
           <section
             className="ai-assistant-image-edit-page"
@@ -422,6 +1836,14 @@ export const AiAssistantWorkspaceView = ({
               />
             </Suspense>
           </section>
+        ) : agentWorkbenchTab ? (
+          <AgentWorkbenchPanel
+            initialTab={agentWorkbenchTab}
+            onTriggerWorkflow={onTriggerWorkflow}
+            onResumeRun={onResumeRun}
+            onOpenRunResult={onOpenRunResult}
+            memoryScope={memoryScope}
+          />
         ) : hasMessages ? (
           <>
             <section
@@ -565,113 +1987,110 @@ export const AiAssistantWorkspaceView = ({
                   </div>
                 );
                 const messageImageNodes = assets.map((asset) => {
-                      const imageUrl = getAiAssetUrl(asset);
-                      const imageAlt = asset.prompt || asset.file_name;
-                      const viewerItem: AiImageViewerItem = {
-                        key: `asset:${asset.id}`,
-                        src: imageUrl,
-                        alt: imageAlt,
-                        fileName: asset.file_name,
-                        mimeType: asset.mime_type,
-                        source: "asset",
-                        messageId: item.id,
-                        assetId: asset.id,
-                      };
-                      const imagePreview = (
-                        <div
-                          className={`ai-assistant-generated-image-wrap${
-                            openImageContextKey === viewerItem.key
-                              ? " is-context-open"
-                              : ""
-                          }`}
-                          onMouseDown={(event) => event.stopPropagation()}
-                          onMouseUp={(event) => event.stopPropagation()}
-                          onClick={(event) => event.stopPropagation()}
-                          onContextMenu={(event) => event.stopPropagation()}
-                        >
-                          <button
-                            type="button"
-                            className="ai-assistant-generated-image-button"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              onImagePreview(viewerItem);
-                            }}
-                            aria-label={imageAlt}
-                          >
-                            <img
-                              className="ai-assistant-generated-image"
-                              src={imageUrl}
-                              alt={imageAlt}
-                            />
-                          </button>
-                          {renderImageHoverActions(viewerItem)}
-                        </div>
-                      );
-                      const imageMenuItems = [
-                        onCopyViewerImage
-                          ? {
-                              key: "copyImage",
-                              icon: <CopyOutlined />,
-                              label: t("aiAssistant.chat.actions.copyImage"),
-                              onClick: () => void onCopyViewerImage(viewerItem),
-                            }
-                          : null,
-                        onEditViewerImage
-                          ? {
-                              key: "editImage",
-                              icon: <EditOutlined />,
-                              label: t("aiAssistant.chat.actions.editImage"),
-                              onClick: () => onEditViewerImage(viewerItem),
-                            }
-                          : null,
-                        onAddViewerImageToInput
-                          ? {
-                              key: "addImageToInput",
-                              icon: <PaperClipOutlined />,
-                              label: t(
-                                "aiAssistant.chat.actions.addImageToInput",
-                              ),
-                              onClick: () =>
-                                void onAddViewerImageToInput(viewerItem),
-                            }
-                          : null,
-                        {
-                          type: "divider" as const,
-                        },
-                        onDeleteViewerImage
-                          ? {
-                              key: "deleteImage",
-                              danger: true,
-                              icon: <DeleteOutlined />,
-                              label: t("aiAssistant.chat.actions.deleteImage"),
-                              onClick: () =>
-                                void onDeleteViewerImage(viewerItem),
-                            }
-                          : null,
-                      ].filter(Boolean);
+                  const imageUrl = getAiAssetUrl(asset);
+                  const imageAlt = asset.prompt || asset.file_name;
+                  const viewerItem: AiImageViewerItem = {
+                    key: `asset:${asset.id}`,
+                    src: imageUrl,
+                    alt: imageAlt,
+                    fileName: asset.file_name,
+                    mimeType: asset.mime_type,
+                    source: "asset",
+                    messageId: item.id,
+                    assetId: asset.id,
+                  };
+                  const imagePreview = (
+                    <div
+                      className={`ai-assistant-generated-image-wrap${
+                        openImageContextKey === viewerItem.key
+                          ? " is-context-open"
+                          : ""
+                      }`}
+                      onMouseDown={(event) => event.stopPropagation()}
+                      onMouseUp={(event) => event.stopPropagation()}
+                      onClick={(event) => event.stopPropagation()}
+                      onContextMenu={(event) => event.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        className="ai-assistant-generated-image-button"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onImagePreview(viewerItem);
+                        }}
+                        aria-label={imageAlt}
+                      >
+                        <img
+                          className="ai-assistant-generated-image"
+                          src={imageUrl}
+                          alt={imageAlt}
+                        />
+                      </button>
+                      {renderImageHoverActions(viewerItem)}
+                    </div>
+                  );
+                  const imageMenuItems = [
+                    onCopyViewerImage
+                      ? {
+                          key: "copyImage",
+                          icon: <CopyOutlined />,
+                          label: t("aiAssistant.chat.actions.copyImage"),
+                          onClick: () => void onCopyViewerImage(viewerItem),
+                        }
+                      : null,
+                    onEditViewerImage
+                      ? {
+                          key: "editImage",
+                          icon: <EditOutlined />,
+                          label: t("aiAssistant.chat.actions.editImage"),
+                          onClick: () => onEditViewerImage(viewerItem),
+                        }
+                      : null,
+                    onAddViewerImageToInput
+                      ? {
+                          key: "addImageToInput",
+                          icon: <PaperClipOutlined />,
+                          label: t("aiAssistant.chat.actions.addImageToInput"),
+                          onClick: () =>
+                            void onAddViewerImageToInput(viewerItem),
+                        }
+                      : null,
+                    {
+                      type: "divider" as const,
+                    },
+                    onDeleteViewerImage
+                      ? {
+                          key: "deleteImage",
+                          danger: true,
+                          icon: <DeleteOutlined />,
+                          label: t("aiAssistant.chat.actions.deleteImage"),
+                          onClick: () => void onDeleteViewerImage(viewerItem),
+                        }
+                      : null,
+                  ].filter(Boolean);
 
-                      return imageMenuItems.length > 1 ? (
-                        <Dropdown
-                          key={asset.id}
-                          trigger={["contextMenu"]}
-                          overlayClassName="ai-assistant-image-context-menu"
-                          menu={{ items: imageMenuItems }}
-                          onOpenChange={(open) =>
-                            setOpenImageContextKey((current) =>
-                              open
-                                ? viewerItem.key
-                                : current === viewerItem.key
-                                  ? null
-                                  : current,
-                            )
-                          }
-                        >
-                          {imagePreview}
-                        </Dropdown>
-                      ) : (
-                        <span key={asset.id}>{imagePreview}</span>
-                      );
-                    });
+                  return imageMenuItems.length > 1 ? (
+                    <Dropdown
+                      key={asset.id}
+                      trigger={["contextMenu"]}
+                      overlayClassName="ai-assistant-image-context-menu"
+                      menu={{ items: imageMenuItems }}
+                      onOpenChange={(open) =>
+                        setOpenImageContextKey((current) =>
+                          open
+                            ? viewerItem.key
+                            : current === viewerItem.key
+                              ? null
+                              : current,
+                        )
+                      }
+                    >
+                      {imagePreview}
+                    </Dropdown>
+                  ) : (
+                    <span key={asset.id}>{imagePreview}</span>
+                  );
+                });
                 const messageElapsedNode = messageElapsed ? (
                   <span
                     className={`ai-assistant-message__elapsed${
@@ -698,10 +2117,7 @@ export const AiAssistantWorkspaceView = ({
                               icon: <CopyOutlined />,
                               label: t("aiAssistant.chat.actions.copy"),
                               onClick: () =>
-                                void onCopyMessageOrSelection(
-                                  item.id,
-                                  content,
-                                ),
+                                void onCopyMessageOrSelection(item.id, content),
                             },
                           ],
                         }}
@@ -877,18 +2293,12 @@ export const AiAssistantWorkspaceView = ({
           </>
         ) : isTranslationMode || !showEmptyHero ? null : (
           <>
-            <section className="ai-assistant-hero">
-              <div className="ai-assistant-hero__badge">
-                <span className="ai-assistant-hero__badge-core">
-                  <RobotOutlined />
-                </span>
-              </div>
-
-              <div className="ai-assistant-hero__copy">
-                <h1>{t("aiAssistant.page.hero.title")}</h1>
-                <p>{t("aiAssistant.page.hero.subtitle")}</p>
-              </div>
-            </section>
+            <AgentWorkbenchPanel
+              onTriggerWorkflow={onTriggerWorkflow}
+              onResumeRun={onResumeRun}
+              onOpenRunResult={onOpenRunResult}
+              memoryScope={memoryScope}
+            />
 
             <section
               className="ai-assistant-card-grid"
@@ -918,7 +2328,8 @@ export const AiAssistantWorkspaceView = ({
         )}
       </div>
 
-      <div className="ai-assistant-bottom">
+      {!isWorkbenchMode ? (
+        <div className="ai-assistant-bottom">
         {onScrollThreadToBottom ? (
           <button
             type="button"
@@ -1102,6 +2513,10 @@ export const AiAssistantWorkspaceView = ({
                         icon: <ThunderboltOutlined />,
                       },
                       {
+                        key: "background",
+                        icon: <MessageOutlined />,
+                      },
+                      {
                         key: "ideas",
                         icon: <BulbOutlined />,
                       },
@@ -1119,7 +2534,9 @@ export const AiAssistantWorkspaceView = ({
                     onClick={
                       item.key === "attach"
                         ? () => attachmentInputRef.current?.click()
-                        : undefined
+                        : item.key === "background" && onSubmitBackgroundRun
+                          ? () => void onSubmitBackgroundRun()
+                          : undefined
                     }
                     aria-label={t(
                       `aiAssistant.page.composer.tools.${item.key}`,
@@ -1255,7 +2672,8 @@ export const AiAssistantWorkspaceView = ({
             </div>
           </div>
         </section>
-      </div>
+        </div>
+      ) : null}
     </section>
   );
 };

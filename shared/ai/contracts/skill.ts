@@ -8,4 +8,8 @@ export interface AiSkillDefinition {
   allowedToolIds: string[];
   inputSchema: Record<string, unknown>;
   executionScope: AiToolExecutionScope;
+  allowedScopes?: string[];
+  allowBackgroundRun?: boolean;
+  allowWorkflowTrigger?: boolean;
+  auditStrategy?: "summary-only" | "step-and-tool-summary";
 }

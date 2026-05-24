@@ -1,4 +1,6 @@
+import { AI_TOOL_IDS } from "../../../../../shared/ai";
+
 export const searchMoldsTool = {
-  id: "searchMolds",
-  enabled: false,
+  id: AI_TOOL_IDS.searchMolds,
+  enabled: true,
 };

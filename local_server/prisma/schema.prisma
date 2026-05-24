@@ -11,11 +11,11 @@ datasource db {
 }
 
 model User {
-  id              String   @id @default(uuid())
-  email           String   @unique
-  is_active       Boolean  @default(true)
-  is_superuser    Boolean  @default(false)
-  is_admin        Boolean  @default(false)
+  id              String    @id @default(uuid())
+  email           String    @unique
+  is_active       Boolean   @default(true)
+  is_superuser    Boolean   @default(false)
+  is_admin        Boolean   @default(false)
   username        String?
   nickname        String?
   wxid            String?
@@ -23,36 +23,42 @@ model User {
   employee_id     String?
   hashed_password String
   role_id         String?
-  permissions     String   @default("[]") // JSON string
+  permissions     String    @default("[]") // JSON string
   account_id      String?
   workspace_id    String?
   membership_id   String?
-  identity_source String   @default("local") // local | cloud
+  identity_source String    @default("local") // local | cloud
   cloud_synced_at DateTime?
-  created_at      DateTime @default(now())
-  updated_at      DateTime @updatedAt
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @updatedAt
 
   // Relations
-  role                   Role?                 @relation(fields: [role_id], references: [id])
-  permission_overrides   User_permission[]
-  positions              Position[]
+  role                       Role?                         @relation(fields: [role_id], references: [id])
+  permission_overrides       User_permission[]
+  positions                  Position[]
   // Back-relations for new models
-  job_task_user_states   Job_task_user_state[]
-  job_task_logs          Job_task_log[]
-  job_task_card_board    Job_task_card_board?
-  created_task_templates Task_template[]       @relation("UserCreatedTemplates")
-  ai_conversations       Ai_conversation[]
-  ai_assets              Ai_asset[]
-  ai_usages              Ai_usage[]
-  ai_tool_calls          Ai_tool_call[]
-  ai_skill_runs          Ai_skill_run[]
-  ai_mcp_servers         Ai_mcp_server[]
-  translation_records    Translation_record[]
-  translation_caches     Translation_cache[]
+  job_task_user_states       Job_task_user_state[]
+  job_task_logs              Job_task_log[]
+  job_task_card_board        Job_task_card_board?
+  created_task_templates     Task_template[]               @relation("UserCreatedTemplates")
+  ai_conversations           Ai_conversation[]
+  ai_assets                  Ai_asset[]
+  ai_usages                  Ai_usage[]
+  ai_tool_calls              Ai_tool_call[]
+  ai_skill_runs              Ai_skill_run[]
+  ai_mcp_servers             Ai_mcp_server[]
+  ai_agent_runs              Ai_agent_run[]
+  ai_agent_steps             Ai_agent_step[]
+  ai_agent_approvals         Ai_agent_approval[]
+  ai_agent_workflows         Ai_agent_workflow[]
+  ai_agent_workflow_runs     Ai_agent_workflow_run[]
+  ai_memory_entries          Ai_memory_entry[]
+  translation_records        Translation_record[]
+  translation_caches         Translation_cache[]
   workspace_membership_cache Workspace_membership_cache?
-  lan_workspace_members  Lan_workspace_member[]
-  lan_join_requests      Lan_workspace_join_request[]
-  lan_member_devices     Lan_workspace_member_device[]
+  lan_workspace_members      Lan_workspace_member[]
+  lan_join_requests          Lan_workspace_join_request[]
+  lan_member_devices         Lan_workspace_member_device[]
 
   @@index([account_id])
   @@index([workspace_id])
@@ -62,21 +68,21 @@ model User {
 
 /// Cached cloud account membership for the active local workspace.
 model Workspace_membership_cache {
-  id              String   @id @default(uuid())
-  user_id         String   @unique
+  id              String    @id @default(uuid())
+  user_id         String    @unique
   account_id      String
   workspace_id    String
   membership_id   String
   role_key        String
-  status          String   @default("active")
-  permissions     String   @default("[]") // JSON string
-  subscription    String   @default("{}") // JSON string
-  offline_payload String   @default("{}") // JSON string
+  status          String    @default("active")
+  permissions     String    @default("[]") // JSON string
+  subscription    String    @default("{}") // JSON string
+  offline_payload String    @default("{}") // JSON string
   signature       String?
   expires_at      DateTime?
-  synced_at       DateTime @default(now())
-  created_at      DateTime @default(now())
-  updated_at      DateTime @updatedAt
+  synced_at       DateTime  @default(now())
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @updatedAt
 
   user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
@@ -88,36 +94,36 @@ model Workspace_membership_cache {
 
 /// Local/LAN workspace identity and join policy.
 model Lan_workspace_identity {
-  id                   String   @id @default(uuid())
-  workspace_instance_id String  @unique
-  name                 String
-  fingerprint          String   @unique
-  join_policy          String   @default("invite_approval") // invite_approval
-  offline_policy       String   @default("invite_approval") // invite_approval | disabled
-  invitation_code_hash String?
+  id                    String    @id @default(uuid())
+  workspace_instance_id String    @unique
+  name                  String
+  fingerprint           String    @unique
+  join_policy           String    @default("invite_approval") // invite_approval
+  offline_policy        String    @default("invite_approval") // invite_approval | disabled
+  invitation_code_hash  String?
   invitation_rotated_at DateTime?
-  created_at           DateTime @default(now())
-  updated_at           DateTime @default(now()) @updatedAt
+  created_at            DateTime  @default(now())
+  updated_at            DateTime  @default(now()) @updatedAt
 
   @@map("lan_workspace_identity")
 }
 
 /// Approved or disabled members for the current local/LAN workspace.
 model Lan_workspace_member {
-  id              String   @id @default(uuid())
+  id              String    @id @default(uuid())
   user_id         String?
-  identity_source String   // cloud | offline | local
+  identity_source String // cloud | offline | local
   account_id      String?
   email           String?
   username        String?
   display_name    String?
-  role_key        String   @default("member") // owner | admin | member
-  status          String   @default("active") // active | disabled
+  role_key        String    @default("member") // owner | admin | member
+  status          String    @default("active") // active | disabled
   approved_by     String?
   approved_at     DateTime?
   last_seen_at    DateTime?
-  created_at      DateTime @default(now())
-  updated_at      DateTime @default(now()) @updatedAt
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @default(now()) @updatedAt
 
   user    User?                         @relation(fields: [user_id], references: [id], onDelete: SetNull)
   devices Lan_workspace_member_device[]
@@ -131,17 +137,17 @@ model Lan_workspace_member {
 
 /// Devices known for local/LAN workspace members.
 model Lan_workspace_member_device {
-  id             String   @id @default(uuid())
-  member_id      String
-  user_id        String?
-  device_key     String
-  device_name    String?
-  platform       String?
-  trusted_at     DateTime?
-  first_seen_at  DateTime @default(now())
-  last_seen_at   DateTime @default(now())
-  created_at     DateTime @default(now())
-  updated_at     DateTime @default(now()) @updatedAt
+  id            String    @id @default(uuid())
+  member_id     String
+  user_id       String?
+  device_key    String
+  device_name   String?
+  platform      String?
+  trusted_at    DateTime?
+  first_seen_at DateTime  @default(now())
+  last_seen_at  DateTime  @default(now())
+  created_at    DateTime  @default(now())
+  updated_at    DateTime  @default(now()) @updatedAt
 
   member Lan_workspace_member @relation(fields: [member_id], references: [id], onDelete: Cascade)
   user   User?                @relation(fields: [user_id], references: [id], onDelete: SetNull)
@@ -154,8 +160,8 @@ model Lan_workspace_member_device {
 
 /// Pending/rejected local/LAN workspace join requests.
 model Lan_workspace_join_request {
-  id              String   @id @default(uuid())
-  identity_source String   // cloud | offline | local
+  id              String    @id @default(uuid())
+  identity_source String // cloud | offline | local
   account_id      String?
   user_id         String?
   email           String?
@@ -164,13 +170,13 @@ model Lan_workspace_join_request {
   device_key      String?
   device_name     String?
   platform        String?
-  status          String   @default("pending") // pending | approved | rejected
-  requested_at    DateTime @default(now())
+  status          String    @default("pending") // pending | approved | rejected
+  requested_at    DateTime  @default(now())
   decided_at      DateTime?
   decided_by      String?
   decision_note   String?
-  created_at      DateTime @default(now())
-  updated_at      DateTime @default(now()) @updatedAt
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @default(now()) @updatedAt
 
   user User? @relation(fields: [user_id], references: [id], onDelete: SetNull)
 
@@ -205,8 +211,8 @@ model Role {
   updated_at  DateTime @updatedAt
 
   // Relations
-  users             User[]
-  role_permissions  Role_permission[]
+  users            User[]
+  role_permissions Role_permission[]
 
   @@map("roles")
 }
@@ -234,15 +240,15 @@ model Permission_definition {
 
 /// Module definition
 model Module_definition {
-  key             String   @id
-  name            String
-  description     String?
-  route_keys      String   @default("[]") // JSON string
-  permission_codes String  @default("[]") // JSON string
-  default_enabled Boolean  @default(true)
-  is_active       Boolean  @default(true)
-  created_at      DateTime @default(now())
-  updated_at      DateTime @updatedAt
+  key              String   @id
+  name             String
+  description      String?
+  route_keys       String   @default("[]") // JSON string
+  permission_codes String   @default("[]") // JSON string
+  default_enabled  Boolean  @default(true)
+  is_active        Boolean  @default(true)
+  created_at       DateTime @default(now())
+  updated_at       DateTime @updatedAt
 
   states System_module_state[]
 
@@ -272,12 +278,12 @@ model Invitation_activation {
 
 /// Runtime effective module states
 model System_module_state {
-  module_key            String   @id
-  enabled               Boolean  @default(true)
-  source_activation_id  String?
-  created_at            DateTime @default(now())
-  updated_at            DateTime @updatedAt
-  updated_by            String?
+  module_key           String   @id
+  enabled              Boolean  @default(true)
+  source_activation_id String?
+  created_at           DateTime @default(now())
+  updated_at           DateTime @updatedAt
+  updated_by           String?
 
   module            Module_definition      @relation(fields: [module_key], references: [key], onDelete: Cascade)
   source_activation Invitation_activation? @relation(fields: [source_activation_id], references: [id], onDelete: SetNull)
@@ -917,9 +923,10 @@ model Ai_conversation {
   created_at  DateTime @default(now())
   updated_at  DateTime @updatedAt
 
-  user     User         @relation(fields: [user_id], references: [id], onDelete: Cascade)
-  messages Ai_message[]
-  assets   Ai_asset[]
+  user       User           @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  messages   Ai_message[]
+  assets     Ai_asset[]
+  agent_runs Ai_agent_run[]
 
   @@index([user_id, updated_at])
   @@index([user_id, is_archived])
@@ -964,8 +971,8 @@ model Ai_asset {
   created_at      DateTime @default(now())
 
   conversation Ai_conversation @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
-  message      Ai_message?      @relation(fields: [message_id], references: [id], onDelete: SetNull)
-  user         User             @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  message      Ai_message?     @relation(fields: [message_id], references: [id], onDelete: SetNull)
+  user         User            @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
   @@index([conversation_id])
   @@index([message_id])
@@ -1062,19 +1069,229 @@ model Ai_mcp_server {
   @@map("ai_mcp_server")
 }
 
+/// Persistent Agent run records for interactive, background, and workflow executions.
+model Ai_agent_run {
+  id                String    @id @default(uuid())
+  user_id           String
+  conversation_id   String?
+  workflow_id       String?
+  workflow_run_id   String?
+  title             String?
+  agent_id          String
+  capability        String
+  execution_mode    String
+  trigger_source    String    @default("manual") // manual | chat | background | workflow | event
+  status            String    @default("queued") // queued | running | waiting_confirmation | paused | completed | failed | cancelled | expired | interrupted
+  stream_id         String?
+  provider_id       String?
+  model             String?
+  workspace_id      String?
+  server_profile_id String?
+  budget            String    @default("{}") // JSON string for SQLite
+  input             String    @default("{}") // JSON string for SQLite
+  output            String    @default("{}") // JSON string for SQLite
+  plan              String    @default("[]") // JSON string for SQLite
+  summary           String?
+  error             String?
+  metadata          String    @default("{}") // JSON string for SQLite
+  started_at        DateTime?
+  completed_at      DateTime?
+  expires_at        DateTime?
+  created_at        DateTime  @default(now())
+  updated_at        DateTime  @updatedAt
+
+  user         User                @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  conversation Ai_conversation?    @relation(fields: [conversation_id], references: [id], onDelete: SetNull)
+  workflow     Ai_agent_workflow?  @relation(fields: [workflow_id], references: [id], onDelete: SetNull)
+  steps        Ai_agent_step[]
+  approvals    Ai_agent_approval[]
+
+  @@index([user_id, created_at])
+  @@index([user_id, status])
+  @@index([conversation_id])
+  @@index([workflow_id])
+  @@index([workflow_run_id])
+  @@index([trigger_source])
+  @@index([status])
+  @@map("ai_agent_run")
+}
+
+/// Auditable Agent loop step records.
+model Ai_agent_step {
+  id           String    @id @default(uuid())
+  run_id       String
+  user_id      String
+  step_index   Int
+  step_type    String    @default("model") // model | tool | approval | plan | final
+  status       String    @default("pending") // pending | running | waiting_confirmation | completed | failed | cancelled | skipped
+  title        String?
+  summary      String?
+  tool_call_id String?
+  input        String    @default("{}") // JSON string for SQLite
+  output       String    @default("{}") // JSON string for SQLite
+  error        String?
+  metadata     String    @default("{}") // JSON string for SQLite
+  started_at   DateTime?
+  completed_at DateTime?
+  created_at   DateTime  @default(now())
+  updated_at   DateTime  @updatedAt
+
+  run       Ai_agent_run        @relation(fields: [run_id], references: [id], onDelete: Cascade)
+  user      User                @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  approvals Ai_agent_approval[]
+
+  @@unique([run_id, step_index])
+  @@index([run_id, created_at])
+  @@index([user_id, created_at])
+  @@index([status])
+  @@index([tool_call_id])
+  @@map("ai_agent_step")
+}
+
+/// User approval records for tool calls, plans, and workflow actions.
+model Ai_agent_approval {
+  id             String    @id @default(uuid())
+  run_id         String
+  step_id        String?
+  user_id        String
+  workflow_id    String?
+  tool_call_id   String?
+  tool_id        String?
+  status         String    @default("pending") // pending | approved | rejected | expired | cancelled
+  scope          String    @default("once") // once | run | workflow
+  risk_level     String    @default("read-public")
+  input_summary  String?
+  impact_summary String?
+  expires_at     DateTime?
+  decided_at     DateTime?
+  decision_note  String?
+  metadata       String    @default("{}") // JSON string for SQLite
+  created_at     DateTime  @default(now())
+  updated_at     DateTime  @updatedAt
+
+  run      Ai_agent_run       @relation(fields: [run_id], references: [id], onDelete: Cascade)
+  step     Ai_agent_step?     @relation(fields: [step_id], references: [id], onDelete: SetNull)
+  user     User               @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  workflow Ai_agent_workflow? @relation(fields: [workflow_id], references: [id], onDelete: SetNull)
+
+  @@index([run_id, created_at])
+  @@index([step_id])
+  @@index([user_id, status])
+  @@index([workflow_id])
+  @@index([tool_call_id])
+  @@index([status])
+  @@map("ai_agent_approval")
+}
+
+/// User-managed Agent workflow definitions.
+model Ai_agent_workflow {
+  id                  String    @id @default(uuid())
+  user_id             String
+  name                String
+  description         String?
+  enabled             Boolean   @default(false)
+  trigger_type        String    @default("manual") // manual | schedule | event
+  trigger_config      String    @default("{}") // JSON string for SQLite
+  agent_id            String
+  capability          String
+  input_template      String    @default("{}") // JSON string for SQLite
+  tool_scope          String    @default("[]") // JSON string for SQLite
+  risk_level          String    @default("read-public")
+  execution_budget    String    @default("{}") // JSON string for SQLite
+  approval_policy     String    @default("{}") // JSON string for SQLite
+  notification_policy String    @default("{}") // JSON string for SQLite
+  status              String    @default("active") // active | paused | archived
+  last_run_at         DateTime?
+  next_run_at         DateTime?
+  metadata            String    @default("{}") // JSON string for SQLite
+  created_at          DateTime  @default(now())
+  updated_at          DateTime  @updatedAt
+
+  user          User                    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  runs          Ai_agent_run[]
+  approvals     Ai_agent_approval[]
+  workflow_runs Ai_agent_workflow_run[]
+
+  @@index([user_id, enabled])
+  @@index([user_id, status])
+  @@index([trigger_type])
+  @@index([next_run_at])
+  @@map("ai_agent_workflow")
+}
+
+/// Individual execution records for Agent workflows.
+model Ai_agent_workflow_run {
+  id              String    @id @default(uuid())
+  workflow_id     String
+  run_id          String?
+  user_id         String
+  status          String    @default("queued") // queued | running | waiting_confirmation | completed | failed | cancelled | expired
+  trigger_source  String    @default("manual")
+  trigger_payload String    @default("{}") // JSON string for SQLite
+  started_at      DateTime?
+  completed_at    DateTime?
+  error           String?
+  metadata        String    @default("{}") // JSON string for SQLite
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @updatedAt
+
+  workflow Ai_agent_workflow @relation(fields: [workflow_id], references: [id], onDelete: Cascade)
+  user     User              @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([workflow_id, created_at])
+  @@index([run_id])
+  @@index([user_id, created_at])
+  @@index([status])
+  @@map("ai_agent_workflow_run")
+}
+
+/// Confirmed or candidate business memory entries for AI context.
+model Ai_memory_entry {
+  id                String    @id @default(uuid())
+  user_id           String
+  workspace_id      String?
+  server_profile_id String?
+  scope             String    @default("user") // user | workspace
+  category          String
+  status            String    @default("candidate") // candidate | active | disabled | rejected | deleted
+  content_text      String
+  structured_value  String    @default("{}") // JSON string for SQLite
+  source_type       String?
+  source_id         String?
+  conversation_id   String?
+  message_id        String?
+  sensitivity       String    @default("normal") // normal | sensitive
+  tags              String    @default("[]") // JSON string for SQLite
+  confirmed_at      DateTime?
+  last_used_at      DateTime?
+  expires_at        DateTime?
+  metadata          String    @default("{}") // JSON string for SQLite
+  created_at        DateTime  @default(now())
+  updated_at        DateTime  @updatedAt
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@index([user_id, status])
+  @@index([user_id, category])
+  @@index([workspace_id])
+  @@index([conversation_id])
+  @@index([source_type, source_id])
+  @@map("ai_memory_entry")
+}
+
 /// Translation agent history records
 model Translation_record {
-  id                    String   @id @default(uuid())
-  user_id               String
-  source_text           String
-  translated_text       String
-  source_language       String?
-  target_language       String
-  provider_id           String?
-  model                 String?
-  from_cache            Boolean  @default(false)
-  metadata              String   @default("{}") // JSON string for SQLite
-  created_at            DateTime @default(now())
+  id              String   @id @default(uuid())
+  user_id         String
+  source_text     String
+  translated_text String
+  source_language String?
+  target_language String
+  provider_id     String?
+  model           String?
+  from_cache      Boolean  @default(false)
+  metadata        String   @default("{}") // JSON string for SQLite
+  created_at      DateTime @default(now())
 
   user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
@@ -1085,21 +1302,21 @@ model Translation_record {
 
 /// Translation agent cache entries
 model Translation_cache {
-  id                    String   @id @default(uuid())
-  user_id               String
-  cache_key             String
-  source_text           String
-  translated_text       String
-  source_language       String?
-  target_language       String
-  provider_id           String
-  model                 String
-  prompt_version        String
-  hit_count             Int      @default(0)
-  metadata              String   @default("{}") // JSON string for SQLite
-  created_at            DateTime @default(now())
-  updated_at            DateTime @updatedAt
-  last_used_at          DateTime @default(now())
+  id              String   @id @default(uuid())
+  user_id         String
+  cache_key       String
+  source_text     String
+  translated_text String
+  source_language String?
+  target_language String
+  provider_id     String
+  model           String
+  prompt_version  String
+  hit_count       Int      @default(0)
+  metadata        String   @default("{}") // JSON string for SQLite
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+  last_used_at    DateTime @default(now())
 
   user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
@@ -1111,18 +1328,18 @@ model Translation_cache {
 
 /// Chat conversations
 model Chat_conversation {
-  id            String   @id @default(uuid())
-  chat_type     String   @default("private") // private | group
-  name          String?
-  avatar        String?
-  announcement  String?
-  created_by_id String?
-  is_dissolved  Boolean  @default(false)
-  dissolved_at  DateTime?
+  id              String    @id @default(uuid())
+  chat_type       String    @default("private") // private | group
+  name            String?
+  avatar          String?
+  announcement    String?
+  created_by_id   String?
+  is_dissolved    Boolean   @default(false)
+  dissolved_at    DateTime?
   dissolved_by_id String?
-  is_deleted    Boolean  @default(false)
-  created_at    DateTime @default(now())
-  updated_at    DateTime @updatedAt
+  is_deleted      Boolean   @default(false)
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @updatedAt
 
   // Relations
   members  Chat_conversation_member[]
@@ -1136,17 +1353,17 @@ model Chat_conversation {
 
 /// Chat conversation members (per-user settings)
 model Chat_conversation_member {
-  id              String    @id @default(uuid())
-  conversation_id String
-  user_id         String
-  is_pinned       Boolean   @default(false)
-  is_muted        Boolean   @default(false)
-  group_nickname  String?
-  show_member_nickname Boolean @default(true)
-  last_read_at    DateTime?
-  left_at         DateTime?
-  created_at      DateTime  @default(now())
-  updated_at      DateTime  @updatedAt
+  id                   String    @id @default(uuid())
+  conversation_id      String
+  user_id              String
+  is_pinned            Boolean   @default(false)
+  is_muted             Boolean   @default(false)
+  group_nickname       String?
+  show_member_nickname Boolean   @default(true)
+  last_read_at         DateTime?
+  left_at              DateTime?
+  created_at           DateTime  @default(now())
+  updated_at           DateTime  @updatedAt
 
   // Relations
   conversation Chat_conversation @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
@@ -1182,7 +1399,7 @@ model Chat_message {
   updated_at      DateTime @updatedAt
 
   // Relations
-  conversation    Chat_conversation    @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
+  conversation    Chat_conversation     @relation(fields: [conversation_id], references: [id], onDelete: Cascade)
   attachment_refs Chat_attachment_ref[]
   deliveries      Chat_delivery[]
 
@@ -1194,17 +1411,17 @@ model Chat_message {
 }
 
 model Chat_blob {
-  hash_sha256   String   @id
-  size_bytes    Int
-  mime_type     String
-  canonical_name String
-  storage_path  String
-  storage_status String  @default("pending")
-  source_mode   String   @default("relay_frozen")
-  created_at    DateTime @default(now())
+  hash_sha256     String    @id
+  size_bytes      Int
+  mime_type       String
+  canonical_name  String
+  storage_path    String
+  storage_status  String    @default("pending")
+  source_mode     String    @default("relay_frozen")
+  created_at      DateTime  @default(now())
   available_until DateTime?
-  cleanup_after DateTime?
-  ref_count     Int      @default(0)
+  cleanup_after   DateTime?
+  ref_count       Int       @default(0)
 
   attachment_refs Chat_attachment_ref[]
 
@@ -1214,14 +1431,14 @@ model Chat_blob {
 }
 
 model Chat_attachment_ref {
-  id            String   @id @default(uuid())
-  message_id     String
+  id               String   @id @default(uuid())
+  message_id       String
   blob_hash_sha256 String
-  display_name  String
-  mime_type     String
-  size_bytes    Int
-  created_at    DateTime @default(now())
-  updated_at    DateTime @updatedAt
+  display_name     String
+  mime_type        String
+  size_bytes       Int
+  created_at       DateTime @default(now())
+  updated_at       DateTime @updatedAt
 
   message Chat_message @relation(fields: [message_id], references: [id], onDelete: Cascade)
   blob    Chat_blob    @relation(fields: [blob_hash_sha256], references: [hash_sha256], onDelete: Cascade)
@@ -1232,15 +1449,15 @@ model Chat_attachment_ref {
 }
 
 model Chat_delivery {
-  id                String   @id @default(uuid())
-  message_id         String
-  recipient_user_id  String
-  status             String   @default("pending")
-  delivered_at       DateTime?
-  last_attempt_at    DateTime?
-  failure_reason     String?
-  created_at         DateTime @default(now())
-  updated_at         DateTime @updatedAt
+  id                String    @id @default(uuid())
+  message_id        String
+  recipient_user_id String
+  status            String    @default("pending")
+  delivered_at      DateTime?
+  last_attempt_at   DateTime?
+  failure_reason    String?
+  created_at        DateTime  @default(now())
+  updated_at        DateTime  @updatedAt
 
   message Chat_message @relation(fields: [message_id], references: [id], onDelete: Cascade)
 
@@ -1264,11 +1481,11 @@ model Favorite {
   created_at      DateTime @default(now())
   updated_at      DateTime @updatedAt
 
+  @@unique([user_id, message_id])
   @@index([user_id])
   @@index([type])
   @@index([message_id])
   @@index([created_at])
-  @@unique([user_id, message_id])
   @@map("favorite")
 }
 

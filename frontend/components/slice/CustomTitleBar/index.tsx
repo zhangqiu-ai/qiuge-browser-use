@@ -1,5 +1,10 @@
-import { CSSProperties, FC, useState, useEffect } from "react";
-import { Divider, Badge } from "antd";
+import {
+  type CSSProperties,
+  type FC,
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import {
   MinusOutlined,
@@ -10,8 +15,10 @@ import {
   DownloadOutlined,
   LeftOutlined,
   RightOutlined,
+  BugOutlined,
 } from "@ant-design/icons";
 import { useGlobalStore } from "../../../stores";
+import { rendererIpc } from "../../../ipc";
 import "./index.css";
 
 interface CustomTitleBarProps {
@@ -49,9 +56,42 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
 }) => {
   const { t } = useTranslation();
   const [maximized, setMaximized] = useState(false);
+  const [devToolsOpen, setDevToolsOpen] = useState(false);
   const isElectronEnv = useGlobalStore((state) => state.runtimeEnv.isElectron);
   const updateState = useGlobalStore((state) => state.updateState);
   const openUpdatePrompt = useGlobalStore((state) => state.openUpdatePrompt);
+  const showDevToolsToggle =
+    import.meta.env.DEV && isElectronEnv && Boolean(window.ipcRenderer);
+
+  const syncDevToolsState = useCallback(async () => {
+    if (!showDevToolsToggle) return;
+
+    try {
+      const state = await rendererIpc.getDevToolsState();
+      setDevToolsOpen(state.available && state.isOpen);
+    } catch (error) {
+      console.error("Error checking devtools state:", error);
+      setDevToolsOpen(false);
+    }
+  }, [showDevToolsToggle]);
+
+  const handleToggleDevTools = async () => {
+    if (!showDevToolsToggle) return;
+
+    try {
+      const currentState = await rendererIpc.getDevToolsState();
+      const nextState = await rendererIpc.setDevToolsOpen(
+        !currentState.isOpen,
+      );
+      setDevToolsOpen(nextState.available && nextState.isOpen);
+    } catch (error) {
+      console.error("Error toggling devtools:", error);
+    }
+  };
+
+  useEffect(() => {
+    void syncDevToolsState();
+  }, [syncDevToolsState]);
 
   // 只在Electron环境中检查窗口状态
   useEffect(() => {
@@ -68,8 +108,12 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
 
     checkMaximized();
 
-    window.addEventListener("resize", () => checkMaximized());
-    return () => window.removeEventListener("resize", () => checkMaximized());
+    const handleResize = () => {
+      void checkMaximized();
+    };
+
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
   }, [isElectronMaximized, isElectronEnv]);
 
   const themeStyles = {
@@ -175,9 +219,9 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
 
         {!hideBrand && systemStatus ? (
           <div className="flex items-center ml-4">
-            <Badge
-              status="processing"
-              className="mr-1"
+            <span
+              aria-hidden
+              className="title-bar-status-dot mr-1"
               style={{ marginTop: -2 }}
             />
             {systemStatus}
@@ -200,13 +244,37 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
           </button>
         ) : null}
 
+        {showDevToolsToggle ? (
+          <button
+            type="button"
+            className={`title-bar-devtools-button interactive ${
+              devToolsOpen ? "is-active" : ""
+            }`}
+            onClick={() => void handleToggleDevTools()}
+            title={
+              devToolsOpen
+                ? t("workspaceShell.closeDevTools")
+                : t("workspaceShell.openDevTools")
+            }
+            aria-label={
+              devToolsOpen
+                ? t("workspaceShell.closeDevTools")
+                : t("workspaceShell.openDevTools")
+            }
+            aria-pressed={devToolsOpen}
+          >
+            <span className="title-bar-devtools-button__icon">
+              <BugOutlined />
+            </span>
+          </button>
+        ) : null}
+
         {userAction && <div className="interactive">{userAction}</div>}
 
-        {(userAction || updateState.status === "downloaded") && (
-          <Divider
-            type="vertical"
-            style={{ height: 24, margin: "0 12px", borderWidth: 1 }}
-          />
+        {(userAction ||
+          showDevToolsToggle ||
+          updateState.status === "downloaded") && (
+          <span className="title-bar-divider" aria-hidden />
         )}
 
         {/* 仅在Electron环境下显示窗口控制按钮 */}

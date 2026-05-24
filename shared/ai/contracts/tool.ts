@@ -1,3 +1,5 @@
+import type { AiAgentApprovalScope, AiToolRiskLevel } from "./agentRun";
+
 export type AiToolExecutionScope = "local" | "cloud" | "local-or-cloud" | "mcp";
 
 export interface AiToolDefinition {
@@ -8,7 +10,12 @@ export interface AiToolDefinition {
   outputSchema?: Record<string, unknown>;
   executionScope: AiToolExecutionScope;
   permissions: string[];
+  moduleKeys?: string[];
   requiresConfirmation?: boolean;
+  riskLevel?: AiToolRiskLevel;
+  canRunInBackground?: boolean;
+  allowedApprovalScopes?: AiAgentApprovalScope[];
+  auditStrategy?: "summary-only" | "input-output-summary";
 }
 
 export interface AiToolCallRequest {
@@ -21,6 +28,8 @@ export interface AiToolCallRequest {
 export interface AiToolCallResult {
   toolId: string;
   success: boolean;
+  status?: "completed" | "waiting_confirmation" | "failed" | "rejected";
+  requiresConfirmation?: boolean;
   output?: unknown;
   error?: string;
 }

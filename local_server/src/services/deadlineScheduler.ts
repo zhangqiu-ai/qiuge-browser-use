@@ -7,6 +7,12 @@ import { JobTaskService } from "./jobTaskService";
 import { UserSettingService } from "./userSettingService";
 import logger from "../utils/logger";
 
+type AiWorkflowEventEmitter = (
+  userId: string,
+  eventType: string,
+  payload: Record<string, any>,
+) => void | Promise<void>;
+
 export interface DeadlineSchedulerConfig {
   checkIntervalMs: number; // 检查间隔（毫秒），默认 30 分钟
   approachingDays: number; // 临近提醒天数
@@ -30,6 +36,7 @@ export class DeadlineScheduler {
     ) => void;
     getConnectedUserIds: () => string[];
   } | null = null;
+  private aiWorkflowEventEmitter: AiWorkflowEventEmitter | null = null;
   private config: DeadlineSchedulerConfig;
   private intervalId: NodeJS.Timeout | null = null;
   private isRunning = false;
@@ -58,6 +65,27 @@ export class DeadlineScheduler {
     getConnectedUserIds: () => string[];
   }) {
     this.wsHelper = helper;
+  }
+
+  setAiWorkflowEventEmitter(emitter: AiWorkflowEventEmitter) {
+    this.aiWorkflowEventEmitter = emitter;
+  }
+
+  private emitAiWorkflowEvent(
+    userId: string,
+    eventType: string,
+    payload: Record<string, any>,
+  ) {
+    if (!this.aiWorkflowEventEmitter) return;
+    void Promise.resolve(
+      this.aiWorkflowEventEmitter(userId, eventType, payload),
+    ).catch((error) => {
+      logger.warn(
+        `[DeadlineScheduler] Failed to emit AI workflow event ${eventType}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    });
   }
 
   /**
@@ -210,6 +238,16 @@ export class DeadlineScheduler {
             approaching: summary.approaching.count,
             urgent: summary.urgent.count,
             overdue: summary.overdue.count,
+          });
+          this.emitAiWorkflowEvent(userId, "task_due", {
+            taskIds: allTasks.map((task: any) => task.id).filter(Boolean),
+            summary: {
+              approaching: summary.approaching.count,
+              urgent: summary.urgent.count,
+              overdue: summary.overdue.count,
+            },
+            triggeredAt: new Date().toISOString(),
+            source: "deadline-scheduler",
           });
 
           logger.info(
