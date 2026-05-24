@@ -23,6 +23,9 @@ const jsonFields: Record<string, string[]> = {
   "invitation_activation": [
     "granted_modules"
   ],
+  "positiontype": [
+    "attributes"
+  ],
   "job_task": [
     "images"
   ],
@@ -138,6 +141,22 @@ const jsonFields: Record<string, string[]> = {
     "metadata"
   ],
   "ai_agent_approval": [
+    "metadata"
+  ],
+  "ai_business_edit_draft": [
+    "required_permissions",
+    "input",
+    "normalized_payload",
+    "field_diff",
+    "validation_result",
+    "base_snapshot",
+    "apply_result",
+    "metadata"
+  ],
+  "ai_business_edit_change": [
+    "metadata"
+  ],
+  "ai_business_edit_apply_log": [
     "metadata"
   ],
   "ai_agent_workflow": [

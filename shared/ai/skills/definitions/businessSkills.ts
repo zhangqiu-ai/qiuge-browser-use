@@ -89,6 +89,41 @@ export const quotationDraftSkill: AiSkillDefinition = {
   auditStrategy: "step-and-tool-summary",
 };
 
+export const businessEditSkill: AiSkillDefinition = {
+  id: "business-edit",
+  name: "Business edit",
+  description:
+    "Prepare, preview, and apply approved business edit drafts through the action registry and service-layer handlers.",
+  defaultAgentId: "chat-agent",
+  allowedToolIds: [
+    AI_TOOL_IDS.searchCustomers,
+    AI_TOOL_IDS.searchMolds,
+    AI_TOOL_IDS.searchQuotations,
+    AI_TOOL_IDS.searchTasks,
+    AI_TOOL_IDS.getConversationContext,
+    AI_TOOL_IDS.listBusinessEditActions,
+    AI_TOOL_IDS.getBusinessEditSchema,
+    AI_TOOL_IDS.resolveBusinessEntity,
+    AI_TOOL_IDS.prepareBusinessEditDraft,
+    AI_TOOL_IDS.previewBusinessEditDraft,
+    AI_TOOL_IDS.applyBusinessEditDraft,
+  ],
+  inputSchema: {
+    type: "object",
+    required: ["goal"],
+    properties: {
+      goal: { type: "string", maxLength: 2000 },
+      entityType: { type: "string", maxLength: 80 },
+      entityId: { type: "string", maxLength: 80 },
+    },
+  },
+  executionScope: "cloud",
+  allowedScopes: ["user", "workspace"],
+  allowBackgroundRun: true,
+  allowWorkflowTrigger: true,
+  auditStrategy: "step-and-tool-summary",
+};
+
 export const dailyTaskSummarySkill: AiSkillDefinition = {
   id: "daily-task-summary",
   name: "Daily task summary",

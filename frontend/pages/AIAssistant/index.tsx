@@ -123,6 +123,7 @@ import type {
   AiAgentApproval,
   AiAgentRun,
   AiAgentWorkflow,
+  AiBusinessEditDraftSummary,
   AiChatMessage,
   AiConversation,
   AiGenerationMode,
@@ -354,6 +355,76 @@ const formatConversationTime = (value: string) => {
   }
 
   return date.toLocaleDateString(undefined, { weekday: "short" });
+};
+
+const joinRoute = (parent: string, child: string) =>
+  `${parent.replace(/\/+$/, "")}/${child.replace(/^\/+/, "")}`;
+
+const businessEditEntityRoutes: Record<string, string> = {
+  customer: joinRoute(
+    config.routeKeys.partners.path,
+    config.routeKeys.customersManagement.path,
+  ),
+  supplier: joinRoute(
+    config.routeKeys.partners.path,
+    config.routeKeys.suppliersManagement.path,
+  ),
+  project: joinRoute(
+    config.routeKeys.business.path,
+    config.routeKeys.projectsManagement.path,
+  ),
+  quotation: joinRoute(
+    config.routeKeys.business.path,
+    config.routeKeys.quotationsManagement.path,
+  ),
+  mold: joinRoute(
+    config.routeKeys.moldManagement.path,
+    config.routeKeys.moldList.path,
+  ),
+  moldDevelopment: joinRoute(
+    config.routeKeys.moldManagement.path,
+    config.routeKeys.moldDevelopments.path,
+  ),
+  moldModification: joinRoute(
+    config.routeKeys.moldManagement.path,
+    config.routeKeys.moldModifications.path,
+  ),
+  product: joinRoute(
+    config.routeKeys.products.path,
+    config.routeKeys.productManagement.path,
+  ),
+  productAssembly: joinRoute(
+    config.routeKeys.products.path,
+    config.routeKeys.productManagement.path,
+  ),
+  productStyle: joinRoute(
+    config.routeKeys.products.path,
+    config.routeKeys.styleManagement.path,
+  ),
+  jobTask: joinRoute(
+    config.routeKeys.jobTasks.path,
+    config.routeKeys.regularTasks.path,
+  ),
+  recurringTask: joinRoute(
+    config.routeKeys.jobTasks.path,
+    config.routeKeys.recurringTasks.path,
+  ),
+  steel: joinRoute(
+    config.routeKeys.materials.path,
+    config.routeKeys.steelsManagement.path,
+  ),
+  plastic: joinRoute(
+    config.routeKeys.materials.path,
+    config.routeKeys.plasticsManagement.path,
+  ),
+  position: joinRoute(
+    config.routeKeys.admin.path,
+    config.routeKeys.positionsManagement.path,
+  ),
+  positionType: joinRoute(
+    config.routeKeys.admin.path,
+    config.routeKeys.positionTypesManagement.path,
+  ),
 };
 
 const findQuotaSnapshot = (
@@ -2155,7 +2226,7 @@ export const AIAssistant = ({
   );
 
   const resumeAgentRunExecution = useCallback(
-    async (run: AiAgentRun) => {
+    async (run: AiAgentRun, approvalContext: Record<string, unknown> = {}) => {
       if (
         (run.server_profile_id &&
           run.server_profile_id !== aiMemoryScope.serverProfileId) ||
@@ -2293,6 +2364,7 @@ export const AIAssistant = ({
           ],
           metadata: {
             ...(run.metadata || {}),
+            ...approvalContext,
             existingAgentRunId: run.id,
             backgroundRun: run.trigger_source === "background",
             workflowId: run.workflow_id || undefined,
@@ -2348,6 +2420,26 @@ export const AIAssistant = ({
     [openConversation],
   );
 
+  const openBusinessEditRecord = useCallback(
+    async (draft: AiBusinessEditDraftSummary & Record<string, any>) => {
+      const entityType = String(draft.entity_type || draft.entityType || "");
+      const route = businessEditEntityRoutes[entityType];
+      if (!route) return;
+      const applyResult = draft.apply_result || draft.applyResult || {};
+      const entityId =
+        applyResult.affectedEntityId ||
+        applyResult.affected_entity_id ||
+        draft.entity_id ||
+        draft.entityId ||
+        "";
+      const search = entityId
+        ? `?recordId=${encodeURIComponent(String(entityId))}`
+        : "";
+      navigate(`${route}${search}`);
+    },
+    [navigate],
+  );
+
   const decideApprovalNotice = useCallback(
     async (
       status: "approved" | "rejected",
@@ -2367,8 +2459,28 @@ export const AIAssistant = ({
           pendingApprovalNotice.metadata?.approvalKind !== "plan";
         if (shouldResume) {
           const run = await aiApi.getAgentRun(pendingApprovalNotice.run_id);
-          if (run.status === "queued") {
-            await resumeAgentRunExecution(run);
+          if (
+            run.status === "queued" ||
+            run.status === "waiting_confirmation"
+          ) {
+            await resumeAgentRunExecution(
+              run,
+              status === "approved"
+                ? {
+                    approvalId: pendingApprovalNotice.id,
+                    approvedToolId: pendingApprovalNotice.tool_id || undefined,
+                    approvalScope: scope,
+                  }
+                : {
+                    rejectedApprovalId: pendingApprovalNotice.id,
+                    rejectedToolId: pendingApprovalNotice.tool_id || undefined,
+                    rejectedToolObservation:
+                      pendingApprovalNotice.decision_note ||
+                      t(
+                        "aiAssistant.page.agentWorkbench.approvalModal.rejectedObservation",
+                      ),
+                  },
+            );
           }
         }
         message.success(
@@ -2387,12 +2499,7 @@ export const AIAssistant = ({
         setApprovalNoticeAction(null);
       }
     },
-    [
-      clearApprovalNotice,
-      pendingApprovalNotice,
-      resumeAgentRunExecution,
-      t,
-    ],
+    [clearApprovalNotice, pendingApprovalNotice, resumeAgentRunExecution, t],
   );
 
   const pendingApprovalScopes = useMemo(
@@ -2422,7 +2529,8 @@ export const AIAssistant = ({
               run.trigger_source === "event") &&
             (!run.server_profile_id ||
               run.server_profile_id === aiMemoryScope.serverProfileId) &&
-            (!run.workspace_id || run.workspace_id === aiMemoryScope.workspaceId)
+            (!run.workspace_id ||
+              run.workspace_id === aiMemoryScope.workspaceId)
           );
         });
         if (!nextRun) return;
@@ -4537,6 +4645,7 @@ export const AIAssistant = ({
             onTriggerWorkflow={triggerAgentWorkflowExecution}
             onResumeRun={resumeAgentRunExecution}
             onOpenRunResult={openAgentRunResult}
+            onOpenBusinessRecord={openBusinessEditRecord}
             agentWorkbenchTab={agentWorkbenchTab}
             memoryScope={aiMemoryScope}
           />

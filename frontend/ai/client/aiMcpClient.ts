@@ -1,6 +1,7 @@
 import config from "../../../config";
 
 const { aiMcpKeys } = config.ipcKeys;
+const hasIpcRenderer = () => Boolean(window.ipcRenderer?.invoke);
 
 const invoke = async <T>(channel: string, ...args: unknown[]) => {
   if (!window.ipcRenderer?.invoke) {
@@ -10,6 +11,12 @@ const invoke = async <T>(channel: string, ...args: unknown[]) => {
 };
 
 export const aiMcpClient = {
-  listServers: async () => await invoke(aiMcpKeys.listServers),
-  listTools: async () => await invoke(aiMcpKeys.listTools),
+  listServers: async () =>
+    hasIpcRenderer()
+      ? await invoke(aiMcpKeys.listServers)
+      : { success: true, servers: [] },
+  listTools: async () =>
+    hasIpcRenderer()
+      ? await invoke(aiMcpKeys.listTools)
+      : { success: true, tools: [] },
 };

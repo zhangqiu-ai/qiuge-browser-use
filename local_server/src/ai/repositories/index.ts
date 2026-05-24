@@ -8,3 +8,4 @@ export * from "./aiMcpServerRepository";
 export * from "./aiAgentRunRepository";
 export * from "./aiAgentWorkflowRepository";
 export * from "./aiMemoryRepository";
+export * from "./aiBusinessEditRepository";

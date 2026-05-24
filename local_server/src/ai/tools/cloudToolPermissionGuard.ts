@@ -2,6 +2,7 @@ import type { AiToolDefinition } from "../../../../shared/ai";
 
 export interface CloudToolPermissionContext {
   permissions?: string[];
+  enabledModuleKeys?: string[];
 }
 
 export class CloudToolPermissionGuard {
@@ -9,6 +10,19 @@ export class CloudToolPermissionGuard {
     tool: AiToolDefinition,
     context: CloudToolPermissionContext,
   ): { allowed: true } | { allowed: false; reason: string } {
+    if (context.enabledModuleKeys) {
+      const enabledModules = new Set(context.enabledModuleKeys);
+      const missingModules = (tool.moduleKeys || []).filter(
+        (moduleKey) => !enabledModules.has(moduleKey),
+      );
+      if (missingModules.length) {
+        return {
+          allowed: false,
+          reason: `Missing AI tool modules: ${missingModules.join(", ")}`,
+        };
+      }
+    }
+
     const requiredPermissions = tool.permissions || [];
     if (!requiredPermissions.length) return { allowed: true };
 

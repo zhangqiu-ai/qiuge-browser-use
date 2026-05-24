@@ -25,6 +25,7 @@ import type {
 } from "../models/ai";
 import type { AiToolCallRequest } from "../../../shared/ai";
 import { AiPolicyResolver } from "../ai/control-plane";
+import { AiHttpRuntimeBridge } from "../ai/runtime/aiHttpRuntimeBridge";
 import { AiService } from "../services/aiService";
 
 const apiPaths = config.apiPaths;
@@ -33,6 +34,7 @@ export class AiRoutes {
   private router: Router;
   private service: AiService;
   private policyResolver = new AiPolicyResolver();
+  private runtimeBridge = new AiHttpRuntimeBridge();
   private authMiddleware: AuthMiddleware;
   private upload = multer({
     storage: multer.memoryStorage(),
@@ -67,6 +69,70 @@ export class AiRoutes {
     );
     this.router.get(apiPaths.ai.tools, this.listToolDefinitions.bind(this));
     this.router.post(apiPaths.ai.toolCall, this.callTool.bind(this));
+    this.router.post(
+      apiPaths.ai.runtimeStreams,
+      this.runtimeBridge.startStream.bind(this.runtimeBridge),
+    );
+    this.router.get(
+      apiPaths.ai.runtimeStreamEvents.replace("{streamId}", ":streamId"),
+      this.runtimeBridge.connectEvents.bind(this.runtimeBridge),
+    );
+    this.router.post(
+      apiPaths.ai.runtimeStreamCancel.replace("{streamId}", ":streamId"),
+      this.runtimeBridge.cancelStream.bind(this.runtimeBridge),
+    );
+    this.router.post(
+      apiPaths.ai.runtimeStreamPause.replace("{streamId}", ":streamId"),
+      this.runtimeBridge.pauseStream.bind(this.runtimeBridge),
+    );
+    this.router.post(
+      apiPaths.ai.runtimeProviderModels,
+      this.runtimeBridge.fetchProviderModels.bind(this.runtimeBridge),
+    );
+    this.router.post(
+      apiPaths.ai.runtimeProviderTest,
+      this.runtimeBridge.testProvider.bind(this.runtimeBridge),
+    );
+    this.router.get(
+      apiPaths.ai.businessEditActions,
+      this.listBusinessEditActions.bind(this),
+    );
+    this.router.get(
+      apiPaths.ai.businessEditActionSchema.replace("{actionId}", ":actionId"),
+      this.getBusinessEditSchema.bind(this),
+    );
+    this.router.post(
+      apiPaths.ai.businessEntityResolve,
+      this.resolveBusinessEntity.bind(this),
+    );
+    this.router.get(
+      apiPaths.ai.businessEditDrafts,
+      this.listBusinessEditDrafts.bind(this),
+    );
+    this.router.post(
+      apiPaths.ai.businessEditDrafts,
+      this.prepareBusinessEditDraft.bind(this),
+    );
+    this.router.get(
+      apiPaths.ai.businessEditDraft.replace("{draftId}", ":draftId"),
+      this.getBusinessEditDraft.bind(this),
+    );
+    this.router.patch(
+      apiPaths.ai.businessEditDraft.replace("{draftId}", ":draftId"),
+      this.updateBusinessEditDraft.bind(this),
+    );
+    this.router.post(
+      apiPaths.ai.businessEditDraftPreview.replace("{draftId}", ":draftId"),
+      this.previewBusinessEditDraft.bind(this),
+    );
+    this.router.post(
+      apiPaths.ai.businessEditDraftApply.replace("{draftId}", ":draftId"),
+      this.applyBusinessEditDraft.bind(this),
+    );
+    this.router.post(
+      apiPaths.ai.businessEditDraftCancel.replace("{draftId}", ":draftId"),
+      this.cancelBusinessEditDraft.bind(this),
+    );
     this.router.post(
       apiPaths.ai.conversations,
       this.createConversation.bind(this),
@@ -355,6 +421,201 @@ export class AiRoutes {
         error: error?.code || "AI_TOOL_CALL_FAILED",
         message: error.message || "tool call failed",
       });
+    }
+  }
+
+  private async userAccessContext(req: Request) {
+    const user = req.user as any;
+    return {
+      permissions: Array.isArray(user?.permissions) ? user.permissions : [],
+      enabledModuleKeys: await this.service.getEnabledBusinessEditModuleKeys(),
+      isAdmin: Boolean(user?.is_admin),
+      isSuperuser: Boolean(user?.is_superuser),
+    };
+  }
+
+  private async listBusinessEditActions(req: Request, res: Response) {
+    try {
+      const data = this.service.listBusinessEditActions(
+        await this.userAccessContext(req),
+        {
+          entityType: req.query.entityType
+            ? String(req.query.entityType)
+            : undefined,
+          operation: req.query.operation
+            ? String(req.query.operation)
+            : undefined,
+          moduleKey: req.query.moduleKey
+            ? String(req.query.moduleKey)
+            : undefined,
+        },
+      );
+      res.json(data);
+    } catch (error: any) {
+      res
+        .status(500)
+        .json({ error: error.message || "business actions failed" });
+    }
+  }
+
+  private async getBusinessEditSchema(req: Request, res: Response) {
+    try {
+      const data = this.service.getBusinessEditSchema(
+        req.params.actionId,
+        await this.userAccessContext(req),
+      );
+      res.json(data);
+    } catch (error: any) {
+      const status = /permission/i.test(error.message) ? 403 : 404;
+      res.status(status).json({ error: error.message || "schema failed" });
+    }
+  }
+
+  private async resolveBusinessEntity(req: Request, res: Response) {
+    try {
+      const data = await this.service.resolveBusinessEntity(
+        req.body || {},
+        await this.userAccessContext(req),
+      );
+      res.json(data);
+    } catch (error: any) {
+      const status = /permission/i.test(error.message) ? 403 : 400;
+      res.status(status).json({ error: error.message || "resolve failed" });
+    }
+  }
+
+  private async listBusinessEditDrafts(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.listBusinessEditDrafts(userId, {
+        status: req.query.status ? String(req.query.status) : undefined,
+        entity_type: req.query.entityType
+          ? String(req.query.entityType)
+          : undefined,
+        run_id: req.query.runId ? String(req.query.runId) : undefined,
+        created_from: req.query.createdFrom
+          ? String(req.query.createdFrom)
+          : undefined,
+        created_to: req.query.createdTo
+          ? String(req.query.createdTo)
+          : undefined,
+        limit: req.query.limit ? Number(req.query.limit) : undefined,
+      });
+      res.json(data);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message || "drafts failed" });
+    }
+  }
+
+  private async getBusinessEditDraft(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.getBusinessEditDraft(
+        userId,
+        req.params.draftId,
+      );
+      res.json(data);
+    } catch (error: any) {
+      const status = /not found/.test(error.message) ? 404 : 500;
+      res.status(status).json({ error: error.message || "draft failed" });
+    }
+  }
+
+  private async prepareBusinessEditDraft(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.prepareBusinessEditDraft(
+        userId,
+        req.body || {},
+        await this.userAccessContext(req),
+      );
+      res.status(201).json(data);
+    } catch (error: any) {
+      const status = /permission/i.test(error.message) ? 403 : 400;
+      res.status(status).json({ error: error.message || "prepare failed" });
+    }
+  }
+
+  private async previewBusinessEditDraft(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.previewBusinessEditDraft(
+        userId,
+        req.params.draftId,
+        await this.userAccessContext(req),
+      );
+      res.json(data);
+    } catch (error: any) {
+      const status = /not found/.test(error.message)
+        ? 404
+        : /permission/i.test(error.message)
+          ? 403
+          : 400;
+      res.status(status).json({ error: error.message || "preview failed" });
+    }
+  }
+
+  private async updateBusinessEditDraft(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.updateBusinessEditDraft(
+        userId,
+        req.params.draftId,
+        req.body || {},
+        await this.userAccessContext(req),
+      );
+      res.json(data);
+    } catch (error: any) {
+      const status = /not found/.test(error.message)
+        ? 404
+        : /permission/i.test(error.message)
+          ? 403
+          : 400;
+      res
+        .status(status)
+        .json({ error: error.message || "update draft failed" });
+    }
+  }
+
+  private async applyBusinessEditDraft(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.applyBusinessEditDraft(
+        userId,
+        req.params.draftId,
+        req.body || {},
+        await this.userAccessContext(req),
+      );
+      res.json(data);
+    } catch (error: any) {
+      const status = /approval/i.test(error.message)
+        ? 409
+        : /conflict/i.test(error.message)
+          ? 409
+          : /permission/i.test(error.message)
+            ? 403
+            : 400;
+      res.status(status).json({ error: error.message || "apply failed" });
+    }
+  }
+
+  private async cancelBusinessEditDraft(req: Request, res: Response) {
+    try {
+      const userId = this.getCurrentUserId(req);
+      const data = await this.service.updateBusinessEditDraft(
+        userId,
+        req.params.draftId,
+        { status: "cancelled" },
+        await this.userAccessContext(req),
+      );
+      res.json(data);
+    } catch (error: any) {
+      const status = /not found/.test(error.message)
+        ? 404
+        : /permission/i.test(error.message)
+          ? 403
+          : 400;
+      res.status(status).json({ error: error.message || "cancel failed" });
     }
   }
 

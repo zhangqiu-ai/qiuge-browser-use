@@ -15,6 +15,8 @@ AI 请求统一使用执行模式表达底层调用策略。
 
 前端在启动 AI 助手或翻译流前会调用 `/api/v1/ai/execution/policy`。订阅用户界面只展示“通用 AI”，隐藏 Provider 和模型选择；设置页也不展示 `AI 模型` 和 `Agents` 分类，避免订阅用户接触 BYOK 和 Agent 细节。本地运行时再按能力类型向云端领取 `chat`、`translation` 或 `image` 的短期 Key 租约，renderer 会对未过期租约做短期内存缓存并保留 60 秒过期保护。非订阅用户继续使用 BYOK Provider 配置。显式请求 `managed-cloud` 时仍返回 409 与 `AI_MANAGED_CLOUD_DISABLED`，不会静默回退到 BYOK。
 
+开发浏览器模式下，`window.ipcRenderer` 不存在时，AI 执行流会切换到 local server 的 `/api/v1/ai/runtime/streams` 与 SSE 事件端点。该桥接只接受 `managed-direct-unsafe` 请求和本地登录 token，不读取本机 BYOK 密钥；非订阅或无平台凭据账号会得到明确错误，并需要回到 Electron 应用或登录平台账号后再试。
+
 离线免登录身份会得到 `requiresOnlineLogin = true` 的策略结果。AI 对话、翻译和图片生成界面必须显示遮挡层并阻止请求云端订阅、路线或 Key 租约；其他本地功能继续按本地 JWT 使用。
 
 ## 每日额度
@@ -42,6 +44,7 @@ AI 请求统一使用执行模式表达底层调用策略。
 - AI 工作台中的 queued/paused/interrupted run 可手动继续执行。继续时会复用原 `ai_agent_run`，新建必要的会话消息，并重新进入 Electron Agent Runtime。带 `queuedForAgentRuntime` 标记的工作流/事件 queued run 会由桌面端运行器接管，普通审批恢复不会被静默接管。
 - 用户暂停运行时，前端会通过 Electron `pauseStream` 中止当前本地模型流，Runtime 发出 `run_paused`，Agent Run 与关联 workflow run 保持 `paused` 和可恢复状态，不会被误记为取消。
 - 用户取消运行时，前端会优先取消 Electron stream，再把 Agent Run、关联 workflow run、待处理 approval 和等待中的 tool call 更新为 `cancelled`。
+- 浏览器调试桥的暂停和取消通过 HTTP runtime 端点转发到同一流控制 registry；Electron 应用内仍走原 IPC channel。
 
 ## Workflow triggers
 

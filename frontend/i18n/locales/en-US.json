@@ -341,6 +341,7 @@
         "tabs": {
           "chat": "Chat",
           "runs": "Agent Run",
+          "drafts": "Edit Drafts",
           "workflows": "Workflows",
           "memory": "Memory"
         },
@@ -364,6 +365,7 @@
           "dismiss": "Handle Later",
           "approved": "Allowed. The Agent will continue.",
           "rejected": "Request rejected.",
+          "rejectedObservation": "The user rejected this tool call.",
           "failed": "Failed to process approval."
         },
         "plan": {
@@ -383,8 +385,70 @@
           "openResult": "Open Result",
           "history": "History",
           "run": "Run",
+          "preview": "Preview",
+          "modify": "Edit Draft",
+          "saveDraft": "Save Draft",
+          "cancel": "Cancel",
+          "cancelDraft": "Discard Draft",
+          "rejectAll": "Reject All",
+          "openRecord": "Open Record",
+          "applyDraft": "Apply Draft",
+          "copy": "Copy Summary",
           "enable": "Enable",
-          "disable": "Disable"
+          "disable": "Disable",
+          "refresh": "Refresh",
+          "resetFilters": "Reset Filters"
+        },
+        "drafts": {
+          "title": "Edit Drafts",
+          "empty": "No edit drafts",
+          "applyImpact": "Applying a business edit draft requires confirmation.",
+          "editFields": "Edit draft fields JSON",
+          "invalidJson": "Enter a valid field JSON object",
+          "filters": "Edit draft filters",
+          "filterStatus": "Filter by status",
+          "filterEntity": "Filter by business entity",
+          "filterCreated": "Filter by created time",
+          "filterRun": "Filter by run ID",
+          "allStatuses": "All statuses",
+          "allEntities": "All entities",
+          "allCreatedRanges": "All time",
+          "runPlaceholder": "Run ID"
+        },
+        "draftStatus": {
+          "draft": "Draft",
+          "waiting_confirmation": "Awaiting confirmation",
+          "approved": "Approved",
+          "applying": "Applying",
+          "applied": "Applied",
+          "rejected": "Rejected",
+          "cancelled": "Cancelled",
+          "failed": "Failed",
+          "expired": "Expired",
+          "conflict": "Conflict"
+        },
+        "entityTypes": {
+          "customer": "Customer",
+          "supplier": "Supplier",
+          "project": "Project",
+          "quotation": "Quotation",
+          "mold": "Mold",
+          "moldDevelopment": "Mold Development",
+          "moldModification": "Mold Modification",
+          "product": "Product",
+          "productAssembly": "Product Assembly",
+          "productStyle": "Product Style",
+          "jobTask": "Job Task",
+          "recurringTask": "Recurring Task",
+          "steel": "Steel",
+          "plastic": "Plastic",
+          "position": "Position",
+          "positionType": "Position Type"
+        },
+        "createdRanges": {
+          "today": "Today",
+          "7d": "Last 7 days",
+          "30d": "Last 30 days"
         },
         "workflows": {
           "title": "Automations",
@@ -425,7 +489,7 @@
             "task_status_changed": "Task status changed",
             "quotation_drafted": "Quotation drafted"
           },
-          "approvalPolicyHint": "Only file edits or deletes ask for confirmation; business reads and draft generation run with permission checks and audit logs.",
+          "approvalPolicyHint": "File edits, deletes, and formal business writes ask for confirmation; business reads and draft generation run with permission checks and audit logs.",
           "notificationModes": {
             "important": "Important alerts",
             "silent": "Silent run"

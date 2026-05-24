@@ -7,6 +7,21 @@ import {
 } from "../../ai/client/managedQuotaRuntime";
 import { TRANSLATION_PROMPT_VERSION } from "../../config/translationAgent";
 import { rendererIpc } from "../../ipc";
+import { useCustomersStore } from "./useCustomersStore";
+import { useJobTasksStore } from "./useJobTasksStore";
+import { useMoldDevelopmentsStore } from "./useMoldDevelopmentsStore";
+import { useMoldModificationsStore } from "./useMoldModificationsStore";
+import { useMoldsStore } from "./useMoldsStore";
+import { usePlasticsStore } from "./usePlasticsStore";
+import { usePositionsStore } from "./usePositionsStore";
+import { usePositionTypesStore } from "./usePositionTypesStore";
+import { useProductStyleStore } from "./useProductStyleStore";
+import { useProductsStore } from "./useProductsStore";
+import { useProjectsStore } from "./useProjectsStore";
+import { useQuotationsStore } from "./useQuotationsStore";
+import { useRecurringTasksStore } from "./useRecurringTasksStore";
+import { useSteelsStore } from "./useSteelsStore";
+import { useSuppliersStore } from "./useSuppliersStore";
 import type {
   AiAgentApproval,
   AiAgentPlan,
@@ -76,6 +91,96 @@ interface AiAssistantRuntimeState {
 let aiStreamUnsubscribe: (() => void) | null = null;
 let translationStreamUnsubscribe: (() => void) | null = null;
 const pendingAgentStepCreates = new Map<string, Promise<string | null>>();
+const AI_BUSINESS_EDIT_APPLIED_EVENT = "ai-business-edit-applied";
+
+type AiBusinessEditAppliedDetail = {
+  draftId?: string | null;
+  affectedEntityType?: string | null;
+  affectedEntityId?: string | null;
+};
+
+const runSilentRefresh = async (refreshes: Array<Promise<void>>) => {
+  await Promise.allSettled(refreshes);
+};
+
+const refreshStoresForBusinessEdit = async (
+  detail: AiBusinessEditAppliedDetail,
+) => {
+  const entityType = String(detail.affectedEntityType || "");
+  const refreshes: Array<Promise<void>> = [];
+
+  if (entityType === "customer") {
+    const store = useCustomersStore.getState();
+    refreshes.push(store.fetchCustomers(store.queryParams));
+  } else if (entityType === "supplier") {
+    refreshes.push(useSuppliersStore.getState().fetchSuppliers());
+  } else if (entityType === "project") {
+    const store = useProjectsStore.getState();
+    refreshes.push(store.fetchProjects(store.queryParams));
+  } else if (entityType === "mold") {
+    const store = useMoldsStore.getState();
+    refreshes.push(store.fetchMolds(store.queryParams));
+  } else if (entityType === "moldDevelopment") {
+    const store = useMoldDevelopmentsStore.getState();
+    refreshes.push(store.fetchMoldDevelopments(store.queryParams));
+  } else if (entityType === "moldModification") {
+    const store = useMoldModificationsStore.getState();
+    refreshes.push(store.fetchMoldModifications(store.queryParams));
+  } else if (entityType === "product" || entityType === "productAssembly") {
+    const store = useProductsStore.getState();
+    refreshes.push(store.fetchProducts(store.queryParams));
+  } else if (entityType === "productStyle") {
+    const store = useProductStyleStore.getState();
+    refreshes.push(store.fetchStyles(store.queryParams));
+  } else if (entityType === "jobTask") {
+    const store = useJobTasksStore.getState();
+    refreshes.push(store.fetchJobTasks(store.queryParams));
+    if (store.isTreeView) {
+      refreshes.push(store.fetchJobTasksTreeWithArchived(true));
+    }
+  } else if (entityType === "recurringTask") {
+    const store = useRecurringTasksStore.getState();
+    refreshes.push(store.fetchRecurringTasks(store.queryParams));
+    if (detail.affectedEntityId) {
+      refreshes.push(store.fetchRecurringTask(detail.affectedEntityId));
+    }
+  } else if (entityType === "quotation") {
+    const store = useQuotationsStore.getState();
+    refreshes.push(store.fetchQuotations(store.queryParams));
+  } else if (entityType === "steel") {
+    refreshes.push(useSteelsStore.getState().fetchSteels());
+  } else if (entityType === "plastic") {
+    const store = usePlasticsStore.getState();
+    refreshes.push(store.fetchPlastics(store.queryParams));
+  } else if (entityType === "position") {
+    refreshes.push(usePositionsStore.getState().fetchPositions());
+  } else if (entityType === "positionType") {
+    refreshes.push(usePositionTypesStore.getState().fetchPositionTypes());
+  }
+
+  if (refreshes.length) {
+    await runSilentRefresh(refreshes);
+  }
+};
+
+const handleBusinessEditAppliedEvent = async (event: Record<string, any>) => {
+  const metadata = event.metadata || {};
+  const detail: AiBusinessEditAppliedDetail = {
+    draftId: typeof metadata.draftId === "string" ? metadata.draftId : null,
+    affectedEntityType:
+      typeof metadata.affectedEntityType === "string"
+        ? metadata.affectedEntityType
+        : null,
+    affectedEntityId:
+      typeof metadata.affectedEntityId === "string"
+        ? metadata.affectedEntityId
+        : null,
+  };
+  window.dispatchEvent(
+    new CustomEvent(AI_BUSINESS_EDIT_APPLIED_EVENT, { detail }),
+  );
+  await refreshStoresForBusinessEdit(detail);
+};
 
 const base64ToBlob = (base64: string, mimeType: string): Blob => {
   const binary = window.atob(base64);
@@ -214,8 +319,8 @@ const updateAgentRunStatus = async (
         status === "waiting_confirmation" || status === "interrupted"
           ? null
           : status === "paused"
-          ? null
-          : new Date().toISOString(),
+            ? null
+            : new Date().toISOString(),
     });
   } catch (error) {
     console.error("[AI] Failed to update agent run", error);
@@ -570,8 +675,7 @@ const finishInterruptedRun = async (
     await updateAgentRunStatus(
       {
         ...event,
-        runId:
-          typeof event.runId === "string" ? event.runId : run.agentRunId,
+        runId: typeof event.runId === "string" ? event.runId : run.agentRunId,
         message,
       },
       "interrupted",
@@ -619,8 +723,7 @@ const finishPausedRun = async (
     await updateAgentRunStatus(
       {
         ...event,
-        runId:
-          typeof event.runId === "string" ? event.runId : run.agentRunId,
+        runId: typeof event.runId === "string" ? event.runId : run.agentRunId,
         message,
       },
       "paused",
@@ -705,6 +808,10 @@ const handleAiStreamEvent = async ({
       setPendingApprovalNotice(approval);
     }
     await updateAgentRunStatus(event, "waiting_confirmation");
+    return;
+  }
+  if (event.type === "business_edit_applied") {
+    await handleBusinessEditAppliedEvent(event);
     return;
   }
   if (event.type === "image_final") {

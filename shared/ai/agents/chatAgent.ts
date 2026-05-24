@@ -18,5 +18,11 @@ export const chatAgent: AiAgentDefinition = {
     AI_TOOL_IDS.addTaskNoteDraft,
     AI_TOOL_IDS.createFollowUpReminderDraft,
     AI_TOOL_IDS.generateQuotationDraft,
+    AI_TOOL_IDS.listBusinessEditActions,
+    AI_TOOL_IDS.getBusinessEditSchema,
+    AI_TOOL_IDS.resolveBusinessEntity,
+    AI_TOOL_IDS.prepareBusinessEditDraft,
+    AI_TOOL_IDS.previewBusinessEditDraft,
+    AI_TOOL_IDS.applyBusinessEditDraft,
   ],
 };

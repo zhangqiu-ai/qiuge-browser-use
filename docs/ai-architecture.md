@@ -17,6 +17,13 @@
 - `managed-direct-unsafe` 使用 `cloud_server` 签发的短期平台 Key 租约，本地短期 vault 缓存后直连 Provider。
 - `managed-cloud` 已有错误码与控制平面预留，但默认未启用实际云端调用。
 
+## 浏览器调试桥
+
+- 开发环境下，普通浏览器缺少 Electron IPC 时，AI 助手、图片生成和翻译流会通过 local server 的 `Local AI HTTP/SSE Bridge` 调试执行。
+- 浏览器桥只允许 `localhost` / `127.0.0.1` 来源，并要求本地登录 token；生产环境默认不开放。
+- 浏览器桥只支持 `managed-direct-unsafe` 的平台临时凭据，不读取 Electron `safeStorage` 中的 BYOK Provider Key，也不提供密钥保存、删除或明文查看能力。
+- Electron 应用内仍优先使用原 IPC runtime；浏览器桥不改变桌面端 BYOK、更新、窗口、文件、划词翻译、迷你窗口等系统能力边界。
+
 ## Agent Runtime
 
 - 新请求统一组装为 `AiExecutionRequest`，包含 `streamId`、`agentId`、`capability`、Provider、模型、消息和元数据。
@@ -41,5 +48,5 @@
 
 - Provider 执行链路不通过明文 API Key IPC 获取密钥，只在 Electron 主进程 vault 内部解密。设置页保留用户显式查看已保存 API Key 的兼容入口。
 - Provider 调用仍在 Electron 主进程侧完成。
-- AI 助手、智能翻译、图片生成的现有 IPC channel 和 HTTP API 保持兼容。
+- AI 助手、智能翻译、图片生成的现有 IPC channel 和 HTTP API 保持兼容；开发浏览器模式通过 HTTP/SSE 桥接事件，不要求浏览器连接 Electron IPC。
 - Skills、MCP 有定义和 registry，但不暴露用户入口。业务 Tools 已进入受控 Agent Loop；本地文件和 shell 风险工具继续禁止自动执行。

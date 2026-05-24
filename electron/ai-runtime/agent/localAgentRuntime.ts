@@ -11,6 +11,7 @@ import type {
 import {
   AI_AGENT_DEFINITIONS,
   AI_TOOL_DEFINITIONS,
+  AI_TOOL_IDS,
   assembleAgentPrompt,
   requiresAiToolApproval,
 } from "../../../shared/ai";
@@ -68,6 +69,13 @@ const asStringList = (value: unknown): string[] =>
   Array.isArray(value)
     ? value.filter((item): item is string => typeof item === "string")
     : [];
+
+const isBusinessEditToolId = (toolId: string) =>
+  [
+    AI_TOOL_IDS.prepareBusinessEditDraft,
+    AI_TOOL_IDS.previewBusinessEditDraft,
+    AI_TOOL_IDS.applyBusinessEditDraft,
+  ].includes(toolId as any);
 
 const stringifyForPrompt = (value: unknown): string => {
   const text = JSON.stringify(value);
@@ -545,10 +553,7 @@ export const localAgentRuntime = {
             if (maxInputTokens && estimatedInputTokens > maxInputTokens) {
               throw new Error("Agent Run 已超过最大输入 token 预算");
             }
-            if (
-              maxOutputTokens &&
-              estimatedOutputTokens > maxOutputTokens
-            ) {
+            if (maxOutputTokens && estimatedOutputTokens > maxOutputTokens) {
               throw new Error("Agent Run 已超过最大输出 token 预算");
             }
             if (maxCostMicros && estimatedCostMicros > maxCostMicros) {
@@ -575,7 +580,9 @@ export const localAgentRuntime = {
                     timedOut = true;
                     runtimeAbortReason = `${label} 已超过单步超时`;
                     controller.abort();
-                    reject(new Error(runtimeAbortReason || "Agent Run 单步超时"));
+                    reject(
+                      new Error(runtimeAbortReason || "Agent Run 单步超时"),
+                    );
                   }, maxStepSeconds * 1000);
                 }),
               ]);
@@ -912,11 +919,42 @@ export const localAgentRuntime = {
             }
 
             toolCalls += 1;
+            if (toolCall.toolId === AI_TOOL_IDS.applyBusinessEditDraft) {
+              sendEvent(request.streamId, {
+                type: "business_edit_apply_started",
+                runId,
+                stepId: toolStepId,
+                stepIndex: toolStepIndex,
+                toolId: toolCall.toolId,
+                metadata: {
+                  draftId: asRecord(toolCall.input).draftId,
+                },
+              });
+            }
             const toolResult = await runWithStepTimeout(
               "工具步骤",
               async () => await callCloudTool(toolRequest, runtime.request),
             );
             if (toolResult.status === "waiting_confirmation") {
+              if (toolCall.toolId === AI_TOOL_IDS.applyBusinessEditDraft) {
+                sendEvent(request.streamId, {
+                  type: "business_edit_waiting_confirmation",
+                  runId,
+                  stepId: toolStepId,
+                  stepIndex: toolStepIndex,
+                  status: "waiting_confirmation",
+                  toolCallId: toolResult.toolCallId,
+                  toolId: toolCall.toolId,
+                  riskLevel: allowedTool.riskLevel,
+                  metadata: {
+                    draftId: asRecord(toolCall.input).draftId,
+                    approvalId:
+                      typeof (toolResult as any).approvalId === "string"
+                        ? (toolResult as any).approvalId
+                        : undefined,
+                  },
+                });
+              }
               sendEvent(request.streamId, {
                 type: "tool_call_waiting_confirmation",
                 runId,
@@ -943,7 +981,83 @@ export const localAgentRuntime = {
               return;
             }
             if (!toolResult.success) {
+              if (isBusinessEditToolId(toolCall.toolId)) {
+                sendEvent(request.streamId, {
+                  type: /conflict/i.test(toolResult.error || "")
+                    ? "business_edit_conflict"
+                    : "business_edit_failed",
+                  runId,
+                  stepId: toolStepId,
+                  stepIndex: toolStepIndex,
+                  status: "failed",
+                  toolCallId: toolResult.toolCallId,
+                  toolId: toolCall.toolId,
+                  message: toolResult.error,
+                  metadata: {
+                    draftId: asRecord(toolCall.input).draftId,
+                  },
+                });
+              }
               throw new Error(toolResult.error || "工具执行失败");
+            }
+
+            if (isBusinessEditToolId(toolCall.toolId)) {
+              const output = asRecord(toolResult.output);
+              if (toolCall.toolId === AI_TOOL_IDS.prepareBusinessEditDraft) {
+                sendEvent(request.streamId, {
+                  type: "business_edit_draft_created",
+                  runId,
+                  stepId: toolStepId,
+                  stepIndex: toolStepIndex,
+                  status: String(output.status || "draft"),
+                  toolCallId: toolResult.toolCallId,
+                  toolId: toolCall.toolId,
+                  result: toolResult.output,
+                  metadata: {
+                    draftId: output.id,
+                    actionId: output.action_id || output.actionId,
+                    entityType: output.entity_type || output.entityType,
+                  },
+                });
+              }
+              if (
+                toolCall.toolId === AI_TOOL_IDS.previewBusinessEditDraft ||
+                toolCall.toolId === AI_TOOL_IDS.prepareBusinessEditDraft
+              ) {
+                sendEvent(request.streamId, {
+                  type: "business_edit_preview_ready",
+                  runId,
+                  stepId: toolStepId,
+                  stepIndex: toolStepIndex,
+                  status: String(output.status || "draft"),
+                  toolCallId: toolResult.toolCallId,
+                  toolId: toolCall.toolId,
+                  result: toolResult.output,
+                  metadata: {
+                    draftId: output.id,
+                    validationResult: output.validation_result,
+                  },
+                });
+              }
+              if (toolCall.toolId === AI_TOOL_IDS.applyBusinessEditDraft) {
+                const applyResult = asRecord(output.applyResult);
+                const draft = asRecord(output.draft);
+                sendEvent(request.streamId, {
+                  type: "business_edit_applied",
+                  runId,
+                  stepId: toolStepId,
+                  stepIndex: toolStepIndex,
+                  status: "completed",
+                  toolCallId: toolResult.toolCallId,
+                  toolId: toolCall.toolId,
+                  result: toolResult.output,
+                  metadata: {
+                    draftId: draft.id || asRecord(toolCall.input).draftId,
+                    affectedEntityType: applyResult.affectedEntityType,
+                    affectedEntityId: applyResult.affectedEntityId,
+                  },
+                });
+              }
             }
 
             sendEvent(request.streamId, {

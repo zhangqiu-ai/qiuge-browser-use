@@ -1,5 +1,6 @@
 import type { AiSkillDefinition } from "../../contracts";
 import {
+  businessEditSkill,
   businessDataQaSkill,
   dailyTaskSummarySkill,
   quotationDraftSkill,
@@ -18,6 +19,7 @@ export const AI_SKILL_DEFINITIONS: AiSkillDefinition[] = [
   businessDataQaSkill,
   taskFollowUpSkill,
   quotationDraftSkill,
+  businessEditSkill,
   dailyTaskSummarySkill,
 ];
 

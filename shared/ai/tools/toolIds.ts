@@ -15,6 +15,12 @@ export const AI_TOOL_IDS = {
   addTaskNoteDraft: "addTaskNoteDraft",
   createFollowUpReminderDraft: "createFollowUpReminderDraft",
   generateQuotationDraft: "generateQuotationDraft",
+  listBusinessEditActions: "listBusinessEditActions",
+  getBusinessEditSchema: "getBusinessEditSchema",
+  resolveBusinessEntity: "resolveBusinessEntity",
+  prepareBusinessEditDraft: "prepareBusinessEditDraft",
+  previewBusinessEditDraft: "previewBusinessEditDraft",
+  applyBusinessEditDraft: "applyBusinessEditDraft",
 } as const;
 
 export type AiToolId = (typeof AI_TOOL_IDS)[keyof typeof AI_TOOL_IDS];

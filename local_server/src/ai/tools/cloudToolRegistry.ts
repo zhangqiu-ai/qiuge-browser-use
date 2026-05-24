@@ -36,9 +36,14 @@ export class CloudToolRegistry {
     context: {
       userId: string;
       permissions?: string[];
+      enabledModuleKeys?: string[];
       isAdmin?: boolean;
       isSuperuser?: boolean;
       approved?: boolean;
+      approvalId?: string | null;
+      runId?: string | null;
+      workflowId?: string | null;
+      toolCallId?: string | null;
     },
   ): Promise<AiToolCallResult> {
     const tool = this.getDefinition(request.toolId);
@@ -112,4 +117,10 @@ export const isCloudBusinessToolId = (toolId: string): boolean =>
     AI_TOOL_IDS.addTaskNoteDraft,
     AI_TOOL_IDS.createFollowUpReminderDraft,
     AI_TOOL_IDS.generateQuotationDraft,
+    AI_TOOL_IDS.listBusinessEditActions,
+    AI_TOOL_IDS.getBusinessEditSchema,
+    AI_TOOL_IDS.resolveBusinessEntity,
+    AI_TOOL_IDS.prepareBusinessEditDraft,
+    AI_TOOL_IDS.previewBusinessEditDraft,
+    AI_TOOL_IDS.applyBusinessEditDraft,
   ].includes(toolId as any);

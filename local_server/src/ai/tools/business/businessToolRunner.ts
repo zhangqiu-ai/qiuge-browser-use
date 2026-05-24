@@ -1,9 +1,19 @@
 import { AI_TOOL_IDS, type AiToolCallRequest } from "../../../../../shared/ai";
+import {
+  BusinessEditToolRunner,
+  isBusinessEditToolId,
+} from "./businessEditToolRunner";
 
 interface BusinessToolContext {
   userId: string;
+  permissions?: string[];
+  enabledModuleKeys?: string[];
   isAdmin?: boolean;
   isSuperuser?: boolean;
+  approvalId?: string | null;
+  runId?: string | null;
+  workflowId?: string | null;
+  toolCallId?: string | null;
 }
 
 interface SearchResult<T> {
@@ -120,13 +130,20 @@ const taskSummary = (task: any) =>
   });
 
 export class BusinessToolRunner {
-  constructor(private prisma: any) {}
+  private editRunner: BusinessEditToolRunner;
+
+  constructor(private prisma: any) {
+    this.editRunner = new BusinessEditToolRunner(prisma);
+  }
 
   async run(
     request: AiToolCallRequest,
     context: BusinessToolContext,
   ): Promise<unknown> {
     const input = asRecord(request.input);
+    if (isBusinessEditToolId(request.toolId)) {
+      return await this.editRunner.run(request, context);
+    }
     switch (request.toolId) {
       case AI_TOOL_IDS.searchCustomers:
         return await this.searchCustomers(input);

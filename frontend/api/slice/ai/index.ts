@@ -15,6 +15,8 @@ import type {
   AiAgentWorkflowRun,
   AiAgentWorkflowRunCreate,
   AiAgentWorkflowUpdate,
+  AiBusinessEditActionDefinition,
+  AiBusinessEditDraftSummary,
   AiMemoryEntry,
   AiMemoryEntryCreate,
   AiMemoryEntryUpdate,
@@ -45,6 +47,24 @@ export interface AiListResponse<T> {
   count: number;
 }
 
+export interface AiBusinessEditActionListItem {
+  id: string;
+  entityType: string;
+  operation: string;
+  title: string;
+  description: string;
+  moduleKeys: string[];
+  requiredPermissions: string[];
+  riskLevel: string;
+  canCreateDraftInBackground: boolean;
+  canApplyInBackground: false;
+  allowWorkflowDraft: boolean;
+  requiresApproval: true;
+  conflictPolicy: string;
+  highRiskFields: string[];
+  sensitiveFields: string[];
+}
+
 export const aiApi = {
   listConversations: async (): Promise<AiConversationListResponse> => {
     const response = await myAxios.get("/api/v1/ai/conversations");
@@ -69,6 +89,133 @@ export const aiApi = {
     payload: AiToolCallRequest,
   ): Promise<AiToolCallResult & { toolCallId?: string }> => {
     const response = await myAxios.post("/api/v1/ai/tools/call", payload);
+    return response.data;
+  },
+
+  listBusinessEditActions: async (params?: {
+    entityType?: string;
+    operation?: string;
+    moduleKey?: string;
+  }): Promise<AiListResponse<AiBusinessEditActionListItem>> => {
+    const response = await myAxios.get("/api/v1/ai/business-edit-actions", {
+      params,
+    });
+    return response.data;
+  },
+
+  getBusinessEditSchema: async (
+    actionId: string,
+  ): Promise<{
+    action: AiBusinessEditActionDefinition;
+    fieldPolicy: AiBusinessEditActionDefinition["fieldPolicy"];
+    draftInputSchema: Record<string, unknown>;
+    applyInputSchema: Record<string, unknown>;
+  }> => {
+    const response = await myAxios.get(
+      `/api/v1/ai/business-edit-actions/${encodeURIComponent(actionId)}/schema`,
+    );
+    return response.data;
+  },
+
+  resolveBusinessEntity: async (payload: {
+    entityType: string;
+    entityId?: string;
+    keyword?: string;
+    fields?: Record<string, unknown>;
+    limit?: number;
+    includeInactive?: boolean;
+  }): Promise<any> => {
+    const response = await myAxios.post(
+      "/api/v1/ai/business-edit-entities/resolve",
+      payload,
+    );
+    return response.data;
+  },
+
+  listBusinessEditDrafts: async (params?: {
+    status?: string;
+    entityType?: string;
+    runId?: string;
+    createdFrom?: string;
+    createdTo?: string;
+    limit?: number;
+  }): Promise<
+    AiListResponse<AiBusinessEditDraftSummary & Record<string, any>>
+  > => {
+    const response = await myAxios.get("/api/v1/ai/business-edit-drafts", {
+      params,
+    });
+    return response.data;
+  },
+
+  getBusinessEditDraft: async (
+    draftId: string,
+  ): Promise<AiBusinessEditDraftSummary & Record<string, any>> => {
+    const response = await myAxios.get(
+      `/api/v1/ai/business-edit-drafts/${draftId}`,
+    );
+    return response.data;
+  },
+
+  prepareBusinessEditDraft: async (payload: {
+    actionId: string;
+    entityId?: string;
+    userGoal?: string;
+    fields: Record<string, unknown>;
+    idempotencyKey?: string;
+    metadata?: Record<string, unknown>;
+  }): Promise<AiBusinessEditDraftSummary & Record<string, any>> => {
+    const response = await myAxios.post(
+      "/api/v1/ai/business-edit-drafts",
+      payload,
+    );
+    return response.data;
+  },
+
+  previewBusinessEditDraft: async (
+    draftId: string,
+  ): Promise<AiBusinessEditDraftSummary & Record<string, any>> => {
+    const response = await myAxios.post(
+      `/api/v1/ai/business-edit-drafts/${draftId}/preview`,
+    );
+    return response.data;
+  },
+
+  updateBusinessEditDraft: async (
+    draftId: string,
+    payload: {
+      status?: "rejected" | "cancelled";
+      fields?: Record<string, unknown>;
+      userGoal?: string;
+    },
+  ): Promise<AiBusinessEditDraftSummary & Record<string, any>> => {
+    const response = await myAxios.patch(
+      `/api/v1/ai/business-edit-drafts/${draftId}`,
+      payload,
+    );
+    return response.data;
+  },
+
+  applyBusinessEditDraft: async (
+    draftId: string,
+    payload: {
+      approvalId?: string;
+      idempotencyKey?: string;
+    } = {},
+  ): Promise<any> => {
+    const response = await myAxios.post(
+      `/api/v1/ai/business-edit-drafts/${draftId}/apply`,
+      payload,
+    );
+    return response.data;
+  },
+
+  cancelBusinessEditDraft: async (
+    draftId: string,
+  ): Promise<AiBusinessEditDraftSummary & Record<string, any>> => {
+    const response = await myAxios.post(
+      `/api/v1/ai/business-edit-drafts/${draftId}/cancel`,
+    );
     return response.data;
   },
 

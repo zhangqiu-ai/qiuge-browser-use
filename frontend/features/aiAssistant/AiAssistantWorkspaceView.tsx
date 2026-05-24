@@ -45,6 +45,8 @@ import type {
   AiAgentRun,
   AiAgentWorkflow,
   AiAgentWorkflowRun,
+  AiBusinessEditDraftSummary,
+  AiBusinessEditDraftStatus,
   AiGenerationMode,
   AiMemoryEntry,
   AiMessage,
@@ -87,13 +89,19 @@ const formatRunningElapsed = (startedAt: string, now: number) => {
   return `${twoDigits(minutes)}:${twoDigits(seconds)}`;
 };
 
-export type AgentWorkbenchTab = "chat" | "runs" | "workflows" | "memory";
+export type AgentWorkbenchTab =
+  | "chat"
+  | "runs"
+  | "drafts"
+  | "workflows"
+  | "memory";
 
 type AgentWorkbenchSnapshot = {
   runs: AiAgentRun[];
   approvals: AiAgentApproval[];
   workflows: AiAgentWorkflow[];
   memories: AiMemoryEntry[];
+  drafts: Array<AiBusinessEditDraftSummary & Record<string, any>>;
 };
 
 type AgentMemoryScope = {
@@ -114,11 +122,26 @@ type WorkflowDraftState = {
   dailyRunLimit: string;
 };
 
+type DraftFilterState = {
+  status: "" | AiBusinessEditDraftStatus;
+  entityType: string;
+  runId: string;
+  createdRange: "" | "today" | "7d" | "30d";
+};
+
 const EMPTY_AGENT_WORKBENCH: AgentWorkbenchSnapshot = {
   runs: [],
   approvals: [],
   workflows: [],
   memories: [],
+  drafts: [],
+};
+
+const EMPTY_DRAFT_FILTERS: DraftFilterState = {
+  status: "",
+  entityType: "",
+  runId: "",
+  createdRange: "",
 };
 
 const EMPTY_WORKFLOW_DRAFT: WorkflowDraftState = {
@@ -134,6 +157,56 @@ const EMPTY_WORKFLOW_DRAFT: WorkflowDraftState = {
   dailyRunLimit: "5",
 };
 
+const BUSINESS_EDIT_DRAFT_STATUS_OPTIONS: AiBusinessEditDraftStatus[] = [
+  "draft",
+  "waiting_confirmation",
+  "approved",
+  "applying",
+  "applied",
+  "rejected",
+  "cancelled",
+  "failed",
+  "expired",
+  "conflict",
+];
+
+const BUSINESS_EDIT_ENTITY_TYPE_OPTIONS = [
+  "customer",
+  "supplier",
+  "project",
+  "quotation",
+  "mold",
+  "moldDevelopment",
+  "moldModification",
+  "product",
+  "productAssembly",
+  "productStyle",
+  "jobTask",
+  "recurringTask",
+  "steel",
+  "plastic",
+  "position",
+  "positionType",
+];
+
+const BUSINESS_EDIT_CREATED_RANGE_OPTIONS: Array<
+  Exclude<DraftFilterState["createdRange"], "">
+> = ["today", "7d", "30d"];
+
+const getDraftCreatedFrom = (
+  range: DraftFilterState["createdRange"],
+): string | undefined => {
+  if (!range) return undefined;
+  const date = new Date();
+  if (range === "today") {
+    date.setHours(0, 0, 0, 0);
+    return date.toISOString();
+  }
+  const days = range === "7d" ? 7 : 30;
+  date.setDate(date.getDate() - days);
+  return date.toISOString();
+};
+
 const getRunStatusTone = (status: string) => {
   if (status === "completed") return "is-success";
   if (status === "failed" || status === "cancelled" || status === "expired") {
@@ -144,6 +217,19 @@ const getRunStatusTone = (status: string) => {
     status === "paused" ||
     status === "interrupted"
   ) {
+    return "is-warning";
+  }
+  return "is-neutral";
+};
+
+const getDraftStatusTone = (status: string) => {
+  if (status === "applied") return "is-success";
+  if (
+    ["failed", "rejected", "cancelled", "expired", "conflict"].includes(status)
+  ) {
+    return "is-danger";
+  }
+  if (status === "waiting_confirmation" || status === "applying") {
     return "is-warning";
   }
   return "is-neutral";
@@ -165,6 +251,32 @@ const formatMemoryPreview = (value: string, maxLength = 32) => {
   const text = value.trim();
   if (!text) return "";
   return text.length > maxLength ? `${text.slice(0, maxLength)}...` : text;
+};
+
+const getDraftFieldDiff = (draft: Record<string, any>) =>
+  Array.isArray(draft.field_diff)
+    ? draft.field_diff
+    : Array.isArray(draft.fieldDiff)
+      ? draft.fieldDiff
+      : [];
+
+const getDraftValidationIssues = (draft: Record<string, any>) => {
+  const validation = draft.validation_result || draft.validationResult || {};
+  return Array.isArray(validation.issues) ? validation.issues : [];
+};
+
+const getDraftEditableFields = (draft: Record<string, any>) => {
+  const input =
+    draft.input && typeof draft.input === "object" ? draft.input : {};
+  const fields =
+    input.fields && typeof input.fields === "object" ? input.fields : null;
+  if (fields) return fields;
+  return draft.normalized_payload &&
+    typeof draft.normalized_payload === "object"
+    ? draft.normalized_payload
+    : draft.normalizedPayload && typeof draft.normalizedPayload === "object"
+      ? draft.normalizedPayload
+      : {};
 };
 
 const getLatestAgentStep = (run: AiAgentRun) => {
@@ -204,8 +316,14 @@ const isResumableAgentRunStatus = (status?: string | null) =>
 type AgentWorkbenchPanelProps = {
   initialTab?: AgentWorkbenchTab;
   onTriggerWorkflow?: (workflow: AiAgentWorkflow) => Promise<void> | void;
-  onResumeRun?: (run: AiAgentRun) => Promise<void> | void;
+  onResumeRun?: (
+    run: AiAgentRun,
+    approvalContext?: Record<string, unknown>,
+  ) => Promise<void> | void;
   onOpenRunResult?: (run: AiAgentRun) => Promise<void> | void;
+  onOpenBusinessRecord?: (
+    draft: AiBusinessEditDraftSummary & Record<string, any>,
+  ) => Promise<void> | void;
   memoryScope?: AgentMemoryScope;
 };
 
@@ -214,6 +332,7 @@ const AgentWorkbenchPanel = ({
   onTriggerWorkflow,
   onResumeRun,
   onOpenRunResult,
+  onOpenBusinessRecord,
   memoryScope,
 }: AgentWorkbenchPanelProps) => {
   const { t } = useTranslation();
@@ -223,6 +342,13 @@ const AgentWorkbenchPanel = ({
   );
   const [isLoading, setIsLoading] = useState(false);
   const [actionId, setActionId] = useState<string | null>(null);
+  const [editingDraftId, setEditingDraftId] = useState<string | null>(null);
+  const [editingDraftText, setEditingDraftText] = useState("");
+  const [editingDraftError, setEditingDraftError] = useState<string | null>(
+    null,
+  );
+  const [draftFilters, setDraftFilters] =
+    useState<DraftFilterState>(EMPTY_DRAFT_FILTERS);
   const [workflowDraft, setWorkflowDraft] =
     useState<WorkflowDraftState>(EMPTY_WORKFLOW_DRAFT);
   const [editingWorkflowId, setEditingWorkflowId] = useState<string | null>(
@@ -242,25 +368,40 @@ const AgentWorkbenchPanel = ({
     async (options?: { silent?: boolean }) => {
       if (!options?.silent) setIsLoading(true);
       try {
-        const [runs, approvals, workflows, memories] = await Promise.all([
-          aiApi.listAgentRuns({ limit: 6 }),
-          aiApi.listAgentApprovals({ limit: 6 }),
-          aiApi.listAgentWorkflows({ limit: 6 }),
-          aiApi.listMemoryEntries({
-            limit: 6,
-            ...(memoryScope?.workspaceId
-              ? { workspace_id: memoryScope.workspaceId }
-              : {}),
-            ...(memoryScope?.serverProfileId
-              ? { server_profile_id: memoryScope.serverProfileId }
-              : {}),
-          }),
-        ]);
+        const [runs, approvals, workflows, memories, drafts] =
+          await Promise.all([
+            aiApi.listAgentRuns({ limit: 6 }),
+            aiApi.listAgentApprovals({ limit: 6 }),
+            aiApi.listAgentWorkflows({ limit: 6 }),
+            aiApi.listMemoryEntries({
+              limit: 6,
+              ...(memoryScope?.workspaceId
+                ? { workspace_id: memoryScope.workspaceId }
+                : {}),
+              ...(memoryScope?.serverProfileId
+                ? { server_profile_id: memoryScope.serverProfileId }
+                : {}),
+            }),
+            aiApi.listBusinessEditDrafts({
+              limit: 8,
+              ...(draftFilters.status ? { status: draftFilters.status } : {}),
+              ...(draftFilters.entityType
+                ? { entityType: draftFilters.entityType }
+                : {}),
+              ...(draftFilters.runId.trim()
+                ? { runId: draftFilters.runId.trim() }
+                : {}),
+              ...(draftFilters.createdRange
+                ? { createdFrom: getDraftCreatedFrom(draftFilters.createdRange) }
+                : {}),
+            }),
+          ]);
         setSnapshot({
           runs: runs.data,
           approvals: approvals.data,
           workflows: workflows.data,
           memories: memories.data,
+          drafts: drafts.data,
         });
       } catch (error) {
         console.error("[AI] Failed to load agent workbench", error);
@@ -268,7 +409,14 @@ const AgentWorkbenchPanel = ({
         if (!options?.silent) setIsLoading(false);
       }
     },
-    [memoryScope?.serverProfileId, memoryScope?.workspaceId],
+    [
+      draftFilters.entityType,
+      draftFilters.createdRange,
+      draftFilters.runId,
+      draftFilters.status,
+      memoryScope?.serverProfileId,
+      memoryScope?.workspaceId,
+    ],
   );
 
   useEffect(() => {
@@ -281,9 +429,20 @@ const AgentWorkbenchPanel = ({
     const intervalId = window.setInterval(() => {
       void loadSnapshot({ silent: true });
     }, 15_000);
+    const refreshAfterBusinessEdit = () => {
+      void loadSnapshot({ silent: true });
+    };
+    window.addEventListener(
+      "ai-business-edit-applied",
+      refreshAfterBusinessEdit,
+    );
     return () => {
       disposed = true;
       window.clearInterval(intervalId);
+      window.removeEventListener(
+        "ai-business-edit-applied",
+        refreshAfterBusinessEdit,
+      );
     };
   }, [loadSnapshot]);
 
@@ -350,8 +509,15 @@ const AgentWorkbenchPanel = ({
           });
           if (onResumeRun && status === "approved") {
             const run = await aiApi.getAgentRun(approval.run_id);
-            if (run.status === "queued") {
-              await onResumeRun(run);
+            if (
+              run.status === "queued" ||
+              run.status === "waiting_confirmation"
+            ) {
+              await onResumeRun(run, {
+                approvalId: approval.id,
+                approvedToolId: approval.tool_id || undefined,
+                approvalScope: scope,
+              });
             }
           }
           if (
@@ -360,14 +526,25 @@ const AgentWorkbenchPanel = ({
             approval.metadata?.approvalKind !== "plan"
           ) {
             const run = await aiApi.getAgentRun(approval.run_id);
-            if (run.status === "queued") {
-              await onResumeRun(run);
+            if (
+              run.status === "queued" ||
+              run.status === "waiting_confirmation"
+            ) {
+              await onResumeRun(run, {
+                rejectedApprovalId: approval.id,
+                rejectedToolId: approval.tool_id || undefined,
+                rejectedToolObservation:
+                  approval.decision_note ||
+                  t(
+                    "aiAssistant.page.agentWorkbench.approvalModal.rejectedObservation",
+                  ),
+              });
             }
           }
         },
       );
     },
-    [onResumeRun, runWorkbenchAction],
+    [onResumeRun, runWorkbenchAction, t],
   );
 
   const toggleWorkflow = useCallback(
@@ -467,6 +644,11 @@ const AgentWorkbenchPanel = ({
         AI_TOOL_IDS.searchMolds,
         AI_TOOL_IDS.getConversationContext,
         AI_TOOL_IDS.createFollowUpReminderDraft,
+        AI_TOOL_IDS.listBusinessEditActions,
+        AI_TOOL_IDS.getBusinessEditSchema,
+        AI_TOOL_IDS.resolveBusinessEntity,
+        AI_TOOL_IDS.prepareBusinessEditDraft,
+        AI_TOOL_IDS.previewBusinessEditDraft,
       ],
       risk_level: "read-sensitive",
       execution_budget: {
@@ -479,7 +661,7 @@ const AgentWorkbenchPanel = ({
       },
       approval_policy: {
         defaultScope: "once",
-        requireApprovalFor: ["local-file-mutation"],
+        requireApprovalFor: ["local-file-mutation", "business-mutation"],
       },
       notification_policy: {
         notifyOn:
@@ -643,6 +825,142 @@ const AgentWorkbenchPanel = ({
     [runWorkbenchAction],
   );
 
+  const previewBusinessDraft = useCallback(
+    async (draft: AiBusinessEditDraftSummary & Record<string, any>) => {
+      await runWorkbenchAction(
+        `business-draft:${draft.id}:preview`,
+        async () => {
+          await aiApi.previewBusinessEditDraft(draft.id);
+        },
+      );
+    },
+    [runWorkbenchAction],
+  );
+
+  const requestBusinessDraftApply = useCallback(
+    async (draft: AiBusinessEditDraftSummary & Record<string, any>) => {
+      await runWorkbenchAction(`business-draft:${draft.id}:apply`, async () => {
+        await aiApi.callTool({
+          toolId: AI_TOOL_IDS.applyBusinessEditDraft,
+          input: { draftId: draft.id },
+          metadata: {
+            runId: draft.run_id || draft.runId || null,
+            inputSummary: `${draft.action_id || draft.actionId || draft.entity_type || draft.entityType}`,
+            impactSummary:
+              draft.metadata?.impactSummary ||
+              t("aiAssistant.page.agentWorkbench.drafts.applyImpact"),
+          },
+        });
+      });
+    },
+    [runWorkbenchAction, t],
+  );
+
+  const rejectBusinessDraft = useCallback(
+    async (draft: AiBusinessEditDraftSummary & Record<string, any>) => {
+      await runWorkbenchAction(
+        `business-draft:${draft.id}:reject`,
+        async () => {
+          await aiApi.updateBusinessEditDraft(draft.id, { status: "rejected" });
+        },
+      );
+    },
+    [runWorkbenchAction],
+  );
+
+  const cancelBusinessDraft = useCallback(
+    async (draft: AiBusinessEditDraftSummary & Record<string, any>) => {
+      await runWorkbenchAction(
+        `business-draft:${draft.id}:cancel`,
+        async () => {
+          await aiApi.cancelBusinessEditDraft(draft.id);
+        },
+      );
+    },
+    [runWorkbenchAction],
+  );
+
+  const rejectAllVisibleBusinessDrafts = useCallback(async () => {
+    await runWorkbenchAction("business-draft:reject-all", async () => {
+      const pendingDrafts = snapshot.drafts.filter(
+        (draft) =>
+          !["applied", "rejected", "cancelled"].includes(String(draft.status)),
+      );
+      await Promise.all(
+        pendingDrafts.map((draft) =>
+          aiApi.updateBusinessEditDraft(draft.id, { status: "rejected" }),
+        ),
+      );
+    });
+  }, [runWorkbenchAction, snapshot.drafts]);
+
+  const startEditingBusinessDraft = useCallback(
+    (draft: AiBusinessEditDraftSummary & Record<string, any>) => {
+      setEditingDraftId(draft.id);
+      setEditingDraftText(
+        JSON.stringify(getDraftEditableFields(draft), null, 2),
+      );
+      setEditingDraftError(null);
+    },
+    [],
+  );
+
+  const saveBusinessDraftEdits = useCallback(
+    async (draft: AiBusinessEditDraftSummary & Record<string, any>) => {
+      let fields: Record<string, unknown>;
+      try {
+        const parsed = JSON.parse(editingDraftText);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          throw new Error("invalid");
+        }
+        fields = parsed as Record<string, unknown>;
+      } catch {
+        setEditingDraftError(
+          t("aiAssistant.page.agentWorkbench.drafts.invalidJson"),
+        );
+        return;
+      }
+      await runWorkbenchAction(`business-draft:${draft.id}:save`, async () => {
+        await aiApi.updateBusinessEditDraft(draft.id, { fields });
+        setEditingDraftId(null);
+        setEditingDraftText("");
+        setEditingDraftError(null);
+      });
+    },
+    [editingDraftText, runWorkbenchAction, t],
+  );
+
+  const openBusinessRecord = useCallback(
+    async (draft: AiBusinessEditDraftSummary & Record<string, any>) => {
+      if (!onOpenBusinessRecord) return;
+      await runWorkbenchAction(`business-draft:${draft.id}:open`, async () => {
+        await onOpenBusinessRecord(draft);
+      });
+    },
+    [onOpenBusinessRecord, runWorkbenchAction],
+  );
+
+  const copyBusinessDraftSummary = useCallback(
+    async (draft: AiBusinessEditDraftSummary & Record<string, any>) => {
+      const changes = getDraftFieldDiff(draft)
+        .map(
+          (change: any) =>
+            `${change.fieldLabel || change.field_path || change.fieldPath}: ${change.beforeValueSummary || change.before_value_summary || "-"} -> ${change.afterValueSummary || change.after_value_summary || "-"}`,
+        )
+        .join("\n");
+      await navigator.clipboard?.writeText(
+        [
+          `${draft.action_id || draft.actionId} ${draft.status}`,
+          draft.metadata?.impactSummary,
+          changes,
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      );
+    },
+    [],
+  );
+
   const activeRun =
     snapshot.runs.find(
       (run) => !isTerminalAgentRunStatus(String(run.status)),
@@ -658,6 +976,7 @@ const AgentWorkbenchPanel = ({
     : [];
   const showRunPanel = activeTab === "chat" || activeTab === "runs";
   const showApprovalPanel = activeTab === "chat" || activeTab === "runs";
+  const showDraftPanel = activeTab === "drafts";
   const showWorkflowPanel = activeTab === "workflows";
   const showMemoryPanel = activeTab === "memory";
 
@@ -672,20 +991,26 @@ const AgentWorkbenchPanel = ({
           <p>{t("aiAssistant.page.agentWorkbench.subtitle")}</p>
         </div>
         <div className="ai-agent-workbench__tabs" role="tablist">
-          {(["chat", "runs", "workflows", "memory"] as AgentWorkbenchTab[]).map(
-            (tab) => (
-              <button
-                key={tab}
-                type="button"
-                className={activeTab === tab ? "is-active" : ""}
-                onClick={() => setActiveTab(tab)}
-                role="tab"
-                aria-selected={activeTab === tab}
-              >
-                {t(`aiAssistant.page.agentWorkbench.tabs.${tab}`)}
-              </button>
-            ),
-          )}
+          {(
+            [
+              "chat",
+              "runs",
+              "drafts",
+              "workflows",
+              "memory",
+            ] as AgentWorkbenchTab[]
+          ).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              className={activeTab === tab ? "is-active" : ""}
+              onClick={() => setActiveTab(tab)}
+              role="tab"
+              aria-selected={activeTab === tab}
+            >
+              {t(`aiAssistant.page.agentWorkbench.tabs.${tab}`)}
+            </button>
+          ))}
           <button
             type="button"
             onClick={() => void loadSnapshot()}
@@ -1019,6 +1344,360 @@ const AgentWorkbenchPanel = ({
             ) : (
               <p className="ai-agent-workbench__empty">
                 {t("aiAssistant.page.agentWorkbench.approvals.empty")}
+              </p>
+            )}
+          </article>
+        ) : null}
+
+        {showDraftPanel ? (
+          <article className="ai-agent-workbench__panel ai-agent-workbench__panel--wide">
+            <div className="ai-agent-workbench__panel-title">
+              <strong>
+                {t("aiAssistant.page.agentWorkbench.drafts.title")}
+              </strong>
+              <span>{snapshot.drafts.length}</span>
+              {snapshot.drafts.some(
+                (draft) =>
+                  !["applied", "rejected", "cancelled"].includes(
+                    String(draft.status),
+                  ),
+              ) ? (
+                <button
+                  type="button"
+                  disabled={actionId === "business-draft:reject-all"}
+                  onClick={() => void rejectAllVisibleBusinessDrafts()}
+                >
+                  {t("aiAssistant.page.agentWorkbench.actions.rejectAll")}
+                </button>
+              ) : null}
+            </div>
+            <div
+              className="ai-agent-workbench__draft-filters"
+              aria-label={t("aiAssistant.page.agentWorkbench.drafts.filters")}
+            >
+              <select
+                value={draftFilters.status}
+                aria-label={t(
+                  "aiAssistant.page.agentWorkbench.drafts.filterStatus",
+                )}
+                onChange={(event) =>
+                  setDraftFilters((current) => ({
+                    ...current,
+                    status: event.target.value as DraftFilterState["status"],
+                  }))
+                }
+              >
+                <option value="">
+                  {t("aiAssistant.page.agentWorkbench.drafts.allStatuses")}
+                </option>
+                {BUSINESS_EDIT_DRAFT_STATUS_OPTIONS.map((status) => (
+                  <option key={status} value={status}>
+                    {t(
+                      `aiAssistant.page.agentWorkbench.draftStatus.${status}`,
+                      { defaultValue: status },
+                    )}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={draftFilters.entityType}
+                aria-label={t(
+                  "aiAssistant.page.agentWorkbench.drafts.filterEntity",
+                )}
+                onChange={(event) =>
+                  setDraftFilters((current) => ({
+                    ...current,
+                    entityType: event.target.value,
+                  }))
+                }
+              >
+                <option value="">
+                  {t("aiAssistant.page.agentWorkbench.drafts.allEntities")}
+                </option>
+                {BUSINESS_EDIT_ENTITY_TYPE_OPTIONS.map((entityType) => (
+                  <option key={entityType} value={entityType}>
+                    {t(
+                      `aiAssistant.page.agentWorkbench.entityTypes.${entityType}`,
+                      { defaultValue: entityType },
+                    )}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={draftFilters.createdRange}
+                aria-label={t(
+                  "aiAssistant.page.agentWorkbench.drafts.filterCreated",
+                )}
+                onChange={(event) =>
+                  setDraftFilters((current) => ({
+                    ...current,
+                    createdRange: event.target
+                      .value as DraftFilterState["createdRange"],
+                  }))
+                }
+              >
+                <option value="">
+                  {t("aiAssistant.page.agentWorkbench.drafts.allCreatedRanges")}
+                </option>
+                {BUSINESS_EDIT_CREATED_RANGE_OPTIONS.map((range) => (
+                  <option key={range} value={range}>
+                    {t(
+                      `aiAssistant.page.agentWorkbench.createdRanges.${range}`,
+                    )}
+                  </option>
+                ))}
+              </select>
+              <input
+                value={draftFilters.runId}
+                aria-label={t(
+                  "aiAssistant.page.agentWorkbench.drafts.filterRun",
+                )}
+                placeholder={t(
+                  "aiAssistant.page.agentWorkbench.drafts.runPlaceholder",
+                )}
+                onChange={(event) =>
+                  setDraftFilters((current) => ({
+                    ...current,
+                    runId: event.target.value,
+                  }))
+                }
+              />
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={() => void loadSnapshot({ silent: true })}
+              >
+                {t("aiAssistant.page.agentWorkbench.actions.refresh")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDraftFilters(EMPTY_DRAFT_FILTERS)}
+              >
+                {t("aiAssistant.page.agentWorkbench.actions.resetFilters")}
+              </button>
+            </div>
+            {snapshot.drafts.length ? (
+              <div className="ai-agent-workbench__list ai-agent-workbench__draft-list">
+                {snapshot.drafts.map((draft) => {
+                  const changes = getDraftFieldDiff(draft);
+                  const issues = getDraftValidationIssues(draft);
+                  const actionLabel =
+                    draft.action_id || draft.actionId || draft.entity_type;
+                  return (
+                    <div
+                      key={draft.id}
+                      className="ai-agent-workbench__list-row ai-agent-workbench__draft-row"
+                    >
+                      <div className="ai-agent-workbench__draft-main">
+                        <span>{actionLabel}</span>
+                        <small>
+                          {draft.entity_type || draft.entityType || "-"}
+                          {draft.entity_id || draft.entityId
+                            ? ` · ${draft.entity_id || draft.entityId}`
+                            : ""}
+                        </small>
+                        {changes.length ? (
+                          <div className="ai-agent-workbench__draft-diff">
+                            {changes.slice(0, 4).map((change: any) => (
+                              <p
+                                key={
+                                  change.fieldPath ||
+                                  change.field_path ||
+                                  change.fieldLabel
+                                }
+                              >
+                                <strong>
+                                  {change.fieldLabel ||
+                                    change.field_label ||
+                                    change.fieldPath ||
+                                    change.field_path}
+                                </strong>
+                                <span>
+                                  {change.beforeValueSummary ||
+                                    change.before_value_summary ||
+                                    "-"}
+                                </span>
+                                <em>-&gt;</em>
+                                <span>
+                                  {change.afterValueSummary ||
+                                    change.after_value_summary ||
+                                    "-"}
+                                </span>
+                              </p>
+                            ))}
+                          </div>
+                        ) : null}
+                        {issues.length ? (
+                          <small className="ai-agent-workbench__draft-issues">
+                            {issues
+                              .slice(0, 2)
+                              .map((item: any) => item.message || item.code)
+                              .join(" · ")}
+                          </small>
+                        ) : null}
+                        {editingDraftId === draft.id ? (
+                          <div className="ai-agent-workbench__draft-editor">
+                            <textarea
+                              value={editingDraftText}
+                              onChange={(event) => {
+                                setEditingDraftText(event.target.value);
+                                setEditingDraftError(null);
+                              }}
+                              aria-label={t(
+                                "aiAssistant.page.agentWorkbench.drafts.editFields",
+                              )}
+                            />
+                            {editingDraftError ? (
+                              <small className="ai-agent-workbench__draft-issues">
+                                {editingDraftError}
+                              </small>
+                            ) : null}
+                            <div className="ai-agent-workbench__row-actions">
+                              <button
+                                type="button"
+                                disabled={
+                                  actionId === `business-draft:${draft.id}:save`
+                                }
+                                onClick={() =>
+                                  void saveBusinessDraftEdits(draft)
+                                }
+                              >
+                                {t(
+                                  "aiAssistant.page.agentWorkbench.actions.saveDraft",
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingDraftId(null);
+                                  setEditingDraftText("");
+                                  setEditingDraftError(null);
+                                }}
+                              >
+                                {t(
+                                  "aiAssistant.page.agentWorkbench.actions.cancel",
+                                )}
+                              </button>
+                            </div>
+                          </div>
+                        ) : null}
+                      </div>
+                      <div className="ai-agent-workbench__row-actions">
+                        <em
+                          className={`ai-agent-status ${getDraftStatusTone(String(draft.status))}`}
+                        >
+                          {t(
+                            `aiAssistant.page.agentWorkbench.draftStatus.${draft.status}`,
+                            { defaultValue: draft.status },
+                          )}
+                        </em>
+                        <button
+                          type="button"
+                          disabled={
+                            actionId === `business-draft:${draft.id}:preview`
+                          }
+                          onClick={() => void previewBusinessDraft(draft)}
+                        >
+                          {t("aiAssistant.page.agentWorkbench.actions.preview")}
+                        </button>
+                        {!["applied", "rejected", "cancelled"].includes(
+                          String(draft.status),
+                        ) ? (
+                          <button
+                            type="button"
+                            disabled={
+                              actionId === `business-draft:${draft.id}:edit`
+                            }
+                            onClick={() => startEditingBusinessDraft(draft)}
+                          >
+                            {t(
+                              "aiAssistant.page.agentWorkbench.actions.modify",
+                            )}
+                          </button>
+                        ) : null}
+                        {draft.status !== "applied" ? (
+                          <button
+                            type="button"
+                            disabled={
+                              actionId === `business-draft:${draft.id}:apply` ||
+                              !draft.run_id
+                            }
+                            onClick={() =>
+                              void requestBusinessDraftApply(draft)
+                            }
+                          >
+                            {t(
+                              "aiAssistant.page.agentWorkbench.actions.applyDraft",
+                            )}
+                          </button>
+                        ) : null}
+                        {!["applied", "rejected", "cancelled"].includes(
+                          String(draft.status),
+                        ) ? (
+                          <button
+                            type="button"
+                            disabled={
+                              actionId === `business-draft:${draft.id}:reject`
+                            }
+                            onClick={() => void rejectBusinessDraft(draft)}
+                          >
+                            {t(
+                              "aiAssistant.page.agentWorkbench.actions.reject",
+                            )}
+                          </button>
+                        ) : null}
+                        {!["applied", "rejected", "cancelled"].includes(
+                          String(draft.status),
+                        ) ? (
+                          <button
+                            type="button"
+                            disabled={
+                              actionId === `business-draft:${draft.id}:cancel`
+                            }
+                            onClick={() => void cancelBusinessDraft(draft)}
+                          >
+                            {t(
+                              "aiAssistant.page.agentWorkbench.actions.cancelDraft",
+                            )}
+                          </button>
+                        ) : null}
+                        {onOpenBusinessRecord ? (
+                          <button
+                            type="button"
+                            disabled={
+                              actionId === `business-draft:${draft.id}:open`
+                            }
+                            onClick={() => void openBusinessRecord(draft)}
+                          >
+                            {t(
+                              "aiAssistant.page.agentWorkbench.actions.openRecord",
+                            )}
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          disabled={
+                            actionId === `business-draft:${draft.id}:copy`
+                          }
+                          onClick={() =>
+                            void runWorkbenchAction(
+                              `business-draft:${draft.id}:copy`,
+                              async () => {
+                                await copyBusinessDraftSummary(draft);
+                              },
+                            )
+                          }
+                        >
+                          {t("aiAssistant.page.agentWorkbench.actions.copy")}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="ai-agent-workbench__empty">
+                {t("aiAssistant.page.agentWorkbench.drafts.empty")}
               </p>
             )}
           </article>
@@ -1580,6 +2259,9 @@ type AiAssistantWorkspaceViewProps = {
   onTriggerWorkflow?: (workflow: AiAgentWorkflow) => Promise<void> | void;
   onResumeRun?: (run: AiAgentRun) => Promise<void> | void;
   onOpenRunResult?: (run: AiAgentRun) => Promise<void> | void;
+  onOpenBusinessRecord?: (
+    draft: AiBusinessEditDraftSummary & Record<string, any>,
+  ) => Promise<void> | void;
   agentWorkbenchTab?: AgentWorkbenchTab | null;
   memoryScope?: AgentMemoryScope;
 };
@@ -1657,6 +2339,7 @@ export const AiAssistantWorkspaceView = ({
   onTriggerWorkflow,
   onResumeRun,
   onOpenRunResult,
+  onOpenBusinessRecord,
   agentWorkbenchTab = null,
   memoryScope,
 }: AiAssistantWorkspaceViewProps) => {
@@ -1842,6 +2525,7 @@ export const AiAssistantWorkspaceView = ({
             onTriggerWorkflow={onTriggerWorkflow}
             onResumeRun={onResumeRun}
             onOpenRunResult={onOpenRunResult}
+            onOpenBusinessRecord={onOpenBusinessRecord}
             memoryScope={memoryScope}
           />
         ) : hasMessages ? (
@@ -2330,348 +3014,349 @@ export const AiAssistantWorkspaceView = ({
 
       {!isWorkbenchMode ? (
         <div className="ai-assistant-bottom">
-        {onScrollThreadToBottom ? (
-          <button
-            type="button"
-            className={`ai-assistant-scroll-bottom${showScrollToBottom ? " is-visible" : ""}`}
-            tabIndex={showScrollToBottom ? 0 : -1}
-            aria-hidden={!showScrollToBottom}
-            onClick={() => void onScrollThreadToBottom()}
-            aria-label={t("aiAssistant.chat.actions.scrollBottom")}
+          {onScrollThreadToBottom ? (
+            <button
+              type="button"
+              className={`ai-assistant-scroll-bottom${showScrollToBottom ? " is-visible" : ""}`}
+              tabIndex={showScrollToBottom ? 0 : -1}
+              aria-hidden={!showScrollToBottom}
+              onClick={() => void onScrollThreadToBottom()}
+              aria-label={t("aiAssistant.chat.actions.scrollBottom")}
+            >
+              <ArrowDownOutlined />
+            </button>
+          ) : null}
+
+          <section
+            className="ai-assistant-composer"
+            aria-label={
+              isTranslationMode
+                ? t("translationAgent.chat.composerLabel")
+                : t("aiAssistant.page.composer.label")
+            }
           >
-            <ArrowDownOutlined />
-          </button>
-        ) : null}
-
-        <section
-          className="ai-assistant-composer"
-          aria-label={
-            isTranslationMode
-              ? t("translationAgent.chat.composerLabel")
-              : t("aiAssistant.page.composer.label")
-          }
-        >
-          <input
-            ref={attachmentInputRef as RefObject<HTMLInputElement>}
-            className="ai-assistant-composer__file-input"
-            type="file"
-            accept="image/*"
-            multiple
-            disabled={isComposerDisabled}
-            onChange={onAttachmentInputChange}
-          />
-          {quotedMessage && canUseQuote ? (
-            <div className="ai-assistant-composer__quote">
-              <span className="ai-assistant-composer__quote-icon">
-                <RollbackOutlined />
-              </span>
-              <span className="ai-assistant-composer__quote-copy">
-                “{getQuoteSnippet(quotedMessage.content, 72)}”
-              </span>
-              <button
-                type="button"
-                className="ai-assistant-composer__quote-remove"
-                onClick={onClearQuote}
-                aria-label={t("common.actions.close")}
-              >
-                <CloseOutlined />
-              </button>
-            </div>
-          ) : null}
-          {pendingImageAttachments.length > 0 ? (
-            <div
-              className="ai-assistant-composer__attachments"
-              aria-label={t("aiAssistant.page.composer.attachmentsLabel")}
-            >
-              {pendingImageAttachments.map((attachment) => {
-                const viewerItem: AiImageViewerItem = {
-                  key: `pending:${attachment.id}`,
-                  src: attachment.previewUrl,
-                  alt: attachment.fileName,
-                  fileName: attachment.fileName,
-                  mimeType: attachment.mimeType,
-                  source: "pending",
-                  pendingAttachmentId: attachment.id,
-                };
-                const attachmentMenuItems = [
-                  onCopyViewerImage
-                    ? {
-                        key: "copyImage",
-                        icon: <CopyOutlined />,
-                        label: t("aiAssistant.chat.actions.copyImage"),
-                        onClick: () => void onCopyViewerImage(viewerItem),
-                      }
-                    : null,
-                  onEditViewerImage
-                    ? {
-                        key: "editImage",
-                        icon: <EditOutlined />,
-                        label: t("aiAssistant.chat.actions.editImage"),
-                        onClick: () => onEditViewerImage(viewerItem),
-                      }
-                    : null,
-                  {
-                    type: "divider" as const,
-                  },
-                  onDeleteViewerImage
-                    ? {
-                        key: "deleteImage",
-                        danger: true,
-                        icon: <DeleteOutlined />,
-                        label: t("aiAssistant.chat.actions.deleteImage"),
-                        onClick: () => void onDeleteViewerImage(viewerItem),
-                      }
-                    : null,
-                ].filter(Boolean);
-                const attachmentPreview = (
-                  <div
-                    key={attachment.id}
-                    className="ai-assistant-composer__attachment"
-                  >
-                    <button
-                      type="button"
-                      className="ai-assistant-composer__attachment-preview"
-                      onClick={() => onImagePreview(viewerItem)}
-                      aria-label={attachment.fileName}
-                    >
-                      <img
-                        src={attachment.previewUrl}
-                        alt={attachment.fileName}
-                      />
-                    </button>
-                    <button
-                      type="button"
-                      className="ai-assistant-composer__attachment-copy"
-                      onClick={() => onImagePreview(viewerItem)}
-                      aria-label={attachment.fileName}
-                    >
-                      <strong>{attachment.fileName}</strong>
-                      <small>{formatAttachmentSize(attachment.size)}</small>
-                    </button>
-                    <button
-                      type="button"
-                      className="ai-assistant-composer__attachment-remove"
-                      onClick={() =>
-                        onRemovePendingImageAttachment(attachment.id)
-                      }
-                      aria-label={t("aiAssistant.chat.removeAttachment")}
-                    >
-                      <CloseOutlined />
-                    </button>
-                  </div>
-                );
-
-                return attachmentMenuItems.length > 1 ? (
-                  <Dropdown
-                    key={attachment.id}
-                    trigger={["contextMenu"]}
-                    menu={{ items: attachmentMenuItems }}
-                  >
-                    {attachmentPreview}
-                  </Dropdown>
-                ) : (
-                  attachmentPreview
-                );
-              })}
-            </div>
-          ) : null}
-          {onPasteFromClipboard ? (
-            <Dropdown
-              trigger={["contextMenu"]}
-              menu={{
-                items: [
-                  {
-                    key: "paste",
-                    icon: <CopyOutlined />,
-                    label: t("common.actions.paste"),
-                    onClick: () => void onPasteFromClipboard(),
-                  },
-                ],
-              }}
-            >
-              {composerField}
-            </Dropdown>
-          ) : (
-            composerField
-          )}
-
-          <div className="ai-assistant-composer__footer">
-            <div className="ai-assistant-composer__tools">
-              {[
-                {
-                  key: "attach",
-                  icon: <PaperClipOutlined />,
-                },
-                ...(!isTranslationMode
-                  ? [
-                      {
-                        key: "tools",
-                        icon: <ToolOutlined />,
-                      },
-                      {
-                        key: "magic",
-                        icon: <ThunderboltOutlined />,
-                      },
-                      {
-                        key: "background",
-                        icon: <MessageOutlined />,
-                      },
-                      {
-                        key: "ideas",
-                        icon: <BulbOutlined />,
-                      },
-                    ]
-                  : []),
-              ].map((item) => (
-                <Tooltip
-                  key={item.key}
-                  title={t(`aiAssistant.page.composer.tools.${item.key}`)}
-                >
-                  <button
-                    type="button"
-                    className="ai-assistant-composer__tool"
-                    disabled={isComposerDisabled}
-                    onClick={
-                      item.key === "attach"
-                        ? () => attachmentInputRef.current?.click()
-                        : item.key === "background" && onSubmitBackgroundRun
-                          ? () => void onSubmitBackgroundRun()
-                          : undefined
-                    }
-                    aria-label={t(
-                      `aiAssistant.page.composer.tools.${item.key}`,
-                    )}
-                  >
-                    {item.icon}
-                  </button>
-                </Tooltip>
-              ))}
-            </div>
-
-            {!isTranslationMode && !managedGeneralMode ? (
-              <div className="ai-assistant-model-strip">
-                <Select
-                  className="ai-assistant-model-strip__select ai-assistant-model-strip__select--model"
-                  value={selectedModelValue}
-                  showSearch
-                  optionLabelProp="label"
-                  popupMatchSelectWidth={false}
-                  options={modelOptions}
-                  classNames={{
-                    popup: { root: "ai-assistant-model-dropdown" },
-                  }}
-                  filterOption={(input, option) => {
-                    const keyword = input.toLowerCase();
-                    const searchLabel = String(
-                      (option as { searchLabel?: string })?.searchLabel || "",
-                    ).toLowerCase();
-                    const label = String(option?.label || "").toLowerCase();
-                    const providerName = String(
-                      (option as { providerName?: string })?.providerName || "",
-                    ).toLowerCase();
-                    return (
-                      searchLabel.includes(keyword) ||
-                      label.includes(keyword) ||
-                      providerName.includes(keyword)
-                    );
-                  }}
-                  disabled={isComposerDisabled}
-                  onChange={(_, option) => {
-                    const selectedOption = Array.isArray(option)
-                      ? option[0]
-                      : option;
-                    const typedOption =
-                      selectedOption as unknown as AiAssistantModelOption;
-                    const nextProviderId = typedOption?.providerId;
-                    const nextModel = typedOption?.model;
-
-                    if (!nextProviderId || !nextModel) return;
-                    onModelChange(nextProviderId, nextModel);
-                  }}
-                />
-              </div>
-            ) : isTranslationMode ? (
-              <div className="ai-assistant-model-strip ai-assistant-language-strip">
-                <span
-                  className="ai-assistant-model-strip__icon"
-                  aria-hidden="true"
-                >
-                  <TranslationOutlined />
+            <input
+              ref={attachmentInputRef as RefObject<HTMLInputElement>}
+              className="ai-assistant-composer__file-input"
+              type="file"
+              accept="image/*"
+              multiple
+              disabled={isComposerDisabled}
+              onChange={onAttachmentInputChange}
+            />
+            {quotedMessage && canUseQuote ? (
+              <div className="ai-assistant-composer__quote">
+                <span className="ai-assistant-composer__quote-icon">
+                  <RollbackOutlined />
                 </span>
-                <Select
-                  className="ai-assistant-model-strip__select ai-assistant-model-strip__select--model"
-                  value={translationTargetLanguage}
-                  optionLabelProp="label"
-                  popupMatchSelectWidth={false}
-                  options={targetLanguageOptions}
-                  classNames={{
-                    popup: { root: "ai-assistant-model-dropdown" },
-                  }}
-                  aria-label={t("translationAgent.targetLanguage")}
-                  onChange={(value) => {
-                    onTranslationTargetChange(
-                      value as TranslationTargetLanguage,
-                    );
-                  }}
-                  disabled={isComposerDisabled}
-                />
+                <span className="ai-assistant-composer__quote-copy">
+                  “{getQuoteSnippet(quotedMessage.content, 72)}”
+                </span>
+                <button
+                  type="button"
+                  className="ai-assistant-composer__quote-remove"
+                  onClick={onClearQuote}
+                  aria-label={t("common.actions.close")}
+                >
+                  <CloseOutlined />
+                </button>
               </div>
             ) : null}
-
-            {managedGeneralMode && quotaItems.length > 0 ? (
+            {pendingImageAttachments.length > 0 ? (
               <div
-                className="ai-assistant-quota-strip"
-                aria-label={t("aiAssistant.quota.label")}
+                className="ai-assistant-composer__attachments"
+                aria-label={t("aiAssistant.page.composer.attachmentsLabel")}
               >
-                {quotaItems.map((quota) => (
-                  <span
-                    key={quota.key}
-                    className={`ai-assistant-quota-chip${
-                      quota.remaining <= 0 ? " is-empty" : ""
-                    }`}
+                {pendingImageAttachments.map((attachment) => {
+                  const viewerItem: AiImageViewerItem = {
+                    key: `pending:${attachment.id}`,
+                    src: attachment.previewUrl,
+                    alt: attachment.fileName,
+                    fileName: attachment.fileName,
+                    mimeType: attachment.mimeType,
+                    source: "pending",
+                    pendingAttachmentId: attachment.id,
+                  };
+                  const attachmentMenuItems = [
+                    onCopyViewerImage
+                      ? {
+                          key: "copyImage",
+                          icon: <CopyOutlined />,
+                          label: t("aiAssistant.chat.actions.copyImage"),
+                          onClick: () => void onCopyViewerImage(viewerItem),
+                        }
+                      : null,
+                    onEditViewerImage
+                      ? {
+                          key: "editImage",
+                          icon: <EditOutlined />,
+                          label: t("aiAssistant.chat.actions.editImage"),
+                          onClick: () => onEditViewerImage(viewerItem),
+                        }
+                      : null,
+                    {
+                      type: "divider" as const,
+                    },
+                    onDeleteViewerImage
+                      ? {
+                          key: "deleteImage",
+                          danger: true,
+                          icon: <DeleteOutlined />,
+                          label: t("aiAssistant.chat.actions.deleteImage"),
+                          onClick: () => void onDeleteViewerImage(viewerItem),
+                        }
+                      : null,
+                  ].filter(Boolean);
+                  const attachmentPreview = (
+                    <div
+                      key={attachment.id}
+                      className="ai-assistant-composer__attachment"
+                    >
+                      <button
+                        type="button"
+                        className="ai-assistant-composer__attachment-preview"
+                        onClick={() => onImagePreview(viewerItem)}
+                        aria-label={attachment.fileName}
+                      >
+                        <img
+                          src={attachment.previewUrl}
+                          alt={attachment.fileName}
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        className="ai-assistant-composer__attachment-copy"
+                        onClick={() => onImagePreview(viewerItem)}
+                        aria-label={attachment.fileName}
+                      >
+                        <strong>{attachment.fileName}</strong>
+                        <small>{formatAttachmentSize(attachment.size)}</small>
+                      </button>
+                      <button
+                        type="button"
+                        className="ai-assistant-composer__attachment-remove"
+                        onClick={() =>
+                          onRemovePendingImageAttachment(attachment.id)
+                        }
+                        aria-label={t("aiAssistant.chat.removeAttachment")}
+                      >
+                        <CloseOutlined />
+                      </button>
+                    </div>
+                  );
+
+                  return attachmentMenuItems.length > 1 ? (
+                    <Dropdown
+                      key={attachment.id}
+                      trigger={["contextMenu"]}
+                      menu={{ items: attachmentMenuItems }}
+                    >
+                      {attachmentPreview}
+                    </Dropdown>
+                  ) : (
+                    attachmentPreview
+                  );
+                })}
+              </div>
+            ) : null}
+            {onPasteFromClipboard ? (
+              <Dropdown
+                trigger={["contextMenu"]}
+                menu={{
+                  items: [
+                    {
+                      key: "paste",
+                      icon: <CopyOutlined />,
+                      label: t("common.actions.paste"),
+                      onClick: () => void onPasteFromClipboard(),
+                    },
+                  ],
+                }}
+              >
+                {composerField}
+              </Dropdown>
+            ) : (
+              composerField
+            )}
+
+            <div className="ai-assistant-composer__footer">
+              <div className="ai-assistant-composer__tools">
+                {[
+                  {
+                    key: "attach",
+                    icon: <PaperClipOutlined />,
+                  },
+                  ...(!isTranslationMode
+                    ? [
+                        {
+                          key: "tools",
+                          icon: <ToolOutlined />,
+                        },
+                        {
+                          key: "magic",
+                          icon: <ThunderboltOutlined />,
+                        },
+                        {
+                          key: "background",
+                          icon: <MessageOutlined />,
+                        },
+                        {
+                          key: "ideas",
+                          icon: <BulbOutlined />,
+                        },
+                      ]
+                    : []),
+                ].map((item) => (
+                  <Tooltip
+                    key={item.key}
+                    title={t(`aiAssistant.page.composer.tools.${item.key}`)}
                   >
-                    <span>{quota.label}</span>
-                    <strong>
-                      {quota.remaining}/{quota.limit}
-                    </strong>
-                  </span>
+                    <button
+                      type="button"
+                      className="ai-assistant-composer__tool"
+                      disabled={isComposerDisabled}
+                      onClick={
+                        item.key === "attach"
+                          ? () => attachmentInputRef.current?.click()
+                          : item.key === "background" && onSubmitBackgroundRun
+                            ? () => void onSubmitBackgroundRun()
+                            : undefined
+                      }
+                      aria-label={t(
+                        `aiAssistant.page.composer.tools.${item.key}`,
+                      )}
+                    >
+                      {item.icon}
+                    </button>
+                  </Tooltip>
                 ))}
               </div>
-            ) : null}
 
-            <div className="ai-assistant-composer__actions">
-              {currentStreamingStatus === "streaming" ||
-              currentStreamingStatus === "image" ? (
-                <button
-                  type="button"
-                  className="ai-assistant-composer__send is-danger"
-                  disabled={isComposerDisabled}
-                  onClick={() => void onStopStream()}
-                  aria-label={t("common.actions.stop")}
-                >
-                  <StopOutlined />
-                  <span>{t("common.actions.stop")}</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="ai-assistant-composer__send ai-assistant-composer__send--submit"
-                  disabled={isComposerDisabled}
-                  onClick={() => void onSubmitPrompt()}
-                  aria-label={
-                    isTranslationMode
-                      ? t("translationAgent.actions.translate")
-                      : t("common.actions.send")
-                  }
-                >
-                  <span className="ai-assistant-composer__send-core">
-                    <UpOutlined />
+              {!isTranslationMode && !managedGeneralMode ? (
+                <div className="ai-assistant-model-strip">
+                  <Select
+                    className="ai-assistant-model-strip__select ai-assistant-model-strip__select--model"
+                    value={selectedModelValue}
+                    showSearch
+                    optionLabelProp="label"
+                    popupMatchSelectWidth={false}
+                    options={modelOptions}
+                    classNames={{
+                      popup: { root: "ai-assistant-model-dropdown" },
+                    }}
+                    filterOption={(input, option) => {
+                      const keyword = input.toLowerCase();
+                      const searchLabel = String(
+                        (option as { searchLabel?: string })?.searchLabel || "",
+                      ).toLowerCase();
+                      const label = String(option?.label || "").toLowerCase();
+                      const providerName = String(
+                        (option as { providerName?: string })?.providerName ||
+                          "",
+                      ).toLowerCase();
+                      return (
+                        searchLabel.includes(keyword) ||
+                        label.includes(keyword) ||
+                        providerName.includes(keyword)
+                      );
+                    }}
+                    disabled={isComposerDisabled}
+                    onChange={(_, option) => {
+                      const selectedOption = Array.isArray(option)
+                        ? option[0]
+                        : option;
+                      const typedOption =
+                        selectedOption as unknown as AiAssistantModelOption;
+                      const nextProviderId = typedOption?.providerId;
+                      const nextModel = typedOption?.model;
+
+                      if (!nextProviderId || !nextModel) return;
+                      onModelChange(nextProviderId, nextModel);
+                    }}
+                  />
+                </div>
+              ) : isTranslationMode ? (
+                <div className="ai-assistant-model-strip ai-assistant-language-strip">
+                  <span
+                    className="ai-assistant-model-strip__icon"
+                    aria-hidden="true"
+                  >
+                    <TranslationOutlined />
                   </span>
-                </button>
-              )}
+                  <Select
+                    className="ai-assistant-model-strip__select ai-assistant-model-strip__select--model"
+                    value={translationTargetLanguage}
+                    optionLabelProp="label"
+                    popupMatchSelectWidth={false}
+                    options={targetLanguageOptions}
+                    classNames={{
+                      popup: { root: "ai-assistant-model-dropdown" },
+                    }}
+                    aria-label={t("translationAgent.targetLanguage")}
+                    onChange={(value) => {
+                      onTranslationTargetChange(
+                        value as TranslationTargetLanguage,
+                      );
+                    }}
+                    disabled={isComposerDisabled}
+                  />
+                </div>
+              ) : null}
+
+              {managedGeneralMode && quotaItems.length > 0 ? (
+                <div
+                  className="ai-assistant-quota-strip"
+                  aria-label={t("aiAssistant.quota.label")}
+                >
+                  {quotaItems.map((quota) => (
+                    <span
+                      key={quota.key}
+                      className={`ai-assistant-quota-chip${
+                        quota.remaining <= 0 ? " is-empty" : ""
+                      }`}
+                    >
+                      <span>{quota.label}</span>
+                      <strong>
+                        {quota.remaining}/{quota.limit}
+                      </strong>
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+
+              <div className="ai-assistant-composer__actions">
+                {currentStreamingStatus === "streaming" ||
+                currentStreamingStatus === "image" ? (
+                  <button
+                    type="button"
+                    className="ai-assistant-composer__send is-danger"
+                    disabled={isComposerDisabled}
+                    onClick={() => void onStopStream()}
+                    aria-label={t("common.actions.stop")}
+                  >
+                    <StopOutlined />
+                    <span>{t("common.actions.stop")}</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="ai-assistant-composer__send ai-assistant-composer__send--submit"
+                    disabled={isComposerDisabled}
+                    onClick={() => void onSubmitPrompt()}
+                    aria-label={
+                      isTranslationMode
+                        ? t("translationAgent.actions.translate")
+                        : t("common.actions.send")
+                    }
+                  >
+                    <span className="ai-assistant-composer__send-core">
+                      <UpOutlined />
+                    </span>
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
-        </section>
+          </section>
         </div>
       ) : null}
     </section>

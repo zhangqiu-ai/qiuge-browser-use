@@ -35,6 +35,10 @@ import {
   AiUsageRepository,
 } from "../ai/repositories";
 import { CloudToolRegistry } from "../ai/tools";
+import {
+  AiBusinessEditApplyService,
+  AiBusinessEditDraftService,
+} from "../ai/edit-actions";
 import { getStorageLayout } from "../utils/storagePaths";
 import {
   requiresAiToolApproval,
@@ -80,6 +84,8 @@ export class AiService {
   private agentWorkflows: AiAgentWorkflowRepository;
   private memory: AiMemoryRepository;
   private cloudTools: CloudToolRegistry;
+  private businessEditDrafts: AiBusinessEditDraftService;
+  private businessEditApply: AiBusinessEditApplyService;
 
   constructor(prisma: any) {
     this.prisma = prisma;
@@ -93,6 +99,8 @@ export class AiService {
     this.agentWorkflows = new AiAgentWorkflowRepository(prisma);
     this.memory = new AiMemoryRepository(prisma);
     this.cloudTools = new CloudToolRegistry(prisma);
+    this.businessEditDrafts = new AiBusinessEditDraftService(prisma);
+    this.businessEditApply = new AiBusinessEditApplyService(prisma);
   }
 
   getClient(): any {
@@ -398,6 +406,7 @@ export class AiService {
     metadata: Record<string, any>,
     tool: AiToolDefinition,
     toolCallId: string,
+    toolInput: Record<string, any> = {},
   ) {
     const runId = typeof metadata.runId === "string" ? metadata.runId : null;
     if (!runId) return null;
@@ -423,6 +432,11 @@ export class AiService {
       metadata: {
         localStepId:
           typeof metadata.stepId === "string" ? metadata.stepId : null,
+        businessEditDraftId:
+          tool.id === "applyBusinessEditDraft" &&
+          typeof toolInput.draftId === "string"
+            ? toolInput.draftId
+            : null,
         allowedApprovalScopes: tool.allowedApprovalScopes || ["once"],
         permissions: tool.permissions,
         moduleKeys: tool.moduleKeys || [],
@@ -481,6 +495,139 @@ export class AiService {
     return { data, count: data.length };
   }
 
+  async getEnabledBusinessEditModuleKeys() {
+    const rows = await this.prisma.system_module_state
+      .findMany({
+        where: { enabled: true },
+        select: { module_key: true },
+      })
+      .catch(() => []);
+    return rows.map((row: any) => row.module_key).filter(Boolean);
+  }
+
+  listBusinessEditActions(
+    context: {
+      permissions?: string[];
+      enabledModuleKeys?: string[];
+      isAdmin?: boolean;
+      isSuperuser?: boolean;
+    },
+    filters: {
+      entityType?: string;
+      operation?: string;
+      moduleKey?: string;
+    } = {},
+  ) {
+    return this.businessEditDrafts.listActions(context, filters);
+  }
+
+  getBusinessEditSchema(
+    actionId: string,
+    context: {
+      permissions?: string[];
+      enabledModuleKeys?: string[];
+      isAdmin?: boolean;
+      isSuperuser?: boolean;
+    },
+  ) {
+    return this.businessEditDrafts.getSchema(actionId, context);
+  }
+
+  async resolveBusinessEntity(
+    input: Record<string, any>,
+    context: {
+      permissions?: string[];
+      enabledModuleKeys?: string[];
+      isAdmin?: boolean;
+      isSuperuser?: boolean;
+    },
+  ) {
+    return await this.businessEditDrafts.resolveEntity(input as any, context);
+  }
+
+  async listBusinessEditDrafts(
+    userId: string,
+    filters: {
+      status?: string;
+      entity_type?: string;
+      run_id?: string;
+      created_from?: string;
+      created_to?: string;
+      limit?: number;
+    } = {},
+  ) {
+    return await this.businessEditDrafts.listDrafts(userId, filters);
+  }
+
+  async getBusinessEditDraft(userId: string, draftId: string) {
+    return await this.businessEditDrafts.getDraft(userId, draftId);
+  }
+
+  async prepareBusinessEditDraft(
+    userId: string,
+    input: Record<string, any>,
+    context: {
+      permissions?: string[];
+      enabledModuleKeys?: string[];
+      isAdmin?: boolean;
+      isSuperuser?: boolean;
+    },
+  ) {
+    return await this.businessEditDrafts.prepareDraft(userId, input, context);
+  }
+
+  async previewBusinessEditDraft(
+    userId: string,
+    draftId: string,
+    context: {
+      permissions?: string[];
+      enabledModuleKeys?: string[];
+      isAdmin?: boolean;
+      isSuperuser?: boolean;
+    },
+  ) {
+    return await this.businessEditDrafts.previewDraft(userId, draftId, context);
+  }
+
+  async updateBusinessEditDraft(
+    userId: string,
+    draftId: string,
+    input: Record<string, any>,
+    context: {
+      permissions?: string[];
+      enabledModuleKeys?: string[];
+      isAdmin?: boolean;
+      isSuperuser?: boolean;
+    },
+  ) {
+    return await this.businessEditDrafts.updateDraft(
+      userId,
+      draftId,
+      input,
+      context,
+    );
+  }
+
+  async applyBusinessEditDraft(
+    userId: string,
+    draftId: string,
+    input: Record<string, any>,
+    context: {
+      permissions?: string[];
+      enabledModuleKeys?: string[];
+      isAdmin?: boolean;
+      isSuperuser?: boolean;
+    },
+  ) {
+    return await this.businessEditApply.applyDraft(userId, draftId, {
+      ...context,
+      approvalId:
+        typeof input.approvalId === "string" ? input.approvalId : null,
+      idempotencyKey:
+        typeof input.idempotencyKey === "string" ? input.idempotencyKey : null,
+    });
+  }
+
   async callTool(
     userId: string,
     request: AiToolCallRequest,
@@ -521,9 +668,15 @@ export class AiService {
       const result = await this.cloudTools.callTool(request, {
         userId,
         permissions: context.permissions || [],
+        enabledModuleKeys: await this.getEnabledBusinessEditModuleKeys(),
         isAdmin: context.isAdmin,
         isSuperuser: context.isSuperuser,
         approved: Boolean(approval),
+        approvalId: approval?.id || null,
+        runId: typeof metadata.runId === "string" ? metadata.runId : null,
+        workflowId:
+          typeof metadata.workflowId === "string" ? metadata.workflowId : null,
+        toolCallId: toolCall.id,
       });
       if (result.status === "waiting_confirmation") {
         const approvalRecord = await this.createApprovalForToolCall(
@@ -531,6 +684,7 @@ export class AiService {
           metadata,
           tool,
           toolCall.id,
+          this.asRecord(request.input),
         );
         await this.toolCalls.updateByUser(userId, toolCall.id, {
           status: "waiting_confirmation",
