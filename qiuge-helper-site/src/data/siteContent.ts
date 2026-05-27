@@ -342,6 +342,18 @@ export const getQuickLinks = (): LinkCard[] => [
 
 export const getReleaseHighlights = () => [
   {
+    version: "0.3.22",
+    title: translate({
+      id: "site.release.v0322.title",
+      message: "文件助手支持建目录与上移投放，反馈窗口不再挡住操作",
+    }),
+    description: translate({
+      id: "site.release.v0322.description",
+      message:
+        "文件助手可直接新建目录，文件和文件夹也能拖到上一级目录，反馈窗口添加截图后底部操作区保持可见。",
+    }),
+  },
+  {
     version: "0.3.21",
     title: translate({
       id: "site.release.v0321.title",
