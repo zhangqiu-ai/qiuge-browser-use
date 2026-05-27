@@ -490,143 +490,147 @@ export const Feedback = () => {
         </header>
 
         <section className="feedback-window__form theme-page-panel">
-          <div className="feedback-window__grid">
-            <label className="feedback-field">
-              <span>{t("feedbackPage.fields.type")}</span>
-              <UiSelect
-                value={feedbackType}
-                options={feedbackTypeOptions}
-                onChange={(value) =>
-                  setFeedbackType(value as PublicFeedbackType)
-                }
-                ariaLabel={t("feedbackPage.fields.type")}
-                isDisabled={Boolean(submittedFeedback)}
-              />
-            </label>
+          <div className="feedback-window__body">
+            <div className="feedback-window__grid">
+              <label className="feedback-field">
+                <span>{t("feedbackPage.fields.type")}</span>
+                <UiSelect
+                  value={feedbackType}
+                  options={feedbackTypeOptions}
+                  onChange={(value) =>
+                    setFeedbackType(value as PublicFeedbackType)
+                  }
+                  ariaLabel={t("feedbackPage.fields.type")}
+                  isDisabled={Boolean(submittedFeedback)}
+                />
+              </label>
+
+              <label className="feedback-field">
+                <span>{t("feedbackPage.fields.contact")}</span>
+                <UiInput
+                  value={contact}
+                  onValueChange={setContact}
+                  placeholder={t("feedbackPage.placeholders.contact")}
+                  isDisabled={Boolean(submittedFeedback)}
+                />
+              </label>
+            </div>
 
             <label className="feedback-field">
-              <span>{t("feedbackPage.fields.contact")}</span>
+              <span>{t("feedbackPage.fields.title")}</span>
               <UiInput
-                value={contact}
-                onValueChange={setContact}
-                placeholder={t("feedbackPage.placeholders.contact")}
+                value={title}
+                maxLength={MAX_TITLE_LENGTH}
+                onValueChange={setTitle}
+                placeholder={t("feedbackPage.placeholders.title")}
+                isDisabled={Boolean(submittedFeedback)}
+                endContent={
+                  <span className="feedback-window__counter">
+                    {title.length}/{MAX_TITLE_LENGTH}
+                  </span>
+                }
+              />
+            </label>
+
+            <label className="feedback-field">
+              <span>{t("feedbackPage.fields.content")}</span>
+              <UiTextarea
+                minRows={5}
+                value={content}
+                onValueChange={setContent}
+                placeholder={t("feedbackPage.placeholders.content")}
                 isDisabled={Boolean(submittedFeedback)}
               />
             </label>
-          </div>
 
-          <label className="feedback-field">
-            <span>{t("feedbackPage.fields.title")}</span>
-            <UiInput
-              value={title}
-              maxLength={MAX_TITLE_LENGTH}
-              onValueChange={setTitle}
-              placeholder={t("feedbackPage.placeholders.title")}
-              isDisabled={Boolean(submittedFeedback)}
-              endContent={
-                <span className="feedback-window__counter">
-                  {title.length}/{MAX_TITLE_LENGTH}
+            <div className="feedback-attachments">
+              <div className="feedback-attachments__header">
+                <span>{t("feedbackPage.fields.attachments")}</span>
+                <span>
+                  {images.length}/{MAX_ATTACHMENT_COUNT} ·{" "}
+                  {formatFileSize(selectedSize)}
                 </span>
-              }
-            />
-          </label>
+              </div>
 
-          <label className="feedback-field">
-            <span>{t("feedbackPage.fields.content")}</span>
-            <UiTextarea
-              minRows={8}
-              value={content}
-              onValueChange={setContent}
-              placeholder={t("feedbackPage.placeholders.content")}
-              isDisabled={Boolean(submittedFeedback)}
-            />
-          </label>
-
-          <div className="feedback-attachments">
-            <div className="feedback-attachments__header">
-              <span>{t("feedbackPage.fields.attachments")}</span>
-              <span>
-                {images.length}/{MAX_ATTACHMENT_COUNT} ·{" "}
-                {formatFileSize(selectedSize)}
-              </span>
-            </div>
-
-            <Progress
-              aria-label={t("feedbackPage.fields.attachments")}
-              value={attachmentUsagePercent}
-              size="sm"
-              className="feedback-attachments__progress"
-            />
-
-            <div className="feedback-attachments__actions">
-              <UiButton
-                variant="bordered"
-                onPress={() => fileInputRef.current?.click()}
-                isDisabled={
-                  Boolean(submittedFeedback) ||
-                  images.length >= MAX_ATTACHMENT_COUNT
-                }
-              >
-                {t("feedbackPage.actions.addImage")}
-              </UiButton>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                multiple
-                hidden
-                onChange={(event) => void handleFileSelect(event)}
+              <Progress
+                aria-label={t("feedbackPage.fields.attachments")}
+                value={attachmentUsagePercent}
+                size="sm"
+                className="feedback-attachments__progress"
               />
+
+              <div className="feedback-attachments__actions">
+                <UiButton
+                  variant="bordered"
+                  onPress={() => fileInputRef.current?.click()}
+                  isDisabled={
+                    Boolean(submittedFeedback) ||
+                    images.length >= MAX_ATTACHMENT_COUNT
+                  }
+                >
+                  {t("feedbackPage.actions.addImage")}
+                </UiButton>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  multiple
+                  hidden
+                  onChange={(event) => void handleFileSelect(event)}
+                />
+              </div>
+
+              {images.length > 0 ? (
+                <div className="feedback-attachments__list">
+                  {images.map((image) => (
+                    <article key={image.id} className="feedback-image">
+                      <img src={image.previewUrl} alt={image.file.name} />
+                      <div className="feedback-image__meta">
+                        <strong>{image.file.name}</strong>
+                        <span>
+                          {formatFileSize(image.file.size)}
+                          {image.width && image.height
+                            ? ` · ${image.width}×${image.height}`
+                            : ""}
+                        </span>
+                        {image.uploaded ? (
+                          <span className="feedback-image__success">
+                            {t("feedbackPage.status.uploaded")}
+                          </span>
+                        ) : null}
+                        {image.error ? (
+                          <span className="feedback-image__error">
+                            {image.error}
+                          </span>
+                        ) : null}
+                      </div>
+                      {!submittedFeedback ? (
+                        <button
+                          type="button"
+                          className="feedback-image__remove"
+                          onClick={() => removeImage(image.id)}
+                        >
+                          {t("feedbackPage.actions.removeImage")}
+                        </button>
+                      ) : null}
+                    </article>
+                  ))}
+                </div>
+              ) : null}
             </div>
 
-            {images.length > 0 ? (
-              <div className="feedback-attachments__list">
-                {images.map((image) => (
-                  <article key={image.id} className="feedback-image">
-                    <img src={image.previewUrl} alt={image.file.name} />
-                    <div className="feedback-image__meta">
-                      <strong>{image.file.name}</strong>
-                      <span>
-                        {formatFileSize(image.file.size)}
-                        {image.width && image.height
-                          ? ` · ${image.width}×${image.height}`
-                          : ""}
-                      </span>
-                      {image.uploaded ? (
-                        <span className="feedback-image__success">
-                          {t("feedbackPage.status.uploaded")}
-                        </span>
-                      ) : null}
-                      {image.error ? (
-                        <span className="feedback-image__error">
-                          {image.error}
-                        </span>
-                      ) : null}
-                    </div>
-                    {!submittedFeedback ? (
-                      <button
-                        type="button"
-                        className="feedback-image__remove"
-                        onClick={() => removeImage(image.id)}
-                      >
-                        {t("feedbackPage.actions.removeImage")}
-                      </button>
-                    ) : null}
-                  </article>
-                ))}
+            {submitError ? (
+              <div className="feedback-window__alert is-error">
+                {submitError}
+              </div>
+            ) : null}
+
+            {statusMessage ? (
+              <div className="feedback-window__alert is-success">
+                {statusMessage}
               </div>
             ) : null}
           </div>
-
-          {submitError ? (
-            <div className="feedback-window__alert is-error">{submitError}</div>
-          ) : null}
-
-          {statusMessage ? (
-            <div className="feedback-window__alert is-success">
-              {statusMessage}
-            </div>
-          ) : null}
 
           <footer className="feedback-window__footer">
             {hasFailedImages && submittedFeedback ? (
