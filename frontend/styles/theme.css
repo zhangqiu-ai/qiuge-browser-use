@@ -7808,6 +7808,69 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   background: color-mix(in srgb, var(--surface-1) 100%, transparent);
 }
 
+.tools-proto-parent-drop {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  min-height: 82px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 12px;
+  padding: 18px 20px;
+  border: 1.5px dashed color-mix(in srgb, var(--border-strong) 48%, transparent);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--surface-2) 86%, var(--surface-1));
+  color: var(--text-primary);
+  transition:
+    border-color 160ms ease,
+    background-color 160ms ease,
+    transform 160ms ease;
+}
+
+.tools-proto-parent-drop.is-active {
+  border-color: color-mix(in srgb, var(--accent) 58%, var(--border-strong));
+  background: color-mix(in srgb, var(--accent) 11%, var(--surface-1));
+  transform: translateY(1px);
+}
+
+.tools-proto-parent-drop__icon {
+  width: 42px;
+  height: 42px;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface-1) 92%, transparent);
+  color: var(--text-primary);
+  font-size: 20px;
+}
+
+.tools-proto-parent-drop__text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tools-proto-parent-drop__text strong {
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.tools-proto-parent-drop__text small {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .tools-proto-selection-marquee {
   position: fixed;
   z-index: 12;
@@ -8973,7 +9036,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   top: 0;
   z-index: 1;
   text-align: left;
-  padding: 10px 10px;
+  padding: 10px;
   font-size: 11px;
   font-weight: 600;
   color: var(--text-secondary);

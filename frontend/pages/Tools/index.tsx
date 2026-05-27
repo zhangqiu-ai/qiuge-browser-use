@@ -1587,6 +1587,10 @@ export const Tools = () => {
   const [draggingFavoriteId, setDraggingFavoriteId] = useState<string | null>(
     null,
   );
+  const [parentDropDragSource, setParentDropDragSource] =
+    useState<FilePanelKey | null>(null);
+  const [activeParentDropTarget, setActiveParentDropTarget] =
+    useState<FilePanelKey | null>(null);
   const [favoriteDropTargetId, setFavoriteDropTargetId] = useState<
     string | null
   >(null);
@@ -5805,6 +5809,7 @@ export const Tools = () => {
           })),
         } satisfies InternalTransferDragPayload),
       );
+      setParentDropDragSource("local");
     },
     [selectedLocalEntries],
   );
@@ -5829,9 +5834,15 @@ export const Tools = () => {
           })),
         } satisfies InternalTransferDragPayload),
       );
+      setParentDropDragSource("remote");
     },
     [selectedRemoteEntries],
   );
+
+  const handleFilePanelDragEnd = useCallback(() => {
+    setParentDropDragSource(null);
+    setActiveParentDropTarget(null);
+  }, []);
 
   const handleLocalPanelDrop = useCallback(
     async (event: DragEvent<HTMLElement>) => {
@@ -5984,6 +5995,26 @@ export const Tools = () => {
       }
     },
     [enqueueDownloadEntries, enqueueUploadEntries, moveEntriesToDirectory],
+  );
+
+  const handleParentDirectoryDrop = useCallback(
+    async (
+      target: FilePanelKey,
+      parentPath: string,
+      event: DragEvent<HTMLDivElement>,
+    ) => {
+      const transferPayload = parseInternalTransferPayload(
+        event.dataTransfer.getData(INTERNAL_TRANSFER_ENTRY_MIME),
+      );
+      setParentDropDragSource(null);
+
+      if (!transferPayload || transferPayload.source !== target) {
+        return;
+      }
+
+      await moveEntriesToDirectory(target, transferPayload.entries, parentPath);
+    },
+    [moveEntriesToDirectory],
   );
 
   const handleRenameFavorite = useCallback(
@@ -7677,7 +7708,9 @@ export const Tools = () => {
     isDropActive = false,
     enableRowDrag = false,
     onRowDragStart,
+    onRowDragEnd,
     onRowDrop,
+    onParentDrop,
     headerActions,
     emptyState,
     emptyPathAction,
@@ -7719,9 +7752,14 @@ export const Tools = () => {
       entry: LocalEntry | RemoteEntry,
       event: DragEvent<HTMLTableRowElement>,
     ) => void;
+    onRowDragEnd?: () => void;
     onRowDrop?: (
       entry: LocalEntry | RemoteEntry,
       event: DragEvent<HTMLTableRowElement>,
+    ) => void;
+    onParentDrop?: (
+      parentPath: string,
+      event: DragEvent<HTMLDivElement>,
     ) => void;
     headerActions?: ReactNode;
     emptyState?: ReactNode;
@@ -7758,6 +7796,15 @@ export const Tools = () => {
     const isActivePanel = activePane === target;
     const currentSort = filePanelSort[target];
     const bodyRef = target === "local" ? localPanelBodyRef : remotePanelBodyRef;
+    const parentDirectoryPath = currentPath
+      ? getParentPath(currentPath, target)
+      : "";
+    const canDropToParent =
+      Boolean(onParentDrop) &&
+      Boolean(parentDirectoryPath) &&
+      parentDirectoryPath !== currentPath &&
+      parentDropDragSource === target;
+    const isParentDropActive = activeParentDropTarget === target;
 
     return (
       <section
@@ -7975,6 +8022,61 @@ export const Tools = () => {
           onMouseDown={(event) => beginDragSelection(target, event)}
           onContextMenu={onPanelContextMenu}
         >
+          {canDropToParent ? (
+            <div
+              className={`tools-proto-parent-drop ${
+                isParentDropActive ? "is-active" : ""
+              }`}
+              onMouseDown={(event) => event.stopPropagation()}
+              onDragOver={(event) => {
+                if (
+                  parentDropDragSource !== target ||
+                  !dataTransferHasType(
+                    event.dataTransfer,
+                    INTERNAL_TRANSFER_ENTRY_MIME,
+                  )
+                ) {
+                  return;
+                }
+                event.preventDefault();
+                event.stopPropagation();
+                event.dataTransfer.dropEffect = "move";
+                setActiveParentDropTarget(target);
+              }}
+              onDragLeave={(event) => {
+                if (
+                  event.currentTarget.contains(
+                    event.relatedTarget as Node | null,
+                  )
+                ) {
+                  return;
+                }
+                setActiveParentDropTarget((current) =>
+                  current === target ? null : current,
+                );
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                setActiveParentDropTarget(null);
+                onParentDrop?.(parentDirectoryPath, event);
+              }}
+            >
+              <span className="tools-proto-parent-drop__icon">
+                <ArrowUpOutlined />
+              </span>
+              <span className="tools-proto-parent-drop__text">
+                <strong>{t("tools.fileAssistant.parentDrop.title")}</strong>
+                <small title={parentDirectoryPath}>
+                  {t("tools.fileAssistant.parentDrop.description", {
+                    path:
+                      getPathLeafName(parentDirectoryPath) ||
+                      parentDirectoryPath,
+                  })}
+                </small>
+              </span>
+            </div>
+          ) : null}
           <table
             className="tools-proto-table"
             style={{ minWidth: `${tableMinWidth}px` }}
@@ -8084,6 +8186,7 @@ export const Tools = () => {
                       }
                       onRowDragStart?.(entry, event);
                     }}
+                    onDragEnd={() => onRowDragEnd?.()}
                     onDragOver={(event) => {
                       if (entry.kind !== "directory") return;
                       if (
@@ -9627,8 +9730,11 @@ export const Tools = () => {
               onRowDragStart: (entry, event) => {
                 handleLocalRowDragStart(entry as LocalEntry, event);
               },
+              onRowDragEnd: handleFilePanelDragEnd,
               onRowDrop: (entry, event) =>
                 void handleDirectoryRowDrop("local", entry, event),
+              onParentDrop: (parentPath, event) =>
+                void handleParentDirectoryDrop("local", parentPath, event),
             })}
             <div
               className={`tools-proto__favorites-resizer ${
@@ -9754,8 +9860,11 @@ export const Tools = () => {
               onRowDragStart: (entry, event) => {
                 handleLocalRowDragStart(entry as LocalEntry, event);
               },
+              onRowDragEnd: handleFilePanelDragEnd,
               onRowDrop: (entry, event) =>
                 void handleDirectoryRowDrop("local", entry, event),
+              onParentDrop: (parentPath, event) =>
+                void handleParentDirectoryDrop("local", parentPath, event),
               entryDiffStates: lanFileDiffMaps.local,
               showDiffLegend: lanFileDiffMaps.hasComparableEntries,
             })}
@@ -9890,8 +9999,11 @@ export const Tools = () => {
               onRowDragStart: (entry, event) => {
                 handleRemoteRowDragStart(entry as RemoteEntry, event);
               },
+              onRowDragEnd: handleFilePanelDragEnd,
               onRowDrop: (entry, event) =>
                 void handleDirectoryRowDrop("remote", entry, event),
+              onParentDrop: (parentPath, event) =>
+                void handleParentDirectoryDrop("remote", parentPath, event),
               entryDiffStates: lanFileDiffMaps.remote,
               showDiffLegend: lanFileDiffMaps.hasComparableEntries,
             })}
