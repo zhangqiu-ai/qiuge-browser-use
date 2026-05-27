@@ -9834,9 +9834,9 @@ export const Tools = () => {
               },
               onPanelContextMenu: (event) =>
                 handlePanelContextMenu("local", event),
-              headerActions:
-                activeTool === "lan-assistant" ? (
-                  <>
+              headerActions: (
+                <>
+                  {activeTool === "lan-assistant" ? (
                     <button
                       type="button"
                       className="tools-proto-icon-button"
@@ -9845,16 +9845,17 @@ export const Tools = () => {
                     >
                       <CloudUploadOutlined />
                     </button>
-                    <button
-                      type="button"
-                      className="tools-proto-icon-button"
-                      title={t("tools.fileAssistant.actions.newLocalDirectory")}
-                      onClick={() => handleCreateDirectory("local")}
-                    >
-                      <PlusOutlined />
-                    </button>
-                  </>
-                ) : null,
+                  ) : null}
+                  <button
+                    type="button"
+                    className="tools-proto-icon-button"
+                    title={t("tools.fileAssistant.actions.newLocalDirectory")}
+                    onClick={() => handleCreateDirectory("local")}
+                  >
+                    <PlusOutlined />
+                  </button>
+                </>
+              ),
               isDropActive: isLocalFavoriteDropActive,
               enableRowDrag: true,
               onRowDragStart: (entry, event) => {
