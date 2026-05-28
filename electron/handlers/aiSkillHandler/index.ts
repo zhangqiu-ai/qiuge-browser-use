@@ -1,4 +1,16 @@
+import { BrowserWindow } from "electron";
+import config from "../../../config";
 import { localSkillRegistry, localSkillRunner } from "../../ai-runtime";
+
+const { aiKeys } = config.ipcKeys;
+
+const sendSkillStreamEvent = (
+  mainWindow: BrowserWindow,
+  streamId: string,
+  event: Record<string, any>,
+) => {
+  mainWindow.webContents.send(aiKeys.streamEvent, { streamId, event });
+};
 
 export const aiSkillHandler = {
   listDefinitions: async () => ({
@@ -6,10 +18,12 @@ export const aiSkillHandler = {
     skills: localSkillRegistry.listDefinitions(),
   }),
 
-  runSkill: async (request?: unknown) => {
-    void request;
+  runSkill: async (mainWindow: BrowserWindow, request?: unknown) => {
     try {
-      const result = await localSkillRunner.runSkill();
+      const result = await localSkillRunner.runSkill(
+        (request || {}) as any,
+        (streamId, event) => sendSkillStreamEvent(mainWindow, streamId, event),
+      );
       return { success: true, result };
     } catch (error: any) {
       return {

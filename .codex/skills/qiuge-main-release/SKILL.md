@@ -15,6 +15,8 @@ Do not silently merge unrelated branches. If the user wants a non-main change in
 
 If a local or remote branch contains commits newer than `main` and those changes should ship, create a GitHub PR from that branch to `main`, wait for required checks, merge the PR, update local `main` to `origin/main`, and only then prepare the release. Do not publish from an unreviewed local merge commit.
 
+Treat open remote GitHub PRs with `base=main` as a release gate. Before every release, inspect them explicitly. If any such PR should be part of the release, merge it into `main` first. Do not publish while relevant remote PRs remain open unless the user explicitly says they must stay out of this release.
+
 ## Preflight
 
 Run these before preparing a version:
@@ -57,6 +59,8 @@ git branch --no-merged main
 gh pr list --state open --repo zhangqiu-ai/qiuge-helper
 ```
 
+Pay special attention to remote open PRs that already target `main`. They are not just informational; they must be consciously resolved before release.
+
 For each branch that should ship:
 
 1. Push it to a remote branch if needed.
@@ -66,6 +70,8 @@ For each branch that should ship:
 5. Fetch and fast-forward local `main`.
 
 Do not include these branches by guessing. Mention them only when relevant and ask whether they should be merged before release.
+
+If the user has established the rule that remote PRs must merge before release, do not ask whether to ignore them. Merge the relevant PRs first, then continue the release flow.
 
 ## Prepare Release
 

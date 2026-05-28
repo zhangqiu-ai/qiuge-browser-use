@@ -75,3 +75,34 @@ export interface AiUsageUpdate {
   error?: string | null;
   metadata?: Record<string, any>;
 }
+
+export interface AiSkillRunCreate {
+  skill_id: string;
+  execution_mode?: "byok-local" | "managed-direct-unsafe" | "managed-cloud";
+  status?: "reserved" | "started" | "completed" | "failed" | "cancelled";
+  input?: Record<string, any>;
+  output?: Record<string, any>;
+  error?: string | null;
+  metadata?: Record<string, any>;
+}
+
+export interface AiSkillRunUpdate {
+  status: "reserved" | "started" | "completed" | "failed" | "cancelled";
+  output?: Record<string, any>;
+  error?: string | null;
+  metadata?: Record<string, any>;
+}
+
+export type {
+  AiAgentApprovalCreate,
+  AiAgentApprovalDecision,
+  AiAgentRunCreate,
+  AiAgentRunUpdate,
+  AiAgentStepCreate,
+  AiAgentStepUpdate,
+  AiAgentWorkflowCreate,
+  AiAgentWorkflowRunCreate,
+  AiAgentWorkflowUpdate,
+  AiMemoryEntryCreate,
+  AiMemoryEntryUpdate,
+} from "../../../shared/ai";

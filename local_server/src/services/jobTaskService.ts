@@ -17,10 +17,17 @@ import logger from "../utils/logger";
 import type { MoldService } from "./moldService";
 import { getStorageLayout } from "../utils/storagePaths";
 
+type AiWorkflowEventEmitter = (
+  userId: string,
+  eventType: string,
+  payload: Record<string, any>,
+) => void | Promise<void>;
+
 export class JobTaskService {
   private prisma: any; // Use any to support extended client
   private userSettingService: any; // Added for storage path settings
   private moldService?: MoldService; // Added for mold version creation
+  private aiWorkflowEventEmitter: AiWorkflowEventEmitter | null = null;
 
   constructor(
     prisma: any,
@@ -34,6 +41,44 @@ export class JobTaskService {
 
   setUserSettingService(service: any) {
     this.userSettingService = service;
+  }
+
+  setAiWorkflowEventEmitter(emitter: AiWorkflowEventEmitter) {
+    this.aiWorkflowEventEmitter = emitter;
+  }
+
+  private emitAiWorkflowEvent(
+    userId: string | undefined,
+    eventType: string,
+    payload: Record<string, any>,
+  ) {
+    if (!userId || !this.aiWorkflowEventEmitter) return;
+    void Promise.resolve(
+      this.aiWorkflowEventEmitter(userId, eventType, payload),
+    ).catch((error) => {
+      logger.warn(
+        `[JobTaskService] Failed to emit AI workflow event ${eventType}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    });
+  }
+
+  private emitTaskStatusChanged(
+    userId: string | undefined,
+    before: any,
+    after: any,
+  ) {
+    if (!before || !after || before.status === after.status) return;
+    this.emitAiWorkflowEvent(userId, "task_status_changed", {
+      taskId: after.id,
+      title: after.title,
+      fromStatus: before.status,
+      toStatus: after.status,
+      assignedToId: after.assigned_to_id || null,
+      updatedAt: after.updated_at,
+      source: "job-task-service",
+    });
   }
 
   /**
@@ -289,6 +334,19 @@ export class JobTaskService {
   async update(id: string, data: JobTaskUpdate, currentUserId?: string) {
     const now = new Date();
     const userId = currentUserId || "system";
+    const shouldTrackStatus = "status" in data;
+    const previousTask = shouldTrackStatus
+      ? await this.prisma.job_task.findUnique({
+          where: { id },
+          select: {
+            id: true,
+            title: true,
+            status: true,
+            assigned_to_id: true,
+            updated_at: true,
+          },
+        })
+      : null;
 
     const updateData: any = {
       updated_at: now,
@@ -342,10 +400,12 @@ export class JobTaskService {
     if ("handover_user_id" in data)
       updateData.handover_user_id = data.handover_user_id || null;
 
-    return await this.prisma.job_task.update({
+    const updatedTask = await this.prisma.job_task.update({
       where: { id },
       data: updateData,
     });
+    this.emitTaskStatusChanged(currentUserId, previousTask, updatedTask);
+    return updatedTask;
   }
 
   async getById(id: string) {
@@ -800,9 +860,19 @@ export class JobTaskService {
     });
   }
 
-  async accept(id: string) {
+  async accept(id: string, currentUserId?: string) {
     const now = new Date();
-    return await this.prisma.job_task.update({
+    const previousTask = await this.prisma.job_task.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        title: true,
+        status: true,
+        assigned_to_id: true,
+        updated_at: true,
+      },
+    });
+    const updatedTask = await this.prisma.job_task.update({
       where: { id },
       data: {
         status: JobTaskStatus.IN_PROGRESS,
@@ -810,11 +880,23 @@ export class JobTaskService {
         updated_at: now,
       },
     });
+    this.emitTaskStatusChanged(currentUserId, previousTask, updatedTask);
+    return updatedTask;
   }
 
-  async complete(id: string) {
+  async complete(id: string, currentUserId?: string) {
     const now = new Date();
-    return await this.prisma.job_task.update({
+    const previousTask = await this.prisma.job_task.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        title: true,
+        status: true,
+        assigned_to_id: true,
+        updated_at: true,
+      },
+    });
+    const updatedTask = await this.prisma.job_task.update({
       where: { id },
       data: {
         status: JobTaskStatus.COMPLETED,
@@ -822,14 +904,28 @@ export class JobTaskService {
         updated_at: now,
       },
     });
+    this.emitTaskStatusChanged(currentUserId, previousTask, updatedTask);
+    return updatedTask;
   }
 
-  async archive(id: string) {
+  async archive(id: string, currentUserId?: string) {
     const now = new Date();
-    return await this.prisma.job_task.update({
+    const previousTask = await this.prisma.job_task.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        title: true,
+        status: true,
+        assigned_to_id: true,
+        updated_at: true,
+      },
+    });
+    const updatedTask = await this.prisma.job_task.update({
       where: { id },
       data: { status: JobTaskStatus.ARCHIVED, updated_at: now },
     });
+    this.emitTaskStatusChanged(currentUserId, previousTask, updatedTask);
+    return updatedTask;
   }
 
   async remove(id: string, currentUserId?: string) {

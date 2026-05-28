@@ -13,6 +13,41 @@ const createExtendedClient = (client: PrismaClient) => {
   return client.$extends(jsonExtension);
 };
 
+const requiredPrismaDelegates = [
+  "workspace_membership_cache",
+  "ai_agent_run",
+  "ai_agent_step",
+  "ai_agent_approval",
+  "ai_business_edit_draft",
+  "ai_business_edit_change",
+  "ai_business_edit_apply_log",
+  "ai_agent_workflow",
+  "ai_agent_workflow_run",
+  "ai_memory_entry",
+] as const;
+
+const assertRequiredDelegates = (client: PrismaClient): void => {
+  const clientRecord = client as Record<string, unknown>;
+  const missingDelegates = requiredPrismaDelegates.filter(
+    (delegateName) => typeof clientRecord[delegateName] === "undefined",
+  );
+
+  if (missingDelegates.length === 0) {
+    return;
+  }
+
+  const remediation =
+    process.env.NODE_ENV === "development"
+      ? "请先运行 `npm run db:generate`，再重启本地服务。"
+      : "请重新生成 Prisma Client 并重新构建当前应用。";
+
+  throw new Error(
+    `[Prisma] Generated client is out of date. Missing delegates: ${missingDelegates.join(
+      ", ",
+    )}. ${remediation}`,
+  );
+};
+
 // 定义全局类型以防止开发环境下热重载导致多次实例化
 const globalForPrisma = globalThis as unknown as {
   prisma: ExtendedPrismaClient | undefined;
@@ -185,6 +220,8 @@ export const getPrismaClient = (): ExtendedPrismaClient => {
         }
       : undefined, // 显式传 undefined 或空对象让 Prisma 使用默认配置（包括从 process.env 读取）
   );
+
+  assertRequiredDelegates(client);
 
   const extendedClient = createExtendedClient(client);
 

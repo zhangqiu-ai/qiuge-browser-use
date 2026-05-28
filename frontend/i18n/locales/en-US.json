@@ -122,6 +122,8 @@
     "navigationForward": "Forward",
     "navigationBackDisabled": "No page to go back to",
     "navigationForwardDisabled": "No page to go forward to",
+    "openDevTools": "Open DevTools",
+    "closeDevTools": "Close DevTools",
     "health": {
       "unknown": "Pending",
       "healthy": "Healthy",
@@ -285,6 +287,7 @@
           "newChat": "New Chat",
           "search": "Search conversations",
           "image": "Images",
+          "agentRuns": "AI Agents",
           "history": "View history",
           "plugins": "Plugins",
           "automations": "Automations"
@@ -332,6 +335,198 @@
           "description": "Spark ideas and support content creation"
         }
       },
+      "agentWorkbench": {
+        "title": "AI Agent Workspace",
+        "subtitle": "Review runs, approvals, drafts, and memory",
+        "tabs": {
+          "chat": "Chat",
+          "runs": "AI Agents",
+          "drafts": "Edit Drafts",
+          "workflows": "Workflows",
+          "memory": "Memory"
+        },
+        "running": {
+          "title": "Running",
+          "empty": "No active AI agent tasks",
+          "step": "Current: {{step}}",
+          "budget": "Steps {{used}}/{{total}}",
+          "resumePrompt": "Continue AI agent task: {{title}}\nGoal: {{goal}}",
+          "recent": "Recent runs",
+          "workspaceMismatch": "This AI agent task belongs to another workspace. Switch back to continue."
+        },
+        "approvals": {
+          "title": "Approval Center",
+          "empty": "No pending approvals"
+        },
+        "approvalModal": {
+          "title": "Confirmation Needed",
+          "description": "Only file edit or delete operations interrupt execution.",
+          "inputLabel": "Request",
+          "dismiss": "Handle Later",
+          "approved": "Allowed. The Agent will continue.",
+          "rejected": "Request rejected.",
+          "rejectedObservation": "The user rejected this tool call.",
+          "draftApplyMissing": "The approval record is missing its target draft.",
+          "failed": "Failed to process approval."
+        },
+        "plan": {
+          "title": "Execution Plan",
+          "count": "{{count}} steps",
+          "noTools": "No tools",
+          "needsApproval": "Approval"
+        },
+        "actions": {
+          "allowOnce": "Allow Once",
+          "allowRun": "Allow Run",
+          "allowWorkflow": "Allow Workflow",
+          "reject": "Reject",
+          "pause": "Pause",
+          "resume": "Resume",
+          "retrySafe": "Safe Retry",
+          "openResult": "Open Result",
+          "history": "History",
+          "run": "Run",
+          "preview": "Preview",
+          "modify": "Edit Draft",
+          "saveDraft": "Save Draft",
+          "cancel": "Cancel",
+          "cancelDraft": "Discard Draft",
+          "rejectAll": "Reject All",
+          "openRecord": "Open Record",
+          "applyDraft": "Apply Changes",
+          "copy": "Copy Summary",
+          "enable": "Enable",
+          "disable": "Disable",
+          "refresh": "Refresh",
+          "resetFilters": "Reset Filters"
+        },
+        "drafts": {
+          "title": "Edit Drafts",
+          "empty": "No edit drafts",
+          "applyImpact": "Applying a business edit draft requires confirmation.",
+          "editFields": "Edit draft fields",
+          "invalidJson": "Enter valid draft fields",
+          "filters": "Edit draft filters",
+          "filterStatus": "Filter by status",
+          "filterEntity": "Filter by business entity",
+          "filterCreated": "Filter by created time",
+          "filterRun": "Filter by run ID",
+          "allStatuses": "All statuses",
+          "allEntities": "All entities",
+          "allCreatedRanges": "All time",
+          "runPlaceholder": "Run ID"
+        },
+        "draftStatus": {
+          "draft": "Draft",
+          "waiting_confirmation": "Awaiting confirmation",
+          "approved": "Approved",
+          "applying": "Applying",
+          "applied": "Applied",
+          "rejected": "Rejected",
+          "cancelled": "Cancelled",
+          "failed": "Failed",
+          "expired": "Expired",
+          "conflict": "Conflict"
+        },
+        "entityTypes": {
+          "customer": "Customer",
+          "supplier": "Supplier",
+          "project": "Project",
+          "quotation": "Quotation",
+          "mold": "Mold",
+          "moldDevelopment": "Mold Development",
+          "moldModification": "Mold Modification",
+          "product": "Product",
+          "productAssembly": "Product Assembly",
+          "productStyle": "Product Style",
+          "jobTask": "Job Task",
+          "recurringTask": "Recurring Task",
+          "steel": "Steel",
+          "plastic": "Plastic",
+          "position": "Position",
+          "positionType": "Position Type"
+        },
+        "createdRanges": {
+          "today": "Today",
+          "7d": "Last 7 days",
+          "30d": "Last 30 days"
+        },
+        "workflows": {
+          "title": "Automations",
+          "empty": "No workflows yet",
+          "basicSection": "Basics",
+          "triggerSection": "Trigger",
+          "guardrailSection": "Approvals & Alerts",
+          "namePlaceholder": "Workflow name",
+          "goalPlaceholder": "Business goal, such as summarize due tasks and draft follow-ups every day",
+          "intervalPlaceholder": "Interval minutes",
+          "dailyRunLimitPlaceholder": "Daily limit",
+          "copyName": "{{name}} Copy",
+          "historyTitle": "{{name}} Run History",
+          "historyEmpty": "No run history",
+          "runPrompt": "Run workflow: {{name}}\nGoal: {{goal}}",
+          "manualInstruction": "This Agent workflow was explicitly triggered by the user; follow its budget and approval policy.",
+          "triggers": {
+            "manual": "Manual",
+            "schedule": "Scheduled",
+            "event": "Event"
+          },
+          "schedules": {
+            "daily": "Daily",
+            "weekly": "Weekly",
+            "interval": "Custom interval"
+          },
+          "weekdays": {
+            "0": "Sunday",
+            "1": "Monday",
+            "2": "Tuesday",
+            "3": "Wednesday",
+            "4": "Thursday",
+            "5": "Friday",
+            "6": "Saturday"
+          },
+          "events": {
+            "task_due": "Task due",
+            "task_status_changed": "Task status changed",
+            "quotation_drafted": "Quotation drafted"
+          },
+          "approvalPolicyHint": "File edits, deletes, and formal business writes ask for confirmation; business reads and draft generation run with permission checks and audit logs.",
+          "notificationModes": {
+            "important": "Important alerts",
+            "silent": "Silent run"
+          }
+        },
+        "memory": {
+          "title": "Business Memory",
+          "empty": "No business memory yet"
+        },
+        "steps": {
+          "plan": "Plan task",
+          "model": "Analyze intent",
+          "tool": "Query data",
+          "approval": "Await approval",
+          "final": "Generate result"
+        },
+        "status": {
+          "queued": "Queued",
+          "running": "Running",
+          "waiting_confirmation": "Awaiting approval",
+          "paused": "Paused",
+          "completed": "Completed",
+          "failed": "Failed",
+          "cancelled": "Cancelled",
+          "expired": "Expired",
+          "interrupted": "Interrupted"
+        },
+        "memoryStatus": {
+          "candidate": "Pending",
+          "active": "Confirmed",
+          "disabled": "Disabled",
+          "rejected": "Rejected",
+          "deleted": "Deleted"
+        },
+        "chatHint": "Describe a task below. The Agent will plan within budget and approval boundaries."
+      },
       "recents": {
         "todayProgress": {
           "title": "Summarize today's tasks...",
@@ -370,6 +565,7 @@
           "folder": "Choose folder",
           "tools": "Tools",
           "magic": "Enhance",
+          "background": "Background Agent Run",
           "ideas": "Prompt ideas"
         }
       }

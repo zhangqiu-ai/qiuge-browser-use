@@ -18,6 +18,13 @@
 - Marketing site commands: `npm run site:dev`, `npm run site:build`, and `npm run site:serve`.
 - Quality checks: `npm run ts:check` executes `tsc --noEmit`, `npm run lint` enforces ESLint, `npm run ui:check` runs i18n/text/theme checks, `npm run preview` previews the renderer build, and `npm run clean` clears `node_modules/.vite`, `dist/`, and Electron caches.
 
+## Branch Safety
+
+- Do not write code or make implementation edits while on `main`. Before any code-editing task, check the current Git branch.
+- If the current branch is `main`, automatically switch to `feature/dev` before editing. If `feature/dev` does not exist locally, create it from the current `main` HEAD and continue there.
+- If switching branches is blocked by uncommitted work, preserve the existing changes and pause to report the blocker instead of forcing checkout, stashing, resetting, or discarding files.
+- Release-only operations that explicitly require `main` are the exception, but do not mix normal feature implementation changes into `main`.
+
 ## Release Workflow
 
 - Treat requests like `发布版本`, `发版`, `cut a release`, or `publish a version` as an AI-executed workflow, not as a reminder to the user to run commands manually.

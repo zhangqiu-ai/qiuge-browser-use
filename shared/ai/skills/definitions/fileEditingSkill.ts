@@ -17,4 +17,8 @@ export const fileEditingSkill: AiSkillDefinition = {
     },
   },
   executionScope: "local",
+  allowedScopes: ["user"],
+  allowBackgroundRun: false,
+  allowWorkflowTrigger: false,
+  auditStrategy: "step-and-tool-summary",
 };

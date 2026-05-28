@@ -5,6 +5,22 @@ export const AI_TOOL_IDS = {
   openFile: "openFile",
   generateImage: "generateImage",
   summarizeFolder: "summarizeFolder",
+  searchCustomers: "searchCustomers",
+  searchMolds: "searchMolds",
+  searchQuotations: "searchQuotations",
+  searchTasks: "searchTasks",
+  getConversationContext: "getConversationContext",
+  createTaskDraft: "createTaskDraft",
+  updateTaskStatusDraft: "updateTaskStatusDraft",
+  addTaskNoteDraft: "addTaskNoteDraft",
+  createFollowUpReminderDraft: "createFollowUpReminderDraft",
+  generateQuotationDraft: "generateQuotationDraft",
+  listBusinessEditActions: "listBusinessEditActions",
+  getBusinessEditSchema: "getBusinessEditSchema",
+  resolveBusinessEntity: "resolveBusinessEntity",
+  prepareBusinessEditDraft: "prepareBusinessEditDraft",
+  previewBusinessEditDraft: "previewBusinessEditDraft",
+  applyBusinessEditDraft: "applyBusinessEditDraft",
 } as const;
 
 export type AiToolId = (typeof AI_TOOL_IDS)[keyof typeof AI_TOOL_IDS];

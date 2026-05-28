@@ -5,6 +5,7 @@ import type {
   AiStreamEventEnvelope,
   AiStreamRequest,
 } from "../../types/slice/aiType";
+import { aiRuntimeTransport } from "../../ai/runtime/aiRuntimeTransport";
 
 const { aiKeys } = config.ipcKeys;
 
@@ -45,6 +46,7 @@ const WEB_SECRET_STATUS: ProviderSecretStatus = {
 };
 
 const getIpcRenderer = () => window.ipcRenderer;
+const hasIpcRenderer = () => Boolean(getIpcRenderer()?.invoke);
 
 const invokeAiIpc = async <T>(channel: string, ...args: unknown[]) => {
   const ipcRenderer = getIpcRenderer();
@@ -83,24 +85,39 @@ export const aiIpc = {
       providerId,
     ),
   fetchProviderModels: async (provider: AiProviderConfig) =>
-    await invokeAiIpc<ProviderModelsResult>(
-      aiKeys.fetchProviderModels,
-      provider,
-    ),
+    hasIpcRenderer()
+      ? await invokeAiIpc<ProviderModelsResult>(
+          aiKeys.fetchProviderModels,
+          provider,
+        )
+      : await aiRuntimeTransport.fetchProviderModels(provider),
   testProvider: async (provider: AiProviderConfig, model: string) =>
-    await invokeAiIpc<ProviderActionResult>(
-      aiKeys.testProvider,
-      provider,
-      model,
-    ),
+    hasIpcRenderer()
+      ? await invokeAiIpc<ProviderActionResult>(
+          aiKeys.testProvider,
+          provider,
+          model,
+        )
+      : await aiRuntimeTransport.testProvider(provider, model),
   startAiStream: async (request: AiExecutionRequest | AiStreamRequest) =>
-    await invokeAiIpc<ProviderActionResult>(aiKeys.startStream, request),
+    hasIpcRenderer()
+      ? await invokeAiIpc<ProviderActionResult>(aiKeys.startStream, request)
+      : await aiRuntimeTransport.startStream(
+          request as AiExecutionRequest,
+          "ai",
+        ),
   cancelAiStream: async (streamId: string) =>
-    await invokeAiIpc<ProviderActionResult>(aiKeys.cancelStream, streamId),
+    hasIpcRenderer()
+      ? await invokeAiIpc<ProviderActionResult>(aiKeys.cancelStream, streamId)
+      : await aiRuntimeTransport.cancelStream(streamId),
+  pauseAiStream: async (streamId: string) =>
+    hasIpcRenderer()
+      ? await invokeAiIpc<ProviderActionResult>(aiKeys.pauseStream, streamId)
+      : await aiRuntimeTransport.pauseStream(streamId),
   onAiStreamEvent: (listener: (payload: AiStreamEventEnvelope) => void) => {
     const ipcRenderer = getIpcRenderer();
     if (!ipcRenderer?.on || !ipcRenderer.off) {
-      return () => undefined;
+      return aiRuntimeTransport.onAiStreamEvent(listener);
     }
 
     const wrapped = (_event: unknown, payload: any) => listener(payload);

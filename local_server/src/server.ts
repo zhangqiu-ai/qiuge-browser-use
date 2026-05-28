@@ -64,6 +64,7 @@ import { MaintenanceRoutes } from "./routes/maintenanceRoutes";
 import { JobTaskCardBoardService } from "./services/jobTaskCardBoardService";
 import { JobTaskCardBoardRoutes } from "./routes/jobTaskCardBoardRoutes";
 import { AiService } from "./services/aiService";
+import { AiAgentWorkflowScheduler } from "./services/aiAgentWorkflowScheduler";
 import { AiRoutes } from "./routes/aiRoutes";
 import { TranslationService } from "./services/translationService";
 import { TranslationRoutes } from "./routes/translationRoutes";
@@ -113,6 +114,8 @@ class Server {
   private favoriteRoutes: FavoriteRoutes;
   private maintenanceRoutes: MaintenanceRoutes;
   private aiRoutes: AiRoutes;
+  private aiService: AiService;
+  private aiAgentWorkflowScheduler: AiAgentWorkflowScheduler | null;
   private translationRoutes: TranslationRoutes;
   private lanWorkspaceRoutes: LanWorkspaceRoutes;
   private jobTaskCardBoardRoutes: JobTaskCardBoardRoutes;
@@ -244,9 +247,28 @@ class Server {
       this.maintenanceTaskScheduler,
       this.authMiddleware,
     );
-    this.aiRoutes = new AiRoutes(
-      new AiService(this.db.getClient()),
-      this.authMiddleware,
+    this.aiService = new AiService(this.db.getClient());
+    this.jobTaskService.setAiWorkflowEventEmitter(
+      async (userId, eventType, payload) => {
+        await this.aiService.triggerAgentWorkflowEvent(
+          userId,
+          eventType,
+          payload,
+        );
+      },
+    );
+    this.deadlineScheduler.setAiWorkflowEventEmitter(
+      async (userId, eventType, payload) => {
+        await this.aiService.triggerAgentWorkflowEvent(
+          userId,
+          eventType,
+          payload,
+        );
+      },
+    );
+    this.aiRoutes = new AiRoutes(this.aiService, this.authMiddleware);
+    this.aiAgentWorkflowScheduler = new AiAgentWorkflowScheduler(
+      this.aiService,
     );
     this.translationRoutes = new TranslationRoutes(
       new TranslationService(this.db.getClient()),
@@ -282,7 +304,12 @@ class Server {
     // CORS 支持
     this.app.use(
       cors({
-        origin: ["http://localhost:5173", "http://localhost:8008"],
+        origin: [
+          "http://localhost:5173",
+          "http://127.0.0.1:5173",
+          "http://localhost:8008",
+          "http://127.0.0.1:8008",
+        ],
         credentials: true,
         exposedHeaders: ["X-New-Token"], // 允许前端读取 Token 刷新响应头
       }),
@@ -467,6 +494,8 @@ class Server {
       this.setupWebSockets(server);
       this.maintenanceTaskScheduler?.start();
       logger.info("✅ 维护任务调度器已启动");
+      this.aiAgentWorkflowScheduler?.start();
+      logger.info("✅ AI Agent 工作流调度器已启动");
 
       // 优雅关闭处理
       this.setupGracefulShutdown(server);
@@ -530,6 +559,7 @@ class Server {
 
         this.deadlineScheduler?.stop();
         this.recurringTaskScheduler?.stop();
+        this.aiAgentWorkflowScheduler?.stop();
         this.maintenanceTaskScheduler?.stop();
         await this.db.close();
         logger.info("✅ 数据库连接已关闭");

@@ -16,5 +16,8 @@ export const folderToolDefinitions: AiToolDefinition[] = [
       AI_TOOL_PERMISSIONS.fileRead,
       AI_TOOL_PERMISSIONS.textGenerate,
     ],
+    riskLevel: "local-file",
+    canRunInBackground: false,
+    allowedApprovalScopes: ["once"],
   },
 ];

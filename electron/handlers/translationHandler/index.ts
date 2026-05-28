@@ -6,7 +6,7 @@ import type {
   AiProviderConfig,
 } from "../../../shared/ai";
 import { TRANSLATION_SYSTEM_PROMPT } from "../../../shared/ai/prompts";
-import { localAiExecutor } from "../../ai-runtime";
+import { localAgentRuntime } from "../../ai-runtime";
 import {
   getPendingTranslationSelection,
   getTranslationSelectionState,
@@ -79,20 +79,6 @@ const toExecutionRequest = (
   };
 };
 
-const getIncrementalDelta = (currentText: string, nextChunk: string) => {
-  if (!nextChunk) return "";
-  if (currentText && nextChunk === currentText && nextChunk.length > 1) {
-    return "";
-  }
-  if (
-    nextChunk.length > currentText.length &&
-    nextChunk.startsWith(currentText)
-  ) {
-    return nextChunk.slice(currentText.length);
-  }
-  return nextChunk;
-};
-
 const sendEvent = (
   mainWindow: BrowserWindow,
   streamId: string,
@@ -110,20 +96,17 @@ export const translationHandler = {
     request: TranslationStartRequest,
   ) => {
     const executionRequest = toExecutionRequest(request);
-    return localAiExecutor.execute(
-      executionRequest,
-      (streamId, event) => {
-        sendEvent(mainWindow, streamId, event);
-      },
-      {
-        onTextDelta: getIncrementalDelta,
-        failureMessage: "Translation request failed",
-      },
-    );
+    return localAgentRuntime.execute(executionRequest, (streamId, event) => {
+      sendEvent(mainWindow, streamId, event);
+    });
   },
 
   cancelStream: async (streamId: string) => {
-    return localAiExecutor.cancelStream(streamId);
+    return localAgentRuntime.cancelStream(streamId);
+  },
+
+  pauseStream: async (streamId: string) => {
+    return localAgentRuntime.pauseStream(streamId);
   },
 
   getSelectionRequest: async () => getPendingTranslationSelection(),

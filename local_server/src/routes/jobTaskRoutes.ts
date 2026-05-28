@@ -312,7 +312,8 @@ export class JobTaskRoutes {
   private async accept(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      const data = await this.service.accept(id);
+      const currentUserId = (req as any).user?.sub;
+      const data = await this.service.accept(id, currentUserId);
       res.json(data);
     } catch (e) {
       res.status(400).json({ error: "accept failed" });
@@ -322,7 +323,8 @@ export class JobTaskRoutes {
   private async complete(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      const data = await this.service.complete(id);
+      const currentUserId = (req as any).user?.sub;
+      const data = await this.service.complete(id, currentUserId);
       res.json(data);
     } catch (e) {
       res.status(400).json({ error: "complete failed" });
@@ -332,7 +334,8 @@ export class JobTaskRoutes {
   private async archive(req: Request, res: Response) {
     try {
       const { id } = req.params;
-      const data = await this.service.archive(id);
+      const currentUserId = (req as any).user?.sub;
+      const data = await this.service.archive(id, currentUserId);
       res.json(data);
     } catch (e) {
       res.status(400).json({ error: "archive failed" });
