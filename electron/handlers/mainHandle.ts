@@ -45,6 +45,14 @@ const MAX_RENDERER_LOG_FIELD_LENGTH = 8000;
 const SENSITIVE_KEY_PATTERN =
   /(authorization|token|password|passwd|secret|apikey|api_key|apiKey|验证码|code)/i;
 
+const isDevToolsAllowed = () => Boolean(process.env["VITE_DEV_SERVER_URL"]);
+
+const getDevToolsState = (mainWindow: BrowserWindow) => ({
+  available: isDevToolsAllowed(),
+  isOpen:
+    !mainWindow.isDestroyed() && mainWindow.webContents.isDevToolsOpened(),
+});
+
 const truncateText = (
   value: string,
   maxLength = MAX_RENDERER_LOG_FIELD_LENGTH,
@@ -461,6 +469,24 @@ const mainHandle = (mainWindow: BrowserWindow) => {
     return await windowControlHandler.isMaximized();
   });
 
+  ipcMain.handle(appKeys.getDevToolsState, async () => {
+    return getDevToolsState(mainWindow);
+  });
+
+  ipcMain.handle(appKeys.setDevToolsOpen, async (_event, isOpen: boolean) => {
+    if (!isDevToolsAllowed() || mainWindow.isDestroyed()) {
+      return getDevToolsState(mainWindow);
+    }
+
+    if (isOpen) {
+      mainWindow.webContents.openDevTools();
+    } else {
+      mainWindow.webContents.closeDevTools();
+    }
+
+    return getDevToolsState(mainWindow);
+  });
+
   ipcMain.handle(
     appKeys.checkForUpdates,
     async (_event, options?: { manual?: boolean }) => {
@@ -612,6 +638,10 @@ const mainHandle = (mainWindow: BrowserWindow) => {
     return await aiHandler.cancelStream(streamId);
   });
 
+  ipcMain.handle(aiKeys.pauseStream, async (_event, streamId: string) => {
+    return await aiHandler.pauseStream(streamId);
+  });
+
   ipcMain.handle(aiToolKeys.listDefinitions, async () => {
     return await aiToolHandler.listDefinitions();
   });
@@ -625,7 +655,7 @@ const mainHandle = (mainWindow: BrowserWindow) => {
   });
 
   ipcMain.handle(aiSkillKeys.runSkill, async (_event, request: any) => {
-    return await aiSkillHandler.runSkill(request);
+    return await aiSkillHandler.runSkill(mainWindow, request);
   });
 
   ipcMain.handle(aiMcpKeys.listServers, async () => {
@@ -646,6 +676,13 @@ const mainHandle = (mainWindow: BrowserWindow) => {
     translationKeys.cancelStream,
     async (_event, streamId: string) => {
       return await translationHandler.cancelStream(streamId);
+    },
+  );
+
+  ipcMain.handle(
+    translationKeys.pauseStream,
+    async (_event, streamId: string) => {
+      return await translationHandler.pauseStream(streamId);
     },
   );
 

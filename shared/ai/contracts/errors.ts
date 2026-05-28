@@ -9,7 +9,8 @@ export type AiErrorCode =
   | typeof AI_SKILL_EXECUTION_DISABLED
   | typeof AI_MCP_EXECUTION_DISABLED
   | "AI_PROVIDER_ERROR"
-  | "AI_PERMISSION_DENIED";
+  | "AI_PERMISSION_DENIED"
+  | "AI_VALIDATION_ERROR";
 
 export class AiRuntimeError extends Error {
   code: AiErrorCode;

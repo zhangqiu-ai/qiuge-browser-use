@@ -5,10 +5,12 @@ import type {
   AiStreamEventEnvelope,
   TranslationLanguage,
 } from "../../types/slice/aiType";
+import { aiRuntimeTransport } from "../../ai/runtime/aiRuntimeTransport";
 
 const { translationKeys } = config.ipcKeys;
 
 const getIpcRenderer = () => window.ipcRenderer;
+const hasIpcRenderer = () => Boolean(getIpcRenderer()?.invoke);
 
 const invokeTranslationIpc = async <T>(channel: string, ...args: unknown[]) => {
   const ipcRenderer = getIpcRenderer();
@@ -31,16 +33,31 @@ export const translationIpc = {
           targetLanguage: TranslationLanguage;
         },
   ) =>
-    await invokeTranslationIpc<{ success: boolean; message?: string }>(
-      translationKeys.startStream,
-      request,
-    ),
+    hasIpcRenderer()
+      ? await invokeTranslationIpc<{ success: boolean; message?: string }>(
+          translationKeys.startStream,
+          request,
+        )
+      : await aiRuntimeTransport.startStream(
+          request as AiExecutionRequest,
+          "translation",
+        ),
 
   cancelTranslationStream: async (streamId: string) =>
-    await invokeTranslationIpc<{ success: boolean }>(
-      translationKeys.cancelStream,
-      streamId,
-    ),
+    hasIpcRenderer()
+      ? await invokeTranslationIpc<{ success: boolean }>(
+          translationKeys.cancelStream,
+          streamId,
+        )
+      : await aiRuntimeTransport.cancelStream(streamId),
+
+  pauseTranslationStream: async (streamId: string) =>
+    hasIpcRenderer()
+      ? await invokeTranslationIpc<{ success: boolean }>(
+          translationKeys.pauseStream,
+          streamId,
+        )
+      : await aiRuntimeTransport.pauseStream(streamId),
 
   getSelectionRequest: async () => {
     if (!getIpcRenderer()?.invoke) return null;
@@ -88,7 +105,9 @@ export const translationIpc = {
     listener: (payload: AiStreamEventEnvelope) => void,
   ) => {
     const ipcRenderer = getIpcRenderer();
-    if (!ipcRenderer?.on || !ipcRenderer.off) return () => undefined;
+    if (!ipcRenderer?.on || !ipcRenderer.off) {
+      return aiRuntimeTransport.onTranslationStreamEvent(listener);
+    }
 
     const wrapped = (_event: unknown, payload: any) => listener(payload);
     ipcRenderer.on(translationKeys.streamEvent, wrapped);

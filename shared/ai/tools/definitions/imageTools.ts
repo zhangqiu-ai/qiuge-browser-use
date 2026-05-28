@@ -11,5 +11,8 @@ export const imageToolDefinitions: AiToolDefinition[] = [
     inputSchema: generateImageInputSchema,
     executionScope: "local-or-cloud",
     permissions: [AI_TOOL_PERMISSIONS.imageGenerate],
+    riskLevel: "write-draft",
+    canRunInBackground: true,
+    allowedApprovalScopes: ["once", "run", "workflow"],
   },
 ];

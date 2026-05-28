@@ -1,5 +1,5 @@
 {
-  "watch": ["local_server/src/**/*", "config/**/*"],
+  "watch": ["local_server/src/**/*", "shared/**/*", "config/**/*"],
   "ext": "ts,js,json",
   "ignore": [
     "local_server/src/**/*.test.ts",

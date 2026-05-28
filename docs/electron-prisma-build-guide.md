@@ -62,6 +62,8 @@ Error: Cannot find module '.prisma/client/default'
 - `prebuild.js` 会删除 `dist-electron/prisma/qiuge_helper.db`，并基于 `local_server/prisma/migrations/` 重新执行 `prisma migrate deploy` 生成一个全新的空数据库模板。
 - `local_server/prisma/qiuge_helper.db` 是开发运行期本地 SQLite 文件，必须保持 Git 忽略；发布使用的内置空数据库模板只应在 `dist-electron/prisma/` 中由构建脚本生成。
 - 本地后端启动时会在开发和生产环境都先检查并应用 `local_server/prisma/migrations/` 中未执行的 migration，再初始化默认数据；避免开发库或用户旧库停留在旧 schema 时，Prisma Client 先查询新字段导致启动失败。
+- `npm run server:dev` 现在会先自动执行 `npm run db:generate`，避免 schema 已更新但本地 Prisma Client 仍停留在旧版本时，把 AI 工作流、Agent Run、业务记忆等接口直接打成 500。
+- Prisma 初始化阶段也会显式校验关键 delegate；如果当前生成产物落后于 schema，会在服务启动时直接给出“先运行 `npm run db:generate`”的明确错误，而不是等到运行期才出现接口 500。
 - 当前仓库已在首个公开版本前将迁移历史重置为单一初始基线迁移，安装包内置数据库因此不会携带旧的历史迁移链或测试数据。
 
 ### 3. 服务器代码调整 (已完成)
@@ -146,6 +148,7 @@ Error: Cannot find module '.prisma/client/default'
 
 - 文件助手的 SFTP 能力依赖 `ssh2` 与 `ssh2-sftp-client`；其中 `ssh2` 会在运行时按需加载可选原生绑定 `sshcrypto.node`，`ssh2-sftp-client` 则是主进程访问 SFTP 的直接入口。
 - 开发模式下，Electron 主进程构建必须将 `ssh2` 与 `ssh2-sftp-client` 标记为外部依赖；否则 Vite / Rollup 可能直接解析原生绑定或在 Windows 环境下报 `Rollup failed to resolve import "ssh2-sftp-client"`，进一步表现为新加的 IPC handler 看起来“未注册”或构建直接中断。
+- 开发模式下，主窗口标题栏会显示 DevTools 调试开关；该入口只在 Electron renderer 的 `import.meta.env.DEV` 下渲染，主进程 IPC 也必须继续通过 `VITE_DEV_SERVER_URL` 拦截，避免生产包打开浏览器调试工具。
 - 当前仓库已经在 `vite.config.ts` 中将这两个依赖外置，并在 `package.json` 的 `build.files` 中显式保留：
   - `node_modules/ssh2/**/*`
   - `node_modules/ssh2-sftp-client/**/*`

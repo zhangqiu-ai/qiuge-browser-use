@@ -15,4 +15,8 @@ export const imageGenerationSkill: AiSkillDefinition = {
     },
   },
   executionScope: "local-or-cloud",
+  allowedScopes: ["user"],
+  allowBackgroundRun: true,
+  allowWorkflowTrigger: false,
+  auditStrategy: "summary-only",
 };

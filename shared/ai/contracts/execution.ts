@@ -51,6 +51,10 @@ export interface AiExecutionRequest {
   prompt?: string;
   managedCredential?: AiManagedCredentialLease;
   metadata?: Record<string, unknown>;
+  runtimeContext?: {
+    localServerBaseUrl?: string;
+    localAuthToken?: string;
+  };
 }
 
 export interface AiExecutionPolicyResult {

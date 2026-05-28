@@ -16,4 +16,8 @@ export const translationSkill: AiSkillDefinition = {
     },
   },
   executionScope: "local-or-cloud",
+  allowedScopes: ["user"],
+  allowBackgroundRun: false,
+  allowWorkflowTrigger: false,
+  auditStrategy: "summary-only",
 };

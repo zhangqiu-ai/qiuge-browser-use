@@ -305,6 +305,16 @@ export const routes: AppRoute[] = [
         requiresAuth: true,
       },
       {
+        path: config.routeKeys.aiAssistantAgents.path,
+        key: config.routeKeys.aiAssistantAgents.key,
+        name: config.routeKeys.aiAssistantAgents.name,
+        icon: <MessageOutlined />,
+        element: <AIAssistant />,
+        hideInMenu: true,
+        navScope: "global",
+        requiresAuth: true,
+      },
+      {
         path: config.routeKeys.aiAssistantImages.path,
         key: config.routeKeys.aiAssistantImages.key,
         name: config.routeKeys.aiAssistantImages.name,
@@ -620,6 +630,7 @@ export const filterRoutesByAllowedRouteKeys = (
     if (
       route.key === config.routeKeys.aiAssistant.key ||
       route.key === config.routeKeys.aiAssistantChat.key ||
+      route.key === config.routeKeys.aiAssistantAgents.key ||
       route.key === config.routeKeys.aiAssistantImages.key ||
       route.key === config.routeKeys.aiAssistantTranslation.key ||
       route.key === config.routeKeys.translationMini.key ||

@@ -5,7 +5,11 @@ import type {
   AiProviderConfig,
   AiStreamRequest,
 } from "../../../shared/ai";
-import { localAiExecutor, providerSecretVault } from "../../ai-runtime";
+import {
+  localAgentRuntime,
+  localAiExecutor,
+  providerSecretVault,
+} from "../../ai-runtime";
 
 const { aiKeys } = config.ipcKeys;
 
@@ -44,11 +48,14 @@ export const aiHandler = {
       sendStreamEvent(mainWindow, streamId, event);
     };
     if ("capability" in request) {
-      return localAiExecutor.execute(request, forwardEvent);
+      return localAgentRuntime.execute(request, forwardEvent);
     }
     return localAiExecutor.startAiStream(request, forwardEvent);
   },
 
   cancelStream: async (streamId: string) =>
-    localAiExecutor.cancelStream(streamId),
+    localAgentRuntime.cancelStream(streamId),
+
+  pauseStream: async (streamId: string) =>
+    localAgentRuntime.pauseStream(streamId),
 };
