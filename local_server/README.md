@@ -156,6 +156,8 @@ curl -X PUT http://localhost:3000/api/users/{user_id} \
 npm run server:dev
 ```
 
+该命令会先自动执行一次 `npm run db:generate`，再启动 `nodemon`。如果 `schema.prisma` 新增了模型或字段，优先通过这个入口启动本地服务，避免本地 Prisma Client 落后于 schema。
+
 ### 启动完整开发环境
 
 ```bash

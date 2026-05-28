@@ -20,7 +20,7 @@
     "react:dev": "vite --port 5173 --mode=web",
     "electron:start": "npm run build && npm run server:build && concurrently \"npm run server:start\" \"electron .\"",
     "electron:watch": "vite --mode=electron --watch",
-    "server:dev": "nodemon",
+    "server:dev": "npm run db:generate && nodemon",
     "server:build": "tsc --project tsconfig.server.json",
     "server:start": "node dist-electron/server.cjs",
     "server:clean": "powershell -ExecutionPolicy Bypass -File scripts/clean-port.ps1",

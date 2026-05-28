@@ -1,5 +1,8 @@
 import { randomUUID } from "crypto";
-import type { AiBusinessEditActionDefinition } from "../../../../shared/ai";
+import {
+  AI_TOOL_IDS,
+  type AiBusinessEditActionDefinition,
+} from "../../../../shared/ai";
 import { AiBusinessEditRepository } from "../repositories";
 import {
   AiBusinessEditRegistry,
@@ -20,10 +23,21 @@ import { RecurringTaskService } from "../../services/recurringTaskService";
 import { SteelService } from "../../services/steelService";
 import { SupplierService } from "../../services/supplierService";
 
-const asRecord = (value: unknown): Record<string, any> =>
-  value && typeof value === "object" && !Array.isArray(value)
+const asRecord = (value: unknown): Record<string, any> => {
+  if (typeof value === "string" && value.trim()) {
+    try {
+      const parsed = JSON.parse(value);
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? (parsed as Record<string, any>)
+        : {};
+    } catch {
+      return {};
+    }
+  }
+  return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, any>)
     : {};
+};
 
 const toIso = (value: unknown): string | null => {
   if (!value) return null;
@@ -73,7 +87,11 @@ export class AiBusinessEditApplyService {
     if (!context.approvalId) {
       throw new Error("business edit draft approval required");
     }
-    await this.assertApprovalBoundToDraft(userId, draftId, context.approvalId);
+    await this.assertApprovalBoundToDraft(
+      userId,
+      draft,
+      context.approvalId,
+    );
     if (draft.expires_at && new Date(draft.expires_at).getTime() < Date.now()) {
       await this.drafts.updateDraftByUser(userId, draftId, {
         status: "expired",
@@ -82,12 +100,7 @@ export class AiBusinessEditApplyService {
       throw new Error("business edit draft expired");
     }
 
-    const latestPreview = await this.draftService.previewDraft(
-      userId,
-      draftId,
-      context,
-    );
-    const validation = asRecord(latestPreview.validation_result);
+    const validation = asRecord(draft.validation_result);
     if (validation.ok === false) {
       throw new Error("business edit draft validation failed");
     }
@@ -108,27 +121,27 @@ export class AiBusinessEditApplyService {
     const transactionGroupId = randomUUID();
     try {
       const applyResult = await this.prisma.$transaction(async (tx: any) => {
-        const latestMetadata = asRecord(latestPreview.metadata);
+        const latestMetadata = asRecord(draft.metadata);
         const sourceWorkflowId =
           context.workflowId ||
           (typeof latestMetadata.workflowId === "string"
             ? latestMetadata.workflowId
             : null);
-        const current = await this.currentEntity(tx, config, latestPreview);
-        this.assertNoConflict(action, config, latestPreview, current);
+        const current = await this.currentEntity(tx, config, draft);
+        this.assertNoConflict(action, config, draft, current);
         const affected = await this.applyToEntity(
           tx,
           userId,
           action,
           config,
-          latestPreview,
+          draft,
           current,
         );
         await tx.ai_business_edit_apply_log.create({
           data: {
             draft_id: draftId,
             user_id: userId,
-            run_id: context.runId || latestPreview.run_id || null,
+            run_id: context.runId || draft.run_id || null,
             approval_id: context.approvalId,
             status: "applied",
             transaction_group_id: transactionGroupId,
@@ -139,10 +152,10 @@ export class AiBusinessEditApplyService {
             metadata: {
               actionId: action.id,
               toolCallId: context.toolCallId || null,
-              sourceRunId: context.runId || latestPreview.run_id || null,
+              sourceRunId: context.runId || draft.run_id || null,
               sourceWorkflowId,
               sourceDraftId: draftId,
-              changedFields: this.changedFields(latestPreview),
+              changedFields: this.changedFields(draft),
             },
           },
         });
@@ -156,10 +169,10 @@ export class AiBusinessEditApplyService {
               affectedEntityType: action.entityType,
               affectedEntityId: affected.id,
               appliedAt: new Date().toISOString(),
-              sourceRunId: context.runId || latestPreview.run_id || null,
+              sourceRunId: context.runId || draft.run_id || null,
               sourceWorkflowId,
               sourceDraftId: draftId,
-              changedFields: this.changedFields(latestPreview),
+              changedFields: this.changedFields(draft),
             },
             error: null,
             locked_at: null,
@@ -171,7 +184,7 @@ export class AiBusinessEditApplyService {
           transactionGroupId,
           affectedEntityType: action.entityType,
           affectedEntityId: affected.id,
-          changedFields: this.changedFields(latestPreview),
+          changedFields: this.changedFields(draft),
         };
       });
       return {
@@ -236,7 +249,7 @@ export class AiBusinessEditApplyService {
 
   private async assertApprovalBoundToDraft(
     userId: string,
-    draftId: string,
+    draft: any,
     approvalId: string,
   ) {
     const approval = await this.prisma.ai_agent_approval.findFirst({
@@ -250,12 +263,28 @@ export class AiBusinessEditApplyService {
     if (!approval) {
       throw new Error("business edit draft approval is not valid");
     }
+    if (
+      approval.tool_id &&
+      approval.tool_id !== AI_TOOL_IDS.applyBusinessEditDraft
+    ) {
+      throw new Error("business edit draft approval is not for apply");
+    }
+    if (draft.run_id && approval.run_id && approval.run_id !== draft.run_id) {
+      throw new Error("business edit draft approval does not match run");
+    }
+    if (
+      draft.workspace_id &&
+      approval.workspace_id &&
+      approval.workspace_id !== draft.workspace_id
+    ) {
+      throw new Error("business edit draft approval does not match workspace");
+    }
     const metadata = asRecord(approval.metadata);
     const approvedDraftId =
       typeof metadata.businessEditDraftId === "string"
         ? metadata.businessEditDraftId
         : null;
-    if (approvedDraftId && approvedDraftId !== draftId) {
+    if (approvedDraftId !== draft.id) {
       throw new Error("business edit draft approval does not match draft");
     }
   }

@@ -1,11 +1,9 @@
 // 导入开源组件
 import {
-  type CSSProperties,
   type ReactNode,
   useEffect,
   useMemo,
   useRef,
-  useState,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { ConfigProvider } from "antd";
@@ -22,7 +20,6 @@ import {
 import {
   AppUpdateConfirmDialog,
   MainLayout,
-  LoadingScreen,
   ErrorScreen,
 } from "./components";
 import {
@@ -48,14 +45,8 @@ import config from "../config";
 import { useJobTaskSocket } from "./hooks/slice/useJobTaskSocket";
 import { getAppThemeConfig } from "./styles/antTheme";
 
-const MIN_WELCOME_SCREEN_MS = 2000;
-const WELCOME_EXIT_DURATION_MS = 600;
-
 const App = () => {
-  const { i18n } = useTranslation();
-  const [isWelcomeScreenReady, setIsWelcomeScreenReady] = useState(false);
-  const [isWelcomeExiting, setIsWelcomeExiting] = useState(false);
-  const [hasWelcomeDismissed, setHasWelcomeDismissed] = useState(false);
+  const { i18n, t } = useTranslation();
 
   // Use settings from the settings store
   const isDarkMode = useSettingsStore((state) => state.isDarkMode);
@@ -145,12 +136,7 @@ const App = () => {
     (contentRouteMatch?.route.navScope || "workspace") === "workspace"
       ? `${activeServerProfileId}:${location.pathname}`
       : location.pathname;
-  const {
-    isInitialized,
-    isLoading: isLoadingApp,
-    error: appError,
-    status,
-  } = useInitApp();
+  useInitApp();
 
   // 初始化任务通知WS
   useJobTaskSocket();
@@ -158,36 +144,10 @@ const App = () => {
   const lastPrivilegeRefreshAt = useRef(0);
   const lastCloudRefreshAt = useRef(0);
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setIsWelcomeScreenReady(true);
-    }, MIN_WELCOME_SCREEN_MS);
-
-    return () => window.clearTimeout(timer);
-  }, []);
-
   // 合并错误和加载状态
-  const error = authError || appError || settingsError;
-  const isLoading =
-    isLoadingApp ||
-    isLoadingSettings ||
-    isLoadingAuth ||
-    !isInitialized ||
-    !isAuthInitialized;
-
-  useEffect(() => {
-    if (error || isLoading || !isWelcomeScreenReady || hasWelcomeDismissed) {
-      return;
-    }
-
-    setIsWelcomeExiting(true);
-    const timer = window.setTimeout(() => {
-      setHasWelcomeDismissed(true);
-      setIsWelcomeExiting(false);
-    }, WELCOME_EXIT_DURATION_MS);
-
-    return () => window.clearTimeout(timer);
-  }, [error, hasWelcomeDismissed, isLoading, isWelcomeScreenReady]);
+  const error = authError || settingsError;
+  const isBootstrapping =
+    isLoadingSettings || isLoadingAuth || !isAuthInitialized;
 
   useEffect(() => {
     const isPrivilegedUser = !!userInfo?.is_admin || !!userInfo?.is_superuser;
@@ -280,15 +240,6 @@ const App = () => {
     root.style.colorScheme = themeMode;
   }, [isDarkMode]);
 
-  const shouldShowWelcomeScreen =
-    !error && (!isWelcomeScreenReady || isLoading);
-  const shouldRenderWelcomeOnly =
-    shouldShowWelcomeScreen ||
-    (!error &&
-      !hasWelcomeDismissed &&
-      !isWelcomeExiting &&
-      isWelcomeScreenReady &&
-      !isLoading);
   const appThemeConfig = useMemo(
     () => getAppThemeConfig(isDarkMode),
     [isDarkMode],
@@ -323,21 +274,15 @@ const App = () => {
       </div>,
     );
 
-  if (shouldRenderWelcomeOnly)
+  if (isBootstrapping)
     return renderWithProviders(
-      <div className="w-screen h-screen theme-app-shell">
-        <LoadingScreen status={status} />
+      <div className="flex h-screen w-screen items-center justify-center theme-app-shell">
+        <div className="flex items-center gap-3 text-sm font-medium text-[var(--text-secondary)]">
+          <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[var(--text-primary)]" />
+          <span>{t("common.status.loading")}</span>
+        </div>
       </div>,
     );
-
-  const appShellStyle: CSSProperties = {
-    width: "100%",
-    height: "100%",
-    opacity: isWelcomeExiting ? 0.92 : 1,
-    transform: isWelcomeExiting ? "scale(0.996)" : "scale(1)",
-    transition:
-      "opacity 360ms ease, transform 420ms cubic-bezier(0.22, 1, 0.36, 1)",
-  };
 
   // 检查当前路径是否为认证页面
   const isAuthPage = location.pathname === config.routeKeys.auth.path;
@@ -348,24 +293,16 @@ const App = () => {
   // 如果是认证页面，直接渲染路由内容，不使用MainLayout
   if (isAuthPage || isTranslationMiniPage || isFeedbackPage)
     return renderWithProviders(
-      <>
-        <div style={appShellStyle} className="theme-app-shell">
-          {element}
-        </div>
-        {isWelcomeExiting && <LoadingScreen status={status} isExiting />}
-      </>,
+      <div className="theme-app-shell">{element}</div>,
     );
 
   // 对已认证的路由使用MainLayout
   return renderWithProviders(
-    <>
-      <div style={appShellStyle} className="theme-app-shell">
-        <MainLayout isDarkMode={isDarkMode} contentResetKey={contentResetKey}>
-          {element}
-        </MainLayout>
-      </div>
-      {isWelcomeExiting && <LoadingScreen status={status} isExiting />}
-    </>,
+    <div className="theme-app-shell">
+      <MainLayout isDarkMode={isDarkMode} contentResetKey={contentResetKey}>
+        {element}
+      </MainLayout>
+    </div>,
   );
 };
 

@@ -287,8 +287,8 @@ const resolveRequestObjective = (request: AiExecutionRequest) => {
   return objective.length > 240 ? `${objective.slice(0, 240)}...` : objective;
 };
 
-const isBusinessPlanningIntent = (objective: string) =>
-  /客户|模具|报价|任务|跟进|提醒|业务|工作流|自动|统计|汇总|状态|临期|customer|mold|quotation|quote|task|follow.?up|reminder|workflow|automation|status|due/i.test(
+const isBusinessMutationIntent = (objective: string) =>
+  /(新建|新增|创建|编辑|修改|更新|改成|改为|调整|设置|删除|移除|作废|停用|启用|create|add|change|update|edit|delete|remove)/i.test(
     objective,
   );
 
@@ -304,14 +304,18 @@ const buildAgentPlan = ({
   metadata: Record<string, unknown>;
 }): AiAgentPlan => {
   const objective = resolveRequestObjective(request) || request.capability;
-  const shouldPlanTools =
+  const readOnlyTools = tools.filter(
+    (tool) =>
+      tool.riskLevel === "read-public" || tool.riskLevel === "read-sensitive",
+  );
+  const shouldIncludeMutationTools =
     metadata.requirePlanConfirmation === true ||
-    Boolean(metadata.backgroundRun) ||
-    typeof metadata.workflowId === "string" ||
-    isBusinessPlanningIntent(objective);
-  const plannedTools = shouldPlanTools
+    isBusinessMutationIntent(objective);
+  const plannedTools = shouldIncludeMutationTools
     ? tools
-    : tools.filter((tool) => tool.riskLevel === "read-public");
+    : readOnlyTools.length
+      ? readOnlyTools
+      : tools.filter((tool) => tool.riskLevel === "read-public");
   const readTools = plannedTools.filter(
     (tool) =>
       tool.riskLevel === "read-public" || tool.riskLevel === "read-sensitive",

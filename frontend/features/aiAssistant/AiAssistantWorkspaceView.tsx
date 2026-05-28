@@ -39,6 +39,10 @@ import { useTranslation } from "react-i18next";
 
 import { aiApi } from "../../api";
 import { rendererIpc } from "../../ipc";
+import {
+  notifyBusinessEditApplied,
+  useAiAssistantRuntimeStore,
+} from "../../stores";
 import type {
   AiAgentApproval,
   AiAgentPlanItem,
@@ -55,6 +59,7 @@ import type {
 import type { DailyQuotaSnapshot } from "../../../shared/ai/quota";
 import { AI_TOOL_IDS } from "../../../shared/ai";
 import { AI_ASSISTANT_CARDS, type AiAssistantCard } from "./constants";
+import BusinessDraftFieldEditor from "./BusinessDraftFieldEditor";
 import {
   AiAssistantMarkdown,
   formatAttachmentSize,
@@ -90,7 +95,6 @@ const formatRunningElapsed = (startedAt: string, now: number) => {
 };
 
 export type AgentWorkbenchTab =
-  | "chat"
   | "runs"
   | "drafts"
   | "workflows"
@@ -265,18 +269,43 @@ const getDraftValidationIssues = (draft: Record<string, any>) => {
   return Array.isArray(validation.issues) ? validation.issues : [];
 };
 
-const getDraftEditableFields = (draft: Record<string, any>) => {
-  const input =
-    draft.input && typeof draft.input === "object" ? draft.input : {};
-  const fields =
-    input.fields && typeof input.fields === "object" ? input.fields : null;
-  if (fields) return fields;
-  return draft.normalized_payload &&
-    typeof draft.normalized_payload === "object"
-    ? draft.normalized_payload
-    : draft.normalizedPayload && typeof draft.normalizedPayload === "object"
-      ? draft.normalizedPayload
-      : {};
+const getDraftRunId = (draft: Record<string, any>) => {
+  const metadata =
+    draft.metadata && typeof draft.metadata === "object" ? draft.metadata : {};
+  return (
+    draft.run_id ||
+    draft.runId ||
+    (typeof metadata.runId === "string" ? metadata.runId : null) ||
+    null
+  );
+};
+
+const loadPendingApprovalNotice = async (approvalId: string) => {
+  const approvals = await aiApi.listAgentApprovals({ limit: 50 });
+  return (
+    approvals.data.find(
+      (approval) =>
+        approval.id === approvalId && approval.status === "pending",
+    ) || null
+  );
+};
+
+const getMessageBusinessDrafts = (message: AiMessage) => {
+  const drafts = message.metadata?.businessEditDrafts;
+  return Array.isArray(drafts)
+    ? drafts.filter(
+        (draft): draft is AiBusinessEditDraftSummary & Record<string, any> =>
+          Boolean(draft) &&
+          typeof draft === "object" &&
+          typeof draft.id === "string",
+      )
+    : [];
+};
+
+const formatDraftValue = (value: unknown) => {
+  if (value === null || value === undefined || value === "") return "-";
+  if (typeof value === "object") return JSON.stringify(value);
+  return String(value);
 };
 
 const getLatestAgentStep = (run: AiAgentRun) => {
@@ -336,14 +365,22 @@ const AgentWorkbenchPanel = ({
   memoryScope,
 }: AgentWorkbenchPanelProps) => {
   const { t } = useTranslation();
-  const [activeTab, setActiveTab] = useState<AgentWorkbenchTab>(initialTab);
+  const showApprovalNotice = useAiAssistantRuntimeStore(
+    (state) => state.showApprovalNotice,
+  );
+  const normalizeWorkbenchTab = (tab: AgentWorkbenchTab) =>
+    tab === "runs" || tab === "drafts" || tab === "workflows" || tab === "memory"
+      ? tab
+      : "runs";
+  const [activeTab, setActiveTab] = useState<AgentWorkbenchTab>(
+    normalizeWorkbenchTab(initialTab),
+  );
   const [snapshot, setSnapshot] = useState<AgentWorkbenchSnapshot>(
     EMPTY_AGENT_WORKBENCH,
   );
   const [isLoading, setIsLoading] = useState(false);
   const [actionId, setActionId] = useState<string | null>(null);
   const [editingDraftId, setEditingDraftId] = useState<string | null>(null);
-  const [editingDraftText, setEditingDraftText] = useState("");
   const [editingDraftError, setEditingDraftError] = useState<string | null>(
     null,
   );
@@ -361,7 +398,7 @@ const AgentWorkbenchPanel = ({
   } | null>(null);
 
   useEffect(() => {
-    setActiveTab(initialTab);
+    setActiveTab(normalizeWorkbenchTab(initialTab));
   }, [initialTab]);
 
   const loadSnapshot = useCallback(
@@ -840,20 +877,57 @@ const AgentWorkbenchPanel = ({
   const requestBusinessDraftApply = useCallback(
     async (draft: AiBusinessEditDraftSummary & Record<string, any>) => {
       await runWorkbenchAction(`business-draft:${draft.id}:apply`, async () => {
-        await aiApi.callTool({
+        const result = await aiApi.callTool({
           toolId: AI_TOOL_IDS.applyBusinessEditDraft,
           input: { draftId: draft.id },
           metadata: {
-            runId: draft.run_id || draft.runId || null,
+            approvalKind: "ui-business-draft-apply",
+            draftApplySource: "workbench",
+            runId: getDraftRunId(draft),
             inputSummary: `${draft.action_id || draft.actionId || draft.entity_type || draft.entityType}`,
             impactSummary:
               draft.metadata?.impactSummary ||
               t("aiAssistant.page.agentWorkbench.drafts.applyImpact"),
           },
         });
+        if (
+          result.status === "waiting_confirmation" &&
+          typeof result.approvalId === "string"
+        ) {
+          const approval = await loadPendingApprovalNotice(result.approvalId);
+          if (approval) {
+            showApprovalNotice(approval);
+          }
+          return;
+        }
+        if (result.success) {
+          const appliedDraft =
+            result.output &&
+            typeof result.output === "object" &&
+            !Array.isArray(result.output) &&
+            (result.output as Record<string, any>).draft
+              ? ((result.output as Record<string, any>).draft as AiBusinessEditDraftSummary &
+                  Record<string, any>)
+              : await aiApi.getBusinessEditDraft(draft.id);
+          await notifyBusinessEditApplied({
+            draftId: draft.id,
+            affectedEntityType:
+              appliedDraft.apply_result?.affectedEntityType ||
+              appliedDraft.applyResult?.affectedEntityType ||
+              appliedDraft.entity_type ||
+              appliedDraft.entityType ||
+              null,
+            affectedEntityId:
+              appliedDraft.apply_result?.affectedEntityId ||
+              appliedDraft.applyResult?.affectedEntityId ||
+              appliedDraft.entity_id ||
+              appliedDraft.entityId ||
+              null,
+          });
+        }
       });
     },
-    [runWorkbenchAction, t],
+    [runWorkbenchAction, showApprovalNotice, t],
   );
 
   const rejectBusinessDraft = useCallback(
@@ -897,37 +971,23 @@ const AgentWorkbenchPanel = ({
   const startEditingBusinessDraft = useCallback(
     (draft: AiBusinessEditDraftSummary & Record<string, any>) => {
       setEditingDraftId(draft.id);
-      setEditingDraftText(
-        JSON.stringify(getDraftEditableFields(draft), null, 2),
-      );
       setEditingDraftError(null);
     },
     [],
   );
 
   const saveBusinessDraftEdits = useCallback(
-    async (draft: AiBusinessEditDraftSummary & Record<string, any>) => {
-      let fields: Record<string, unknown>;
-      try {
-        const parsed = JSON.parse(editingDraftText);
-        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-          throw new Error("invalid");
-        }
-        fields = parsed as Record<string, unknown>;
-      } catch {
-        setEditingDraftError(
-          t("aiAssistant.page.agentWorkbench.drafts.invalidJson"),
-        );
-        return;
-      }
+    async (
+      draft: AiBusinessEditDraftSummary & Record<string, any>,
+      fields: Record<string, unknown>,
+    ) => {
       await runWorkbenchAction(`business-draft:${draft.id}:save`, async () => {
         await aiApi.updateBusinessEditDraft(draft.id, { fields });
         setEditingDraftId(null);
-        setEditingDraftText("");
         setEditingDraftError(null);
       });
     },
-    [editingDraftText, runWorkbenchAction, t],
+    [runWorkbenchAction],
   );
 
   const openBusinessRecord = useCallback(
@@ -961,10 +1021,10 @@ const AgentWorkbenchPanel = ({
     [],
   );
 
-  const activeRun =
-    snapshot.runs.find(
-      (run) => !isTerminalAgentRunStatus(String(run.status)),
-    ) || null;
+  const activeRuns = snapshot.runs.filter(
+    (run) => !isTerminalAgentRunStatus(String(run.status)),
+  );
+  const activeRun = activeRuns[0] || null;
   const recentRuns = activeRun
     ? snapshot.runs.filter((run) => run.id !== activeRun.id)
     : snapshot.runs;
@@ -974,8 +1034,8 @@ const AgentWorkbenchPanel = ({
   const waitingApprovalScopes = waitingApproval
     ? getApprovalScopes(waitingApproval)
     : [];
-  const showRunPanel = activeTab === "chat" || activeTab === "runs";
-  const showApprovalPanel = activeTab === "chat" || activeTab === "runs";
+  const showRunPanel = activeTab === "runs";
+  const showApprovalPanel = activeTab === "runs";
   const showDraftPanel = activeTab === "drafts";
   const showWorkflowPanel = activeTab === "workflows";
   const showMemoryPanel = activeTab === "memory";
@@ -992,13 +1052,7 @@ const AgentWorkbenchPanel = ({
         </div>
         <div className="ai-agent-workbench__tabs" role="tablist">
           {(
-            [
-              "chat",
-              "runs",
-              "drafts",
-              "workflows",
-              "memory",
-            ] as AgentWorkbenchTab[]
+            ["runs", "drafts", "workflows", "memory"] as AgentWorkbenchTab[]
           ).map((tab) => (
             <button
               key={tab}
@@ -1031,9 +1085,7 @@ const AgentWorkbenchPanel = ({
                 {t("aiAssistant.page.agentWorkbench.running.title")}
               </strong>
               <span>
-                {isLoading
-                  ? t("common.status.loading")
-                  : `${snapshot.runs.length}`}
+                {isLoading ? t("common.status.loading") : `${activeRuns.length}`}
               </span>
             </div>
             {activeRun ? (
@@ -1498,7 +1550,7 @@ const AgentWorkbenchPanel = ({
                         </small>
                         {changes.length ? (
                           <div className="ai-agent-workbench__draft-diff">
-                            {changes.slice(0, 4).map((change: any) => (
+                            {changes.map((change: any) => (
                               <p
                                 key={
                                   change.fieldPath ||
@@ -1537,48 +1589,23 @@ const AgentWorkbenchPanel = ({
                         ) : null}
                         {editingDraftId === draft.id ? (
                           <div className="ai-agent-workbench__draft-editor">
-                            <textarea
-                              value={editingDraftText}
-                              onChange={(event) => {
-                                setEditingDraftText(event.target.value);
+                            <BusinessDraftFieldEditor
+                              draft={draft}
+                              isSaving={
+                                actionId === `business-draft:${draft.id}:save`
+                              }
+                              errorMessage={editingDraftError}
+                              saveLabel={t(
+                                "aiAssistant.page.agentWorkbench.actions.saveDraft",
+                              )}
+                              onCancel={() => {
+                                setEditingDraftId(null);
                                 setEditingDraftError(null);
                               }}
-                              aria-label={t(
-                                "aiAssistant.page.agentWorkbench.drafts.editFields",
-                              )}
+                              onSave={(fields) =>
+                                saveBusinessDraftEdits(draft, fields)
+                              }
                             />
-                            {editingDraftError ? (
-                              <small className="ai-agent-workbench__draft-issues">
-                                {editingDraftError}
-                              </small>
-                            ) : null}
-                            <div className="ai-agent-workbench__row-actions">
-                              <button
-                                type="button"
-                                disabled={
-                                  actionId === `business-draft:${draft.id}:save`
-                                }
-                                onClick={() =>
-                                  void saveBusinessDraftEdits(draft)
-                                }
-                              >
-                                {t(
-                                  "aiAssistant.page.agentWorkbench.actions.saveDraft",
-                                )}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setEditingDraftId(null);
-                                  setEditingDraftText("");
-                                  setEditingDraftError(null);
-                                }}
-                              >
-                                {t(
-                                  "aiAssistant.page.agentWorkbench.actions.cancel",
-                                )}
-                              </button>
-                            </div>
                           </div>
                         ) : null}
                       </div>
@@ -1620,7 +1647,7 @@ const AgentWorkbenchPanel = ({
                             type="button"
                             disabled={
                               actionId === `business-draft:${draft.id}:apply` ||
-                              !draft.run_id
+                              !getDraftRunId(draft)
                             }
                             onClick={() =>
                               void requestBusinessDraftApply(draft)
@@ -2136,12 +2163,6 @@ const AgentWorkbenchPanel = ({
           </article>
         ) : null}
       </div>
-
-      {activeTab === "chat" ? (
-        <div className="ai-agent-workbench__hint">
-          {t("aiAssistant.page.agentWorkbench.chatHint")}
-        </div>
-      ) : null}
     </section>
   );
 };
@@ -2170,6 +2191,7 @@ export type AiAssistantSelectionToolbar = {
 type ActiveAssistantRunView = {
   assistantMessageId: string;
   content: string;
+  businessEditDrafts?: Array<AiBusinessEditDraftSummary & Record<string, any>>;
 };
 
 type TranslationTargetLanguage = Exclude<TranslationLanguage, "auto">;
@@ -2214,6 +2236,11 @@ type AiAssistantWorkspaceViewProps = {
   composerInputRef: RefObject<TextAreaRef | null>;
   attachmentInputRef: RefObject<HTMLInputElement | null>;
   onThreadScroll?: () => void;
+  onThreadWheelCapture?: () => void;
+  onThreadPointerDownCapture?: () => void;
+  onThreadKeyDownCapture?: (
+    event: ReactKeyboardEvent<HTMLElement>,
+  ) => void;
   onThreadSelectionMouseUp?: () => void;
   onThreadSelectionKeyUp?: (event: ReactKeyboardEvent<HTMLElement>) => void;
   onAttachmentInputChange: (event: ChangeEvent<HTMLInputElement>) => void;
@@ -2303,6 +2330,9 @@ export const AiAssistantWorkspaceView = ({
   composerInputRef,
   attachmentInputRef,
   onThreadScroll,
+  onThreadWheelCapture,
+  onThreadPointerDownCapture,
+  onThreadKeyDownCapture,
   onThreadSelectionMouseUp,
   onThreadSelectionKeyUp,
   onAttachmentInputChange,
@@ -2344,7 +2374,24 @@ export const AiAssistantWorkspaceView = ({
   memoryScope,
 }: AiAssistantWorkspaceViewProps) => {
   const { t } = useTranslation();
-  const hasMessages = messages.length > 0;
+  const showApprovalNotice = useAiAssistantRuntimeStore(
+    (state) => state.showApprovalNotice,
+  );
+  const visibleMessages = useMemo(() => {
+    const nextMessages: AiMessage[] = [];
+    const indexById = new Map<string, number>();
+    messages.forEach((message) => {
+      const existingIndex = indexById.get(message.id);
+      if (existingIndex === undefined) {
+        indexById.set(message.id, nextMessages.length);
+        nextMessages.push(message);
+        return;
+      }
+      nextMessages[existingIndex] = message;
+    });
+    return nextMessages;
+  }, [messages]);
+  const hasMessages = visibleMessages.length > 0;
   const canUseQuote = enableQuote && !isTranslationMode;
   const canUseEdit = enableEdit && !isTranslationMode;
   const canUseRegenerate = enableRegenerate && !isTranslationMode;
@@ -2352,6 +2399,18 @@ export const AiAssistantWorkspaceView = ({
   const effectiveMode = imageEditorItem ? "image" : mode;
   const [isImageEditorDirty, setIsImageEditorDirty] = useState(false);
   const [openImageContextKey, setOpenImageContextKey] = useState<string | null>(
+    null,
+  );
+  const [inlineDraftOverrides, setInlineDraftOverrides] = useState<
+    Record<string, AiBusinessEditDraftSummary & Record<string, any>>
+  >({});
+  const [editingInlineDraftId, setEditingInlineDraftId] = useState<
+    string | null
+  >(null);
+  const [inlineDraftErrors, setInlineDraftErrors] = useState<
+    Record<string, string>
+  >({});
+  const [inlineDraftActionId, setInlineDraftActionId] = useState<string | null>(
     null,
   );
   const hasLiveElapsedMessage = useMemo(
@@ -2382,6 +2441,320 @@ export const AiAssistantWorkspaceView = ({
   useEffect(() => {
     setIsImageEditorDirty(false);
   }, [imageEditorItem?.key]);
+
+  useEffect(() => {
+    let disposed = false;
+    const refreshInlineDraft = async (event: Event) => {
+      const detail = (event as CustomEvent<Record<string, any>>).detail || {};
+      const draftId =
+        typeof detail.draftId === "string" ? detail.draftId : null;
+      if (!draftId) return;
+      try {
+        const latestDraft = await aiApi.getBusinessEditDraft(draftId);
+        if (disposed) return;
+        setInlineDraftOverrides((current) => ({
+          ...current,
+          [draftId]: latestDraft,
+        }));
+      } catch (error) {
+        console.error("[AI] Failed to refresh inline business draft", error);
+      }
+    };
+    window.addEventListener("ai-business-edit-applied", refreshInlineDraft);
+    return () => {
+      disposed = true;
+      window.removeEventListener(
+        "ai-business-edit-applied",
+        refreshInlineDraft,
+      );
+    };
+  }, []);
+
+  const startInlineDraftEdit = useCallback(
+    (draft: AiBusinessEditDraftSummary & Record<string, any>) => {
+      setEditingInlineDraftId(draft.id);
+      setInlineDraftErrors((current) => ({ ...current, [draft.id]: "" }));
+    },
+    [],
+  );
+
+  const cancelInlineDraftEdit = useCallback((draftId: string) => {
+    setEditingInlineDraftId((current) => (current === draftId ? null : current));
+    setInlineDraftErrors((current) => ({ ...current, [draftId]: "" }));
+  }, []);
+
+  const previewInlineDraft = useCallback(
+    async (draft: AiBusinessEditDraftSummary & Record<string, any>) => {
+      const actionKey = `inline-draft:${draft.id}:preview`;
+      setInlineDraftActionId(actionKey);
+      setInlineDraftErrors((current) => ({ ...current, [draft.id]: "" }));
+      try {
+        const nextDraft = await aiApi.previewBusinessEditDraft(draft.id);
+        setInlineDraftOverrides((current) => ({
+          ...current,
+          [draft.id]: nextDraft,
+        }));
+      } catch (error: any) {
+        setInlineDraftErrors((current) => ({
+          ...current,
+          [draft.id]: error?.message || "重新预览失败",
+        }));
+      } finally {
+        setInlineDraftActionId((current) =>
+          current === actionKey ? null : current,
+        );
+      }
+    },
+    [],
+  );
+
+  const saveInlineDraftEdit = useCallback(
+    async (
+      draft: AiBusinessEditDraftSummary & Record<string, any>,
+      fields: Record<string, unknown>,
+    ) => {
+      const actionKey = `inline-draft:${draft.id}:save`;
+      setInlineDraftActionId(actionKey);
+      setInlineDraftErrors((current) => ({ ...current, [draft.id]: "" }));
+      try {
+        const updatedDraft = await aiApi.updateBusinessEditDraft(draft.id, {
+          fields,
+        });
+        const previewDraft = await aiApi.previewBusinessEditDraft(draft.id);
+        const nextDraft = previewDraft || updatedDraft;
+        setInlineDraftOverrides((current) => ({
+          ...current,
+          [draft.id]: nextDraft,
+        }));
+        setEditingInlineDraftId(null);
+      } catch (error: any) {
+        setInlineDraftErrors((current) => ({
+          ...current,
+          [draft.id]: error?.message || "保存草稿失败",
+        }));
+      } finally {
+        setInlineDraftActionId((current) =>
+          current === actionKey ? null : current,
+        );
+      }
+    },
+    [],
+  );
+
+  const requestInlineDraftApply = useCallback(
+    async (draft: AiBusinessEditDraftSummary & Record<string, any>) => {
+      const actionKey = `inline-draft:${draft.id}:apply`;
+      setInlineDraftActionId(actionKey);
+      setInlineDraftErrors((current) => ({ ...current, [draft.id]: "" }));
+      try {
+        const result = await aiApi.callTool({
+          toolId: AI_TOOL_IDS.applyBusinessEditDraft,
+          input: { draftId: draft.id },
+          metadata: {
+            approvalKind: "ui-business-draft-apply",
+            draftApplySource: "chat-inline",
+            runId: getDraftRunId(draft),
+            inputSummary: `${draft.action_id || draft.actionId || draft.entity_type || draft.entityType}`,
+            impactSummary:
+              draft.metadata?.impactSummary || "确认后会正式写入业务数据。",
+          },
+        });
+        if (
+          result.status === "waiting_confirmation" &&
+          typeof result.approvalId === "string"
+        ) {
+          const approval = await loadPendingApprovalNotice(result.approvalId);
+          if (approval) {
+            showApprovalNotice(approval);
+          }
+          return;
+        }
+        if (result.success) {
+          const latestDraft = await aiApi.getBusinessEditDraft(draft.id);
+          setInlineDraftOverrides((current) => ({
+            ...current,
+            [draft.id]: latestDraft,
+          }));
+          await notifyBusinessEditApplied({
+            draftId: draft.id,
+            affectedEntityType:
+              latestDraft.apply_result?.affectedEntityType ||
+              latestDraft.applyResult?.affectedEntityType ||
+              latestDraft.entity_type ||
+              latestDraft.entityType ||
+              null,
+            affectedEntityId:
+              latestDraft.apply_result?.affectedEntityId ||
+              latestDraft.applyResult?.affectedEntityId ||
+              latestDraft.entity_id ||
+              latestDraft.entityId ||
+              null,
+          });
+        }
+      } catch (error: any) {
+        setInlineDraftErrors((current) => ({
+          ...current,
+          [draft.id]: error?.message || "正式应用失败",
+        }));
+      } finally {
+        setInlineDraftActionId((current) =>
+          current === actionKey ? null : current,
+        );
+      }
+    },
+    [showApprovalNotice],
+  );
+
+  const renderInlineBusinessDraftCard = useCallback(
+    (draftInput: AiBusinessEditDraftSummary & Record<string, any>) => {
+      const draft = inlineDraftOverrides[draftInput.id] || draftInput;
+      const changes = getDraftFieldDiff(draft);
+      const issues = getDraftValidationIssues(draft);
+      const actionId = draft.action_id || draft.actionId || draft.entity_type;
+      const isEditingDraft = editingInlineDraftId === draft.id;
+      const saveActionKey = `inline-draft:${draft.id}:save`;
+      const previewActionKey = `inline-draft:${draft.id}:preview`;
+      const applyActionKey = `inline-draft:${draft.id}:apply`;
+      const isSaving = inlineDraftActionId === saveActionKey;
+      const isPreviewing = inlineDraftActionId === previewActionKey;
+      const isApplying = inlineDraftActionId === applyActionKey;
+      const errorMessage = inlineDraftErrors[draft.id];
+      const hasBlockingIssues = issues.some(
+        (issue: Record<string, any>) =>
+          String(issue.severity || "error") !== "warning",
+      );
+      const canApplyDirectly =
+        !["applied", "applying", "rejected", "cancelled", "expired"].includes(
+          String(draft.status),
+        ) &&
+        !hasBlockingIssues &&
+        Boolean(getDraftRunId(draft));
+
+      return (
+        <div key={draft.id} className="ai-assistant-business-draft">
+          <div className="ai-assistant-business-draft__header">
+            <div>
+              <strong>{actionId || "业务编辑草稿"}</strong>
+              <small>{draft.id}</small>
+            </div>
+            <span
+              className={`ai-agent-status ${getDraftStatusTone(String(draft.status))}`}
+            >
+              {String(draft.status || "draft")}
+            </span>
+          </div>
+
+          {changes.length ? (
+            <div className="ai-assistant-business-draft__diff">
+              {changes.map((change: Record<string, any>) => (
+                <p key={String(change.fieldPath || change.field_path)}>
+                  <strong>
+                    {change.fieldLabel ||
+                      change.field_label ||
+                      change.fieldPath ||
+                      change.field_path}
+                  </strong>
+                  <span>
+                    {formatDraftValue(
+                      change.beforeValueSummary || change.before_value_summary,
+                    )}
+                  </span>
+                  <em>→</em>
+                  <span>
+                    {formatDraftValue(
+                      change.afterValueSummary || change.after_value_summary,
+                    )}
+                  </span>
+                </p>
+              ))}
+            </div>
+          ) : (
+            <p className="ai-assistant-business-draft__muted">
+              暂无字段差异，请补充字段后重新预览。
+            </p>
+          )}
+
+          {issues.length ? (
+            <div className="ai-assistant-business-draft__issues">
+              {issues
+                .slice(0, 4)
+                .map((issue: Record<string, any>, index: number) => (
+                  <p key={`${issue.code || "issue"}:${index}`}>
+                    {issue.message || String(issue.code || "字段需要处理")}
+                  </p>
+                ))}
+            </div>
+          ) : null}
+
+          {isEditingDraft ? (
+            <div className="ai-assistant-business-draft__editor">
+              <BusinessDraftFieldEditor
+                draft={draft}
+                isSaving={isSaving}
+                errorMessage={errorMessage}
+                saveLabel={isSaving ? "保存中" : "保存并重新预览"}
+                onCancel={() => cancelInlineDraftEdit(draft.id)}
+                onSave={(fields) => saveInlineDraftEdit(draft, fields)}
+              />
+            </div>
+          ) : (
+            <>
+              {errorMessage ? (
+                <p className="ai-assistant-business-draft__error">
+                  {errorMessage}
+                </p>
+              ) : null}
+              <div className="ai-assistant-business-draft__actions">
+                <button
+                  type="button"
+                  onClick={() => startInlineDraftEdit(draft)}
+                  disabled={isPreviewing}
+                >
+                  编辑字段
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void previewInlineDraft(draft)}
+                  disabled={isPreviewing}
+                >
+                  {isPreviewing ? "预览中" : "重新预览"}
+                </button>
+                {String(draft.status) !== "applied" ? (
+                  <button
+                    type="button"
+                    onClick={() => void requestInlineDraftApply(draft)}
+                    disabled={!canApplyDirectly || isApplying}
+                  >
+                    {isApplying ? "应用中" : "正式应用"}
+                  </button>
+                ) : null}
+                {String(draft.status) === "applied" && onOpenBusinessRecord ? (
+                  <button
+                    type="button"
+                    onClick={() => void onOpenBusinessRecord(draft)}
+                  >
+                    打开记录
+                  </button>
+                ) : null}
+              </div>
+            </>
+          )}
+        </div>
+      );
+    },
+    [
+      cancelInlineDraftEdit,
+      editingInlineDraftId,
+      inlineDraftActionId,
+      inlineDraftErrors,
+      inlineDraftOverrides,
+      onOpenBusinessRecord,
+      previewInlineDraft,
+      requestInlineDraftApply,
+      saveInlineDraftEdit,
+      startInlineDraftEdit,
+    ],
+  );
 
   const closeImageEditor = () => {
     if (
@@ -2534,11 +2907,15 @@ export const AiAssistantWorkspaceView = ({
               ref={messageListRef as RefObject<HTMLElement>}
               className="ai-assistant-thread"
               aria-label={t("aiAssistant.chat.title")}
+              tabIndex={0}
               onScroll={onThreadScroll}
+              onWheelCapture={onThreadWheelCapture}
+              onPointerDownCapture={onThreadPointerDownCapture}
+              onKeyDownCapture={onThreadKeyDownCapture}
               onMouseUp={onThreadSelectionMouseUp}
               onKeyUp={onThreadSelectionKeyUp}
             >
-              {messages.map((item) => {
+              {visibleMessages.map((item) => {
                 const isPending =
                   currentAssistantRun?.assistantMessageId === item.id;
                 const content =
@@ -2775,6 +3152,16 @@ export const AiAssistantWorkspaceView = ({
                     <span key={asset.id}>{imagePreview}</span>
                   );
                 });
+                const messageBusinessDraftNodes =
+                  item.role === "assistant"
+                    ? (
+                        isPending && currentAssistantRun?.businessEditDrafts?.length
+                          ? currentAssistantRun.businessEditDrafts
+                          : getMessageBusinessDrafts(item)
+                      ).map((draftItem) =>
+                        renderInlineBusinessDraftCard(draftItem),
+                      )
+                    : [];
                 const messageElapsedNode = messageElapsed ? (
                   <span
                     className={`ai-assistant-message__elapsed${
@@ -2812,6 +3199,7 @@ export const AiAssistantWorkspaceView = ({
                       messageTextContent
                     )}
                     {messageImageNodes}
+                    {messageBusinessDraftNodes}
                     {messageElapsedNode}
                   </div>
                 );
@@ -2976,39 +3364,28 @@ export const AiAssistantWorkspaceView = ({
             ) : null}
           </>
         ) : isTranslationMode || !showEmptyHero ? null : (
-          <>
-            <AgentWorkbenchPanel
-              onTriggerWorkflow={onTriggerWorkflow}
-              onResumeRun={onResumeRun}
-              onOpenRunResult={onOpenRunResult}
-              memoryScope={memoryScope}
-            />
-
-            <section
-              className="ai-assistant-card-grid"
-              aria-label={t("aiAssistant.page.sections.capabilities")}
-            >
-              {assistantCards.map((card) => (
-                <button
-                  key={card.key}
-                  type="button"
-                  className={`ai-assistant-card ai-assistant-card--${card.key}`}
-                  onClick={() => onApplyCardPrompt?.(card)}
-                >
-                  <span className="ai-assistant-card__icon">{card.icon}</span>
-                  <span className="ai-assistant-card__body">
-                    <strong>
-                      {t(`aiAssistant.page.cards.${card.key}.title`)}
-                    </strong>
-                    <span>
-                      {t(`aiAssistant.page.cards.${card.key}.description`)}
-                    </span>
+          <section
+            className="ai-assistant-card-grid"
+            aria-label={t("aiAssistant.page.sections.capabilities")}
+          >
+            {assistantCards.map((card) => (
+              <button
+                key={card.key}
+                type="button"
+                className={`ai-assistant-card ai-assistant-card--${card.key}`}
+                onClick={() => onApplyCardPrompt?.(card)}
+              >
+                <span className="ai-assistant-card__icon">{card.icon}</span>
+                <span className="ai-assistant-card__body">
+                  <strong>{t(`aiAssistant.page.cards.${card.key}.title`)}</strong>
+                  <span>
+                    {t(`aiAssistant.page.cards.${card.key}.description`)}
                   </span>
-                  <RightOutlined className="ai-assistant-card__arrow" />
-                </button>
-              ))}
-            </section>
-          </>
+                </span>
+                <RightOutlined className="ai-assistant-card__arrow" />
+              </button>
+            ))}
+          </section>
         )}
       </div>
 

@@ -287,7 +287,7 @@
           "newChat": "New Chat",
           "search": "Search conversations",
           "image": "Images",
-          "agentRuns": "Agent Run",
+          "agentRuns": "AI Agents",
           "history": "View history",
           "plugins": "Plugins",
           "automations": "Automations"
@@ -336,23 +336,23 @@
         }
       },
       "agentWorkbench": {
-        "title": "Agent Workbench",
-        "subtitle": "An approvable, traceable, automated AI execution center",
+        "title": "AI Agent Workspace",
+        "subtitle": "Review runs, approvals, drafts, and memory",
         "tabs": {
           "chat": "Chat",
-          "runs": "Agent Run",
+          "runs": "AI Agents",
           "drafts": "Edit Drafts",
           "workflows": "Workflows",
           "memory": "Memory"
         },
         "running": {
           "title": "Running",
-          "empty": "No active Agent Runs",
+          "empty": "No active AI agent tasks",
           "step": "Current: {{step}}",
           "budget": "Steps {{used}}/{{total}}",
-          "resumePrompt": "Continue Agent Run: {{title}}\nGoal: {{goal}}",
+          "resumePrompt": "Continue AI agent task: {{title}}\nGoal: {{goal}}",
           "recent": "Recent runs",
-          "workspaceMismatch": "This Agent Run belongs to another workspace. Switch back to continue."
+          "workspaceMismatch": "This AI agent task belongs to another workspace. Switch back to continue."
         },
         "approvals": {
           "title": "Approval Center",
@@ -366,6 +366,7 @@
           "approved": "Allowed. The Agent will continue.",
           "rejected": "Request rejected.",
           "rejectedObservation": "The user rejected this tool call.",
+          "draftApplyMissing": "The approval record is missing its target draft.",
           "failed": "Failed to process approval."
         },
         "plan": {
@@ -392,7 +393,7 @@
           "cancelDraft": "Discard Draft",
           "rejectAll": "Reject All",
           "openRecord": "Open Record",
-          "applyDraft": "Apply Draft",
+          "applyDraft": "Apply Changes",
           "copy": "Copy Summary",
           "enable": "Enable",
           "disable": "Disable",
@@ -403,8 +404,8 @@
           "title": "Edit Drafts",
           "empty": "No edit drafts",
           "applyImpact": "Applying a business edit draft requires confirmation.",
-          "editFields": "Edit draft fields JSON",
-          "invalidJson": "Enter a valid field JSON object",
+          "editFields": "Edit draft fields",
+          "invalidJson": "Enter valid draft fields",
           "filters": "Edit draft filters",
           "filterStatus": "Filter by status",
           "filterEntity": "Filter by business entity",

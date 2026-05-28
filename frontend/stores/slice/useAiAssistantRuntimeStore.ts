@@ -26,6 +26,7 @@ import type {
   AiAgentApproval,
   AiAgentPlan,
   AiAsset,
+  AiBusinessEditDraftSummary,
   AiProviderConfig,
   TranslationLanguage,
 } from "../../types";
@@ -56,6 +57,7 @@ export type AiAssistantActiveRun = {
   usageRecordId?: string;
   agentRunId?: string;
   agentStepIds?: Record<string, string>;
+  businessEditDrafts?: Array<AiBusinessEditDraftSummary & Record<string, any>>;
   agentRunStatusOverride?: "waiting_confirmation" | "paused";
   translation?: TranslationRuntimeCache;
   updatedAt: number;
@@ -82,6 +84,7 @@ interface AiAssistantRuntimeState {
   attachAgentRunRecord: (streamId: string, agentRunId: string) => void;
   failRun: (streamId: string, errorMessage?: string) => Promise<void>;
   pendingApprovalNotice: AiAgentApproval | null;
+  showApprovalNotice: (approval: AiAgentApproval | null) => void;
   clearApprovalNotice: (approvalId?: string) => void;
   getRunForConversation: (
     conversationId: string,
@@ -182,6 +185,15 @@ const handleBusinessEditAppliedEvent = async (event: Record<string, any>) => {
   await refreshStoresForBusinessEdit(detail);
 };
 
+export const notifyBusinessEditApplied = async (
+  detail: AiBusinessEditAppliedDetail,
+) => {
+  window.dispatchEvent(
+    new CustomEvent(AI_BUSINESS_EDIT_APPLIED_EVENT, { detail }),
+  );
+  await refreshStoresForBusinessEdit(detail);
+};
+
 const base64ToBlob = (base64: string, mimeType: string): Blob => {
   const binary = window.atob(base64);
   const bytes = new Uint8Array(binary.length);
@@ -219,6 +231,61 @@ const appendRunText = (streamId: string, delta: string) => {
       },
     };
   });
+};
+
+const attachBusinessEditDraftToRun = (
+  streamId: string,
+  event: Record<string, any>,
+): AiAssistantActiveRun | null => {
+  const draft =
+    event.result && typeof event.result === "object"
+      ? (event.result as AiBusinessEditDraftSummary & Record<string, any>)
+      : null;
+  const draftId =
+    draft?.id ||
+    (typeof event.metadata?.draftId === "string"
+      ? event.metadata.draftId
+      : null);
+  if (!draft || !draftId) return null;
+  let updatedRun: AiAssistantActiveRun | null = null;
+
+  useAiAssistantRuntimeStore.setState((state) => {
+    const run = state.runs[streamId];
+    if (!run) return state;
+    const existingDrafts = run.businessEditDrafts || [];
+    const nextDrafts = existingDrafts.some((item) => item.id === draftId)
+      ? existingDrafts.map((item) => (item.id === draftId ? draft : item))
+      : [...existingDrafts, draft];
+    updatedRun = {
+      ...run,
+      businessEditDrafts: nextDrafts,
+      updatedAt: Date.now(),
+    };
+    return {
+      runs: {
+        ...state.runs,
+        [streamId]: updatedRun,
+      },
+    };
+  });
+  return updatedRun;
+};
+
+const handleBusinessEditDraftEvent = async (
+  streamId: string,
+  event: Record<string, any>,
+) => {
+  const updatedRun = attachBusinessEditDraftToRun(streamId, event);
+  if (!updatedRun?.businessEditDrafts?.length) return;
+  try {
+    await aiApi.updateMessage(updatedRun.assistantMessageId, {
+      metadata: {
+        businessEditDrafts: updatedRun.businessEditDrafts,
+      },
+    });
+  } catch (error) {
+    console.error("[AI] Failed to persist business edit draft metadata", error);
+  }
 };
 
 const markRunWaitingConfirmation = (streamId: string) => {
@@ -544,7 +611,12 @@ const finishTextRun = async (
   await aiApi.updateMessage(run.assistantMessageId, {
     content: finalContent,
     status,
-    metadata: errorMessage ? { error: errorMessage } : {},
+    metadata: {
+      ...(run.businessEditDrafts?.length
+        ? { businessEditDrafts: run.businessEditDrafts }
+        : {}),
+      ...(errorMessage ? { error: errorMessage } : {}),
+    },
   });
   await updateRunUsage(run, status, errorMessage);
   if (status === "completed") {
@@ -814,6 +886,13 @@ const handleAiStreamEvent = async ({
     await handleBusinessEditAppliedEvent(event);
     return;
   }
+  if (
+    event.type === "business_edit_draft_created" ||
+    event.type === "business_edit_preview_ready"
+  ) {
+    await handleBusinessEditDraftEvent(streamId, event);
+    return;
+  }
   if (event.type === "image_final") {
     await finishImageRun(streamId, event);
     return;
@@ -965,6 +1044,9 @@ export const useAiAssistantRuntimeStore = create<AiAssistantRuntimeState>()(
         return;
       }
       await finishTextRun(streamId, "failed", errorMessage);
+    },
+    showApprovalNotice: (approval) => {
+      set({ pendingApprovalNotice: approval });
     },
     clearApprovalNotice: (approvalId) => {
       set((state) => {

@@ -80,11 +80,7 @@ const openStreamEvents = (streamId: string, channel: StreamChannel) => {
     try {
       const payload = JSON.parse(event.data) as AiStreamEventEnvelope;
       dispatchStreamEvent(payload);
-      if (
-        ["done", "error", "cancelled", "run_completed", "run_failed"].includes(
-          payload.event.type,
-        )
-      ) {
+      if (["done", "error", "cancelled", "run_failed"].includes(payload.event.type)) {
         closeStreamEvents(payload.streamId);
       }
     } catch (error) {

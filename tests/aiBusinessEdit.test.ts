@@ -7,6 +7,7 @@ import {
 } from "../shared/ai/edit-actions";
 import { chatAgent } from "../shared/ai/agents";
 import {
+  AI_TOOL_DEFINITIONS,
   AI_TOOL_IDS,
   applyBusinessEditDraftInputSchema,
   prepareBusinessEditDraftInputSchema,
@@ -15,6 +16,10 @@ import {
 import { AiBusinessEditRegistry } from "../local_server/src/ai/edit-actions/aiBusinessEditRegistry";
 import { AiBusinessEditDraftService } from "../local_server/src/ai/edit-actions/aiBusinessEditDraftService";
 import { AiBusinessEditApplyService } from "../local_server/src/ai/edit-actions/aiBusinessEditApplyService";
+import {
+  __localAgentRuntimeTestHooks,
+  localAgentRuntime,
+} from "../shared/ai/runtime/agent/localAgentRuntime";
 
 const createMemoryPrisma = (records: Record<string, any> = {}) => {
   const drafts: any[] = records.drafts || [];
@@ -25,6 +30,14 @@ const createMemoryPrisma = (records: Record<string, any> = {}) => {
       findUnique: async ({ where }: any) =>
         (records.positions || []).find((item: any) => item.id === where.id) ||
         null,
+      update: async ({ where, data }: any) => {
+        const item = (records.positions || []).find(
+          (record: any) => record.id === where.id,
+        );
+        if (!item) throw new Error("position not found");
+        Object.assign(item, data, { updated_at: new Date() });
+        return item;
+      },
     },
     positionType: {
       findMany: async () => records.positionTypeDuplicates || [],
@@ -50,8 +63,7 @@ const createMemoryPrisma = (records: Record<string, any> = {}) => {
             return (
               (!where.user_id || draft.user_id === where.user_id) &&
               (!where.status || draft.status === where.status) &&
-              (!where.entity_type ||
-                draft.entity_type === where.entity_type) &&
+              (!where.entity_type || draft.entity_type === where.entity_type) &&
               (!where.run_id || draft.run_id === where.run_id) &&
               (!where.created_at?.gte ||
                 createdAt >= new Date(where.created_at.gte).getTime()) &&
@@ -94,6 +106,12 @@ const createMemoryPrisma = (records: Record<string, any> = {}) => {
         Object.assign(draft, data, { updated_at: new Date() });
         return { count: 1 };
       },
+      update: async ({ where, data }: any) => {
+        const draft = drafts.find((item) => item.id === where.id);
+        if (!draft) throw new Error("business edit draft not found");
+        Object.assign(draft, data, { updated_at: new Date() });
+        return draft;
+      },
     },
     ai_business_edit_change: {
       deleteMany: async ({ where }: any) => {
@@ -112,6 +130,15 @@ const createMemoryPrisma = (records: Record<string, any> = {}) => {
         ...data,
         created_at: new Date(),
       }),
+    },
+    ai_agent_approval: {
+      findFirst: async ({ where }: any) =>
+        (records.approvals || []).find(
+          (approval: any) =>
+            approval.id === where.id &&
+            approval.user_id === where.user_id &&
+            approval.status === where.status,
+        ) || null,
     },
     $transaction: async (callback: (tx: any) => Promise<any>) =>
       await callback(prisma),
@@ -364,6 +391,227 @@ test("apply service is idempotent for already applied drafts", async () => {
   assert.equal(result.applyResult.affectedEntityId, "position-1");
 });
 
+test("apply service rejects stale drafts when target was updated", async () => {
+  const action = businessEditActionDefinitions.find(
+    (item) => item.id === AI_BUSINESS_EDIT_ACTION_IDS.updatePosition,
+  )!;
+  const baseUpdatedAt = new Date("2026-01-01T00:00:00.000Z");
+  const currentUpdatedAt = new Date("2026-01-02T00:00:00.000Z");
+  const prisma = createMemoryPrisma({
+    positions: [
+      {
+        id: "position-1",
+        name: "外部已修改职务",
+        type: "sales",
+        level: "L1",
+        department: "sales",
+        updated_at: currentUpdatedAt,
+      },
+    ],
+    approvals: [
+      {
+        id: "approval-1",
+        user_id: "user-1",
+        status: "approved",
+        metadata: { businessEditDraftId: "draft-1" },
+      },
+    ],
+    drafts: [
+      {
+        id: "draft-1",
+        user_id: "user-1",
+        action_id: action.id,
+        entity_type: "position",
+        entity_id: "position-1",
+        operation: "update",
+        status: "draft",
+        required_permissions: action.requiredPermissions,
+        input: {
+          actionId: action.id,
+          entityId: "position-1",
+          fields: { name: "新职务名称" },
+        },
+        normalized_payload: { name: "新职务名称" },
+        field_diff: [
+          {
+            fieldPath: "name",
+            fieldLabel: "职务名称",
+            beforeValueSummary: "旧职务名称",
+            afterValueSummary: "新职务名称",
+          },
+        ],
+        validation_result: { ok: true, issues: [] },
+        base_updated_at: baseUpdatedAt,
+        base_snapshot: { id: "position-1", name: "旧职务名称" },
+        changes: [],
+        apply_logs: [],
+      },
+    ],
+  });
+  const service = new AiBusinessEditApplyService(prisma);
+
+  await assert.rejects(
+    () =>
+      service.applyDraft("user-1", "draft-1", {
+        permissions: action.requiredPermissions,
+        enabledModuleKeys: action.moduleKeys,
+        approvalId: "approval-1",
+      }),
+    /conflict/,
+  );
+
+  const draft = await prisma.ai_business_edit_draft.findFirst({
+    where: { id: "draft-1", user_id: "user-1" },
+  });
+  assert.equal(draft.status, "conflict");
+  assert.match(draft.error, /target entity was updated/);
+});
+
+test("apply service rejects approvals not bound to the draft", async () => {
+  const action = businessEditActionDefinitions.find(
+    (item) => item.id === AI_BUSINESS_EDIT_ACTION_IDS.updatePosition,
+  )!;
+  const baseUpdatedAt = new Date("2026-01-01T00:00:00.000Z");
+  const prisma = createMemoryPrisma({
+    positions: [
+      {
+        id: "position-1",
+        name: "旧职务名称",
+        type: "sales",
+        level: "L1",
+        department: "sales",
+        updated_at: baseUpdatedAt,
+      },
+    ],
+    approvals: [
+      {
+        id: "approval-unbound",
+        user_id: "user-1",
+        status: "approved",
+        tool_id: AI_TOOL_IDS.applyBusinessEditDraft,
+        run_id: "run-1",
+        metadata: {},
+      },
+    ],
+    drafts: [
+      {
+        id: "draft-1",
+        user_id: "user-1",
+        run_id: "run-1",
+        action_id: action.id,
+        entity_type: "position",
+        entity_id: "position-1",
+        operation: "update",
+        status: "draft",
+        required_permissions: action.requiredPermissions,
+        input: {
+          actionId: action.id,
+          entityId: "position-1",
+          fields: { name: "新职务名称" },
+        },
+        normalized_payload: { name: "新职务名称" },
+        field_diff: [
+          {
+            fieldPath: "name",
+            fieldLabel: "职务名称",
+            beforeValueSummary: "旧职务名称",
+            afterValueSummary: "新职务名称",
+          },
+        ],
+        validation_result: { ok: true, issues: [] },
+        base_updated_at: baseUpdatedAt,
+        base_snapshot: { id: "position-1", name: "旧职务名称" },
+        changes: [],
+        apply_logs: [],
+      },
+    ],
+  });
+  const service = new AiBusinessEditApplyService(prisma);
+
+  await assert.rejects(
+    () =>
+      service.applyDraft("user-1", "draft-1", {
+        permissions: action.requiredPermissions,
+        enabledModuleKeys: action.moduleKeys,
+        approvalId: "approval-unbound",
+      }),
+    /does not match draft/,
+  );
+});
+
+test("apply service accepts approval metadata persisted as JSON string", async () => {
+  const action = businessEditActionDefinitions.find(
+    (item) => item.id === AI_BUSINESS_EDIT_ACTION_IDS.updatePosition,
+  )!;
+  const baseUpdatedAt = new Date("2026-01-01T00:00:00.000Z");
+  const prisma = createMemoryPrisma({
+    positions: [
+      {
+        id: "position-1",
+        name: "旧职务名称",
+        type: "sales",
+        level: "L1",
+        department: "sales",
+        updated_at: baseUpdatedAt,
+      },
+    ],
+    approvals: [
+      {
+        id: "approval-json",
+        user_id: "user-1",
+        status: "approved",
+        tool_id: AI_TOOL_IDS.applyBusinessEditDraft,
+        run_id: "run-1",
+        metadata: JSON.stringify({
+          businessEditDraftId: "draft-1",
+        }),
+      },
+    ],
+    drafts: [
+      {
+        id: "draft-1",
+        user_id: "user-1",
+        run_id: "run-1",
+        action_id: action.id,
+        entity_type: "position",
+        entity_id: "position-1",
+        operation: "update",
+        status: "draft",
+        required_permissions: action.requiredPermissions,
+        input: {
+          actionId: action.id,
+          entityId: "position-1",
+          fields: { name: "新职务名称" },
+        },
+        normalized_payload: { name: "新职务名称" },
+        field_diff: [
+          {
+            fieldPath: "name",
+            fieldLabel: "职务名称",
+            beforeValueSummary: "旧职务名称",
+            afterValueSummary: "新职务名称",
+          },
+        ],
+        validation_result: { ok: true, issues: [] },
+        base_updated_at: baseUpdatedAt,
+        base_snapshot: { id: "position-1", name: "旧职务名称" },
+        changes: [],
+        apply_logs: [],
+      },
+    ],
+  });
+  const service = new AiBusinessEditApplyService(prisma);
+
+  const result = await service.applyDraft("user-1", "draft-1", {
+    permissions: action.requiredPermissions,
+    enabledModuleKeys: action.moduleKeys,
+    approvalId: "approval-json",
+  });
+
+  assert.equal(result.draft.status, "applied");
+  assert.equal(result.applyResult.affectedEntityId, "position-1");
+});
+
 test("chat agent allows business edit tool chain", () => {
   const businessEditToolIds = new Set([
     AI_TOOL_IDS.listBusinessEditActions,
@@ -376,4 +624,216 @@ test("chat agent allows business edit tool chain", () => {
   businessEditToolIds.forEach((toolId) =>
     assert.equal(chatAgent.allowedToolIds.includes(toolId), true),
   );
+});
+
+test("agent runtime asks for missing create fields before draft generation", async () => {
+  const events: any[] = [];
+  await new Promise<void>((resolve) => {
+    localAgentRuntime.execute(
+      {
+        streamId: "test-missing-create-fields",
+        conversationId: "test-conversation",
+        capability: "chat",
+        agentId: "chat-agent",
+        provider: {
+          id: "managed",
+          name: "Managed",
+          provider: "openai",
+          enabled: true,
+          modes: ["chat"],
+        } as any,
+        model: "test-model",
+        mode: "auto",
+        prompt: "新建一套模具",
+        messages: [{ role: "user", content: "新建一套模具" }],
+        metadata: {
+          planApproved: true,
+          runId: "test-missing-create-fields-run",
+          localServerBaseUrl: "http://localhost:8008",
+          localAuthToken: "test-token",
+        },
+      },
+      (_streamId, event) => {
+        events.push(event);
+        if (event.type === "done") resolve();
+      },
+    );
+  });
+
+  const text = events
+    .filter((event) => event.type === "text_delta")
+    .map((event) => event.delta)
+    .join("");
+  assert.match(text, /模具编号、模具名称、客户/);
+  assert.equal(
+    events.some((event) => event.type === "business_edit_draft_created"),
+    false,
+  );
+  assert.equal(events.at(-1)?.type, "done");
+});
+
+test("agent runtime parses shorthand answers after missing create field prompt", () => {
+  const toolCall =
+    __localAgentRuntimeTestHooks.inferDeterministicBusinessEditToolCall(
+      {
+        streamId: "test-shorthand-create-fields",
+        conversationId: "test-conversation",
+        capability: "chat",
+        agentId: "chat-agent",
+        provider: {
+          id: "managed",
+          name: "Managed",
+          provider: "openai",
+          enabled: true,
+          modes: ["chat"],
+        } as any,
+        model: "test-model",
+        mode: "auto",
+        prompt: "2026-002、手机后盖、本厂",
+        messages: [
+          { role: "user", content: "随便新建一套模具" },
+          {
+            role: "assistant",
+            content:
+              "可以，我需要先补齐必填字段再生成 mold.create 草稿：模具编号、模具名称、客户。",
+          },
+          { role: "user", content: "2026-002、手机后盖、本厂" },
+        ],
+        metadata: { planApproved: true },
+      },
+      AI_TOOL_DEFINITIONS,
+    );
+
+  assert.ok(toolCall);
+  assert.equal(toolCall.input.actionId, AI_BUSINESS_EDIT_ACTION_IDS.createMold);
+  assert.deepEqual(toolCall.input.fields, {
+    mold_number: "2026-002",
+    mold_name: "手机后盖",
+  });
+  assert.equal(
+    __localAgentRuntimeTestHooks.getCreateDraftMissingQuestion(toolCall),
+    null,
+  );
+  assert.deepEqual(
+    (toolCall.input.metadata as any).resolveBusinessRelations,
+    [
+      {
+        field: "customer_id",
+        label: "客户",
+        entityType: "customer",
+        keyword: "本厂",
+        limit: 5,
+      },
+    ],
+  );
+});
+
+test("agent runtime routes draft redisplay requests without model fallback", () => {
+  const draftId = "cbbffb37-b110-45e7-b9da-ace305c44f18";
+  const redisplayId = __localAgentRuntimeTestHooks.inferDraftRedisplayId({
+    streamId: "test-draft-redisplay",
+    conversationId: "test-conversation",
+    capability: "chat",
+    agentId: "chat-agent",
+    provider: {
+      id: "managed",
+      name: "Managed",
+      provider: "openai",
+      enabled: true,
+      modes: ["chat"],
+    } as any,
+    model: "test-model",
+    mode: "auto",
+    prompt: "未显示，重新生成",
+    messages: [
+      {
+        role: "assistant",
+        content: `当前草稿 ${draftId} 已就绪，内容如下：`,
+      },
+      { role: "user", content: "未显示，重新生成" },
+    ],
+    metadata: { planApproved: true },
+  });
+
+  assert.equal(redisplayId, draftId);
+});
+
+test("agent runtime keeps read-only mold queries out of approval flow", () => {
+  const tools = AI_TOOL_DEFINITIONS.filter((tool) =>
+    chatAgent.allowedToolIds.includes(tool.id),
+  );
+  const cases = [
+    { label: "interactive", metadata: {} },
+    { label: "background", metadata: { backgroundRun: true } },
+    { label: "workflow", metadata: { workflowId: "workflow-1" } },
+  ];
+  const queryCases = [
+    {
+      label: "mold-query",
+      prompt: "目前有几套模具",
+      expectedReadTool: AI_TOOL_IDS.searchMolds,
+    },
+    {
+      label: "task-query",
+      prompt: "查询下目前有多少任务，并列出前几条任务标题",
+      expectedReadTool: AI_TOOL_IDS.searchTasks,
+    },
+  ];
+
+  for (const queryCase of queryCases) {
+    for (const testCase of cases) {
+      const label = `${queryCase.label}:${testCase.label}`;
+      const plan = __localAgentRuntimeTestHooks.buildAgentPlan({
+        request: {
+          streamId: `test-read-only-query-${label}`,
+          conversationId: "test-conversation",
+          capability: "chat",
+          agentId: "chat-agent",
+          provider: {
+            id: "managed",
+            name: "Managed",
+            provider: "openai",
+            enabled: true,
+            modes: ["chat"],
+          } as any,
+          model: "test-model",
+          mode: "auto",
+          prompt: queryCase.prompt,
+          messages: [{ role: "user", content: queryCase.prompt }],
+          metadata: testCase.metadata,
+        },
+        tools,
+        budget: {},
+        metadata: testCase.metadata,
+      });
+
+      assert.equal(plan.requires_confirmation, false, label);
+      assert.equal(
+        plan.items.some((item) => item.id === "prepare-drafts"),
+        false,
+        label,
+      );
+      assert.equal(
+        plan.items.some((item) =>
+          item.tools.some(
+            (toolId) =>
+              toolId === AI_TOOL_IDS.prepareBusinessEditDraft ||
+              toolId === AI_TOOL_IDS.applyBusinessEditDraft ||
+              toolId === AI_TOOL_IDS.createTaskDraft ||
+              toolId === AI_TOOL_IDS.updateTaskStatusDraft ||
+              toolId === AI_TOOL_IDS.addTaskNoteDraft,
+          ),
+        ),
+        false,
+        label,
+      );
+      assert.equal(
+        plan.items.some((item) =>
+          item.tools.includes(queryCase.expectedReadTool),
+        ),
+        true,
+        label,
+      );
+    }
+  }
 });

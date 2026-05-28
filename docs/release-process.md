@@ -19,7 +19,7 @@ npm run release:publish
 
 1. Start from a clean worktree.
 2. Switch to `main`, fast-forward from `origin/main`, and verify `HEAD` equals `origin/main`.
-3. Check open PRs and branches that are not merged into `main`. If a branch contains newer code that should ship, create a PR to `main`, wait for checks, merge it, and fast-forward local `main` before preparing the version.
+3. Check open PRs and branches that are not merged into `main`. Treat remote open PRs with `base=main` as a release gate: if they belong in the release, merge them into `main` first. If a branch contains newer code that should ship but has no PR yet, create a PR to `main`, wait for checks, merge it, and fast-forward local `main` before preparing the version.
 4. Prepare the next version.
 5. Review and edit `docs/app-changes/<version>.md` in Chinese for user-visible app changes only.
 6. Review and edit `docs/releases/<version>.md` for internal release details and verification.
@@ -28,6 +28,8 @@ npm run release:publish
 9. Run `npm run release:publish`.
 10. Let the `Windows Installer` GitHub Actions workflow build the Windows installer on `windows-latest`, upload the updater artifacts to R2, and attach the installer artifacts to the GitHub Release Assets from the pushed `v<version>` tag.
 11. After release verification and documentation commits are pushed to `main`, switch the local working branch back to `qiuge_new`.
+
+Remote open PR policy: if the team rule is "远程的 PR 需要先合并到 `main` 再发版", do not cut a release while relevant open PRs targeting `main` still exist. Resolve those PRs first, then continue from the updated `main`.
 
 ## What `release:prepare` does
 

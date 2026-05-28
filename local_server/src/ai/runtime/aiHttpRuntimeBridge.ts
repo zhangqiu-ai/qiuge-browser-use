@@ -22,6 +22,12 @@ interface RuntimeStreamRecord {
 
 const MAX_BACKLOG_EVENTS = 200;
 const STREAM_TTL_MS = 30 * 60 * 1000;
+const TERMINAL_STREAM_EVENTS = new Set([
+  "done",
+  "error",
+  "cancelled",
+  "run_failed",
+]);
 const ALLOWED_ORIGINS = new Set([
   "http://localhost:5173",
   "http://127.0.0.1:5173",
@@ -142,10 +148,15 @@ export class AiHttpRuntimeBridge {
     });
     res.write(": connected\n\n");
 
-    record.clients.add(res);
     for (const event of record.backlog) {
       this.writeEvent(res, streamId, event);
     }
+    if (record.closed) {
+      res.end();
+      return;
+    }
+
+    record.clients.add(res);
 
     req.on("close", () => {
       record.clients.delete(res);
@@ -245,12 +256,12 @@ export class AiHttpRuntimeBridge {
       this.writeEvent(client, streamId, event);
     }
 
-    if (
-      ["done", "error", "cancelled", "run_completed", "run_failed"].includes(
-        event.type,
-      )
-    ) {
+    if (TERMINAL_STREAM_EVENTS.has(event.type)) {
       record.closed = true;
+      for (const client of record.clients) {
+        client.end();
+      }
+      record.clients.clear();
     }
   }
 

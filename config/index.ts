@@ -45,6 +45,11 @@ const config = {
       key: "ai-assistant-chat",
       name: "menu.ai-assistant-chat",
     },
+    aiAssistantAgents: {
+      path: "/ai-assistant/agents",
+      key: "ai-assistant-agents",
+      name: "menu.ai-assistant",
+    },
     aiAssistantImages: {
       path: "/ai-assistant/images",
       key: "ai-assistant-images",

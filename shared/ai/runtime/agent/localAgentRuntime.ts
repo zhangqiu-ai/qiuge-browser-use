@@ -15,6 +15,10 @@ import {
   AI_TOOL_IDS,
   requiresAiToolApproval,
 } from "../../tools";
+import {
+  AI_BUSINESS_EDIT_ACTION_IDS,
+  businessEditActionDefinitions,
+} from "../../edit-actions";
 import { localAiExecutor } from "../executors";
 import { streamControllerRegistry } from "../streaming";
 
@@ -82,6 +86,15 @@ const stringifyForPrompt = (value: unknown): string => {
   return text.length > 6000 ? `${text.slice(0, 6000)}...` : text;
 };
 
+const hashText = (value: string): string => {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16);
+};
+
 const estimateTextTokens = (text: string): number =>
   Math.ceil([...text].length / 4);
 
@@ -124,6 +137,553 @@ const parseToolCallRequest = (text: string): AiToolCallRequest | null => {
           : undefined,
     },
   };
+};
+
+const latestUserText = (request: AiExecutionRequest): string => {
+  const latest = [...request.messages]
+    .reverse()
+    .find((message) => message.role === "user");
+  const content = latest?.content || "";
+  const goalMatch = content.match(/目标[:：]\s*([\s\S]+)$/);
+  return (goalMatch?.[1] || content).trim();
+};
+
+const previousAssistantText = (request: AiExecutionRequest): string => {
+  const latestUserIndex = request.messages
+    .map((message, index) => ({ message, index }))
+    .reverse()
+    .find((item) => item.message.role === "user")?.index;
+  if (latestUserIndex === undefined) return "";
+  const previousAssistant = request.messages
+    .slice(0, latestUserIndex)
+    .reverse()
+    .find((message) => message.role === "assistant");
+  return previousAssistant?.content || "";
+};
+
+const previousAssistantDraftId = (request: AiExecutionRequest): string | null => {
+  const assistantText = previousAssistantText(request);
+  const match =
+    assistantText.match(
+      /(?:当前草稿|草稿[（(]?)([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i,
+    ) || assistantText.match(/\b([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/i);
+  return match?.[1] || null;
+};
+
+const inferDraftRedisplayId = (request: AiExecutionRequest): string | null => {
+  const text = latestUserText(request);
+  if (
+    !/(未显示|没显示|没有显示|看不到|重新生成|重显|显示.*草稿|草稿卡片|重新预览)/.test(
+      text,
+    )
+  ) {
+    return null;
+  }
+  return previousAssistantDraftId(request);
+};
+
+const extractInlineValue = (text: string, labels: string[]): string | null => {
+  const labelPattern = labels
+    .map((label) => label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("|");
+  const match = text.match(
+    new RegExp(
+      `(?:${labelPattern})\\s*(?:为|是|=|:|：)?\\s*([^，,。；;\\n\\s]+)`,
+      "i",
+    ),
+  );
+  return match?.[1]?.trim() || null;
+};
+
+const extractChangeValue = (text: string, labels: string[]): string | null => {
+  const labelPattern = labels
+    .map((label) => label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("|");
+  const match = text.match(
+    new RegExp(
+      `(?:${labelPattern})\\s*(?:改成|改为|修改为|更新为|调整为|设置为|设为|变成|变为|to|as|为|是|=|:|：)\\s*([^，,。；;\\n]+)`,
+      "i",
+    ),
+  );
+  return match?.[1]?.trim() || null;
+};
+
+const extractTargetKeyword = (
+  text: string,
+  entityLabels: string[],
+  fieldLabels: string[],
+): string | null => {
+  const fieldPattern = fieldLabels
+    .map((label) => label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("|");
+  const beforeField = text.match(
+    new RegExp(`把\\s*([^，,。；;\\n]+?)\\s*的\\s*(?:${fieldPattern})`, "i"),
+  );
+  const raw =
+    beforeField?.[1] ||
+    entityLabels
+      .map((label) =>
+        text.match(
+          new RegExp(
+            `${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*([^，,。；;\\n\\s]+)`,
+            "i",
+          ),
+        )?.[1],
+      )
+      .find(Boolean);
+  const keyword = raw
+    ?.replace(new RegExp(`(?:${entityLabels.join("|")})`, "gi"), "")
+    .trim();
+  if (!keyword || /^(名称|名字|编号|状态|类型|电话|邮箱|地址)/.test(keyword)) {
+    return null;
+  }
+  return keyword;
+};
+
+const assignIfPresent = (
+  fields: Record<string, unknown>,
+  field: string,
+  value: string | null,
+) => {
+  if (value) fields[field] = value;
+};
+
+const extractPositionalCreateValues = (text: string): string[] =>
+  text
+    .split(/[，,、；;\n]+/)
+    .map((item) =>
+      item
+        .trim()
+        .replace(
+          /^(模具编号|编号|模具名称|名称|客户名称|客户|产品编号|产品名称|产品类型|项目编号|项目名称|项目类型|供应商名称|供应商)\s*(?:为|是|=|:|：)?\s*/i,
+          "",
+        )
+        .trim(),
+    )
+    .filter(Boolean);
+
+const inferPendingCreateActionId = (
+  request: AiExecutionRequest,
+): string | null => {
+  const assistantText = previousAssistantText(request);
+  if (!/需要先补齐必填字段|缺少必填字段|请回复/.test(assistantText)) {
+    return null;
+  }
+  if (/mold\.create|模具编号|模具名称/.test(assistantText)) {
+    return AI_BUSINESS_EDIT_ACTION_IDS.createMold;
+  }
+  if (/product\.create|产品编号|产品名称|产品类型/.test(assistantText)) {
+    return AI_BUSINESS_EDIT_ACTION_IDS.createProduct;
+  }
+  if (/project\.create|项目编号|项目名称|项目类型/.test(assistantText)) {
+    return AI_BUSINESS_EDIT_ACTION_IDS.createProject;
+  }
+  if (/customer\.create|客户名称/.test(assistantText)) {
+    return AI_BUSINESS_EDIT_ACTION_IDS.createCustomer;
+  }
+  if (/supplier\.create|供应商名称/.test(assistantText)) {
+    return AI_BUSINESS_EDIT_ACTION_IDS.createSupplier;
+  }
+  return null;
+};
+
+const isBlankBusinessFieldValue = (value: unknown): boolean =>
+  value === undefined ||
+  value === null ||
+  (typeof value === "string" && value.trim().length === 0);
+
+const getCreateDraftMissingQuestion = (
+  toolCall: AiToolCallRequest,
+): string | null => {
+  const input = asRecord(toolCall.input);
+  const actionId = String(input.actionId || "");
+  const action = businessEditActionDefinitions.find(
+    (definition) => definition.id === actionId,
+  );
+  if (!action || action.operation !== "create") return null;
+
+  const fields = asRecord(input.fields);
+  const relationRequests = Array.isArray(
+    asRecord(input.metadata).resolveBusinessRelations,
+  )
+    ? (asRecord(input.metadata).resolveBusinessRelations as unknown[])
+        .map(asRecord)
+        .filter((item) => typeof item.field === "string")
+    : [];
+  const pendingRelationFields = new Set(
+    relationRequests.map((item) => String(item.field)),
+  );
+  const missingFields = action.fields.filter(
+    (field) =>
+      field.requiredForCreate &&
+      isBlankBusinessFieldValue(fields[field.path]) &&
+      !pendingRelationFields.has(field.path),
+  );
+  if (!missingFields.length) return null;
+
+  const fieldNames = missingFields.map((field) => field.label).join("、");
+  const examples: Record<string, string> = {
+    [AI_BUSINESS_EDIT_ACTION_IDS.createMold]:
+      "模具编号 2026-0002，模具名称 手机后盖模，客户 本厂",
+    [AI_BUSINESS_EDIT_ACTION_IDS.createProduct]:
+      "产品编号 P-2026-001，产品名称 手机后盖，产品类型 注塑件，客户 本厂",
+    [AI_BUSINESS_EDIT_ACTION_IDS.createProject]:
+      "项目编号 PRJ-2026-001，项目名称 手机后盖项目，项目类型 模具开发，客户 本厂",
+    [AI_BUSINESS_EDIT_ACTION_IDS.createCustomer]: "客户名称 本厂",
+    [AI_BUSINESS_EDIT_ACTION_IDS.createSupplier]: "供应商名称 XX钢材",
+  };
+  const example = examples[actionId] || fieldNames;
+  return [
+    `可以，我需要先补齐必填字段再生成 ${actionId} 草稿：${fieldNames}。`,
+    `请直接回复这些字段，例如：${example}。`,
+  ].join("\n");
+};
+
+const addCustomerRelationResolution = (
+  text: string,
+  relationResolutions: Array<Record<string, unknown>>,
+  fallbackKeyword?: string | null,
+) => {
+  const keyword =
+    fallbackKeyword ||
+    extractInlineValue(text, [
+      "客户名称",
+      "客户",
+      "customer name",
+      "customer",
+    ]);
+  if (!keyword) return;
+  if (
+    relationResolutions.some(
+      (item) =>
+        item.field === "customer_id" &&
+        String(item.keyword || "").trim() === keyword.trim(),
+    )
+  ) {
+    return;
+  }
+  relationResolutions.push({
+    field: "customer_id",
+    label: "客户",
+    entityType: "customer",
+    keyword,
+    limit: 5,
+  });
+};
+
+const inferDeterministicBusinessEditToolCall = (
+  request: AiExecutionRequest,
+  availableTools: AiToolDefinition[],
+): AiToolCallRequest | null => {
+  if (
+    !availableTools.some((tool) => tool.id === AI_TOOL_IDS.prepareBusinessEditDraft)
+  ) {
+    return null;
+  }
+
+  const text = latestUserText(request);
+  const pendingCreateActionId = inferPendingCreateActionId(request);
+  const isCreateIntent =
+    /(新建|新增|创建|create|add)/i.test(text) || Boolean(pendingCreateActionId);
+  const isUpdateIntent =
+    /(编辑|修改|更新|改成|改为|调整|设置|change|update|edit)/i.test(text);
+  if (!isCreateIntent && !isUpdateIntent) return null;
+
+  let actionId: string | null = null;
+  let entityType: string | null = null;
+  let targetKeyword: string | null = null;
+  const fields: Record<string, unknown> = {};
+  const relationResolutions: Array<Record<string, unknown>> = [];
+  const positionalValues = pendingCreateActionId
+    ? extractPositionalCreateValues(text)
+    : [];
+  if (
+    /(模具|mold)/i.test(text) ||
+    pendingCreateActionId === AI_BUSINESS_EDIT_ACTION_IDS.createMold
+  ) {
+    entityType = "mold";
+    actionId = isCreateIntent
+      ? AI_BUSINESS_EDIT_ACTION_IDS.createMold
+      : AI_BUSINESS_EDIT_ACTION_IDS.updateMold;
+    const moldNumber = isCreateIntent
+      ? extractInlineValue(text, ["模具编号", "编号", "mold number", "number"])
+      : extractChangeValue(text, ["模具编号", "编号", "mold number", "number"]);
+    const moldName = isCreateIntent
+      ? extractInlineValue(text, ["模具名称", "名称", "名字", "mold name", "name"])
+      : extractChangeValue(text, ["模具名称", "名称", "名字", "mold name", "name"]);
+    const status = !isCreateIntent
+      ? extractChangeValue(text, ["模具状态", "状态", "mold status", "status"])
+      : null;
+    if (moldNumber) fields.mold_number = moldNumber;
+    if (moldName) fields.mold_name = moldName;
+    if (status) fields.status = status;
+    if (pendingCreateActionId === AI_BUSINESS_EDIT_ACTION_IDS.createMold) {
+      assignIfPresent(
+        fields,
+        "mold_number",
+        String(positionalValues[0] || "").trim() || null,
+      );
+      assignIfPresent(
+        fields,
+        "mold_name",
+        String(positionalValues[1] || "").trim() || null,
+      );
+    }
+    if (isCreateIntent) {
+      addCustomerRelationResolution(
+        text,
+        relationResolutions,
+        pendingCreateActionId === AI_BUSINESS_EDIT_ACTION_IDS.createMold
+          ? String(positionalValues[2] || "").trim() || null
+          : null,
+      );
+    }
+    targetKeyword = extractTargetKeyword(
+      text,
+      ["模具", "mold"],
+      ["模具编号", "编号", "mold number", "number", "模具名称", "名称", "名字", "mold name", "name", "模具状态", "状态", "mold status", "status"],
+    );
+  } else if (
+    /(产品|product)/i.test(text) ||
+    pendingCreateActionId === AI_BUSINESS_EDIT_ACTION_IDS.createProduct
+  ) {
+    entityType = "product";
+    actionId = isCreateIntent
+      ? AI_BUSINESS_EDIT_ACTION_IDS.createProduct
+      : AI_BUSINESS_EDIT_ACTION_IDS.updateProduct;
+    const productNumber = isCreateIntent
+      ? extractInlineValue(text, ["产品编号", "编号", "product number", "number"])
+      : extractChangeValue(text, ["产品编号", "编号", "product number", "number"]);
+    const productName = isCreateIntent
+      ? extractInlineValue(text, ["产品名称", "名称", "名字", "型号", "product name", "name", "model"])
+      : extractChangeValue(text, ["产品名称", "名称", "名字", "型号", "product name", "name", "model"]);
+    const status = !isCreateIntent
+      ? extractChangeValue(text, ["产品状态", "状态", "product status", "status"])
+      : null;
+    if (productNumber) fields.product_number = productNumber;
+    if (productName) fields.product_name = productName;
+    if (status) fields.status = status;
+    if (pendingCreateActionId === AI_BUSINESS_EDIT_ACTION_IDS.createProduct) {
+      assignIfPresent(
+        fields,
+        "product_number",
+        String(positionalValues[0] || "").trim() || null,
+      );
+      assignIfPresent(
+        fields,
+        "product_name",
+        String(positionalValues[1] || "").trim() || null,
+      );
+      assignIfPresent(
+        fields,
+        "product_type",
+        String(positionalValues[2] || "").trim() || null,
+      );
+    }
+    if (isCreateIntent) {
+      assignIfPresent(
+        fields,
+        "product_type",
+        extractInlineValue(text, ["产品类型", "类型", "product type", "type"]),
+      );
+      addCustomerRelationResolution(
+        text,
+        relationResolutions,
+        pendingCreateActionId === AI_BUSINESS_EDIT_ACTION_IDS.createProduct
+          ? String(positionalValues[3] || "").trim() || null
+          : null,
+      );
+    }
+    targetKeyword = extractTargetKeyword(
+      text,
+      ["产品", "product"],
+      ["产品编号", "编号", "product number", "number", "产品名称", "名称", "名字", "型号", "product name", "name", "model", "产品状态", "状态", "product status", "status"],
+    );
+  } else if (
+    /(客户|customer)/i.test(text) ||
+    pendingCreateActionId === AI_BUSINESS_EDIT_ACTION_IDS.createCustomer
+  ) {
+    entityType = "customer";
+    actionId = isCreateIntent
+      ? AI_BUSINESS_EDIT_ACTION_IDS.createCustomer
+      : AI_BUSINESS_EDIT_ACTION_IDS.updateCustomer;
+    const name = isCreateIntent
+      ? extractInlineValue(text, ["客户名称", "客户", "名称", "名字", "customer name", "name"]) ||
+        (pendingCreateActionId === AI_BUSINESS_EDIT_ACTION_IDS.createCustomer
+          ? String(positionalValues[0] || "").trim()
+          : null) ||
+        text
+          .match(/(?:新建|新增|创建)\s*(?:一个|一位|1个)?客户\s*([^，,。；;\\n]+)/)
+          ?.[1]
+          ?.trim()
+      : extractChangeValue(text, ["客户名称", "客户", "名称", "名字", "customer name", "name"]);
+    assignIfPresent(fields, "name", name || null);
+    assignIfPresent(fields, "contact_name", extractChangeValue(text, ["联系人", "contact", "contact name"]));
+    assignIfPresent(fields, "phone", extractChangeValue(text, ["电话", "手机号", "phone", "mobile"]));
+    assignIfPresent(fields, "email", extractChangeValue(text, ["邮箱", "邮件", "email", "mail"]));
+    assignIfPresent(fields, "address", extractChangeValue(text, ["地址", "address"]));
+    targetKeyword = extractTargetKeyword(
+      text,
+      ["客户", "customer"],
+      ["客户名称", "客户", "名称", "名字", "customer name", "name", "联系人", "contact", "contact name", "电话", "手机号", "phone", "mobile", "邮箱", "邮件", "email", "mail", "地址", "address"],
+    );
+  } else if (
+    /(供应商|supplier)/i.test(text) ||
+    pendingCreateActionId === AI_BUSINESS_EDIT_ACTION_IDS.createSupplier
+  ) {
+    entityType = "supplier";
+    actionId = isCreateIntent
+      ? AI_BUSINESS_EDIT_ACTION_IDS.createSupplier
+      : AI_BUSINESS_EDIT_ACTION_IDS.updateSupplier;
+    const name = isCreateIntent
+      ? extractInlineValue(text, ["供应商名称", "供应商", "名称", "名字", "supplier name", "name"]) ||
+        (pendingCreateActionId === AI_BUSINESS_EDIT_ACTION_IDS.createSupplier
+          ? String(positionalValues[0] || "").trim()
+          : null) ||
+        text
+          .match(/(?:新建|新增|创建)\s*(?:一个|一家|1个)?供应商\s*([^，,。；;\\n]+)/)
+          ?.[1]
+          ?.trim()
+      : extractChangeValue(text, ["供应商名称", "供应商", "名称", "名字", "supplier name", "name"]);
+    assignIfPresent(fields, "name", name || null);
+    assignIfPresent(fields, "contact_name", extractChangeValue(text, ["联系人", "contact", "contact name"]));
+    assignIfPresent(fields, "phone", extractChangeValue(text, ["电话", "手机号", "phone", "mobile"]));
+    assignIfPresent(fields, "email", extractChangeValue(text, ["邮箱", "邮件", "email", "mail"]));
+    assignIfPresent(fields, "address", extractChangeValue(text, ["地址", "address"]));
+    targetKeyword = extractTargetKeyword(
+      text,
+      ["供应商", "supplier"],
+      ["供应商名称", "供应商", "名称", "名字", "supplier name", "name", "联系人", "contact", "contact name", "电话", "手机号", "phone", "mobile", "邮箱", "邮件", "email", "mail", "地址", "address"],
+    );
+  } else if (
+    /(项目|project)/i.test(text) ||
+    pendingCreateActionId === AI_BUSINESS_EDIT_ACTION_IDS.createProject
+  ) {
+    entityType = "project";
+    actionId = isCreateIntent
+      ? AI_BUSINESS_EDIT_ACTION_IDS.createProject
+      : AI_BUSINESS_EDIT_ACTION_IDS.updateProject;
+    assignIfPresent(
+      fields,
+      "project_number",
+      isCreateIntent
+        ? extractInlineValue(text, ["项目编号", "编号", "project number", "number"])
+        : extractChangeValue(text, ["项目编号", "编号", "project number", "number"]),
+    );
+    assignIfPresent(
+      fields,
+      "name",
+      isCreateIntent
+        ? extractInlineValue(text, ["项目名称", "名称", "名字", "project name", "name"])
+        : extractChangeValue(text, ["项目名称", "名称", "名字", "project name", "name"]),
+    );
+    assignIfPresent(
+      fields,
+      "project_type",
+      isCreateIntent
+        ? extractInlineValue(text, ["项目类型", "类型", "project type", "type"])
+        : extractChangeValue(text, ["项目类型", "类型", "project type", "type"]),
+    );
+    assignIfPresent(fields, "status", extractChangeValue(text, ["项目状态", "状态", "project status", "status"]));
+    if (pendingCreateActionId === AI_BUSINESS_EDIT_ACTION_IDS.createProject) {
+      assignIfPresent(
+        fields,
+        "project_number",
+        String(positionalValues[0] || "").trim() || null,
+      );
+      assignIfPresent(
+        fields,
+        "name",
+        String(positionalValues[1] || "").trim() || null,
+      );
+      assignIfPresent(
+        fields,
+        "project_type",
+        String(positionalValues[2] || "").trim() || null,
+      );
+    }
+    if (isCreateIntent) {
+      addCustomerRelationResolution(
+        text,
+        relationResolutions,
+        pendingCreateActionId === AI_BUSINESS_EDIT_ACTION_IDS.createProject
+          ? String(positionalValues[3] || "").trim() || null
+          : null,
+      );
+    }
+    targetKeyword = extractTargetKeyword(
+      text,
+      ["项目", "project"],
+      ["项目编号", "编号", "project number", "number", "项目名称", "名称", "名字", "project name", "name", "项目类型", "类型", "project type", "type", "项目状态", "状态", "project status", "status"],
+    );
+  }
+
+  if (!actionId) return null;
+  if (isUpdateIntent && !Object.keys(fields).length) return null;
+  const entityId = !isCreateIntent
+    ? extractInlineValue(text, ["实体ID", "记录ID", "ID", "id"])
+    : null;
+  const metadata = asRecord(request.metadata);
+  const runKey =
+    typeof metadata.runId === "string" && metadata.runId.trim()
+      ? metadata.runId.trim()
+      : request.streamId;
+  return {
+    toolId: AI_TOOL_IDS.prepareBusinessEditDraft,
+    input: {
+      actionId,
+      ...(entityId ? { entityId } : {}),
+      fields,
+      userGoal: text,
+      idempotencyKey: `deterministic:${actionId}:${hashText(`${runKey}:${text}`)}`,
+      metadata: {
+        deterministicDraftFallback: true,
+        ...(relationResolutions.length
+          ? { resolveBusinessRelations: relationResolutions }
+          : {}),
+      },
+    },
+    metadata: {
+      reason: "模型服务不可用时，按已批准计划先生成业务编辑草稿。",
+      impactSummary: "只创建可预览、可修改、需确认的业务编辑草稿，不写正式业务表。",
+      ...(!isCreateIntent && !entityId && entityType && targetKeyword
+        ? {
+            resolveBusinessEntity: {
+              entityType,
+              keyword: targetKeyword,
+              limit: 5,
+            },
+          }
+        : {}),
+    },
+  };
+};
+
+const summarizeBusinessDraftResult = (
+  output: Record<string, unknown>,
+): string => {
+  const actionId = String(output.action_id || output.actionId || "业务编辑");
+  const validation = asRecord(output.validation_result);
+  const issues = Array.isArray(validation.issues)
+    ? validation.issues
+        .map((item) => asRecord(item).message)
+        .filter(
+          (item): item is string =>
+            typeof item === "string" && item.trim().length > 0,
+        )
+    : [];
+  const draftId = String(output.id || "");
+  if (issues.length) {
+    return [
+      `已生成 ${actionId} 草稿${draftId ? `（${draftId}）` : ""}，但还不能正式应用。`,
+      `需要补充或修正：${issues.join("；")}`,
+      "可以在当前对话的草稿卡片里直接修改字段并重新预览。",
+    ].join("\n");
+  }
+  return [
+    `已生成 ${actionId} 草稿${draftId ? `（${draftId}）` : ""}。`,
+    "请在当前对话的草稿卡片里查看差异；需要调整时直接编辑字段，确认后可在这里正式应用。",
+  ].join("\n");
 };
 
 const resolveAllowedTools = (
@@ -287,8 +847,8 @@ const resolveRequestObjective = (request: AiExecutionRequest) => {
   return objective.length > 240 ? `${objective.slice(0, 240)}...` : objective;
 };
 
-const isBusinessPlanningIntent = (objective: string) =>
-  /客户|模具|报价|任务|跟进|提醒|业务|工作流|自动|统计|汇总|状态|临期|customer|mold|quotation|quote|task|follow.?up|reminder|workflow|automation|status|due/i.test(
+const isBusinessMutationIntent = (objective: string) =>
+  /(新建|新增|创建|编辑|修改|更新|改成|改为|调整|设置|删除|移除|作废|停用|启用|create|add|change|update|edit|delete|remove)/i.test(
     objective,
   );
 
@@ -304,14 +864,18 @@ const buildAgentPlan = ({
   metadata: Record<string, unknown>;
 }): AiAgentPlan => {
   const objective = resolveRequestObjective(request) || request.capability;
-  const shouldPlanTools =
+  const readOnlyTools = tools.filter(
+    (tool) =>
+      tool.riskLevel === "read-public" || tool.riskLevel === "read-sensitive",
+  );
+  const shouldIncludeMutationTools =
     metadata.requirePlanConfirmation === true ||
-    Boolean(metadata.backgroundRun) ||
-    typeof metadata.workflowId === "string" ||
-    isBusinessPlanningIntent(objective);
-  const plannedTools = shouldPlanTools
+    isBusinessMutationIntent(objective);
+  const plannedTools = shouldIncludeMutationTools
     ? tools
-    : tools.filter((tool) => tool.riskLevel === "read-public");
+    : readOnlyTools.length
+      ? readOnlyTools
+      : tools.filter((tool) => tool.riskLevel === "read-public");
   const readTools = plannedTools.filter(
     (tool) =>
       tool.riskLevel === "read-public" || tool.riskLevel === "read-sensitive",
@@ -692,6 +1256,501 @@ export const localAgentRuntime = {
             summary: runtime.plan.objective,
             result: runtime.plan,
           });
+
+          const redisplayDraftId = inferDraftRedisplayId(runtime.request);
+          if (
+            redisplayDraftId &&
+            runtime.availableTools.some(
+              (tool) => tool.id === AI_TOOL_IDS.previewBusinessEditDraft,
+            )
+          ) {
+            if (toolCalls >= maxToolCalls) {
+              throw new Error("Agent Run 已超过最大工具调用次数");
+            }
+            const redisplayStepId = `${runId}:step:redisplay-draft`;
+            sendEvent(request.streamId, {
+              type: "step_started",
+              runId,
+              stepId: redisplayStepId,
+              stepIndex: 1,
+              stepType: "tool",
+              status: "running",
+              toolId: AI_TOOL_IDS.previewBusinessEditDraft,
+              riskLevel: "write-draft",
+              summary: "重新预览并显示上一条业务编辑草稿",
+            });
+            sendEvent(request.streamId, {
+              type: "tool_call_requested",
+              runId,
+              stepId: redisplayStepId,
+              stepIndex: 1,
+              toolId: AI_TOOL_IDS.previewBusinessEditDraft,
+              riskLevel: "write-draft",
+              metadata: {
+                input: { draftId: redisplayDraftId },
+                deterministicDraftRedisplay: true,
+                requiresConfirmation: false,
+              },
+            });
+            toolCalls += 1;
+            const toolResult = await runWithStepTimeout(
+              "业务草稿重新预览步骤",
+              async () =>
+                await callCloudTool(
+                  {
+                    toolId: AI_TOOL_IDS.previewBusinessEditDraft,
+                    input: { draftId: redisplayDraftId },
+                    executionMode:
+                      runtime.request.mode === "auto"
+                        ? undefined
+                        : runtime.request.mode,
+                    metadata: {
+                      runId,
+                      stepId: redisplayStepId,
+                      workflowId:
+                        typeof requestMetadata.workflowId === "string"
+                          ? requestMetadata.workflowId
+                          : undefined,
+                      conversationId: request.conversationId || null,
+                      deterministicDraftRedisplay: true,
+                    },
+                  },
+                  runtime.request,
+                ),
+            );
+            if (!toolResult.success) {
+              throw new Error(toolResult.error || "业务编辑草稿重新预览失败");
+            }
+            const output = asRecord(toolResult.output);
+            sendEvent(request.streamId, {
+              type: "business_edit_preview_ready",
+              runId,
+              stepId: redisplayStepId,
+              stepIndex: 1,
+              status: String(output.status || "draft"),
+              toolCallId: toolResult.toolCallId,
+              toolId: AI_TOOL_IDS.previewBusinessEditDraft,
+              result: toolResult.output,
+              metadata: {
+                draftId: output.id || redisplayDraftId,
+                validationResult: output.validation_result,
+                deterministicDraftRedisplay: true,
+              },
+            });
+            sendEvent(request.streamId, {
+              type: "tool_call_result",
+              runId,
+              stepId: redisplayStepId,
+              stepIndex: 1,
+              status: "completed",
+              toolCallId: toolResult.toolCallId,
+              toolId: AI_TOOL_IDS.previewBusinessEditDraft,
+              result: toolResult.output,
+            });
+            sendEvent(request.streamId, {
+              type: "step_completed",
+              runId,
+              stepId: redisplayStepId,
+              stepIndex: 1,
+              status: "completed",
+            });
+            sendEvent(request.streamId, {
+              type: "text_delta",
+              delta: "已重新显示上一条业务编辑草稿卡片，请在卡片中编辑、预览或应用。",
+            });
+            sendEvent(request.streamId, {
+              type: "run_completed",
+              runId,
+              status: "completed",
+            });
+            sendEvent(request.streamId, { type: "done" });
+            return;
+          }
+
+          const deterministicDraftToolCall =
+            inferDeterministicBusinessEditToolCall(
+              runtime.request,
+              runtime.availableTools,
+            );
+          if (deterministicDraftToolCall) {
+            const missingFieldQuestion = getCreateDraftMissingQuestion(
+              deterministicDraftToolCall,
+            );
+            if (missingFieldQuestion) {
+              sendEvent(request.streamId, {
+                type: "text_delta",
+                delta: missingFieldQuestion,
+              });
+              sendEvent(request.streamId, {
+                type: "run_completed",
+                runId,
+                status: "completed",
+              });
+              sendEvent(request.streamId, { type: "done" });
+              return;
+            }
+            if (toolCalls >= maxToolCalls) {
+              throw new Error("Agent Run 已超过最大工具调用次数");
+            }
+            const deterministicStepId = `${runId}:step:1`;
+            let draftToolCall = deterministicDraftToolCall;
+            const deterministicTool = runtime.availableTools.find(
+              (tool) => tool.id === draftToolCall.toolId,
+            );
+            sendEvent(request.streamId, {
+              type: "step_started",
+              runId,
+              stepId: deterministicStepId,
+              stepIndex: 1,
+              stepType: "tool",
+              status: "running",
+              toolId: draftToolCall.toolId,
+              riskLevel: deterministicTool?.riskLevel || "write-draft",
+              summary:
+                deterministicTool?.description ||
+                "生成可预览、可修改的业务编辑草稿",
+            });
+
+            let draftInput = asRecord(draftToolCall.input);
+            const resolveInput = asRecord(
+              asRecord(draftToolCall.metadata).resolveBusinessEntity,
+            );
+            if (!draftInput.entityId && resolveInput.entityType) {
+              if (toolCalls >= maxToolCalls) {
+                throw new Error("Agent Run 已超过最大工具调用次数");
+              }
+              const resolveStepId = `${runId}:step:1:resolve`;
+              sendEvent(request.streamId, {
+                type: "tool_call_requested",
+                runId,
+                stepId: resolveStepId,
+                stepIndex: 1,
+                toolId: AI_TOOL_IDS.resolveBusinessEntity,
+                riskLevel: "read-sensitive",
+                metadata: {
+                  input: resolveInput,
+                  deterministicDraftFallback: true,
+                  requiresConfirmation: false,
+                },
+              });
+              toolCalls += 1;
+              const resolveResult = await runWithStepTimeout(
+                "业务实体解析步骤",
+                async () =>
+                  await callCloudTool(
+                    {
+                      toolId: AI_TOOL_IDS.resolveBusinessEntity,
+                      input: resolveInput,
+                      executionMode:
+                        runtime.request.mode === "auto"
+                          ? undefined
+                          : runtime.request.mode,
+                      metadata: {
+                        ...asRecord(draftToolCall.metadata),
+                        runId,
+                        stepId: resolveStepId,
+                        workflowId:
+                          typeof requestMetadata.workflowId === "string"
+                            ? requestMetadata.workflowId
+                            : undefined,
+                        conversationId: request.conversationId || null,
+                      },
+                    },
+                    runtime.request,
+                  ),
+              );
+              sendEvent(request.streamId, {
+                type: "tool_call_result",
+                runId,
+                stepId: resolveStepId,
+                stepIndex: 1,
+                status: resolveResult.success ? "completed" : "failed",
+                toolCallId: resolveResult.toolCallId,
+                toolId: AI_TOOL_IDS.resolveBusinessEntity,
+                result: resolveResult.output,
+                metadata: resolveResult.error
+                  ? { error: resolveResult.error }
+                  : undefined,
+              });
+              if (!resolveResult.success) {
+                throw new Error(resolveResult.error || "业务实体解析失败");
+              }
+              const resolveOutput = asRecord(resolveResult.output);
+              const candidates = Array.isArray(resolveOutput.candidates)
+                ? resolveOutput.candidates.map(asRecord)
+                : [];
+              if (candidates.length !== 1 || !candidates[0]?.id) {
+                const keyword = String(resolveInput.keyword || "目标记录");
+                const message =
+                  candidates.length > 1
+                    ? `找到多个可能的${String(resolveInput.entityType)}记录，请先明确要编辑哪一个：${candidates
+                        .map((candidate) =>
+                          String(candidate.displayName || candidate.id),
+                        )
+                        .slice(0, 5)
+                        .join("、")}`
+                    : `没有找到唯一的${String(resolveInput.entityType)}记录（${keyword}），请补充编号、名称或记录 ID 后再试。`;
+                sendEvent(request.streamId, {
+                  type: "text_delta",
+                  delta: message,
+                });
+                sendEvent(request.streamId, {
+                  type: "run_completed",
+                  runId,
+                  status: "completed",
+                });
+                sendEvent(request.streamId, { type: "done" });
+                return;
+              }
+              draftToolCall = {
+                ...draftToolCall,
+                input: {
+                  ...draftInput,
+                  entityId: String(candidates[0].id),
+                  metadata: {
+                    ...asRecord(draftInput.metadata),
+                    resolvedEntity: candidates[0],
+                  },
+                },
+              };
+              draftInput = asRecord(draftToolCall.input);
+            }
+
+            const relationResolutions = Array.isArray(
+              asRecord(draftInput.metadata).resolveBusinessRelations,
+            )
+              ? (asRecord(draftInput.metadata)
+                  .resolveBusinessRelations as unknown[])
+                  .map(asRecord)
+                  .filter(
+                    (item) =>
+                      typeof item.field === "string" &&
+                      typeof item.entityType === "string" &&
+                      typeof item.keyword === "string" &&
+                      String(item.keyword).trim().length > 0,
+                  )
+              : [];
+            for (const relationInput of relationResolutions) {
+              if (toolCalls >= maxToolCalls) {
+                throw new Error("Agent Run 已超过最大工具调用次数");
+              }
+              const fieldName = String(relationInput.field);
+              const relationLabel = String(relationInput.label || fieldName);
+              const resolveStepId = `${runId}:step:1:relation:${fieldName}`;
+              const resolveRelationInput = {
+                entityType: String(relationInput.entityType),
+                keyword: String(relationInput.keyword),
+                limit:
+                  typeof relationInput.limit === "number"
+                    ? relationInput.limit
+                    : 5,
+              };
+              sendEvent(request.streamId, {
+                type: "tool_call_requested",
+                runId,
+                stepId: resolveStepId,
+                stepIndex: 1,
+                toolId: AI_TOOL_IDS.resolveBusinessEntity,
+                riskLevel: "read-sensitive",
+                metadata: {
+                  input: resolveRelationInput,
+                  deterministicDraftFallback: true,
+                  requiresConfirmation: false,
+                },
+              });
+              toolCalls += 1;
+              const resolveResult = await runWithStepTimeout(
+                "业务关联字段解析步骤",
+                async () =>
+                  await callCloudTool(
+                    {
+                      toolId: AI_TOOL_IDS.resolveBusinessEntity,
+                      input: resolveRelationInput,
+                      executionMode:
+                        runtime.request.mode === "auto"
+                          ? undefined
+                          : runtime.request.mode,
+                      metadata: {
+                        ...asRecord(draftToolCall.metadata),
+                        runId,
+                        stepId: resolveStepId,
+                        workflowId:
+                          typeof requestMetadata.workflowId === "string"
+                            ? requestMetadata.workflowId
+                            : undefined,
+                        conversationId: request.conversationId || null,
+                      },
+                    },
+                    runtime.request,
+                  ),
+              );
+              sendEvent(request.streamId, {
+                type: "tool_call_result",
+                runId,
+                stepId: resolveStepId,
+                stepIndex: 1,
+                status: resolveResult.success ? "completed" : "failed",
+                toolCallId: resolveResult.toolCallId,
+                toolId: AI_TOOL_IDS.resolveBusinessEntity,
+                result: resolveResult.output,
+                metadata: resolveResult.error
+                  ? { error: resolveResult.error }
+                  : undefined,
+              });
+              if (!resolveResult.success) {
+                throw new Error(resolveResult.error || "业务关联字段解析失败");
+              }
+              const resolveOutput = asRecord(resolveResult.output);
+              const candidates = Array.isArray(resolveOutput.candidates)
+                ? resolveOutput.candidates.map(asRecord)
+                : [];
+              if (candidates.length !== 1 || !candidates[0]?.id) {
+                const keyword = String(resolveRelationInput.keyword);
+                const message =
+                  candidates.length > 1
+                    ? `找到多个可能的${relationLabel}，请明确选择哪一个：${candidates
+                        .map((candidate) =>
+                          String(candidate.displayName || candidate.id),
+                        )
+                        .slice(0, 5)
+                        .join("、")}`
+                    : `没有找到唯一的${relationLabel}（${keyword}），请补充更准确的名称或记录 ID 后再试。`;
+                sendEvent(request.streamId, {
+                  type: "text_delta",
+                  delta: message,
+                });
+                sendEvent(request.streamId, {
+                  type: "run_completed",
+                  runId,
+                  status: "completed",
+                });
+                sendEvent(request.streamId, { type: "done" });
+                return;
+              }
+              const fields = asRecord(draftInput.fields);
+              draftToolCall = {
+                ...draftToolCall,
+                input: {
+                  ...draftInput,
+                  fields: {
+                    ...fields,
+                    [fieldName]: String(candidates[0].id),
+                  },
+                  metadata: {
+                    ...asRecord(draftInput.metadata),
+                    resolvedRelations: {
+                      ...asRecord(asRecord(draftInput.metadata).resolvedRelations),
+                      [fieldName]: candidates[0],
+                    },
+                  },
+                },
+              };
+              draftInput = asRecord(draftToolCall.input);
+            }
+
+            sendEvent(request.streamId, {
+              type: "tool_call_requested",
+              runId,
+              stepId: deterministicStepId,
+              stepIndex: 1,
+              toolId: draftToolCall.toolId,
+              riskLevel: deterministicTool?.riskLevel || "write-draft",
+              metadata: {
+                input: draftToolCall.input,
+                deterministicDraftFallback: true,
+                requiresConfirmation: false,
+              },
+            });
+            toolCalls += 1;
+            const toolResult = await runWithStepTimeout(
+              "业务草稿步骤",
+              async () =>
+                await callCloudTool(
+                  {
+                    ...draftToolCall,
+                    executionMode:
+                      runtime.request.mode === "auto"
+                        ? undefined
+                        : runtime.request.mode,
+                    metadata: {
+                      ...asRecord(draftToolCall.metadata),
+                      runId,
+                      stepId: deterministicStepId,
+                      workflowId:
+                        typeof requestMetadata.workflowId === "string"
+                          ? requestMetadata.workflowId
+                          : undefined,
+                      conversationId: request.conversationId || null,
+                    },
+                  },
+                  runtime.request,
+                ),
+            );
+            if (!toolResult.success) {
+              throw new Error(toolResult.error || "业务编辑草稿生成失败");
+            }
+            const output = asRecord(toolResult.output);
+            sendEvent(request.streamId, {
+              type: "business_edit_draft_created",
+              runId,
+              stepId: deterministicStepId,
+              stepIndex: 1,
+              status: String(output.status || "draft"),
+              toolCallId: toolResult.toolCallId,
+              toolId: draftToolCall.toolId,
+              result: toolResult.output,
+              metadata: {
+                draftId: output.id,
+                actionId: output.action_id || output.actionId,
+                entityType: output.entity_type || output.entityType,
+                deterministicDraftFallback: true,
+              },
+            });
+            sendEvent(request.streamId, {
+              type: "business_edit_preview_ready",
+              runId,
+              stepId: deterministicStepId,
+              stepIndex: 1,
+              status: String(output.status || "draft"),
+              toolCallId: toolResult.toolCallId,
+              toolId: draftToolCall.toolId,
+              result: toolResult.output,
+              metadata: {
+                draftId: output.id,
+                validationResult: output.validation_result,
+                deterministicDraftFallback: true,
+              },
+            });
+            sendEvent(request.streamId, {
+              type: "tool_call_result",
+              runId,
+              stepId: deterministicStepId,
+              stepIndex: 1,
+              status: "completed",
+              toolCallId: toolResult.toolCallId,
+              toolId: draftToolCall.toolId,
+              result: toolResult.output,
+            });
+            sendEvent(request.streamId, {
+              type: "step_completed",
+              runId,
+              stepId: deterministicStepId,
+              stepIndex: 1,
+              status: "completed",
+            });
+            sendEvent(request.streamId, {
+              type: "text_delta",
+              delta: summarizeBusinessDraftResult(output),
+            });
+            sendEvent(request.streamId, {
+              type: "run_completed",
+              runId,
+              status: "completed",
+            });
+            sendEvent(request.streamId, { type: "done" });
+            return;
+          }
+
           loopMessages = [
             ...loopMessages,
             {
@@ -1271,4 +2330,11 @@ export const localAgentRuntime = {
     );
     return { success: true, interrupted: records.length };
   },
+};
+
+export const __localAgentRuntimeTestHooks = {
+  buildAgentPlan,
+  inferDeterministicBusinessEditToolCall,
+  inferDraftRedisplayId,
+  getCreateDraftMissingQuestion,
 };

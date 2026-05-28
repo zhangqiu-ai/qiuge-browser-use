@@ -62,6 +62,8 @@ Error: Cannot find module '.prisma/client/default'
 - `prebuild.js` 会删除 `dist-electron/prisma/qiuge_helper.db`，并基于 `local_server/prisma/migrations/` 重新执行 `prisma migrate deploy` 生成一个全新的空数据库模板。
 - `local_server/prisma/qiuge_helper.db` 是开发运行期本地 SQLite 文件，必须保持 Git 忽略；发布使用的内置空数据库模板只应在 `dist-electron/prisma/` 中由构建脚本生成。
 - 本地后端启动时会在开发和生产环境都先检查并应用 `local_server/prisma/migrations/` 中未执行的 migration，再初始化默认数据；避免开发库或用户旧库停留在旧 schema 时，Prisma Client 先查询新字段导致启动失败。
+- `npm run server:dev` 现在会先自动执行 `npm run db:generate`，避免 schema 已更新但本地 Prisma Client 仍停留在旧版本时，把 AI 工作流、Agent Run、业务记忆等接口直接打成 500。
+- Prisma 初始化阶段也会显式校验关键 delegate；如果当前生成产物落后于 schema，会在服务启动时直接给出“先运行 `npm run db:generate`”的明确错误，而不是等到运行期才出现接口 500。
 - 当前仓库已在首个公开版本前将迁移历史重置为单一初始基线迁移，安装包内置数据库因此不会携带旧的历史迁移链或测试数据。
 
 ### 3. 服务器代码调整 (已完成)

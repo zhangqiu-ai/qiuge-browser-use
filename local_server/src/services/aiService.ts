@@ -108,6 +108,16 @@ export class AiService {
   }
 
   private asRecord(value: unknown): Record<string, any> {
+    if (typeof value === "string" && value.trim()) {
+      try {
+        const parsed = JSON.parse(value);
+        return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+          ? (parsed as Record<string, any>)
+          : {};
+      } catch {
+        return {};
+      }
+    }
     return value && typeof value === "object" && !Array.isArray(value)
       ? (value as Record<string, any>)
       : {};
@@ -430,12 +440,20 @@ export class AiService {
           : tool.description,
       expires_at: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
       metadata: {
+        approvalKind:
+          typeof metadata.approvalKind === "string"
+            ? metadata.approvalKind
+            : null,
         localStepId:
           typeof metadata.stepId === "string" ? metadata.stepId : null,
         businessEditDraftId:
           tool.id === "applyBusinessEditDraft" &&
           typeof toolInput.draftId === "string"
             ? toolInput.draftId
+            : null,
+        draftApplySource:
+          typeof metadata.draftApplySource === "string"
+            ? metadata.draftApplySource
             : null,
         allowedApprovalScopes: tool.allowedApprovalScopes || ["once"],
         permissions: tool.permissions,

@@ -283,6 +283,7 @@ interface UiModalProps {
   footer?: ReactNode;
   size?: ComponentProps<typeof Modal>["size"];
   hideCloseButton?: boolean;
+  shouldBlockScroll?: boolean;
 }
 
 export const UiModal = ({
@@ -294,12 +295,14 @@ export const UiModal = ({
   footer,
   size = "lg",
   hideCloseButton,
+  shouldBlockScroll = true,
 }: UiModalProps) => (
   <Modal
     isOpen={isOpen}
     onOpenChange={onOpenChange}
     size={size}
     hideCloseButton={hideCloseButton}
+    shouldBlockScroll={shouldBlockScroll}
     classNames={{
       base: "border border-divider bg-content1 text-foreground",
       backdrop: "bg-black/35 backdrop-blur-sm",

@@ -287,7 +287,7 @@
           "newChat": "新建聊天",
           "search": "搜索聊天",
           "image": "图片",
-          "agentRuns": "Agent Run",
+          "agentRuns": "AI智能体",
           "history": "查看历史",
           "plugins": "插件",
           "automations": "自动化"
@@ -336,23 +336,23 @@
         }
       },
       "agentWorkbench": {
-        "title": "Agent 工作台",
-        "subtitle": "可审批、可追踪、可自动化的 AI 执行中心",
+        "title": "AI智能体工作台",
+        "subtitle": "查看运行、审批、草稿和记忆",
         "tabs": {
           "chat": "对话",
-          "runs": "Agent Run",
+          "runs": "AI智能体",
           "drafts": "编辑草稿",
           "workflows": "工作流",
           "memory": "记忆"
         },
         "running": {
           "title": "正在运行",
-          "empty": "暂无运行中的 Agent Run",
+          "empty": "暂无运行中的 AI智能体任务",
           "step": "当前：{{step}}",
           "budget": "步骤 {{used}}/{{total}}",
-          "resumePrompt": "继续执行 Agent Run：{{title}}\n目标：{{goal}}",
+          "resumePrompt": "继续执行 AI智能体任务：{{title}}\n目标：{{goal}}",
           "recent": "最近运行",
-          "workspaceMismatch": "当前工作台与该 Agent Run 不一致，请切回原工作台后继续。"
+          "workspaceMismatch": "当前工作台与该 AI智能体任务不一致，请切回原工作台后继续。"
         },
         "approvals": {
           "title": "审批中心",
@@ -366,6 +366,7 @@
           "approved": "已允许，Agent 将继续执行",
           "rejected": "已拒绝该请求",
           "rejectedObservation": "用户拒绝了该工具调用。",
+          "draftApplyMissing": "审批记录缺少待应用草稿信息",
           "failed": "审批处理失败"
         },
         "plan": {
@@ -392,7 +393,7 @@
           "cancelDraft": "放弃草稿",
           "rejectAll": "全部拒绝",
           "openRecord": "打开记录",
-          "applyDraft": "允许应用",
+          "applyDraft": "正式应用",
           "copy": "复制摘要",
           "enable": "启用",
           "disable": "停用",
@@ -403,8 +404,8 @@
           "title": "编辑草稿",
           "empty": "暂无编辑草稿",
           "applyImpact": "应用业务编辑草稿前需要确认。",
-          "editFields": "编辑草稿字段 JSON",
-          "invalidJson": "请输入合法的字段 JSON 对象",
+          "editFields": "编辑草稿字段",
+          "invalidJson": "请输入合法的草稿字段",
           "filters": "编辑草稿筛选",
           "filterStatus": "按状态筛选",
           "filterEntity": "按业务实体筛选",

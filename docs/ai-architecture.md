@@ -22,6 +22,9 @@
 - 开发环境下，普通浏览器缺少 Electron IPC 时，AI 助手、图片生成和翻译流会通过 local server 的 `Local AI HTTP/SSE Bridge` 调试执行。
 - 浏览器桥只允许 `localhost` / `127.0.0.1` 来源，并要求本地登录 token；生产环境默认不开放。
 - 浏览器桥只支持 `managed-direct-unsafe` 的平台临时凭据，不读取 Electron `safeStorage` 中的 BYOK Provider Key，也不提供密钥保存、删除或明文查看能力。
+- 浏览器桥中的 Agent Run 仍走同一套 local server 业务工具。对于已批准计划内的简单新增或字段编辑类业务请求，若平台模型暂时不可用，Runtime 可按动作注册表解析目标并生成可预览、可修改、需确认的编辑草稿；缺少新建必填字段时必须先追问并等待用户补齐，不先生成无效草稿；用户补齐时支持按追问字段顺序简写。该降级路径只写草稿，不写正式业务表。
+- 如果用户反馈“草稿卡片未显示/重新生成”，Runtime 会从上一条回复提取草稿 ID，直接调用草稿预览工具重新发送草稿事件，不再进入普通模型回复流。
+- 浏览器桥的 SSE 客户端以 `done` / `error` / `cancelled` / `run_failed` 作为流终止信号；`run_completed` 只代表 Agent Run 状态已完成，后续仍可能有收尾事件。
 - Electron 应用内仍优先使用原 IPC runtime；浏览器桥不改变桌面端 BYOK、更新、窗口、文件、划词翻译、迷你窗口等系统能力边界。
 
 ## Agent Runtime

@@ -87,7 +87,9 @@ export const aiApi = {
 
   callTool: async (
     payload: AiToolCallRequest,
-  ): Promise<AiToolCallResult & { toolCallId?: string }> => {
+  ): Promise<
+    AiToolCallResult & { toolCallId?: string; approvalId?: string | null }
+  > => {
     const response = await myAxios.post("/api/v1/ai/tools/call", payload);
     return response.data;
   },

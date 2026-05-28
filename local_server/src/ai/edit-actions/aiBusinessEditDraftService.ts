@@ -13,10 +13,21 @@ import {
 } from "./aiBusinessEditRegistry";
 import { AiBusinessEntityResolver } from "./aiBusinessEntityResolver";
 
-const asRecord = (value: unknown): Record<string, any> =>
-  value && typeof value === "object" && !Array.isArray(value)
+const asRecord = (value: unknown): Record<string, any> => {
+  if (typeof value === "string" && value.trim()) {
+    try {
+      const parsed = JSON.parse(value);
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? (parsed as Record<string, any>)
+        : {};
+    } catch {
+      return {};
+    }
+  }
+  return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, any>)
     : {};
+};
 
 const asString = (value: unknown): string | undefined =>
   typeof value === "string" && value.trim() ? value.trim() : undefined;
