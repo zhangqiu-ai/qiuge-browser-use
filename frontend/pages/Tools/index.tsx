@@ -1077,23 +1077,52 @@ const getQueueTaskLabel = (
   return t("tools.fileAssistant.queue.downloadTask", { name: itemName });
 };
 
+const focusPromptInput = (
+  element: HTMLInputElement | null,
+  initialValue: string,
+) => {
+  if (!element) {
+    return;
+  }
+
+  const focusInput = () => {
+    if (!element.isConnected) {
+      return;
+    }
+    element.focus();
+    if (initialValue) {
+      element.select();
+    }
+  };
+
+  window.setTimeout(focusInput, 0);
+  window.setTimeout(focusInput, 50);
+};
+
 const promptForText = ({
   title,
   placeholder,
   initialValue = "",
+  okText,
+  cancelText,
   onSubmit,
 }: {
   title: string;
   placeholder: string;
   initialValue?: string;
+  okText: string;
+  cancelText: string;
   onSubmit: (value: string) => Promise<void> | void;
 }) => {
   let nextValue = initialValue;
   const config: ModalFuncProps = {
     title,
+    okText,
+    cancelText,
     content: (
       <input
         autoFocus
+        ref={(element) => focusPromptInput(element, initialValue)}
         defaultValue={initialValue}
         placeholder={placeholder}
         className="tools-proto-modal__prompt"
@@ -4715,6 +4744,8 @@ export const Tools = () => {
             ? t("tools.fileAssistant.actions.newLocalDirectory")
             : t("tools.fileAssistant.actions.newRemoteDirectory"),
         placeholder: t("tools.fileAssistant.messages.enterDirectoryName"),
+        okText: t("common.actions.create"),
+        cancelText: t("common.actions.cancel"),
         onSubmit: async (value) => {
           const basePath =
             target === "local"
@@ -4789,6 +4820,8 @@ export const Tools = () => {
             : t("tools.fileAssistant.actions.newRemoteFile"),
         placeholder: t("tools.fileAssistant.messages.enterFileName"),
         initialValue: "new-file.txt",
+        okText: t("common.actions.create"),
+        cancelText: t("common.actions.cancel"),
         onSubmit: async (value) => {
           const basePath =
             target === "local"
