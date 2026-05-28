@@ -342,6 +342,18 @@ export const getQuickLinks = (): LinkCard[] => [
 
 export const getReleaseHighlights = () => [
   {
+    version: "0.3.33",
+    title: translate({
+      id: "site.release.v0333.title",
+      message: "AI智能体工作台上线，文件助手交互继续补强",
+    }),
+    description: translate({
+      id: "site.release.v0333.description",
+      message:
+        "AI 助手新增 Agent 工作台、业务编辑草稿和浏览器调试桥，文件助手的新建目录与拖拽投放提示也一起补齐。",
+    }),
+  },
+  {
     version: "0.3.22",
     title: translate({
       id: "site.release.v0322.title",

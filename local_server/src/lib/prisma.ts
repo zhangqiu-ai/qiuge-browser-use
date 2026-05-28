@@ -27,7 +27,7 @@ const requiredPrismaDelegates = [
 ] as const;
 
 const assertRequiredDelegates = (client: PrismaClient): void => {
-  const clientRecord = client as Record<string, unknown>;
+  const clientRecord = client as unknown as Record<string, unknown>;
   const missingDelegates = requiredPrismaDelegates.filter(
     (delegateName) => typeof clientRecord[delegateName] === "undefined",
   );
