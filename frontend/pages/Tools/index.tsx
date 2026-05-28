@@ -1077,23 +1077,52 @@ const getQueueTaskLabel = (
   return t("tools.fileAssistant.queue.downloadTask", { name: itemName });
 };
 
+const focusPromptInput = (
+  element: HTMLInputElement | null,
+  initialValue: string,
+) => {
+  if (!element) {
+    return;
+  }
+
+  const focusInput = () => {
+    if (!element.isConnected) {
+      return;
+    }
+    element.focus();
+    if (initialValue) {
+      element.select();
+    }
+  };
+
+  window.setTimeout(focusInput, 0);
+  window.setTimeout(focusInput, 50);
+};
+
 const promptForText = ({
   title,
   placeholder,
   initialValue = "",
+  okText,
+  cancelText,
   onSubmit,
 }: {
   title: string;
   placeholder: string;
   initialValue?: string;
+  okText: string;
+  cancelText: string;
   onSubmit: (value: string) => Promise<void> | void;
 }) => {
   let nextValue = initialValue;
   const config: ModalFuncProps = {
     title,
+    okText,
+    cancelText,
     content: (
       <input
         autoFocus
+        ref={(element) => focusPromptInput(element, initialValue)}
         defaultValue={initialValue}
         placeholder={placeholder}
         className="tools-proto-modal__prompt"
@@ -4715,6 +4744,8 @@ export const Tools = () => {
             ? t("tools.fileAssistant.actions.newLocalDirectory")
             : t("tools.fileAssistant.actions.newRemoteDirectory"),
         placeholder: t("tools.fileAssistant.messages.enterDirectoryName"),
+        okText: t("common.actions.create"),
+        cancelText: t("common.actions.cancel"),
         onSubmit: async (value) => {
           const basePath =
             target === "local"
@@ -4789,6 +4820,8 @@ export const Tools = () => {
             : t("tools.fileAssistant.actions.newRemoteFile"),
         placeholder: t("tools.fileAssistant.messages.enterFileName"),
         initialValue: "new-file.txt",
+        okText: t("common.actions.create"),
+        cancelText: t("common.actions.cancel"),
         onSubmit: async (value) => {
           const basePath =
             target === "local"
@@ -9687,9 +9720,24 @@ export const Tools = () => {
                 await handleSystemOpenLocalEntry(entry as LocalEntry);
               },
               onPanelDragOver: (event) => {
+                const hasFavoritePayload = dataTransferHasType(
+                  event.dataTransfer,
+                  "application/x-qiuge-favorite-entry",
+                );
+                const hasLocalMovePayload =
+                  parentDropDragSource === "local" &&
+                  dataTransferHasType(
+                    event.dataTransfer,
+                    INTERNAL_TRANSFER_ENTRY_MIME,
+                  );
+                if (!hasFavoritePayload && !hasLocalMovePayload) {
+                  return;
+                }
                 event.preventDefault();
-                event.dataTransfer.dropEffect = "copy";
-                setIsLocalFavoriteDropActive(true);
+                event.dataTransfer.dropEffect = hasLocalMovePayload
+                  ? "move"
+                  : "copy";
+                setIsLocalFavoriteDropActive(hasFavoritePayload);
               },
               onPanelDragLeave: (event) => {
                 if (
@@ -9725,6 +9773,16 @@ export const Tools = () => {
               },
               onPanelContextMenu: (event) =>
                 handlePanelContextMenu("local", event),
+              headerActions: (
+                <button
+                  type="button"
+                  className="tools-proto-icon-button"
+                  title={t("tools.fileAssistant.actions.newLocalDirectory")}
+                  onClick={() => handleCreateDirectory("local")}
+                >
+                  <PlusOutlined />
+                </button>
+              ),
               isDropActive: isLocalFavoriteDropActive,
               enableRowDrag: true,
               onRowDragStart: (entry, event) => {
@@ -9808,16 +9866,28 @@ export const Tools = () => {
                   event.dataTransfer,
                   "application/x-qiuge-favorite-entry",
                 );
-                const acceptsRemoteTransfer = dataTransferHasType(
+                const hasInternalTransfer = dataTransferHasType(
                   event.dataTransfer,
                   INTERNAL_TRANSFER_ENTRY_MIME,
                 );
-                if (!acceptsFavorite && !acceptsRemoteTransfer) {
+                const acceptsRemoteTransfer =
+                  parentDropDragSource === "remote" && hasInternalTransfer;
+                const acceptsLocalParentMove =
+                  parentDropDragSource === "local" && hasInternalTransfer;
+                if (
+                  !acceptsFavorite &&
+                  !acceptsRemoteTransfer &&
+                  !acceptsLocalParentMove
+                ) {
                   return;
                 }
                 event.preventDefault();
-                event.dataTransfer.dropEffect = "copy";
-                setIsLocalFavoriteDropActive(true);
+                event.dataTransfer.dropEffect = acceptsLocalParentMove
+                  ? "move"
+                  : "copy";
+                setIsLocalFavoriteDropActive(
+                  acceptsFavorite || acceptsRemoteTransfer,
+                );
               },
               onPanelDragLeave: (event) => {
                 if (
@@ -9930,11 +10000,17 @@ export const Tools = () => {
                 await handleSystemOpenRemoteEntry(entry as RemoteEntry);
               },
               onPanelDragOver: (event) => {
+                const hasInternalTransfer = dataTransferHasType(
+                  event.dataTransfer,
+                  INTERNAL_TRANSFER_ENTRY_MIME,
+                );
+                const acceptsLocalTransfer =
+                  parentDropDragSource === "local" && hasInternalTransfer;
+                const acceptsRemoteParentMove =
+                  parentDropDragSource === "remote" && hasInternalTransfer;
                 const acceptsTransfer =
-                  dataTransferHasType(
-                    event.dataTransfer,
-                    INTERNAL_TRANSFER_ENTRY_MIME,
-                  ) ||
+                  acceptsLocalTransfer ||
+                  acceptsRemoteParentMove ||
                   dataTransferHasType(
                     event.dataTransfer,
                     "application/x-qiuge-favorite-entry",
@@ -9944,8 +10020,10 @@ export const Tools = () => {
                   return;
                 }
                 event.preventDefault();
-                event.dataTransfer.dropEffect = "copy";
-                setIsRemoteTransferDropActive(true);
+                event.dataTransfer.dropEffect = acceptsRemoteParentMove
+                  ? "move"
+                  : "copy";
+                setIsRemoteTransferDropActive(!acceptsRemoteParentMove);
               },
               onPanelDragLeave: (event) => {
                 if (
