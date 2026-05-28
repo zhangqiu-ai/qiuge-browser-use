@@ -73,6 +73,14 @@ export class AiBusinessEntityResolver {
     return await this.model(config).findUnique({ where: { id } });
   }
 
+  async findCandidateById(entityType: string, id?: string | null) {
+    const record = await this.findById(entityType, id);
+    if (!record) return null;
+    const config = this.registry.getEntityConfig(entityType);
+    if (!config) throw new Error(`unsupported business entity: ${entityType}`);
+    return this.toCandidate(config, record, 1);
+  }
+
   async resolve(input: {
     entityType: string;
     entityId?: string | null;

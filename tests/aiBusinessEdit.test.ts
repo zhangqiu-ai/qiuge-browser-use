@@ -53,6 +53,31 @@ const createMemoryPrisma = (records: Record<string, any> = {}) => {
           (item: any) => item.id === where.id,
         ) || null,
     },
+    mold: {
+      findMany: async () => records.molds || [],
+      findUnique: async ({ where }: any) =>
+        (records.molds || []).find((item: any) => item.id === where.id) ||
+        null,
+    },
+    customer: {
+      findMany: async ({ where }: any = {}) => {
+        const rows = records.customers || [];
+        const keyword =
+          where?.OR?.find((item: any) => item?.name?.contains)?.name?.contains ||
+          where?.OR?.find((item: any) => item?.customer_code?.contains)
+            ?.customer_code?.contains ||
+          "";
+        if (!keyword) return rows;
+        return rows.filter((item: any) =>
+          [item.name, item.customer_code]
+            .filter(Boolean)
+            .some((value) => String(value).includes(String(keyword))),
+        );
+      },
+      findUnique: async ({ where }: any) =>
+        (records.customers || []).find((item: any) => item.id === where.id) ||
+        null,
+    },
     ai_business_edit_draft: {
       findMany: async ({ where, take }: any) =>
         drafts
@@ -610,6 +635,52 @@ test("apply service accepts approval metadata persisted as JSON string", async (
 
   assert.equal(result.draft.status, "applied");
   assert.equal(result.applyResult.affectedEntityId, "position-1");
+});
+
+test("draft service summarizes relation field diffs with display names", async () => {
+  const action = businessEditActionDefinitions.find(
+    (item) => item.id === AI_BUSINESS_EDIT_ACTION_IDS.createMold,
+  )!;
+  const prisma = createMemoryPrisma({
+    customers: [
+      {
+        id: "customer-1",
+        name: "本厂",
+        customer_code: "000",
+        is_active: true,
+        updated_at: new Date("2026-01-01T00:00:00.000Z"),
+      },
+    ],
+    molds: [],
+  });
+  const service = new AiBusinessEditDraftService(prisma);
+
+  const draft = await service.prepareDraft(
+    "user-1",
+    {
+      actionId: action.id,
+      fields: {
+        mold_number: "2026-0002",
+        mold_name: "手机后盖模",
+        customer_id: "customer-1",
+      },
+    },
+    {
+      permissions: action.requiredPermissions,
+      enabledModuleKeys: action.moduleKeys,
+    },
+  );
+
+  const customerChange = draft.field_diff.find(
+    (change: any) => change.fieldPath === "customer_id",
+  );
+  assert.ok(customerChange);
+  assert.equal(customerChange.afterValueSummary, "本厂");
+  assert.equal(
+    (draft.metadata as Record<string, any>)?.resolvedRelations?.customer_id
+      ?.displayName,
+    "本厂",
+  );
 });
 
 test("chat agent allows business edit tool chain", () => {

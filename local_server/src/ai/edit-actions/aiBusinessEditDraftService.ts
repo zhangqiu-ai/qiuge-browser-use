@@ -228,6 +228,7 @@ export class AiBusinessEditDraftService {
       entityId: asString(input.entityId) || null,
       userGoal: asString(input.userGoal) || null,
     });
+    const draftMetadata = asRecord(input.metadata);
 
     const now = Date.now();
     const draft = await this.drafts.createDraft(userId, {
@@ -262,10 +263,14 @@ export class AiBusinessEditDraftService {
       base_updated_at: state.baseUpdatedAt,
       base_version: state.baseVersion,
       metadata: {
-        ...asRecord(input.metadata),
+        ...draftMetadata,
         ...metadata,
         impactSummary: state.impactSummary,
         highRiskFields: state.highRiskFields,
+        resolvedRelations: {
+          ...asRecord(draftMetadata.resolvedRelations),
+          ...state.resolvedRelations,
+        },
       },
       expires_at: new Date(now + 7 * 24 * 60 * 60 * 1000).toISOString(),
     });
@@ -285,6 +290,7 @@ export class AiBusinessEditDraftService {
       entityId: draft.entity_id || asString(input.entityId) || null,
       userGoal: asString(input.userGoal) || null,
     });
+    const draftMetadata = asRecord(draft.metadata);
     const updated = await this.drafts.updateDraftByUser(userId, draftId, {
       entity_id: state.entityId,
       normalized_payload: state.normalizedPayload,
@@ -295,10 +301,14 @@ export class AiBusinessEditDraftService {
       base_version: state.baseVersion,
       error: null,
       metadata: {
-        ...asRecord(draft.metadata),
+        ...draftMetadata,
         impactSummary: state.impactSummary,
         highRiskFields: state.highRiskFields,
         previewedAt: new Date().toISOString(),
+        resolvedRelations: {
+          ...asRecord(draftMetadata.resolvedRelations),
+          ...state.resolvedRelations,
+        },
       },
     });
     await this.drafts.replaceChanges(updated.id, this.toChangeRows(updated));
@@ -383,6 +393,7 @@ export class AiBusinessEditDraftService {
     baseVersion: string | null;
     impactSummary: string;
     highRiskFields: string[];
+    resolvedRelations: Record<string, unknown>;
   }> {
     const config = this.registry.getEntityConfig(action.entityType);
     if (!config) {
@@ -391,6 +402,7 @@ export class AiBusinessEditDraftService {
 
     const issues: AiBusinessEditValidationIssue[] = [];
     const relationCandidates: Record<string, any[]> = {};
+    const resolvedRelations: Record<string, unknown> = {};
     const editable = new Set(action.fieldPolicy.editableFields);
     const blocked = new Set(action.fieldPolicy.blockedFields);
     const fieldMap = new Map(action.fields.map((field) => [field.path, field]));
@@ -433,7 +445,7 @@ export class AiBusinessEditDraftService {
       if (!field) continue;
       const normalized = await this.normalizeField(field, value, issues);
       if (field.valueType === "relation" && normalized !== null) {
-        const target = await this.resolver.findById(
+        const target = await this.resolver.findCandidateById(
           field.relation!.entityType,
           String(normalized),
         );
@@ -451,6 +463,8 @@ export class AiBusinessEditDraftService {
               key,
             ),
           );
+        } else {
+          resolvedRelations[key] = target;
         }
       }
       normalizedPayload[key] = normalized;
@@ -500,9 +514,8 @@ export class AiBusinessEditDraftService {
       );
     }
 
-    const fieldDiff = this.buildFieldDiff(
+    const fieldDiff = await this.buildFieldDiff(
       action,
-      config,
       baseRecord,
       normalizedPayload,
     );
@@ -527,6 +540,7 @@ export class AiBusinessEditDraftService {
       baseVersion: this.baseVersion(config, baseRecord),
       impactSummary: this.impactSummary(action, fieldDiff, highRiskFields),
       highRiskFields,
+      resolvedRelations,
     };
   }
 
@@ -764,12 +778,11 @@ export class AiBusinessEditDraftService {
     return text;
   }
 
-  private buildFieldDiff(
+  private async buildFieldDiff(
     action: AiBusinessEditActionDefinition,
-    _config: AiBusinessEditEntityConfig,
     baseRecord: any,
     normalizedPayload: Record<string, unknown>,
-  ): AiBusinessEditFieldChange[] {
+  ): Promise<AiBusinessEditFieldChange[]> {
     const fieldMap = new Map(action.fields.map((field) => [field.path, field]));
     const diff: AiBusinessEditFieldChange[] = [];
     for (const [fieldPath, after] of Object.entries(normalizedPayload)) {
@@ -781,18 +794,37 @@ export class AiBusinessEditDraftService {
       diff.push({
         fieldPath,
         fieldLabel: field.label,
-        beforeValueSummary: summarizeValue(before, {
-          sensitive: field.sensitive,
-        }),
-        afterValueSummary: summarizeValue(after, {
-          sensitive: field.sensitive,
-        }),
+        beforeValueSummary: await this.summarizeFieldDiffValue(field, before),
+        afterValueSummary: await this.summarizeFieldDiffValue(field, after),
         highRisk: Boolean(field.highRisk),
         sensitive: Boolean(field.sensitive),
         status: "pending",
       });
     }
     return diff;
+  }
+
+  private async summarizeFieldDiffValue(
+    field: AiBusinessEditFieldDefinition,
+    value: unknown,
+  ) {
+    if (
+      field.valueType === "relation" &&
+      typeof value === "string" &&
+      value.trim() &&
+      field.relation?.entityType
+    ) {
+      const candidate = await this.resolver.findCandidateById(
+        field.relation.entityType,
+        value.trim(),
+      );
+      if (candidate?.displayName) {
+        return candidate.displayName;
+      }
+    }
+    return summarizeValue(value, {
+      sensitive: field.sensitive,
+    });
   }
 
   private sanitizeSnapshot(

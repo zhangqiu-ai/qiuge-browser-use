@@ -257,6 +257,22 @@ const formatMemoryPreview = (value: string, maxLength = 32) => {
   return text.length > maxLength ? `${text.slice(0, maxLength)}...` : text;
 };
 
+const asRecord = (value: unknown): Record<string, any> => {
+  if (typeof value === "string" && value.trim()) {
+    try {
+      const parsed = JSON.parse(value);
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? (parsed as Record<string, any>)
+        : {};
+    } catch {
+      return {};
+    }
+  }
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, any>)
+    : {};
+};
+
 const getDraftFieldDiff = (draft: Record<string, any>) =>
   Array.isArray(draft.field_diff)
     ? draft.field_diff
@@ -300,6 +316,34 @@ const getMessageBusinessDrafts = (message: AiMessage) => {
           typeof draft.id === "string",
       )
     : [];
+};
+
+const getDraftResolvedRelation = (
+  draft: Record<string, any>,
+  fieldPath: string,
+) => {
+  const relation = asRecord(asRecord(draft.metadata).resolvedRelations)[fieldPath];
+  return relation && typeof relation === "object" ? relation : null;
+};
+
+const getDraftChangeValue = (
+  draft: Record<string, any>,
+  change: Record<string, any>,
+  side: "before" | "after",
+) => {
+  const fieldPath = String(change.fieldPath || change.field_path || "");
+  const rawValue =
+    side === "before"
+      ? change.beforeValueSummary || change.before_value_summary
+      : change.afterValueSummary || change.after_value_summary;
+  const relation = fieldPath ? getDraftResolvedRelation(draft, fieldPath) : null;
+  if (relation?.displayName && side === "after") {
+    return relation.displayName;
+  }
+  if (relation?.displayName && rawValue === relation.id) {
+    return relation.displayName;
+  }
+  return rawValue;
 };
 
 const formatDraftValue = (value: unknown) => {
@@ -1005,7 +1049,7 @@ const AgentWorkbenchPanel = ({
       const changes = getDraftFieldDiff(draft)
         .map(
           (change: any) =>
-            `${change.fieldLabel || change.field_path || change.fieldPath}: ${change.beforeValueSummary || change.before_value_summary || "-"} -> ${change.afterValueSummary || change.after_value_summary || "-"}`,
+            `${change.fieldLabel || change.field_path || change.fieldPath}: ${formatDraftValue(getDraftChangeValue(draft, change, "before"))} -> ${formatDraftValue(getDraftChangeValue(draft, change, "after"))}`,
         )
         .join("\n");
       await navigator.clipboard?.writeText(
@@ -1565,15 +1609,15 @@ const AgentWorkbenchPanel = ({
                                     change.field_path}
                                 </strong>
                                 <span>
-                                  {change.beforeValueSummary ||
-                                    change.before_value_summary ||
-                                    "-"}
+                                  {formatDraftValue(
+                                    getDraftChangeValue(draft, change, "before"),
+                                  )}
                                 </span>
                                 <em>-&gt;</em>
                                 <span>
-                                  {change.afterValueSummary ||
-                                    change.after_value_summary ||
-                                    "-"}
+                                  {formatDraftValue(
+                                    getDraftChangeValue(draft, change, "after"),
+                                  )}
                                 </span>
                               </p>
                             ))}
@@ -2656,13 +2700,13 @@ export const AiAssistantWorkspaceView = ({
                   </strong>
                   <span>
                     {formatDraftValue(
-                      change.beforeValueSummary || change.before_value_summary,
+                      getDraftChangeValue(draft, change, "before"),
                     )}
                   </span>
                   <em>→</em>
                   <span>
                     {formatDraftValue(
-                      change.afterValueSummary || change.after_value_summary,
+                      getDraftChangeValue(draft, change, "after"),
                     )}
                   </span>
                 </p>
