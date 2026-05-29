@@ -27,7 +27,7 @@ npm run release:publish
 8. Commit the release files with a message like `release: v0.2.16`.
 9. Run `npm run release:publish`.
 10. Let the `Windows Installer` GitHub Actions workflow build the Windows installer on `windows-latest`, upload the updater artifacts to R2, and attach the installer artifacts to the GitHub Release Assets from the pushed `v<version>` tag.
-11. After release verification and documentation commits are pushed to `main`, switch the local working branch back to `qiuge_new`.
+11. After release verification and documentation commits are pushed to `main`, merge the updated `main` back into `feature/dev`, push `feature/dev`, then resume normal development from `feature/dev`.
 
 Remote open PR policy: if the team rule is "远程的 PR 需要先合并到 `main` 再发版", do not cut a release while relevant open PRs targeting `main` still exist. Resolve those PRs first, then continue from the updated `main`.
 
@@ -100,16 +100,25 @@ Local Windows packaging remains a fallback for debugging packaging issues, but r
 builds should not be produced on macOS because this app targets Windows users and includes
 Windows-specific native packaging assumptions.
 
-## Local branch after release
+## Development branch after release
 
 Release preparation and release documentation commits happen on `main`, but normal follow-up
-work should resume from `qiuge_new`. After the GitHub Release, Windows workflow, R2 URLs,
+work should resume from `feature/dev`. After the GitHub Release, Windows workflow, R2 URLs,
 GitHub Release Assets, and site deployment have all been verified and the verification docs
-have been pushed to `main`, switch the local checkout back with:
+have been pushed to `main`, merge `main` into `feature/dev` and push the updated development
+branch:
 
 ```bash
-git switch qiuge_new
+git fetch origin
+git switch feature/dev
+git pull --ff-only origin feature/dev
+git merge origin/main
+git push origin feature/dev
 ```
+
+Use a normal merge for `feature/dev` because it is the shared development baseline. Do not
+rewrite or force-push `feature/dev` during the post-release sync unless the release owner
+explicitly approves that history rewrite.
 
 ## Marketing site deployment
 

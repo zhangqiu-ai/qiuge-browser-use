@@ -67,6 +67,11 @@ const createDefaultSite = (groupId: string): FileAssistantSite => {
       initialDirectory: "/",
       transferMode: "auto",
     },
+    smb: {
+      shareName: "",
+      domain: "",
+      mountPath: "",
+    },
     bookmarks: [],
     stats: {
       createdAt: timestamp,
@@ -106,8 +111,18 @@ const normalizeColumnWidths = (
   },
 });
 
-const hideHiddenFilesByDefault = (sites?: FileAssistantSite[]) =>
+const normalizeSites = (sites?: FileAssistantSite[]) =>
   (sites || []).map((site) => ({
+    ...site,
+    smb: {
+      shareName: site.smb?.shareName || "",
+      domain: site.smb?.domain || "",
+      mountPath: site.smb?.mountPath || "",
+    },
+  }));
+
+const hideHiddenFilesByDefault = (sites?: FileAssistantSite[]) =>
+  normalizeSites(sites).map((site) => ({
     ...site,
     options: {
       ...site.options,
@@ -589,7 +604,9 @@ export const useToolsStore = create<ToolsState>()(
         return {
           ...state,
           sites:
-            version < 1 ? hideHiddenFilesByDefault(state.sites) : state.sites,
+            version < 1
+              ? hideHiddenFilesByDefault(state.sites)
+              : normalizeSites(state.sites),
           fileAssistantColumnWidths: normalizeColumnWidths(
             state.fileAssistantColumnWidths,
           ),
@@ -600,6 +617,9 @@ export const useToolsStore = create<ToolsState>()(
         return {
           ...currentState,
           ...(state || {}),
+          sites: state?.sites
+            ? normalizeSites(state.sites)
+            : currentState.sites,
           fileAssistantColumnWidths: normalizeColumnWidths(
             state?.fileAssistantColumnWidths,
           ),
