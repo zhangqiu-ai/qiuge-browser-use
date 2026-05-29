@@ -161,6 +161,7 @@ Error: Cannot find module '.prisma/client/default'
 - 当前仓库已在 [frontend/types/basic-ftp.d.ts](/Users/feature/code/qiuge-helper/frontend/types/basic-ftp.d.ts) 提供最小声明兜底，并在 [electron/handlers/fileAssistantHandler/index.ts](/Users/feature/code/qiuge-helper/electron/handlers/fileAssistantHandler/index.ts) 中对 FTP 列表和进度回调使用显式类型标注；后续若升级 `basic-ftp` 或调整 TS 模块解析配置，不要直接移除这层兼容，除非已在 Windows 构建链路验证通过。
 - 生产构建阶段，Electron main 的 Rollup 配置还必须将 `basic-ftp` 标记为 external；否则部分 Windows 环境会在 `vite build` 阶段直接报 `Rollup failed to resolve import "basic-ftp"`。
 - 对应地，安装包文件清单也必须显式保留 `node_modules/basic-ftp/**/*`，避免构建期 external 之后在运行期又找不到模块。
+- 文件助手的 SMB 能力不引入新的 npm/native 依赖。Windows 通过系统 UNC 路径和可选 `net use` 凭据访问共享；macOS/Linux 通过用户已挂载的共享目录访问。后续如果改为第三方 SMB 客户端库，必须先验证 Windows 打包、凭据处理和 native 依赖清单，再把新依赖加入 Electron main external 与 `build.files`。
 
 ## 快速预览前端依赖约束
 

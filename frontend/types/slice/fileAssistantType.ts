@@ -18,7 +18,7 @@ export type FileAssistantColumnWidthState = {
   remote: FileAssistantColumnWidths;
 };
 
-export type FileAssistantConnectionType = "ftp" | "ftps" | "sftp";
+export type FileAssistantConnectionType = "ftp" | "ftps" | "sftp" | "smb";
 
 export type FileAssistantLoginType = "normal" | "anonymous" | "ask-password";
 
@@ -46,6 +46,12 @@ export type FileAssistantSiteConnection = {
 export type FileAssistantSiteFtp = {
   initialDirectory: string;
   transferMode: "auto" | "binary" | "ascii";
+};
+
+export type FileAssistantSiteSmb = {
+  shareName: string;
+  domain: string;
+  mountPath: string;
 };
 
 export type FileAssistantBookmark = {
@@ -83,6 +89,7 @@ export type FileAssistantSite = {
   connection: FileAssistantSiteConnection;
   transfer: FileAssistantTransferPolicy;
   ftp: FileAssistantSiteFtp;
+  smb: FileAssistantSiteSmb;
   bookmarks: FileAssistantBookmark[];
   stats: FileAssistantStats;
 };

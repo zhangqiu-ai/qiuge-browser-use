@@ -4,7 +4,7 @@ import { FileAssistantHandler } from "../electron/handlers/fileAssistantHandler"
 type Site = {
   id: string;
   name: string;
-  connectionType: "ftp" | "ftps" | "sftp";
+  connectionType: "ftp" | "ftps" | "sftp" | "smb";
   host: string;
   port: number;
   loginType: "normal" | "anonymous" | "ask-password";
@@ -34,6 +34,11 @@ type Site = {
   ftp: {
     initialDirectory: string;
     transferMode: "auto" | "binary" | "ascii";
+  };
+  smb: {
+    shareName: string;
+    domain: string;
+    mountPath: string;
   };
 };
 
@@ -70,6 +75,11 @@ const buildSite = (id: string): Site => ({
   ftp: {
     initialDirectory: "/",
     transferMode: "auto",
+  },
+  smb: {
+    shareName: "",
+    domain: "",
+    mountPath: "",
   },
 });
 

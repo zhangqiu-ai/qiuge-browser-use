@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
+import { createReadStream, createWriteStream } from "node:fs";
 import {
   access,
   cp,
@@ -13,6 +14,7 @@ import {
 } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { pipeline } from "node:stream/promises";
 import type { TLSSocket } from "node:tls";
 import { app, shell } from "electron";
 import {
@@ -76,6 +78,7 @@ type ConnectionSitePayload = Pick<
   | "transfer"
   | "options"
   | "ftp"
+  | "smb"
 >;
 
 type ListEntriesResult<T> = {
@@ -303,6 +306,83 @@ const pathExists = async (targetPath: string) => {
   } catch {
     return false;
   }
+};
+
+const execFileHidden = (command: string, args: string[]) =>
+  new Promise<{ stdout: string; stderr: string }>((resolve, reject) => {
+    execFile(command, args, { windowsHide: true }, (error, stdout, stderr) => {
+      if (error) {
+        reject(
+          new Error(
+            (stderr || error.message || "Command failed").toString().trim(),
+          ),
+        );
+        return;
+      }
+      resolve({
+        stdout: stdout.toString(),
+        stderr: stderr.toString(),
+      });
+    });
+  });
+
+const copyFileWithProgress = async (
+  sourcePath: string,
+  targetPath: string,
+  onProgress?: ProgressHandler,
+) => {
+  await ensureLocalDirectory(path.dirname(targetPath));
+  const sourceStats = await stat(sourcePath);
+  let transferredBytes = 0;
+  await pipeline(
+    createReadStream(sourcePath).on("data", (chunk: Buffer | string) => {
+      transferredBytes +=
+        typeof chunk === "string" ? Buffer.byteLength(chunk) : chunk.length;
+      onProgress?.(transferredBytes, sourceStats.size);
+    }),
+    createWriteStream(targetPath),
+  );
+  onProgress?.(sourceStats.size, sourceStats.size);
+};
+
+const normalizeSmbRemotePath = (input?: string) => {
+  const trimmed = (input || "").trim();
+  if (!trimmed || trimmed === "." || trimmed === "/") {
+    return "/";
+  }
+
+  const normalized = toPosixPath(trimmed.replace(/^[a-zA-Z]:/, ""));
+  const segments: string[] = [];
+  for (const segment of normalized.split("/")) {
+    if (!segment || segment === ".") {
+      continue;
+    }
+    if (segment === "..") {
+      segments.pop();
+      continue;
+    }
+    segments.push(segment);
+  }
+  return segments.length > 0 ? `/${segments.join("/")}` : "/";
+};
+
+const parseSmbLocation = (value?: string) => {
+  const trimmed = (value || "").trim();
+  if (!trimmed) {
+    return null;
+  }
+
+  const withoutScheme = trimmed.replace(/^smb:\/\//i, "");
+  const normalized = withoutScheme.replace(/\\/g, "/").replace(/^\/+/, "");
+  const segments = normalized.split("/").filter(Boolean);
+  if (segments.length < 2) {
+    return null;
+  }
+  return {
+    host: segments[0],
+    shareName: segments[1],
+    remotePath: normalizeSmbRemotePath(segments.slice(2).join("/")),
+  };
 };
 
 const normalizeListOptions = (
@@ -1192,6 +1272,245 @@ class SftpProtocolAdapter implements ProtocolAdapter {
   private ensureConnected() {
     if (!this.client) {
       throw new Error("SFTP connection is not established");
+    }
+  }
+}
+
+class SmbProtocolAdapter implements ProtocolAdapter {
+  readonly protocol = "smb" as const;
+
+  private rootPath = "";
+  private currentPath = "/";
+
+  async connect(site: ConnectionSitePayload) {
+    const { rootPath, currentPath } = await this.resolveRootPath(site);
+    this.rootPath = rootPath;
+
+    if (process.platform === "win32") {
+      await this.connectWindowsShare(site, rootPath);
+    }
+
+    const requestedPath = currentPath;
+    const requestedFsPath = this.toFsPath(requestedPath);
+    const requestedStats = await stat(requestedFsPath);
+    if (!requestedStats.isDirectory()) {
+      throw new Error(`SMB remote path is not a directory: ${requestedPath}`);
+    }
+
+    this.currentPath = requestedPath;
+    return { currentPath: this.currentPath };
+  }
+
+  async disconnect() {
+    this.rootPath = "";
+    this.currentPath = "/";
+  }
+
+  async pwd() {
+    this.ensureConnected();
+    return this.currentPath;
+  }
+
+  async list(remotePath?: string): Promise<ListEntriesResult<RemoteEntry>> {
+    this.ensureConnected();
+    const nextPath = normalizeSmbRemotePath(remotePath || this.currentPath);
+    const fsPath = this.toFsPath(nextPath);
+    const fsStats = await stat(fsPath);
+    if (!fsStats.isDirectory()) {
+      throw new Error(`SMB remote path is not a directory: ${nextPath}`);
+    }
+
+    const dirEntries = await readdir(fsPath, { withFileTypes: true });
+    const entries = (
+      await Promise.all(
+        dirEntries.map(async (entry) => {
+          const entryFsPath = path.join(fsPath, entry.name);
+          try {
+            const entryStats = await stat(entryFsPath);
+            return {
+              name: entry.name,
+              path: joinRemotePath(nextPath, entry.name),
+              kind: entry.isDirectory()
+                ? "directory"
+                : entry.isSymbolicLink()
+                  ? "symlink"
+                  : entry.isFile()
+                    ? "file"
+                    : "unknown",
+              size: entryStats.isDirectory() ? 0 : entryStats.size,
+              modifiedAt: entryStats.mtime.toISOString(),
+              permissionsSummary: formatFsPermissions(entryStats.mode),
+            } satisfies RemoteEntry;
+          } catch (error) {
+            if (isMissingPathError(error) || isPermissionDeniedError(error)) {
+              return null;
+            }
+            throw error;
+          }
+        }),
+      )
+    ).filter(Boolean) as RemoteEntry[];
+
+    this.currentPath = nextPath;
+    return {
+      currentPath: this.currentPath,
+      entries: sortEntries(entries),
+    };
+  }
+
+  async mkdir(remotePath: string) {
+    this.ensureConnected();
+    await mkdir(this.toFsPath(remotePath), { recursive: true });
+  }
+
+  async rename(fromPath: string, toPath: string) {
+    this.ensureConnected();
+    await renamePath(this.toFsPath(fromPath), this.toFsPath(toPath));
+  }
+
+  async delete(targets: RenameTarget[]) {
+    this.ensureConnected();
+    for (const target of targets) {
+      await rm(this.toFsPath(target.path), {
+        recursive: target.kind === "directory",
+        force: true,
+      });
+    }
+  }
+
+  async stat(remotePath: string) {
+    this.ensureConnected();
+    const fsStats = await stat(this.toFsPath(remotePath));
+    return {
+      size: fsStats.isDirectory() ? 0 : fsStats.size,
+      modifiedAt: fsStats.mtime.toISOString(),
+    };
+  }
+
+  async setModifiedTime(remotePath: string, modifiedAt: string) {
+    this.ensureConnected();
+    const parsed = parseModifiedAt(modifiedAt, remotePath);
+    await utimes(this.toFsPath(remotePath), parsed, parsed);
+  }
+
+  async uploadFile(
+    localPath: string,
+    remotePath: string,
+    onProgress?: ProgressHandler,
+  ) {
+    this.ensureConnected();
+    await copyFileWithProgress(
+      localPath,
+      this.toFsPath(remotePath),
+      onProgress,
+    );
+  }
+
+  async downloadFile(
+    remotePath: string,
+    localPath: string,
+    onProgress?: ProgressHandler,
+  ) {
+    this.ensureConnected();
+    await copyFileWithProgress(
+      this.toFsPath(remotePath),
+      localPath,
+      onProgress,
+    );
+  }
+
+  private async resolveRootPath(site: ConnectionSitePayload) {
+    const smb = {
+      shareName: site.smb?.shareName || "",
+      domain: site.smb?.domain || "",
+      mountPath: site.smb?.mountPath || "",
+    };
+    const mountPath = smb.mountPath.trim();
+
+    if (process.platform !== "win32") {
+      if (!mountPath) {
+        throw new Error(
+          "SMB on macOS/Linux requires a mounted share path in site settings",
+        );
+      }
+      const rootPath = path.resolve(mountPath);
+      const rootStats = await stat(rootPath);
+      if (!rootStats.isDirectory()) {
+        throw new Error(`SMB mount path is not a directory: ${rootPath}`);
+      }
+      return {
+        rootPath,
+        currentPath: normalizeSmbRemotePath(site.remotePath || "/"),
+      };
+    }
+
+    const parsedMountPath = parseSmbLocation(mountPath);
+    const parsedHost = parseSmbLocation(site.host);
+    const parsedRemotePath = parseSmbLocation(site.remotePath);
+    const parsed = parsedMountPath || parsedHost || parsedRemotePath;
+    const host = (
+      parsed?.host ||
+      site.host.replace(/^smb:\/\//i, "").replace(/^[\\/]+|[\\/]+$/g, "")
+    ).trim();
+    const shareName = (smb.shareName.trim() || parsed?.shareName || "").replace(
+      /^[\\/]+|[\\/]+$/g,
+      "",
+    );
+
+    if (!host || !shareName) {
+      throw new Error("SMB on Windows requires both host and share name");
+    }
+
+    const remotePath = parsedRemotePath
+      ? parsedRemotePath.remotePath
+      : site.remotePath || parsed?.remotePath || "/";
+
+    return {
+      rootPath: `\\\\${host}\\${shareName}`,
+      currentPath: normalizeSmbRemotePath(remotePath),
+    };
+  }
+
+  private async connectWindowsShare(
+    site: ConnectionSitePayload,
+    rootPath: string,
+  ) {
+    if (!site.username.trim() && !site.password && !site.smb?.domain?.trim()) {
+      return;
+    }
+
+    const userName = site.username.trim();
+    const domain = site.smb?.domain?.trim();
+    const user = domain && userName ? `${domain}\\${userName}` : userName;
+    if (!user) {
+      return;
+    }
+
+    const password = site.password || "";
+    const args = ["use", rootPath, password, `/user:${user}`, "/persistent:no"];
+
+    try {
+      await execFileHidden("net", args);
+    } catch (error) {
+      const rawMessage = toErrorMessage(error);
+      const message = password
+        ? rawMessage.replace(password, "********")
+        : rawMessage;
+      throw new Error(`Failed to authenticate SMB share: ${message}`);
+    }
+  }
+
+  private toFsPath(remotePath: string) {
+    this.ensureConnected();
+    const segments = normalizeSmbRemotePath(remotePath)
+      .split("/")
+      .filter(Boolean);
+    return path.join(this.rootPath, ...segments);
+  }
+
+  private ensureConnected() {
+    if (!this.rootPath) {
+      throw new Error("SMB connection is not established");
     }
   }
 }
@@ -2894,6 +3213,9 @@ export class FileAssistantHandler {
   private createAdapter(protocol: FileAssistantConnectionType) {
     if (protocol === "sftp") {
       return new SftpProtocolAdapter(this.trustStore);
+    }
+    if (protocol === "smb") {
+      return new SmbProtocolAdapter();
     }
     return new FtpProtocolAdapter(protocol, this.trustStore);
   }

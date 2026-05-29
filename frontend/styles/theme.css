@@ -4331,13 +4331,10 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 .ai-agent-workbench__draft-filters {
   margin-top: 14px;
   display: grid;
-  grid-template-columns: minmax(128px, 0.8fr) minmax(150px, 1fr) minmax(
-      132px,
-      0.8fr
-    ) minmax(
-      180px,
-      1.2fr
-    ) auto auto;
+  grid-template-columns:
+    minmax(128px, 0.8fr) minmax(150px, 1fr) minmax(132px, 0.8fr)
+    minmax(180px, 1.2fr)
+    auto auto;
   gap: 8px;
   align-items: center;
 }
@@ -4803,7 +4800,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   min-height: 32px;
 }
 
-@media (max-width: 980px) {
+@media (width <= 980px) {
   .ai-assistant-overview--workbench {
     padding: 22px 24px 28px;
   }
@@ -4829,7 +4826,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   }
 }
 
-@media (max-width: 720px) {
+@media (width <= 720px) {
   .ai-agent-workbench__timeline {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -6411,7 +6408,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   min-height: 40px;
 }
 
-@media (max-width: 860px) {
+@media (width <= 860px) {
   .ai-business-draft-form__grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -9991,6 +9988,62 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 .tools-proto-table tbody tr:hover,
 .tools-proto-queue__table tbody tr:hover {
   background: color-mix(in srgb, var(--surface-2) 52%, transparent);
+}
+
+.tools-proto-table tbody tr.is-draggable {
+  user-select: none;
+}
+
+.tools-proto-table tbody tr.is-dragging,
+.tools-proto-table tbody tr.is-dragging * {
+  cursor: grabbing;
+}
+
+.tools-proto-internal-drag-preview {
+  position: fixed;
+  z-index: 30;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(360px, calc(100vw - 32px));
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--border-default) 78%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface-overlay) 92%, var(--surface-1));
+  box-shadow: var(--shadow-lg);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.tools-proto-internal-drag-preview__icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  font-size: 16px;
+}
+
+.tools-proto-internal-drag-preview__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tools-proto-internal-drag-preview em {
+  flex-shrink: 0;
+  min-width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
+  color: var(--text-primary);
+  font-size: 12px;
+  font-style: normal;
 }
 
 .tools-proto-table tbody tr.is-selected {

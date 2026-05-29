@@ -974,6 +974,9 @@
         "loginType": "Login Type",
         "username": "Username",
         "password": "Password",
+        "smbShareName": "Share Name",
+        "smbDomain": "Domain / Workgroup",
+        "smbMountPath": "Mount Path",
         "remotePath": "Remote Path",
         "localPath": "Local Path",
         "proxyMode": "Proxy",
@@ -1098,7 +1101,10 @@
       },
       "placeholders": {
         "remotePath": "Use the remote sync root, for example /Design",
-        "localPath": "Use the local sync root, for example E:\\Jobs\\Molds"
+        "localPath": "Use the local sync root, for example E:\\Jobs\\Molds",
+        "smbShareName": "For example share or Design",
+        "smbDomain": "Optional, for example WORKGROUP",
+        "smbMountPath": "Mounted path on macOS/Linux, for example /Volumes/share"
       },
       "table": {
         "name": "Name",

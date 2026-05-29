@@ -148,6 +148,46 @@ const CONFIG_TABS = [
   { key: "stats", labelKey: "tools.fileAssistant.configTabs.stats" },
 ] as const;
 
+const DEFAULT_CONNECTION_PORTS: Record<
+  FileAssistantSite["connectionType"],
+  number
+> = {
+  ftp: 21,
+  ftps: 21,
+  sftp: 22,
+  smb: 445,
+};
+
+const getSiteSmbSettings = (site: FileAssistantSite) => ({
+  shareName: site.smb?.shareName || "",
+  domain: site.smb?.domain || "",
+  mountPath: site.smb?.mountPath || "",
+});
+
+const canConnectFileAssistantSite = (site?: FileAssistantSite | null) => {
+  if (!site) {
+    return false;
+  }
+  if (site.connectionType !== "smb") {
+    return Boolean(site.host.trim());
+  }
+  const smb = getSiteSmbSettings(site);
+  return Boolean(
+    (site.host.trim() && smb.shareName.trim()) || smb.mountPath.trim(),
+  );
+};
+
+const getFileAssistantSiteEndpoint = (site: FileAssistantSite) => {
+  if (site.connectionType !== "smb") {
+    return site.host;
+  }
+  const smb = getSiteSmbSettings(site);
+  if (site.host && smb.shareName) {
+    return `//${site.host}/${smb.shareName}`;
+  }
+  return smb.mountPath || site.host;
+};
+
 const FILE_TABLE_COLUMNS: FileAssistantColumnKey[] = [
   "name",
   "type",
@@ -1333,6 +1373,18 @@ type InternalTransferDragPayload = {
   }>;
 };
 
+type InternalPointerDragState = InternalTransferDragPayload & {
+  x: number;
+  y: number;
+};
+
+type InternalPointerDragCandidate = {
+  payload: InternalTransferDragPayload;
+  startX: number;
+  startY: number;
+  hasStarted: boolean;
+};
+
 type SyncBrowsePromptAction = "create" | "parent" | "disable";
 
 type SyncBrowsePromptState = {
@@ -1379,6 +1431,27 @@ const parseInternalTransferPayload = (
     console.error("Failed to parse transfer payload:", error);
     return null;
   }
+};
+
+const createInternalTransferDragPayload = (
+  source: FilePanelKey,
+  entries: InternalTransferDragPayload["entries"],
+): InternalTransferDragPayload => ({
+  source,
+  entries: entries.map((entry) => ({
+    name: entry.name,
+    path: entry.path,
+    kind: entry.kind,
+  })),
+});
+
+const getDatasetFilePanelKey = (
+  value: string | undefined,
+): FilePanelKey | null => {
+  if (value === "local" || value === "remote") {
+    return value;
+  }
+  return null;
 };
 
 const getDroppedLocalEntries = (dataTransfer: DataTransfer) => {
@@ -1618,6 +1691,10 @@ export const Tools = () => {
   );
   const [parentDropDragSource, setParentDropDragSource] =
     useState<FilePanelKey | null>(null);
+  const [internalTransferDragPayload, setInternalTransferDragPayload] =
+    useState<InternalTransferDragPayload | null>(null);
+  const [internalPointerDrag, setInternalPointerDrag] =
+    useState<InternalPointerDragState | null>(null);
   const [activeParentDropTarget, setActiveParentDropTarget] =
     useState<FilePanelKey | null>(null);
   const [favoriteDropTargetId, setFavoriteDropTargetId] = useState<
@@ -1682,6 +1759,10 @@ export const Tools = () => {
   >({});
   const localPanelBodyRef = useRef<HTMLDivElement | null>(null);
   const remotePanelBodyRef = useRef<HTMLDivElement | null>(null);
+  const internalTransferDragPayloadRef =
+    useRef<InternalTransferDragPayload | null>(null);
+  const internalPointerDragCandidateRef =
+    useRef<InternalPointerDragCandidate | null>(null);
   const isDragSelectingRef = useRef(false);
   const syncBrowseGuardRef = useRef(false);
   const scrollActivityTimeoutsRef = useRef<
@@ -1891,7 +1972,14 @@ export const Tools = () => {
         const groupSites = sites
           .filter((site) => site.groupId === group.id)
           .filter((site) => {
-            return matchesSearch(searchTokens, site.name, site.host);
+            return matchesSearch(
+              searchTokens,
+              site.name,
+              site.host,
+              getFileAssistantSiteEndpoint(site),
+              site.smb?.shareName,
+              site.smb?.mountPath,
+            );
           })
           .sort((left, right) => {
             if (sortMode === "recent") {
@@ -2277,6 +2365,41 @@ export const Tools = () => {
       setActiveSiteId,
       setConfigTab,
     ],
+  );
+
+  const handleConnectionTypeChange = useCallback(
+    (
+      site: FileAssistantSite,
+      connectionType: FileAssistantSite["connectionType"],
+    ) => {
+      const currentDefaultPort = DEFAULT_CONNECTION_PORTS[site.connectionType];
+      const nextDefaultPort = DEFAULT_CONNECTION_PORTS[connectionType];
+      updateSite(site.id, {
+        connectionType,
+        port:
+          !site.port || site.port === currentDefaultPort
+            ? nextDefaultPort
+            : site.port,
+        smb: getSiteSmbSettings(site),
+      });
+    },
+    [updateSite],
+  );
+
+  const updateSiteSmbField = useCallback(
+    (
+      site: FileAssistantSite,
+      field: keyof FileAssistantSite["smb"],
+      value: string,
+    ) => {
+      updateSite(site.id, {
+        smb: {
+          ...getSiteSmbSettings(site),
+          [field]: value,
+        },
+      });
+    },
+    [updateSite],
   );
 
   const loadLocalDrives = useCallback(async () => {
@@ -3444,7 +3567,7 @@ export const Tools = () => {
 
   const connectToSite = useCallback(
     async (site: FileAssistantSite) => {
-      if (!site.host.trim()) {
+      if (!canConnectFileAssistantSite(site)) {
         message.warning(t("tools.fileAssistant.messages.selectSiteFirst"));
         handleOpenSiteManager(site.id);
         return;
@@ -3532,7 +3655,7 @@ export const Tools = () => {
 
   const handleQuickConnectSite = useCallback(
     async (site: FileAssistantSite) => {
-      if (!site.host.trim()) {
+      if (!canConnectFileAssistantSite(site)) {
         handleOpenSiteManager(site.id);
         return;
       }
@@ -3542,7 +3665,7 @@ export const Tools = () => {
   );
 
   const handleRemoteQuickConnectEntry = useCallback(() => {
-    if (activeSite?.host.trim()) {
+    if (canConnectFileAssistantSite(activeSite)) {
       void handleConnect();
       return;
     }
@@ -4115,7 +4238,7 @@ export const Tools = () => {
       const element = event.target as HTMLElement | null;
       if (
         element?.closest(
-          "button,input,textarea,select,a,.tools-proto-entry,.tools-proto-context-menu",
+          'button,input,textarea,select,a,[data-file-entry-row="true"],.tools-proto-context-menu',
         )
       ) {
         return;
@@ -5812,6 +5935,64 @@ export const Tools = () => {
     [loadLocal, t],
   );
 
+  const cacheInternalTransferDragPayload = useCallback(
+    (payload: InternalTransferDragPayload) => {
+      internalTransferDragPayloadRef.current = payload;
+      setInternalTransferDragPayload(payload);
+      setParentDropDragSource(payload.source);
+    },
+    [],
+  );
+
+  const writeInternalTransferDragData = useCallback(
+    (dataTransfer: DataTransfer, payload: InternalTransferDragPayload) => {
+      const serializedPayload = JSON.stringify(payload);
+
+      dataTransfer.effectAllowed = "copyMove";
+      dataTransfer.setData(INTERNAL_TRANSFER_ENTRY_MIME, serializedPayload);
+      dataTransfer.setData(
+        "text/plain",
+        payload.entries.map((entry) => entry.path).join("\n"),
+      );
+      cacheInternalTransferDragPayload(payload);
+    },
+    [cacheInternalTransferDragPayload],
+  );
+
+  const readInternalTransferDragPayload = useCallback(
+    (dataTransfer: DataTransfer) =>
+      parseInternalTransferPayload(
+        dataTransfer.getData(INTERNAL_TRANSFER_ENTRY_MIME),
+      ) || internalTransferDragPayloadRef.current,
+    [],
+  );
+
+  const hasInternalTransferDragPayload = useCallback(
+    (dataTransfer: DataTransfer) =>
+      Boolean(internalTransferDragPayloadRef.current) ||
+      dataTransferHasType(dataTransfer, INTERNAL_TRANSFER_ENTRY_MIME),
+    [],
+  );
+
+  const getInternalTransferDragSource = useCallback(
+    (dataTransfer: DataTransfer) =>
+      internalTransferDragPayloadRef.current?.source ||
+      (dataTransferHasType(dataTransfer, INTERNAL_TRANSFER_ENTRY_MIME)
+        ? parentDropDragSource
+        : null),
+    [parentDropDragSource],
+  );
+
+  const clearInternalTransferDrag = useCallback(() => {
+    internalPointerDragCandidateRef.current = null;
+    internalTransferDragPayloadRef.current = null;
+    setInternalTransferDragPayload(null);
+    setInternalPointerDrag(null);
+    setParentDropDragSource(null);
+    setActiveParentDropTarget(null);
+    setIsFavoriteDropActive(false);
+  }, []);
+
   const handleLocalRowDragStart = useCallback(
     (entry: LocalEntry, event: DragEvent<HTMLTableRowElement>) => {
       const draggingEntries = selectedLocalEntries.some(
@@ -5819,32 +6000,18 @@ export const Tools = () => {
       )
         ? selectedLocalEntries
         : [entry];
+      const payload = createInternalTransferDragPayload(
+        "local",
+        draggingEntries,
+      );
 
-      event.dataTransfer.effectAllowed = "copyMove";
       event.dataTransfer.setData(
         "application/x-qiuge-local-entry",
-        JSON.stringify(
-          draggingEntries.map((item) => ({
-            name: item.name,
-            path: item.path,
-            kind: item.kind,
-          })),
-        ),
+        JSON.stringify(payload.entries),
       );
-      event.dataTransfer.setData(
-        INTERNAL_TRANSFER_ENTRY_MIME,
-        JSON.stringify({
-          source: "local",
-          entries: draggingEntries.map((item) => ({
-            name: item.name,
-            path: item.path,
-            kind: item.kind,
-          })),
-        } satisfies InternalTransferDragPayload),
-      );
-      setParentDropDragSource("local");
+      writeInternalTransferDragData(event.dataTransfer, payload);
     },
-    [selectedLocalEntries],
+    [selectedLocalEntries, writeInternalTransferDragData],
   );
 
   const handleRemoteRowDragStart = useCallback(
@@ -5854,40 +6021,32 @@ export const Tools = () => {
       )
         ? selectedRemoteEntries
         : [entry];
-
-      event.dataTransfer.effectAllowed = "copyMove";
-      event.dataTransfer.setData(
-        INTERNAL_TRANSFER_ENTRY_MIME,
-        JSON.stringify({
-          source: "remote",
-          entries: draggingEntries.map((item) => ({
-            name: item.name,
-            path: item.path,
-            kind: item.kind,
-          })),
-        } satisfies InternalTransferDragPayload),
+      const payload = createInternalTransferDragPayload(
+        "remote",
+        draggingEntries,
       );
-      setParentDropDragSource("remote");
+
+      writeInternalTransferDragData(event.dataTransfer, payload);
     },
-    [selectedRemoteEntries],
+    [selectedRemoteEntries, writeInternalTransferDragData],
   );
 
   const handleFilePanelDragEnd = useCallback(() => {
-    setParentDropDragSource(null);
-    setActiveParentDropTarget(null);
-  }, []);
+    clearInternalTransferDrag();
+  }, [clearInternalTransferDrag]);
 
   const handleLocalPanelDrop = useCallback(
     async (event: DragEvent<HTMLElement>) => {
       event.preventDefault();
       setIsLocalFavoriteDropActive(false);
 
-      const transferPayload = parseInternalTransferPayload(
-        event.dataTransfer.getData(INTERNAL_TRANSFER_ENTRY_MIME),
+      const transferPayload = readInternalTransferDragPayload(
+        event.dataTransfer,
       );
 
       if (transferPayload?.source === "remote") {
         await enqueueDownloadEntries(transferPayload.entries);
+        clearInternalTransferDrag();
         return;
       }
 
@@ -5911,7 +6070,9 @@ export const Tools = () => {
     [
       enqueueDownloadEntries,
       fileAssistantFavorites,
+      clearInternalTransferDrag,
       handleCopyFavoritesToCurrentDirectory,
+      readInternalTransferDragPayload,
     ],
   );
 
@@ -5920,11 +6081,12 @@ export const Tools = () => {
       event.preventDefault();
       setIsRemoteTransferDropActive(false);
 
-      const transferPayload = parseInternalTransferPayload(
-        event.dataTransfer.getData(INTERNAL_TRANSFER_ENTRY_MIME),
+      const transferPayload = readInternalTransferDragPayload(
+        event.dataTransfer,
       );
       if (transferPayload?.source === "local") {
         await enqueueUploadEntries(transferPayload.entries);
+        clearInternalTransferDrag();
         return;
       }
 
@@ -5963,7 +6125,13 @@ export const Tools = () => {
         );
       }
     },
-    [enqueueUploadEntries, fileAssistantFavorites, t],
+    [
+      clearInternalTransferDrag,
+      enqueueUploadEntries,
+      fileAssistantFavorites,
+      readInternalTransferDragPayload,
+      t,
+    ],
   );
 
   const handlePanelContextMenu = useCallback(
@@ -5999,8 +6167,8 @@ export const Tools = () => {
       event.preventDefault();
       event.stopPropagation();
 
-      const transferPayload = parseInternalTransferPayload(
-        event.dataTransfer.getData(INTERNAL_TRANSFER_ENTRY_MIME),
+      const transferPayload = readInternalTransferDragPayload(
+        event.dataTransfer,
       );
       if (!transferPayload) {
         return;
@@ -6012,6 +6180,7 @@ export const Tools = () => {
           transferPayload.entries,
           directoryEntry.path,
         );
+        clearInternalTransferDrag();
         return;
       }
 
@@ -6020,14 +6189,22 @@ export const Tools = () => {
           silentSuccess: true,
           targetDirectory: directoryEntry.path,
         });
+        clearInternalTransferDrag();
       } else if (target === "remote" && transferPayload.source === "local") {
         await enqueueUploadEntries(transferPayload.entries, {
           silentSuccess: true,
           targetDirectory: directoryEntry.path,
         });
+        clearInternalTransferDrag();
       }
     },
-    [enqueueDownloadEntries, enqueueUploadEntries, moveEntriesToDirectory],
+    [
+      clearInternalTransferDrag,
+      enqueueDownloadEntries,
+      enqueueUploadEntries,
+      moveEntriesToDirectory,
+      readInternalTransferDragPayload,
+    ],
   );
 
   const handleParentDirectoryDrop = useCallback(
@@ -6036,18 +6213,264 @@ export const Tools = () => {
       parentPath: string,
       event: DragEvent<HTMLDivElement>,
     ) => {
-      const transferPayload = parseInternalTransferPayload(
-        event.dataTransfer.getData(INTERNAL_TRANSFER_ENTRY_MIME),
+      const transferPayload = readInternalTransferDragPayload(
+        event.dataTransfer,
       );
-      setParentDropDragSource(null);
 
       if (!transferPayload || transferPayload.source !== target) {
         return;
       }
 
       await moveEntriesToDirectory(target, transferPayload.entries, parentPath);
+      clearInternalTransferDrag();
     },
-    [moveEntriesToDirectory],
+    [
+      clearInternalTransferDrag,
+      moveEntriesToDirectory,
+      readInternalTransferDragPayload,
+    ],
+  );
+
+  const dropInternalPointerTransferAtPoint = useCallback(
+    async (
+      payload: InternalTransferDragPayload,
+      clientX: number,
+      clientY: number,
+    ) => {
+      const element = document.elementFromPoint(
+        clientX,
+        clientY,
+      ) as HTMLElement | null;
+      if (!element) {
+        return;
+      }
+
+      const favoriteDropElement = element.closest<HTMLElement>(
+        "[data-file-favorite-drop-target]",
+      );
+      if (favoriteDropElement) {
+        if (payload.source === "local") {
+          const shouldPin =
+            favoriteDropElement.dataset.fileFavoriteDropTarget === "pinned";
+          payload.entries.forEach((entry) =>
+            addFileAssistantFavorite({
+              name: entry.name,
+              sourcePath: entry.path,
+              kind: entry.kind as LocalEntry["kind"],
+              isPinned: shouldPin,
+            }),
+          );
+          if (payload.entries.length > 0) {
+            message.success(
+              t("tools.fileAssistant.favorites.messages.added", {
+                count: payload.entries.length,
+              }),
+            );
+          }
+        }
+        return;
+      }
+
+      const parentDropElement = element.closest<HTMLElement>(
+        "[data-file-parent-drop-target]",
+      );
+      const parentDropTarget = getDatasetFilePanelKey(
+        parentDropElement?.dataset.fileParentDropTarget,
+      );
+      if (parentDropTarget && parentDropTarget === payload.source) {
+        const currentPath =
+          parentDropTarget === "local"
+            ? connectionState?.localPath
+            : connectionState?.remotePath;
+        const parentPath = currentPath
+          ? getParentPath(currentPath, parentDropTarget)
+          : "";
+        if (parentPath && parentPath !== currentPath) {
+          await moveEntriesToDirectory(
+            parentDropTarget,
+            payload.entries,
+            parentPath,
+          );
+        }
+        return;
+      }
+
+      const directoryRow = element.closest<HTMLElement>(
+        '[data-file-entry-row="true"][data-file-entry-kind="directory"]',
+      );
+      const rowTarget = getDatasetFilePanelKey(
+        directoryRow?.dataset.filePanelTarget,
+      );
+      const targetDirectory = directoryRow?.dataset.fileEntryPath;
+      if (rowTarget && targetDirectory) {
+        if (payload.source === rowTarget) {
+          await moveEntriesToDirectory(
+            rowTarget,
+            payload.entries,
+            targetDirectory,
+          );
+          return;
+        }
+
+        if (rowTarget === "local" && payload.source === "remote") {
+          await enqueueDownloadEntries(payload.entries, {
+            silentSuccess: true,
+            targetDirectory,
+          });
+          return;
+        }
+
+        if (rowTarget === "remote" && payload.source === "local") {
+          await enqueueUploadEntries(payload.entries, {
+            silentSuccess: true,
+            targetDirectory,
+          });
+          return;
+        }
+      }
+
+      const panelElement = element.closest<HTMLElement>(
+        "[data-file-panel-target]",
+      );
+      const panelTarget = getDatasetFilePanelKey(
+        panelElement?.dataset.filePanelTarget,
+      );
+      if (panelTarget === "local" && payload.source === "remote") {
+        await enqueueDownloadEntries(payload.entries);
+      } else if (panelTarget === "remote" && payload.source === "local") {
+        await enqueueUploadEntries(payload.entries);
+      }
+    },
+    [
+      connectionState?.localPath,
+      connectionState?.remotePath,
+      addFileAssistantFavorite,
+      enqueueDownloadEntries,
+      enqueueUploadEntries,
+      moveEntriesToDirectory,
+      t,
+    ],
+  );
+
+  const handleFileRowMouseDown = useCallback(
+    (
+      target: FilePanelKey,
+      entry: LocalEntry | RemoteEntry,
+      event: MouseEvent<HTMLTableRowElement>,
+    ) => {
+      if (event.button !== 0) {
+        return;
+      }
+      event.preventDefault();
+
+      const selectedEntries =
+        target === "local" ? selectedLocalEntries : selectedRemoteEntries;
+      const draggingEntries = selectedEntries.some(
+        (item) => item.path === entry.path,
+      )
+        ? selectedEntries
+        : [entry];
+      const payload = createInternalTransferDragPayload(
+        target,
+        draggingEntries,
+      );
+
+      const updateActiveParentDropTarget = (
+        clientX: number,
+        clientY: number,
+      ) => {
+        const hoverElement = document.elementFromPoint(
+          clientX,
+          clientY,
+        ) as HTMLElement | null;
+        const parentDropElement = hoverElement?.closest<HTMLElement>(
+          "[data-file-parent-drop-target]",
+        );
+        const parentDropTarget = getDatasetFilePanelKey(
+          parentDropElement?.dataset.fileParentDropTarget,
+        );
+        setActiveParentDropTarget(
+          parentDropTarget === payload.source ? parentDropTarget : null,
+        );
+        const favoriteDropElement = hoverElement?.closest<HTMLElement>(
+          "[data-file-favorite-drop-target]",
+        );
+        setIsFavoriteDropActive(
+          Boolean(favoriteDropElement && payload.source === "local"),
+        );
+      };
+
+      const handleMouseMove = (moveEvent: globalThis.MouseEvent) => {
+        const candidate = internalPointerDragCandidateRef.current;
+        if (!candidate || candidate.payload !== payload) {
+          return;
+        }
+
+        if (!candidate.hasStarted) {
+          const hasMoved =
+            Math.abs(moveEvent.clientX - candidate.startX) > 4 ||
+            Math.abs(moveEvent.clientY - candidate.startY) > 4;
+          if (!hasMoved) {
+            return;
+          }
+
+          candidate.hasStarted = true;
+          isDragSelectingRef.current = true;
+          cacheInternalTransferDragPayload(payload);
+        }
+
+        moveEvent.preventDefault();
+        setInternalPointerDrag({
+          ...payload,
+          x: moveEvent.clientX,
+          y: moveEvent.clientY,
+        });
+        updateActiveParentDropTarget(moveEvent.clientX, moveEvent.clientY);
+      };
+
+      const handleMouseUp = (upEvent: globalThis.MouseEvent) => {
+        const candidate = internalPointerDragCandidateRef.current;
+        internalPointerDragCandidateRef.current = null;
+        window.removeEventListener("mousemove", handleMouseMove);
+        window.removeEventListener("mouseup", handleMouseUp);
+
+        if (!candidate?.hasStarted) {
+          return;
+        }
+
+        upEvent.preventDefault();
+        void (async () => {
+          try {
+            await dropInternalPointerTransferAtPoint(
+              payload,
+              upEvent.clientX,
+              upEvent.clientY,
+            );
+          } finally {
+            clearInternalTransferDrag();
+            window.setTimeout(() => {
+              isDragSelectingRef.current = false;
+            }, 0);
+          }
+        })();
+      };
+
+      internalPointerDragCandidateRef.current = {
+        payload,
+        startX: event.clientX,
+        startY: event.clientY,
+        hasStarted: false,
+      };
+      window.addEventListener("mousemove", handleMouseMove);
+      window.addEventListener("mouseup", handleMouseUp);
+    },
+    [
+      cacheInternalTransferDragPayload,
+      clearInternalTransferDrag,
+      dropInternalPointerTransferAtPoint,
+      selectedLocalEntries,
+      selectedRemoteEntries,
+    ],
   );
 
   const handleRenameFavorite = useCallback(
@@ -6669,6 +7092,50 @@ export const Tools = () => {
     setExpandedPane((current) => (current === pane ? null : pane));
   };
 
+  const renderSmbFields = (site: FileAssistantSite) => {
+    if (site.connectionType !== "smb") {
+      return null;
+    }
+
+    const smb = getSiteSmbSettings(site);
+    return (
+      <>
+        <div className="tools-proto-form__row tools-proto-form__row--2">
+          <Field label={t("tools.fileAssistant.fields.smbShareName")}>
+            <input
+              value={smb.shareName}
+              placeholder={t("tools.fileAssistant.placeholders.smbShareName")}
+              className="tools-proto-form__control"
+              onChange={(event) =>
+                updateSiteSmbField(site, "shareName", event.target.value)
+              }
+            />
+          </Field>
+          <Field label={t("tools.fileAssistant.fields.smbDomain")}>
+            <input
+              value={smb.domain}
+              placeholder={t("tools.fileAssistant.placeholders.smbDomain")}
+              className="tools-proto-form__control"
+              onChange={(event) =>
+                updateSiteSmbField(site, "domain", event.target.value)
+              }
+            />
+          </Field>
+        </div>
+        <Field label={t("tools.fileAssistant.fields.smbMountPath")}>
+          <input
+            value={smb.mountPath}
+            placeholder={t("tools.fileAssistant.placeholders.smbMountPath")}
+            className="tools-proto-form__control"
+            onChange={(event) =>
+              updateSiteSmbField(site, "mountPath", event.target.value)
+            }
+          />
+        </Field>
+      </>
+    );
+  };
+
   const renderLanAssistantSettings = () => (
     <div className="tools-proto-settings">
       <section className="tools-proto-settings__section">
@@ -6776,9 +7243,8 @@ export const Tools = () => {
                       value={activeSite.connectionType}
                       className="tools-proto-form__control"
                       onChange={(event) =>
-                        updateSiteField(
-                          activeSite.id,
-                          "connectionType",
+                        handleConnectionTypeChange(
+                          activeSite,
                           event.target
                             .value as FileAssistantSite["connectionType"],
                         )
@@ -6787,6 +7253,7 @@ export const Tools = () => {
                       <option value="ftp">FTP</option>
                       <option value="ftps">FTPS</option>
                       <option value="sftp">SFTP</option>
+                      <option value="smb">SMB</option>
                     </select>
                   </Field>
                 </div>
@@ -6819,6 +7286,8 @@ export const Tools = () => {
                     />
                   </Field>
                 </div>
+
+                {renderSmbFields(activeSite)}
 
                 <div className="tools-proto-form__row tools-proto-form__row--2">
                   <Field label={t("tools.fileAssistant.fields.username")}>
@@ -6938,9 +7407,8 @@ export const Tools = () => {
                 value={activeSite.connectionType}
                 className="tools-proto-form__control"
                 onChange={(event) =>
-                  updateSiteField(
-                    activeSite.id,
-                    "connectionType",
+                  handleConnectionTypeChange(
+                    activeSite,
                     event.target.value as FileAssistantSite["connectionType"],
                   )
                 }
@@ -6948,6 +7416,7 @@ export const Tools = () => {
                 <option value="ftp">FTP</option>
                 <option value="ftps">FTPS</option>
                 <option value="sftp">SFTP</option>
+                <option value="smb">SMB</option>
               </select>
             </Field>
           </div>
@@ -6976,6 +7445,8 @@ export const Tools = () => {
               />
             </Field>
           </div>
+
+          {renderSmbFields(activeSite)}
 
           <div className="tools-proto-form__row tools-proto-form__row--3">
             <Field label={t("tools.fileAssistant.fields.loginType")}>
@@ -7832,11 +8303,13 @@ export const Tools = () => {
     const parentDirectoryPath = currentPath
       ? getParentPath(currentPath, target)
       : "";
+    const activeInternalTransferSource =
+      internalTransferDragPayload?.source || parentDropDragSource;
     const canDropToParent =
       Boolean(onParentDrop) &&
       Boolean(parentDirectoryPath) &&
       parentDirectoryPath !== currentPath &&
-      parentDropDragSource === target;
+      activeInternalTransferSource === target;
     const isParentDropActive = activeParentDropTarget === target;
 
     return (
@@ -8048,6 +8521,7 @@ export const Tools = () => {
 
         <div
           ref={bodyRef}
+          data-file-panel-target={target}
           className={`tools-proto-panel__body tools-proto-scrollable ${
             scrollAreaActive ? "is-scroll-active" : ""
           }`}
@@ -8057,17 +8531,15 @@ export const Tools = () => {
         >
           {canDropToParent ? (
             <div
+              data-file-parent-drop-target={target}
               className={`tools-proto-parent-drop ${
                 isParentDropActive ? "is-active" : ""
               }`}
               onMouseDown={(event) => event.stopPropagation()}
               onDragOver={(event) => {
                 if (
-                  parentDropDragSource !== target ||
-                  !dataTransferHasType(
-                    event.dataTransfer,
-                    INTERNAL_TRANSFER_ENTRY_MIME,
-                  )
+                  activeInternalTransferSource !== target ||
+                  !hasInternalTransferDragPayload(event.dataTransfer)
                 ) {
                   return;
                 }
@@ -8185,9 +8657,20 @@ export const Tools = () => {
                   inlineRenameTarget?.scope === "file-panel" &&
                   inlineRenameTarget.pane === target &&
                   inlineRenameTarget.path === entry.path;
+                const canDragRow = Boolean(enableRowDrag && !isRenamingEntry);
+                const isDraggingRow = Boolean(
+                  internalTransferDragPayload?.source === target &&
+                    internalTransferDragPayload.entries.some(
+                      (item) => item.path === entry.path,
+                    ),
+                );
                 return (
                   <tr
                     key={entry.path}
+                    data-file-entry-row="true"
+                    data-file-panel-target={target}
+                    data-file-entry-path={entry.path}
+                    data-file-entry-kind={entry.kind}
                     ref={(node) => {
                       const refs =
                         target === "local"
@@ -8199,8 +8682,14 @@ export const Tools = () => {
                         delete refs[entry.path];
                       }
                     }}
-                    className={isSelected ? "is-selected" : ""}
-                    draggable={enableRowDrag && !isRenamingEntry}
+                    className={[
+                      isSelected ? "is-selected" : "",
+                      canDragRow ? "is-draggable" : "",
+                      isDraggingRow ? "is-dragging" : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
+                    draggable={false}
                     onClick={(event) => {
                       if (isDragSelectingRef.current) {
                         return;
@@ -8211,8 +8700,13 @@ export const Tools = () => {
                     onDoubleClick={() => {
                       void onRowOpen(entry);
                     }}
+                    onMouseDown={(event) => {
+                      if (canDragRow) {
+                        handleFileRowMouseDown(target, entry, event);
+                      }
+                    }}
                     onDragStart={(event) => {
-                      if (isRenamingEntry) {
+                      if (!canDragRow) {
                         event.preventDefault();
                         event.stopPropagation();
                         return;
@@ -8222,12 +8716,7 @@ export const Tools = () => {
                     onDragEnd={() => onRowDragEnd?.()}
                     onDragOver={(event) => {
                       if (entry.kind !== "directory") return;
-                      if (
-                        !dataTransferHasType(
-                          event.dataTransfer,
-                          INTERNAL_TRANSFER_ENTRY_MIME,
-                        )
-                      ) {
+                      if (!hasInternalTransferDragPayload(event.dataTransfer)) {
                         return;
                       }
                       event.preventDefault();
@@ -8475,6 +8964,7 @@ export const Tools = () => {
 
   const renderFavoritesPanel = () => (
     <section
+      data-file-favorite-drop-target="default"
       className={`tools-proto-panel tools-proto-favorites-panel ${
         expandedPane === "favorite" ? "is-expanded" : ""
       } ${expandedPane && expandedPane !== "favorite" ? "is-collapsed" : ""} ${
@@ -8568,6 +9058,7 @@ export const Tools = () => {
               </div>
               <div
                 className="tools-proto-favorites-panel__grid"
+                data-file-favorite-drop-target="pinned"
                 onDragOver={(event) => {
                   const hasFavoriteReorder = dataTransferHasType(
                     event.dataTransfer,
@@ -8732,14 +9223,13 @@ export const Tools = () => {
             </button>
           </div>
           {recentSites.map((site) => {
-            const canConnect = Boolean(site.host.trim());
+            const canConnect = canConnectFileAssistantSite(site);
+            const endpoint = getFileAssistantSiteEndpoint(site);
             const displayName =
-              site.name ||
-              site.host ||
-              t("tools.fileAssistant.messages.noHost");
+              site.name || endpoint || t("tools.fileAssistant.messages.noHost");
             const metaLine = [
               site.connectionType.toUpperCase(),
-              site.host || t("tools.fileAssistant.messages.noHost"),
+              endpoint || t("tools.fileAssistant.messages.noHost"),
             ].join(" · ");
 
             return (
@@ -8807,7 +9297,8 @@ export const Tools = () => {
         <div className="tools-proto-site-switcher__menu">
           {sites.length > 0 ? (
             sites.map((site) => {
-              const canConnect = Boolean(site.host.trim());
+              const canConnect = canConnectFileAssistantSite(site);
+              const endpoint = getFileAssistantSiteEndpoint(site);
               return (
                 <button
                   key={site.id}
@@ -8828,12 +9319,12 @@ export const Tools = () => {
                   <span>
                     <strong>
                       {site.name ||
-                        site.host ||
+                        endpoint ||
                         t("tools.fileAssistant.messages.noHost")}
                     </strong>
                     <em>
                       {site.connectionType.toUpperCase()} ·{" "}
-                      {site.host || t("tools.fileAssistant.messages.noHost")}
+                      {endpoint || t("tools.fileAssistant.messages.noHost")}
                     </em>
                   </span>
                 </button>
@@ -9724,12 +10215,12 @@ export const Tools = () => {
                   event.dataTransfer,
                   "application/x-qiuge-favorite-entry",
                 );
+                const transferSource = getInternalTransferDragSource(
+                  event.dataTransfer,
+                );
                 const hasLocalMovePayload =
-                  parentDropDragSource === "local" &&
-                  dataTransferHasType(
-                    event.dataTransfer,
-                    INTERNAL_TRANSFER_ENTRY_MIME,
-                  );
+                  transferSource === "local" &&
+                  hasInternalTransferDragPayload(event.dataTransfer);
                 if (!hasFavoritePayload && !hasLocalMovePayload) {
                   return;
                 }
@@ -9866,14 +10357,16 @@ export const Tools = () => {
                   event.dataTransfer,
                   "application/x-qiuge-favorite-entry",
                 );
-                const hasInternalTransfer = dataTransferHasType(
+                const transferSource = getInternalTransferDragSource(
                   event.dataTransfer,
-                  INTERNAL_TRANSFER_ENTRY_MIME,
+                );
+                const hasInternalTransfer = hasInternalTransferDragPayload(
+                  event.dataTransfer,
                 );
                 const acceptsRemoteTransfer =
-                  parentDropDragSource === "remote" && hasInternalTransfer;
+                  transferSource === "remote" && hasInternalTransfer;
                 const acceptsLocalParentMove =
-                  parentDropDragSource === "local" && hasInternalTransfer;
+                  transferSource === "local" && hasInternalTransfer;
                 if (
                   !acceptsFavorite &&
                   !acceptsRemoteTransfer &&
@@ -10000,14 +10493,16 @@ export const Tools = () => {
                 await handleSystemOpenRemoteEntry(entry as RemoteEntry);
               },
               onPanelDragOver: (event) => {
-                const hasInternalTransfer = dataTransferHasType(
+                const transferSource = getInternalTransferDragSource(
                   event.dataTransfer,
-                  INTERNAL_TRANSFER_ENTRY_MIME,
+                );
+                const hasInternalTransfer = hasInternalTransferDragPayload(
+                  event.dataTransfer,
                 );
                 const acceptsLocalTransfer =
-                  parentDropDragSource === "local" && hasInternalTransfer;
+                  transferSource === "local" && hasInternalTransfer;
                 const acceptsRemoteParentMove =
-                  parentDropDragSource === "remote" && hasInternalTransfer;
+                  transferSource === "remote" && hasInternalTransfer;
                 const acceptsTransfer =
                   acceptsLocalTransfer ||
                   acceptsRemoteParentMove ||
@@ -10243,6 +10738,32 @@ export const Tools = () => {
           </section>
         ) : null}
       </div>
+
+      {internalPointerDrag ? (
+        <div
+          className="tools-proto-internal-drag-preview"
+          style={{
+            left: internalPointerDrag.x + 14,
+            top: internalPointerDrag.y + 14,
+          }}
+        >
+          <span className="tools-proto-internal-drag-preview__icon">
+            {internalPointerDrag.entries[0]?.kind === "directory" ? (
+              <FolderFilled />
+            ) : (
+              <FileFilled />
+            )}
+          </span>
+          <span className="tools-proto-internal-drag-preview__name">
+            {internalPointerDrag.entries[0]?.name ||
+              internalPointerDrag.entries[0]?.path ||
+              ""}
+          </span>
+          {internalPointerDrag.entries.length > 1 ? (
+            <em>{internalPointerDrag.entries.length}</em>
+          ) : null}
+        </div>
+      ) : null}
 
       {previewSession?.previewMode === "modal" ? (
         <div className="tools-proto-modal">
@@ -11170,38 +11691,41 @@ export const Tools = () => {
                       </label>
 
                       <div className="tools-proto-modal__nav-list">
-                        {visibleSites.map((site) => (
-                          <button
-                            key={site.id}
-                            type="button"
-                            className={`tools-proto-modal__site ${site.id === activeSiteId ? "is-active" : ""}`}
-                            onClick={() => {
-                              setActiveSiteId(site.id);
-                              setConfigTab("general");
-                              setSiteEditorMode("simple");
-                            }}
-                          >
-                            <span className="tools-proto-modal__site-icon">
-                              <ApartmentOutlined />
-                            </span>
-                            <span className="tools-proto-modal__site-main">
-                              <span className="tools-proto-modal__site-top">
-                                <strong>
-                                  {site.name ||
-                                    site.host ||
+                        {visibleSites.map((site) => {
+                          const endpoint = getFileAssistantSiteEndpoint(site);
+                          return (
+                            <button
+                              key={site.id}
+                              type="button"
+                              className={`tools-proto-modal__site ${site.id === activeSiteId ? "is-active" : ""}`}
+                              onClick={() => {
+                                setActiveSiteId(site.id);
+                                setConfigTab("general");
+                                setSiteEditorMode("simple");
+                              }}
+                            >
+                              <span className="tools-proto-modal__site-icon">
+                                <ApartmentOutlined />
+                              </span>
+                              <span className="tools-proto-modal__site-main">
+                                <span className="tools-proto-modal__site-top">
+                                  <strong>
+                                    {site.name ||
+                                      endpoint ||
+                                      t("tools.fileAssistant.messages.noHost")}
+                                  </strong>
+                                  <em className="tools-proto-modal__site-badge">
+                                    {site.connectionType.toUpperCase()}
+                                  </em>
+                                </span>
+                                <em>
+                                  {endpoint ||
                                     t("tools.fileAssistant.messages.noHost")}
-                                </strong>
-                                <em className="tools-proto-modal__site-badge">
-                                  {site.connectionType.toUpperCase()}
                                 </em>
                               </span>
-                              <em>
-                                {site.host ||
-                                  t("tools.fileAssistant.messages.noHost")}
-                              </em>
-                            </span>
-                          </button>
-                        ))}
+                            </button>
+                          );
+                        })}
 
                         {visibleSites.length === 0 ? (
                           <div className="tools-proto-modal__empty">
@@ -11326,7 +11850,9 @@ export const Tools = () => {
                               type="button"
                               className="tools-proto-primary-button"
                               onClick={() => void handleConnect()}
-                              disabled={!activeSite.host.trim()}
+                              disabled={
+                                !canConnectFileAssistantSite(activeSite)
+                              }
                             >
                               {isConnecting
                                 ? t("common.status.inProgress")
