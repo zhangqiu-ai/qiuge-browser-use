@@ -11420,6 +11420,62 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   border-bottom-right-radius: 12px;
 }
 
+.tools-proto-smb-auth {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tools-proto-smb-auth button,
+.tools-proto-smb-share-list button {
+  min-height: 38px;
+  border: 1px solid color-mix(in srgb, var(--border-default) 78%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--surface-2) 82%, var(--surface-1));
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.tools-proto-smb-auth button.is-active,
+.tools-proto-smb-share-list button.is-active {
+  border-color: color-mix(in srgb, var(--accent) 36%, var(--border-strong));
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface-1));
+}
+
+.tools-proto-smb-share-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid color-mix(in srgb, var(--border-default) 72%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--surface-2) 66%, transparent);
+}
+
+.tools-proto-smb-share-list button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+}
+
+.tools-proto-smb-share-list > span {
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.tools-proto-smb-share-list > span.is-error {
+  color: var(--danger);
+}
+
+.tools-proto-smb-platform-note {
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
 .tools-proto-toggle-grid {
   display: grid;
   gap: 12px;

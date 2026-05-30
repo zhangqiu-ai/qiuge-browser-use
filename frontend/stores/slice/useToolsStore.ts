@@ -71,6 +71,7 @@ const createDefaultSite = (groupId: string): FileAssistantSite => {
       shareName: "",
       domain: "",
       mountPath: "",
+      authMode: "system",
     },
     bookmarks: [],
     stats: {
@@ -118,6 +119,11 @@ const normalizeSites = (sites?: FileAssistantSite[]) =>
       shareName: site.smb?.shareName || "",
       domain: site.smb?.domain || "",
       mountPath: site.smb?.mountPath || "",
+      authMode:
+        site.smb?.authMode ||
+        (site.username || site.password || site.smb?.domain
+          ? "account"
+          : "system"),
     },
   }));
 

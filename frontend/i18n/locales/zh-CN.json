@@ -974,6 +974,8 @@
         "loginType": "登录类型",
         "username": "用户名",
         "password": "密码",
+        "smbAddress": "SMB 地址",
+        "smbAuthMode": "认证方式",
         "smbShareName": "共享名",
         "smbDomain": "域/工作组",
         "smbMountPath": "挂载路径",
@@ -995,6 +997,10 @@
         "normal": "普通",
         "anonymous": "匿名",
         "askPassword": "询问密码"
+      },
+      "smbAuthMode": {
+        "system": "使用当前 Windows 登录凭据",
+        "account": "使用账号密码"
       },
       "proxyMode": {
         "global": "使用全局设置",
@@ -1018,6 +1024,7 @@
         "deleteRemote": "删除远端",
         "chooseLocal": "选择本地目录",
         "browse": "浏览",
+        "browseSmbShares": "浏览共享",
         "goUp": "返回上级",
         "useCurrentLocal": "使用当前目录",
         "useCurrentRemote": "使用当前目录",
@@ -1102,6 +1109,7 @@
       "placeholders": {
         "remotePath": "建议填写站点远端根目录，例如 /设计部",
         "localPath": "建议填写本地同步根目录，例如 E:\\Jobs\\Molds",
+        "smbAddress": "粘贴 \\\\192.168.1.10\\share 或 smb://192.168.1.10/share",
         "smbShareName": "例如 share 或 设计部",
         "smbDomain": "可选，例如 WORKGROUP",
         "smbMountPath": "macOS/Linux 已挂载路径，例如 /Volumes/share"
@@ -1327,6 +1335,15 @@
         "confirmRemoteDeletePlaceholder": "输入 {{keyword}}",
         "confirmRemoteMoveTitle": "确认移动远端共享文件",
         "confirmRemoteMove": "远端文件属于共享目录，移动后会影响其他用户的访问路径。确定移动选中的 {{count}} 个条目吗？",
+        "smbHostRequired": "请先填写 SMB 主机地址",
+        "smbBrowseWindowsOnly": "浏览共享目前仅支持 Windows",
+        "smbBrowseFailed": "浏览共享失败：{{message}}",
+        "smbNoShares": "未找到可用共享",
+        "smbMacMountHint": "macOS 请先在访达连接 smb://主机/共享名，再选择 /Volumes 下的已挂载目录。",
+        "smbAuthRequired": "没有权限访问该 SMB 共享，请改用账号密码连接。",
+        "smbShareMissing": "没有找到共享名，请点击浏览共享重新选择。",
+        "smbHostUnreachable": "找不到 SMB 主机，请检查 IP、主机名和网络连接。",
+        "smbSessionConflict": "Windows 已使用其他账号连接过该主机，请断开已有 SMB 会话后重试。",
         "noHost": "未填写地址"
       },
       "quota": {

@@ -733,6 +733,7 @@ const config = {
       disconnect: "fileAssistant:disconnect",
       listLocal: "fileAssistant:listLocal",
       listLocalDrives: "fileAssistant:listLocalDrives",
+      listSmbShares: "fileAssistant:listSmbShares",
       copyLocalEntriesToDirectory: "fileAssistant:copyLocalEntriesToDirectory",
       listRemote: "fileAssistant:listRemote",
       selectLocalDirectory: "fileAssistant:selectLocalDirectory",

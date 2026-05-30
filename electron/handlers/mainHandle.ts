@@ -869,6 +869,10 @@ const mainHandle = (mainWindow: BrowserWindow) => {
     return await fileAssistantHandler.listLocalDrives();
   });
 
+  ipcMain.handle(fileAssistantKeys.listSmbShares, async (_event, site: any) => {
+    return await fileAssistantHandler.listSmbShares(site);
+  });
+
   ipcMain.handle(
     fileAssistantKeys.getNativeFileIcons,
     async (_event, filePaths: string[]) => {

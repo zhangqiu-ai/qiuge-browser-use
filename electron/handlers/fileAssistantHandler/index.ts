@@ -46,6 +46,7 @@ import type {
   FileAssistantConnectionType,
   FileAssistantQuotaContext,
   FileAssistantListOptions,
+  FileAssistantSmbShareListResult,
   FileAssistantSite,
   LocalDriveItem,
   LocalEntry,
@@ -378,11 +379,101 @@ const parseSmbLocation = (value?: string) => {
   if (segments.length < 2) {
     return null;
   }
+  const authority = segments[0];
+  const hostSource = authority.includes("@")
+    ? authority.slice(authority.lastIndexOf("@") + 1)
+    : authority;
   return {
-    host: segments[0],
+    host: hostSource.replace(/:\d+$/, ""),
     shareName: segments[1],
     remotePath: normalizeSmbRemotePath(segments.slice(2).join("/")),
   };
+};
+
+type SmbShareErrorCode =
+  | "unsupported-platform"
+  | "missing-host"
+  | "auth-failed"
+  | "host-unreachable"
+  | "session-conflict"
+  | "unknown";
+
+const getSmbAuthMode = (site: ConnectionSitePayload) =>
+  site.smb?.authMode ||
+  (site.username || site.password || site.smb?.domain ? "account" : "system");
+
+const normalizeSmbHostInput = (value?: string) => {
+  const trimmed = (value || "").trim();
+  if (!trimmed) {
+    return "";
+  }
+  const parsed = parseSmbLocation(trimmed);
+  if (parsed?.host) {
+    return parsed.host;
+  }
+  return trimmed
+    .replace(/^smb:\/\//i, "")
+    .replace(/\\/g, "/")
+    .replace(/^\/+|\/+$/g, "")
+    .split("/")[0]
+    .replace(/:\d+$/, "")
+    .trim();
+};
+
+const classifySmbErrorCode = (error: unknown): SmbShareErrorCode => {
+  const message = toErrorMessage(error).toLowerCase();
+  if (
+    message.includes("1219") ||
+    message.includes("multiple connections") ||
+    message.includes("多重连接")
+  ) {
+    return "session-conflict";
+  }
+  if (
+    message.includes("access is denied") ||
+    message.includes("logon failure") ||
+    message.includes("denied") ||
+    message.includes("拒绝访问") ||
+    message.includes("登录失败")
+  ) {
+    return "auth-failed";
+  }
+  if (
+    message.includes("network path was not found") ||
+    message.includes("53") ||
+    message.includes("找不到网络路径") ||
+    message.includes("host")
+  ) {
+    return "host-unreachable";
+  }
+  return "unknown";
+};
+
+const isAdministrativeSmbShare = (name: string) =>
+  /^[A-Za-z]\$$/.test(name) || /^(ADMIN|IPC)\$$/i.test(name);
+
+const parseNetViewShares = (output: string) => {
+  const lines = output.split(/\r?\n/);
+  const dividerIndex = lines.findIndex((line) => /^-+/.test(line.trim()));
+  const candidateLines =
+    dividerIndex >= 0 ? lines.slice(dividerIndex + 1) : lines;
+  return candidateLines
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .filter(
+      (line) =>
+        !/command completed successfully/i.test(line) &&
+        !/命令成功完成/.test(line),
+    )
+    .map((line) => {
+      const [name, , ...commentParts] = line.split(/\s{2,}/);
+      return {
+        name: (name || "").trim(),
+        comment: commentParts.join(" ").trim() || undefined,
+      };
+    })
+    .filter((item) => item.name && !isAdministrativeSmbShare(item.name))
+    .sort((left, right) => left.name.localeCompare(right.name, "zh-CN"));
 };
 
 const normalizeListOptions = (
@@ -1424,6 +1515,7 @@ class SmbProtocolAdapter implements ProtocolAdapter {
       shareName: site.smb?.shareName || "",
       domain: site.smb?.domain || "",
       mountPath: site.smb?.mountPath || "",
+      authMode: getSmbAuthMode(site),
     };
     const mountPath = smb.mountPath.trim();
 
@@ -1475,7 +1567,7 @@ class SmbProtocolAdapter implements ProtocolAdapter {
     site: ConnectionSitePayload,
     rootPath: string,
   ) {
-    if (!site.username.trim() && !site.password && !site.smb?.domain?.trim()) {
+    if (getSmbAuthMode(site) !== "account") {
       return;
     }
 
@@ -1697,6 +1789,73 @@ export class FileAssistantHandler {
 
   async listLocalDrives() {
     return await getLocalDriveEntries();
+  }
+
+  async listSmbShares(
+    site: ConnectionSitePayload,
+  ): Promise<FileAssistantSmbShareListResult> {
+    if (process.platform !== "win32") {
+      return {
+        ok: false,
+        errorCode: "unsupported-platform",
+        error: "SMB share browsing is only available on Windows",
+      };
+    }
+
+    const host =
+      normalizeSmbHostInput(site.host) ||
+      normalizeSmbHostInput(site.smb?.mountPath) ||
+      normalizeSmbHostInput(site.remotePath);
+    if (!host) {
+      return {
+        ok: false,
+        errorCode: "missing-host",
+        error: "SMB host is required",
+      };
+    }
+
+    const serverPath = `\\\\${host}`;
+    const ipcPath = `${serverPath}\\IPC$`;
+    let shouldCleanupIpc = false;
+
+    try {
+      if (getSmbAuthMode(site) === "account") {
+        const userName = site.username.trim();
+        const domain = site.smb?.domain?.trim();
+        const user = domain && userName ? `${domain}\\${userName}` : userName;
+        if (user) {
+          await execFileHidden("net", [
+            "use",
+            ipcPath,
+            site.password || "",
+            `/user:${user}`,
+            "/persistent:no",
+          ]);
+          shouldCleanupIpc = true;
+        }
+      }
+
+      const result = await execFileHidden("net", ["view", serverPath]);
+      return {
+        ok: true,
+        host,
+        shares: parseNetViewShares(result.stdout),
+      };
+    } catch (error) {
+      const rawMessage = toErrorMessage(error);
+      return {
+        ok: false,
+        host,
+        errorCode: classifySmbErrorCode(error),
+        error: site.password ? rawMessage.replace(site.password, "********") : rawMessage,
+      };
+    } finally {
+      if (shouldCleanupIpc) {
+        await execFileHidden("net", ["use", ipcPath, "/delete", "/y"]).catch(
+          () => undefined,
+        );
+      }
+    }
   }
 
   async getNativeFileIcons(filePaths: string[]) {

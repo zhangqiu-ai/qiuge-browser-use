@@ -4,6 +4,7 @@ import type {
   FileAssistantPathExistsResult,
   FileAssistantListOptions,
   FileAssistantQuotaContext,
+  FileAssistantSmbShareListResult,
   FileAssistantTransferQuotaSnapshot,
   FileAssistantSessionSnapshot,
   FileAssistantSessionRestoreResult,
@@ -37,6 +38,12 @@ export const fileAssistantIpc = {
     (await window.ipcRenderer.invoke(
       fileAssistantKeys.listLocalDrives,
     )) as LocalDriveItem[],
+
+  listSmbShares: async (site: FileAssistantSite) =>
+    (await window.ipcRenderer.invoke(
+      fileAssistantKeys.listSmbShares,
+      site,
+    )) as FileAssistantSmbShareListResult,
 
   getNativeFileIcons: async (filePaths: string[]) =>
     (await window.ipcRenderer.invoke(

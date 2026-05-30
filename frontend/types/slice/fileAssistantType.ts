@@ -52,6 +52,7 @@ export type FileAssistantSiteSmb = {
   shareName: string;
   domain: string;
   mountPath: string;
+  authMode: "system" | "account";
 };
 
 export type FileAssistantBookmark = {
@@ -150,6 +151,30 @@ export type LocalDriveItem = {
   path: string;
   label: string;
 };
+
+export type FileAssistantSmbShareItem = {
+  name: string;
+  comment?: string;
+};
+
+export type FileAssistantSmbShareListResult =
+  | {
+      ok: true;
+      host: string;
+      shares: FileAssistantSmbShareItem[];
+    }
+  | {
+      ok: false;
+      host?: string;
+      errorCode:
+        | "unsupported-platform"
+        | "missing-host"
+        | "auth-failed"
+        | "host-unreachable"
+        | "session-conflict"
+        | "unknown";
+      error: string;
+    };
 
 export type TrustedHostRecord = {
   id: string;

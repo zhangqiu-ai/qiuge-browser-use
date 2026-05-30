@@ -974,6 +974,8 @@
         "loginType": "Login Type",
         "username": "Username",
         "password": "Password",
+        "smbAddress": "SMB Address",
+        "smbAuthMode": "Authentication",
         "smbShareName": "Share Name",
         "smbDomain": "Domain / Workgroup",
         "smbMountPath": "Mount Path",
@@ -995,6 +997,10 @@
         "normal": "Normal",
         "anonymous": "Anonymous",
         "askPassword": "Ask Password"
+      },
+      "smbAuthMode": {
+        "system": "Use current Windows credentials",
+        "account": "Use account and password"
       },
       "proxyMode": {
         "global": "Use Global Settings",
@@ -1018,6 +1024,7 @@
         "deleteRemote": "Delete Remote",
         "chooseLocal": "Choose Local Directory",
         "browse": "Browse",
+        "browseSmbShares": "Browse Shares",
         "goUp": "Up",
         "useCurrentLocal": "Use Current",
         "useCurrentRemote": "Use Current",
@@ -1102,6 +1109,7 @@
       "placeholders": {
         "remotePath": "Use the remote sync root, for example /Design",
         "localPath": "Use the local sync root, for example E:\\Jobs\\Molds",
+        "smbAddress": "Paste \\\\192.168.1.10\\share or smb://192.168.1.10/share",
         "smbShareName": "For example share or Design",
         "smbDomain": "Optional, for example WORKGROUP",
         "smbMountPath": "Mounted path on macOS/Linux, for example /Volumes/share"
@@ -1327,6 +1335,15 @@
         "confirmRemoteDeletePlaceholder": "Type {{keyword}}",
         "confirmRemoteMoveTitle": "Move Remote Shared Files",
         "confirmRemoteMove": "Remote files are shared. Moving them can change paths used by other users. Move the selected {{count}} entries?",
+        "smbHostRequired": "Enter an SMB host first",
+        "smbBrowseWindowsOnly": "Browsing SMB shares is only available on Windows",
+        "smbBrowseFailed": "Failed to browse shares: {{message}}",
+        "smbNoShares": "No available shares found",
+        "smbMacMountHint": "On macOS, connect to smb://host/share in Finder first, then choose the mounted folder under /Volumes.",
+        "smbAuthRequired": "No permission to access this SMB share. Use account and password instead.",
+        "smbShareMissing": "Share name was not found. Browse shares and select one again.",
+        "smbHostUnreachable": "SMB host was not found. Check the IP, host name, and network.",
+        "smbSessionConflict": "Windows is already connected to this host with another account. Disconnect the existing SMB session and try again.",
         "noHost": "Host not set"
       },
       "quota": {
