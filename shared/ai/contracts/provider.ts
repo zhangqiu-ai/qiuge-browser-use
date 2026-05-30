@@ -7,6 +7,7 @@ export type AiProviderType =
 export interface AiProviderCapabilities {
   text: boolean;
   image: boolean;
+  vision?: boolean;
 }
 
 export interface AiProviderModelConfig {

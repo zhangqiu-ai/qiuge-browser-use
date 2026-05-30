@@ -9,7 +9,7 @@ export const DEFAULT_AI_PROVIDERS: AiProviderConfig[] = [
     enabled: false,
     textModels: ["gpt-4.1", "gpt-5.5", "gpt-5.4"],
     imageModels: ["gpt-image-2", "gpt-image-1.5", "gpt-image-1", "dall-e-3"],
-    capabilities: { text: true, image: true },
+    capabilities: { text: true, image: true, vision: true },
   },
   {
     id: "tuzi-openai",
@@ -19,7 +19,7 @@ export const DEFAULT_AI_PROVIDERS: AiProviderConfig[] = [
     enabled: false,
     textModels: ["gpt-5", "gpt-4.1"],
     imageModels: ["gpt-image-2", "gpt-image-1.5", "gpt-image-1", "dall-e-3"],
-    capabilities: { text: true, image: true },
+    capabilities: { text: true, image: true, vision: true },
   },
   {
     id: "deepseek",
@@ -83,7 +83,7 @@ export const DEFAULT_AI_MODEL_SETTINGS: AiModelSettings = {
 
 export const AI_MODEL_SETTINGS_KEY = "ai_model_settings";
 
-export type ManagedProviderCapability = "text" | "image";
+export type ManagedProviderCapability = "text" | "image" | "vision";
 
 export interface ManagedProviderCatalogEntry
   extends Pick<
@@ -105,6 +105,7 @@ const toManagedProviderCatalogEntry = (
   capabilities: [
     ...(provider.capabilities.text ? (["text"] as const) : []),
     ...(provider.capabilities.image ? (["image"] as const) : []),
+    ...(provider.capabilities.vision ? (["vision"] as const) : []),
   ],
 });
 

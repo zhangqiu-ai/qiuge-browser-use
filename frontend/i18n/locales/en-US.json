@@ -702,6 +702,7 @@
       "removeAttachment": "Remove attachment",
       "providerRequired": "Choose an available model",
       "imageProviderRequired": "This provider does not support image generation",
+      "visionProviderRequired": "Enable an AI model that supports image understanding before sending images",
       "apiKeyRequired": "Configure an API Key in Settings first",
       "copied": "Copied",
       "copyFailed": "Copy failed",

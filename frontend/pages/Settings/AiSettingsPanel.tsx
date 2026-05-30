@@ -873,7 +873,7 @@ export const AiSettingsPanel = () => {
           enabled: true,
           textModels: ["model-name"],
           imageModels: [],
-          capabilities: { text: true, image: false },
+          capabilities: { text: true, image: false, vision: false },
           isCustom: true,
         },
       ],

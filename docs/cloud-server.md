@@ -157,7 +157,7 @@ Provider Key 池支持更细颗粒度的运营字段：
 
 租约选择顺序：只在 `status = active` 且未过期的 Key 中选择，先匹配订阅套餐、模型和能力，再按 `priority DESC, lease_count ASC, created_at ASC` 排序。
 
-后台新增 Provider Key 时必须与本地默认 AI Provider catalog 对齐。`providerId` 只能使用 OpenAI、Tuzi OpenAI、DeepSeek、GLM、Qwen、MiniMax 和 Kimi 等内置 Provider；`allowed_models` 为空表示不限模型，非空时只能选择该 Provider 的文本或图片模型；`capabilities` 允许 `text`、`chat`、`translation` 和 `image`，其中 `text/chat/translation` 需要 Provider 支持文本能力，`image` 需要 Provider 支持图片能力。后台表单通过 `/api/cloud/admin/provider-catalog` 渲染下拉选项，避免运营手写本地无法执行的 Provider Key 配置。
+后台新增 Provider Key 时必须与本地默认 AI Provider catalog 对齐。`providerId` 只能使用 OpenAI、Tuzi OpenAI、DeepSeek、GLM、Qwen、MiniMax 和 Kimi 等内置 Provider；`allowed_models` 为空表示不限模型，非空时只能选择该 Provider 的文本或图片模型；`capabilities` 允许 `text`、`chat`、`translation`、`vision` 和 `image`，其中 `text/chat/translation` 需要 Provider 支持文本能力，`vision` 需要 Provider 支持图片理解能力，`image` 需要 Provider 支持图片生成能力。带图片附件的 AI 对话会请求 `vision` 租约；Worker 只会从 Provider catalog 中声明支持 `vision` 的 Provider Key 里选择，避免落到只接受文本消息块的模型。后台表单通过 `/api/cloud/admin/provider-catalog` 渲染下拉选项，避免运营手写本地无法执行的 Provider Key 配置。
 
 ## 每日额度
 

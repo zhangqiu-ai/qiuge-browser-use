@@ -29,6 +29,24 @@ const getErrorMessage = (error: unknown): string =>
 const capabilityToLeaseCapability = (capability: string) =>
   capability === "tool-call" ? "chat" : capability;
 
+const requestHasImageAttachments = (request: AiExecutionRequest) =>
+  (request.attachments || []).some((attachment) =>
+    attachment.mimeType.startsWith("image/"),
+  ) ||
+  request.messages.some((message) =>
+    (message.attachments || []).some((attachment) =>
+      attachment.mimeType.startsWith("image/"),
+    ),
+  );
+
+const resolveManagedLeaseCapability = (request: AiExecutionRequest) => {
+  const capability = capabilityToLeaseCapability(request.capability);
+  if (capability === "chat" && requestHasImageAttachments(request)) {
+    return "vision";
+  }
+  return capability;
+};
+
 const MANAGED_LEASE_EXPIRY_GUARD_MS = 60 * 1000;
 const managedLeaseCache = new Map<string, CloudCredentialLease>();
 
@@ -43,6 +61,15 @@ const isManagedLeaseUsable = (lease?: CloudCredentialLease) =>
       new Date(lease.expiresAt).getTime() - Date.now() >
         MANAGED_LEASE_EXPIRY_GUARD_MS,
   );
+
+const isUnavailableProviderLeaseError = (error: unknown) => {
+  const item = error as { code?: string; message?: string };
+  return (
+    item?.code === "CLOUD_PROVIDER_KEY_UNAVAILABLE" ||
+    item?.code === "CLOUD_PROVIDER_MODEL_UNAVAILABLE" ||
+    /No active provider key|No model is configured/i.test(item?.message || "")
+  );
+};
 
 const asRecord = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value)
@@ -157,10 +184,19 @@ export const startAiExecution = async ({
     if (!cloudToken) {
       throw new Error("通用 AI 需要联网登录后使用");
     }
-    const lease = await getManagedCredentialLease(
-      cloudToken,
-      capabilityToLeaseCapability(request.capability),
-    );
+    const leaseCapability = resolveManagedLeaseCapability(request);
+    let lease: CloudCredentialLease;
+    try {
+      lease = await getManagedCredentialLease(cloudToken, leaseCapability);
+    } catch (error) {
+      if (
+        leaseCapability === "vision" &&
+        isUnavailableProviderLeaseError(error)
+      ) {
+        throw new Error("通用 AI 当前没有可用的图片理解模型，请稍后再试");
+      }
+      throw error;
+    }
     executionRequest = {
       ...request,
       mode: "managed-direct-unsafe",
@@ -177,6 +213,7 @@ export const startAiExecution = async ({
         capabilities: {
           text: request.capability !== "image",
           image: request.capability === "image",
+          vision: leaseCapability === "vision",
         },
       },
       preferredModel: lease.model,
@@ -190,6 +227,7 @@ export const startAiExecution = async ({
       metadata: {
         ...(request.metadata || {}),
         leaseId: lease.leaseId,
+        leaseCapability,
         credentialSource: "managed-lease",
       },
     };

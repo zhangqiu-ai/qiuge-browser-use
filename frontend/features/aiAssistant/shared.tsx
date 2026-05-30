@@ -283,6 +283,11 @@ export const isImageModelId = (model: string) =>
     model,
   );
 
+export const isVisionModelId = (model: string) =>
+  /(vision|multimodal|omni|gpt-4o|gpt-4\.1|gpt-5|claude|gemini|qwen[-_ ]?vl|glm[-_ ]?4v|pixtral|llava)/i.test(
+    model,
+  );
+
 export const getModelsForMode = (
   provider: AiProviderConfig,
   targetMode: AiGenerationMode,
@@ -307,6 +312,12 @@ export const getModelsForMode = (
   );
 };
 
+export const getModelsForVisionChat = (provider: AiProviderConfig) => {
+  const textModels = getModelsForMode(provider, "chat");
+  if (provider.capabilities.vision) return textModels;
+  return textModels.filter(isVisionModelId);
+};
+
 export const supportsMode = (
   provider: AiProviderConfig | undefined,
   targetMode: AiGenerationMode,
@@ -315,6 +326,13 @@ export const supportsMode = (
     provider?.enabled &&
       provider.capabilities[targetMode === "image" ? "image" : "text"] &&
       getModelsForMode(provider, targetMode).length > 0,
+  );
+
+export const supportsVisionChat = (provider: AiProviderConfig | undefined) =>
+  Boolean(
+    provider?.enabled &&
+      provider.capabilities.text &&
+      getModelsForVisionChat(provider).length > 0,
   );
 
 export const dedupeProviders = (

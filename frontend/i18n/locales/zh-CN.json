@@ -30,7 +30,7 @@
     "regular-tasks": "常规任务",
     "recurring-tasks": "循环任务",
     "ai-assistant": "AI 助手",
-    "ai-assistant-chat": "AI 聊天",
+    "ai-assistant-chat": "AI 对话",
     "ai-assistant-images": "图片",
     "ai-assistant-translation": "智能翻译",
     "discover": "发现",
@@ -293,7 +293,7 @@
           "automations": "自动化"
         },
         "modeSwitch": {
-          "aiAssistant": "AI 聊天",
+          "aiAssistant": "AI 对话",
           "translationAgent": "智能翻译"
         },
         "groups": {
@@ -702,6 +702,7 @@
       "removeAttachment": "移除附件",
       "providerRequired": "请选择可用模型",
       "imageProviderRequired": "当前 Provider 不支持图片生成",
+      "visionProviderRequired": "请启用支持图片理解的 AI 模型后再发送图片",
       "apiKeyRequired": "请先在设置中配置 API Key",
       "copied": "已复制",
       "copyFailed": "复制失败",

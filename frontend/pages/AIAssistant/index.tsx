@@ -69,6 +69,7 @@ import {
   getAiAssetUrl as toAssetUrl,
   getImageExtension,
   getMessageQuote,
+  getModelsForVisionChat,
   getModelsForMode,
   isImageEditPrompt,
   isImageGenerationPrompt,
@@ -77,6 +78,7 @@ import {
   renderAiModelLabel,
   renderAiProviderLabel,
   supportsMode,
+  supportsVisionChat,
   toStreamMessage,
   type AiImageViewerItem,
   type AiMessageQuote,
@@ -170,7 +172,7 @@ const MANAGED_GENERAL_PROVIDER: AiProviderConfig = {
   enabled: true,
   textModels: [MANAGED_GENERAL_MODEL],
   imageModels: [MANAGED_GENERAL_MODEL],
-  capabilities: { text: true, image: true },
+  capabilities: { text: true, image: true, vision: true },
 };
 
 const TRANSLATION_LANGUAGE_LABELS: Record<string, string> = {
@@ -2204,22 +2206,59 @@ export const AIAssistant = ({
         const defaultTextProvider = settings.providers.find(
           (item) => item.id === settings.defaultTextProviderId,
         );
-        const textProvider = supportsMode(selectedProvider, "chat")
-          ? selectedProvider
-          : supportsMode(defaultTextProvider, "chat")
-            ? defaultTextProvider
-            : settings.providers.find((item) => supportsMode(item, "chat"));
-        if (!textProvider) {
-          message.warning(t("aiAssistant.chat.providerRequired"));
-          return null;
-        }
-        provider = textProvider;
-        requestModel = supportsMode(selectedProvider, "chat")
-          ? selectedModel
-          : settings.defaultTextModel;
-        const textModels = getModelsForMode(textProvider, "chat");
-        if (!textModels.includes(requestModel)) {
-          requestModel = textModels[0];
+        if (hasAttachments) {
+          const visionCandidates = dedupeProviders([
+            supportsVisionChat(selectedProvider) ? selectedProvider : undefined,
+            supportsVisionChat(defaultTextProvider)
+              ? defaultTextProvider
+              : undefined,
+            ...settings.providers,
+          ]).filter(supportsVisionChat);
+
+          if (visionCandidates.length === 0) {
+            message.warning(t("aiAssistant.chat.visionProviderRequired"));
+            return null;
+          }
+
+          let configuredVisionProvider: AiProviderConfig | null = null;
+          for (const candidate of visionCandidates) {
+            const secret = await rendererIpc.getProviderSecretStatus(
+              candidate.id,
+            );
+            if (secret?.configured) {
+              configuredVisionProvider = candidate;
+              break;
+            }
+          }
+
+          provider = configuredVisionProvider || visionCandidates[0];
+          const visionModels = getModelsForVisionChat(provider);
+          requestModel =
+            provider.id === selectedProvider?.id &&
+            visionModels.includes(selectedModel)
+              ? selectedModel
+              : provider.id === settings.defaultTextProviderId &&
+                  visionModels.includes(settings.defaultTextModel)
+                ? settings.defaultTextModel
+                : visionModels[0];
+        } else {
+          const textProvider = supportsMode(selectedProvider, "chat")
+            ? selectedProvider
+            : supportsMode(defaultTextProvider, "chat")
+              ? defaultTextProvider
+              : settings.providers.find((item) => supportsMode(item, "chat"));
+          if (!textProvider) {
+            message.warning(t("aiAssistant.chat.providerRequired"));
+            return null;
+          }
+          provider = textProvider;
+          requestModel = supportsMode(selectedProvider, "chat")
+            ? selectedModel
+            : settings.defaultTextModel;
+          const textModels = getModelsForMode(textProvider, "chat");
+          if (!textModels.includes(requestModel)) {
+            requestModel = textModels[0];
+          }
         }
       }
 
