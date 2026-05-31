@@ -30,6 +30,7 @@ const windowsInstallerName = `QiuGe-Helper-Setup-${currentVersion}.exe`;
 const windowsDownloadUrl = `${downloadBaseUrl}/${windowsInstallerName}`;
 const windowsDownloadRelayPath = `/download/windows?version=${currentVersion}`;
 const releaseSlugByVersion: Record<string, string> = {
+  "0.3.35": "/updates/v0.3.35-sync-assistant-and-safe-scheduling",
   "0.3.33": "/updates/v0.3.33-agent-workbench-and-file-assistant-polish",
   "0.3.22": "/updates/v0.3.22-folder-actions-and-feedback-visibility",
   "0.3.21": "/updates/v0.3.21-ai-image-preview-and-lan-media-fix",
