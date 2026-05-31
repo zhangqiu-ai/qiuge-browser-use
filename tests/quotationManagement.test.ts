@@ -1,0 +1,273 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { evaluateQuotationFormulas } from "../shared/quotation/formulaEngine";
+import type { QuotationTemplateSchema } from "../shared/quotation/types";
+import { QuotationService } from "../local_server/src/services/quotationService";
+import { QuotationStatus } from "../local_server/src/models/quotation";
+
+const schema: QuotationTemplateSchema = {
+  name: "test",
+  version: 1,
+  total_field_id: "final_quote",
+  fields: [
+    { id: "base", label: "Base", type: "number", default_value: 100 },
+    { id: "rate", label: "Rate", type: "number", default_value: 10 },
+  ],
+  formulas: [
+    {
+      id: "subtotal",
+      target_field_id: "subtotal",
+      expression: "base + items_subtotal",
+      precision: 2,
+    },
+    {
+      id: "tax",
+      target_field_id: "tax",
+      expression: "subtotal * (rate / 100)",
+      precision: 2,
+    },
+    {
+      id: "final",
+      target_field_id: "final_quote",
+      expression: "subtotal + tax",
+      precision: 2,
+    },
+  ],
+};
+
+test("quotation formula engine uses defaults and item subtotal", () => {
+  const result = evaluateQuotationFormulas({
+    schema,
+    fieldValues: {},
+    itemSubtotal: 50,
+  });
+
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.calculated.subtotal, 150);
+  assert.equal(result.calculated.tax, 15);
+  assert.equal(result.calculated.final_quote, 165);
+});
+
+test("quotation formula engine reports unresolved dependencies", () => {
+  const result = evaluateQuotationFormulas({
+    schema: {
+      ...schema,
+      formulas: [
+        {
+          id: "bad",
+          target_field_id: "final_quote",
+          expression: "missing_field + 1",
+        },
+      ],
+    },
+    fieldValues: {},
+  });
+
+  assert.equal(result.calculated.final_quote, undefined);
+  assert.match(result.errors.join("\n"), /依赖字段未就绪/);
+});
+
+test("quotation formula engine rejects trailing tokens and malformed numbers", () => {
+  const trailing = evaluateQuotationFormulas({
+    schema: {
+      ...schema,
+      formulas: [
+        {
+          id: "bad",
+          target_field_id: "final_quote",
+          expression: "base 1",
+        },
+      ],
+    },
+    fieldValues: {},
+  });
+  assert.match(trailing.errors.join("\n"), /多余内容/);
+
+  const malformedNumber = evaluateQuotationFormulas({
+    schema: {
+      ...schema,
+      formulas: [
+        {
+          id: "bad_number",
+          target_field_id: "final_quote",
+          expression: "1.2.3 + base",
+        },
+      ],
+    },
+    fieldValues: {},
+  });
+  assert.match(malformedNumber.errors.join("\n"), /非法数字/);
+});
+
+const createQuotationService = (overrides: Record<string, unknown> = {}) => {
+  const state: {
+    quotations: Record<string, any>;
+    histories: any[];
+    createdData?: any;
+  } = {
+    quotations: {},
+    histories: [],
+  };
+
+  const prisma = {
+    task_template: {
+      findUnique: async () => ({
+        id: "template-1",
+        name: "测试模板",
+        template_data: { schema },
+      }),
+    },
+    quotation: {
+      create: async ({ data }: { data: any }) => {
+        state.createdData = data;
+        const created = {
+          id: "quotation-1",
+          ...data,
+        };
+        state.quotations[created.id] = created;
+        return created;
+      },
+      findUnique: async ({ where }: { where: { id: string } }) =>
+        state.quotations[where.id] || null,
+      update: async ({ where, data }: { where: { id: string }; data: any }) => {
+        const updated = {
+          ...state.quotations[where.id],
+          ...data,
+        };
+        state.quotations[where.id] = updated;
+        return updated;
+      },
+      delete: async ({ where }: { where: { id: string } }) => {
+        delete state.quotations[where.id];
+      },
+    },
+    quotation_history: {
+      create: async ({ data }: { data: any }) => {
+        state.histories.push(data);
+        return data;
+      },
+      findMany: async () => state.histories,
+    },
+    quotation_export: {
+      findMany: async () => [],
+      create: async ({ data }: { data: any }) => data,
+    },
+    mold: { count: async () => 0, findMany: async () => [] },
+    project: { count: async () => 0, findMany: async () => [] },
+    product: { count: async () => 0, findMany: async () => [] },
+    customer: { findMany: async () => [] },
+    ...overrides,
+  };
+
+  return {
+    service: new QuotationService(prisma),
+    state,
+  };
+};
+
+test("quotation service recalculates line item totals and keeps new quotations in draft", async () => {
+  const { service, state } = createQuotationService();
+
+  const created = await service.create({
+    customer_id: "customer-1",
+    title: "测试报价",
+    status: QuotationStatus.APPROVED,
+    total: 999,
+    items: [
+      {
+        name: "被前端篡改的小计",
+        quantity: 2,
+        unit: "套",
+        unit_price: 80,
+        total_price: 1,
+      },
+    ],
+    template_id: "template-1",
+    field_values: { base: 100, rate: 10 },
+  });
+
+  assert.equal(created.status, QuotationStatus.DRAFT);
+  assert.equal(created.items[0].total_price, 160);
+  assert.equal(created.total, 286);
+  assert.equal(state.createdData.status, QuotationStatus.DRAFT);
+});
+
+test("quotation service requires manual override reasons and preserves zero manual total", async () => {
+  const { service } = createQuotationService();
+
+  await assert.rejects(
+    service.calculate({
+      template_id: "template-1",
+      field_values: { base: 100, rate: 10 },
+      manual_total_override: true,
+      total: 0,
+    }),
+    /必须填写原因/,
+  );
+
+  const result = await service.calculate({
+    template_id: "template-1",
+    field_values: { base: 100, rate: 10 },
+    manual_total_override: true,
+    manual_total_reason: "客户战略价",
+    total: 0,
+  });
+  assert.equal(result.total, 0);
+});
+
+test("quotation service rejects formula errors before persisting formal quotation", async () => {
+  const invalidSchema: QuotationTemplateSchema = {
+    ...schema,
+    formulas: [
+      {
+        id: "bad",
+        target_field_id: "final_quote",
+        expression: "base +",
+      },
+    ],
+  };
+  const { service, state } = createQuotationService({
+    task_template: {
+      findUnique: async () => ({
+        id: "template-1",
+        name: "坏模板",
+        template_data: { schema: invalidSchema },
+      }),
+    },
+  });
+
+  await assert.rejects(
+    service.create({
+      customer_id: "customer-1",
+      title: "坏公式报价",
+      total: 0,
+      template_id: "template-1",
+      field_values: { base: 100 },
+    }),
+    /报价公式计算失败/,
+  );
+  assert.equal(state.createdData, undefined);
+});
+
+test("quotation service enforces explicit status transitions and terminal guards", async () => {
+  const { service, state } = createQuotationService();
+  await service.create({
+    customer_id: "customer-1",
+    title: "流程报价",
+    total: 100,
+  });
+
+  await assert.rejects(service.approve("quotation-1"), /当前状态不能执行/);
+  await service.submit("quotation-1");
+  assert.equal(state.quotations["quotation-1"].status, QuotationStatus.PENDING);
+  await service.approve("quotation-1");
+  assert.equal(state.quotations["quotation-1"].status, QuotationStatus.APPROVED);
+  await service.accept("quotation-1");
+  assert.equal(state.quotations["quotation-1"].status, QuotationStatus.ACCEPTED);
+
+  await assert.rejects(
+    service.update("quotation-1", { title: "不能改" }),
+    /终态报价单不允许编辑/,
+  );
+  await assert.rejects(service.cancel("quotation-1"), /终态报价单不能取消/);
+});

@@ -927,6 +927,128 @@
         "goToParent": "Go to Parent",
         "closeSync": "Turn Off Sync"
       },
+      "sync": {
+        "title": "Sync Assistant",
+        "tasksTitle": "Sync Tasks",
+        "tasksCount": "{{count}} task(s)",
+        "configTitle": "Task Configuration",
+        "configSaved": "Saved task",
+        "configNew": "New task",
+        "scanTitle": "Sync Preview",
+        "historyTitle": "Sync History",
+        "historyHint": "Recent records only",
+        "defaultTaskName": "{{site}} Sync",
+        "actions": {
+          "newTask": "New Task",
+          "scan": "Scan",
+          "run": "Run Sync",
+          "deleteTask": "Delete Task",
+          "manageTasks": "Task Settings",
+          "upload": "Upload",
+          "download": "Download",
+          "delete-local": "Delete Local",
+          "delete-remote": "Delete Remote",
+          "conflict": "Conflict",
+          "skip": "Skip"
+        },
+        "status": {
+          "enabled": "Schedule On",
+          "disabled": "Schedule Off"
+        },
+        "directions": {
+          "bidirectional": "Bidirectional",
+          "local-to-remote": "Local to Remote",
+          "remote-to-local": "Remote to Local"
+        },
+        "fields": {
+          "name": "Task Name",
+          "site": "Sync Site",
+          "localPath": "Local Root",
+          "remotePath": "Remote Root",
+          "direction": "Direction",
+          "schedule": "Schedule",
+          "interval": "Interval Minutes",
+          "enabled": "Enable Scheduled Sync",
+          "disabled": "Disable Scheduled Sync",
+          "syncDeletes": "Sync Deletes"
+        },
+        "placeholders": {
+          "name": "For example Design Docs Sync",
+          "site": "Select a saved site"
+        },
+        "schedule": {
+          "15m": "Every 15 minutes",
+          "30m": "Every 30 minutes",
+          "60m": "Hourly",
+          "180m": "Every 3 hours",
+          "360m": "Every 6 hours",
+          "custom": "Custom"
+        },
+        "empty": {
+          "noTaskTitle": "Create a sync task first",
+          "noTaskDescription": "Sync Assistant needs a saved task before it can scan local and remote differences or run sync.",
+          "tasks": "No sync tasks yet",
+          "scan": "Save a task, then scan differences first",
+          "noChanges": "Local and remote are in sync",
+          "history": "No sync history yet"
+        },
+        "compare": {
+          "local": "Local Files",
+          "action": "Diff Action",
+          "remote": "Remote Files",
+          "missing": "Missing"
+        },
+        "messages": {
+          "selectSite": "Select a sync site first",
+          "pathsRequired": "Enter both local and remote root paths",
+          "saved": "Sync task saved",
+          "deleted": "Sync task deleted",
+          "deleteFailed": "Failed to delete sync task: {{message}}",
+          "scanCompleted": "Scan completed",
+          "scanFailed": "Scan failed: {{message}}",
+          "runQueued": "Sync added to the transfer queue",
+          "runCompleted": "Sync completed",
+          "runFailed": "Sync failed",
+          "runFailedWithMessage": "Sync failed: {{message}}"
+        },
+        "runStatus": {
+          "completed": "Completed",
+          "partial": "Partial",
+          "failed": "Failed",
+          "skipped": "Skipped"
+        },
+        "triggers": {
+          "manual": "Manual",
+          "schedule": "Scheduled",
+          "startup": "Startup catch-up"
+        },
+        "metadata": {
+          "never": "Never",
+          "nextRun": "Next: {{time}}",
+          "lastScanLabel": "Last Scan",
+          "lastRunLabel": "Last Run",
+          "nextRunLabel": "Next Run"
+        },
+        "manager": {
+          "title": "Sync Task Settings",
+          "description": "Select, edit, or delete saved sync tasks."
+        },
+        "editor": {
+          "createTitle": "New Sync Task",
+          "editTitle": "Edit Sync Task",
+          "description": "Configure the site, direction, root folders, and schedule interval."
+        },
+        "deleteTaskConfirm": {
+          "title": "Delete Sync Task",
+          "description": "Deleting “{{name}}” also removes this task’s sync baseline. It does not delete local or remote files.",
+          "helper": "You can create a new task later and scan again to establish a fresh baseline."
+        },
+        "deleteConfirm": {
+          "title": "Enable Sync Deletes",
+          "description": "When enabled, the sync task can delete files missing from the other side according to its direction. Type “删除” to confirm.",
+          "inputLabel": "Sync delete confirmation text"
+        }
+      },
       "transferConflict": {
         "title": "Duplicate File Detected",
         "uploadDescription": "A file already exists on the remote side: {{path}}. Choose how this transfer should proceed.",
@@ -1808,6 +1930,182 @@
   "passwordUpdateFailed": "Failed to update password",
   "verificationCodeSent": "Verification code has been sent to your email",
   "sendCodeFailed": "Failed to send verification code",
+  "quotations": {
+    "tabs": {
+      "quotations": "Quotations",
+      "templates": "Templates"
+    },
+    "columns": {
+      "number": "Quote No.",
+      "title": "Title",
+      "customer": "Customer",
+      "total": "Total",
+      "status": "Status",
+      "actions": "Actions"
+    },
+    "status": {
+      "draft": "Draft",
+      "pending": "Pending",
+      "approved": "Approved",
+      "rejected": "Rejected",
+      "expired": "Expired",
+      "accepted": "Accepted",
+      "cancelled": "Cancelled"
+    },
+    "actions": {
+      "create": "New quotation",
+      "more": "More",
+      "submit": "Submit",
+      "approve": "Approve",
+      "reject": "Reject",
+      "accept": "Accept",
+      "expire": "Expire",
+      "cancel": "Cancel",
+      "saveDraft": "Save draft",
+      "saveQuotation": "Save quotation",
+      "addItem": "Add item",
+      "uploadAttachment": "Upload attachment",
+      "exportPdf": "Print / PDF",
+      "exportExcel": "Export Excel"
+    },
+    "search": {
+      "placeholder": "Search number, title, or notes"
+    },
+    "filters": {
+      "status": "Status",
+      "allStatuses": "All statuses"
+    },
+    "fields": {
+      "customer": "Customer",
+      "title": "Title",
+      "number": "Quote No.",
+      "currency": "Currency",
+      "type": "Quotation type",
+      "moldType": "Mold type",
+      "plastic": "Plastic",
+      "steel": "Steel",
+      "moldCavities": "Cavities",
+      "deliveryDate": "Delivery date",
+      "productName": "Product name",
+      "projectOwner": "Project owner",
+      "notes": "Notes",
+      "terms": "Terms and conditions",
+      "manualReason": "Manual override reason"
+    },
+    "placeholders": {
+      "title": "Enter quotation title",
+      "autoNumber": "Generated by system",
+      "moldType": "Select mold type",
+      "steel": "Select steel type",
+      "moldCavities": "Enter cavities",
+      "deliveryDate": "Select delivery date",
+      "customer": "Select customer",
+      "plastic": "Select plastic type",
+      "productName": "Enter product name",
+      "projectOwner": "Select project owner",
+      "notes": "Enter notes"
+    },
+    "owner": {
+      "internal": "Factory",
+      "customer": "Customer",
+      "projectManager": "Project manager"
+    },
+    "types": {
+      "plasticMold": "Plastic mold",
+      "siliconeMold": "Silicone mold",
+      "other": "Other"
+    },
+    "workspace": {
+      "createTitle": "New quotation",
+      "editTitle": "Edit quotation",
+      "viewTitle": "Quotation details",
+      "total": "Quotation total",
+      "template": "Template",
+      "basic": "Basic",
+      "calculation": "Calculation",
+      "results": "Results",
+      "items": "Items",
+      "terms": "Terms",
+      "attachments": "Attachments",
+      "history": "History",
+      "export": "Export",
+      "templateApplied": "Template applied: {{name}}",
+      "autoNumberHint": "The quotation number will be generated by rule"
+    },
+    "items": {
+      "category": "Category",
+      "name": "Name",
+      "quantity": "Qty",
+      "unit": "Unit",
+      "unitPrice": "Unit price",
+      "total": "Subtotal"
+    },
+    "template": {
+      "create": "New template",
+      "restore": "Restore defaults",
+      "createTitle": "New quotation template",
+      "editTitle": "Edit quotation template",
+      "name": "Template name",
+      "scope": "Scope",
+      "shared": "Company shared",
+      "private": "Private",
+      "system": "System template",
+      "description": "Description",
+      "totalField": "Total field",
+      "fields": "Fields",
+      "formulas": "Formulas",
+      "addField": "Add field",
+      "addFormula": "Add formula",
+      "fieldId": "Field ID",
+      "fieldLabel": "Field label",
+      "fieldType": "Type",
+      "group": "Group",
+      "unit": "Unit",
+      "formulaId": "Formula ID",
+      "targetField": "Target field",
+      "targetLabel": "Target label",
+      "expression": "Expression",
+      "validate": "Validate",
+      "validationPassed": "Template validation passed",
+      "copySuffix": "copy",
+      "defaults": {
+        "name": "Plastic mold quotation template",
+        "moldBaseCost": "Mold base cost",
+        "cavityCost": "Cavity cost",
+        "runnerCost": "Runner cost",
+        "taxRate": "Tax rate",
+        "profitRate": "Profit rate",
+        "moldGroup": "Mold",
+        "taxGroup": "Tax",
+        "profitGroup": "Profit",
+        "moldSubtotal": "Mold subtotal",
+        "taxAmount": "Tax",
+        "profitAmount": "Profit",
+        "finalQuote": "Final quote"
+      }
+    },
+    "empty": {
+      "noData": "No quotations",
+      "noTemplates": "No quotation templates",
+      "saveBeforeAttachment": "Save the quotation before uploading attachments"
+    },
+    "confirm": {
+      "delete": "Delete this quotation?",
+      "deleteAttachment": "Delete this attachment?"
+    },
+    "prompts": {
+      "rejectReason": "Enter rejection reason",
+      "cancelReason": "Enter cancellation reason"
+    },
+    "units": {
+      "item": "item",
+      "cavity": "cav."
+    },
+    "export": {
+      "title": "Quotation",
+      "summary": "Summary"
+    }
+  },
   "common": {
     "actions": {
       "add": "Add",
@@ -1825,6 +2123,9 @@
       "refresh": "Refresh",
       "confirm": "Confirm",
       "close": "Close",
+      "view": "View",
+      "back": "Back",
+      "download": "Download",
       "minimize": "Minimize",
       "stop": "Stop",
       "viewAll": "View All",

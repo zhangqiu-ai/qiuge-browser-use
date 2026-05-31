@@ -8,6 +8,10 @@ import type {
   FileAssistantTransferQuotaSnapshot,
   FileAssistantSessionSnapshot,
   FileAssistantSessionRestoreResult,
+  FileSyncRunResult,
+  FileSyncRunTrigger,
+  FileSyncScanResult,
+  FileSyncTask,
   LocalDriveItem,
   FileAssistantSite,
   TransferConflictInspectionResult,
@@ -314,4 +318,43 @@ export const fileAssistantIpc = {
       resolution,
       quotaContext,
     ),
+
+  listSyncTasks: async () =>
+    (await window.ipcRenderer.invoke(
+      fileAssistantKeys.listSyncTasks,
+    )) as FileSyncTask[],
+
+  saveSyncTask: async (
+    task: Partial<FileSyncTask> & {
+      siteSnapshot: FileAssistantSite;
+      localPath: string;
+      remotePath: string;
+    },
+  ) =>
+    (await window.ipcRenderer.invoke(
+      fileAssistantKeys.saveSyncTask,
+      task,
+    )) as FileSyncTask,
+
+  deleteSyncTask: async (taskId: string) =>
+    await window.ipcRenderer.invoke(fileAssistantKeys.deleteSyncTask, taskId),
+
+  scanSyncTask: async (taskId: string) =>
+    (await window.ipcRenderer.invoke(
+      fileAssistantKeys.scanSyncTask,
+      taskId,
+    )) as FileSyncScanResult,
+
+  runSyncTask: async (taskId: string, trigger?: FileSyncRunTrigger) =>
+    (await window.ipcRenderer.invoke(
+      fileAssistantKeys.runSyncTask,
+      taskId,
+      trigger,
+    )) as FileSyncRunResult,
+
+  getSyncHistory: async (taskId?: string) =>
+    (await window.ipcRenderer.invoke(
+      fileAssistantKeys.getSyncHistory,
+      taskId,
+    )) as import("../../types").FileSyncRunHistoryItem[],
 };

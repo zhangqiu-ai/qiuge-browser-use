@@ -87,6 +87,11 @@ import type {
   FileAssistantTransferQuotaSnapshot,
   FileAssistantSite,
   FileEntryKind,
+  FileSyncDirection,
+  FileSyncRunHistoryItem,
+  FileSyncScanResult,
+  FileSyncSchedulePreset,
+  FileSyncTask,
   LocalDriveItem,
   LocalEntry,
   LocalFavoriteItem,
@@ -622,6 +627,22 @@ const getEntryTypeLabel = (
   return t("tools.fileAssistant.entry.file");
 };
 
+const getSyncChangeTypeLabel = (
+  change: Pick<FileSyncScanResult["changes"][number], "kind">,
+  t: (key: string) => string,
+) => {
+  if (change.kind === "directory") {
+    return t("tools.fileAssistant.entry.directory");
+  }
+  if (change.kind === "symlink") {
+    return t("tools.fileAssistant.entry.symlink");
+  }
+  if (change.kind === "unknown") {
+    return t("tools.fileAssistant.entry.unknown");
+  }
+  return t("tools.fileAssistant.entry.file");
+};
+
 const areFileEntriesEqual = (
   left: ReadonlyArray<LocalEntry | RemoteEntry>,
   right: ReadonlyArray<LocalEntry | RemoteEntry>,
@@ -1105,7 +1126,9 @@ const getShortcutLabelFromPath = (value: string) => {
 };
 
 const isSupportedTool = (value: string | null): value is ToolKey =>
-  value === "file-assistant" || value === "lan-assistant";
+  value === "file-assistant" ||
+  value === "lan-assistant" ||
+  value === "sync-assistant";
 
 const resolveToolFromSearchParam = (value: string | null): ToolKey =>
   isSupportedTool(value) ? value : "file-assistant";
@@ -1561,6 +1584,85 @@ type RemoteDeletePromptState = {
   entries: Array<Pick<RemoteEntry, "path" | "kind">>;
 };
 
+type SyncTaskDraft = {
+  id?: string;
+  name: string;
+  enabled: boolean;
+  siteId: string;
+  localPath: string;
+  remotePath: string;
+  direction: FileSyncDirection;
+  schedulePreset: FileSyncSchedulePreset;
+  intervalMinutes: number;
+  syncDeletes: boolean;
+};
+
+const SYNC_SCHEDULE_PRESETS: Array<{
+  key: FileSyncSchedulePreset;
+  minutes: number;
+  labelKey: string;
+}> = [
+  { key: "15m", minutes: 15, labelKey: "tools.fileAssistant.sync.schedule.15m" },
+  { key: "30m", minutes: 30, labelKey: "tools.fileAssistant.sync.schedule.30m" },
+  { key: "60m", minutes: 60, labelKey: "tools.fileAssistant.sync.schedule.60m" },
+  {
+    key: "180m",
+    minutes: 180,
+    labelKey: "tools.fileAssistant.sync.schedule.180m",
+  },
+  {
+    key: "360m",
+    minutes: 360,
+    labelKey: "tools.fileAssistant.sync.schedule.360m",
+  },
+  {
+    key: "custom",
+    minutes: 60,
+    labelKey: "tools.fileAssistant.sync.schedule.custom",
+  },
+];
+
+const getSyncPresetMinutes = (preset: FileSyncSchedulePreset) =>
+  SYNC_SCHEDULE_PRESETS.find((item) => item.key === preset)?.minutes || 60;
+
+const SYNC_DIRECTIONS: FileSyncDirection[] = [
+  "bidirectional",
+  "local-to-remote",
+  "remote-to-local",
+];
+
+const formatSyncTimestamp = (
+  value: string | undefined,
+  t: (key: string) => string,
+) => (value ? formatDateTime(value) : t("tools.fileAssistant.sync.metadata.never"));
+
+const createSyncDraftFromSite = (
+  site?: FileAssistantSite | null,
+): SyncTaskDraft => ({
+  name: site?.name || "",
+  enabled: true,
+  siteId: site?.id || "",
+  localPath: site?.localPath || "",
+  remotePath: site?.remotePath || "/",
+  direction: "bidirectional",
+  schedulePreset: "60m",
+  intervalMinutes: 60,
+  syncDeletes: false,
+});
+
+const createSyncDraftFromTask = (task: FileSyncTask): SyncTaskDraft => ({
+  id: task.id,
+  name: task.name,
+  enabled: task.enabled,
+  siteId: task.siteId,
+  localPath: task.localPath,
+  remotePath: task.remotePath,
+  direction: task.direction,
+  schedulePreset: task.schedulePreset,
+  intervalMinutes: task.intervalMinutes,
+  syncDeletes: task.syncDeletes,
+});
+
 const getInlineRenameSelectionEnd = (name: string, kind?: FileEntryKind) => {
   if (!kind || kind === "directory") {
     return name.length;
@@ -1877,6 +1979,26 @@ export const Tools = () => {
     useState("");
   const [isRemoteDeleteSubmitting, setIsRemoteDeleteSubmitting] =
     useState(false);
+  const [syncTasks, setSyncTasks] = useState<FileSyncTask[]>([]);
+  const [selectedSyncTaskId, setSelectedSyncTaskId] = useState<string | null>(
+    null,
+  );
+  const [syncDraft, setSyncDraft] = useState<SyncTaskDraft>(() =>
+    createSyncDraftFromSite(null),
+  );
+  const [syncScanResult, setSyncScanResult] =
+    useState<FileSyncScanResult | null>(null);
+  const [syncHistory, setSyncHistory] = useState<FileSyncRunHistoryItem[]>([]);
+  const [isSyncLoading, setIsSyncLoading] = useState(false);
+  const [isSyncRunning, setIsSyncRunning] = useState(false);
+  const [isSyncTaskDraftOpen, setIsSyncTaskDraftOpen] = useState(false);
+  const [isSyncTaskManagerOpen, setIsSyncTaskManagerOpen] = useState(false);
+  const [isSyncHistoryCollapsed, setIsSyncHistoryCollapsed] = useState(true);
+  const [isSyncDeleteConfirmOpen, setIsSyncDeleteConfirmOpen] = useState(false);
+  const [syncDeleteConfirmationText, setSyncDeleteConfirmationText] =
+    useState("");
+  const [syncTaskDeleteTarget, setSyncTaskDeleteTarget] =
+    useState<FileSyncTask | null>(null);
   const [previewPayload, setPreviewPayload] =
     useState<FilePreviewPayload | null>(null);
   const [isPreviewPayloadLoading, setIsPreviewPayloadLoading] = useState(false);
@@ -1966,8 +2088,9 @@ export const Tools = () => {
 
   useEffect(() => {
     const toolFromUrl = resolveToolFromSearchParam(searchParams.get("tool"));
-    const normalizedActiveTool =
-      activeTool === "lan-assistant" ? "lan-assistant" : "file-assistant";
+    const normalizedActiveTool = isSupportedTool(activeTool)
+      ? activeTool
+      : "file-assistant";
 
     if (normalizedActiveTool !== activeTool) {
       setActiveTool(normalizedActiveTool);
@@ -2008,6 +2131,10 @@ export const Tools = () => {
       null,
     [fileAssistantFavorites, selectedFavoriteId],
   );
+  const selectedSyncTask = useMemo(
+    () => syncTasks.find((task) => task.id === selectedSyncTaskId) || null,
+    [selectedSyncTaskId, syncTasks],
+  );
 
   const settleSyncBrowsePrompt = useCallback(
     (action: SyncBrowsePromptAction) => {
@@ -2047,6 +2174,176 @@ export const Tools = () => {
       }),
     [],
   );
+
+  const loadSyncWorkspace = useCallback(async () => {
+    setIsSyncLoading(true);
+    try {
+      const [tasks, history] = await Promise.all([
+        fileAssistantIpc.listSyncTasks(),
+        fileAssistantIpc.getSyncHistory(),
+      ]);
+      setSyncTasks(tasks);
+      setSyncHistory(history);
+      const nextSelectedId =
+        selectedSyncTaskId && tasks.some((task) => task.id === selectedSyncTaskId)
+          ? selectedSyncTaskId
+          : tasks[0]?.id || null;
+      setSelectedSyncTaskId(nextSelectedId);
+      if (nextSelectedId) {
+        const nextTask = tasks.find((task) => task.id === nextSelectedId);
+        if (nextTask) {
+          setSyncDraft(createSyncDraftFromTask(nextTask));
+          setIsSyncTaskDraftOpen(false);
+        }
+      } else {
+        setSyncScanResult(null);
+        setIsSyncTaskDraftOpen(false);
+      }
+    } finally {
+      setIsSyncLoading(false);
+    }
+  }, [selectedSyncTaskId]);
+
+  const refreshSyncRuntimeState = useCallback(async () => {
+    const [tasks, history] = await Promise.all([
+      fileAssistantIpc.listSyncTasks(),
+      fileAssistantIpc.getSyncHistory(),
+    ]);
+    setSyncTasks(tasks);
+    setSyncHistory(history);
+    setSelectedSyncTaskId((current) =>
+      current && tasks.some((task) => task.id === current)
+        ? current
+        : tasks[0]?.id || null,
+    );
+  }, []);
+
+  useEffect(() => {
+    if (activeTool === "sync-assistant") {
+      void loadSyncWorkspace();
+    }
+  }, [activeTool, loadSyncWorkspace]);
+
+  useEffect(() => {
+    if (activeTool !== "sync-assistant") {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      void refreshSyncRuntimeState();
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [activeTool, refreshSyncRuntimeState]);
+
+  const handleNewSyncTask = useCallback(() => {
+    const site = activeSite || sites[0] || null;
+    setSelectedSyncTaskId(null);
+    setIsSyncTaskDraftOpen(true);
+    setIsSyncTaskManagerOpen(false);
+    setSyncScanResult(null);
+    setSyncDraft(createSyncDraftFromSite(site));
+  }, [activeSite, sites]);
+
+  const saveSyncDraft = useCallback(async (options?: { silent?: boolean }) => {
+    const site = sites.find((item) => item.id === syncDraft.siteId);
+    if (!site) {
+      message.warning(t("tools.fileAssistant.sync.messages.selectSite"));
+      return null;
+    }
+    if (!syncDraft.localPath.trim() || !syncDraft.remotePath.trim()) {
+      message.warning(t("tools.fileAssistant.sync.messages.pathsRequired"));
+      return null;
+    }
+    const savedTask = await fileAssistantIpc.saveSyncTask({
+      ...syncDraft,
+      name:
+        syncDraft.name.trim() ||
+        t("tools.fileAssistant.sync.defaultTaskName", { site: site.name }),
+      siteSnapshot: site,
+      localPath: syncDraft.localPath.trim(),
+      remotePath: syncDraft.remotePath.trim(),
+    });
+    setSelectedSyncTaskId(savedTask.id);
+    setIsSyncTaskDraftOpen(false);
+    setIsSyncTaskManagerOpen(false);
+    setSyncDraft(createSyncDraftFromTask(savedTask));
+    await loadSyncWorkspace();
+    if (!options?.silent) {
+      message.success(t("tools.fileAssistant.sync.messages.saved"));
+    }
+    return savedTask;
+  }, [loadSyncWorkspace, sites, syncDraft, t]);
+
+  const handleScanSyncTask = useCallback(async () => {
+    const task = selectedSyncTask || (await saveSyncDraft({ silent: true }));
+    if (!task) return;
+    setIsSyncRunning(true);
+    try {
+      const scan = await fileAssistantIpc.scanSyncTask(task.id);
+      setSyncScanResult(scan);
+      await loadSyncWorkspace();
+      message.success(t("tools.fileAssistant.sync.messages.scanCompleted"));
+    } catch (error) {
+      message.error(
+        t("tools.fileAssistant.sync.messages.scanFailed", {
+          message: error instanceof Error ? error.message : "Unknown error",
+        }),
+      );
+    } finally {
+      setIsSyncRunning(false);
+    }
+  }, [loadSyncWorkspace, saveSyncDraft, selectedSyncTask, t]);
+
+  const handleRunSyncTask = useCallback(async () => {
+    const task = selectedSyncTask || (await saveSyncDraft({ silent: true }));
+    if (!task) return;
+    setIsSyncRunning(true);
+    try {
+      const result = await fileAssistantIpc.runSyncTask(task.id, "manual");
+      if (result.scan) {
+        setSyncScanResult(result.scan);
+      }
+      await loadSyncWorkspace();
+      if (result.ok) {
+        message.success(
+          result.queuedTransfers?.length
+            ? t("tools.fileAssistant.sync.messages.runQueued")
+            : t("tools.fileAssistant.sync.messages.runCompleted"),
+        );
+      } else {
+        message.error(
+          result.message || t("tools.fileAssistant.sync.messages.runFailed"),
+        );
+      }
+    } catch (error) {
+      message.error(
+        t("tools.fileAssistant.sync.messages.runFailedWithMessage", {
+          message: error instanceof Error ? error.message : "Unknown error",
+        }),
+      );
+    } finally {
+      setIsSyncRunning(false);
+    }
+  }, [loadSyncWorkspace, saveSyncDraft, selectedSyncTask, t]);
+
+  const handleDeleteSyncTask = useCallback(async () => {
+    if (!syncTaskDeleteTarget) {
+      return;
+    }
+    try {
+      await fileAssistantIpc.deleteSyncTask(syncTaskDeleteTarget.id);
+      setSyncTaskDeleteTarget(null);
+      setSyncScanResult(null);
+      setSyncDraft(createSyncDraftFromSite(activeSite || sites[0] || null));
+      await loadSyncWorkspace();
+      message.success(t("tools.fileAssistant.sync.messages.deleted"));
+    } catch (error) {
+      message.error(
+        t("tools.fileAssistant.sync.messages.deleteFailed", {
+          message: error instanceof Error ? error.message : "Unknown error",
+        }),
+      );
+    }
+  }, [activeSite, loadSyncWorkspace, sites, syncTaskDeleteTarget, t]);
 
   useEffect(() => {
     previewSessionRef.current = previewSession;
@@ -3608,7 +3905,11 @@ export const Tools = () => {
   }, [activeSite, activeTool, connectionState?.connected, loadRemote]);
 
   useEffect(() => {
-    if (activeTool !== "file-assistant" && activeTool !== "lan-assistant") {
+    if (
+      activeTool !== "file-assistant" &&
+      activeTool !== "lan-assistant" &&
+      activeTool !== "sync-assistant"
+    ) {
       return undefined;
     }
 
@@ -9803,6 +10104,99 @@ export const Tools = () => {
     </div>
   );
 
+  const renderSyncToolbarControls = () => {
+    if (selectedSyncTask) {
+      return (
+        <>
+          <button
+            type="button"
+            className="tools-proto-sync-toolbar-task"
+            title={[
+              selectedSyncTask.localPath,
+              selectedSyncTask.remotePath,
+            ].join(" ↔ ")}
+            onClick={() => setIsSyncTaskManagerOpen(true)}
+          >
+            <SyncOutlined />
+            <span>
+              <strong>{selectedSyncTask.name}</strong>
+              <em>
+                {t(
+                  `tools.fileAssistant.sync.directions.${selectedSyncTask.direction}`,
+                )}
+                {" · "}
+                {selectedSyncTask.enabled
+                  ? t("tools.fileAssistant.sync.metadata.nextRun", {
+                      time: formatSyncTimestamp(selectedSyncTask.nextRunAt, t),
+                    })
+                  : t("tools.fileAssistant.sync.status.disabled")}
+              </em>
+            </span>
+          </button>
+          <button
+            type="button"
+            className="tools-proto-pill-button"
+            onClick={() => {
+              setSyncDraft(createSyncDraftFromTask(selectedSyncTask));
+              setIsSyncTaskDraftOpen(true);
+            }}
+          >
+            <EditOutlined />
+            <span>{t("common.actions.edit")}</span>
+          </button>
+          <button
+            type="button"
+            className="tools-proto-pill-button"
+            onClick={() => setIsSyncTaskManagerOpen(true)}
+          >
+            <SettingOutlined />
+            <span>{t("tools.fileAssistant.sync.actions.manageTasks")}</span>
+          </button>
+          <button
+            type="button"
+            className="tools-proto-pill-button"
+            onClick={() => void handleScanSyncTask()}
+            disabled={isSyncLoading || isSyncRunning}
+          >
+            <SearchOutlined />
+            <span>{t("tools.fileAssistant.sync.actions.scan")}</span>
+          </button>
+          <button
+            type="button"
+            className="tools-proto-primary-button"
+            onClick={() => void handleRunSyncTask()}
+            disabled={isSyncLoading || isSyncRunning}
+          >
+            <SyncOutlined spin={isSyncRunning} />
+            <span>{t("tools.fileAssistant.sync.actions.run")}</span>
+          </button>
+        </>
+      );
+    }
+
+    return (
+      <>
+        <button
+          type="button"
+          className="tools-proto-primary-button"
+          onClick={handleNewSyncTask}
+        >
+          <PlusOutlined />
+          <span>{t("tools.fileAssistant.sync.actions.newTask")}</span>
+        </button>
+        <button
+          type="button"
+          className="tools-proto-pill-button"
+          onClick={() => setIsSyncTaskManagerOpen(true)}
+          disabled={syncTasks.length === 0}
+        >
+          <SettingOutlined />
+          <span>{t("tools.fileAssistant.sync.actions.manageTasks")}</span>
+        </button>
+      </>
+    );
+  };
+
   const resolvedPreviewContentKind = useMemo(() => {
     if (!previewSession) {
       return "binary" as PreviewContentKind;
@@ -10511,6 +10905,509 @@ export const Tools = () => {
     return null;
   };
 
+  const renderSyncSummaryChip = (
+    summary: FileSyncScanResult["summary"] | FileSyncRunHistoryItem["summary"],
+    action: keyof FileSyncScanResult["summary"],
+  ) => (
+    <span className="tools-proto-sync-summary__chip">
+      <span>{t(`tools.fileAssistant.sync.actions.${action}`)}</span>
+      <strong>{summary[action] || 0}</strong>
+    </span>
+  );
+
+  const renderSyncFilePanel = (
+    side: "local" | "remote",
+    changes: FileSyncScanResult["changes"],
+  ) => {
+    const isLocal = side === "local";
+    const rootPath = isLocal
+      ? syncScanResult?.localRoot || selectedSyncTask?.localPath || ""
+      : syncScanResult?.remoteRoot || selectedSyncTask?.remotePath || "";
+
+    return (
+      <section className="tools-proto-panel tools-proto-sync-preview-panel">
+        <header className="tools-proto-panel__header">
+          <div className="tools-proto-panel__heading">
+            <div className="tools-proto-panel__title">
+              <span className="tools-proto-panel__title-icon">
+                {isLocal ? <DesktopOutlined /> : <ApartmentOutlined />}
+              </span>
+              <h2>
+                {t(
+                  isLocal
+                    ? "tools.fileAssistant.panels.local"
+                    : "tools.fileAssistant.panels.remote",
+                )}
+              </h2>
+            </div>
+          </div>
+
+          <div className="tools-proto-panel__nav">
+            <div className="tools-proto-panel__nav-buttons">
+              <button type="button" className="tools-proto-icon-button" disabled>
+                <ArrowLeftOutlined />
+              </button>
+              <button type="button" className="tools-proto-icon-button" disabled>
+                <ArrowRightOutlined />
+              </button>
+              <button type="button" className="tools-proto-icon-button" disabled>
+                <ArrowUpOutlined />
+              </button>
+            </div>
+            <div className="tools-proto-panel__path">
+              <span className="tools-proto-panel__path-icon">
+                {isLocal ? <FolderFilled /> : <ApartmentOutlined />}
+              </span>
+              <span className="tools-proto-panel__path-text" title={rootPath}>
+                <span className="tools-proto-panel__path-value">
+                  {rootPath || "--"}
+                </span>
+              </span>
+            </div>
+          </div>
+        </header>
+
+        <div className="tools-proto-panel__body tools-proto-scrollable">
+          <table className="tools-proto-table">
+            <thead>
+              <tr>
+                {FILE_TABLE_COLUMNS.map((column) => (
+                  <th
+                    key={column}
+                    className={`tools-proto-table__head tools-proto-table__head--${column}`}
+                  >
+                    <div className="tools-proto-table__head-inner">
+                      <span className="tools-proto-table__sort-button">
+                        <span>{t(FILE_TABLE_COLUMN_LABEL_KEYS[column])}</span>
+                        {column === "name" ? (
+                          <span className="tools-proto-table__sort-icon">
+                            <CaretUpOutlined />
+                          </span>
+                        ) : null}
+                      </span>
+                    </div>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {changes.slice(0, 200).map((change) => {
+                const exists = isLocal
+                  ? change.localExists
+                  : change.remoteExists;
+                const size = isLocal ? change.localSize : change.remoteSize;
+                const modifiedAt = isLocal
+                  ? change.localModifiedAt
+                  : change.remoteModifiedAt;
+                return (
+                  <tr
+                    key={`${side}:${change.id}`}
+                    className={[
+                      !exists ? "is-missing" : "",
+                      `is-sync-${change.action}`,
+                    ]
+                      .filter(Boolean)
+                      .join(" ")}
+                  >
+                    <td className="tools-proto-table__cell tools-proto-table__cell--name">
+                      <div className="tools-proto-entry">
+                        <EntryIcon
+                          entry={{
+                            name: change.relativePath || "/",
+                            path:
+                              (isLocal ? change.localPath : change.remotePath) ||
+                              change.relativePath,
+                            kind: change.kind,
+                            size: size || 0,
+                          }}
+                        />
+                        <span title={change.relativePath}>
+                          {change.relativePath || "/"}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="tools-proto-table__cell tools-proto-table__cell--type">
+                      {exists
+                        ? getSyncChangeTypeLabel(change, t)
+                        : t("tools.fileAssistant.sync.compare.missing")}
+                    </td>
+                    <td className="tools-proto-table__cell tools-proto-table__cell--modifiedAt">
+                      <span className="tools-proto-table__cell-text">
+                        {modifiedAt && exists ? formatDateTime(modifiedAt) : "—"}
+                      </span>
+                    </td>
+                    <td className="tools-proto-table__cell tools-proto-table__cell--size is-right">
+                      {exists && change.kind !== "directory" && size !== undefined
+                        ? formatBytes(size)
+                        : "—"}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <div className="tools-proto-diff-legend">
+            <span className="tools-proto-diff-legend__item">
+              <span className="tools-proto-diff-legend__dot tools-proto-diff-legend__dot--older" />
+              {t("tools.fileAssistant.diff.older")}
+            </span>
+            <span className="tools-proto-diff-legend__item">
+              <span className="tools-proto-diff-legend__dot tools-proto-diff-legend__dot--newer" />
+              {t("tools.fileAssistant.diff.newer")}
+            </span>
+            <span className="tools-proto-diff-legend__item">
+              <span className="tools-proto-diff-legend__dot tools-proto-diff-legend__dot--equal" />
+              {t("tools.fileAssistant.diff.equal")}
+            </span>
+          </div>
+        </div>
+      </section>
+    );
+  };
+
+  const renderSyncTaskForm = () => (
+    <div className="tools-proto-form__grid">
+      <div className="tools-proto-form__row tools-proto-form__row--2">
+        <Field label={t("tools.fileAssistant.sync.fields.name")}>
+          <input
+            value={syncDraft.name}
+            className="tools-proto-form__control"
+            placeholder={t("tools.fileAssistant.sync.placeholders.name")}
+            onChange={(event) =>
+              setSyncDraft((current) => ({
+                ...current,
+                name: event.target.value,
+              }))
+            }
+          />
+        </Field>
+        <Field label={t("tools.fileAssistant.sync.fields.site")}>
+          <select
+            value={syncDraft.siteId}
+            className="tools-proto-form__control"
+            onChange={(event) => {
+              const site = sites.find((item) => item.id === event.target.value);
+              setSyncDraft((current) => ({
+                ...current,
+                siteId: event.target.value,
+                localPath: current.localPath || site?.localPath || "",
+                remotePath: current.remotePath || site?.remotePath || "/",
+              }));
+            }}
+          >
+            <option value="">
+              {t("tools.fileAssistant.sync.placeholders.site")}
+            </option>
+            {sites.map((site) => (
+              <option key={site.id} value={site.id}>
+                {site.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+      <Field label={t("tools.fileAssistant.sync.fields.direction")}>
+        <div className="tools-proto-sync-direction-grid">
+          {SYNC_DIRECTIONS.map((direction) => (
+            <button
+              key={direction}
+              type="button"
+              className={
+                syncDraft.direction === direction ? "is-active" : undefined
+              }
+              onClick={() =>
+                setSyncDraft((current) => ({
+                  ...current,
+                  direction,
+                }))
+              }
+            >
+              {t(`tools.fileAssistant.sync.directions.${direction}`)}
+            </button>
+          ))}
+        </div>
+      </Field>
+      <div className="tools-proto-form__row tools-proto-form__row--2">
+        <Field label={t("tools.fileAssistant.sync.fields.localPath")}>
+          <div className="tools-proto-form__composite tools-proto-form__composite--double">
+            <input
+              value={syncDraft.localPath}
+              className="tools-proto-form__control tools-proto-form__control--composite"
+              onChange={(event) =>
+                setSyncDraft((current) => ({
+                  ...current,
+                  localPath: event.target.value,
+                }))
+              }
+            />
+            <button
+              type="button"
+              className="tools-proto-form__addon"
+              title={t("tools.fileAssistant.actions.chooseLocal")}
+              onClick={async () => {
+                const selectedPath = await fileAssistantIpc.selectLocalDirectory();
+                if (selectedPath) {
+                  setSyncDraft((current) => ({
+                    ...current,
+                    localPath: selectedPath,
+                  }));
+                }
+              }}
+            >
+              <DesktopOutlined />
+            </button>
+            <button
+              type="button"
+              className="tools-proto-form__addon"
+              title={t("tools.fileAssistant.actions.useCurrentLocal")}
+              disabled={!connectionState?.localPath}
+              onClick={() => {
+                if (connectionState?.localPath) {
+                  setSyncDraft((current) => ({
+                    ...current,
+                    localPath: connectionState.localPath,
+                  }));
+                }
+              }}
+            >
+              <FolderOpenOutlined />
+            </button>
+          </div>
+        </Field>
+        <Field label={t("tools.fileAssistant.sync.fields.remotePath")}>
+          <div className="tools-proto-form__composite">
+            <input
+              value={syncDraft.remotePath}
+              className="tools-proto-form__control tools-proto-form__control--composite"
+              onChange={(event) =>
+                setSyncDraft((current) => ({
+                  ...current,
+                  remotePath: event.target.value,
+                }))
+              }
+            />
+            <button
+              type="button"
+              className="tools-proto-form__addon"
+              title={t("tools.fileAssistant.actions.useCurrentRemote")}
+              disabled={!connectionState?.connected}
+              onClick={() => {
+                setSyncDraft((current) => ({
+                  ...current,
+                  remotePath: connectionState?.remotePath || "/",
+                }));
+              }}
+            >
+              <ApartmentOutlined />
+            </button>
+          </div>
+        </Field>
+      </div>
+      <div className="tools-proto-form__row tools-proto-form__row--2">
+        <Field label={t("tools.fileAssistant.sync.fields.schedule")}>
+          <select
+            value={syncDraft.schedulePreset}
+            className="tools-proto-form__control"
+            disabled={!syncDraft.enabled}
+            onChange={(event) => {
+              const preset = event.target.value as FileSyncSchedulePreset;
+              setSyncDraft((current) => ({
+                ...current,
+                schedulePreset: preset,
+                intervalMinutes:
+                  preset === "custom"
+                    ? current.intervalMinutes
+                    : getSyncPresetMinutes(preset),
+              }));
+            }}
+          >
+            {SYNC_SCHEDULE_PRESETS.map((preset) => (
+              <option key={preset.key} value={preset.key}>
+                {t(preset.labelKey)}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label={t("tools.fileAssistant.sync.fields.interval")}>
+          <input
+            type="number"
+            min={1}
+            value={syncDraft.intervalMinutes}
+            className="tools-proto-form__control"
+            disabled={!syncDraft.enabled || syncDraft.schedulePreset !== "custom"}
+            onChange={(event) =>
+              setSyncDraft((current) => ({
+                ...current,
+                intervalMinutes: Math.max(1, Number(event.target.value || 1)),
+              }))
+            }
+          />
+        </Field>
+      </div>
+      <div className="tools-proto-toggle-grid">
+        <button
+          type="button"
+          className={`tools-proto-toggle ${syncDraft.enabled ? "is-active" : ""}`}
+          onClick={() =>
+            setSyncDraft((current) => ({
+              ...current,
+              enabled: !current.enabled,
+            }))
+          }
+        >
+          {t(
+            syncDraft.enabled
+              ? "tools.fileAssistant.sync.fields.enabled"
+              : "tools.fileAssistant.sync.fields.disabled",
+          )}
+        </button>
+        <button
+          type="button"
+          className={`tools-proto-toggle ${
+            syncDraft.syncDeletes ? "is-active" : ""
+          }`}
+          onClick={() => {
+            if (syncDraft.syncDeletes) {
+              setSyncDraft((current) => ({
+                ...current,
+                syncDeletes: false,
+              }));
+              return;
+            }
+            setSyncDeleteConfirmationText("");
+            setIsSyncDeleteConfirmOpen(true);
+          }}
+        >
+          {t("tools.fileAssistant.sync.fields.syncDeletes")}
+        </button>
+      </div>
+    </div>
+  );
+
+  const renderSyncAssistant = () => {
+    const selectedHistory = selectedSyncTaskId
+      ? syncHistory.filter((item) => item.taskId === selectedSyncTaskId)
+      : syncHistory;
+    const scanChanges = syncScanResult?.changes || [];
+
+    return (
+      <div className="tools-proto-sync tools-proto-sync--workbench">
+        {!selectedSyncTask ? (
+          <div className="tools-proto-sync-empty-stage">
+            <div>
+              <h3>{t("tools.fileAssistant.sync.empty.noTaskTitle")}</h3>
+            </div>
+          </div>
+        ) : (
+          <>
+            <section className="tools-proto-sync-compare-shell">
+              <div className="tools-proto-sync-compare-shell__header">
+                <div>
+                  <h3>{t("tools.fileAssistant.sync.scanTitle")}</h3>
+                </div>
+                {syncScanResult ? (
+                  <div className="tools-proto-sync-summary">
+                    {renderSyncSummaryChip(syncScanResult.summary, "upload")}
+                    {renderSyncSummaryChip(syncScanResult.summary, "download")}
+                    {renderSyncSummaryChip(syncScanResult.summary, "conflict")}
+                    {renderSyncSummaryChip(syncScanResult.summary, "skip")}
+                  </div>
+                ) : null}
+              </div>
+              {!syncScanResult || scanChanges.length === 0 ? (
+                <div className="tools-proto-sync__empty">
+                  {syncScanResult
+                    ? t("tools.fileAssistant.sync.empty.noChanges")
+                    : t("tools.fileAssistant.sync.empty.scan")}
+                </div>
+              ) : (
+                <div className="tools-proto-sync-compare-grid">
+                  {renderSyncFilePanel("local", scanChanges)}
+                  <div className="tools-proto-sync-action-rail tools-proto-scrollable">
+                    {scanChanges.slice(0, 200).map((change) => (
+                      <div
+                        key={change.id}
+                        className={`tools-proto-sync-action-rail__item tools-proto-sync-action-rail__item--${change.action}`}
+                      >
+                        <strong>
+                          {t(`tools.fileAssistant.sync.actions.${change.action}`)}
+                        </strong>
+                        <span>
+                          {change.reason || getSyncChangeTypeLabel(change, t)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                  {renderSyncFilePanel("remote", scanChanges)}
+                </div>
+              )}
+            </section>
+
+            <section
+              className={`tools-proto-sync-history-dock ${
+                isSyncHistoryCollapsed ? "is-collapsed" : ""
+              }`}
+            >
+              <header className="tools-proto-queue__header">
+                <button
+                  type="button"
+                  className="tools-proto-queue__toggle"
+                  onClick={() =>
+                    setIsSyncHistoryCollapsed((current) => !current)
+                  }
+                  aria-expanded={!isSyncHistoryCollapsed}
+                  title={
+                    isSyncHistoryCollapsed
+                      ? t("tools.fileAssistant.queue.expand")
+                      : t("tools.fileAssistant.queue.collapse")
+                  }
+                >
+                  <span className="tools-proto-queue__title">
+                    <ClockCircleFilled />
+                    <span>{t("tools.fileAssistant.sync.historyTitle")}</span>
+                    <em>{selectedHistory.length}</em>
+                  </span>
+                </button>
+              </header>
+
+              {!isSyncHistoryCollapsed ? (
+                <div className="tools-proto-sync__history tools-proto-scrollable">
+                  {selectedHistory.length === 0 ? (
+                    <div className="tools-proto-sync__empty">
+                      {t("tools.fileAssistant.sync.empty.history")}
+                    </div>
+                  ) : (
+                    selectedHistory.slice(0, 12).map((item) => (
+                      <div key={item.id} className="tools-proto-sync-history">
+                        <span
+                          className={`tools-proto-sync-history__status tools-proto-sync-history__status--${item.status}`}
+                        >
+                          {t(`tools.fileAssistant.sync.runStatus.${item.status}`)}
+                        </span>
+                        <strong>{item.taskName}</strong>
+                        <em>
+                          {t(`tools.fileAssistant.sync.triggers.${item.trigger}`)}
+                          {" · "}
+                          {formatDateTime(item.finishedAt)}
+                        </em>
+                        <div className="tools-proto-sync-summary">
+                          {renderSyncSummaryChip(item.summary, "upload")}
+                          {renderSyncSummaryChip(item.summary, "download")}
+                          {renderSyncSummaryChip(item.summary, "conflict")}
+                          {renderSyncSummaryChip(item.summary, "skip")}
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              ) : null}
+            </section>
+          </>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div
       ref={toolsPageRef}
@@ -10549,6 +11446,19 @@ export const Tools = () => {
             title={t("tools.fileAssistant.hero.title")}
           >
             <ApartmentOutlined />
+          </button>
+          <button
+            type="button"
+            className={`tools-proto-brand__icon-button ${
+              activeTool === "sync-assistant" ? "is-active" : ""
+            }`}
+            onClick={() => {
+              setActiveTool("sync-assistant");
+              setSearchParams({ tool: "sync-assistant" }, { replace: true });
+            }}
+            title={t("tools.fileAssistant.sync.title")}
+          >
+            <SyncOutlined />
           </button>
         </div>
 
@@ -10614,6 +11524,8 @@ export const Tools = () => {
               </button>
             </>
           ) : null}
+
+          {activeTool === "sync-assistant" ? renderSyncToolbarControls() : null}
         </div>
       </header>
 
@@ -10760,6 +11672,8 @@ export const Tools = () => {
             />
             {renderFavoritesPanel()}
           </div>
+        ) : activeTool === "sync-assistant" ? (
+          renderSyncAssistant()
         ) : (
           <div
             ref={lanWorkspaceRef}
@@ -11927,6 +12841,199 @@ export const Tools = () => {
           </button>
         </div>
       ) : null}
+
+      <UiModal
+        isOpen={isSyncTaskManagerOpen}
+        onOpenChange={(open) => setIsSyncTaskManagerOpen(open)}
+        title={t("tools.fileAssistant.sync.manager.title")}
+        description={t("tools.fileAssistant.sync.manager.description")}
+        size="3xl"
+        footer={
+          <>
+            <UiButton variant="light" onPress={() => setIsSyncTaskManagerOpen(false)}>
+              {t("common.actions.close")}
+            </UiButton>
+            <UiButton color="primary" variant="solid" onPress={handleNewSyncTask}>
+              {t("tools.fileAssistant.sync.actions.newTask")}
+            </UiButton>
+          </>
+        }
+      >
+        <div className="tools-proto-sync-manager-list">
+          {syncTasks.length === 0 ? (
+            <div className="tools-proto-sync__empty">
+              {t("tools.fileAssistant.sync.empty.tasks")}
+            </div>
+          ) : (
+            syncTasks.map((task) => (
+              <div key={task.id} className="tools-proto-sync-manager-item">
+                <button
+                  type="button"
+                  className="tools-proto-sync-manager-item__main"
+                  onClick={() => {
+                    setSelectedSyncTaskId(task.id);
+                    setSyncDraft(createSyncDraftFromTask(task));
+                    setSyncScanResult(null);
+                    setIsSyncTaskManagerOpen(false);
+                  }}
+                >
+                  <strong>{task.name}</strong>
+                  <span>
+                    {t(`tools.fileAssistant.sync.directions.${task.direction}`)}
+                    {" · "}
+                    {task.localPath}
+                    {" -> "}
+                    {task.remotePath}
+                  </span>
+                  <em>
+                    {task.enabled
+                      ? t("tools.fileAssistant.sync.metadata.nextRun", {
+                          time: formatSyncTimestamp(task.nextRunAt, t),
+                        })
+                      : t("tools.fileAssistant.sync.status.disabled")}
+                  </em>
+                </button>
+                <div className="tools-proto-sync-manager-item__actions">
+                  <button
+                    type="button"
+                    className="tools-proto-icon-button"
+                    title={t("common.actions.edit")}
+                    onClick={() => {
+                      setSelectedSyncTaskId(task.id);
+                      setSyncDraft(createSyncDraftFromTask(task));
+                      setIsSyncTaskDraftOpen(true);
+                    }}
+                  >
+                    <EditOutlined />
+                  </button>
+                  <button
+                    type="button"
+                    className="tools-proto-icon-button"
+                    title={t("common.actions.delete")}
+                    onClick={() => setSyncTaskDeleteTarget(task)}
+                  >
+                    <DeleteOutlined />
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      </UiModal>
+
+      <UiModal
+        isOpen={isSyncTaskDraftOpen}
+        onOpenChange={(open) => setIsSyncTaskDraftOpen(open)}
+        title={
+          syncDraft.id
+            ? t("tools.fileAssistant.sync.editor.editTitle")
+            : t("tools.fileAssistant.sync.editor.createTitle")
+        }
+        description={t("tools.fileAssistant.sync.editor.description")}
+        size="4xl"
+        footer={
+          <>
+            <UiButton
+              variant="light"
+              onPress={() => setIsSyncTaskDraftOpen(false)}
+            >
+              {t("common.actions.cancel")}
+            </UiButton>
+            <UiButton
+              color="primary"
+              variant="solid"
+              onPress={() => void saveSyncDraft()}
+            >
+              {t("common.actions.save")}
+            </UiButton>
+          </>
+        }
+      >
+        {renderSyncTaskForm()}
+      </UiModal>
+
+      <UiModal
+        isOpen={Boolean(syncTaskDeleteTarget)}
+        onOpenChange={(open) => {
+          if (!open) setSyncTaskDeleteTarget(null);
+        }}
+        title={t("tools.fileAssistant.sync.deleteTaskConfirm.title")}
+        description={t("tools.fileAssistant.sync.deleteTaskConfirm.description", {
+          name: syncTaskDeleteTarget?.name || "",
+        })}
+        size="md"
+        footer={
+          <>
+            <UiButton
+              variant="light"
+              onPress={() => setSyncTaskDeleteTarget(null)}
+            >
+              {t("common.actions.cancel")}
+            </UiButton>
+            <UiButton
+              color="danger"
+              variant="solid"
+              onPress={() => void handleDeleteSyncTask()}
+            >
+              {t("common.actions.delete")}
+            </UiButton>
+          </>
+        }
+      >
+        <span className="tools-proto-modal__helper">
+          {t("tools.fileAssistant.sync.deleteTaskConfirm.helper")}
+        </span>
+      </UiModal>
+
+      <UiModal
+        isOpen={isSyncDeleteConfirmOpen}
+        onOpenChange={(open) => {
+          if (!open) setIsSyncDeleteConfirmOpen(false);
+        }}
+        title={t("tools.fileAssistant.sync.deleteConfirm.title")}
+        description={t("tools.fileAssistant.sync.deleteConfirm.description")}
+        size="md"
+        footer={
+          <>
+            <UiButton
+              variant="light"
+              onPress={() => setIsSyncDeleteConfirmOpen(false)}
+            >
+              {t("common.actions.cancel")}
+            </UiButton>
+            <UiButton
+              color="danger"
+              variant="solid"
+              isDisabled={
+                syncDeleteConfirmationText !== remoteDeleteConfirmKeyword
+              }
+              onPress={() => {
+                setSyncDraft((current) => ({
+                  ...current,
+                  syncDeletes: true,
+                }));
+                setIsSyncDeleteConfirmOpen(false);
+              }}
+            >
+              {t("common.actions.confirm")}
+            </UiButton>
+          </>
+        }
+      >
+        <UiInput
+          autoFocus
+          aria-label={t("tools.fileAssistant.sync.deleteConfirm.inputLabel")}
+          value={syncDeleteConfirmationText}
+          placeholder={t("tools.fileAssistant.messages.confirmRemoteDeletePlaceholder", {
+            keyword: remoteDeleteConfirmKeyword,
+          })}
+          isInvalid={
+            syncDeleteConfirmationText.length > 0 &&
+            syncDeleteConfirmationText !== remoteDeleteConfirmKeyword
+          }
+          onValueChange={setSyncDeleteConfirmationText}
+        />
+      </UiModal>
 
       <UiModal
         isOpen={Boolean(remoteDeletePrompt)}

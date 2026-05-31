@@ -5,13 +5,17 @@ import { Project } from "../project/types";
 import { Product } from "../product/types";
 
 export interface QuotationItem {
-  material_type: string;
-  material_id: string;
+  id?: string;
+  category?: string;
+  name?: string;
+  material_type?: string;
+  material_id?: string;
   quantity: number;
   unit: string;
   unit_price: number;
   total_price: number;
   description?: string;
+  sort_order?: number;
 }
 
 export interface Quotation extends BaseResponse {
@@ -26,12 +30,14 @@ export interface Quotation extends BaseResponse {
   notes?: string;
   terms_and_conditions?: string;
   items: QuotationItem[];
-  attributes?: Record<string, any>;
+  attributes?: QuotationAttributes;
   customer_id: string;
   customer?: Customer;
   molds?: Mold[];
   projects?: Project[];
   products?: Product[];
+  history?: QuotationHistoryEntry[];
+  exports?: QuotationExportRecord[];
   // 模具技术参数
   mold_type?: string;
   requirement_level?: string;
@@ -55,7 +61,11 @@ export interface CreateQuotationRequest {
   notes?: string;
   terms_and_conditions?: string;
   items?: QuotationItem[];
-  attributes?: Record<string, any>;
+  attributes?: QuotationAttributes;
+  template_id?: string;
+  field_values?: Record<string, string | number | null>;
+  manual_total_override?: boolean;
+  manual_total_reason?: string;
   mold_type?: string;
   requirement_level?: string;
   mold_life_shots?: number;
@@ -80,6 +90,68 @@ export interface QuotationQuery {
   end_date?: string;
 }
 
+export interface QuotationAttachment {
+  id: string;
+  file_url: string;
+  file_name: string;
+  file_size: number;
+  file_type: string;
+  object_path: string;
+  uploaded_at: string;
+  uploaded_by: string;
+}
+
+export interface QuotationAttributes {
+  template_id?: string;
+  template_name?: string;
+  template_version?: number;
+  template_schema_snapshot?: QuotationTemplateSchema;
+  field_values?: Record<string, string | number | null>;
+  calculated?: Record<string, number>;
+  formula_errors?: string[];
+  manual_total_override?: boolean;
+  manual_total_reason?: string;
+  attachments?: QuotationAttachment[];
+  ai_suggestion?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+export interface QuotationHistoryEntry {
+  id: string;
+  quotation_id: string;
+  action: string;
+  summary?: string;
+  actor_id?: string;
+  details?: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface QuotationExportRecord {
+  id: string;
+  quotation_id: string;
+  export_type: "pdf" | "excel";
+  file_name?: string;
+  snapshot?: Record<string, unknown>;
+  created_by_id?: string;
+  created_at: string;
+}
+
+export interface QuotationCalculateRequest {
+  template_id?: string;
+  field_values?: Record<string, string | number | null>;
+  items?: QuotationItem[];
+  attributes?: QuotationAttributes;
+  total?: number;
+  manual_total_override?: boolean;
+  manual_total_reason?: string;
+}
+
+export interface QuotationCalculateResponse {
+  total: number;
+  items: QuotationItem[];
+  attributes: QuotationAttributes;
+}
+
 export interface QuotationTemplateField {
   id: string;
   label: string;
@@ -88,6 +160,7 @@ export interface QuotationTemplateField {
   unit?: string;
   required?: boolean;
   default_value?: string | number | null;
+  options?: Array<{ label: string; value: string }>;
 }
 
 export interface QuotationFormula {
@@ -128,6 +201,12 @@ export interface QuotationTemplateQuery {
   size?: number;
   keyword?: string;
   scope?: "tenant_shared" | "user_only";
+}
+
+export interface QuotationTemplateValidationResult {
+  valid: boolean;
+  errors: string[];
+  warnings: string[];
 }
 
 export interface QuotationTemplatesResponse {

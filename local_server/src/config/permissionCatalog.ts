@@ -303,6 +303,15 @@ export const PERMISSION_CATALOG: Array<
     route_key: "quotations-management",
   },
   {
+    code: "mold:quotation:approve",
+    name: "报价单审核",
+    description: "审核报价单",
+    resource: "quotation",
+    action: "approve",
+    scope: "all",
+    route_key: "quotations-management",
+  },
+  {
     code: "mold:quotation:delete",
     name: "报价单删除",
     description: "删除报价单",

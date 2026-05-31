@@ -114,9 +114,12 @@ export const UiInput = ({
       ...classNames,
       base: cn("ui-input__base", classNames?.base),
       label: cn("text-[var(--text-secondary)]", classNames?.label),
-      input: cn("text-foreground", classNames?.input),
+      input: cn(
+        "border-0 bg-transparent p-0 text-foreground outline-none focus:outline-none focus:ring-0",
+        classNames?.input,
+      ),
       inputWrapper: cn(
-        "border-divider bg-content1 shadow-none data-[hover=true]:border-[var(--border-strong)]",
+        "border border-divider bg-content1 shadow-none data-[hover=true]:border-[var(--border-strong)]",
         "group-data-[focus=true]:border-primary",
         classNames?.inputWrapper,
       ),
@@ -142,9 +145,12 @@ export const UiTextarea = ({
       ...classNames,
       base: cn("ui-textarea__base", classNames?.base),
       label: cn("text-[var(--text-secondary)]", classNames?.label),
-      input: cn("text-foreground", classNames?.input),
+      input: cn(
+        "border-0 bg-transparent p-0 text-foreground outline-none focus:outline-none focus:ring-0",
+        classNames?.input,
+      ),
       inputWrapper: cn(
-        "border-divider bg-content1 shadow-none data-[hover=true]:border-[var(--border-strong)]",
+        "border border-divider bg-content1 shadow-none data-[hover=true]:border-[var(--border-strong)]",
         "group-data-[focus=true]:border-primary",
         classNames?.inputWrapper,
       ),
@@ -245,6 +251,63 @@ export const UiSelect = ({
     </Select>
   );
 };
+
+interface UiPageHeaderProps {
+  title: ReactNode;
+  description?: ReactNode;
+  onBack?: () => void;
+  backLabel?: string;
+  meta?: ReactNode;
+  actions?: ReactNode;
+  className?: string;
+}
+
+export const UiPageHeader = ({
+  title,
+  description,
+  onBack,
+  backLabel,
+  meta,
+  actions,
+  className,
+}: UiPageHeaderProps) => (
+  <div className={cn("ui-page-header", className)}>
+    <div className="ui-page-header__main">
+      {onBack ? (
+        <UiButton
+          isIconOnly
+          aria-label={backLabel || (typeof title === "string" ? title : undefined)}
+          radius="full"
+          className="ui-page-header__back"
+          onPress={onBack}
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            className="ui-page-header__back-icon"
+          >
+            <path
+              d="M15 6L9 12l6 6"
+              fill="none"
+              stroke="currentColor"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth="2"
+            />
+          </svg>
+        </UiButton>
+      ) : null}
+      <div className="ui-page-header__text">
+        <div className="ui-page-header__title">{title}</div>
+        {description ? (
+          <div className="ui-page-header__description">{description}</div>
+        ) : null}
+      </div>
+    </div>
+    {meta ? <div className="ui-page-header__meta">{meta}</div> : null}
+    {actions ? <div className="ui-page-header__actions">{actions}</div> : null}
+  </div>
+);
 
 interface UiSwitchProps {
   checked: boolean;

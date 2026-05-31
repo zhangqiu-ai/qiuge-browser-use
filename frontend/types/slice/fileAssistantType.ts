@@ -3,7 +3,11 @@ import type {
   DailyQuotaSnapshot,
 } from "../../../shared/ai/quota";
 
-export type ToolKey = "file-assistant" | "lan-assistant" | "coming-soon";
+export type ToolKey =
+  | "file-assistant"
+  | "lan-assistant"
+  | "sync-assistant"
+  | "coming-soon";
 
 export type FileAssistantColumnKey = "name" | "type" | "modifiedAt" | "size";
 
@@ -245,6 +249,106 @@ export type TransferQueueItem = {
   error?: string;
   createdAt: string;
   updatedAt: string;
+};
+
+export type FileSyncDirection =
+  | "local-to-remote"
+  | "remote-to-local"
+  | "bidirectional";
+
+export type FileSyncSchedulePreset =
+  | "15m"
+  | "30m"
+  | "60m"
+  | "180m"
+  | "360m"
+  | "custom";
+
+export type FileSyncConflictStrategy = "skip" | "newer" | "keep-both";
+
+export type FileSyncTask = {
+  id: string;
+  name: string;
+  enabled: boolean;
+  siteId: string;
+  siteSnapshot: FileAssistantSite;
+  localPath: string;
+  remotePath: string;
+  direction: FileSyncDirection;
+  schedulePreset: FileSyncSchedulePreset;
+  intervalMinutes: number;
+  syncDeletes: boolean;
+  conflictStrategy: FileSyncConflictStrategy;
+  lastScanAt?: string;
+  lastRunAt?: string;
+  nextRunAt?: string;
+  lastResult?: FileSyncRunStatus;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type FileSyncEntrySide = "local" | "remote";
+
+export type FileSyncChangeAction =
+  | "upload"
+  | "download"
+  | "delete-local"
+  | "delete-remote"
+  | "conflict"
+  | "skip";
+
+export type FileSyncChange = {
+  id: string;
+  relativePath: string;
+  action: FileSyncChangeAction;
+  kind: FileEntryKind;
+  sourceSide?: FileSyncEntrySide;
+  localExists: boolean;
+  remoteExists: boolean;
+  localPath?: string;
+  remotePath?: string;
+  localSize?: number;
+  remoteSize?: number;
+  localModifiedAt?: string;
+  remoteModifiedAt?: string;
+  reason?: string;
+};
+
+export type FileSyncScanResult = {
+  taskId: string;
+  scannedAt: string;
+  localRoot: string;
+  remoteRoot: string;
+  changes: FileSyncChange[];
+  summary: Record<FileSyncChangeAction, number>;
+};
+
+export type FileSyncRunStatus =
+  | "completed"
+  | "partial"
+  | "failed"
+  | "skipped";
+
+export type FileSyncRunTrigger = "manual" | "schedule" | "startup";
+
+export type FileSyncRunHistoryItem = {
+  id: string;
+  taskId: string;
+  taskName: string;
+  trigger: FileSyncRunTrigger;
+  status: FileSyncRunStatus;
+  startedAt: string;
+  finishedAt: string;
+  summary: Record<FileSyncChangeAction, number>;
+  message?: string;
+};
+
+export type FileSyncRunResult = {
+  ok: boolean;
+  history: FileSyncRunHistoryItem;
+  scan?: FileSyncScanResult;
+  queuedTransfers?: TransferQueueItem[];
+  message?: string;
 };
 
 export type FileAssistantConnectionState = {

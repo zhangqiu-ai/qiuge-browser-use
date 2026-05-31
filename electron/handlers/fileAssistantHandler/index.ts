@@ -48,6 +48,15 @@ import type {
   FileAssistantListOptions,
   FileAssistantSmbShareListResult,
   FileAssistantSite,
+  FileEntryKind,
+  FileSyncChange,
+  FileSyncChangeAction,
+  FileSyncRunHistoryItem,
+  FileSyncRunResult,
+  FileSyncRunStatus,
+  FileSyncRunTrigger,
+  FileSyncScanResult,
+  FileSyncTask,
   LocalDriveItem,
   LocalEntry,
   PreviewDirectoryEntry,
@@ -186,6 +195,9 @@ const {
     fileAssistantQuotaPolicyCache,
     fileAssistantQuotaUsage,
     fileAssistantRecentConnections,
+    fileAssistantSyncBaselines,
+    fileAssistantSyncHistory,
+    fileAssistantSyncTasks,
     fileAssistantTransferQueue,
     fileAssistantTrustedHosts,
   },
@@ -203,6 +215,41 @@ type StoredQuotaPolicyCache = Record<
     updatedAt: string;
   }
 >;
+
+type FileSyncFingerprint = {
+  kind: FileEntryKind;
+  size: number;
+  modifiedAt?: string;
+};
+
+type FileSyncBaseline = Record<
+  string,
+  {
+    local?: FileSyncFingerprint;
+    remote?: FileSyncFingerprint;
+  }
+>;
+
+type FileSyncEntry = FileSyncFingerprint & {
+  name: string;
+  path: string;
+};
+
+type FileSyncEntryMap = Map<string, FileSyncEntry>;
+
+const SYNC_TIME_TOLERANCE_MS = 60_000;
+const SYNC_HISTORY_LIMIT = 120;
+const SYNC_SCHEDULER_INTERVAL_MS = 60_000;
+const DEFAULT_SYNC_INTERVAL_MINUTES = 60;
+
+const createEmptySyncSummary = (): Record<FileSyncChangeAction, number> => ({
+  upload: 0,
+  download: 0,
+  "delete-local": 0,
+  "delete-remote": 0,
+  conflict: 0,
+  skip: 0,
+});
 
 const localQuotaAccountId = (accountId?: string) =>
   (accountId || "local").trim() || "local";
@@ -946,6 +993,82 @@ const flattenLocalDirectory = async (
   return items;
 };
 
+const normalizeSyncRelativePath = (value: string) =>
+  toPosixPath(value).replace(/^\/+/, "");
+
+const buildRemoteChildPath = (rootPath: string, relativePath: string) =>
+  relativePath
+    ? joinRemotePath(rootPath || "/", normalizeSyncRelativePath(relativePath))
+    : rootPath || "/";
+
+const buildLocalChildPath = (rootPath: string, relativePath: string) =>
+  relativePath ? path.join(rootPath, ...relativePath.split("/")) : rootPath;
+
+const toSyncFingerprint = (
+  entry: Pick<LocalEntry | RemoteEntry, "kind" | "size" | "modifiedAt">,
+): FileSyncFingerprint => ({
+  kind: entry.kind,
+  size: entry.kind === "directory" ? 0 : entry.size || 0,
+  modifiedAt: normalizeModifiedAt(entry.modifiedAt),
+});
+
+const getModifiedAtTime = (value?: string) => {
+  if (!value) return 0;
+  const parsed = new Date(value).getTime();
+  return Number.isNaN(parsed) ? 0 : parsed;
+};
+
+const isSyncFingerprintDifferent = (
+  left?: FileSyncFingerprint,
+  right?: FileSyncFingerprint,
+) => {
+  if (!left || !right) {
+    return Boolean(left || right);
+  }
+  if (left.kind !== right.kind) {
+    return true;
+  }
+  if (left.kind === "directory" && right.kind === "directory") {
+    return false;
+  }
+  if (left.size !== right.size) {
+    return true;
+  }
+  return (
+    Math.abs(getModifiedAtTime(left.modifiedAt) - getModifiedAtTime(right.modifiedAt)) >
+    SYNC_TIME_TOLERANCE_MS
+  );
+};
+
+const hasSyncSideChanged = (
+  current: FileSyncFingerprint | undefined,
+  baseline: FileSyncFingerprint | undefined,
+) => {
+  if (!baseline) {
+    return Boolean(current);
+  }
+  return isSyncFingerprintDifferent(current, baseline);
+};
+
+const summarizeSyncChanges = (changes: FileSyncChange[]) => {
+  const summary = createEmptySyncSummary();
+  changes.forEach((change) => {
+    summary[change.action] += 1;
+  });
+  return summary;
+};
+
+const calculateNextSyncRunAt = (
+  intervalMinutes: number,
+  fromDate = new Date(),
+) =>
+  new Date(
+    fromDate.getTime() +
+      Math.max(1, intervalMinutes || DEFAULT_SYNC_INTERVAL_MINUTES) *
+        60 *
+        1000,
+  ).toISOString();
+
 const createFingerprintId = (
   protocol: FileAssistantConnectionType,
   host: string,
@@ -1659,9 +1782,12 @@ export class FileAssistantHandler {
   >();
   private activeQueueTransfer: { queueItemId: string; siteId: string } | null =
     null;
+  private runningSyncTaskIds = new Set<string>();
+  private syncSchedulerTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor() {
     this.queue = this.loadQueueSnapshot();
+    this.startSyncScheduler();
   }
 
   async testConnection(site: ConnectionSitePayload) {
@@ -2501,6 +2627,196 @@ export class FileAssistantHandler {
       }
     }
     return { ok: true };
+  }
+
+  listSyncTasks(): FileSyncTask[] {
+    return this.readSyncTasks();
+  }
+
+  saveSyncTask(
+    input: Partial<FileSyncTask> & {
+      siteSnapshot: ConnectionSitePayload;
+      localPath: string;
+      remotePath: string;
+    },
+  ): FileSyncTask {
+    const currentTasks = this.readSyncTasks();
+    const now = new Date();
+    const previous = input.id
+      ? currentTasks.find((task) => task.id === input.id)
+      : undefined;
+    const intervalMinutes = Math.max(
+      1,
+      Number(
+        input.intervalMinutes ||
+          previous?.intervalMinutes ||
+          DEFAULT_SYNC_INTERVAL_MINUTES,
+      ),
+    );
+    const enabled = input.enabled ?? previous?.enabled ?? true;
+    const localPath = input.localPath.trim();
+    const remotePath = input.remotePath.trim() || "/";
+    const direction = input.direction || previous?.direction || "bidirectional";
+    const schedulePreset =
+      input.schedulePreset || previous?.schedulePreset || "60m";
+    const syncDeletes = Boolean(input.syncDeletes ?? previous?.syncDeletes ?? false);
+    const settingsChanged =
+      !previous ||
+      previous.enabled !== enabled ||
+      previous.siteId !== input.siteSnapshot.id ||
+      previous.localPath !== localPath ||
+      previous.remotePath !== remotePath ||
+      previous.direction !== direction ||
+      previous.schedulePreset !== schedulePreset ||
+      previous.intervalMinutes !== intervalMinutes ||
+      previous.syncDeletes !== syncDeletes;
+    const nextTask: FileSyncTask = {
+      id: input.id || randomUUID(),
+      name:
+        input.name?.trim() ||
+        previous?.name ||
+        `${input.siteSnapshot.name || "Sync Task"} ${currentTasks.length + 1}`,
+      enabled,
+      siteId: input.siteSnapshot.id,
+      siteSnapshot: input.siteSnapshot as FileAssistantSite,
+      localPath,
+      remotePath,
+      direction,
+      schedulePreset,
+      intervalMinutes,
+      syncDeletes,
+      conflictStrategy:
+        input.conflictStrategy || previous?.conflictStrategy || "skip",
+      lastScanAt: previous?.lastScanAt,
+      lastRunAt: previous?.lastRunAt,
+      lastResult: previous?.lastResult,
+      nextRunAt: enabled
+        ? input.nextRunAt ||
+          (settingsChanged
+            ? calculateNextSyncRunAt(intervalMinutes, now)
+            : previous?.nextRunAt ||
+              calculateNextSyncRunAt(intervalMinutes, now))
+        : undefined,
+      createdAt: previous?.createdAt || now.toISOString(),
+      updatedAt: now.toISOString(),
+    };
+
+    const nextTasks = previous
+      ? currentTasks.map((task) => (task.id === nextTask.id ? nextTask : task))
+      : [nextTask, ...currentTasks];
+    this.persistSyncTasks(nextTasks);
+    return nextTask;
+  }
+
+  deleteSyncTask(taskId: string) {
+    this.persistSyncTasks(
+      this.readSyncTasks().filter((task) => task.id !== taskId),
+    );
+    const baselines = this.readSyncBaselines();
+    delete baselines[taskId];
+    this.persistSyncBaselines(baselines);
+    return { ok: true };
+  }
+
+  getSyncHistory(taskId?: string): FileSyncRunHistoryItem[] {
+    const history = this.readSyncHistory();
+    return taskId ? history.filter((item) => item.taskId === taskId) : history;
+  }
+
+  async scanSyncTask(taskId: string): Promise<FileSyncScanResult> {
+    const task = this.getSyncTaskOrThrow(taskId);
+    const scan = await this.buildSyncScan(task);
+    this.updateSyncTask(task.id, {
+      lastScanAt: scan.scannedAt,
+    });
+    return scan;
+  }
+
+  async runSyncTask(
+    taskId: string,
+    trigger: FileSyncRunTrigger = "manual",
+  ): Promise<FileSyncRunResult> {
+    const task = this.getSyncTaskOrThrow(taskId);
+    if (this.runningSyncTaskIds.has(task.id)) {
+      const history = this.createSyncHistoryItem(
+        task,
+        trigger,
+        "skipped",
+        createEmptySyncSummary(),
+        "Sync task is already running",
+      );
+      this.persistSyncHistoryItem(history);
+      return {
+        ok: true,
+        history,
+        message: history.message,
+      };
+    }
+
+    this.runningSyncTaskIds.add(task.id);
+    const startedAt = new Date().toISOString();
+    let scan: FileSyncScanResult | undefined;
+    let status: FileSyncRunStatus = "completed";
+    let message: string | undefined;
+    let queuedTransfers: InternalTransferQueueItem[] = [];
+
+    try {
+      scan = await this.buildSyncScan(task);
+      const executableChanges = scan.changes.filter(
+        (change) => change.action !== "conflict" && change.action !== "skip",
+      );
+      queuedTransfers = await this.executeSyncChanges(task, executableChanges);
+      const blockingCount = scan.changes.filter(
+        (change) => change.action === "conflict",
+      ).length;
+      status = blockingCount > 0 ? "partial" : "completed";
+      if (queuedTransfers.length > 0) {
+        await this.processQueue();
+        const failedTransfers = queuedTransfers.filter((item) =>
+          ["failed", "cancelled", "interrupted"].includes(item.status),
+        );
+        if (failedTransfers.length > 0) {
+          status = "partial";
+          message = `${failedTransfers.length} transfer item(s) failed`;
+        }
+      }
+      await this.saveSyncBaseline(task);
+    } catch (error) {
+      status = "failed";
+      message = toErrorMessage(error);
+    } finally {
+      this.runningSyncTaskIds.delete(task.id);
+    }
+
+    const summary = scan?.summary || createEmptySyncSummary();
+    const history: FileSyncRunHistoryItem = {
+      id: randomUUID(),
+      taskId: task.id,
+      taskName: task.name,
+      trigger,
+      status,
+      startedAt,
+      finishedAt: new Date().toISOString(),
+      summary,
+      message,
+    };
+    this.persistSyncHistoryItem(history);
+    this.updateSyncTask(task.id, {
+      lastScanAt: scan?.scannedAt,
+      lastRunAt: history.finishedAt,
+      lastResult: status,
+      nextRunAt: task.enabled
+        ? calculateNextSyncRunAt(task.intervalMinutes)
+        : undefined,
+    });
+
+    return {
+      ok: status !== "failed",
+      history,
+      scan,
+      queuedTransfers,
+      message,
+    };
   }
 
   private async createTransferTasks(
@@ -3397,6 +3713,472 @@ export class FileAssistantHandler {
 
   private persistQueueSnapshot() {
     appStore?.set?.(fileAssistantTransferQueue, this.queue);
+  }
+
+  private readSyncTasks(): FileSyncTask[] {
+    return (appStore?.get?.(fileAssistantSyncTasks, []) || []) as FileSyncTask[];
+  }
+
+  private persistSyncTasks(tasks: FileSyncTask[]) {
+    appStore?.set?.(fileAssistantSyncTasks, tasks);
+  }
+
+  private readSyncHistory(): FileSyncRunHistoryItem[] {
+    return (appStore?.get?.(fileAssistantSyncHistory, []) ||
+      []) as FileSyncRunHistoryItem[];
+  }
+
+  private persistSyncHistoryItem(item: FileSyncRunHistoryItem) {
+    const nextHistory = [item, ...this.readSyncHistory()].slice(
+      0,
+      SYNC_HISTORY_LIMIT,
+    );
+    appStore?.set?.(fileAssistantSyncHistory, nextHistory);
+  }
+
+  private readSyncBaselines(): Record<string, FileSyncBaseline> {
+    return (appStore?.get?.(fileAssistantSyncBaselines, {}) ||
+      {}) as Record<string, FileSyncBaseline>;
+  }
+
+  private persistSyncBaselines(baselines: Record<string, FileSyncBaseline>) {
+    appStore?.set?.(fileAssistantSyncBaselines, baselines);
+  }
+
+  private getSyncTaskOrThrow(taskId: string) {
+    const task = this.readSyncTasks().find((item) => item.id === taskId);
+    if (!task) {
+      throw new Error("Sync task not found");
+    }
+    return task;
+  }
+
+  private updateSyncTask(taskId: string, patch: Partial<FileSyncTask>) {
+    const tasks = this.readSyncTasks();
+    const nextTasks = tasks.map((task) =>
+      task.id === taskId
+        ? {
+            ...task,
+            ...patch,
+            updatedAt: new Date().toISOString(),
+          }
+        : task,
+    );
+    this.persistSyncTasks(nextTasks);
+  }
+
+  private async collectLocalSyncEntries(
+    rootPath: string,
+    site: ConnectionSitePayload,
+  ): Promise<FileSyncEntryMap> {
+    const entries: FileSyncEntryMap = new Map();
+    const root = path.resolve(rootPath);
+    const listOptions = normalizeListOptions(undefined, site);
+
+    const walk = async (currentPath: string, relativePrefix = "") => {
+      const children = await getLocalEntries(currentPath, listOptions);
+      for (const child of children.entries) {
+        const relativePath = normalizeSyncRelativePath(
+          relativePrefix ? `${relativePrefix}/${child.name}` : child.name,
+        );
+        entries.set(relativePath, {
+          name: child.name,
+          path: child.path,
+          ...toSyncFingerprint(child),
+        });
+        if (child.kind === "directory") {
+          await walk(child.path, relativePath);
+        }
+      }
+    };
+
+    await access(root);
+    await walk(root);
+    return entries;
+  }
+
+  private async collectRemoteSyncEntries(
+    adapter: ProtocolAdapter,
+    rootPath: string,
+    site: ConnectionSitePayload,
+  ): Promise<FileSyncEntryMap> {
+    const entries: FileSyncEntryMap = new Map();
+    const listOptions = normalizeListOptions(undefined, site);
+
+    const walk = async (currentPath: string, relativePrefix = "") => {
+      const list = await adapter.list(currentPath || "/");
+      const visibleEntries = filterRemoteEntriesForVisibility(
+        list.entries,
+        listOptions,
+      );
+      for (const child of visibleEntries) {
+        const relativePath = normalizeSyncRelativePath(
+          relativePrefix ? `${relativePrefix}/${child.name}` : child.name,
+        );
+        entries.set(relativePath, {
+          name: child.name,
+          path: child.path,
+          ...toSyncFingerprint(child),
+        });
+        if (child.kind === "directory") {
+          await walk(child.path, relativePath);
+        }
+      }
+    };
+
+    await walk(rootPath || "/");
+    return entries;
+  }
+
+  private createSyncChange(
+    task: FileSyncTask,
+    relativePath: string,
+    action: FileSyncChangeAction,
+    local?: FileSyncEntry,
+    remote?: FileSyncEntry,
+    reason?: string,
+  ): FileSyncChange {
+    const kind = local?.kind || remote?.kind || "unknown";
+    return {
+      id: `${action}:${relativePath || "/"}`,
+      relativePath,
+      action,
+      kind,
+      sourceSide:
+        action === "upload" || action === "delete-remote"
+          ? "local"
+          : action === "download" || action === "delete-local"
+            ? "remote"
+            : undefined,
+      localExists: Boolean(local),
+      remoteExists: Boolean(remote),
+      localPath:
+        local?.path || buildLocalChildPath(task.localPath, relativePath),
+      remotePath:
+        remote?.path || buildRemoteChildPath(task.remotePath, relativePath),
+      localSize: local?.size,
+      remoteSize: remote?.size,
+      localModifiedAt: local?.modifiedAt,
+      remoteModifiedAt: remote?.modifiedAt,
+      reason,
+    };
+  }
+
+  private resolveSyncAction(
+    task: FileSyncTask,
+    local: FileSyncEntry | undefined,
+    remote: FileSyncEntry | undefined,
+    baseline: FileSyncBaseline[string] | undefined,
+  ): { action: FileSyncChangeAction; reason?: string } | null {
+    const localChanged = hasSyncSideChanged(local, baseline?.local);
+    const remoteChanged = hasSyncSideChanged(remote, baseline?.remote);
+    const differs = isSyncFingerprintDifferent(local, remote);
+
+    if (local && remote && !differs) {
+      return null;
+    }
+
+    if (task.direction === "local-to-remote") {
+      if (local && !remote) return { action: "upload" };
+      if (!local && remote) {
+        return task.syncDeletes
+          ? { action: "delete-remote" }
+          : {
+              action: "skip",
+              reason: "Remote extra item; delete sync disabled",
+            };
+      }
+      if (local && remote) {
+        if (!baseline) {
+          return {
+            action: "conflict",
+            reason: "No baseline for existing difference",
+          };
+        }
+        if (localChanged && !remoteChanged) return { action: "upload" };
+        return { action: "conflict", reason: "Target changed since last sync" };
+      }
+      return null;
+    }
+
+    if (task.direction === "remote-to-local") {
+      if (remote && !local) return { action: "download" };
+      if (!remote && local) {
+        return task.syncDeletes
+          ? { action: "delete-local" }
+          : {
+              action: "skip",
+              reason: "Local extra item; delete sync disabled",
+            };
+      }
+      if (local && remote) {
+        if (!baseline) {
+          return {
+            action: "conflict",
+            reason: "No baseline for existing difference",
+          };
+        }
+        if (remoteChanged && !localChanged) return { action: "download" };
+        return { action: "conflict", reason: "Target changed since last sync" };
+      }
+      return null;
+    }
+
+    if (local && !remote) {
+      if (baseline?.remote && !localChanged && task.syncDeletes) {
+        return { action: "delete-local" };
+      }
+      return { action: "upload" };
+    }
+    if (remote && !local) {
+      if (baseline?.local && !remoteChanged && task.syncDeletes) {
+        return { action: "delete-remote" };
+      }
+      return { action: "download" };
+    }
+    if (local && remote) {
+      if (!baseline) {
+        return {
+          action: "conflict",
+          reason: "No baseline for existing difference",
+        };
+      }
+      if (localChanged && !remoteChanged) return { action: "upload" };
+      if (remoteChanged && !localChanged) return { action: "download" };
+      return {
+        action: "conflict",
+        reason: "Both sides changed since last sync",
+      };
+    }
+    return null;
+  }
+
+  private async buildSyncScan(task: FileSyncTask): Promise<FileSyncScanResult> {
+    const site = task.siteSnapshot as ConnectionSitePayload;
+    const adapter = this.createAdapter(site.connectionType);
+    let remoteEntries: FileSyncEntryMap = new Map();
+    let localEntries: FileSyncEntryMap = new Map();
+
+    try {
+      await adapter.connect(site);
+      [localEntries, remoteEntries] = await Promise.all([
+        this.collectLocalSyncEntries(task.localPath, site),
+        this.collectRemoteSyncEntries(adapter, task.remotePath, site),
+      ]);
+    } finally {
+      await adapter.disconnect();
+    }
+
+    const baseline = this.readSyncBaselines()[task.id] || {};
+    const relativePaths = new Set([
+      ...localEntries.keys(),
+      ...remoteEntries.keys(),
+      ...Object.keys(baseline),
+    ]);
+    const changes: FileSyncChange[] = [];
+
+    [...relativePaths]
+      .sort((left, right) => left.localeCompare(right))
+      .forEach((relativePath) => {
+        const local = localEntries.get(relativePath);
+        const remote = remoteEntries.get(relativePath);
+        const action = this.resolveSyncAction(
+          task,
+          local,
+          remote,
+          baseline[relativePath],
+        );
+        if (!action) {
+          return;
+        }
+        changes.push(
+          this.createSyncChange(
+            task,
+            relativePath,
+            action.action,
+            local,
+            remote,
+            action.reason,
+          ),
+        );
+      });
+
+    return {
+      taskId: task.id,
+      scannedAt: new Date().toISOString(),
+      localRoot: task.localPath,
+      remoteRoot: task.remotePath,
+      changes,
+      summary: summarizeSyncChanges(changes),
+    };
+  }
+
+  private async executeSyncChanges(
+    task: FileSyncTask,
+    changes: FileSyncChange[],
+  ): Promise<InternalTransferQueueItem[]> {
+    const site = task.siteSnapshot as ConnectionSitePayload;
+    const adapter = this.createAdapter(site.connectionType);
+    const transferTasks: InternalTransferQueueItem[] = [];
+    const createdAt = new Date().toISOString();
+
+    try {
+      await adapter.connect(site);
+      for (const change of changes) {
+        if (change.kind === "directory") {
+          if (change.action === "upload") {
+            await this.ensureRemoteParentDirectory(
+              adapter,
+              path.posix.dirname(change.remotePath || "/"),
+            );
+            await adapter.mkdir(change.remotePath || "/");
+          } else if (change.action === "download") {
+            await ensureLocalDirectory(change.localPath || task.localPath);
+          } else if (change.action === "delete-local" && task.syncDeletes) {
+            await rm(change.localPath || "", { recursive: true, force: true });
+          } else if (change.action === "delete-remote" && task.syncDeletes) {
+            await adapter.delete([
+              { path: change.remotePath || "/", kind: "directory" },
+            ]);
+          }
+          continue;
+        }
+
+        if (
+          change.action === "upload" &&
+          change.localPath &&
+          change.remotePath
+        ) {
+          transferTasks.push(
+            this.createQueueItem({
+              site,
+              direction: "upload",
+              sourcePath: change.localPath,
+              targetPath: change.remotePath,
+              itemType: "file",
+              createdAt,
+              conflictAction: "overwrite",
+            }),
+          );
+        } else if (
+          change.action === "download" &&
+          change.remotePath &&
+          change.localPath
+        ) {
+          transferTasks.push(
+            this.createQueueItem({
+              site,
+              direction: "download",
+              sourcePath: change.remotePath,
+              targetPath: change.localPath,
+              itemType: "file",
+              createdAt,
+              conflictAction: "overwrite",
+            }),
+          );
+        } else if (change.action === "delete-local" && task.syncDeletes) {
+          await rm(change.localPath || "", { force: true });
+        } else if (change.action === "delete-remote" && task.syncDeletes) {
+          await adapter.delete([
+            { path: change.remotePath || "/", kind: "file" },
+          ]);
+        }
+      }
+    } finally {
+      await adapter.disconnect();
+    }
+
+    if (transferTasks.length > 0) {
+      const uploads = transferTasks.filter((task) => task.direction === "upload");
+      const downloads = transferTasks.filter(
+        (task) => task.direction === "download",
+      );
+      this.reserveTransferQuota("upload", uploads, undefined);
+      this.reserveTransferQuota("download", downloads, undefined);
+      this.queue.push(...transferTasks);
+      this.persistQueueSnapshot();
+    }
+
+    return transferTasks;
+  }
+
+  private async saveSyncBaseline(task: FileSyncTask) {
+    const site = task.siteSnapshot as ConnectionSitePayload;
+    const adapter = this.createAdapter(site.connectionType);
+    try {
+      await adapter.connect(site);
+      const [localEntries, remoteEntries] = await Promise.all([
+        this.collectLocalSyncEntries(task.localPath, site),
+        this.collectRemoteSyncEntries(adapter, task.remotePath, site),
+      ]);
+      const relativePaths = new Set([
+        ...localEntries.keys(),
+        ...remoteEntries.keys(),
+      ]);
+      const nextBaseline: FileSyncBaseline = {};
+      relativePaths.forEach((relativePath) => {
+        const local = localEntries.get(relativePath);
+        const remote = remoteEntries.get(relativePath);
+        nextBaseline[relativePath] = {
+          local: local ? toSyncFingerprint(local) : undefined,
+          remote: remote ? toSyncFingerprint(remote) : undefined,
+        };
+      });
+      const baselines = this.readSyncBaselines();
+      baselines[task.id] = nextBaseline;
+      this.persistSyncBaselines(baselines);
+    } finally {
+      await adapter.disconnect();
+    }
+  }
+
+  private createSyncHistoryItem(
+    task: FileSyncTask,
+    trigger: FileSyncRunTrigger,
+    status: FileSyncRunStatus,
+    summary: Record<FileSyncChangeAction, number>,
+    message?: string,
+  ): FileSyncRunHistoryItem {
+    const now = new Date().toISOString();
+    return {
+      id: randomUUID(),
+      taskId: task.id,
+      taskName: task.name,
+      trigger,
+      status,
+      startedAt: now,
+      finishedAt: now,
+      summary,
+      message,
+    };
+  }
+
+  private startSyncScheduler() {
+    if (this.syncSchedulerTimer) {
+      return;
+    }
+    setTimeout(() => {
+      void this.runDueSyncTasks("startup");
+    }, 1500);
+    this.syncSchedulerTimer = setInterval(() => {
+      void this.runDueSyncTasks("schedule");
+    }, SYNC_SCHEDULER_INTERVAL_MS);
+    this.syncSchedulerTimer.unref?.();
+  }
+
+  private async runDueSyncTasks(trigger: FileSyncRunTrigger) {
+    const now = Date.now();
+    const dueTasks = this.readSyncTasks().filter((task) => {
+      if (!task.enabled || !task.nextRunAt) {
+        return false;
+      }
+      const nextRunAt = new Date(task.nextRunAt).getTime();
+      return !Number.isNaN(nextRunAt) && nextRunAt <= now;
+    });
+
+    for (const task of dueTasks) {
+      await this.runSyncTask(task.id, trigger);
+    }
   }
 
   private persistSessionSnapshot(snapshot: FileAssistantSessionSnapshot) {

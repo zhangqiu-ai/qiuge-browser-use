@@ -89,6 +89,12 @@ const jsonFields: Record<string, string[]> = {
     "items",
     "attributes"
   ],
+  "quotation_history": [
+    "details"
+  ],
+  "quotation_export": [
+    "snapshot"
+  ],
   "product_assembly": [
     "attributes"
   ],
