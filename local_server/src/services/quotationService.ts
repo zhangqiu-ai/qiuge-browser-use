@@ -29,6 +29,41 @@ const toFiniteNumber = (value: unknown): number => {
 const sumItems = (items: QuotationItem[] = []) =>
   items.reduce((sum, item) => sum + toFiniteNumber(item.total_price), 0);
 
+const expressionReferencesField = (expression: string, fieldId: string) =>
+  new RegExp(`\\b${fieldId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(
+    expression,
+  );
+
+const totalFormulaIncludesItemSubtotal = (schema: QuotationTemplateSchema) => {
+  const formulaByTarget = new Map(
+    schema.formulas.map((formula) => [formula.target_field_id, formula]),
+  );
+  const visited = new Set<string>();
+
+  const referencesItems = (targetFieldId: string): boolean => {
+    if (visited.has(targetFieldId)) return false;
+    visited.add(targetFieldId);
+    const formula = formulaByTarget.get(targetFieldId);
+    if (!formula) return false;
+    if (expressionReferencesField(formula.expression, "items_subtotal")) {
+      return true;
+    }
+    return schema.formulas.some((candidate) => {
+      if (
+        !expressionReferencesField(
+          formula.expression,
+          candidate.target_field_id,
+        )
+      ) {
+        return false;
+      }
+      return referencesItems(candidate.target_field_id);
+    });
+  };
+
+  return referencesItems(schema.total_field_id);
+};
+
 const normalizeItems = (items: QuotationItem[] = []): QuotationItem[] =>
   items.map((item, index) => {
     const quantity = toFiniteNumber(item.quantity);
@@ -64,7 +99,9 @@ const assertRequiredTemplateFields = (
 
 const assertCalculationReady = (attributes: QuotationAttributes) => {
   if (attributes.formula_errors?.length) {
-    throw new Error(`报价公式计算失败: ${attributes.formula_errors.join("；")}`);
+    throw new Error(
+      `报价公式计算失败: ${attributes.formula_errors.join("；")}`,
+    );
   }
 };
 
@@ -177,14 +214,23 @@ export class QuotationService {
       fieldValues,
       itemSubtotal,
     });
+    const formulaTotal = result.calculated[schema.total_field_id];
+    const itemSubtotalTotalAdjustment = totalFormulaIncludesItemSubtotal(schema)
+      ? 0
+      : itemSubtotal;
     const calculatedTotal =
-      result.calculated[schema.total_field_id] ?? itemSubtotal;
+      (formulaTotal ?? 0) +
+      (formulaTotal === undefined ? itemSubtotal : itemSubtotalTotalAdjustment);
     const total =
       manualOverride && data.total !== undefined
         ? toFiniteNumber(data.total)
         : calculatedTotal;
 
-    if (manualOverride && !data.manual_total_reason && !attrs.manual_total_reason) {
+    if (
+      manualOverride &&
+      !data.manual_total_reason &&
+      !attrs.manual_total_reason
+    ) {
       throw new Error("手动覆盖总价时必须填写原因");
     }
 
@@ -198,7 +244,11 @@ export class QuotationService {
         template_version: schema.version,
         template_schema_snapshot: schema,
         field_values: fieldValues,
-        calculated: result.calculated,
+        calculated: {
+          ...result.calculated,
+          items_subtotal: itemSubtotal,
+          [schema.total_field_id]: total,
+        },
         formula_errors: result.errors,
         manual_total_override: manualOverride,
         manual_total_reason:
@@ -388,7 +438,13 @@ export class QuotationService {
     ) {
       throw new Error("只有待审核或已审核报价单可以标记过期");
     }
-    return this.setStatus(id, QuotationStatus.EXPIRED, "expired", "报价过期", actorId);
+    return this.setStatus(
+      id,
+      QuotationStatus.EXPIRED,
+      "expired",
+      "报价过期",
+      actorId,
+    );
   }
 
   async cancel(id: string, reason?: string, actorId?: string) {
@@ -397,9 +453,16 @@ export class QuotationService {
     if (TERMINAL_STATUSES.has(quotation.status)) {
       throw new Error("终态报价单不能取消");
     }
-    return this.setStatus(id, QuotationStatus.CANCELLED, "cancelled", "取消报价", actorId, {
-      reason,
-    });
+    return this.setStatus(
+      id,
+      QuotationStatus.CANCELLED,
+      "cancelled",
+      "取消报价",
+      actorId,
+      {
+        reason,
+      },
+    );
   }
 
   async addAttachment(
@@ -523,11 +586,18 @@ export class QuotationService {
     if (quotation.status !== from) {
       throw new Error(`当前状态不能执行该操作: ${quotation.status}`);
     }
-    return this.setStatus(id, to, options.action, options.summary, options.actorId, {
-      from,
+    return this.setStatus(
+      id,
       to,
-      ...(options.details || {}),
-    });
+      options.action,
+      options.summary,
+      options.actorId,
+      {
+        from,
+        to,
+        ...(options.details || {}),
+      },
+    );
   }
 
   private async setStatus(
@@ -554,12 +624,52 @@ export class QuotationService {
       new Set(items.map((item) => item.customer_id).filter(Boolean)),
     );
     const customers = customerIds.length
-      ? await this.prisma.customer.findMany({ where: { id: { in: customerIds } } })
+      ? await this.prisma.customer.findMany({
+          where: { id: { in: customerIds } },
+        })
       : [];
     const customerMap = new Map(customers.map((item: any) => [item.id, item]));
-    return items.map((item) => ({
+    const withCustomers = items.map((item) => ({
       ...item,
       customer: customerMap.get(item.customer_id) || null,
+    }));
+    return this.attachCreators(withCustomers);
+  }
+
+  private async attachCreators(items: any[]) {
+    const quotationIds = items.map((item) => item.id).filter(Boolean);
+    if (!quotationIds.length) return items;
+    const histories = await this.prisma.quotation_history.findMany({
+      where: {
+        quotation_id: { in: quotationIds },
+        action: "created",
+      },
+      orderBy: { created_at: "asc" },
+    });
+    const creatorByQuotationId = new Map<string, string>();
+    histories.forEach((history: any) => {
+      if (!history.quotation_id || !history.actor_id) return;
+      if (!creatorByQuotationId.has(history.quotation_id)) {
+        creatorByQuotationId.set(history.quotation_id, history.actor_id);
+      }
+    });
+    const creatorIds = Array.from(new Set(creatorByQuotationId.values()));
+    const users = creatorIds.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: creatorIds } },
+          select: {
+            id: true,
+            username: true,
+            nickname: true,
+            employee_id: true,
+          },
+        })
+      : [];
+    const userMap = new Map(users.map((user: any) => [user.id, user]));
+    return items.map((item) => ({
+      ...item,
+      created_by_id: creatorByQuotationId.get(item.id) || null,
+      creator: userMap.get(creatorByQuotationId.get(item.id)) || null,
     }));
   }
 

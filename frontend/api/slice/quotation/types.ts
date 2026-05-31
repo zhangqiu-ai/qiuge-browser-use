@@ -46,6 +46,13 @@ export interface Quotation extends BaseResponse {
   gate_type?: string;
   gate_count?: number;
   hot_runner_type?: string;
+  created_by_id?: string | null;
+  creator?: {
+    id: string;
+    username?: string | null;
+    nickname?: string | null;
+    employee_id?: string | null;
+  } | null;
 }
 
 export interface CreateQuotationRequest {

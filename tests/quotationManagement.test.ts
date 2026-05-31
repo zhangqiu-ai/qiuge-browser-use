@@ -148,6 +148,9 @@ const createQuotationService = (overrides: Record<string, unknown> = {}) => {
       },
       findMany: async () => state.histories,
     },
+    user: {
+      findMany: async () => [],
+    },
     quotation_export: {
       findMany: async () => [],
       create: async ({ data }: { data: any }) => data,
@@ -190,6 +193,47 @@ test("quotation service recalculates line item totals and keeps new quotations i
   assert.equal(created.items[0].total_price, 160);
   assert.equal(created.total, 286);
   assert.equal(state.createdData.status, QuotationStatus.DRAFT);
+});
+
+test("quotation service adds custom fees when total formula omits item subtotal", async () => {
+  const schemaWithoutItemSubtotal: QuotationTemplateSchema = {
+    ...schema,
+    formulas: [
+      {
+        id: "final",
+        target_field_id: "final_quote",
+        expression: "base",
+        precision: 2,
+      },
+    ],
+  };
+  const { service } = createQuotationService({
+    task_template: {
+      findUnique: async () => ({
+        id: "template-1",
+        name: "旧模板",
+        template_data: { schema: schemaWithoutItemSubtotal },
+      }),
+    },
+  });
+
+  const result = await service.calculate({
+    template_id: "template-1",
+    field_values: { base: 100 },
+    items: [
+      {
+        name: "自定义费用",
+        quantity: 1,
+        unit: "项",
+        unit_price: 5000,
+        total_price: 1,
+      },
+    ],
+  });
+
+  assert.equal(result.total, 5100);
+  assert.equal(result.attributes.calculated?.items_subtotal, 5000);
+  assert.equal(result.attributes.calculated?.final_quote, 5100);
 });
 
 test("quotation service requires manual override reasons and preserves zero manual total", async () => {
@@ -261,9 +305,15 @@ test("quotation service enforces explicit status transitions and terminal guards
   await service.submit("quotation-1");
   assert.equal(state.quotations["quotation-1"].status, QuotationStatus.PENDING);
   await service.approve("quotation-1");
-  assert.equal(state.quotations["quotation-1"].status, QuotationStatus.APPROVED);
+  assert.equal(
+    state.quotations["quotation-1"].status,
+    QuotationStatus.APPROVED,
+  );
   await service.accept("quotation-1");
-  assert.equal(state.quotations["quotation-1"].status, QuotationStatus.ACCEPTED);
+  assert.equal(
+    state.quotations["quotation-1"].status,
+    QuotationStatus.ACCEPTED,
+  );
 
   await assert.rejects(
     service.update("quotation-1", { title: "不能改" }),

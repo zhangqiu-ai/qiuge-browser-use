@@ -12,6 +12,7 @@ export * from "./slice/useMoldModificationsStore";
 export * from "./slice/useMoldDevelopmentsStore";
 export * from "./slice/usePositionsStore";
 export * from "./slice/usePositionTypesStore";
+export * from "./slice/usePlasticsStore";
 export * from "./slice/useSteelsStore";
 export * from "./slice/useSuppliersStore";
 export * from "./slice/useJobTasksStore";

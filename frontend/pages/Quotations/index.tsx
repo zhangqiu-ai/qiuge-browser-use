@@ -1,11 +1,8 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import * as XLSX from "xlsx";
 import {
-  Dropdown,
-  DropdownItem,
-  DropdownMenu,
-  DropdownTrigger,
   Modal,
   ModalBody,
   ModalContent,
@@ -21,8 +18,15 @@ import {
   UiStatusChip,
   UiTextarea,
 } from "../../components/ui";
-import { useAuthStore, useCustomersStore, useQuotationsStore } from "../../stores";
+import {
+  useAuthStore,
+  useCustomersStore,
+  usePlasticsStore,
+  useQuotationsStore,
+  useSteelsStore,
+} from "../../stores";
 import { quotationService } from "../../api";
+import { buildImageSrc } from "../../common/utils/slice/buildImageSrc";
 import type { Customer } from "../../api/slice/customer/types";
 import type {
   CreateQuotationRequest,
@@ -68,6 +72,193 @@ interface QuotationFormState {
   product_name: string;
   delivery_date: string;
 }
+
+interface CalculationCard {
+  key: string;
+  fields: QuotationTemplateField[];
+  title?: string;
+}
+
+interface CalculationSection {
+  key: string;
+  title?: string;
+  variant?: "compact" | "paired";
+  cards: CalculationCard[];
+}
+
+interface PendingQuotationAttachment {
+  id: string;
+  file: File;
+  previewUrl?: string;
+}
+
+interface AttachmentPreviewState {
+  src: string;
+  title: string;
+}
+
+interface QuotationContextMenuState {
+  quotation: Quotation;
+  x: number;
+  y: number;
+}
+
+interface QuotationContextMenuAction {
+  key: string;
+  label: string;
+  tone?: "danger";
+}
+
+const IMAGE_EXTENSION_PATTERN = /\.(avif|bmp|gif|jpe?g|png|svg|webp)$/i;
+
+const isImageName = (name?: string) =>
+  Boolean(name && IMAGE_EXTENSION_PATTERN.test(name));
+
+const isImageFile = (file: File) =>
+  file.type.startsWith("image/") || isImageName(file.name);
+
+const isImageAttachment = (attachment: QuotationAttachment) =>
+  attachment.file_type?.startsWith("image/") ||
+  isImageName(attachment.file_name);
+
+const formatFileSize = (bytes: number) => {
+  if (!bytes) return "0 KB";
+  if (bytes < 1024 * 1024) return `${Math.ceil(bytes / 1024)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+};
+
+const getCalculationPairTitle = (
+  primary?: QuotationTemplateField,
+  secondary?: QuotationTemplateField,
+): string | undefined => {
+  if (primary?.label.endsWith("工时")) {
+    return primary.label.slice(0, -"工时".length);
+  }
+  if (secondary?.label.endsWith("单价")) {
+    return secondary.label.slice(0, -"单价".length);
+  }
+  return primary?.group || secondary?.group;
+};
+
+const getCompactCalculationLabel = (label?: string): string | undefined =>
+  label?.replace(/费用$/, "").replace(/价格$/, "");
+
+const getCalculationFieldLabel = (
+  field: QuotationTemplateField,
+  cardTitle?: string,
+): string => {
+  const compactFieldLabel =
+    getCompactCalculationLabel(field.label) || field.label;
+  if (cardTitle && field.label.startsWith(cardTitle)) {
+    const shortLabel = field.label.slice(cardTitle.length) || field.label;
+    return getCompactCalculationLabel(shortLabel) || shortLabel;
+  }
+  return field.unit
+    ? `${compactFieldLabel} (${field.unit})`
+    : compactFieldLabel;
+};
+
+const buildCalculationSections = (
+  fields: QuotationTemplateField[],
+): CalculationSection[] => {
+  const fieldById = new Map(fields.map((field) => [field.id, field]));
+  const usedFieldIds = new Set<string>();
+  const takeFields = (ids: string[]) =>
+    ids.flatMap((id) => {
+      const field = fieldById.get(id);
+      if (!field) return [];
+      usedFieldIds.add(id);
+      return [field];
+    });
+  const getGroupTitle = (sectionFields: QuotationTemplateField[]) =>
+    sectionFields.find((field) => field.group)?.group;
+  const sections: CalculationSection[] = [];
+
+  const materialCards = takeFields([
+    "mold_base_cost",
+    "cavity_cost",
+    "runner_cost",
+  ]).map((field) => ({
+    key: field.id,
+    fields: [field],
+  }));
+  if (materialCards.length) {
+    sections.push({
+      key: "material",
+      title: getCompactCalculationLabel(
+        getGroupTitle(materialCards.flatMap((card) => card.fields)),
+      ),
+      variant: "compact",
+      cards: materialCards,
+    });
+  }
+
+  const manufacturingPairs = [
+    ["design_hour", "design_rate"],
+    ["cnc_hour", "cnc_rate"],
+    ["edm_hour", "edm_rate"],
+  ].flatMap((ids): CalculationCard[] => {
+    const pairFields = takeFields(ids);
+    if (!pairFields.length) return [];
+    return [
+      {
+        key: ids.join("-"),
+        title: getCalculationPairTitle(pairFields[0], pairFields[1]),
+        fields: pairFields,
+      },
+    ];
+  });
+  if (manufacturingPairs.length) {
+    sections.push({
+      key: "manufacturing",
+      title: getCompactCalculationLabel(
+        getGroupTitle(manufacturingPairs.flatMap((card) => card.fields)),
+      ),
+      variant: "paired",
+      cards: manufacturingPairs,
+    });
+  }
+
+  const feeCards = takeFields([
+    "management_fee",
+    "shipping_fee",
+    "other_fee",
+    "tax_rate",
+    "profit_rate",
+  ]).map((field) => ({
+    key: field.id,
+    fields: [field],
+  }));
+  if (feeCards.length) {
+    sections.push({
+      key: "fees",
+      title: getCompactCalculationLabel(
+        getGroupTitle(feeCards.flatMap((card) => card.fields)),
+      ),
+      variant: "compact",
+      cards: feeCards,
+    });
+  }
+
+  const fallbackCards = fields
+    .filter((field) => !usedFieldIds.has(field.id))
+    .map((field) => ({
+      key: field.id,
+      fields: [field],
+    }));
+  if (fallbackCards.length) {
+    sections.push({
+      key: "fallback",
+      title: getCompactCalculationLabel(
+        getGroupTitle(fallbackCards.flatMap((card) => card.fields)),
+      ),
+      variant: "compact",
+      cards: fallbackCards,
+    });
+  }
+
+  return sections;
+};
 
 const buildDefaultTemplateSchema = (
   t: (key: string) => string,
@@ -185,11 +376,45 @@ const fieldDefaults = (schema?: QuotationTemplateSchema) =>
     {},
   );
 
-const formatMoney = (currency: string, value: number) =>
-  `${currency || "CNY"} ${Number(value || 0).toLocaleString(undefined, {
+const formatMoneyNumber = (value: number) =>
+  Number(value || 0).toLocaleString(undefined, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  })}`;
+  });
+
+const formatMoney = (currency: string, value: number) =>
+  `${currency || "CNY"} ${formatMoneyNumber(value)}`;
+
+const getCurrencyIcon = (currency: string) => {
+  const normalizedCurrency = (currency || "CNY").toUpperCase();
+  if (normalizedCurrency === "CNY") return "¥";
+  if (normalizedCurrency === "USD") return "$";
+  if (normalizedCurrency === "EUR") return "€";
+  return "¤";
+};
+
+const MoneyAmount = ({
+  currency,
+  value,
+  className = "",
+}: {
+  currency: string;
+  value: number;
+  className?: string;
+}) => {
+  const normalizedCurrency = (currency || "CNY").toUpperCase();
+  return (
+    <span
+      className={`quotation-money ${className}`}
+      aria-label={`${normalizedCurrency} ${formatMoneyNumber(value)}`}
+    >
+      <span className="quotation-money__icon" aria-hidden="true">
+        {getCurrencyIcon(normalizedCurrency)}
+      </span>
+      <span>{formatMoneyNumber(value)}</span>
+    </span>
+  );
+};
 
 const downloadBlob = (blob: Blob, fileName: string) => {
   const url = URL.createObjectURL(blob);
@@ -213,6 +438,14 @@ const statusTone = (status: string) => {
   if (["pending", "expired"].includes(status)) return "warning";
   return "default";
 };
+
+const getUserDisplayName = (
+  user?: {
+    username?: string | null;
+    nickname?: string | null;
+    employee_id?: string | null;
+  } | null,
+) => user?.nickname || user?.username || user?.employee_id || "-";
 
 const readBasicInfo = (attributes?: QuotationAttributes) => {
   const value = attributes?.basic_info;
@@ -258,7 +491,12 @@ export const Quotations = memo(() => {
     calculateQuotation,
   } = useQuotationsStore();
   const { customers, fetchCustomers } = useCustomersStore();
-  const permissions = useAuthStore((state) => state.userInfo?.permissions || []);
+  const { plastics, fetchPlastics } = usePlasticsStore();
+  const { steels, fetchSteels } = useSteelsStore();
+  const permissions = useAuthStore(
+    (state) => state.userInfo?.permissions || [],
+  );
+  const authToken = useAuthStore((state) => state.token);
   const canCreate = permissions.includes("mold:quotation:create");
   const canUpdate = permissions.includes("mold:quotation:update");
   const canApprove = permissions.includes("mold:quotation:approve");
@@ -269,17 +507,25 @@ export const Quotations = memo(() => {
   const [statusFilter, setStatusFilter] = useState("");
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>("create");
-  const [activeQuotation, setActiveQuotation] = useState<Quotation | null>(null);
+  const [activeQuotation, setActiveQuotation] = useState<Quotation | null>(
+    null,
+  );
   const [formState, setFormState] = useState<QuotationFormState>(emptyForm);
   const [workspaceTab, setWorkspaceTab] = useState("basic");
   const [calculation, setCalculation] = useState<{
     total: number;
     attributes: Record<string, any>;
   } | null>(null);
+  const [pendingAttachments, setPendingAttachments] = useState<
+    PendingQuotationAttachment[]
+  >([]);
+  const [attachmentPreview, setAttachmentPreview] =
+    useState<AttachmentPreviewState | null>(null);
+  const [quotationContextMenu, setQuotationContextMenu] =
+    useState<QuotationContextMenuState | null>(null);
   const [templateOpen, setTemplateOpen] = useState(false);
-  const [editingTemplate, setEditingTemplate] = useState<QuotationTemplate | null>(
-    null,
-  );
+  const [editingTemplate, setEditingTemplate] =
+    useState<QuotationTemplate | null>(null);
   const [templateDraft, setTemplateDraft] = useState<{
     name: string;
     description: string;
@@ -293,6 +539,7 @@ export const Quotations = memo(() => {
   });
   const [templateValidation, setTemplateValidation] = useState<string>("");
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingAttachmentUrlsRef = useRef(new Set<string>());
   const queryParamsRef = useRef(queryParams);
   const hasMountedFiltersRef = useRef(false);
 
@@ -326,29 +573,44 @@ export const Quotations = memo(() => {
 
   const plasticTypeOptions = useMemo(
     () =>
-      ["ABS", "PP", "PC", "PA", "POM", "PBT", "TPU"].map((value) => ({
-        value,
-        label: value,
-      })),
-    [],
+      plastics.map((plastic) => {
+        const value =
+          plastic.material_name ||
+          plastic.plastic_type ||
+          plastic.material_code;
+        const label = [
+          plastic.material_code,
+          plastic.material_name,
+          plastic.plastic_type,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        return {
+          value,
+          label: label || value,
+        };
+      }),
+    [plastics],
   );
 
   const steelTypeOptions = useMemo(
     () =>
-      ["P20", "H13", "S136", "NAK80", "718", "738"].map((value) => ({
-        value,
-        label: value,
-      })),
-    [],
-  );
-
-  const projectOwnerOptions = useMemo(
-    () => [
-      { value: "internal", label: t("quotations.owner.internal") },
-      { value: "customer", label: t("quotations.owner.customer") },
-      { value: "project_manager", label: t("quotations.owner.projectManager") },
-    ],
-    [t],
+      steels.map((steel) => {
+        const value =
+          steel.material_name || steel.steel_type || steel.material_code;
+        const label = [
+          steel.material_code,
+          steel.material_name,
+          steel.steel_type,
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        return {
+          value,
+          label: label || value,
+        };
+      }),
+    [steels],
   );
 
   const selectedTemplate = useMemo(
@@ -360,11 +622,111 @@ export const Quotations = memo(() => {
     selectedTemplate?.template_data?.schema ||
     activeQuotation?.attributes?.template_schema_snapshot;
 
+  const defaultCalculatedLabels = useMemo<Record<string, string>>(
+    () => ({
+      mold_subtotal: t("quotations.calculated.moldSubtotal"),
+      material_subtotal: t("quotations.calculated.materialSubtotal"),
+      manufacture_subtotal: t("quotations.calculated.manufactureSubtotal"),
+      management_subtotal: t("quotations.calculated.managementSubtotal"),
+      before_tax_total: t("quotations.calculated.beforeTaxTotal"),
+      tax_amount: t("quotations.calculated.taxAmount"),
+      profit_amount: t("quotations.calculated.profitAmount"),
+      items_subtotal: t("quotations.calculated.customFeesSubtotal"),
+      final_quote: t("quotations.calculated.finalQuote"),
+    }),
+    [t],
+  );
+
+  const calculatedLabelById = useMemo(() => {
+    const labels = new Map(Object.entries(defaultCalculatedLabels));
+    (activeSchema?.formulas || []).forEach((formula) => {
+      labels.set(
+        formula.target_field_id,
+        formula.target_label ||
+          labels.get(formula.target_field_id) ||
+          formula.target_field_id,
+      );
+    });
+    return labels;
+  }, [activeSchema, defaultCalculatedLabels]);
+
+  const getCalculatedLabel = useCallback(
+    (key: string) => calculatedLabelById.get(key) || key,
+    [calculatedLabelById],
+  );
+
+  const buildAttachmentImageUrl = useCallback(
+    (attachment: QuotationAttachment) =>
+      buildImageSrc({
+        img: { url: attachment.file_url },
+        token: authToken || undefined,
+      }),
+    [authToken],
+  );
+
+  const getQuotationPreviewImage = useCallback(
+    (quotation: Quotation) =>
+      quotation.attributes?.attachments?.find(isImageAttachment) || null,
+    [],
+  );
+
+  useEffect(() => {
+    if (!quotationContextMenu) return undefined;
+
+    const closeMenu = () => setQuotationContextMenu(null);
+    const closeOnEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") closeMenu();
+    };
+
+    window.addEventListener("click", closeMenu);
+    window.addEventListener("resize", closeMenu);
+    window.addEventListener("scroll", closeMenu, true);
+    window.addEventListener("keydown", closeOnEscape);
+
+    return () => {
+      window.removeEventListener("click", closeMenu);
+      window.removeEventListener("resize", closeMenu);
+      window.removeEventListener("scroll", closeMenu, true);
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [quotationContextMenu]);
+
+  const clearPendingAttachments = useCallback(() => {
+    setPendingAttachments((current) => {
+      current.forEach((attachment) => {
+        if (attachment.previewUrl) {
+          URL.revokeObjectURL(attachment.previewUrl);
+          pendingAttachmentUrlsRef.current.delete(attachment.previewUrl);
+        }
+      });
+      return [];
+    });
+  }, []);
+
+  useEffect(
+    () => () => {
+      pendingAttachmentUrlsRef.current.forEach((url) =>
+        URL.revokeObjectURL(url),
+      );
+      pendingAttachmentUrlsRef.current.clear();
+    },
+    [],
+  );
+
   useEffect(() => {
     fetchQuotations(queryParams);
     fetchCustomers({ page: 1, size: 999 });
+    fetchPlastics({ page: 1, size: 999, is_active: true });
+    fetchSteels({ skip: 0, limit: 999, is_active: true });
     fetchTemplates({ page: 1, size: 100 });
-  }, [fetchCustomers, fetchQuotations, fetchTemplates, queryParams]);
+  }, [
+    fetchCustomers,
+    fetchPlastics,
+    fetchQuotations,
+    fetchSteels,
+    fetchTemplates,
+    queryParams,
+  ]);
 
   useEffect(() => {
     queryParamsRef.current = queryParams;
@@ -428,49 +790,55 @@ export const Quotations = memo(() => {
     value: QuotationFormState[K],
   ) => setFormState((current) => ({ ...current, [key]: value }));
 
-  const loadQuotation = useCallback(async (record: Quotation) => {
-    const full = await quotationService.getQuotation(record.id);
-    const quotation = (full as any).data || full;
-    const basicInfo = readBasicInfo(quotation.attributes);
-    setActiveQuotation(quotation);
-    setFormState({
-      ...emptyForm(),
-      customer_id: quotation.customer_id || "",
-      title: quotation.title || "",
-      quotation_number: quotation.quotation_number || "",
-      status: quotation.status || "draft",
-      currency: quotation.currency || "CNY",
-      quotation_type: quotation.quotation_type || "plastic_mold",
-      plastic_type: quotation.plastic_type || "",
-      steel_type: quotation.steel_type || "",
-      total: Number(quotation.total || 0),
-      notes: quotation.notes || "",
-      terms_and_conditions: quotation.terms_and_conditions || "",
-      template_id: quotation.attributes?.template_id || "",
-      field_values: quotation.attributes?.field_values || {},
-      items: quotation.items || [],
-      manual_total_override:
-        quotation.attributes?.manual_total_override || !quotation.attributes?.template_id,
-      manual_total_reason: quotation.attributes?.manual_total_reason || "",
-      mold_type: quotation.mold_type || "",
-      requirement_level: quotation.requirement_level || "",
-      mold_life_shots: quotation.mold_life_shots ?? null,
-      runner_type: quotation.runner_type || "",
-      gate_type: quotation.gate_type || "",
-      gate_count: quotation.gate_count ?? null,
-      hot_runner_type: quotation.hot_runner_type || "",
-      mold_cavity_count: basicInfo.mold_cavity_count ?? null,
-      project_owner: basicInfo.project_owner || "",
-      product_name: basicInfo.product_name || "",
-      delivery_date: basicInfo.delivery_date || "",
-    });
-    setWorkspaceTab("basic");
-    setWorkspaceMode("view");
-    setWorkspaceOpen(true);
-  }, []);
+  const loadQuotation = useCallback(
+    async (record: Quotation) => {
+      const full = await quotationService.getQuotation(record.id);
+      const quotation = (full as any).data || full;
+      const basicInfo = readBasicInfo(quotation.attributes);
+      clearPendingAttachments();
+      setActiveQuotation(quotation);
+      setFormState({
+        ...emptyForm(),
+        customer_id: quotation.customer_id || "",
+        title: quotation.title || "",
+        quotation_number: quotation.quotation_number || "",
+        status: quotation.status || "draft",
+        currency: quotation.currency || "CNY",
+        quotation_type: quotation.quotation_type || "plastic_mold",
+        plastic_type: quotation.plastic_type || "",
+        steel_type: quotation.steel_type || "",
+        total: Number(quotation.total || 0),
+        notes: quotation.notes || "",
+        terms_and_conditions: quotation.terms_and_conditions || "",
+        template_id: quotation.attributes?.template_id || "",
+        field_values: quotation.attributes?.field_values || {},
+        items: quotation.items || [],
+        manual_total_override:
+          quotation.attributes?.manual_total_override ||
+          !quotation.attributes?.template_id,
+        manual_total_reason: quotation.attributes?.manual_total_reason || "",
+        mold_type: quotation.mold_type || "",
+        requirement_level: quotation.requirement_level || "",
+        mold_life_shots: quotation.mold_life_shots ?? null,
+        runner_type: quotation.runner_type || "",
+        gate_type: quotation.gate_type || "",
+        gate_count: quotation.gate_count ?? null,
+        hot_runner_type: quotation.hot_runner_type || "",
+        mold_cavity_count: basicInfo.mold_cavity_count ?? null,
+        project_owner: basicInfo.project_owner || "",
+        product_name: basicInfo.product_name || "",
+        delivery_date: basicInfo.delivery_date || "",
+      });
+      setWorkspaceTab("basic");
+      setWorkspaceMode("view");
+      setWorkspaceOpen(true);
+    },
+    [clearPendingAttachments],
+  );
 
   const openCreate = () => {
     const template = templates[0];
+    clearPendingAttachments();
     setActiveQuotation(null);
     setWorkspaceMode("create");
     setWorkspaceTab("basic");
@@ -487,10 +855,12 @@ export const Quotations = memo(() => {
   };
 
   const closeWorkspace = () => {
+    clearPendingAttachments();
     setWorkspaceOpen(false);
     setActiveQuotation(null);
     setCalculation(null);
     setFormState(emptyForm());
+    setAttachmentPreview(null);
   };
 
   const saveQuotation = async (statusOverride?: string) => {
@@ -511,7 +881,6 @@ export const Quotations = memo(() => {
         ...(activeQuotation?.attributes || {}),
         basic_info: {
           mold_cavity_count: formState.mold_cavity_count,
-          project_owner: formState.project_owner,
           product_name: formState.product_name,
           delivery_date: formState.delivery_date,
         },
@@ -531,7 +900,12 @@ export const Quotations = memo(() => {
     if (activeQuotation && workspaceMode === "edit") {
       await updateQuotation({ ...payload, id: activeQuotation.id });
     } else {
-      await createQuotation(payload);
+      const createdQuotation = await createQuotation(payload);
+      if (createdQuotation?.id && pendingAttachments.length) {
+        for (const attachment of pendingAttachments) {
+          await uploadAttachment(createdQuotation.id, attachment.file);
+        }
+      }
     }
     closeWorkspace();
   };
@@ -562,14 +936,82 @@ export const Quotations = memo(() => {
     await handlers[action]?.();
   };
 
-  const hasRowActions = useCallback(
-    (record: Quotation) =>
-      canDelete ||
-      (canUpdate &&
-        ["draft", "pending", "approved", "rejected"].includes(record.status)) ||
-      (canApprove && record.status === "pending"),
-    [canApprove, canDelete, canUpdate],
+  const getQuotationContextActions = useCallback(
+    (record: Quotation): QuotationContextMenuAction[] => {
+      const actions: QuotationContextMenuAction[] = [
+        { key: "view", label: t("common.actions.view") },
+      ];
+
+      if (record.status === "draft" && canUpdate) {
+        actions.push({
+          key: "submit",
+          label: t("quotations.actions.submit"),
+        });
+      }
+      if (record.status === "pending" && canApprove) {
+        actions.push(
+          { key: "approve", label: t("quotations.actions.approve") },
+          { key: "reject", label: t("quotations.actions.reject") },
+        );
+      }
+      if (record.status === "approved" && canUpdate) {
+        actions.push({
+          key: "accept",
+          label: t("quotations.actions.accept"),
+        });
+      }
+      if (["pending", "approved"].includes(record.status) && canUpdate) {
+        actions.push({
+          key: "expire",
+          label: t("quotations.actions.expire"),
+        });
+      }
+      if (
+        !["accepted", "cancelled", "expired"].includes(record.status) &&
+        canUpdate
+      ) {
+        actions.push({
+          key: "cancel",
+          label: t("quotations.actions.cancel"),
+        });
+      }
+      if (canDelete) {
+        actions.push({
+          key: "delete",
+          label: t("common.actions.delete"),
+          tone: "danger",
+        });
+      }
+
+      return actions;
+    },
+    [canApprove, canDelete, canUpdate, t],
   );
+
+  const openQuotationContextMenu = (
+    event: MouseEvent<HTMLDivElement>,
+    quotation: Quotation,
+  ) => {
+    event.preventDefault();
+    const menuWidth = 180;
+    const menuHeight = 300;
+    setQuotationContextMenu({
+      quotation,
+      x: Math.max(8, Math.min(event.clientX, window.innerWidth - menuWidth)),
+      y: Math.max(8, Math.min(event.clientY, window.innerHeight - menuHeight)),
+    });
+  };
+
+  const runQuotationContextAction = async (action: string) => {
+    const quotation = quotationContextMenu?.quotation;
+    setQuotationContextMenu(null);
+    if (!quotation) return;
+    if (action === "view") {
+      await loadQuotation(quotation);
+      return;
+    }
+    await runStatusAction(quotation, action);
+  };
 
   const addItem = () => {
     updateForm("items", [
@@ -669,14 +1111,47 @@ export const Quotations = memo(() => {
     updateForm("manual_total_override", false);
   };
 
-  const uploadSelectedFile = async (file?: File) => {
-    if (!file || !activeQuotation) return;
-    await uploadAttachment(activeQuotation.id, file);
+  const uploadSelectedFiles = async (files?: FileList | File[]) => {
+    const selectedFiles = Array.from(files || []);
+    if (!selectedFiles.length || workspaceMode === "view") return;
+    if (!activeQuotation) {
+      const nextAttachments = selectedFiles.map((file) => {
+        const previewUrl = isImageFile(file)
+          ? URL.createObjectURL(file)
+          : undefined;
+        if (previewUrl) pendingAttachmentUrlsRef.current.add(previewUrl);
+        return {
+          id: crypto.randomUUID(),
+          file,
+          previewUrl,
+        };
+      });
+      setPendingAttachments((current) => [...current, ...nextAttachments]);
+      return;
+    }
+    for (const file of selectedFiles) {
+      await uploadAttachment(activeQuotation.id, file);
+    }
     await loadQuotation(activeQuotation);
   };
 
+  const removePendingAttachment = (attachmentId: string) => {
+    setPendingAttachments((current) =>
+      current.filter((attachment) => {
+        if (attachment.id !== attachmentId) return true;
+        if (attachment.previewUrl) {
+          URL.revokeObjectURL(attachment.previewUrl);
+          pendingAttachmentUrlsRef.current.delete(attachment.previewUrl);
+        }
+        return false;
+      }),
+    );
+  };
+
   const downloadAttachment = async (attachment: QuotationAttachment) => {
-    const result = await quotationService.downloadAttachment(attachment.file_url);
+    const result = await quotationService.downloadAttachment(
+      attachment.file_url,
+    );
     downloadBlob(result.blob, result.fileName || attachment.file_name);
   };
 
@@ -695,7 +1170,10 @@ export const Quotations = memo(() => {
         type: t("quotations.export.summary"),
         key: activeQuotation.quotation_number,
         label: activeQuotation.title,
-        value: formatMoney(formState.currency, calculation?.total ?? formState.total),
+        value: formatMoney(
+          formState.currency,
+          calculation?.total ?? formState.total,
+        ),
       },
       ...(activeSchema?.fields || []).map((field) => ({
         type: t("quotations.workspace.calculation"),
@@ -707,7 +1185,7 @@ export const Quotations = memo(() => {
         ([key, value]) => ({
           type: t("quotations.workspace.results"),
           key,
-          label: key,
+          label: getCalculatedLabel(key),
           value,
         }),
       ),
@@ -756,7 +1234,10 @@ export const Quotations = memo(() => {
     });
   };
 
-  const renderFieldInput = (field: QuotationTemplateField) => {
+  const renderFieldInput = (
+    field: QuotationTemplateField,
+    ariaLabel = field.label,
+  ) => {
     const value = formState.field_values[field.id];
     const setValue = (nextValue: string | number | null) =>
       updateForm("field_values", {
@@ -766,7 +1247,7 @@ export const Quotations = memo(() => {
     if (field.type === "select") {
       return (
         <UiSelect
-          ariaLabel={field.label}
+          ariaLabel={ariaLabel}
           value={value == null ? "" : String(value)}
           onChange={setValue}
           placeholder={field.label}
@@ -781,6 +1262,7 @@ export const Quotations = memo(() => {
     if (field.type === "textarea") {
       return (
         <UiTextarea
+          aria-label={ariaLabel}
           value={value == null ? "" : String(value)}
           onValueChange={setValue}
           isDisabled={workspaceMode === "view"}
@@ -789,6 +1271,7 @@ export const Quotations = memo(() => {
     }
     return (
       <UiInput
+        aria-label={ariaLabel}
         type={field.type === "number" ? "number" : "text"}
         value={value == null ? "" : String(value)}
         onValueChange={(next) =>
@@ -796,6 +1279,33 @@ export const Quotations = memo(() => {
         }
         isDisabled={workspaceMode === "view" || field.type === "readonly"}
       />
+    );
+  };
+
+  const calculationSections = buildCalculationSections(
+    activeSchema?.fields || [],
+  );
+  const visibleWorkspaceTab =
+    workspaceTab === "items"
+      ? "calculation"
+      : workspaceTab === "attachments"
+        ? "basic"
+        : workspaceTab === "terms"
+          ? "basic"
+          : workspaceTab;
+  const renderCalculationField = (
+    field: QuotationTemplateField,
+    cardTitle?: string,
+  ) => {
+    const label = getCalculationFieldLabel(field, cardTitle);
+    return (
+      <label key={field.id} className="quotation-calculation-field">
+        <span>{label}</span>
+        {renderFieldInput(
+          field,
+          cardTitle ? `${cardTitle}${label}` : field.label,
+        )}
+      </label>
     );
   };
 
@@ -861,11 +1371,12 @@ export const Quotations = memo(() => {
               >
                 <div className="quotation-list__header quotation-list__row">
                   <span>{t("quotations.columns.number")}</span>
+                  <span>{t("quotations.columns.image")}</span>
                   <span>{t("quotations.columns.title")}</span>
                   <span>{t("quotations.columns.customer")}</span>
+                  <span>{t("quotations.columns.creator")}</span>
                   <span>{t("quotations.columns.total")}</span>
                   <span>{t("quotations.columns.status")}</span>
-                  <span>{t("quotations.columns.actions")}</span>
                 </div>
                 <div className="quotation-list__body">
                   {isLoading ? (
@@ -877,108 +1388,122 @@ export const Quotations = memo(() => {
                       {t("quotations.empty.noData")}
                     </div>
                   ) : (
-                    quotations.map((record) => (
-                      <div key={record.id} className="quotation-list__row">
-                        <button
-                          type="button"
-                          className="quotation-record-number"
-                          onClick={() => void loadQuotation(record)}
+                    quotations.map((record) => {
+                      const previewImage = getQuotationPreviewImage(record);
+                      const previewImageUrl = previewImage
+                        ? buildAttachmentImageUrl(previewImage)
+                        : "";
+
+                      return (
+                        <div
+                          key={record.id}
+                          className={`quotation-list__row ${
+                            quotationContextMenu?.quotation.id === record.id
+                              ? "quotation-list__row--context-open"
+                              : ""
+                          }`}
+                          onDoubleClick={() => void loadQuotation(record)}
+                          onContextMenu={(event) =>
+                            openQuotationContextMenu(event, record)
+                          }
                         >
-                          {record.quotation_number}
-                        </button>
-                        <span className="quotation-list__text">
-                          {record.title || "-"}
-                        </span>
-                        <span className="quotation-list__text">
-                          {record.customer?.name || "-"}
-                        </span>
-                        <strong className="quotation-list__amount">
-                          {formatMoney(record.currency, record.total)}
-                        </strong>
-                        <UiStatusChip
-                          tone={statusTone(record.status)}
-                          className="quotation-status-chip"
-                        >
-                          {statusLabels[record.status] || record.status}
-                        </UiStatusChip>
-                        <div className="quotation-table__actions">
-                          <UiButton
-                            size="sm"
-                            radius="full"
-                            className="quotation-button quotation-button--row"
-                            onPress={() => void loadQuotation(record)}
-                          >
-                            {t("common.actions.view")}
-                          </UiButton>
-                          <Dropdown>
-                            <DropdownTrigger>
-                              <UiButton
-                                size="sm"
-                                radius="full"
-                                className="quotation-button quotation-button--row"
-                                isDisabled={!hasRowActions(record)}
+                          <span className="quotation-record-number">
+                            {record.quotation_number}
+                          </span>
+                          <span className="quotation-list__image-cell">
+                            {previewImage ? (
+                              <button
+                                type="button"
+                                className="quotation-list__thumbnail"
+                                aria-label={t("quotations.attachments.preview")}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  setAttachmentPreview({
+                                    src: previewImageUrl,
+                                    title: previewImage.file_name,
+                                  });
+                                }}
+                                onDoubleClick={(event) =>
+                                  event.stopPropagation()
+                                }
                               >
-                                {t("quotations.actions.more")}
-                              </UiButton>
-                            </DropdownTrigger>
-                            <DropdownMenu
-                              aria-label={t("quotations.actions.more")}
-                              onAction={(key) =>
-                                void runStatusAction(record, String(key))
-                              }
-                            >
-                              {record.status === "draft" && canUpdate ? (
-                                <DropdownItem key="submit">
-                                  {t("quotations.actions.submit")}
-                                </DropdownItem>
-                              ) : null}
-                              {record.status === "pending" && canApprove ? (
-                                <DropdownItem key="approve">
-                                  {t("quotations.actions.approve")}
-                                </DropdownItem>
-                              ) : null}
-                              {record.status === "pending" && canApprove ? (
-                                <DropdownItem key="reject">
-                                  {t("quotations.actions.reject")}
-                                </DropdownItem>
-                              ) : null}
-                              {record.status === "approved" && canUpdate ? (
-                                <DropdownItem key="accept">
-                                  {t("quotations.actions.accept")}
-                                </DropdownItem>
-                              ) : null}
-                              {["pending", "approved"].includes(record.status) &&
-                              canUpdate ? (
-                                <DropdownItem key="expire">
-                                  {t("quotations.actions.expire")}
-                                </DropdownItem>
-                              ) : null}
-                              {!["accepted", "cancelled", "expired"].includes(
-                                record.status,
-                              ) && canUpdate ? (
-                                <DropdownItem key="cancel">
-                                  {t("quotations.actions.cancel")}
-                                </DropdownItem>
-                              ) : null}
-                              {canDelete ? (
-                                <DropdownItem key="delete" className="text-danger">
-                                  {t("common.actions.delete")}
-                                </DropdownItem>
-                              ) : null}
-                            </DropdownMenu>
-                          </Dropdown>
+                                <img
+                                  src={previewImageUrl}
+                                  alt={previewImage.file_name}
+                                />
+                              </button>
+                            ) : (
+                              <span className="quotation-list__image-empty">
+                                -
+                              </span>
+                            )}
+                          </span>
+                          <span className="quotation-list__text">
+                            {record.title || "-"}
+                          </span>
+                          <span className="quotation-list__text">
+                            {record.customer?.name || "-"}
+                          </span>
+                          <span className="quotation-list__text">
+                            {getUserDisplayName(record.creator)}
+                          </span>
+                          <MoneyAmount
+                            className="quotation-list__amount"
+                            currency={record.currency}
+                            value={record.total}
+                          />
+                          <UiStatusChip
+                            tone={statusTone(record.status)}
+                            className="quotation-status-chip"
+                          >
+                            {statusLabels[record.status] || record.status}
+                          </UiStatusChip>
                         </div>
-                      </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
               </section>
+              {quotationContextMenu ? (
+                <div
+                  className="quotation-context-menu"
+                  style={{
+                    left: quotationContextMenu.x,
+                    top: quotationContextMenu.y,
+                  }}
+                  role="menu"
+                  onClick={(event) => event.stopPropagation()}
+                  onContextMenu={(event) => event.preventDefault()}
+                >
+                  {getQuotationContextActions(
+                    quotationContextMenu.quotation,
+                  ).map((action) => (
+                    <button
+                      key={action.key}
+                      type="button"
+                      className={`quotation-context-menu__item ${
+                        action.tone === "danger"
+                          ? "quotation-context-menu__item--danger"
+                          : ""
+                      }`}
+                      role="menuitem"
+                      onClick={() => void runQuotationContextAction(action.key)}
+                    >
+                      {action.label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
               <Pagination
                 className="quotation-page__pagination"
                 page={queryParams.page || 1}
                 total={Math.max(1, Math.ceil(count / (queryParams.size || 10)))}
                 onChange={(page) =>
-                  void fetchQuotations({ ...queryParams, page, size: queryParams.size || 10 })
+                  void fetchQuotations({
+                    ...queryParams,
+                    page,
+                    size: queryParams.size || 10,
+                  })
                 }
               />
             </>
@@ -1013,7 +1538,9 @@ export const Quotations = memo(() => {
                     ? t("quotations.workspace.editTitle")
                     : t("quotations.workspace.viewTitle")
               }
-              description={formState.quotation_number || formState.title || undefined}
+              description={
+                formState.quotation_number || formState.title || undefined
+              }
               onBack={closeWorkspace}
               backLabel={t("common.actions.back")}
               meta={
@@ -1040,13 +1567,6 @@ export const Quotations = memo(() => {
                       <span className="quotation-workspace__action-divider" />
                       <UiButton
                         radius="md"
-                        className="quotation-button quotation-button--outline"
-                        onPress={() => void saveQuotation("draft")}
-                      >
-                        {t("quotations.actions.saveDraft")}
-                      </UiButton>
-                      <UiButton
-                        radius="md"
                         variant="solid"
                         className="quotation-button quotation-button--primary"
                         onPress={() => void saveQuotation()}
@@ -1070,28 +1590,22 @@ export const Quotations = memo(() => {
             />
           </header>
           <div className="quotation-modal__body">
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              className="hidden"
+              onChange={(event) => {
+                void uploadSelectedFiles(event.target.files || undefined);
+                event.target.value = "";
+              }}
+            />
             <Tabs
-              selectedKey={workspaceTab}
+              selectedKey={visibleWorkspaceTab}
               onSelectionChange={(key) => setWorkspaceTab(String(key))}
               variant="underlined"
             >
               <Tab key="basic" title={t("quotations.workspace.basic")}>
-                <div className="quotation-basic-notices">
-                  <div className="quotation-basic-notice">
-                    <span className="quotation-basic-notice__icon">i</span>
-                    <span>
-                      {t("quotations.workspace.templateApplied", {
-                        name:
-                          selectedTemplate?.name ||
-                          t("quotations.workspace.template"),
-                      })}
-                    </span>
-                  </div>
-                  <div className="quotation-basic-notice quotation-basic-notice--success">
-                    <span className="quotation-basic-notice__icon">✓</span>
-                    <span>{t("quotations.workspace.autoNumberHint")}</span>
-                  </div>
-                </div>
                 <div className="quotation-basic-grid">
                   <label className="quotation-basic-field quotation-basic-field--required">
                     <span className="quotation-basic-field__label">
@@ -1196,7 +1710,9 @@ export const Quotations = memo(() => {
                     </span>
                     <UiInput
                       value={formState.product_name}
-                      onValueChange={(value) => updateForm("product_name", value)}
+                      onValueChange={(value) =>
+                        updateForm("product_name", value)
+                      }
                       placeholder={t("quotations.placeholders.productName")}
                       aria-label={t("quotations.fields.productName")}
                       isDisabled={workspaceMode === "view"}
@@ -1231,25 +1747,14 @@ export const Quotations = memo(() => {
                   </label>
                   <label className="quotation-basic-field">
                     <span className="quotation-basic-field__label">
-                      {t("quotations.fields.projectOwner")}
-                    </span>
-                    <UiSelect
-                      value={formState.project_owner}
-                      onChange={(value) => updateForm("project_owner", value)}
-                      placeholder={t("quotations.placeholders.projectOwner")}
-                      ariaLabel={t("quotations.fields.projectOwner")}
-                      isDisabled={workspaceMode === "view"}
-                      options={projectOwnerOptions}
-                    />
-                  </label>
-                  <label className="quotation-basic-field">
-                    <span className="quotation-basic-field__label">
                       {t("quotations.fields.deliveryDate")}
                     </span>
                     <UiInput
                       type="date"
                       value={formState.delivery_date}
-                      onValueChange={(value) => updateForm("delivery_date", value)}
+                      onValueChange={(value) =>
+                        updateForm("delivery_date", value)
+                      }
                       placeholder={t("quotations.placeholders.deliveryDate")}
                       aria-label={t("quotations.fields.deliveryDate")}
                       isDisabled={workspaceMode === "view"}
@@ -1273,169 +1778,372 @@ export const Quotations = memo(() => {
                       </span>
                     </span>
                   </label>
+                  <label className="quotation-basic-field quotation-basic-field--textarea quotation-basic-field--wide">
+                    <span className="quotation-basic-field__label">
+                      {t("quotations.fields.terms")}
+                    </span>
+                    <UiTextarea
+                      value={formState.terms_and_conditions}
+                      onValueChange={(value) =>
+                        updateForm("terms_and_conditions", value)
+                      }
+                      aria-label={t("quotations.fields.terms")}
+                      isDisabled={workspaceMode === "view"}
+                    />
+                  </label>
                 </div>
-              </Tab>
-              <Tab key="calculation" title={t("quotations.workspace.calculation")}>
-                <div className="quotation-calculation-grid">
-                  {(activeSchema?.fields || []).map((field) => (
-                    <label key={field.id} className="quotation-field">
-                      <span>
-                        {field.label}
-                        {field.unit ? ` (${field.unit})` : ""}
-                      </span>
-                      {renderFieldInput(field)}
-                    </label>
-                  ))}
-                </div>
-                <div className="quotation-results">
-                  {Object.entries(calculation?.attributes?.calculated || {}).map(
-                    ([key, value]) => (
-                      <div key={key}>
-                        <span>{key}</span>
-                        <strong>{formatMoney(formState.currency, Number(value))}</strong>
-                      </div>
-                    ),
-                  )}
-                </div>
-                <label className="quotation-field quotation-field--wide">
-                  <span>{t("quotations.fields.manualReason")}</span>
-                  <UiTextarea
-                    value={formState.manual_total_reason}
-                    onValueChange={(value) => updateForm("manual_total_reason", value)}
-                    isDisabled={!formState.manual_total_override || workspaceMode === "view"}
-                  />
-                </label>
-              </Tab>
-              <Tab key="items" title={t("quotations.workspace.items")}>
-                <div className="quotation-section-toolbar">
-                  {workspaceMode !== "view" ? (
-                    <UiButton onPress={addItem}>{t("quotations.actions.addItem")}</UiButton>
-                  ) : null}
-                </div>
-                <div className="quotation-items">
-                  {formState.items.map((item, index) => (
-                    <div key={item.id || index} className="quotation-item-row">
-                      <UiInput
-                        value={item.category || ""}
-                        onValueChange={(value) => updateItem(index, { category: value })}
-                        label={t("quotations.items.category")}
-                        isDisabled={workspaceMode === "view"}
-                      />
-                      <UiInput
-                        value={item.name || ""}
-                        onValueChange={(value) => updateItem(index, { name: value })}
-                        label={t("quotations.items.name")}
-                        isDisabled={workspaceMode === "view"}
-                      />
-                      <UiInput
-                        type="number"
-                        value={String(item.quantity)}
-                        onValueChange={(value) =>
-                          updateItem(index, { quantity: Number(value || 0) })
-                        }
-                        label={t("quotations.items.quantity")}
-                        isDisabled={workspaceMode === "view"}
-                      />
-                      <UiInput
-                        value={item.unit}
-                        onValueChange={(value) => updateItem(index, { unit: value })}
-                        label={t("quotations.items.unit")}
-                        isDisabled={workspaceMode === "view"}
-                      />
-                      <UiInput
-                        type="number"
-                        value={String(item.unit_price)}
-                        onValueChange={(value) =>
-                          updateItem(index, { unit_price: Number(value || 0) })
-                        }
-                        label={t("quotations.items.unitPrice")}
-                        isDisabled={workspaceMode === "view"}
-                      />
-                      <div className="quotation-item-row__total">
-                        {formatMoney(formState.currency, item.total_price)}
-                      </div>
-                      {workspaceMode !== "view" ? (
-                        <UiButton size="sm" onPress={() => removeItem(index)}>
-                          {t("common.actions.delete")}
-                        </UiButton>
-                      ) : null}
-                    </div>
-                  ))}
-                </div>
-              </Tab>
-              <Tab key="terms" title={t("quotations.workspace.terms")}>
-                <div className="quotation-form-stack">
-                  <UiTextarea
-                    value={formState.notes}
-                    onValueChange={(value) => updateForm("notes", value)}
-                    label={t("quotations.fields.notes")}
-                    isDisabled={workspaceMode === "view"}
-                  />
-                  <UiTextarea
-                    value={formState.terms_and_conditions}
-                    onValueChange={(value) =>
-                      updateForm("terms_and_conditions", value)
-                    }
-                    label={t("quotations.fields.terms")}
-                    isDisabled={workspaceMode === "view"}
-                  />
-                </div>
-              </Tab>
-              <Tab key="attachments" title={t("quotations.workspace.attachments")}>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  className="hidden"
-                  onChange={(event) => {
-                    const file = event.target.files?.[0];
-                    void uploadSelectedFile(file);
-                    event.target.value = "";
-                  }}
-                />
-                <div className="quotation-section-toolbar">
-                  {activeQuotation && workspaceMode !== "create" ? (
-                    <UiButton onPress={() => fileInputRef.current?.click()}>
-                      {t("quotations.actions.uploadAttachment")}
-                    </UiButton>
-                  ) : (
-                    <span>{t("quotations.empty.saveBeforeAttachment")}</span>
-                  )}
-                </div>
-                <div className="quotation-attachments">
-                  {(activeQuotation?.attributes?.attachments || []).map((attachment) => (
-                    <div key={attachment.id} className="quotation-attachment">
-                      <div>
-                        <strong>{attachment.file_name}</strong>
-                        <span>{Math.ceil(attachment.file_size / 1024)} KB</span>
-                      </div>
-                      <UiButton size="sm" onPress={() => void downloadAttachment(attachment)}>
-                        {t("common.actions.download")}
+                <section className="quotation-integrated-section quotation-integrated-section--attachments">
+                  <div className="quotation-section-toolbar">
+                    <strong>{t("quotations.workspace.attachments")}</strong>
+                    {workspaceMode !== "view" ? (
+                      <UiButton onPress={() => fileInputRef.current?.click()}>
+                        {t("quotations.actions.uploadAttachment")}
                       </UiButton>
-                      {workspaceMode !== "view" ? (
-                        <UiButton size="sm" onPress={() => void removeAttachment(attachment)}>
-                          {t("common.actions.delete")}
-                        </UiButton>
+                    ) : null}
+                  </div>
+                  <div className="quotation-attachments">
+                    {pendingAttachments.map((attachment) => {
+                      const isImage = Boolean(attachment.previewUrl);
+                      return (
+                        <div
+                          key={attachment.id}
+                          className="quotation-attachment quotation-attachment--pending"
+                        >
+                          <div className="quotation-attachment__info">
+                            {isImage ? (
+                              <button
+                                type="button"
+                                className="quotation-attachment__thumbnail"
+                                onClick={() =>
+                                  setAttachmentPreview({
+                                    src: attachment.previewUrl || "",
+                                    title: attachment.file.name,
+                                  })
+                                }
+                                aria-label={t("quotations.attachments.preview")}
+                              >
+                                <img
+                                  src={attachment.previewUrl}
+                                  alt={attachment.file.name}
+                                />
+                              </button>
+                            ) : (
+                              <span
+                                className="quotation-attachment__file-icon"
+                                aria-hidden="true"
+                              >
+                                {t("quotations.attachments.fileFallback")}
+                              </span>
+                            )}
+                            <div className="quotation-attachment__meta">
+                              <strong>{attachment.file.name}</strong>
+                              <span>
+                                {formatFileSize(attachment.file.size)} ·{" "}
+                                {t("quotations.attachments.pending")}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="quotation-attachment__actions">
+                            {isImage ? (
+                              <UiButton
+                                size="sm"
+                                onPress={() =>
+                                  setAttachmentPreview({
+                                    src: attachment.previewUrl || "",
+                                    title: attachment.file.name,
+                                  })
+                                }
+                              >
+                                {t("quotations.attachments.preview")}
+                              </UiButton>
+                            ) : null}
+                            <UiButton
+                              size="sm"
+                              onPress={() =>
+                                removePendingAttachment(attachment.id)
+                              }
+                            >
+                              {t("common.actions.delete")}
+                            </UiButton>
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {(activeQuotation?.attributes?.attachments || []).map(
+                      (attachment) => {
+                        const isImage = isImageAttachment(attachment);
+                        const imageUrl = isImage
+                          ? buildAttachmentImageUrl(attachment)
+                          : "";
+                        return (
+                          <div
+                            key={attachment.id}
+                            className="quotation-attachment"
+                          >
+                            <div className="quotation-attachment__info">
+                              {isImage ? (
+                                <button
+                                  type="button"
+                                  className="quotation-attachment__thumbnail"
+                                  onClick={() =>
+                                    setAttachmentPreview({
+                                      src: imageUrl,
+                                      title: attachment.file_name,
+                                    })
+                                  }
+                                  aria-label={t(
+                                    "quotations.attachments.preview",
+                                  )}
+                                >
+                                  <img
+                                    src={imageUrl}
+                                    alt={attachment.file_name}
+                                  />
+                                </button>
+                              ) : (
+                                <span
+                                  className="quotation-attachment__file-icon"
+                                  aria-hidden="true"
+                                >
+                                  {t("quotations.attachments.fileFallback")}
+                                </span>
+                              )}
+                              <div className="quotation-attachment__meta">
+                                <strong>{attachment.file_name}</strong>
+                                <span>
+                                  {formatFileSize(attachment.file_size)}
+                                </span>
+                              </div>
+                            </div>
+                            <div className="quotation-attachment__actions">
+                              {isImage ? (
+                                <UiButton
+                                  size="sm"
+                                  onPress={() =>
+                                    setAttachmentPreview({
+                                      src: imageUrl,
+                                      title: attachment.file_name,
+                                    })
+                                  }
+                                >
+                                  {t("quotations.attachments.preview")}
+                                </UiButton>
+                              ) : null}
+                              <UiButton
+                                size="sm"
+                                onPress={() =>
+                                  void downloadAttachment(attachment)
+                                }
+                              >
+                                {t("common.actions.download")}
+                              </UiButton>
+                              {workspaceMode !== "view" ? (
+                                <UiButton
+                                  size="sm"
+                                  onPress={() =>
+                                    void removeAttachment(attachment)
+                                  }
+                                >
+                                  {t("common.actions.delete")}
+                                </UiButton>
+                              ) : null}
+                            </div>
+                          </div>
+                        );
+                      },
+                    )}
+                  </div>
+                </section>
+              </Tab>
+              <Tab
+                key="calculation"
+                title={t("quotations.workspace.calculation")}
+              >
+                <div className="quotation-calculation-layout">
+                  {calculationSections.map((section) => (
+                    <section
+                      key={section.key}
+                      className={`quotation-calculation-section ${
+                        section.title
+                          ? ""
+                          : "quotation-calculation-section--untitled"
+                      }`}
+                    >
+                      {section.title ? (
+                        <div className="quotation-calculation-section__title">
+                          {section.title}
+                        </div>
                       ) : null}
+                      <div
+                        className={`quotation-calculation-section__grid quotation-calculation-section__grid--${
+                          section.variant || "compact"
+                        }`}
+                      >
+                        {section.cards.map((card) => (
+                          <div
+                            key={card.key}
+                            className={`quotation-calculation-card ${
+                              card.fields.length > 1
+                                ? "quotation-calculation-card--paired"
+                                : "quotation-calculation-card--single"
+                            }`}
+                          >
+                            {card.title && card.fields.length > 1 ? (
+                              <div className="quotation-calculation-card__title">
+                                {card.title}
+                              </div>
+                            ) : null}
+                            <div className="quotation-calculation-card__fields">
+                              {card.fields.map((field) =>
+                                renderCalculationField(field, card.title),
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  ))}
+                </div>
+                <section className="quotation-integrated-section quotation-integrated-section--items">
+                  <div className="quotation-section-toolbar">
+                    <strong>{t("quotations.workspace.items")}</strong>
+                    {workspaceMode !== "view" ? (
+                      <UiButton onPress={addItem}>
+                        {t("quotations.actions.addItem")}
+                      </UiButton>
+                    ) : null}
+                  </div>
+                  <div className="quotation-items">
+                    {formState.items.map((item, index) => (
+                      <div
+                        key={item.id || index}
+                        className="quotation-item-row"
+                      >
+                        <label className="quotation-item-field quotation-item-field--wide">
+                          <span>{t("quotations.items.category")}</span>
+                          <UiInput
+                            value={item.category || ""}
+                            onValueChange={(value) =>
+                              updateItem(index, { category: value })
+                            }
+                            aria-label={t("quotations.items.category")}
+                            isDisabled={workspaceMode === "view"}
+                          />
+                        </label>
+                        <label className="quotation-item-field quotation-item-field--wide">
+                          <span>{t("quotations.items.name")}</span>
+                          <UiInput
+                            value={item.name || ""}
+                            onValueChange={(value) =>
+                              updateItem(index, { name: value })
+                            }
+                            aria-label={t("quotations.items.name")}
+                            isDisabled={workspaceMode === "view"}
+                          />
+                        </label>
+                        <label className="quotation-item-field quotation-item-field--compact">
+                          <span>{t("quotations.items.quantity")}</span>
+                          <UiInput
+                            type="number"
+                            value={String(item.quantity)}
+                            onValueChange={(value) =>
+                              updateItem(index, {
+                                quantity: Number(value || 0),
+                              })
+                            }
+                            aria-label={t("quotations.items.quantity")}
+                            isDisabled={workspaceMode === "view"}
+                          />
+                        </label>
+                        <label className="quotation-item-field quotation-item-field--compact">
+                          <span>{t("quotations.items.unit")}</span>
+                          <UiInput
+                            value={item.unit}
+                            onValueChange={(value) =>
+                              updateItem(index, { unit: value })
+                            }
+                            aria-label={t("quotations.items.unit")}
+                            isDisabled={workspaceMode === "view"}
+                          />
+                        </label>
+                        <label className="quotation-item-field quotation-item-field--compact">
+                          <span>{t("quotations.items.unitPrice")}</span>
+                          <UiInput
+                            type="number"
+                            value={String(item.unit_price)}
+                            onValueChange={(value) =>
+                              updateItem(index, {
+                                unit_price: Number(value || 0),
+                              })
+                            }
+                            aria-label={t("quotations.items.unitPrice")}
+                            isDisabled={workspaceMode === "view"}
+                          />
+                        </label>
+                        <div className="quotation-item-row__total">
+                          <MoneyAmount
+                            currency={formState.currency}
+                            value={item.total_price}
+                          />
+                        </div>
+                        {workspaceMode !== "view" ? (
+                          <UiButton size="sm" onPress={() => removeItem(index)}>
+                            {t("common.actions.delete")}
+                          </UiButton>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                </section>
+                <div className="quotation-results">
+                  {Object.entries(
+                    calculation?.attributes?.calculated || {},
+                  ).map(([key, value]) => (
+                    <div key={key}>
+                      <span>{getCalculatedLabel(key)}</span>
+                      <strong>
+                        <MoneyAmount
+                          currency={formState.currency}
+                          value={Number(value)}
+                        />
+                      </strong>
                     </div>
                   ))}
                 </div>
               </Tab>
               <Tab key="history" title={t("quotations.workspace.history")}>
-                <div className="quotation-history">
+                <ol
+                  className="quotation-history"
+                  aria-label={t("quotations.workspace.history")}
+                >
                   {(activeQuotation?.history || []).map((entry) => (
-                    <div key={entry.id}>
-                      <strong>{entry.summary || entry.action}</strong>
-                      <span>{new Date(entry.created_at).toLocaleString()}</span>
-                    </div>
+                    <li key={entry.id} className="quotation-history__item">
+                      <span
+                        className="quotation-history__marker"
+                        aria-hidden="true"
+                      />
+                      <div className="quotation-history__content">
+                        <strong>{entry.summary || entry.action}</strong>
+                        <time dateTime={entry.created_at}>
+                          {new Date(entry.created_at).toLocaleString()}
+                        </time>
+                      </div>
+                    </li>
                   ))}
-                </div>
+                </ol>
               </Tab>
               <Tab key="export" title={t("quotations.workspace.export")}>
                 <div className="quotation-export-actions">
-                  <UiButton isDisabled={!activeQuotation} onPress={() => void exportPdf()}>
+                  <UiButton
+                    isDisabled={!activeQuotation}
+                    onPress={() => void exportPdf()}
+                  >
                     {t("quotations.actions.exportPdf")}
                   </UiButton>
-                  <UiButton isDisabled={!activeQuotation} onPress={() => void exportExcel()}>
+                  <UiButton
+                    isDisabled={!activeQuotation}
+                    onPress={() => void exportExcel()}
+                  >
                     {t("quotations.actions.exportExcel")}
                   </UiButton>
                 </div>
@@ -1444,7 +2152,10 @@ export const Quotations = memo(() => {
           </div>
           <footer className="quotation-workspace__footer">
             <div className="quotation-workspace__footer-total">
-              <span className="quotation-workspace__footer-icon" aria-hidden="true">
+              <span
+                className="quotation-workspace__footer-icon"
+                aria-hidden="true"
+              >
                 <svg viewBox="0 0 24 24">
                   <path d="M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" />
                   <path d="M8 7h8M8 11h3M13 11h3M8 15h3M13 15h3" />
@@ -1452,12 +2163,36 @@ export const Quotations = memo(() => {
               </span>
               <span>{t("quotations.workspace.total")}</span>
               <strong>
-                {formatMoney(formState.currency, calculation?.total ?? formState.total)}
+                <MoneyAmount
+                  className="quotation-money--footer"
+                  currency={formState.currency}
+                  value={calculation?.total ?? formState.total}
+                />
               </strong>
             </div>
           </footer>
         </section>
       ) : null}
+
+      <Modal
+        isOpen={Boolean(attachmentPreview)}
+        onOpenChange={(open) => {
+          if (!open) setAttachmentPreview(null);
+        }}
+        size="5xl"
+        scrollBehavior="inside"
+      >
+        <ModalContent className="quotation-modal quotation-attachment-preview">
+          <ModalHeader>
+            {attachmentPreview?.title || t("quotations.attachments.preview")}
+          </ModalHeader>
+          <ModalBody className="quotation-attachment-preview__body">
+            {attachmentPreview ? (
+              <img src={attachmentPreview.src} alt={attachmentPreview.title} />
+            ) : null}
+          </ModalBody>
+        </ModalContent>
+      </Modal>
 
       <Modal
         isOpen={templateOpen}
@@ -1494,8 +2229,14 @@ export const Quotations = memo(() => {
                 placeholder={t("quotations.template.scope")}
                 isDisabled={Boolean(editingTemplate?.is_system)}
                 options={[
-                  { value: "tenant_shared", label: t("quotations.template.shared") },
-                  { value: "user_only", label: t("quotations.template.private") },
+                  {
+                    value: "tenant_shared",
+                    label: t("quotations.template.shared"),
+                  },
+                  {
+                    value: "user_only",
+                    label: t("quotations.template.private"),
+                  },
                 ]}
               />
               <UiTextarea
@@ -1548,7 +2289,9 @@ export const Quotations = memo(() => {
                   ...current,
                   schema: {
                     ...current.schema,
-                    fields: current.schema.fields.filter((_, itemIndex) => itemIndex !== index),
+                    fields: current.schema.fields.filter(
+                      (_, itemIndex) => itemIndex !== index,
+                    ),
                   },
                 }))
               }
@@ -1576,13 +2319,17 @@ export const Quotations = memo(() => {
                   ...current,
                   schema: {
                     ...current.schema,
-                    formulas: current.schema.formulas.filter((_, itemIndex) => itemIndex !== index),
+                    formulas: current.schema.formulas.filter(
+                      (_, itemIndex) => itemIndex !== index,
+                    ),
                   },
                 }))
               }
             />
             {templateValidation ? (
-              <div className="quotation-template-validation">{templateValidation}</div>
+              <div className="quotation-template-validation">
+                {templateValidation}
+              </div>
             ) : null}
           </ModalBody>
           <ModalFooter>
@@ -1740,7 +2487,10 @@ function TemplateBuilder({
   schema: QuotationTemplateSchema;
   isReadonly: boolean;
   onAddField: () => void;
-  onUpdateField: (index: number, patch: Partial<QuotationTemplateField>) => void;
+  onUpdateField: (
+    index: number,
+    patch: Partial<QuotationTemplateField>,
+  ) => void;
   onRemoveField: (index: number) => void;
   onAddFormula: () => void;
   onUpdateFormula: (index: number, patch: Partial<QuotationFormula>) => void;
@@ -1772,7 +2522,10 @@ function TemplateBuilder({
             <span>{t("quotations.columns.actions")}</span>
           </div>
           {schema.fields.map((field, index) => (
-            <div key={`${field.id}-${index}`} className="quotation-template-row">
+            <div
+              key={`${field.id}-${index}`}
+              className="quotation-template-row"
+            >
               <UiInput
                 value={field.id}
                 onValueChange={(value) => onUpdateField(index, { id: value })}
@@ -1782,7 +2535,9 @@ function TemplateBuilder({
               />
               <UiInput
                 value={field.label}
-                onValueChange={(value) => onUpdateField(index, { label: value })}
+                onValueChange={(value) =>
+                  onUpdateField(index, { label: value })
+                }
                 aria-label={t("quotations.template.fieldLabel")}
                 placeholder={t("quotations.template.fieldLabel")}
                 isDisabled={isReadonly}
@@ -1797,13 +2552,19 @@ function TemplateBuilder({
                 ariaLabel={t("quotations.template.fieldType")}
                 placeholder={t("quotations.template.fieldType")}
                 isDisabled={isReadonly}
-                options={["text", "number", "select", "textarea", "readonly"].map(
-                  (value) => ({ value, label: value }),
-                )}
+                options={[
+                  "text",
+                  "number",
+                  "select",
+                  "textarea",
+                  "readonly",
+                ].map((value) => ({ value, label: value }))}
               />
               <UiInput
                 value={field.group || ""}
-                onValueChange={(value) => onUpdateField(index, { group: value })}
+                onValueChange={(value) =>
+                  onUpdateField(index, { group: value })
+                }
                 aria-label={t("quotations.template.group")}
                 placeholder={t("quotations.template.group")}
                 isDisabled={isReadonly}

@@ -65,6 +65,13 @@ export interface Quotation {
   gate_type?: string | null;
   gate_count?: number | null;
   hot_runner_type?: string | null;
+  created_by_id?: string | null;
+  creator?: {
+    id: string;
+    username?: string | null;
+    nickname?: string | null;
+    employee_id?: string | null;
+  } | null;
   created_at: string;
   updated_at: string;
 }
@@ -335,7 +342,8 @@ export const DEFAULT_PLASTIC_MOLD_TEMPLATE: QuotationTemplateData = {
         id: "f7",
         target_field_id: "final_quote",
         target_label: "最终报价",
-        expression: "before_tax_total + tax_amount + profit_amount",
+        expression:
+          "before_tax_total + tax_amount + profit_amount + items_subtotal",
         precision: 2,
       },
     ],

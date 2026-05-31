@@ -42,7 +42,7 @@ interface QuotationsState {
   calculateQuotation: (
     data: QuotationCalculateRequest,
   ) => Promise<QuotationCalculateResponse>;
-  createQuotation: (data: CreateQuotationRequest) => Promise<void>;
+  createQuotation: (data: CreateQuotationRequest) => Promise<Quotation>;
   updateQuotation: (data: UpdateQuotationRequest) => Promise<void>;
   deleteQuotation: (id: string) => Promise<void>;
   submitQuotation: (id: string) => Promise<void>;
@@ -193,9 +193,10 @@ export const useQuotationsStore = create<QuotationsState>()(
         createQuotation: async (data: CreateQuotationRequest) => {
           set({ isLoading: true });
           try {
-            await quotationService.createQuotation(data);
+            const response = await quotationService.createQuotation(data);
             message.success("报价单创建成功");
             await get().fetchQuotations(get().queryParams);
+            return response.data;
           } catch (error: any) {
             const errorMessage =
               error.response?.data?.message || "Failed to create quotation";

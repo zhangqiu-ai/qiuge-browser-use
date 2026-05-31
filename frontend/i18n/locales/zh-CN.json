@@ -1937,8 +1937,10 @@
     },
     "columns": {
       "number": "报价单号",
+      "image": "图片",
       "title": "标题",
       "customer": "客户",
+      "creator": "创建者",
       "total": "总金额",
       "status": "状态",
       "actions": "操作"
@@ -1963,7 +1965,7 @@
       "cancel": "取消报价",
       "saveDraft": "保存草稿",
       "saveQuotation": "保存报价",
-      "addItem": "添加明细",
+      "addItem": "添加费用",
       "uploadAttachment": "上传附件",
       "exportPdf": "打印 / PDF",
       "exportExcel": "导出 Excel"
@@ -2024,7 +2026,7 @@
       "basic": "基本信息",
       "calculation": "报价测算",
       "results": "计算结果",
-      "items": "报价明细",
+      "items": "自定义费用",
       "terms": "条款",
       "attachments": "附件",
       "history": "历史",
@@ -2032,13 +2034,29 @@
       "templateApplied": "模板已应用：{{name}}",
       "autoNumberHint": "自动编号将根据规则生成报价单号"
     },
+    "calculated": {
+      "moldSubtotal": "模具小计",
+      "materialSubtotal": "模具费用小计",
+      "manufactureSubtotal": "制造费用小计",
+      "managementSubtotal": "管理费用小计",
+      "beforeTaxTotal": "税前小计",
+      "taxAmount": "税金",
+      "profitAmount": "利润",
+      "customFeesSubtotal": "自定义费用小计",
+      "finalQuote": "最终报价"
+    },
     "items": {
-      "category": "分类",
-      "name": "名称",
+      "category": "费用类型",
+      "name": "费用名称",
       "quantity": "数量",
       "unit": "单位",
       "unitPrice": "单价",
       "total": "小计"
+    },
+    "attachments": {
+      "pending": "保存后上传",
+      "preview": "查看大图",
+      "fileFallback": "文件"
     },
     "template": {
       "create": "新建模板",

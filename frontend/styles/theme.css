@@ -76,8 +76,8 @@ body {
   width: 40px;
   min-width: 40px;
   height: 40px;
-  border: 1px solid var(--border-default);
-  background: var(--surface-1);
+  border: 0;
+  background: transparent;
   color: var(--text-primary);
   box-shadow: none;
 }
@@ -122,7 +122,7 @@ body {
   justify-content: flex-end;
 }
 
-@media (max-width: 900px) {
+@media (width <= 900px) {
   .ui-page-header {
     grid-template-columns: 1fr;
   }
@@ -2144,6 +2144,11 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 .theme-shell-content--tools {
   min-height: 0;
   padding: 6px 8px 8px !important;
+}
+
+.theme-shell-content--quotations {
+  padding: 6px !important;
+  scrollbar-gutter: stable;
 }
 
 .theme-shell-content--tools > .transition-opacity,
@@ -11547,7 +11552,8 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   justify-content: space-between;
   gap: 12px;
   padding: 14px;
-  border-bottom: 1px solid color-mix(in srgb, var(--border-default) 64%, transparent);
+  border-bottom: 1px solid
+    color-mix(in srgb, var(--border-default) 64%, transparent);
 }
 
 .tools-proto-sync__tasks-header h3,
@@ -11903,6 +11909,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 
 .tools-proto-sync-history {
   display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
@@ -12058,7 +12065,8 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   gap: 14px;
   min-height: 46px;
   padding: 10px 16px;
-  border-bottom: 1px solid color-mix(in srgb, var(--border-default) 64%, transparent);
+  border-bottom: 1px solid
+    color-mix(in srgb, var(--border-default) 64%, transparent);
 }
 
 .tools-proto-sync-compare-shell__header h3 {
@@ -12105,13 +12113,25 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   border-bottom-style: dashed;
 }
 
-.tools-proto-sync-preview-panel .tools-proto-table tbody tr.is-sync-upload:not(.is-missing) .tools-proto-table__cell-text,
-.tools-proto-sync-preview-panel .tools-proto-table tbody tr.is-sync-download:not(.is-missing) .tools-proto-table__cell-text {
+.tools-proto-sync-preview-panel
+  .tools-proto-table
+  tbody
+  tr.is-sync-upload:not(.is-missing)
+  .tools-proto-table__cell-text,
+.tools-proto-sync-preview-panel
+  .tools-proto-table
+  tbody
+  tr.is-sync-download:not(.is-missing)
+  .tools-proto-table__cell-text {
   color: color-mix(in srgb, var(--success) 82%, var(--text-primary));
   font-weight: 700;
 }
 
-.tools-proto-sync-preview-panel .tools-proto-table tbody tr.is-sync-conflict .tools-proto-table__cell-text {
+.tools-proto-sync-preview-panel
+  .tools-proto-table
+  tbody
+  tr.is-sync-conflict
+  .tools-proto-table__cell-text {
   color: color-mix(in srgb, var(--danger) 88%, var(--text-primary));
   font-weight: 700;
 }
@@ -12134,7 +12154,8 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   justify-content: space-between;
   gap: 12px;
   padding: 10px 12px;
-  border-bottom: 1px solid color-mix(in srgb, var(--border-default) 62%, transparent);
+  border-bottom: 1px solid
+    color-mix(in srgb, var(--border-default) 62%, transparent);
 }
 
 .tools-proto-sync-file-panel__header div {
@@ -12180,7 +12201,8 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 .tools-proto-sync-file-panel__table td {
   height: 52px;
   padding: 0 12px;
-  border-bottom: 1px solid color-mix(in srgb, var(--border-default) 52%, transparent);
+  border-bottom: 1px solid
+    color-mix(in srgb, var(--border-default) 52%, transparent);
   overflow: hidden;
   color: var(--text-secondary);
   font-size: 12px;
@@ -12239,7 +12261,8 @@ tr.is-missing .tools-proto-sync-file-name strong {
   justify-content: center;
   gap: 4px;
   padding: 0 8px;
-  border-bottom: 1px solid color-mix(in srgb, var(--border-default) 52%, transparent);
+  border-bottom: 1px solid
+    color-mix(in srgb, var(--border-default) 52%, transparent);
   color: var(--text-secondary);
   text-align: center;
 }
@@ -12324,10 +12347,6 @@ tr.is-missing .tools-proto-sync-file-name strong {
   gap: 6px;
 }
 
-.tools-proto-sync-history {
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-}
-
 .tools-proto-sync-history-dock {
   min-height: 0;
   border: 1px solid color-mix(in srgb, var(--border-default) 74%, transparent);
@@ -12342,7 +12361,8 @@ tr.is-missing .tools-proto-sync-file-name strong {
 
 .tools-proto-sync-history-dock .tools-proto-sync__history {
   max-height: 180px;
-  border-top: 1px solid color-mix(in srgb, var(--border-default) 58%, transparent);
+  border-top: 1px solid
+    color-mix(in srgb, var(--border-default) 58%, transparent);
 }
 
 .tools-proto-smb-auth {

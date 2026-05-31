@@ -276,7 +276,9 @@ export const UiPageHeader = ({
       {onBack ? (
         <UiButton
           isIconOnly
-          aria-label={backLabel || (typeof title === "string" ? title : undefined)}
+          aria-label={
+            backLabel || (typeof title === "string" ? title : undefined)
+          }
           radius="full"
           className="ui-page-header__back"
           onPress={onBack}
@@ -287,7 +289,7 @@ export const UiPageHeader = ({
             className="ui-page-header__back-icon"
           >
             <path
-              d="M15 6L9 12l6 6"
+              d="M19 12H5m7-7-7 7 7 7"
               fill="none"
               stroke="currentColor"
               strokeLinecap="round"
