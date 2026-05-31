@@ -1,10 +1,12 @@
 import {
   DEFAULT_PLASTIC_MOLD_TEMPLATE,
+  QuotationCalculatePreviewRequest,
   QuotationTemplateCreate,
   QuotationTemplateQuery,
   QuotationTemplateUpdate,
   QuotationTemplateValidationResult,
 } from "../models/quotation";
+import { evaluateQuotationFormulas } from "./quotationFormulaEngine";
 import { QuotationTemplateValidationService } from "./quotationTemplateValidationService";
 
 const MODULE_TYPE = "quotation";
@@ -35,6 +37,31 @@ export class QuotationTemplateService {
 
   validateTemplateSchema(schema: any): QuotationTemplateValidationResult {
     return this.validationService.validateSchema(schema);
+  }
+
+  async calculatePreview(
+    payload: QuotationCalculatePreviewRequest,
+    currentUserId?: string,
+  ) {
+    const template = await this.getOne(payload.template_id, currentUserId);
+    if (!template) throw new Error("模板不存在");
+    const schema = template.template_data?.schema;
+    const itemSubtotal = (payload.items || []).reduce(
+      (sum, item) => sum + Number(item.total_price || 0),
+      0,
+    );
+    const result = evaluateQuotationFormulas({
+      schema,
+      fieldValues: payload.field_values || {},
+      itemSubtotal,
+    });
+    return {
+      template_id: template.id,
+      total_field_id: schema.total_field_id,
+      total: result.calculated[schema.total_field_id] ?? itemSubtotal,
+      calculated: result.calculated,
+      errors: result.errors,
+    };
   }
 
   async ensureSystemDefaultTemplate(): Promise<void> {

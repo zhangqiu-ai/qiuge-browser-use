@@ -19,7 +19,7 @@
 - `updateTaskStatusDraft`：生成任务状态变更草稿，权限 `job_task:update`，模块 `regular_tasks`，风险 `write-draft`。
 - `addTaskNoteDraft`：生成任务备注草稿，权限 `job_task:update`，模块 `regular_tasks`，风险 `write-draft`。
 - `createFollowUpReminderDraft`：生成跟进提醒草稿，权限 `recurring_task:create`，模块 `recurring_tasks`，风险 `write-draft`。
-- `generateQuotationDraft`：生成报价说明或报价草稿内容，权限 `mold:quotation:create`，模块 `quotations_management`，风险 `write-draft`。
+- `generateQuotationDraft`：生成报价说明、条款、字段建议和明细建议，权限 `mold:quotation:create`，模块 `quotations_management`，风险 `write-draft`。金额、公式和明细只作为建议返回，必须由用户在报价工作台确认后才会写入正式报价单。
 
 ## 执行边界
 

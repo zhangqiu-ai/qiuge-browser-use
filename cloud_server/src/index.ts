@@ -18,6 +18,7 @@ import {
   MANAGED_PROVIDER_KEY_ENVIRONMENTS,
   MANAGED_PROVIDER_KEY_ROTATION_STATES,
   type ManagedProviderCatalogEntry,
+  type ManagedProviderCapability,
 } from "../../shared/ai/providers";
 import {
   DAILY_QUOTA_BUCKETS,
@@ -2391,6 +2392,7 @@ async function routeAdminSubscriptions(
 
 const textCapabilityAliases = new Set(["text", "chat", "translation"]);
 const imageCapabilityAliases = new Set(["image"]);
+const visionCapabilityAliases = new Set(["vision", "multimodal"]);
 const validProviderPlanKeys = new Set<string>(
   subscriptionPlans.map((plan) => plan.planKey),
 );
@@ -2439,6 +2441,9 @@ function validateProviderKeyFields(
     if (imageCapabilityAliases.has(capability)) {
       return !providerCapabilities.has("image");
     }
+    if (visionCapabilityAliases.has(capability)) {
+      return !providerCapabilities.has("vision");
+    }
     return true;
   });
   if (invalidCapabilities.length) {
@@ -2461,6 +2466,35 @@ function validateProviderKeyFields(
   }
 
   return null;
+}
+
+function managedProviderSupportsCapability(
+  provider: ManagedProviderCatalogEntry,
+  capability: string,
+): boolean {
+  if (!capability) return true;
+  if (capability === "vision" || capability === "multimodal") {
+    return provider.capabilities.includes("vision");
+  }
+  if (capability === "image") return provider.capabilities.includes("image");
+  if (
+    capability === "text" ||
+    capability === "chat" ||
+    capability === "translation" ||
+    capability === "tool-call"
+  ) {
+    return provider.capabilities.includes("text");
+  }
+  return provider.capabilities.includes(
+    capability as ManagedProviderCapability,
+  );
+}
+
+function managedProviderModelsForCapability(
+  provider: ManagedProviderCatalogEntry,
+  capability: string,
+): string[] {
+  return capability === "image" ? provider.imageModels : provider.textModels;
 }
 
 async function routeProviderKeys(
@@ -2848,22 +2882,43 @@ async function routeCredentialLease(
         .all<ProviderKeyRow>();
   const model = String(input.model || "");
   const capability = String(input.capability || "");
+  const normalizedCapability = capability === "tool-call" ? "chat" : capability;
   const planKey = subscription?.plan_key || "";
   const capabilityAliases =
-    capability === "translation"
-      ? ["translation", "chat", "text"]
-      : capability === "chat"
-        ? ["chat", "text"]
-        : capability
-          ? [capability]
-          : [];
+    normalizedCapability === "vision" || normalizedCapability === "multimodal"
+      ? ["vision", "multimodal", "chat", "text"]
+      : normalizedCapability === "translation"
+        ? ["translation", "chat", "text"]
+        : normalizedCapability === "chat"
+          ? ["chat", "text"]
+          : normalizedCapability
+            ? [normalizedCapability]
+            : [];
   const selected = (rows.results || []).find((row) => {
+    const providerDefinition = MANAGED_PROVIDER_CATALOG_BY_ID[row.provider_id];
+    if (
+      !providerDefinition ||
+      !managedProviderSupportsCapability(
+        providerDefinition,
+        normalizedCapability,
+      )
+    ) {
+      return false;
+    }
     const plans = parseJson<string[]>(row.plan_keys, []);
     const models = parseJson<string[]>(row.allowed_models, []);
     const capabilities = parseJson<string[]>(row.capabilities, []);
+    const providerModels = managedProviderModelsForCapability(
+      providerDefinition,
+      normalizedCapability,
+    );
     return (
       (plans.length === 0 || plans.includes(planKey)) &&
+      (!model || providerModels.includes(model)) &&
       (!model || models.length === 0 || models.includes(model)) &&
+      (model ||
+        models.length === 0 ||
+        models.some((item) => providerModels.includes(item))) &&
       (capabilityAliases.length === 0 ||
         capabilities.length === 0 ||
         capabilities.some((item) => capabilityAliases.includes(item)))
@@ -2896,15 +2951,15 @@ async function routeCredentialLease(
       "Provider route is not configured for managed general AI.",
     );
   }
-  const defaultModels =
-    capability === "image"
-      ? providerDefinition.imageModels
-      : providerDefinition.textModels;
+  const defaultModels = managedProviderModelsForCapability(
+    providerDefinition,
+    normalizedCapability,
+  );
   const selectedModel =
     model ||
     allowedModels.find((item) => defaultModels.includes(item)) ||
-    allowedModels[0] ||
     defaultModels[0] ||
+    allowedModels[0] ||
     "";
   if (!selectedModel) {
     return fail(
@@ -2918,7 +2973,7 @@ async function routeCredentialLease(
     monthlyLimit: selected.monthly_limit,
     leaseTtlSeconds: ttl,
   };
-  const quotaKey = getAiCapabilityQuotaKey(capability);
+  const quotaKey = getAiCapabilityQuotaKey(normalizedCapability);
   const leaseQuotaHint = {
     ...quotaHint,
     dailyQuotaKey: quotaKey,
@@ -2931,7 +2986,7 @@ async function routeCredentialLease(
       auth.account.id,
       selected.id,
       selected.provider_id,
-      capability || "chat",
+      normalizedCapability || "chat",
       expiresAt,
       jsonText(allowedModels),
       jsonText(capabilities),

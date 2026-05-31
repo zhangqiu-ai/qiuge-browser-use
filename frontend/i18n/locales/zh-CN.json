@@ -30,7 +30,7 @@
     "regular-tasks": "常规任务",
     "recurring-tasks": "循环任务",
     "ai-assistant": "AI 助手",
-    "ai-assistant-chat": "AI 聊天",
+    "ai-assistant-chat": "AI 对话",
     "ai-assistant-images": "图片",
     "ai-assistant-translation": "智能翻译",
     "discover": "发现",
@@ -293,7 +293,7 @@
           "automations": "自动化"
         },
         "modeSwitch": {
-          "aiAssistant": "AI 聊天",
+          "aiAssistant": "AI 对话",
           "translationAgent": "智能翻译"
         },
         "groups": {
@@ -702,6 +702,7 @@
       "removeAttachment": "移除附件",
       "providerRequired": "请选择可用模型",
       "imageProviderRequired": "当前 Provider 不支持图片生成",
+      "visionProviderRequired": "请启用支持图片理解的 AI 模型后再发送图片",
       "apiKeyRequired": "请先在设置中配置 API Key",
       "copied": "已复制",
       "copyFailed": "复制失败",
@@ -926,6 +927,128 @@
         "goToParent": "返回上级目录",
         "closeSync": "关闭同步"
       },
+      "sync": {
+        "title": "同步助手",
+        "tasksTitle": "同步任务",
+        "tasksCount": "{{count}} 个任务",
+        "configTitle": "任务配置",
+        "configSaved": "已保存任务",
+        "configNew": "新建任务",
+        "scanTitle": "同步预览",
+        "historyTitle": "同步历史",
+        "historyHint": "仅保留最近记录",
+        "defaultTaskName": "{{site}} 同步",
+        "actions": {
+          "newTask": "新建任务",
+          "scan": "扫描",
+          "run": "执行同步",
+          "deleteTask": "删除任务",
+          "manageTasks": "任务设置",
+          "upload": "上传",
+          "download": "下载",
+          "delete-local": "删除本地",
+          "delete-remote": "删除远端",
+          "conflict": "冲突",
+          "skip": "跳过"
+        },
+        "status": {
+          "enabled": "定时启用",
+          "disabled": "定时关闭"
+        },
+        "directions": {
+          "bidirectional": "双向同步",
+          "local-to-remote": "本地到远端",
+          "remote-to-local": "远端到本地"
+        },
+        "fields": {
+          "name": "任务名称",
+          "site": "同步站点",
+          "localPath": "本地根目录",
+          "remotePath": "远端根目录",
+          "direction": "同步方向",
+          "schedule": "定时策略",
+          "interval": "间隔分钟",
+          "enabled": "启用定时同步",
+          "disabled": "关闭定时同步",
+          "syncDeletes": "同步删除"
+        },
+        "placeholders": {
+          "name": "例如 设计部资料同步",
+          "site": "选择一个已保存站点"
+        },
+        "schedule": {
+          "15m": "每 15 分钟",
+          "30m": "每 30 分钟",
+          "60m": "每小时",
+          "180m": "每 3 小时",
+          "360m": "每 6 小时",
+          "custom": "自定义"
+        },
+        "empty": {
+          "noTaskTitle": "先创建一个同步任务",
+          "noTaskDescription": "同步助手需要先保存任务配置，再扫描本地与远端差异并执行同步。",
+          "tasks": "暂无同步任务",
+          "scan": "保存任务后可先扫描差异",
+          "noChanges": "本地与远端暂无差异",
+          "history": "暂无同步历史"
+        },
+        "compare": {
+          "local": "本地文件",
+          "action": "差异动作",
+          "remote": "远端文件",
+          "missing": "不存在"
+        },
+        "messages": {
+          "selectSite": "请先选择同步站点",
+          "pathsRequired": "请填写本地与远端根目录",
+          "saved": "同步任务已保存",
+          "deleted": "同步任务已删除",
+          "deleteFailed": "删除同步任务失败：{{message}}",
+          "scanCompleted": "扫描完成",
+          "scanFailed": "扫描失败：{{message}}",
+          "runQueued": "同步已加入传输队列",
+          "runCompleted": "同步执行完成",
+          "runFailed": "同步执行失败",
+          "runFailedWithMessage": "同步失败：{{message}}"
+        },
+        "runStatus": {
+          "completed": "已完成",
+          "partial": "部分完成",
+          "failed": "失败",
+          "skipped": "已跳过"
+        },
+        "triggers": {
+          "manual": "手动",
+          "schedule": "定时",
+          "startup": "启动补跑"
+        },
+        "metadata": {
+          "never": "暂无",
+          "nextRun": "下次：{{time}}",
+          "lastScanLabel": "上次扫描",
+          "lastRunLabel": "上次执行",
+          "nextRunLabel": "下次执行"
+        },
+        "manager": {
+          "title": "同步任务设置",
+          "description": "选择、编辑或删除已保存的同步任务。"
+        },
+        "editor": {
+          "createTitle": "新建同步任务",
+          "editTitle": "编辑同步任务",
+          "description": "配置站点、方向、根目录和定时周期。"
+        },
+        "deleteTaskConfirm": {
+          "title": "删除同步任务",
+          "description": "删除“{{name}}”后，会同时移除该任务的同步基线，但不会删除本地或远端文件。",
+          "helper": "删除后可以重新新建任务并再次扫描建立基线。"
+        },
+        "deleteConfirm": {
+          "title": "启用同步删除",
+          "description": "开启后，同步任务会按方向删除另一侧缺失的文件。请输入“删除”确认。",
+          "inputLabel": "同步删除确认文本"
+        }
+      },
       "transferConflict": {
         "title": "发现同名文件",
         "uploadDescription": "远端已存在同名文件：{{path}}。请选择本次传输的处理方式。",
@@ -974,6 +1097,8 @@
         "loginType": "登录类型",
         "username": "用户名",
         "password": "密码",
+        "smbAddress": "SMB 地址",
+        "smbAuthMode": "认证方式",
         "smbShareName": "共享名",
         "smbDomain": "域/工作组",
         "smbMountPath": "挂载路径",
@@ -995,6 +1120,10 @@
         "normal": "普通",
         "anonymous": "匿名",
         "askPassword": "询问密码"
+      },
+      "smbAuthMode": {
+        "system": "使用当前 Windows 登录凭据",
+        "account": "使用账号密码"
       },
       "proxyMode": {
         "global": "使用全局设置",
@@ -1018,6 +1147,7 @@
         "deleteRemote": "删除远端",
         "chooseLocal": "选择本地目录",
         "browse": "浏览",
+        "browseSmbShares": "浏览共享",
         "goUp": "返回上级",
         "useCurrentLocal": "使用当前目录",
         "useCurrentRemote": "使用当前目录",
@@ -1102,6 +1232,7 @@
       "placeholders": {
         "remotePath": "建议填写站点远端根目录，例如 /设计部",
         "localPath": "建议填写本地同步根目录，例如 E:\\Jobs\\Molds",
+        "smbAddress": "粘贴 \\\\192.168.1.10\\share 或 smb://192.168.1.10/share",
         "smbShareName": "例如 share 或 设计部",
         "smbDomain": "可选，例如 WORKGROUP",
         "smbMountPath": "macOS/Linux 已挂载路径，例如 /Volumes/share"
@@ -1327,6 +1458,15 @@
         "confirmRemoteDeletePlaceholder": "输入 {{keyword}}",
         "confirmRemoteMoveTitle": "确认移动远端共享文件",
         "confirmRemoteMove": "远端文件属于共享目录，移动后会影响其他用户的访问路径。确定移动选中的 {{count}} 个条目吗？",
+        "smbHostRequired": "请先填写 SMB 主机地址",
+        "smbBrowseWindowsOnly": "浏览共享目前仅支持 Windows",
+        "smbBrowseFailed": "浏览共享失败：{{message}}",
+        "smbNoShares": "未找到可用共享",
+        "smbMacMountHint": "macOS 请先在访达连接 smb://主机/共享名，再选择 /Volumes 下的已挂载目录。",
+        "smbAuthRequired": "没有权限访问该 SMB 共享，请改用账号密码连接。",
+        "smbShareMissing": "没有找到共享名，请点击浏览共享重新选择。",
+        "smbHostUnreachable": "找不到 SMB 主机，请检查 IP、主机名和网络连接。",
+        "smbSessionConflict": "Windows 已使用其他账号连接过该主机，请断开已有 SMB 会话后重试。",
         "noHost": "未填写地址"
       },
       "quota": {
@@ -1790,6 +1930,243 @@
   "passwordUpdateFailed": "密码更新失败",
   "verificationCodeSent": "验证码已发送到您的邮箱",
   "sendCodeFailed": "发送验证码失败",
+  "quotations": {
+    "tabs": {
+      "quotations": "报价单管理",
+      "templates": "模板管理"
+    },
+    "columns": {
+      "number": "报价单号",
+      "image": "图片",
+      "title": "标题",
+      "customer": "客户",
+      "creator": "创建者",
+      "total": "总金额",
+      "status": "状态",
+      "actions": "操作"
+    },
+    "status": {
+      "draft": "草稿",
+      "pending": "待审核",
+      "approved": "已审核",
+      "rejected": "已拒绝",
+      "expired": "已过期",
+      "accepted": "已接受",
+      "cancelled": "已取消"
+    },
+    "actions": {
+      "create": "新建报价单",
+      "more": "更多",
+      "submit": "提交审核",
+      "approve": "审核通过",
+      "reject": "拒绝",
+      "accept": "客户接受",
+      "expire": "标记过期",
+      "cancel": "取消报价",
+      "saveDraft": "保存草稿",
+      "saveQuotation": "保存报价",
+      "addItem": "添加费用",
+      "uploadAttachment": "上传附件",
+      "exportPdf": "打印 / PDF",
+      "exportExcel": "导出 Excel"
+    },
+    "search": {
+      "placeholder": "搜索报价单号、标题或说明"
+    },
+    "filters": {
+      "status": "状态",
+      "allStatuses": "全部状态"
+    },
+    "fields": {
+      "customer": "客户",
+      "title": "标题",
+      "number": "报价单号",
+      "currency": "币种",
+      "type": "报价类型",
+      "moldType": "模具类型",
+      "plastic": "塑料类型",
+      "steel": "钢材类型",
+      "moldCavities": "模具穴数",
+      "deliveryDate": "交期",
+      "productName": "产品名称",
+      "productSize": "产品尺寸",
+      "productWeight": "产品重量",
+      "runnerType": "进胶类型",
+      "machineTonnage": "机台吨位",
+      "projectOwner": "项目负责人",
+      "notes": "备注",
+      "terms": "条款和条件",
+      "manualReason": "手动覆盖原因"
+    },
+    "basicSections": {
+      "business": "商务信息",
+      "product": "产品模具",
+      "terms": "备注条款"
+    },
+    "placeholders": {
+      "title": "请输入报价标题",
+      "autoNumber": "系统将自动生成",
+      "moldType": "请选择模具类型",
+      "steel": "请选择钢材类型",
+      "moldCavities": "请输入模具穴数",
+      "deliveryDate": "请选择交期",
+      "customer": "请选择客户",
+      "plastic": "请选择塑料类型",
+      "productName": "请输入产品名称",
+      "productSize": "长 × 宽 × 高",
+      "productWeight": "请输入产品重量",
+      "runnerType": "请选择或输入进胶类型",
+      "machineTonnage": "请选择或输入机台吨位",
+      "projectOwner": "请选择项目负责人",
+      "notes": "请输入备注信息"
+    },
+    "runnerTypes": {
+      "cold": "冷流道",
+      "hot": "热流道"
+    },
+    "history": {
+      "actor": "编辑人：{{actor}}",
+      "changedFields": "变更字段",
+      "moreFields": "+{{count}} 项",
+      "system": "系统"
+    },
+    "owner": {
+      "internal": "本厂",
+      "customer": "客户",
+      "projectManager": "项目经理"
+    },
+    "types": {
+      "plasticMold": "塑料模具",
+      "siliconeMold": "硅胶模具",
+      "other": "其他"
+    },
+    "workspace": {
+      "createTitle": "新建报价单",
+      "editTitle": "编辑报价单",
+      "viewTitle": "报价单详情",
+      "total": "报价总额",
+      "template": "报价模板",
+      "basic": "基本信息",
+      "calculation": "报价测算",
+      "results": "计算结果",
+      "items": "自定义费用",
+      "terms": "条款",
+      "attachments": "附件",
+      "history": "历史",
+      "export": "导出",
+      "templateApplied": "模板已应用：{{name}}",
+      "autoNumberHint": "自动编号将根据规则生成报价单号"
+    },
+    "calculated": {
+      "moldSubtotal": "模具小计",
+      "materialSubtotal": "模具费用小计",
+      "manufactureSubtotal": "制造费用小计",
+      "managementSubtotal": "管理费用小计",
+      "beforeTaxTotal": "税前小计",
+      "taxAmount": "税金",
+      "profitAmount": "利润",
+      "customFeesSubtotal": "自定义费用小计",
+      "finalQuote": "最终报价"
+    },
+    "items": {
+      "category": "费用类型",
+      "name": "费用名称",
+      "quantity": "数量",
+      "unit": "单位",
+      "unitPrice": "单价",
+      "total": "小计"
+    },
+    "attachments": {
+      "pending": "保存后上传",
+      "preview": "查看大图",
+      "fileFallback": "文件"
+    },
+    "template": {
+      "create": "新建模板",
+      "restore": "恢复默认模板",
+      "createTitle": "新建报价模板",
+      "editTitle": "编辑报价模板",
+      "name": "模板名称",
+      "scope": "作用域",
+      "shared": "企业共享",
+      "private": "个人私有",
+      "system": "系统模板",
+      "description": "描述",
+      "totalField": "总价字段",
+      "fields": "字段",
+      "formulas": "公式",
+      "addField": "添加字段",
+      "addFormula": "添加公式",
+      "fieldId": "字段 ID",
+      "fieldLabel": "字段名称",
+      "fieldType": "类型",
+      "group": "分组",
+      "unit": "单位",
+      "defaultValue": "默认值",
+      "formulaId": "公式 ID",
+      "targetField": "目标字段",
+      "targetLabel": "目标名称",
+      "expression": "表达式",
+      "validate": "校验",
+      "validationPassed": "模板校验通过",
+      "copySuffix": "副本",
+      "defaults": {
+        "name": "塑胶模具报价模板",
+        "moldBaseCost": "模架价格",
+        "cavityCost": "模仁费用",
+        "runnerCost": "流道费用",
+        "slideCost": "行位费用",
+        "lifterCost": "斜顶费用",
+        "designHour": "设计工时",
+        "designRate": "设计单价",
+        "cncHour": "电脑铣加工工时",
+        "cncRate": "电脑铣加工单价",
+        "edmHour": "电火花加工工时",
+        "edmRate": "电火花加工单价",
+        "wireCutHour": "线切割加工工时",
+        "wireCutRate": "线切割加工单价",
+        "managementFee": "管理费用",
+        "shippingFee": "运输费用",
+        "otherFee": "其他费用",
+        "taxRate": "税率(%)",
+        "profitRate": "利润率(%)",
+        "moldGroup": "模具费用",
+        "manufacturingGroup": "制造费用",
+        "managementGroup": "管理费用",
+        "taxGroup": "税金",
+        "profitGroup": "利润",
+        "materialSubtotal": "模具费用小计",
+        "manufactureSubtotal": "制造费用小计",
+        "managementSubtotal": "管理费用小计",
+        "beforeTaxTotal": "税前小计",
+        "taxAmount": "税金",
+        "profitAmount": "利润",
+        "finalQuote": "最终报价"
+      }
+    },
+    "empty": {
+      "noData": "暂无报价单",
+      "noTemplates": "暂无报价模板",
+      "saveBeforeAttachment": "保存报价单后可上传附件"
+    },
+    "confirm": {
+      "delete": "确认删除该报价单？",
+      "deleteAttachment": "确认删除该附件？"
+    },
+    "prompts": {
+      "rejectReason": "请输入拒绝原因",
+      "cancelReason": "请输入取消原因"
+    },
+    "units": {
+      "item": "项",
+      "cavity": "穴",
+      "gram": "g"
+    },
+    "export": {
+      "title": "报价单",
+      "summary": "概要"
+    }
+  },
   "common": {
     "actions": {
       "add": "添加",
@@ -1807,6 +2184,9 @@
       "refresh": "刷新",
       "confirm": "确认",
       "close": "关闭",
+      "view": "查看",
+      "back": "返回",
+      "download": "下载",
       "minimize": "最小化",
       "stop": "停止",
       "viewAll": "查看全部",

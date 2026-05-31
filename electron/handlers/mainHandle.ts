@@ -869,6 +869,10 @@ const mainHandle = (mainWindow: BrowserWindow) => {
     return await fileAssistantHandler.listLocalDrives();
   });
 
+  ipcMain.handle(fileAssistantKeys.listSmbShares, async (_event, site: any) => {
+    return await fileAssistantHandler.listSmbShares(site);
+  });
+
   ipcMain.handle(
     fileAssistantKeys.getNativeFileIcons,
     async (_event, filePaths: string[]) => {
@@ -1147,6 +1151,42 @@ const mainHandle = (mainWindow: BrowserWindow) => {
         expectedRevision,
         Boolean(force),
       );
+    },
+  );
+
+  ipcMain.handle(fileAssistantKeys.listSyncTasks, async () => {
+    return fileAssistantHandler.listSyncTasks();
+  });
+
+  ipcMain.handle(fileAssistantKeys.saveSyncTask, async (_event, task: any) => {
+    return fileAssistantHandler.saveSyncTask(task);
+  });
+
+  ipcMain.handle(
+    fileAssistantKeys.deleteSyncTask,
+    async (_event, taskId: string) => {
+      return fileAssistantHandler.deleteSyncTask(taskId);
+    },
+  );
+
+  ipcMain.handle(
+    fileAssistantKeys.scanSyncTask,
+    async (_event, taskId: string) => {
+      return fileAssistantHandler.scanSyncTask(taskId);
+    },
+  );
+
+  ipcMain.handle(
+    fileAssistantKeys.runSyncTask,
+    async (_event, taskId: string, trigger?: any) => {
+      return fileAssistantHandler.runSyncTask(taskId, trigger || "manual");
+    },
+  );
+
+  ipcMain.handle(
+    fileAssistantKeys.getSyncHistory,
+    async (_event, taskId?: string) => {
+      return fileAssistantHandler.getSyncHistory(taskId);
     },
   );
 };

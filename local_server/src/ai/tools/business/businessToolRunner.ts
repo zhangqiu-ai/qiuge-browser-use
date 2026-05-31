@@ -468,10 +468,31 @@ export class BusinessToolRunner {
   }
 
   private generateQuotationDraft(input: Record<string, unknown>) {
+    const itemSuggestions = Array.isArray(input.itemSuggestions)
+      ? input.itemSuggestions
+          .filter((item) => item && typeof item === "object")
+          .slice(0, 30)
+          .map((item: any) => {
+            const quantity =
+              typeof item.quantity === "number" ? item.quantity : 0;
+            const unitPrice =
+              typeof item.unitPrice === "number" ? item.unitPrice : 0;
+            return {
+              category: asString(item.category),
+              name: asString(item.name),
+              quantity,
+              unit: asString(item.unit) || "项",
+              unit_price: unitPrice,
+              total_price: quantity * unitPrice,
+              description: asString(item.description),
+            };
+          })
+      : [];
     return {
       draftType: "quotation",
       requiresUserApply: true,
-      impactSummary: "将生成报价说明或报价草稿内容，确认前不会覆盖正式报价。",
+      impactSummary:
+        "将生成报价说明、条款、字段建议和明细建议；金额、公式和明细确认前不会写入正式报价。",
       draft: {
         title: asString(input.title),
         customer_id: asString(input.customerId) || null,
@@ -480,6 +501,12 @@ export class BusinessToolRunner {
         currency: asString(input.currency) || "CNY",
         summary: asString(input.summary) || "",
         terms_and_conditions: asString(input.termsAndConditions) || "",
+        field_suggestions:
+          input.fieldSuggestions && typeof input.fieldSuggestions === "object"
+            ? input.fieldSuggestions
+            : {},
+        item_suggestions: itemSuggestions,
+        amount_rationale: asString(input.amountRationale) || "",
         estimated_total:
           typeof input.estimatedTotal === "number"
             ? input.estimatedTotal

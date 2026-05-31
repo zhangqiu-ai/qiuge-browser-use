@@ -841,6 +841,34 @@ model Quotation {
   @@map("quotation")
 }
 
+model Quotation_history {
+  id             String   @id @default(uuid())
+  quotation_id   String
+  action         String
+  summary        String?
+  actor_id       String?
+  details        String   @default("{}") // JSON string for SQLite
+  created_at     DateTime @default(now())
+
+  @@index([quotation_id, created_at])
+  @@index([actor_id])
+  @@map("quotation_history")
+}
+
+model Quotation_export {
+  id             String   @id @default(uuid())
+  quotation_id   String
+  export_type    String
+  file_name      String?
+  snapshot       String   @default("{}") // JSON string for SQLite
+  created_by_id  String?
+  created_at     DateTime @default(now())
+
+  @@index([quotation_id, created_at])
+  @@index([created_by_id])
+  @@map("quotation_export")
+}
+
 /// Product assemblies
 model Product_assembly {
   id                String   @id @default(uuid())

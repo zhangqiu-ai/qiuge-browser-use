@@ -1,4 +1,18 @@
 // Quotation domain models and enums
+import type {
+  QuotationAttributes,
+  QuotationFieldValue,
+  QuotationTemplateSchema,
+} from "../../../shared/quotation/types";
+export type {
+  QuotationAttributes,
+  QuotationAttachment,
+  QuotationFieldValue,
+  QuotationFormula,
+  QuotationTemplateField,
+  QuotationTemplateFieldOption,
+  QuotationTemplateSchema,
+} from "../../../shared/quotation/types";
 
 export const QuotationStatus = {
   DRAFT: "draft",
@@ -11,70 +25,22 @@ export const QuotationStatus = {
 } as const;
 
 export interface QuotationItem {
-  material_type: string;
-  material_id: string;
+  id?: string;
+  category?: string;
+  name?: string;
+  material_type?: string;
+  material_id?: string;
   quantity: number;
   unit: string;
   unit_price: number;
   total_price: number;
   description?: string;
-}
-
-export interface QuotationTemplateFieldOption {
-  label: string;
-  value: string;
-}
-
-export interface QuotationTemplateField {
-  id: string;
-  label: string;
-  type: "text" | "number" | "select" | "textarea" | "readonly";
-  group?: string;
-  unit?: string;
-  required?: boolean;
-  default_value?: string | number | null;
-  options?: QuotationTemplateFieldOption[];
-}
-
-export interface QuotationFormula {
-  id: string;
-  target_field_id: string;
-  target_label?: string;
-  expression: string;
-  precision?: number;
-}
-
-export interface QuotationTemplateSchema {
-  name: string;
-  version: number;
-  total_field_id: string;
-  fields: QuotationTemplateField[];
-  formulas: QuotationFormula[];
+  sort_order?: number;
 }
 
 export interface QuotationTemplateData {
   scope: "tenant_shared" | "user_only";
   schema: QuotationTemplateSchema;
-}
-
-export interface QuotationAttachment {
-  id: string;
-  file_url: string;
-  file_name: string;
-  file_size: number;
-  file_type: string;
-  object_path: string;
-  uploaded_at: string;
-  uploaded_by: string;
-}
-
-export interface QuotationAttributes {
-  template_id?: string;
-  template_name?: string;
-  template_version?: number;
-  field_values?: Record<string, string | number | null>;
-  calculated?: Record<string, number>;
-  attachments?: QuotationAttachment[];
 }
 
 export interface Quotation {
@@ -90,7 +56,7 @@ export interface Quotation {
   notes?: string | null;
   terms_and_conditions?: string | null;
   items: QuotationItem[];
-  attributes: Record<string, any>;
+  attributes: QuotationAttributes;
   customer_id: string;
   mold_type?: string | null;
   requirement_level?: string | null;
@@ -99,6 +65,13 @@ export interface Quotation {
   gate_type?: string | null;
   gate_count?: number | null;
   hot_runner_type?: string | null;
+  created_by_id?: string | null;
+  creator?: {
+    id: string;
+    username?: string | null;
+    nickname?: string | null;
+    employee_id?: string | null;
+  } | null;
   created_at: string;
   updated_at: string;
 }
@@ -116,7 +89,7 @@ export interface QuotationCreate {
   notes?: string | null;
   terms_and_conditions?: string | null;
   items?: QuotationItem[];
-  attributes?: Record<string, any>;
+  attributes?: QuotationAttributes;
   mold_type?: string | null;
   requirement_level?: string | null;
   mold_life_shots?: number | null;
@@ -125,7 +98,9 @@ export interface QuotationCreate {
   gate_count?: number | null;
   hot_runner_type?: string | null;
   template_id?: string;
-  field_values?: Record<string, string | number | null>;
+  field_values?: Record<string, QuotationFieldValue>;
+  manual_total_override?: boolean;
+  manual_total_reason?: string;
 }
 
 export interface QuotationUpdate extends Partial<QuotationCreate> {
@@ -133,6 +108,8 @@ export interface QuotationUpdate extends Partial<QuotationCreate> {
 }
 
 export interface QuotationQuery {
+  page?: number;
+  size?: number;
   skip?: number;
   limit?: number;
   keyword?: string;
@@ -184,7 +161,34 @@ export interface QuotationTemplateValidationResult {
 
 export interface QuotationCalculatePreviewRequest {
   template_id: string;
-  field_values: Record<string, string | number | null>;
+  field_values: Record<string, QuotationFieldValue>;
+  items?: QuotationItem[];
+}
+
+export interface QuotationHistoryEntry {
+  id: string;
+  quotation_id: string;
+  action: string;
+  summary?: string | null;
+  actor_id?: string | null;
+  actor?: {
+    id: string;
+    username?: string | null;
+    nickname?: string | null;
+    employee_id?: string | null;
+  } | null;
+  details: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface QuotationExportRecord {
+  id: string;
+  quotation_id: string;
+  export_type: "pdf" | "excel";
+  file_name?: string | null;
+  snapshot: Record<string, unknown>;
+  created_by_id?: string | null;
+  created_at: string;
 }
 
 export const DEFAULT_PLASTIC_MOLD_TEMPLATE: QuotationTemplateData = {
@@ -213,6 +217,20 @@ export const DEFAULT_PLASTIC_MOLD_TEMPLATE: QuotationTemplateData = {
       {
         id: "runner_cost",
         label: "流道费用",
+        type: "number",
+        group: "模具费用",
+        default_value: 0,
+      },
+      {
+        id: "slide_cost",
+        label: "行位费用",
+        type: "number",
+        group: "模具费用",
+        default_value: 0,
+      },
+      {
+        id: "lifter_cost",
+        label: "斜顶费用",
         type: "number",
         group: "模具费用",
         default_value: 0,
@@ -260,6 +278,20 @@ export const DEFAULT_PLASTIC_MOLD_TEMPLATE: QuotationTemplateData = {
         default_value: 60,
       },
       {
+        id: "wire_cut_hour",
+        label: "线切割加工工时",
+        type: "number",
+        group: "制造费用",
+        default_value: 0,
+      },
+      {
+        id: "wire_cut_rate",
+        label: "线切割加工单价",
+        type: "number",
+        group: "制造费用",
+        default_value: 0,
+      },
+      {
         id: "management_fee",
         label: "管理费用",
         type: "number",
@@ -300,7 +332,8 @@ export const DEFAULT_PLASTIC_MOLD_TEMPLATE: QuotationTemplateData = {
         id: "f1",
         target_field_id: "material_subtotal",
         target_label: "模具费用小计",
-        expression: "mold_base_cost + cavity_cost + runner_cost",
+        expression:
+          "mold_base_cost + cavity_cost + runner_cost + slide_cost + lifter_cost",
         precision: 2,
       },
       {
@@ -308,7 +341,7 @@ export const DEFAULT_PLASTIC_MOLD_TEMPLATE: QuotationTemplateData = {
         target_field_id: "manufacture_subtotal",
         target_label: "制造费用小计",
         expression:
-          "(design_hour * design_rate) + (cnc_hour * cnc_rate) + (edm_hour * edm_rate)",
+          "(design_hour * design_rate) + (cnc_hour * cnc_rate) + (edm_hour * edm_rate) + (wire_cut_hour * wire_cut_rate)",
         precision: 2,
       },
       {
@@ -344,7 +377,8 @@ export const DEFAULT_PLASTIC_MOLD_TEMPLATE: QuotationTemplateData = {
         id: "f7",
         target_field_id: "final_quote",
         target_label: "最终报价",
-        expression: "before_tax_total + tax_amount + profit_amount",
+        expression:
+          "before_tax_total + tax_amount + profit_amount + items_subtotal",
         precision: 2,
       },
     ],

@@ -11,12 +11,13 @@
 - `npm install` installs dependencies; run it after editing `package.json` or regenerating `package-lock.json`.
 - `npm run dev` serves the renderer and local server; `npm run react:dev` runs the web-only Vite renderer; `npm run electron:dev` uses the Electron Vite mode; prefer `npm run electron:start` when testing the compiled main process.
 - `npm run build` emits the production renderer to `dist/`; pair with `npm run electron:build` to create distributables. Use `npm run electron:build:win` for the Windows NSIS installer, `npm run electron:build:mac` for macOS, and `npm run electron:watch` while debugging the desktop shell.
+- `npm run prebuild` prepares Electron packaging prerequisites, including the Prisma database template and native dependency aliases; the Electron build scripts run it automatically, but it can be run directly when debugging packaging issues.
 - Local server commands: `npm run server:dev`, `npm run server:build`, and `npm run server:start`; `npm run local_server:dev`, `npm run local_server:build`, and `npm run local_server:start` are aliases. `npm run server:clean` runs the Windows PowerShell port cleanup script, but verify the target port before using it because the script currently targets port `3000` while the local backend defaults to `8008`.
 - Invitation-code helper: `npm run invitation:generate` incrementally appends generated `free`, `plus`, and `pro` codes to `local_server/src/config/generatedInvitationCodes.ts`; do not edit that generated file by hand.
 - Database helpers: `npm run db:generate`, `npm run db:migrate -- --name <migration-name>`, `npm run db:check-drift`, and `npm run db:studio`.
 - Cloud Worker commands: `npm run cloud_server:typecheck`, `npm run cloud_server:test`, `npm run cloud_server:build`, `npm run cloud_server:dev`, and `npm run cloud_server:deploy`.
 - Marketing site commands: `npm run site:dev`, `npm run site:build`, and `npm run site:serve`.
-- Quality checks: `npm run ts:check` executes `tsc --noEmit`, `npm run lint` enforces ESLint, `npm run ui:check` runs i18n/text/theme checks, `npm run preview` previews the renderer build, and `npm run clean` clears `node_modules/.vite`, `dist/`, and Electron caches.
+- Quality checks: `npm test` runs the TypeScript Node test suite under `tests/**/*.test.ts`, `npm run ts:check` executes `tsc --noEmit`, `npm run lint` enforces ESLint, `npm run ui:check` runs i18n/text/theme checks, `npm run preview` previews the renderer build, and `npm run clean` clears `node_modules/.vite`, `dist/`, and Electron caches.
 
 ## Branch Safety
 
@@ -71,15 +72,15 @@
 ## Database Migrations
 
 - **NEVER use `prisma db push`** — This command bypasses migration history, directly modifies the database schema, and causes data chain loss
-- Use `prisma migrate dev` for all schema changes in development
+- Use `npm run db:migrate -- --name <migration-name>` for all root Prisma schema changes in development so `scripts/sync-json-fields.js` runs after migration
 - Use `prisma migrate deploy` for all schema changes in production
 - Every schema change must be tracked as a migration file; no exceptions
 - For Cloudflare D1 schema changes in `cloud_server/`, add SQL migrations under `cloud_server/migrations/`; apply with `npm --prefix cloud_server run db:migrate:local` for local D1 and `npm --prefix cloud_server run db:migrate:remote` only when deploying remote Worker database changes.
 
 ## Testing Guidelines
 
-- Automated tests are not yet configured. Document manual verification for each PR and attach screenshots or screen recordings for UI-facing changes.
-- When adding automated coverage, co-locate tests with their feature (e.g. `frontend/pages/Dashboard/__tests__/dashboard.spec.tsx`), mock IPC bridges, and wire a future `npm test` script so CI can run the suite.
+- Automated tests run with `npm test`, which uses Node's test runner through `tsx` for `tests/**/*.test.ts`. Document manual verification for each PR and attach screenshots or screen recordings for UI-facing changes.
+- When adding automated coverage, prefer `tests/**/*.test.ts` for the current Node test runner; if a feature-local test layout is introduced, update `npm test` in the same change so CI can discover it. Mock IPC bridges for renderer-facing tests.
 - Cloud production backend smoke tests must reuse the fixed test account `codex-smoke@qiuge.local`. Never create timestamped or ad hoc production accounts such as `codex-test-<timestamp>@...`, `codex-smoke-<timestamp>@...`, or `acc_debug_<timestamp>@...`.
 - The fixed test account password must come from a secure local environment variable or the user; do not write it into the repository, logs, docs, or final responses. If the credential is unavailable, skip production login/register smoke tests and report that the fixed credential is required.
 - Do not test production registration by creating real Cloud accounts. Registration-flow testing belongs in local D1/Worker dev environments unless the user explicitly approves a production account creation.

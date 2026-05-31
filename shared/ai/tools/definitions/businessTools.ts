@@ -144,7 +144,7 @@ export const businessToolDefinitions: AiToolDefinition[] = [
     id: AI_TOOL_IDS.generateQuotationDraft,
     name: "Generate quotation draft",
     description:
-      "Prepare quotation notes or draft quotation content for user review without overwriting a formal quotation.",
+      "Prepare quotation notes, terms, field suggestions, and line-item suggestions for user review without overwriting a formal quotation or changing formulas.",
     inputSchema: generateQuotationDraftInputSchema,
     executionScope: "cloud",
     permissions: [AI_TOOL_PERMISSIONS.businessQuotationCreate],

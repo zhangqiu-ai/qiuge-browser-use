@@ -138,6 +138,9 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
   const isChatWorkspaceRoute = shellLocation.pathname.startsWith(
     config.routeKeys.myChat.path,
   );
+  const isQuotationsRoute =
+    shellLocation.pathname ===
+    `${config.routeKeys.business.path}/${config.routeKeys.quotationsManagement.path}`;
   const isFullHeightContentRoute =
     isToolsRoute ||
     isAIAssistantRoute ||
@@ -1250,7 +1253,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
                   isFullHeightContentRoute
                     ? "theme-shell-content--tools overflow-y-hidden"
                     : "overflow-y-auto"
-                }`}
+                } ${isQuotationsRoute ? "theme-shell-content--quotations" : ""}`}
               >
                 {isSwitchingWorkspace ? (
                   <div className="theme-shell-content__overlay">

@@ -131,6 +131,29 @@ export const generateQuotationDraftInputSchema = {
     summary: limitedString(3000),
     termsAndConditions: limitedString(3000),
     estimatedTotal: { type: "number", minimum: 0 },
+    fieldSuggestions: {
+      type: "object",
+      additionalProperties: {
+        anyOf: [{ type: "string", maxLength: 300 }, { type: "number" }],
+      },
+    },
+    itemSuggestions: {
+      type: "array",
+      maxItems: 30,
+      items: {
+        type: "object",
+        properties: {
+          category: limitedString(80),
+          name: limitedString(160),
+          quantity: { type: "number", minimum: 0 },
+          unit: limitedString(24),
+          unitPrice: { type: "number", minimum: 0 },
+          description: limitedString(300),
+        },
+        additionalProperties: false,
+      },
+    },
+    amountRationale: limitedString(3000),
   },
   additionalProperties: false,
 } as const;

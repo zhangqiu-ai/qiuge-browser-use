@@ -702,6 +702,7 @@
       "removeAttachment": "Remove attachment",
       "providerRequired": "Choose an available model",
       "imageProviderRequired": "This provider does not support image generation",
+      "visionProviderRequired": "Enable an AI model that supports image understanding before sending images",
       "apiKeyRequired": "Configure an API Key in Settings first",
       "copied": "Copied",
       "copyFailed": "Copy failed",
@@ -926,6 +927,128 @@
         "goToParent": "Go to Parent",
         "closeSync": "Turn Off Sync"
       },
+      "sync": {
+        "title": "Sync Assistant",
+        "tasksTitle": "Sync Tasks",
+        "tasksCount": "{{count}} task(s)",
+        "configTitle": "Task Configuration",
+        "configSaved": "Saved task",
+        "configNew": "New task",
+        "scanTitle": "Sync Preview",
+        "historyTitle": "Sync History",
+        "historyHint": "Recent records only",
+        "defaultTaskName": "{{site}} Sync",
+        "actions": {
+          "newTask": "New Task",
+          "scan": "Scan",
+          "run": "Run Sync",
+          "deleteTask": "Delete Task",
+          "manageTasks": "Task Settings",
+          "upload": "Upload",
+          "download": "Download",
+          "delete-local": "Delete Local",
+          "delete-remote": "Delete Remote",
+          "conflict": "Conflict",
+          "skip": "Skip"
+        },
+        "status": {
+          "enabled": "Schedule On",
+          "disabled": "Schedule Off"
+        },
+        "directions": {
+          "bidirectional": "Bidirectional",
+          "local-to-remote": "Local to Remote",
+          "remote-to-local": "Remote to Local"
+        },
+        "fields": {
+          "name": "Task Name",
+          "site": "Sync Site",
+          "localPath": "Local Root",
+          "remotePath": "Remote Root",
+          "direction": "Direction",
+          "schedule": "Schedule",
+          "interval": "Interval Minutes",
+          "enabled": "Enable Scheduled Sync",
+          "disabled": "Disable Scheduled Sync",
+          "syncDeletes": "Sync Deletes"
+        },
+        "placeholders": {
+          "name": "For example Design Docs Sync",
+          "site": "Select a saved site"
+        },
+        "schedule": {
+          "15m": "Every 15 minutes",
+          "30m": "Every 30 minutes",
+          "60m": "Hourly",
+          "180m": "Every 3 hours",
+          "360m": "Every 6 hours",
+          "custom": "Custom"
+        },
+        "empty": {
+          "noTaskTitle": "Create a sync task first",
+          "noTaskDescription": "Sync Assistant needs a saved task before it can scan local and remote differences or run sync.",
+          "tasks": "No sync tasks yet",
+          "scan": "Save a task, then scan differences first",
+          "noChanges": "Local and remote are in sync",
+          "history": "No sync history yet"
+        },
+        "compare": {
+          "local": "Local Files",
+          "action": "Diff Action",
+          "remote": "Remote Files",
+          "missing": "Missing"
+        },
+        "messages": {
+          "selectSite": "Select a sync site first",
+          "pathsRequired": "Enter both local and remote root paths",
+          "saved": "Sync task saved",
+          "deleted": "Sync task deleted",
+          "deleteFailed": "Failed to delete sync task: {{message}}",
+          "scanCompleted": "Scan completed",
+          "scanFailed": "Scan failed: {{message}}",
+          "runQueued": "Sync added to the transfer queue",
+          "runCompleted": "Sync completed",
+          "runFailed": "Sync failed",
+          "runFailedWithMessage": "Sync failed: {{message}}"
+        },
+        "runStatus": {
+          "completed": "Completed",
+          "partial": "Partial",
+          "failed": "Failed",
+          "skipped": "Skipped"
+        },
+        "triggers": {
+          "manual": "Manual",
+          "schedule": "Scheduled",
+          "startup": "Startup catch-up"
+        },
+        "metadata": {
+          "never": "Never",
+          "nextRun": "Next: {{time}}",
+          "lastScanLabel": "Last Scan",
+          "lastRunLabel": "Last Run",
+          "nextRunLabel": "Next Run"
+        },
+        "manager": {
+          "title": "Sync Task Settings",
+          "description": "Select, edit, or delete saved sync tasks."
+        },
+        "editor": {
+          "createTitle": "New Sync Task",
+          "editTitle": "Edit Sync Task",
+          "description": "Configure the site, direction, root folders, and schedule interval."
+        },
+        "deleteTaskConfirm": {
+          "title": "Delete Sync Task",
+          "description": "Deleting “{{name}}” also removes this task’s sync baseline. It does not delete local or remote files.",
+          "helper": "You can create a new task later and scan again to establish a fresh baseline."
+        },
+        "deleteConfirm": {
+          "title": "Enable Sync Deletes",
+          "description": "When enabled, the sync task can delete files missing from the other side according to its direction. Type “删除” to confirm.",
+          "inputLabel": "Sync delete confirmation text"
+        }
+      },
       "transferConflict": {
         "title": "Duplicate File Detected",
         "uploadDescription": "A file already exists on the remote side: {{path}}. Choose how this transfer should proceed.",
@@ -974,6 +1097,8 @@
         "loginType": "Login Type",
         "username": "Username",
         "password": "Password",
+        "smbAddress": "SMB Address",
+        "smbAuthMode": "Authentication",
         "smbShareName": "Share Name",
         "smbDomain": "Domain / Workgroup",
         "smbMountPath": "Mount Path",
@@ -995,6 +1120,10 @@
         "normal": "Normal",
         "anonymous": "Anonymous",
         "askPassword": "Ask Password"
+      },
+      "smbAuthMode": {
+        "system": "Use current Windows credentials",
+        "account": "Use account and password"
       },
       "proxyMode": {
         "global": "Use Global Settings",
@@ -1018,6 +1147,7 @@
         "deleteRemote": "Delete Remote",
         "chooseLocal": "Choose Local Directory",
         "browse": "Browse",
+        "browseSmbShares": "Browse Shares",
         "goUp": "Up",
         "useCurrentLocal": "Use Current",
         "useCurrentRemote": "Use Current",
@@ -1102,6 +1232,7 @@
       "placeholders": {
         "remotePath": "Use the remote sync root, for example /Design",
         "localPath": "Use the local sync root, for example E:\\Jobs\\Molds",
+        "smbAddress": "Paste \\\\192.168.1.10\\share or smb://192.168.1.10/share",
         "smbShareName": "For example share or Design",
         "smbDomain": "Optional, for example WORKGROUP",
         "smbMountPath": "Mounted path on macOS/Linux, for example /Volumes/share"
@@ -1327,6 +1458,15 @@
         "confirmRemoteDeletePlaceholder": "Type {{keyword}}",
         "confirmRemoteMoveTitle": "Move Remote Shared Files",
         "confirmRemoteMove": "Remote files are shared. Moving them can change paths used by other users. Move the selected {{count}} entries?",
+        "smbHostRequired": "Enter an SMB host first",
+        "smbBrowseWindowsOnly": "Browsing SMB shares is only available on Windows",
+        "smbBrowseFailed": "Failed to browse shares: {{message}}",
+        "smbNoShares": "No available shares found",
+        "smbMacMountHint": "On macOS, connect to smb://host/share in Finder first, then choose the mounted folder under /Volumes.",
+        "smbAuthRequired": "No permission to access this SMB share. Use account and password instead.",
+        "smbShareMissing": "Share name was not found. Browse shares and select one again.",
+        "smbHostUnreachable": "SMB host was not found. Check the IP, host name, and network.",
+        "smbSessionConflict": "Windows is already connected to this host with another account. Disconnect the existing SMB session and try again.",
         "noHost": "Host not set"
       },
       "quota": {
@@ -1790,6 +1930,243 @@
   "passwordUpdateFailed": "Failed to update password",
   "verificationCodeSent": "Verification code has been sent to your email",
   "sendCodeFailed": "Failed to send verification code",
+  "quotations": {
+    "tabs": {
+      "quotations": "Quotations",
+      "templates": "Templates"
+    },
+    "columns": {
+      "number": "Quote No.",
+      "image": "Image",
+      "title": "Title",
+      "customer": "Customer",
+      "creator": "Creator",
+      "total": "Total",
+      "status": "Status",
+      "actions": "Actions"
+    },
+    "status": {
+      "draft": "Draft",
+      "pending": "Pending",
+      "approved": "Approved",
+      "rejected": "Rejected",
+      "expired": "Expired",
+      "accepted": "Accepted",
+      "cancelled": "Cancelled"
+    },
+    "actions": {
+      "create": "New quotation",
+      "more": "More",
+      "submit": "Submit",
+      "approve": "Approve",
+      "reject": "Reject",
+      "accept": "Accept",
+      "expire": "Expire",
+      "cancel": "Cancel",
+      "saveDraft": "Save draft",
+      "saveQuotation": "Save quotation",
+      "addItem": "Add fee",
+      "uploadAttachment": "Upload attachment",
+      "exportPdf": "Print / PDF",
+      "exportExcel": "Export Excel"
+    },
+    "search": {
+      "placeholder": "Search number, title, or notes"
+    },
+    "filters": {
+      "status": "Status",
+      "allStatuses": "All statuses"
+    },
+    "fields": {
+      "customer": "Customer",
+      "title": "Title",
+      "number": "Quote No.",
+      "currency": "Currency",
+      "type": "Quotation type",
+      "moldType": "Mold type",
+      "plastic": "Plastic",
+      "steel": "Steel",
+      "moldCavities": "Cavities",
+      "deliveryDate": "Delivery date",
+      "productName": "Product name",
+      "productSize": "Product size",
+      "productWeight": "Product weight",
+      "runnerType": "Runner type",
+      "machineTonnage": "Machine tonnage",
+      "projectOwner": "Project owner",
+      "notes": "Notes",
+      "terms": "Terms and conditions",
+      "manualReason": "Manual override reason"
+    },
+    "basicSections": {
+      "business": "Business",
+      "product": "Product mold",
+      "terms": "Notes terms"
+    },
+    "placeholders": {
+      "title": "Enter quotation title",
+      "autoNumber": "Generated by system",
+      "moldType": "Select mold type",
+      "steel": "Select steel type",
+      "moldCavities": "Enter cavities",
+      "deliveryDate": "Select delivery date",
+      "customer": "Select customer",
+      "plastic": "Select plastic type",
+      "productName": "Enter product name",
+      "productSize": "L x W x H",
+      "productWeight": "Enter product weight",
+      "runnerType": "Select or enter runner type",
+      "machineTonnage": "Select or enter machine tonnage",
+      "projectOwner": "Select project owner",
+      "notes": "Enter notes"
+    },
+    "runnerTypes": {
+      "cold": "Cold runner",
+      "hot": "Hot runner"
+    },
+    "history": {
+      "actor": "Editor: {{actor}}",
+      "changedFields": "Changed fields",
+      "moreFields": "+{{count}} more",
+      "system": "System"
+    },
+    "owner": {
+      "internal": "Factory",
+      "customer": "Customer",
+      "projectManager": "Project manager"
+    },
+    "types": {
+      "plasticMold": "Plastic mold",
+      "siliconeMold": "Silicone mold",
+      "other": "Other"
+    },
+    "workspace": {
+      "createTitle": "New quotation",
+      "editTitle": "Edit quotation",
+      "viewTitle": "Quotation details",
+      "total": "Quotation total",
+      "template": "Template",
+      "basic": "Basic",
+      "calculation": "Calculation",
+      "results": "Results",
+      "items": "Custom fees",
+      "terms": "Terms",
+      "attachments": "Attachments",
+      "history": "History",
+      "export": "Export",
+      "templateApplied": "Template applied: {{name}}",
+      "autoNumberHint": "The quotation number will be generated by rule"
+    },
+    "calculated": {
+      "moldSubtotal": "Mold subtotal",
+      "materialSubtotal": "Mold cost subtotal",
+      "manufactureSubtotal": "Manufacturing subtotal",
+      "managementSubtotal": "Management subtotal",
+      "beforeTaxTotal": "Pre-tax subtotal",
+      "taxAmount": "Tax",
+      "profitAmount": "Profit",
+      "customFeesSubtotal": "Custom fees subtotal",
+      "finalQuote": "Final quote"
+    },
+    "items": {
+      "category": "Fee type",
+      "name": "Fee name",
+      "quantity": "Qty",
+      "unit": "Unit",
+      "unitPrice": "Unit price",
+      "total": "Subtotal"
+    },
+    "attachments": {
+      "pending": "Uploads after save",
+      "preview": "View image",
+      "fileFallback": "File"
+    },
+    "template": {
+      "create": "New template",
+      "restore": "Restore defaults",
+      "createTitle": "New quotation template",
+      "editTitle": "Edit quotation template",
+      "name": "Template name",
+      "scope": "Scope",
+      "shared": "Company shared",
+      "private": "Private",
+      "system": "System template",
+      "description": "Description",
+      "totalField": "Total field",
+      "fields": "Fields",
+      "formulas": "Formulas",
+      "addField": "Add field",
+      "addFormula": "Add formula",
+      "fieldId": "Field ID",
+      "fieldLabel": "Field label",
+      "fieldType": "Type",
+      "group": "Group",
+      "unit": "Unit",
+      "defaultValue": "Default",
+      "formulaId": "Formula ID",
+      "targetField": "Target field",
+      "targetLabel": "Target label",
+      "expression": "Expression",
+      "validate": "Validate",
+      "validationPassed": "Template validation passed",
+      "copySuffix": "copy",
+      "defaults": {
+        "name": "Plastic mold quotation template",
+        "moldBaseCost": "Mold base cost",
+        "cavityCost": "Cavity cost",
+        "runnerCost": "Runner cost",
+        "slideCost": "Slide cost",
+        "lifterCost": "Lifter cost",
+        "designHour": "Design hours",
+        "designRate": "Design rate",
+        "cncHour": "CNC hours",
+        "cncRate": "CNC rate",
+        "edmHour": "EDM hours",
+        "edmRate": "EDM rate",
+        "wireCutHour": "Wire cut hours",
+        "wireCutRate": "Wire cut rate",
+        "managementFee": "Management fee",
+        "shippingFee": "Shipping fee",
+        "otherFee": "Other fee",
+        "taxRate": "Tax rate (%)",
+        "profitRate": "Profit rate (%)",
+        "moldGroup": "Mold",
+        "manufacturingGroup": "Manufacturing",
+        "managementGroup": "Management",
+        "taxGroup": "Tax",
+        "profitGroup": "Profit",
+        "materialSubtotal": "Mold cost subtotal",
+        "manufactureSubtotal": "Manufacturing subtotal",
+        "managementSubtotal": "Management subtotal",
+        "beforeTaxTotal": "Pre-tax subtotal",
+        "taxAmount": "Tax",
+        "profitAmount": "Profit",
+        "finalQuote": "Final quote"
+      }
+    },
+    "empty": {
+      "noData": "No quotations",
+      "noTemplates": "No quotation templates",
+      "saveBeforeAttachment": "Save the quotation before uploading attachments"
+    },
+    "confirm": {
+      "delete": "Delete this quotation?",
+      "deleteAttachment": "Delete this attachment?"
+    },
+    "prompts": {
+      "rejectReason": "Enter rejection reason",
+      "cancelReason": "Enter cancellation reason"
+    },
+    "units": {
+      "item": "item",
+      "cavity": "cav.",
+      "gram": "g"
+    },
+    "export": {
+      "title": "Quotation",
+      "summary": "Summary"
+    }
+  },
   "common": {
     "actions": {
       "add": "Add",
@@ -1807,6 +2184,9 @@
       "refresh": "Refresh",
       "confirm": "Confirm",
       "close": "Close",
+      "view": "View",
+      "back": "Back",
+      "download": "Download",
       "minimize": "Minimize",
       "stop": "Stop",
       "viewAll": "View All",

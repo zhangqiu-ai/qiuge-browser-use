@@ -251,6 +251,7 @@ export const routes: AppRoute[] = [
           "mold:quotation:read",
           "mold:quotation:create",
           "mold:quotation:update",
+          "mold:quotation:approve",
           "mold:quotation:delete",
         ],
       },
