@@ -342,6 +342,18 @@ export const getQuickLinks = (): LinkCard[] => [
 
 export const getReleaseHighlights = () => [
   {
+    version: "0.3.35",
+    title: translate({
+      id: "site.release.v0335.title",
+      message: "同步助手上线，SMB 与报价工作台继续补强",
+    }),
+    description: translate({
+      id: "site.release.v0335.description",
+      message:
+        "工具页新增可定时执行的同步助手，Windows SMB 共享连接更直接，报价详情、附件和历史浏览也继续收紧到同一条工作流。",
+    }),
+  },
+  {
     version: "0.3.33",
     title: translate({
       id: "site.release.v0333.title",
