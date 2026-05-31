@@ -1989,10 +1989,19 @@
       "moldCavities": "模具穴数",
       "deliveryDate": "交期",
       "productName": "产品名称",
+      "productSize": "产品尺寸",
+      "productWeight": "产品重量",
+      "runnerType": "进胶类型",
+      "machineTonnage": "机台吨位",
       "projectOwner": "项目负责人",
       "notes": "备注",
       "terms": "条款和条件",
       "manualReason": "手动覆盖原因"
+    },
+    "basicSections": {
+      "business": "商务信息",
+      "product": "产品模具",
+      "terms": "备注条款"
     },
     "placeholders": {
       "title": "请输入报价标题",
@@ -2004,8 +2013,22 @@
       "customer": "请选择客户",
       "plastic": "请选择塑料类型",
       "productName": "请输入产品名称",
+      "productSize": "长 × 宽 × 高",
+      "productWeight": "请输入产品重量",
+      "runnerType": "请选择或输入进胶类型",
+      "machineTonnage": "请选择或输入机台吨位",
       "projectOwner": "请选择项目负责人",
       "notes": "请输入备注信息"
+    },
+    "runnerTypes": {
+      "cold": "冷流道",
+      "hot": "热流道"
+    },
+    "history": {
+      "actor": "编辑人：{{actor}}",
+      "changedFields": "变更字段",
+      "moreFields": "+{{count}} 项",
+      "system": "系统"
     },
     "owner": {
       "internal": "本厂",
@@ -2079,6 +2102,7 @@
       "fieldType": "类型",
       "group": "分组",
       "unit": "单位",
+      "defaultValue": "默认值",
       "formulaId": "公式 ID",
       "targetField": "目标字段",
       "targetLabel": "目标名称",
@@ -2088,17 +2112,35 @@
       "copySuffix": "副本",
       "defaults": {
         "name": "塑胶模具报价模板",
-        "moldBaseCost": "模架费用",
+        "moldBaseCost": "模架价格",
         "cavityCost": "模仁费用",
         "runnerCost": "流道费用",
-        "taxRate": "税率",
-        "profitRate": "利润率",
+        "slideCost": "行位费用",
+        "lifterCost": "斜顶费用",
+        "designHour": "设计工时",
+        "designRate": "设计单价",
+        "cncHour": "电脑铣加工工时",
+        "cncRate": "电脑铣加工单价",
+        "edmHour": "电火花加工工时",
+        "edmRate": "电火花加工单价",
+        "wireCutHour": "线切割加工工时",
+        "wireCutRate": "线切割加工单价",
+        "managementFee": "管理费用",
+        "shippingFee": "运输费用",
+        "otherFee": "其他费用",
+        "taxRate": "税率(%)",
+        "profitRate": "利润率(%)",
         "moldGroup": "模具费用",
-        "taxGroup": "税费",
+        "manufacturingGroup": "制造费用",
+        "managementGroup": "管理费用",
+        "taxGroup": "税金",
         "profitGroup": "利润",
-        "moldSubtotal": "模具小计",
-        "taxAmount": "税额",
-        "profitAmount": "利润额",
+        "materialSubtotal": "模具费用小计",
+        "manufactureSubtotal": "制造费用小计",
+        "managementSubtotal": "管理费用小计",
+        "beforeTaxTotal": "税前小计",
+        "taxAmount": "税金",
+        "profitAmount": "利润",
         "finalQuote": "最终报价"
       }
     },
@@ -2117,7 +2159,8 @@
     },
     "units": {
       "item": "项",
-      "cavity": "穴"
+      "cavity": "穴",
+      "gram": "g"
     },
     "export": {
       "title": "报价单",

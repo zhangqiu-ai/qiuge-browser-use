@@ -129,6 +129,12 @@ export interface QuotationHistoryEntry {
   action: string;
   summary?: string;
   actor_id?: string;
+  actor?: {
+    id: string;
+    username?: string | null;
+    nickname?: string | null;
+    employee_id?: string | null;
+  } | null;
   details?: Record<string, unknown>;
   created_at: string;
 }

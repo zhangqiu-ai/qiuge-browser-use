@@ -105,6 +105,64 @@ const assertCalculationReady = (attributes: QuotationAttributes) => {
   }
 };
 
+const flattenHistorySnapshot = (
+  value: unknown,
+  prefix = "",
+  depth = 0,
+): Record<string, unknown> => {
+  if (
+    value == null ||
+    typeof value !== "object" ||
+    value instanceof Date ||
+    Array.isArray(value) ||
+    depth >= 3
+  ) {
+    return prefix ? { [prefix]: value } : {};
+  }
+  return Object.entries(value as Record<string, unknown>).reduce<
+    Record<string, unknown>
+  >((acc, [key, nestedValue]) => {
+    const nextPrefix = prefix ? `${prefix}.${key}` : key;
+    Object.assign(
+      acc,
+      flattenHistorySnapshot(nestedValue, nextPrefix, depth + 1),
+    );
+    return acc;
+  }, {});
+};
+
+const buildHistorySnapshot = (quotation: any) => {
+  const attributes = (quotation.attributes || {}) as QuotationAttributes;
+  return {
+    title: quotation.title,
+    customer_id: quotation.customer_id,
+    currency: quotation.currency,
+    quotation_type: quotation.quotation_type,
+    plastic_type: quotation.plastic_type,
+    steel_type: quotation.steel_type,
+    total: quotation.total,
+    notes: quotation.notes,
+    terms_and_conditions: quotation.terms_and_conditions,
+    runner_type: quotation.runner_type,
+    items: quotation.items,
+    attributes: {
+      basic_info: attributes.basic_info,
+      field_values: attributes.field_values,
+      manual_total_override: attributes.manual_total_override,
+      manual_total_reason: attributes.manual_total_reason,
+    },
+  };
+};
+
+const getChangedHistoryFields = (before: any, after: any) => {
+  const beforeFlat = flattenHistorySnapshot(buildHistorySnapshot(before));
+  const afterFlat = flattenHistorySnapshot(buildHistorySnapshot(after));
+  const keys = new Set([...Object.keys(beforeFlat), ...Object.keys(afterFlat)]);
+  return Array.from(keys).filter(
+    (key) => JSON.stringify(beforeFlat[key]) !== JSON.stringify(afterFlat[key]),
+  );
+};
+
 export class QuotationService {
   private prisma: any;
 
@@ -292,6 +350,7 @@ export class QuotationService {
     await this.recordHistory(created.id, "created", "创建报价单", actorId, {
       total: created.total,
       status: created.status,
+      changed_fields: ["title", "customer_id", "total"],
     });
     return created;
   }
@@ -346,9 +405,11 @@ export class QuotationService {
       where: { id },
       data: updateData,
     });
+    const changedFields = getChangedHistoryFields(existing, updated);
     await this.recordHistory(id, "updated", "更新报价单", actorId, {
       before: { total: existing.total, status: existing.status },
       after: { total: updated.total, status: updated.status },
+      changed_fields: changedFields,
     });
     return updated;
   }
@@ -491,6 +552,7 @@ export class QuotationService {
     });
     await this.recordHistory(id, "attachment_added", "新增附件", actorId, {
       attachment,
+      changed_fields: ["attachments"],
     });
     return attachment;
   }
@@ -517,6 +579,7 @@ export class QuotationService {
     });
     await this.recordHistory(id, "attachment_removed", "删除附件", actorId, {
       attachment,
+      changed_fields: ["attachments"],
     });
     return attachment;
   }
@@ -552,15 +615,17 @@ export class QuotationService {
     await this.recordHistory(id, "exported", "导出报价单", actorId, {
       export_type: exportType,
       file_name: fileName,
+      changed_fields: ["exports"],
     });
     return record;
   }
 
   async getHistory(id: string) {
-    return this.prisma.quotation_history.findMany({
+    const histories = await this.prisma.quotation_history.findMany({
       where: { quotation_id: id },
       orderBy: { created_at: "desc" },
     });
+    return this.attachHistoryActors(histories);
   }
 
   async getExports(id: string) {
@@ -614,6 +679,7 @@ export class QuotationService {
     });
     await this.recordHistory(id, action, summary, actorId, {
       status,
+      changed_fields: ["status"],
       ...details,
     });
     return updated;
@@ -670,6 +736,28 @@ export class QuotationService {
       ...item,
       created_by_id: creatorByQuotationId.get(item.id) || null,
       creator: userMap.get(creatorByQuotationId.get(item.id)) || null,
+    }));
+  }
+
+  private async attachHistoryActors(histories: any[]) {
+    const actorIds = Array.from(
+      new Set(histories.map((history) => history.actor_id).filter(Boolean)),
+    );
+    const users = actorIds.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: actorIds } },
+          select: {
+            id: true,
+            username: true,
+            nickname: true,
+            employee_id: true,
+          },
+        })
+      : [];
+    const userMap = new Map(users.map((user: any) => [user.id, user]));
+    return histories.map((history) => ({
+      ...history,
+      actor: userMap.get(history.actor_id) || null,
     }));
   }
 

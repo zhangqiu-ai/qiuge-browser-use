@@ -1989,10 +1989,19 @@
       "moldCavities": "Cavities",
       "deliveryDate": "Delivery date",
       "productName": "Product name",
+      "productSize": "Product size",
+      "productWeight": "Product weight",
+      "runnerType": "Runner type",
+      "machineTonnage": "Machine tonnage",
       "projectOwner": "Project owner",
       "notes": "Notes",
       "terms": "Terms and conditions",
       "manualReason": "Manual override reason"
+    },
+    "basicSections": {
+      "business": "Business",
+      "product": "Product mold",
+      "terms": "Notes terms"
     },
     "placeholders": {
       "title": "Enter quotation title",
@@ -2004,8 +2013,22 @@
       "customer": "Select customer",
       "plastic": "Select plastic type",
       "productName": "Enter product name",
+      "productSize": "L x W x H",
+      "productWeight": "Enter product weight",
+      "runnerType": "Select or enter runner type",
+      "machineTonnage": "Select or enter machine tonnage",
       "projectOwner": "Select project owner",
       "notes": "Enter notes"
+    },
+    "runnerTypes": {
+      "cold": "Cold runner",
+      "hot": "Hot runner"
+    },
+    "history": {
+      "actor": "Editor: {{actor}}",
+      "changedFields": "Changed fields",
+      "moreFields": "+{{count}} more",
+      "system": "System"
     },
     "owner": {
       "internal": "Factory",
@@ -2079,6 +2102,7 @@
       "fieldType": "Type",
       "group": "Group",
       "unit": "Unit",
+      "defaultValue": "Default",
       "formulaId": "Formula ID",
       "targetField": "Target field",
       "targetLabel": "Target label",
@@ -2091,12 +2115,30 @@
         "moldBaseCost": "Mold base cost",
         "cavityCost": "Cavity cost",
         "runnerCost": "Runner cost",
-        "taxRate": "Tax rate",
-        "profitRate": "Profit rate",
+        "slideCost": "Slide cost",
+        "lifterCost": "Lifter cost",
+        "designHour": "Design hours",
+        "designRate": "Design rate",
+        "cncHour": "CNC hours",
+        "cncRate": "CNC rate",
+        "edmHour": "EDM hours",
+        "edmRate": "EDM rate",
+        "wireCutHour": "Wire cut hours",
+        "wireCutRate": "Wire cut rate",
+        "managementFee": "Management fee",
+        "shippingFee": "Shipping fee",
+        "otherFee": "Other fee",
+        "taxRate": "Tax rate (%)",
+        "profitRate": "Profit rate (%)",
         "moldGroup": "Mold",
+        "manufacturingGroup": "Manufacturing",
+        "managementGroup": "Management",
         "taxGroup": "Tax",
         "profitGroup": "Profit",
-        "moldSubtotal": "Mold subtotal",
+        "materialSubtotal": "Mold cost subtotal",
+        "manufactureSubtotal": "Manufacturing subtotal",
+        "managementSubtotal": "Management subtotal",
+        "beforeTaxTotal": "Pre-tax subtotal",
         "taxAmount": "Tax",
         "profitAmount": "Profit",
         "finalQuote": "Final quote"
@@ -2117,7 +2159,8 @@
     },
     "units": {
       "item": "item",
-      "cavity": "cav."
+      "cavity": "cav.",
+      "gram": "g"
     },
     "export": {
       "title": "Quotation",

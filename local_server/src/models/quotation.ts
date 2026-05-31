@@ -171,6 +171,12 @@ export interface QuotationHistoryEntry {
   action: string;
   summary?: string | null;
   actor_id?: string | null;
+  actor?: {
+    id: string;
+    username?: string | null;
+    nickname?: string | null;
+    employee_id?: string | null;
+  } | null;
   details: Record<string, unknown>;
   created_at: string;
 }
@@ -211,6 +217,20 @@ export const DEFAULT_PLASTIC_MOLD_TEMPLATE: QuotationTemplateData = {
       {
         id: "runner_cost",
         label: "流道费用",
+        type: "number",
+        group: "模具费用",
+        default_value: 0,
+      },
+      {
+        id: "slide_cost",
+        label: "行位费用",
+        type: "number",
+        group: "模具费用",
+        default_value: 0,
+      },
+      {
+        id: "lifter_cost",
+        label: "斜顶费用",
         type: "number",
         group: "模具费用",
         default_value: 0,
@@ -258,6 +278,20 @@ export const DEFAULT_PLASTIC_MOLD_TEMPLATE: QuotationTemplateData = {
         default_value: 60,
       },
       {
+        id: "wire_cut_hour",
+        label: "线切割加工工时",
+        type: "number",
+        group: "制造费用",
+        default_value: 0,
+      },
+      {
+        id: "wire_cut_rate",
+        label: "线切割加工单价",
+        type: "number",
+        group: "制造费用",
+        default_value: 0,
+      },
+      {
         id: "management_fee",
         label: "管理费用",
         type: "number",
@@ -298,7 +332,8 @@ export const DEFAULT_PLASTIC_MOLD_TEMPLATE: QuotationTemplateData = {
         id: "f1",
         target_field_id: "material_subtotal",
         target_label: "模具费用小计",
-        expression: "mold_base_cost + cavity_cost + runner_cost",
+        expression:
+          "mold_base_cost + cavity_cost + runner_cost + slide_cost + lifter_cost",
         precision: 2,
       },
       {
@@ -306,7 +341,7 @@ export const DEFAULT_PLASTIC_MOLD_TEMPLATE: QuotationTemplateData = {
         target_field_id: "manufacture_subtotal",
         target_label: "制造费用小计",
         expression:
-          "(design_hour * design_rate) + (cnc_hour * cnc_rate) + (edm_hour * edm_rate)",
+          "(design_hour * design_rate) + (cnc_hour * cnc_rate) + (edm_hour * edm_rate) + (wire_cut_hour * wire_cut_rate)",
         precision: 2,
       },
       {

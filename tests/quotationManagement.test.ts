@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import { evaluateQuotationFormulas } from "../shared/quotation/formulaEngine";
 import type { QuotationTemplateSchema } from "../shared/quotation/types";
 import { QuotationService } from "../local_server/src/services/quotationService";
-import { QuotationStatus } from "../local_server/src/models/quotation";
+import {
+  DEFAULT_PLASTIC_MOLD_TEMPLATE,
+  QuotationStatus,
+} from "../local_server/src/models/quotation";
 
 const schema: QuotationTemplateSchema = {
   name: "test",
@@ -97,6 +100,38 @@ test("quotation formula engine rejects trailing tokens and malformed numbers", (
     fieldValues: {},
   });
   assert.match(malformedNumber.errors.join("\n"), /非法数字/);
+});
+
+test("default plastic mold template includes added processing and mold costs", () => {
+  const defaultSchema = DEFAULT_PLASTIC_MOLD_TEMPLATE.schema;
+  const fieldIds = new Set(defaultSchema.fields.map((field) => field.id));
+
+  for (const id of [
+    "wire_cut_hour",
+    "wire_cut_rate",
+    "slide_cost",
+    "lifter_cost",
+  ]) {
+    assert.equal(fieldIds.has(id), true);
+  }
+
+  const wireCutRate = defaultSchema.fields.find(
+    (field) => field.id === "wire_cut_rate",
+  );
+  assert.equal(wireCutRate?.label, "线切割加工单价");
+  assert.equal(wireCutRate?.default_value, 0);
+
+  const materialFormula = defaultSchema.formulas.find(
+    (formula) => formula.target_field_id === "material_subtotal",
+  );
+  assert.match(materialFormula?.expression || "", /slide_cost/);
+  assert.match(materialFormula?.expression || "", /lifter_cost/);
+
+  const manufactureFormula = defaultSchema.formulas.find(
+    (formula) => formula.target_field_id === "manufacture_subtotal",
+  );
+  assert.match(manufactureFormula?.expression || "", /wire_cut_hour/);
+  assert.match(manufactureFormula?.expression || "", /wire_cut_rate/);
 });
 
 const createQuotationService = (overrides: Record<string, unknown> = {}) => {
@@ -193,6 +228,67 @@ test("quotation service recalculates line item totals and keeps new quotations i
   assert.equal(created.items[0].total_price, 160);
   assert.equal(created.total, 286);
   assert.equal(state.createdData.status, QuotationStatus.DRAFT);
+});
+
+test("quotation service records editor and bounded changed field keys", async () => {
+  const { service, state } = createQuotationService({
+    user: {
+      findMany: async () => [
+        {
+          id: "user-1",
+          username: "editor",
+          nickname: "编辑人",
+          employee_id: "E001",
+        },
+      ],
+    },
+  });
+
+  const created = await service.create(
+    {
+      customer_id: "customer-1",
+      title: "初始报价",
+      total: 0,
+      template_id: "template-1",
+      field_values: { base: 100, rate: 10 },
+    },
+    "user-1",
+  );
+
+  await service.update(
+    created.id,
+    {
+      title: "更新报价",
+      total: 0,
+      template_id: "template-1",
+      field_values: { base: 200, rate: 10 },
+      attributes: {
+        basic_info: {
+          machine_tonnage: "160T",
+        },
+      },
+    },
+    "user-1",
+  );
+
+  const updatedHistory = state.histories.find(
+    (history) => history.action === "updated",
+  );
+  assert.ok(updatedHistory?.details.changed_fields.includes("title"));
+  assert.ok(
+    updatedHistory?.details.changed_fields.includes(
+      "attributes.basic_info.machine_tonnage",
+    ),
+  );
+  assert.ok(
+    updatedHistory?.details.changed_fields.includes(
+      "attributes.field_values.base",
+    ),
+  );
+
+  const history = await service.getHistory(created.id);
+  const updateEntry = history.find((entry) => entry.action === "updated");
+  assert.equal(updateEntry?.actor?.nickname, "编辑人");
 });
 
 test("quotation service adds custom fees when total formula omits item subtotal", async () => {

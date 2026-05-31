@@ -567,15 +567,54 @@
 
 .quotation-basic-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px 32px;
+  gap: 12px;
+}
+
+.quotation-basic-section {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-default);
+}
+
+.quotation-basic-section:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.quotation-basic-section__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 38px;
+  white-space: nowrap;
+}
+
+.quotation-basic-section__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  font-size: 15px;
+}
+
+.quotation-basic-section__fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 14px;
 }
 
 .quotation-basic-field {
   display: grid;
-  grid-template-columns: 112px minmax(0, 1fr);
+  grid-template-columns: 72px minmax(0, 1fr);
   align-items: center;
-  gap: 24px;
+  gap: 8px;
   min-height: 38px;
 }
 
@@ -587,7 +626,8 @@
 }
 
 .quotation-basic-field [data-slot="input-wrapper"],
-.quotation-basic-field .ui-select__trigger {
+.quotation-basic-field .ui-select__trigger,
+.quotation-basic-field .ui-autocomplete [data-slot="input-wrapper"] {
   min-height: 38px;
   border-radius: var(--radius-sm);
 }
@@ -602,6 +642,14 @@
 }
 
 .quotation-basic-field--wide {
+  grid-column: 1 / -1;
+}
+
+.quotation-basic-field--span-2 {
+  grid-column: span 2;
+}
+
+.quotation-basic-field--span-3 {
   grid-column: 1 / -1;
 }
 
@@ -684,10 +732,6 @@
 }
 
 .quotation-history__content {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 16px;
   min-width: 0;
   border-bottom: 1px solid var(--border-default);
   padding: 0 0 14px;
@@ -706,10 +750,46 @@
   line-height: 1.45;
 }
 
-.quotation-history__content time {
+.quotation-history__main {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.quotation-history__meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
   color: var(--text-secondary);
   font-size: 13px;
   line-height: 1.45;
+}
+
+.quotation-history__meta span,
+.quotation-history__meta time {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.quotation-history__changes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.quotation-history__changes span {
+  max-width: 160px;
+  overflow: hidden;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.2;
+  padding: 3px 8px;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -726,6 +806,12 @@
 .quotation-section-toolbar strong {
   font-size: 15px;
   font-weight: 600;
+}
+
+.quotation-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .quotation-section-toolbar > span {
@@ -1018,10 +1104,11 @@
   grid-template-columns:
     minmax(150px, 1fr)
     minmax(180px, 1.2fr)
-    180px
-    minmax(140px, 0.9fr)
+    minmax(150px, 0.85fr)
+    minmax(130px, 0.8fr)
+    minmax(96px, 0.6fr)
     minmax(110px, 0.7fr)
-    120px;
+    110px;
 }
 
 .quotation-template-grid--formulas .quotation-template-grid__header,
@@ -1074,6 +1161,8 @@
 
   .quotation-calculation-section__grid--compact,
   .quotation-calculation-section__grid--paired,
+  .quotation-basic-section,
+  .quotation-basic-section__fields,
   .quotation-calculation-section,
   .quotation-calculation-card--paired,
   .quotation-calculation-card--paired .quotation-calculation-card__fields {
@@ -1113,13 +1202,19 @@
     gap: 4px;
   }
 
-  .quotation-history__content time {
+  .quotation-history__meta span,
+  .quotation-history__meta time {
     white-space: normal;
   }
 
   .quotation-basic-field {
     grid-template-columns: 1fr;
     gap: 6px;
+  }
+
+  .quotation-basic-field--span-2,
+  .quotation-basic-field--span-3 {
+    grid-column: auto;
   }
 
   .quotation-page__pagination {

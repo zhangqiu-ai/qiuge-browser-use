@@ -128,6 +128,77 @@ export const UiInput = ({
   />
 );
 
+export interface UiAutocompleteOption {
+  label: ReactNode;
+  value: string;
+  description?: ReactNode;
+}
+
+interface UiAutocompleteProps {
+  value?: string;
+  options: UiAutocompleteOption[];
+  onChange?: (value: string) => void;
+  placeholder?: string;
+  isDisabled?: boolean;
+  className?: string;
+  ariaLabel?: string;
+}
+
+export const UiAutocomplete = ({
+  value = "",
+  options,
+  onChange,
+  placeholder,
+  isDisabled,
+  className,
+  ariaLabel,
+}: UiAutocompleteProps) => (
+  <Autocomplete
+    allowsCustomValue
+    aria-label={ariaLabel || placeholder || "Select option"}
+    placeholder={placeholder}
+    items={options}
+    inputValue={value}
+    selectedKey={
+      value && options.some((option) => option.value === value) ? value : null
+    }
+    isDisabled={isDisabled}
+    disableAnimation
+    onInputChange={(nextValue) => onChange?.(nextValue)}
+    onSelectionChange={(key) => {
+      if (key != null) onChange?.(String(key));
+    }}
+    className={cn("ui-autocomplete", className)}
+    classNames={{
+      base: "ui-autocomplete__base",
+      listboxWrapper: "bg-content1",
+      popoverContent:
+        "border border-divider bg-content1 text-foreground shadow-lg",
+      selectorButton: "text-[var(--text-secondary)]",
+    }}
+    inputProps={{
+      classNames: {
+        input:
+          "border-0 bg-transparent p-0 text-foreground outline-none focus:outline-none focus:ring-0",
+        inputWrapper:
+          "border border-divider bg-content1 shadow-none data-[hover=true]:border-[var(--border-strong)] group-data-[focus=true]:border-primary",
+      },
+    }}
+  >
+    {(option) => (
+      <AutocompleteItem
+        key={option.value}
+        description={option.description}
+        textValue={
+          typeof option.label === "string" ? option.label : option.value
+        }
+      >
+        {option.label}
+      </AutocompleteItem>
+    )}
+  </Autocomplete>
+);
+
 type UiTextareaProps = ComponentProps<typeof Textarea>;
 
 export const UiTextarea = ({
