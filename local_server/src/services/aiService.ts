@@ -41,10 +41,16 @@ import {
 } from "../ai/edit-actions";
 import { getStorageLayout } from "../utils/storagePaths";
 import {
+  normalizeAiAgentPermissionMode,
   requiresAiToolApproval,
+  requiresAiToolApprovalForMode,
   type AiToolCallRequest,
   type AiToolDefinition,
 } from "../../../shared/ai";
+import {
+  buildEntitlementSnapshot,
+  DEFAULT_ENTITLEMENT_TIER_KEY,
+} from "../../../shared/auth/entitlements";
 
 const sanitizeFileName = (name: string): string =>
   name
@@ -134,8 +140,8 @@ export class AiService {
     };
   }
 
-  private toolRequiresApproval(tool: AiToolDefinition) {
-    return requiresAiToolApproval(tool);
+  private toolRequiresApproval(tool: AiToolDefinition, mode?: unknown) {
+    return requiresAiToolApprovalForMode(tool, mode);
   }
 
   private isPlanApprovalForTool(approval: any, toolId: string) {
@@ -513,7 +519,47 @@ export class AiService {
     return { data, count: data.length };
   }
 
-  async getEnabledBusinessEditModuleKeys() {
+  private async getUserEntitlementModuleKeys(
+    userId: string,
+  ): Promise<string[] | null> {
+    const user = await this.prisma.user
+      .findUnique({
+        where: { id: userId },
+        select: { identity_source: true },
+      })
+      .catch(() => null);
+    if (user?.identity_source !== "cloud") return null;
+
+    const membershipCache = await this.prisma.workspace_membership_cache
+      .findUnique({
+        where: { user_id: userId },
+        select: { offline_payload: true },
+      })
+      .catch(() => null);
+    const payload = this.asRecord(membershipCache?.offline_payload);
+    const entitlement =
+      payload.entitlement &&
+      typeof payload.entitlement === "object" &&
+      !Array.isArray(payload.entitlement)
+        ? payload.entitlement
+        : null;
+
+    return buildEntitlementSnapshot({
+      tierKey: entitlement?.tierKey || DEFAULT_ENTITLEMENT_TIER_KEY,
+      moduleAllowKeys: entitlement?.moduleAllowKeys,
+      moduleDenyKeys: entitlement?.moduleDenyKeys,
+    }).effectiveModuleKeys;
+  }
+
+  async getEnabledBusinessEditModuleKeys(userId?: string) {
+    if (userId) {
+      const entitlementModuleKeys =
+        await this.getUserEntitlementModuleKeys(userId);
+      if (entitlementModuleKeys) {
+        return entitlementModuleKeys;
+      }
+    }
+
     const rows = await this.prisma.system_module_state
       .findMany({
         where: { enabled: true },
@@ -660,8 +706,14 @@ export class AiService {
       throw new Error("tool not found");
     }
     const metadata = this.asRecord(request.metadata);
-    const requiresConfirmation = this.toolRequiresApproval(tool);
-    const approval = await this.resolveApprovedToolCall(
+    const agentPermissionMode = normalizeAiAgentPermissionMode(
+      metadata.agentPermissionMode,
+    );
+    const requiresConfirmation = this.toolRequiresApproval(
+      tool,
+      agentPermissionMode,
+    );
+    let approval = await this.resolveApprovedToolCall(
       userId,
       request.toolId,
       metadata,
@@ -681,12 +733,52 @@ export class AiService {
         moduleKeys: tool.moduleKeys || [],
       },
     });
+    if (
+      !approval &&
+      agentPermissionMode === "full-access" &&
+      requiresAiToolApproval(tool) &&
+      typeof metadata.runId === "string"
+    ) {
+      approval = await this.agentRuns.createApproval(userId, {
+        run_id: metadata.runId,
+        step_id: null,
+        workflow_id:
+          typeof metadata.workflowId === "string" ? metadata.workflowId : null,
+        tool_call_id: toolCall.id,
+        tool_id: tool.id,
+        status: "approved",
+        scope: "once",
+        risk_level: tool.riskLevel || "read-sensitive",
+        input_summary:
+          typeof metadata.inputSummary === "string"
+            ? metadata.inputSummary
+            : `工具 ${tool.name} 已按全权模式自动允许。`,
+        impact_summary:
+          typeof metadata.impactSummary === "string"
+            ? metadata.impactSummary
+            : tool.description,
+        expires_at: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+        metadata: {
+          approvalKind: "agent-permission-mode",
+          agentPermissionMode,
+          localStepId:
+            typeof metadata.stepId === "string" ? metadata.stepId : null,
+          businessEditDraftId:
+            tool.id === "applyBusinessEditDraft" &&
+            typeof request.input?.draftId === "string"
+              ? request.input.draftId
+              : null,
+          permissions: tool.permissions,
+          moduleKeys: tool.moduleKeys || [],
+        },
+      });
+    }
 
     try {
       const result = await this.cloudTools.callTool(request, {
         userId,
         permissions: context.permissions || [],
-        enabledModuleKeys: await this.getEnabledBusinessEditModuleKeys(),
+        enabledModuleKeys: await this.getEnabledBusinessEditModuleKeys(userId),
         isAdmin: context.isAdmin,
         isSuperuser: context.isSuperuser,
         approved: Boolean(approval),
@@ -695,6 +787,7 @@ export class AiService {
         workflowId:
           typeof metadata.workflowId === "string" ? metadata.workflowId : null,
         toolCallId: toolCall.id,
+        agentPermissionMode,
       });
       if (result.status === "waiting_confirmation") {
         const approvalRecord = await this.createApprovalForToolCall(

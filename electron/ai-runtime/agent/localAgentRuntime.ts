@@ -13,7 +13,8 @@ import {
   AI_TOOL_DEFINITIONS,
   AI_TOOL_IDS,
   assembleAgentPrompt,
-  requiresAiToolApproval,
+  normalizeAiAgentPermissionMode,
+  requiresAiToolApprovalForMode,
 } from "../../../shared/ai";
 import { localAiExecutor } from "../executors";
 import { streamControllerRegistry } from "../streaming";
@@ -144,12 +145,15 @@ const resolveAllowedTools = (
   );
 };
 
-const buildToolPolicy = (tools: AiToolDefinition[]): string[] =>
+const buildToolPolicy = (
+  tools: AiToolDefinition[],
+  permissionMode: unknown,
+): string[] =>
   tools.map((tool) =>
     [
       `${tool.id}: ${tool.description}`,
       `risk=${tool.riskLevel || "read-public"}`,
-      `requiresConfirmation=${requiresAiToolApproval(tool)}`,
+      `requiresConfirmation=${requiresAiToolApprovalForMode(tool, permissionMode)}`,
       `permissions=${tool.permissions.join(",") || "none"}`,
       `inputSchema=${JSON.stringify(tool.inputSchema)}`,
     ].join("; "),
@@ -311,6 +315,9 @@ const buildAgentPlan = ({
   const shouldIncludeMutationTools =
     metadata.requirePlanConfirmation === true ||
     isBusinessMutationIntent(objective);
+  const permissionMode = normalizeAiAgentPermissionMode(
+    metadata.agentPermissionMode,
+  );
   const plannedTools = shouldIncludeMutationTools
     ? tools
     : readOnlyTools.length
@@ -347,7 +354,7 @@ const buildAgentPlan = ({
       risk_level: highestRiskLevel(readTools),
       estimated_cost: `${Math.min(readTools.length, Number(budget.maxToolCalls || 3))} tool call(s)`,
       requires_confirmation: readTools.some((tool) =>
-        requiresAiToolApproval(tool),
+        requiresAiToolApprovalForMode(tool, permissionMode),
       ),
       status: "pending",
     });
@@ -362,7 +369,7 @@ const buildAgentPlan = ({
       risk_level: highestRiskLevel(draftTools),
       estimated_cost: `${Math.min(draftTools.length, Number(budget.maxToolCalls || 3))} tool call(s)`,
       requires_confirmation: draftTools.some((tool) =>
-        requiresAiToolApproval(tool),
+        requiresAiToolApprovalForMode(tool, permissionMode),
       ),
       status: "pending",
     });
@@ -463,7 +470,7 @@ const buildRuntimeRequest = (request: AiExecutionRequest) => {
     memoryEntries: asStringList(metadata.memoryEntries),
     toolPolicy: explicitToolPolicy.length
       ? explicitToolPolicy
-      : buildToolPolicy(availableTools),
+      : buildToolPolicy(availableTools, metadata.agentPermissionMode),
     budget,
     extraInstructions: asStringList(metadata.extraInstructions),
   });
@@ -870,6 +877,7 @@ export const localAgentRuntime = {
                     ? requestMetadata.workflowId
                     : undefined,
                 conversationId: request.conversationId || null,
+                agentPermissionMode: requestMetadata.agentPermissionMode,
                 inputSummary:
                   typeof toolMetadata.reason === "string"
                     ? toolMetadata.reason
@@ -901,7 +909,10 @@ export const localAgentRuntime = {
               riskLevel: allowedTool.riskLevel,
               metadata: {
                 input: toolCall.input,
-                requiresConfirmation: requiresAiToolApproval(allowedTool),
+                requiresConfirmation: requiresAiToolApprovalForMode(
+                  allowedTool,
+                  requestMetadata.agentPermissionMode,
+                ),
               },
             });
             if (approvalId) {

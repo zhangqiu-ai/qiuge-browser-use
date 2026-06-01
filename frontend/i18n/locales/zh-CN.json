@@ -560,6 +560,24 @@
         "add": "添加附件",
         "mode": "思考",
         "voice": "语音输入",
+        "moreTools": "更多工具",
+        "agentPermissions": {
+          "title": "Agent 权限",
+          "options": {
+            "full-access": {
+              "label": "全权",
+              "description": "无需确认，Agent 自动允许所有可用工具"
+            },
+            "smart": {
+              "label": "智能",
+              "description": "Agent 判断何时需要用户确认"
+            },
+            "manual": {
+              "label": "手动",
+              "description": "需要用户手动给予工具权限"
+            }
+          }
+        },
         "tools": {
           "attach": "添加附件",
           "folder": "选择文件夹",
@@ -1932,8 +1950,8 @@
   "sendCodeFailed": "发送验证码失败",
   "quotations": {
     "tabs": {
-      "quotations": "报价单管理",
-      "templates": "模板管理"
+      "quotations": "报价单",
+      "templates": "模板"
     },
     "columns": {
       "number": "报价单号",
@@ -2081,6 +2099,16 @@
       "preview": "查看大图",
       "fileFallback": "文件"
     },
+    "aiSuggestion": {
+      "title": "AI 建议",
+      "hint": "建议不会自动写入正式总额，应用后仍按当前测算重新计算。",
+      "apply": "应用建议到测算",
+      "fields": "模板字段",
+      "items": "自定义费用",
+      "itemCount": "{{count}} 项建议",
+      "estimatedTotal": "预估总额",
+      "rationale": "金额依据"
+    },
     "template": {
       "create": "新建模板",
       "restore": "恢复默认模板",
@@ -2125,6 +2153,7 @@
         "edmRate": "电火花加工单价",
         "wireCutHour": "线切割加工工时",
         "wireCutRate": "线切割加工单价",
+        "surfaceTreatmentCost": "表面处理",
         "managementFee": "管理费用",
         "shippingFee": "运输费用",
         "otherFee": "其他费用",

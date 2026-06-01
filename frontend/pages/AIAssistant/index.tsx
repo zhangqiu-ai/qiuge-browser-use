@@ -110,6 +110,11 @@ import {
 } from "../../config/translationAgent";
 import { TRANSLATION_SYSTEM_PROMPT } from "../../../shared/ai/prompts";
 import {
+  DEFAULT_AI_AGENT_PERMISSION_MODE,
+  normalizeAiAgentPermissionMode,
+  type AiAgentPermissionMode,
+} from "../../../shared/ai";
+import {
   getAiCapabilityQuotaKey,
   type DailyQuotaBucketKey,
 } from "../../../shared/ai/quota";
@@ -317,6 +322,7 @@ const sidebarActions: SidebarAction[] = [
 ];
 
 const AI_ASSISTANT_SIDEBAR_WIDTH_STORAGE_KEY = "ai_assistant_sidebar_width";
+const AI_AGENT_PERMISSION_MODE_STORAGE_KEY = "ai_agent_permission_mode";
 const AI_ASSISTANT_SIDEBAR_MIN_WIDTH = 150;
 const AI_ASSISTANT_SIDEBAR_MAX_WIDTH = 260;
 const AI_ASSISTANT_SIDEBAR_DEFAULT_WIDTH = 200;
@@ -520,8 +526,7 @@ export const AIAssistant = ({
     [location.pathname, location.search],
   );
   const workspaceMode = workspaceModeOverride || routeWorkspaceMode;
-  const isRouteWorkbenchMode =
-    !isFloatingVariant && routeWorkbenchTab !== null;
+  const isRouteWorkbenchMode = !isFloatingVariant && routeWorkbenchTab !== null;
   const activeAssistantRuns = useAiAssistantRuntimeStore((state) => state.runs);
   const completedRunRevision = useAiAssistantRuntimeStore(
     (state) => state.completedRevision,
@@ -616,6 +621,13 @@ export const AIAssistant = ({
   const [editingContent, setEditingContent] = useState("");
   const [isSubmittingEdit, setIsSubmittingEdit] = useState(false);
   const [isRegeneratingMessage, setIsRegeneratingMessage] = useState(false);
+  const [agentPermissionMode, setAgentPermissionModeState] =
+    useState<AiAgentPermissionMode>(() =>
+      normalizeAiAgentPermissionMode(
+        localStorage.getItem(AI_AGENT_PERMISSION_MODE_STORAGE_KEY) ||
+          DEFAULT_AI_AGENT_PERMISSION_MODE,
+      ),
+    );
   const [renamingConversation, setRenamingConversation] =
     useState<AiConversation | null>(null);
   const [renameTitleDraft, setRenameTitleDraft] = useState("");
@@ -636,12 +648,20 @@ export const AIAssistant = ({
   const [isResizingSidebar, setIsResizingSidebar] = useState(false);
   const [managedQuota, setManagedQuota] = useState<CloudQuotaSnapshot[]>([]);
   const [subscriptionModalOpen, setSubscriptionModalOpen] = useState(false);
-  const [agentWorkbenchTab, setAgentWorkbenchTab] = useState<
-    AgentWorkbenchTab | null
-  >(routeWorkbenchTab);
+  const [agentWorkbenchTab, setAgentWorkbenchTab] =
+    useState<AgentWorkbenchTab | null>(routeWorkbenchTab);
   const [approvalNoticeAction, setApprovalNoticeAction] = useState<
     "once" | "run" | "workflow" | "reject" | null
   >(null);
+
+  const setAgentPermissionMode = useCallback(
+    (nextMode: AiAgentPermissionMode) => {
+      const normalized = normalizeAiAgentPermissionMode(nextMode);
+      setAgentPermissionModeState(normalized);
+      localStorage.setItem(AI_AGENT_PERMISSION_MODE_STORAGE_KEY, normalized);
+    },
+    [],
+  );
 
   const pendingAssistantRef = useRef<AiMessage | null>(null);
   const currentConversationRef = useRef<AiConversation | null>(null);
@@ -775,19 +795,16 @@ export const AIAssistant = ({
     lastThreadScrollTopRef.current = element.scrollTop;
   }, []);
 
-  const runProgrammaticThreadScroll = useCallback(
-    (action: () => void) => {
-      programmaticThreadScrollRef.current += 1;
-      action();
-      window.requestAnimationFrame(() => {
-        programmaticThreadScrollRef.current = Math.max(
-          0,
-          programmaticThreadScrollRef.current - 1,
-        );
-      });
-    },
-    [],
-  );
+  const runProgrammaticThreadScroll = useCallback((action: () => void) => {
+    programmaticThreadScrollRef.current += 1;
+    action();
+    window.requestAnimationFrame(() => {
+      programmaticThreadScrollRef.current = Math.max(
+        0,
+        programmaticThreadScrollRef.current - 1,
+      );
+    });
+  }, []);
 
   const inferThreadDetachFromPosition = useCallback(
     (element: HTMLElement) => {
@@ -841,7 +858,9 @@ export const AIAssistant = ({
       isThreadNearBottomRef.current = nextFollowState.isNearBottom;
       syncThreadLayoutMetrics(element);
       setThreadScrollButtonVisible(
-        nextFollowState.isAtBottom ? false : shouldShowThreadScrollButton(element),
+        nextFollowState.isAtBottom
+          ? false
+          : shouldShowThreadScrollButton(element),
       );
       if (options?.clearSelection !== false) {
         setSelectionToolbar(null);
@@ -869,7 +888,11 @@ export const AIAssistant = ({
       stopThreadStickyFollow();
     }
     updateThreadScrollState({ inferDetachFromPosition: true });
-  }, [getThreadBottomDistance, stopThreadStickyFollow, updateThreadScrollState]);
+  }, [
+    getThreadBottomDistance,
+    stopThreadStickyFollow,
+    updateThreadScrollState,
+  ]);
 
   const scrollThreadToBottom = useCallback(() => {
     const element = messageListRef.current;
@@ -1097,7 +1120,8 @@ export const AIAssistant = ({
           detachedFromBottom: threadDetachedFromBottomRef.current,
           stickyDistance: AI_ASSISTANT_THREAD_STICKY_DISTANCE,
         });
-        threadDetachedFromBottomRef.current = nextFollowState.detachedFromBottom;
+        threadDetachedFromBottomRef.current =
+          nextFollowState.detachedFromBottom;
         isThreadNearBottomRef.current = nextFollowState.isNearBottom;
         if (entry.isIntersecting && nextFollowState.isNearBottom) {
           setThreadScrollButtonVisible(false);
@@ -1961,7 +1985,11 @@ export const AIAssistant = ({
       armThreadStickyFollow();
       composerInputRef.current?.focus();
     },
-    [armThreadStickyFollow, clearPendingImageAttachments, setThreadScrollButtonVisible],
+    [
+      armThreadStickyFollow,
+      clearPendingImageAttachments,
+      setThreadScrollButtonVisible,
+    ],
   );
 
   const switchWorkspaceMode = useCallback(
@@ -2320,6 +2348,7 @@ export const AIAssistant = ({
           messages,
           metadata: {
             source: "ai-assistant",
+            agentPermissionMode,
             ...(memoryEntries.length ? { memoryEntries } : {}),
             ...metadata,
           },
@@ -2333,7 +2362,12 @@ export const AIAssistant = ({
         },
       });
     },
-    [aiMemoryScope, attachAgentRunRecord, attachUsageRecord],
+    [
+      agentPermissionMode,
+      aiMemoryScope,
+      attachAgentRunRecord,
+      attachUsageRecord,
+    ],
   );
 
   const triggerAgentWorkflowExecution = useCallback(
@@ -4924,6 +4958,7 @@ export const AIAssistant = ({
             editingMessageId={editingMessageId}
             editingContent={editingContent}
             isSubmittingEdit={isSubmittingEdit}
+            agentPermissionMode={agentPermissionMode}
             selectionToolbar={selectionToolbar}
             showScrollToBottom={showScrollToBottom}
             assistantCards={AI_ASSISTANT_CARDS}
@@ -4979,6 +5014,7 @@ export const AIAssistant = ({
             onCancelEditingMessage={cancelEditingMessage}
             onSubmitEditedMessage={submitEditedMessage}
             onEditingContentChange={setEditingContent}
+            onAgentPermissionModeChange={setAgentPermissionMode}
             onScrollToMessage={scrollToMessage}
             onCopySelectedText={copySelectedText}
             onQuoteSelectedText={quoteSelectedText}

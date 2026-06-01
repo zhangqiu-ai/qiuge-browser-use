@@ -421,6 +421,26 @@
   border: 1px solid var(--border-default);
 }
 
+.quotation-form-grid.quotation-template-meta-grid {
+  grid-template-columns:
+    minmax(220px, 1.2fr)
+    minmax(170px, 0.75fr)
+    minmax(260px, 1.35fr)
+    minmax(170px, 0.8fr);
+  align-items: start;
+  gap: 10px 12px;
+}
+
+.quotation-form-grid.quotation-template-meta-grid [data-slot="input-wrapper"],
+.quotation-form-grid.quotation-template-meta-grid .ui-select__trigger {
+  min-height: 48px;
+}
+
+.quotation-form-grid.quotation-template-meta-grid .ui-textarea textarea {
+  min-height: 22px;
+  resize: none;
+}
+
 .quotation-workspace__template-select {
   width: 100%;
   max-width: 520px;
@@ -558,6 +578,93 @@
 .quotation-calculation-field .ui-select__trigger {
   min-height: 34px;
   border-radius: var(--radius-sm);
+}
+
+.quotation-ai-suggestion {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border-default);
+}
+
+.quotation-ai-suggestion .quotation-section-toolbar > div {
+  display: grid;
+  gap: 2px;
+}
+
+.quotation-ai-suggestion .quotation-section-toolbar span {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.quotation-ai-suggestion__grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.quotation-ai-suggestion__panel {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  padding: 10px 12px;
+}
+
+.quotation-ai-suggestion__panel > span {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.quotation-ai-suggestion__panel > strong {
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.quotation-ai-suggestion__panel p {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.quotation-ai-suggestion__panel--wide {
+  grid-column: span 2;
+}
+
+.quotation-ai-suggestion__list {
+  display: grid;
+  gap: 6px;
+}
+
+.quotation-ai-suggestion__list > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.quotation-ai-suggestion__list span,
+.quotation-ai-suggestion__list strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quotation-ai-suggestion__list span {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.quotation-ai-suggestion__list strong {
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
 }
 
 .quotation-form-grid--basic {
@@ -931,7 +1038,7 @@
 
 .quotation-results {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
   margin-top: 16px;
 }

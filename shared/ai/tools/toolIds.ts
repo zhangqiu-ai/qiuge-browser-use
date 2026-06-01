@@ -8,6 +8,7 @@ export const AI_TOOL_IDS = {
   searchCustomers: "searchCustomers",
   searchMolds: "searchMolds",
   searchQuotations: "searchQuotations",
+  deleteQuotations: "deleteQuotations",
   searchTasks: "searchTasks",
   getConversationContext: "getConversationContext",
   createTaskDraft: "createTaskDraft",

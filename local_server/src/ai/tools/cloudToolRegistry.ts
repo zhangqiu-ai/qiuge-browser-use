@@ -2,11 +2,11 @@ import {
   AI_TOOL_DEFINITIONS,
   AI_TOOL_IDS,
   AiRuntimeError,
+  requiresAiToolApprovalForMode,
   validateAiToolInput,
   type AiToolCallRequest,
   type AiToolCallResult,
   type AiToolDefinition,
-  requiresAiToolApproval,
 } from "../../../../shared/ai";
 import { BusinessToolRunner } from "./business/businessToolRunner";
 import { CloudToolPermissionGuard } from "./cloudToolPermissionGuard";
@@ -44,6 +44,7 @@ export class CloudToolRegistry {
       runId?: string | null;
       workflowId?: string | null;
       toolCallId?: string | null;
+      agentPermissionMode?: unknown;
     },
   ): Promise<AiToolCallResult> {
     const tool = this.getDefinition(request.toolId);
@@ -78,7 +79,10 @@ export class CloudToolRegistry {
       throw new AiRuntimeError("AI_PERMISSION_DENIED", permission.reason);
     }
 
-    const requiresConfirmation = requiresAiToolApproval(tool);
+    const requiresConfirmation = requiresAiToolApprovalForMode(
+      tool,
+      context.agentPermissionMode,
+    );
 
     if (requiresConfirmation && !context.approved) {
       return {
@@ -110,6 +114,7 @@ export const isCloudBusinessToolId = (toolId: string): boolean =>
     AI_TOOL_IDS.searchCustomers,
     AI_TOOL_IDS.searchMolds,
     AI_TOOL_IDS.searchQuotations,
+    AI_TOOL_IDS.deleteQuotations,
     AI_TOOL_IDS.searchTasks,
     AI_TOOL_IDS.getConversationContext,
     AI_TOOL_IDS.createTaskDraft,
