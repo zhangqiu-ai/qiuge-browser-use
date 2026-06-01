@@ -426,9 +426,11 @@ export class AiRoutes {
 
   private async userAccessContext(req: Request) {
     const user = req.user as any;
+    const userId = this.getCurrentUserId(req);
     return {
       permissions: Array.isArray(user?.permissions) ? user.permissions : [],
-      enabledModuleKeys: await this.service.getEnabledBusinessEditModuleKeys(),
+      enabledModuleKeys:
+        await this.service.getEnabledBusinessEditModuleKeys(userId),
       isAdmin: Boolean(user?.is_admin),
       isSuperuser: Boolean(user?.is_superuser),
     };

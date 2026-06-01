@@ -1,6 +1,7 @@
 import {
   ArrowDownOutlined,
   BulbOutlined,
+  CheckOutlined,
   CloseOutlined,
   CopyOutlined,
   DeleteOutlined,
@@ -8,9 +9,11 @@ import {
   EyeOutlined,
   MessageOutlined,
   PaperClipOutlined,
+  PlusOutlined,
   ReloadOutlined,
   RightOutlined,
   RollbackOutlined,
+  SafetyCertificateOutlined,
   StopOutlined,
   ThunderboltOutlined,
   ToolOutlined,
@@ -57,7 +60,7 @@ import type {
   TranslationLanguage,
 } from "../../types";
 import type { DailyQuotaSnapshot } from "../../../shared/ai/quota";
-import { AI_TOOL_IDS } from "../../../shared/ai";
+import { AI_TOOL_IDS, type AiAgentPermissionMode } from "../../../shared/ai";
 import { AI_ASSISTANT_CARDS, type AiAssistantCard } from "./constants";
 import BusinessDraftFieldEditor from "./BusinessDraftFieldEditor";
 import {
@@ -94,11 +97,7 @@ const formatRunningElapsed = (startedAt: string, now: number) => {
   return `${twoDigits(minutes)}:${twoDigits(seconds)}`;
 };
 
-export type AgentWorkbenchTab =
-  | "runs"
-  | "drafts"
-  | "workflows"
-  | "memory";
+export type AgentWorkbenchTab = "runs" | "drafts" | "workflows" | "memory";
 
 type AgentWorkbenchSnapshot = {
   runs: AiAgentRun[];
@@ -300,8 +299,7 @@ const loadPendingApprovalNotice = async (approvalId: string) => {
   const approvals = await aiApi.listAgentApprovals({ limit: 50 });
   return (
     approvals.data.find(
-      (approval) =>
-        approval.id === approvalId && approval.status === "pending",
+      (approval) => approval.id === approvalId && approval.status === "pending",
     ) || null
   );
 };
@@ -322,7 +320,9 @@ const getDraftResolvedRelation = (
   draft: Record<string, any>,
   fieldPath: string,
 ) => {
-  const relation = asRecord(asRecord(draft.metadata).resolvedRelations)[fieldPath];
+  const relation = asRecord(asRecord(draft.metadata).resolvedRelations)[
+    fieldPath
+  ];
   return relation && typeof relation === "object" ? relation : null;
 };
 
@@ -336,7 +336,9 @@ const getDraftChangeValue = (
     side === "before"
       ? change.beforeValueSummary || change.before_value_summary
       : change.afterValueSummary || change.after_value_summary;
-  const relation = fieldPath ? getDraftResolvedRelation(draft, fieldPath) : null;
+  const relation = fieldPath
+    ? getDraftResolvedRelation(draft, fieldPath)
+    : null;
   if (relation?.displayName && side === "after") {
     return relation.displayName;
   }
@@ -413,7 +415,10 @@ const AgentWorkbenchPanel = ({
     (state) => state.showApprovalNotice,
   );
   const normalizeWorkbenchTab = (tab: AgentWorkbenchTab) =>
-    tab === "runs" || tab === "drafts" || tab === "workflows" || tab === "memory"
+    tab === "runs" ||
+    tab === "drafts" ||
+    tab === "workflows" ||
+    tab === "memory"
       ? tab
       : "runs";
   const [activeTab, setActiveTab] = useState<AgentWorkbenchTab>(
@@ -473,7 +478,9 @@ const AgentWorkbenchPanel = ({
                 ? { runId: draftFilters.runId.trim() }
                 : {}),
               ...(draftFilters.createdRange
-                ? { createdFrom: getDraftCreatedFrom(draftFilters.createdRange) }
+                ? {
+                    createdFrom: getDraftCreatedFrom(draftFilters.createdRange),
+                  }
                 : {}),
             }),
           ]);
@@ -950,8 +957,8 @@ const AgentWorkbenchPanel = ({
             typeof result.output === "object" &&
             !Array.isArray(result.output) &&
             (result.output as Record<string, any>).draft
-              ? ((result.output as Record<string, any>).draft as AiBusinessEditDraftSummary &
-                  Record<string, any>)
+              ? ((result.output as Record<string, any>)
+                  .draft as AiBusinessEditDraftSummary & Record<string, any>)
               : await aiApi.getBusinessEditDraft(draft.id);
           await notifyBusinessEditApplied({
             draftId: draft.id,
@@ -1129,7 +1136,9 @@ const AgentWorkbenchPanel = ({
                 {t("aiAssistant.page.agentWorkbench.running.title")}
               </strong>
               <span>
-                {isLoading ? t("common.status.loading") : `${activeRuns.length}`}
+                {isLoading
+                  ? t("common.status.loading")
+                  : `${activeRuns.length}`}
               </span>
             </div>
             {activeRun ? (
@@ -1610,7 +1619,11 @@ const AgentWorkbenchPanel = ({
                                 </strong>
                                 <span>
                                   {formatDraftValue(
-                                    getDraftChangeValue(draft, change, "before"),
+                                    getDraftChangeValue(
+                                      draft,
+                                      change,
+                                      "before",
+                                    ),
                                   )}
                                 </span>
                                 <em>-&gt;</em>
@@ -2267,6 +2280,7 @@ type AiAssistantWorkspaceViewProps = {
   editingMessageId?: string | null;
   editingContent?: string;
   isSubmittingEdit?: boolean;
+  agentPermissionMode: AiAgentPermissionMode;
   selectionToolbar?: AiAssistantSelectionToolbar | null;
   showScrollToBottom?: boolean;
   assistantCards?: AiAssistantCard[];
@@ -2282,9 +2296,7 @@ type AiAssistantWorkspaceViewProps = {
   onThreadScroll?: () => void;
   onThreadWheelCapture?: () => void;
   onThreadPointerDownCapture?: () => void;
-  onThreadKeyDownCapture?: (
-    event: ReactKeyboardEvent<HTMLElement>,
-  ) => void;
+  onThreadKeyDownCapture?: (event: ReactKeyboardEvent<HTMLElement>) => void;
   onThreadSelectionMouseUp?: () => void;
   onThreadSelectionKeyUp?: (event: ReactKeyboardEvent<HTMLElement>) => void;
   onAttachmentInputChange: (event: ChangeEvent<HTMLInputElement>) => void;
@@ -2322,6 +2334,7 @@ type AiAssistantWorkspaceViewProps = {
   onCancelEditingMessage?: () => void;
   onSubmitEditedMessage?: (item: AiMessage) => void | Promise<void>;
   onEditingContentChange?: (value: string) => void;
+  onAgentPermissionModeChange: (mode: AiAgentPermissionMode) => void;
   onScrollToMessage?: (messageId: string) => void;
   onCopySelectedText?: () => void | Promise<void>;
   onQuoteSelectedText?: () => void;
@@ -2361,6 +2374,7 @@ export const AiAssistantWorkspaceView = ({
   editingMessageId = null,
   editingContent = "",
   isSubmittingEdit = false,
+  agentPermissionMode,
   selectionToolbar = null,
   showScrollToBottom = false,
   assistantCards = AI_ASSISTANT_CARDS,
@@ -2405,6 +2419,7 @@ export const AiAssistantWorkspaceView = ({
   onCancelEditingMessage,
   onSubmitEditedMessage,
   onEditingContentChange,
+  onAgentPermissionModeChange,
   onScrollToMessage,
   onCopySelectedText,
   onQuoteSelectedText,
@@ -2523,7 +2538,9 @@ export const AiAssistantWorkspaceView = ({
   );
 
   const cancelInlineDraftEdit = useCallback((draftId: string) => {
-    setEditingInlineDraftId((current) => (current === draftId ? null : current));
+    setEditingInlineDraftId((current) =>
+      current === draftId ? null : current,
+    );
     setInlineDraftErrors((current) => ({ ...current, [draftId]: "" }));
   }, []);
 
@@ -2886,6 +2903,40 @@ export const AiAssistantWorkspaceView = ({
   );
 
   const isWorkbenchMode = Boolean(agentWorkbenchTab);
+  const composerPlusItems = [
+    {
+      key: "attach",
+      icon: <PaperClipOutlined />,
+      onClick: () => attachmentInputRef.current?.click(),
+    },
+    ...(!isTranslationMode
+      ? [
+          {
+            key: "tools",
+            icon: <ToolOutlined />,
+          },
+          {
+            key: "magic",
+            icon: <ThunderboltOutlined />,
+          },
+          {
+            key: "background",
+            icon: <MessageOutlined />,
+            onClick: onSubmitBackgroundRun
+              ? () => void onSubmitBackgroundRun()
+              : undefined,
+          },
+        ]
+      : []),
+  ];
+  const agentPermissionModes: AiAgentPermissionMode[] = [
+    "full-access",
+    "smart",
+    "manual",
+  ];
+  const selectedPermissionLabel = t(
+    `aiAssistant.page.composer.agentPermissions.options.${agentPermissionMode}.label`,
+  );
 
   return (
     <section className="ai-assistant-workspace">
@@ -3198,10 +3249,10 @@ export const AiAssistantWorkspaceView = ({
                 });
                 const messageBusinessDraftNodes =
                   item.role === "assistant"
-                    ? (
-                        isPending && currentAssistantRun?.businessEditDrafts?.length
-                          ? currentAssistantRun.businessEditDrafts
-                          : getMessageBusinessDrafts(item)
+                    ? (isPending &&
+                      currentAssistantRun?.businessEditDrafts?.length
+                        ? currentAssistantRun.businessEditDrafts
+                        : getMessageBusinessDrafts(item)
                       ).map((draftItem) =>
                         renderInlineBusinessDraftCard(draftItem),
                       )
@@ -3421,7 +3472,9 @@ export const AiAssistantWorkspaceView = ({
               >
                 <span className="ai-assistant-card__icon">{card.icon}</span>
                 <span className="ai-assistant-card__body">
-                  <strong>{t(`aiAssistant.page.cards.${card.key}.title`)}</strong>
+                  <strong>
+                    {t(`aiAssistant.page.cards.${card.key}.title`)}
+                  </strong>
                   <span>
                     {t(`aiAssistant.page.cards.${card.key}.description`)}
                   </span>
@@ -3602,55 +3655,97 @@ export const AiAssistantWorkspaceView = ({
 
             <div className="ai-assistant-composer__footer">
               <div className="ai-assistant-composer__tools">
-                {[
-                  {
-                    key: "attach",
-                    icon: <PaperClipOutlined />,
-                  },
-                  ...(!isTranslationMode
-                    ? [
-                        {
-                          key: "tools",
-                          icon: <ToolOutlined />,
-                        },
-                        {
-                          key: "magic",
-                          icon: <ThunderboltOutlined />,
-                        },
-                        {
-                          key: "background",
-                          icon: <MessageOutlined />,
-                        },
-                        {
-                          key: "ideas",
-                          icon: <BulbOutlined />,
-                        },
-                      ]
-                    : []),
-                ].map((item) => (
-                  <Tooltip
-                    key={item.key}
-                    title={t(`aiAssistant.page.composer.tools.${item.key}`)}
-                  >
+                <Dropdown
+                  trigger={["click"]}
+                  disabled={isComposerDisabled}
+                  menu={{
+                    items: composerPlusItems.map((item) => ({
+                      key: item.key,
+                      icon: item.icon,
+                      label: t(`aiAssistant.page.composer.tools.${item.key}`),
+                      onClick: item.onClick,
+                      disabled:
+                        item.key === "background" && !onSubmitBackgroundRun,
+                    })),
+                  }}
+                >
+                  <Tooltip title={t("aiAssistant.page.composer.moreTools")}>
                     <button
                       type="button"
                       className="ai-assistant-composer__tool"
                       disabled={isComposerDisabled}
-                      onClick={
-                        item.key === "attach"
-                          ? () => attachmentInputRef.current?.click()
-                          : item.key === "background" && onSubmitBackgroundRun
-                            ? () => void onSubmitBackgroundRun()
-                            : undefined
-                      }
-                      aria-label={t(
-                        `aiAssistant.page.composer.tools.${item.key}`,
-                      )}
+                      aria-label={t("aiAssistant.page.composer.moreTools")}
                     >
-                      {item.icon}
+                      <PlusOutlined />
                     </button>
                   </Tooltip>
-                ))}
+                </Dropdown>
+                {!isTranslationMode ? (
+                  <Dropdown
+                    trigger={["click"]}
+                    disabled={isComposerDisabled}
+                    overlayClassName="ai-assistant-permission-menu"
+                    menu={{
+                      selectedKeys: [agentPermissionMode],
+                      items: agentPermissionModes.map((item) => ({
+                        key: item,
+                        icon:
+                          item === agentPermissionMode ? (
+                            <CheckOutlined />
+                          ) : (
+                            <span className="ai-assistant-permission-menu__spacer" />
+                          ),
+                        label: (
+                          <span className="ai-assistant-permission-menu__item">
+                            <strong>
+                              {t(
+                                `aiAssistant.page.composer.agentPermissions.options.${item}.label`,
+                              )}
+                            </strong>
+                            <span>
+                              {t(
+                                `aiAssistant.page.composer.agentPermissions.options.${item}.description`,
+                              )}
+                            </span>
+                          </span>
+                        ),
+                        onClick: () => onAgentPermissionModeChange(item),
+                      })),
+                    }}
+                  >
+                    <Tooltip
+                      title={t(
+                        "aiAssistant.page.composer.agentPermissions.title",
+                      )}
+                    >
+                      <button
+                        type="button"
+                        className="ai-assistant-composer__tool ai-assistant-composer__permission"
+                        disabled={isComposerDisabled}
+                        aria-label={t(
+                          "aiAssistant.page.composer.agentPermissions.title",
+                        )}
+                      >
+                        <SafetyCertificateOutlined />
+                        <span className="ai-assistant-composer__permission-label">
+                          {selectedPermissionLabel}
+                        </span>
+                      </button>
+                    </Tooltip>
+                  </Dropdown>
+                ) : null}
+                {!isTranslationMode ? (
+                  <Tooltip title={t("aiAssistant.page.composer.tools.ideas")}>
+                    <button
+                      type="button"
+                      className="ai-assistant-composer__tool"
+                      disabled={isComposerDisabled}
+                      aria-label={t("aiAssistant.page.composer.tools.ideas")}
+                    >
+                      <BulbOutlined />
+                    </button>
+                  </Tooltip>
+                ) : null}
               </div>
 
               {!isTranslationMode && !managedGeneralMode ? (

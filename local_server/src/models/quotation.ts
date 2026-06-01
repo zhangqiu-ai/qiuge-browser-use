@@ -289,6 +289,13 @@ export const DEFAULT_PLASTIC_MOLD_TEMPLATE: QuotationTemplateData = {
         label: "线切割加工单价",
         type: "number",
         group: "制造费用",
+        default_value: 80,
+      },
+      {
+        id: "surface_treatment_cost",
+        label: "表面处理",
+        type: "number",
+        group: "制造费用",
         default_value: 0,
       },
       {
@@ -341,7 +348,7 @@ export const DEFAULT_PLASTIC_MOLD_TEMPLATE: QuotationTemplateData = {
         target_field_id: "manufacture_subtotal",
         target_label: "制造费用小计",
         expression:
-          "(design_hour * design_rate) + (cnc_hour * cnc_rate) + (edm_hour * edm_rate) + (wire_cut_hour * wire_cut_rate)",
+          "(design_hour * design_rate) + (cnc_hour * cnc_rate) + (edm_hour * edm_rate) + (wire_cut_hour * wire_cut_rate) + surface_treatment_cost",
         precision: 2,
       },
       {

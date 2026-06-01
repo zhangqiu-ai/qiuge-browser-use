@@ -37,9 +37,7 @@ export const quotationService = {
     return response.data;
   },
 
-  createQuotation: async (
-    data: CreateQuotationRequest,
-  ): Promise<ApiResponse<Quotation>> => {
+  createQuotation: async (data: CreateQuotationRequest): Promise<Quotation> => {
     const response = await myAxios.post(apiPaths.quotation.create, data);
     return response.data;
   },
@@ -212,9 +210,12 @@ export const quotationTemplateService = {
   validateTemplate: async (
     schema: QuotationTemplateSchema,
   ): Promise<QuotationTemplateValidationResult> => {
-    const response = await myAxios.post("/api/v1/quotation-templates/validate", {
-      schema,
-    });
+    const response = await myAxios.post(
+      "/api/v1/quotation-templates/validate",
+      {
+        schema,
+      },
+    );
     return response.data;
   },
 

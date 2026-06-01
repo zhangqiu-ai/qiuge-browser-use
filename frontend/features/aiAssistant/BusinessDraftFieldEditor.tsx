@@ -52,19 +52,27 @@ const serializeObjectPairs = (value: unknown) => {
     .join("\n");
 };
 
-const parseObjectPairs = (raw: string) => {
+const serializeJsonField = (value: unknown) => {
+  if (Array.isArray(value)) {
+    return JSON.stringify(value, null, 2);
+  }
+  return serializeObjectPairs(value);
+};
+
+const parseJsonField = (raw: string) => {
   const trimmed = raw.trim();
   if (!trimmed) return {};
-  if (trimmed.startsWith("{")) {
+  if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
     const parsed = JSON.parse(trimmed);
     if (
       !parsed ||
       typeof parsed !== "object" ||
-      Array.isArray(parsed)
+      (!Array.isArray(parsed) &&
+        Object.prototype.toString.call(parsed) !== "[object Object]")
     ) {
-      throw new Error("扩展属性必须是对象");
+      throw new Error("扩展属性必须是对象或数组");
     }
-    return parsed as Record<string, unknown>;
+    return parsed as Record<string, unknown> | Record<string, unknown>[];
   }
 
   const next: Record<string, unknown> = {};
@@ -90,7 +98,9 @@ const readResolvedRelationDisplay = (
   draft: Record<string, any>,
   fieldPath: string,
 ) => {
-  const relation = asRecord(asRecord(draft.metadata).resolvedRelations)[fieldPath];
+  const relation = asRecord(asRecord(draft.metadata).resolvedRelations)[
+    fieldPath
+  ];
   return typeof relation?.displayName === "string" ? relation.displayName : "";
 };
 
@@ -155,7 +165,7 @@ const buildInitialFormValues = (
       return;
     }
     if (field.valueType === "json") {
-      next[field.path] = serializeObjectPairs(rawValue);
+      next[field.path] = serializeJsonField(rawValue);
       return;
     }
     next[field.path] =
@@ -196,9 +206,9 @@ export const BusinessDraftFieldEditor = ({
   const [isLoading, setIsLoading] = useState(true);
   const [schemaError, setSchemaError] = useState("");
   const [formError, setFormError] = useState("");
-  const [formValues, setFormValues] = useState<Record<string, string | boolean>>(
-    {},
-  );
+  const [formValues, setFormValues] = useState<
+    Record<string, string | boolean>
+  >({});
 
   const actionId = String(draft.action_id || draft.actionId || "");
 
@@ -314,7 +324,7 @@ export const BusinessDraftFieldEditor = ({
       }
 
       if (field.valueType === "json") {
-        nextFields[field.path] = parseObjectPairs(String(rawText || ""));
+        nextFields[field.path] = parseJsonField(String(rawText || ""));
         continue;
       }
 
@@ -328,7 +338,10 @@ export const BusinessDraftFieldEditor = ({
             ? String(editableFields[field.path])
             : "";
         const existingDisplay = readResolvedRelationDisplay(draft, field.path);
-        if (existingId && (rawText === existingId || rawText === existingDisplay)) {
+        if (
+          existingId &&
+          (rawText === existingId || rawText === existingDisplay)
+        ) {
           nextFields[field.path] = existingId;
           continue;
         }
@@ -355,7 +368,8 @@ export const BusinessDraftFieldEditor = ({
         continue;
       }
 
-      nextFields[field.path] = rawText === "" && field.nullable ? null : rawText;
+      nextFields[field.path] =
+        rawText === "" && field.nullable ? null : rawText;
     }
 
     if (requiredMissing.length) {
@@ -377,7 +391,9 @@ export const BusinessDraftFieldEditor = ({
 
   if (isLoading) {
     return (
-      <div className="ai-business-draft-form__loading">正在加载可编辑字段...</div>
+      <div className="ai-business-draft-form__loading">
+        正在加载可编辑字段...
+      </div>
     );
   }
 
@@ -473,7 +489,8 @@ export const BusinessDraftFieldEditor = ({
                   }
                   isDisabled={isSaving}
                   type={
-                    field.valueType === "integer" || field.valueType === "number"
+                    field.valueType === "integer" ||
+                    field.valueType === "number"
                       ? "number"
                       : "text"
                   }
@@ -499,13 +516,19 @@ export const BusinessDraftFieldEditor = ({
         })}
       </div>
 
-      {formError || errorMessage ? <small>{formError || errorMessage}</small> : null}
+      {formError || errorMessage ? (
+        <small>{formError || errorMessage}</small>
+      ) : null}
 
       <div className="ai-assistant-business-draft__actions">
         <UiButton variant="light" onPress={onCancel} isDisabled={isSaving}>
           取消
         </UiButton>
-        <UiButton color="primary" onPress={() => void handleSubmit()} isLoading={isSaving}>
+        <UiButton
+          color="primary"
+          onPress={() => void handleSubmit()}
+          isLoading={isSaving}
+        >
           {saveLabel}
         </UiButton>
       </div>

@@ -117,6 +117,34 @@ const MODIFICATION_TRANSITIONS: Record<string, string[]> = {
   cancelled: ["cancelled"],
 };
 
+const QUOTATION_BASIC_INFO_FIELDS = new Set([
+  "product_name",
+  "product_size",
+  "product_weight",
+  "machine_tonnage",
+  "mold_cavity_count",
+  "delivery_date",
+]);
+
+const QUOTATION_AI_SUGGESTION_FIELDS = new Set([
+  "field_suggestions",
+  "item_suggestions",
+  "estimated_total",
+  "amount_rationale",
+]);
+
+const readQuotationVirtualField = (record: any, fieldPath: string) => {
+  if (!record) return null;
+  const attributes = asRecord(record.attributes);
+  if (QUOTATION_BASIC_INFO_FIELDS.has(fieldPath)) {
+    return asRecord(attributes.basic_info)[fieldPath] ?? null;
+  }
+  if (QUOTATION_AI_SUGGESTION_FIELDS.has(fieldPath)) {
+    return asRecord(attributes.ai_suggestion)[fieldPath] ?? null;
+  }
+  return record[fieldPath] ?? null;
+};
+
 export class AiBusinessEditDraftService {
   private registry = new AiBusinessEditRegistry();
   private resolver: AiBusinessEntityResolver;
@@ -789,7 +817,11 @@ export class AiBusinessEditDraftService {
       const field = fieldMap.get(fieldPath);
       if (!field || field.blocked || field.readonly) continue;
       const before =
-        action.operation === "create" ? null : baseRecord?.[fieldPath];
+        action.operation === "create"
+          ? null
+          : action.entityType === "quotation"
+            ? readQuotationVirtualField(baseRecord, fieldPath)
+            : baseRecord?.[fieldPath];
       if (action.operation !== "create" && isSameValue(before, after)) continue;
       diff.push({
         fieldPath,
@@ -844,7 +876,9 @@ export class AiBusinessEditDraftService {
       if (blocked.has(field.path)) continue;
       snapshot[field.path] = sensitive.has(field.path)
         ? "[sensitive]"
-        : (record[field.path] ?? null);
+        : action.entityType === "quotation"
+          ? readQuotationVirtualField(record, field.path)
+          : (record[field.path] ?? null);
     }
     return snapshot;
   }

@@ -193,10 +193,11 @@ export const useQuotationsStore = create<QuotationsState>()(
         createQuotation: async (data: CreateQuotationRequest) => {
           set({ isLoading: true });
           try {
-            const response = await quotationService.createQuotation(data);
+            const createdQuotation =
+              await quotationService.createQuotation(data);
             message.success("报价单创建成功");
             await get().fetchQuotations(get().queryParams);
-            return response.data;
+            return createdQuotation;
           } catch (error: any) {
             const errorMessage =
               error.response?.data?.message || "Failed to create quotation";

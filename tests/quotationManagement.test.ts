@@ -111,6 +111,7 @@ test("default plastic mold template includes added processing and mold costs", (
     "wire_cut_rate",
     "slide_cost",
     "lifter_cost",
+    "surface_treatment_cost",
   ]) {
     assert.equal(fieldIds.has(id), true);
   }
@@ -119,7 +120,12 @@ test("default plastic mold template includes added processing and mold costs", (
     (field) => field.id === "wire_cut_rate",
   );
   assert.equal(wireCutRate?.label, "线切割加工单价");
-  assert.equal(wireCutRate?.default_value, 0);
+  assert.equal(wireCutRate?.default_value, 80);
+  const surfaceTreatment = defaultSchema.fields.find(
+    (field) => field.id === "surface_treatment_cost",
+  );
+  assert.equal(surfaceTreatment?.label, "表面处理");
+  assert.equal(surfaceTreatment?.group, "制造费用");
 
   const materialFormula = defaultSchema.formulas.find(
     (formula) => formula.target_field_id === "material_subtotal",
@@ -132,6 +138,7 @@ test("default plastic mold template includes added processing and mold costs", (
   );
   assert.match(manufactureFormula?.expression || "", /wire_cut_hour/);
   assert.match(manufactureFormula?.expression || "", /wire_cut_rate/);
+  assert.match(manufactureFormula?.expression || "", /surface_treatment_cost/);
 });
 
 const createQuotationService = (overrides: Record<string, unknown> = {}) => {

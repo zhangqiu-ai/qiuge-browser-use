@@ -11,6 +11,7 @@ export const chatAgent: AiAgentDefinition = {
     AI_TOOL_IDS.searchCustomers,
     AI_TOOL_IDS.searchMolds,
     AI_TOOL_IDS.searchQuotations,
+    AI_TOOL_IDS.deleteQuotations,
     AI_TOOL_IDS.searchTasks,
     AI_TOOL_IDS.getConversationContext,
     AI_TOOL_IDS.createTaskDraft,

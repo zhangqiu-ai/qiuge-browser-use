@@ -46,6 +46,20 @@ export const searchQuotationsInputSchema = {
   additionalProperties: false,
 } as const;
 
+export const deleteQuotationsInputSchema = {
+  type: "object",
+  required: ["criteria"],
+  properties: {
+    criteria: {
+      type: "string",
+      enum: ["missing_customer_name"],
+    },
+    limit: limitedInteger(1, 50),
+    reason: limitedString(500),
+  },
+  additionalProperties: false,
+} as const;
+
 export const searchTasksInputSchema = {
   type: "object",
   properties: {

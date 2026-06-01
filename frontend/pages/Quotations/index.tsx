@@ -122,6 +122,13 @@ interface QuotationContextMenuAction {
   tone?: "danger";
 }
 
+interface QuotationAiSuggestion {
+  field_suggestions?: Record<string, string | number | null>;
+  item_suggestions?: Array<Partial<QuotationItem>>;
+  estimated_total?: number;
+  amount_rationale?: string;
+}
+
 const IMAGE_EXTENSION_PATTERN = /\.(avif|bmp|gif|jpe?g|png|svg|webp)$/i;
 
 const isImageName = (name?: string) =>
@@ -255,14 +262,21 @@ const buildCalculationSections = (
       },
     ];
   });
-  if (manufacturingPairs.length) {
+  const manufacturingSingles = takeFields(["surface_treatment_cost"]).map(
+    (field) => ({
+      key: field.id,
+      fields: [field],
+    }),
+  );
+  const manufacturingCards = [...manufacturingPairs, ...manufacturingSingles];
+  if (manufacturingCards.length) {
     sections.push({
       key: "manufacturing",
       title: getCompactCalculationLabel(
-        getGroupTitle(manufacturingPairs.flatMap((card) => card.fields)),
+        getGroupTitle(manufacturingCards.flatMap((card) => card.fields)),
       ),
       variant: "paired",
-      cards: manufacturingPairs,
+      cards: manufacturingCards,
     });
   }
 
@@ -405,6 +419,13 @@ const buildDefaultTemplateSchema = (
       label: t("quotations.template.defaults.wireCutRate"),
       type: "number",
       group: t("quotations.template.defaults.manufacturingGroup"),
+      default_value: 80,
+    },
+    {
+      id: "surface_treatment_cost",
+      label: t("quotations.template.defaults.surfaceTreatmentCost"),
+      type: "number",
+      group: t("quotations.template.defaults.manufacturingGroup"),
       default_value: 0,
     },
     {
@@ -457,7 +478,7 @@ const buildDefaultTemplateSchema = (
       target_field_id: "manufacture_subtotal",
       target_label: t("quotations.template.defaults.manufactureSubtotal"),
       expression:
-        "(design_hour * design_rate) + (cnc_hour * cnc_rate) + (edm_hour * edm_rate) + (wire_cut_hour * wire_cut_rate)",
+        "(design_hour * design_rate) + (cnc_hour * cnc_rate) + (edm_hour * edm_rate) + (wire_cut_hour * wire_cut_rate) + surface_treatment_cost",
       precision: 2,
     },
     {
@@ -656,6 +677,33 @@ const readBasicInfo = (attributes?: QuotationAttributes) => {
     : {};
 };
 
+const readAiSuggestion = (
+  attributes?: QuotationAttributes,
+): QuotationAiSuggestion => {
+  const value = attributes?.ai_suggestion;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const record = value as Record<string, unknown>;
+  return {
+    field_suggestions:
+      record.field_suggestions &&
+      typeof record.field_suggestions === "object" &&
+      !Array.isArray(record.field_suggestions)
+        ? (record.field_suggestions as Record<string, string | number | null>)
+        : undefined,
+    item_suggestions: Array.isArray(record.item_suggestions)
+      ? (record.item_suggestions as Array<Partial<QuotationItem>>)
+      : undefined,
+    estimated_total:
+      typeof record.estimated_total === "number"
+        ? record.estimated_total
+        : undefined,
+    amount_rationale:
+      typeof record.amount_rationale === "string"
+        ? record.amount_rationale
+        : undefined,
+  };
+};
+
 export const Quotations = memo(() => {
   const { t } = useTranslation();
   const {
@@ -851,6 +899,27 @@ export const Quotations = memo(() => {
   const activeSchema =
     selectedTemplate?.template_data?.schema ||
     activeQuotation?.attributes?.template_schema_snapshot;
+
+  const activeAiSuggestion = useMemo(
+    () => readAiSuggestion(activeQuotation?.attributes),
+    [activeQuotation?.attributes],
+  );
+
+  const suggestedFieldEntries = useMemo(
+    () => Object.entries(activeAiSuggestion.field_suggestions || {}),
+    [activeAiSuggestion.field_suggestions],
+  );
+
+  const suggestedItems = useMemo(
+    () => activeAiSuggestion.item_suggestions || [],
+    [activeAiSuggestion.item_suggestions],
+  );
+
+  const hasAiSuggestion =
+    suggestedFieldEntries.length > 0 ||
+    suggestedItems.length > 0 ||
+    activeAiSuggestion.estimated_total !== undefined ||
+    Boolean(activeAiSuggestion.amount_rationale);
 
   const defaultCalculatedLabels = useMemo<Record<string, string>>(
     () => ({
@@ -1332,6 +1401,35 @@ export const Quotations = memo(() => {
         description: "",
       },
     ]);
+  };
+
+  const applyAiSuggestionToCalculation = () => {
+    const nextFieldValues = {
+      ...formState.field_values,
+      ...(activeAiSuggestion.field_suggestions || {}),
+    };
+    const nextItems = suggestedItems.map((item, index) => {
+      const quantity = Number(item.quantity ?? 1);
+      const unitPrice = Number(item.unit_price ?? 0);
+      return {
+        id: item.id || crypto.randomUUID(),
+        category: item.category || "",
+        name: item.name || "",
+        material_type: item.material_type,
+        material_id: item.material_id,
+        quantity,
+        unit: item.unit || t("quotations.units.item"),
+        unit_price: unitPrice,
+        total_price: quantity * unitPrice,
+        description: item.description || "",
+        sort_order: item.sort_order ?? formState.items.length + index,
+      };
+    });
+    setFormState((current) => ({
+      ...current,
+      field_values: nextFieldValues,
+      items: [...current.items, ...nextItems],
+    }));
   };
 
   const updateItem = (index: number, patch: Partial<QuotationItem>) => {
@@ -2206,6 +2304,19 @@ export const Quotations = memo(() => {
                       {t("quotations.basicSections.terms")}
                     </SectionTitle>
                     <div className="quotation-basic-section__fields">
+                      <label className="quotation-basic-field quotation-basic-field--textarea quotation-basic-field--span-2">
+                        <span className="quotation-basic-field__label">
+                          {t("quotations.fields.terms")}
+                        </span>
+                        <UiTextarea
+                          value={formState.terms_and_conditions}
+                          onValueChange={(value) =>
+                            updateForm("terms_and_conditions", value)
+                          }
+                          aria-label={t("quotations.fields.terms")}
+                          isDisabled={workspaceMode === "view"}
+                        />
+                      </label>
                       <label className="quotation-basic-field quotation-basic-field--textarea">
                         <span className="quotation-basic-field__label">
                           {t("quotations.fields.notes")}
@@ -2225,19 +2336,6 @@ export const Quotations = memo(() => {
                             {formState.notes.length}/500
                           </span>
                         </span>
-                      </label>
-                      <label className="quotation-basic-field quotation-basic-field--textarea quotation-basic-field--span-2">
-                        <span className="quotation-basic-field__label">
-                          {t("quotations.fields.terms")}
-                        </span>
-                        <UiTextarea
-                          value={formState.terms_and_conditions}
-                          onValueChange={(value) =>
-                            updateForm("terms_and_conditions", value)
-                          }
-                          aria-label={t("quotations.fields.terms")}
-                          isDisabled={workspaceMode === "view"}
-                        />
                       </label>
                     </div>
                   </section>
@@ -2457,6 +2555,73 @@ export const Quotations = memo(() => {
                     </section>
                   ))}
                 </div>
+                {hasAiSuggestion ? (
+                  <section className="quotation-ai-suggestion">
+                    <div className="quotation-section-toolbar">
+                      <div>
+                        <strong>{t("quotations.aiSuggestion.title")}</strong>
+                        <span>{t("quotations.aiSuggestion.hint")}</span>
+                      </div>
+                      {workspaceMode !== "view" ? (
+                        <UiButton onPress={applyAiSuggestionToCalculation}>
+                          {t("quotations.aiSuggestion.apply")}
+                        </UiButton>
+                      ) : null}
+                    </div>
+                    <div className="quotation-ai-suggestion__grid">
+                      {suggestedFieldEntries.length > 0 ? (
+                        <div className="quotation-ai-suggestion__panel">
+                          <span>{t("quotations.aiSuggestion.fields")}</span>
+                          <div className="quotation-ai-suggestion__list">
+                            {suggestedFieldEntries
+                              .slice(0, 6)
+                              .map(([key, value]) => {
+                                const fieldLabel =
+                                  activeSchema?.fields.find(
+                                    (field) => field.id === key,
+                                  )?.label || key;
+                                return (
+                                  <div key={key}>
+                                    <span>{fieldLabel}</span>
+                                    <strong>{String(value ?? "-")}</strong>
+                                  </div>
+                                );
+                              })}
+                          </div>
+                        </div>
+                      ) : null}
+                      {suggestedItems.length > 0 ? (
+                        <div className="quotation-ai-suggestion__panel">
+                          <span>{t("quotations.aiSuggestion.items")}</span>
+                          <strong>
+                            {t("quotations.aiSuggestion.itemCount", {
+                              count: suggestedItems.length,
+                            })}
+                          </strong>
+                        </div>
+                      ) : null}
+                      {activeAiSuggestion.estimated_total !== undefined ? (
+                        <div className="quotation-ai-suggestion__panel">
+                          <span>
+                            {t("quotations.aiSuggestion.estimatedTotal")}
+                          </span>
+                          <strong>
+                            <MoneyAmount
+                              currency={formState.currency}
+                              value={activeAiSuggestion.estimated_total}
+                            />
+                          </strong>
+                        </div>
+                      ) : null}
+                      {activeAiSuggestion.amount_rationale ? (
+                        <div className="quotation-ai-suggestion__panel quotation-ai-suggestion__panel--wide">
+                          <span>{t("quotations.aiSuggestion.rationale")}</span>
+                          <p>{activeAiSuggestion.amount_rationale}</p>
+                        </div>
+                      ) : null}
+                    </div>
+                  </section>
+                ) : null}
                 <section className="quotation-integrated-section quotation-integrated-section--items">
                   <div className="quotation-section-toolbar">
                     <strong>{t("quotations.workspace.items")}</strong>
@@ -2704,7 +2869,7 @@ export const Quotations = memo(() => {
               : t("quotations.template.createTitle")}
           </ModalHeader>
           <ModalBody className="quotation-modal__body">
-            <div className="quotation-form-grid">
+            <div className="quotation-form-grid quotation-template-meta-grid">
               <UiInput
                 value={templateDraft.name}
                 onValueChange={(value) =>
@@ -2735,6 +2900,7 @@ export const Quotations = memo(() => {
                 ]}
               />
               <UiTextarea
+                className="quotation-template-meta-grid__description"
                 value={templateDraft.description}
                 onValueChange={(value) =>
                   setTemplateDraft((current) => ({
@@ -2744,6 +2910,8 @@ export const Quotations = memo(() => {
                 }
                 label={t("quotations.template.description")}
                 isDisabled={Boolean(editingTemplate?.is_system)}
+                minRows={1}
+                maxRows={1}
               />
               <UiInput
                 value={templateDraft.schema.total_field_id}

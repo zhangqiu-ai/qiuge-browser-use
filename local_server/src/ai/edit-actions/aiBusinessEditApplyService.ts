@@ -52,6 +52,46 @@ const toDate = (value: unknown): Date | null => {
   return Number.isFinite(date.getTime()) ? date : null;
 };
 
+const QUOTATION_BASIC_INFO_FIELDS = [
+  "product_name",
+  "product_size",
+  "product_weight",
+  "machine_tonnage",
+  "mold_cavity_count",
+  "delivery_date",
+];
+
+const QUOTATION_AI_SUGGESTION_FIELDS = [
+  "field_suggestions",
+  "item_suggestions",
+  "estimated_total",
+  "amount_rationale",
+];
+
+const QUOTATION_TOP_LEVEL_FIELDS = [
+  "quotation_number",
+  "title",
+  "customer_id",
+  "currency",
+  "quotation_type",
+  "plastic_type",
+  "steel_type",
+  "notes",
+  "terms_and_conditions",
+  "mold_type",
+  "requirement_level",
+  "mold_life_shots",
+  "runner_type",
+  "gate_type",
+  "gate_count",
+  "hot_runner_type",
+];
+
+const pickDefined = (value: Record<string, any>) =>
+  Object.fromEntries(
+    Object.entries(value).filter(([, item]) => item !== undefined),
+  );
+
 export class AiBusinessEditApplyService {
   private registry = new AiBusinessEditRegistry();
   private drafts: AiBusinessEditRepository;
@@ -87,11 +127,7 @@ export class AiBusinessEditApplyService {
     if (!context.approvalId) {
       throw new Error("business edit draft approval required");
     }
-    await this.assertApprovalBoundToDraft(
-      userId,
-      draft,
-      context.approvalId,
-    );
+    await this.assertApprovalBoundToDraft(userId, draft, context.approvalId);
     if (draft.expires_at && new Date(draft.expires_at).getTime() < Date.now()) {
       await this.drafts.updateDraftByUser(userId, draftId, {
         status: "expired",
@@ -482,6 +518,16 @@ export class AiBusinessEditApplyService {
         payload,
       );
     }
+    if (action.entityType === "quotation") {
+      return await this.applyQuotation(
+        tx,
+        userId,
+        action,
+        draft,
+        current,
+        payload,
+      );
+    }
 
     if (action.operation === "append-note" && action.entityType === "jobTask") {
       const result = await new JobTaskService(tx).update(
@@ -517,7 +563,6 @@ export class AiBusinessEditApplyService {
       productAssembly: new AssemblyService(tx),
       jobTask: new JobTaskService(tx),
       recurringTask: new RecurringTaskService(tx),
-      quotation: new QuotationService(tx),
       steel: new SteelService(tx),
       plastic: new PlasticService(tx),
     };
@@ -539,6 +584,72 @@ export class AiBusinessEditApplyService {
       return await service.update(draft.entity_id, payload);
     }
     return null;
+  }
+
+  private async applyQuotation(
+    tx: any,
+    userId: string,
+    action: AiBusinessEditActionDefinition,
+    draft: any,
+    current: any,
+    payload: Record<string, any>,
+  ) {
+    const existingAttributes = asRecord(current?.attributes);
+    const basicInfo = { ...asRecord(existingAttributes.basic_info) };
+    for (const field of QUOTATION_BASIC_INFO_FIELDS) {
+      if (field in payload) {
+        basicInfo[field] = payload[field] ?? null;
+      }
+    }
+
+    const suggestion = { ...asRecord(existingAttributes.ai_suggestion) };
+    for (const field of QUOTATION_AI_SUGGESTION_FIELDS) {
+      if (field in payload) {
+        suggestion[field] = payload[field] ?? null;
+      }
+    }
+    const hasSuggestion = QUOTATION_AI_SUGGESTION_FIELDS.some(
+      (field) => field in payload,
+    );
+
+    const quotationPayload: Record<string, any> = {};
+    for (const field of QUOTATION_TOP_LEVEL_FIELDS) {
+      if (field in payload) {
+        quotationPayload[field] = payload[field];
+      }
+    }
+
+    quotationPayload.attributes = pickDefined({
+      ...existingAttributes,
+      basic_info: basicInfo,
+      ...(hasSuggestion
+        ? {
+            ai_suggestion: {
+              ...suggestion,
+              source: "business_edit_draft",
+              sourceDraftId: draft.id,
+              updatedAt: new Date().toISOString(),
+            },
+          }
+        : {}),
+    });
+
+    const service = new QuotationService(tx);
+    if (action.operation === "create") {
+      return await service.create(
+        {
+          ...quotationPayload,
+          customer_id: quotationPayload.customer_id,
+          title: quotationPayload.title,
+          total: 0,
+        },
+        userId,
+      );
+    }
+    if (!draft.entity_id) {
+      throw new Error("business edit draft missing quotation id");
+    }
+    return await service.update(draft.entity_id, quotationPayload, userId);
   }
 
   private async applyPosition(

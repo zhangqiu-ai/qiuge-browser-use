@@ -151,6 +151,8 @@ export class BusinessToolRunner {
         return await this.searchMolds(input);
       case AI_TOOL_IDS.searchQuotations:
         return await this.searchQuotations(input);
+      case AI_TOOL_IDS.deleteQuotations:
+        return await this.deleteQuotations(input, context);
       case AI_TOOL_IDS.searchTasks:
         return await this.searchTasks(input, context);
       case AI_TOOL_IDS.getConversationContext:
@@ -300,6 +302,80 @@ export class BusinessToolRunner {
       ),
       count,
       truncated: count > rows.length,
+    };
+  }
+
+  private async deleteQuotations(
+    input: Record<string, unknown>,
+    context: BusinessToolContext,
+  ) {
+    const criteria = asString(input.criteria);
+    if (criteria !== "missing_customer_name") {
+      throw new Error("不支持的报价删除条件");
+    }
+    const requestedLimit =
+      typeof input.limit === "number" ? Math.floor(input.limit) : 20;
+    const limit = Math.max(1, Math.min(50, requestedLimit || 20));
+    const rows = await this.prisma.quotation.findMany({
+      take: 200,
+      orderBy: { updated_at: "desc" },
+    });
+    const customerNames = await this.getCustomerNameMap(
+      rows.map((item: any) => item.customer_id).filter(Boolean),
+    );
+    const candidates = rows.filter((item: any) => {
+      const customerId = String(item.customer_id || "").trim();
+      const customerName = customerId ? customerNames.get(customerId) : null;
+      return !customerName;
+    });
+    const deleted: Array<Record<string, unknown>> = [];
+    const skipped: Array<Record<string, unknown>> = [];
+
+    for (const quotation of candidates.slice(0, limit)) {
+      const id = String(quotation.id);
+      const [molds, projects, products] = await Promise.all([
+        this.prisma.mold.count({ where: { quotation_id: id } }),
+        this.prisma.project.count({ where: { quotation_id: id } }),
+        this.prisma.product.count({ where: { quotation_id: id } }),
+      ]);
+      if (molds || projects || products) {
+        skipped.push({
+          id,
+          quotationNumber: quotation.quotation_number,
+          reason: "已关联模具、项目或产品",
+        });
+        continue;
+      }
+
+      await this.prisma.quotation_history.create({
+        data: {
+          quotation_id: id,
+          action: "deleted",
+          summary: "AI 删除没有客户名的报价单",
+          actor_id: context.userId || null,
+          details: {
+            quotation_number: quotation.quotation_number,
+            reason: asString(input.reason) || null,
+          },
+          created_at: new Date(),
+        },
+      });
+      await this.prisma.quotation.delete({ where: { id } });
+      deleted.push({
+        id,
+        quotationNumber: quotation.quotation_number,
+        title: quotation.title || null,
+      });
+    }
+
+    return {
+      criteria,
+      matchedCount: candidates.length,
+      deletedCount: deleted.length,
+      skippedCount: skipped.length,
+      deleted,
+      skipped,
+      truncated: candidates.length > limit,
     };
   }
 

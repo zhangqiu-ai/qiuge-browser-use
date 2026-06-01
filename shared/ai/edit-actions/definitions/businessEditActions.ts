@@ -230,7 +230,15 @@ const makeAction = (input: {
     } else if (field.valueType === "boolean") {
       properties[field.path] = { type: "boolean" };
     } else if (field.valueType === "json") {
-      properties[field.path] = { type: "object", additionalProperties: true };
+      properties[field.path] = {
+        anyOf: [
+          { type: "object", additionalProperties: true },
+          {
+            type: "array",
+            items: { type: "object", additionalProperties: true },
+          },
+        ],
+      };
     } else if (field.valueType === "enum") {
       properties[field.path] = {
         enum: field.enumValues?.map((item) => item.value),
@@ -1259,6 +1267,7 @@ const quotationFields: AiBusinessEditFieldDefinition[] = [
     valueType: "enum",
     highRisk: true,
     enumValues: statusValues.quotation,
+    blocked: true,
   },
   { path: "currency", label: "币种", valueType: "string", maxLength: 12 },
   {
@@ -1288,6 +1297,7 @@ const quotationFields: AiBusinessEditFieldDefinition[] = [
     valueType: "number",
     minimum: 0,
     highRisk: true,
+    blocked: true,
   },
   {
     path: "notes",
@@ -1326,7 +1336,7 @@ const quotationFields: AiBusinessEditFieldDefinition[] = [
   },
   {
     path: "runner_type",
-    label: "流道类型",
+    label: "进胶类型",
     valueType: "string",
     nullable: true,
     maxLength: 80,
@@ -1352,7 +1362,72 @@ const quotationFields: AiBusinessEditFieldDefinition[] = [
     nullable: true,
     maxLength: 80,
   },
-  { path: "attributes", label: "扩展属性", valueType: "json" },
+  {
+    path: "product_name",
+    label: "产品名称",
+    valueType: "string",
+    nullable: true,
+    maxLength: 160,
+  },
+  {
+    path: "product_size",
+    label: "产品尺寸",
+    valueType: "string",
+    nullable: true,
+    maxLength: 120,
+  },
+  {
+    path: "product_weight",
+    label: "产品重量",
+    valueType: "number",
+    minimum: 0,
+  },
+  {
+    path: "machine_tonnage",
+    label: "机台吨位",
+    valueType: "string",
+    nullable: true,
+    maxLength: 80,
+  },
+  {
+    path: "mold_cavity_count",
+    label: "模具穴数",
+    valueType: "integer",
+    minimum: 0,
+    maximum: 100000,
+  },
+  {
+    path: "delivery_date",
+    label: "交期",
+    valueType: "string",
+    nullable: true,
+    maxLength: 40,
+  },
+  {
+    path: "field_suggestions",
+    label: "模板字段建议",
+    valueType: "json",
+  },
+  {
+    path: "item_suggestions",
+    label: "自定义费用建议",
+    valueType: "json",
+  },
+  {
+    path: "estimated_total",
+    label: "AI 预估总额",
+    valueType: "number",
+    minimum: 0,
+    highRisk: true,
+  },
+  {
+    path: "amount_rationale",
+    label: "金额依据",
+    valueType: "string",
+    nullable: true,
+    maxLength: 3000,
+  },
+  { path: "attributes", label: "扩展属性", valueType: "json", blocked: true },
   { path: "items", label: "报价明细", valueType: "json", blocked: true },
 ];
 
@@ -1839,7 +1914,12 @@ const positionTypeFields: AiBusinessEditFieldDefinition[] = [
     nullable: true,
   },
   { path: "is_system", label: "系统类型", valueType: "boolean", blocked: true },
-  { path: "parent_id", label: "父级类型", valueType: "relation", blocked: true },
+  {
+    path: "parent_id",
+    label: "父级类型",
+    valueType: "relation",
+    blocked: true,
+  },
 ];
 
 export const businessEditActionDefinitions: AiBusinessEditActionDefinition[] = [
@@ -2129,10 +2209,7 @@ export const businessEditActionDefinitions: AiBusinessEditActionDefinition[] = [
     requiredPermissions: [AI_TOOL_PERMISSIONS.businessQuotationCreate],
     fields: quotationFields,
     defaults: {
-      status: "draft",
       currency: "CNY",
-      total: 0,
-      attributes: {},
     },
   }),
   makeAction({

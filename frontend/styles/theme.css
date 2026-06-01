@@ -5624,6 +5624,55 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   background: color-mix(in srgb, var(--surface-1) 98%, var(--surface-2));
 }
 
+.ai-assistant-composer__permission {
+  width: auto;
+  min-width: 64px;
+  gap: 6px;
+  padding: 0 9px;
+  border-color: color-mix(in srgb, var(--accent) 12%, var(--border-default));
+}
+
+.ai-assistant-composer__permission-label {
+  max-width: 42px;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-assistant-permission-menu .ant-dropdown-menu {
+  min-width: 220px;
+}
+
+.ai-assistant-permission-menu__item {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ai-assistant-permission-menu__item strong {
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ai-assistant-permission-menu__item span {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: normal;
+}
+
+.ai-assistant-permission-menu__spacer {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+}
+
 .ai-assistant-composer__field {
   flex: 1;
   min-width: 0;

@@ -9,13 +9,18 @@ import { chatAgent } from "../shared/ai/agents";
 import {
   AI_TOOL_DEFINITIONS,
   AI_TOOL_IDS,
+  DEFAULT_AI_AGENT_PERMISSION_MODE,
   applyBusinessEditDraftInputSchema,
+  deleteQuotationsInputSchema,
   prepareBusinessEditDraftInputSchema,
   validateAiToolInput,
 } from "../shared/ai";
 import { AiBusinessEditRegistry } from "../local_server/src/ai/edit-actions/aiBusinessEditRegistry";
 import { AiBusinessEditDraftService } from "../local_server/src/ai/edit-actions/aiBusinessEditDraftService";
 import { AiBusinessEditApplyService } from "../local_server/src/ai/edit-actions/aiBusinessEditApplyService";
+import { BusinessToolRunner } from "../local_server/src/ai/tools/business/businessToolRunner";
+import { isCloudBusinessToolId } from "../local_server/src/ai/tools/cloudToolRegistry";
+import { AiService } from "../local_server/src/services/aiService";
 import {
   __localAgentRuntimeTestHooks,
   localAgentRuntime,
@@ -55,15 +60,34 @@ const createMemoryPrisma = (records: Record<string, any> = {}) => {
     },
     mold: {
       findMany: async () => records.molds || [],
+      count: async ({ where }: any = {}) =>
+        (records.molds || []).filter((item: any) =>
+          where?.quotation_id ? item.quotation_id === where.quotation_id : true,
+        ).length,
       findUnique: async ({ where }: any) =>
-        (records.molds || []).find((item: any) => item.id === where.id) ||
-        null,
+        (records.molds || []).find((item: any) => item.id === where.id) || null,
+    },
+    project: {
+      count: async ({ where }: any = {}) =>
+        (records.projects || []).filter((item: any) =>
+          where?.quotation_id ? item.quotation_id === where.quotation_id : true,
+        ).length,
+    },
+    product: {
+      count: async ({ where }: any = {}) =>
+        (records.products || []).filter((item: any) =>
+          where?.quotation_id ? item.quotation_id === where.quotation_id : true,
+        ).length,
     },
     customer: {
       findMany: async ({ where }: any = {}) => {
         const rows = records.customers || [];
+        if (Array.isArray(where?.id?.in)) {
+          return rows.filter((item: any) => where.id.in.includes(item.id));
+        }
         const keyword =
-          where?.OR?.find((item: any) => item?.name?.contains)?.name?.contains ||
+          where?.OR?.find((item: any) => item?.name?.contains)?.name
+            ?.contains ||
           where?.OR?.find((item: any) => item?.customer_code?.contains)
             ?.customer_code?.contains ||
           "";
@@ -77,6 +101,81 @@ const createMemoryPrisma = (records: Record<string, any> = {}) => {
       findUnique: async ({ where }: any) =>
         (records.customers || []).find((item: any) => item.id === where.id) ||
         null,
+    },
+    quotation: {
+      findMany: async ({ take }: any = {}) =>
+        typeof take === "number"
+          ? (records.quotations || []).slice(0, take)
+          : records.quotations || [],
+      count: async () => (records.quotations || []).length,
+      findUnique: async ({ where }: any) =>
+        (records.quotations || []).find((item: any) => item.id === where.id) ||
+        null,
+      delete: async ({ where }: any) => {
+        const index = (records.quotations || []).findIndex(
+          (item: any) => item.id === where.id,
+        );
+        if (index >= 0) records.quotations.splice(index, 1);
+        return { id: where.id };
+      },
+      create: async ({ data }: any) => {
+        const record = {
+          id: `quotation-${(records.quotations || []).length + 1}`,
+          ...data,
+          created_at: data.created_at || new Date(),
+          updated_at: data.updated_at || new Date(),
+        };
+        records.quotations = [...(records.quotations || []), record];
+        return record;
+      },
+      update: async ({ where, data }: any) => {
+        const item = (records.quotations || []).find(
+          (record: any) => record.id === where.id,
+        );
+        if (!item) throw new Error("quotation not found");
+        Object.assign(item, data, {
+          updated_at: data.updated_at || new Date(),
+        });
+        return item;
+      },
+    },
+    task_template: {
+      findUnique: async ({ where }: any) =>
+        (records.taskTemplates || []).find(
+          (item: any) => item.id === where.id,
+        ) || null,
+    },
+    quotation_history: {
+      create: async ({ data }: any) => {
+        const record = {
+          id: `quotation-history-${(records.quotationHistories || []).length + 1}`,
+          ...data,
+          created_at: new Date(),
+        };
+        records.quotationHistories = [
+          ...(records.quotationHistories || []),
+          record,
+        ];
+        return record;
+      },
+      findMany: async () => records.quotationHistories || [],
+    },
+    user: {
+      findMany: async () => records.users || [],
+      findUnique: async ({ where }: any) =>
+        (records.users || []).find((item: any) => item.id === where.id) || null,
+    },
+    workspace_membership_cache: {
+      findUnique: async ({ where }: any) =>
+        (records.workspaceMembershipCaches || []).find(
+          (item: any) => item.user_id === where.user_id,
+        ) || null,
+    },
+    system_module_state: {
+      findMany: async ({ where }: any = {}) =>
+        (records.systemModuleStates || []).filter((item: any) =>
+          where?.enabled === undefined ? true : item.enabled === where.enabled,
+        ),
     },
     ai_business_edit_draft: {
       findMany: async ({ where, take }: any) =>
@@ -199,7 +298,16 @@ test("business edit registry exposes second-batch actions and blocks excluded fi
   );
   assert.ok(quotation);
   assert.equal(quotation.fieldPolicy.blockedFields.includes("items"), true);
-  assert.equal(quotation.fieldPolicy.highRiskFields.includes("total"), true);
+  assert.equal(quotation.fieldPolicy.blockedFields.includes("total"), true);
+  assert.equal(quotation.fieldPolicy.blockedFields.includes("status"), true);
+  assert.equal(
+    quotation.fieldPolicy.editableFields.includes("product_name"),
+    true,
+  );
+  assert.equal(
+    quotation.fieldPolicy.editableFields.includes("field_suggestions"),
+    true,
+  );
 
   const position = businessEditActionDefinitions.find(
     (item) => item.id === AI_BUSINESS_EDIT_ACTION_IDS.createPosition,
@@ -257,6 +365,48 @@ test("business edit registry enforces permission and module boundaries", () => {
     }),
     false,
   );
+});
+
+test("ai service resolves business edit modules from cloud user entitlement", async () => {
+  const prisma = createMemoryPrisma({
+    users: [{ id: "cloud-user", identity_source: "cloud" }],
+    workspaceMembershipCaches: [
+      {
+        user_id: "cloud-user",
+        offline_payload: {
+          entitlement: {
+            tierKey: "free",
+            moduleAllowKeys: ["quotations_management"],
+          },
+        },
+      },
+    ],
+    systemModuleStates: [{ module_key: "system_only_module", enabled: true }],
+  });
+  const service = new AiService(prisma);
+
+  const moduleKeys =
+    await service.getEnabledBusinessEditModuleKeys("cloud-user");
+
+  assert.equal(moduleKeys.includes("quotations_management"), true);
+  assert.equal(moduleKeys.includes("system_only_module"), false);
+});
+
+test("ai service falls back to enabled system modules for local users", async () => {
+  const prisma = createMemoryPrisma({
+    users: [{ id: "local-user", identity_source: "local" }],
+    systemModuleStates: [
+      { module_key: "mold_list", enabled: true },
+      { module_key: "quotations_management", enabled: true },
+      { module_key: "regular_tasks", enabled: false },
+    ],
+  });
+  const service = new AiService(prisma);
+
+  const moduleKeys =
+    await service.getEnabledBusinessEditModuleKeys("local-user");
+
+  assert.deepEqual(moduleKeys, ["mold_list", "quotations_management"]);
 });
 
 test("draft service list supports created-time filtering", async () => {
@@ -683,6 +833,165 @@ test("draft service summarizes relation field diffs with display names", async (
   );
 });
 
+test("draft service resolves quotation virtual fields from attributes", async () => {
+  const action = businessEditActionDefinitions.find(
+    (item) => item.id === AI_BUSINESS_EDIT_ACTION_IDS.updateQuotation,
+  )!;
+  const prisma = createMemoryPrisma({
+    quotations: [
+      {
+        id: "quotation-1",
+        quotation_number: "QT-001",
+        title: "旧报价",
+        customer_id: "customer-1",
+        currency: "CNY",
+        total: 100,
+        status: "draft",
+        items: [],
+        attributes: {
+          basic_info: {
+            product_name: "旧产品",
+            product_weight: 20,
+          },
+          ai_suggestion: {
+            estimated_total: 120,
+          },
+        },
+        updated_at: new Date("2026-01-01T00:00:00.000Z"),
+      },
+    ],
+  });
+  const service = new AiBusinessEditDraftService(prisma);
+
+  const draft = await service.prepareDraft(
+    "user-1",
+    {
+      actionId: action.id,
+      entityId: "quotation-1",
+      fields: {
+        product_name: "新产品",
+        product_weight: 35,
+        estimated_total: 188,
+      },
+    },
+    {
+      permissions: action.requiredPermissions,
+      enabledModuleKeys: action.moduleKeys,
+    },
+  );
+
+  const productNameChange = draft.field_diff.find(
+    (change: any) => change.fieldPath === "product_name",
+  );
+  assert.ok(productNameChange);
+  assert.equal(productNameChange.beforeValueSummary, "旧产品");
+  assert.equal(productNameChange.afterValueSummary, "新产品");
+  assert.equal(draft.base_snapshot.product_weight, 20);
+  assert.equal(draft.base_snapshot.estimated_total, 120);
+});
+
+test("apply service stores quotation basics and AI suggestions in attributes", async () => {
+  const action = businessEditActionDefinitions.find(
+    (item) => item.id === AI_BUSINESS_EDIT_ACTION_IDS.updateQuotation,
+  )!;
+  const baseUpdatedAt = new Date("2026-01-01T00:00:00.000Z");
+  const records: Record<string, any> = {
+    quotations: [
+      {
+        id: "quotation-1",
+        quotation_number: "QT-001",
+        title: "旧报价",
+        customer_id: "customer-1",
+        currency: "CNY",
+        quotation_type: "plastic_mold",
+        total: 100,
+        status: "draft",
+        notes: null,
+        terms_and_conditions: null,
+        items: [],
+        attributes: {
+          basic_info: { product_name: "旧产品" },
+          manual_total_override: true,
+          manual_total_reason: "legacy manual total",
+        },
+        updated_at: baseUpdatedAt,
+      },
+    ],
+    approvals: [
+      {
+        id: "approval-quotation",
+        user_id: "user-1",
+        status: "approved",
+        tool_id: AI_TOOL_IDS.applyBusinessEditDraft,
+        metadata: { businessEditDraftId: "draft-quotation" },
+      },
+    ],
+    drafts: [
+      {
+        id: "draft-quotation",
+        user_id: "user-1",
+        action_id: action.id,
+        entity_type: "quotation",
+        entity_id: "quotation-1",
+        operation: "update",
+        status: "draft",
+        required_permissions: action.requiredPermissions,
+        input: {
+          actionId: action.id,
+          entityId: "quotation-1",
+          fields: {
+            product_name: "新产品",
+            field_suggestions: { mold_base_cost: 500 },
+            item_suggestions: [
+              { category: "加工", name: "行位", unit_price: 300 },
+            ],
+            estimated_total: 800,
+          },
+        },
+        normalized_payload: {
+          product_name: "新产品",
+          field_suggestions: { mold_base_cost: 500 },
+          item_suggestions: [
+            { category: "加工", name: "行位", unit_price: 300 },
+          ],
+          estimated_total: 800,
+        },
+        field_diff: [
+          {
+            fieldPath: "product_name",
+            fieldLabel: "产品名称",
+            beforeValueSummary: "旧产品",
+            afterValueSummary: "新产品",
+          },
+        ],
+        validation_result: { ok: true, issues: [] },
+        base_updated_at: baseUpdatedAt,
+        base_snapshot: { id: "quotation-1", product_name: "旧产品" },
+        changes: [],
+        apply_logs: [],
+      },
+    ],
+  };
+  const prisma = createMemoryPrisma(records);
+  const service = new AiBusinessEditApplyService(prisma);
+
+  const result = await service.applyDraft("user-1", "draft-quotation", {
+    permissions: action.requiredPermissions,
+    enabledModuleKeys: action.moduleKeys,
+    approvalId: "approval-quotation",
+  });
+
+  assert.equal(result.draft.status, "applied");
+  const quotation = records.quotations[0];
+  assert.equal(quotation.attributes.basic_info.product_name, "新产品");
+  assert.deepEqual(quotation.attributes.ai_suggestion.field_suggestions, {
+    mold_base_cost: 500,
+  });
+  assert.equal(quotation.attributes.ai_suggestion.estimated_total, 800);
+  assert.equal(quotation.total, 100);
+  assert.equal(records.quotationHistories[0].actor_id, "user-1");
+});
+
 test("chat agent allows business edit tool chain", () => {
   const businessEditToolIds = new Set([
     AI_TOOL_IDS.listBusinessEditActions,
@@ -691,10 +1000,241 @@ test("chat agent allows business edit tool chain", () => {
     AI_TOOL_IDS.prepareBusinessEditDraft,
     AI_TOOL_IDS.previewBusinessEditDraft,
     AI_TOOL_IDS.applyBusinessEditDraft,
+    AI_TOOL_IDS.deleteQuotations,
   ]);
   businessEditToolIds.forEach((toolId) =>
     assert.equal(chatAgent.allowedToolIds.includes(toolId), true),
   );
+});
+
+test("quotation delete tool requires high-risk confirmation", () => {
+  const tool = AI_TOOL_DEFINITIONS.find(
+    (item) => item.id === AI_TOOL_IDS.deleteQuotations,
+  );
+
+  assert.ok(tool);
+  assert.equal(tool.riskLevel, "business-mutation");
+  assert.equal(tool.requiresConfirmation, true);
+  assert.deepEqual(tool.permissions, ["mold:quotation:delete"]);
+  assert.equal(isCloudBusinessToolId(AI_TOOL_IDS.deleteQuotations), true);
+  assert.equal(
+    validateAiToolInput(deleteQuotationsInputSchema, {
+      criteria: "missing_customer_name",
+      limit: 50,
+      reason: "删除没有客户名的报价单",
+    }).ok,
+    true,
+  );
+});
+
+test("agent runtime maps approved missing-customer quotation deletion to mutation tool", () => {
+  const toolCall =
+    __localAgentRuntimeTestHooks.inferDeterministicBusinessMutationToolCall(
+      {
+        streamId: "test-delete-quotations",
+        conversationId: "test-conversation",
+        capability: "chat",
+        agentId: "chat-agent",
+        provider: {
+          id: "managed",
+          name: "Managed",
+          provider: "openai",
+          enabled: true,
+          modes: ["chat"],
+        } as any,
+        model: "test-model",
+        mode: "auto",
+        prompt: "删除没有客户名的报价单",
+        messages: [{ role: "user", content: "删除没有客户名的报价单" }],
+        metadata: { planApproved: true },
+      },
+      AI_TOOL_DEFINITIONS,
+    );
+
+  assert.ok(toolCall);
+  assert.equal(toolCall.toolId, AI_TOOL_IDS.deleteQuotations);
+  assert.deepEqual(toolCall.input, {
+    criteria: "missing_customer_name",
+    limit: 50,
+    reason: "删除没有客户名的报价单",
+  });
+});
+
+test("agent runtime requires confirmation before quotation deletion plan", () => {
+  const tools = AI_TOOL_DEFINITIONS.filter((tool) =>
+    chatAgent.allowedToolIds.includes(tool.id),
+  );
+  const plan = __localAgentRuntimeTestHooks.buildAgentPlan({
+    request: {
+      streamId: "test-delete-quotations-plan",
+      conversationId: "test-conversation",
+      capability: "chat",
+      agentId: "chat-agent",
+      provider: {
+        id: "managed",
+        name: "Managed",
+        provider: "openai",
+        enabled: true,
+        modes: ["chat"],
+      } as any,
+      model: "test-model",
+      mode: "auto",
+      prompt: "删除没有客户名的报价单",
+      messages: [{ role: "user", content: "删除没有客户名的报价单" }],
+      metadata: {},
+    },
+    tools,
+    budget: {},
+    metadata: {},
+  });
+
+  assert.equal(plan.requires_confirmation, true);
+  assert.equal(plan.risk_level, "business-mutation");
+  assert.equal(
+    plan.items.some((item) =>
+      item.tools.includes(AI_TOOL_IDS.deleteQuotations),
+    ),
+    true,
+  );
+});
+
+test("agent runtime forwards approved plan id to quotation deletion tool", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests: any[] = [];
+  globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    requests.push(JSON.parse(String(init?.body || "{}")));
+    return new Response(
+      JSON.stringify({
+        toolId: AI_TOOL_IDS.deleteQuotations,
+        success: true,
+        status: "completed",
+        toolCallId: "tool-call-1",
+        output: {
+          matchedCount: 1,
+          deletedCount: 1,
+          skippedCount: 0,
+          deleted: [{ quotationNumber: "QT-empty" }],
+        },
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+  }) as typeof fetch;
+
+  try {
+    const events: any[] = [];
+    await new Promise<void>((resolve) => {
+      localAgentRuntime.execute(
+        {
+          streamId: "test-delete-quotations-approved-plan",
+          conversationId: "test-conversation",
+          capability: "chat",
+          agentId: "chat-agent",
+          provider: {
+            id: "managed",
+            name: "Managed",
+            provider: "openai",
+            enabled: true,
+            modes: ["chat"],
+          } as any,
+          model: "test-model",
+          mode: "auto",
+          prompt: "继续执行 AI 智能体任务：删除没有客户名的报价单",
+          messages: [
+            {
+              role: "user",
+              content: "继续执行 AI 智能体任务：删除没有客户名的报价单",
+            },
+          ],
+          runtimeContext: {
+            localServerBaseUrl: "http://localhost:8008",
+            localAuthToken: "test-token",
+          },
+          metadata: {
+            planApproved: true,
+            runId: "run-delete-quotations",
+            approvalId: "approval-delete-quotations",
+            approvedToolId: AI_TOOL_IDS.deleteQuotations,
+          },
+        },
+        (_streamId, event) => {
+          events.push(event);
+          if (event.type === "done") resolve();
+        },
+      );
+    });
+
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].toolId, AI_TOOL_IDS.deleteQuotations);
+    assert.equal(requests[0].metadata.approvalId, "approval-delete-quotations");
+    assert.match(
+      events
+        .filter((event) => event.type === "text_delta")
+        .map((event) => event.delta)
+        .join(""),
+      /已删除 1 个没有客户名的报价单/,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("business tool runner deletes quotations without customer name and skips linked records", async () => {
+  const records: Record<string, any> = {
+    customers: [{ id: "customer-1", name: "本厂" }],
+    quotations: [
+      {
+        id: "quotation-empty",
+        quotation_number: "QT-empty",
+        title: "空客户报价",
+        customer_id: "",
+      },
+      {
+        id: "quotation-missing",
+        quotation_number: "QT-missing",
+        title: "客户不存在报价",
+        customer_id: "customer-missing",
+      },
+      {
+        id: "quotation-valid",
+        quotation_number: "QT-valid",
+        title: "正常报价",
+        customer_id: "customer-1",
+      },
+      {
+        id: "quotation-linked",
+        quotation_number: "QT-linked",
+        title: "已关联报价",
+        customer_id: "",
+      },
+    ],
+    molds: [{ id: "mold-1", quotation_id: "quotation-linked" }],
+  };
+  const runner = new BusinessToolRunner(createMemoryPrisma(records));
+
+  const result = (await runner.run(
+    {
+      toolId: AI_TOOL_IDS.deleteQuotations,
+      input: {
+        criteria: "missing_customer_name",
+        reason: "删除没有客户名的报价单",
+      },
+    },
+    { userId: "user-1", permissions: ["mold:quotation:delete"] },
+  )) as Record<string, any>;
+
+  assert.equal(result.matchedCount, 3);
+  assert.equal(result.deletedCount, 2);
+  assert.equal(result.skippedCount, 1);
+  assert.deepEqual(
+    (result.deleted as any[]).map((item) => item.quotationNumber).sort(),
+    ["QT-empty", "QT-missing"],
+  );
+  assert.deepEqual(records.quotations.map((item: any) => item.id).sort(), [
+    "quotation-linked",
+    "quotation-valid",
+  ]);
+  assert.equal(records.quotationHistories.length, 2);
+  assert.equal(records.quotationHistories[0].actor_id, "user-1");
 });
 
 test("agent runtime asks for missing create fields before draft generation", async () => {
@@ -785,18 +1325,115 @@ test("agent runtime parses shorthand answers after missing create field prompt",
     __localAgentRuntimeTestHooks.getCreateDraftMissingQuestion(toolCall),
     null,
   );
-  assert.deepEqual(
-    (toolCall.input.metadata as any).resolveBusinessRelations,
-    [
+  assert.deepEqual((toolCall.input.metadata as any).resolveBusinessRelations, [
+    {
+      field: "customer_id",
+      label: "客户",
+      entityType: "customer",
+      keyword: "本厂",
+      limit: 5,
+    },
+  ]);
+});
+
+test("agent runtime asks for missing quotation create fields", async () => {
+  const events: any[] = [];
+  await new Promise<void>((resolve) => {
+    localAgentRuntime.execute(
       {
-        field: "customer_id",
-        label: "客户",
-        entityType: "customer",
-        keyword: "本厂",
-        limit: 5,
+        streamId: "test-missing-quotation-fields",
+        conversationId: "test-conversation",
+        capability: "chat",
+        agentId: "chat-agent",
+        provider: {
+          id: "managed",
+          name: "Managed",
+          provider: "openai",
+          enabled: true,
+          modes: ["chat"],
+        } as any,
+        model: "test-model",
+        mode: "auto",
+        prompt: "新建报价单",
+        messages: [{ role: "user", content: "新建报价单" }],
+        metadata: {
+          planApproved: true,
+          runId: "test-missing-quotation-fields-run",
+          localServerBaseUrl: "http://localhost:8008",
+          localAuthToken: "test-token",
+        },
       },
-    ],
+      (_streamId, event) => {
+        events.push(event);
+        if (event.type === "done") resolve();
+      },
+    );
+  });
+
+  const text = events
+    .filter((event) => event.type === "text_delta")
+    .map((event) => event.delta)
+    .join("");
+  assert.match(text, /报价标题、客户/);
+  assert.equal(
+    events.some((event) => event.type === "business_edit_draft_created"),
+    false,
   );
+});
+
+test("agent runtime parses quotation shorthand answers", () => {
+  const toolCall =
+    __localAgentRuntimeTestHooks.inferDeterministicBusinessEditToolCall(
+      {
+        streamId: "test-quotation-shorthand-create-fields",
+        conversationId: "test-conversation",
+        capability: "chat",
+        agentId: "chat-agent",
+        provider: {
+          id: "managed",
+          name: "Managed",
+          provider: "openai",
+          enabled: true,
+          modes: ["chat"],
+        } as any,
+        model: "test-model",
+        mode: "auto",
+        prompt: "手机后盖模报价、本厂",
+        messages: [
+          { role: "user", content: "新建报价单" },
+          {
+            role: "assistant",
+            content:
+              "可以，我需要先补齐必填字段再生成 quotation.create 草稿：报价标题、客户。",
+          },
+          { role: "user", content: "手机后盖模报价、本厂" },
+        ],
+        metadata: { planApproved: true },
+      },
+      AI_TOOL_DEFINITIONS,
+    );
+
+  assert.ok(toolCall);
+  assert.equal(
+    toolCall.input.actionId,
+    AI_BUSINESS_EDIT_ACTION_IDS.createQuotation,
+  );
+  assert.deepEqual(toolCall.input.fields, {
+    title: "手机后盖模报价",
+  });
+  assert.equal(
+    __localAgentRuntimeTestHooks.getCreateDraftMissingQuestion(toolCall),
+    null,
+  );
+  assert.deepEqual((toolCall.input.metadata as any).resolveBusinessRelations, [
+    {
+      field: "customer_id",
+      label: "客户",
+      entityType: "customer",
+      keyword: "本厂",
+      limit: 5,
+    },
+  ]);
 });
 
 test("agent runtime routes draft redisplay requests without model fallback", () => {
@@ -834,9 +1471,15 @@ test("agent runtime keeps read-only mold queries out of approval flow", () => {
     chatAgent.allowedToolIds.includes(tool.id),
   );
   const cases = [
-    { label: "interactive", metadata: {} },
-    { label: "background", metadata: { backgroundRun: true } },
-    { label: "workflow", metadata: { workflowId: "workflow-1" } },
+    { label: "interactive", metadata: { agentPermissionMode: "smart" } },
+    {
+      label: "background",
+      metadata: { backgroundRun: true, agentPermissionMode: "smart" },
+    },
+    {
+      label: "workflow",
+      metadata: { workflowId: "workflow-1", agentPermissionMode: "smart" },
+    },
   ];
   const queryCases = [
     {
@@ -848,6 +1491,11 @@ test("agent runtime keeps read-only mold queries out of approval flow", () => {
       label: "task-query",
       prompt: "查询下目前有多少任务，并列出前几条任务标题",
       expectedReadTool: AI_TOOL_IDS.searchTasks,
+    },
+    {
+      label: "quotation-query",
+      prompt: "查询下最近有哪些报价单",
+      expectedReadTool: AI_TOOL_IDS.searchQuotations,
     },
   ];
 
@@ -907,4 +1555,47 @@ test("agent runtime keeps read-only mold queries out of approval flow", () => {
       );
     }
   }
+});
+
+test("agent runtime defaults to manual permission for read-sensitive tools", () => {
+  const tools = AI_TOOL_DEFINITIONS.filter((tool) =>
+    chatAgent.allowedToolIds.includes(tool.id),
+  );
+  const prompt = "目前有几套模具";
+  const metadata = {};
+  const plan = __localAgentRuntimeTestHooks.buildAgentPlan({
+    request: {
+      streamId: "test-manual-permission-read-query",
+      conversationId: "test-conversation",
+      capability: "chat",
+      agentId: "chat-agent",
+      provider: {
+        id: "managed",
+        name: "Managed",
+        provider: "openai",
+        enabled: true,
+        modes: ["chat"],
+      } as any,
+      model: "test-model",
+      mode: "auto",
+      prompt,
+      messages: [{ role: "user", content: prompt }],
+      metadata,
+    },
+    tools,
+    budget: {},
+    metadata,
+  });
+
+  assert.equal(DEFAULT_AI_AGENT_PERMISSION_MODE, "manual");
+  assert.equal(plan.requires_confirmation, true);
+  assert.equal(
+    plan.items.some(
+      (item) =>
+        item.id === "collect-context" &&
+        item.requires_confirmation &&
+        item.tools.includes(AI_TOOL_IDS.searchMolds),
+    ),
+    true,
+  );
 });

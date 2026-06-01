@@ -560,6 +560,24 @@
         "add": "Add attachment",
         "mode": "Reason",
         "voice": "Voice input",
+        "moreTools": "More tools",
+        "agentPermissions": {
+          "title": "Agent permissions",
+          "options": {
+            "full-access": {
+              "label": "Full",
+              "description": "Allow every available tool without confirmation"
+            },
+            "smart": {
+              "label": "Smart",
+              "description": "Let the Agent decide when to ask"
+            },
+            "manual": {
+              "label": "Manual",
+              "description": "Ask before granting tool permissions"
+            }
+          }
+        },
         "tools": {
           "attach": "Add attachment",
           "folder": "Choose folder",
@@ -2081,6 +2099,16 @@
       "preview": "View image",
       "fileFallback": "File"
     },
+    "aiSuggestion": {
+      "title": "AI suggestions",
+      "hint": "Suggestions do not change the official total until applied and recalculated.",
+      "apply": "Apply to calculation",
+      "fields": "Template fields",
+      "items": "Custom fees",
+      "itemCount": "{{count}} suggestions",
+      "estimatedTotal": "Estimated total",
+      "rationale": "Rationale"
+    },
     "template": {
       "create": "New template",
       "restore": "Restore defaults",
@@ -2125,6 +2153,7 @@
         "edmRate": "EDM rate",
         "wireCutHour": "Wire cut hours",
         "wireCutRate": "Wire cut rate",
+        "surfaceTreatmentCost": "Surface treatment",
         "managementFee": "Management fee",
         "shippingFee": "Shipping fee",
         "otherFee": "Other fee",
