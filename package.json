@@ -1,7 +1,7 @@
 {
   "name": "qiuge-helper",
   "private": true,
-  "version": "0.3.35",
+  "version": "0.3.36",
   "type": "module",
   "description": "秋割助手 - QiuGe Helper",
   "author": {
