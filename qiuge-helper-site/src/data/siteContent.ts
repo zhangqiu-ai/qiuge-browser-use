@@ -342,6 +342,18 @@ export const getQuickLinks = (): LinkCard[] => [
 
 export const getReleaseHighlights = () => [
   {
+    version: "0.3.36",
+    title: translate({
+      id: "site.release.v0336.title",
+      message: "报价 AI 草稿接入正式工作流，Agent 权限控制补齐",
+    }),
+    description: translate({
+      id: "site.release.v0336.description",
+      message:
+        "报价管理接进 AI 业务草稿链路，Agent 增加权限模式和受控删除能力，报价工作台的测算与模板细节也继续打磨。",
+    }),
+  },
+  {
     version: "0.3.35",
     title: translate({
       id: "site.release.v0335.title",
