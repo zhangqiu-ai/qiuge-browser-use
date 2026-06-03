@@ -2094,6 +2094,12 @@
       "unitPrice": "单价",
       "total": "小计"
     },
+    "amountUnits": {
+      "yuan": "元",
+      "hundred": "百",
+      "thousand": "千",
+      "ten_thousand": "万"
+    },
     "attachments": {
       "pending": "保存后上传",
       "preview": "查看大图",
@@ -2130,6 +2136,8 @@
       "fieldType": "类型",
       "group": "分组",
       "unit": "单位",
+      "amountUnit": "金额单位",
+      "noAmountUnit": "无",
       "defaultValue": "默认值",
       "formulaId": "公式 ID",
       "targetField": "目标字段",

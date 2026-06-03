@@ -40,6 +40,7 @@ import type { Customer } from "../../api/slice/customer/types";
 import type {
   CreateQuotationRequest,
   Quotation,
+  QuotationAmountUnit,
   QuotationAttachment,
   QuotationAttributes,
   QuotationFormula,
@@ -67,6 +68,7 @@ interface QuotationFormState {
   terms_and_conditions: string;
   template_id: string;
   field_values: Record<string, string | number | null>;
+  field_value_units: Record<string, QuotationAmountUnit>;
   items: QuotationItem[];
   manual_total_override: boolean;
   manual_total_reason: string;
@@ -152,6 +154,19 @@ const SectionTitle = ({
   </h3>
 );
 
+const getCalculationSectionIcon = (sectionKey: string): ReactNode => {
+  switch (sectionKey) {
+    case "material":
+      return <ToolOutlined />;
+    case "manufacturing":
+      return <ClockCircleOutlined />;
+    case "fees":
+      return <AuditOutlined />;
+    default:
+      return <FileTextOutlined />;
+  }
+};
+
 const isImageAttachment = (attachment: QuotationAttachment) =>
   attachment.file_type?.startsWith("image/") ||
   isImageName(attachment.file_name);
@@ -193,6 +208,57 @@ const getCalculationPairTitle = (
 
 const getCompactCalculationLabel = (label?: string): string | undefined =>
   label?.replace(/费用$/, "").replace(/价格$/, "");
+
+const AMOUNT_UNIT_MULTIPLIERS: Record<QuotationAmountUnit, number> = {
+  yuan: 1,
+  hundred: 100,
+  thousand: 1000,
+  ten_thousand: 10000,
+};
+
+const AMOUNT_UNIT_VALUES: QuotationAmountUnit[] = [
+  "yuan",
+  "hundred",
+  "thousand",
+  "ten_thousand",
+];
+
+const DEFAULT_AMOUNT_UNIT: QuotationAmountUnit = "thousand";
+
+const isAmountUnitField = (field: QuotationTemplateField) =>
+  field.type === "number" &&
+  (Boolean(field.amount_unit) ||
+    /_(cost|fee|rate)$/.test(field.id) ||
+    field.label.endsWith("单价")) &&
+  !["tax_rate", "profit_rate"].includes(field.id);
+
+const getDefaultAmountUnit = (
+  field: QuotationTemplateField,
+): QuotationAmountUnit =>
+  field.amount_unit ||
+  (field.id.endsWith("_rate") || field.label.endsWith("单价")
+    ? "yuan"
+    : isAmountUnitField(field)
+      ? DEFAULT_AMOUNT_UNIT
+      : "yuan");
+
+const getStoredAmountValue = (
+  displayValue: string,
+  unit: QuotationAmountUnit,
+) =>
+  Number(
+    (Number(displayValue || 0) * AMOUNT_UNIT_MULTIPLIERS[unit]).toFixed(6),
+  );
+
+const getDisplayAmountValue = (
+  value: string | number | null | undefined,
+  unit: QuotationAmountUnit,
+) => {
+  if (value === "" || value == null) return "";
+  const displayValue = Number(value) / AMOUNT_UNIT_MULTIPLIERS[unit];
+  if (!Number.isFinite(displayValue)) return "";
+  return String(Number(displayValue.toFixed(6)));
+};
 
 const getCalculationFieldLabel = (
   field: QuotationTemplateField,
@@ -334,6 +400,7 @@ const buildDefaultTemplateSchema = (
       type: "number",
       group: t("quotations.template.defaults.moldGroup"),
       required: true,
+      amount_unit: "thousand",
       default_value: 0,
     },
     {
@@ -342,6 +409,7 @@ const buildDefaultTemplateSchema = (
       type: "number",
       group: t("quotations.template.defaults.moldGroup"),
       required: true,
+      amount_unit: "thousand",
       default_value: 0,
     },
     {
@@ -349,6 +417,7 @@ const buildDefaultTemplateSchema = (
       label: t("quotations.template.defaults.runnerCost"),
       type: "number",
       group: t("quotations.template.defaults.moldGroup"),
+      amount_unit: "thousand",
       default_value: 0,
     },
     {
@@ -356,6 +425,7 @@ const buildDefaultTemplateSchema = (
       label: t("quotations.template.defaults.slideCost"),
       type: "number",
       group: t("quotations.template.defaults.moldGroup"),
+      amount_unit: "thousand",
       default_value: 0,
     },
     {
@@ -363,6 +433,7 @@ const buildDefaultTemplateSchema = (
       label: t("quotations.template.defaults.lifterCost"),
       type: "number",
       group: t("quotations.template.defaults.moldGroup"),
+      amount_unit: "thousand",
       default_value: 0,
     },
     {
@@ -377,6 +448,7 @@ const buildDefaultTemplateSchema = (
       label: t("quotations.template.defaults.designRate"),
       type: "number",
       group: t("quotations.template.defaults.manufacturingGroup"),
+      amount_unit: "yuan",
       default_value: 80,
     },
     {
@@ -391,6 +463,7 @@ const buildDefaultTemplateSchema = (
       label: t("quotations.template.defaults.cncRate"),
       type: "number",
       group: t("quotations.template.defaults.manufacturingGroup"),
+      amount_unit: "yuan",
       default_value: 120,
     },
     {
@@ -405,6 +478,7 @@ const buildDefaultTemplateSchema = (
       label: t("quotations.template.defaults.edmRate"),
       type: "number",
       group: t("quotations.template.defaults.manufacturingGroup"),
+      amount_unit: "yuan",
       default_value: 60,
     },
     {
@@ -419,6 +493,7 @@ const buildDefaultTemplateSchema = (
       label: t("quotations.template.defaults.wireCutRate"),
       type: "number",
       group: t("quotations.template.defaults.manufacturingGroup"),
+      amount_unit: "yuan",
       default_value: 80,
     },
     {
@@ -426,6 +501,7 @@ const buildDefaultTemplateSchema = (
       label: t("quotations.template.defaults.surfaceTreatmentCost"),
       type: "number",
       group: t("quotations.template.defaults.manufacturingGroup"),
+      amount_unit: "thousand",
       default_value: 0,
     },
     {
@@ -433,6 +509,7 @@ const buildDefaultTemplateSchema = (
       label: t("quotations.template.defaults.managementFee"),
       type: "number",
       group: t("quotations.template.defaults.managementGroup"),
+      amount_unit: "thousand",
       default_value: 0,
     },
     {
@@ -440,6 +517,7 @@ const buildDefaultTemplateSchema = (
       label: t("quotations.template.defaults.shippingFee"),
       type: "number",
       group: t("quotations.template.defaults.managementGroup"),
+      amount_unit: "thousand",
       default_value: 0,
     },
     {
@@ -447,6 +525,7 @@ const buildDefaultTemplateSchema = (
       label: t("quotations.template.defaults.otherFee"),
       type: "number",
       group: t("quotations.template.defaults.managementGroup"),
+      amount_unit: "thousand",
       default_value: 0,
     },
     {
@@ -535,6 +614,7 @@ const emptyForm = (): QuotationFormState => ({
   terms_and_conditions: "",
   template_id: "",
   field_values: {},
+  field_value_units: {},
   items: [],
   manual_total_override: false,
   manual_total_reason: "",
@@ -558,6 +638,17 @@ const fieldDefaults = (schema?: QuotationTemplateSchema) =>
   (schema?.fields || []).reduce<Record<string, string | number | null>>(
     (acc, field) => {
       acc[field.id] = field.default_value ?? null;
+      return acc;
+    },
+    {},
+  );
+
+const fieldUnitDefaults = (schema?: QuotationTemplateSchema) =>
+  (schema?.fields || []).reduce<Record<string, QuotationAmountUnit>>(
+    (acc, field) => {
+      if (isAmountUnitField(field)) {
+        acc[field.id] = getDefaultAmountUnit(field);
+      }
       return acc;
     },
     {},
@@ -949,6 +1040,15 @@ export const Quotations = memo(() => {
     return labels;
   }, [activeSchema, defaultCalculatedLabels]);
 
+  const amountUnitOptions = useMemo(
+    () =>
+      AMOUNT_UNIT_VALUES.map((value) => ({
+        value,
+        label: t(`quotations.amountUnits.${value}`),
+      })),
+    [t],
+  );
+
   const getCalculatedLabel = useCallback(
     (key: string) => calculatedLabelById.get(key) || key,
     [calculatedLabelById],
@@ -1127,7 +1227,10 @@ export const Quotations = memo(() => {
           template_id: formState.template_id || undefined,
           field_values: formState.field_values,
           items: formState.items,
-          attributes: activeQuotation?.attributes,
+          attributes: {
+            ...(activeQuotation?.attributes || {}),
+            field_value_units: formState.field_value_units,
+          },
           total: formState.total,
           manual_total_override: formState.manual_total_override,
           manual_total_reason: formState.manual_total_reason,
@@ -1145,6 +1248,7 @@ export const Quotations = memo(() => {
     activeQuotation?.attributes,
     calculateQuotation,
     formState.field_values,
+    formState.field_value_units,
     formState.items,
     formState.manual_total_override,
     formState.manual_total_reason,
@@ -1164,6 +1268,10 @@ export const Quotations = memo(() => {
       const quotation = (full as any).data || full;
       const basicInfo = readBasicInfo(quotation.attributes);
       clearPendingAttachments();
+      const quotationTemplateId = quotation.attributes?.template_id || "";
+      const quotationSchema =
+        templates.find((item) => item.id === quotationTemplateId)?.template_data
+          ?.schema || quotation.attributes?.template_schema_snapshot;
       setActiveQuotation(quotation);
       setFormState({
         ...emptyForm(),
@@ -1178,8 +1286,12 @@ export const Quotations = memo(() => {
         total: Number(quotation.total || 0),
         notes: quotation.notes || "",
         terms_and_conditions: quotation.terms_and_conditions || "",
-        template_id: quotation.attributes?.template_id || "",
+        template_id: quotationTemplateId,
         field_values: quotation.attributes?.field_values || {},
+        field_value_units: {
+          ...fieldUnitDefaults(quotationSchema),
+          ...(quotation.attributes?.field_value_units || {}),
+        },
         items: quotation.items || [],
         manual_total_override:
           quotation.attributes?.manual_total_override ||
@@ -1204,7 +1316,7 @@ export const Quotations = memo(() => {
       setWorkspaceMode(canUpdate ? "edit" : "view");
       setWorkspaceOpen(true);
     },
-    [canUpdate, clearPendingAttachments],
+    [canUpdate, clearPendingAttachments, templates],
   );
 
   const openCreate = () => {
@@ -1217,6 +1329,7 @@ export const Quotations = memo(() => {
       ...emptyForm(),
       template_id: template?.id || "",
       field_values: fieldDefaults(template?.template_data?.schema),
+      field_value_units: fieldUnitDefaults(template?.template_data?.schema),
     });
     setWorkspaceOpen(true);
   };
@@ -1250,6 +1363,7 @@ export const Quotations = memo(() => {
       items: formState.items,
       attributes: {
         ...(activeQuotation?.attributes || {}),
+        field_value_units: formState.field_value_units,
         basic_info: {
           mold_cavity_count: formState.mold_cavity_count,
           product_name: formState.product_name,
@@ -1511,6 +1625,10 @@ export const Quotations = memo(() => {
     const template = templates.find((item) => item.id === templateId);
     updateForm("template_id", templateId);
     updateForm("field_values", fieldDefaults(template?.template_data?.schema));
+    updateForm(
+      "field_value_units",
+      fieldUnitDefaults(template?.template_data?.schema),
+    );
     updateForm("manual_total_override", false);
   };
 
@@ -1710,6 +1828,56 @@ export const Quotations = memo(() => {
           value={value == null ? "" : String(value)}
           onValueChange={setValue}
           isDisabled={workspaceMode === "view"}
+        />
+      );
+    }
+    if (isAmountUnitField(field)) {
+      const amountUnit =
+        formState.field_value_units[field.id] || getDefaultAmountUnit(field);
+      const displayValue = getDisplayAmountValue(value, amountUnit);
+      const setAmountUnit = (nextUnit: QuotationAmountUnit) => {
+        const nextDisplayValue = getDisplayAmountValue(value, amountUnit);
+        setFormState((current) => ({
+          ...current,
+          field_value_units: {
+            ...current.field_value_units,
+            [field.id]: nextUnit,
+          },
+          field_values: {
+            ...current.field_values,
+            [field.id]: getStoredAmountValue(nextDisplayValue, nextUnit),
+          },
+        }));
+      };
+      return (
+        <UiInput
+          aria-label={ariaLabel}
+          type="number"
+          value={displayValue}
+          classNames={{ input: "quotation-amount-input" }}
+          onValueChange={(next) =>
+            setValue(
+              next === "" ? null : getStoredAmountValue(next, amountUnit),
+            )
+          }
+          endContent={
+            <select
+              aria-label={t("quotations.template.amountUnit")}
+              className="quotation-amount-unit-select"
+              disabled={workspaceMode === "view"}
+              value={amountUnit}
+              onChange={(event) =>
+                setAmountUnit(event.target.value as QuotationAmountUnit)
+              }
+            >
+              {amountUnitOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          }
+          isDisabled={workspaceMode === "view" || field.type === "readonly"}
         />
       );
     }
@@ -2522,7 +2690,13 @@ export const Quotations = memo(() => {
                     >
                       {section.title ? (
                         <div className="quotation-calculation-section__title">
-                          {section.title}
+                          <span
+                            className="quotation-calculation-section__icon"
+                            aria-hidden="true"
+                          >
+                            {getCalculationSectionIcon(section.key)}
+                          </span>
+                          <span>{section.title}</span>
                         </div>
                       ) : null}
                       <div
@@ -2928,6 +3102,7 @@ export const Quotations = memo(() => {
             <TemplateBuilder
               t={t}
               schema={templateDraft.schema}
+              amountUnitOptions={amountUnitOptions}
               isReadonly={Boolean(editingTemplate?.is_system)}
               onAddField={() =>
                 setTemplateDraft((current) => ({
@@ -2940,6 +3115,7 @@ export const Quotations = memo(() => {
                         id: `field_${current.schema.fields.length + 1}`,
                         label: "",
                         type: "number",
+                        amount_unit: DEFAULT_AMOUNT_UNIT,
                         default_value: 0,
                       },
                     ],
@@ -3138,6 +3314,7 @@ function TemplateManagementView({
 function TemplateBuilder({
   t,
   schema,
+  amountUnitOptions,
   isReadonly,
   onAddField,
   onUpdateField,
@@ -3148,6 +3325,7 @@ function TemplateBuilder({
 }: {
   t: (key: string) => string;
   schema: QuotationTemplateSchema;
+  amountUnitOptions: Array<{ value: QuotationAmountUnit; label: string }>;
   isReadonly: boolean;
   onAddField: () => void;
   onUpdateField: (
@@ -3182,6 +3360,7 @@ function TemplateBuilder({
             <span>{t("quotations.template.fieldType")}</span>
             <span>{t("quotations.template.group")}</span>
             <span>{t("quotations.template.unit")}</span>
+            <span>{t("quotations.template.amountUnit")}</span>
             <span>{t("quotations.template.defaultValue")}</span>
             <span>{t("quotations.columns.actions")}</span>
           </div>
@@ -3240,6 +3419,29 @@ function TemplateBuilder({
                 placeholder={t("quotations.template.unit")}
                 isDisabled={isReadonly}
               />
+              <select
+                aria-label={t("quotations.template.amountUnit")}
+                className="quotation-template-native-select"
+                disabled={isReadonly}
+                value={field.amount_unit || ""}
+                onChange={(event) =>
+                  onUpdateField(index, {
+                    amount_unit:
+                      event.target.value === ""
+                        ? undefined
+                        : (event.target.value as QuotationAmountUnit),
+                  })
+                }
+              >
+                <option value="">
+                  {t("quotations.template.noAmountUnit")}
+                </option>
+                {amountUnitOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
               <UiInput
                 type={field.type === "number" ? "number" : "text"}
                 value={String(field.default_value ?? "")}

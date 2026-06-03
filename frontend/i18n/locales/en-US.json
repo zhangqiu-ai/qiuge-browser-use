@@ -2094,6 +2094,12 @@
       "unitPrice": "Unit price",
       "total": "Subtotal"
     },
+    "amountUnits": {
+      "yuan": "Yuan",
+      "hundred": "Hundred",
+      "thousand": "Thousand",
+      "ten_thousand": "Ten thousand"
+    },
     "attachments": {
       "pending": "Uploads after save",
       "preview": "View image",
@@ -2130,6 +2136,8 @@
       "fieldType": "Type",
       "group": "Group",
       "unit": "Unit",
+      "amountUnit": "Amount unit",
+      "noAmountUnit": "None",
       "defaultValue": "Default",
       "formulaId": "Formula ID",
       "targetField": "Target field",

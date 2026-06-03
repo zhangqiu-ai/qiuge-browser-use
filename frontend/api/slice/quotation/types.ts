@@ -108,12 +108,19 @@ export interface QuotationAttachment {
   uploaded_by: string;
 }
 
+export type QuotationAmountUnit =
+  | "yuan"
+  | "hundred"
+  | "thousand"
+  | "ten_thousand";
+
 export interface QuotationAttributes {
   template_id?: string;
   template_name?: string;
   template_version?: number;
   template_schema_snapshot?: QuotationTemplateSchema;
   field_values?: Record<string, string | number | null>;
+  field_value_units?: Record<string, QuotationAmountUnit>;
   calculated?: Record<string, number>;
   formula_errors?: string[];
   manual_total_override?: boolean;
@@ -171,6 +178,7 @@ export interface QuotationTemplateField {
   type: "text" | "number" | "select" | "textarea" | "readonly";
   group?: string;
   unit?: string;
+  amount_unit?: QuotationAmountUnit;
   required?: boolean;
   default_value?: string | number | null;
   options?: Array<{ label: string; value: string }>;

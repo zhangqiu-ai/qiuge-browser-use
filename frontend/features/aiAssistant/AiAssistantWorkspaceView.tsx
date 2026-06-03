@@ -4,6 +4,7 @@ import {
   CheckOutlined,
   CloseOutlined,
   CopyOutlined,
+  DashboardOutlined,
   DeleteOutlined,
   EditOutlined,
   EyeOutlined,
@@ -19,6 +20,7 @@ import {
   ToolOutlined,
   TranslationOutlined,
   UpOutlined,
+  WarningOutlined,
   FileImageOutlined,
 } from "@ant-design/icons";
 import { Dropdown, Input, Select, Tag, Tooltip } from "antd";
@@ -2937,6 +2939,42 @@ export const AiAssistantWorkspaceView = ({
   const selectedPermissionLabel = t(
     `aiAssistant.page.composer.agentPermissions.options.${agentPermissionMode}.label`,
   );
+  const permissionModeMeta: Record<
+    AiAgentPermissionMode,
+    { icon: ReactNode; tone: "full" | "smart" | "manual" }
+  > = {
+    "full-access": {
+      icon: <WarningOutlined />,
+      tone: "full",
+    },
+    smart: {
+      icon: <BulbOutlined />,
+      tone: "smart",
+    },
+    manual: {
+      icon: <SafetyCertificateOutlined />,
+      tone: "manual",
+    },
+  };
+  const selectedPermissionMeta = permissionModeMeta[agentPermissionMode];
+  const quotaLabel = quotaItems
+    .map((quota) => `${quota.label} ${quota.remaining}/${quota.limit}`)
+    .join("，");
+  const quotaTooltip = (
+    <span className="ai-assistant-quota-tooltip">
+      {quotaItems.map((quota) => (
+        <span
+          key={quota.key}
+          className={quota.remaining <= 0 ? "is-empty" : undefined}
+        >
+          <span>{quota.label}</span>
+          <strong>
+            {quota.remaining}/{quota.limit}
+          </strong>
+        </span>
+      ))}
+    </span>
+  );
 
   return (
     <section className="ai-assistant-workspace">
@@ -3687,30 +3725,42 @@ export const AiAssistantWorkspaceView = ({
                     overlayClassName="ai-assistant-permission-menu"
                     menu={{
                       selectedKeys: [agentPermissionMode],
-                      items: agentPermissionModes.map((item) => ({
-                        key: item,
-                        icon:
-                          item === agentPermissionMode ? (
-                            <CheckOutlined />
-                          ) : (
-                            <span className="ai-assistant-permission-menu__spacer" />
-                          ),
-                        label: (
-                          <span className="ai-assistant-permission-menu__item">
-                            <strong>
-                              {t(
-                                `aiAssistant.page.composer.agentPermissions.options.${item}.label`,
-                              )}
-                            </strong>
-                            <span>
-                              {t(
-                                `aiAssistant.page.composer.agentPermissions.options.${item}.description`,
-                              )}
+                      items: agentPermissionModes.map((item) => {
+                        const modeMeta = permissionModeMeta[item];
+                        return {
+                          key: item,
+                          label: (
+                            <span
+                              className={`ai-assistant-permission-menu__item ai-assistant-permission-menu__item--${modeMeta.tone}`}
+                            >
+                              <span
+                                className="ai-assistant-permission-menu__icon"
+                                aria-hidden="true"
+                              >
+                                {modeMeta.icon}
+                              </span>
+                              <span className="ai-assistant-permission-menu__copy">
+                                <strong>
+                                  {t(
+                                    `aiAssistant.page.composer.agentPermissions.options.${item}.label`,
+                                  )}
+                                </strong>
+                                <span>
+                                  {t(
+                                    `aiAssistant.page.composer.agentPermissions.options.${item}.description`,
+                                  )}
+                                </span>
+                              </span>
+                              <span className="ai-assistant-permission-menu__check">
+                                {item === agentPermissionMode ? (
+                                  <CheckOutlined />
+                                ) : null}
+                              </span>
                             </span>
-                          </span>
-                        ),
-                        onClick: () => onAgentPermissionModeChange(item),
-                      })),
+                          ),
+                          onClick: () => onAgentPermissionModeChange(item),
+                        };
+                      }),
                     }}
                   >
                     <Tooltip
@@ -3720,13 +3770,18 @@ export const AiAssistantWorkspaceView = ({
                     >
                       <button
                         type="button"
-                        className="ai-assistant-composer__tool ai-assistant-composer__permission"
+                        className={`ai-assistant-composer__tool ai-assistant-composer__permission ai-assistant-composer__permission--${selectedPermissionMeta.tone}`}
                         disabled={isComposerDisabled}
                         aria-label={t(
                           "aiAssistant.page.composer.agentPermissions.title",
                         )}
                       >
-                        <SafetyCertificateOutlined />
+                        <span
+                          className="ai-assistant-composer__permission-icon"
+                          aria-hidden="true"
+                        >
+                          {selectedPermissionMeta.icon}
+                        </span>
                         <span className="ai-assistant-composer__permission-label">
                           {selectedPermissionLabel}
                         </span>
@@ -3820,24 +3875,15 @@ export const AiAssistantWorkspaceView = ({
               ) : null}
 
               {managedGeneralMode && quotaItems.length > 0 ? (
-                <div
-                  className="ai-assistant-quota-strip"
-                  aria-label={t("aiAssistant.quota.label")}
-                >
-                  {quotaItems.map((quota) => (
-                    <span
-                      key={quota.key}
-                      className={`ai-assistant-quota-chip${
-                        quota.remaining <= 0 ? " is-empty" : ""
-                      }`}
-                    >
-                      <span>{quota.label}</span>
-                      <strong>
-                        {quota.remaining}/{quota.limit}
-                      </strong>
-                    </span>
-                  ))}
-                </div>
+                <Tooltip title={quotaTooltip}>
+                  <span
+                    className="ai-assistant-quota-strip"
+                    aria-label={`${t("aiAssistant.quota.label")} ${quotaLabel}`}
+                    role="status"
+                  >
+                    <DashboardOutlined />
+                  </span>
+                </Tooltip>
               ) : null}
 
               <div className="ai-assistant-composer__actions">

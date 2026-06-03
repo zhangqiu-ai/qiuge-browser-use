@@ -1436,6 +1436,255 @@ test("agent runtime parses quotation shorthand answers", () => {
   ]);
 });
 
+test("agent runtime expands budget for deterministic batch quotation creation", () => {
+  const budget = __localAgentRuntimeTestHooks.buildAdaptiveAgentBudget(
+    {
+      streamId: "test-batch-quotation-budget",
+      conversationId: "test-conversation",
+      capability: "chat",
+      agentId: "chat-agent",
+      provider: {
+        id: "managed",
+        name: "Managed",
+        provider: "openai",
+        enabled: true,
+        modes: ["chat"],
+      } as any,
+      model: "test-model",
+      mode: "auto",
+      prompt: "随机生成2个测试报价",
+      messages: [{ role: "user", content: "随机生成2个测试报价" }],
+      metadata: {},
+    },
+    {},
+  );
+
+  assert.equal(
+    __localAgentRuntimeTestHooks.inferDeterministicBatchQuotationCreateCount({
+      streamId: "test-batch-quotation-count",
+      conversationId: "test-conversation",
+      capability: "chat",
+      agentId: "chat-agent",
+      provider: {
+        id: "managed",
+        name: "Managed",
+        provider: "openai",
+        enabled: true,
+        modes: ["chat"],
+      } as any,
+      model: "test-model",
+      mode: "auto",
+      prompt: "随机生成两个测试报价",
+      messages: [{ role: "user", content: "随机生成两个测试报价" }],
+      metadata: {},
+    }),
+    2,
+  );
+  assert.equal(Number(budget.maxToolCalls) >= 6, true);
+  assert.equal(Number(budget.maxSteps) >= 8, true);
+});
+
+test("agent plan treats generated quotation drafts as write-draft intent", () => {
+  const tools = AI_TOOL_DEFINITIONS.filter((tool) =>
+    chatAgent.allowedToolIds.includes(tool.id),
+  );
+  const prompt =
+    "请生成2个测试报价草稿，并允许使用 generateQuotationDraft 工具";
+  const metadata = { agentPermissionMode: "full-access" };
+  const plan = __localAgentRuntimeTestHooks.buildAgentPlan({
+    request: {
+      streamId: "test-generated-quotation-drafts-plan",
+      conversationId: "test-conversation",
+      capability: "chat",
+      agentId: "chat-agent",
+      provider: {
+        id: "managed",
+        name: "Managed",
+        provider: "openai",
+        enabled: true,
+        modes: ["chat"],
+      } as any,
+      model: "test-model",
+      mode: "auto",
+      prompt,
+      messages: [{ role: "user", content: prompt }],
+      metadata,
+    },
+    tools,
+    budget: {},
+    metadata,
+  });
+
+  assert.equal(plan.requires_confirmation, false);
+  assert.equal(
+    plan.items.some((item) => item.id === "prepare-drafts"),
+    true,
+  );
+  assert.equal(
+    (plan.metadata.plannedToolIds || []).includes(
+      AI_TOOL_IDS.prepareBusinessEditDraft,
+    ),
+    true,
+  );
+  assert.equal(
+    (plan.metadata.plannedToolIds || []).includes(
+      AI_TOOL_IDS.applyBusinessEditDraft,
+    ),
+    true,
+  );
+});
+
+test("agent runtime creates two approved test quotations without model loop", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests: any[] = [];
+  globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body || "{}"));
+    requests.push(body);
+    if (body.toolId === AI_TOOL_IDS.resolveBusinessEntity) {
+      return new Response(
+        JSON.stringify({
+          toolId: AI_TOOL_IDS.resolveBusinessEntity,
+          success: true,
+          status: "completed",
+          toolCallId: "tool-call-resolve-customer",
+          output: {
+            candidates: [
+              {
+                id: "customer-1",
+                displayName: "本厂",
+                name: "本厂",
+              },
+            ],
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (body.toolId === AI_TOOL_IDS.prepareBusinessEditDraft) {
+      const draftIndex = requests.filter(
+        (request) => request.toolId === AI_TOOL_IDS.prepareBusinessEditDraft,
+      ).length;
+      return new Response(
+        JSON.stringify({
+          toolId: AI_TOOL_IDS.prepareBusinessEditDraft,
+          success: true,
+          status: "completed",
+          toolCallId: `tool-call-prepare-${draftIndex}`,
+          output: {
+            id: `draft-${draftIndex}`,
+            action_id: AI_BUSINESS_EDIT_ACTION_IDS.createQuotation,
+            entity_type: "quotation",
+            status: "draft",
+            validation_result: { ok: true, issues: [] },
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (body.toolId === AI_TOOL_IDS.applyBusinessEditDraft) {
+      const applyIndex = requests.filter(
+        (request) => request.toolId === AI_TOOL_IDS.applyBusinessEditDraft,
+      ).length;
+      return new Response(
+        JSON.stringify({
+          toolId: AI_TOOL_IDS.applyBusinessEditDraft,
+          success: true,
+          status: "completed",
+          toolCallId: `tool-call-apply-${applyIndex}`,
+          output: {
+            draft: {
+              id: body.input.draftId,
+              status: "applied",
+            },
+            applyResult: {
+              affectedEntityType: "quotation",
+              affectedEntityId: `quotation-${applyIndex}`,
+            },
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    return new Response(JSON.stringify({ success: false }), { status: 500 });
+  }) as typeof fetch;
+
+  try {
+    const events: any[] = [];
+    await new Promise<void>((resolve) => {
+      localAgentRuntime.execute(
+        {
+          streamId: "test-batch-quotation-create",
+          conversationId: "test-conversation",
+          capability: "chat",
+          agentId: "chat-agent",
+          provider: {
+            id: "managed",
+            name: "Managed",
+            provider: "openai",
+            enabled: true,
+            modes: ["chat"],
+          } as any,
+          model: "test-model",
+          mode: "auto",
+          prompt: "随机生成2个测试报价",
+          messages: [{ role: "user", content: "随机生成2个测试报价" }],
+          runtimeContext: {
+            localServerBaseUrl: "http://localhost:8008",
+            localAuthToken: "test-token",
+          },
+          metadata: {
+            planApproved: true,
+            runId: "run-batch-quotation-create",
+            agentPermissionMode: "full-access",
+          },
+        },
+        (_streamId, event) => {
+          events.push(event);
+          if (event.type === "done") resolve();
+        },
+      );
+    });
+
+    assert.deepEqual(
+      requests.map((request) => request.toolId),
+      [
+        AI_TOOL_IDS.resolveBusinessEntity,
+        AI_TOOL_IDS.prepareBusinessEditDraft,
+        AI_TOOL_IDS.applyBusinessEditDraft,
+        AI_TOOL_IDS.prepareBusinessEditDraft,
+        AI_TOOL_IDS.applyBusinessEditDraft,
+      ],
+    );
+    assert.equal(
+      requests[1].input.actionId,
+      AI_BUSINESS_EDIT_ACTION_IDS.createQuotation,
+    );
+    assert.equal(requests[1].input.fields.customer_id, "customer-1");
+    assert.equal(requests[3].input.fields.customer_id, "customer-1");
+    assert.equal(
+      events.filter((event) => event.type === "business_edit_applied").length,
+      2,
+    );
+    assert.match(
+      events
+        .filter((event) => event.type === "text_delta")
+        .map((event) => event.delta)
+        .join(""),
+      /已生成并创建 2 个测试报价/,
+    );
+    assert.equal(
+      events.some(
+        (event) =>
+          event.type === "run_failed" &&
+          /最大步骤数/.test(String(event.message || "")),
+      ),
+      false,
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("agent runtime routes draft redisplay requests without model fallback", () => {
   const draftId = "cbbffb37-b110-45e7-b9da-ace305c44f18";
   const redisplayId = __localAgentRuntimeTestHooks.inferDraftRedisplayId({
