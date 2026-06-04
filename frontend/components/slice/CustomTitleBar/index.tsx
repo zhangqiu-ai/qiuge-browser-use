@@ -80,9 +80,7 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
 
     try {
       const currentState = await rendererIpc.getDevToolsState();
-      const nextState = await rendererIpc.setDevToolsOpen(
-        !currentState.isOpen,
-      );
+      const nextState = await rendererIpc.setDevToolsOpen(!currentState.isOpen);
       setDevToolsOpen(nextState.available && nextState.isOpen);
     } catch (error) {
       console.error("Error toggling devtools:", error);
@@ -122,12 +120,12 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
       color: "var(--text-primary)",
       borderBottom:
         "1px solid color-mix(in srgb, var(--border-default) 34%, transparent)",
-      height: "52px",
+      height: hideBrand ? "42px" : "52px",
       display: "flex",
       alignItems: "center",
       justifyContent: "space-between",
       WebkitAppRegion: isElectronEnv ? ("drag" as const) : undefined,
-      padding: "0 18px 0 14px",
+      padding: hideBrand ? "0 14px 0 10px" : "0 18px 0 14px",
       boxShadow: "none",
       backdropFilter: "blur(14px)",
       WebkitBackdropFilter: "blur(14px)",

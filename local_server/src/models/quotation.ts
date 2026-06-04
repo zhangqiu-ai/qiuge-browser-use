@@ -204,6 +204,7 @@ export const DEFAULT_PLASTIC_MOLD_TEMPLATE: QuotationTemplateData = {
         type: "number",
         group: "模具费用",
         required: true,
+        amount_unit: "thousand",
         default_value: 0,
       },
       {
@@ -212,6 +213,7 @@ export const DEFAULT_PLASTIC_MOLD_TEMPLATE: QuotationTemplateData = {
         type: "number",
         group: "模具费用",
         required: true,
+        amount_unit: "thousand",
         default_value: 0,
       },
       {
@@ -219,6 +221,7 @@ export const DEFAULT_PLASTIC_MOLD_TEMPLATE: QuotationTemplateData = {
         label: "流道费用",
         type: "number",
         group: "模具费用",
+        amount_unit: "thousand",
         default_value: 0,
       },
       {
@@ -226,6 +229,7 @@ export const DEFAULT_PLASTIC_MOLD_TEMPLATE: QuotationTemplateData = {
         label: "行位费用",
         type: "number",
         group: "模具费用",
+        amount_unit: "thousand",
         default_value: 0,
       },
       {
@@ -233,6 +237,7 @@ export const DEFAULT_PLASTIC_MOLD_TEMPLATE: QuotationTemplateData = {
         label: "斜顶费用",
         type: "number",
         group: "模具费用",
+        amount_unit: "thousand",
         default_value: 0,
       },
       {
@@ -247,6 +252,7 @@ export const DEFAULT_PLASTIC_MOLD_TEMPLATE: QuotationTemplateData = {
         label: "设计单价",
         type: "number",
         group: "制造费用",
+        amount_unit: "yuan",
         default_value: 80,
       },
       {
@@ -261,6 +267,7 @@ export const DEFAULT_PLASTIC_MOLD_TEMPLATE: QuotationTemplateData = {
         label: "电脑铣加工单价",
         type: "number",
         group: "制造费用",
+        amount_unit: "yuan",
         default_value: 120,
       },
       {
@@ -275,6 +282,7 @@ export const DEFAULT_PLASTIC_MOLD_TEMPLATE: QuotationTemplateData = {
         label: "电火花加工单价",
         type: "number",
         group: "制造费用",
+        amount_unit: "yuan",
         default_value: 60,
       },
       {
@@ -289,6 +297,7 @@ export const DEFAULT_PLASTIC_MOLD_TEMPLATE: QuotationTemplateData = {
         label: "线切割加工单价",
         type: "number",
         group: "制造费用",
+        amount_unit: "yuan",
         default_value: 80,
       },
       {
@@ -296,6 +305,7 @@ export const DEFAULT_PLASTIC_MOLD_TEMPLATE: QuotationTemplateData = {
         label: "表面处理",
         type: "number",
         group: "制造费用",
+        amount_unit: "thousand",
         default_value: 0,
       },
       {
@@ -303,6 +313,7 @@ export const DEFAULT_PLASTIC_MOLD_TEMPLATE: QuotationTemplateData = {
         label: "管理费用",
         type: "number",
         group: "管理费用",
+        amount_unit: "thousand",
         default_value: 0,
       },
       {
@@ -310,6 +321,7 @@ export const DEFAULT_PLASTIC_MOLD_TEMPLATE: QuotationTemplateData = {
         label: "运输费用",
         type: "number",
         group: "管理费用",
+        amount_unit: "thousand",
         default_value: 0,
       },
       {
@@ -317,6 +329,7 @@ export const DEFAULT_PLASTIC_MOLD_TEMPLATE: QuotationTemplateData = {
         label: "其他费用",
         type: "number",
         group: "管理费用",
+        amount_unit: "thousand",
         default_value: 0,
       },
       {

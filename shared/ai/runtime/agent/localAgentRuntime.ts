@@ -44,6 +44,8 @@ const DEFAULT_INTERACTIVE_LIMITS = {
   maxStepSeconds: 60,
 };
 
+const MAX_DETERMINISTIC_BATCH_QUOTATION_CREATES = 5;
+
 const AGENT_PLAN_VERSION = "agent-plan-v1";
 
 const RISK_ORDER: AiToolRiskLevel[] = [
@@ -386,6 +388,134 @@ const addCustomerRelationResolution = (
     keyword,
     limit: 5,
   });
+};
+
+const extractRequestedCount = (
+  text: string,
+  fallback = 1,
+  max = MAX_DETERMINISTIC_BATCH_QUOTATION_CREATES,
+): number => {
+  const numberMatch = text.match(/(\d{1,2})\s*(?:个|条|份|张)?/);
+  const rawNumber = numberMatch ? Number(numberMatch[1]) : null;
+  const chineseNumbers: Array<[RegExp, number]> = [
+    [/(?:两|二)\s*(?:个|条|份|张)?/, 2],
+    [/三\s*(?:个|条|份|张)?/, 3],
+    [/四\s*(?:个|条|份|张)?/, 4],
+    [/五\s*(?:个|条|份|张)?/, 5],
+    [/一\s*(?:个|条|份|张)?/, 1],
+  ];
+  const chineseNumber =
+    chineseNumbers.find(([pattern]) => pattern.test(text))?.[1] ?? null;
+  const count = rawNumber ?? chineseNumber ?? fallback;
+  return Math.max(1, Math.min(max, Math.trunc(count)));
+};
+
+const inferDeterministicBatchQuotationCreateCount = (
+  request: AiExecutionRequest,
+): number | null => {
+  const text = latestUserText(request);
+  if (!/(报价|报价单|quotation|quote)/i.test(text)) return null;
+  if (!/(随机|测试|示例|样例|批量)/i.test(text)) return null;
+  if (!/(生成|创建|新建|新增|create|add)/i.test(text)) return null;
+  return extractRequestedCount(text);
+};
+
+const createTestQuotationFields = (
+  index: number,
+  customerName: string,
+): Record<string, unknown> => {
+  const scenarios = [
+    {
+      productName: "测试手机后盖",
+      productSize: "150 x 72 x 8 mm",
+      productWeight: 38,
+      runnerType: "冷流道",
+      machineTonnage: "120T",
+      plasticType: "ABS",
+      steelType: "P20",
+      moldCavityCount: 1,
+    },
+    {
+      productName: "测试遥控器外壳",
+      productSize: "180 x 45 x 22 mm",
+      productWeight: 52,
+      runnerType: "热流道",
+      machineTonnage: "160T",
+      plasticType: "PC",
+      steelType: "718H",
+      moldCavityCount: 2,
+    },
+    {
+      productName: "测试连接器盖板",
+      productSize: "62 x 34 x 12 mm",
+      productWeight: 18,
+      runnerType: "冷流道",
+      machineTonnage: "90T",
+      plasticType: "POM",
+      steelType: "S136",
+      moldCavityCount: 4,
+    },
+    {
+      productName: "测试仪表面板",
+      productSize: "220 x 96 x 18 mm",
+      productWeight: 86,
+      runnerType: "热流道",
+      machineTonnage: "250T",
+      plasticType: "PP",
+      steelType: "NAK80",
+      moldCavityCount: 1,
+    },
+    {
+      productName: "测试支架组件",
+      productSize: "120 x 80 x 35 mm",
+      productWeight: 64,
+      runnerType: "冷流道",
+      machineTonnage: "180T",
+      plasticType: "PA",
+      steelType: "H13",
+      moldCavityCount: 2,
+    },
+  ];
+  const scenario = scenarios[index % scenarios.length];
+  return {
+    title: `${scenario.productName}报价-${index + 1}`,
+    currency: "CNY",
+    quotation_type: "plastic_mold",
+    mold_type: "塑料模具",
+    product_name: scenario.productName,
+    product_size: scenario.productSize,
+    product_weight: scenario.productWeight,
+    runner_type: scenario.runnerType,
+    machine_tonnage: scenario.machineTonnage,
+    plastic_type: scenario.plasticType,
+    steel_type: scenario.steelType,
+    mold_cavity_count: scenario.moldCavityCount,
+    notes: `AI 生成的测试报价，用于验证报价流程。默认客户：${customerName}。`,
+    terms_and_conditions: "测试报价仅用于流程验证，正式报价请按实际需求复核。",
+  };
+};
+
+const buildAdaptiveAgentBudget = (
+  request: AiExecutionRequest,
+  metadata: Record<string, unknown>,
+) => {
+  const budget: Record<string, unknown> = {
+    ...DEFAULT_INTERACTIVE_LIMITS,
+    ...asRecord(metadata.budget),
+  };
+  const batchQuotationCount =
+    inferDeterministicBatchQuotationCreateCount(request);
+  if (batchQuotationCount) {
+    const minToolCalls = batchQuotationCount * 2 + 2;
+    const minSteps = batchQuotationCount * 2 + 4;
+    budget.maxToolCalls = Math.max(
+      Number(budget.maxToolCalls || 0),
+      minToolCalls,
+    );
+    budget.maxSteps = Math.max(Number(budget.maxSteps || 0), minSteps);
+    budget.maxModelCalls = Math.max(Number(budget.maxModelCalls || 0), 5);
+  }
+  return budget;
 };
 
 const inferDeterministicBusinessEditToolCall = (
@@ -1336,10 +1466,21 @@ const resolveRequestObjective = (request: AiExecutionRequest) => {
   return objective.length > 240 ? `${objective.slice(0, 240)}...` : objective;
 };
 
-const isBusinessMutationIntent = (objective: string) =>
-  /(新建|新增|创建|编辑|修改|更新|改成|改为|调整|设置|删除|移除|作废|停用|启用|create|add|change|update|edit|delete|remove)/i.test(
-    objective,
+const isBusinessMutationIntent = (objective: string) => {
+  if (
+    /(新建|新增|创建|编辑|修改|更新|改成|改为|调整|设置|删除|移除|作废|停用|启用|create|add|change|update|edit|delete|remove)/i.test(
+      objective,
+    )
+  ) {
+    return true;
+  }
+  return (
+    /(生成|草稿|generate|draft)/i.test(objective) &&
+    /(报价|报价单|模具|客户|供应商|项目|产品|任务|提醒|钢材|塑料|职务|职位|quotation|quote|mold|customer|supplier|project|product|task)/i.test(
+      objective,
+    )
   );
+};
 
 const buildAgentPlan = ({
   request,
@@ -1496,10 +1637,7 @@ const buildRuntimeRequest = (request: AiExecutionRequest) => {
   const agent = resolveAgent(request.agentId);
   const metadata = asRecord(request.metadata);
   const availableTools = resolveAllowedTools(agent.allowedToolIds, metadata);
-  const budget: Record<string, unknown> = {
-    ...DEFAULT_INTERACTIVE_LIMITS,
-    ...asRecord(metadata.budget),
-  };
+  const budget = buildAdaptiveAgentBudget(request, metadata);
   const explicitToolPolicy = asStringList(metadata.toolPolicy);
   const prompt = assembleAgentPrompt({
     agent,
@@ -2003,6 +2141,482 @@ export const localAgentRuntime = {
                 deterministicMutationToolCall.toolId,
                 output,
               ),
+            });
+            sendEvent(request.streamId, {
+              type: "run_completed",
+              runId,
+              status: "completed",
+            });
+            sendEvent(request.streamId, { type: "done" });
+            return;
+          }
+
+          const batchQuotationCreateCount =
+            inferDeterministicBatchQuotationCreateCount(runtime.request);
+          if (
+            batchQuotationCreateCount &&
+            runtime.availableTools.some(
+              (tool) => tool.id === AI_TOOL_IDS.resolveBusinessEntity,
+            ) &&
+            runtime.availableTools.some(
+              (tool) => tool.id === AI_TOOL_IDS.prepareBusinessEditDraft,
+            ) &&
+            runtime.availableTools.some(
+              (tool) => tool.id === AI_TOOL_IDS.applyBusinessEditDraft,
+            )
+          ) {
+            const requiredToolCalls = batchQuotationCreateCount * 2 + 1;
+            if (toolCalls + requiredToolCalls > maxToolCalls) {
+              throw new Error("Agent Run 已超过最大工具调用次数");
+            }
+            const text = latestUserText(runtime.request);
+            const customerKeyword =
+              extractInlineValue(text, ["客户名称", "客户", "customer"]) ||
+              "本厂";
+            const resolveStepId = `${runId}:step:batch-quotation:resolve-customer`;
+            sendEvent(request.streamId, {
+              type: "step_started",
+              runId,
+              stepId: resolveStepId,
+              stepIndex: 1,
+              stepType: "tool",
+              status: "running",
+              toolId: AI_TOOL_IDS.resolveBusinessEntity,
+              riskLevel: "read-sensitive",
+              summary: "解析测试报价默认客户",
+            });
+            sendEvent(request.streamId, {
+              type: "tool_call_requested",
+              runId,
+              stepId: resolveStepId,
+              stepIndex: 1,
+              toolId: AI_TOOL_IDS.resolveBusinessEntity,
+              riskLevel: "read-sensitive",
+              metadata: {
+                input: {
+                  entityType: "customer",
+                  keyword: customerKeyword,
+                  limit: 5,
+                },
+                deterministicBatchQuotationCreate: true,
+                requiresConfirmation: false,
+              },
+            });
+            toolCalls += 1;
+            const resolveResult = await runWithStepTimeout(
+              "测试报价客户解析步骤",
+              async () =>
+                await callCloudTool(
+                  {
+                    toolId: AI_TOOL_IDS.resolveBusinessEntity,
+                    input: {
+                      entityType: "customer",
+                      keyword: customerKeyword,
+                      limit: 5,
+                    },
+                    executionMode:
+                      runtime.request.mode === "auto"
+                        ? undefined
+                        : runtime.request.mode,
+                    metadata: {
+                      runId,
+                      stepId: resolveStepId,
+                      workflowId:
+                        typeof requestMetadata.workflowId === "string"
+                          ? requestMetadata.workflowId
+                          : undefined,
+                      conversationId: request.conversationId || null,
+                      agentPermissionMode: requestMetadata.agentPermissionMode,
+                      deterministicBatchQuotationCreate: true,
+                    },
+                  },
+                  runtime.request,
+                ),
+            );
+            sendEvent(request.streamId, {
+              type: "tool_call_result",
+              runId,
+              stepId: resolveStepId,
+              stepIndex: 1,
+              status: resolveResult.success ? "completed" : "failed",
+              toolCallId: resolveResult.toolCallId,
+              toolId: AI_TOOL_IDS.resolveBusinessEntity,
+              result: resolveResult.output,
+              metadata: resolveResult.error
+                ? { error: resolveResult.error }
+                : undefined,
+            });
+            if (!resolveResult.success) {
+              throw new Error(resolveResult.error || "测试报价客户解析失败");
+            }
+            const resolveOutput = asRecord(resolveResult.output);
+            const candidates = Array.isArray(resolveOutput.candidates)
+              ? resolveOutput.candidates.map(asRecord)
+              : [];
+            if (candidates.length !== 1 || !candidates[0]?.id) {
+              const message =
+                candidates.length > 1
+                  ? `找到多个可能的客户，请先明确测试报价要使用哪一个客户：${candidates
+                      .map((candidate) =>
+                        String(candidate.displayName || candidate.id),
+                      )
+                      .slice(0, 5)
+                      .join("、")}`
+                  : `没有找到默认客户（${customerKeyword}），请指定一个客户后再生成测试报价。`;
+              sendEvent(request.streamId, {
+                type: "step_completed",
+                runId,
+                stepId: resolveStepId,
+                stepIndex: 1,
+                status: "completed",
+              });
+              sendEvent(request.streamId, {
+                type: "text_delta",
+                delta: message,
+              });
+              sendEvent(request.streamId, {
+                type: "run_completed",
+                runId,
+                status: "completed",
+              });
+              sendEvent(request.streamId, { type: "done" });
+              return;
+            }
+            sendEvent(request.streamId, {
+              type: "step_completed",
+              runId,
+              stepId: resolveStepId,
+              stepIndex: 1,
+              status: "completed",
+            });
+
+            const customerId = String(candidates[0].id);
+            const customerName = String(
+              candidates[0].displayName ||
+                candidates[0].name ||
+                customerKeyword,
+            );
+            const applyTool = runtime.availableTools.find(
+              (tool) => tool.id === AI_TOOL_IDS.applyBusinessEditDraft,
+            );
+            const applyRequiresConfirmation = Boolean(
+              applyTool &&
+                requiresAiToolApprovalForMode(
+                  applyTool,
+                  requestMetadata.agentPermissionMode,
+                ),
+            );
+            const createdTitles: string[] = [];
+            const appliedDraftIds: string[] = [];
+            const approvedToolId =
+              typeof requestMetadata.approvedToolId === "string"
+                ? requestMetadata.approvedToolId
+                : null;
+            const applyApprovalId =
+              typeof requestMetadata.approvalId === "string" &&
+              (!approvedToolId ||
+                approvedToolId === AI_TOOL_IDS.applyBusinessEditDraft)
+                ? requestMetadata.approvalId
+                : null;
+
+            for (let index = 0; index < batchQuotationCreateCount; index += 1) {
+              const prepareStepIndex = 2 + index * 2;
+              const applyStepIndex = prepareStepIndex + 1;
+              if (applyStepIndex >= maxSteps) {
+                throw new Error("Agent Run 已超过最大步骤数");
+              }
+              const fields = {
+                ...createTestQuotationFields(index, customerName),
+                customer_id: customerId,
+              };
+              const prepareStepId = `${runId}:step:batch-quotation:${index + 1}:prepare`;
+              const prepareInput = {
+                actionId: AI_BUSINESS_EDIT_ACTION_IDS.createQuotation,
+                fields,
+                userGoal: text,
+                idempotencyKey: `deterministic:${AI_BUSINESS_EDIT_ACTION_IDS.createQuotation}:batch:${hashText(`${runId}:${text}:${index}`)}`,
+                metadata: {
+                  deterministicBatchQuotationCreate: true,
+                  aiGeneratedTestData: true,
+                  resolvedRelations: {
+                    customer_id: candidates[0],
+                  },
+                },
+              };
+              sendEvent(request.streamId, {
+                type: "step_started",
+                runId,
+                stepId: prepareStepId,
+                stepIndex: prepareStepIndex,
+                stepType: "tool",
+                status: "running",
+                toolId: AI_TOOL_IDS.prepareBusinessEditDraft,
+                riskLevel: "write-draft",
+                summary: `生成第 ${index + 1} 个测试报价草稿`,
+              });
+              sendEvent(request.streamId, {
+                type: "tool_call_requested",
+                runId,
+                stepId: prepareStepId,
+                stepIndex: prepareStepIndex,
+                toolId: AI_TOOL_IDS.prepareBusinessEditDraft,
+                riskLevel: "write-draft",
+                metadata: {
+                  input: prepareInput,
+                  deterministicBatchQuotationCreate: true,
+                  requiresConfirmation: false,
+                },
+              });
+              toolCalls += 1;
+              const prepareResult = await runWithStepTimeout(
+                "测试报价草稿生成步骤",
+                async () =>
+                  await callCloudTool(
+                    {
+                      toolId: AI_TOOL_IDS.prepareBusinessEditDraft,
+                      input: prepareInput,
+                      executionMode:
+                        runtime.request.mode === "auto"
+                          ? undefined
+                          : runtime.request.mode,
+                      metadata: {
+                        runId,
+                        stepId: prepareStepId,
+                        workflowId:
+                          typeof requestMetadata.workflowId === "string"
+                            ? requestMetadata.workflowId
+                            : undefined,
+                        conversationId: request.conversationId || null,
+                        agentPermissionMode:
+                          requestMetadata.agentPermissionMode,
+                        deterministicBatchQuotationCreate: true,
+                      },
+                    },
+                    runtime.request,
+                  ),
+              );
+              if (!prepareResult.success) {
+                throw new Error(prepareResult.error || "测试报价草稿生成失败");
+              }
+              const prepareOutput = asRecord(prepareResult.output);
+              const draftId = String(prepareOutput.id || "");
+              if (!draftId) throw new Error("测试报价草稿缺少 draftId");
+              createdTitles.push(String(asRecord(fields).title || ""));
+              sendEvent(request.streamId, {
+                type: "business_edit_draft_created",
+                runId,
+                stepId: prepareStepId,
+                stepIndex: prepareStepIndex,
+                status: String(prepareOutput.status || "draft"),
+                toolCallId: prepareResult.toolCallId,
+                toolId: AI_TOOL_IDS.prepareBusinessEditDraft,
+                result: prepareResult.output,
+                metadata: {
+                  draftId,
+                  actionId: prepareOutput.action_id || prepareOutput.actionId,
+                  entityType:
+                    prepareOutput.entity_type || prepareOutput.entityType,
+                  deterministicBatchQuotationCreate: true,
+                },
+              });
+              sendEvent(request.streamId, {
+                type: "business_edit_preview_ready",
+                runId,
+                stepId: prepareStepId,
+                stepIndex: prepareStepIndex,
+                status: String(prepareOutput.status || "draft"),
+                toolCallId: prepareResult.toolCallId,
+                toolId: AI_TOOL_IDS.prepareBusinessEditDraft,
+                result: prepareResult.output,
+                metadata: {
+                  draftId,
+                  validationResult: prepareOutput.validation_result,
+                  deterministicBatchQuotationCreate: true,
+                },
+              });
+              sendEvent(request.streamId, {
+                type: "tool_call_result",
+                runId,
+                stepId: prepareStepId,
+                stepIndex: prepareStepIndex,
+                status: "completed",
+                toolCallId: prepareResult.toolCallId,
+                toolId: AI_TOOL_IDS.prepareBusinessEditDraft,
+                result: prepareResult.output,
+              });
+              sendEvent(request.streamId, {
+                type: "step_completed",
+                runId,
+                stepId: prepareStepId,
+                stepIndex: prepareStepIndex,
+                status: "completed",
+              });
+
+              const applyStepId = `${runId}:step:batch-quotation:${index + 1}:apply`;
+              const applyInput = {
+                draftId,
+                idempotencyKey: `deterministic:${AI_TOOL_IDS.applyBusinessEditDraft}:batch:${hashText(`${runId}:${draftId}`)}`,
+              };
+              sendEvent(request.streamId, {
+                type: "step_started",
+                runId,
+                stepId: applyStepId,
+                stepIndex: applyStepIndex,
+                stepType: "tool",
+                status: "running",
+                toolId: AI_TOOL_IDS.applyBusinessEditDraft,
+                riskLevel: applyTool?.riskLevel || "business-mutation",
+                summary: `应用第 ${index + 1} 个测试报价草稿`,
+              });
+              sendEvent(request.streamId, {
+                type: "tool_call_requested",
+                runId,
+                stepId: applyStepId,
+                stepIndex: applyStepIndex,
+                toolId: AI_TOOL_IDS.applyBusinessEditDraft,
+                riskLevel: applyTool?.riskLevel || "business-mutation",
+                metadata: {
+                  input: applyInput,
+                  deterministicBatchQuotationCreate: true,
+                  requiresConfirmation: applyRequiresConfirmation,
+                },
+              });
+              sendEvent(request.streamId, {
+                type: "business_edit_apply_started",
+                runId,
+                stepId: applyStepId,
+                stepIndex: applyStepIndex,
+                toolId: AI_TOOL_IDS.applyBusinessEditDraft,
+                metadata: { draftId },
+              });
+              toolCalls += 1;
+              const applyResult = await runWithStepTimeout(
+                "测试报价正式应用步骤",
+                async () =>
+                  await callCloudTool(
+                    {
+                      toolId: AI_TOOL_IDS.applyBusinessEditDraft,
+                      input: applyInput,
+                      executionMode:
+                        runtime.request.mode === "auto"
+                          ? undefined
+                          : runtime.request.mode,
+                      metadata: {
+                        runId,
+                        stepId: applyStepId,
+                        approvalId: applyApprovalId,
+                        workflowId:
+                          typeof requestMetadata.workflowId === "string"
+                            ? requestMetadata.workflowId
+                            : undefined,
+                        conversationId: request.conversationId || null,
+                        agentPermissionMode:
+                          requestMetadata.agentPermissionMode,
+                        deterministicBatchQuotationCreate: true,
+                        inputSummary: `应用第 ${index + 1} 个 AI 测试报价草稿`,
+                        impactSummary: "将测试报价草稿写入正式报价单。",
+                      },
+                    },
+                    runtime.request,
+                  ),
+              );
+              if (applyResult.status === "waiting_confirmation") {
+                sendEvent(request.streamId, {
+                  type: "business_edit_waiting_confirmation",
+                  runId,
+                  stepId: applyStepId,
+                  stepIndex: applyStepIndex,
+                  status: "waiting_confirmation",
+                  toolCallId: applyResult.toolCallId,
+                  toolId: AI_TOOL_IDS.applyBusinessEditDraft,
+                  riskLevel: applyTool?.riskLevel || "business-mutation",
+                  metadata: {
+                    draftId,
+                    approvalId:
+                      typeof (applyResult as any).approvalId === "string"
+                        ? (applyResult as any).approvalId
+                        : undefined,
+                  },
+                });
+                sendEvent(request.streamId, {
+                  type: "tool_call_waiting_confirmation",
+                  runId,
+                  stepId: applyStepId,
+                  stepIndex: applyStepIndex,
+                  status: "waiting_confirmation",
+                  toolCallId: applyResult.toolCallId,
+                  toolId: AI_TOOL_IDS.applyBusinessEditDraft,
+                  riskLevel: applyTool?.riskLevel || "business-mutation",
+                  result: applyResult.output,
+                });
+                sendEvent(request.streamId, {
+                  type: "text_delta",
+                  delta:
+                    "已生成测试报价草稿，正式应用仍需确认；请在弹窗中确认后继续执行。",
+                });
+                sendEvent(request.streamId, {
+                  type: "step_completed",
+                  runId,
+                  stepId: applyStepId,
+                  stepIndex: applyStepIndex,
+                  status: "waiting_confirmation",
+                });
+                sendEvent(request.streamId, { type: "done" });
+                return;
+              }
+              if (!applyResult.success) {
+                throw new Error(applyResult.error || "测试报价正式应用失败");
+              }
+              const applyOutput = asRecord(applyResult.output);
+              const applyPayload = asRecord(applyOutput.applyResult);
+              const appliedDraft = asRecord(applyOutput.draft);
+              appliedDraftIds.push(draftId);
+              sendEvent(request.streamId, {
+                type: "business_edit_applied",
+                runId,
+                stepId: applyStepId,
+                stepIndex: applyStepIndex,
+                status: "completed",
+                toolCallId: applyResult.toolCallId,
+                toolId: AI_TOOL_IDS.applyBusinessEditDraft,
+                result: applyResult.output,
+                metadata: {
+                  draftId: appliedDraft.id || draftId,
+                  affectedEntityType: applyPayload.affectedEntityType,
+                  affectedEntityId: applyPayload.affectedEntityId,
+                  deterministicBatchQuotationCreate: true,
+                },
+              });
+              sendEvent(request.streamId, {
+                type: "tool_call_result",
+                runId,
+                stepId: applyStepId,
+                stepIndex: applyStepIndex,
+                status: "completed",
+                toolCallId: applyResult.toolCallId,
+                toolId: AI_TOOL_IDS.applyBusinessEditDraft,
+                result: applyResult.output,
+              });
+              sendEvent(request.streamId, {
+                type: "step_completed",
+                runId,
+                stepId: applyStepId,
+                stepIndex: applyStepIndex,
+                status: "completed",
+              });
+            }
+
+            sendEvent(request.streamId, {
+              type: "text_delta",
+              delta: [
+                `已生成并创建 ${appliedDraftIds.length} 个测试报价。`,
+                createdTitles.length
+                  ? `报价标题：${createdTitles.join("、")}。`
+                  : null,
+                "这些记录已走业务草稿、正式应用、权限和审计链路；如需改金额，请在报价工作台继续测算。",
+              ]
+                .filter(Boolean)
+                .join("\n"),
             });
             sendEvent(request.streamId, {
               type: "run_completed",
@@ -2993,6 +3607,8 @@ export const localAgentRuntime = {
 
 export const __localAgentRuntimeTestHooks = {
   buildAgentPlan,
+  buildAdaptiveAgentBudget,
+  inferDeterministicBatchQuotationCreateCount,
   inferDeterministicBusinessEditToolCall,
   inferDeterministicBusinessMutationToolCall,
   inferDraftRedisplayId,

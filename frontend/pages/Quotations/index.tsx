@@ -1,7 +1,12 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { MouseEvent, ReactNode } from "react";
+import type {
+  MouseEvent as ReactMouseEvent,
+  PointerEvent as ReactPointerEvent,
+  ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
-import * as XLSX from "xlsx";
+import type Konva from "konva";
+import type { KonvaEventObject } from "konva/lib/Node";
 import {
   AuditOutlined,
   ClockCircleOutlined,
@@ -10,6 +15,15 @@ import {
   ToolOutlined,
   UserOutlined,
 } from "@ant-design/icons";
+import {
+  Group,
+  Image as KonvaImage,
+  Layer,
+  Line,
+  Rect,
+  Stage,
+  Text,
+} from "react-konva";
 import {
   Modal,
   ModalBody,
@@ -36,10 +50,12 @@ import {
 } from "../../stores";
 import { quotationService } from "../../api";
 import { buildImageSrc } from "../../common/utils/slice/buildImageSrc";
+import { uiToast } from "../../components/ui/toast";
 import type { Customer } from "../../api/slice/customer/types";
 import type {
   CreateQuotationRequest,
   Quotation,
+  QuotationAmountUnit,
   QuotationAttachment,
   QuotationAttributes,
   QuotationFormula,
@@ -67,6 +83,7 @@ interface QuotationFormState {
   terms_and_conditions: string;
   template_id: string;
   field_values: Record<string, string | number | null>;
+  field_value_units: Record<string, QuotationAmountUnit>;
   items: QuotationItem[];
   manual_total_override: boolean;
   manual_total_reason: string;
@@ -152,6 +169,19 @@ const SectionTitle = ({
   </h3>
 );
 
+const getCalculationSectionIcon = (sectionKey: string): ReactNode => {
+  switch (sectionKey) {
+    case "material":
+      return <ToolOutlined />;
+    case "manufacturing":
+      return <ClockCircleOutlined />;
+    case "fees":
+      return <AuditOutlined />;
+    default:
+      return <FileTextOutlined />;
+  }
+};
+
 const isImageAttachment = (attachment: QuotationAttachment) =>
   attachment.file_type?.startsWith("image/") ||
   isImageName(attachment.file_name);
@@ -193,6 +223,57 @@ const getCalculationPairTitle = (
 
 const getCompactCalculationLabel = (label?: string): string | undefined =>
   label?.replace(/费用$/, "").replace(/价格$/, "");
+
+const AMOUNT_UNIT_MULTIPLIERS: Record<QuotationAmountUnit, number> = {
+  yuan: 1,
+  hundred: 100,
+  thousand: 1000,
+  ten_thousand: 10000,
+};
+
+const AMOUNT_UNIT_VALUES: QuotationAmountUnit[] = [
+  "yuan",
+  "hundred",
+  "thousand",
+  "ten_thousand",
+];
+
+const DEFAULT_AMOUNT_UNIT: QuotationAmountUnit = "thousand";
+
+const isAmountUnitField = (field: QuotationTemplateField) =>
+  field.type === "number" &&
+  (Boolean(field.amount_unit) ||
+    /_(cost|fee|rate)$/.test(field.id) ||
+    field.label.endsWith("单价")) &&
+  !["tax_rate", "profit_rate"].includes(field.id);
+
+const getDefaultAmountUnit = (
+  field: QuotationTemplateField,
+): QuotationAmountUnit =>
+  field.amount_unit ||
+  (field.id.endsWith("_rate") || field.label.endsWith("单价")
+    ? "yuan"
+    : isAmountUnitField(field)
+      ? DEFAULT_AMOUNT_UNIT
+      : "yuan");
+
+const getStoredAmountValue = (
+  displayValue: string,
+  unit: QuotationAmountUnit,
+) =>
+  Number(
+    (Number(displayValue || 0) * AMOUNT_UNIT_MULTIPLIERS[unit]).toFixed(6),
+  );
+
+const getDisplayAmountValue = (
+  value: string | number | null | undefined,
+  unit: QuotationAmountUnit,
+) => {
+  if (value === "" || value == null) return "";
+  const displayValue = Number(value) / AMOUNT_UNIT_MULTIPLIERS[unit];
+  if (!Number.isFinite(displayValue)) return "";
+  return String(Number(displayValue.toFixed(6)));
+};
 
 const getCalculationFieldLabel = (
   field: QuotationTemplateField,
@@ -334,6 +415,7 @@ const buildDefaultTemplateSchema = (
       type: "number",
       group: t("quotations.template.defaults.moldGroup"),
       required: true,
+      amount_unit: "thousand",
       default_value: 0,
     },
     {
@@ -342,6 +424,7 @@ const buildDefaultTemplateSchema = (
       type: "number",
       group: t("quotations.template.defaults.moldGroup"),
       required: true,
+      amount_unit: "thousand",
       default_value: 0,
     },
     {
@@ -349,6 +432,7 @@ const buildDefaultTemplateSchema = (
       label: t("quotations.template.defaults.runnerCost"),
       type: "number",
       group: t("quotations.template.defaults.moldGroup"),
+      amount_unit: "thousand",
       default_value: 0,
     },
     {
@@ -356,6 +440,7 @@ const buildDefaultTemplateSchema = (
       label: t("quotations.template.defaults.slideCost"),
       type: "number",
       group: t("quotations.template.defaults.moldGroup"),
+      amount_unit: "thousand",
       default_value: 0,
     },
     {
@@ -363,6 +448,7 @@ const buildDefaultTemplateSchema = (
       label: t("quotations.template.defaults.lifterCost"),
       type: "number",
       group: t("quotations.template.defaults.moldGroup"),
+      amount_unit: "thousand",
       default_value: 0,
     },
     {
@@ -377,6 +463,7 @@ const buildDefaultTemplateSchema = (
       label: t("quotations.template.defaults.designRate"),
       type: "number",
       group: t("quotations.template.defaults.manufacturingGroup"),
+      amount_unit: "yuan",
       default_value: 80,
     },
     {
@@ -391,6 +478,7 @@ const buildDefaultTemplateSchema = (
       label: t("quotations.template.defaults.cncRate"),
       type: "number",
       group: t("quotations.template.defaults.manufacturingGroup"),
+      amount_unit: "yuan",
       default_value: 120,
     },
     {
@@ -405,6 +493,7 @@ const buildDefaultTemplateSchema = (
       label: t("quotations.template.defaults.edmRate"),
       type: "number",
       group: t("quotations.template.defaults.manufacturingGroup"),
+      amount_unit: "yuan",
       default_value: 60,
     },
     {
@@ -419,6 +508,7 @@ const buildDefaultTemplateSchema = (
       label: t("quotations.template.defaults.wireCutRate"),
       type: "number",
       group: t("quotations.template.defaults.manufacturingGroup"),
+      amount_unit: "yuan",
       default_value: 80,
     },
     {
@@ -426,6 +516,7 @@ const buildDefaultTemplateSchema = (
       label: t("quotations.template.defaults.surfaceTreatmentCost"),
       type: "number",
       group: t("quotations.template.defaults.manufacturingGroup"),
+      amount_unit: "thousand",
       default_value: 0,
     },
     {
@@ -433,6 +524,7 @@ const buildDefaultTemplateSchema = (
       label: t("quotations.template.defaults.managementFee"),
       type: "number",
       group: t("quotations.template.defaults.managementGroup"),
+      amount_unit: "thousand",
       default_value: 0,
     },
     {
@@ -440,6 +532,7 @@ const buildDefaultTemplateSchema = (
       label: t("quotations.template.defaults.shippingFee"),
       type: "number",
       group: t("quotations.template.defaults.managementGroup"),
+      amount_unit: "thousand",
       default_value: 0,
     },
     {
@@ -447,6 +540,7 @@ const buildDefaultTemplateSchema = (
       label: t("quotations.template.defaults.otherFee"),
       type: "number",
       group: t("quotations.template.defaults.managementGroup"),
+      amount_unit: "thousand",
       default_value: 0,
     },
     {
@@ -535,6 +629,7 @@ const emptyForm = (): QuotationFormState => ({
   terms_and_conditions: "",
   template_id: "",
   field_values: {},
+  field_value_units: {},
   items: [],
   manual_total_override: false,
   manual_total_reason: "",
@@ -563,6 +658,17 @@ const fieldDefaults = (schema?: QuotationTemplateSchema) =>
     {},
   );
 
+const fieldUnitDefaults = (schema?: QuotationTemplateSchema) =>
+  (schema?.fields || []).reduce<Record<string, QuotationAmountUnit>>(
+    (acc, field) => {
+      if (isAmountUnitField(field)) {
+        acc[field.id] = getDefaultAmountUnit(field);
+      }
+      return acc;
+    },
+    {},
+  );
+
 const readTemplateDefaultValue = (
   field: QuotationTemplateField,
   value: string,
@@ -576,9 +682,6 @@ const formatMoneyNumber = (value: number) =>
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
-
-const formatMoney = (currency: string, value: number) =>
-  `${currency || "CNY"} ${formatMoneyNumber(value)}`;
 
 const getCurrencyIcon = (currency: string) => {
   const normalizedCurrency = (currency || "CNY").toUpperCase();
@@ -620,18 +723,90 @@ const downloadBlob = (blob: Blob, fileName: string) => {
   URL.revokeObjectURL(url);
 };
 
-const escapeHtml = (value: unknown) =>
-  String(value ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-
 const statusTone = (status: string) => {
   if (["approved", "accepted"].includes(status)) return "success";
   if (["rejected", "cancelled"].includes(status)) return "danger";
   if (["pending", "expired"].includes(status)) return "warning";
   return "default";
+};
+
+const EXPORT_IMAGE_WIDTH = 1600;
+const EXPORT_IMAGE_HEIGHT = 1000;
+const EXPORT_IMAGE_MIN_RATIO = 0.55;
+const EXPORT_IMAGE_MAX_RATIO = 0.82;
+const EXPORT_LAYOUT_VERSION = 2;
+
+type QuotationExportSide = "image-left" | "image-right";
+type QuotationExportBackground = "clean" | "soft" | "dark";
+
+interface QuotationExportImageTransform {
+  x: number;
+  y: number;
+  scale: number;
+}
+
+interface QuotationExportBlockPosition {
+  x: number;
+  y: number;
+}
+
+interface QuotationExportLayout {
+  version: number;
+  side: QuotationExportSide;
+  imagePanelRatio: number;
+  background: QuotationExportBackground;
+  showLabels: boolean;
+  showTitle: boolean;
+  showWatermark: boolean;
+  selectedFieldIds: string[];
+  drawerPosition: QuotationExportBlockPosition | null;
+  imageTransform: QuotationExportImageTransform;
+  imageSource:
+    | { type: "attachment"; id: string }
+    | { type: "uploaded"; name: string }
+    | null;
+}
+
+interface QuotationExportField {
+  id: string;
+  label: string;
+  value: string;
+  group: string;
+  emphasis?: "strong" | "money";
+}
+
+const createDefaultExportLayout = (): QuotationExportLayout => ({
+  version: EXPORT_LAYOUT_VERSION,
+  side: "image-left",
+  imagePanelRatio: 0.72,
+  background: "clean",
+  showLabels: true,
+  showTitle: true,
+  showWatermark: true,
+  selectedFieldIds: [],
+  drawerPosition: null,
+  imageTransform: { x: 0, y: 0, scale: 1 },
+  imageSource: null,
+});
+
+const clampNumber = (value: number, min: number, max: number) =>
+  Math.min(max, Math.max(min, value));
+
+const moveArrayItem = <T,>(items: T[], item: T, targetIndex: number) => {
+  const currentIndex = items.indexOf(item);
+  if (currentIndex === -1) return items;
+  const nextItems = [...items];
+  nextItems.splice(currentIndex, 1);
+  nextItems.splice(clampNumber(targetIndex, 0, nextItems.length), 0, item);
+  return nextItems;
+};
+
+const readThemeToken = (name: string, fallback: string) => {
+  if (typeof window === "undefined") return fallback;
+  const value = getComputedStyle(document.documentElement)
+    .getPropertyValue(name)
+    .trim();
+  return value || fallback;
 };
 
 const getUserDisplayName = (
@@ -724,7 +899,6 @@ export const Quotations = memo(() => {
     acceptQuotation,
     expireQuotation,
     cancelQuotation,
-    createQuotationExport,
     uploadAttachment,
     deleteAttachment,
     createTemplate,
@@ -949,6 +1123,15 @@ export const Quotations = memo(() => {
     return labels;
   }, [activeSchema, defaultCalculatedLabels]);
 
+  const amountUnitOptions = useMemo(
+    () =>
+      AMOUNT_UNIT_VALUES.map((value) => ({
+        value,
+        label: t(`quotations.amountUnits.${value}`),
+      })),
+    [t],
+  );
+
   const getCalculatedLabel = useCallback(
     (key: string) => calculatedLabelById.get(key) || key,
     [calculatedLabelById],
@@ -1127,7 +1310,10 @@ export const Quotations = memo(() => {
           template_id: formState.template_id || undefined,
           field_values: formState.field_values,
           items: formState.items,
-          attributes: activeQuotation?.attributes,
+          attributes: {
+            ...(activeQuotation?.attributes || {}),
+            field_value_units: formState.field_value_units,
+          },
           total: formState.total,
           manual_total_override: formState.manual_total_override,
           manual_total_reason: formState.manual_total_reason,
@@ -1145,6 +1331,7 @@ export const Quotations = memo(() => {
     activeQuotation?.attributes,
     calculateQuotation,
     formState.field_values,
+    formState.field_value_units,
     formState.items,
     formState.manual_total_override,
     formState.manual_total_reason,
@@ -1164,6 +1351,10 @@ export const Quotations = memo(() => {
       const quotation = (full as any).data || full;
       const basicInfo = readBasicInfo(quotation.attributes);
       clearPendingAttachments();
+      const quotationTemplateId = quotation.attributes?.template_id || "";
+      const quotationSchema =
+        templates.find((item) => item.id === quotationTemplateId)?.template_data
+          ?.schema || quotation.attributes?.template_schema_snapshot;
       setActiveQuotation(quotation);
       setFormState({
         ...emptyForm(),
@@ -1178,8 +1369,12 @@ export const Quotations = memo(() => {
         total: Number(quotation.total || 0),
         notes: quotation.notes || "",
         terms_and_conditions: quotation.terms_and_conditions || "",
-        template_id: quotation.attributes?.template_id || "",
+        template_id: quotationTemplateId,
         field_values: quotation.attributes?.field_values || {},
+        field_value_units: {
+          ...fieldUnitDefaults(quotationSchema),
+          ...(quotation.attributes?.field_value_units || {}),
+        },
         items: quotation.items || [],
         manual_total_override:
           quotation.attributes?.manual_total_override ||
@@ -1204,7 +1399,7 @@ export const Quotations = memo(() => {
       setWorkspaceMode(canUpdate ? "edit" : "view");
       setWorkspaceOpen(true);
     },
-    [canUpdate, clearPendingAttachments],
+    [canUpdate, clearPendingAttachments, templates],
   );
 
   const openCreate = () => {
@@ -1217,6 +1412,7 @@ export const Quotations = memo(() => {
       ...emptyForm(),
       template_id: template?.id || "",
       field_values: fieldDefaults(template?.template_data?.schema),
+      field_value_units: fieldUnitDefaults(template?.template_data?.schema),
     });
     setWorkspaceOpen(true);
   };
@@ -1250,6 +1446,7 @@ export const Quotations = memo(() => {
       items: formState.items,
       attributes: {
         ...(activeQuotation?.attributes || {}),
+        field_value_units: formState.field_value_units,
         basic_info: {
           mold_cavity_count: formState.mold_cavity_count,
           product_name: formState.product_name,
@@ -1363,7 +1560,7 @@ export const Quotations = memo(() => {
   );
 
   const openQuotationContextMenu = (
-    event: MouseEvent<HTMLDivElement>,
+    event: ReactMouseEvent<HTMLDivElement>,
     quotation: Quotation,
   ) => {
     event.preventDefault();
@@ -1511,6 +1708,10 @@ export const Quotations = memo(() => {
     const template = templates.find((item) => item.id === templateId);
     updateForm("template_id", templateId);
     updateForm("field_values", fieldDefaults(template?.template_data?.schema));
+    updateForm(
+      "field_value_units",
+      fieldUnitDefaults(template?.template_data?.schema),
+    );
     updateForm("manual_total_override", false);
   };
 
@@ -1583,101 +1784,6 @@ export const Quotations = memo(() => {
     }
   };
 
-  const exportExcel = async () => {
-    if (!activeQuotation) return;
-    const rows = [
-      {
-        type: t("quotations.export.summary"),
-        key: activeQuotation.quotation_number,
-        label: activeQuotation.title,
-        value: formatMoney(
-          formState.currency,
-          calculation?.total ?? formState.total,
-        ),
-      },
-      {
-        type: t("quotations.workspace.basic"),
-        key: "product_size",
-        label: t("quotations.fields.productSize"),
-        value: formState.product_size,
-      },
-      {
-        type: t("quotations.workspace.basic"),
-        key: "product_weight",
-        label: t("quotations.fields.productWeight"),
-        value: formState.product_weight ?? "",
-      },
-      {
-        type: t("quotations.workspace.basic"),
-        key: "runner_type",
-        label: t("quotations.fields.runnerType"),
-        value: formState.runner_type,
-      },
-      {
-        type: t("quotations.workspace.basic"),
-        key: "machine_tonnage",
-        label: t("quotations.fields.machineTonnage"),
-        value: formState.machine_tonnage,
-      },
-      ...(activeSchema?.fields || []).map((field) => ({
-        type: t("quotations.workspace.calculation"),
-        key: field.id,
-        label: field.label,
-        value: formState.field_values[field.id] ?? "",
-      })),
-      ...Object.entries(calculation?.attributes?.calculated || {}).map(
-        ([key, value]) => ({
-          type: t("quotations.workspace.results"),
-          key,
-          label: getCalculatedLabel(key),
-          value,
-        }),
-      ),
-      ...formState.items.map((item) => ({
-        type: t("quotations.workspace.items"),
-        key: item.id,
-        label: item.name,
-        value: item.total_price,
-      })),
-    ];
-    const worksheet = XLSX.utils.json_to_sheet(rows);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Quotation");
-    const buffer = XLSX.write(workbook, { type: "array", bookType: "xlsx" });
-    downloadBlob(
-      new Blob([buffer], {
-        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      }),
-      `${activeQuotation.quotation_number}.xlsx`,
-    );
-    await createQuotationExport(activeQuotation.id, {
-      export_type: "excel",
-      file_name: `${activeQuotation.quotation_number}.xlsx`,
-    });
-  };
-
-  const exportPdf = async () => {
-    if (!activeQuotation) return;
-    const html = buildPrintHtml({
-      quotation: activeQuotation,
-      customer: customers.find((item) => item.id === formState.customer_id),
-      schema: activeSchema,
-      form: formState,
-      total: calculation?.total ?? formState.total,
-      t,
-    });
-    const popup = window.open("", "_blank", "width=960,height=720");
-    if (!popup) return;
-    popup.document.write(html);
-    popup.document.close();
-    popup.focus();
-    popup.print();
-    await createQuotationExport(activeQuotation.id, {
-      export_type: "pdf",
-      file_name: `${activeQuotation.quotation_number}.pdf`,
-    });
-  };
-
   const renderFieldInput = (
     field: QuotationTemplateField,
     ariaLabel = field.label,
@@ -1710,6 +1816,56 @@ export const Quotations = memo(() => {
           value={value == null ? "" : String(value)}
           onValueChange={setValue}
           isDisabled={workspaceMode === "view"}
+        />
+      );
+    }
+    if (isAmountUnitField(field)) {
+      const amountUnit =
+        formState.field_value_units[field.id] || getDefaultAmountUnit(field);
+      const displayValue = getDisplayAmountValue(value, amountUnit);
+      const setAmountUnit = (nextUnit: QuotationAmountUnit) => {
+        const nextDisplayValue = getDisplayAmountValue(value, amountUnit);
+        setFormState((current) => ({
+          ...current,
+          field_value_units: {
+            ...current.field_value_units,
+            [field.id]: nextUnit,
+          },
+          field_values: {
+            ...current.field_values,
+            [field.id]: getStoredAmountValue(nextDisplayValue, nextUnit),
+          },
+        }));
+      };
+      return (
+        <UiInput
+          aria-label={ariaLabel}
+          type="number"
+          value={displayValue}
+          classNames={{ input: "quotation-amount-input" }}
+          onValueChange={(next) =>
+            setValue(
+              next === "" ? null : getStoredAmountValue(next, amountUnit),
+            )
+          }
+          endContent={
+            <select
+              aria-label={t("quotations.template.amountUnit")}
+              className="quotation-amount-unit-select"
+              disabled={workspaceMode === "view"}
+              value={amountUnit}
+              onChange={(event) =>
+                setAmountUnit(event.target.value as QuotationAmountUnit)
+              }
+            >
+              {amountUnitOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          }
+          isDisabled={workspaceMode === "view" || field.type === "readonly"}
         />
       );
     }
@@ -1758,7 +1914,13 @@ export const Quotations = memo(() => {
   }
 
   return (
-    <div className="theme-page theme-page--management quotation-page">
+    <div
+      className={`theme-page theme-page--management quotation-page ${
+        workspaceOpen && visibleWorkspaceTab === "export"
+          ? "quotation-page--export-workspace"
+          : ""
+      }`}
+    >
       {!workspaceOpen ? (
         <>
           <Tabs
@@ -1972,7 +2134,13 @@ export const Quotations = memo(() => {
       ) : null}
 
       {workspaceOpen ? (
-        <section className="theme-page-panel quotation-workspace-page">
+        <section
+          className={`theme-page-panel quotation-workspace-page ${
+            visibleWorkspaceTab === "export"
+              ? "quotation-workspace-page--export"
+              : ""
+          }`}
+        >
           <header className="quotation-workspace__header">
             <UiPageHeader
               title={
@@ -2033,7 +2201,13 @@ export const Quotations = memo(() => {
               }
             />
           </header>
-          <div className="quotation-modal__body">
+          <div
+            className={`quotation-modal__body ${
+              visibleWorkspaceTab === "export"
+                ? "quotation-modal__body--export"
+                : ""
+            }`}
+          >
             <input
               ref={fileInputRef}
               type="file"
@@ -2522,7 +2696,13 @@ export const Quotations = memo(() => {
                     >
                       {section.title ? (
                         <div className="quotation-calculation-section__title">
-                          {section.title}
+                          <span
+                            className="quotation-calculation-section__icon"
+                            aria-hidden="true"
+                          >
+                            {getCalculationSectionIcon(section.key)}
+                          </span>
+                          <span>{section.title}</span>
                         </div>
                       ) : null}
                       <div
@@ -2793,44 +2973,43 @@ export const Quotations = memo(() => {
                 </ol>
               </Tab>
               <Tab key="export" title={t("quotations.workspace.export")}>
-                <div className="quotation-export-actions">
-                  <UiButton
-                    isDisabled={!activeQuotation}
-                    onPress={() => void exportPdf()}
-                  >
-                    {t("quotations.actions.exportPdf")}
-                  </UiButton>
-                  <UiButton
-                    isDisabled={!activeQuotation}
-                    onPress={() => void exportExcel()}
-                  >
-                    {t("quotations.actions.exportExcel")}
-                  </UiButton>
-                </div>
+                <QuotationExportImageDesigner
+                  quotation={activeQuotation}
+                  customer={customers.find(
+                    (item) => item.id === formState.customer_id,
+                  )}
+                  form={formState}
+                  total={calculation?.total ?? formState.total}
+                  calculated={calculation?.attributes?.calculated || {}}
+                  getCalculatedLabel={getCalculatedLabel}
+                  t={t}
+                />
               </Tab>
             </Tabs>
           </div>
-          <footer className="quotation-workspace__footer">
-            <div className="quotation-workspace__footer-total">
-              <span
-                className="quotation-workspace__footer-icon"
-                aria-hidden="true"
-              >
-                <svg viewBox="0 0 24 24">
-                  <path d="M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" />
-                  <path d="M8 7h8M8 11h3M13 11h3M8 15h3M13 15h3" />
-                </svg>
-              </span>
-              <span>{t("quotations.workspace.total")}</span>
-              <strong>
-                <MoneyAmount
-                  className="quotation-money--footer"
-                  currency={formState.currency}
-                  value={calculation?.total ?? formState.total}
-                />
-              </strong>
-            </div>
-          </footer>
+          {visibleWorkspaceTab !== "export" ? (
+            <footer className="quotation-workspace__footer">
+              <div className="quotation-workspace__footer-total">
+                <span
+                  className="quotation-workspace__footer-icon"
+                  aria-hidden="true"
+                >
+                  <svg viewBox="0 0 24 24">
+                    <path d="M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" />
+                    <path d="M8 7h8M8 11h3M13 11h3M8 15h3M13 15h3" />
+                  </svg>
+                </span>
+                <span>{t("quotations.workspace.total")}</span>
+                <strong>
+                  <MoneyAmount
+                    className="quotation-money--footer"
+                    currency={formState.currency}
+                    value={calculation?.total ?? formState.total}
+                  />
+                </strong>
+              </div>
+            </footer>
+          ) : null}
         </section>
       ) : null}
 
@@ -2928,6 +3107,7 @@ export const Quotations = memo(() => {
             <TemplateBuilder
               t={t}
               schema={templateDraft.schema}
+              amountUnitOptions={amountUnitOptions}
               isReadonly={Boolean(editingTemplate?.is_system)}
               onAddField={() =>
                 setTemplateDraft((current) => ({
@@ -2940,6 +3120,7 @@ export const Quotations = memo(() => {
                         id: `field_${current.schema.fields.length + 1}`,
                         label: "",
                         type: "number",
+                        amount_unit: DEFAULT_AMOUNT_UNIT,
                         default_value: 0,
                       },
                     ],
@@ -3018,6 +3199,1233 @@ export const Quotations = memo(() => {
     </div>
   );
 });
+
+function QuotationExportImageDesigner({
+  quotation,
+  customer,
+  form,
+  total,
+  calculated,
+  getCalculatedLabel,
+  t,
+}: {
+  quotation: Quotation | null;
+  customer?: Customer;
+  form: QuotationFormState;
+  total: number;
+  calculated: Record<string, number>;
+  getCalculatedLabel: (key: string) => string;
+  t: (key: string) => string;
+}) {
+  const stageRef = useRef<Konva.Stage | null>(null);
+  const previewRef = useRef<HTMLDivElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const drawerRef = useRef<HTMLElement | null>(null);
+  const settingsRef = useRef<HTMLDivElement | null>(null);
+  const uploadInputRef = useRef<HTMLInputElement | null>(null);
+  const objectUrlRef = useRef<string | null>(null);
+  const loadedImageSourceRef = useRef<string | null>(null);
+  const dragRef = useRef<{
+    type: "image" | "divider";
+    startX: number;
+    startY: number;
+    startRatio?: number;
+    startTransform?: QuotationExportImageTransform;
+  } | null>(null);
+  const drawerDragRef = useRef<{
+    startX: number;
+    startY: number;
+    startPosition: QuotationExportBlockPosition;
+    latestPosition: QuotationExportBlockPosition;
+    bodyWidth: number;
+    bodyHeight: number;
+    drawerWidth: number;
+    drawerHeight: number;
+    raf: number | null;
+  } | null>(null);
+  const [layout, setLayout] = useState<QuotationExportLayout>(
+    createDefaultExportLayout,
+  );
+  const [previewSize, setPreviewSize] = useState({ width: 960, height: 600 });
+  const [imageElement, setImageElement] = useState<HTMLImageElement | null>(
+    null,
+  );
+  const [isDrawerOpen, setDrawerOpen] = useState(false);
+  const [isSettingsOpen, setSettingsOpen] = useState(false);
+  const [hoverDivider, setHoverDivider] = useState(false);
+
+  const attachments = useMemo(
+    () => quotation?.attributes?.attachments?.filter(isImageAttachment) || [],
+    [quotation],
+  );
+
+  const storageKey = quotation
+    ? `quotation-export-layout:${quotation.id}`
+    : "quotation-export-layout:draft";
+
+  const customerName = customer?.name || "-";
+  const currency = form.currency || "CNY";
+  const totalText = `${getCurrencyIcon(currency)} ${formatMoneyNumber(total)}`;
+
+  const fieldOptions = useMemo<QuotationExportField[]>(() => {
+    const calculatedFields = Object.entries(calculated).map(([key, value]) => ({
+      id: `calculated:${key}`,
+      label: getCalculatedLabel(key),
+      value: `${getCurrencyIcon(currency)} ${formatMoneyNumber(Number(value))}`,
+      group: t("quotations.exportDesigner.groups.price"),
+      emphasis: "money" as const,
+    }));
+    const customSubtotal = form.items.reduce(
+      (sum, item) => sum + Number(item.total_price || 0),
+      0,
+    );
+    const baseFields: QuotationExportField[] = [
+      {
+        id: "title",
+        label: t("quotations.fields.title"),
+        value: form.title || quotation?.title || "-",
+        group: t("quotations.exportDesigner.groups.quotation"),
+        emphasis: "strong",
+      },
+      {
+        id: "quotation_number",
+        label: t("quotations.fields.number"),
+        value: form.quotation_number || quotation?.quotation_number || "-",
+        group: t("quotations.exportDesigner.groups.quotation"),
+      },
+      {
+        id: "customer",
+        label: t("quotations.fields.customer"),
+        value: customerName,
+        group: t("quotations.exportDesigner.groups.quotation"),
+      },
+      {
+        id: "total",
+        label: t("quotations.workspace.total"),
+        value: totalText,
+        group: t("quotations.exportDesigner.groups.price"),
+        emphasis: "money",
+      },
+      {
+        id: "product_name",
+        label: t("quotations.fields.productName"),
+        value: form.product_name || "-",
+        group: t("quotations.exportDesigner.groups.product"),
+      },
+      {
+        id: "product_size",
+        label: t("quotations.fields.productSize"),
+        value: form.product_size || "-",
+        group: t("quotations.exportDesigner.groups.product"),
+      },
+      {
+        id: "product_weight",
+        label: t("quotations.fields.productWeight"),
+        value:
+          form.product_weight === null || form.product_weight === undefined
+            ? "-"
+            : `${form.product_weight} ${t("quotations.units.gram")}`,
+        group: t("quotations.exportDesigner.groups.product"),
+      },
+      {
+        id: "runner_type",
+        label: t("quotations.fields.runnerType"),
+        value: form.runner_type || "-",
+        group: t("quotations.exportDesigner.groups.mold"),
+      },
+      {
+        id: "machine_tonnage",
+        label: t("quotations.fields.machineTonnage"),
+        value: form.machine_tonnage || "-",
+        group: t("quotations.exportDesigner.groups.mold"),
+      },
+      {
+        id: "mold_type",
+        label: t("quotations.fields.moldType"),
+        value: form.mold_type || "-",
+        group: t("quotations.exportDesigner.groups.mold"),
+      },
+      {
+        id: "plastic_type",
+        label: t("quotations.fields.plastic"),
+        value: form.plastic_type || "-",
+        group: t("quotations.exportDesigner.groups.mold"),
+      },
+      {
+        id: "steel_type",
+        label: t("quotations.fields.steel"),
+        value: form.steel_type || "-",
+        group: t("quotations.exportDesigner.groups.mold"),
+      },
+      {
+        id: "mold_cavities",
+        label: t("quotations.fields.moldCavities"),
+        value:
+          form.mold_cavity_count === null ||
+          form.mold_cavity_count === undefined
+            ? "-"
+            : `${form.mold_cavity_count} ${t("quotations.units.cavity")}`,
+        group: t("quotations.exportDesigner.groups.mold"),
+      },
+      {
+        id: "delivery_date",
+        label: t("quotations.fields.deliveryDate"),
+        value: form.delivery_date || "-",
+        group: t("quotations.exportDesigner.groups.quotation"),
+      },
+      {
+        id: "custom_subtotal",
+        label: t("quotations.calculated.customFeesSubtotal"),
+        value: `${getCurrencyIcon(currency)} ${formatMoneyNumber(
+          customSubtotal,
+        )}`,
+        group: t("quotations.exportDesigner.groups.price"),
+        emphasis: "money",
+      },
+      {
+        id: "notes",
+        label: t("quotations.fields.notes"),
+        value: form.notes || "-",
+        group: t("quotations.exportDesigner.groups.terms"),
+      },
+      {
+        id: "terms",
+        label: t("quotations.fields.terms"),
+        value: form.terms_and_conditions || "-",
+        group: t("quotations.exportDesigner.groups.terms"),
+      },
+    ];
+    return [...baseFields, ...calculatedFields];
+  }, [
+    calculated,
+    currency,
+    customerName,
+    form,
+    getCalculatedLabel,
+    quotation,
+    t,
+    totalText,
+  ]);
+
+  const selectedFields = useMemo(
+    () =>
+      layout.selectedFieldIds
+        .map((id) => fieldOptions.find((field) => field.id === id))
+        .filter((field): field is QuotationExportField => Boolean(field)),
+    [fieldOptions, layout.selectedFieldIds],
+  );
+
+  const presetGroups = useMemo(
+    () => [
+      {
+        key: "product",
+        label: t("quotations.exportDesigner.presets.product"),
+        fields: [
+          "product_name",
+          "product_size",
+          "product_weight",
+          "runner_type",
+          "machine_tonnage",
+        ],
+      },
+      {
+        key: "price",
+        label: t("quotations.exportDesigner.presets.price"),
+        fields: [
+          "total",
+          "calculated:before_tax_total",
+          "calculated:tax_amount",
+          "calculated:profit_amount",
+          "custom_subtotal",
+        ],
+      },
+      {
+        key: "quotation",
+        label: t("quotations.exportDesigner.presets.quotation"),
+        fields: ["title", "quotation_number", "customer", "delivery_date"],
+      },
+      {
+        key: "mold",
+        label: t("quotations.exportDesigner.presets.mold"),
+        fields: ["mold_type", "plastic_type", "steel_type", "mold_cavities"],
+      },
+    ],
+    [t],
+  );
+
+  const previewScale = Math.max(
+    0.2,
+    Math.min(
+      1,
+      previewSize.width / EXPORT_IMAGE_WIDTH,
+      previewSize.height / EXPORT_IMAGE_HEIGHT,
+    ),
+  );
+  const imagePanelWidth = EXPORT_IMAGE_WIDTH * layout.imagePanelRatio;
+  const dividerX =
+    layout.side === "image-left"
+      ? imagePanelWidth
+      : EXPORT_IMAGE_WIDTH - imagePanelWidth;
+  const imageArea = {
+    x: layout.side === "image-left" ? 0 : EXPORT_IMAGE_WIDTH - imagePanelWidth,
+    y: 0,
+    width: imagePanelWidth,
+    height: EXPORT_IMAGE_HEIGHT,
+  };
+  const infoArea = {
+    x: layout.side === "image-left" ? imagePanelWidth : 0,
+    y: 0,
+    width: EXPORT_IMAGE_WIDTH - imagePanelWidth,
+    height: EXPORT_IMAGE_HEIGHT,
+  };
+  const emptyInfoWidth = Math.min(Math.max(260, infoArea.width - 112), 520);
+  const emptyInfoHeight = 154;
+  const emptyInfoTopOffset = layout.showTitle ? 170 : 0;
+  const emptyInfoX = infoArea.x + (infoArea.width - emptyInfoWidth) / 2;
+  const emptyInfoY =
+    infoArea.y +
+    emptyInfoTopOffset +
+    Math.max(0, (infoArea.height - emptyInfoTopOffset - emptyInfoHeight) / 2);
+
+  const getImageAreaForRatio = useCallback(
+    (side: QuotationExportSide, ratio: number) => {
+      const width = EXPORT_IMAGE_WIDTH * ratio;
+      return {
+        x: side === "image-left" ? 0 : EXPORT_IMAGE_WIDTH - width,
+        y: 0,
+        width,
+        height: EXPORT_IMAGE_HEIGHT,
+      };
+    },
+    [],
+  );
+
+  const palette = useMemo(() => {
+    const surface1 = readThemeToken("--surface-1", "Canvas");
+    const surface2 = readThemeToken("--surface-2", "Canvas");
+    const surface3 = readThemeToken("--surface-3", "Canvas");
+    const text = readThemeToken("--text-primary", "CanvasText");
+    const muted = readThemeToken("--text-secondary", "GrayText");
+    const border = readThemeToken("--border-default", "ButtonBorder");
+    const accent = readThemeToken("--accent", "Highlight");
+    if (layout.background === "dark") {
+      return {
+        background: text,
+        panel: text,
+        line: border,
+        primary: surface1,
+        secondary: surface2,
+        muted: surface3,
+        accent,
+      };
+    }
+    return {
+      background: layout.background === "soft" ? surface2 : surface1,
+      panel: surface1,
+      line: border,
+      primary: text,
+      secondary: muted,
+      muted,
+      accent,
+    };
+  }, [layout.background]);
+
+  const fitImage = useCallback(
+    (image: HTMLImageElement) => {
+      const scale = Math.min(
+        imageArea.width / image.naturalWidth,
+        imageArea.height / image.naturalHeight,
+      );
+      setLayout((current) => ({
+        ...current,
+        imageTransform: {
+          scale,
+          x: imageArea.x + (imageArea.width - image.naturalWidth * scale) / 2,
+          y: imageArea.y + (imageArea.height - image.naturalHeight * scale) / 2,
+        },
+      }));
+    },
+    [imageArea.height, imageArea.width, imageArea.x, imageArea.y],
+  );
+
+  const loadImageFromBlob = useCallback(
+    (blob: Blob, shouldFit: boolean) => {
+      if (objectUrlRef.current) {
+        URL.revokeObjectURL(objectUrlRef.current);
+      }
+      const url = URL.createObjectURL(blob);
+      objectUrlRef.current = url;
+      const image = new globalThis.Image();
+      image.onload = () => {
+        setImageElement(image);
+        if (shouldFit) fitImage(image);
+      };
+      image.src = url;
+    },
+    [fitImage],
+  );
+
+  const loadAttachmentImage = useCallback(
+    async (attachment: QuotationAttachment, shouldFit = true) => {
+      const sourceKey = `attachment:${attachment.id}`;
+      if (!shouldFit && loadedImageSourceRef.current === sourceKey) return;
+      try {
+        const result = await quotationService.downloadAttachment(
+          attachment.file_url,
+        );
+        loadedImageSourceRef.current = sourceKey;
+        loadImageFromBlob(result.blob, shouldFit);
+        setLayout((current) => ({
+          ...current,
+          imageSource: { type: "attachment", id: attachment.id },
+        }));
+      } catch {
+        uiToast.error(t("quotations.exportDesigner.status.imageFailed"));
+      }
+    },
+    [loadImageFromBlob, t],
+  );
+
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => {
+      setPreviewSize({
+        width: Math.max(320, entry.contentRect.width),
+        height: Math.max(240, entry.contentRect.height),
+      });
+    });
+    if (previewRef.current) observer.observe(previewRef.current);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (!raw) {
+        setLayout(createDefaultExportLayout());
+        return;
+      }
+      const parsed = JSON.parse(raw) as Partial<QuotationExportLayout>;
+      if (parsed.version !== EXPORT_LAYOUT_VERSION) {
+        setLayout(createDefaultExportLayout());
+        return;
+      }
+      setLayout({
+        ...createDefaultExportLayout(),
+        ...parsed,
+        imagePanelRatio: clampNumber(
+          Number(parsed.imagePanelRatio ?? 0.72),
+          EXPORT_IMAGE_MIN_RATIO,
+          EXPORT_IMAGE_MAX_RATIO,
+        ),
+      });
+    } catch {
+      setLayout(createDefaultExportLayout());
+    }
+  }, [storageKey]);
+
+  useEffect(() => {
+    localStorage.setItem(storageKey, JSON.stringify(layout));
+  }, [layout, storageKey]);
+
+  const getClampedDrawerPosition = useCallback(
+    (
+      position: QuotationExportBlockPosition,
+      metrics?: {
+        bodyWidth: number;
+        bodyHeight: number;
+        drawerWidth: number;
+        drawerHeight: number;
+      },
+    ) => {
+      const body = bodyRef.current;
+      const drawer = drawerRef.current;
+      const bodyWidth =
+        metrics?.bodyWidth || body?.getBoundingClientRect().width || 0;
+      const bodyHeight =
+        metrics?.bodyHeight || body?.getBoundingClientRect().height || 0;
+      const drawerWidth =
+        metrics?.drawerWidth || drawer?.getBoundingClientRect().width || 360;
+      const drawerHeight =
+        metrics?.drawerHeight || drawer?.getBoundingClientRect().height || 420;
+      return {
+        x: clampNumber(position.x, 8, Math.max(8, bodyWidth - drawerWidth - 8)),
+        y: clampNumber(
+          position.y,
+          8,
+          Math.max(8, bodyHeight - drawerHeight - 8),
+        ),
+      };
+    },
+    [],
+  );
+
+  const startDrawerDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if ((event.target as HTMLElement).closest("button")) return;
+    const body = bodyRef.current;
+    const drawer = drawerRef.current;
+    if (!body || !drawer) return;
+    const bodyRect = body.getBoundingClientRect();
+    const drawerRect = drawer.getBoundingClientRect();
+    const startPosition = getClampedDrawerPosition(
+      layout.drawerPosition || {
+        x: drawerRect.left - bodyRect.left,
+        y: drawerRect.top - bodyRect.top,
+      },
+      {
+        bodyWidth: bodyRect.width,
+        bodyHeight: bodyRect.height,
+        drawerWidth: drawerRect.width,
+        drawerHeight: drawerRect.height,
+      },
+    );
+    drawerDragRef.current = {
+      startX: event.clientX,
+      startY: event.clientY,
+      startPosition,
+      latestPosition: startPosition,
+      bodyWidth: bodyRect.width,
+      bodyHeight: bodyRect.height,
+      drawerWidth: drawerRect.width,
+      drawerHeight: drawerRect.height,
+      raf: null,
+    };
+    drawer.style.left = `${startPosition.x}px`;
+    drawer.style.top = `${startPosition.y}px`;
+    drawer.style.right = "auto";
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  useEffect(() => {
+    if (!isSettingsOpen) return undefined;
+    const closeSettings = (event: PointerEvent) => {
+      if (settingsRef.current?.contains(event.target as Node)) return;
+      setSettingsOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSettingsOpen(false);
+    };
+    window.addEventListener("pointerdown", closeSettings);
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      window.removeEventListener("pointerdown", closeSettings);
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [isSettingsOpen]);
+
+  useEffect(() => {
+    const handlePointerMove = (event: PointerEvent) => {
+      const dragState = drawerDragRef.current;
+      const drawer = drawerRef.current;
+      if (!dragState || !drawer) return;
+      const nextPosition = getClampedDrawerPosition(
+        {
+          x: dragState.startPosition.x + event.clientX - dragState.startX,
+          y: dragState.startPosition.y + event.clientY - dragState.startY,
+        },
+        dragState,
+      );
+      dragState.latestPosition = nextPosition;
+      if (dragState.raf !== null) return;
+      dragState.raf = window.requestAnimationFrame(() => {
+        drawer.style.left = `${dragState.latestPosition.x}px`;
+        drawer.style.top = `${dragState.latestPosition.y}px`;
+        drawer.style.right = "auto";
+        dragState.raf = null;
+      });
+    };
+    const handlePointerUp = () => {
+      const dragState = drawerDragRef.current;
+      if (!dragState) return;
+      if (dragState.raf !== null) {
+        window.cancelAnimationFrame(dragState.raf);
+      }
+      drawerDragRef.current = null;
+      setLayout((current) => ({
+        ...current,
+        drawerPosition: dragState.latestPosition,
+      }));
+    };
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", handlePointerUp);
+    window.addEventListener("pointercancel", handlePointerUp);
+    return () => {
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", handlePointerUp);
+      window.removeEventListener("pointercancel", handlePointerUp);
+    };
+  }, [getClampedDrawerPosition]);
+
+  useEffect(() => {
+    const source = layout.imageSource;
+    if (source?.type === "attachment") {
+      const attachment = attachments.find((item) => item.id === source.id);
+      if (attachment) {
+        void loadAttachmentImage(attachment, false);
+        return;
+      }
+    }
+    if (!imageElement && attachments[0]) {
+      void loadAttachmentImage(attachments[0]);
+    }
+  }, [attachments, imageElement, layout.imageSource, loadAttachmentImage]);
+
+  useEffect(
+    () => () => {
+      if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
+    },
+    [],
+  );
+
+  const updateSelectedFields = (nextFields: string[]) => {
+    const availableIds = new Set(fieldOptions.map((field) => field.id));
+    setLayout((current) => ({
+      ...current,
+      selectedFieldIds: Array.from(new Set(nextFields)).filter((id) =>
+        availableIds.has(id),
+      ),
+    }));
+  };
+
+  const addPreset = (fields: string[]) => {
+    updateSelectedFields([...layout.selectedFieldIds, ...fields]);
+  };
+
+  const toggleField = (fieldId: string) => {
+    const exists = layout.selectedFieldIds.includes(fieldId);
+    updateSelectedFields(
+      exists
+        ? layout.selectedFieldIds.filter((id) => id !== fieldId)
+        : [...layout.selectedFieldIds, fieldId],
+    );
+  };
+
+  const handleUploadImage = (file?: File) => {
+    if (!file) return;
+    loadedImageSourceRef.current = `uploaded:${file.name}:${file.lastModified}`;
+    loadImageFromBlob(file, true);
+    setLayout((current) => ({
+      ...current,
+      imageSource: { type: "uploaded", name: file.name },
+    }));
+  };
+
+  const getPointer = (stage: Konva.Stage) => {
+    const pointer = stage.getPointerPosition();
+    if (!pointer) return null;
+    return {
+      x: pointer.x / previewScale,
+      y: pointer.y / previewScale,
+    };
+  };
+
+  const isInsideImageArea = (point: { x: number; y: number }) =>
+    point.x >= imageArea.x &&
+    point.x <= imageArea.x + imageArea.width &&
+    point.y >= imageArea.y &&
+    point.y <= imageArea.y + imageArea.height;
+
+  const setPreviewCursor = (cursor: string) => {
+    const container = stageRef.current?.container();
+    if (container) container.style.cursor = cursor;
+  };
+
+  const handleStageMove = (event: KonvaEventObject<globalThis.MouseEvent>) => {
+    const dragState = dragRef.current;
+    const stage = event.target.getStage();
+    if (!dragState || !stage) return;
+    const point = getPointer(stage);
+    if (!point) return;
+    if (dragState.type === "image" && dragState.startTransform) {
+      setLayout((current) => ({
+        ...current,
+        imageTransform: {
+          ...current.imageTransform,
+          x: dragState.startTransform!.x + point.x - dragState.startX,
+          y: dragState.startTransform!.y + point.y - dragState.startY,
+        },
+      }));
+      return;
+    }
+    if (dragState.type === "divider" && dragState.startRatio !== undefined) {
+      const delta =
+        layout.side === "image-left"
+          ? point.x - dragState.startX
+          : dragState.startX - point.x;
+      setLayout((current) => {
+        const nextRatio = clampNumber(
+          dragState.startRatio! + delta / EXPORT_IMAGE_WIDTH,
+          EXPORT_IMAGE_MIN_RATIO,
+          EXPORT_IMAGE_MAX_RATIO,
+        );
+        const previousArea = getImageAreaForRatio(
+          current.side,
+          current.imagePanelRatio,
+        );
+        const nextArea = getImageAreaForRatio(current.side, nextRatio);
+        const widthRatio = nextArea.width / previousArea.width;
+        return {
+          ...current,
+          imagePanelRatio: nextRatio,
+          imageTransform: {
+            scale: current.imageTransform.scale * widthRatio,
+            x:
+              nextArea.x +
+              (current.imageTransform.x - previousArea.x) * widthRatio,
+            y: current.imageTransform.y,
+          },
+        };
+      });
+    }
+  };
+
+  const stopDrag = () => {
+    dragRef.current = null;
+  };
+
+  const startImageDrag = (event: KonvaEventObject<globalThis.MouseEvent>) => {
+    if (event.evt.button !== 1) return;
+    const stage = event.target.getStage();
+    if (!stage) return;
+    const point = getPointer(stage);
+    if (!point || !isInsideImageArea(point)) return;
+    event.evt.preventDefault();
+    dragRef.current = {
+      type: "image",
+      startX: point.x,
+      startY: point.y,
+      startTransform: layout.imageTransform,
+    };
+  };
+
+  const handleWheel = (event: KonvaEventObject<WheelEvent>) => {
+    const stage = event.target.getStage();
+    if (!stage || !imageElement) return;
+    const point = getPointer(stage);
+    if (!point || !isInsideImageArea(point)) return;
+    event.evt.preventDefault();
+    const current = layout.imageTransform;
+    const nextScale = clampNumber(
+      current.scale * (event.evt.deltaY > 0 ? 0.92 : 1.08),
+      0.08,
+      8,
+    );
+    const ratio = nextScale / current.scale;
+    setLayout((previous) => ({
+      ...previous,
+      imageTransform: {
+        scale: nextScale,
+        x: point.x - (point.x - current.x) * ratio,
+        y: point.y - (point.y - current.y) * ratio,
+      },
+    }));
+  };
+
+  const copyImage = async () => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const canvas = stage.toCanvas({ pixelRatio: 1 / previewScale });
+    canvas.toBlob(async (blob) => {
+      if (!blob) return;
+      const fileName = `${form.quotation_number || "quotation"}-export.png`;
+      try {
+        if (navigator.clipboard && "ClipboardItem" in window) {
+          await navigator.clipboard.write([
+            new ClipboardItem({ "image/png": blob }),
+          ]);
+          uiToast.success(t("quotations.exportDesigner.status.copied"));
+          return;
+        }
+        throw new Error("Clipboard image write is unavailable");
+      } catch {
+        downloadBlob(blob, fileName);
+        uiToast.success(t("quotations.exportDesigner.status.downloaded"));
+      }
+    }, "image/png");
+  };
+
+  const renderInfoBlock = (
+    field: QuotationExportField,
+    index: number,
+    area: typeof infoArea,
+  ) => {
+    const width = Math.max(260, area.width - 112);
+    const defaultX = area.x + 56;
+    const defaultY = area.y + 150 + index * 86;
+    const valueFont = field.emphasis === "money" ? 38 : 30;
+    const blockHeight = field.id === "notes" || field.id === "terms" ? 108 : 74;
+    return (
+      <Group
+        key={field.id}
+        x={defaultX}
+        y={defaultY}
+        draggable
+        dragBoundFunc={(pos) => {
+          const nextY = clampNumber(
+            pos.y / previewScale,
+            area.y + 120,
+            area.y + area.height - blockHeight - 54,
+          );
+          return { x: defaultX * previewScale, y: nextY * previewScale };
+        }}
+        onDragEnd={(event) => {
+          const draggedCenter = event.target.y() + blockHeight / 2;
+          const centers = selectedFields.map((item, itemIndex) => ({
+            id: item.id,
+            center:
+              area.y +
+              150 +
+              itemIndex * 86 +
+              (item.id === "notes" || item.id === "terms" ? 108 : 74) / 2,
+          }));
+          const targetIndex = centers.findIndex(
+            (item) => item.center > draggedCenter,
+          );
+          const currentIndex = selectedFields.findIndex(
+            (item) => item.id === field.id,
+          );
+          const resolvedIndex =
+            targetIndex === -1 ? selectedFields.length - 1 : targetIndex;
+          event.target.position({ x: defaultX, y: defaultY });
+          if (currentIndex === -1 || currentIndex === resolvedIndex) return;
+          setLayout((current) => ({
+            ...current,
+            selectedFieldIds: moveArrayItem(
+              current.selectedFieldIds,
+              field.id,
+              resolvedIndex,
+            ),
+          }));
+        }}
+      >
+        <Rect
+          width={width}
+          height={blockHeight}
+          cornerRadius={22}
+          fill={palette.panel}
+          opacity={layout.background === "dark" ? 0.12 : 0.86}
+          stroke={palette.line}
+          strokeWidth={1}
+        />
+        {layout.showLabels ? (
+          <Text
+            x={28}
+            y={16}
+            text={field.label}
+            width={width - 56}
+            fill={palette.secondary}
+            fontSize={20}
+            fontStyle="600"
+          />
+        ) : null}
+        <Text
+          x={28}
+          y={layout.showLabels ? 42 : 24}
+          text={field.value}
+          width={width - 56}
+          height={blockHeight - (layout.showLabels ? 48 : 28)}
+          fill={field.emphasis ? palette.primary : palette.primary}
+          fontSize={valueFont}
+          fontStyle={field.emphasis ? "700" : "600"}
+          lineHeight={1.08}
+          wrap="word"
+          ellipsis
+        />
+      </Group>
+    );
+  };
+
+  return (
+    <div className="quotation-export-designer">
+      <div className="quotation-export-designer__header">
+        <div className="quotation-export-designer__toolbar">
+          <div
+            className="quotation-export-designer__settings"
+            ref={settingsRef}
+          >
+            <UiButton
+              isIconOnly
+              size="sm"
+              radius="full"
+              aria-label={t("quotations.exportDesigner.controls.display")}
+              title={t("quotations.exportDesigner.controls.display")}
+              onPress={() => setSettingsOpen((current) => !current)}
+            >
+              <ToolOutlined />
+            </UiButton>
+            {isSettingsOpen ? (
+              <div className="quotation-export-designer__settings-menu">
+                <label>
+                  <span>
+                    {t("quotations.exportDesigner.controls.background")}
+                  </span>
+                  <select
+                    value={layout.background}
+                    onChange={(event) =>
+                      setLayout((current) => ({
+                        ...current,
+                        background: event.target
+                          .value as QuotationExportBackground,
+                      }))
+                    }
+                  >
+                    <option value="clean">
+                      {t("quotations.exportDesigner.background.clean")}
+                    </option>
+                    <option value="soft">
+                      {t("quotations.exportDesigner.background.soft")}
+                    </option>
+                    <option value="dark">
+                      {t("quotations.exportDesigner.background.dark")}
+                    </option>
+                  </select>
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={layout.showTitle}
+                    onChange={(event) =>
+                      setLayout((current) => ({
+                        ...current,
+                        showTitle: event.target.checked,
+                      }))
+                    }
+                  />
+                  {t("quotations.exportDesigner.controls.title")}
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={layout.showLabels}
+                    onChange={(event) =>
+                      setLayout((current) => ({
+                        ...current,
+                        showLabels: event.target.checked,
+                      }))
+                    }
+                  />
+                  {t("quotations.exportDesigner.controls.labels")}
+                </label>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={layout.showWatermark}
+                    onChange={(event) =>
+                      setLayout((current) => ({
+                        ...current,
+                        showWatermark: event.target.checked,
+                      }))
+                    }
+                  />
+                  {t("quotations.exportDesigner.controls.watermark")}
+                </label>
+              </div>
+            ) : null}
+          </div>
+          <UiButton
+            size="sm"
+            radius="full"
+            onPress={() => imageElement && fitImage(imageElement)}
+          >
+            {t("quotations.exportDesigner.actions.fitImage")}
+          </UiButton>
+          <UiButton
+            size="sm"
+            radius="full"
+            onPress={() => uploadInputRef.current?.click()}
+          >
+            {t("quotations.exportDesigner.actions.replaceImage")}
+          </UiButton>
+          <UiButton
+            size="sm"
+            radius="full"
+            onPress={() =>
+              setLayout((current) => ({
+                ...current,
+                side:
+                  current.side === "image-left" ? "image-right" : "image-left",
+              }))
+            }
+          >
+            {layout.side === "image-left"
+              ? t("quotations.exportDesigner.actions.imageLeft")
+              : t("quotations.exportDesigner.actions.imageRight")}
+          </UiButton>
+          <UiButton size="sm" radius="full" onPress={() => setDrawerOpen(true)}>
+            {t("quotations.exportDesigner.actions.addInfo")}
+          </UiButton>
+          <UiButton
+            size="sm"
+            radius="full"
+            variant="solid"
+            className="quotation-button quotation-button--primary"
+            onPress={() => void copyImage()}
+          >
+            {t("quotations.exportDesigner.actions.copyImage")}
+          </UiButton>
+          <input
+            ref={uploadInputRef}
+            className="quotation-export-designer__file"
+            type="file"
+            accept="image/*"
+            onChange={(event) => {
+              handleUploadImage(event.target.files?.[0]);
+              event.target.value = "";
+            }}
+          />
+        </div>
+      </div>
+
+      <div
+        className="quotation-export-designer__body"
+        ref={bodyRef}
+        onAuxClick={(event) => event.preventDefault()}
+      >
+        <div className="quotation-export-designer__preview" ref={previewRef}>
+          <Stage
+            ref={stageRef}
+            width={EXPORT_IMAGE_WIDTH * previewScale}
+            height={EXPORT_IMAGE_HEIGHT * previewScale}
+            scaleX={previewScale}
+            scaleY={previewScale}
+            onMouseMove={handleStageMove}
+            onMouseUp={stopDrag}
+            onMouseLeave={stopDrag}
+            onWheel={handleWheel}
+          >
+            <Layer>
+              <Rect
+                x={0}
+                y={0}
+                width={EXPORT_IMAGE_WIDTH}
+                height={EXPORT_IMAGE_HEIGHT}
+                fill={palette.background}
+              />
+              <Group
+                x={imageArea.x}
+                y={imageArea.y}
+                clipX={0}
+                clipY={0}
+                clipWidth={imageArea.width}
+                clipHeight={imageArea.height}
+                onMouseDown={startImageDrag}
+              >
+                <Rect
+                  width={imageArea.width}
+                  height={imageArea.height}
+                  fill={palette.panel}
+                  opacity={layout.background === "dark" ? 0.1 : 0.7}
+                />
+                {imageElement ? (
+                  <KonvaImage
+                    image={imageElement}
+                    x={layout.imageTransform.x - imageArea.x}
+                    y={layout.imageTransform.y - imageArea.y}
+                    scaleX={layout.imageTransform.scale}
+                    scaleY={layout.imageTransform.scale}
+                  />
+                ) : (
+                  <Group
+                    x={imageArea.width / 2 - 210}
+                    y={imageArea.height / 2 - 62}
+                  >
+                    <Rect
+                      width={420}
+                      height={124}
+                      cornerRadius={28}
+                      stroke={palette.line}
+                      dash={[12, 10]}
+                    />
+                    <Text
+                      x={0}
+                      y={38}
+                      width={420}
+                      align="center"
+                      fill={palette.secondary}
+                      fontSize={28}
+                      fontStyle="600"
+                      text={t("quotations.exportDesigner.emptyImage")}
+                    />
+                  </Group>
+                )}
+              </Group>
+
+              <Rect
+                x={infoArea.x}
+                y={infoArea.y}
+                width={infoArea.width}
+                height={infoArea.height}
+                fill={palette.background}
+                opacity={layout.background === "dark" ? 0.94 : 0.98}
+              />
+              <Line
+                points={[dividerX, 0, dividerX, EXPORT_IMAGE_HEIGHT]}
+                stroke={palette.line}
+                strokeWidth={1}
+                opacity={hoverDivider ? 0.72 : 0.36}
+                hitStrokeWidth={34}
+                onMouseEnter={() => {
+                  setHoverDivider(true);
+                  setPreviewCursor("col-resize");
+                }}
+                onMouseLeave={() => {
+                  setHoverDivider(false);
+                  setPreviewCursor("");
+                }}
+                onMouseDown={(event) => {
+                  const stage = event.target.getStage();
+                  if (!stage) return;
+                  const point = getPointer(stage);
+                  if (!point) return;
+                  dragRef.current = {
+                    type: "divider",
+                    startX: point.x,
+                    startY: point.y,
+                    startRatio: layout.imagePanelRatio,
+                  };
+                }}
+              />
+              {layout.showTitle ? (
+                <Group x={infoArea.x + 56} y={56}>
+                  <Text
+                    text={
+                      form.title ||
+                      quotation?.title ||
+                      t("quotations.export.title")
+                    }
+                    width={infoArea.width - 112}
+                    fill={palette.primary}
+                    height={92}
+                    fontSize={36}
+                    fontStyle="700"
+                    lineHeight={1.12}
+                    wrap="word"
+                    ellipsis
+                  />
+                </Group>
+              ) : null}
+              {selectedFields.length ? (
+                selectedFields.map((field, index) =>
+                  renderInfoBlock(field, index, infoArea),
+                )
+              ) : (
+                <Group
+                  x={emptyInfoX}
+                  y={emptyInfoY}
+                  onClick={() => setDrawerOpen(true)}
+                  onTap={() => setDrawerOpen(true)}
+                  onMouseEnter={() => setPreviewCursor("pointer")}
+                  onMouseLeave={() => setPreviewCursor("")}
+                >
+                  <Rect
+                    width={emptyInfoWidth}
+                    height={emptyInfoHeight}
+                    cornerRadius={26}
+                    stroke={palette.line}
+                    dash={[10, 10]}
+                  />
+                  <Text
+                    x={28}
+                    y={48}
+                    width={Math.max(220, emptyInfoWidth - 56)}
+                    align="center"
+                    fill={palette.secondary}
+                    fontSize={24}
+                    fontStyle="600"
+                    lineHeight={1.25}
+                    text={t("quotations.exportDesigner.emptyInfo")}
+                    wrap="word"
+                  />
+                </Group>
+              )}
+              {layout.showWatermark ? (
+                <Text
+                  x={infoArea.x + 56}
+                  y={EXPORT_IMAGE_HEIGHT - 78}
+                  width={infoArea.width - 112}
+                  fill={palette.muted}
+                  fontSize={18}
+                  align="right"
+                  text={`${form.quotation_number || quotation?.quotation_number || "-"} · ${new Date().toLocaleDateString()}`}
+                />
+              ) : null}
+            </Layer>
+          </Stage>
+        </div>
+
+        <aside
+          ref={drawerRef}
+          className={`quotation-export-designer__drawer ${
+            isDrawerOpen ? "quotation-export-designer__drawer--open" : ""
+          }`}
+          style={
+            layout.drawerPosition
+              ? {
+                  left: layout.drawerPosition.x,
+                  top: layout.drawerPosition.y,
+                  right: "auto",
+                }
+              : undefined
+          }
+        >
+          <div
+            className="quotation-export-designer__drawer-header"
+            onPointerDown={startDrawerDrag}
+          >
+            <div>
+              <h4>{t("quotations.exportDesigner.drawer.title")}</h4>
+              <p>{t("quotations.exportDesigner.drawer.subtitle")}</p>
+            </div>
+            <button type="button" onClick={() => setDrawerOpen(false)}>
+              {t("common.actions.close")}
+            </button>
+          </div>
+          <div className="quotation-export-designer__presets">
+            {presetGroups.map((preset) => (
+              <button
+                key={preset.key}
+                type="button"
+                onClick={() => addPreset(preset.fields)}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+          <div className="quotation-export-designer__field-list">
+            {fieldOptions.map((field) => (
+              <label key={field.id}>
+                <input
+                  type="checkbox"
+                  checked={layout.selectedFieldIds.includes(field.id)}
+                  onChange={() => toggleField(field.id)}
+                />
+                <span>
+                  <strong>{field.label}</strong>
+                  <small>{field.group}</small>
+                </span>
+              </label>
+            ))}
+          </div>
+          <div className="quotation-export-designer__attachments">
+            <strong>{t("quotations.exportDesigner.drawer.images")}</strong>
+            {attachments.length ? (
+              attachments.map((attachment) => (
+                <button
+                  key={attachment.id}
+                  type="button"
+                  onClick={() => void loadAttachmentImage(attachment)}
+                >
+                  {attachment.file_name}
+                </button>
+              ))
+            ) : (
+              <span>{t("quotations.exportDesigner.drawer.noImages")}</span>
+            )}
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}
 
 function TemplateManagementView({
   templates,
@@ -3138,6 +4546,7 @@ function TemplateManagementView({
 function TemplateBuilder({
   t,
   schema,
+  amountUnitOptions,
   isReadonly,
   onAddField,
   onUpdateField,
@@ -3148,6 +4557,7 @@ function TemplateBuilder({
 }: {
   t: (key: string) => string;
   schema: QuotationTemplateSchema;
+  amountUnitOptions: Array<{ value: QuotationAmountUnit; label: string }>;
   isReadonly: boolean;
   onAddField: () => void;
   onUpdateField: (
@@ -3182,6 +4592,7 @@ function TemplateBuilder({
             <span>{t("quotations.template.fieldType")}</span>
             <span>{t("quotations.template.group")}</span>
             <span>{t("quotations.template.unit")}</span>
+            <span>{t("quotations.template.amountUnit")}</span>
             <span>{t("quotations.template.defaultValue")}</span>
             <span>{t("quotations.columns.actions")}</span>
           </div>
@@ -3240,6 +4651,29 @@ function TemplateBuilder({
                 placeholder={t("quotations.template.unit")}
                 isDisabled={isReadonly}
               />
+              <select
+                aria-label={t("quotations.template.amountUnit")}
+                className="quotation-template-native-select"
+                disabled={isReadonly}
+                value={field.amount_unit || ""}
+                onChange={(event) =>
+                  onUpdateField(index, {
+                    amount_unit:
+                      event.target.value === ""
+                        ? undefined
+                        : (event.target.value as QuotationAmountUnit),
+                  })
+                }
+              >
+                <option value="">
+                  {t("quotations.template.noAmountUnit")}
+                </option>
+                {amountUnitOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
               <UiInput
                 type={field.type === "number" ? "number" : "text"}
                 value={String(field.default_value ?? "")}
@@ -3347,95 +4781,4 @@ function TemplateBuilder({
       </section>
     </div>
   );
-}
-
-function buildPrintHtml({
-  quotation,
-  customer,
-  schema,
-  form,
-  total,
-  t,
-}: {
-  quotation: Quotation;
-  customer?: Customer;
-  schema?: QuotationTemplateSchema;
-  form: QuotationFormState;
-  total: number;
-  t: (key: string) => string;
-}) {
-  const fields = (schema?.fields || [])
-    .map(
-      (field) =>
-        `<tr><td>${escapeHtml(field.label)}</td><td>${escapeHtml(
-          form.field_values[field.id],
-        )}</td></tr>`,
-    )
-    .join("");
-  const items = form.items
-    .map(
-      (item) =>
-        `<tr><td>${escapeHtml(item.category)}</td><td>${escapeHtml(
-          item.name,
-        )}</td><td>${escapeHtml(item.quantity)}</td><td>${escapeHtml(
-          item.unit,
-        )}</td><td>${escapeHtml(item.unit_price)}</td><td>${escapeHtml(
-          item.total_price,
-        )}</td></tr>`,
-    )
-    .join("");
-  return `<!doctype html>
-<html>
-<head>
-  <meta charset="utf-8" />
-  <title>${escapeHtml(quotation.quotation_number)}</title>
-  <style>
-    body{font-family:Arial,"Microsoft YaHei",sans-serif;margin:40px;color:CanvasText}
-    h1{font-size:24px;margin:0 0 24px}
-    table{width:100%;border-collapse:collapse;margin:16px 0}
-    td,th{border:1px solid ButtonBorder;padding:8px;text-align:left}
-    .total{font-size:20px;font-weight:700;text-align:right;margin-top:24px}
-  </style>
-</head>
-<body>
-  <h1>${escapeHtml(t("quotations.export.title"))}</h1>
-  <p>${escapeHtml(t("quotations.columns.number"))}: ${escapeHtml(
-    quotation.quotation_number,
-  )}</p>
-  <p>${escapeHtml(t("quotations.columns.customer"))}: ${escapeHtml(
-    customer?.name || "",
-  )}</p>
-  <p>${escapeHtml(t("quotations.columns.title"))}: ${escapeHtml(form.title)}</p>
-  <p>${escapeHtml(t("quotations.fields.productName"))}: ${escapeHtml(
-    form.product_name,
-  )}</p>
-  <p>${escapeHtml(t("quotations.fields.productSize"))}: ${escapeHtml(
-    form.product_size,
-  )}</p>
-  <p>${escapeHtml(t("quotations.fields.productWeight"))}: ${escapeHtml(
-    form.product_weight ?? "",
-  )}</p>
-  <p>${escapeHtml(t("quotations.fields.runnerType"))}: ${escapeHtml(
-    form.runner_type,
-  )}</p>
-  <p>${escapeHtml(t("quotations.fields.machineTonnage"))}: ${escapeHtml(
-    form.machine_tonnage,
-  )}</p>
-  <table><tbody>${fields}</tbody></table>
-  <table>
-    <thead><tr><th>${escapeHtml(t("quotations.items.category"))}</th><th>${escapeHtml(
-      t("quotations.items.name"),
-    )}</th><th>${escapeHtml(t("quotations.items.quantity"))}</th><th>${escapeHtml(
-      t("quotations.items.unit"),
-    )}</th><th>${escapeHtml(t("quotations.items.unitPrice"))}</th><th>${escapeHtml(
-      t("quotations.items.total"),
-    )}</th></tr></thead>
-    <tbody>${items}</tbody>
-  </table>
-  <p>${escapeHtml(form.terms_and_conditions).replace(/\n/g, "<br />")}</p>
-  <div class="total">${escapeHtml(t("quotations.workspace.total"))}: ${escapeHtml(
-    formatMoney(form.currency, total),
-  )}</div>
-</body>
-</html>`;
 }

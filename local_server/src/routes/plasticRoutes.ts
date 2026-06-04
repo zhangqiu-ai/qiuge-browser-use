@@ -48,6 +48,7 @@ export class PlasticRoutes {
       const params: PlasticQuery = {
         skip: req.query.skip ? parseInt(String(req.query.skip)) : undefined,
         limit: req.query.limit ? parseInt(String(req.query.limit)) : undefined,
+        search: (req.query.search as string) || undefined,
         material_code: (req.query.material_code as string) || undefined,
         material_name: (req.query.material_name as string) || undefined,
         plastic_type: (req.query.plastic_type as string) || undefined,

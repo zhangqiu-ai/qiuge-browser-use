@@ -120,12 +120,18 @@ test("default plastic mold template includes added processing and mold costs", (
     (field) => field.id === "wire_cut_rate",
   );
   assert.equal(wireCutRate?.label, "线切割加工单价");
+  assert.equal(wireCutRate?.amount_unit, "yuan");
   assert.equal(wireCutRate?.default_value, 80);
   const surfaceTreatment = defaultSchema.fields.find(
     (field) => field.id === "surface_treatment_cost",
   );
   assert.equal(surfaceTreatment?.label, "表面处理");
   assert.equal(surfaceTreatment?.group, "制造费用");
+  assert.equal(surfaceTreatment?.amount_unit, "thousand");
+  const moldBaseCost = defaultSchema.fields.find(
+    (field) => field.id === "mold_base_cost",
+  );
+  assert.equal(moldBaseCost?.amount_unit, "thousand");
 
   const materialFormula = defaultSchema.formulas.find(
     (formula) => formula.target_field_id === "material_subtotal",

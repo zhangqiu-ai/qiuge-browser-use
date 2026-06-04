@@ -65,3 +65,4 @@ data/
 !qiuge-helper-site/src/data/
 !qiuge-helper-site/src/data/**
 .alma-snapshots
+$CODEX_HOME/

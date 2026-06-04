@@ -1,4 +1,9 @@
 export type QuotationFieldValue = string | number | null;
+export type QuotationAmountUnit =
+  | "yuan"
+  | "hundred"
+  | "thousand"
+  | "ten_thousand";
 
 export interface QuotationTemplateFieldOption {
   label: string;
@@ -11,6 +16,7 @@ export interface QuotationTemplateField {
   type: "text" | "number" | "select" | "textarea" | "readonly";
   group?: string;
   unit?: string;
+  amount_unit?: QuotationAmountUnit;
   required?: boolean;
   default_value?: QuotationFieldValue;
   options?: QuotationTemplateFieldOption[];
@@ -49,6 +55,7 @@ export interface QuotationAttributes {
   template_version?: number;
   template_schema_snapshot?: QuotationTemplateSchema;
   field_values?: Record<string, QuotationFieldValue>;
+  field_value_units?: Record<string, QuotationAmountUnit>;
   calculated?: Record<string, number>;
   formula_errors?: string[];
   manual_total_override?: boolean;
