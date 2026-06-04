@@ -342,6 +342,18 @@ export const getQuickLinks = (): LinkCard[] => [
 
 export const getReleaseHighlights = () => [
   {
+    version: "0.3.37",
+    title: translate({
+      id: "site.release.v0337.title",
+      message: "报价图片导出上线，材料预制导入补齐",
+    }),
+    description: translate({
+      id: "site.release.v0337.description",
+      message:
+        "报价页新增可复制的图片版式编辑器，塑料和钢料管理切到轻量管理页，并支持常用材料预制导入。",
+    }),
+  },
+  {
     version: "0.3.36",
     title: translate({
       id: "site.release.v0336.title",
