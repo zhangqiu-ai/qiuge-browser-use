@@ -5,11 +5,15 @@
 
 .title-bar.title-bar--utility {
   justify-content: space-between !important;
-  padding-left: 12px !important;
+  padding-left: 10px !important;
 }
 
 .title-bar__leading {
   min-height: 34px;
+}
+
+.title-bar.title-bar--utility .title-bar__leading {
+  min-height: 30px;
 }
 
 .title-bar-navigation {
@@ -41,6 +45,12 @@
     border-color 0.2s ease,
     color 0.2s ease,
     opacity 0.2s ease;
+}
+
+.title-bar.title-bar--utility .title-bar-navigation__button {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
 }
 
 .title-bar-navigation__button:hover:not(:disabled) {

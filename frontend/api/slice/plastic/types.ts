@@ -37,6 +37,7 @@ export interface UpdatePlasticRequest extends Partial<CreatePlasticRequest> {
 export interface PlasticQuery {
   page?: number;
   size?: number;
+  search?: string;
   material_code?: string;
   material_name?: string;
   plastic_type?: string;

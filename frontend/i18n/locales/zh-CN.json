@@ -2202,6 +2202,56 @@
     "export": {
       "title": "报价单",
       "summary": "概要"
+    },
+    "exportDesigner": {
+      "title": "报价图片",
+      "subtitle": "把产品图片、基础信息和价格组合成一张可复制的精美报价图。",
+      "emptyImage": "选择或上传产品图片",
+      "emptyInfo": "右侧信息列表为空，点击 + 添加要展示的字段。",
+      "actions": {
+        "imageLeft": "图片在左",
+        "imageRight": "图片在右",
+        "addInfo": "+ 添加信息",
+        "copyImage": "复制图片",
+        "fitImage": "适应图片",
+        "replaceImage": "更换图片"
+      },
+      "controls": {
+        "display": "显示设置",
+        "background": "背景",
+        "title": "标题",
+        "labels": "标签",
+        "watermark": "水印"
+      },
+      "background": {
+        "clean": "纯净白",
+        "soft": "柔和灰",
+        "dark": "深色商务"
+      },
+      "drawer": {
+        "title": "选择信息",
+        "subtitle": "勾选字段后会实时出现在预览图上。",
+        "images": "图片附件",
+        "noImages": "暂无图片附件，可从工具条上传临时图片。"
+      },
+      "groups": {
+        "quotation": "报价信息",
+        "price": "价格信息",
+        "product": "产品信息",
+        "mold": "模具信息",
+        "terms": "备注条款"
+      },
+      "presets": {
+        "product": "产品信息",
+        "price": "价格信息",
+        "quotation": "报价信息",
+        "mold": "模具信息"
+      },
+      "status": {
+        "imageFailed": "图片加载失败",
+        "copied": "图片已复制到剪贴板",
+        "downloaded": "剪贴板不可用，已下载 PNG"
+      }
     }
   },
   "common": {
@@ -2289,9 +2339,11 @@
       "customerName": "客户名称",
       "materialCode": "材料编码",
       "materialName": "材料名称",
+      "plasticType": "塑料类型",
       "steelType": "钢材类型",
       "materialStandard": "材质标准",
       "surfaceTreatment": "表面处理",
+      "color": "颜色",
       "density": "密度",
       "unitPrice": "单价",
       "supplier": "供应商",
@@ -2428,6 +2480,47 @@
     "deleteTitle": "确定要删除此客户吗？",
     "deleteContent": "此操作无法撤销。"
   },
+  "materials": {
+    "pricePlaceholder": "按供应商报价维护",
+    "filters": {
+      "action": "筛选",
+      "allStatuses": "全部状态",
+      "allSteelTypes": "全部钢材类型"
+    },
+    "import": {
+      "action": "导入预制",
+      "confirm": "确认导入",
+      "plasticTitle": "导入预制塑料",
+      "steelTitle": "导入预制钢料",
+      "total": "预制总数",
+      "toCreate": "将新增",
+      "toSkip": "将跳过",
+      "importStatus": "导入状态",
+      "skipExisting": "已存在，跳过",
+      "willCreate": "将新增",
+      "result": "导入完成：新增 {{created}}，跳过 {{skipped}}，失败 {{failed}}"
+    }
+  },
+  "plastics": {
+    "title": "塑料管理",
+    "searchPlaceholder": "搜索材料编码或名称",
+    "addPlastic": "添加塑料",
+    "editPlastic": "编辑塑料",
+    "deleteTitle": "确定要删除此塑料吗？",
+    "deleteContent": "此操作无法撤销。",
+    "selectPlasticType": "选择或输入塑料类型",
+    "selectStatus": "请选择状态",
+    "densityUnit": "密度 (g/cm³)",
+    "unitPriceUnit": "单价 (¥)",
+    "colorPlaceholder": "请输入颜色",
+    "messages": {
+      "created": "塑料已添加",
+      "updated": "塑料已更新",
+      "deleted": "塑料已删除",
+      "saveFailed": "保存塑料失败",
+      "deleteFailed": "删除塑料失败"
+    }
+  },
   "jobTasks": {
     "taskStatusUpdatedTo": "任务状态已更新为{status}",
     "actions": {
@@ -2504,7 +2597,14 @@
     "selectSupplier": "请选择供应商",
     "densityUnit": "密度 (g/cm³)",
     "unitPriceUnit": "单价 (¥)",
-    "surfaceTreatmentPlaceholder": "请输入表面处理方式"
+    "surfaceTreatmentPlaceholder": "请输入表面处理方式",
+    "messages": {
+      "created": "钢料已添加",
+      "updated": "钢料已更新",
+      "deleted": "钢料已删除",
+      "saveFailed": "保存钢料失败",
+      "deleteFailed": "删除钢料失败"
+    }
   },
   "backendCronTask": {
     "taskName": "任务名称",

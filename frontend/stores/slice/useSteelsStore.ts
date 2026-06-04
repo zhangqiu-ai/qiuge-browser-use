@@ -23,6 +23,7 @@ interface SteelsState {
     current: number;
     pageSize: number;
   };
+  queryParams: SteelQuery;
   steelTypes: string[];
   steelStatuses: SteelStatus[];
   suppliers: Supplier[];
@@ -52,6 +53,7 @@ export const useSteelsStore = create<SteelsState>()(
           current: 1,
           pageSize: 10,
         },
+        queryParams: {},
         steelTypes: [],
         steelStatuses: [],
         suppliers: [],
@@ -62,17 +64,30 @@ export const useSteelsStore = create<SteelsState>()(
           set({ isLoading: true, error: null });
           try {
             const { pagination } = get();
-            const queryParams: SteelQuery = {
-              skip: (pagination.current - 1) * pagination.pageSize,
-              limit: pagination.pageSize,
-              ...params,
-            };
+            const isOneOffRequest =
+              params?.skip !== undefined || params?.limit !== undefined;
+            const shouldResetPage = !isOneOffRequest && params !== undefined;
+            const pageForRequest = shouldResetPage ? 1 : pagination.current;
+            const mergedQueryParams = isOneOffRequest
+              ? params || {}
+              : { ...get().queryParams, ...params };
+            const queryParams: SteelQuery = isOneOffRequest
+              ? mergedQueryParams
+              : {
+                  ...mergedQueryParams,
+                  skip: (pageForRequest - 1) * pagination.pageSize,
+                  limit: pagination.pageSize,
+                };
 
             const response = await steelApi.listSteels(queryParams);
             set({
               steels: response.data,
+              queryParams: isOneOffRequest
+                ? get().queryParams
+                : mergedQueryParams,
               pagination: {
                 ...pagination,
+                current: pageForRequest,
                 total: response.count,
               },
               isLoading: false,

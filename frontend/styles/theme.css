@@ -2136,6 +2136,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 
 .theme-shell-panel.theme-shell-panel--sidebar {
   background-color: color-mix(in srgb, var(--surface-2) 34%, var(--surface-1));
+  border: none;
   border-color: transparent;
   box-shadow: inset -1px 0 0
     color-mix(in srgb, var(--border-default) 72%, transparent);
@@ -2961,8 +2962,8 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   align-items: center;
   gap: 8px;
   justify-content: space-between;
-  min-height: 52px;
-  height: 52px;
+  min-height: 42px;
+  height: 42px;
   padding-bottom: 0;
   border-bottom: 1px solid
     color-mix(in srgb, var(--border-default) 28%, transparent);
@@ -12930,8 +12931,8 @@ tr.is-missing .tools-proto-sync-file-name strong {
 
   .theme-shell-sidebar.is-collapsed .theme-shell-sidebar__toolbar {
     justify-content: center;
-    min-height: 52px;
-    height: 52px;
+    min-height: 42px;
+    height: 42px;
     padding-bottom: 0;
   }
 
@@ -13100,8 +13101,8 @@ tr.is-missing .tools-proto-sync-file-name strong {
   .theme-shell-sidebar.is-collapsed
   .theme-shell-sidebar__toolbar {
   justify-content: center;
-  min-height: 52px;
-  height: 52px;
+  min-height: 42px;
+  height: 42px;
   padding-bottom: 0;
 }
 

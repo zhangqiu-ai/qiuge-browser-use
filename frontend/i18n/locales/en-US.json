@@ -2202,6 +2202,56 @@
     "export": {
       "title": "Quotation",
       "summary": "Summary"
+    },
+    "exportDesigner": {
+      "title": "Quotation image",
+      "subtitle": "Compose product imagery, basic details, and pricing into a polished image ready to copy.",
+      "emptyImage": "Select or upload a product image",
+      "emptyInfo": "The information list is empty. Click + to add fields.",
+      "actions": {
+        "imageLeft": "Image left",
+        "imageRight": "Image right",
+        "addInfo": "+ Add info",
+        "copyImage": "Copy image",
+        "fitImage": "Fit image",
+        "replaceImage": "Replace image"
+      },
+      "controls": {
+        "display": "Display settings",
+        "background": "Background",
+        "title": "Title",
+        "labels": "Labels",
+        "watermark": "Watermark"
+      },
+      "background": {
+        "clean": "Clean white",
+        "soft": "Soft gray",
+        "dark": "Dark business"
+      },
+      "drawer": {
+        "title": "Choose info",
+        "subtitle": "Selected fields appear in the preview immediately.",
+        "images": "Image attachments",
+        "noImages": "No image attachments. Upload a temporary image from the toolbar."
+      },
+      "groups": {
+        "quotation": "Quotation",
+        "price": "Pricing",
+        "product": "Product",
+        "mold": "Mold",
+        "terms": "Notes & terms"
+      },
+      "presets": {
+        "product": "Product info",
+        "price": "Pricing info",
+        "quotation": "Quotation info",
+        "mold": "Mold info"
+      },
+      "status": {
+        "imageFailed": "Image failed to load",
+        "copied": "Image copied to clipboard",
+        "downloaded": "Clipboard unavailable; PNG downloaded"
+      }
     }
   },
   "common": {
@@ -2289,9 +2339,11 @@
       "customerName": "Customer Name",
       "materialCode": "Material Code",
       "materialName": "Material Name",
+      "plasticType": "Plastic Type",
       "steelType": "Steel Type",
       "materialStandard": "Material Standard",
       "surfaceTreatment": "Surface Treatment",
+      "color": "Color",
       "density": "Density",
       "unitPrice": "Unit Price",
       "supplier": "Supplier",
@@ -2428,6 +2480,47 @@
     "deleteTitle": "Delete this customer?",
     "deleteContent": "This action cannot be undone."
   },
+  "materials": {
+    "pricePlaceholder": "Maintain by supplier quote",
+    "filters": {
+      "action": "Filters",
+      "allStatuses": "All statuses",
+      "allSteelTypes": "All steel types"
+    },
+    "import": {
+      "action": "Import Presets",
+      "confirm": "Import",
+      "plasticTitle": "Import Preset Plastics",
+      "steelTitle": "Import Preset Steels",
+      "total": "Preset total",
+      "toCreate": "To create",
+      "toSkip": "To skip",
+      "importStatus": "Import Status",
+      "skipExisting": "Exists, skip",
+      "willCreate": "Will create",
+      "result": "Import complete: created {{created}}, skipped {{skipped}}, failed {{failed}}"
+    }
+  },
+  "plastics": {
+    "title": "Plastic Management",
+    "searchPlaceholder": "Search material code or name",
+    "addPlastic": "Add Plastic",
+    "editPlastic": "Edit Plastic",
+    "deleteTitle": "Delete this plastic?",
+    "deleteContent": "This action cannot be undone.",
+    "selectPlasticType": "Select or enter plastic type",
+    "selectStatus": "Select status",
+    "densityUnit": "Density (g/cm³)",
+    "unitPriceUnit": "Unit Price (¥)",
+    "colorPlaceholder": "Enter color",
+    "messages": {
+      "created": "Plastic added",
+      "updated": "Plastic updated",
+      "deleted": "Plastic deleted",
+      "saveFailed": "Failed to save plastic",
+      "deleteFailed": "Failed to delete plastic"
+    }
+  },
   "jobTasks": {
     "taskStatusUpdatedTo": "Task status updated to {status}",
     "actions": {
@@ -2504,7 +2597,14 @@
     "selectSupplier": "Select supplier",
     "densityUnit": "Density (g/cm³)",
     "unitPriceUnit": "Unit Price (¥)",
-    "surfaceTreatmentPlaceholder": "Enter surface treatment"
+    "surfaceTreatmentPlaceholder": "Enter surface treatment",
+    "messages": {
+      "created": "Steel added",
+      "updated": "Steel updated",
+      "deleted": "Steel deleted",
+      "saveFailed": "Failed to save steel",
+      "deleteFailed": "Failed to delete steel"
+    }
   },
   "scheduledTasks": "Scheduled Tasks",
   "searchTaskName": "Search task name",

@@ -40,6 +40,7 @@ export interface PlasticUpdate extends Partial<PlasticCreate> {
 export interface PlasticQuery {
   skip?: number;
   limit?: number;
+  search?: string;
   material_code?: string;
   material_name?: string;
   plastic_type?: string;

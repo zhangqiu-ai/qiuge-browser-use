@@ -21,6 +21,13 @@ export class PlasticService {
         where.is_active = true; // Default to active only
       }
 
+      if (params.search) {
+        where.OR = [
+          { material_code: { contains: params.search } },
+          { material_name: { contains: params.search } },
+        ];
+      }
+
       if (params.material_code) where.material_code = params.material_code;
       if (params.material_name)
         where.material_name = { contains: params.material_name };
