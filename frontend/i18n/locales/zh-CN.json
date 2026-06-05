@@ -2070,6 +2070,7 @@
       "items": "自定义费用",
       "terms": "条款",
       "attachments": "附件",
+      "imagesOrAttachments": "图片或附件",
       "history": "历史",
       "export": "导出",
       "templateApplied": "模板已应用：{{name}}",
@@ -2221,7 +2222,10 @@
         "background": "背景",
         "title": "标题",
         "labels": "标签",
-        "watermark": "水印"
+        "watermark": "水印",
+        "fontSize": "字体",
+        "smaller": "缩小",
+        "larger": "放大"
       },
       "background": {
         "clean": "纯净白",
@@ -2233,6 +2237,19 @@
         "subtitle": "勾选字段后会实时出现在预览图上。",
         "images": "图片附件",
         "noImages": "暂无图片附件，可从工具条上传临时图片。"
+      },
+      "imagePicker": {
+        "title": "选择图片",
+        "upload": "上传图片",
+        "empty": "暂无报价图片"
+      },
+      "preferences": {
+        "label": "偏好",
+        "save": "保存偏好",
+        "empty": "暂无偏好",
+        "defaultName": "偏好",
+        "apply": "应用",
+        "name": "偏好名称"
       },
       "groups": {
         "quotation": "报价信息",

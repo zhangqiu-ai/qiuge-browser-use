@@ -2070,6 +2070,7 @@
       "items": "Custom fees",
       "terms": "Terms",
       "attachments": "Attachments",
+      "imagesOrAttachments": "Images or attachments",
       "history": "History",
       "export": "Export",
       "templateApplied": "Template applied: {{name}}",
@@ -2221,7 +2222,10 @@
         "background": "Background",
         "title": "Title",
         "labels": "Labels",
-        "watermark": "Watermark"
+        "watermark": "Watermark",
+        "fontSize": "Text",
+        "smaller": "Smaller",
+        "larger": "Larger"
       },
       "background": {
         "clean": "Clean white",
@@ -2233,6 +2237,19 @@
         "subtitle": "Selected fields appear in the preview immediately.",
         "images": "Image attachments",
         "noImages": "No image attachments. Upload a temporary image from the toolbar."
+      },
+      "imagePicker": {
+        "title": "Choose image",
+        "upload": "Upload image",
+        "empty": "No quotation images"
+      },
+      "preferences": {
+        "label": "Preferences",
+        "save": "Save preference",
+        "empty": "No preferences yet",
+        "defaultName": "Preference",
+        "apply": "Apply",
+        "name": "Preference name"
       },
       "groups": {
         "quotation": "Quotation",
