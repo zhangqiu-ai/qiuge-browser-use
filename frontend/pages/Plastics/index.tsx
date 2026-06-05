@@ -73,7 +73,11 @@ const cleanPayload = (data: CreatePlasticRequest): CreatePlasticRequest => {
 };
 
 const isDuplicateMaterialCodeError = (error: unknown) =>
-  String((error as any)?.response?.data?.detail || (error as Error)?.message)
+  String(
+    (error as any)?.response?.data?.detail ||
+      (error as any)?.response?.data?.error ||
+      (error as Error)?.message,
+  )
     .toLowerCase()
     .includes(DUPLICATE_MATERIAL_CODE_MESSAGE);
 

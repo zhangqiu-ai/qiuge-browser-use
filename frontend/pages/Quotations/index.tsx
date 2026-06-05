@@ -94,7 +94,7 @@ interface QuotationFormState {
   gate_type: string;
   gate_count: number | null;
   hot_runner_type: string;
-  mold_cavity_count: number | null;
+  mold_cavity_count: string | null;
   project_owner: string;
   product_name: string;
   product_size: string;
@@ -735,6 +735,8 @@ const EXPORT_IMAGE_HEIGHT = 1000;
 const EXPORT_IMAGE_MIN_RATIO = 0.55;
 const EXPORT_IMAGE_MAX_RATIO = 0.82;
 const EXPORT_LAYOUT_VERSION = 2;
+const EXPORT_PREFERENCES_VERSION = 1;
+const EXPORT_PREFERENCES_STORAGE_KEY = "quotation-export-global-preferences:v1";
 
 type QuotationExportSide = "image-left" | "image-right";
 type QuotationExportBackground = "clean" | "soft" | "dark";
@@ -755,6 +757,7 @@ interface QuotationExportLayout {
   side: QuotationExportSide;
   imagePanelRatio: number;
   background: QuotationExportBackground;
+  fontScale: number;
   showLabels: boolean;
   showTitle: boolean;
   showWatermark: boolean;
@@ -765,6 +768,42 @@ interface QuotationExportLayout {
     | { type: "attachment"; id: string }
     | { type: "uploaded"; name: string }
     | null;
+}
+
+interface QuotationExportGlobalSettings {
+  side: QuotationExportSide;
+  background: QuotationExportBackground;
+  fontScale: number;
+  showLabels: boolean;
+  showTitle: boolean;
+  showWatermark: boolean;
+  selectedFieldIds: string[];
+}
+
+interface QuotationExportStoredLayout {
+  version: number;
+  imagePanelRatio: number;
+  drawerPosition: QuotationExportBlockPosition | null;
+  imageTransform: QuotationExportImageTransform;
+  imageSource:
+    | { type: "attachment"; id: string }
+    | { type: "uploaded"; name: string }
+    | null;
+}
+
+interface QuotationExportPreference {
+  id: string;
+  name: string;
+  settings: QuotationExportGlobalSettings;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface QuotationExportPreferencesState {
+  version: number;
+  activePreferenceId: string | null;
+  recentSettings: QuotationExportGlobalSettings;
+  preferences: QuotationExportPreference[];
 }
 
 interface QuotationExportField {
@@ -780,6 +819,7 @@ const createDefaultExportLayout = (): QuotationExportLayout => ({
   side: "image-left",
   imagePanelRatio: 0.72,
   background: "clean",
+  fontScale: 0.88,
   showLabels: true,
   showTitle: true,
   showWatermark: true,
@@ -789,8 +829,210 @@ const createDefaultExportLayout = (): QuotationExportLayout => ({
   imageSource: null,
 });
 
+const createDefaultExportGlobalSettings = (): QuotationExportGlobalSettings => {
+  const layout = createDefaultExportLayout();
+  return {
+    side: layout.side,
+    background: layout.background,
+    fontScale: layout.fontScale,
+    showLabels: layout.showLabels,
+    showTitle: layout.showTitle,
+    showWatermark: layout.showWatermark,
+    selectedFieldIds: layout.selectedFieldIds,
+  };
+};
+
+const createDefaultExportPreferencesState =
+  (): QuotationExportPreferencesState => ({
+    version: EXPORT_PREFERENCES_VERSION,
+    activePreferenceId: null,
+    recentSettings: createDefaultExportGlobalSettings(),
+    preferences: [],
+  });
+
+const isExportSide = (value: unknown): value is QuotationExportSide =>
+  value === "image-left" || value === "image-right";
+
+const isExportBackground = (
+  value: unknown,
+): value is QuotationExportBackground =>
+  value === "clean" || value === "soft" || value === "dark";
+
+const normalizeFieldIds = (value: unknown) =>
+  Array.isArray(value)
+    ? Array.from(
+        new Set(
+          value.filter((item): item is string => typeof item === "string"),
+        ),
+      )
+    : [];
+
 const clampNumber = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));
+
+const sanitizeExportGlobalSettings = (
+  value?: Partial<QuotationExportGlobalSettings> | null,
+): QuotationExportGlobalSettings => {
+  const defaults = createDefaultExportGlobalSettings();
+  return {
+    side: isExportSide(value?.side) ? value.side : defaults.side,
+    background: isExportBackground(value?.background)
+      ? value.background
+      : defaults.background,
+    fontScale: clampNumber(
+      Number(value?.fontScale ?? defaults.fontScale),
+      0.72,
+      1.18,
+    ),
+    showLabels:
+      typeof value?.showLabels === "boolean"
+        ? value.showLabels
+        : defaults.showLabels,
+    showTitle:
+      typeof value?.showTitle === "boolean"
+        ? value.showTitle
+        : defaults.showTitle,
+    showWatermark:
+      typeof value?.showWatermark === "boolean"
+        ? value.showWatermark
+        : defaults.showWatermark,
+    selectedFieldIds: normalizeFieldIds(value?.selectedFieldIds),
+  };
+};
+
+const sanitizeExportStoredLayout = (
+  value?: Partial<QuotationExportStoredLayout> | null,
+): QuotationExportStoredLayout => {
+  const defaults = createDefaultExportLayout();
+  const imageSource = value?.imageSource;
+  return {
+    version: EXPORT_LAYOUT_VERSION,
+    imagePanelRatio: clampNumber(
+      Number(value?.imagePanelRatio ?? defaults.imagePanelRatio),
+      EXPORT_IMAGE_MIN_RATIO,
+      EXPORT_IMAGE_MAX_RATIO,
+    ),
+    drawerPosition:
+      value?.drawerPosition &&
+      Number.isFinite(value.drawerPosition.x) &&
+      Number.isFinite(value.drawerPosition.y)
+        ? value.drawerPosition
+        : null,
+    imageTransform:
+      value?.imageTransform &&
+      Number.isFinite(value.imageTransform.x) &&
+      Number.isFinite(value.imageTransform.y) &&
+      Number.isFinite(value.imageTransform.scale)
+        ? {
+            x: value.imageTransform.x,
+            y: value.imageTransform.y,
+            scale: clampNumber(value.imageTransform.scale, 0.08, 8),
+          }
+        : defaults.imageTransform,
+    imageSource:
+      imageSource?.type === "attachment" && typeof imageSource.id === "string"
+        ? imageSource
+        : imageSource?.type === "uploaded" &&
+            typeof imageSource.name === "string"
+          ? imageSource
+          : null,
+  };
+};
+
+const getExportGlobalSettingsFromLayout = (
+  layout: QuotationExportLayout,
+): QuotationExportGlobalSettings => ({
+  side: layout.side,
+  background: layout.background,
+  fontScale: layout.fontScale,
+  showLabels: layout.showLabels,
+  showTitle: layout.showTitle,
+  showWatermark: layout.showWatermark,
+  selectedFieldIds: normalizeFieldIds(layout.selectedFieldIds),
+});
+
+const getExportStoredLayoutFromLayout = (
+  layout: QuotationExportLayout,
+): QuotationExportStoredLayout => ({
+  version: EXPORT_LAYOUT_VERSION,
+  imagePanelRatio: layout.imagePanelRatio,
+  drawerPosition: layout.drawerPosition,
+  imageTransform: layout.imageTransform,
+  imageSource: layout.imageSource,
+});
+
+const applyExportGlobalSettings = (
+  layout: QuotationExportLayout,
+  settings: QuotationExportGlobalSettings,
+): QuotationExportLayout => ({
+  ...layout,
+  ...settings,
+});
+
+const createExportLayoutFromStorage = (
+  globalSettings: QuotationExportGlobalSettings,
+  storedLayout?: QuotationExportStoredLayout | null,
+): QuotationExportLayout => ({
+  ...createDefaultExportLayout(),
+  ...globalSettings,
+  ...(storedLayout || {}),
+  version: EXPORT_LAYOUT_VERSION,
+});
+
+const areExportGlobalSettingsEqual = (
+  first: QuotationExportGlobalSettings,
+  second: QuotationExportGlobalSettings,
+) => JSON.stringify(first) === JSON.stringify(second);
+
+const readExportPreferencesState = (): QuotationExportPreferencesState => {
+  if (typeof window === "undefined") {
+    return createDefaultExportPreferencesState();
+  }
+  try {
+    const raw = window.localStorage.getItem(EXPORT_PREFERENCES_STORAGE_KEY);
+    if (!raw) return createDefaultExportPreferencesState();
+    const parsed = JSON.parse(raw) as Partial<QuotationExportPreferencesState>;
+    if (parsed.version !== EXPORT_PREFERENCES_VERSION) {
+      return createDefaultExportPreferencesState();
+    }
+    const preferences = Array.isArray(parsed.preferences)
+      ? parsed.preferences
+          .filter(
+            (item): item is QuotationExportPreference =>
+              Boolean(item) &&
+              typeof item.id === "string" &&
+              typeof item.name === "string",
+          )
+          .map((item) => ({
+            ...item,
+            settings: sanitizeExportGlobalSettings(item.settings),
+          }))
+      : [];
+    return {
+      version: EXPORT_PREFERENCES_VERSION,
+      activePreferenceId:
+        typeof parsed.activePreferenceId === "string"
+          ? parsed.activePreferenceId
+          : null,
+      recentSettings: sanitizeExportGlobalSettings(parsed.recentSettings),
+      preferences,
+    };
+  } catch {
+    return createDefaultExportPreferencesState();
+  }
+};
+
+const createLocalId = (prefix: string) =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+
+const sortImageAttachmentsByRecent = (attachments: QuotationAttachment[]) =>
+  [...attachments].sort(
+    (first, second) =>
+      new Date(second.uploaded_at || 0).getTime() -
+      new Date(first.uploaded_at || 0).getTime(),
+  );
 
 const moveArrayItem = <T,>(items: T[], item: T, targetIndex: number) => {
   const currentIndex = items.indexOf(item);
@@ -841,7 +1083,7 @@ const readBasicInfo = (attributes?: QuotationAttributes) => {
   const value = attributes?.basic_info;
   return value && typeof value === "object"
     ? (value as Partial<{
-        mold_cavity_count: number | null;
+        mold_cavity_count: string | number | null;
         project_owner: string;
         product_name: string;
         product_size: string;
@@ -1044,6 +1286,15 @@ export const Quotations = memo(() => {
       },
     ],
     [t],
+  );
+
+  const currencyOptions = useMemo(
+    () =>
+      ["CNY", "USD", "EUR", "JPY", "HKD"].map((value) => ({
+        value,
+        label: value,
+      })),
+    [],
   );
 
   const machineTonnageOptions = useMemo(
@@ -1387,7 +1638,10 @@ export const Quotations = memo(() => {
         gate_type: quotation.gate_type || "",
         gate_count: quotation.gate_count ?? null,
         hot_runner_type: quotation.hot_runner_type || "",
-        mold_cavity_count: basicInfo.mold_cavity_count ?? null,
+        mold_cavity_count:
+          basicInfo.mold_cavity_count == null
+            ? null
+            : String(basicInfo.mold_cavity_count),
         project_owner: basicInfo.project_owner || "",
         product_name: basicInfo.product_name || "",
         product_size: basicInfo.product_size || "",
@@ -1824,16 +2078,11 @@ export const Quotations = memo(() => {
         formState.field_value_units[field.id] || getDefaultAmountUnit(field);
       const displayValue = getDisplayAmountValue(value, amountUnit);
       const setAmountUnit = (nextUnit: QuotationAmountUnit) => {
-        const nextDisplayValue = getDisplayAmountValue(value, amountUnit);
         setFormState((current) => ({
           ...current,
           field_value_units: {
             ...current.field_value_units,
             [field.id]: nextUnit,
-          },
-          field_values: {
-            ...current.field_values,
-            [field.id]: getStoredAmountValue(nextDisplayValue, nextUnit),
           },
         }));
       };
@@ -2276,16 +2525,13 @@ export const Quotations = memo(() => {
                         <span className="quotation-basic-field__label">
                           {t("quotations.fields.currency")}
                         </span>
-                        <UiSelect
+                        <UiAutocomplete
                           value={formState.currency}
                           onChange={(value) => updateForm("currency", value)}
                           placeholder={t("quotations.fields.currency")}
                           isDisabled={workspaceMode === "view"}
                           ariaLabel={t("quotations.fields.currency")}
-                          options={["CNY", "USD", "EUR"].map((value) => ({
-                            value,
-                            label: value,
-                          }))}
+                          options={currencyOptions}
                         />
                       </label>
                     </div>
@@ -2386,7 +2632,7 @@ export const Quotations = memo(() => {
                         <span className="quotation-basic-field__label">
                           {t("quotations.fields.moldType")}
                         </span>
-                        <UiSelect
+                        <UiAutocomplete
                           value={formState.quotation_type}
                           onChange={(value) =>
                             updateForm("quotation_type", value)
@@ -2401,7 +2647,7 @@ export const Quotations = memo(() => {
                         <span className="quotation-basic-field__label">
                           {t("quotations.fields.plastic")}
                         </span>
-                        <UiSelect
+                        <UiAutocomplete
                           value={formState.plastic_type}
                           onChange={(value) =>
                             updateForm("plastic_type", value)
@@ -2416,7 +2662,7 @@ export const Quotations = memo(() => {
                         <span className="quotation-basic-field__label">
                           {t("quotations.fields.steel")}
                         </span>
-                        <UiSelect
+                        <UiAutocomplete
                           value={formState.steel_type}
                           onChange={(value) => updateForm("steel_type", value)}
                           placeholder={t("quotations.placeholders.steel")}
@@ -2430,7 +2676,6 @@ export const Quotations = memo(() => {
                           {t("quotations.fields.moldCavities")}
                         </span>
                         <UiInput
-                          type="number"
                           value={
                             formState.mold_cavity_count == null
                               ? ""
@@ -2439,7 +2684,7 @@ export const Quotations = memo(() => {
                           onValueChange={(value) =>
                             updateForm(
                               "mold_cavity_count",
-                              value ? Number(value) : null,
+                              value.trim() ? value : null,
                             )
                           }
                           placeholder={t(
@@ -2518,7 +2763,9 @@ export const Quotations = memo(() => {
                   <div className="quotation-section-toolbar">
                     <strong className="quotation-section-title">
                       <PaperClipOutlined aria-hidden="true" />
-                      <span>{t("quotations.workspace.attachments")}</span>
+                      <span>
+                        {t("quotations.workspace.imagesOrAttachments")}
+                      </span>
                     </strong>
                     {workspaceMode !== "view" ? (
                       <UiButton onPress={() => fileInputRef.current?.click()}>
@@ -2982,6 +3229,9 @@ export const Quotations = memo(() => {
                   total={calculation?.total ?? formState.total}
                   calculated={calculation?.attributes?.calculated || {}}
                   getCalculatedLabel={getCalculatedLabel}
+                  onUploadImage={async (file) => {
+                    await uploadSelectedFiles([file]);
+                  }}
                   t={t}
                 />
               </Tab>
@@ -3207,6 +3457,7 @@ function QuotationExportImageDesigner({
   total,
   calculated,
   getCalculatedLabel,
+  onUploadImage,
   t,
 }: {
   quotation: Quotation | null;
@@ -3215,6 +3466,7 @@ function QuotationExportImageDesigner({
   total: number;
   calculated: Record<string, number>;
   getCalculatedLabel: (key: string) => string;
+  onUploadImage: (file: File) => Promise<void>;
   t: (key: string) => string;
 }) {
   const stageRef = useRef<Konva.Stage | null>(null);
@@ -3222,9 +3474,12 @@ function QuotationExportImageDesigner({
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const drawerRef = useRef<HTMLElement | null>(null);
   const settingsRef = useRef<HTMLDivElement | null>(null);
+  const preferencesRef = useRef<HTMLDivElement | null>(null);
+  const imagePickerRef = useRef<HTMLDivElement | null>(null);
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
   const objectUrlRef = useRef<string | null>(null);
   const loadedImageSourceRef = useRef<string | null>(null);
+  const pendingUploadedAttachmentRef = useRef(false);
   const dragRef = useRef<{
     type: "image" | "divider";
     startX: number;
@@ -3232,6 +3487,7 @@ function QuotationExportImageDesigner({
     startRatio?: number;
     startTransform?: QuotationExportImageTransform;
   } | null>(null);
+  const lastMiddleClickAtRef = useRef(0);
   const drawerDragRef = useRef<{
     startX: number;
     startY: number;
@@ -3243,6 +3499,8 @@ function QuotationExportImageDesigner({
     drawerHeight: number;
     raf: number | null;
   } | null>(null);
+  const hydratedStorageKeyRef = useRef<string | null>(null);
+  const skipNextLayoutPersistRef = useRef(false);
   const [layout, setLayout] = useState<QuotationExportLayout>(
     createDefaultExportLayout,
   );
@@ -3252,7 +3510,14 @@ function QuotationExportImageDesigner({
   );
   const [isDrawerOpen, setDrawerOpen] = useState(false);
   const [isSettingsOpen, setSettingsOpen] = useState(false);
+  const [isPreferencesOpen, setPreferencesOpen] = useState(false);
+  const [isImagePickerOpen, setImagePickerOpen] = useState(false);
   const [hoverDivider, setHoverDivider] = useState(false);
+  const [activeFieldGroup, setActiveFieldGroup] = useState<string | null>(null);
+  const [preferencesState, setPreferencesState] = useState(
+    readExportPreferencesState,
+  );
+  const preferencesStateRef = useRef(preferencesState);
 
   const attachments = useMemo(
     () => quotation?.attributes?.attachments?.filter(isImageAttachment) || [],
@@ -3415,42 +3680,37 @@ function QuotationExportImageDesigner({
     [fieldOptions, layout.selectedFieldIds],
   );
 
-  const presetGroups = useMemo(
+  const fieldGroups = useMemo(
     () => [
       {
         key: "product",
         label: t("quotations.exportDesigner.presets.product"),
-        fields: [
-          "product_name",
-          "product_size",
-          "product_weight",
-          "runner_type",
-          "machine_tonnage",
-        ],
+        group: t("quotations.exportDesigner.groups.product"),
       },
       {
         key: "price",
         label: t("quotations.exportDesigner.presets.price"),
-        fields: [
-          "total",
-          "calculated:before_tax_total",
-          "calculated:tax_amount",
-          "calculated:profit_amount",
-          "custom_subtotal",
-        ],
+        group: t("quotations.exportDesigner.groups.price"),
       },
       {
         key: "quotation",
         label: t("quotations.exportDesigner.presets.quotation"),
-        fields: ["title", "quotation_number", "customer", "delivery_date"],
+        group: t("quotations.exportDesigner.groups.quotation"),
       },
       {
         key: "mold",
         label: t("quotations.exportDesigner.presets.mold"),
-        fields: ["mold_type", "plastic_type", "steel_type", "mold_cavities"],
+        group: t("quotations.exportDesigner.groups.mold"),
       },
     ],
     [t],
+  );
+  const visibleFieldOptions = useMemo(
+    () =>
+      activeFieldGroup
+        ? fieldOptions.filter((field) => field.group === activeFieldGroup)
+        : fieldOptions,
+    [activeFieldGroup, fieldOptions],
   );
 
   const previewScale = Math.max(
@@ -3472,6 +3732,12 @@ function QuotationExportImageDesigner({
     width: imagePanelWidth,
     height: EXPORT_IMAGE_HEIGHT,
   };
+  const {
+    x: imageAreaX,
+    y: imageAreaY,
+    width: imageAreaWidth,
+    height: imageAreaHeight,
+  } = imageArea;
   const infoArea = {
     x: layout.side === "image-left" ? imagePanelWidth : 0,
     y: 0,
@@ -3486,6 +3752,33 @@ function QuotationExportImageDesigner({
     infoArea.y +
     emptyInfoTopOffset +
     Math.max(0, (infoArea.height - emptyInfoTopOffset - emptyInfoHeight) / 2);
+  const infoFontScale = clampNumber(
+    Number(layout.fontScale ?? 0.88),
+    0.72,
+    1.18,
+  );
+  const infoBlockStartY = layout.showTitle ? 136 : 36;
+  const infoBlockMinY = layout.showTitle ? 112 : 28;
+  const getInfoBlockHeight = useCallback(
+    (field: QuotationExportField) => {
+      const baseHeight = field.id === "notes" || field.id === "terms" ? 86 : 56;
+      return Math.round(
+        baseHeight * infoFontScale + (layout.showLabels ? 6 : 0),
+      );
+    },
+    [infoFontScale, layout.showLabels],
+  );
+  const infoBlockGap = Math.round(8 + infoFontScale * 6);
+  const getInfoBlockY = useCallback(
+    (fields: QuotationExportField[], index: number) =>
+      fields
+        .slice(0, index)
+        .reduce(
+          (offset, item) => offset + getInfoBlockHeight(item) + infoBlockGap,
+          infoBlockStartY,
+        ),
+    [getInfoBlockHeight, infoBlockGap, infoBlockStartY],
+  );
 
   const getImageAreaForRatio = useCallback(
     (side: QuotationExportSide, ratio: number) => {
@@ -3495,6 +3788,24 @@ function QuotationExportImageDesigner({
         y: 0,
         width,
         height: EXPORT_IMAGE_HEIGHT,
+      };
+    },
+    [],
+  );
+
+  const fitImageToArea = useCallback(
+    (
+      image: HTMLImageElement,
+      area: { x: number; y: number; width: number; height: number },
+    ): QuotationExportImageTransform => {
+      const scale = Math.min(
+        area.width / image.naturalWidth,
+        area.height / image.naturalHeight,
+      );
+      return {
+        scale,
+        x: area.x + (area.width - image.naturalWidth * scale) / 2,
+        y: area.y + (area.height - image.naturalHeight * scale) / 2,
       };
     },
     [],
@@ -3532,20 +3843,17 @@ function QuotationExportImageDesigner({
 
   const fitImage = useCallback(
     (image: HTMLImageElement) => {
-      const scale = Math.min(
-        imageArea.width / image.naturalWidth,
-        imageArea.height / image.naturalHeight,
-      );
       setLayout((current) => ({
         ...current,
-        imageTransform: {
-          scale,
-          x: imageArea.x + (imageArea.width - image.naturalWidth * scale) / 2,
-          y: imageArea.y + (imageArea.height - image.naturalHeight * scale) / 2,
-        },
+        imageTransform: fitImageToArea(image, {
+          x: imageAreaX,
+          y: imageAreaY,
+          width: imageAreaWidth,
+          height: imageAreaHeight,
+        }),
       }));
     },
-    [imageArea.height, imageArea.width, imageArea.x, imageArea.y],
+    [fitImageToArea, imageAreaHeight, imageAreaWidth, imageAreaX, imageAreaY],
   );
 
   const loadImageFromBlob = useCallback(
@@ -3598,34 +3906,87 @@ function QuotationExportImageDesigner({
   }, []);
 
   useEffect(() => {
+    preferencesStateRef.current = preferencesState;
+  }, [preferencesState]);
+
+  useEffect(() => {
+    skipNextLayoutPersistRef.current = true;
+    const recentSettings = preferencesStateRef.current.recentSettings;
     try {
       const raw = localStorage.getItem(storageKey);
       if (!raw) {
-        setLayout(createDefaultExportLayout());
+        setLayout(createExportLayoutFromStorage(recentSettings));
+        hydratedStorageKeyRef.current = storageKey;
         return;
       }
-      const parsed = JSON.parse(raw) as Partial<QuotationExportLayout>;
+      const parsed = JSON.parse(raw) as Partial<QuotationExportStoredLayout>;
       if (parsed.version !== EXPORT_LAYOUT_VERSION) {
-        setLayout(createDefaultExportLayout());
+        setLayout(createExportLayoutFromStorage(recentSettings));
+        hydratedStorageKeyRef.current = storageKey;
         return;
       }
-      setLayout({
-        ...createDefaultExportLayout(),
-        ...parsed,
-        imagePanelRatio: clampNumber(
-          Number(parsed.imagePanelRatio ?? 0.72),
-          EXPORT_IMAGE_MIN_RATIO,
-          EXPORT_IMAGE_MAX_RATIO,
+      setLayout(
+        createExportLayoutFromStorage(
+          recentSettings,
+          sanitizeExportStoredLayout(parsed),
         ),
-      });
+      );
+      hydratedStorageKeyRef.current = storageKey;
     } catch {
-      setLayout(createDefaultExportLayout());
+      setLayout(createExportLayoutFromStorage(recentSettings));
+      hydratedStorageKeyRef.current = storageKey;
     }
   }, [storageKey]);
 
   useEffect(() => {
-    localStorage.setItem(storageKey, JSON.stringify(layout));
+    if (hydratedStorageKeyRef.current !== storageKey) return;
+    if (skipNextLayoutPersistRef.current) {
+      skipNextLayoutPersistRef.current = false;
+      return;
+    }
+    localStorage.setItem(
+      storageKey,
+      JSON.stringify(getExportStoredLayoutFromLayout(layout)),
+    );
   }, [layout, storageKey]);
+
+  useEffect(() => {
+    if (hydratedStorageKeyRef.current !== storageKey) return;
+    const nextSettings: QuotationExportGlobalSettings = {
+      side: layout.side,
+      background: layout.background,
+      fontScale: layout.fontScale,
+      showLabels: layout.showLabels,
+      showTitle: layout.showTitle,
+      showWatermark: layout.showWatermark,
+      selectedFieldIds: normalizeFieldIds(layout.selectedFieldIds),
+    };
+    setPreferencesState((current) => {
+      if (areExportGlobalSettingsEqual(current.recentSettings, nextSettings)) {
+        return current;
+      }
+      return {
+        ...current,
+        recentSettings: nextSettings,
+      };
+    });
+  }, [
+    layout.background,
+    layout.fontScale,
+    layout.selectedFieldIds,
+    layout.showLabels,
+    layout.showTitle,
+    layout.showWatermark,
+    layout.side,
+    storageKey,
+  ]);
+
+  useEffect(() => {
+    localStorage.setItem(
+      EXPORT_PREFERENCES_STORAGE_KEY,
+      JSON.stringify(preferencesState),
+    );
+  }, [preferencesState]);
 
   const getClampedDrawerPosition = useCallback(
     (
@@ -3713,6 +4074,40 @@ function QuotationExportImageDesigner({
   }, [isSettingsOpen]);
 
   useEffect(() => {
+    if (!isPreferencesOpen) return undefined;
+    const closePreferences = (event: PointerEvent) => {
+      if (preferencesRef.current?.contains(event.target as Node)) return;
+      setPreferencesOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPreferencesOpen(false);
+    };
+    window.addEventListener("pointerdown", closePreferences);
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      window.removeEventListener("pointerdown", closePreferences);
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [isPreferencesOpen]);
+
+  useEffect(() => {
+    if (!isImagePickerOpen) return undefined;
+    const closePicker = (event: PointerEvent) => {
+      if (imagePickerRef.current?.contains(event.target as Node)) return;
+      setImagePickerOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setImagePickerOpen(false);
+    };
+    window.addEventListener("pointerdown", closePicker);
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      window.removeEventListener("pointerdown", closePicker);
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [isImagePickerOpen]);
+
+  useEffect(() => {
     const handlePointerMove = (event: PointerEvent) => {
       const dragState = drawerDragRef.current;
       const drawer = drawerRef.current;
@@ -3756,6 +4151,14 @@ function QuotationExportImageDesigner({
   }, [getClampedDrawerPosition]);
 
   useEffect(() => {
+    if (pendingUploadedAttachmentRef.current && attachments.length) {
+      const latestAttachment = sortImageAttachmentsByRecent(attachments)[0];
+      if (latestAttachment) {
+        pendingUploadedAttachmentRef.current = false;
+        void loadAttachmentImage(latestAttachment);
+        return;
+      }
+    }
     const source = layout.imageSource;
     if (source?.type === "attachment") {
       const attachment = attachments.find((item) => item.id === source.id);
@@ -3786,10 +4189,6 @@ function QuotationExportImageDesigner({
     }));
   };
 
-  const addPreset = (fields: string[]) => {
-    updateSelectedFields([...layout.selectedFieldIds, ...fields]);
-  };
-
   const toggleField = (fieldId: string) => {
     const exists = layout.selectedFieldIds.includes(fieldId);
     updateSelectedFields(
@@ -3799,13 +4198,88 @@ function QuotationExportImageDesigner({
     );
   };
 
-  const handleUploadImage = (file?: File) => {
+  const openImageSelectionOrUpload = () => {
+    if (attachments.length) {
+      setImagePickerOpen(true);
+      return;
+    }
+    uploadInputRef.current?.click();
+  };
+
+  const chooseAttachmentImage = (attachment: QuotationAttachment) => {
+    setImagePickerOpen(false);
+    void loadAttachmentImage(attachment);
+  };
+
+  const handleUploadImage = async (file?: File) => {
     if (!file) return;
     loadedImageSourceRef.current = `uploaded:${file.name}:${file.lastModified}`;
     loadImageFromBlob(file, true);
     setLayout((current) => ({
       ...current,
       imageSource: { type: "uploaded", name: file.name },
+    }));
+    pendingUploadedAttachmentRef.current = Boolean(quotation);
+    try {
+      await onUploadImage(file);
+    } catch {
+      pendingUploadedAttachmentRef.current = false;
+      uiToast.error(t("quotations.exportDesigner.status.imageFailed"));
+    }
+  };
+
+  const savePreference = () => {
+    const now = new Date().toISOString();
+    const nextPreference: QuotationExportPreference = {
+      id: createLocalId("quotation-export-preference"),
+      name: `${t("quotations.exportDesigner.preferences.defaultName")} ${
+        preferencesState.preferences.length + 1
+      }`,
+      settings: getExportGlobalSettingsFromLayout(layout),
+      createdAt: now,
+      updatedAt: now,
+    };
+    setPreferencesState((current) => ({
+      ...current,
+      activePreferenceId: nextPreference.id,
+      recentSettings: nextPreference.settings,
+      preferences: [...current.preferences, nextPreference],
+    }));
+  };
+
+  const applyPreference = (preference: QuotationExportPreference) => {
+    const settings = sanitizeExportGlobalSettings(preference.settings);
+    setLayout((current) => applyExportGlobalSettings(current, settings));
+    setPreferencesState((current) => ({
+      ...current,
+      activePreferenceId: preference.id,
+      recentSettings: settings,
+    }));
+    setPreferencesOpen(false);
+  };
+
+  const renamePreference = (preferenceId: string, name: string) => {
+    const updatedAt = new Date().toISOString();
+    setPreferencesState((current) => ({
+      ...current,
+      preferences: current.preferences.map((preference) =>
+        preference.id === preferenceId
+          ? { ...preference, name, updatedAt }
+          : preference,
+      ),
+    }));
+  };
+
+  const deletePreference = (preferenceId: string) => {
+    setPreferencesState((current) => ({
+      ...current,
+      activePreferenceId:
+        current.activePreferenceId === preferenceId
+          ? null
+          : current.activePreferenceId,
+      preferences: current.preferences.filter(
+        (preference) => preference.id !== preferenceId,
+      ),
     }));
   };
 
@@ -3889,6 +4363,14 @@ function QuotationExportImageDesigner({
     const point = getPointer(stage);
     if (!point || !isInsideImageArea(point)) return;
     event.evt.preventDefault();
+    const clickAt = window.performance.now();
+    if (imageElement && clickAt - lastMiddleClickAtRef.current < 360) {
+      lastMiddleClickAtRef.current = 0;
+      fitImage(imageElement);
+      dragRef.current = null;
+      return;
+    }
+    lastMiddleClickAtRef.current = clickAt;
     dragRef.current = {
       type: "image",
       startX: point.x,
@@ -3950,9 +4432,18 @@ function QuotationExportImageDesigner({
   ) => {
     const width = Math.max(260, area.width - 112);
     const defaultX = area.x + 56;
-    const defaultY = area.y + 150 + index * 86;
-    const valueFont = field.emphasis === "money" ? 38 : 30;
-    const blockHeight = field.id === "notes" || field.id === "terms" ? 108 : 74;
+    const defaultY = area.y + getInfoBlockY(selectedFields, index);
+    const horizontalPadding = Math.round(22 * infoFontScale);
+    const labelFont = Math.round(16 * infoFontScale);
+    const valueFont = Math.round(
+      (field.emphasis === "money" ? 32 : 25) * infoFontScale,
+    );
+    const labelY = Math.round(10 * infoFontScale);
+    const valueY = layout.showLabels
+      ? Math.round(28 * infoFontScale)
+      : Math.round(15 * infoFontScale);
+    const blockHeight = getInfoBlockHeight(field);
+    const cornerRadius = Math.round(15 * infoFontScale);
     return (
       <Group
         key={field.id}
@@ -3962,7 +4453,7 @@ function QuotationExportImageDesigner({
         dragBoundFunc={(pos) => {
           const nextY = clampNumber(
             pos.y / previewScale,
-            area.y + 120,
+            area.y + infoBlockMinY,
             area.y + area.height - blockHeight - 54,
           );
           return { x: defaultX * previewScale, y: nextY * previewScale };
@@ -3973,9 +4464,8 @@ function QuotationExportImageDesigner({
             id: item.id,
             center:
               area.y +
-              150 +
-              itemIndex * 86 +
-              (item.id === "notes" || item.id === "terms" ? 108 : 74) / 2,
+              getInfoBlockY(selectedFields, itemIndex) +
+              getInfoBlockHeight(item) / 2,
           }));
           const targetIndex = centers.findIndex(
             (item) => item.center > draggedCenter,
@@ -4000,7 +4490,7 @@ function QuotationExportImageDesigner({
         <Rect
           width={width}
           height={blockHeight}
-          cornerRadius={22}
+          cornerRadius={cornerRadius}
           fill={palette.panel}
           opacity={layout.background === "dark" ? 0.12 : 0.86}
           stroke={palette.line}
@@ -4008,21 +4498,21 @@ function QuotationExportImageDesigner({
         />
         {layout.showLabels ? (
           <Text
-            x={28}
-            y={16}
+            x={horizontalPadding}
+            y={labelY}
             text={field.label}
-            width={width - 56}
+            width={width - horizontalPadding * 2}
             fill={palette.secondary}
-            fontSize={20}
+            fontSize={labelFont}
             fontStyle="600"
           />
         ) : null}
         <Text
-          x={28}
-          y={layout.showLabels ? 42 : 24}
+          x={horizontalPadding}
+          y={valueY}
           text={field.value}
-          width={width - 56}
-          height={blockHeight - (layout.showLabels ? 48 : 28)}
+          width={width - horizontalPadding * 2}
+          height={blockHeight - valueY - Math.round(8 * infoFontScale)}
           fill={field.emphasis ? palette.primary : palette.primary}
           fontSize={valueFont}
           fontStyle={field.emphasis ? "700" : "600"}
@@ -4118,41 +4608,199 @@ function QuotationExportImageDesigner({
                   />
                   {t("quotations.exportDesigner.controls.watermark")}
                 </label>
+                <div className="quotation-export-designer__font-controls">
+                  <span>
+                    {t("quotations.exportDesigner.controls.fontSize")}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={t("quotations.exportDesigner.controls.smaller")}
+                    disabled={infoFontScale <= 0.72}
+                    onClick={() =>
+                      setLayout((current) => ({
+                        ...current,
+                        fontScale: clampNumber(
+                          Number(current.fontScale ?? 0.88) - 0.08,
+                          0.72,
+                          1.18,
+                        ),
+                      }))
+                    }
+                  >
+                    -
+                  </button>
+                  <strong>{Math.round(infoFontScale * 100)}%</strong>
+                  <button
+                    type="button"
+                    aria-label={t("quotations.exportDesigner.controls.larger")}
+                    disabled={infoFontScale >= 1.18}
+                    onClick={() =>
+                      setLayout((current) => ({
+                        ...current,
+                        fontScale: clampNumber(
+                          Number(current.fontScale ?? 0.88) + 0.08,
+                          0.72,
+                          1.18,
+                        ),
+                      }))
+                    }
+                  >
+                    +
+                  </button>
+                </div>
+                <div className="quotation-export-designer__settings-actions">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSettingsOpen(false);
+                      openImageSelectionOrUpload();
+                    }}
+                  >
+                    {t("quotations.exportDesigner.actions.replaceImage")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLayout((current) => {
+                        const nextSide =
+                          current.side === "image-left"
+                            ? "image-right"
+                            : "image-left";
+                        const nextArea = getImageAreaForRatio(
+                          nextSide,
+                          current.imagePanelRatio,
+                        );
+                        return {
+                          ...current,
+                          side: nextSide,
+                          imageTransform: imageElement
+                            ? fitImageToArea(imageElement, nextArea)
+                            : current.imageTransform,
+                        };
+                      });
+                    }}
+                  >
+                    {layout.side === "image-left"
+                      ? t("quotations.exportDesigner.actions.imageLeft")
+                      : t("quotations.exportDesigner.actions.imageRight")}
+                  </button>
+                </div>
               </div>
             ) : null}
           </div>
-          <UiButton
-            size="sm"
-            radius="full"
-            onPress={() => imageElement && fitImage(imageElement)}
+          <div
+            className="quotation-export-designer__preferences"
+            ref={preferencesRef}
           >
-            {t("quotations.exportDesigner.actions.fitImage")}
-          </UiButton>
-          <UiButton
-            size="sm"
-            radius="full"
-            onPress={() => uploadInputRef.current?.click()}
-          >
-            {t("quotations.exportDesigner.actions.replaceImage")}
-          </UiButton>
-          <UiButton
-            size="sm"
-            radius="full"
-            onPress={() =>
-              setLayout((current) => ({
-                ...current,
-                side:
-                  current.side === "image-left" ? "image-right" : "image-left",
-              }))
-            }
-          >
-            {layout.side === "image-left"
-              ? t("quotations.exportDesigner.actions.imageLeft")
-              : t("quotations.exportDesigner.actions.imageRight")}
-          </UiButton>
+            <UiButton
+              size="sm"
+              radius="full"
+              onPress={() => setPreferencesOpen((current) => !current)}
+            >
+              {t("quotations.exportDesigner.preferences.label")}
+            </UiButton>
+            {isPreferencesOpen ? (
+              <div className="quotation-export-designer__preferences-menu">
+                <button
+                  type="button"
+                  className="quotation-export-designer__preference-save"
+                  onClick={savePreference}
+                >
+                  {t("quotations.exportDesigner.preferences.save")}
+                </button>
+                {preferencesState.preferences.length ? (
+                  <div className="quotation-export-designer__preference-list">
+                    {preferencesState.preferences.map((preference) => (
+                      <div
+                        key={preference.id}
+                        className="quotation-export-designer__preference-row"
+                      >
+                        <input
+                          aria-label={t(
+                            "quotations.exportDesigner.preferences.name",
+                          )}
+                          value={preference.name}
+                          onChange={(event) =>
+                            renamePreference(preference.id, event.target.value)
+                          }
+                        />
+                        <button
+                          type="button"
+                          aria-pressed={
+                            preferencesState.activePreferenceId ===
+                            preference.id
+                          }
+                          onClick={() => applyPreference(preference)}
+                        >
+                          {t("quotations.exportDesigner.preferences.apply")}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deletePreference(preference.id)}
+                        >
+                          {t("common.actions.delete")}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <span className="quotation-export-designer__preference-empty">
+                    {t("quotations.exportDesigner.preferences.empty")}
+                  </span>
+                )}
+              </div>
+            ) : null}
+          </div>
           <UiButton size="sm" radius="full" onPress={() => setDrawerOpen(true)}>
             {t("quotations.exportDesigner.actions.addInfo")}
           </UiButton>
+          <div
+            className="quotation-export-designer__image-picker-anchor"
+            ref={imagePickerRef}
+          >
+            {isImagePickerOpen ? (
+              <div className="quotation-export-designer__image-picker">
+                <strong>
+                  {t("quotations.exportDesigner.imagePicker.title")}
+                </strong>
+                {attachments.length ? (
+                  <div className="quotation-export-designer__image-picker-list">
+                    {sortImageAttachmentsByRecent(attachments).map(
+                      (attachment) => (
+                        <button
+                          key={attachment.id}
+                          type="button"
+                          onClick={() => chooseAttachmentImage(attachment)}
+                        >
+                          <img
+                            src={buildImageSrc({
+                              img: { url: attachment.file_url },
+                            })}
+                            alt={attachment.file_name}
+                          />
+                          <span>{attachment.file_name}</span>
+                        </button>
+                      ),
+                    )}
+                  </div>
+                ) : (
+                  <span className="quotation-export-designer__image-picker-empty">
+                    {t("quotations.exportDesigner.imagePicker.empty")}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  className="quotation-export-designer__image-picker-upload"
+                  onClick={() => {
+                    setImagePickerOpen(false);
+                    uploadInputRef.current?.click();
+                  }}
+                >
+                  {t("quotations.exportDesigner.imagePicker.upload")}
+                </button>
+              </div>
+            ) : null}
+          </div>
           <UiButton
             size="sm"
             radius="full"
@@ -4168,7 +4816,7 @@ function QuotationExportImageDesigner({
             type="file"
             accept="image/*"
             onChange={(event) => {
-              handleUploadImage(event.target.files?.[0]);
+              void handleUploadImage(event.target.files?.[0]);
               event.target.value = "";
             }}
           />
@@ -4227,6 +4875,10 @@ function QuotationExportImageDesigner({
                   <Group
                     x={imageArea.width / 2 - 210}
                     y={imageArea.height / 2 - 62}
+                    onClick={openImageSelectionOrUpload}
+                    onTap={openImageSelectionOrUpload}
+                    onMouseEnter={() => setPreviewCursor("pointer")}
+                    onMouseLeave={() => setPreviewCursor("")}
                   >
                     <Rect
                       width={420}
@@ -4373,25 +5025,37 @@ function QuotationExportImageDesigner({
           >
             <div>
               <h4>{t("quotations.exportDesigner.drawer.title")}</h4>
-              <p>{t("quotations.exportDesigner.drawer.subtitle")}</p>
             </div>
             <button type="button" onClick={() => setDrawerOpen(false)}>
               {t("common.actions.close")}
             </button>
           </div>
           <div className="quotation-export-designer__presets">
-            {presetGroups.map((preset) => (
-              <button
-                key={preset.key}
-                type="button"
-                onClick={() => addPreset(preset.fields)}
-              >
-                {preset.label}
-              </button>
-            ))}
+            {fieldGroups.map((group) => {
+              const isActive = activeFieldGroup === group.group;
+              return (
+                <button
+                  key={group.key}
+                  aria-pressed={isActive}
+                  className={
+                    isActive
+                      ? "quotation-export-designer__preset--active"
+                      : undefined
+                  }
+                  type="button"
+                  onClick={() =>
+                    setActiveFieldGroup((current) =>
+                      current === group.group ? null : group.group,
+                    )
+                  }
+                >
+                  {group.label}
+                </button>
+              );
+            })}
           </div>
           <div className="quotation-export-designer__field-list">
-            {fieldOptions.map((field) => (
+            {visibleFieldOptions.map((field) => (
               <label key={field.id}>
                 <input
                   type="checkbox"
@@ -4400,26 +5064,9 @@ function QuotationExportImageDesigner({
                 />
                 <span>
                   <strong>{field.label}</strong>
-                  <small>{field.group}</small>
                 </span>
               </label>
             ))}
-          </div>
-          <div className="quotation-export-designer__attachments">
-            <strong>{t("quotations.exportDesigner.drawer.images")}</strong>
-            {attachments.length ? (
-              attachments.map((attachment) => (
-                <button
-                  key={attachment.id}
-                  type="button"
-                  onClick={() => void loadAttachmentImage(attachment)}
-                >
-                  {attachment.file_name}
-                </button>
-              ))
-            ) : (
-              <span>{t("quotations.exportDesigner.drawer.noImages")}</span>
-            )}
           </div>
         </aside>
       </div>
