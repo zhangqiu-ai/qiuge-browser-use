@@ -342,6 +342,18 @@ export const getQuickLinks = (): LinkCard[] => [
 
 export const getReleaseHighlights = () => [
   {
+    version: "0.3.38",
+    title: translate({
+      id: "site.release.v0338.title",
+      message: "报价导出偏好保存，材料输入继续打磨",
+    }),
+    description: translate({
+      id: "site.release.v0338.description",
+      message:
+        "报价图片导出新增偏好方案、图片选择和字号控制，报价基础信息与材料预制导入也补齐了更贴近实际业务的输入与错误提示。",
+    }),
+  },
+  {
     version: "0.3.37",
     title: translate({
       id: "site.release.v0337.title",
