@@ -47,6 +47,7 @@
 - `docs/releases/` for internal engineering release records
 - `docs/release-process.md` for release workflow changes
 - `docs/electron-prisma-build-guide.md` and other setup/design docs for build, packaging, schema, or architecture changes
+- Do not append normal post-release feature or fix notes to an already published `docs/app-changes/<version>.md` or `docs/releases/<version>.md`. Once a version has been published, treat those files as historical records. Put later user-visible changes in the next unreleased version file instead, creating `docs/app-changes/<next-version>.md` when needed.
 - If no documentation update is needed, make that decision only after checking the relevant `docs/` files against the change you made.
 
 ## Coding Style & Naming Conventions

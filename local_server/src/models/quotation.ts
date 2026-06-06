@@ -325,14 +325,6 @@ export const DEFAULT_PLASTIC_MOLD_TEMPLATE: QuotationTemplateData = {
         default_value: 0,
       },
       {
-        id: "other_fee",
-        label: "其他费用",
-        type: "number",
-        group: "管理费用",
-        amount_unit: "thousand",
-        default_value: 0,
-      },
-      {
         id: "tax_rate",
         label: "税率(%)",
         type: "number",
@@ -368,7 +360,7 @@ export const DEFAULT_PLASTIC_MOLD_TEMPLATE: QuotationTemplateData = {
         id: "f3",
         target_field_id: "management_subtotal",
         target_label: "管理费用小计",
-        expression: "management_fee + shipping_fee + other_fee",
+        expression: "management_fee + shipping_fee",
         precision: 2,
       },
       {

@@ -10,6 +10,7 @@ import type { KonvaEventObject } from "konva/lib/Node";
 import {
   AuditOutlined,
   ClockCircleOutlined,
+  CloseOutlined,
   FileTextOutlined,
   PaperClipOutlined,
   ToolOutlined,
@@ -290,15 +291,17 @@ const getCalculationFieldLabel = (
     : compactFieldLabel;
 };
 
+const HIDDEN_CALCULATION_FIELD_IDS = new Set(["other_fee"]);
+
 const buildCalculationSections = (
   fields: QuotationTemplateField[],
 ): CalculationSection[] => {
   const fieldById = new Map(fields.map((field) => [field.id, field]));
-  const usedFieldIds = new Set<string>();
+  const usedFieldIds = new Set<string>(HIDDEN_CALCULATION_FIELD_IDS);
   const takeFields = (ids: string[]) =>
     ids.flatMap((id) => {
       const field = fieldById.get(id);
-      if (!field) return [];
+      if (!field || HIDDEN_CALCULATION_FIELD_IDS.has(id)) return [];
       usedFieldIds.add(id);
       return [field];
     });
@@ -364,7 +367,6 @@ const buildCalculationSections = (
   const feeCards = takeFields([
     "management_fee",
     "shipping_fee",
-    "other_fee",
     "tax_rate",
     "profit_rate",
   ]).map((field) => ({
@@ -536,14 +538,6 @@ const buildDefaultTemplateSchema = (
       default_value: 0,
     },
     {
-      id: "other_fee",
-      label: t("quotations.template.defaults.otherFee"),
-      type: "number",
-      group: t("quotations.template.defaults.managementGroup"),
-      amount_unit: "thousand",
-      default_value: 0,
-    },
-    {
       id: "tax_rate",
       label: t("quotations.template.defaults.taxRate"),
       type: "number",
@@ -579,7 +573,7 @@ const buildDefaultTemplateSchema = (
       id: "f3",
       target_field_id: "management_subtotal",
       target_label: t("quotations.template.defaults.managementSubtotal"),
-      expression: "management_fee + shipping_fee + other_fee",
+      expression: "management_fee + shipping_fee",
       precision: 2,
     },
     {
@@ -3426,7 +3420,7 @@ export const Quotations = memo(() => {
               </div>
             ) : null}
           </ModalBody>
-          <ModalFooter>
+          <ModalFooter className="quotation-template-modal__footer">
             <UiButton onPress={() => setTemplateOpen(false)}>
               {t("common.actions.close")}
             </UiButton>
@@ -3757,18 +3751,43 @@ function QuotationExportImageDesigner({
     0.72,
     1.18,
   );
-  const infoBlockStartY = layout.showTitle ? 136 : 36;
-  const infoBlockMinY = layout.showTitle ? 112 : 28;
+  const infoContentInsetX = 56;
+  const infoTitleY = layout.showTitle ? 42 : 0;
+  const infoTitleHeight = layout.showTitle ? 88 : 0;
+  const infoBlockStartY = layout.showTitle ? 128 : 26;
+  const infoBlockMinY = layout.showTitle ? 106 : 22;
+  const infoBlockAvailableHeight =
+    EXPORT_IMAGE_HEIGHT -
+    infoBlockStartY -
+    (layout.showWatermark ? 86 : 34);
+  const preferredInfoBlockGap = Math.round(8 + infoFontScale * 6);
+  const preferredInfoBlockHeightTotal = selectedFields.reduce(
+    (total, field) => {
+      const baseHeight = field.id === "notes" || field.id === "terms" ? 86 : 56;
+      return total + baseHeight * infoFontScale + (layout.showLabels ? 6 : 0);
+    },
+    0,
+  );
+  const preferredInfoHeight =
+    preferredInfoBlockHeightTotal +
+    Math.max(0, selectedFields.length - 1) * preferredInfoBlockGap;
+  const infoDensity = selectedFields.length
+    ? clampNumber(infoBlockAvailableHeight / Math.max(preferredInfoHeight, 1), 0.52, 1)
+    : 1;
   const getInfoBlockHeight = useCallback(
     (field: QuotationExportField) => {
       const baseHeight = field.id === "notes" || field.id === "terms" ? 86 : 56;
-      return Math.round(
-        baseHeight * infoFontScale + (layout.showLabels ? 6 : 0),
+      return Math.max(
+        38,
+        Math.round(
+          (baseHeight * infoFontScale + (layout.showLabels ? 6 : 0)) *
+            infoDensity,
+        ),
       );
     },
-    [infoFontScale, layout.showLabels],
+    [infoDensity, infoFontScale, layout.showLabels],
   );
-  const infoBlockGap = Math.round(8 + infoFontScale * 6);
+  const infoBlockGap = Math.max(3, Math.round(preferredInfoBlockGap * infoDensity));
   const getInfoBlockY = useCallback(
     (fields: QuotationExportField[], index: number) =>
       fields
@@ -4199,6 +4218,8 @@ function QuotationExportImageDesigner({
   };
 
   const openImageSelectionOrUpload = () => {
+    setSettingsOpen(false);
+    setPreferencesOpen(false);
     if (attachments.length) {
       setImagePickerOpen(true);
       return;
@@ -4207,7 +4228,6 @@ function QuotationExportImageDesigner({
   };
 
   const chooseAttachmentImage = (attachment: QuotationAttachment) => {
-    setImagePickerOpen(false);
     void loadAttachmentImage(attachment);
   };
 
@@ -4430,20 +4450,31 @@ function QuotationExportImageDesigner({
     index: number,
     area: typeof infoArea,
   ) => {
-    const width = Math.max(260, area.width - 112);
-    const defaultX = area.x + 56;
+    const width = Math.max(260, area.width - infoContentInsetX * 2);
+    const defaultX = area.x + infoContentInsetX;
     const defaultY = area.y + getInfoBlockY(selectedFields, index);
-    const horizontalPadding = Math.round(22 * infoFontScale);
-    const labelFont = Math.round(16 * infoFontScale);
-    const valueFont = Math.round(
-      (field.emphasis === "money" ? 32 : 25) * infoFontScale,
+    const horizontalPadding = Math.max(
+      14,
+      Math.round(22 * infoFontScale * Math.max(0.78, infoDensity)),
     );
-    const labelY = Math.round(10 * infoFontScale);
+    const labelFont = Math.max(
+      10,
+      Math.round(16 * infoFontScale * Math.max(0.72, infoDensity)),
+    );
+    const valueFont = Math.max(
+      field.emphasis === "money" ? 17 : 15,
+      Math.round(
+        (field.emphasis === "money" ? 32 : 25) *
+          infoFontScale *
+          Math.max(0.62, infoDensity),
+      ),
+    );
+    const labelY = Math.max(5, Math.round(10 * infoFontScale * infoDensity));
     const valueY = layout.showLabels
-      ? Math.round(28 * infoFontScale)
-      : Math.round(15 * infoFontScale);
+      ? Math.max(16, Math.round(28 * infoFontScale * infoDensity))
+      : Math.max(9, Math.round(15 * infoFontScale * infoDensity));
     const blockHeight = getInfoBlockHeight(field);
-    const cornerRadius = Math.round(15 * infoFontScale);
+    const cornerRadius = Math.max(10, Math.round(15 * infoFontScale * infoDensity));
     return (
       <Group
         key={field.id}
@@ -4454,7 +4485,7 @@ function QuotationExportImageDesigner({
           const nextY = clampNumber(
             pos.y / previewScale,
             area.y + infoBlockMinY,
-            area.y + area.height - blockHeight - 54,
+            area.y + area.height - blockHeight - (layout.showWatermark ? 72 : 24),
           );
           return { x: defaultX * previewScale, y: nextY * previewScale };
         }}
@@ -4512,7 +4543,7 @@ function QuotationExportImageDesigner({
           y={valueY}
           text={field.value}
           width={width - horizontalPadding * 2}
-          height={blockHeight - valueY - Math.round(8 * infoFontScale)}
+          height={blockHeight - valueY - Math.round(6 * infoFontScale * infoDensity)}
           fill={field.emphasis ? palette.primary : palette.primary}
           fontSize={valueFont}
           fontStyle={field.emphasis ? "700" : "600"}
@@ -4538,11 +4569,15 @@ function QuotationExportImageDesigner({
               radius="full"
               aria-label={t("quotations.exportDesigner.controls.display")}
               title={t("quotations.exportDesigner.controls.display")}
-              onPress={() => setSettingsOpen((current) => !current)}
+              onPress={() => {
+                setPreferencesOpen(false);
+                setImagePickerOpen(false);
+                setSettingsOpen((current) => !current);
+              }}
             >
               <ToolOutlined />
             </UiButton>
-            {isSettingsOpen ? (
+            {isSettingsOpen && !isImagePickerOpen ? (
               <div className="quotation-export-designer__settings-menu">
                 <label>
                   <span>
@@ -4695,11 +4730,15 @@ function QuotationExportImageDesigner({
             <UiButton
               size="sm"
               radius="full"
-              onPress={() => setPreferencesOpen((current) => !current)}
+              onPress={() => {
+                setSettingsOpen(false);
+                setImagePickerOpen(false);
+                setPreferencesOpen((current) => !current);
+              }}
             >
               {t("quotations.exportDesigner.preferences.label")}
             </UiButton>
-            {isPreferencesOpen ? (
+            {isPreferencesOpen && !isImagePickerOpen ? (
               <div className="quotation-export-designer__preferences-menu">
                 <button
                   type="button"
@@ -4751,7 +4790,16 @@ function QuotationExportImageDesigner({
               </div>
             ) : null}
           </div>
-          <UiButton size="sm" radius="full" onPress={() => setDrawerOpen(true)}>
+          <UiButton
+            size="sm"
+            radius="full"
+            onPress={() => {
+              setSettingsOpen(false);
+              setPreferencesOpen(false);
+              setImagePickerOpen(false);
+              setDrawerOpen(true);
+            }}
+          >
             {t("quotations.exportDesigner.actions.addInfo")}
           </UiButton>
           <div
@@ -4770,6 +4818,11 @@ function QuotationExportImageDesigner({
                         <button
                           key={attachment.id}
                           type="button"
+                          aria-label={attachment.file_name}
+                          aria-pressed={
+                            layout.imageSource?.type === "attachment" &&
+                            layout.imageSource.id === attachment.id
+                          }
                           onClick={() => chooseAttachmentImage(attachment)}
                         >
                           <img
@@ -4778,7 +4831,6 @@ function QuotationExportImageDesigner({
                             })}
                             alt={attachment.file_name}
                           />
-                          <span>{attachment.file_name}</span>
                         </button>
                       ),
                     )}
@@ -4937,16 +4989,16 @@ function QuotationExportImageDesigner({
                 }}
               />
               {layout.showTitle ? (
-                <Group x={infoArea.x + 56} y={56}>
+                <Group x={infoArea.x + infoContentInsetX} y={infoTitleY}>
                   <Text
                     text={
                       form.title ||
                       quotation?.title ||
                       t("quotations.export.title")
                     }
-                    width={infoArea.width - 112}
+                    width={infoArea.width - infoContentInsetX * 2}
                     fill={palette.primary}
-                    height={92}
+                    height={infoTitleHeight}
                     fontSize={36}
                     fontStyle="700"
                     lineHeight={1.12}
@@ -5026,8 +5078,14 @@ function QuotationExportImageDesigner({
             <div>
               <h4>{t("quotations.exportDesigner.drawer.title")}</h4>
             </div>
-            <button type="button" onClick={() => setDrawerOpen(false)}>
-              {t("common.actions.close")}
+            <button
+              type="button"
+              className="quotation-export-designer__drawer-close"
+              aria-label={t("common.actions.close")}
+              title={t("common.actions.close")}
+              onClick={() => setDrawerOpen(false)}
+            >
+              <CloseOutlined aria-hidden="true" />
             </button>
           </div>
           <div className="quotation-export-designer__presets">

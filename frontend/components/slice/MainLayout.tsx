@@ -44,7 +44,6 @@ import { CustomTitleBar } from "./CustomTitleBar";
 import { NotificationDropdown } from "./NotificationDropdown";
 import { UnreadMessagesDropdown } from "./UnreadMessagesDropdown";
 import { UnreadMessageDock } from "./UnreadMessageDock";
-import { GlobalAIAssistant } from "./GlobalAIAssistant";
 import { rendererIpc } from "../../ipc";
 import {
   clearAuthSnapshotForProfile,
@@ -1286,9 +1285,6 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
         </div>
       </div>
       {requireAuth && isLoggedIn ? <UnreadMessageDock /> : null}
-      {requireAuth && isLoggedIn && !isAIAssistantRoute && !isSettingsRoute ? (
-        <GlobalAIAssistant />
-      ) : null}
     </div>
   );
 };

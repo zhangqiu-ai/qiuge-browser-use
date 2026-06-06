@@ -2067,7 +2067,7 @@
       "basic": "Basic",
       "calculation": "Calculation",
       "results": "Results",
-      "items": "Custom fees",
+      "items": "Other fees",
       "terms": "Terms",
       "attachments": "Attachments",
       "imagesOrAttachments": "Images or attachments",
@@ -2084,7 +2084,7 @@
       "beforeTaxTotal": "Pre-tax subtotal",
       "taxAmount": "Tax",
       "profitAmount": "Profit",
-      "customFeesSubtotal": "Custom fees subtotal",
+      "customFeesSubtotal": "Other fees subtotal",
       "finalQuote": "Final quote"
     },
     "items": {
@@ -2111,7 +2111,7 @@
       "hint": "Suggestions do not change the official total until applied and recalculated.",
       "apply": "Apply to calculation",
       "fields": "Template fields",
-      "items": "Custom fees",
+      "items": "Other fees",
       "itemCount": "{{count}} suggestions",
       "estimatedTotal": "Estimated total",
       "rationale": "Rationale"
