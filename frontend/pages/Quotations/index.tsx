@@ -36,6 +36,7 @@ import {
   Tabs,
   UiAutocomplete,
   UiButton,
+  UiConfirmDialog,
   UiInput,
   UiPageHeader,
   UiSelect,
@@ -1435,6 +1436,8 @@ export const Quotations = memo(() => {
   >([]);
   const [attachmentPreview, setAttachmentPreview] =
     useState<AttachmentPreviewState | null>(null);
+  const [attachmentPendingDelete, setAttachmentPendingDelete] =
+    useState<QuotationAttachment | null>(null);
   const [quotationContextMenu, setQuotationContextMenu] =
     useState<QuotationContextMenuState | null>(null);
   const [templateOpen, setTemplateOpen] = useState(false);
@@ -2125,10 +2128,7 @@ export const Quotations = memo(() => {
 
       if (field.type === "select") {
         const SelectComponent =
-          field.binding_path === "customer_id" ||
-          field.binding_path === "quotation_type"
-            ? UiSelect
-            : UiAutocomplete;
+          field.binding_path === "customer_id" ? UiSelect : UiAutocomplete;
         return (
           <label key={field.id} className={className}>
             {label}
@@ -2646,10 +2646,13 @@ export const Quotations = memo(() => {
 
   const removeAttachment = async (attachment: QuotationAttachment) => {
     if (!activeQuotation) return;
-    if (window.confirm(t("quotations.confirm.deleteAttachment"))) {
-      await deleteAttachment(activeQuotation.id, attachment.id);
-      await loadQuotation(activeQuotation);
-    }
+    setAttachmentPendingDelete(attachment);
+  };
+
+  const confirmRemoveAttachment = async () => {
+    if (!activeQuotation || !attachmentPendingDelete) return;
+    await deleteAttachment(activeQuotation.id, attachmentPendingDelete.id);
+    await loadQuotation(activeQuotation);
   };
 
   const renderFieldInput = (
@@ -3699,6 +3702,19 @@ export const Quotations = memo(() => {
           </ModalBody>
         </ModalContent>
       </Modal>
+
+      <UiConfirmDialog
+        isOpen={Boolean(attachmentPendingDelete)}
+        onOpenChange={(open) => {
+          if (!open) setAttachmentPendingDelete(null);
+        }}
+        title={t("quotations.confirm.deleteAttachment")}
+        description={attachmentPendingDelete?.file_name}
+        confirmText={t("common.actions.delete")}
+        cancelText={t("common.actions.cancel")}
+        confirmColor="danger"
+        onConfirm={confirmRemoveAttachment}
+      />
 
       <Modal
         isOpen={templateOpen}
@@ -5918,7 +5934,7 @@ function TemplateBuilder({
                 isDisabled={isReadonly}
               />
               {field.binding_path === "quotation_type" ? (
-                <UiSelect
+                <UiAutocomplete
                   value={normalizeQuotationTypeValue(field.default_value, t)}
                   onChange={(value) =>
                     onUpdateBasicField(index, { default_value: value })

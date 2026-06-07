@@ -3016,8 +3016,16 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 }
 
 .theme-shell-content--tools {
+  display: flex;
+  flex-direction: column;
   min-height: 0;
-  padding: 6px 8px 8px !important;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 6px 8px 4px !important;
+}
+
+.theme-shell-main:has(.theme-shell-content--tools) {
+  padding-bottom: 4px !important;
 }
 
 .theme-shell-content--management,
@@ -3028,8 +3036,10 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 
 .theme-shell-content--tools > .transition-opacity,
 .theme-shell-content--tools > .pointer-events-none {
-  height: 100%;
+  flex: 1 1 auto;
+  height: auto;
   min-height: 0;
+  overflow: hidden;
 }
 
 .theme-shell-main-column {
@@ -7502,7 +7512,10 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 
 .ai-template-draft-editor__meta {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(150px, 0.6fr) minmax(150px, 0.6fr);
+  grid-template-columns: minmax(0, 1.2fr) minmax(150px, 0.6fr) minmax(
+      150px,
+      0.6fr
+    );
   gap: 10px;
 }
 
@@ -9030,9 +9043,10 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 }
 
 .tools-proto {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  min-height: 100%;
+  min-height: 0;
   height: 100%;
   padding: 4px 5px 0;
   gap: 8px;
@@ -9046,6 +9060,12 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 
 .tools-proto--file-assistant {
   padding-bottom: 0;
+}
+
+.theme-page--management.tools-proto:not(.quotation-page):not(
+    .material-management-page
+  ) {
+  padding: 4px 5px 0;
 }
 
 .tools-proto__header {
@@ -9117,6 +9137,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 .tools-proto__body {
   position: relative;
   z-index: 1;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -9124,8 +9145,13 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   min-height: 0;
   overflow: hidden;
   padding-top: 2px;
-  padding-bottom: 8px;
+  padding-bottom: 6px;
   scrollbar-gutter: stable;
+}
+
+.tools-proto__body:has(> .tools-proto__workspace--lan)
+  .tools-proto__workspace--lan {
+  height: 100%;
 }
 
 .tools-proto-brand {
@@ -9281,6 +9307,18 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   color: var(--danger);
 }
 
+.tools-proto-quota-chip--summary {
+  width: 42px;
+  justify-content: center;
+  gap: 3px;
+  padding: 0;
+  font-size: 14px;
+}
+
+.tools-proto-quota-chip--summary .anticon {
+  line-height: 1;
+}
+
 .tools-proto-search--compact {
   min-width: 0;
   width: 100%;
@@ -9425,6 +9463,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 }
 
 .tools-proto__workspace {
+  box-sizing: border-box;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
@@ -9476,6 +9515,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 }
 
 .tools-proto-panel {
+  box-sizing: border-box;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -11489,6 +11529,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 }
 
 .tools-proto-queue {
+  box-sizing: border-box;
   min-height: 0;
   border-radius: 26px;
   border: 1px solid color-mix(in srgb, var(--border-default) 76%, transparent);
@@ -11800,6 +11841,22 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   max-height: 142px;
   overflow: auto;
   scrollbar-gutter: stable;
+}
+
+.tools-proto-queue--settings {
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--surface-2) 72%, var(--surface-1));
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.tools-proto-queue--settings .tools-proto-queue__header {
+  grid-template-columns: minmax(0, 1fr);
+  background: color-mix(in srgb, var(--surface-1) 74%, transparent);
+}
+
+.tools-proto-queue--settings .tools-proto-queue__body {
+  max-height: min(42vh, 320px);
 }
 
 .tools-proto-queue__status {
@@ -13632,6 +13689,10 @@ tr.is-missing .tools-proto-sync-file-name strong {
   .tools-proto-quota-strip {
     width: 100%;
     flex-wrap: wrap;
+  }
+
+  .tools-proto-quota-strip:has(.tools-proto-quota-chip--summary) {
+    width: auto;
   }
 
   .tools-proto-modal__content {

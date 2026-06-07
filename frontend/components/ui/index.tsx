@@ -187,11 +187,18 @@ export const UiAutocomplete = ({
   className,
   ariaLabel,
 }: UiAutocompleteProps) => {
-  const [inputValue, setInputValue] = useState(value);
+  const selectedOption = useMemo(
+    () => options.find((option) => option.value === value),
+    [options, value],
+  );
+  const selectedLabelText = selectedOption
+    ? getAutocompleteLabelText(selectedOption.label, selectedOption.value)
+    : "";
+  const [inputValue, setInputValue] = useState(selectedLabelText || value);
 
   useEffect(() => {
-    setInputValue(value);
-  }, [value]);
+    setInputValue(selectedLabelText || value);
+  }, [selectedLabelText, value]);
 
   const filteredOptions = useMemo(() => {
     const query = inputValue.trim();
@@ -221,9 +228,7 @@ export const UiAutocomplete = ({
   }, [inputValue, options]);
 
   const selectedKey =
-    value && options.some((option) => option.value === value)
-      ? getAutocompleteItemKey(value, inputValue)
-      : null;
+    value && selectedOption ? getAutocompleteItemKey(value, inputValue) : null;
 
   return (
     <Autocomplete
@@ -246,7 +251,11 @@ export const UiAutocomplete = ({
           (option) => option.value === selectedValue,
         );
         const nextValue = selectedOption?.value || selectedValue;
-        setInputValue(nextValue);
+        setInputValue(
+          selectedOption
+            ? getAutocompleteLabelText(selectedOption.label, nextValue)
+            : nextValue,
+        );
         onChange?.(nextValue);
       }}
       className={cn("ui-autocomplete", className)}
