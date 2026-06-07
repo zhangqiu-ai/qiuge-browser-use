@@ -11,6 +11,12 @@ import { UserSettingKeys } from "../models/userSetting";
 import config from "../../../config";
 import logger from "../utils/logger";
 import { getLegacyUploadsRoot, getStorageLayout } from "../utils/storagePaths";
+import {
+  removeSearchIndexForEntity,
+  searchIndexedEntityIds,
+  sortRowsBySearchIds,
+  syncSearchIndexForRow,
+} from "./searchIndexService";
 
 export class ProductService {
   private prisma: any;
@@ -366,7 +372,15 @@ export class ProductService {
       }
 
       // 搜索功能：在多个字段中搜索关键词
-      if (params.search && params.search.trim()) {
+      const searchIds = await searchIndexedEntityIds(
+        this.prisma,
+        "product",
+        params.search,
+      );
+      if (searchIds) {
+        if (searchIds.length === 0) return { data: [], count: 0 };
+        where.id = { in: searchIds };
+      } else if (params.search && params.search.trim()) {
         const searchKeyword = params.search.trim();
         const searchOrConditions = {
           OR: [
@@ -389,15 +403,17 @@ export class ProductService {
         }
       }
 
-      const [items, count] = await Promise.all([
+      const [rawItems, count] = await Promise.all([
         this.prisma.product.findMany({
           where,
-          skip,
-          take: limit,
+          ...(searchIds ? {} : { skip, take: limit }),
           orderBy: { created_at: "desc" },
         }),
         this.prisma.product.count({ where }),
       ]);
+      const items = searchIds
+        ? sortRowsBySearchIds(rawItems, searchIds).slice(skip, skip + limit)
+        : rawItems;
 
       // 处理图片 URL
       const data = items.map((item: any) => this.buildImageMetadata(item));
@@ -468,6 +484,7 @@ export class ProductService {
           updated_at: now,
         },
       });
+      await syncSearchIndexForRow(this.prisma, "product", newItem);
       return this.buildImageMetadata(newItem);
     } catch (e: any) {
       throw new Error(`Error creating product: ${e.message}`);
@@ -544,6 +561,7 @@ export class ProductService {
         where: { id },
         data: updateData,
       });
+      await syncSearchIndexForRow(this.prisma, "product", updatedItem);
       return this.buildImageMetadata(updatedItem);
     } catch (e: any) {
       throw new Error(`Error updating product: ${e.message}`);
@@ -585,6 +603,7 @@ export class ProductService {
       // for related assemblies and projects. For now, we'll just delete the product.
       // TODO: Add cascade deletion logic if needed
       await this.prisma.product.delete({ where: { id } });
+      await removeSearchIndexForEntity(this.prisma, "product", id);
       return { message: "产品删除成功" };
     } catch (e: any) {
       throw new Error(`Error deleting product: ${e.message}`);

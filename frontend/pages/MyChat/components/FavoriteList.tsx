@@ -25,6 +25,7 @@ import {
   EyeOutlined,
 } from "@ant-design/icons";
 import { useFavoriteStore } from "../../../stores";
+import { HighlightText } from "../../../components/HighlightText";
 import { rendererIpc } from "../../../ipc";
 import { getEnvironment } from "../../../common/utils/slice/getEnvironment";
 import { userService } from "../../../api/slice/user";
@@ -484,7 +485,10 @@ export const FavoriteList = memo(() => {
                           strong
                           style={{ fontSize: 15, lineHeight: "20px" }}
                         >
-                          {item.title}
+                          <HighlightText
+                            text={item.title || ""}
+                            keyword={searchText}
+                          />
                         </Text>
                         <Text type="secondary" style={{ fontSize: 12 }}>
                           {formatDate(item.messageCreatedAt || item.createdAt)}
@@ -505,7 +509,7 @@ export const FavoriteList = memo(() => {
                             maxWidth: "100%",
                           }}
                         >
-                          {content}
+                          <HighlightText text={content} keyword={searchText} />
                         </Text>
                       )}
 

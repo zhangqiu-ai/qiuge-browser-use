@@ -59,6 +59,8 @@ import {
   type ChipProps,
   type InputProps,
 } from "@heroui/react";
+import { matchSearchValues } from "../../../shared/search";
+import { renderSearchHighlightedText } from "../../utils/searchHighlight";
 
 export const UiButton = forwardRef<ComponentRef<typeof Button>, ButtonProps>(
   function UiButton(
@@ -172,24 +174,8 @@ const renderHighlightedAutocompleteLabel = (
   query: string,
 ) => {
   const labelText = getAutocompleteLabelText(label, value);
-  const normalizedQuery = query.trim().toLowerCase();
-
-  if (!normalizedQuery) return label;
-
-  const matchIndex = labelText.toLowerCase().indexOf(normalizedQuery);
-  if (matchIndex < 0) return label;
-
-  const before = labelText.slice(0, matchIndex);
-  const match = labelText.slice(matchIndex, matchIndex + normalizedQuery.length);
-  const after = labelText.slice(matchIndex + normalizedQuery.length);
-
-  return (
-    <>
-      {before}
-      <mark className="ui-autocomplete__highlight">{match}</mark>
-      {after}
-    </>
-  );
+  const highlighted = renderSearchHighlightedText(labelText, query);
+  return highlighted === labelText ? label : highlighted;
 };
 
 export const UiAutocomplete = ({
@@ -208,16 +194,16 @@ export const UiAutocomplete = ({
   }, [value]);
 
   const filteredOptions = useMemo(() => {
-    const query = inputValue.trim().toLowerCase();
+    const query = inputValue.trim();
 
     return options
       .filter((option) => {
         const labelText = getAutocompleteLabelText(option.label, option.value);
         if (!query) return true;
-        return (
-          labelText.toLowerCase().includes(query) ||
-          option.value.toLowerCase().includes(query)
-        );
+        return matchSearchValues(
+          [{ value: labelText, weight: 2 }, { value: option.value }],
+          query,
+        ).matched;
       })
       .map((option) => {
         const labelText = getAutocompleteLabelText(option.label, option.value);

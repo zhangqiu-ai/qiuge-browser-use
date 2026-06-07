@@ -100,6 +100,7 @@
 ## 4. 组件层使用规则
 
 - 页面和组件禁止新增 `isDarkMode ? '#xxx' : '#yyy'` 形式的整块主题分支
+- 搜索命中高亮必须统一使用 `.app-search-highlight` 或 `HighlightText`，并只消费 `--highlight-bg` / `--highlight-text`，不得在页面内写独立高亮背景色
 - 优先顺序：
   - 语义 CSS 变量
   - HeroUI theme token / slot class / shared wrapper

@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo } from "react";
+import { memo, useCallback, useMemo, type ReactNode } from "react";
 import {
   Table,
   Tag,
@@ -30,6 +30,7 @@ import {
   RECURRING_TASK_STATUS_LABELS,
   WEEKDAY_LABELS,
 } from "../../../../api/slice/recurring-task/types";
+import { renderSearchHighlightedText } from "../../../../utils/searchHighlight";
 
 const { Text } = Typography;
 
@@ -64,35 +65,9 @@ const STATUS_COLORS: Record<RecurringTaskStatus, string> = {
 const highlightText = (
   text: string | undefined | null,
   keyword: string | undefined,
-): React.ReactNode => {
+): ReactNode => {
   if (!text) return null;
-  if (!keyword || !keyword.trim()) return text;
-
-  const trimmedKeyword = keyword.trim().toLowerCase();
-  const lowerText = text.toLowerCase();
-  const index = lowerText.indexOf(trimmedKeyword);
-
-  if (index === -1) return text;
-
-  const beforeMatch = text.slice(0, index);
-  const match = text.slice(index, index + trimmedKeyword.length);
-  const afterMatch = text.slice(index + trimmedKeyword.length);
-
-  return (
-    <>
-      {beforeMatch}
-      <span
-        style={{
-          backgroundColor: "#ffe58f",
-          padding: "0 2px",
-          borderRadius: 2,
-        }}
-      >
-        {match}
-      </span>
-      {afterMatch}
-    </>
-  );
+  return renderSearchHighlightedText(text, keyword || "");
 };
 
 // 格式化循环规则描述

@@ -18,6 +18,7 @@ import type { TableProps } from "antd";
 import { PlusOutlined, EditOutlined, DeleteOutlined } from "@ant-design/icons";
 import { useSuppliersStore } from "../../stores/slice/useSuppliersStore";
 import type { Supplier, SupplierCreate } from "../../api/slice/supplier/types";
+import { HighlightText } from "../../components/HighlightText";
 import {
   constrainedFormDrawerStyles,
   formOverlayTitleTextStyle,
@@ -158,32 +159,43 @@ export const Suppliers = memo(() => {
       dataIndex: "name",
       key: "name",
       sorter: true,
-      render: (text: string) => <strong>{text}</strong>,
+      render: (text: string) => (
+        <strong>
+          <HighlightText text={text || ""} keyword={searchText} />
+        </strong>
+      ),
     },
     {
       title: "联系人",
       dataIndex: "contact_name",
       key: "contact_name",
-      render: (text: string) => text || "-",
+      render: (text: string) =>
+        text ? <HighlightText text={text} keyword={searchText} /> : "-",
     },
     {
       title: "邮箱",
       dataIndex: "email",
       key: "email",
-      render: (text: string) => text || "-",
+      render: (text: string) =>
+        text ? <HighlightText text={text} keyword={searchText} /> : "-",
     },
     {
       title: "电话",
       dataIndex: "phone",
       key: "phone",
-      render: (text: string) => text || "-",
+      render: (text: string) =>
+        text ? <HighlightText text={text} keyword={searchText} /> : "-",
     },
     {
       title: "地址",
       dataIndex: "address",
       key: "address",
-      render: (text: string) =>
-        text ? (text.length > 50 ? `${text.substring(0, 50)}...` : text) : "-",
+      render: (text: string) => {
+        if (!text) return "-";
+        const displayText =
+          text.length > 50 ? `${text.substring(0, 50)}...` : text;
+        return <HighlightText text={displayText} keyword={searchText} />;
+      },
     },
     {
       title: "状态",

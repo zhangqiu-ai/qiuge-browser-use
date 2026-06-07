@@ -1,4 +1,9 @@
 import { PlasticCreate, PlasticQuery, PlasticUpdate } from "../models/plastic";
+import {
+  searchIndexedEntityIds,
+  sortRowsBySearchIds,
+  syncSearchIndexForRow,
+} from "./searchIndexService";
 
 export class PlasticService {
   private prisma: any;
@@ -21,7 +26,16 @@ export class PlasticService {
         where.is_active = true; // Default to active only
       }
 
-      if (params.search) {
+      const searchIds = await searchIndexedEntityIds(
+        this.prisma,
+        "plastic",
+        params.search,
+      );
+
+      if (searchIds) {
+        if (searchIds.length === 0) return { data: [], count: 0 };
+        where.id = { in: searchIds };
+      } else if (params.search) {
         where.OR = [
           { material_code: { contains: params.search } },
           { material_name: { contains: params.search } },
@@ -35,15 +49,18 @@ export class PlasticService {
       if (params.supplier_id) where.supplier_id = params.supplier_id;
       if (params.status) where.status = params.status;
 
-      const [items, count] = await Promise.all([
+      const [rawItems, count] = await Promise.all([
         this.prisma.plastic.findMany({
           where,
-          skip,
-          take: limit,
+          ...(searchIds ? {} : { skip, take: limit }),
           orderBy: { created_at: "desc" },
         }),
         this.prisma.plastic.count({ where }),
       ]);
+
+      const items = searchIds
+        ? sortRowsBySearchIds(rawItems, searchIds).slice(skip, skip + limit)
+        : rawItems;
 
       return { data: items, count };
     } catch {
@@ -90,7 +107,7 @@ export class PlasticService {
     }
 
     try {
-      return await this.prisma.plastic.create({
+      const created = await this.prisma.plastic.create({
         data: {
           material_code: data.material_code,
           material_name: data.material_name,
@@ -108,6 +125,8 @@ export class PlasticService {
           updated_at: now,
         },
       });
+      await syncSearchIndexForRow(this.prisma, "plastic", created);
+      return created;
     } catch (e: any) {
       throw new Error(`Error creating plastic: ${e.message}`);
     }
@@ -152,10 +171,12 @@ export class PlasticService {
     updateData.updated_at = now;
 
     try {
-      return await this.prisma.plastic.update({
+      const updated = await this.prisma.plastic.update({
         where: { id },
         data: updateData,
       });
+      await syncSearchIndexForRow(this.prisma, "plastic", updated);
+      return updated;
     } catch (e: any) {
       throw new Error(`Error updating plastic: ${e.message}`);
     }
@@ -169,13 +190,14 @@ export class PlasticService {
 
     try {
       // Soft delete by setting is_active to false
-      await this.prisma.plastic.update({
+      const updated = await this.prisma.plastic.update({
         where: { id },
         data: {
           is_active: false,
           updated_at: new Date(),
         },
       });
+      await syncSearchIndexForRow(this.prisma, "plastic", updated);
       return { message: "塑料材料删除成功" };
     } catch (e: any) {
       throw new Error(`Error deleting plastic: ${e.message}`);

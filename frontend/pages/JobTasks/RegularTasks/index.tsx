@@ -60,6 +60,7 @@ import {
   type DebouncedFunction,
 } from "../../../common/utils/debounce";
 import { useTranslation } from "react-i18next";
+import { matchSearchValues } from "../../../../shared/search";
 import { i18n } from "../../../i18n";
 
 const { confirm } = Modal;
@@ -1241,7 +1242,7 @@ export const RegularTasks = memo(() => {
       : flattenedTreeTasks;
 
   const cardBoardTasks = useMemo(() => {
-    const keyword = searchText.trim().toLowerCase();
+    const keyword = searchText.trim();
 
     return cardTaskSource.filter((task) => {
       if (CARD_HIDDEN_STATUSES.has(task.status)) {
@@ -1259,18 +1260,16 @@ export const RegularTasks = memo(() => {
         return true;
       }
 
-      const searchableText = [
-        task.title,
-        task.task_content,
-        task.notes,
-        task.mold_id,
-        task.product_id,
-      ]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase();
-
-      return searchableText.includes(keyword);
+      return matchSearchValues(
+        [
+          { value: task.title || "", weight: 2 },
+          { value: task.task_content || "" },
+          { value: task.notes || "" },
+          { value: task.mold_id || "" },
+          { value: task.product_id || "" },
+        ],
+        keyword,
+      ).matched;
     });
   }, [cardTaskSource, cardVisibleStatusFilterValues, searchText]);
 

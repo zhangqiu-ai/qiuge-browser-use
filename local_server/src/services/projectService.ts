@@ -6,6 +6,12 @@ import {
   ProjectType,
 } from "../models/project";
 import { ServiceError } from "../utils/serviceError";
+import {
+  removeSearchIndexForEntity,
+  searchIndexedEntityIds,
+  sortRowsBySearchIds,
+  syncSearchIndexForRow,
+} from "./searchIndexService";
 
 export class ProjectService {
   private prisma: any;
@@ -20,7 +26,15 @@ export class ProjectService {
     const where: Record<string, any> = {};
 
     const keyword = params.project_number?.trim() || params.name?.trim();
-    if (keyword) {
+    const searchIds = await searchIndexedEntityIds(
+      this.prisma,
+      "project",
+      keyword,
+    );
+    if (searchIds) {
+      if (searchIds.length === 0) return { data: [], count: 0 };
+      where.id = { in: searchIds };
+    } else if (keyword) {
       where.OR = [
         { project_number: { contains: keyword } },
         { name: { contains: keyword } },
@@ -52,15 +66,17 @@ export class ProjectService {
       }
     }
 
-    const [items, count] = await Promise.all([
+    const [rawItems, count] = await Promise.all([
       this.prisma.project.findMany({
         where,
-        skip,
-        take: limit,
+        ...(searchIds ? {} : { skip, take: limit }),
         orderBy: { created_at: "desc" },
       }),
       this.prisma.project.count({ where }),
     ]);
+    const items = searchIds
+      ? sortRowsBySearchIds(rawItems, searchIds).slice(skip, skip + limit)
+      : rawItems;
 
     return { data: items, count };
   }
@@ -88,7 +104,7 @@ export class ProjectService {
       throw new ServiceError("项目编号已存在", 409);
     }
 
-    return this.prisma.project.create({
+    const created = await this.prisma.project.create({
       data: {
         project_number: data.project_number.trim(),
         name: data.name.trim(),
@@ -109,6 +125,8 @@ export class ProjectService {
         updated_at: now,
       },
     });
+    await syncSearchIndexForRow(this.prisma, "project", created);
+    return created;
   }
 
   async update(id: string, data: ProjectUpdate) {
@@ -184,10 +202,12 @@ export class ProjectService {
       updateData.attributes = data.attributes ?? {};
     }
 
-    return this.prisma.project.update({
+    const updated = await this.prisma.project.update({
       where: { id },
       data: updateData,
     });
+    await syncSearchIndexForRow(this.prisma, "project", updated);
+    return updated;
   }
 
   async remove(id: string) {
@@ -197,6 +217,7 @@ export class ProjectService {
     }
 
     await this.prisma.project.delete({ where: { id } });
+    await removeSearchIndexForEntity(this.prisma, "project", id);
     return { message: "项目删除成功" };
   }
 

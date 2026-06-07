@@ -49,6 +49,7 @@ import {
 import { userSettingApi } from "../../api/slice/user-setting";
 import { AiProviderIcon } from "../../components/AiProviderIcon";
 import { HighlightText } from "../../components/HighlightText";
+import { matchSearchValues } from "../../../shared/search";
 import {
   AI_MODEL_SETTINGS_KEY,
   DEFAULT_AI_MODEL_SETTINGS,
@@ -1572,16 +1573,17 @@ export const AIAssistant = ({
   }, [t, visibleConversations]);
 
   const filteredConversations = useMemo(() => {
-    const keyword = searchModalKeyword.trim().toLowerCase();
+    const keyword = searchModalKeyword.trim();
     if (!keyword) {
       return visibleConversations;
     }
 
-    return visibleConversations.filter((item) => {
-      const title = item.title.toLowerCase();
-      const model = (item.model || "").toLowerCase();
-      return title.includes(keyword) || model.includes(keyword);
-    });
+    return visibleConversations.filter((item) =>
+      matchSearchValues(
+        [{ value: item.title, weight: 2 }, { value: item.model || "" }],
+        keyword,
+      ).matched,
+    );
   }, [searchModalKeyword, visibleConversations]);
 
   const loadConversations = useCallback(async () => {

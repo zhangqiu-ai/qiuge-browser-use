@@ -8,6 +8,7 @@ import {
   SearchOutlined,
   CheckOutlined,
 } from "@ant-design/icons";
+import { HighlightText } from "../../../../components/HighlightText";
 
 const { Text } = Typography;
 
@@ -376,7 +377,9 @@ export const ColumnFilterDropdown = memo(
                       }}
                       onClick={(e) => e.stopPropagation()}
                     />
-                    <Text style={{ flex: 1 }}>{option.text}</Text>
+                    <Text style={{ flex: 1 }}>
+                      <HighlightText text={option.text} keyword={searchText} />
+                    </Text>
                     <Text type="secondary" style={{ fontSize: 12 }}>
                       ({option.count})
                     </Text>

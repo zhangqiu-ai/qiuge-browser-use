@@ -2,6 +2,7 @@ import { useState, useEffect, memo } from "react";
 import { Input, List, Avatar, Typography, Dropdown, Button, Spin } from "antd";
 import { SearchOutlined, TeamOutlined, PlusOutlined } from "@ant-design/icons";
 import { useContactStore } from "../../../stores";
+import { HighlightText } from "../../../components/HighlightText";
 import { CreateGroupChatModal } from "./CreateGroupChatModal";
 import { ContactDetailSidebar } from "./ContactDetailSidebar";
 import type { Contact } from "../../../stores/slice/useContactStore";
@@ -222,7 +223,10 @@ export const ContactList = memo<ContactListProps>(({ onStartChat }) => {
                           avatar={renderContactAvatar(contact)}
                           title={
                             <Text style={{ fontSize: 16 }}>
-                              {contact.name || "未知用户"}
+                              <HighlightText
+                                text={contact.name || "未知用户"}
+                                keyword={searchText}
+                              />
                             </Text>
                           }
                           description={
@@ -232,12 +236,19 @@ export const ContactList = memo<ContactListProps>(({ onStartChat }) => {
                                   type="secondary"
                                   style={{ fontSize: 13, display: "block" }}
                                 >
-                                  邮箱: {contact.email}
+                                  邮箱:{" "}
+                                  <HighlightText
+                                    text={contact.email}
+                                    keyword={searchText}
+                                  />
                                 </Text>
                               )}
                               {contact.signature && (
                                 <Text type="secondary" style={{ fontSize: 12 }}>
-                                  {contact.signature}
+                                  <HighlightText
+                                    text={contact.signature}
+                                    keyword={searchText}
+                                  />
                                 </Text>
                               )}
                             </div>
@@ -272,7 +283,10 @@ export const ContactList = memo<ContactListProps>(({ onStartChat }) => {
                     avatar={renderContactAvatar(contact)}
                     title={
                       <Text style={{ fontSize: 16 }}>
-                        {contact.name || "未知用户"}
+                        <HighlightText
+                          text={contact.name || "未知用户"}
+                          keyword={searchText}
+                        />
                       </Text>
                     }
                     description={
@@ -282,12 +296,19 @@ export const ContactList = memo<ContactListProps>(({ onStartChat }) => {
                             type="secondary"
                             style={{ fontSize: 13, display: "block" }}
                           >
-                            邮箱: {contact.email}
+                            邮箱:{" "}
+                            <HighlightText
+                              text={contact.email}
+                              keyword={searchText}
+                            />
                           </Text>
                         )}
                         {contact.signature && (
                           <Text type="secondary" style={{ fontSize: 12 }}>
-                            {contact.signature}
+                            <HighlightText
+                              text={contact.signature}
+                              keyword={searchText}
+                            />
                           </Text>
                         )}
                       </div>

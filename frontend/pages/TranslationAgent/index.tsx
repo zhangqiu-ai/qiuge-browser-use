@@ -29,6 +29,7 @@ import {
   startAiExecution,
 } from "../../ai/client";
 import { aiApi, cloudAuthApi, translationApi, userSettingApi } from "../../api";
+import { HighlightText } from "../../components/HighlightText";
 import { UiSelect, type UiSelectOption } from "../../components/ui";
 import {
   AI_MODEL_SETTINGS_KEY,
@@ -728,7 +729,12 @@ export const TranslationAgent = ({ mini = false }: TranslationAgentProps) => {
                 onClick={() => restoreRecord(record)}
               >
                 <span className="translation-agent-history__item-top">
-                  <span>{record.source_text}</span>
+                  <span>
+                    <HighlightText
+                      text={record.source_text}
+                      keyword={historyQuery}
+                    />
+                  </span>
                   <small>
                     {new Date(record.created_at).toLocaleTimeString([], {
                       hour: "2-digit",
@@ -737,7 +743,12 @@ export const TranslationAgent = ({ mini = false }: TranslationAgentProps) => {
                   </small>
                 </span>
                 <span className="translation-agent-history__item-bottom">
-                  <small>{record.translated_text}</small>
+                  <small>
+                    <HighlightText
+                      text={record.translated_text}
+                      keyword={historyQuery}
+                    />
+                  </small>
                   <span
                     role="button"
                     tabIndex={0}

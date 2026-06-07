@@ -41,6 +41,7 @@ import TaskForm from "./components/TaskForm";
 import TaskDetail from "./components/TaskDetail";
 import StatusBadge from "./components/StatusBadge";
 import MaintenanceTaskPanel from "./components/MaintenanceTaskPanel";
+import { HighlightText } from "../../components/HighlightText";
 import {
   constrainedFormDrawerStyles,
   formOverlayTitleTextStyle,
@@ -249,7 +250,7 @@ export const BackendCronTask = () => {
           className={`hover:text-blue-500 ${isDarkMode ? "text-gray-100" : ""}`}
           onClick={() => handleViewDetail(record)}
         >
-          {text}
+          <HighlightText text={text || ""} keyword={searchText} />
         </a>
       ),
     },
@@ -264,6 +265,9 @@ export const BackendCronTask = () => {
       dataIndex: "task_number",
       key: "task_number",
       className: isDarkMode ? "text-gray-300" : "",
+      render: (text: string) => (
+        <HighlightText text={text || ""} keyword={searchText} />
+      ),
     },
     {
       title: t("backendCronTask.periodicity"),
@@ -290,7 +294,7 @@ export const BackendCronTask = () => {
               key={tag.trim()}
               className={`mb-1 ${isDarkMode ? "bg-cyan-900/30" : ""}`}
             >
-              {tag.trim()}
+              <HighlightText text={tag.trim()} keyword={searchText} />
             </Tag>
           ))}
         </>

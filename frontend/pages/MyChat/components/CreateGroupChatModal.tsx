@@ -12,6 +12,7 @@ import {
 } from "antd";
 import { SearchOutlined, CloseOutlined } from "@ant-design/icons";
 import { useContactStore, useChatStore } from "../../../stores";
+import { HighlightText } from "../../../components/HighlightText";
 import type { Contact } from "../../../stores/slice/useContactStore";
 
 const { Text } = Typography;
@@ -192,7 +193,10 @@ export const CreateGroupChatModal = memo<CreateGroupChatModalProps>(
                       {!contact.avatar && contact.name.charAt(0)}
                     </Avatar>
                     <Text style={{ fontSize: 13, marginRight: 4 }}>
-                      {contact.remark || contact.name}
+                      <HighlightText
+                        text={contact.remark || contact.name}
+                        keyword={searchText}
+                      />
                     </Text>
                     <CloseOutlined
                       style={{
@@ -278,7 +282,10 @@ export const CreateGroupChatModal = memo<CreateGroupChatModalProps>(
                           {!contact.avatar && contact.name.charAt(0)}
                         </Avatar>
                         <Text style={{ fontSize: 16, flex: 1 }}>
-                          {contact.remark || contact.name}
+                          <HighlightText
+                            text={contact.remark || contact.name}
+                            keyword={searchText}
+                          />
                         </Text>
                       </div>
                     </List.Item>

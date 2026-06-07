@@ -248,13 +248,6 @@
   text-overflow: ellipsis;
 }
 
-.my-chat-search-highlight {
-  padding: 0;
-  color: var(--success);
-  background: transparent;
-  font-weight: 800;
-}
-
 .my-chat-search-panel__loading,
 .my-chat-search-panel__empty {
   min-height: 120px;

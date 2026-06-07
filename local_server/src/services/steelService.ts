@@ -4,6 +4,12 @@ import {
   SteelStatus,
   SteelUpdate,
 } from "../models/steel";
+import {
+  removeSearchIndexForEntity,
+  searchIndexedEntityIds,
+  sortRowsBySearchIds,
+  syncSearchIndexForRow,
+} from "./searchIndexService";
 
 export class SteelService {
   private prisma: any;
@@ -63,8 +69,17 @@ export class SteelService {
         where.is_active = true; // Default to active only
       }
 
+      const searchIds = await searchIndexedEntityIds(
+        this.prisma,
+        "steel",
+        params.search,
+      );
+
       // Search filter (material_code or material_name)
-      if (params.search) {
+      if (searchIds) {
+        if (searchIds.length === 0) return { data: [], count: 0 };
+        where.id = { in: searchIds };
+      } else if (params.search) {
         where.OR = [
           { material_code: { contains: params.search } },
           { material_name: { contains: params.search } },
@@ -75,15 +90,18 @@ export class SteelService {
       if (params.status) where.status = params.status;
       if (params.supplier_id) where.supplier_id = params.supplier_id;
 
-      const [items, count] = await Promise.all([
+      const [rawItems, count] = await Promise.all([
         this.prisma.steel.findMany({
           where,
-          skip,
-          take: limit,
+          ...(searchIds ? {} : { skip, take: limit }),
           orderBy: { created_at: "desc" },
         }),
         this.prisma.steel.count({ where }),
       ]);
+
+      const items = searchIds
+        ? sortRowsBySearchIds(rawItems, searchIds).slice(skip, skip + limit)
+        : rawItems;
 
       return { data: items, count };
     } catch {
@@ -130,7 +148,7 @@ export class SteelService {
     }
 
     try {
-      return await this.prisma.steel.create({
+      const created = await this.prisma.steel.create({
         data: {
           material_code: data.material_code,
           material_name: data.material_name,
@@ -148,6 +166,8 @@ export class SteelService {
           updated_at: now,
         },
       });
+      await syncSearchIndexForRow(this.prisma, "steel", created);
+      return created;
     } catch (e: any) {
       throw new Error(`Error creating steel: ${e.message}`);
     }
@@ -192,10 +212,12 @@ export class SteelService {
     updateData.updated_at = now;
 
     try {
-      return await this.prisma.steel.update({
+      const updated = await this.prisma.steel.update({
         where: { id },
         data: updateData,
       });
+      await syncSearchIndexForRow(this.prisma, "steel", updated);
+      return updated;
     } catch (e: any) {
       throw new Error(`Error updating steel: ${e.message}`);
     }
@@ -209,6 +231,7 @@ export class SteelService {
 
     try {
       await this.prisma.steel.delete({ where: { id } });
+      await removeSearchIndexForEntity(this.prisma, "steel", id);
       return { message: "钢料删除成功" };
     } catch (e: any) {
       throw new Error(`Error deleting steel: ${e.message}`);

@@ -18,6 +18,7 @@ import { PlusOutlined } from "@ant-design/icons";
 import { useTranslation } from "react-i18next";
 import { useCustomerStore } from "../../stores/slice/useCustomerStore";
 import { Customer } from "../../api/slice/customer/types";
+import { HighlightText } from "../../components/HighlightText";
 import {
   constrainedFormDrawerStyles,
   formOverlayTitleTextStyle,
@@ -135,21 +136,33 @@ export const Customers = memo(() => {
       title: t("common.fields.customerName"),
       dataIndex: "name",
       key: "name",
+      render: (value: string) => (
+        <HighlightText text={value || ""} keyword={searchText} />
+      ),
     },
     {
       title: t("common.fields.contactName"),
       dataIndex: "contact_name",
       key: "contact_name",
+      render: (value: string) => (
+        <HighlightText text={value || ""} keyword={searchText} />
+      ),
     },
     {
       title: t("common.fields.email"),
       dataIndex: "email",
       key: "email",
+      render: (value: string) => (
+        <HighlightText text={value || ""} keyword={searchText} />
+      ),
     },
     {
       title: t("common.fields.phone"),
       dataIndex: "phone",
       key: "phone",
+      render: (value: string) => (
+        <HighlightText text={value || ""} keyword={searchText} />
+      ),
     },
     {
       title: t("common.fields.actions"),

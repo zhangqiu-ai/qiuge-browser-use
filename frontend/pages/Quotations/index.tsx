@@ -51,6 +51,7 @@ import {
 } from "../../stores";
 import { quotationService } from "../../api";
 import { buildImageSrc } from "../../common/utils/slice/buildImageSrc";
+import { HighlightText } from "../../components/HighlightText";
 import { uiToast } from "../../components/ui/toast";
 import type { Customer } from "../../api/slice/customer/types";
 import type {
@@ -2685,7 +2686,10 @@ export const Quotations = memo(() => {
                           }
                         >
                           <span className="quotation-record-number">
-                            {record.quotation_number}
+                            <HighlightText
+                              text={record.quotation_number || ""}
+                              keyword={searchText}
+                            />
                           </span>
                           <span className="quotation-list__image-cell">
                             {previewImage ? (
@@ -2716,13 +2720,30 @@ export const Quotations = memo(() => {
                             )}
                           </span>
                           <span className="quotation-list__text">
-                            {record.title || "-"}
+                            {record.title ? (
+                              <HighlightText
+                                text={record.title}
+                                keyword={searchText}
+                              />
+                            ) : (
+                              "-"
+                            )}
                           </span>
                           <span className="quotation-list__text">
-                            {record.customer?.name || "-"}
+                            {record.customer?.name ? (
+                              <HighlightText
+                                text={record.customer.name}
+                                keyword={searchText}
+                              />
+                            ) : (
+                              "-"
+                            )}
                           </span>
                           <span className="quotation-list__text">
-                            {getUserDisplayName(record.creator)}
+                            <HighlightText
+                              text={getUserDisplayName(record.creator)}
+                              keyword={searchText}
+                            />
                           </span>
                           <MoneyAmount
                             className="quotation-list__amount"

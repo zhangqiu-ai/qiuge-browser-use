@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { getEnvironment } from "../../../common/utils";
+import { renderSearchHighlightedText } from "../../../utils/searchHighlight";
 import type {
   ChatMessage,
   ChatSearchMessageResult,
@@ -73,38 +74,7 @@ export const renderHighlightedSearchText = (
   value: string | undefined,
   query: string,
 ): ReactNode => {
-  const text = value || "";
-  const trimmed = query.trim();
-  if (!trimmed) return text;
-
-  const lowerText = text.toLowerCase();
-  const lowerQuery = trimmed.toLowerCase();
-  const nodes: ReactNode[] = [];
-  let cursor = 0;
-  let matchIndex = lowerText.indexOf(lowerQuery);
-
-  while (matchIndex !== -1) {
-    if (matchIndex > cursor) {
-      nodes.push(text.slice(cursor, matchIndex));
-    }
-    const matchEnd = matchIndex + trimmed.length;
-    nodes.push(
-      <mark
-        key={`${matchIndex}-${matchEnd}`}
-        className="my-chat-search-highlight"
-      >
-        {text.slice(matchIndex, matchEnd)}
-      </mark>,
-    );
-    cursor = matchEnd;
-    matchIndex = lowerText.indexOf(lowerQuery, cursor);
-  }
-
-  if (cursor < text.length) {
-    nodes.push(text.slice(cursor));
-  }
-
-  return nodes.length > 0 ? nodes : text;
+  return renderSearchHighlightedText(value || "", query);
 };
 
 export const getSearchResultSnippet = (item: ChatSearchMessageResult) =>

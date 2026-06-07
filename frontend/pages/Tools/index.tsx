@@ -64,8 +64,10 @@ import { cloudAuthApi, type CloudQuotaSnapshot } from "../../api";
 import { rendererIpc } from "../../ipc";
 import { fileAssistantIpc } from "../../ipc/fileAssistantIpc";
 import { useAuthStore, useToolsStore } from "../../stores";
+import { renderSearchHighlightedText } from "../../utils/searchHighlight";
 import { UiButton, UiInput, UiModal } from "../../components/ui";
 import type { DailyQuotaBucketKey } from "../../../shared/ai/quota";
+import { matchSearchValues } from "../../../shared/search";
 import type {
   CopyLocalEntriesResult,
   FileAssistantSessionRestoreResult,
@@ -1162,51 +1164,18 @@ const matchesSearch = (
   ...values: Array<string | undefined>
 ) => {
   if (tokens.length === 0) return true;
-  const normalizedValues = values
-    .filter(Boolean)
-    .map((value) => value!.toLowerCase());
-
-  return tokens.every((token) =>
-    normalizedValues.some((value) => value.includes(token)),
-  );
+  return matchSearchValues(
+    values.map((value) => ({ value: value || "" })),
+    tokens.join(" "),
+  ).matched;
 };
-
-const escapeRegExp = (value: string) =>
-  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const renderHighlightedText = (
   value: string,
   tokens: string[],
-  className = "tools-proto-highlight",
+  className = "app-search-highlight",
 ) => {
-  if (!tokens.length || !value) {
-    return value;
-  }
-
-  const uniqueTokens = [...new Set(tokens.filter(Boolean))].sort(
-    (left, right) => right.length - left.length,
-  );
-  if (uniqueTokens.length === 0) {
-    return value;
-  }
-
-  const matcher = new RegExp(
-    `(${uniqueTokens.map(escapeRegExp).join("|")})`,
-    "ig",
-  );
-  const segments = value.split(matcher);
-
-  return segments.map((segment, index) =>
-    uniqueTokens.some(
-      (token) => token.toLowerCase() === segment.toLowerCase(),
-    ) ? (
-      <mark key={`${segment}-${index}`} className={className}>
-        {segment}
-      </mark>
-    ) : (
-      <span key={`${segment}-${index}`}>{segment}</span>
-    ),
-  );
+  return renderSearchHighlightedText(value, tokens.join(" "), { className });
 };
 
 const getLocalPathSegments = (value: string) => {

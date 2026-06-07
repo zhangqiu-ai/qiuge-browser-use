@@ -3,6 +3,12 @@ import {
   CustomerQuery,
   CustomerUpdate,
 } from "../models/customer";
+import {
+  removeSearchIndexForEntity,
+  searchIndexedEntityIds,
+  sortRowsBySearchIds,
+  syncSearchIndexForRow,
+} from "./searchIndexService";
 
 export class CustomerService {
   private prisma: any;
@@ -18,8 +24,17 @@ export class CustomerService {
 
       const where: any = {};
 
+      const searchIds = await searchIndexedEntityIds(
+        this.prisma,
+        "customer",
+        params.keyword,
+      );
+
       // Keyword search (search in name, contact_name, phone, email)
-      if (params.keyword) {
+      if (searchIds) {
+        if (searchIds.length === 0) return { data: [], count: 0 };
+        where.id = { in: searchIds };
+      } else if (params.keyword) {
         where.OR = [
           { name: { contains: params.keyword } },
           { contact_name: { contains: params.keyword } },
@@ -28,15 +43,18 @@ export class CustomerService {
         ];
       }
 
-      const [items, count] = await Promise.all([
+      const [rawItems, count] = await Promise.all([
         this.prisma.customer.findMany({
           where,
-          skip,
-          take: limit,
+          ...(searchIds ? {} : { skip, take: limit }),
           orderBy: { created_at: "desc" },
         }),
         this.prisma.customer.count({ where }),
       ]);
+
+      const items = searchIds
+        ? sortRowsBySearchIds(rawItems, searchIds).slice(skip, skip + limit)
+        : rawItems;
 
       return { data: items, count };
     } catch {
@@ -56,7 +74,7 @@ export class CustomerService {
     const now = new Date();
 
     try {
-      return await this.prisma.customer.create({
+      const created = await this.prisma.customer.create({
         data: {
           name: data.name,
           contact_name: data.contact_name || null,
@@ -71,6 +89,8 @@ export class CustomerService {
           updated_at: now,
         },
       });
+      await syncSearchIndexForRow(this.prisma, "customer", created);
+      return created;
     } catch (e: any) {
       throw new Error(`Error creating customer: ${e.message}`);
     }
@@ -100,10 +120,12 @@ export class CustomerService {
     updateData.updated_at = now;
 
     try {
-      return await this.prisma.customer.update({
+      const updated = await this.prisma.customer.update({
         where: { id },
         data: updateData,
       });
+      await syncSearchIndexForRow(this.prisma, "customer", updated);
+      return updated;
     } catch (e: any) {
       throw new Error(`Error updating customer: ${e.message}`);
     }
@@ -120,6 +142,7 @@ export class CustomerService {
 
     try {
       await this.prisma.customer.delete({ where: { id } });
+      await removeSearchIndexForEntity(this.prisma, "customer", id);
       return { message: "客户删除成功" };
     } catch (e: any) {
       throw new Error(`Error deleting customer: ${e.message}`);

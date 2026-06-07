@@ -16,6 +16,12 @@ import config from "../../../config";
 import logger from "../utils/logger";
 import type { MoldService } from "./moldService";
 import { getStorageLayout } from "../utils/storagePaths";
+import {
+  removeSearchIndexForEntity,
+  searchIndexedEntityIds,
+  sortRowsBySearchIds,
+  syncSearchIndexForRow,
+} from "./searchIndexService";
 
 type AiWorkflowEventEmitter = (
   userId: string,
@@ -230,6 +236,7 @@ export class JobTaskService {
           updated_at: now,
         },
       });
+      await syncSearchIndexForRow(this.prisma, "job_task", createdTask);
 
       // 如果是改模任务且关联了模具，自动创建模具版本
       if (
@@ -404,6 +411,7 @@ export class JobTaskService {
       where: { id },
       data: updateData,
     });
+    await syncSearchIndexForRow(this.prisma, "job_task", updatedTask);
     this.emitTaskStatusChanged(currentUserId, previousTask, updatedTask);
     return updatedTask;
   }
@@ -546,7 +554,17 @@ export class JobTaskService {
 
       // 搜索功能：在标题和任务内容中搜索关键词
       // SQLite 的 contains 本身就不区分大小写，不需要 mode: "insensitive"
-      if (search && search.trim()) {
+      const searchIds = await searchIndexedEntityIds(
+        this.prisma,
+        "job_task",
+        search,
+      );
+      if (searchIds) {
+        if (searchIds.length === 0) return { data: [], count: 0 };
+        where = Object.keys(where).length
+          ? { AND: [{ ...where }, { id: { in: searchIds } }] }
+          : { id: { in: searchIds } };
+      } else if (search && search.trim()) {
         const searchKeyword = search.trim();
         const searchOrConditions = {
           OR: [
@@ -567,15 +585,17 @@ export class JobTaskService {
         }
       }
 
-      const [items, count] = await Promise.all([
+      const [rawItems, count] = await Promise.all([
         this.prisma.job_task.findMany({
           where,
-          skip,
-          take: limit,
+          ...(searchIds ? {} : { skip, take: limit }),
           orderBy: [{ task_level: "asc" }, { task_order: "asc" }],
         }),
         this.prisma.job_task.count({ where }),
       ]);
+      const items = searchIds
+        ? sortRowsBySearchIds(rawItems, searchIds).slice(skip, skip + limit)
+        : rawItems;
 
       // 【优化】移除 Base64，生成图片访问 URL
       const optimizedItems = items.map((item: any) =>
@@ -628,7 +648,17 @@ export class JobTaskService {
 
       // 搜索功能：在标题和任务内容中搜索关键词
       // SQLite 的 contains 本身就不区分大小写，不需要 mode: "insensitive"
-      if (params.search && params.search.trim()) {
+      const searchIds = await searchIndexedEntityIds(
+        this.prisma,
+        "job_task",
+        params.search,
+      );
+      if (searchIds) {
+        if (searchIds.length === 0) return { data: [], count: 0 };
+        where = Object.keys(where).length
+          ? { AND: [{ ...where }, { id: { in: searchIds } }] }
+          : { id: { in: searchIds } };
+      } else if (params.search && params.search.trim()) {
         const searchKeyword = params.search.trim();
         const searchOrConditions = {
           OR: [
@@ -649,10 +679,11 @@ export class JobTaskService {
         }
       }
 
-      const allTasks = await this.prisma.job_task.findMany({
+      const rawTasks = await this.prisma.job_task.findMany({
         where,
         orderBy: [{ task_level: "asc" }, { task_order: "asc" }],
       });
+      const allTasks = sortRowsBySearchIds(rawTasks, searchIds);
 
       const optimizedTasks = allTasks.map((t: any) =>
         this.buildImageMetadata(t),
@@ -851,13 +882,15 @@ export class JobTaskService {
 
   async move(id: string, req: JobTaskMoveRequest) {
     // Update parent and order; adjust siblings ordering is omitted for brevity
-    return await this.prisma.job_task.update({
+    const updated = await this.prisma.job_task.update({
       where: { id },
       data: {
         parent_task_id: req.parent_task_id || null,
         task_order: req.new_order,
       },
     });
+    await syncSearchIndexForRow(this.prisma, "job_task", updated);
+    return updated;
   }
 
   async accept(id: string, currentUserId?: string) {
@@ -880,6 +913,7 @@ export class JobTaskService {
         updated_at: now,
       },
     });
+    await syncSearchIndexForRow(this.prisma, "job_task", updatedTask);
     this.emitTaskStatusChanged(currentUserId, previousTask, updatedTask);
     return updatedTask;
   }
@@ -904,6 +938,7 @@ export class JobTaskService {
         updated_at: now,
       },
     });
+    await syncSearchIndexForRow(this.prisma, "job_task", updatedTask);
     this.emitTaskStatusChanged(currentUserId, previousTask, updatedTask);
     return updatedTask;
   }
@@ -924,6 +959,7 @@ export class JobTaskService {
       where: { id },
       data: { status: JobTaskStatus.ARCHIVED, updated_at: now },
     });
+    await syncSearchIndexForRow(this.prisma, "job_task", updatedTask);
     this.emitTaskStatusChanged(currentUserId, previousTask, updatedTask);
     return updatedTask;
   }
@@ -959,6 +995,7 @@ export class JobTaskService {
 
       // 2. 删除数据库记录
       await this.prisma.job_task.delete({ where: { id } });
+      await removeSearchIndexForEntity(this.prisma, "job_task", id);
       return true;
     } catch (error) {
       logger.error(

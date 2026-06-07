@@ -14,6 +14,12 @@ import type {
 } from "../../../shared/quotation/types";
 import { evaluateQuotationFormulas } from "./quotationFormulaEngine";
 import type { StoredQuotationFile } from "./quotationFileService";
+import {
+  removeSearchIndexForEntity,
+  searchIndexedEntityIds,
+  sortRowsBySearchIds,
+  syncSearchIndexForRow,
+} from "./searchIndexService";
 
 const TERMINAL_STATUSES = new Set([
   QuotationStatus.ACCEPTED,
@@ -178,7 +184,15 @@ export class QuotationService {
 
     if (params.customer_id) where.customer_id = params.customer_id;
     if (params.status) where.status = params.status;
-    if (params.keyword) {
+    const searchIds = await searchIndexedEntityIds(
+      this.prisma,
+      "quotation",
+      params.keyword,
+    );
+    if (searchIds) {
+      if (searchIds.length === 0) return { data: [], count: 0 };
+      where.id = { in: searchIds };
+    } else if (params.keyword) {
       const text = params.keyword.trim();
       where.OR = [
         { title: { contains: text } },
@@ -193,15 +207,17 @@ export class QuotationService {
       if (params.end_date) where.created_at.lte = new Date(params.end_date);
     }
 
-    const [items, count] = await Promise.all([
+    const [rawItems, count] = await Promise.all([
       this.prisma.quotation.findMany({
         where,
-        skip,
-        take: limit,
+        ...(searchIds ? {} : { skip, take: limit }),
         orderBy: { created_at: "desc" },
       }),
       this.prisma.quotation.count({ where }),
     ]);
+    const items = searchIds
+      ? sortRowsBySearchIds(rawItems, searchIds).slice(skip, skip + limit)
+      : rawItems;
 
     return {
       data: await this.attachCustomers(items),
@@ -352,6 +368,7 @@ export class QuotationService {
       status: created.status,
       changed_fields: ["title", "customer_id", "total"],
     });
+    await syncSearchIndexForRow(this.prisma, "quotation", created);
     return created;
   }
 
@@ -411,6 +428,7 @@ export class QuotationService {
       after: { total: updated.total, status: updated.status },
       changed_fields: changedFields,
     });
+    await syncSearchIndexForRow(this.prisma, "quotation", updated);
     return updated;
   }
 
@@ -429,6 +447,7 @@ export class QuotationService {
       quotation_number: existing.quotation_number,
     });
     await this.prisma.quotation.delete({ where: { id } });
+    await removeSearchIndexForEntity(this.prisma, "quotation", id);
     return { message: "报价单删除成功" };
   }
 
@@ -466,7 +485,7 @@ export class QuotationService {
         details: { reason },
       },
     );
-    return this.prisma.quotation.update({
+    const updated = await this.prisma.quotation.update({
       where: { id },
       data: {
         notes: quotation.notes
@@ -474,6 +493,8 @@ export class QuotationService {
           : `拒绝原因: ${reason}`,
       },
     });
+    await syncSearchIndexForRow(this.prisma, "quotation", updated);
+    return updated;
   }
 
   async accept(id: string, actorId?: string) {
@@ -682,6 +703,7 @@ export class QuotationService {
       changed_fields: ["status"],
       ...details,
     });
+    await syncSearchIndexForRow(this.prisma, "quotation", updated);
     return updated;
   }
 

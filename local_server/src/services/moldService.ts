@@ -15,6 +15,12 @@ import { UserSettingKeys } from "../models/userSetting";
 import config from "../../../config";
 import logger from "../utils/logger";
 import { getLegacyUploadsRoot, getStorageLayout } from "../utils/storagePaths";
+import {
+  removeSearchIndexForEntity,
+  searchIndexedEntityIds,
+  sortRowsBySearchIds,
+  syncSearchIndexForRow,
+} from "./searchIndexService";
 
 export class MoldService {
   private prisma: any;
@@ -434,7 +440,15 @@ export class MoldService {
 
       // Search filter
       const search = params.search || params.q;
-      if (search && search.trim()) {
+      const searchIds = await searchIndexedEntityIds(
+        this.prisma,
+        "mold",
+        search,
+      );
+      if (searchIds) {
+        if (searchIds.length === 0) return { data: [], count: 0 };
+        where.id = { in: searchIds };
+      } else if (search && search.trim()) {
         const searchKeyword = search.trim();
         const searchOrConditions = {
           OR: [
@@ -477,15 +491,17 @@ export class MoldService {
         };
       }
 
-      const [items, count] = await Promise.all([
+      const [rawItems, count] = await Promise.all([
         this.prisma.mold.findMany({
           where,
-          skip,
-          take: size,
+          ...(searchIds ? {} : { skip, take: size }),
           orderBy: { created_at: "desc" },
         }),
         this.prisma.mold.count({ where }),
       ]);
+      const items = searchIds
+        ? sortRowsBySearchIds(rawItems, searchIds).slice(skip, skip + size)
+        : rawItems;
 
       // 处理图片 URL
       const data = items.map((item: any) => this.buildImageMetadata(item));
@@ -589,6 +605,7 @@ export class MoldService {
           updated_at: now,
         },
       });
+      await syncSearchIndexForRow(this.prisma, "mold", newItem);
       return this.buildImageMetadata(newItem);
     } catch (e: any) {
       throw new Error(`Error creating mold: ${e.message}`);
@@ -689,6 +706,7 @@ export class MoldService {
         where: { id },
         data: updateData,
       });
+      await syncSearchIndexForRow(this.prisma, "mold", updatedItem);
       return this.buildImageMetadata(updatedItem);
     } catch (e: any) {
       throw new Error(`Error updating mold: ${e.message}`);
@@ -727,6 +745,7 @@ export class MoldService {
 
     try {
       await this.prisma.mold.delete({ where: { id } });
+      await removeSearchIndexForEntity(this.prisma, "mold", id);
       return { message: "Mold deleted successfully" };
     } catch (e: any) {
       throw new Error(`Error deleting mold: ${e.message}`);

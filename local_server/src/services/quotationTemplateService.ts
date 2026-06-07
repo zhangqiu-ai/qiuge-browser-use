@@ -8,6 +8,11 @@ import {
 } from "../models/quotation";
 import { evaluateQuotationFormulas } from "./quotationFormulaEngine";
 import { QuotationTemplateValidationService } from "./quotationTemplateValidationService";
+import {
+  searchIndexedEntityIds,
+  sortRowsBySearchIds,
+  syncSearchIndexForRow,
+} from "./searchIndexService";
 
 const MODULE_TYPE = "quotation";
 const CATEGORY = "报价模板";
@@ -73,7 +78,7 @@ export class QuotationTemplateService {
       orderBy: { created_at: "asc" },
     });
     if (existingRows.length === 0) {
-      await this.prisma.task_template.create({
+      const created = await this.prisma.task_template.create({
         data: {
           name: DEFAULT_PLASTIC_MOLD_TEMPLATE.schema.name,
           description: "系统默认塑胶模具报价模板",
@@ -87,12 +92,13 @@ export class QuotationTemplateService {
           updated_at: new Date(),
         },
       });
+      await syncSearchIndexForRow(this.prisma, "task_template", created);
       return;
     }
 
     // Force rebuild system template to keep fields/formulas aligned with product rules.
     const primary = existingRows[0];
-    await this.prisma.task_template.update({
+    const updated = await this.prisma.task_template.update({
       where: { id: primary.id },
       data: {
         name: DEFAULT_PLASTIC_MOLD_TEMPLATE.schema.name,
@@ -105,6 +111,7 @@ export class QuotationTemplateService {
         updated_at: new Date(),
       },
     });
+    await syncSearchIndexForRow(this.prisma, "task_template", updated);
 
     if (existingRows.length > 1) {
       const redundantIds = existingRows.slice(1).map((item: any) => item.id);
@@ -121,19 +128,27 @@ export class QuotationTemplateService {
     const page = params.page ?? 1;
     const size = params.size ?? 20;
     const keyword = params.keyword?.trim().toLowerCase();
+    const searchIds = await searchIndexedEntityIds(
+      this.prisma,
+      "task_template",
+      keyword,
+    );
 
     const rows = await this.prisma.task_template.findMany({
       where: {
         module_type: MODULE_TYPE,
         is_active: true,
+        ...(searchIds ? { id: { in: searchIds } } : {}),
       },
       orderBy: [{ is_system: "desc" }, { created_at: "desc" }],
     });
 
-    const filtered = rows.filter((item: any) => {
+    const orderedRows = searchIds ? sortRowsBySearchIds(rows, searchIds) : rows;
+    const filtered = orderedRows.filter((item: any) => {
       if (!canReadTemplate(item, currentUserId)) return false;
       if (params.scope && getTemplateScope(item) !== params.scope) return false;
       if (!keyword) return true;
+      if (searchIds) return true;
       const searchable =
         `${item.name || ""} ${item.description || ""}`.toLowerCase();
       return searchable.includes(keyword);
@@ -160,7 +175,7 @@ export class QuotationTemplateService {
       throw new Error(validation.errors.join("；"));
     }
     const now = new Date();
-    return this.prisma.task_template.create({
+    const created = await this.prisma.task_template.create({
       data: {
         name: payload.name,
         description: payload.description || null,
@@ -177,6 +192,8 @@ export class QuotationTemplateService {
         updated_at: now,
       },
     });
+    await syncSearchIndexForRow(this.prisma, "task_template", created);
+    return created;
   }
 
   async update(
@@ -214,10 +231,12 @@ export class QuotationTemplateService {
         ...(payload.schema ? { schema: payload.schema } : {}),
       };
     }
-    return this.prisma.task_template.update({
+    const updated = await this.prisma.task_template.update({
       where: { id },
       data,
     });
+    await syncSearchIndexForRow(this.prisma, "task_template", updated);
+    return updated;
   }
 
   async remove(id: string, currentUserId?: string) {
@@ -229,13 +248,14 @@ export class QuotationTemplateService {
     if (existing.created_by_id && existing.created_by_id !== currentUserId) {
       throw new Error("无权限删除该模板");
     }
-    await this.prisma.task_template.update({
+    const updated = await this.prisma.task_template.update({
       where: { id },
       data: {
         is_active: false,
         updated_at: new Date(),
       },
     });
+    await syncSearchIndexForRow(this.prisma, "task_template", updated);
     return { message: "模板删除成功" };
   }
 
@@ -243,7 +263,7 @@ export class QuotationTemplateService {
     const existing = await this.getOne(id, currentUserId);
     if (!existing) return null;
     const now = new Date();
-    return this.prisma.task_template.create({
+    const created = await this.prisma.task_template.create({
       data: {
         name,
         description: `复制自: ${existing.name}`,
@@ -260,6 +280,8 @@ export class QuotationTemplateService {
         updated_at: now,
       },
     });
+    await syncSearchIndexForRow(this.prisma, "task_template", created);
+    return created;
   }
 
   async restoreDefaults(currentUserId?: string) {
@@ -282,6 +304,7 @@ export class QuotationTemplateService {
         updated_at: new Date(),
       },
     });
+    await syncSearchIndexForRow(this.prisma, "task_template", created);
     return { message: "默认模板已恢复", template_id: created.id };
   }
 }

@@ -52,11 +52,12 @@ body {
   color: var(--accent);
 }
 
-.ui-autocomplete__highlight {
+.app-search-highlight {
   border-radius: var(--radius-xs);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--text-primary);
+  background: var(--highlight-bg);
+  color: var(--highlight-text);
   font-weight: 600;
+  padding: 0 2px;
 }
 
 .ui-autocomplete__option-label {
@@ -10196,13 +10197,6 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   flex-direction: column;
   gap: 10px;
   margin-top: auto;
-}
-
-.tools-proto-highlight {
-  padding: 0;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  color: inherit;
 }
 
 .tools-proto-table,

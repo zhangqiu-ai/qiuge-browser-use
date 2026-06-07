@@ -4,6 +4,8 @@ import { SnippetsOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { TaskTemplate } from "../../../../api/slice/task-template/types";
 import { getJobTaskTemplates } from "../utils/templateInitializer";
+import { matchSearchValues } from "../../../../../shared/search";
+import { HighlightText } from "../../../../components/HighlightText";
 
 const { Option } = Select;
 const { Text } = Typography;
@@ -31,6 +33,7 @@ export const TemplateSelector = ({
     null,
   );
   const [templates, setTemplates] = useState<TaskTemplate[]>([]);
+  const [templateSearchText, setTemplateSearchText] = useState("");
 
   // 加载模板数据
   // 当弹窗可见且是新建任务时，重新加载模板以获取最新数据
@@ -49,6 +52,7 @@ export const TemplateSelector = ({
       loadTemplates();
       // 每次打开时清除之前选择的模板
       setSelectedTemplate(null);
+      setTemplateSearchText("");
     }
   }, [visible]);
 
@@ -91,35 +95,21 @@ export const TemplateSelector = ({
   const filterTemplate = (input: string, option: any) => {
     if (!input) return true;
 
-    const searchText = input.toLowerCase().trim();
+    const searchText = input.trim();
     const template = templates.find((t) => t.id === option?.value);
 
     if (!template) return false;
-
-    // 搜索模板名称
-    if (template.name?.toLowerCase().includes(searchText)) return true;
-
-    // 搜索模板描述
-    if (template.description?.toLowerCase().includes(searchText)) return true;
-
-    // 搜索模板分类
-    if (template.category?.toLowerCase().includes(searchText)) return true;
-
-    // 搜索任务标题
-    if (template.template_data?.title?.toLowerCase().includes(searchText))
-      return true;
-
-    // 搜索任务内容
-    if (
-      template.template_data?.task_content?.toLowerCase().includes(searchText)
-    )
-      return true;
-
-    // 搜索优先级
-    if (template.template_data?.priority?.toLowerCase().includes(searchText))
-      return true;
-
-    return false;
+    return matchSearchValues(
+      [
+        { value: template.name || "", weight: 2 },
+        { value: template.description || "" },
+        { value: template.category || "" },
+        { value: template.template_data?.title || "" },
+        { value: template.template_data?.task_content || "" },
+        { value: template.template_data?.priority || "" },
+      ],
+      searchText,
+    ).matched;
   };
 
   // 仅在新建任务时显示
@@ -161,6 +151,7 @@ export const TemplateSelector = ({
         showSearch
         value={selectedTemplate?.id}
         filterOption={filterTemplate}
+        onSearch={setTemplateSearchText}
         onChange={(templateId) => {
           if (templateId) {
             const template = templates.find((t) => t.id === templateId);
@@ -214,7 +205,10 @@ export const TemplateSelector = ({
                   whiteSpace: "nowrap",
                 }}
               >
-                {template.name}
+                <HighlightText
+                  text={template.name}
+                  keyword={templateSearchText}
+                />
               </div>
               <div
                 style={{
@@ -236,11 +230,17 @@ export const TemplateSelector = ({
                     fontSize: "10px",
                   }}
                 >
-                  {template.category}
+                  <HighlightText
+                    text={template.category || ""}
+                    keyword={templateSearchText}
+                  />
                 </span>
                 {template.description && (
                   <span title={template.description}>
-                    {template.description}
+                    <HighlightText
+                      text={template.description}
+                      keyword={templateSearchText}
+                    />
                   </span>
                 )}
               </div>

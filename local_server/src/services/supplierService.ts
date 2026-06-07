@@ -3,6 +3,12 @@ import {
   SupplierQuery,
   SupplierUpdate,
 } from "../models/supplier";
+import {
+  removeSearchIndexForEntity,
+  searchIndexedEntityIds,
+  sortRowsBySearchIds,
+  syncSearchIndexForRow,
+} from "./searchIndexService";
 
 export class SupplierService {
   private prisma: any;
@@ -23,23 +29,35 @@ export class SupplierService {
         where.is_active = params.is_active;
       }
 
+      const searchIds = await searchIndexedEntityIds(
+        this.prisma,
+        "supplier",
+        params.search,
+      );
+
       // Search filter (name or contact_name)
-      if (params.search) {
+      if (searchIds) {
+        if (searchIds.length === 0) return { data: [], count: 0 };
+        where.id = { in: searchIds };
+      } else if (params.search) {
         where.OR = [
           { name: { contains: params.search } },
           { contact_name: { contains: params.search } },
         ];
       }
 
-      const [items, count] = await Promise.all([
+      const [rawItems, count] = await Promise.all([
         this.prisma.supplier.findMany({
           where,
-          skip,
-          take: limit,
+          ...(searchIds ? {} : { skip, take: limit }),
           orderBy: { name: "asc" },
         }),
         this.prisma.supplier.count({ where }),
       ]);
+
+      const items = searchIds
+        ? sortRowsBySearchIds(rawItems, searchIds).slice(skip, skip + limit)
+        : rawItems;
 
       return { data: items, count };
     } catch {
@@ -90,7 +108,7 @@ export class SupplierService {
     }
 
     try {
-      return await this.prisma.supplier.create({
+      const created = await this.prisma.supplier.create({
         data: {
           name: data.name,
           contact_name: data.contact_name || null,
@@ -108,6 +126,8 @@ export class SupplierService {
           updated_at: now,
         },
       });
+      await syncSearchIndexForRow(this.prisma, "supplier", created);
+      return created;
     } catch (e: any) {
       throw new Error(`Error creating supplier: ${e.message}`);
     }
@@ -152,10 +172,12 @@ export class SupplierService {
     updateData.updated_at = now;
 
     try {
-      return await this.prisma.supplier.update({
+      const updated = await this.prisma.supplier.update({
         where: { id },
         data: updateData,
       });
+      await syncSearchIndexForRow(this.prisma, "supplier", updated);
+      return updated;
     } catch (e: any) {
       throw new Error(`Error updating supplier: ${e.message}`);
     }
@@ -169,6 +191,7 @@ export class SupplierService {
 
     try {
       await this.prisma.supplier.delete({ where: { id } });
+      await removeSearchIndexForEntity(this.prisma, "supplier", id);
       return { message: "供应商删除成功" };
     } catch (e: any) {
       throw new Error(`Error deleting supplier: ${e.message}`);
