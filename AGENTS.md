@@ -32,6 +32,7 @@
 - For this repository, use the release entry points in `package.json`: `npm run release:patch`, `npm run release:minor`, `npm run release:major`, `npm run release:prepare -- <version>`, `npm run release:publish`, `npm run release:r2:upload`, and `npm run release:r2:upload -- --dry-run`.
 - The AI should perform the full flow when the user asks to release: inspect git status, determine the intended bump, run the appropriate release script, update `docs/app-changes/<version>.md` in Chinese for user-visible app changes, update `docs/releases/<version>.md` for internal release details, run validation, commit release files, push the branch and tag, publish the GitHub Release, and let the pushed `v<version>` tag trigger the `Windows Installer` GitHub Actions workflow to build and upload the Windows NSIS updater artifacts to R2.
 - The `.github/workflows/windows-installer.yml` workflow is the preferred Windows release path. Use local `npm run electron:build:win` or `npm run release:r2:upload` mainly for Windows packaging/debugging, and use the workflow's `source_run_id` input when retrying an R2 upload from an existing `windows-installer-<version>` artifact.
+- Release verification should include the marketing site when the desktop version or user-facing changelog changes: keep `qiuge-helper-site` update content aligned with `docs/app-changes/<version>.md`, preserve the English mirror when adding update posts, and run `npm run site:build` for site, download, SEO, or discovery changes.
 - After a release is successfully published and `main` has the final release commit/tag state, merge the updated `main` back into `feature/dev` and push `feature/dev` so normal development resumes from the released codebase. Prefer a merge commit for this shared branch; do not force-push `feature/dev` unless the user explicitly approves it.
 - Pause only when the release scope is ambiguous or risky, especially if the worktree is dirty and it is unclear whether local changes belong in the release.
 
@@ -63,6 +64,12 @@
 - When AI-authored code touches a file or component area that still uses Ant Design components, replace those Ant Design components with HeroUI/shared `frontend/components/ui` primitives in the same change while preserving behavior. Do not add or leave Ant Design component usage in code that is actively being edited.
 - AI-related component motion may use the `border-beam` package directly for traveling edge highlights, soft glow layers, decorative non-interactive effect surfaces, and reduced-motion fallbacks. Keep the detailed motion rules in [DESIGN.md](DESIGN.md) and route surrounding colors/layout through project tokens.
 - Animated UI icons may use Its Hover (`https://www.itshover.com/icons`) when the icon motion clarifies hover, press, loading, status, or mode changes. Prefer its shadcn registry install path (`npx shadcn@latest add https://itshover.com/r/<icon-name>.json`) when adopting an icon, keep colors routed through project tokens, and preserve reduced-motion fallbacks.
+
+## AI Agent & Business Edit Workflow
+
+- Before AI Runtime, Agent tool, workflow, memory, or business-edit work, review `docs/ai-architecture.md`, `docs/ai-execution-modes.md`, `docs/ai-tools-and-permissions.md`, and the Agent full-system edit PRD under `docs/prd/`.
+- Agent business writes must go through the registered action/draft pipeline: generate or preview a business edit draft first, require user confirmation before `applyBusinessEditDraft`, and keep module permission, role permission, audit, idempotency, conflict, and service-layer validation intact. Do not let renderer code, prompt output, or workflow automation write formal business records directly.
+- Quotation AI edits have an extra boundary: quotation template create/update uses `quotationTemplate` business-edit drafts, while template fields, custom fees, formulas, details, and totals stay as suggestions until the user applies them through the quotation workspace.
 
 ## Windows-First Delivery
 

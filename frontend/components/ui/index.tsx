@@ -1,5 +1,5 @@
 import type { ComponentProps, ComponentRef, ReactNode } from "react";
-import { forwardRef, useMemo, useState } from "react";
+import { forwardRef, useEffect, useMemo, useState } from "react";
 import type { Key } from "@react-types/shared";
 import {
   Accordion,
@@ -144,6 +144,54 @@ interface UiAutocompleteProps {
   ariaLabel?: string;
 }
 
+const getAutocompleteLabelText = (label: ReactNode, fallback: string) => {
+  if (typeof label === "string" || typeof label === "number") {
+    return String(label);
+  }
+  return fallback;
+};
+
+const getAutocompleteItemKey = (value: string, query: string) =>
+  JSON.stringify([value, query]);
+
+const getAutocompleteValueFromKey = (key: Key) => {
+  try {
+    const parsed = JSON.parse(String(key));
+    if (Array.isArray(parsed) && typeof parsed[0] === "string") {
+      return parsed[0];
+    }
+  } catch {
+    // Older collection keys may already be raw option values.
+  }
+  return String(key);
+};
+
+const renderHighlightedAutocompleteLabel = (
+  label: ReactNode,
+  value: string,
+  query: string,
+) => {
+  const labelText = getAutocompleteLabelText(label, value);
+  const normalizedQuery = query.trim().toLowerCase();
+
+  if (!normalizedQuery) return label;
+
+  const matchIndex = labelText.toLowerCase().indexOf(normalizedQuery);
+  if (matchIndex < 0) return label;
+
+  const before = labelText.slice(0, matchIndex);
+  const match = labelText.slice(matchIndex, matchIndex + normalizedQuery.length);
+  const after = labelText.slice(matchIndex + normalizedQuery.length);
+
+  return (
+    <>
+      {before}
+      <mark className="ui-autocomplete__highlight">{match}</mark>
+      {after}
+    </>
+  );
+};
+
 export const UiAutocomplete = ({
   value = "",
   options,
@@ -152,52 +200,106 @@ export const UiAutocomplete = ({
   isDisabled,
   className,
   ariaLabel,
-}: UiAutocompleteProps) => (
-  <Autocomplete
-    allowsCustomValue
-    aria-label={ariaLabel || placeholder || "Select option"}
-    placeholder={placeholder}
-    items={options}
-    inputValue={value}
-    selectedKey={
-      value && options.some((option) => option.value === value) ? value : null
-    }
-    isDisabled={isDisabled}
-    disableAnimation
-    onInputChange={(nextValue) => onChange?.(nextValue)}
-    onSelectionChange={(key) => {
-      if (key != null) onChange?.(String(key));
-    }}
-    className={cn("ui-autocomplete", className)}
-    classNames={{
-      base: "ui-autocomplete__base",
-      listboxWrapper: "bg-content1",
-      popoverContent:
-        "border border-divider bg-content1 text-foreground shadow-lg",
-      selectorButton: "text-[var(--text-secondary)]",
-    }}
-    inputProps={{
-      classNames: {
-        input:
-          "border-0 bg-transparent p-0 text-foreground outline-none focus:outline-none focus:ring-0",
-        inputWrapper:
-          "border border-divider bg-content1 shadow-none data-[hover=true]:border-[var(--border-strong)] group-data-[focus=true]:border-primary",
-      },
-    }}
-  >
-    {(option) => (
-      <AutocompleteItem
-        key={option.value}
-        description={option.description}
-        textValue={
-          typeof option.label === "string" ? option.label : option.value
-        }
-      >
-        {option.label}
-      </AutocompleteItem>
-    )}
-  </Autocomplete>
-);
+}: UiAutocompleteProps) => {
+  const [inputValue, setInputValue] = useState(value);
+
+  useEffect(() => {
+    setInputValue(value);
+  }, [value]);
+
+  const filteredOptions = useMemo(() => {
+    const query = inputValue.trim().toLowerCase();
+
+    return options
+      .filter((option) => {
+        const labelText = getAutocompleteLabelText(option.label, option.value);
+        if (!query) return true;
+        return (
+          labelText.toLowerCase().includes(query) ||
+          option.value.toLowerCase().includes(query)
+        );
+      })
+      .map((option) => {
+        const labelText = getAutocompleteLabelText(option.label, option.value);
+        return {
+          ...option,
+          itemKey: getAutocompleteItemKey(option.value, inputValue),
+          labelText,
+          highlightedLabel: renderHighlightedAutocompleteLabel(
+            option.label,
+            option.value,
+            inputValue,
+          ),
+        };
+      });
+  }, [inputValue, options]);
+
+  const selectedKey =
+    value && options.some((option) => option.value === value)
+      ? getAutocompleteItemKey(value, inputValue)
+      : null;
+
+  return (
+    <Autocomplete
+      allowsCustomValue
+      aria-label={ariaLabel || placeholder || "Select option"}
+      placeholder={placeholder}
+      items={filteredOptions}
+      inputValue={inputValue}
+      selectedKey={selectedKey}
+      isDisabled={isDisabled}
+      disableAnimation
+      onInputChange={(nextValue) => {
+        setInputValue(nextValue);
+        onChange?.(nextValue);
+      }}
+      onSelectionChange={(key) => {
+        if (key == null) return;
+        const selectedValue = getAutocompleteValueFromKey(key);
+        const selectedOption = options.find(
+          (option) => option.value === selectedValue,
+        );
+        const nextValue = selectedOption?.value || selectedValue;
+        setInputValue(nextValue);
+        onChange?.(nextValue);
+      }}
+      className={cn("ui-autocomplete", className)}
+      classNames={{
+        base: "ui-autocomplete__base",
+        listboxWrapper: "bg-content1",
+        popoverContent:
+          "border border-divider bg-content1 text-foreground shadow-lg",
+        selectorButton: "text-[var(--text-secondary)]",
+      }}
+      inputProps={{
+        classNames: {
+          input:
+            "border-0 bg-transparent p-0 text-foreground outline-none focus:outline-none focus:ring-0",
+          inputWrapper:
+            "border border-divider bg-content1 shadow-none data-[hover=true]:border-[var(--border-strong)] group-data-[focus=true]:border-primary",
+        },
+      }}
+    >
+      {(option) => (
+        <AutocompleteItem
+          key={option.itemKey}
+          description={option.description}
+          startContent={
+            <span className="ui-autocomplete__option-label" aria-hidden="true">
+              {option.highlightedLabel}
+            </span>
+          }
+          classNames={{
+            title: "sr-only",
+          }}
+          textValue={option.labelText}
+        >
+          {option.labelText}
+        </AutocompleteItem>
+      )}
+    </Autocomplete>
+  );
+};
 
 type UiTextareaProps = ComponentProps<typeof Textarea>;
 

@@ -52,6 +52,21 @@ body {
   color: var(--accent);
 }
 
+.ui-autocomplete__highlight {
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.ui-autocomplete__option-label {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .ui-page-header {
   display: grid;
   grid-template-columns: minmax(180px, 0.9fr) minmax(260px, 1fr) auto;
@@ -6621,8 +6636,104 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   min-height: 40px;
 }
 
+.ai-template-draft-editor {
+  display: grid;
+  gap: 12px;
+}
+
+.ai-template-draft-editor__meta {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(150px, 0.6fr) minmax(150px, 0.6fr);
+  gap: 10px;
+}
+
+.ai-template-draft-editor__meta > :last-child {
+  grid-column: 1 / -1;
+}
+
+.ai-template-draft-editor__tabs {
+  display: inline-flex;
+  width: fit-content;
+  gap: 4px;
+  border-bottom: 1px solid var(--border-default);
+}
+
+.ai-template-draft-editor__tabs button {
+  min-height: 32px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 0 10px;
+}
+
+.ai-template-draft-editor__tabs button.is-active {
+  border-bottom-color: var(--text-primary);
+  color: var(--text-primary);
+}
+
+.ai-template-draft-editor__stack {
+  display: grid;
+  gap: 12px;
+}
+
+.ai-template-draft-editor__table {
+  display: grid;
+  gap: 8px;
+  overflow-x: auto;
+}
+
+.ai-template-draft-editor__row {
+  display: grid;
+  grid-template-columns:
+    minmax(120px, 0.9fr)
+    minmax(130px, 1fr)
+    minmax(120px, 0.8fr)
+    minmax(120px, 0.8fr)
+    minmax(150px, 1fr)
+    minmax(140px, 0.9fr)
+    minmax(120px, 0.8fr)
+    88px;
+  gap: 8px;
+  min-width: 1040px;
+  align-items: center;
+}
+
+.ai-template-draft-editor__row--formula {
+  grid-template-columns:
+    minmax(120px, 0.8fr)
+    minmax(150px, 1fr)
+    minmax(150px, 1fr)
+    minmax(260px, 2fr)
+    88px;
+  min-width: 820px;
+}
+
+.ai-template-draft-editor__row--head {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ai-template-draft-editor__row > button {
+  min-height: 36px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  color: var(--text-primary);
+  cursor: pointer;
+  font-size: 13px;
+}
+
 @media (width <= 860px) {
   .ai-business-draft-form__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ai-template-draft-editor__meta {
     grid-template-columns: minmax(0, 1fr);
   }
 }

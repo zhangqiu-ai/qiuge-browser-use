@@ -22,6 +22,37 @@ export interface QuotationTemplateField {
   options?: QuotationTemplateFieldOption[];
 }
 
+export type QuotationBasicFieldBindingPath =
+  | "title"
+  | "quotation_number"
+  | "customer_id"
+  | "currency"
+  | "quotation_type"
+  | "plastic_type"
+  | "steel_type"
+  | "runner_type"
+  | "machine_tonnage"
+  | "mold_cavity_count"
+  | "product_name"
+  | "product_size"
+  | "product_weight"
+  | "delivery_date"
+  | "terms_and_conditions"
+  | "notes";
+
+export interface QuotationTemplateBasicField {
+  id: string;
+  label: string;
+  type: "text" | "number" | "select" | "textarea" | "readonly" | "date";
+  group?: string;
+  binding_path?: QuotationBasicFieldBindingPath | `custom.${string}`;
+  unit?: string;
+  required?: boolean;
+  default_value?: QuotationFieldValue;
+  options?: QuotationTemplateFieldOption[];
+  sort_order?: number;
+}
+
 export interface QuotationFormula {
   id: string;
   target_field_id: string;
@@ -34,6 +65,7 @@ export interface QuotationTemplateSchema {
   name: string;
   version: number;
   total_field_id: string;
+  basic_fields?: QuotationTemplateBasicField[];
   fields: QuotationTemplateField[];
   formulas: QuotationFormula[];
 }

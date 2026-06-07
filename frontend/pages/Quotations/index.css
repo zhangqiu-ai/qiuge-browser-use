@@ -1916,12 +1916,30 @@
     minmax(138px, 0.75fr)
     minmax(98px, 0.55fr)
     minmax(112px, 0.62fr)
+    minmax(150px, 0.9fr)
     minmax(118px, 0.65fr)
     96px;
-  min-width: 1160px;
+  min-width: 1320px;
+}
+
+.quotation-template-grid--basic-fields .quotation-template-grid__header,
+.quotation-template-grid--basic-fields .quotation-template-row {
+  grid-template-columns:
+    minmax(136px, 0.8fr)
+    minmax(160px, 1fr)
+    minmax(132px, 0.75fr)
+    minmax(136px, 0.8fr)
+    minmax(172px, 1fr)
+    minmax(92px, 0.55fr)
+    minmax(150px, 0.9fr)
+    minmax(120px, 0.7fr)
+    minmax(96px, 0.55fr)
+    96px;
+  min-width: 1400px;
 }
 
 .quotation-template-grid--fields .quotation-template-row > *,
+.quotation-template-grid--basic-fields .quotation-template-row > *,
 .quotation-template-grid--formulas .quotation-template-row > * {
   min-width: 0;
 }

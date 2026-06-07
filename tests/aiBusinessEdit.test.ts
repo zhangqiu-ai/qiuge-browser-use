@@ -140,10 +140,41 @@ const createMemoryPrisma = (records: Record<string, any> = {}) => {
       },
     },
     task_template: {
+      findMany: async ({ where }: any = {}) =>
+        (records.taskTemplates || []).filter((item: any) =>
+          where?.module_type ? item.module_type === where.module_type : true,
+        ),
       findUnique: async ({ where }: any) =>
         (records.taskTemplates || []).find(
           (item: any) => item.id === where.id,
         ) || null,
+      create: async ({ data }: any) => {
+        const record = {
+          id: `task-template-${(records.taskTemplates || []).length + 1}`,
+          ...data,
+          created_at: data.created_at || new Date(),
+          updated_at: data.updated_at || new Date(),
+        };
+        records.taskTemplates = [...(records.taskTemplates || []), record];
+        return record;
+      },
+      update: async ({ where, data }: any) => {
+        const item = (records.taskTemplates || []).find(
+          (record: any) => record.id === where.id,
+        );
+        if (!item) throw new Error("task template not found");
+        Object.assign(item, data, {
+          updated_at: data.updated_at || new Date(),
+        });
+        return item;
+      },
+      updateMany: async ({ where, data }: any) => {
+        const items = (records.taskTemplates || []).filter((item: any) =>
+          where?.id?.in ? where.id.in.includes(item.id) : true,
+        );
+        items.forEach((item: any) => Object.assign(item, data));
+        return { count: items.length };
+      },
     },
     quotation_history: {
       create: async ({ data }: any) => {
@@ -277,6 +308,8 @@ test("business edit registry exposes second-batch actions and blocks excluded fi
   [
     AI_BUSINESS_EDIT_ACTION_IDS.createQuotation,
     AI_BUSINESS_EDIT_ACTION_IDS.updateQuotation,
+    AI_BUSINESS_EDIT_ACTION_IDS.createQuotationTemplate,
+    AI_BUSINESS_EDIT_ACTION_IDS.updateQuotationTemplate,
     AI_BUSINESS_EDIT_ACTION_IDS.createMoldDevelopment,
     AI_BUSINESS_EDIT_ACTION_IDS.updateMoldDevelopment,
     AI_BUSINESS_EDIT_ACTION_IDS.changeMoldDevelopmentStatus,
@@ -466,6 +499,151 @@ test("business edit tool schemas reject unknown top-level fields", () => {
       actionId: AI_BUSINESS_EDIT_ACTION_IDS.createPosition,
       fields: { name: "工程师" },
     }).ok,
+    true,
+  );
+});
+
+const quotationTemplateSchema = {
+  name: "AI 模板",
+  version: 1,
+  total_field_id: "final_quote",
+  basic_fields: [
+    {
+      id: "title",
+      label: "标题",
+      type: "text",
+      group: "商务信息",
+      binding_path: "title",
+      required: true,
+      sort_order: 10,
+    },
+    {
+      id: "customer",
+      label: "客户",
+      type: "select",
+      group: "商务信息",
+      binding_path: "customer_id",
+      required: true,
+      sort_order: 20,
+    },
+    {
+      id: "currency",
+      label: "币种",
+      type: "select",
+      group: "商务信息",
+      binding_path: "currency",
+      required: true,
+      sort_order: 30,
+    },
+    {
+      id: "color",
+      label: "颜色",
+      type: "text",
+      group: "产品模具",
+      binding_path: "custom.color",
+      sort_order: 110,
+    },
+  ],
+  fields: [
+    {
+      id: "base_cost",
+      label: "基础费用",
+      type: "number",
+      default_value: 0,
+    },
+  ],
+  formulas: [
+    {
+      id: "final_quote",
+      target_field_id: "final_quote",
+      expression: "base_cost",
+      precision: 2,
+    },
+  ],
+};
+
+test("quotation template draft can create template after approval", async () => {
+  const prisma = createMemoryPrisma({
+    approvals: [
+      {
+        id: "approval-1",
+        user_id: "user-1",
+        status: "approved",
+        tool_id: AI_TOOL_IDS.applyBusinessEditDraft,
+        metadata: { businessEditDraftId: "draft-1" },
+      },
+    ],
+  });
+  const draftService = new AiBusinessEditDraftService(prisma);
+  const applyService = new AiBusinessEditApplyService(prisma);
+  const action = businessEditActionDefinitions.find(
+    (item) => item.id === AI_BUSINESS_EDIT_ACTION_IDS.createQuotationTemplate,
+  )!;
+  const draft = await draftService.prepareDraft(
+    "user-1",
+    {
+      actionId: action.id,
+      fields: {
+        name: "手机壳报价模板",
+        scope: "user_only",
+        schema: quotationTemplateSchema,
+      },
+    },
+    {
+      permissions: action.requiredPermissions,
+      enabledModuleKeys: action.moduleKeys,
+    },
+  );
+
+  assert.equal(draft.validation_result.ok, true);
+  const result = await applyService.applyDraft("user-1", draft.id, {
+    permissions: action.requiredPermissions,
+    enabledModuleKeys: action.moduleKeys,
+    approvalId: "approval-1",
+  });
+
+  assert.equal(result.applyResult.affectedEntityType, "quotationTemplate");
+  assert.equal(result.draft.status, "applied");
+});
+
+test("quotation template draft rejects direct system template editing", async () => {
+  const prisma = createMemoryPrisma({
+    taskTemplates: [
+      {
+        id: "template-system",
+        name: "系统模板",
+        module_type: "quotation",
+        is_system: true,
+        template_data: {
+          scope: "tenant_shared",
+          schema: quotationTemplateSchema,
+        },
+        updated_at: new Date(),
+      },
+    ],
+  });
+  const service = new AiBusinessEditDraftService(prisma);
+  const action = businessEditActionDefinitions.find(
+    (item) => item.id === AI_BUSINESS_EDIT_ACTION_IDS.updateQuotationTemplate,
+  )!;
+  const draft = await service.prepareDraft(
+    "user-1",
+    {
+      actionId: action.id,
+      entityId: "template-system",
+      fields: { name: "不应直接修改" },
+    },
+    {
+      permissions: action.requiredPermissions,
+      enabledModuleKeys: action.moduleKeys,
+    },
+  );
+
+  assert.equal(draft.validation_result.ok, false);
+  assert.equal(
+    draft.validation_result.issues.some(
+      (item: any) => item.code === "system_template_readonly",
+    ),
     true,
   );
 });

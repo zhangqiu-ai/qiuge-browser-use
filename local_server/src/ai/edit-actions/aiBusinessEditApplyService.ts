@@ -19,6 +19,7 @@ import { ProductService } from "../../services/productService";
 import { ProductStyleService } from "../../services/productStyleService";
 import { ProjectService } from "../../services/projectService";
 import { QuotationService } from "../../services/quotationService";
+import { QuotationTemplateService } from "../../services/quotationTemplateService";
 import { RecurringTaskService } from "../../services/recurringTaskService";
 import { SteelService } from "../../services/steelService";
 import { SupplierService } from "../../services/supplierService";
@@ -528,6 +529,15 @@ export class AiBusinessEditApplyService {
         payload,
       );
     }
+    if (action.entityType === "quotationTemplate") {
+      return await this.applyQuotationTemplate(
+        tx,
+        userId,
+        action,
+        draft,
+        payload,
+      );
+    }
 
     if (action.operation === "append-note" && action.entityType === "jobTask") {
       const result = await new JobTaskService(tx).update(
@@ -650,6 +660,50 @@ export class AiBusinessEditApplyService {
       throw new Error("business edit draft missing quotation id");
     }
     return await service.update(draft.entity_id, quotationPayload, userId);
+  }
+
+  private async applyQuotationTemplate(
+    tx: any,
+    userId: string,
+    action: AiBusinessEditActionDefinition,
+    draft: any,
+    payload: Record<string, any>,
+  ) {
+    const service = new QuotationTemplateService(tx);
+    if (action.operation === "create") {
+      return await service.create(
+        {
+          name: String(payload.name || ""),
+          description:
+            payload.description === undefined
+              ? undefined
+              : String(payload.description || ""),
+          scope: payload.scope === "tenant_shared" ? "tenant_shared" : "user_only",
+          schema: payload.schema,
+        },
+        userId,
+      );
+    }
+    if (!draft.entity_id) {
+      throw new Error("business edit draft missing quotation template id");
+    }
+    return await service.update(
+      draft.entity_id,
+      {
+        ...("name" in payload ? { name: String(payload.name || "") } : {}),
+        ...("description" in payload
+          ? { description: String(payload.description || "") }
+          : {}),
+        ...("scope" in payload
+          ? {
+              scope:
+                payload.scope === "tenant_shared" ? "tenant_shared" : "user_only",
+            }
+          : {}),
+        ...("schema" in payload ? { schema: payload.schema } : {}),
+      },
+      userId,
+    );
   }
 
   private async applyPosition(

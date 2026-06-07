@@ -59,10 +59,12 @@ import type {
   QuotationAmountUnit,
   QuotationAttachment,
   QuotationAttributes,
+  QuotationBasicFieldBindingPath,
   QuotationFormula,
   QuotationHistoryEntry,
   QuotationItem,
   QuotationTemplate,
+  QuotationTemplateBasicField,
   QuotationTemplateField,
   QuotationTemplateSchema,
 } from "../../api/slice/quotation/types";
@@ -102,6 +104,7 @@ interface QuotationFormState {
   product_weight: number | null;
   machine_tonnage: string;
   delivery_date: string;
+  basic_info_custom: Record<string, string | number | null>;
 }
 
 interface CalculationCard {
@@ -404,12 +407,210 @@ const buildCalculationSections = (
   return sections;
 };
 
+const buildDefaultBasicFields = (
+  t: (key: string) => string,
+): QuotationTemplateBasicField[] => [
+  {
+    id: "title",
+    label: t("quotations.fields.title"),
+    type: "text",
+    group: t("quotations.basicSections.business"),
+    binding_path: "title",
+    required: true,
+    sort_order: 10,
+  },
+  {
+    id: "customer",
+    label: t("quotations.fields.customer"),
+    type: "select",
+    group: t("quotations.basicSections.business"),
+    binding_path: "customer_id",
+    required: true,
+    sort_order: 20,
+  },
+  {
+    id: "quotation_number",
+    label: t("quotations.fields.number"),
+    type: "text",
+    group: t("quotations.basicSections.business"),
+    binding_path: "quotation_number",
+    required: true,
+    sort_order: 30,
+  },
+  {
+    id: "currency",
+    label: t("quotations.fields.currency"),
+    type: "select",
+    group: t("quotations.basicSections.business"),
+    binding_path: "currency",
+    required: true,
+    default_value: "CNY",
+    sort_order: 40,
+  },
+  {
+    id: "product_name",
+    label: t("quotations.fields.productName"),
+    type: "text",
+    group: t("quotations.basicSections.product"),
+    binding_path: "product_name",
+    sort_order: 110,
+  },
+  {
+    id: "product_size",
+    label: t("quotations.fields.productSize"),
+    type: "text",
+    group: t("quotations.basicSections.product"),
+    binding_path: "product_size",
+    sort_order: 120,
+  },
+  {
+    id: "product_weight",
+    label: t("quotations.fields.productWeight"),
+    type: "number",
+    group: t("quotations.basicSections.product"),
+    binding_path: "product_weight",
+    unit: t("quotations.units.gram"),
+    sort_order: 130,
+  },
+  {
+    id: "runner_type",
+    label: t("quotations.fields.runnerType"),
+    type: "select",
+    group: t("quotations.basicSections.product"),
+    binding_path: "runner_type",
+    sort_order: 140,
+  },
+  {
+    id: "machine_tonnage",
+    label: t("quotations.fields.machineTonnage"),
+    type: "select",
+    group: t("quotations.basicSections.product"),
+    binding_path: "machine_tonnage",
+    sort_order: 150,
+  },
+  {
+    id: "quotation_type",
+    label: t("quotations.fields.moldType"),
+    type: "select",
+    group: t("quotations.basicSections.product"),
+    binding_path: "quotation_type",
+    required: true,
+    default_value: "plastic_mold",
+    sort_order: 160,
+  },
+  {
+    id: "plastic_type",
+    label: t("quotations.fields.plastic"),
+    type: "select",
+    group: t("quotations.basicSections.product"),
+    binding_path: "plastic_type",
+    required: true,
+    sort_order: 170,
+  },
+  {
+    id: "steel_type",
+    label: t("quotations.fields.steel"),
+    type: "select",
+    group: t("quotations.basicSections.product"),
+    binding_path: "steel_type",
+    required: true,
+    sort_order: 180,
+  },
+  {
+    id: "mold_cavity_count",
+    label: t("quotations.fields.moldCavities"),
+    type: "text",
+    group: t("quotations.basicSections.product"),
+    binding_path: "mold_cavity_count",
+    unit: t("quotations.units.cavity"),
+    sort_order: 190,
+  },
+  {
+    id: "delivery_date",
+    label: t("quotations.fields.deliveryDate"),
+    type: "date",
+    group: t("quotations.basicSections.product"),
+    binding_path: "delivery_date",
+    sort_order: 200,
+  },
+  {
+    id: "terms_and_conditions",
+    label: t("quotations.fields.terms"),
+    type: "textarea",
+    group: t("quotations.basicSections.terms"),
+    binding_path: "terms_and_conditions",
+    sort_order: 300,
+  },
+  {
+    id: "notes",
+    label: t("quotations.fields.notes"),
+    type: "textarea",
+    group: t("quotations.basicSections.terms"),
+    binding_path: "notes",
+    sort_order: 310,
+  },
+];
+
+const getTemplateBasicFields = (
+  schema: QuotationTemplateSchema | undefined,
+  t: (key: string) => string,
+) =>
+  [...(schema?.basic_fields?.length ? schema.basic_fields : buildDefaultBasicFields(t))]
+    .filter((field) => field.id)
+    .sort(
+      (first, second) =>
+        (first.sort_order ?? Number.MAX_SAFE_INTEGER) -
+        (second.sort_order ?? Number.MAX_SAFE_INTEGER),
+    );
+
+const BASIC_FIELD_BINDING_KEYS = new Set<QuotationBasicFieldBindingPath>([
+  "title",
+  "quotation_number",
+  "customer_id",
+  "currency",
+  "quotation_type",
+  "plastic_type",
+  "steel_type",
+  "runner_type",
+  "machine_tonnage",
+  "mold_cavity_count",
+  "product_name",
+  "product_size",
+  "product_weight",
+  "delivery_date",
+  "terms_and_conditions",
+  "notes",
+]);
+
+const getCustomBasicFieldKey = (bindingPath?: string) =>
+  bindingPath?.startsWith("custom.") ? bindingPath.slice("custom.".length) : "";
+
+const serializeTemplateOptions = (
+  options?: Array<{ label: string; value: string }>,
+) => (options || []).map((option) => `${option.label}:${option.value}`).join(", ");
+
+const parseTemplateOptions = (raw: string) =>
+  raw
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .map((item) => {
+      const separatorIndex = item.indexOf(":");
+      if (separatorIndex < 0) return { label: item, value: item };
+      return {
+        label: item.slice(0, separatorIndex).trim(),
+        value: item.slice(separatorIndex + 1).trim(),
+      };
+    })
+    .filter((item) => item.label && item.value);
+
 const buildDefaultTemplateSchema = (
   t: (key: string) => string,
 ): QuotationTemplateSchema => ({
   name: t("quotations.template.defaults.name"),
   version: 1,
   total_field_id: "final_quote",
+  basic_fields: buildDefaultBasicFields(t),
   fields: [
     {
       id: "mold_base_cost",
@@ -641,6 +842,7 @@ const emptyForm = (): QuotationFormState => ({
   product_weight: null,
   machine_tonnage: "",
   delivery_date: "",
+  basic_info_custom: {},
 });
 
 const fieldDefaults = (schema?: QuotationTemplateSchema) =>
@@ -1084,6 +1286,7 @@ const readBasicInfo = (attributes?: QuotationAttributes) => {
         product_weight: number | null;
         machine_tonnage: string;
         delivery_date: string;
+        custom: Record<string, string | number | null>;
       }>)
     : {};
 };
@@ -1233,13 +1436,7 @@ export const Quotations = memo(() => {
           plastic.material_name ||
           plastic.plastic_type ||
           plastic.material_code;
-        const label = [
-          plastic.material_code,
-          plastic.material_name,
-          plastic.plastic_type,
-        ]
-          .filter(Boolean)
-          .join(" · ");
+        const label = plastic.material_name || value;
         return {
           value,
           label: label || value,
@@ -1253,13 +1450,7 @@ export const Quotations = memo(() => {
       steels.map((steel) => {
         const value =
           steel.material_name || steel.steel_type || steel.material_code;
-        const label = [
-          steel.material_code,
-          steel.material_name,
-          steel.steel_type,
-        ]
-          .filter(Boolean)
-          .join(" · ");
+        const label = steel.material_name || value;
         return {
           value,
           label: label || value,
@@ -1318,6 +1509,11 @@ export const Quotations = memo(() => {
   const activeSchema =
     selectedTemplate?.template_data?.schema ||
     activeQuotation?.attributes?.template_schema_snapshot;
+
+  const activeBasicFields = useMemo(
+    () => getTemplateBasicFields(activeSchema, t),
+    [activeSchema, t],
+  );
 
   const activeAiSuggestion = useMemo(
     () => readAiSuggestion(activeQuotation?.attributes),
@@ -1390,6 +1586,18 @@ export const Quotations = memo(() => {
     return labels;
   }, [activeSchema]);
 
+  const basicFieldLabelByHistoryKey = useMemo(() => {
+    const labels = new Map<string, string>();
+    activeBasicFields.forEach((field) => {
+      const bindingPath = field.binding_path || "";
+      const customKey = getCustomBasicFieldKey(bindingPath);
+      if (customKey) {
+        labels.set(`attributes.basic_info.custom.${customKey}`, field.label);
+      }
+    });
+    return labels;
+  }, [activeBasicFields]);
+
   const getHistoryFieldLabel = useCallback(
     (fieldKey: string) => {
       const normalizedKey = fieldKey
@@ -1430,6 +1638,9 @@ export const Quotations = memo(() => {
         ),
       };
       if (staticLabels[normalizedKey]) return staticLabels[normalizedKey];
+      if (basicFieldLabelByHistoryKey.has(normalizedKey)) {
+        return basicFieldLabelByHistoryKey.get(normalizedKey) || normalizedKey;
+      }
       if (normalizedKey.startsWith("field_values.")) {
         const fieldId = normalizedKey.replace("field_values.", "");
         return (
@@ -1448,7 +1659,7 @@ export const Quotations = memo(() => {
       }
       return normalizedKey;
     },
-    [getCalculatedLabel, t, templateFieldLabelById],
+    [basicFieldLabelByHistoryKey, getCalculatedLabel, t, templateFieldLabelById],
   );
 
   const buildAttachmentImageUrl = useCallback(
@@ -1590,6 +1801,200 @@ export const Quotations = memo(() => {
     value: QuotationFormState[K],
   ) => setFormState((current) => ({ ...current, [key]: value }));
 
+  const basicFieldGroups = useMemo(() => {
+    const groups = new Map<string, QuotationTemplateBasicField[]>();
+    for (const field of activeBasicFields) {
+      const group = field.group || t("quotations.basicSections.product");
+      groups.set(group, [...(groups.get(group) || []), field]);
+    }
+    return Array.from(groups.entries()).map(([group, fields]) => ({
+      group,
+      fields,
+    }));
+  }, [activeBasicFields, t]);
+
+  const getBasicFieldOptions = useCallback(
+    (field: QuotationTemplateBasicField) => {
+      if (field.options?.length) return field.options;
+      switch (field.binding_path) {
+        case "customer_id":
+          return customers.map((customer: Customer) => ({
+            value: customer.id,
+            label: customer.name,
+          }));
+        case "currency":
+          return currencyOptions;
+        case "runner_type":
+          return runnerTypeOptions;
+        case "machine_tonnage":
+          return machineTonnageOptions;
+        case "quotation_type":
+          return moldTypeOptions;
+        case "plastic_type":
+          return plasticTypeOptions;
+        case "steel_type":
+          return steelTypeOptions;
+        default:
+          return [];
+      }
+    },
+    [
+      currencyOptions,
+      customers,
+      machineTonnageOptions,
+      moldTypeOptions,
+      plasticTypeOptions,
+      runnerTypeOptions,
+      steelTypeOptions,
+    ],
+  );
+
+  const readBasicFieldValue = useCallback(
+    (field: QuotationTemplateBasicField) => {
+      const bindingPath = field.binding_path || "";
+      const customKey = getCustomBasicFieldKey(bindingPath);
+      if (customKey) {
+        return formState.basic_info_custom[customKey] ?? field.default_value ?? "";
+      }
+      if (BASIC_FIELD_BINDING_KEYS.has(bindingPath as QuotationBasicFieldBindingPath)) {
+        const value =
+          formState[bindingPath as keyof QuotationFormState] ??
+          field.default_value ??
+          "";
+        return value;
+      }
+      return field.default_value ?? "";
+    },
+    [formState],
+  );
+
+  const writeBasicFieldValue = useCallback(
+    (field: QuotationTemplateBasicField, rawValue: string | number | null) => {
+      const bindingPath = field.binding_path || "";
+      const customKey = getCustomBasicFieldKey(bindingPath);
+      if (customKey) {
+        setFormState((current) => ({
+          ...current,
+          basic_info_custom: {
+            ...current.basic_info_custom,
+            [customKey]: rawValue,
+          },
+        }));
+        return;
+      }
+      if (!BASIC_FIELD_BINDING_KEYS.has(bindingPath as QuotationBasicFieldBindingPath)) {
+        return;
+      }
+      const value =
+        bindingPath === "product_weight"
+          ? rawValue === "" || rawValue === null
+            ? null
+            : Number(rawValue)
+          : bindingPath === "mold_cavity_count"
+            ? rawValue === "" || rawValue === null
+              ? null
+              : String(rawValue)
+            : String(rawValue ?? "");
+      setFormState((current) => ({
+        ...current,
+        [bindingPath]: value,
+      }));
+    },
+    [],
+  );
+
+  const renderBasicField = useCallback(
+    (field: QuotationTemplateBasicField) => {
+      const value = readBasicFieldValue(field);
+      const options = getBasicFieldOptions(field);
+      const isReadonly =
+        workspaceMode === "view" ||
+        field.type === "readonly" ||
+        (field.binding_path === "quotation_number" && workspaceMode !== "edit");
+      const isTextarea = field.type === "textarea";
+      const className = [
+        "quotation-basic-field",
+        field.required ? "quotation-basic-field--required" : "",
+        isTextarea ? "quotation-basic-field--textarea" : "",
+        isTextarea ? "quotation-basic-field--span-2" : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
+
+      const label = (
+        <span className="quotation-basic-field__label">{field.label}</span>
+      );
+      if (isTextarea) {
+        return (
+          <label key={field.id} className={className}>
+            {label}
+            <span className="quotation-basic-field__textarea">
+              <UiTextarea
+                value={String(value ?? "")}
+                onValueChange={(nextValue) =>
+                  writeBasicFieldValue(field, nextValue)
+                }
+                aria-label={field.label}
+                isDisabled={isReadonly}
+                maxLength={field.binding_path === "notes" ? 500 : undefined}
+              />
+              {field.binding_path === "notes" ? (
+                <span className="quotation-basic-field__counter">
+                  {String(value ?? "").length}/500
+                </span>
+              ) : null}
+            </span>
+          </label>
+        );
+      }
+
+      if (field.type === "select") {
+        const SelectComponent =
+          field.binding_path === "customer_id" ? UiSelect : UiAutocomplete;
+        return (
+          <label key={field.id} className={className}>
+            {label}
+            <SelectComponent
+              value={String(value ?? "")}
+              onChange={(nextValue: string) => writeBasicFieldValue(field, nextValue)}
+              placeholder={field.label}
+              ariaLabel={field.label}
+              isDisabled={isReadonly}
+              options={options}
+            />
+          </label>
+        );
+      }
+
+      return (
+        <label key={field.id} className={className}>
+          {label}
+          <UiInput
+            type={field.type === "number" ? "number" : field.type === "date" ? "date" : "text"}
+            value={value == null ? "" : String(value)}
+            onValueChange={(nextValue) => writeBasicFieldValue(field, nextValue)}
+            placeholder={field.label}
+            aria-label={field.label}
+            isDisabled={isReadonly}
+            endContent={
+              field.unit ? (
+                <span className="quotation-basic-field__unit">
+                  {field.unit}
+                </span>
+              ) : undefined
+            }
+          />
+        </label>
+      );
+    },
+    [
+      getBasicFieldOptions,
+      readBasicFieldValue,
+      workspaceMode,
+      writeBasicFieldValue,
+    ],
+  );
+
   const loadQuotation = useCallback(
     async (record: Quotation) => {
       const full = await quotationService.getQuotation(record.id);
@@ -1642,6 +2047,10 @@ export const Quotations = memo(() => {
         product_weight: basicInfo.product_weight ?? null,
         machine_tonnage: basicInfo.machine_tonnage || "",
         delivery_date: basicInfo.delivery_date || "",
+        basic_info_custom:
+          basicInfo.custom && typeof basicInfo.custom === "object"
+            ? basicInfo.custom
+            : {},
       });
       setWorkspaceTab("basic");
       setWorkspaceMode(canUpdate ? "edit" : "view");
@@ -1702,6 +2111,7 @@ export const Quotations = memo(() => {
           product_weight: formState.product_weight,
           machine_tonnage: formState.machine_tonnage,
           delivery_date: formState.delivery_date,
+          custom: formState.basic_info_custom,
         },
       },
       template_id: formState.template_id || undefined,
@@ -1922,14 +2332,32 @@ export const Quotations = memo(() => {
     }));
   };
 
+  const updateTemplateBasicField = (
+    index: number,
+    patch: Partial<QuotationTemplateBasicField>,
+  ) => {
+    const basicFields = [
+      ...(templateDraft.schema.basic_fields || buildDefaultBasicFields(t)),
+    ];
+    basicFields[index] = { ...basicFields[index], ...patch };
+    setTemplateDraft((current) => ({
+      ...current,
+      schema: { ...current.schema, basic_fields: basicFields },
+    }));
+  };
+
   const openTemplateEditor = (template?: QuotationTemplate) => {
+    const schema = template?.template_data?.schema || buildDefaultTemplateSchema(t);
     setEditingTemplate(template || null);
     setTemplateValidation("");
     setTemplateDraft({
       name: template?.name || "",
       description: template?.description || "",
       scope: template?.template_data?.scope || "tenant_shared",
-      schema: template?.template_data?.schema || buildDefaultTemplateSchema(t),
+      schema: {
+        ...schema,
+        basic_fields: getTemplateBasicFields(schema, t),
+      },
     });
     setTemplateOpen(true);
   };
@@ -2468,290 +2896,24 @@ export const Quotations = memo(() => {
             >
               <Tab key="basic" title={t("quotations.workspace.basic")}>
                 <div className="quotation-basic-grid">
-                  <section className="quotation-basic-section">
-                    <SectionTitle icon={<AuditOutlined />}>
-                      {t("quotations.basicSections.business")}
-                    </SectionTitle>
-                    <div className="quotation-basic-section__fields">
-                      <label className="quotation-basic-field quotation-basic-field--required quotation-basic-field--span-2">
-                        <span className="quotation-basic-field__label">
-                          {t("quotations.fields.title")}
-                        </span>
-                        <UiInput
-                          value={formState.title}
-                          onValueChange={(value) => updateForm("title", value)}
-                          placeholder={t("quotations.placeholders.title")}
-                          aria-label={t("quotations.fields.title")}
-                          isDisabled={workspaceMode === "view"}
-                        />
-                      </label>
-                      <label className="quotation-basic-field quotation-basic-field--required">
-                        <span className="quotation-basic-field__label">
-                          {t("quotations.fields.customer")}
-                        </span>
-                        <UiSelect
-                          value={formState.customer_id}
-                          onChange={(value) => updateForm("customer_id", value)}
-                          placeholder={t("quotations.placeholders.customer")}
-                          isDisabled={workspaceMode === "view"}
-                          ariaLabel={t("quotations.fields.customer")}
-                          options={customers.map((customer: Customer) => ({
-                            value: customer.id,
-                            label: customer.name,
-                          }))}
-                        />
-                      </label>
-                      <label className="quotation-basic-field quotation-basic-field--required quotation-basic-field--span-2">
-                        <span className="quotation-basic-field__label">
-                          {t("quotations.fields.number")}
-                        </span>
-                        <UiInput
-                          value={formState.quotation_number}
-                          onValueChange={(value) =>
-                            updateForm("quotation_number", value)
-                          }
-                          placeholder={t("quotations.placeholders.autoNumber")}
-                          aria-label={t("quotations.fields.number")}
-                          isDisabled={workspaceMode !== "edit"}
-                        />
-                      </label>
-                      <label className="quotation-basic-field quotation-basic-field--required">
-                        <span className="quotation-basic-field__label">
-                          {t("quotations.fields.currency")}
-                        </span>
-                        <UiAutocomplete
-                          value={formState.currency}
-                          onChange={(value) => updateForm("currency", value)}
-                          placeholder={t("quotations.fields.currency")}
-                          isDisabled={workspaceMode === "view"}
-                          ariaLabel={t("quotations.fields.currency")}
-                          options={currencyOptions}
-                        />
-                      </label>
-                    </div>
-                  </section>
-                  <section className="quotation-basic-section">
-                    <SectionTitle icon={<ToolOutlined />}>
-                      {t("quotations.basicSections.product")}
-                    </SectionTitle>
-                    <div className="quotation-basic-section__fields">
-                      <label className="quotation-basic-field">
-                        <span className="quotation-basic-field__label">
-                          {t("quotations.fields.productName")}
-                        </span>
-                        <UiInput
-                          value={formState.product_name}
-                          onValueChange={(value) =>
-                            updateForm("product_name", value)
-                          }
-                          placeholder={t("quotations.placeholders.productName")}
-                          aria-label={t("quotations.fields.productName")}
-                          isDisabled={workspaceMode === "view"}
-                        />
-                      </label>
-                      <label className="quotation-basic-field">
-                        <span className="quotation-basic-field__label">
-                          {t("quotations.fields.productSize")}
-                        </span>
-                        <UiInput
-                          value={formState.product_size}
-                          onValueChange={(value) =>
-                            updateForm("product_size", value)
-                          }
-                          placeholder={t("quotations.placeholders.productSize")}
-                          aria-label={t("quotations.fields.productSize")}
-                          isDisabled={workspaceMode === "view"}
-                        />
-                      </label>
-                      <label className="quotation-basic-field">
-                        <span className="quotation-basic-field__label">
-                          {t("quotations.fields.productWeight")}
-                        </span>
-                        <UiInput
-                          type="number"
-                          value={
-                            formState.product_weight == null
-                              ? ""
-                              : String(formState.product_weight)
-                          }
-                          onValueChange={(value) =>
-                            updateForm(
-                              "product_weight",
-                              value ? Number(value) : null,
-                            )
-                          }
-                          placeholder={t(
-                            "quotations.placeholders.productWeight",
-                          )}
-                          aria-label={t("quotations.fields.productWeight")}
-                          isDisabled={workspaceMode === "view"}
-                          endContent={
-                            <span className="quotation-basic-field__unit">
-                              {t("quotations.units.gram")}
-                            </span>
-                          }
-                        />
-                      </label>
-                      <label className="quotation-basic-field">
-                        <span className="quotation-basic-field__label">
-                          {t("quotations.fields.runnerType")}
-                        </span>
-                        <UiAutocomplete
-                          value={formState.runner_type}
-                          onChange={(value) => updateForm("runner_type", value)}
-                          placeholder={t("quotations.placeholders.runnerType")}
-                          ariaLabel={t("quotations.fields.runnerType")}
-                          isDisabled={workspaceMode === "view"}
-                          options={runnerTypeOptions}
-                        />
-                      </label>
-                      <label className="quotation-basic-field">
-                        <span className="quotation-basic-field__label">
-                          {t("quotations.fields.machineTonnage")}
-                        </span>
-                        <UiAutocomplete
-                          value={formState.machine_tonnage}
-                          onChange={(value) =>
-                            updateForm("machine_tonnage", value)
-                          }
-                          placeholder={t(
-                            "quotations.placeholders.machineTonnage",
-                          )}
-                          ariaLabel={t("quotations.fields.machineTonnage")}
-                          isDisabled={workspaceMode === "view"}
-                          options={machineTonnageOptions}
-                        />
-                      </label>
-                      <label className="quotation-basic-field quotation-basic-field--required">
-                        <span className="quotation-basic-field__label">
-                          {t("quotations.fields.moldType")}
-                        </span>
-                        <UiAutocomplete
-                          value={formState.quotation_type}
-                          onChange={(value) =>
-                            updateForm("quotation_type", value)
-                          }
-                          placeholder={t("quotations.placeholders.moldType")}
-                          isDisabled={workspaceMode === "view"}
-                          ariaLabel={t("quotations.fields.moldType")}
-                          options={moldTypeOptions}
-                        />
-                      </label>
-                      <label className="quotation-basic-field quotation-basic-field--required">
-                        <span className="quotation-basic-field__label">
-                          {t("quotations.fields.plastic")}
-                        </span>
-                        <UiAutocomplete
-                          value={formState.plastic_type}
-                          onChange={(value) =>
-                            updateForm("plastic_type", value)
-                          }
-                          placeholder={t("quotations.placeholders.plastic")}
-                          ariaLabel={t("quotations.fields.plastic")}
-                          isDisabled={workspaceMode === "view"}
-                          options={plasticTypeOptions}
-                        />
-                      </label>
-                      <label className="quotation-basic-field quotation-basic-field--required">
-                        <span className="quotation-basic-field__label">
-                          {t("quotations.fields.steel")}
-                        </span>
-                        <UiAutocomplete
-                          value={formState.steel_type}
-                          onChange={(value) => updateForm("steel_type", value)}
-                          placeholder={t("quotations.placeholders.steel")}
-                          ariaLabel={t("quotations.fields.steel")}
-                          isDisabled={workspaceMode === "view"}
-                          options={steelTypeOptions}
-                        />
-                      </label>
-                      <label className="quotation-basic-field">
-                        <span className="quotation-basic-field__label">
-                          {t("quotations.fields.moldCavities")}
-                        </span>
-                        <UiInput
-                          value={
-                            formState.mold_cavity_count == null
-                              ? ""
-                              : String(formState.mold_cavity_count)
-                          }
-                          onValueChange={(value) =>
-                            updateForm(
-                              "mold_cavity_count",
-                              value.trim() ? value : null,
-                            )
-                          }
-                          placeholder={t(
-                            "quotations.placeholders.moldCavities",
-                          )}
-                          aria-label={t("quotations.fields.moldCavities")}
-                          isDisabled={workspaceMode === "view"}
-                          endContent={
-                            <span className="quotation-basic-field__unit">
-                              {t("quotations.units.cavity")}
-                            </span>
-                          }
-                        />
-                      </label>
-                      <label className="quotation-basic-field">
-                        <span className="quotation-basic-field__label">
-                          {t("quotations.fields.deliveryDate")}
-                        </span>
-                        <UiInput
-                          type="date"
-                          value={formState.delivery_date}
-                          onValueChange={(value) =>
-                            updateForm("delivery_date", value)
-                          }
-                          placeholder={t(
-                            "quotations.placeholders.deliveryDate",
-                          )}
-                          aria-label={t("quotations.fields.deliveryDate")}
-                          isDisabled={workspaceMode === "view"}
-                        />
-                      </label>
-                    </div>
-                  </section>
-                  <section className="quotation-basic-section">
-                    <SectionTitle icon={<FileTextOutlined />}>
-                      {t("quotations.basicSections.terms")}
-                    </SectionTitle>
-                    <div className="quotation-basic-section__fields">
-                      <label className="quotation-basic-field quotation-basic-field--textarea quotation-basic-field--span-2">
-                        <span className="quotation-basic-field__label">
-                          {t("quotations.fields.terms")}
-                        </span>
-                        <UiTextarea
-                          value={formState.terms_and_conditions}
-                          onValueChange={(value) =>
-                            updateForm("terms_and_conditions", value)
-                          }
-                          aria-label={t("quotations.fields.terms")}
-                          isDisabled={workspaceMode === "view"}
-                        />
-                      </label>
-                      <label className="quotation-basic-field quotation-basic-field--textarea">
-                        <span className="quotation-basic-field__label">
-                          {t("quotations.fields.notes")}
-                        </span>
-                        <span className="quotation-basic-field__textarea">
-                          <UiTextarea
-                            value={formState.notes}
-                            onValueChange={(value) =>
-                              updateForm("notes", value)
-                            }
-                            placeholder={t("quotations.placeholders.notes")}
-                            aria-label={t("quotations.fields.notes")}
-                            isDisabled={workspaceMode === "view"}
-                            maxLength={500}
-                          />
-                          <span className="quotation-basic-field__counter">
-                            {formState.notes.length}/500
-                          </span>
-                        </span>
-                      </label>
-                    </div>
-                  </section>
+                  {basicFieldGroups.map(({ group, fields }) => {
+                    const icon =
+                      group === t("quotations.basicSections.business") ? (
+                        <AuditOutlined />
+                      ) : group === t("quotations.basicSections.terms") ? (
+                        <FileTextOutlined />
+                      ) : (
+                        <ToolOutlined />
+                      );
+                    return (
+                      <section key={group} className="quotation-basic-section">
+                        <SectionTitle icon={icon}>{group}</SectionTitle>
+                        <div className="quotation-basic-section__fields">
+                          {fields.map(renderBasicField)}
+                        </div>
+                      </section>
+                    );
+                  })}
                 </div>
                 <section className="quotation-integrated-section quotation-integrated-section--attachments">
                   <div className="quotation-section-toolbar">
@@ -3220,6 +3382,7 @@ export const Quotations = memo(() => {
                     (item) => item.id === formState.customer_id,
                   )}
                   form={formState}
+                  basicFields={activeBasicFields}
                   total={calculation?.total ?? formState.total}
                   calculated={calculation?.attributes?.calculated || {}}
                   getCalculatedLabel={getCalculatedLabel}
@@ -3353,6 +3516,44 @@ export const Quotations = memo(() => {
               schema={templateDraft.schema}
               amountUnitOptions={amountUnitOptions}
               isReadonly={Boolean(editingTemplate?.is_system)}
+              onAddBasicField={() =>
+                setTemplateDraft((current) => {
+                  const basicFields = [
+                    ...(current.schema.basic_fields ||
+                      buildDefaultBasicFields(t)),
+                  ];
+                  const nextIndex = basicFields.length + 1;
+                  return {
+                    ...current,
+                    schema: {
+                      ...current.schema,
+                      basic_fields: [
+                        ...basicFields,
+                        {
+                          id: `basic_${nextIndex}`,
+                          label: "",
+                          type: "text",
+                          group: t("quotations.basicSections.product"),
+                          binding_path: `custom.basic_${nextIndex}`,
+                          sort_order: nextIndex * 10,
+                        },
+                      ],
+                    },
+                  };
+                })
+              }
+              onUpdateBasicField={updateTemplateBasicField}
+              onRemoveBasicField={(index) =>
+                setTemplateDraft((current) => ({
+                  ...current,
+                  schema: {
+                    ...current.schema,
+                    basic_fields: (
+                      current.schema.basic_fields || buildDefaultBasicFields(t)
+                    ).filter((_, itemIndex) => itemIndex !== index),
+                  },
+                }))
+              }
               onAddField={() =>
                 setTemplateDraft((current) => ({
                   ...current,
@@ -3448,6 +3649,7 @@ function QuotationExportImageDesigner({
   quotation,
   customer,
   form,
+  basicFields,
   total,
   calculated,
   getCalculatedLabel,
@@ -3457,6 +3659,7 @@ function QuotationExportImageDesigner({
   quotation: Quotation | null;
   customer?: Customer;
   form: QuotationFormState;
+  basicFields: QuotationTemplateBasicField[];
   total: number;
   calculated: Record<string, number>;
   getCalculatedLabel: (key: string) => string;
@@ -3654,8 +3857,22 @@ function QuotationExportImageDesigner({
         group: t("quotations.exportDesigner.groups.terms"),
       },
     ];
-    return [...baseFields, ...calculatedFields];
+    const customBasicFields = basicFields
+      .map((field) => {
+        const customKey = getCustomBasicFieldKey(field.binding_path);
+        if (!customKey) return null;
+        const value = form.basic_info_custom[customKey];
+        return {
+          id: `basic_custom_${customKey}`,
+          label: field.label,
+          value: value === null || value === undefined || value === "" ? "-" : String(value),
+          group: field.group || t("quotations.exportDesigner.groups.product"),
+        };
+      })
+      .filter((field): field is QuotationExportField => Boolean(field));
+    return [...baseFields, ...customBasicFields, ...calculatedFields];
   }, [
+    basicFields,
     calculated,
     currency,
     customerName,
@@ -5253,6 +5470,9 @@ function TemplateBuilder({
   schema,
   amountUnitOptions,
   isReadonly,
+  onAddBasicField,
+  onUpdateBasicField,
+  onRemoveBasicField,
   onAddField,
   onUpdateField,
   onRemoveField,
@@ -5264,6 +5484,12 @@ function TemplateBuilder({
   schema: QuotationTemplateSchema;
   amountUnitOptions: Array<{ value: QuotationAmountUnit; label: string }>;
   isReadonly: boolean;
+  onAddBasicField: () => void;
+  onUpdateBasicField: (
+    index: number,
+    patch: Partial<QuotationTemplateBasicField>,
+  ) => void;
+  onRemoveBasicField: (index: number) => void;
   onAddField: () => void;
   onUpdateField: (
     index: number,
@@ -5274,8 +5500,179 @@ function TemplateBuilder({
   onUpdateFormula: (index: number, patch: Partial<QuotationFormula>) => void;
   onRemoveFormula: (index: number) => void;
 }) {
+  const basicBindingOptions = [
+    "title",
+    "quotation_number",
+    "customer_id",
+    "currency",
+    "quotation_type",
+    "plastic_type",
+    "steel_type",
+    "runner_type",
+    "machine_tonnage",
+    "mold_cavity_count",
+    "product_name",
+    "product_size",
+    "product_weight",
+    "delivery_date",
+    "terms_and_conditions",
+    "notes",
+  ].map((value) => ({ value, label: value }));
+  const basicFields = schema.basic_fields || buildDefaultBasicFields(t);
   return (
     <div className="quotation-template-builder">
+      <section className="quotation-template-editor-section">
+        <div className="quotation-section-toolbar">
+          <strong>{t("quotations.template.basicFields")}</strong>
+          {!isReadonly ? (
+            <UiButton
+              size="sm"
+              radius="full"
+              className="quotation-button quotation-button--row"
+              onPress={onAddBasicField}
+            >
+              {t("quotations.template.addBasicField")}
+            </UiButton>
+          ) : null}
+        </div>
+        <div className="quotation-template-grid quotation-template-grid--basic-fields">
+          <div className="quotation-template-grid__header">
+            <span>{t("quotations.template.fieldId")}</span>
+            <span>{t("quotations.template.fieldLabel")}</span>
+            <span>{t("quotations.template.fieldType")}</span>
+            <span>{t("quotations.template.group")}</span>
+            <span>{t("quotations.template.bindingPath")}</span>
+            <span>{t("quotations.template.unit")}</span>
+            <span>{t("quotations.template.options")}</span>
+            <span>{t("quotations.template.defaultValue")}</span>
+            <span>{t("quotations.template.sortOrder")}</span>
+            <span>{t("quotations.columns.actions")}</span>
+          </div>
+          {basicFields.map((field, index) => (
+            <div
+              key={`${field.id}-${index}`}
+              className="quotation-template-row quotation-template-row--basic"
+            >
+              <UiInput
+                value={field.id}
+                onValueChange={(value) =>
+                  onUpdateBasicField(index, { id: value })
+                }
+                aria-label={t("quotations.template.fieldId")}
+                placeholder={t("quotations.template.fieldId")}
+                isDisabled={isReadonly}
+              />
+              <UiInput
+                value={field.label}
+                onValueChange={(value) =>
+                  onUpdateBasicField(index, { label: value })
+                }
+                aria-label={t("quotations.template.fieldLabel")}
+                placeholder={t("quotations.template.fieldLabel")}
+                isDisabled={isReadonly}
+              />
+              <UiSelect
+                value={field.type}
+                onChange={(value) =>
+                  onUpdateBasicField(index, {
+                    type: value as QuotationTemplateBasicField["type"],
+                  })
+                }
+                ariaLabel={t("quotations.template.fieldType")}
+                placeholder={t("quotations.template.fieldType")}
+                isDisabled={isReadonly}
+                options={[
+                  "text",
+                  "number",
+                  "select",
+                  "textarea",
+                  "readonly",
+                  "date",
+                ].map((value) => ({ value, label: value }))}
+              />
+              <UiInput
+                value={field.group || ""}
+                onValueChange={(value) =>
+                  onUpdateBasicField(index, { group: value })
+                }
+                aria-label={t("quotations.template.group")}
+                placeholder={t("quotations.template.group")}
+                isDisabled={isReadonly}
+              />
+              <UiAutocomplete
+                value={field.binding_path || ""}
+                onChange={(value) =>
+                  onUpdateBasicField(index, {
+                    binding_path:
+                      value as QuotationTemplateBasicField["binding_path"],
+                  })
+                }
+                ariaLabel={t("quotations.template.bindingPath")}
+                placeholder="custom.field_id"
+                isDisabled={isReadonly}
+                options={basicBindingOptions}
+              />
+              <UiInput
+                value={field.unit || ""}
+                onValueChange={(value) =>
+                  onUpdateBasicField(index, { unit: value })
+                }
+                aria-label={t("quotations.template.unit")}
+                placeholder={t("quotations.template.unit")}
+                isDisabled={isReadonly}
+              />
+              <UiInput
+                value={serializeTemplateOptions(field.options)}
+                onValueChange={(value) =>
+                  onUpdateBasicField(index, {
+                    options: parseTemplateOptions(value),
+                  })
+                }
+                aria-label={t("quotations.template.options")}
+                placeholder="标签:值, 标签:值"
+                isDisabled={isReadonly}
+              />
+              <UiInput
+                type={field.type === "number" ? "number" : "text"}
+                value={String(field.default_value ?? "")}
+                onValueChange={(value) =>
+                  onUpdateBasicField(index, {
+                    default_value:
+                      field.type === "number" ? Number(value || 0) : value,
+                  })
+                }
+                aria-label={t("quotations.template.defaultValue")}
+                placeholder={t("quotations.template.defaultValue")}
+                isDisabled={isReadonly}
+              />
+              <UiInput
+                type="number"
+                value={String(field.sort_order ?? "")}
+                onValueChange={(value) =>
+                  onUpdateBasicField(index, {
+                    sort_order: value ? Number(value) : undefined,
+                  })
+                }
+                aria-label={t("quotations.template.sortOrder")}
+                placeholder={t("quotations.template.sortOrder")}
+                isDisabled={isReadonly}
+              />
+              {!isReadonly ? (
+                <UiButton
+                  size="sm"
+                  radius="full"
+                  className="quotation-button quotation-button--row"
+                  onPress={() => onRemoveBasicField(index)}
+                >
+                  {t("common.actions.delete")}
+                </UiButton>
+              ) : (
+                <span aria-hidden="true" />
+              )}
+            </div>
+          ))}
+        </div>
+      </section>
       <section className="quotation-template-editor-section">
         <div className="quotation-section-toolbar">
           <strong>{t("quotations.template.fields")}</strong>
@@ -5298,6 +5695,7 @@ function TemplateBuilder({
             <span>{t("quotations.template.group")}</span>
             <span>{t("quotations.template.unit")}</span>
             <span>{t("quotations.template.amountUnit")}</span>
+            <span>{t("quotations.template.options")}</span>
             <span>{t("quotations.template.defaultValue")}</span>
             <span>{t("quotations.columns.actions")}</span>
           </div>
@@ -5379,6 +5777,15 @@ function TemplateBuilder({
                   </option>
                 ))}
               </select>
+              <UiInput
+                value={serializeTemplateOptions(field.options)}
+                onValueChange={(value) =>
+                  onUpdateField(index, { options: parseTemplateOptions(value) })
+                }
+                aria-label={t("quotations.template.options")}
+                placeholder="标签:值, 标签:值"
+                isDisabled={isReadonly}
+              />
               <UiInput
                 type={field.type === "number" ? "number" : "text"}
                 value={String(field.default_value ?? "")}

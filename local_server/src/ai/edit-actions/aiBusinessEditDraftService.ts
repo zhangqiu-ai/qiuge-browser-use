@@ -12,6 +12,7 @@ import {
   type AiBusinessEditEntityConfig,
 } from "./aiBusinessEditRegistry";
 import { AiBusinessEntityResolver } from "./aiBusinessEntityResolver";
+import { QuotationTemplateValidationService } from "../../services/quotationTemplateValidationService";
 
 const asRecord = (value: unknown): Record<string, any> => {
   if (typeof value === "string" && value.trim()) {
@@ -142,6 +143,13 @@ const readQuotationVirtualField = (record: any, fieldPath: string) => {
   if (QUOTATION_AI_SUGGESTION_FIELDS.has(fieldPath)) {
     return asRecord(attributes.ai_suggestion)[fieldPath] ?? null;
   }
+  return record[fieldPath] ?? null;
+};
+
+const readQuotationTemplateVirtualField = (record: any, fieldPath: string) => {
+  if (!record) return null;
+  if (fieldPath === "scope") return asRecord(record.template_data).scope ?? null;
+  if (fieldPath === "schema") return asRecord(record.template_data).schema ?? null;
   return record[fieldPath] ?? null;
 };
 
@@ -588,6 +596,38 @@ export class AiBusinessEditDraftService {
       return;
     }
 
+    if (action.entityType === "quotationTemplate") {
+      if (action.operation !== "create" && baseRecord?.is_system) {
+        issues.push(
+          issue(
+            "system_template_readonly",
+            "系统报价模板不允许直接编辑，请先复制模板。",
+            "entityId",
+          ),
+        );
+      }
+      const schema = payload.schema ?? baseRecord?.template_data?.schema;
+      if (schema !== undefined) {
+        const validation = new QuotationTemplateValidationService().validateSchema(
+          schema as any,
+        );
+        for (const message of validation.errors) {
+          issues.push(issue("invalid_quotation_template_schema", message, "schema"));
+        }
+        for (const message of validation.warnings) {
+          issues.push(
+            issue(
+              "quotation_template_schema_warning",
+              message,
+              "schema",
+              "warning",
+            ),
+          );
+        }
+      }
+      return;
+    }
+
     if (action.entityType === "productAssembly") {
       const parent =
         payload.parent_product_id ?? baseRecord?.parent_product_id ?? null;
@@ -821,6 +861,8 @@ export class AiBusinessEditDraftService {
           ? null
           : action.entityType === "quotation"
             ? readQuotationVirtualField(baseRecord, fieldPath)
+            : action.entityType === "quotationTemplate"
+              ? readQuotationTemplateVirtualField(baseRecord, fieldPath)
             : baseRecord?.[fieldPath];
       if (action.operation !== "create" && isSameValue(before, after)) continue;
       diff.push({
@@ -878,6 +920,8 @@ export class AiBusinessEditDraftService {
         ? "[sensitive]"
         : action.entityType === "quotation"
           ? readQuotationVirtualField(record, field.path)
+          : action.entityType === "quotationTemplate"
+            ? readQuotationTemplateVirtualField(record, field.path)
           : (record[field.path] ?? null);
     }
     return snapshot;

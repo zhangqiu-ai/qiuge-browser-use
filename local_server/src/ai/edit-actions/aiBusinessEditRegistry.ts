@@ -182,6 +182,15 @@ export const BUSINESS_EDIT_ENTITY_CONFIGS: Record<
     ["quotation_number", "title"],
     "quotation.create",
   ),
+  quotationTemplate: baseEntityConfig(
+    "quotationTemplate",
+    "task_template",
+    "task_template",
+    ["name"],
+    ["name", "description"],
+    ["name"],
+    "quotationTemplate.create",
+  ),
   user: baseEntityConfig(
     "user",
     "user",

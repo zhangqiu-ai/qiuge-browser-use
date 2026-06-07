@@ -65,6 +65,7 @@ import type { DailyQuotaSnapshot } from "../../../shared/ai/quota";
 import { AI_TOOL_IDS, type AiAgentPermissionMode } from "../../../shared/ai";
 import { AI_ASSISTANT_CARDS, type AiAssistantCard } from "./constants";
 import BusinessDraftFieldEditor from "./BusinessDraftFieldEditor";
+import QuotationTemplateDraftTableEditor from "./QuotationTemplateDraftTableEditor";
 import {
   AiAssistantMarkdown,
   formatAttachmentSize,
@@ -2674,6 +2675,9 @@ export const AiAssistantWorkspaceView = ({
       const changes = getDraftFieldDiff(draft);
       const issues = getDraftValidationIssues(draft);
       const actionId = draft.action_id || draft.actionId || draft.entity_type;
+      const isQuotationTemplateDraft =
+        String(actionId).startsWith("quotationTemplate.") ||
+        String(draft.entity_type || draft.entityType) === "quotationTemplate";
       const isEditingDraft = editingInlineDraftId === draft.id;
       const saveActionKey = `inline-draft:${draft.id}:save`;
       const previewActionKey = `inline-draft:${draft.id}:preview`;
@@ -2749,7 +2753,44 @@ export const AiAssistantWorkspaceView = ({
             </div>
           ) : null}
 
-          {isEditingDraft ? (
+          {isQuotationTemplateDraft ? (
+            <div className="ai-assistant-business-draft__editor">
+              <QuotationTemplateDraftTableEditor
+                draft={draft}
+                isSaving={isSaving}
+                errorMessage={errorMessage}
+                saveLabel={isSaving ? "保存中" : "保存并重新预览"}
+                onSave={(fields) => saveInlineDraftEdit(draft, fields)}
+                t={t}
+              />
+              <div className="ai-assistant-business-draft__actions">
+                <button
+                  type="button"
+                  onClick={() => void previewInlineDraft(draft)}
+                  disabled={isPreviewing}
+                >
+                  {isPreviewing ? "预览中" : "重新预览"}
+                </button>
+                {String(draft.status) !== "applied" ? (
+                  <button
+                    type="button"
+                    onClick={() => void requestInlineDraftApply(draft)}
+                    disabled={!canApplyDirectly || isApplying}
+                  >
+                    {isApplying ? "应用中" : "正式应用"}
+                  </button>
+                ) : null}
+                {String(draft.status) === "applied" && onOpenBusinessRecord ? (
+                  <button
+                    type="button"
+                    onClick={() => void onOpenBusinessRecord(draft)}
+                  >
+                    打开记录
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          ) : isEditingDraft ? (
             <div className="ai-assistant-business-draft__editor">
               <BusinessDraftFieldEditor
                 draft={draft}
@@ -2768,13 +2809,15 @@ export const AiAssistantWorkspaceView = ({
                 </p>
               ) : null}
               <div className="ai-assistant-business-draft__actions">
-                <button
-                  type="button"
-                  onClick={() => startInlineDraftEdit(draft)}
-                  disabled={isPreviewing}
-                >
-                  编辑字段
-                </button>
+                {!isQuotationTemplateDraft ? (
+                  <button
+                    type="button"
+                    onClick={() => startInlineDraftEdit(draft)}
+                    disabled={isPreviewing}
+                  >
+                    编辑字段
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   onClick={() => void previewInlineDraft(draft)}
@@ -2816,6 +2859,7 @@ export const AiAssistantWorkspaceView = ({
       requestInlineDraftApply,
       saveInlineDraftEdit,
       startInlineDraftEdit,
+      t,
     ],
   );
 

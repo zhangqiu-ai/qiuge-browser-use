@@ -20,7 +20,7 @@
 - `updateTaskStatusDraft`：生成任务状态变更草稿，权限 `job_task:update`，模块 `regular_tasks`，风险 `write-draft`。
 - `addTaskNoteDraft`：生成任务备注草稿，权限 `job_task:update`，模块 `regular_tasks`，风险 `write-draft`。
 - `createFollowUpReminderDraft`：生成跟进提醒草稿，权限 `recurring_task:create`，模块 `recurring_tasks`，风险 `write-draft`。
-- `generateQuotationDraft`：生成报价说明、条款、字段建议和明细建议，权限 `mold:quotation:create`，模块 `quotations_management`，风险 `write-draft`。金额、公式和明细只作为建议返回，必须由用户在报价工作台确认后才会写入正式报价单。新建或编辑正式报价基础信息时优先走业务编辑草稿工具链，审批后只写基础信息；模板字段、自定义费用和预估总额仍保存为 `AI 建议`，不会绕过报价测算。
+- `generateQuotationDraft`：生成报价说明、条款、字段建议和明细建议，权限 `mold:quotation:create`，模块 `quotations_management`，风险 `write-draft`。金额、公式和明细只作为建议返回，必须由用户在报价工作台确认后才会写入正式报价单。新建或编辑正式报价基础信息时优先走业务编辑草稿工具链，审批后只写基础信息；模板字段、自定义费用和预估总额仍保存为 `AI 建议`，不会绕过报价测算。报价模板创建/编辑不走该工具直接落库，而是通过 `prepareBusinessEditDraft` 生成 `quotationTemplate.create/update` 草稿，用户在对话表格中确认后再由 `applyBusinessEditDraft` 保存。
 
 ## 执行边界
 
@@ -30,7 +30,7 @@
 - 云端业务工具通过 `/api/v1/ai/tools` 和 `/api/v1/ai/tools/call` 暴露给受控 Runtime 使用，执行前会做 schema 校验、权限校验、风险校验和 `ai_tool_call` 审计。
 - AI 助手输入区提供 Agent 权限模式，默认 `manual`（手动）。`manual` 会要求用户先手动授予带业务权限或高风险的工具执行权限；`smart` 沿用系统风险判断，只对高风险变更确认；`full-access` 在不绕过账号角色权限和模块授权的前提下自动允许工具确认。
 - AI 工具模块校验优先使用当前用户的云端套餐/模块授权；本地用户或无云端授权快照时回退到本机启用的系统模块，确保页面可用的业务模块在对话工具中保持一致。
-- `read-public`、`read-sensitive` 和 `write-draft` 工具默认按权限直接执行并写入审计；业务草稿工具只生成草稿/变更摘要，不直接写入正式业务数据。报价业务草稿遵循分层边界：基础信息、产品模具信息、备注和条款可在审批后写入报价单；模板测算字段、自定义费用、公式结果和总额不得由 Agent 直接写入正式报价，只能作为建议保存并由用户在报价工作台应用。
+- `read-public`、`read-sensitive` 和 `write-draft` 工具默认按权限直接执行并写入审计；业务草稿工具只生成草稿/变更摘要，不直接写入正式业务数据。报价业务草稿遵循分层边界：基础信息、产品模具信息、备注和条款可在审批后写入报价单；模板测算字段、自定义费用、公式结果和总额不得由 Agent 直接写入正式报价，只能作为建议保存并由用户在报价工作台应用。报价模板草稿属于独立 `quotationTemplate` 业务编辑实体，可定义基本信息字段、测算字段和公式，但正式保存仍必须经过用户确认、权限校验、模板 schema 校验和模板服务层处理。
 - 当前文件编辑/删除类工具和正式业务变更工具需要显式确认。`writeFile` 以及后续 `deleteFile` 等文件变更工具、`deleteQuotations` 等正式业务变更工具在未批准时返回 `waiting_confirmation`，并在传入 `runId` 时创建 `ai_agent_approval`；前端会立即以置顶弹窗询问，审批中心保留兜底处理入口。
 - 报价删除工具只执行窄条件批量删除：当前仅允许删除客户名为空或客户记录无法解析的报价单，并复用报价删除保护；已关联模具、项目或产品的报价单会跳过并返回原因，避免确认后陷入纯文本回复而不执行动作。
 - Agent Loop 会在预算内多步调用工具。默认交互式预算为 5 个步骤、3 次工具调用、5 次模型调用和 180 秒；工作流可配置更高预算，但必须有明确上限。对于“随机生成 N 个测试报价”这类边界清晰的小批量业务写入，Runtime 会按数量提升本次 Run 的步骤和工具调用预算，并限制单次最多 5 个报价，避免全权模式下因默认交互预算过低而中断，同时保留防无限循环保护。

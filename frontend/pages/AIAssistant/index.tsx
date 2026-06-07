@@ -433,6 +433,10 @@ const businessEditEntityRoutes: Record<string, string> = {
     config.routeKeys.business.path,
     config.routeKeys.quotationsManagement.path,
   ),
+  quotationTemplate: joinRoute(
+    config.routeKeys.business.path,
+    config.routeKeys.quotationsManagement.path,
+  ),
   mold: joinRoute(
     config.routeKeys.moldManagement.path,
     config.routeKeys.moldList.path,

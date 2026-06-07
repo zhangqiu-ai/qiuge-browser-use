@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { evaluateQuotationFormulas } from "../shared/quotation/formulaEngine";
 import type { QuotationTemplateSchema } from "../shared/quotation/types";
 import { QuotationService } from "../local_server/src/services/quotationService";
+import { QuotationTemplateValidationService } from "../local_server/src/services/quotationTemplateValidationService";
 import {
   DEFAULT_PLASTIC_MOLD_TEMPLATE,
   QuotationStatus,
@@ -102,9 +103,116 @@ test("quotation formula engine rejects trailing tokens and malformed numbers", (
   assert.match(malformedNumber.errors.join("\n"), /非法数字/);
 });
 
+test("quotation template validation keeps legacy schemas without basic fields compatible", () => {
+  const validation = new QuotationTemplateValidationService().validateSchema({
+    ...schema,
+    formulas: [
+      {
+        id: "final",
+        target_field_id: "final_quote",
+        expression: "base + rate",
+      },
+    ],
+  });
+
+  assert.equal(validation.valid, true);
+});
+
+test("quotation template validation checks basic fields and custom binding paths", () => {
+  const service = new QuotationTemplateValidationService();
+  const valid = service.validateSchema({
+    ...schema,
+    basic_fields: [
+      {
+        id: "title",
+        label: "标题",
+        type: "text",
+        binding_path: "title",
+        required: true,
+      },
+      {
+        id: "customer",
+        label: "客户",
+        type: "select",
+        binding_path: "customer_id",
+        required: true,
+      },
+      {
+        id: "currency",
+        label: "币种",
+        type: "select",
+        binding_path: "currency",
+        required: true,
+      },
+      {
+        id: "color",
+        label: "颜色",
+        type: "text",
+        binding_path: "custom.color",
+      },
+    ],
+    formulas: [
+      {
+        id: "final",
+        target_field_id: "final_quote",
+        expression: "base + rate",
+      },
+    ],
+  });
+  assert.equal(valid.valid, true);
+
+  const invalid = service.validateSchema({
+    ...schema,
+    basic_fields: [
+      {
+        id: "title",
+        label: "标题",
+        type: "text",
+        binding_path: "title",
+        required: true,
+      },
+      {
+        id: "customer",
+        label: "客户",
+        type: "select",
+        binding_path: "customer_id",
+        required: true,
+      },
+      {
+        id: "currency",
+        label: "币种",
+        type: "select",
+        binding_path: "currency",
+        required: true,
+      },
+      {
+        id: "bad",
+        label: "非法字段",
+        type: "text",
+        binding_path: "attributes.bad",
+      },
+    ],
+    formulas: [
+      {
+        id: "final",
+        target_field_id: "final_quote",
+        expression: "base + rate",
+      },
+    ],
+  });
+
+  assert.equal(invalid.valid, false);
+  assert.match(invalid.errors.join("\n"), /绑定路径不合法/);
+});
+
 test("default plastic mold template includes added processing and mold costs", () => {
   const defaultSchema = DEFAULT_PLASTIC_MOLD_TEMPLATE.schema;
+  const validation = new QuotationTemplateValidationService().validateSchema(
+    defaultSchema,
+  );
   const fieldIds = new Set(defaultSchema.fields.map((field) => field.id));
+
+  assert.equal(validation.valid, true);
 
   for (const id of [
     "wire_cut_hour",
