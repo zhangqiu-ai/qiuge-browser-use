@@ -160,6 +160,42 @@ interface QuotationAiSuggestion {
 
 const IMAGE_EXTENSION_PATTERN = /\.(avif|bmp|gif|jpe?g|png|svg|webp)$/i;
 
+type Translation = (key: string) => string;
+
+const QUOTATION_TYPE_OPTION_KEYS: Record<string, string> = {
+  plastic_mold: "quotations.types.plasticMold",
+  silicone_mold: "quotations.types.siliconeMold",
+  other: "quotations.types.other",
+};
+
+const getQuotationTypeOptions = (t: Translation) =>
+  Object.entries(QUOTATION_TYPE_OPTION_KEYS).map(([value, labelKey]) => ({
+    value,
+    label: t(labelKey),
+  }));
+
+const getQuotationTypeDisplayValue = (
+  value: string | number | null | undefined,
+  t: Translation,
+) => {
+  const normalizedValue = String(value ?? "");
+  if (!normalizedValue) return "";
+  const labelKey = QUOTATION_TYPE_OPTION_KEYS[normalizedValue];
+  return labelKey ? t(labelKey) : normalizedValue;
+};
+
+const normalizeQuotationTypeValue = (
+  value: string | number | null | undefined,
+  t: Translation,
+) => {
+  const rawValue = String(value ?? "").trim();
+  if (!rawValue) return "";
+  const matchedOption = getQuotationTypeOptions(t).find(
+    (option) => option.value === rawValue || option.label === rawValue,
+  );
+  return matchedOption?.value || rawValue;
+};
+
 const isImageName = (name?: string) =>
   Boolean(name && IMAGE_EXTENSION_PATTERN.test(name));
 
@@ -563,7 +599,11 @@ const getTemplateBasicFields = (
   schema: QuotationTemplateSchema | undefined,
   t: (key: string) => string,
 ) =>
-  [...(schema?.basic_fields?.length ? schema.basic_fields : buildDefaultBasicFields(t))]
+  [
+    ...(schema?.basic_fields?.length
+      ? schema.basic_fields
+      : buildDefaultBasicFields(t)),
+  ]
     .filter((field) => field.id)
     .sort(
       (first, second) =>
@@ -595,7 +635,8 @@ const getCustomBasicFieldKey = (bindingPath?: string) =>
 
 const serializeTemplateOptions = (
   options?: Array<{ label: string; value: string }>,
-) => (options || []).map((option) => `${option.label}:${option.value}`).join(", ");
+) =>
+  (options || []).map((option) => `${option.label}:${option.value}`).join(", ");
 
 const parseTemplateOptions = (raw: string) =>
   raw
@@ -1546,20 +1587,7 @@ export const Quotations = memo(() => {
     ],
   );
 
-  const moldTypeOptions = useMemo(
-    () => [
-      {
-        value: "plastic_mold",
-        label: t("quotations.types.plasticMold"),
-      },
-      {
-        value: "silicone_mold",
-        label: t("quotations.types.siliconeMold"),
-      },
-      { value: "other", label: t("quotations.types.other") },
-    ],
-    [t],
-  );
+  const moldTypeOptions = useMemo(() => getQuotationTypeOptions(t), [t]);
 
   const plasticTypeOptions = useMemo(
     () =>
@@ -1791,7 +1819,12 @@ export const Quotations = memo(() => {
       }
       return normalizedKey;
     },
-    [basicFieldLabelByHistoryKey, getCalculatedLabel, t, templateFieldLabelById],
+    [
+      basicFieldLabelByHistoryKey,
+      getCalculatedLabel,
+      t,
+      templateFieldLabelById,
+    ],
   );
 
   const buildAttachmentImageUrl = useCallback(
@@ -1986,9 +2019,15 @@ export const Quotations = memo(() => {
       const bindingPath = field.binding_path || "";
       const customKey = getCustomBasicFieldKey(bindingPath);
       if (customKey) {
-        return formState.basic_info_custom[customKey] ?? field.default_value ?? "";
+        return (
+          formState.basic_info_custom[customKey] ?? field.default_value ?? ""
+        );
       }
-      if (BASIC_FIELD_BINDING_KEYS.has(bindingPath as QuotationBasicFieldBindingPath)) {
+      if (
+        BASIC_FIELD_BINDING_KEYS.has(
+          bindingPath as QuotationBasicFieldBindingPath,
+        )
+      ) {
         const value =
           formState[bindingPath as keyof QuotationFormState] ??
           field.default_value ??
@@ -2014,7 +2053,11 @@ export const Quotations = memo(() => {
         }));
         return;
       }
-      if (!BASIC_FIELD_BINDING_KEYS.has(bindingPath as QuotationBasicFieldBindingPath)) {
+      if (
+        !BASIC_FIELD_BINDING_KEYS.has(
+          bindingPath as QuotationBasicFieldBindingPath,
+        )
+      ) {
         return;
       }
       const value =
@@ -2082,13 +2125,18 @@ export const Quotations = memo(() => {
 
       if (field.type === "select") {
         const SelectComponent =
-          field.binding_path === "customer_id" ? UiSelect : UiAutocomplete;
+          field.binding_path === "customer_id" ||
+          field.binding_path === "quotation_type"
+            ? UiSelect
+            : UiAutocomplete;
         return (
           <label key={field.id} className={className}>
             {label}
             <SelectComponent
               value={String(value ?? "")}
-              onChange={(nextValue: string) => writeBasicFieldValue(field, nextValue)}
+              onChange={(nextValue: string) =>
+                writeBasicFieldValue(field, nextValue)
+              }
               placeholder={field.label}
               ariaLabel={field.label}
               isDisabled={isReadonly}
@@ -2102,9 +2150,17 @@ export const Quotations = memo(() => {
         <label key={field.id} className={className}>
           {label}
           <UiInput
-            type={field.type === "number" ? "number" : field.type === "date" ? "date" : "text"}
+            type={
+              field.type === "number"
+                ? "number"
+                : field.type === "date"
+                  ? "date"
+                  : "text"
+            }
             value={value == null ? "" : String(value)}
-            onValueChange={(nextValue) => writeBasicFieldValue(field, nextValue)}
+            onValueChange={(nextValue) =>
+              writeBasicFieldValue(field, nextValue)
+            }
             placeholder={field.label}
             aria-label={field.label}
             isDisabled={isReadonly}
@@ -2145,7 +2201,10 @@ export const Quotations = memo(() => {
         quotation_number: quotation.quotation_number || "",
         status: quotation.status || "draft",
         currency: quotation.currency || "CNY",
-        quotation_type: quotation.quotation_type || "plastic_mold",
+        quotation_type: normalizeQuotationTypeValue(
+          quotation.quotation_type || "plastic_mold",
+          t,
+        ),
         plastic_type: quotation.plastic_type || "",
         steel_type: quotation.steel_type || "",
         total: Number(quotation.total || 0),
@@ -2188,7 +2247,7 @@ export const Quotations = memo(() => {
       setWorkspaceMode(canUpdate ? "edit" : "view");
       setWorkspaceOpen(true);
     },
-    [canUpdate, clearPendingAttachments, templates],
+    [canUpdate, clearPendingAttachments, t, templates],
   );
 
   const openCreate = () => {
@@ -2226,7 +2285,7 @@ export const Quotations = memo(() => {
       quotation_number: formState.quotation_number || undefined,
       status: statusOverride || formState.status,
       currency: formState.currency,
-      quotation_type: formState.quotation_type,
+      quotation_type: normalizeQuotationTypeValue(formState.quotation_type, t),
       plastic_type: formState.plastic_type || undefined,
       steel_type: formState.steel_type || undefined,
       total: calculation?.total ?? formState.total,
@@ -2479,7 +2538,8 @@ export const Quotations = memo(() => {
   };
 
   const openTemplateEditor = (template?: QuotationTemplate) => {
-    const schema = template?.template_data?.schema || buildDefaultTemplateSchema(t);
+    const schema =
+      template?.template_data?.schema || buildDefaultTemplateSchema(t);
     setEditingTemplate(template || null);
     setTemplateValidation("");
     setTemplateDraft({
@@ -4004,7 +4064,11 @@ function QuotationExportImageDesigner({
       {
         id: "mold_type",
         label: t("quotations.fields.moldType"),
-        value: form.mold_type || "-",
+        value:
+          getQuotationTypeDisplayValue(
+            form.quotation_type || form.mold_type,
+            t,
+          ) || "-",
         group: t("quotations.exportDesigner.groups.mold"),
       },
       {
@@ -4065,7 +4129,10 @@ function QuotationExportImageDesigner({
         return {
           id: `basic_custom_${customKey}`,
           label: field.label,
-          value: value === null || value === undefined || value === "" ? "-" : String(value),
+          value:
+            value === null || value === undefined || value === ""
+              ? "-"
+              : String(value),
           group: field.group || t("quotations.exportDesigner.groups.product"),
         };
       })
@@ -4174,9 +4241,7 @@ function QuotationExportImageDesigner({
   const infoBlockStartY = layout.showTitle ? 128 : 26;
   const infoBlockMinY = layout.showTitle ? 106 : 22;
   const infoBlockAvailableHeight =
-    EXPORT_IMAGE_HEIGHT -
-    infoBlockStartY -
-    (layout.showWatermark ? 86 : 34);
+    EXPORT_IMAGE_HEIGHT - infoBlockStartY - (layout.showWatermark ? 86 : 34);
   const preferredInfoBlockGap = Math.round(8 + infoFontScale * 6);
   const preferredInfoBlockHeightTotal = selectedFields.reduce(
     (total, field) => {
@@ -4189,7 +4254,11 @@ function QuotationExportImageDesigner({
     preferredInfoBlockHeightTotal +
     Math.max(0, selectedFields.length - 1) * preferredInfoBlockGap;
   const infoDensity = selectedFields.length
-    ? clampNumber(infoBlockAvailableHeight / Math.max(preferredInfoHeight, 1), 0.52, 1)
+    ? clampNumber(
+        infoBlockAvailableHeight / Math.max(preferredInfoHeight, 1),
+        0.52,
+        1,
+      )
     : 1;
   const getInfoBlockHeight = useCallback(
     (field: QuotationExportField) => {
@@ -4204,7 +4273,10 @@ function QuotationExportImageDesigner({
     },
     [infoDensity, infoFontScale, layout.showLabels],
   );
-  const infoBlockGap = Math.max(3, Math.round(preferredInfoBlockGap * infoDensity));
+  const infoBlockGap = Math.max(
+    3,
+    Math.round(preferredInfoBlockGap * infoDensity),
+  );
   const getInfoBlockY = useCallback(
     (fields: QuotationExportField[], index: number) =>
       fields
@@ -4891,7 +4963,10 @@ function QuotationExportImageDesigner({
       ? Math.max(16, Math.round(28 * infoFontScale * infoDensity))
       : Math.max(9, Math.round(15 * infoFontScale * infoDensity));
     const blockHeight = getInfoBlockHeight(field);
-    const cornerRadius = Math.max(10, Math.round(15 * infoFontScale * infoDensity));
+    const cornerRadius = Math.max(
+      10,
+      Math.round(15 * infoFontScale * infoDensity),
+    );
     return (
       <Group
         key={field.id}
@@ -4902,7 +4977,10 @@ function QuotationExportImageDesigner({
           const nextY = clampNumber(
             pos.y / previewScale,
             area.y + infoBlockMinY,
-            area.y + area.height - blockHeight - (layout.showWatermark ? 72 : 24),
+            area.y +
+              area.height -
+              blockHeight -
+              (layout.showWatermark ? 72 : 24),
           );
           return { x: defaultX * previewScale, y: nextY * previewScale };
         }}
@@ -4960,7 +5038,9 @@ function QuotationExportImageDesigner({
           y={valueY}
           text={field.value}
           width={width - horizontalPadding * 2}
-          height={blockHeight - valueY - Math.round(6 * infoFontScale * infoDensity)}
+          height={
+            blockHeight - valueY - Math.round(6 * infoFontScale * infoDensity)
+          }
           fill={field.emphasis ? palette.primary : palette.primary}
           fontSize={valueFont}
           fontStyle={field.emphasis ? "700" : "600"}
@@ -5684,7 +5764,7 @@ function TemplateBuilder({
   onUpdateFormula,
   onRemoveFormula,
 }: {
-  t: (key: string) => string;
+  t: Translation;
   schema: QuotationTemplateSchema;
   amountUnitOptions: Array<{ value: QuotationAmountUnit; label: string }>;
   isReadonly: boolean;
@@ -5704,6 +5784,7 @@ function TemplateBuilder({
   onUpdateFormula: (index: number, patch: Partial<QuotationFormula>) => void;
   onRemoveFormula: (index: number) => void;
 }) {
+  const quotationTypeOptions = getQuotationTypeOptions(t);
   const basicBindingOptions = [
     "title",
     "quotation_number",
@@ -5836,19 +5917,32 @@ function TemplateBuilder({
                 placeholder="标签:值, 标签:值"
                 isDisabled={isReadonly}
               />
-              <UiInput
-                type={field.type === "number" ? "number" : "text"}
-                value={String(field.default_value ?? "")}
-                onValueChange={(value) =>
-                  onUpdateBasicField(index, {
-                    default_value:
-                      field.type === "number" ? Number(value || 0) : value,
-                  })
-                }
-                aria-label={t("quotations.template.defaultValue")}
-                placeholder={t("quotations.template.defaultValue")}
-                isDisabled={isReadonly}
-              />
+              {field.binding_path === "quotation_type" ? (
+                <UiSelect
+                  value={normalizeQuotationTypeValue(field.default_value, t)}
+                  onChange={(value) =>
+                    onUpdateBasicField(index, { default_value: value })
+                  }
+                  ariaLabel={t("quotations.template.defaultValue")}
+                  placeholder={t("quotations.template.defaultValue")}
+                  isDisabled={isReadonly}
+                  options={quotationTypeOptions}
+                />
+              ) : (
+                <UiInput
+                  type={field.type === "number" ? "number" : "text"}
+                  value={String(field.default_value ?? "")}
+                  onValueChange={(value) =>
+                    onUpdateBasicField(index, {
+                      default_value:
+                        field.type === "number" ? Number(value || 0) : value,
+                    })
+                  }
+                  aria-label={t("quotations.template.defaultValue")}
+                  placeholder={t("quotations.template.defaultValue")}
+                  isDisabled={isReadonly}
+                />
+              )}
               <UiInput
                 type="number"
                 value={String(field.sort_order ?? "")}

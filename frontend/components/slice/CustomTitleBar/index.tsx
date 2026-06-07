@@ -7,16 +7,14 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  MinusOutlined,
-  CloseOutlined,
-  BorderOutlined,
-  BlockOutlined,
   AppstoreOutlined,
-  DownloadOutlined,
-  LeftOutlined,
-  RightOutlined,
+  BlockOutlined,
+  BorderOutlined,
   BugOutlined,
-} from "@ant-design/icons";
+  CloseOutlined,
+  DownloadOutlined,
+  MinusOutlined,
+} from "../../ui/antIconsCompat";
 import { useGlobalStore } from "../../../stores";
 import { rendererIpc } from "../../../ipc";
 import "./index.css";
@@ -28,10 +26,6 @@ interface CustomTitleBarProps {
   hideBrand?: boolean;
   systemStatus?: React.ReactNode;
   userAction?: React.ReactNode;
-  canNavigateBack?: boolean;
-  canNavigateForward?: boolean;
-  onNavigateBack?: () => void;
-  onNavigateForward?: () => void;
   onElectronMinimize?: () => void;
   onElectronMaximize?: () => void;
   onElectronClose?: () => void;
@@ -45,10 +39,6 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
   hideBrand,
   systemStatus,
   userAction,
-  canNavigateBack,
-  canNavigateForward,
-  onNavigateBack,
-  onNavigateForward,
   onElectronMinimize,
   onElectronMaximize,
   onElectronClose,
@@ -88,8 +78,26 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
   };
 
   useEffect(() => {
-    void syncDevToolsState();
-  }, [syncDevToolsState]);
+    if (!showDevToolsToggle) {
+      setDevToolsOpen(false);
+      return;
+    }
+
+    const sync = () => {
+      void syncDevToolsState();
+    };
+
+    sync();
+    const intervalId = window.setInterval(sync, 1000);
+    window.addEventListener("focus", sync);
+    window.addEventListener("resize", sync);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", sync);
+      window.removeEventListener("resize", sync);
+    };
+  }, [showDevToolsToggle, syncDevToolsState]);
 
   // 只在Electron环境中检查窗口状态
   useEffect(() => {
@@ -153,15 +161,6 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
     } as CSSProperties,
   };
 
-  const isBackDisabled = !canNavigateBack || !onNavigateBack;
-  const isForwardDisabled = !canNavigateForward || !onNavigateForward;
-  const backNavigationTitle = isBackDisabled
-    ? t("workspaceShell.navigationBackDisabled")
-    : t("workspaceShell.navigationBack");
-  const forwardNavigationTitle = isForwardDisabled
-    ? t("workspaceShell.navigationForwardDisabled")
-    : t("workspaceShell.navigationForward");
-
   return (
     <div
       style={themeStyles.titleBar}
@@ -171,39 +170,6 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
       }`}
     >
       <div className="title-bar__leading flex min-w-0 items-center">
-        <div className="title-bar-navigation interactive">
-          <span
-            className="title-bar-navigation__hint"
-            title={backNavigationTitle}
-          >
-            <button
-              type="button"
-              className="title-bar-navigation__button"
-              onClick={isBackDisabled ? undefined : onNavigateBack}
-              disabled={isBackDisabled}
-              aria-label={t("workspaceShell.navigationBack")}
-              aria-disabled={isBackDisabled}
-            >
-              <LeftOutlined />
-            </button>
-          </span>
-          <span
-            className="title-bar-navigation__hint"
-            title={forwardNavigationTitle}
-          >
-            <button
-              type="button"
-              className="title-bar-navigation__button"
-              onClick={isForwardDisabled ? undefined : onNavigateForward}
-              disabled={isForwardDisabled}
-              aria-label={t("workspaceShell.navigationForward")}
-              aria-disabled={isForwardDisabled}
-            >
-              <RightOutlined />
-            </button>
-          </span>
-        </div>
-
         {!hideBrand ? (
           <div className="flex items-center" style={{ marginRight: "12px" }}>
             <AppstoreOutlined
@@ -280,14 +246,19 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
           onElectronMinimize &&
           onElectronMaximize &&
           onElectronClose && (
-            <div style={themeStyles.windowControls}>
+            <div
+              className="title-bar-window-controls"
+              style={themeStyles.windowControls}
+            >
               <button
                 style={themeStyles.controlButton}
                 onClick={onElectronMinimize}
                 className="title-bar-window-control"
                 aria-label={t("minimize")}
               >
-                <MinusOutlined />
+                <span className="title-bar-window-control__icon">
+                  <MinusOutlined />
+                </span>
               </button>
 
               <button
@@ -296,7 +267,9 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
                 className="title-bar-window-control"
                 aria-label={maximized ? t("restore") : t("maximize")}
               >
-                {maximized ? <BorderOutlined /> : <BlockOutlined />}
+                <span className="title-bar-window-control__icon">
+                  {maximized ? <BorderOutlined /> : <BlockOutlined />}
+                </span>
               </button>
 
               <button
@@ -305,7 +278,9 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
                 className="title-bar-window-control title-bar-window-control--close"
                 aria-label={t("close")}
               >
-                <CloseOutlined />
+                <span className="title-bar-window-control__icon">
+                  <CloseOutlined />
+                </span>
               </button>
             </div>
           )}

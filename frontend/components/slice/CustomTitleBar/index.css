@@ -16,60 +16,14 @@
   min-height: 30px;
 }
 
-.title-bar-navigation {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  margin-right: 12px;
-}
-
-.title-bar-navigation__hint {
-  display: inline-flex;
-  -webkit-app-region: no-drag;
-}
-
-.title-bar-navigation__button {
-  width: 34px;
-  height: 34px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid color-mix(in srgb, var(--border-default) 58%, transparent);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--surface-1) 72%, transparent);
-  color: var(--text-secondary);
-  outline: none;
-  cursor: pointer;
-  transition:
-    background-color 0.2s ease,
-    border-color 0.2s ease,
-    color 0.2s ease,
-    opacity 0.2s ease;
-}
-
-.title-bar.title-bar--utility .title-bar-navigation__button {
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-}
-
-.title-bar-navigation__button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--surface-2) 82%, transparent);
-  border-color: var(--border-strong);
-  color: var(--text-primary);
-}
-
-.title-bar-navigation__button:disabled {
-  cursor: default;
-  opacity: 0.38;
-}
-
 .title-bar-update-button {
   width: 28px;
   height: 34px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
+  padding: 0;
   border: none;
   border-radius: 8px;
   background: transparent;
@@ -102,7 +56,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: none;
+  box-sizing: border-box;
+  padding: 0;
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-secondary);
@@ -115,10 +71,21 @@
 }
 
 .title-bar-devtools-button:hover,
-.title-bar-devtools-button:focus-visible,
-.title-bar-devtools-button.is-active {
-  background: color-mix(in srgb, var(--surface-3) 78%, transparent);
+.title-bar-devtools-button:focus-visible {
+  border-color: color-mix(in srgb, var(--border-default) 70%, transparent);
+  background: color-mix(in srgb, var(--surface-2) 92%, transparent);
   color: var(--text-primary);
+}
+
+.title-bar-devtools-button.is-active {
+  border-color: color-mix(in srgb, var(--border-strong) 72%, transparent);
+  background: var(--surface-3);
+  color: var(--text-primary);
+}
+
+.title-bar-devtools-button.is-active:hover,
+.title-bar-devtools-button.is-active:focus-visible {
+  background: color-mix(in srgb, var(--surface-3) 82%, var(--surface-2));
 }
 
 .title-bar-devtools-button__icon {
@@ -129,6 +96,15 @@
   justify-content: center;
   color: inherit;
   font-size: 16px;
+}
+
+.title-bar-update-button__icon svg,
+.title-bar-devtools-button__icon svg,
+.title-bar-window-control__icon svg {
+  width: 16px;
+  height: 16px;
+  display: block;
+  flex: 0 0 auto;
 }
 
 .title-bar-divider {
@@ -146,8 +122,16 @@
   background: var(--success);
 }
 
+.title-bar-window-controls {
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
 .title-bar-window-control {
-  border: none;
+  min-width: 34px;
+  box-sizing: border-box;
+  padding: 0 !important;
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-primary);
@@ -160,6 +144,7 @@
 
 .title-bar-window-control:hover,
 .title-bar-window-control:focus-visible {
+  border-color: color-mix(in srgb, var(--border-default) 70%, transparent);
   background: color-mix(in srgb, var(--surface-3) 78%, transparent);
   color: var(--text-primary);
 }
@@ -168,6 +153,18 @@
 .title-bar-window-control--close:focus-visible {
   background: color-mix(in srgb, var(--danger) 88%, transparent);
   color: var(--surface-1);
+}
+
+.title-bar-window-control__icon {
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+  font-size: 16px;
+  line-height: 1;
+  pointer-events: none;
 }
 
 .title-bar button,

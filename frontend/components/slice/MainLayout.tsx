@@ -113,11 +113,6 @@ const getRouteEntryPath = (route: AppRoute, parentPath = ""): string => {
   );
 };
 
-interface ShellNavigationHistory {
-  entries: string[];
-  index: number;
-}
-
 export const MainLayout: React.FC<MainLayoutProps> = ({
   children,
   isDarkMode,
@@ -197,16 +192,10 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
     null,
   );
   const [isResizingSidebar, setIsResizingSidebar] = useState(false);
-  const [shellHistory, setShellHistory] = useState<ShellNavigationHistory>({
-    entries: [`${shellLocation.pathname}${shellLocation.search}`],
-    index: 0,
-  });
   const sidebarRef = useRef<HTMLElement | null>(null);
   const draftSidebarWidthRef = useRef(clampSidebarWidth(sidebarWidth));
   const sidebarResizeRafRef = useRef<number | null>(null);
-  const pendingHistoryActionRef = useRef<"back" | "forward" | null>(null);
   const isSwitchingWorkspace = Boolean(switchingProfileId);
-  const shellHistoryPath = `${shellLocation.pathname}${shellLocation.search}`;
 
   const titleBadge = useMemo(() => {
     const packageKey = userInfo?.package_key?.toLowerCase();
@@ -224,46 +213,6 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
   useEffect(() => {
     void syncProfilesFromIpc();
   }, [syncProfilesFromIpc]);
-
-  useEffect(() => {
-    setShellHistory((current) => {
-      const pendingAction = pendingHistoryActionRef.current;
-      pendingHistoryActionRef.current = null;
-
-      if (pendingAction === "back") {
-        return {
-          ...current,
-          index: Math.max(0, current.index - 1),
-        };
-      }
-
-      if (pendingAction === "forward") {
-        return {
-          ...current,
-          index: Math.min(current.entries.length - 1, current.index + 1),
-        };
-      }
-
-      if (current.entries[current.index] === shellHistoryPath) {
-        return current;
-      }
-
-      const existingIndex = current.entries.lastIndexOf(shellHistoryPath);
-      if (existingIndex >= 0) {
-        return {
-          ...current,
-          index: existingIndex,
-        };
-      }
-
-      const entries = current.entries.slice(0, current.index + 1);
-      entries.push(shellHistoryPath);
-      return {
-        entries,
-        index: entries.length - 1,
-      };
-    });
-  }, [shellHistoryPath]);
 
   useEffect(() => {
     const fetchAvatar = async () => {
@@ -442,18 +391,6 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
       console.error("Open feedback window failed:", error);
       navigate(config.routeKeys.feedback.path);
     }
-  };
-
-  const handleNavigateBack = () => {
-    if (shellHistory.index <= 0) return;
-    pendingHistoryActionRef.current = "back";
-    navigate(-1);
-  };
-
-  const handleNavigateForward = () => {
-    if (shellHistory.index >= shellHistory.entries.length - 1) return;
-    pendingHistoryActionRef.current = "forward";
-    navigate(1);
   };
 
   const toggleWorkspaceSection = (routeKey: string) => {
@@ -1226,12 +1163,6 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
             titleBadge={titleBadge}
             isDarkMode={isDarkMode}
             hideBrand
-            canNavigateBack={shellHistory.index > 0}
-            canNavigateForward={
-              shellHistory.index < shellHistory.entries.length - 1
-            }
-            onNavigateBack={handleNavigateBack}
-            onNavigateForward={handleNavigateForward}
             userAction={
               <div className="flex items-center">{renderUserAction()}</div>
             }

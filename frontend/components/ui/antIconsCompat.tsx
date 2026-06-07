@@ -25,6 +25,25 @@ export const PlusOutlined = (props: IconProps) => (
   </Icon>
 );
 
+export const MinusOutlined = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M5 12h14" />
+  </Icon>
+);
+
+export const BorderOutlined = (props: IconProps) => (
+  <Icon {...props}>
+    <rect x="5" y="5" width="14" height="14" />
+  </Icon>
+);
+
+export const BlockOutlined = (props: IconProps) => (
+  <Icon {...props}>
+    <rect x="8" y="4" width="12" height="12" />
+    <rect x="4" y="8" width="12" height="12" />
+  </Icon>
+);
+
 export const EditOutlined = (props: IconProps) => (
   <Icon {...props}>
     <path d="m16 3 5 5L8 21H3v-5L16 3Z" />
@@ -112,6 +131,12 @@ export const UploadOutlined = (props: IconProps) => (
   </Icon>
 );
 
+export const DownloadOutlined = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M12 4v12m0 0 4-4m-4 4-4-4M4 20h16" />
+  </Icon>
+);
+
 export const EyeOutlined = (props: IconProps) => (
   <Icon {...props}>
     <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z" />
@@ -139,6 +164,14 @@ export const AppstoreOutlined = (props: IconProps) => (
     <rect x="14" y="4" width="6" height="6" />
     <rect x="4" y="14" width="6" height="6" />
     <rect x="14" y="14" width="6" height="6" />
+  </Icon>
+);
+
+export const BugOutlined = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M8 2l1.8 3M16 2l-1.8 3M7 9H3M21 9h-4M7 15H3M21 15h-4" />
+    <path d="M8 6h8v9a4 4 0 0 1-8 0V6Z" />
+    <path d="M12 6v13" />
   </Icon>
 );
 
