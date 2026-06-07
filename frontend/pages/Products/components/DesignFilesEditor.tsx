@@ -10,13 +10,13 @@ import {
   Divider,
   Select,
   message,
-} from "antd";
+} from "@/components/ui/antCompat";
 import {
   PlusOutlined,
   DeleteOutlined,
   EditOutlined,
   FileTextOutlined,
-} from "@ant-design/icons";
+} from "@/components/ui/antIconsCompat";
 
 const { Text } = Typography;
 const { Option } = Select;

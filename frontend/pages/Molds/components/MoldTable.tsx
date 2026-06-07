@@ -10,14 +10,14 @@ import {
   Image,
   Tag,
   Modal,
-} from "antd";
-import type { TableProps } from "antd";
+} from "@/components/ui/antCompat";
+import type { TableProps } from "@/components/ui/antCompat";
 import {
   PlusOutlined,
   EditOutlined,
   DeleteOutlined,
   HistoryOutlined,
-} from "@ant-design/icons";
+} from "@/components/ui/antIconsCompat";
 import type { Mold } from "../../../api/slice/mold/types";
 import { HighlightText } from "../../../components/HighlightText";
 import { ColumnFilterDropdown } from "../../JobTasks/RegularTasks/components/ColumnFilterDropdown";

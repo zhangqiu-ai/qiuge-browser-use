@@ -1,5 +1,5 @@
 import { memo, useMemo, type ReactNode } from "react";
-import { Form, Input, Select, Row, Col, InputNumber, Switch, Tabs } from "antd";
+import { Form, Input, Select, Row, Col, InputNumber, Switch, Tabs } from "@/components/ui/antCompat";
 import { JsonFieldEditor, DesignFilesEditor } from "./";
 import { ImageListUploader } from "../../../components/ImageListUploader";
 import { normalizeProductStatusOptions } from "../../../common/constants/productStatus";

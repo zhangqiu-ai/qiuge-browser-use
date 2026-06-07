@@ -11,13 +11,13 @@ import {
   Row,
   Col,
   Card,
-} from "antd";
+} from "@/components/ui/antCompat";
 import {
   HistoryOutlined,
   RollbackOutlined,
   PlusOutlined,
-} from "@ant-design/icons";
-import type { UploadFile } from "antd";
+} from "@/components/ui/antIconsCompat";
+import type { UploadFile } from "@/components/ui/antCompat";
 import { productService } from "../../../api/slice/product";
 import type { Product } from "../../../api/slice/product/types";
 import { useAuthStore } from "../../../stores/slice/useAuthStore";

@@ -15,7 +15,7 @@ import {
   PaperClipOutlined,
   ToolOutlined,
   UserOutlined,
-} from "@ant-design/icons";
+} from "../../components/ui/antIconsCompat";
 import {
   Group,
   Image as KonvaImage,
@@ -52,6 +52,7 @@ import {
 import { quotationService } from "../../api";
 import { buildImageSrc } from "../../common/utils/slice/buildImageSrc";
 import { HighlightText } from "../../components/HighlightText";
+import { ColumnFilterDropdown } from "../JobTasks/RegularTasks/components/ColumnFilterDropdown";
 import { uiToast } from "../../components/ui/toast";
 import type { Customer } from "../../api/slice/customer/types";
 import type {
@@ -142,6 +143,12 @@ interface QuotationContextMenuAction {
   key: string;
   label: string;
   tone?: "danger";
+}
+
+interface QuotationListRow extends Quotation {
+  customer_display: string;
+  creator_display: string;
+  status_display: string;
 }
 
 interface QuotationAiSuggestion {
@@ -1364,6 +1371,13 @@ export const Quotations = memo(() => {
   const [activeTab, setActiveTab] = useState("quotations");
   const [searchText, setSearchText] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [quotationTableFilters, setQuotationTableFilters] = useState<
+    Record<string, any[]>
+  >({});
+  const [quotationTableSort, setQuotationTableSort] = useState<{
+    column: string | null;
+    direction: "asc" | "desc" | null;
+  }>({ column: null, direction: null });
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>("create");
   const [activeQuotation, setActiveQuotation] = useState<Quotation | null>(
@@ -1413,6 +1427,123 @@ export const Quotations = memo(() => {
       cancelled: t("quotations.status.cancelled"),
     }),
     [t],
+  );
+
+  const quotationRows = useMemo<QuotationListRow[]>(
+    () =>
+      quotations.map((quotation) => ({
+        ...quotation,
+        customer_display: quotation.customer?.name || "-",
+        creator_display: getUserDisplayName(quotation.creator) || "-",
+        status_display: statusLabels[quotation.status] || quotation.status,
+      })),
+    [quotations, statusLabels],
+  );
+
+  const handleQuotationFilterChange = useCallback(
+    (column: string, values: any[]) => {
+      setQuotationTableFilters((prev) => ({ ...prev, [column]: values }));
+    },
+    [],
+  );
+
+  const handleQuotationClearFilter = useCallback((column: string) => {
+    setQuotationTableFilters((prev) => {
+      const next = { ...prev };
+      delete next[column];
+      return next;
+    });
+  }, []);
+
+  const handleQuotationSortChange = useCallback(
+    (column: string, direction: "asc" | "desc" | null) => {
+      setQuotationTableSort({ column, direction });
+    },
+    [],
+  );
+
+  const filteredQuotationRows = useMemo(() => {
+    const activeFilters = Object.entries(quotationTableFilters).filter(
+      ([, values]) => values && values.length > 0,
+    );
+    if (activeFilters.length === 0) return quotationRows;
+
+    return quotationRows.filter((record) =>
+      activeFilters.every(([column, values]) => {
+        const rawValue = record[column as keyof QuotationListRow];
+        if (rawValue === null || rawValue === undefined || rawValue === "") {
+          return values.some((value) => value === null);
+        }
+        return values.some((value) => value === rawValue);
+      }),
+    );
+  }, [quotationRows, quotationTableFilters]);
+
+  const sortedQuotationRows = useMemo(() => {
+    if (!quotationTableSort.column || !quotationTableSort.direction) {
+      return filteredQuotationRows;
+    }
+
+    const sorted = [...filteredQuotationRows];
+    sorted.sort((left, right) => {
+      const leftValue =
+        left[quotationTableSort.column as keyof QuotationListRow];
+      const rightValue =
+        right[quotationTableSort.column as keyof QuotationListRow];
+      if (leftValue == null && rightValue == null) return 0;
+      if (leftValue == null) {
+        return quotationTableSort.direction === "asc" ? 1 : -1;
+      }
+      if (rightValue == null) {
+        return quotationTableSort.direction === "asc" ? -1 : 1;
+      }
+      const result =
+        typeof leftValue === "number" && typeof rightValue === "number"
+          ? leftValue - rightValue
+          : String(leftValue).localeCompare(String(rightValue), "zh-CN", {
+              numeric: true,
+              sensitivity: "base",
+            });
+      return quotationTableSort.direction === "asc" ? result : -result;
+    });
+    return sorted;
+  }, [filteredQuotationRows, quotationTableSort]);
+
+  const renderQuotationHeaderFilter = useCallback(
+    (
+      label: string,
+      dataIndex: keyof QuotationListRow,
+      options?: {
+        sortable?: boolean;
+        valueFormatter?: (value: any) => string;
+      },
+    ) => (
+      <ColumnFilterDropdown
+        column={{
+          title: label,
+          dataIndex: String(dataIndex),
+          key: String(dataIndex),
+          sortable: options?.sortable,
+        }}
+        data={quotationRows}
+        onFilter={handleQuotationFilterChange}
+        onSort={handleQuotationSortChange}
+        onClearFilter={handleQuotationClearFilter}
+        currentFilter={quotationTableFilters[String(dataIndex)] || []}
+        currentSort={quotationTableSort}
+        valueFormatter={options?.valueFormatter}
+      >
+        <span className="quotation-list__header-label">{label}</span>
+      </ColumnFilterDropdown>
+    ),
+    [
+      handleQuotationClearFilter,
+      handleQuotationFilterChange,
+      handleQuotationSortChange,
+      quotationRows,
+      quotationTableFilters,
+      quotationTableSort,
+    ],
   );
 
   const moldTypeOptions = useMemo(
@@ -2648,25 +2779,73 @@ export const Quotations = memo(() => {
                 className="theme-page-panel quotation-list"
               >
                 <div className="quotation-list__header quotation-list__row">
-                  <span>{t("quotations.columns.number")}</span>
-                  <span>{t("quotations.columns.image")}</span>
-                  <span>{t("quotations.columns.title")}</span>
-                  <span>{t("quotations.columns.customer")}</span>
-                  <span>{t("quotations.columns.creator")}</span>
-                  <span>{t("quotations.columns.total")}</span>
-                  <span>{t("quotations.columns.status")}</span>
+                  <span className="quotation-list__header-cell">
+                    {renderQuotationHeaderFilter(
+                      t("quotations.columns.number"),
+                      "quotation_number",
+                      { sortable: true },
+                    )}
+                  </span>
+                  <span className="quotation-list__header-cell">
+                    {t("quotations.columns.image")}
+                  </span>
+                  <span className="quotation-list__header-cell">
+                    {renderQuotationHeaderFilter(
+                      t("quotations.columns.title"),
+                      "title",
+                      { sortable: true },
+                    )}
+                  </span>
+                  <span className="quotation-list__header-cell">
+                    {renderQuotationHeaderFilter(
+                      t("quotations.columns.customer"),
+                      "customer_display",
+                      { sortable: true },
+                    )}
+                  </span>
+                  <span className="quotation-list__header-cell">
+                    {renderQuotationHeaderFilter(
+                      t("quotations.columns.creator"),
+                      "creator_display",
+                      { sortable: true },
+                    )}
+                  </span>
+                  <span className="quotation-list__header-cell">
+                    {renderQuotationHeaderFilter(
+                      t("quotations.columns.total"),
+                      "total",
+                      {
+                        sortable: true,
+                        valueFormatter: (value) =>
+                          Number(value || 0).toLocaleString("zh-CN", {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          }),
+                      },
+                    )}
+                  </span>
+                  <span className="quotation-list__header-cell">
+                    {renderQuotationHeaderFilter(
+                      t("quotations.columns.status"),
+                      "status",
+                      {
+                        valueFormatter: (value) =>
+                          statusLabels[String(value)] || String(value),
+                      },
+                    )}
+                  </span>
                 </div>
                 <div className="quotation-list__body">
                   {isLoading ? (
                     <div className="theme-page-empty quotation-list__empty">
                       {t("common.status.loading")}
                     </div>
-                  ) : quotations.length === 0 ? (
+                  ) : sortedQuotationRows.length === 0 ? (
                     <div className="theme-page-empty quotation-list__empty">
                       {t("quotations.empty.noData")}
                     </div>
                   ) : (
-                    quotations.map((record) => {
+                    sortedQuotationRows.map((record) => {
                       const previewImage = getQuotationPreviewImage(record);
                       const previewImageUrl = previewImage
                         ? buildAttachmentImageUrl(previewImage)
@@ -2730,9 +2909,9 @@ export const Quotations = memo(() => {
                             )}
                           </span>
                           <span className="quotation-list__text">
-                            {record.customer?.name ? (
+                            {record.customer_display !== "-" ? (
                               <HighlightText
-                                text={record.customer.name}
+                                text={record.customer_display}
                                 keyword={searchText}
                               />
                             ) : (
@@ -2741,7 +2920,7 @@ export const Quotations = memo(() => {
                           </span>
                           <span className="quotation-list__text">
                             <HighlightText
-                              text={getUserDisplayName(record.creator)}
+                              text={record.creator_display}
                               keyword={searchText}
                             />
                           </span>
@@ -5179,9 +5358,11 @@ function QuotationExportImageDesigner({
                     />
                     <Text
                       x={0}
-                      y={38}
+                      y={0}
                       width={420}
+                      height={124}
                       align="center"
+                      verticalAlign="middle"
                       fill={palette.secondary}
                       fontSize={28}
                       fontStyle="600"
@@ -5267,9 +5448,11 @@ function QuotationExportImageDesigner({
                   />
                   <Text
                     x={28}
-                    y={48}
+                    y={0}
                     width={Math.max(220, emptyInfoWidth - 56)}
+                    height={emptyInfoHeight}
                     align="center"
+                    verticalAlign="middle"
                     fill={palette.secondary}
                     fontSize={24}
                     fontStyle="600"

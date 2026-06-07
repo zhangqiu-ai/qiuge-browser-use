@@ -11,14 +11,14 @@ import {
   Tag,
   Modal,
   Tooltip,
-} from "antd";
-import type { ColumnsType } from "antd/es/table";
+} from "@/components/ui/antCompat";
+import type { ColumnsType } from "@/components/ui/antCompat";
 import {
   PlusOutlined,
   EditOutlined,
   DeleteOutlined,
   HistoryOutlined,
-} from "@ant-design/icons";
+} from "@/components/ui/antIconsCompat";
 import type { Product } from "../../../api/slice/product/types";
 import { HighlightText } from "../../../components/HighlightText";
 import { ColumnFilterDropdown } from "../../JobTasks/RegularTasks/components/ColumnFilterDropdown";

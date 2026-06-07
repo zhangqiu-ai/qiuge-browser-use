@@ -12,9 +12,9 @@ import {
   Row,
   Col,
   Modal,
-} from "antd";
-import type { TableProps } from "antd";
-import { PlusOutlined } from "@ant-design/icons";
+} from "@/components/ui/antCompat";
+import type { TableProps } from "@/components/ui/antCompat";
+import { PlusOutlined } from "@/components/ui/antIconsCompat";
 import { useTranslation } from "react-i18next";
 import { useCustomerStore } from "../../stores/slice/useCustomerStore";
 import { Customer } from "../../api/slice/customer/types";

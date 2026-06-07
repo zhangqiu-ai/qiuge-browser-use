@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { Modal, Button } from "antd";
+import { Modal, Button } from "@/components/ui/antCompat";
 import { ProductInfoDisplay } from "../../../components";
 import type { Product } from "../../../api/slice/product/types";
 

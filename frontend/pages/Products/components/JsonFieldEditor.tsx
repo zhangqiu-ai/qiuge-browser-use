@@ -12,8 +12,8 @@ import {
   InputNumber,
   Switch,
   message,
-} from "antd";
-import { PlusOutlined, DeleteOutlined, EditOutlined } from "@ant-design/icons";
+} from "@/components/ui/antCompat";
+import { PlusOutlined, DeleteOutlined, EditOutlined } from "@/components/ui/antIconsCompat";
 
 const { TextArea } = Input;
 const { Text } = Typography;

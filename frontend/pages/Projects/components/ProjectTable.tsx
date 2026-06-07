@@ -1,6 +1,12 @@
 import { memo, useCallback, useMemo, useState } from "react";
-import { Button, Space, Table, Tag, Input } from "antd";
-import type { ColumnsType } from "antd/es/table";
+import {
+  Button,
+  Space,
+  Table,
+  Tag,
+  Input,
+  type ColumnsType,
+} from "../../../components/ui/antCompat";
 import type { Project } from "../../../api/slice/project/types";
 import type { Customer } from "../../../api/slice/customer/types";
 import type { Product } from "../../../api/slice/product/types";
@@ -394,30 +400,18 @@ export const ProjectTable = memo(
 
     return (
       <>
-        <div
-          className="theme-page-toolbar"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-          }}
-        >
+        <div className="theme-page-toolbar">
           <Input.Search
             allowClear
             placeholder="搜索项目编号或名称"
             value={searchText}
             onChange={(event) => onSearchChange(event.target.value || "")}
             onSearch={(value) => onSearch(value || "")}
-            style={{ width: 320, maxWidth: "100%" }}
           />
           <Button onClick={handleReset}>重置</Button>
           <Button onClick={onRefresh}>刷新</Button>
           {canManage ? (
-            <Button
-              type="primary"
-              onClick={onAdd}
-              style={{ marginLeft: "auto" }}
-            >
+            <Button type="primary" onClick={onAdd}>
               新建项目
             </Button>
           ) : null}

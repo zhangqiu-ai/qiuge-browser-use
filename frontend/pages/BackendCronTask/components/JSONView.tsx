@@ -1,6 +1,6 @@
 import { useMemo } from "react";
-import { Alert, message } from "antd";
-import { CopyOutlined } from "@ant-design/icons";
+import { Alert, message } from "@/components/ui/antCompat";
+import { CopyOutlined } from "@/components/ui/antIconsCompat";
 
 interface JSONViewProps {
   data: Record<string, any>;

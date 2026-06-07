@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, memo, useRef } from "react";
-import { Dropdown, Input, Checkbox, Button, Typography } from "antd";
+import { createPortal } from "react-dom";
+import { Input, Checkbox, Button, Typography } from "@/components/ui/antCompat";
 import {
   FilterOutlined,
   SortAscendingOutlined,
@@ -7,7 +8,7 @@ import {
   ClearOutlined,
   SearchOutlined,
   CheckOutlined,
-} from "@ant-design/icons";
+} from "@/components/ui/antIconsCompat";
 import { HighlightText } from "../../../../components/HighlightText";
 
 const { Text } = Typography;
@@ -54,9 +55,12 @@ export const ColumnFilterDropdown = memo(
     valueFormatter,
     children,
   }: ColumnFilterDropdownProps) => {
-    const [searchText, setSearchText] = useState("");
-    const [selectedValues, setSelectedValues] = useState<any[]>(currentFilter);
-    const [visible, setVisible] = useState(false);
+      const [searchText, setSearchText] = useState("");
+      const [selectedValues, setSelectedValues] = useState<any[]>(currentFilter);
+      const [visible, setVisible] = useState(false);
+      const triggerRef = useRef<HTMLButtonElement | null>(null);
+      const panelRef = useRef<HTMLDivElement | null>(null);
+      const [panelPosition, setPanelPosition] = useState({ top: 0, left: 0 });
 
     // 获取列的唯一值
     const uniqueValues = useMemo(() => {
@@ -188,123 +192,114 @@ export const ColumnFilterDropdown = memo(
     const isFiltered = currentFilter.length > 0;
     const isSorted = currentSort?.column === column.key;
 
+    const updatePanelPosition = () => {
+      const trigger = triggerRef.current;
+      if (!trigger) return;
+      const rect = trigger.getBoundingClientRect();
+      const panelWidth = 280;
+      const viewportPadding = 12;
+      const nextLeft = Math.min(
+        Math.max(viewportPadding, rect.left),
+        Math.max(viewportPadding, window.innerWidth - panelWidth - viewportPadding),
+      );
+      setPanelPosition({
+        top: Math.round(rect.bottom + 8),
+        left: Math.round(nextLeft),
+      });
+    };
+
+    useEffect(() => {
+      if (!visible) return;
+
+      const handleOpen = (event: Event) => {
+        const detail = (event as CustomEvent<string>).detail;
+        if (detail !== column.key) setVisible(false);
+      };
+      const handlePointerDown = (event: PointerEvent) => {
+        const target = event.target as Node;
+        if (
+          triggerRef.current?.contains(target) ||
+          panelRef.current?.contains(target)
+        ) {
+          return;
+        }
+        setVisible(false);
+      };
+      const handleReposition = () => updatePanelPosition();
+
+      updatePanelPosition();
+      window.addEventListener("qg-column-filter-open", handleOpen);
+      window.addEventListener("pointerdown", handlePointerDown);
+      window.addEventListener("resize", handleReposition);
+      window.addEventListener("scroll", handleReposition, true);
+
+      return () => {
+        window.removeEventListener("qg-column-filter-open", handleOpen);
+        window.removeEventListener("pointerdown", handlePointerDown);
+        window.removeEventListener("resize", handleReposition);
+        window.removeEventListener("scroll", handleReposition, true);
+      };
+    }, [column.key, visible]);
+
     // 自定义下拉内容，完全控制事件处理
     const dropdownContent = (
       <div
+        ref={panelRef}
+        className="column-filter-popover"
         onClick={(e) => e.stopPropagation()}
         onMouseDown={(e) => e.stopPropagation()}
         style={{
-          backgroundColor: "white",
-          borderRadius: "6px",
-          boxShadow: "0 6px 16px 0 rgba(0, 0, 0, 0.08)",
-          padding: "8px",
-          minWidth: "200px",
-          maxWidth: "300px",
+          top: panelPosition.top,
+          left: panelPosition.left,
         }}
       >
         {/* 排序选项 */}
         {column.sortable && (
           <>
             <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-                padding: "4px 8px",
-                cursor: "pointer",
-                borderRadius: "4px",
-              }}
+              className="column-filter-popover__action"
               onClick={(e) => {
                 e.stopPropagation();
                 handleSort("asc");
-              }}
-              onMouseEnter={(e) => {
-                (e.currentTarget as HTMLElement).style.backgroundColor =
-                  "#f5f5f5";
-              }}
-              onMouseLeave={(e) => {
-                (e.currentTarget as HTMLElement).style.backgroundColor =
-                  "transparent";
               }}
             >
               <SortAscendingOutlined />
               <span>升序</span>
               {isSorted && currentSort?.direction === "asc" && (
-                <CheckOutlined
-                  style={{ color: "#1890ff", marginLeft: "auto" }}
-                />
+                <CheckOutlined className="column-filter-popover__check" />
               )}
             </div>
             <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-                padding: "4px 8px",
-                cursor: "pointer",
-                borderRadius: "4px",
-              }}
+              className="column-filter-popover__action"
               onClick={(e) => {
                 e.stopPropagation();
                 handleSort("desc");
-              }}
-              onMouseEnter={(e) => {
-                (e.currentTarget as HTMLElement).style.backgroundColor =
-                  "#f5f5f5";
-              }}
-              onMouseLeave={(e) => {
-                (e.currentTarget as HTMLElement).style.backgroundColor =
-                  "transparent";
               }}
             >
               <SortDescendingOutlined />
               <span>降序</span>
               {isSorted && currentSort?.direction === "desc" && (
-                <CheckOutlined
-                  style={{ color: "#1890ff", marginLeft: "auto" }}
-                />
+                <CheckOutlined className="column-filter-popover__check" />
               )}
             </div>
             <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-                padding: "4px 8px",
-                cursor: "pointer",
-                borderRadius: "4px",
-                color: "#999",
-              }}
+              className="column-filter-popover__action column-filter-popover__action--muted"
               onClick={(e) => {
                 e.stopPropagation();
                 handleSort(null);
-              }}
-              onMouseEnter={(e) => {
-                (e.currentTarget as HTMLElement).style.backgroundColor =
-                  "#f5f5f5";
-              }}
-              onMouseLeave={(e) => {
-                (e.currentTarget as HTMLElement).style.backgroundColor =
-                  "transparent";
               }}
             >
               <ClearOutlined />
               <span>清除排序</span>
             </div>
-            <div
-              style={{
-                height: "1px",
-                backgroundColor: "#f0f0f0",
-                margin: "8px 0",
-              }}
-            />
+            <div className="column-filter-popover__divider" />
           </>
         )}
 
         {/* 筛选选项 */}
         {column.filterable !== false && (
           <>
-            <div style={{ padding: "8px 0" }}>
+            <div className="column-filter-popover__title">
               <Text strong>筛选 {column.title}</Text>
             </div>
             <div onClick={(e) => e.stopPropagation()}>
@@ -318,11 +313,11 @@ export const ColumnFilterDropdown = memo(
                 }}
                 onClick={(e) => e.stopPropagation()}
                 onFocus={(e) => e.stopPropagation()}
-                style={{ marginBottom: 8 }}
+                className="column-filter-popover__search"
               />
             </div>
             <div
-              style={{ display: "flex", gap: 8, marginBottom: 8 }}
+              className="column-filter-popover__bulk"
               onClick={(e) => e.stopPropagation()}
             >
               <Button
@@ -345,7 +340,7 @@ export const ColumnFilterDropdown = memo(
               </Button>
             </div>
             <div
-              style={{ maxHeight: 200, overflowY: "auto" }}
+              className="column-filter-popover__options"
               onClick={(e) => e.stopPropagation()}
             >
               {filteredOptions.length === 0 ? (
@@ -356,12 +351,7 @@ export const ColumnFilterDropdown = memo(
                 filteredOptions.map((option) => (
                   <div
                     key={option.value ?? "(空白)"}
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 8,
-                      padding: "2px 0",
-                    }}
+                    className="column-filter-popover__option"
                     onClick={(e) => e.stopPropagation()}
                   >
                     <Checkbox
@@ -377,7 +367,7 @@ export const ColumnFilterDropdown = memo(
                       }}
                       onClick={(e) => e.stopPropagation()}
                     />
-                    <Text style={{ flex: 1 }}>
+                    <Text className="column-filter-popover__option-label">
                       <HighlightText text={option.text} keyword={searchText} />
                     </Text>
                     <Text type="secondary" style={{ fontSize: 12 }}>
@@ -388,7 +378,7 @@ export const ColumnFilterDropdown = memo(
               )}
             </div>
             <div
-              style={{ display: "flex", gap: 8, marginTop: 8 }}
+              className="column-filter-popover__footer"
               onClick={(e) => e.stopPropagation()}
             >
               <Button
@@ -407,7 +397,6 @@ export const ColumnFilterDropdown = memo(
                   e.stopPropagation();
                   handleApplyFilter();
                 }}
-                style={{ marginLeft: "auto" }}
               >
                 确定
               </Button>
@@ -418,35 +407,38 @@ export const ColumnFilterDropdown = memo(
     );
 
     return (
-      <Dropdown
-        popupRender={() => dropdownContent}
-        trigger={["click"]}
-        open={visible}
-        onOpenChange={(open) => {
-          setVisible(open);
-        }}
-        placement="bottomLeft"
-        destroyOnHidden={false}
-      >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 4,
-            cursor: "pointer",
-            userSelect: "none",
-            position: "relative",
+      <>
+        <button
+          ref={triggerRef}
+          type="button"
+          className={`column-filter-trigger ${
+            visible ? "column-filter-trigger--open" : ""
+          }`}
+          onClick={(event) => {
+            event.stopPropagation();
+            const nextVisible = !visible;
+            if (nextVisible) {
+              window.dispatchEvent(
+                new CustomEvent("qg-column-filter-open", {
+                  detail: column.key,
+                }),
+              );
+              updatePanelPosition();
+            }
+            setVisible(nextVisible);
           }}
         >
           {children}
           <FilterOutlined
-            style={{
-              color: isFiltered || isSorted ? "#1890ff" : "#ccc",
-              fontSize: 12,
-            }}
+            className={
+              isFiltered || isSorted
+                ? "column-filter-trigger__icon column-filter-trigger__icon--active"
+                : "column-filter-trigger__icon"
+            }
           />
-        </div>
-      </Dropdown>
+        </button>
+        {visible ? createPortal(dropdownContent, document.body) : null}
+      </>
     );
   },
 );

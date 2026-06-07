@@ -17,10 +17,10 @@ import {
   Tooltip,
   Typography,
   message,
-} from "antd";
+} from "@/components/ui/antCompat";
 import { matchSearchValues } from "../../../shared/search";
-import type { TableProps } from "antd";
-import { PlusOutlined } from "@ant-design/icons";
+import type { TableProps } from "@/components/ui/antCompat";
+import { PlusOutlined } from "@/components/ui/antIconsCompat";
 import { userService } from "../../api/slice/user";
 import { useAuthStore } from "../../stores/slice/useAuthStore";
 import type {
@@ -353,13 +353,18 @@ export const Users = memo(() => {
     },
   ];
 
-  if (error) {
-    return <Alert message="错误" description={error} type="error" showIcon />;
-  }
-
   return (
     <div className="theme-page theme-page--management">
       <div className="theme-page-toolbar">
+        <Input.Search
+          allowClear
+          placeholder="搜索用户名/昵称/邮箱/角色/工号/微信号"
+          value={searchText}
+          onChange={(e) => {
+            setSearchText(e.target.value);
+            setTablePage(1);
+          }}
+        />
         <Space>
           <Button
             type="primary"
@@ -368,18 +373,11 @@ export const Users = memo(() => {
           >
             添加用户
           </Button>
-          <Input.Search
-            allowClear
-            placeholder="搜索用户名/昵称/邮箱/角色/工号/微信号"
-            style={{ width: 360 }}
-            value={searchText}
-            onChange={(e) => {
-              setSearchText(e.target.value);
-              setTablePage(1);
-            }}
-          />
         </Space>
       </div>
+      {error ? (
+        <Alert message="错误" description={error} type="error" showIcon />
+      ) : null}
 
       <Table
         className="theme-page-panel theme-entity-table"

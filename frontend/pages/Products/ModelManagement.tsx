@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Empty, Tabs, message } from "antd";
-import type { TabsProps } from "antd";
+import { Alert, Empty, Tabs, message } from "@/components/ui/antCompat";
+import type { TabsProps } from "@/components/ui/antCompat";
 import { useProductsStore } from "../../stores/slice/useProductsStore";
 import { useCustomerStore } from "../../stores/slice/useCustomerStore";
 import { useMoldsStore } from "../../stores/slice/useMoldsStore";

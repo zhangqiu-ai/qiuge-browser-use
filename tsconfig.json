@@ -32,6 +32,7 @@
       "@/hooks": ["frontend/hooks"],
       "@/types": ["frontend/types"],
       "@/components": ["frontend/components"],
+      "@/components/*": ["frontend/components/*"],
       "@/pages": ["frontend/pages"],
       "@/router": ["frontend/router"],
       "@/i18n": ["frontend/i18n"],

@@ -8,8 +8,8 @@ import {
   Tag,
   Tooltip,
   Typography,
-} from "antd";
-import { ReloadOutlined } from "@ant-design/icons";
+} from "@/components/ui/antCompat";
+import { ReloadOutlined } from "@/components/ui/antIconsCompat";
 import { maintenanceApi } from "../../../api";
 import type {
   MaintenanceSchedulerStatus,

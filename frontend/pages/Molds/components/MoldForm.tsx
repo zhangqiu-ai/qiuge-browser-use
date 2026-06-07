@@ -13,7 +13,7 @@ import {
   Switch,
   Tabs,
   Modal,
-} from "antd";
+} from "@/components/ui/antCompat";
 
 const { confirm } = Modal;
 import dayjs from "dayjs";

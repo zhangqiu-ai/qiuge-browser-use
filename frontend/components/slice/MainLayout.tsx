@@ -140,6 +140,18 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
   const isQuotationsRoute =
     shellLocation.pathname ===
     `${config.routeKeys.business.path}/${config.routeKeys.quotationsManagement.path}`;
+  const compactManagementPaths = [
+    config.routeKeys.moldManagement.path,
+    config.routeKeys.products.path,
+    config.routeKeys.partners.path,
+    config.routeKeys.materials.path,
+    config.routeKeys.admin.path,
+  ];
+  const isCompactManagementRoute = compactManagementPaths.some(
+    (path) =>
+      shellLocation.pathname === path ||
+      shellLocation.pathname.startsWith(`${path}/`),
+  );
   const isFullHeightContentRoute =
     isToolsRoute ||
     isAIAssistantRoute ||
@@ -1252,6 +1264,10 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
                   isFullHeightContentRoute
                     ? "theme-shell-content--tools overflow-y-hidden"
                     : "overflow-y-auto"
+                } ${
+                  isQuotationsRoute || isCompactManagementRoute
+                    ? "theme-shell-content--management"
+                    : ""
                 } ${isQuotationsRoute ? "theme-shell-content--quotations" : ""}`}
               >
                 {isSwitchingWorkspace ? (

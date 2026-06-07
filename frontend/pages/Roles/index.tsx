@@ -15,9 +15,9 @@ import {
   Tooltip,
   Typography,
   Checkbox,
-} from "antd";
-import type { TableProps } from "antd";
-import { PlusOutlined } from "@ant-design/icons";
+} from "@/components/ui/antCompat";
+import type { TableProps } from "@/components/ui/antCompat";
+import { PlusOutlined } from "@/components/ui/antIconsCompat";
 import { matchSearchValues } from "../../../shared/search";
 import { useRolesStore } from "../../stores/slice/useRolesStore";
 import { Permission, Role, RoleUpdate } from "../../api/slice/role/types";
@@ -284,10 +284,6 @@ export const Roles = memo(() => {
     },
   ];
 
-  if (error) {
-    return <Alert message="错误" description={error} type="error" showIcon />;
-  }
-
   return (
     <div className="theme-page theme-page--management">
       <div className="theme-page-toolbar">
@@ -315,6 +311,9 @@ export const Roles = memo(() => {
           </Col>
         </Row>
       </div>
+      {error ? (
+        <Alert message="错误" description={error} type="error" showIcon />
+      ) : null}
       <Spin spinning={isLoading}>
         <Table
           className="theme-page-panel theme-entity-table"

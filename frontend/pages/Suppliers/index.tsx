@@ -13,9 +13,9 @@ import {
   Switch,
   Pagination,
   message,
-} from "antd";
-import type { TableProps } from "antd";
-import { PlusOutlined, EditOutlined, DeleteOutlined } from "@ant-design/icons";
+} from "@/components/ui/antCompat";
+import type { TableProps } from "@/components/ui/antCompat";
+import { PlusOutlined, EditOutlined, DeleteOutlined } from "@/components/ui/antIconsCompat";
 import { useSuppliersStore } from "../../stores/slice/useSuppliersStore";
 import type { Supplier, SupplierCreate } from "../../api/slice/supplier/types";
 import { HighlightText } from "../../components/HighlightText";

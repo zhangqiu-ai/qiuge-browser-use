@@ -1,6 +1,6 @@
 import { memo, useCallback, useMemo, useState } from "react";
-import { Button, Input, Space, Table, Tag } from "antd";
-import type { ColumnsType } from "antd/es/table";
+import { Button, Input, Space, Table, Tag } from "@/components/ui/antCompat";
+import type { ColumnsType } from "@/components/ui/antCompat";
 import dayjs from "dayjs";
 import type {
   MoldDevelopment,

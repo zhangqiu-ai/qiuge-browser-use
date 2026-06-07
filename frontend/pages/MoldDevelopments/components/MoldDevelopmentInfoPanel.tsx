@@ -9,7 +9,7 @@ import {
   Tag,
   Timeline,
   Typography,
-} from "antd";
+} from "@/components/ui/antCompat";
 import dayjs from "dayjs";
 import type { MoldDevelopment } from "../../../api/slice/mold-development/types";
 import type { Mold } from "../../../api/slice/mold/types";

@@ -1,5 +1,11 @@
 import { memo } from "react";
-import { Button, Descriptions, Space, Tabs, Tag } from "antd";
+import {
+  Button,
+  Descriptions,
+  Space,
+  Tabs,
+  Tag,
+} from "../../../components/ui/antCompat";
 import type { Project } from "../../../api/slice/project/types";
 import type { Customer } from "../../../api/slice/customer/types";
 import type { Product } from "../../../api/slice/product/types";
