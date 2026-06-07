@@ -342,6 +342,18 @@ export const getQuickLinks = (): LinkCard[] => [
 
 export const getReleaseHighlights = () => [
   {
+    version: "0.3.39",
+    title: translate({
+      id: "site.release.v0339.title",
+      message: "报价模板 AI 草稿上线，搜索和工作台继续打磨",
+    }),
+    description: translate({
+      id: "site.release.v0339.description",
+      message:
+        "报价模板支持基本信息字段和 AI 草稿协作，全项目中文拼音搜索落地，工具工作台与报价页的交互细节也继续收紧。",
+    }),
+  },
+  {
     version: "0.3.38",
     title: translate({
       id: "site.release.v0338.title",
