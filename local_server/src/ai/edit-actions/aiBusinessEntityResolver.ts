@@ -3,6 +3,11 @@ import {
   AiBusinessEditRegistry,
   type AiBusinessEditEntityConfig,
 } from "./aiBusinessEditRegistry";
+import {
+  searchIndexedEntityIds,
+  sortRowsBySearchIds,
+  type SearchEntityType,
+} from "../../services/searchIndexService";
 
 const asRecord = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value)
@@ -116,19 +121,50 @@ export class AiBusinessEntityResolver {
       and.push({ [config.activeField]: true });
     }
     if (keyword) {
-      and.push({
-        OR: config.searchFields.map((field) => ({
-          [field]: { contains: keyword },
-        })),
-      });
+      const searchIds = await searchIndexedEntityIds(
+        this.prisma,
+        input.entityType as SearchEntityType,
+        keyword,
+        { includeInactive: Boolean(input.includeInactive) },
+      );
+      if (searchIds) {
+        if (searchIds.length === 0) {
+          return {
+            entityType: input.entityType,
+            candidates: [],
+            count: 0,
+            ambiguous: false,
+            notFound: true,
+            querySummary: preview(keyword || fields),
+          };
+        }
+        and.push({ id: { in: searchIds } });
+      } else {
+        and.push({
+          OR: config.searchFields.map((field) => ({
+            [field]: { contains: keyword },
+          })),
+        });
+      }
     }
 
     const where = and.length ? { AND: and } : {};
-    const rows = await model.findMany({
+    const rawRows = await model.findMany({
       where,
-      take: limit,
+      ...(keyword ? {} : { take: limit }),
       orderBy: config.defaultOrderBy || { updated_at: "desc" },
     });
+    const searchIds = keyword
+      ? await searchIndexedEntityIds(
+          this.prisma,
+          input.entityType as SearchEntityType,
+          keyword,
+          { includeInactive: Boolean(input.includeInactive) },
+        )
+      : null;
+    const rows = searchIds
+      ? sortRowsBySearchIds(rawRows, searchIds).slice(0, limit)
+      : rawRows;
     const candidates = rows.map((record: any, index: number) =>
       this.toCandidate(
         config,

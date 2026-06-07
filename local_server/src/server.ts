@@ -70,6 +70,7 @@ import { TranslationService } from "./services/translationService";
 import { TranslationRoutes } from "./routes/translationRoutes";
 import { LanWorkspaceService } from "./services/lanWorkspaceService";
 import { LanWorkspaceRoutes } from "./routes/lanWorkspaceRoutes";
+import { ensureSearchIndexReady } from "./services/searchIndexService";
 import config from "../../config";
 import { DeadlineScheduler } from "./services/deadlineScheduler";
 
@@ -466,6 +467,10 @@ class Server {
       logger.info("🔄 正在初始化数据库...");
       await this.db.initialize();
       logger.info("✅ 数据库初始化完成");
+
+      logger.info("🔄 正在检查拼音搜索索引...");
+      await ensureSearchIndexReady(this.db.getClient());
+      logger.info("✅ 拼音搜索索引已就绪");
 
       // 启动 HTTP 服务器
       const server = this.app.listen(this.port, () => {

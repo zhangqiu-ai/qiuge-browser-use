@@ -40,6 +40,7 @@ import { CSS } from "@dnd-kit/utilities";
 import dayjs from "dayjs";
 import { JobTaskService } from "../../../../api/slice/job-task";
 import { buildImageSrc, getEnvironment } from "../../../../common/utils";
+import { renderSearchHighlightedText } from "../../../../utils/searchHighlight";
 import { i18n } from "../../../../i18n";
 import type {
   JobTask,
@@ -572,46 +573,11 @@ const getTaskCardStyle = (
   };
 };
 
-const escapeRegExp = (value: string): string =>
-  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 const renderHighlightedText = (
   text: string | null | undefined,
   keyword: string,
 ): ReactNode => {
-  const rawText = text || "";
-  const trimmedKeyword = keyword.trim();
-
-  if (!trimmedKeyword || !rawText) {
-    return rawText;
-  }
-
-  const pattern = new RegExp(`(${escapeRegExp(trimmedKeyword)})`, "gi");
-  const segments = rawText.split(pattern);
-
-  return segments.map((segment, index) => {
-    if (!segment) {
-      return null;
-    }
-
-    if (segment.toLowerCase() === trimmedKeyword.toLowerCase()) {
-      return (
-        <mark
-          key={`${segment}-${index}`}
-          style={{
-            backgroundColor: "var(--highlight-bg)",
-            color: "var(--highlight-text)",
-            padding: "0 2px",
-            borderRadius: 4,
-          }}
-        >
-          {segment}
-        </mark>
-      );
-    }
-
-    return <span key={`${segment}-${index}`}>{segment}</span>;
-  });
+  return renderSearchHighlightedText(text || "", keyword);
 };
 
 const renderTaskCardContent = (

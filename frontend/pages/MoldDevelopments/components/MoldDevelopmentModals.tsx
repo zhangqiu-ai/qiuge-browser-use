@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { Modal, Button, Descriptions, Tag, Progress, Timeline } from "antd";
+import { Modal, Button, Descriptions, Tag, Progress, Timeline } from "@/components/ui/antCompat";
 import type { MoldDevelopment } from "../../../api/slice/mold-development/types";
 import dayjs from "dayjs";
 

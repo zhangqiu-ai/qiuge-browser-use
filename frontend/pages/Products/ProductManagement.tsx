@@ -1,7 +1,7 @@
 import { useEffect, useState, memo, useCallback, useRef, useMemo } from "react";
-import { Alert, Form, Modal, Switch, Tabs } from "antd";
-import type { TabsProps } from "antd";
-import { FilterOutlined } from "@ant-design/icons";
+import { Alert, Form, Modal, Switch, Tabs } from "@/components/ui/antCompat";
+import type { TabsProps } from "@/components/ui/antCompat";
+import { FilterOutlined } from "@/components/ui/antIconsCompat";
 import { useProductsStore } from "../../stores/slice/useProductsStore";
 import { useCustomerStore } from "../../stores/slice/useCustomerStore";
 import { useMoldsStore } from "../../stores/slice/useMoldsStore";

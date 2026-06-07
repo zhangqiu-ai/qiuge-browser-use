@@ -3,6 +3,10 @@ import {
   BusinessEditToolRunner,
   isBusinessEditToolId,
 } from "./businessEditToolRunner";
+import {
+  searchIndexedEntityIds,
+  sortRowsBySearchIds,
+} from "../../../services/searchIndexService";
 
 interface BusinessToolContext {
   userId: string;
@@ -181,7 +185,18 @@ export class BusinessToolRunner {
     const where: any = {};
 
     if (!includeInactive) where.is_active = true;
-    if (keyword) {
+    const searchIds = await searchIndexedEntityIds(
+      this.prisma,
+      "customer",
+      keyword,
+      { includeInactive },
+    );
+    if (searchIds) {
+      if (searchIds.length === 0) {
+        return { items: [], count: 0, truncated: false };
+      }
+      where.id = { in: searchIds };
+    } else if (keyword) {
       where.OR = [
         { name: { contains: keyword } },
         { contact_name: { contains: keyword } },
@@ -189,14 +204,17 @@ export class BusinessToolRunner {
       ];
     }
 
-    const [rows, count] = await Promise.all([
+    const [rawRows, count] = await Promise.all([
       this.prisma.customer.findMany({
         where,
-        take: limit,
+        ...(searchIds ? {} : { take: limit }),
         orderBy: { updated_at: "desc" },
       }),
       this.prisma.customer.count({ where }),
     ]);
+    const rows = searchIds
+      ? sortRowsBySearchIds(rawRows, searchIds).slice(0, limit)
+      : rawRows;
     return {
       items: rows.map(customerSummary),
       count,
@@ -215,7 +233,13 @@ export class BusinessToolRunner {
 
     if (customerId) and.push({ customer_id: customerId });
     if (status) and.push({ status });
-    if (keyword) {
+    const searchIds = await searchIndexedEntityIds(this.prisma, "mold", keyword);
+    if (searchIds) {
+      if (searchIds.length === 0) {
+        return { items: [], count: 0, truncated: false };
+      }
+      and.push({ id: { in: searchIds } });
+    } else if (keyword) {
       and.push({
         OR: [
           { mold_number: { contains: keyword } },
@@ -230,14 +254,17 @@ export class BusinessToolRunner {
     }
 
     const where = { AND: and };
-    const [rows, count] = await Promise.all([
+    const [rawRows, count] = await Promise.all([
       this.prisma.mold.findMany({
         where,
-        take: limit,
+        ...(searchIds ? {} : { take: limit }),
         orderBy: { updated_at: "desc" },
       }),
       this.prisma.mold.count({ where }),
     ]);
+    const rows = searchIds
+      ? sortRowsBySearchIds(rawRows, searchIds).slice(0, limit)
+      : rawRows;
     const customerNames = await this.getCustomerNameMap(
       rows.map((item: any) => item.customer_id).filter(Boolean),
     );
@@ -272,8 +299,18 @@ export class BusinessToolRunner {
         }),
       });
     }
-    if (keyword || projectKeyword) {
-      const text = keyword || projectKeyword;
+    const text = keyword || projectKeyword;
+    const searchIds = await searchIndexedEntityIds(
+      this.prisma,
+      "quotation",
+      text,
+    );
+    if (searchIds) {
+      if (searchIds.length === 0) {
+        return { items: [], count: 0, truncated: false };
+      }
+      and.push({ id: { in: searchIds } });
+    } else if (text) {
       and.push({
         OR: [
           { quotation_number: { contains: text } },
@@ -285,14 +322,17 @@ export class BusinessToolRunner {
     }
 
     const where = and.length ? { AND: and } : {};
-    const [rows, count] = await Promise.all([
+    const [rawRows, count] = await Promise.all([
       this.prisma.quotation.findMany({
         where,
-        take: limit,
+        ...(searchIds ? {} : { take: limit }),
         orderBy: { updated_at: "desc" },
       }),
       this.prisma.quotation.count({ where }),
     ]);
+    const rows = searchIds
+      ? sortRowsBySearchIds(rawRows, searchIds).slice(0, limit)
+      : rawRows;
     const customerNames = await this.getCustomerNameMap(
       rows.map((item: any) => item.customer_id).filter(Boolean),
     );
@@ -412,7 +452,17 @@ export class BusinessToolRunner {
         }),
       });
     }
-    if (keyword) {
+    const searchIds = await searchIndexedEntityIds(
+      this.prisma,
+      "job_task",
+      keyword,
+    );
+    if (searchIds) {
+      if (searchIds.length === 0) {
+        return { items: [], count: 0, truncated: false };
+      }
+      and.push({ id: { in: searchIds } });
+    } else if (keyword) {
       and.push({
         OR: [
           { title: { contains: keyword } },
@@ -423,14 +473,17 @@ export class BusinessToolRunner {
     }
 
     const where = and.length ? { AND: and } : {};
-    const [rows, count] = await Promise.all([
+    const [rawRows, count] = await Promise.all([
       this.prisma.job_task.findMany({
         where,
-        take: limit,
+        ...(searchIds ? {} : { take: limit }),
         orderBy: [{ task_level: "asc" }, { task_order: "asc" }],
       }),
       this.prisma.job_task.count({ where }),
     ]);
+    const rows = searchIds
+      ? sortRowsBySearchIds(rawRows, searchIds).slice(0, limit)
+      : rawRows;
     return {
       items: rows.map(taskSummary),
       count,

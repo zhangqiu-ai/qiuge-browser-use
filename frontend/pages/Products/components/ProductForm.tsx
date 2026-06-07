@@ -1,5 +1,5 @@
 import { memo, useState, useEffect } from "react";
-import { Drawer, Form, Button, Space, Modal, message } from "antd";
+import { Drawer, Form, Button, Space, Modal, message } from "@/components/ui/antCompat";
 import type { Product, ProductImage } from "../../../api/slice/product/types";
 import { ProductFormTabs } from "./";
 import { ProductVersionPanel } from "./ProductVersionHistoryModal";

@@ -13,7 +13,7 @@ import {
   Tag,
   message,
   Empty,
-} from "antd";
+} from "@/components/ui/antCompat";
 import { useTranslation } from "react-i18next";
 import type {
   APSchedulerTask,
@@ -26,7 +26,7 @@ import {
   CloseOutlined,
   FieldTimeOutlined,
   TagsOutlined,
-} from "@ant-design/icons";
+} from "@/components/ui/antIconsCompat";
 
 const { TextArea } = Input;
 const { Title } = Typography;

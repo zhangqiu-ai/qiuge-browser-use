@@ -1,4 +1,4 @@
-import { Row, Col, Descriptions, Tag, Typography, Card } from "antd";
+import { Row, Col, Descriptions, Tag, Typography, Card } from "@/components/ui/antCompat";
 import { useTranslation } from "react-i18next";
 import { APSchedulerTask } from "../../../api/slice/cronTask/types";
 import StatusBadge from "./StatusBadge";

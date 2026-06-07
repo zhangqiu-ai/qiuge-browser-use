@@ -24,6 +24,8 @@ const requiredPrismaDelegates = [
   "ai_agent_workflow",
   "ai_agent_workflow_run",
   "ai_memory_entry",
+  "searchIndex",
+  "searchIndexMeta",
 ] as const;
 
 const assertRequiredDelegates = (client: PrismaClient): void => {

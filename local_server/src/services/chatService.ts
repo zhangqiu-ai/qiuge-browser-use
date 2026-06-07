@@ -2,7 +2,14 @@ import fs from "fs/promises";
 import { createHash } from "crypto";
 import path from "path";
 import config from "../../../config";
+import { matchSearchValues } from "../../../shared/search";
 import type { ExtendedPrismaClient } from "../lib/prisma";
+import {
+  removeSearchIndexForEntity,
+  searchIndexedEntityIds,
+  sortRowsBySearchIds,
+  syncSearchIndexForRow,
+} from "./searchIndexService";
 import { getStorageLayout } from "../utils/storagePaths";
 import type {
   ChatAttachmentMeta,
@@ -670,11 +677,6 @@ export class ChatService {
           where: {
             is_active: true,
             id: { not: currentUserId },
-            OR: [
-              { nickname: { contains: query } },
-              { username: { contains: query } },
-              { employee_id: { contains: query } },
-            ],
           },
           select: {
             id: true,
@@ -683,7 +685,7 @@ export class ChatService {
             avatar: true,
             employee_id: true,
           },
-          take: limit,
+          take: 100,
           orderBy: { created_at: "desc" },
         });
 
@@ -699,10 +701,6 @@ export class ChatService {
                 left_at: null,
               },
             },
-            OR: [
-              { name: { contains: query } },
-              { announcement: { contains: query } },
-            ],
           },
           select: {
             id: true,
@@ -714,7 +712,7 @@ export class ChatService {
               select: { id: true },
             },
           },
-          take: limit,
+          take: 100,
           orderBy: { updated_at: "desc" },
         });
 
@@ -765,42 +763,91 @@ export class ChatService {
       };
     }
 
+    const indexedMessageIds = searchDateRange
+      ? null
+      : await searchIndexedEntityIds(
+          this.prisma,
+          "chat_message",
+          normalizedQuery,
+        );
+
+    const messageSelect = {
+      id: true,
+      conversation_id: true,
+      sender_id: true,
+      receiver_id: true,
+      group_id: true,
+      content: true,
+      message_type: true,
+      file_url: true,
+      file_name: true,
+      file_size: true,
+      file_type: true,
+      task_id: true,
+      reference_type: true,
+      reference_id: true,
+      reference_data: true,
+      read_by: true,
+      is_deleted: true,
+      is_recalled: true,
+      local_id: true,
+      created_at: true,
+      updated_at: true,
+    };
+
     const messageRowsPromise = this.prisma.chat_message.findMany({
       where: messageWhere,
-      select: {
-        id: true,
-        conversation_id: true,
-        sender_id: true,
-        receiver_id: true,
-        group_id: true,
-        content: true,
-        message_type: true,
-        file_url: true,
-        file_name: true,
-        file_size: true,
-        file_type: true,
-        task_id: true,
-        reference_type: true,
-        reference_id: true,
-        reference_data: true,
-        read_by: true,
-        is_deleted: true,
-        is_recalled: true,
-        local_id: true,
-        created_at: true,
-        updated_at: true,
-      },
+      select: messageSelect,
       orderBy: { created_at: "desc" },
       take: limit * 3,
     }) as Promise<DbMessage[]>;
 
-    const [conversationResult, contactUsers, groups, messageRows] =
+    const broadMessageWhere = { ...messageWhere } as Record<string, unknown>;
+    delete broadMessageWhere.OR;
+    const indexedMessageRowsPromise = indexedMessageIds?.length
+      ? (this.prisma.chat_message.findMany({
+          where: {
+            ...broadMessageWhere,
+            id: { in: indexedMessageIds },
+          },
+          select: messageSelect,
+          take: Math.min(indexedMessageIds.length, 500),
+        }) as Promise<DbMessage[]>)
+      : Promise.resolve([] as DbMessage[]);
+    const broadMessageRowsPromise = searchDateRange
+      ? Promise.resolve([] as DbMessage[])
+      : (this.prisma.chat_message.findMany({
+          where: broadMessageWhere,
+          select: messageSelect,
+          orderBy: { created_at: "desc" },
+          take: 200,
+        }) as Promise<DbMessage[]>);
+
+    const [
+      conversationResult,
+      contactUsers,
+      groups,
+      exactMessageRows,
+      indexedMessageRows,
+      broadMessageRows,
+    ] =
       await Promise.all([
         conversationsPromise,
         contactsPromise,
         groupsPromise,
         messageRowsPromise,
+        indexedMessageRowsPromise,
+        broadMessageRowsPromise,
       ]);
+    const messageRows = [
+      ...new Map(
+        [
+          ...exactMessageRows,
+          ...sortRowsBySearchIds(indexedMessageRows, indexedMessageIds),
+          ...broadMessageRows,
+        ].map((item) => [item.id, item]),
+      ).values(),
+    ];
 
     const conversations = conversationResult.data
       .filter((item) =>
@@ -813,23 +860,36 @@ export class ChatService {
       )
       .slice(0, limit);
 
-    const contactResults = contactUsers.map((user: any) => ({
-      user_id: user.id,
-      name: user.nickname || user.username || "用户",
-      avatar: this.toAvatarSrc(user.avatar),
-      username: user.username || undefined,
-      employee_id: user.employee_id || undefined,
-    }));
+    const contactResults = contactUsers
+      .filter((user: any) =>
+        this.matchesSearchText(
+          normalizedQuery,
+          user.nickname,
+          user.username,
+          user.employee_id,
+        ),
+      )
+      .slice(0, limit)
+      .map((user: any) => ({
+        user_id: user.id,
+        name: user.nickname || user.username || "用户",
+        avatar: this.toAvatarSrc(user.avatar),
+        username: user.username || undefined,
+        employee_id: user.employee_id || undefined,
+      }));
 
     const groupResults = groups
+      .filter((group: any) =>
+        this.matchesSearchText(normalizedQuery, group.name, group.announcement),
+      )
+      .slice(0, limit)
       .map((group: any) => ({
         group_id: group.id,
         name: group.name || "群聊",
         avatar: this.toAvatarSrc(group.avatar),
         member_count: Array.isArray(group.members) ? group.members.length : 0,
         announcement: group.announcement || undefined,
-      }))
-      .slice(0, limit);
+      }));
 
     const conversationIds = [
       ...new Set(messageRows.map((item) => item.conversation_id)),
@@ -905,6 +965,19 @@ export class ChatService {
                 this.safeJsonObject(messageRow.reference_data),
               )
             : "";
+        if (
+          !searchDateRange &&
+          !this.matchesSearchText(
+            normalizedQuery,
+            messageRow.content,
+            messageRow.file_name,
+            referenceSearchText,
+            preview,
+          )
+        ) {
+          return null;
+        }
+
         const matchedText = this.extractSearchMatch(
           normalizedQuery,
           messageRow.content,
@@ -1192,6 +1265,7 @@ export class ChatService {
     });
 
     const apiMessage = this.toApiMessage(created, sender || undefined);
+    await syncSearchIndexForRow(this.prisma, "chat_message", created);
 
     if (
       !options?.skipDispatch &&
@@ -1351,6 +1425,7 @@ export class ChatService {
         });
       }
     });
+    await removeSearchIndexForEntity(this.prisma, "chat_message", messageId);
     return { message: "success" };
   }
 
@@ -2306,11 +2381,10 @@ export class ChatService {
     normalizedQuery: string,
     ...values: Array<string | null | undefined>
   ): boolean {
-    return values.some((value) =>
-      String(value || "")
-        .toLowerCase()
-        .includes(normalizedQuery),
-    );
+    return matchSearchValues(
+      values.map((value) => ({ value: value || "" })),
+      normalizedQuery,
+    ).matched;
   }
 
   private formatMessageSearchPreview(message: DbMessage): string {
@@ -2367,9 +2441,7 @@ export class ChatService {
   ): string {
     const matchedValue =
       values.find((value) =>
-        String(value || "")
-          .toLowerCase()
-          .includes(normalizedQuery),
+        this.matchesSearchText(normalizedQuery, value),
       ) ||
       values.find(Boolean) ||
       "";

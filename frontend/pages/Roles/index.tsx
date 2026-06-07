@@ -15,11 +15,13 @@ import {
   Tooltip,
   Typography,
   Checkbox,
-} from "antd";
-import type { TableProps } from "antd";
-import { PlusOutlined } from "@ant-design/icons";
+} from "@/components/ui/antCompat";
+import type { TableProps } from "@/components/ui/antCompat";
+import { PlusOutlined } from "@/components/ui/antIconsCompat";
+import { matchSearchValues } from "../../../shared/search";
 import { useRolesStore } from "../../stores/slice/useRolesStore";
 import { Permission, Role, RoleUpdate } from "../../api/slice/role/types";
+import { HighlightText } from "../../components/HighlightText";
 import {
   constrainedFormDrawerStyles,
   formOverlayTitleTextStyle,
@@ -203,16 +205,18 @@ export const Roles = memo(() => {
   };
 
   const filteredRoles = useMemo(() => {
-    const keyword = searchText.trim().toLowerCase();
+    const keyword = searchText.trim();
     if (!keyword) return roles;
-    return roles.filter((role) => {
-      const inName = role.name.toLowerCase().includes(keyword);
-      const inDesc = (role.description || "").toLowerCase().includes(keyword);
-      const inPerms = (role.permissions || []).some((perm) =>
-        perm.toLowerCase().includes(keyword),
-      );
-      return inName || inDesc || inPerms;
-    });
+    return roles.filter((role) =>
+      matchSearchValues(
+        [
+          { value: role.name, weight: 2 },
+          { value: role.description || "" },
+          { value: (role.permissions || []).join(" ") },
+        ],
+        keyword,
+      ).matched,
+    );
   }, [roles, searchText]);
 
   const columns: TableProps<Role>["columns"] = [
@@ -221,12 +225,16 @@ export const Roles = memo(() => {
       dataIndex: "name",
       key: "name",
       width: 180,
+      render: (value: string) =>
+        value ? <HighlightText text={value} keyword={searchText} /> : "-",
     },
     {
       title: <span style={{ whiteSpace: "nowrap" }}>描述</span>,
       dataIndex: "description",
       key: "description",
       width: 220,
+      render: (value: string) =>
+        value ? <HighlightText text={value} keyword={searchText} /> : "-",
     },
     {
       title: <span style={{ whiteSpace: "nowrap" }}>用户数量</span>,
@@ -242,7 +250,9 @@ export const Roles = memo(() => {
       render: (permissions: string[]) => (
         <>
           {permissions.map((permission) => (
-            <Tag key={permission}>{permission}</Tag>
+            <Tag key={permission}>
+              <HighlightText text={permission} keyword={searchText} />
+            </Tag>
           ))}
         </>
       ),
@@ -274,10 +284,6 @@ export const Roles = memo(() => {
     },
   ];
 
-  if (error) {
-    return <Alert message="错误" description={error} type="error" showIcon />;
-  }
-
   return (
     <div className="theme-page theme-page--management">
       <div className="theme-page-toolbar">
@@ -305,6 +311,9 @@ export const Roles = memo(() => {
           </Col>
         </Row>
       </div>
+      {error ? (
+        <Alert message="错误" description={error} type="error" showIcon />
+      ) : null}
       <Spin spinning={isLoading}>
         <Table
           className="theme-page-panel theme-entity-table"

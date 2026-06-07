@@ -24,6 +24,8 @@ export const AI_BUSINESS_EDIT_ACTION_IDS = {
   updateRecurringTask: "recurringTask.update",
   createQuotation: "quotation.create",
   updateQuotation: "quotation.update",
+  createQuotationTemplate: "quotationTemplate.create",
+  updateQuotationTemplate: "quotationTemplate.update",
   createMoldDevelopment: "moldDevelopment.create",
   updateMoldDevelopment: "moldDevelopment.update",
   changeMoldDevelopmentStatus: "moldDevelopment.changeStatus",

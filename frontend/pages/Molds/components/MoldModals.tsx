@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { Modal, Button, Divider, Card, Row, Col } from "antd";
+import { Modal, Button, Divider, Card, Row, Col } from "@/components/ui/antCompat";
 import { ProductInfoDisplay, MoldInfoDisplay } from "../../../components";
 import type { Mold } from "../../../api/slice/mold/types";
 

@@ -14,7 +14,7 @@ import {
   Empty,
   Popconfirm,
   Form,
-} from "antd";
+} from "@/components/ui/antCompat";
 import {
   PlusOutlined,
   SearchOutlined,
@@ -26,7 +26,7 @@ import {
   FilterOutlined,
   CloseOutlined,
   SaveOutlined,
-} from "@ant-design/icons";
+} from "@/components/ui/antIconsCompat";
 import { useTranslation } from "react-i18next";
 
 import { useSettingsStore } from "../../stores";
@@ -41,6 +41,7 @@ import TaskForm from "./components/TaskForm";
 import TaskDetail from "./components/TaskDetail";
 import StatusBadge from "./components/StatusBadge";
 import MaintenanceTaskPanel from "./components/MaintenanceTaskPanel";
+import { HighlightText } from "../../components/HighlightText";
 import {
   constrainedFormDrawerStyles,
   formOverlayTitleTextStyle,
@@ -249,7 +250,7 @@ export const BackendCronTask = () => {
           className={`hover:text-blue-500 ${isDarkMode ? "text-gray-100" : ""}`}
           onClick={() => handleViewDetail(record)}
         >
-          {text}
+          <HighlightText text={text || ""} keyword={searchText} />
         </a>
       ),
     },
@@ -264,6 +265,9 @@ export const BackendCronTask = () => {
       dataIndex: "task_number",
       key: "task_number",
       className: isDarkMode ? "text-gray-300" : "",
+      render: (text: string) => (
+        <HighlightText text={text || ""} keyword={searchText} />
+      ),
     },
     {
       title: t("backendCronTask.periodicity"),
@@ -290,7 +294,7 @@ export const BackendCronTask = () => {
               key={tag.trim()}
               className={`mb-1 ${isDarkMode ? "bg-cyan-900/30" : ""}`}
             >
-              {tag.trim()}
+              <HighlightText text={tag.trim()} keyword={searchText} />
             </Tag>
           ))}
         </>
@@ -362,81 +366,73 @@ export const BackendCronTask = () => {
   // Render content
   return (
     <div className="theme-page theme-page--management">
-        <div className="theme-page-panel theme-entity-table">
-          <div
-            className="theme-page-toolbar flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4"
-            style={{
-              padding: 16,
-              borderBottom: "1px solid var(--border-default)",
-            }}
+        <div className="theme-page-toolbar backend-cron-toolbar">
+          <Text
+            className="backend-cron-toolbar__summary"
+            style={{ color: "var(--text-secondary)" }}
           >
-            <Text
-              className="text-lg font-medium"
-              style={{ color: "var(--text-secondary)" }}
+            {t("backendCronTask.total")}: {total} {t("backendCronTask.tasks")}
+          </Text>
+          <div className="backend-cron-toolbar__controls">
+            <Input
+              placeholder={t("backendCronTask.searchTaskName")}
+              prefix={
+                <SearchOutlined
+                  className={isDarkMode ? "text-gray-500" : ""}
+                />
+              }
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              className={isDarkMode ? "bg-gray-700 border-gray-600 text-white" : ""}
+              allowClear
+            />
+            <Select
+              placeholder={t("backendCronTask.filterByStatus")}
+              value={statusFilter}
+              onChange={setStatusFilter}
+              className={isDarkMode ? "text-white" : ""}
+              suffixIcon={
+                <FilterOutlined
+                  className={isDarkMode ? "text-gray-400" : ""}
+                />
+              }
+              popupClassName={isDarkMode ? "bg-gray-800" : ""}
             >
-              {t("backendCronTask.total")}: {total} {t("backendCronTask.tasks")}
-            </Text>
-            <div className="flex flex-col sm:flex-row gap-3 w-full lg:w-auto">
-              <Input
-                placeholder={t("backendCronTask.searchTaskName")}
-                prefix={
-                  <SearchOutlined
-                    className={isDarkMode ? "text-gray-500" : ""}
-                  />
-                }
-                value={searchText}
-                onChange={(e) => setSearchText(e.target.value)}
-                className={`w-full sm:w-64 ${isDarkMode ? "bg-gray-700 border-gray-600 text-white" : ""}`}
-                allowClear
-              />
-              <Select
-                placeholder={t("backendCronTask.filterByStatus")}
-                value={statusFilter}
-                onChange={setStatusFilter}
-                className={`w-full sm:w-40 ${isDarkMode ? "text-white" : ""}`}
-                suffixIcon={
-                  <FilterOutlined
-                    className={isDarkMode ? "text-gray-400" : ""}
-                  />
-                }
-                popupClassName={isDarkMode ? "bg-gray-800" : ""}
-              >
-                <Option value="all">{t("backendCronTask.allStatus")}</Option>
-                <Option value="running">{t("backendCronTask.running")}</Option>
-                <Option value="paused">{t("backendCronTask.paused")}</Option>
-                <Option value="error">{t("backendCronTask.error")}</Option>
-                <Option value="completed">
-                  {t("backendCronTask.completed")}
-                </Option>
-              </Select>
-              <Space>
-                <Button
-                  icon={<ReloadOutlined />}
-                  onClick={handleReset}
-                  className={
-                    isDarkMode
-                      ? "border-gray-600 text-gray-300 hover:text-white hover:border-gray-500"
-                      : ""
-                  }
-                >
-                  {t("backendCronTask.reset")}
-                </Button>
-                <Button
-                  type="primary"
-                  icon={<PlusOutlined />}
-                  onClick={handleCreate}
-                  className={
-                    isDarkMode
-                      ? "bg-blue-600 hover:bg-blue-500 border-blue-700"
-                      : ""
-                  }
-                >
-                  {t("backendCronTask.createTask")}
-                </Button>
-              </Space>
-            </div>
+              <Option value="all">{t("backendCronTask.allStatus")}</Option>
+              <Option value="running">{t("backendCronTask.running")}</Option>
+              <Option value="paused">{t("backendCronTask.paused")}</Option>
+              <Option value="error">{t("backendCronTask.error")}</Option>
+              <Option value="completed">
+                {t("backendCronTask.completed")}
+              </Option>
+            </Select>
+            <Button
+              icon={<ReloadOutlined />}
+              onClick={handleReset}
+              className={
+                isDarkMode
+                  ? "border-gray-600 text-gray-300 hover:text-white hover:border-gray-500"
+                  : ""
+              }
+            >
+              {t("backendCronTask.reset")}
+            </Button>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={handleCreate}
+              className={
+                isDarkMode
+                  ? "bg-blue-600 hover:bg-blue-500 border-blue-700"
+                  : ""
+              }
+            >
+              {t("backendCronTask.createTask")}
+            </Button>
           </div>
+        </div>
 
+        <div className="theme-page-panel theme-entity-table">
           <Table
             dataSource={filteredTasks}
             columns={columns}

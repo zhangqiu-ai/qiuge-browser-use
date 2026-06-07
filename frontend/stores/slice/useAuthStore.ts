@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { message } from "antd";
+import { message } from "../../components/ui/antCompat";
 import { authApi } from "../../api";
 import { cloudAuthApi } from "../../api/slice/cloud-auth";
 import { i18n } from "../../i18n";

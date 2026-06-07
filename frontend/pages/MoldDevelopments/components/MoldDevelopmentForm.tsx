@@ -12,8 +12,8 @@ import {
   Tag,
   Timeline,
   Typography,
-} from "antd";
-import { MinusCircleOutlined, PlusOutlined } from "@ant-design/icons";
+} from "@/components/ui/antCompat";
+import { MinusCircleOutlined, PlusOutlined } from "@/components/ui/antIconsCompat";
 import dayjs from "dayjs";
 import type { MoldDevelopment } from "../../../api/slice/mold-development/types";
 import type { Mold } from "../../../api/slice/mold/types";

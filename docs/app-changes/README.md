@@ -22,3 +22,9 @@ Before publishing:
 - Only describe user-visible application changes
 - Do not record development process details, release workflow adjustments, or internal engineering work unless users can directly perceive the change
 - Keep the wording concise and easy for end users to scan
+
+After publishing:
+
+- Treat the published version file as a historical release record
+- Do not append normal follow-up fixes or features to an already published version file
+- Record later user-visible changes in the next unreleased version file, creating it when needed

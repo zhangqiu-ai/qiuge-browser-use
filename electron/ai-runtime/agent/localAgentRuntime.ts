@@ -479,7 +479,7 @@ const createTestQuotationFields = (
     title: `${scenario.productName}报价-${index + 1}`,
     currency: "CNY",
     quotation_type: "plastic_mold",
-    mold_type: "塑料模具",
+    mold_type: "塑胶模具",
     product_name: scenario.productName,
     product_size: scenario.productSize,
     product_weight: scenario.productWeight,

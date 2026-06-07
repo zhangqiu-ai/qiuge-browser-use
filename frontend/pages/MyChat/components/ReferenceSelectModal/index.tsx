@@ -33,6 +33,7 @@ import {
   usePositionsStore,
   useUsersStore,
 } from "../../../../stores";
+import { HighlightText } from "../../../../components/HighlightText";
 
 const { Search } = Input;
 
@@ -424,7 +425,10 @@ export const ReferenceSelectModal: React.FC<ReferenceSelectModalProps> = ({
                       color: "#333",
                     }}
                   >
-                    {item[currentModelConfig.titleField] || "未知"}
+                    <HighlightText
+                      text={String(item[currentModelConfig.titleField] || "未知")}
+                      keyword={searchKeyword}
+                    />
                   </span>
                 </div>
                 <div style={{ fontSize: 11, color: "#666", lineHeight: 1.4 }}>
@@ -433,7 +437,11 @@ export const ReferenceSelectModal: React.FC<ReferenceSelectModalProps> = ({
                     .map((field, index) => (
                       <span key={field}>
                         {index > 0 && " • "}
-                        {getFieldLabel(field)}: {formatFieldValue(item[field])}
+                        {getFieldLabel(field)}:{" "}
+                        <HighlightText
+                          text={formatFieldValue(item[field])}
+                          keyword={searchKeyword}
+                        />
                       </span>
                     ))}
                 </div>

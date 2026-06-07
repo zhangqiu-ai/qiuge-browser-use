@@ -1,4 +1,4 @@
-import { Modal, Descriptions, Tag } from "antd";
+import { Modal, Descriptions, Tag } from "@/components/ui/antCompat";
 import { MoldModification } from "../../../api";
 import { Mold } from "../../../api/slice/mold/types";
 

@@ -518,6 +518,141 @@ const buildAdaptiveAgentBudget = (
   return budget;
 };
 
+const buildDeterministicQuotationTemplateSchema = (
+  name: string,
+  text: string,
+) => {
+  const customBasicFields = [
+    { keyword: /颜色|color/i, id: "color", label: "颜色" },
+    { keyword: /工艺|process|craft/i, id: "process", label: "工艺" },
+    { keyword: /包装|包装方式|package|packaging/i, id: "packaging", label: "包装方式" },
+  ]
+    .filter((item) => item.keyword.test(text))
+    .map((item, index) => ({
+      id: item.id,
+      label: item.label,
+      type: "text",
+      group: "产品模具",
+      binding_path: `custom.${item.id}`,
+      sort_order: 210 + index * 10,
+    }));
+
+  return {
+    name,
+    version: 1,
+    total_field_id: "final_quote",
+    basic_fields: [
+      {
+        id: "title",
+        label: "标题",
+        type: "text",
+        group: "商务信息",
+        binding_path: "title",
+        required: true,
+        sort_order: 10,
+      },
+      {
+        id: "customer",
+        label: "客户",
+        type: "select",
+        group: "商务信息",
+        binding_path: "customer_id",
+        required: true,
+        sort_order: 20,
+      },
+      {
+        id: "currency",
+        label: "币种",
+        type: "select",
+        group: "商务信息",
+        binding_path: "currency",
+        required: true,
+        default_value: "CNY",
+        sort_order: 30,
+      },
+      {
+        id: "product_name",
+        label: "产品名称",
+        type: "text",
+        group: "产品模具",
+        binding_path: "product_name",
+        sort_order: 110,
+      },
+      {
+        id: "product_size",
+        label: "产品尺寸",
+        type: "text",
+        group: "产品模具",
+        binding_path: "product_size",
+        sort_order: 120,
+      },
+      ...customBasicFields,
+      {
+        id: "notes",
+        label: "备注",
+        type: "textarea",
+        group: "备注条款",
+        binding_path: "notes",
+        sort_order: 300,
+      },
+    ],
+    fields: [
+      {
+        id: "base_cost",
+        label: "基础费用",
+        type: "number",
+        group: "报价测算",
+        amount_unit: "yuan",
+        default_value: 0,
+      },
+      {
+        id: "tax_rate",
+        label: "税率(%)",
+        type: "number",
+        group: "报价测算",
+        default_value: 13,
+      },
+      {
+        id: "profit_rate",
+        label: "利润率(%)",
+        type: "number",
+        group: "报价测算",
+        default_value: 15,
+      },
+    ],
+    formulas: [
+      {
+        id: "before_tax_total",
+        target_field_id: "before_tax_total",
+        target_label: "税前小计",
+        expression: "base_cost",
+        precision: 2,
+      },
+      {
+        id: "tax_amount",
+        target_field_id: "tax_amount",
+        target_label: "税金",
+        expression: "before_tax_total * (tax_rate / 100)",
+        precision: 2,
+      },
+      {
+        id: "profit_amount",
+        target_field_id: "profit_amount",
+        target_label: "利润",
+        expression: "before_tax_total * (profit_rate / 100)",
+        precision: 2,
+      },
+      {
+        id: "final_quote",
+        target_field_id: "final_quote",
+        target_label: "最终报价",
+        expression: "before_tax_total + tax_amount + profit_amount",
+        precision: 2,
+      },
+    ],
+  };
+};
+
 const inferDeterministicBusinessEditToolCall = (
   request: AiExecutionRequest,
   availableTools: AiToolDefinition[],
@@ -547,6 +682,31 @@ const inferDeterministicBusinessEditToolCall = (
     ? extractPositionalCreateValues(text)
     : [];
   if (
+    /(报价模板|模板|quotation template|quote template)/i.test(text) ||
+    pendingCreateActionId === AI_BUSINESS_EDIT_ACTION_IDS.createQuotationTemplate
+  ) {
+    entityType = "quotationTemplate";
+    actionId = isCreateIntent
+      ? AI_BUSINESS_EDIT_ACTION_IDS.createQuotationTemplate
+      : AI_BUSINESS_EDIT_ACTION_IDS.updateQuotationTemplate;
+    const templateName =
+      extractInlineValue(text, ["模板名称", "模板", "名称", "name"]) ||
+      extractChangeValue(text, ["模板名称", "模板", "名称", "name"]) ||
+      "AI 报价模板";
+    fields.name = templateName;
+    fields.scope = /企业共享|公司共享|tenant_shared|shared/i.test(text)
+      ? "tenant_shared"
+      : "user_only";
+    fields.schema = buildDeterministicQuotationTemplateSchema(
+      templateName,
+      text,
+    );
+    targetKeyword = extractTargetKeyword(
+      text,
+      ["报价模板", "模板", "quotation template", "quote template"],
+      ["模板名称", "名称", "字段", "公式", "基本信息"],
+    );
+  } else if (
     /(报价|报价单|quotation|quote)/i.test(text) ||
     pendingCreateActionId === AI_BUSINESS_EDIT_ACTION_IDS.createQuotation
   ) {

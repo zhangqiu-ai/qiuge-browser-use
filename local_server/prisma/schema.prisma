@@ -869,6 +869,44 @@ model Quotation_export {
   @@map("quotation_export")
 }
 
+model SearchIndex {
+  id                 String    @id @default(uuid())
+  entity_type        String
+  entity_id          String
+  module_key         String?
+  owner_user_id      String?
+  title              String?
+  subtitle           String?
+  primary_text       String    @default("")
+  primary_pinyin     String    @default("")
+  primary_initials   String    @default("")
+  secondary_text     String    @default("")
+  secondary_pinyin   String    @default("")
+  secondary_initials String    @default("")
+  content_text       String    @default("")
+  content_pinyin     String    @default("")
+  content_initials   String    @default("")
+  is_active          Boolean   @default(true)
+  source_updated_at  DateTime?
+  created_at         DateTime  @default(now())
+  updated_at         DateTime  @updatedAt
+
+  @@unique([entity_type, entity_id])
+  @@index([entity_type])
+  @@index([module_key])
+  @@index([owner_user_id])
+  @@index([is_active])
+  @@map("search_index")
+}
+
+model SearchIndexMeta {
+  key        String   @id
+  value      String
+  updated_at DateTime @updatedAt
+
+  @@map("search_index_meta")
+}
+
 /// Product assemblies
 model Product_assembly {
   id                String   @id @default(uuid())

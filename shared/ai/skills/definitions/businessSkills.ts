@@ -65,7 +65,7 @@ export const quotationDraftSkill: AiSkillDefinition = {
   id: "quotation-draft",
   name: "Quotation draft",
   description:
-    "Gather authorized quotation and mold context, then prepare quotation edit drafts and calculation suggestions for approval.",
+    "Gather authorized quotation and mold context, then prepare quotation or quotation template drafts and calculation suggestions for approval.",
   defaultAgentId: "chat-agent",
   allowedToolIds: [
     AI_TOOL_IDS.searchCustomers,

@@ -17,9 +17,10 @@ import {
   Tooltip,
   Typography,
   message,
-} from "antd";
-import type { TableProps } from "antd";
-import { PlusOutlined } from "@ant-design/icons";
+} from "@/components/ui/antCompat";
+import { matchSearchValues } from "../../../shared/search";
+import type { TableProps } from "@/components/ui/antCompat";
+import { PlusOutlined } from "@/components/ui/antIconsCompat";
 import { userService } from "../../api/slice/user";
 import { useAuthStore } from "../../stores/slice/useAuthStore";
 import type {
@@ -29,6 +30,7 @@ import type {
 } from "../../api/slice/user/types";
 import * as roleApi from "../../api/slice/role";
 import type { Permission, Role } from "../../api/slice/role/types";
+import { HighlightText } from "../../components/HighlightText";
 import {
   constrainedFormDrawerStyles,
   formOverlayTitleTextStyle,
@@ -98,22 +100,21 @@ export const Users = memo(() => {
   }, [roles]);
 
   const filteredUsers = useMemo(() => {
-    const keyword = searchText.trim().toLowerCase();
+    const keyword = searchText.trim();
     if (!keyword) return users;
-    return users.filter((user) => {
-      const inUsername = (user.username || "").toLowerCase().includes(keyword);
-      const inNickname = (user.nickname || "").toLowerCase().includes(keyword);
-      const inEmail = (user.email || "").toLowerCase().includes(keyword);
-      const inWxid = (user.wxid || "").toLowerCase().includes(keyword);
-      const inEmployeeId = (user.employee_id || "")
-        .toLowerCase()
-        .includes(keyword);
-      const roleName = roleNameMap.get(user.role_id || "") || "";
-      const inRole = roleName.toLowerCase().includes(keyword);
-      return (
-        inUsername || inNickname || inEmail || inWxid || inEmployeeId || inRole
-      );
-    });
+    return users.filter((user) =>
+      matchSearchValues(
+        [
+          { value: user.username || "" },
+          { value: user.nickname || "", weight: 2 },
+          { value: user.email || "" },
+          { value: user.wxid || "" },
+          { value: user.employee_id || "" },
+          { value: roleNameMap.get(user.role_id || "") || "" },
+        ],
+        keyword,
+      ).matched,
+    );
   }, [users, searchText, roleNameMap]);
 
   const pagedUsers = useMemo(() => {
@@ -256,42 +257,54 @@ export const Users = memo(() => {
       dataIndex: "username",
       key: "username",
       width: 160,
-      render: (value: string) => value || "-",
+      render: (value: string) =>
+        value ? <HighlightText text={value} keyword={searchText} /> : "-",
     },
     {
       title: <span style={{ whiteSpace: "nowrap" }}>昵称</span>,
       dataIndex: "nickname",
       key: "nickname",
       width: 120,
-      render: (value: string) => value || "-",
+      render: (value: string) =>
+        value ? <HighlightText text={value} keyword={searchText} /> : "-",
     },
     {
       title: <span style={{ whiteSpace: "nowrap" }}>邮箱</span>,
       dataIndex: "email",
       key: "email",
       width: 220,
-      render: (value: string) => value || "-",
+      render: (value: string) =>
+        value ? <HighlightText text={value} keyword={searchText} /> : "-",
     },
     {
       title: <span style={{ whiteSpace: "nowrap" }}>工号</span>,
       dataIndex: "employee_id",
       key: "employee_id",
       width: 140,
-      render: (value: string) => value || "-",
+      render: (value: string) =>
+        value ? <HighlightText text={value} keyword={searchText} /> : "-",
     },
     {
       title: <span style={{ whiteSpace: "nowrap" }}>微信号</span>,
       dataIndex: "wxid",
       key: "wxid",
       width: 160,
-      render: (value: string) => value || "-",
+      render: (value: string) =>
+        value ? <HighlightText text={value} keyword={searchText} /> : "-",
     },
     {
       title: <span style={{ whiteSpace: "nowrap" }}>角色</span>,
       dataIndex: "role_id",
       key: "role_id",
       width: 220,
-      render: (value: string) => roleNameMap.get(value || "") || value || "-",
+      render: (value: string) => {
+        const roleName = roleNameMap.get(value || "") || value || "";
+        return roleName ? (
+          <HighlightText text={roleName} keyword={searchText} />
+        ) : (
+          "-"
+        );
+      },
     },
     {
       title: <span style={{ whiteSpace: "nowrap" }}>状态</span>,
@@ -340,13 +353,18 @@ export const Users = memo(() => {
     },
   ];
 
-  if (error) {
-    return <Alert message="错误" description={error} type="error" showIcon />;
-  }
-
   return (
     <div className="theme-page theme-page--management">
       <div className="theme-page-toolbar">
+        <Input.Search
+          allowClear
+          placeholder="搜索用户名/昵称/邮箱/角色/工号/微信号"
+          value={searchText}
+          onChange={(e) => {
+            setSearchText(e.target.value);
+            setTablePage(1);
+          }}
+        />
         <Space>
           <Button
             type="primary"
@@ -355,18 +373,11 @@ export const Users = memo(() => {
           >
             添加用户
           </Button>
-          <Input.Search
-            allowClear
-            placeholder="搜索用户名/昵称/邮箱/角色/工号/微信号"
-            style={{ width: 360 }}
-            value={searchText}
-            onChange={(e) => {
-              setSearchText(e.target.value);
-              setTablePage(1);
-            }}
-          />
         </Space>
       </div>
+      {error ? (
+        <Alert message="错误" description={error} type="error" showIcon />
+      ) : null}
 
       <Table
         className="theme-page-panel theme-entity-table"

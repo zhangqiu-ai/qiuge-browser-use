@@ -10,6 +10,12 @@ import {
   AssigneeUpdate,
 } from "../models/moldModification";
 import { ServiceError } from "../utils/serviceError";
+import {
+  removeSearchIndexForEntity,
+  searchIndexedEntityIds,
+  sortRowsBySearchIds,
+  syncSearchIndexForRow,
+} from "./searchIndexService";
 
 const MODIFICATION_STATUS_VALUES = Object.values(ModificationStatus);
 const MODIFICATION_REASON_VALUES = Object.values(ModificationReasonType);
@@ -97,7 +103,15 @@ export class MoldModificationService {
 
     const where: Record<string, unknown> = {};
 
-    if (params.keyword?.trim()) {
+    const searchIds = await searchIndexedEntityIds(
+      this.prisma,
+      "mold_modification",
+      params.keyword,
+    );
+    if (searchIds) {
+      if (searchIds.length === 0) return { data: [], count: 0 };
+      where.id = { in: searchIds };
+    } else if (params.keyword?.trim()) {
       const keyword = params.keyword.trim();
       where.OR = [
         {
@@ -134,15 +148,17 @@ export class MoldModificationService {
       };
     }
 
-    const [items, count] = await Promise.all([
+    const [rawItems, count] = await Promise.all([
       this.prisma.mold_modification.findMany({
         where,
-        skip,
-        take: limit,
+        ...(searchIds ? {} : { skip, take: limit }),
         orderBy: [{ updated_at: "desc" }, { created_at: "desc" }],
       }),
       this.prisma.mold_modification.count({ where }),
     ]);
+    const items = searchIds
+      ? sortRowsBySearchIds(rawItems, searchIds).slice(skip, skip + limit)
+      : rawItems;
 
     const modificationIds = items.map((item) => item.id);
     const assignees = modificationIds.length
@@ -256,6 +272,8 @@ export class MoldModificationService {
       return record;
     });
 
+    await syncSearchIndexForRow(this.prisma, "mold_modification", created);
+
     return (await this.getById(created.id)) ?? created;
   }
 
@@ -350,6 +368,8 @@ export class MoldModificationService {
       return record;
     });
 
+    await syncSearchIndexForRow(this.prisma, "mold_modification", updated);
+
     return (await this.getById(updated.id)) ?? updated;
   }
 
@@ -381,6 +401,8 @@ export class MoldModificationService {
 
       await tx.mold_modification.delete({ where: { id } });
     });
+
+    await removeSearchIndexForEntity(this.prisma, "mold_modification", id);
 
     return { message: "修模记录删除成功" };
   }

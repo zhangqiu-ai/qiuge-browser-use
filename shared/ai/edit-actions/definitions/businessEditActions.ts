@@ -1431,6 +1431,41 @@ const quotationFields: AiBusinessEditFieldDefinition[] = [
   { path: "items", label: "报价明细", valueType: "json", blocked: true },
 ];
 
+const quotationTemplateFields: AiBusinessEditFieldDefinition[] = [
+  {
+    path: "name",
+    label: "模板名称",
+    valueType: "string",
+    requiredForCreate: true,
+    maxLength: 120,
+  },
+  {
+    path: "description",
+    label: "描述",
+    valueType: "string",
+    nullable: true,
+    maxLength: 500,
+  },
+  {
+    path: "scope",
+    label: "共享范围",
+    valueType: "enum",
+    requiredForCreate: true,
+    enumValues: [
+      { value: "user_only", label: "个人私有" },
+      { value: "tenant_shared", label: "企业共享" },
+    ],
+    highRisk: true,
+  },
+  {
+    path: "schema",
+    label: "模板结构",
+    valueType: "json",
+    requiredForCreate: true,
+    highRisk: true,
+  },
+];
+
 const moldDevelopmentFields: AiBusinessEditFieldDefinition[] = [
   {
     path: "stage",
@@ -2222,6 +2257,31 @@ export const businessEditActionDefinitions: AiBusinessEditActionDefinition[] = [
     moduleKeys: ["quotations_management"],
     requiredPermissions: [AI_TOOL_PERMISSIONS.businessQuotationUpdate],
     fields: quotationFields,
+  }),
+  makeAction({
+    id: AI_BUSINESS_EDIT_ACTION_IDS.createQuotationTemplate,
+    entityType: "quotationTemplate",
+    operation: "create",
+    title: "新建报价模板",
+    description: "创建包含基本信息字段、报价测算字段和公式的报价模板草稿。",
+    moduleKeys: ["quotations_management"],
+    requiredPermissions: [AI_TOOL_PERMISSIONS.businessQuotationCreate],
+    fields: quotationTemplateFields,
+    defaults: {
+      scope: "user_only",
+    },
+    conflictPolicy: "none",
+  }),
+  makeAction({
+    id: AI_BUSINESS_EDIT_ACTION_IDS.updateQuotationTemplate,
+    entityType: "quotationTemplate",
+    operation: "update",
+    title: "编辑报价模板",
+    description:
+      "编辑报价模板的基本信息字段、报价测算字段、公式和共享范围草稿。",
+    moduleKeys: ["quotations_management"],
+    requiredPermissions: [AI_TOOL_PERMISSIONS.businessQuotationUpdate],
+    fields: quotationTemplateFields,
   }),
   makeAction({
     id: AI_BUSINESS_EDIT_ACTION_IDS.createMoldDevelopment,

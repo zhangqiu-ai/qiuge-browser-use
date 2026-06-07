@@ -11,6 +11,12 @@ import {
   STATUS_LABELS,
   INSTANCE_STATUS_LABELS,
 } from "../models/recurringTask";
+import {
+  removeSearchIndexForEntity,
+  searchIndexedEntityIds,
+  sortRowsBySearchIds,
+  syncSearchIndexForRow,
+} from "./searchIndexService";
 
 export class RecurringTaskService {
   private prisma: PrismaClientType;
@@ -77,7 +83,19 @@ export class RecurringTaskService {
       }
     }
 
-    if (search) {
+    const searchIds = await searchIndexedEntityIds(
+      this.prisma,
+      "recurring_task",
+      search,
+    );
+    if (searchIds) {
+      if (searchIds.length === 0) return { data: [], count: 0 };
+      where.AND = [Object.keys(where).length ? { ...where } : {}, { id: { in: searchIds } }];
+      delete where.OR;
+      delete where.status;
+      delete where.recurrence_type;
+      delete where.created_by_id;
+    } else if (search) {
       const searchConditions = {
         OR: [
           { title: { contains: search } },
@@ -100,15 +118,17 @@ export class RecurringTaskService {
       }
     }
 
-    const [data, count] = await Promise.all([
+    const [rawData, count] = await Promise.all([
       this.prisma.recurring_task.findMany({
         where,
-        skip,
-        take: limit,
+        ...(searchIds ? {} : { skip, take: limit }),
         orderBy: { created_at: "desc" },
       }),
       this.prisma.recurring_task.count({ where }),
     ]);
+    const data = searchIds
+      ? sortRowsBySearchIds(rawData, searchIds).slice(skip, skip + limit)
+      : rawData;
 
     // 解析 JSON 字段
     const parsed = data.map((item: any) => this.parseRecurringTask(item));
@@ -192,6 +212,7 @@ export class RecurringTaskService {
       },
     });
 
+    await syncSearchIndexForRow(this.prisma, "recurring_task", task);
     return this.parseRecurringTask(task);
   }
 
@@ -301,6 +322,7 @@ export class RecurringTaskService {
       data: updateData,
     });
 
+    await syncSearchIndexForRow(this.prisma, "recurring_task", task);
     return this.parseRecurringTask(task);
   }
 
@@ -308,6 +330,7 @@ export class RecurringTaskService {
     await this.prisma.recurring_task.delete({
       where: { id },
     });
+    await removeSearchIndexForEntity(this.prisma, "recurring_task", id);
     return { message: "deleted" };
   }
 
@@ -320,6 +343,7 @@ export class RecurringTaskService {
         status: RecurringTaskStatus.PAUSED,
       },
     });
+    await syncSearchIndexForRow(this.prisma, "recurring_task", task);
     return this.parseRecurringTask(task);
   }
 
@@ -353,6 +377,7 @@ export class RecurringTaskService {
       },
     });
 
+    await syncSearchIndexForRow(this.prisma, "recurring_task", task);
     return this.parseRecurringTask(task);
   }
 
@@ -364,6 +389,7 @@ export class RecurringTaskService {
         next_run_at: null,
       },
     });
+    await syncSearchIndexForRow(this.prisma, "recurring_task", task);
     return this.parseRecurringTask(task);
   }
 

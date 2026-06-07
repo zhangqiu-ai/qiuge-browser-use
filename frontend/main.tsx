@@ -2,9 +2,8 @@
 import ReactDOM from "react-dom/client";
 import { HashRouter } from "react-router-dom";
 import { I18nextProvider } from "react-i18next";
-import { App as AntApp } from "antd";
+import { App as AntApp } from "./components/ui/antCompat";
 import "./index.css";
-import "antd/dist/reset.css";
 import "sonner/dist/styles.css";
 import "./styles/tokens.css";
 import "./styles/theme.css";

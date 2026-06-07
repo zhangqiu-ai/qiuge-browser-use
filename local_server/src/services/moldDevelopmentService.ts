@@ -7,6 +7,12 @@ import {
   DevelopmentStatus,
 } from "../models/moldDevelopment";
 import { ServiceError } from "../utils/serviceError";
+import {
+  removeSearchIndexForEntity,
+  searchIndexedEntityIds,
+  sortRowsBySearchIds,
+  syncSearchIndexForRow,
+} from "./searchIndexService";
 
 const DEVELOPMENT_STAGE_VALUES = Object.values(DevelopmentStage);
 const DEVELOPMENT_STATUS_VALUES = Object.values(DevelopmentStatus);
@@ -104,7 +110,15 @@ export class MoldDevelopmentService {
 
     const where: Record<string, unknown> = {};
 
-    if (params.keyword?.trim()) {
+    const searchIds = await searchIndexedEntityIds(
+      this.prisma,
+      "mold_development",
+      params.keyword,
+    );
+    if (searchIds) {
+      if (searchIds.length === 0) return { data: [], count: 0 };
+      where.id = { in: searchIds };
+    } else if (params.keyword?.trim()) {
       const keyword = params.keyword.trim();
       where.OR = [
         {
@@ -146,15 +160,17 @@ export class MoldDevelopmentService {
       };
     }
 
-    const [data, count] = await Promise.all([
+    const [rawData, count] = await Promise.all([
       this.prisma.mold_development.findMany({
         where,
-        skip,
-        take: limit,
+        ...(searchIds ? {} : { skip, take: limit }),
         orderBy: [{ updated_at: "desc" }, { created_at: "desc" }],
       }),
       this.prisma.mold_development.count({ where }),
     ]);
+    const data = searchIds
+      ? sortRowsBySearchIds(rawData, searchIds).slice(skip, skip + limit)
+      : rawData;
 
     return { data, count };
   }
@@ -215,6 +231,8 @@ export class MoldDevelopmentService {
 
       return record;
     });
+
+    await syncSearchIndexForRow(this.prisma, "mold_development", created);
 
     return (await this.getById(created.id)) ?? created;
   }
@@ -319,6 +337,8 @@ export class MoldDevelopmentService {
       return record;
     });
 
+    await syncSearchIndexForRow(this.prisma, "mold_development", updated);
+
     return (await this.getById(updated.id)) ?? updated;
   }
 
@@ -347,6 +367,8 @@ export class MoldDevelopmentService {
         where: { id },
       });
     });
+
+    await removeSearchIndexForEntity(this.prisma, "mold_development", id);
 
     return { message: "模具开发记录删除成功" };
   }

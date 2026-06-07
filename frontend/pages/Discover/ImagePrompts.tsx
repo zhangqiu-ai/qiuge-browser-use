@@ -18,6 +18,7 @@ import {
   UiInput,
   UiModal,
 } from "../../components/ui";
+import { HighlightText } from "../../components/HighlightText";
 import { sysIpc } from "../../ipc/sysIpc";
 import {
   IMAGE_PROMPT_SOURCE,
@@ -236,7 +237,7 @@ export const DiscoverImagePrompts = () => {
                 {t("discover.imagePrompts.caseNumber", { id: item.id })}
               </UiChip>
               <h3 className="mt-3 mb-0 text-[22px] font-semibold text-[var(--text-primary)]">
-                {item.title}
+                <HighlightText text={item.title} keyword={query} />
               </h3>
             </div>
             <UiButton
@@ -249,7 +250,7 @@ export const DiscoverImagePrompts = () => {
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
             <UiChip size="sm" variant="flat">
-              {item.sourceLabel}
+              <HighlightText text={item.sourceLabel} keyword={query} />
             </UiChip>
             <UiButton
               size="sm"
@@ -282,7 +283,9 @@ export const DiscoverImagePrompts = () => {
           </div>
         </div>
 
-        <pre className="discover-prompt-code">{item.prompt}</pre>
+        <pre className="discover-prompt-code">
+          <HighlightText text={item.prompt} keyword={query} />
+        </pre>
       </div>
     );
   };
@@ -304,7 +307,7 @@ export const DiscoverImagePrompts = () => {
               {t("discover.imagePrompts.template")}
             </UiChip>
             <h3 className="mt-3 mb-0 text-[22px] font-semibold text-[var(--text-primary)]">
-              {item.title}
+              <HighlightText text={item.title} keyword={query} />
             </h3>
           </div>
           <UiButton
@@ -324,7 +327,7 @@ export const DiscoverImagePrompts = () => {
           <section key={`${item.id}-${block.title}`} className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <h4 className="m-0 text-[14px] font-semibold text-[var(--text-primary)]">
-                {block.title}
+                <HighlightText text={block.title} keyword={query} />
               </h4>
               <UiButton
                 size="sm"
@@ -335,7 +338,9 @@ export const DiscoverImagePrompts = () => {
                 {t("common.actions.copy")}
               </UiButton>
             </div>
-            <pre className="discover-prompt-code">{block.content}</pre>
+            <pre className="discover-prompt-code">
+              <HighlightText text={block.content} keyword={query} />
+            </pre>
           </section>
         ))}
 
@@ -346,7 +351,9 @@ export const DiscoverImagePrompts = () => {
             </h4>
             <ul className="mt-3 space-y-2">
               {item.tips.map((tip) => (
-                <li key={tip}>{tip}</li>
+                <li key={tip}>
+                  <HighlightText text={tip} keyword={query} />
+                </li>
               ))}
             </ul>
           </section>
@@ -553,11 +560,11 @@ export const DiscoverImagePrompts = () => {
                           })}
                         </div>
                         <h3 className="mt-1 mb-0 line-clamp-2 text-[15px] font-semibold text-[var(--text-primary)]">
-                          {item.title}
+                          <HighlightText text={item.title} keyword={query} />
                         </h3>
                       </div>
                       <p className="m-0 line-clamp-2 text-[12px] leading-5 text-[var(--text-secondary)]">
-                        {item.sourceLabel}
+                        <HighlightText text={item.sourceLabel} keyword={query} />
                       </p>
                       <div className="flex justify-between gap-2">
                         <UiButton
@@ -617,7 +624,7 @@ export const DiscoverImagePrompts = () => {
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <h3 className="m-0 text-[16px] font-semibold text-[var(--text-primary)]">
-                        {item.title}
+                        <HighlightText text={item.title} keyword={query} />
                       </h3>
                       <p className="mt-2 mb-0 text-[12px] leading-5 text-[var(--text-secondary)]">
                         {t("discover.imagePrompts.templateMeta", {

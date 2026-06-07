@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import type { DrawerProps, ModalProps } from "antd";
+import type { DrawerProps, ModalProps } from "@/components/ui/antCompat";
 
 const MODAL_VIEWPORT_GAP = 24;
 const MODAL_MAX_HEIGHT = `calc(100vh - ${MODAL_VIEWPORT_GAP * 2}px)`;

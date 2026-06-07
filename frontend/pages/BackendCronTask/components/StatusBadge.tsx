@@ -1,4 +1,4 @@
-import { Badge, Tooltip } from "antd";
+import { Badge, Tooltip } from "@/components/ui/antCompat";
 import { useTranslation } from "react-i18next";
 import type { TaskStatus } from "../../../api/slice/cronTask/types";
 

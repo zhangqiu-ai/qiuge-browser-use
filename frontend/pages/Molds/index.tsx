@@ -1,5 +1,5 @@
 import { useEffect, useState, memo, useCallback, useRef } from "react";
-import { Alert, Form, Modal } from "antd";
+import { Alert, Form, Modal } from "@/components/ui/antCompat";
 import { useMoldsStore } from "../../stores/slice/useMoldsStore";
 import { useCustomerStore } from "../../stores/slice/useCustomerStore";
 import { useProductsStore } from "../../stores/slice/useProductsStore";

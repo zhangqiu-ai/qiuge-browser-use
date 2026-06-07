@@ -7,6 +7,11 @@ import {
   TaskTemplateUpdate,
   TemplateCategory,
 } from "../models/taskTemplate";
+import {
+  searchIndexedEntityIds,
+  sortRowsBySearchIds,
+  syncSearchIndexForRow,
+} from "./searchIndexService";
 
 export class TaskTemplateService {
   private prisma: any;
@@ -27,22 +32,35 @@ export class TaskTemplateService {
         where.is_system = params.is_system;
       if (typeof params.is_active === "boolean")
         where.is_active = params.is_active;
-      if (params.search) {
+      const searchIds = await searchIndexedEntityIds(
+        this.prisma,
+        "task_template",
+        params.search,
+      );
+      if (searchIds) {
+        if (searchIds.length === 0) return { data: [], count: 0 };
+        where.id = { in: searchIds };
+      } else if (params.search) {
         where.OR = [
           { name: { contains: params.search, mode: "insensitive" } },
           { description: { contains: params.search, mode: "insensitive" } },
         ];
       }
 
-      const [items, count] = await Promise.all([
+      const [rawItems, count] = await Promise.all([
         this.prisma.task_template.findMany({
           where,
           orderBy: [{ is_system: "desc" }, { created_at: "desc" }],
-          skip: (page - 1) * size,
-          take: size,
+          ...(searchIds ? {} : { skip: (page - 1) * size, take: size }),
         }),
         this.prisma.task_template.count({ where }),
       ]);
+      const items = searchIds
+        ? sortRowsBySearchIds(rawItems, searchIds).slice(
+            (page - 1) * size,
+            page * size,
+          )
+        : rawItems;
 
       return { data: items, count };
     } catch (_e) {
@@ -105,12 +123,13 @@ export class TaskTemplateService {
         updated_at: now,
       },
     });
+    await syncSearchIndexForRow(this.prisma, "task_template", created);
     return created;
   }
 
   async update(id: string, data: TaskTemplateUpdate) {
     const now = new Date();
-    return await this.prisma.task_template.update({
+    const updated = await this.prisma.task_template.update({
       where: { id },
       data: {
         ...("name" in data ? { name: data.name } : {}),
@@ -125,14 +144,17 @@ export class TaskTemplateService {
         updated_at: now,
       },
     });
+    await syncSearchIndexForRow(this.prisma, "task_template", updated);
+    return updated;
   }
 
   async softDelete(id: string) {
     const now = new Date();
-    await this.prisma.task_template.update({
+    const updated = await this.prisma.task_template.update({
       where: { id },
       data: { is_active: false, updated_at: now },
     });
+    await syncSearchIndexForRow(this.prisma, "task_template", updated);
     return { message: "模板删除成功" };
   }
 
@@ -154,6 +176,7 @@ export class TaskTemplateService {
         updated_at: now,
       },
     });
+    await syncSearchIndexForRow(this.prisma, "task_template", created);
     return created;
   }
 
@@ -175,7 +198,7 @@ export class TaskTemplateService {
     // insert defaults
     let created_count = 0;
     for (const t of DEFAULT_JOB_TASK_TEMPLATES) {
-      await this.prisma.task_template.create({
+      const created = await this.prisma.task_template.create({
         data: {
           ...t,
           created_by_id: currentUserId || null,
@@ -183,6 +206,7 @@ export class TaskTemplateService {
           updated_at: new Date(),
         },
       });
+      await syncSearchIndexForRow(this.prisma, "task_template", created);
       created_count += 1;
     }
 

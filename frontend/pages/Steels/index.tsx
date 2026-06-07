@@ -16,6 +16,7 @@ import {
   UiSwitch,
   UiTextarea,
 } from "../../components/ui";
+import { HighlightText } from "../../components/HighlightText";
 import { uiToast } from "../../components/ui/toast";
 import * as steelApi from "../../api/slice/steel";
 import type { Steel, SteelCreate } from "../../api/slice/steel/types";
@@ -552,16 +553,36 @@ export const Steels = memo(() => {
                 onDoubleClick={() => openEditor(steel)}
               >
                 <span className="material-list__text">
-                  {steel.material_code}
+                  <HighlightText
+                    text={steel.material_code || ""}
+                    keyword={searchText}
+                  />
                 </span>
                 <span className="material-list__text">
-                  {steel.material_name}
+                  <HighlightText
+                    text={steel.material_name || ""}
+                    keyword={searchText}
+                  />
                 </span>
                 <span className="material-list__text">
-                  {steel.steel_type || "-"}
+                  {steel.steel_type ? (
+                    <HighlightText
+                      text={steel.steel_type}
+                      keyword={searchText}
+                    />
+                  ) : (
+                    "-"
+                  )}
                 </span>
                 <span className="material-list__text">
-                  {steel.material_standard || "-"}
+                  {steel.material_standard ? (
+                    <HighlightText
+                      text={steel.material_standard}
+                      keyword={searchText}
+                    />
+                  ) : (
+                    "-"
+                  )}
                 </span>
                 <span className="material-list__number">
                   {steel.density == null ? "-" : `${steel.density} g/cm³`}

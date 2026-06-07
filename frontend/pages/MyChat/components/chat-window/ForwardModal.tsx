@@ -11,6 +11,7 @@ import {
 } from "antd";
 import { SearchOutlined, UserOutlined } from "@ant-design/icons";
 import { useChatStore, useContactStore } from "../../../../stores";
+import { HighlightText } from "../../../../components/HighlightText";
 import type { Message } from "../../../../stores/slice/useChatStore";
 import type { Contact } from "../../../../stores/slice/useContactStore";
 
@@ -209,7 +210,7 @@ export const ForwardModal = ({
               textOverflow: "ellipsis",
             }}
           >
-            {contact.name}
+            <HighlightText text={contact.name || ""} keyword={searchText} />
           </Text>
           <Text
             type="secondary"
@@ -221,7 +222,10 @@ export const ForwardModal = ({
               textOverflow: "ellipsis",
             }}
           >
-            {contact.remark || contact.email || "系统联系人"}
+            <HighlightText
+              text={contact.remark || contact.email || "系统联系人"}
+              keyword={searchText}
+            />
           </Text>
         </div>
       </List.Item>

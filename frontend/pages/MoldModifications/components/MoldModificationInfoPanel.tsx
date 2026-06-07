@@ -8,7 +8,7 @@ import {
   Tag,
   Timeline,
   Typography,
-} from "antd";
+} from "@/components/ui/antCompat";
 import dayjs from "dayjs";
 import type { MoldModification } from "../../../api";
 import type { Mold } from "../../../api/slice/mold/types";

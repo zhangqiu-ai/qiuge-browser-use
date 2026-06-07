@@ -27,6 +27,7 @@ import {
   DEFAULT_AI_MODEL_SETTINGS,
 } from "../../config/aiProviders";
 import { AiProviderIcon } from "../../components/AiProviderIcon";
+import { HighlightText } from "../../components/HighlightText";
 import {
   UiButton,
   UiInput,
@@ -1112,7 +1113,10 @@ export const AiSettingsPanel = () => {
                     </span>
                     <span className="settings-ai-provider-summary-text">
                       <span className="settings-ai-provider-name">
-                        {provider.name}
+                        <HighlightText
+                          text={provider.name}
+                          keyword={providerSearch}
+                        />
                       </span>
                     </span>
                     <span
@@ -1341,14 +1345,24 @@ export const AiSettingsPanel = () => {
                           className="settings-ai-provider-model-item"
                         >
                           <div className="settings-ai-provider-model-main">
-                            <strong>{model.name || model.id}</strong>
+                            <strong>
+                              <HighlightText
+                                text={model.name || model.id}
+                                keyword={modelSearch[selectedProvider.id] || ""}
+                              />
+                            </strong>
                             <span>
                               <ToolOutlined />
                               {model.contextWindow ||
                                 t("aiAssistant.settings.modelContextUnknown")}
                             </span>
                           </div>
-                          <code>{model.id}</code>
+                          <code>
+                            <HighlightText
+                              text={model.id}
+                              keyword={modelSearch[selectedProvider.id] || ""}
+                            />
+                          </code>
                           <UiSwitch
                             checked={model.enabled}
                             onChange={(checked) =>

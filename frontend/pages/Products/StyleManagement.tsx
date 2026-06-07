@@ -23,8 +23,8 @@ import {
   Switch,
   Dropdown,
   message as antMessage,
-} from "antd";
-import type { TableProps, UploadFile, UploadProps, MenuProps } from "antd";
+} from "@/components/ui/antCompat";
+import type { TableProps, UploadFile, UploadProps, MenuProps } from "@/components/ui/antCompat";
 import {
   PlusOutlined,
   EditOutlined,
@@ -33,7 +33,7 @@ import {
   StarOutlined,
   StarFilled,
   MinusCircleOutlined,
-} from "@ant-design/icons";
+} from "@/components/ui/antIconsCompat";
 import { useProductStyleStore } from "../../stores/slice/useProductStyleStore";
 import { useProductsStore } from "../../stores/slice/useProductsStore";
 import { useAuthStore } from "../../stores/slice/useAuthStore";

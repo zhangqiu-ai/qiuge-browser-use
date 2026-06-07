@@ -13,9 +13,9 @@ import {
   Select,
   Tag,
   Switch,
-} from "antd";
-import type { TableProps } from "antd";
-import { PlusOutlined, EditOutlined, DeleteOutlined } from "@ant-design/icons";
+} from "@/components/ui/antCompat";
+import type { TableProps } from "@/components/ui/antCompat";
+import { PlusOutlined, EditOutlined, DeleteOutlined } from "@/components/ui/antIconsCompat";
 import { useTranslation } from "react-i18next";
 import { usePositionsStore } from "../../stores/slice/usePositionsStore";
 import { usePositionTypesStore } from "../../stores/slice/usePositionTypesStore";
@@ -175,10 +175,6 @@ export const PositionsManagement = memo(() => {
     },
   ];
 
-  if (error) {
-    return <Alert message="错误" description={error} type="error" showIcon />;
-  }
-
   return (
     <div className="theme-page theme-page--management">
       <div className="theme-page-toolbar">
@@ -190,6 +186,9 @@ export const PositionsManagement = memo(() => {
           {t("positions.addPosition")}
         </Button>
       </div>
+      {error ? (
+        <Alert message="错误" description={error} type="error" showIcon />
+      ) : null}
 
       <Table
         className="theme-page-panel theme-entity-table"

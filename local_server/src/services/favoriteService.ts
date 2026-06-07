@@ -1,5 +1,11 @@
 import type { ExtendedPrismaClient } from "../lib/prisma";
 import config from "../../../config";
+import {
+  removeSearchIndexForEntity,
+  searchIndexedEntityIds,
+  sortRowsBySearchIds,
+  syncSearchIndexForRow,
+} from "./searchIndexService";
 
 export interface FavoriteListQuery {
   page?: number;
@@ -58,7 +64,7 @@ export class FavoriteService {
       throw new Error("forbidden");
     }
 
-    return this.prisma.favorite.create({
+    const created = await this.prisma.favorite.create({
       data: {
         user_id: userId,
         message_id: message.id,
@@ -70,6 +76,8 @@ export class FavoriteService {
         file_name: message.file_name,
       },
     });
+    await syncSearchIndexForRow(this.prisma, "favorite", created);
+    return created;
   }
 
   async list(userId: string, query: FavoriteListQuery) {
@@ -86,7 +94,19 @@ export class FavoriteService {
       where.type = type;
     }
 
-    if (keyword) {
+    const searchIds = await searchIndexedEntityIds(
+      this.prisma,
+      "favorite",
+      keyword,
+      { ownerUserId: userId },
+    );
+
+    if (searchIds) {
+      if (searchIds.length === 0) {
+        return { data: [], count: 0, page, pageSize };
+      }
+      where.id = { in: searchIds };
+    } else if (keyword) {
       where.OR = [
         { title: { contains: keyword } },
         { content: { contains: keyword } },
@@ -94,15 +114,22 @@ export class FavoriteService {
       ];
     }
 
-    const [data, count] = await Promise.all([
+    const [rawData, count] = await Promise.all([
       this.prisma.favorite.findMany({
         where,
         orderBy: { created_at: "desc" },
-        skip: (page - 1) * pageSize,
-        take: pageSize,
+        ...(searchIds
+          ? {}
+          : { skip: (page - 1) * pageSize, take: pageSize }),
       }),
       this.prisma.favorite.count({ where }),
     ]);
+    const data = searchIds
+      ? sortRowsBySearchIds(rawData, searchIds).slice(
+          (page - 1) * pageSize,
+          page * pageSize,
+        )
+      : rawData;
 
     const messageIds = data.map(
       (item: { message_id: string }) => item.message_id,
@@ -190,6 +217,7 @@ export class FavoriteService {
     if (result.count === 0) {
       throw new Error("favorite not found");
     }
+    await removeSearchIndexForEntity(this.prisma, "favorite", favoriteId);
     return { message: "success" };
   }
 

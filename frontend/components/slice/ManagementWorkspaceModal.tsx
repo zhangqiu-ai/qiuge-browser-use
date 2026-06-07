@@ -1,11 +1,11 @@
 import { ReactNode } from "react";
-import { Modal, Button, Space, Typography } from "antd";
+import { Modal, Button, Space, Typography } from "@/components/ui/antCompat";
 import {
   ArrowLeftOutlined,
   CloseOutlined,
   DeleteOutlined,
   EditOutlined,
-} from "@ant-design/icons";
+} from "@/components/ui/antIconsCompat";
 import {
   constrainedWorkspaceModalRootStyle,
   constrainedWorkspaceModalStyles,

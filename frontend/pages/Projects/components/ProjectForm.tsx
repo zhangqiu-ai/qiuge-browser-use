@@ -1,5 +1,13 @@
 import { memo, useEffect } from "react";
-import { Col, DatePicker, Form, Input, Row, Select, Tabs } from "antd";
+import {
+  Col,
+  DatePicker,
+  Form,
+  Input,
+  Row,
+  Select,
+  Tabs,
+} from "../../../components/ui/antCompat";
 import dayjs from "dayjs";
 import type { Project } from "../../../api/slice/project/types";
 import type { Customer } from "../../../api/slice/customer/types";

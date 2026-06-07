@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { SearchOutlined } from "@ant-design/icons";
+import { renderSearchHighlightedText } from "../../../utils/searchHighlight";
 import { CodePreview } from "./CodePreview";
 
 type JsonPreviewProps = {
@@ -16,26 +17,7 @@ type JsonPreviewProps = {
 };
 
 const highlightMatch = (value: string, query: string) => {
-  if (!query) {
-    return value;
-  }
-
-  const lowerValue = value.toLowerCase();
-  const lowerQuery = query.toLowerCase();
-  const index = lowerValue.indexOf(lowerQuery);
-  if (index === -1) {
-    return value;
-  }
-
-  return (
-    <>
-      {value.slice(0, index)}
-      <mark className="tools-proto-highlight">
-        {value.slice(index, index + query.length)}
-      </mark>
-      {value.slice(index + query.length)}
-    </>
-  );
+  return renderSearchHighlightedText(value, query);
 };
 
 const matchesJsonQuery = (value: unknown, query: string): boolean => {

@@ -13,6 +13,7 @@ import {
   UiSwitch,
   UiTextarea,
 } from "../../components/ui";
+import { HighlightText } from "../../components/HighlightText";
 import { uiToast } from "../../components/ui/toast";
 import { plasticService } from "../../api";
 import type {
@@ -468,13 +469,26 @@ export const Plastics = memo(() => {
                 onDoubleClick={() => openEditor(plastic)}
               >
                 <span className="material-list__text">
-                  {plastic.material_code}
+                  <HighlightText
+                    text={plastic.material_code || ""}
+                    keyword={searchText}
+                  />
                 </span>
                 <span className="material-list__text">
-                  {plastic.material_name}
+                  <HighlightText
+                    text={plastic.material_name || ""}
+                    keyword={searchText}
+                  />
                 </span>
                 <span className="material-list__text">
-                  {plastic.plastic_type || "-"}
+                  {plastic.plastic_type ? (
+                    <HighlightText
+                      text={plastic.plastic_type}
+                      keyword={searchText}
+                    />
+                  ) : (
+                    "-"
+                  )}
                 </span>
                 <UiStatusChip className="w-fit">
                   {formatStatus(plastic.status)}
