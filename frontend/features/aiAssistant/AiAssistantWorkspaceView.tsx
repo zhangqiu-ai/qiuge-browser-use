@@ -1,5 +1,6 @@
 import {
   ArrowDownOutlined,
+  ArrowUpOutlined,
   BulbOutlined,
   CheckOutlined,
   CloseOutlined,
@@ -19,7 +20,6 @@ import {
   ThunderboltOutlined,
   ToolOutlined,
   TranslationOutlined,
-  UpOutlined,
   WarningOutlined,
   FileImageOutlined,
 } from "@ant-design/icons";
@@ -3956,7 +3956,7 @@ export const AiAssistantWorkspaceView = ({
                     }
                   >
                     <span className="ai-assistant-composer__send-core">
-                      <UpOutlined />
+                      <ArrowUpOutlined />
                     </span>
                   </button>
                 )}
