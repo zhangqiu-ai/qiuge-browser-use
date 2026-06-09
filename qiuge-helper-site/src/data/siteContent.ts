@@ -342,6 +342,18 @@ export const getQuickLinks = (): LinkCard[] => [
 
 export const getReleaseHighlights = () => [
   {
+    version: "0.3.40",
+    title: translate({
+      id: "site.release.v0340.title",
+      message: "三栏工作区壳层上线，桌面标题栏交互更稳",
+    }),
+    description: translate({
+      id: "site.release.v0340.description",
+      message:
+        "桌面工作区升级为左导航、中间主区、右侧辅助栏三栏结构，栏位宽度可调，标题栏拖拽和窗口控制也更稳定。",
+    }),
+  },
+  {
     version: "0.3.39",
     title: translate({
       id: "site.release.v0339.title",
