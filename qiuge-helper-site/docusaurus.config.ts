@@ -30,6 +30,7 @@ const windowsInstallerName = `QiuGe-Helper-Setup-${currentVersion}.exe`;
 const windowsDownloadUrl = `${downloadBaseUrl}/${windowsInstallerName}`;
 const windowsDownloadRelayPath = `/download/windows?version=${currentVersion}`;
 const releaseSlugByVersion: Record<string, string> = {
+  "0.3.40": "/updates/v0.3.40-workspace-shell-rails",
   "0.3.39": "/updates/v0.3.39-quotation-template-ai-and-layout-polish",
   "0.3.38": "/updates/v0.3.38-quotation-export-preferences",
   "0.3.37": "/updates/v0.3.37-quotation-image-export-and-material-presets",
