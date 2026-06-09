@@ -12,9 +12,13 @@
 
 .title-bar__drag-region {
   position: absolute;
-  inset: 0 296px 0 248px;
+  inset: 0;
   z-index: 0;
   -webkit-app-region: drag;
+}
+
+.title-bar.title-bar--utility .title-bar__drag-region {
+  display: none;
 }
 
 .title-bar.title-bar--utility > *:not(.title-bar__drag-region) {
@@ -22,8 +26,20 @@
   z-index: 1;
 }
 
+.title-bar.title-bar--utility .title-bar__leading {
+  align-self: stretch;
+  flex: 1 1 auto;
+  margin-left: 132px;
+  -webkit-app-region: drag;
+}
+
+.title-bar__actions {
+  align-self: stretch;
+  -webkit-app-region: no-drag;
+}
+
 .title-bar__leading {
-  min-height: 34px;
+  min-height: 30px;
 }
 
 .title-bar.title-bar--utility .title-bar__leading {
@@ -32,7 +48,7 @@
 
 .title-bar-update-button {
   width: 28px;
-  height: 34px;
+  height: 30px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -55,8 +71,8 @@
 }
 
 .title-bar-update-button__icon {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -65,8 +81,8 @@
 }
 
 .title-bar-devtools-button {
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -103,8 +119,8 @@
 }
 
 .title-bar-devtools-button__icon {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -115,16 +131,16 @@
 .title-bar-update-button__icon svg,
 .title-bar-devtools-button__icon svg,
 .title-bar-window-control__icon svg {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   display: block;
   flex: 0 0 auto;
 }
 
 .title-bar-divider {
   width: 1px;
-  height: 24px;
-  margin: 0 12px;
+  height: 20px;
+  margin: 0 10px;
   background: color-mix(in srgb, var(--border-default) 42%, transparent);
 }
 
@@ -142,7 +158,7 @@
 }
 
 .title-bar-window-control {
-  min-width: 34px;
+  min-width: 30px;
   box-sizing: border-box;
   padding: 0 !important;
   border: 1px solid transparent;
@@ -170,8 +186,8 @@
 }
 
 .title-bar-window-control__icon {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   display: inline-flex;
   align-items: center;
   justify-content: center;

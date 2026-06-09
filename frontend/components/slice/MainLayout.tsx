@@ -69,11 +69,11 @@ const PACKAGE_BADGE_STYLES: Record<
   pro: { label: "PRO", className: "tier-pro" },
 };
 
-const MIN_SIDEBAR_WIDTH = 252;
-const MAX_SIDEBAR_WIDTH = 360;
-const COLLAPSED_SIDEBAR_WIDTH = 78;
+const MIN_SIDEBAR_WIDTH = 126;
+const MAX_SIDEBAR_WIDTH = 252;
+const COLLAPSED_SIDEBAR_WIDTH = 52;
 const MIN_RIGHT_RAIL_WIDTH = 240;
-const MAX_RIGHT_RAIL_WIDTH = 560;
+const MAX_RIGHT_RAIL_WIDTH = 840;
 const COLLAPSED_RIGHT_RAIL_WIDTH = 0;
 const WORKSPACE_SWITCH_HEALTH_TIMEOUT_MS = 2500;
 const WORKSPACE_SWITCH_AUTH_TIMEOUT_MS = 2500;
@@ -206,13 +206,9 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
   const lastVisitedPathByProfile = useWorkspaceStore(
     (state) => state.lastVisitedPathByProfile,
   );
-  const expandedKeysByProfile = useWorkspaceStore(
-    (state) => state.expandedKeysByProfile,
-  );
   const saveLastVisitedPath = useWorkspaceStore(
     (state) => state.saveLastVisitedPath,
   );
-  const saveExpandedKeys = useWorkspaceStore((state) => state.saveExpandedKeys);
   const sidebarWidth = useWorkspaceStore((state) => state.sidebarWidth);
   const sidebarCollapsed = useWorkspaceStore((state) => state.sidebarCollapsed);
   const rightRailWidth = useWorkspaceStore((state) => state.rightRailWidth);
@@ -233,6 +229,12 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
   const [switchingProfileId, setSwitchingProfileId] = useState<string | null>(
     null,
   );
+  const [expandedWorkspaceRouteKey, setExpandedWorkspaceRouteKey] = useState<
+    string | null
+  >(null);
+  const [expandedUtilityRouteKey, setExpandedUtilityRouteKey] = useState<
+    string | null
+  >(null);
   const [isResizingSidebar, setIsResizingSidebar] = useState(false);
   const [isResizingRightRail, setIsResizingRightRail] = useState(false);
   const sidebarRef = useRef<HTMLElement | null>(null);
@@ -325,44 +327,9 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
         : [],
     [currentMatch, currentNavScope],
   );
-  const expandableWorkspaceKeys = useMemo(
-    () =>
-      new Set(
-        workspaceRoutes
-          .filter((route) => (route.children || []).length > 1)
-          .map((route) => route.key),
-      ),
-    [workspaceRoutes],
-  );
-  const activeExpandedKey = useMemo(
-    () =>
-      activeWorkspaceAncestors.find((key) =>
-        expandableWorkspaceKeys.has(key),
-      ) || null,
-    [activeWorkspaceAncestors, expandableWorkspaceKeys],
-  );
-
-  const storedExpandedKeys = useMemo(
-    () =>
-      activeServerProfileId
-        ? expandedKeysByProfile[activeServerProfileId] || []
-        : [],
-    [activeServerProfileId, expandedKeysByProfile],
-  );
-  const storedExpandedKey = useMemo(
-    () =>
-      storedExpandedKeys.find((key) => expandableWorkspaceKeys.has(key)) ||
-      null,
-    [expandableWorkspaceKeys, storedExpandedKeys],
-  );
   const effectiveExpandedKeys = useMemo(
-    () =>
-      storedExpandedKey
-        ? [storedExpandedKey]
-        : activeExpandedKey
-          ? [activeExpandedKey]
-          : [],
-    [activeExpandedKey, storedExpandedKey],
+    () => (expandedWorkspaceRouteKey ? [expandedWorkspaceRouteKey] : []),
+    [expandedWorkspaceRouteKey],
   );
   const switchingProfile = useMemo(
     () =>
@@ -422,9 +389,9 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
   ]);
 
   useEffect(() => {
-    if (!activeServerProfileId || !activeExpandedKey) return;
-    saveExpandedKeys(activeServerProfileId, [activeExpandedKey]);
-  }, [activeServerProfileId, activeExpandedKey, saveExpandedKeys]);
+    setExpandedWorkspaceRouteKey(null);
+    setExpandedUtilityRouteKey(null);
+  }, [activeServerProfileId]);
 
   const workspaceHomePath = useMemo(
     () =>
@@ -457,11 +424,15 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
   };
 
   const toggleWorkspaceSection = (routeKey: string) => {
-    if (!activeServerProfileId) return;
     const currentExpandedKey = getSingleExpandedKey(effectiveExpandedKeys);
-    saveExpandedKeys(
-      activeServerProfileId,
-      currentExpandedKey === routeKey ? [] : [routeKey],
+    setExpandedWorkspaceRouteKey(
+      currentExpandedKey === routeKey ? null : routeKey,
+    );
+  };
+
+  const toggleUtilitySection = (routeKey: string) => {
+    setExpandedUtilityRouteKey((currentRouteKey) =>
+      currentRouteKey === routeKey ? null : routeKey,
     );
   };
 
@@ -737,7 +708,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
     window.addEventListener("mouseup", handleMouseUp);
   };
 
-  const renderUserAction = () => {
+  const renderHeaderActions = () => {
     if (!requireAuth) return null;
 
     if (!isLoggedIn) {
@@ -755,56 +726,9 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
     }
 
     return (
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1">
         <UnreadMessagesDropdown isDarkMode={isDarkMode} />
         <NotificationDropdown isDarkMode={isDarkMode} />
-
-        <Dropdown
-          trigger={["click"]}
-          placement="bottomRight"
-          overlayStyle={{ minWidth: "168px" }}
-          menu={{
-            items: [
-              {
-                key: "profile",
-                icon: <UserOutlined />,
-                label: t("profile"),
-                onClick: () => navigate(config.routeKeys.profile.path),
-              },
-              {
-                key: "feedback",
-                icon: <MessageOutlined />,
-                label: t("menu.feedback"),
-                onClick: () => void handleOpenFeedback(),
-              },
-              {
-                type: "divider",
-              },
-              {
-                key: "logout",
-                icon: <LogoutOutlined />,
-                label: t("logout"),
-                onClick: handleLogout,
-                danger: true,
-              },
-            ],
-          }}
-        >
-          <div className="flex cursor-pointer items-center rounded-full border border-[var(--border-default)] bg-[var(--surface-1)] px-2 py-1.5 transition-all hover:border-[var(--border-strong)] hover:shadow-[var(--shadow-soft)] interactive">
-            <Badge dot={false} offset={[-2, 2]}>
-              <Avatar
-                icon={<UserOutlined />}
-                src={avatarUrl}
-                className="shadow-sm"
-                size="small"
-                style={{ width: 28, height: 28 }}
-              />
-            </Badge>
-            <span className="ml-2 text-sm font-medium text-[var(--text-primary)]">
-              {userInfo?.nickname || userInfo?.username || t("user")}
-            </span>
-          </div>
-        </Dropdown>
       </div>
     );
   };
@@ -888,11 +812,16 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
     const routeLabel = t(route.name);
 
     const handleRouteClick = () => {
+      if (!sidebarCollapsed && hasChildren) {
+        toggleWorkspaceSection(route.key);
+        return;
+      }
+
       navigate(routePath);
     };
 
     const navItem = (
-      <div className="space-y-1">
+      <div className="space-y-0.5">
         <div
           className={`theme-shell-nav-item ${isSelected ? "is-active" : ""} ${
             sidebarCollapsed ? "is-collapsed" : ""
@@ -900,32 +829,34 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
         >
           <button
             type="button"
-            className="theme-shell-nav-item__main"
+            className={`theme-shell-nav-item__main ${
+              hasChildren ? "theme-shell-nav-item__main--group" : ""
+            }`}
             onClick={handleRouteClick}
             title={sidebarCollapsed ? routeLabel : undefined}
+            aria-expanded={
+              !sidebarCollapsed && hasChildren ? isExpanded : undefined
+            }
           >
             <span className="theme-shell-nav-item__icon">{route.icon}</span>
-            <span className="theme-shell-nav-item__label min-w-0 flex-1 truncate text-left">
+            <span
+              className={`theme-shell-nav-item__label min-w-0 truncate text-left ${
+                hasChildren ? "" : "flex-1"
+              }`}
+            >
               {routeLabel}
             </span>
+            {!sidebarCollapsed && hasChildren ? (
+              <span
+                aria-hidden
+                className={`theme-shell-nav-item__toggle ${
+                  isExpanded ? "is-expanded" : ""
+                }`}
+              >
+                <RightOutlined />
+              </span>
+            ) : null}
           </button>
-
-          {!sidebarCollapsed && hasChildren ? (
-            <button
-              type="button"
-              className={`theme-shell-nav-item__toggle ${
-                isExpanded ? "is-expanded" : ""
-              }`}
-              onClick={() => toggleWorkspaceSection(route.key)}
-              aria-label={
-                isExpanded
-                  ? t("workspaceShell.collapseGroup")
-                  : t("workspaceShell.expandGroup")
-              }
-            >
-              <RightOutlined />
-            </button>
-          ) : null}
         </div>
 
         {!sidebarCollapsed && hasChildren ? (
@@ -1032,8 +963,9 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
   }) => {
     const label = t(name);
     const hasChildren = Boolean(children?.length);
+    const isExpanded = expandedUtilityRouteKey === key;
     const navItem = (
-      <div className="space-y-1">
+      <div className="space-y-0.5">
         <div
           className={`theme-shell-nav-item ${isActive ? "is-active" : ""} ${
             sidebarCollapsed ? "is-collapsed" : ""
@@ -1041,21 +973,49 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
         >
           <button
             type="button"
-            className="theme-shell-nav-item__main"
-            onClick={onClick}
+            className={`theme-shell-nav-item__main ${
+              hasChildren ? "theme-shell-nav-item__main--group" : ""
+            }`}
+            onClick={() => {
+              if (!sidebarCollapsed && hasChildren) {
+                toggleUtilitySection(key);
+                return;
+              }
+
+              onClick();
+            }}
             title={sidebarCollapsed ? label : undefined}
+            aria-expanded={
+              !sidebarCollapsed && hasChildren ? isExpanded : undefined
+            }
           >
             <span className="theme-shell-nav-item__icon">
               {icon || <CompassOutlined />}
             </span>
-            <span className="theme-shell-nav-item__label min-w-0 flex-1 truncate text-left">
+            <span
+              className={`theme-shell-nav-item__label min-w-0 truncate text-left ${
+                hasChildren ? "" : "flex-1"
+              }`}
+            >
               {label}
             </span>
+            {!sidebarCollapsed && hasChildren ? (
+              <span
+                aria-hidden
+                className={`theme-shell-nav-item__toggle ${
+                  isExpanded ? "is-expanded" : ""
+                }`}
+              >
+                <RightOutlined />
+              </span>
+            ) : null}
           </button>
         </div>
 
         {!sidebarCollapsed && hasChildren ? (
-          <div className="theme-shell-subnav is-expanded">
+          <div
+            className={`theme-shell-subnav ${isExpanded ? "is-expanded" : ""}`}
+          >
             <div className="theme-shell-subnav__inner space-y-0.5 pl-3.5">
               {children?.map((child) => (
                 <button
@@ -1129,6 +1089,91 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
     );
   };
 
+  const renderSettingsAccountRoute = () => {
+    if (!settingsRoute) return null;
+
+    const isActive = location.pathname === config.routeKeys.settings.path;
+    const label = t(settingsRoute.name);
+    const displayName = userInfo?.nickname || userInfo?.username || t("user");
+    const accountMenuItems = [
+      {
+        key: "settings",
+        icon: <SettingOutlined />,
+        label,
+        onClick: () => navigate(config.routeKeys.settings.path),
+      },
+      {
+        key: "profile",
+        icon: <UserOutlined />,
+        label: t("profile"),
+        onClick: () => navigate(config.routeKeys.profile.path),
+      },
+      {
+        key: "feedback",
+        icon: <MessageOutlined />,
+        label: t("menu.feedback"),
+        onClick: () => void handleOpenFeedback(),
+      },
+      {
+        type: "divider" as const,
+      },
+      {
+        key: "logout",
+        icon: <LogoutOutlined />,
+        label: t("logout"),
+        onClick: handleLogout,
+        danger: true,
+      },
+    ];
+
+    if (!requireAuth || !isLoggedIn) {
+      return renderUtilityRoute({
+        key: settingsRoute.key,
+        name: settingsRoute.name,
+        icon: settingsRoute.icon || <SettingOutlined />,
+        isActive,
+        onClick: () => navigate(config.routeKeys.settings.path),
+      });
+    }
+
+    const accountButton = (
+      <div
+        className={`theme-shell-nav-item theme-shell-account-settings ${
+          isActive ? "is-active" : ""
+        } ${sidebarCollapsed ? "is-collapsed" : ""}`}
+      >
+        <button
+          type="button"
+          className="theme-shell-nav-item__main theme-shell-account-settings__main"
+          aria-label={`${displayName} ${label}`}
+          title={sidebarCollapsed ? `${displayName} · ${label}` : undefined}
+        >
+          <span className="theme-shell-nav-item__icon theme-shell-account-settings__avatar">
+            <Avatar icon={<UserOutlined />} src={avatarUrl} size="small" />
+          </span>
+          <span className="theme-shell-nav-item__label theme-shell-account-settings__copy min-w-0 truncate text-left">
+            <span className="theme-shell-account-settings__name">
+              {displayName}
+            </span>
+          </span>
+        </button>
+      </div>
+    );
+
+    return (
+      <Dropdown
+        key={settingsRoute.key}
+        trigger={["click"]}
+        placement="topLeft"
+        overlayClassName="theme-shell-account-menu"
+        overlayStyle={{ minWidth: "176px" }}
+        menu={{ items: accountMenuItems }}
+      >
+        {accountButton}
+      </Dropdown>
+    );
+  };
+
   if (location.pathname === config.routeKeys.auth.path) {
     return <>{children}</>;
   }
@@ -1192,9 +1237,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
           style={sidebarStyle}
         >
           <div
-            className={`theme-shell-panel theme-shell-panel--sidebar flex h-full flex-col pb-3 ${
-              sidebarCollapsed ? "px-2" : "px-3"
-            }`}
+            className="theme-shell-panel theme-shell-panel--sidebar flex h-full flex-col"
           >
             <div className="theme-shell-sidebar__toolbar">
               {!sidebarCollapsed ? (
@@ -1249,20 +1292,19 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
             </div>
 
             <div
-              className={`theme-shell-sidebar__nav mt-3 flex-1 overflow-y-auto ${
+              className={`theme-shell-sidebar__nav mt-2 flex-1 overflow-y-auto ${
                 sidebarCollapsed ? "pr-0" : "pr-1"
               }`}
             >
-              <div className="space-y-1">
+              <div className="space-y-0.5">
                 {workspaceRoutes.map((route) => renderWorkspaceRoute(route))}
               </div>
             </div>
 
-            {globalRoutes.length > 0 || settingsRoute ? (
-              <div className="theme-shell-sidebar__divider mt-3 shrink-0 pt-3">
-                <div className="space-y-1">
-                  {globalRoutes.length > 0
-                    ? globalRoutes.map((route) => {
+            {globalRoutes.length > 0 ? (
+              <div className="theme-shell-sidebar__divider mt-2 shrink-0 pt-2">
+                <div className="space-y-0.5">
+                  {globalRoutes.map((route) => {
                         const routeBasePath = resolveRoutePath(route);
                         const childRoutes = (route.children || []).filter(
                           (child) => !child.hideInMenu,
@@ -1328,20 +1370,14 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
                           onClick: () => navigate(routePath),
                           children,
                         });
-                      })
-                    : null}
-
-                  {settingsRoute
-                    ? renderUtilityRoute({
-                        key: settingsRoute.key,
-                        name: settingsRoute.name,
-                        icon: settingsRoute.icon || <SettingOutlined />,
-                        isActive:
-                          location.pathname === config.routeKeys.settings.path,
-                        onClick: () => navigate(config.routeKeys.settings.path),
-                      })
-                    : null}
+                  })}
                 </div>
+              </div>
+            ) : null}
+
+            {settingsRoute ? (
+              <div className="theme-shell-sidebar__account shrink-0">
+                {renderSettingsAccountRoute()}
               </div>
             ) : null}
           </div>
@@ -1355,7 +1391,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
             hideBrand
             hideWindowControls
             userAction={
-              <div className="flex items-center">{renderUserAction()}</div>
+              <div className="flex items-center">{renderHeaderActions()}</div>
             }
             onElectronMinimize={
               isElectronEnv ? rendererIpc.minimizeWindow : undefined

@@ -130,7 +130,7 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
       color: "var(--text-primary)",
       borderBottom:
         "1px solid color-mix(in srgb, var(--border-default) 34%, transparent)",
-      height: hideBrand ? "42px" : "52px",
+      height: hideBrand ? "39px" : "52px",
       display: "flex",
       alignItems: "center",
       justifyContent: "space-between",
@@ -157,8 +157,8 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
       alignItems: "center",
     } as CSSProperties,
     controlButton: {
-      width: "34px",
-      height: "34px",
+      width: "30px",
+      height: "30px",
       display: "flex",
       alignItems: "center",
       justifyContent: "center",
@@ -203,7 +203,7 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
         ) : null}
       </div>
 
-      <div className="flex items-center">
+      <div className="title-bar__actions flex items-center">
         {updateState.status === "downloaded" ? (
           <button
             type="button"

@@ -18,7 +18,7 @@ interface WorkspaceState {
   setRightRailCollapsed: (collapsed: boolean) => void;
 }
 
-const DEFAULT_SIDEBAR_WIDTH = 320;
+const DEFAULT_SIDEBAR_WIDTH = 252;
 const DEFAULT_RIGHT_RAIL_WIDTH = 320;
 const normalizeKeys = (keys: string[]) => Array.from(new Set(keys));
 
