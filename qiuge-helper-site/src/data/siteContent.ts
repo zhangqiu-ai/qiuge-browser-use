@@ -342,6 +342,18 @@ export const getQuickLinks = (): LinkCard[] => [
 
 export const getReleaseHighlights = () => [
   {
+    version: "0.3.41",
+    title: translate({
+      id: "site.release.v0341.title",
+      message: "桌面壳层继续收紧，AI 助手边界更稳",
+    }),
+    description: translate({
+      id: "site.release.v0341.description",
+      message:
+        "标题栏拖拽区、左侧导航和底部账户区继续压缩空白，AI 助手对话页的侧栏边界和输入区也重新对齐。",
+    }),
+  },
+  {
     version: "0.3.40",
     title: translate({
       id: "site.release.v0340.title",
