@@ -2951,7 +2951,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 .theme-shell-stage {
   --shell-sidebar-surface: color-mix(
     in srgb,
-    var(--surface-3) 82%,
+    var(--surface-1) 62.5%,
     var(--surface-2)
   );
   --shell-center-surface: var(--surface-1);
@@ -3011,9 +3011,9 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   background: linear-gradient(
     90deg,
     var(--shell-sidebar-surface) 0
-      calc(var(--theme-sidebar-width, 78px) + var(--shell-panel-overlap)),
+      calc(var(--theme-sidebar-width, 52px) + var(--shell-panel-overlap)),
     var(--shell-center-surface)
-      calc(var(--theme-sidebar-width, 78px) + var(--shell-panel-overlap))
+      calc(var(--theme-sidebar-width, 52px) + var(--shell-panel-overlap))
       calc(
         100% - var(--theme-right-rail-width, 0px) - var(--shell-panel-overlap)
       ),
@@ -3058,6 +3058,10 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   border-top: none;
   border-bottom: none;
   border-radius: 0;
+  column-gap: 0;
+  padding-right: 6px !important;
+  padding-bottom: 6px !important;
+  padding-left: 6px !important;
   transition:
     padding 240ms ease,
     background-color 180ms ease,
@@ -3065,9 +3069,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 }
 
 .theme-shell-stage.is-left-expanded .theme-shell-panel--sidebar {
-  padding-right: calc(
-    14px + var(--shell-panel-radius) + var(--shell-panel-overlap)
-  ) !important;
+  padding-right: 6px !important;
 }
 
 .theme-shell-panel,
@@ -3183,7 +3185,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
         var(--shell-top-divider-right-inset)
     )
     1px;
-  background-position: var(--shell-top-divider-left-inset) 58px;
+  background-position: var(--shell-top-divider-left-inset) 39px;
 }
 
 .theme-shell-nav-item,
@@ -3205,11 +3207,11 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   position: relative;
   overflow: hidden;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: 8px;
   background: transparent;
   color: var(--text-secondary);
   box-shadow: none;
@@ -3218,9 +3220,9 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 .theme-shell-nav-item::before {
   content: "";
   position: absolute;
-  left: 8px;
-  top: 8px;
-  bottom: 8px;
+  left: 7px;
+  top: 7px;
+  bottom: 7px;
   width: 2px;
   border-radius: 999px;
   background: var(--accent);
@@ -3269,11 +3271,11 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   background: transparent;
   color: inherit;
-  padding: 7px 10px 7px 15px;
-  font-size: 14px;
+  padding: 4px 8px 4px 14px;
+  font-size: 13px;
   line-height: 1.2;
   transition:
     padding 220ms ease,
@@ -3281,11 +3283,20 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
     justify-content 220ms ease;
 }
 
+.theme-shell-nav-item__main--group {
+  padding-right: 3px;
+}
+
 .theme-shell-nav-item__toggle {
-  width: 26px;
-  height: 26px;
-  margin-right: 5px;
-  border-radius: 8px;
+  width: 18px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  margin-left: auto;
+  margin-right: 0;
+  border-radius: 7px;
   background: transparent;
   color: var(--text-muted);
   font-size: 12px;
@@ -3311,13 +3322,13 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 
 .theme-shell-nav-item.is-collapsed .theme-shell-nav-item__main {
   justify-content: center;
-  padding: 9px 8px;
+  padding: 6px 6px;
   gap: 0;
 }
 
 .theme-shell-nav-item__icon {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -3327,8 +3338,8 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 }
 
 .theme-shell-nav-item__icon .ai-provider-icon {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
 }
 
 .theme-discovery-card__icon,
@@ -3349,19 +3360,19 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   text-align: left;
-  border-radius: 9px;
+  border-radius: 8px;
   background: transparent;
   color: var(--text-secondary);
-  padding: 6px 10px 6px 17px;
-  font-size: 13px;
+  padding: 4px 8px 4px 16px;
+  font-size: 12px;
   line-height: 1.25;
 }
 
 .theme-shell-subnav-item__icon {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -3398,7 +3409,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   grid-template-rows: 1fr;
   opacity: 1;
   transform: translateY(0);
-  margin-top: 2px;
+  margin-top: 1px;
 }
 
 .theme-shell-subnav__inner {
@@ -3435,14 +3446,14 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 .theme-shell-nav-flyout__primary,
 .theme-shell-nav-flyout__child {
   width: 100%;
-  min-height: 34px;
+  min-height: 30px;
   display: flex;
   align-items: center;
   border: none;
   outline: none;
   cursor: pointer;
-  padding: 8px 10px;
-  border-radius: 10px;
+  padding: 6px 9px;
+  border-radius: 8px;
   background: transparent;
   color: var(--text-secondary);
   text-align: left;
@@ -3985,8 +3996,8 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   align-items: center;
   gap: 8px;
   justify-content: space-between;
-  min-height: 58px;
-  height: 58px;
+  min-height: 42px;
+  height: 42px;
   padding-bottom: 0;
   border-bottom: none;
   transition:
@@ -4101,6 +4112,77 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 .theme-shell-sidebar__divider {
   border-top: 1px solid
     color-mix(in srgb, var(--border-default) 24%, transparent);
+  padding-right: 4px;
+}
+
+.theme-shell-sidebar__account {
+  border-top: 1px solid
+    color-mix(in srgb, var(--border-default) 34%, transparent);
+  margin-top: 0;
+  padding: 4px 4px 4px 0;
+}
+
+.theme-shell-account-settings {
+  width: 100%;
+}
+
+.theme-shell-account-settings.ant-dropdown-trigger {
+  padding: 0;
+}
+
+.theme-shell-account-settings__main {
+  min-height: 38px;
+}
+
+.theme-shell-account-settings__avatar .ant-avatar {
+  width: 18px !important;
+  height: 18px !important;
+  line-height: 18px !important;
+  font-size: 10px !important;
+}
+
+.theme-shell-account-settings__avatar .ant-avatar-image {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.theme-shell-account-settings.is-collapsed .theme-shell-account-settings__copy {
+  display: none;
+}
+
+.theme-shell-account-settings__copy {
+  min-width: 0;
+  display: block;
+  flex: 1;
+}
+
+.theme-shell-account-settings__name,
+.theme-shell-account-settings__meta {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.theme-shell-account-settings__name {
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.theme-shell-account-settings__meta {
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.1;
+}
+
+.theme-shell-account-menu .ant-dropdown-menu {
+  border: 1px solid var(--border-default);
+  border-radius: 10px;
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-elevated);
 }
 
 .theme-shell-sidebar__nav {
@@ -4140,7 +4222,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 
 .theme-shell-panel-edge-resizer--left {
   left: calc(
-    var(--theme-sidebar-width, 78px) - var(--shell-left-boundary-offset) - 8px
+    var(--theme-sidebar-width, 52px) - var(--shell-left-boundary-offset) - 8px
   );
 }
 
@@ -4162,7 +4244,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 
 .theme-shell-window-controls {
   position: absolute;
-  top: 18px;
+  top: 13px;
   left: 18px;
   z-index: 40;
   display: inline-flex;
@@ -4206,8 +4288,8 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 .theme-shell-left-chrome,
 .theme-shell-right-chrome {
   position: absolute;
-  top: 9px;
-  height: 36px;
+  top: 2px;
+  height: 34px;
   z-index: 80;
   pointer-events: auto;
   display: flex;
@@ -4223,15 +4305,15 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 }
 
 .theme-shell-right-chrome {
-  right: 14px;
+  right: 5px;
   width: 36px;
 }
 
 .theme-shell-chrome-toggle {
   position: relative;
   top: 0;
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   display: inline-grid;
   place-items: center;
   padding: 0;
@@ -4296,7 +4378,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 .theme-shell-right-rail::before {
   content: "";
   position: absolute;
-  top: 58px;
+  top: 39px;
   left: 0;
   right: 0;
   height: 1px;
@@ -4314,7 +4396,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   min-width: 240px;
   display: flex;
   flex-direction: column;
-  padding: 64px 14px 16px;
+  padding: 45px 14px 16px;
   border: none;
   border-radius: 0;
   background: var(--shell-right-rail-surface);
@@ -4332,7 +4414,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 }
 
 .theme-shell-right-rail__header {
-  min-height: 42px;
+  min-height: 34px;
   display: flex;
   align-items: center;
   border-bottom: none;
@@ -4409,15 +4491,15 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 }
 
 .theme-shell-stage .title-bar.title-bar--utility {
-  height: 58px !important;
+  height: 39px !important;
   background: var(--shell-center-surface) !important;
   border-bottom: none !important;
   padding-left: 14px !important;
-  padding-right: 78px !important;
+  padding-right: 44px !important;
 }
 
 .theme-shell-stage .title-bar.title-bar--utility .title-bar__leading {
-  min-height: 42px;
+  min-height: 30px;
 }
 
 .theme-discover-hero {
@@ -14308,11 +14390,11 @@ tr.is-missing .tools-proto-sync-file-name strong {
 
   .theme-shell-sidebar.is-collapsed .theme-shell-nav-item,
   .theme-shell-sidebar.is-collapsed .theme-shell-nav-item--global {
-    width: 38px;
-    min-height: 38px;
+    width: 36px;
+    min-height: 36px;
     margin-left: auto;
     margin-right: auto;
-    border-radius: 11px;
+    border-radius: 10px;
   }
 
   .theme-shell-sidebar.is-collapsed .theme-shell-nav-item::before {
@@ -14358,19 +14440,28 @@ tr.is-missing .tools-proto-sync-file-name strong {
   }
 
   .theme-shell-sidebar.is-collapsed .theme-shell-sidebar__divider {
-    margin-left: 6px;
-    margin-right: 6px;
+    margin-left: 4px;
+    margin-right: 4px;
+  }
+
+  .theme-shell-sidebar.is-collapsed .theme-shell-sidebar__account {
+    margin-left: 4px;
+    margin-right: 4px;
+  }
+
+  .theme-shell-sidebar.is-collapsed .theme-shell-account-settings__main {
+    min-height: 0;
   }
 
   .theme-shell-sidebar.is-collapsed .theme-shell-panel--sidebar {
-    padding-left: 8px;
-    padding-right: 8px;
+    padding-left: 6px;
+    padding-right: 6px;
   }
 
   .theme-shell-sidebar.is-collapsed .theme-shell-sidebar__toolbar {
     justify-content: center;
-    min-height: 58px;
-    height: 58px;
+    min-height: 42px;
+    height: 42px;
     padding-bottom: 0;
   }
 
@@ -14447,11 +14538,11 @@ tr.is-missing .tools-proto-sync-file-name strong {
 .theme-shell-stage--electron
   .theme-shell-sidebar.is-collapsed
   .theme-shell-nav-item--global {
-  width: 38px;
-  min-height: 38px;
+  width: 36px;
+  min-height: 36px;
   margin-left: auto;
   margin-right: auto;
-  border-radius: 11px;
+  border-radius: 10px;
 }
 
 .theme-shell-stage--electron
@@ -14502,23 +14593,36 @@ tr.is-missing .tools-proto-sync-file-name strong {
 .theme-shell-stage--electron
   .theme-shell-sidebar.is-collapsed
   .theme-shell-sidebar__divider {
-  margin-left: 6px;
-  margin-right: 6px;
+  margin-left: 4px;
+  margin-right: 4px;
+}
+
+.theme-shell-stage--electron
+  .theme-shell-sidebar.is-collapsed
+  .theme-shell-sidebar__account {
+  margin-left: 4px;
+  margin-right: 4px;
+}
+
+.theme-shell-stage--electron
+  .theme-shell-sidebar.is-collapsed
+  .theme-shell-account-settings__main {
+  min-height: 0;
 }
 
 .theme-shell-stage--electron
   .theme-shell-sidebar.is-collapsed
   .theme-shell-panel--sidebar {
-  padding-left: 8px;
-  padding-right: 8px;
+  padding-left: 6px;
+  padding-right: 6px;
 }
 
 .theme-shell-stage--electron
   .theme-shell-sidebar.is-collapsed
   .theme-shell-sidebar__toolbar {
   justify-content: center;
-  min-height: 58px;
-  height: 58px;
+  min-height: 42px;
+  height: 42px;
   padding-bottom: 0;
 }
 
