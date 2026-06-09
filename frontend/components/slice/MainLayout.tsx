@@ -14,8 +14,6 @@ import {
   CompassOutlined,
   LoadingOutlined,
   LogoutOutlined,
-  MenuFoldOutlined,
-  MenuUnfoldOutlined,
   MessageOutlined,
   RightOutlined,
   SettingOutlined,
@@ -71,14 +69,23 @@ const PACKAGE_BADGE_STYLES: Record<
   pro: { label: "PRO", className: "tier-pro" },
 };
 
-const MIN_SIDEBAR_WIDTH = 140;
+const MIN_SIDEBAR_WIDTH = 252;
 const MAX_SIDEBAR_WIDTH = 360;
 const COLLAPSED_SIDEBAR_WIDTH = 78;
+const MIN_RIGHT_RAIL_WIDTH = 240;
+const MAX_RIGHT_RAIL_WIDTH = 560;
+const COLLAPSED_RIGHT_RAIL_WIDTH = 0;
 const WORKSPACE_SWITCH_HEALTH_TIMEOUT_MS = 2500;
 const WORKSPACE_SWITCH_AUTH_TIMEOUT_MS = 2500;
 
 const clampSidebarWidth = (width: number) =>
   Math.min(MAX_SIDEBAR_WIDTH, Math.max(MIN_SIDEBAR_WIDTH, Math.round(width)));
+
+const clampRightRailWidth = (width: number) =>
+  Math.min(
+    MAX_RIGHT_RAIL_WIDTH,
+    Math.max(MIN_RIGHT_RAIL_WIDTH, Math.round(width)),
+  );
 
 const applySidebarWidthStyle = (
   element: HTMLElement | null,
@@ -86,6 +93,14 @@ const applySidebarWidthStyle = (
 ): void => {
   if (!element) return;
   element.style.setProperty("--theme-sidebar-width", `${width}px`);
+};
+
+const applyRightRailWidthStyle = (
+  element: HTMLElement | null,
+  width: number,
+): void => {
+  if (!element) return;
+  element.style.setProperty("--theme-right-rail-width", `${width}px`);
 };
 
 const uniqueKeys = (keys: string[]) => Array.from(new Set(keys));
@@ -112,6 +127,23 @@ const getRouteEntryPath = (route: AppRoute, parentPath = ""): string => {
     resolveRoutePath(route, parentPath)
   );
 };
+
+const ShellPanelToggleIcon = ({ side }: { side: "left" | "right" }) => (
+  <svg
+    viewBox="0 0 24 24"
+    width="1em"
+    height="1em"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.9"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <rect x="4.5" y="5" width="15" height="14" rx="3" />
+    <path d={side === "left" ? "M9.5 5v14" : "M14.5 5v14"} />
+  </svg>
+);
 
 export const MainLayout: React.FC<MainLayoutProps> = ({
   children,
@@ -183,18 +215,32 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
   const saveExpandedKeys = useWorkspaceStore((state) => state.saveExpandedKeys);
   const sidebarWidth = useWorkspaceStore((state) => state.sidebarWidth);
   const sidebarCollapsed = useWorkspaceStore((state) => state.sidebarCollapsed);
+  const rightRailWidth = useWorkspaceStore((state) => state.rightRailWidth);
+  const rightRailCollapsed = useWorkspaceStore(
+    (state) => state.rightRailCollapsed,
+  );
   const setSidebarWidth = useWorkspaceStore((state) => state.setSidebarWidth);
   const setSidebarCollapsed = useWorkspaceStore(
     (state) => state.setSidebarCollapsed,
+  );
+  const setRightRailWidth = useWorkspaceStore(
+    (state) => state.setRightRailWidth,
+  );
+  const setRightRailCollapsed = useWorkspaceStore(
+    (state) => state.setRightRailCollapsed,
   );
   const [avatarUrl, setAvatarUrl] = useState<string>("");
   const [switchingProfileId, setSwitchingProfileId] = useState<string | null>(
     null,
   );
   const [isResizingSidebar, setIsResizingSidebar] = useState(false);
+  const [isResizingRightRail, setIsResizingRightRail] = useState(false);
   const sidebarRef = useRef<HTMLElement | null>(null);
+  const rightRailRef = useRef<HTMLElement | null>(null);
   const draftSidebarWidthRef = useRef(clampSidebarWidth(sidebarWidth));
+  const draftRightRailWidthRef = useRef(clampRightRailWidth(rightRailWidth));
   const sidebarResizeRafRef = useRef<number | null>(null);
+  const rightRailResizeRafRef = useRef<number | null>(null);
   const isSwitchingWorkspace = Boolean(switchingProfileId);
 
   const titleBadge = useMemo(() => {
@@ -339,10 +385,27 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
     );
   }, [isResizingSidebar, sidebarCollapsed, sidebarWidth]);
 
+  useEffect(() => {
+    const normalizedWidth = clampRightRailWidth(rightRailWidth);
+    draftRightRailWidthRef.current = normalizedWidth;
+    if (rightRailResizeRafRef.current !== null) {
+      window.cancelAnimationFrame(rightRailResizeRafRef.current);
+      rightRailResizeRafRef.current = null;
+    }
+
+    applyRightRailWidthStyle(
+      rightRailRef.current,
+      rightRailCollapsed ? COLLAPSED_RIGHT_RAIL_WIDTH : normalizedWidth,
+    );
+  }, [isResizingRightRail, rightRailCollapsed, rightRailWidth]);
+
   useEffect(
     () => () => {
       if (sidebarResizeRafRef.current !== null) {
         window.cancelAnimationFrame(sidebarResizeRafRef.current);
+      }
+      if (rightRailResizeRafRef.current !== null) {
+        window.cancelAnimationFrame(rightRailResizeRafRef.current);
       }
     },
     [],
@@ -617,6 +680,63 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
     window.addEventListener("mouseup", handleMouseUp);
   };
 
+  const startRightRailResize = (
+    event: React.MouseEvent<HTMLDivElement, MouseEvent>,
+  ) => {
+    if (rightRailCollapsed) {
+      return;
+    }
+
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = draftRightRailWidthRef.current;
+
+    setIsResizingRightRail(true);
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+
+    const handleMouseMove = (moveEvent: MouseEvent) => {
+      const nextWidth = clampRightRailWidth(
+        startWidth + startX - moveEvent.clientX,
+      );
+      draftRightRailWidthRef.current = nextWidth;
+
+      if (rightRailResizeRafRef.current !== null) {
+        return;
+      }
+
+      rightRailResizeRafRef.current = window.requestAnimationFrame(() => {
+        applyRightRailWidthStyle(
+          rightRailRef.current,
+          draftRightRailWidthRef.current,
+        );
+        rightRailResizeRafRef.current = null;
+      });
+    };
+
+    const handleMouseUp = () => {
+      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("mouseup", handleMouseUp);
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+      setIsResizingRightRail(false);
+
+      if (rightRailResizeRafRef.current !== null) {
+        window.cancelAnimationFrame(rightRailResizeRafRef.current);
+        rightRailResizeRafRef.current = null;
+      }
+
+      applyRightRailWidthStyle(
+        rightRailRef.current,
+        draftRightRailWidthRef.current,
+      );
+      setRightRailWidth(draftRightRailWidthRef.current);
+    };
+
+    window.addEventListener("mousemove", handleMouseMove);
+    window.addEventListener("mouseup", handleMouseUp);
+  };
+
   const renderUserAction = () => {
     if (!requireAuth) return null;
 
@@ -686,6 +806,61 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
           </div>
         </Dropdown>
       </div>
+    );
+  };
+
+  const renderShellWindowControls = () => {
+    if (!isElectronEnv) return null;
+
+    return (
+      <div className="theme-shell-window-controls" aria-label={t("title")}>
+        <button
+          type="button"
+          className="theme-shell-window-control theme-shell-window-control--close"
+          onClick={rendererIpc.closeWindow}
+          aria-label={t("close")}
+        />
+        <button
+          type="button"
+          className="theme-shell-window-control theme-shell-window-control--minimize"
+          onClick={rendererIpc.minimizeWindow}
+          aria-label={t("minimize")}
+        />
+        <button
+          type="button"
+          className="theme-shell-window-control theme-shell-window-control--maximize"
+          onClick={rendererIpc.maximizeWindow}
+          aria-label={t("maximize")}
+        />
+      </div>
+    );
+  };
+
+  const renderShellToggleButton = (
+    side: "left" | "right",
+    collapsed: boolean,
+    onToggle: () => void,
+    expandedLabel: string,
+    collapsedLabel: string,
+  ) => {
+    const label = collapsed ? expandedLabel : collapsedLabel;
+
+    return (
+      <button
+        type="button"
+        className={`theme-shell-chrome-toggle theme-shell-chrome-toggle--${side}`}
+        onClick={(event) => {
+          event.stopPropagation();
+          onToggle();
+        }}
+        title={label}
+        aria-label={label}
+        aria-pressed={!collapsed}
+      >
+        <span className="theme-shell-chrome-toggle__icon">
+          <ShellPanelToggleIcon side={side} />
+        </span>
+      </button>
     );
   };
 
@@ -961,19 +1136,51 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
   const sidebarDesktopWidth = sidebarCollapsed
     ? COLLAPSED_SIDEBAR_WIDTH
     : clampSidebarWidth(sidebarWidth);
+  const rightRailDesktopWidth = rightRailCollapsed
+    ? COLLAPSED_RIGHT_RAIL_WIDTH
+    : clampRightRailWidth(rightRailWidth);
+  const shellStyle = {
+    "--theme-sidebar-width": `${sidebarDesktopWidth}px`,
+    "--theme-right-rail-width": `${rightRailDesktopWidth}px`,
+  } as CSSProperties;
   const sidebarStyle = {
     "--theme-sidebar-width": `${sidebarDesktopWidth}px`,
+  } as CSSProperties;
+  const rightRailStyle = {
+    "--theme-right-rail-width": `${rightRailDesktopWidth}px`,
   } as CSSProperties;
   return (
     <div
       className={`theme-shell-stage flex h-screen flex-col ${
         isElectronEnv ? "theme-shell-stage--electron" : ""
+      } ${sidebarCollapsed ? "is-left-collapsed" : "is-left-expanded"} ${
+        rightRailCollapsed ? "is-right-collapsed" : "is-right-expanded"
       }`}
+      style={shellStyle}
     >
+      {renderShellWindowControls()}
+      <div className="theme-shell-left-chrome">
+        {renderShellToggleButton(
+          "left",
+          sidebarCollapsed,
+          () => setSidebarCollapsed(!sidebarCollapsed),
+          t("workspaceShell.expandSidebar"),
+          t("workspaceShell.collapseSidebar"),
+        )}
+      </div>
+      <div className="theme-shell-right-chrome">
+        {renderShellToggleButton(
+          "right",
+          rightRailCollapsed,
+          () => setRightRailCollapsed(!rightRailCollapsed),
+          t("workspaceShell.expandRightRail"),
+          t("workspaceShell.collapseRightRail"),
+        )}
+      </div>
       <div
         className={`theme-shell-frame flex min-h-0 flex-1 flex-col md:flex-row ${
           isElectronEnv ? "theme-shell-frame--electron" : ""
-        }`}
+        } ${isResizingRightRail ? "is-resizing-right-rail" : ""}`}
       >
         <aside
           className={`theme-shell-sidebar w-full shrink-0 px-0 py-0 ${
@@ -991,7 +1198,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
           >
             <div className="theme-shell-sidebar__toolbar">
               {!sidebarCollapsed ? (
-                <div className="theme-shell-sidebar__switcher">
+                <div className="theme-shell-sidebar__switcher theme-shell-sidebar__switcher--hidden">
                   <div className="theme-shell-sidebar__switcher-track">
                     {serverProfiles.map((profile) => {
                       const isActive = profile.id === activeServerProfileId;
@@ -1039,23 +1246,6 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
                   </div>
                 </div>
               ) : null}
-
-              <button
-                type="button"
-                className="theme-shell-sidebar__control"
-                onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-                title={
-                  sidebarCollapsed
-                    ? t("workspaceShell.expandSidebar")
-                    : t("workspaceShell.collapseSidebar")
-                }
-              >
-                {sidebarCollapsed ? (
-                  <MenuUnfoldOutlined />
-                ) : (
-                  <MenuFoldOutlined />
-                )}
-              </button>
             </div>
 
             <div
@@ -1163,6 +1353,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
             titleBadge={titleBadge}
             isDarkMode={isDarkMode}
             hideBrand
+            hideWindowControls
             userAction={
               <div className="flex items-center">{renderUserAction()}</div>
             }
@@ -1181,14 +1372,6 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
           />
 
           <div className="theme-shell-body flex min-h-0 flex-1">
-            <div
-              className={`theme-shell-sidebar__resizer ${
-                sidebarCollapsed ? "is-collapsed" : ""
-              } ${isResizingSidebar ? "is-dragging" : ""}`}
-              onMouseDown={startSidebarResize}
-              aria-hidden="true"
-            />
-
             <main className="theme-shell-main min-w-0 flex-1 overflow-hidden pr-0 pb-3 pt-0 md:pr-0 md:pb-4 md:pt-0">
               <div
                 className={`theme-shell-content relative h-full overflow-x-hidden px-3 py-4 md:px-4 md:py-5 ${
@@ -1230,6 +1413,49 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
             </main>
           </div>
         </div>
+
+        <aside
+          className={`theme-shell-right-rail shrink-0 ${
+            rightRailCollapsed ? "is-collapsed" : ""
+          } ${isResizingRightRail ? "is-resizing" : ""}`}
+          ref={(node) => {
+            rightRailRef.current = node;
+          }}
+          style={rightRailStyle}
+          aria-hidden={rightRailCollapsed}
+        >
+          <div className="theme-shell-panel theme-shell-panel--right-rail">
+            <div className="theme-shell-right-rail__header">
+              <span>{t("workspaceShell.rightRailTitle")}</span>
+            </div>
+            <div className="theme-shell-right-rail__body">
+              <div className="theme-shell-right-rail__empty">
+                <span className="theme-shell-right-rail__empty-title">
+                  {t("workspaceShell.rightRailReservedTitle")}
+                </span>
+                <span className="theme-shell-right-rail__empty-text">
+                  {t("workspaceShell.rightRailReservedDescription")}
+                </span>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        <div
+          className={`theme-shell-sidebar__resizer theme-shell-panel-edge-resizer theme-shell-panel-edge-resizer--left ${
+            sidebarCollapsed ? "is-collapsed" : ""
+          } ${isResizingSidebar ? "is-dragging" : ""}`}
+          onMouseDown={startSidebarResize}
+          aria-hidden="true"
+        />
+
+        <div
+          className={`theme-shell-right-rail__resizer theme-shell-panel-edge-resizer theme-shell-panel-edge-resizer--right ${
+            rightRailCollapsed ? "is-collapsed" : ""
+          } ${isResizingRightRail ? "is-dragging" : ""}`}
+          onMouseDown={startRightRailResize}
+          aria-hidden="true"
+        />
       </div>
       {requireAuth && isLoggedIn ? <UnreadMessageDock /> : null}
     </div>

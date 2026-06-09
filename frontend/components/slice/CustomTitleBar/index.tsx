@@ -26,6 +26,7 @@ interface CustomTitleBarProps {
   hideBrand?: boolean;
   systemStatus?: React.ReactNode;
   userAction?: React.ReactNode;
+  hideWindowControls?: boolean;
   onElectronMinimize?: () => void;
   onElectronMaximize?: () => void;
   onElectronClose?: () => void;
@@ -39,6 +40,7 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
   hideBrand,
   systemStatus,
   userAction,
+  hideWindowControls = false,
   onElectronMinimize,
   onElectronMaximize,
   onElectronClose,
@@ -132,7 +134,11 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
       display: "flex",
       alignItems: "center",
       justifyContent: "space-between",
-      WebkitAppRegion: isElectronEnv ? ("drag" as const) : undefined,
+      WebkitAppRegion: isElectronEnv
+        ? hideBrand
+          ? ("no-drag" as const)
+          : ("drag" as const)
+        : undefined,
       padding: hideBrand ? "0 14px 0 10px" : "0 18px 0 14px",
       boxShadow: "none",
       backdropFilter: "blur(14px)",
@@ -169,6 +175,10 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
         isDarkMode ? "dark" : ""
       }`}
     >
+      {hideBrand && isElectronEnv ? (
+        <div className="title-bar__drag-region" aria-hidden />
+      ) : null}
+
       <div className="title-bar__leading flex min-w-0 items-center">
         {!hideBrand ? (
           <div className="flex items-center" style={{ marginRight: "12px" }}>
@@ -242,7 +252,8 @@ export const CustomTitleBar: FC<CustomTitleBarProps> = ({
         )}
 
         {/* 仅在Electron环境下显示窗口控制按钮 */}
-        {isElectronEnv &&
+        {!hideWindowControls &&
+          isElectronEnv &&
           onElectronMinimize &&
           onElectronMaximize &&
           onElectronClose && (

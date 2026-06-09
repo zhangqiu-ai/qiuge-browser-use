@@ -1,4 +1,5 @@
 .title-bar {
+  position: relative;
   -webkit-user-select: none;
   -webkit-app-region: drag;
 }
@@ -6,6 +7,19 @@
 .title-bar.title-bar--utility {
   justify-content: space-between !important;
   padding-left: 10px !important;
+  -webkit-app-region: no-drag;
+}
+
+.title-bar__drag-region {
+  position: absolute;
+  inset: 0 296px 0 248px;
+  z-index: 0;
+  -webkit-app-region: drag;
+}
+
+.title-bar.title-bar--utility > *:not(.title-bar__drag-region) {
+  position: relative;
+  z-index: 1;
 }
 
 .title-bar__leading {

@@ -2949,43 +2949,125 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 }
 
 .theme-shell-stage {
+  --shell-sidebar-surface: color-mix(
+    in srgb,
+    var(--surface-3) 82%,
+    var(--surface-2)
+  );
+  --shell-center-surface: var(--surface-1);
+  --shell-right-rail-surface: color-mix(
+    in srgb,
+    var(--surface-3) 72%,
+    var(--surface-2)
+  );
+  --shell-left-toggle-surface: var(--shell-center-surface);
+  --shell-right-toggle-surface: var(--shell-center-surface);
+  --shell-panel-radius: 8px;
+  --shell-panel-overlap: calc(var(--shell-panel-radius) - 4px);
+  --shell-left-boundary-offset: 0px;
+  --shell-right-boundary-offset: 0px;
+  --shell-panel-outline: color-mix(
+    in srgb,
+    var(--border-default) 92%,
+    transparent
+  );
+  --shell-top-divider-left-inset: var(--shell-panel-radius);
+  --shell-top-divider-right-inset: var(--shell-panel-radius);
+  position: relative;
+  overflow: hidden;
   background: var(--app-bg);
+}
+
+.theme-shell-stage.is-left-expanded {
+  --shell-left-toggle-surface: var(--shell-sidebar-surface);
+  --shell-left-boundary-offset: var(--shell-panel-overlap);
+  --shell-top-divider-left-inset: var(--shell-panel-radius);
+}
+
+.theme-shell-stage.is-left-collapsed {
+  --shell-left-toggle-surface: var(--shell-center-surface);
+  --shell-left-boundary-offset: 0px;
+  --shell-top-divider-left-inset: var(--shell-panel-radius);
+}
+
+.theme-shell-stage.is-right-expanded {
+  --shell-right-toggle-surface: var(--shell-right-rail-surface);
+  --shell-right-boundary-offset: var(--shell-panel-overlap);
+  --shell-top-divider-right-inset: var(--shell-panel-radius);
+}
+
+.theme-shell-stage.is-right-collapsed {
+  --shell-right-rail-surface: var(--shell-center-surface);
+  --shell-right-toggle-surface: var(--shell-center-surface);
+  --shell-right-boundary-offset: 0px;
+  --shell-top-divider-right-inset: var(--shell-panel-radius);
+}
+
+.theme-shell-frame {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(
+    90deg,
+    var(--shell-sidebar-surface) 0
+      calc(var(--theme-sidebar-width, 78px) + var(--shell-panel-overlap)),
+    var(--shell-center-surface)
+      calc(var(--theme-sidebar-width, 78px) + var(--shell-panel-overlap))
+      calc(
+        100% - var(--theme-right-rail-width, 0px) - var(--shell-panel-overlap)
+      ),
+    var(--shell-right-rail-surface)
+      calc(
+        100% - var(--theme-right-rail-width, 0px) - var(--shell-panel-overlap)
+      )
+      100%
+  );
 }
 
 .theme-shell-body {
   min-width: 0;
-  background: var(--app-bg);
+  background: var(--shell-center-surface);
 }
 
 .theme-shell-rail,
 .theme-shell-sidebar,
-.theme-shell-content {
+.theme-shell-content,
+.theme-shell-right-rail {
   position: relative;
 }
 
 .theme-shell-sidebar {
   width: 100%;
+  height: 100%;
   overflow: hidden;
+  background: var(--shell-sidebar-surface);
   transition: width 240ms ease;
 }
 
 .theme-shell-sidebar.is-resizing,
-.theme-shell-sidebar.is-resizing .theme-shell-panel--sidebar {
+.theme-shell-sidebar.is-resizing .theme-shell-panel--sidebar,
+.theme-shell-right-rail.is-resizing,
+.theme-shell-right-rail.is-resizing .theme-shell-panel--right-rail {
   transition: none !important;
 }
 
 .theme-shell-panel--sidebar {
-  background-color: color-mix(in srgb, var(--surface-2) 34%, var(--surface-1));
+  background-color: var(--shell-sidebar-surface);
   border-left: none;
   border-top: none;
   border-bottom: none;
   border-radius: 0;
-  box-shadow: inset -1px 0 0
-    color-mix(in srgb, var(--border-default) 72%, transparent);
   transition:
     padding 240ms ease,
     background-color 180ms ease,
     box-shadow 180ms ease;
+}
+
+.theme-shell-stage.is-left-expanded .theme-shell-panel--sidebar {
+  padding-right: calc(
+    14px + var(--shell-panel-radius) + var(--shell-panel-overlap)
+  ) !important;
 }
 
 .theme-shell-panel,
@@ -3008,11 +3090,10 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 }
 
 .theme-shell-panel.theme-shell-panel--sidebar {
-  background-color: color-mix(in srgb, var(--surface-2) 34%, var(--surface-1));
+  background-color: var(--shell-sidebar-surface);
   border: none;
   border-color: transparent;
-  box-shadow: inset -1px 0 0
-    color-mix(in srgb, var(--border-default) 72%, transparent);
+  box-shadow: none;
 }
 
 .theme-shell-content--tools {
@@ -3044,7 +3125,65 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 
 .theme-shell-main-column {
   min-width: 0;
+  position: relative;
+  z-index: 2;
+  overflow: hidden;
+  isolation: isolate;
+  margin-top: 0;
+  margin-bottom: 0;
+  background: var(--shell-center-surface);
+  border-left: none;
+  border-right: none;
+  border-radius: var(--shell-panel-radius);
+  box-shadow: none;
   transition: opacity 180ms ease;
+}
+
+.theme-shell-stage.is-left-expanded .theme-shell-main-column {
+  margin-left: calc(var(--shell-panel-overlap) * -1);
+}
+
+.theme-shell-stage.is-left-collapsed .theme-shell-main-column {
+  margin-left: 0;
+}
+
+.theme-shell-stage.is-right-expanded .theme-shell-main-column {
+  margin-right: calc(var(--shell-panel-overlap) * -1);
+}
+
+.theme-shell-stage.is-right-collapsed .theme-shell-main-column {
+  margin-right: 0;
+}
+
+.theme-shell-main-column::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  border-radius: inherit;
+  pointer-events: none;
+  border: 1px solid var(--shell-panel-outline);
+}
+
+.theme-shell-main-column::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+      color-mix(in srgb, var(--shell-panel-outline) 82%, transparent),
+      color-mix(in srgb, var(--shell-panel-outline) 82%, transparent)
+    )
+    no-repeat;
+  background-size: calc(
+      100% - var(--shell-top-divider-left-inset) -
+        var(--shell-top-divider-right-inset)
+    )
+    1px;
+  background-position: var(--shell-top-divider-left-inset) 58px;
 }
 
 .theme-shell-nav-item,
@@ -3846,11 +3985,10 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   align-items: center;
   gap: 8px;
   justify-content: space-between;
-  min-height: 42px;
-  height: 42px;
+  min-height: 58px;
+  height: 58px;
   padding-bottom: 0;
-  border-bottom: 1px solid
-    color-mix(in srgb, var(--border-default) 28%, transparent);
+  border-bottom: none;
   transition:
     height 220ms ease,
     border-color 180ms ease;
@@ -3888,11 +4026,15 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   min-width: 0;
   overflow: auto hidden;
   margin: 0;
-  padding: 0 4px 0 0;
+  padding: 0 54px 0 0;
   height: 100%;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   scrollbar-width: none;
+}
+
+.theme-shell-sidebar__switcher--hidden {
+  display: none;
 }
 
 .theme-shell-sidebar__switcher::-webkit-scrollbar {
@@ -3986,6 +4128,253 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   display: none;
 }
 
+.theme-shell-panel-edge-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 6;
+  width: 16px;
+  cursor: col-resize;
+  -webkit-app-region: no-drag;
+}
+
+.theme-shell-panel-edge-resizer--left {
+  left: calc(
+    var(--theme-sidebar-width, 78px) - var(--shell-left-boundary-offset) - 8px
+  );
+}
+
+.theme-shell-panel-edge-resizer--right {
+  right: calc(
+    var(--theme-right-rail-width, 0px) - var(--shell-right-boundary-offset) -
+      8px
+  );
+}
+
+.theme-shell-panel-edge-resizer::before {
+  display: none;
+}
+
+.theme-shell-panel-edge-resizer.is-collapsed {
+  display: none !important;
+  cursor: default;
+}
+
+.theme-shell-window-controls {
+  position: absolute;
+  top: 18px;
+  left: 18px;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  -webkit-app-region: no-drag;
+}
+
+.theme-shell-window-control {
+  width: 14px;
+  height: 14px;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--border-strong) 24%, transparent);
+  border-radius: var(--radius-pill);
+  padding: 0;
+  outline: none;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 0.5px
+    color-mix(in srgb, var(--surface-1) 42%, transparent);
+  -webkit-app-region: no-drag;
+}
+
+.theme-shell-window-control--close {
+  background: #ff5f57;
+}
+
+.theme-shell-window-control--minimize {
+  background: #ffbd2e;
+}
+
+.theme-shell-window-control--maximize {
+  background: #28c840;
+}
+
+.theme-shell-window-control:hover,
+.theme-shell-window-control:focus-visible {
+  filter: brightness(0.94);
+}
+
+.theme-shell-left-chrome,
+.theme-shell-right-chrome {
+  position: absolute;
+  top: 9px;
+  height: 36px;
+  z-index: 80;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  -webkit-app-region: no-drag;
+}
+
+.theme-shell-left-chrome {
+  left: 90px;
+  width: 36px;
+}
+
+.theme-shell-right-chrome {
+  right: 14px;
+  width: 36px;
+}
+
+.theme-shell-chrome-toggle {
+  position: relative;
+  top: 0;
+  width: 36px;
+  height: 36px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--text-secondary);
+  background: transparent;
+  outline: none;
+  cursor: pointer;
+  box-shadow: none;
+  pointer-events: auto;
+  transition:
+    border-color 180ms ease,
+    color 180ms ease,
+    transform 180ms ease;
+  -webkit-app-region: no-drag;
+}
+
+.theme-shell-chrome-toggle--left {
+  left: 0;
+}
+
+.theme-shell-chrome-toggle--right {
+  right: 0;
+}
+
+.theme-shell-chrome-toggle:hover,
+.theme-shell-chrome-toggle:focus-visible {
+  border-color: transparent;
+  color: var(--text-primary);
+  box-shadow: none;
+}
+
+.theme-shell-chrome-toggle:active {
+  transform: scale(0.98);
+}
+
+.theme-shell-chrome-toggle__icon {
+  width: 18px;
+  height: 18px;
+  display: inline-grid;
+  place-items: center;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.theme-shell-chrome-toggle__icon svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+.theme-shell-right-rail {
+  width: var(--theme-right-rail-width, 320px);
+  height: 100%;
+  overflow: hidden;
+  position: relative;
+  background: var(--shell-right-rail-surface);
+  transition: width 240ms ease;
+}
+
+.theme-shell-right-rail::before {
+  content: "";
+  position: absolute;
+  top: 58px;
+  left: 0;
+  right: 0;
+  height: 1px;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--shell-panel-outline) 82%, transparent);
+}
+
+.theme-shell-right-rail.is-collapsed {
+  pointer-events: none;
+}
+
+.theme-shell-panel--right-rail {
+  width: 100%;
+  height: 100%;
+  min-width: 240px;
+  display: flex;
+  flex-direction: column;
+  padding: 64px 14px 16px;
+  border: none;
+  border-radius: 0;
+  background: var(--shell-right-rail-surface);
+  box-shadow: none;
+  transition:
+    padding 240ms ease,
+    opacity 180ms ease,
+    background-color 180ms ease;
+}
+
+.theme-shell-right-rail.is-collapsed .theme-shell-right-rail__header,
+.theme-shell-right-rail.is-collapsed .theme-shell-right-rail__body {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.theme-shell-right-rail__header {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  border-bottom: none;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.theme-shell-right-rail__body {
+  min-height: 0;
+  flex: 1;
+  padding-top: 14px;
+}
+
+.theme-shell-right-rail__empty {
+  min-height: 132px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid color-mix(in srgb, var(--border-default) 46%, transparent);
+  border-radius: 16px;
+  padding: 18px;
+  background: color-mix(in srgb, var(--surface-1) 38%, transparent);
+}
+
+.theme-shell-right-rail__empty-title {
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.theme-shell-right-rail__empty-text {
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.theme-shell-right-rail__resizer {
+  display: none;
+}
+
 .theme-shell-content__overlay {
   position: absolute;
   inset: 16px;
@@ -4017,6 +4406,18 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
     transparent 132px
   );
   border-radius: 0;
+}
+
+.theme-shell-stage .title-bar.title-bar--utility {
+  height: 58px !important;
+  background: var(--shell-center-surface) !important;
+  border-bottom: none !important;
+  padding-left: 14px !important;
+  padding-right: 78px !important;
+}
+
+.theme-shell-stage .title-bar.title-bar--utility .title-bar__leading {
+  min-height: 42px;
 }
 
 .theme-discover-hero {
@@ -13819,16 +14220,30 @@ tr.is-missing .tools-proto-sync-file-name strong {
     flex-direction: column;
   }
 
+  .theme-shell-frame {
+    flex-direction: column;
+  }
+
   .theme-shell-sidebar {
     width: 100%;
     padding-top: 0;
     padding-bottom: 0;
   }
 
+  .theme-shell-right-rail,
+  .theme-shell-right-rail__resizer,
+  .theme-shell-right-chrome {
+    display: none;
+  }
+
   .theme-shell-panel {
     height: auto;
     border-radius: 0;
     border-right: none;
+  }
+
+  .theme-shell-main-column {
+    margin: 0;
   }
 
   .theme-shell-sidebar__nav::before {
@@ -13845,42 +14260,41 @@ tr.is-missing .tools-proto-sync-file-name strong {
     width: var(--theme-sidebar-width, 320px);
   }
 
+  .theme-shell-right-rail {
+    width: var(--theme-right-rail-width, 320px);
+  }
+
   .theme-shell-sidebar__resizer {
-    width: 16px;
     display: block;
-    position: relative;
-    flex-shrink: 0;
-    cursor: col-resize;
-    margin-left: -8px;
-    margin-right: -8px;
-    overflow: visible;
-    z-index: 5;
   }
 
   .theme-shell-sidebar__resizer::before {
-    content: "";
-    position: absolute;
-    top: 10px;
-    bottom: 10px;
-    left: 7px;
-    width: 2px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--border-default) 30%, transparent);
     opacity: 0;
-    transition:
-      opacity 180ms ease,
-      background-color 180ms ease,
-      transform 180ms ease;
   }
 
   .theme-shell-sidebar__resizer:hover::before,
   .theme-shell-sidebar__resizer.is-dragging::before {
-    opacity: 0.24;
-    background: color-mix(in srgb, var(--border-default) 40%, transparent);
-    transform: scaleX(1);
+    opacity: 1;
   }
 
   .theme-shell-sidebar__resizer.is-collapsed {
+    cursor: default;
+  }
+
+  .theme-shell-right-rail__resizer {
+    display: block;
+  }
+
+  .theme-shell-right-rail__resizer::before {
+    opacity: 0;
+  }
+
+  .theme-shell-right-rail__resizer:hover::before,
+  .theme-shell-right-rail__resizer.is-dragging::before {
+    opacity: 1;
+  }
+
+  .theme-shell-right-rail__resizer.is-collapsed {
     cursor: default;
   }
 
@@ -13955,8 +14369,8 @@ tr.is-missing .tools-proto-sync-file-name strong {
 
   .theme-shell-sidebar.is-collapsed .theme-shell-sidebar__toolbar {
     justify-content: center;
-    min-height: 42px;
-    height: 42px;
+    min-height: 58px;
+    height: 58px;
     padding-bottom: 0;
   }
 
@@ -14001,38 +14415,16 @@ tr.is-missing .tools-proto-sync-file-name strong {
 }
 
 .theme-shell-stage--electron .theme-shell-sidebar__resizer {
-  width: 16px;
   display: block;
-  position: relative;
-  flex-shrink: 0;
-  cursor: col-resize;
-  margin-left: -8px;
-  margin-right: -8px;
-  overflow: visible;
-  z-index: 5;
 }
 
 .theme-shell-stage--electron .theme-shell-sidebar__resizer::before {
-  content: "";
-  position: absolute;
-  top: 10px;
-  bottom: 10px;
-  left: 7px;
-  width: 2px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--border-default) 30%, transparent);
   opacity: 0;
-  transition:
-    opacity 180ms ease,
-    background-color 180ms ease,
-    transform 180ms ease;
 }
 
 .theme-shell-stage--electron .theme-shell-sidebar__resizer:hover::before,
 .theme-shell-stage--electron .theme-shell-sidebar__resizer.is-dragging::before {
-  opacity: 0.24;
-  background: color-mix(in srgb, var(--border-default) 40%, transparent);
-  transform: scaleX(1);
+  opacity: 1;
 }
 
 .theme-shell-stage--electron .theme-shell-sidebar__resizer.is-collapsed {
@@ -14125,8 +14517,8 @@ tr.is-missing .tools-proto-sync-file-name strong {
   .theme-shell-sidebar.is-collapsed
   .theme-shell-sidebar__toolbar {
   justify-content: center;
-  min-height: 42px;
-  height: 42px;
+  min-height: 58px;
+  height: 58px;
   padding-bottom: 0;
 }
 
