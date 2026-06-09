@@ -71,6 +71,17 @@
 - `--theme-priority-*`
 - `--theme-deadline-*`
 
+全局 shell 可扩展语义变量：
+
+- `--theme-sidebar-width`
+- `--theme-right-rail-width`
+- `--shell-sidebar-surface`
+- `--shell-center-surface`
+- `--shell-right-rail-surface`
+- `--shell-left-toggle-surface`
+- `--shell-right-toggle-surface`
+- `--shell-panel-radius`
+
 页面必须优先通过共享页面原语消费这些语义表面，而不是在业务页里继续拼接 `#fff / rgba / linear-gradient`。
 
 ## 3. 页面家族与共享原语

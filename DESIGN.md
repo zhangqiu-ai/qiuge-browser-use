@@ -94,6 +94,8 @@ Read it before building or redesigning any user-facing screen.
 
 - Start with hierarchy, not component choice: define the primary surface, supporting surface, and action surface first.
 - Use centered max-width layouts for overview and narrative screens; use flatter, denser structures for management screens.
+- Desktop shell layout uses three full-height surfaces when enabled: left navigation rail, center workspace, and right auxiliary rail. Treat the center workspace as the primary surface; side rails use quieter supporting surfaces and 1px neutral dividers.
+- Shell rail toggles stay positionally fixed while side surfaces move behind them. This preserves control stability and makes collapse/expand feel like the desktop shell is recomposing, not like a menu button is jumping.
 - Hero-style entry screens should be minimal and centered: headline, conversational input, and optional pill chips. Do not add background treatments or decorative hero illustrations by default.
 - Editorial grids can use asymmetric two-column layouts: one featured item and a smaller stacked column, separated by white space rather than container chrome.
 - Use icons, chips, and compact labels before verbose text in toolbars, lists, drawers, and dialogs.
