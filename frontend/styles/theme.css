@@ -3053,6 +3053,8 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 }
 
 .theme-shell-panel--sidebar {
+  min-width: 0;
+  overflow: hidden;
   background-color: var(--shell-sidebar-surface);
   border-left: none;
   border-top: none;
@@ -4187,6 +4189,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 
 .theme-shell-sidebar__nav {
   position: relative;
+  overflow-x: hidden;
   transition: padding 220ms ease;
 }
 
@@ -4254,6 +4257,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 }
 
 .theme-shell-window-control {
+  position: relative;
   width: 14px;
   height: 14px;
   display: inline-grid;
@@ -4268,16 +4272,51 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
   -webkit-app-region: no-drag;
 }
 
+.theme-shell-window-control::before,
+.theme-shell-window-control::after {
+  content: "";
+  position: absolute;
+  width: 7px;
+  height: 1.5px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text-primary) 66%, transparent);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.theme-shell-window-controls:hover .theme-shell-window-control::before,
+.theme-shell-window-controls:hover .theme-shell-window-control::after,
+.theme-shell-window-control:focus-visible::before,
+.theme-shell-window-control:focus-visible::after {
+  opacity: 1;
+}
+
 .theme-shell-window-control--close {
   background: #ff5f57;
+}
+
+.theme-shell-window-control--close::before {
+  transform: rotate(45deg);
+}
+
+.theme-shell-window-control--close::after {
+  transform: rotate(-45deg);
 }
 
 .theme-shell-window-control--minimize {
   background: #ffbd2e;
 }
 
+.theme-shell-window-control--minimize::after {
+  display: none;
+}
+
 .theme-shell-window-control--maximize {
   background: #28c840;
+}
+
+.theme-shell-window-control--maximize::after {
+  transform: rotate(90deg);
 }
 
 .theme-shell-window-control:hover,
