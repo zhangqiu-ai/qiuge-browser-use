@@ -13115,6 +13115,7 @@ html[data-theme] .ant-input-textarea textarea::placeholder {
 
 .tools-proto-form__control,
 .tools-proto-modal__prompt {
+  box-sizing: border-box;
   width: 100%;
   min-height: 42px;
   padding: 0 14px;
