@@ -17,6 +17,7 @@ import {
   Progress,
   UiButton,
   UiInput,
+  UiModal,
   UiSelect,
   UiTextarea,
 } from "../../components/ui";
@@ -107,6 +108,7 @@ export const Feedback = () => {
     useState<SubmittedFeedback | null>(null);
   const [submitError, setSubmitError] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
+  const [previewImageId, setPreviewImageId] = useState<string | null>(null);
 
   useEffect(() => {
     document.title = t("feedbackPage.windowTitle");
@@ -462,6 +464,8 @@ export const Feedback = () => {
 
   const canSubmit = !submitting && !uploading && !submittedFeedback;
   const hasFailedImages = images.some((item) => item.error && !item.uploaded);
+  const previewImage =
+    images.find((image) => image.id === previewImageId) || null;
 
   return (
     <div
@@ -584,7 +588,16 @@ export const Feedback = () => {
                 <div className="feedback-attachments__list">
                   {images.map((image) => (
                     <article key={image.id} className="feedback-image">
-                      <img src={image.previewUrl} alt={image.file.name} />
+                      <button
+                        type="button"
+                        className="feedback-image__preview"
+                        onClick={() => setPreviewImageId(image.id)}
+                        aria-label={t("feedbackPage.actions.previewImage", {
+                          name: image.file.name,
+                        })}
+                      >
+                        <img src={image.previewUrl} alt={image.file.name} />
+                      </button>
                       <div className="feedback-image__meta">
                         <strong>{image.file.name}</strong>
                         <span>
@@ -662,6 +675,25 @@ export const Feedback = () => {
           </footer>
         </section>
       </main>
+      <UiModal
+        isOpen={Boolean(previewImage)}
+        onOpenChange={(open) => {
+          if (!open) setPreviewImageId(null);
+        }}
+        title={previewImage?.file.name || t("feedbackPage.fields.attachments")}
+        size="3xl"
+        footer={
+          <UiButton variant="bordered" onPress={() => setPreviewImageId(null)}>
+            {t("common.actions.close")}
+          </UiButton>
+        }
+      >
+        {previewImage ? (
+          <div className="feedback-image-preview">
+            <img src={previewImage.previewUrl} alt={previewImage.file.name} />
+          </div>
+        ) : null}
+      </UiModal>
     </div>
   );
 };
