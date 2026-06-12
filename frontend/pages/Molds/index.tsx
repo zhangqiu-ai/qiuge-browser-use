@@ -1,5 +1,5 @@
 import { useEffect, useState, memo, useCallback, useRef } from "react";
-import { Alert, Form, Modal } from "@/components/ui/antCompat";
+import { Alert, message } from "@/components/ui/antCompat";
 import { useMoldsStore } from "../../stores/slice/useMoldsStore";
 import { useCustomerStore } from "../../stores/slice/useCustomerStore";
 import { useProductsStore } from "../../stores/slice/useProductsStore";
@@ -10,36 +10,29 @@ import { Mold } from "../../api/slice/mold/types";
 import type { Product } from "../../api/slice/product/types";
 import { userSettingApi } from "../../api/slice/user-setting";
 import { type MoldFilterConfig } from "../../api/slice/user-setting/types";
-import { MoldTable, MoldWorkspaceModal } from "./components";
+import { MoldTable } from "./components";
 import { debounce, type DebouncedFunction } from "../../common/utils/debounce";
-import type { ManagementWorkspaceMode } from "../../components/slice/ManagementWorkspaceModal";
+import { useBusinessWorkspaceStore } from "../../features/businessWorkspace/useBusinessWorkspaceStore";
 
 export const Molds = memo(() => {
-  const [modalForm] = Form.useForm();
   const {
     molds,
     count,
     isLoading,
     error,
     fetchMolds,
-    createMold,
-    updateMold,
     deleteMold,
     queryParams,
     setQueryParams,
   } = useMoldsStore();
-  const { customers, fetchCustomers } = useCustomerStore();
+  const { fetchCustomers } = useCustomerStore();
   const { products, fetchProducts } = useProductsStore();
-  const { plastics, fetchPlastics } = usePlasticsStore();
-  const { steels, fetchSteels } = useSteelsStore();
-  const { quotations, fetchQuotations } = useQuotationsStore();
+  const { fetchPlastics } = usePlasticsStore();
+  const { fetchSteels } = useSteelsStore();
+  const { fetchQuotations } = useQuotationsStore();
 
   const [searchText, setSearchText] = useState("");
-  const [modalMode, setModalMode] = useState<ManagementWorkspaceMode | null>(
-    null,
-  );
-  const [activeMold, setActiveMold] = useState<Mold | null>(null);
-  const [relatedProduct, setRelatedProduct] = useState<Product | null>(null);
+  const openTask = useBusinessWorkspaceStore((state) => state.openTask);
   const isFilterLoadedRef = useRef(false);
   const saveFilterTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const debouncedSearchRef = useRef<DebouncedFunction<
@@ -144,30 +137,32 @@ export const Molds = memo(() => {
     });
   };
 
-  const closeWorkspaceModal = useCallback(() => {
-    setModalMode(null);
-    setActiveMold(null);
-    setRelatedProduct(null);
-    modalForm.resetFields();
-  }, [modalForm]);
-
   const handleOpenCreate = useCallback(() => {
-    setActiveMold(null);
-    setRelatedProduct(null);
-    setModalMode("create");
-  }, []);
+    const tabId = openTask({ entity: "mold", mode: "create" });
+    if (!tabId) message.warning("最多只能同时打开 6 个工作区标签");
+  }, [openTask]);
 
   const handleOpenView = useCallback((mold: Mold) => {
-    setActiveMold(mold);
-    setRelatedProduct(null);
-    setModalMode("view");
-  }, []);
+    const tabId = openTask({
+      entity: "mold",
+      mode: "view",
+      entityId: mold.id,
+      title: mold.mold_name,
+      subtitle: mold.mold_number,
+    });
+    if (!tabId) message.warning("最多只能同时打开 6 个工作区标签");
+  }, [openTask]);
 
   const handleOpenEdit = useCallback((mold: Mold) => {
-    setActiveMold(mold);
-    setRelatedProduct(null);
-    setModalMode("edit");
-  }, []);
+    const tabId = openTask({
+      entity: "mold",
+      mode: "edit",
+      entityId: mold.id,
+      title: mold.mold_name,
+      subtitle: mold.mold_number,
+    });
+    if (!tabId) message.warning("最多只能同时打开 6 个工作区标签");
+  }, [openTask]);
 
   const handleOpenRelatedProduct = useCallback(
     (mold: Mold, product?: Product) => {
@@ -176,145 +171,17 @@ export const Molds = memo(() => {
       );
       const targetProduct = product || relatedProducts[0] || null;
       if (!targetProduct) return;
-      setActiveMold(mold);
-      setRelatedProduct(targetProduct);
-      setModalMode("view");
+      const tabId = openTask({
+        entity: "product",
+        mode: "view",
+        entityId: targetProduct.id,
+        title: targetProduct.product_name,
+        subtitle: targetProduct.product_number,
+      });
+      if (!tabId) message.warning("最多只能同时打开 6 个工作区标签");
     },
-    [products],
+    [openTask, products],
   );
-
-  const handleBackFromRelatedProduct = useCallback(() => {
-    setRelatedProduct(null);
-    setModalMode("view");
-  }, []);
-
-  const handleRequestEdit = useCallback(() => {
-    if (!activeMold || relatedProduct) return;
-    setModalMode("edit");
-  }, [activeMold, relatedProduct]);
-
-  const handleVersionChanged = useCallback(async () => {
-    if (!activeMold) return;
-    await fetchMolds(queryParams);
-    const refreshedMold = useMoldsStore
-      .getState()
-      .molds.find((item) => item.id === activeMold.id);
-    if (refreshedMold) {
-      setActiveMold(refreshedMold);
-    }
-  }, [activeMold, fetchMolds, queryParams]);
-
-  const handleCancelEdit = useCallback(() => {
-    if (!activeMold) {
-      closeWorkspaceModal();
-      return;
-    }
-    setModalMode("view");
-  }, [activeMold, closeWorkspaceModal]);
-
-  const handleWorkspaceDelete = useCallback(() => {
-    if (!activeMold) return;
-    Modal.confirm({
-      title: "确定要删除此模具吗？",
-      content: "此操作无法撤销。",
-      onOk: async () => {
-        await deleteMold(activeMold.id);
-        closeWorkspaceModal();
-      },
-    });
-  }, [activeMold, closeWorkspaceModal, deleteMold]);
-
-  const normalizeMoldForView = useCallback(
-    (base: Mold | null, submitData: any, moldId: string): Mold => ({
-      ...(base || ({} as Mold)),
-      ...submitData,
-      id: moldId,
-      customer_id: submitData.customer_id ?? base?.customer_id ?? "",
-      quotation_id: submitData.quotation_id ?? base?.quotation_id,
-      steel_id: submitData.steel_id ?? base?.steel_id,
-      plastic_id: submitData.plastic_id ?? base?.plastic_id,
-      project_start_date: submitData.project_start_date || null,
-      planned_delivery_date: submitData.planned_delivery_date || null,
-      actual_delivery_date: submitData.actual_delivery_date || null,
-      mold_transfer_date: submitData.mold_transfer_date || null,
-      last_maintenance_date: submitData.last_maintenance_date || null,
-      status: submitData.status ?? base?.status ?? "planning",
-      images: submitData.images ?? base?.images ?? [],
-    }),
-    [],
-  );
-
-  const handleWorkspaceSubmit = async (
-    submitData: any,
-    productIds: string[],
-  ) => {
-    try {
-      let persistedMold: Mold | null = null;
-
-      if (activeMold) {
-        await updateMold({ ...submitData, id: activeMold.id });
-        persistedMold = normalizeMoldForView(
-          activeMold,
-          submitData,
-          activeMold.id,
-        );
-      } else {
-        const newMold = await createMold(submitData);
-        if (newMold) {
-          persistedMold = normalizeMoldForView(newMold, submitData, newMold.id);
-        }
-      }
-
-      const persistedMoldId = persistedMold?.id || null;
-
-      if (persistedMoldId) {
-        const allProducts = products;
-        const selectedProductIds = productIds || [];
-        const stillRelatedProductIds = new Set(selectedProductIds);
-
-        const updatePromises = selectedProductIds.map(
-          async (productId: string) => {
-            const product = allProducts.find((item) => item.id === productId);
-            if (!product) return;
-            const { updateProduct } = useProductsStore.getState();
-            await updateProduct(
-              { id: productId, mold_id: persistedMoldId },
-              { silent: true },
-            );
-          },
-        );
-
-        const clearPromises = activeMold
-          ? allProducts
-              .filter((item) => item.mold_id === activeMold.id)
-              .filter((item) => !stillRelatedProductIds.has(item.id))
-              .map(async (product) => {
-                const { updateProduct } = useProductsStore.getState();
-                await updateProduct(
-                  { id: product.id, mold_id: null },
-                  { silent: true },
-                );
-              })
-          : [];
-
-        await Promise.all([...updatePromises, ...clearPromises]);
-      }
-
-      await fetchProducts({ page: 1, size: 999 });
-      await fetchMolds(queryParams);
-
-      if (persistedMold) {
-        setActiveMold(persistedMold);
-        setRelatedProduct(null);
-        setModalMode("view");
-      } else {
-        closeWorkspaceModal();
-      }
-    } catch (e) {
-      console.error("提交失败:", e);
-      throw e;
-    }
-  };
 
   // 搜索相关处理
   const handleSearch = useCallback(() => {
@@ -365,31 +232,6 @@ export const Molds = memo(() => {
           onTableChange={handleTableChange}
         />
       </div>
-
-      <MoldWorkspaceModal
-        open={Boolean(modalMode)}
-        mode={modalMode}
-        mold={activeMold}
-        relatedProduct={relatedProduct}
-        form={modalForm}
-        customers={customers}
-        products={products}
-        plastics={plastics}
-        steels={steels}
-        quotations={quotations}
-        onClose={closeWorkspaceModal}
-        onRequestEdit={handleRequestEdit}
-        onCancelEdit={handleCancelEdit}
-        onDelete={handleWorkspaceDelete}
-        onSubmit={handleWorkspaceSubmit}
-        onAfterSubmit={() => undefined}
-        onVersionChanged={handleVersionChanged}
-        onOpenProduct={(product) => {
-          if (!activeMold) return;
-          handleOpenRelatedProduct(activeMold, product);
-        }}
-        onBack={relatedProduct ? handleBackFromRelatedProduct : undefined}
-      />
     </>
   );
 });

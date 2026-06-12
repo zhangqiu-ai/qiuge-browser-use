@@ -1,5 +1,5 @@
 import { useEffect, useState, memo, useCallback, useRef, useMemo } from "react";
-import { Alert, Form, Modal, Switch, Tabs } from "@/components/ui/antCompat";
+import { Alert, Switch, Tabs, message } from "@/components/ui/antCompat";
 import type { TabsProps } from "@/components/ui/antCompat";
 import { FilterOutlined } from "@/components/ui/antIconsCompat";
 import { useProductsStore } from "../../stores/slice/useProductsStore";
@@ -11,39 +11,32 @@ import { Product } from "../../api/slice/product/types";
 import type { Mold } from "../../api/slice/mold/types";
 import { userSettingApi } from "../../api/slice/user-setting";
 import { type ProductFilterConfig } from "../../api/slice/user-setting/types";
-import { ProductTable, ProductWorkspaceModal } from "./components";
+import { ProductTable } from "./components";
 import { debounce, type DebouncedFunction } from "../../common/utils/debounce";
-import type { ManagementWorkspaceMode } from "../../components/slice/ManagementWorkspaceModal";
+import { useBusinessWorkspaceStore } from "../../features/businessWorkspace/useBusinessWorkspaceStore";
 
 export const ProductManagement = memo(() => {
-  const [modalForm] = Form.useForm();
   const {
     products,
     count,
     isLoading,
     error,
     fetchProducts,
-    createProduct,
-    updateProduct,
     deleteProduct,
     queryParams,
     productStatuses,
     fetchProductStatuses,
     setQueryParams,
   } = useProductsStore();
-  const { customers, fetchCustomers } = useCustomerStore();
+  const { fetchCustomers } = useCustomerStore();
   const { molds, fetchMolds } = useMoldsStore();
-  const { plastics, fetchPlastics } = usePlasticsStore();
-  const { quotations, fetchQuotations } = useQuotationsStore();
+  const { fetchPlastics } = usePlasticsStore();
+  const { fetchQuotations } = useQuotationsStore();
 
   const [searchText, setSearchText] = useState("");
   const [isTypeFilterVisible, setIsTypeFilterVisible] = useState(false);
   const [activeType, setActiveType] = useState("");
-  const [modalMode, setModalMode] = useState<ManagementWorkspaceMode | null>(
-    null,
-  );
-  const [activeProduct, setActiveProduct] = useState<Product | null>(null);
-  const [relatedMold, setRelatedMold] = useState<Mold | null>(null);
+  const openTask = useBusinessWorkspaceStore((state) => state.openTask);
   const isFilterLoadedRef = useRef(false);
   const saveFilterTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const debouncedSearchRef = useRef<DebouncedFunction<
@@ -135,123 +128,43 @@ export const ProductManagement = memo(() => {
     });
   };
 
-  const closeWorkspaceModal = useCallback(() => {
-    setModalMode(null);
-    setActiveProduct(null);
-    setRelatedMold(null);
-    modalForm.resetFields();
-  }, [modalForm]);
-
   const handleOpenCreate = useCallback(() => {
-    setActiveProduct(null);
-    setRelatedMold(null);
-    setModalMode("create");
-  }, []);
+    const tabId = openTask({ entity: "product", mode: "create" });
+    if (!tabId) message.warning("最多只能同时打开 6 个工作区标签");
+  }, [openTask]);
 
   const handleOpenView = useCallback((product: Product) => {
-    setActiveProduct(product);
-    setRelatedMold(null);
-    setModalMode("view");
-  }, []);
+    const tabId = openTask({
+      entity: "product",
+      mode: "view",
+      entityId: product.id,
+      title: product.product_name,
+      subtitle: product.product_number,
+    });
+    if (!tabId) message.warning("最多只能同时打开 6 个工作区标签");
+  }, [openTask]);
 
   const handleOpenEdit = useCallback((product: Product) => {
-    setActiveProduct(product);
-    setRelatedMold(null);
-    setModalMode("edit");
-  }, []);
+    const tabId = openTask({
+      entity: "product",
+      mode: "edit",
+      entityId: product.id,
+      title: product.product_name,
+      subtitle: product.product_number,
+    });
+    if (!tabId) message.warning("最多只能同时打开 6 个工作区标签");
+  }, [openTask]);
 
   const handleOpenRelatedMold = useCallback((mold: Mold) => {
-    setRelatedMold(mold);
-    setModalMode("view");
-  }, []);
-
-  const handleBackFromRelatedMold = useCallback(() => {
-    setRelatedMold(null);
-    setModalMode("view");
-  }, []);
-
-  const normalizeProductForView = useCallback(
-    (base: Product | null, submitData: any, productId: string): Product => ({
-      ...(base || ({} as Product)),
-      ...submitData,
-      id: productId,
-      customer_id: submitData.customer_id ?? base?.customer_id ?? "",
-      quotation_id: submitData.quotation_id ?? base?.quotation_id,
-      mold_id: submitData.mold_id ?? base?.mold_id ?? null,
-      plastic_id: submitData.plastic_id ?? base?.plastic_id,
-      is_active: submitData.is_active ?? base?.is_active ?? true,
-      status: submitData.status ?? base?.status ?? "planning",
-      images: submitData.images ?? base?.images ?? [],
-      specifications: submitData.specifications ?? base?.specifications ?? {},
-      technical_parameters:
-        submitData.technical_parameters ?? base?.technical_parameters ?? {},
-      packaging_info: submitData.packaging_info ?? base?.packaging_info ?? {},
-      design_files: submitData.design_files ?? base?.design_files ?? [],
-      attributes: submitData.attributes ?? base?.attributes ?? {},
-    }),
-    [],
-  );
-
-  const handleWorkspaceSubmit = useCallback(
-    async (submitData: any) => {
-      try {
-        const previousMoldId = activeProduct?.mold_id || null;
-        let persistedProduct: Product | null = null;
-
-        if (activeProduct) {
-          const updatedProduct = await updateProduct({
-            ...submitData,
-            id: activeProduct.id,
-          });
-          persistedProduct = normalizeProductForView(
-            updatedProduct || activeProduct,
-            submitData,
-            activeProduct.id,
-          );
-        } else {
-          await createProduct(submitData);
-          const refreshedProductsState = useProductsStore.getState().products;
-          const createdProduct = [...refreshedProductsState]
-            .reverse()
-            .find(
-              (product) =>
-                product.product_number === submitData.product_number &&
-                product.product_name === submitData.product_name,
-            );
-          if (createdProduct) {
-            persistedProduct = normalizeProductForView(
-              createdProduct,
-              submitData,
-              createdProduct.id,
-            );
-          }
-        }
-
-        const nextMoldId = submitData?.mold_id ?? null;
-        if (previousMoldId !== nextMoldId) {
-          await fetchMolds({ page: 1, size: 999 });
-        }
-        if (persistedProduct) {
-          setActiveProduct(persistedProduct);
-          setRelatedMold(null);
-          setModalMode("view");
-        } else {
-          closeWorkspaceModal();
-        }
-      } catch (e) {
-        console.error("提交失败:", e);
-        throw e;
-      }
-    },
-    [
-      activeProduct,
-      closeWorkspaceModal,
-      createProduct,
-      fetchMolds,
-      normalizeProductForView,
-      updateProduct,
-    ],
-  );
+    const tabId = openTask({
+      entity: "mold",
+      mode: "view",
+      entityId: mold.id,
+      title: mold.mold_name,
+      subtitle: mold.mold_number,
+    });
+    if (!tabId) message.warning("最多只能同时打开 6 个工作区标签");
+  }, [openTask]);
 
   // 搜索相关处理
   const handleSearch = useCallback(() => {
@@ -348,42 +261,6 @@ export const ProductManagement = memo(() => {
     [setQueryParams],
   );
 
-  const handleRequestEdit = useCallback(() => {
-    if (!activeProduct || relatedMold) return;
-    setModalMode("edit");
-  }, [activeProduct, relatedMold]);
-
-  const handleVersionChanged = useCallback(async () => {
-    if (!activeProduct) return;
-    await fetchProducts(queryParams);
-    const refreshedProduct = useProductsStore
-      .getState()
-      .products.find((item) => item.id === activeProduct.id);
-    if (refreshedProduct) {
-      setActiveProduct(refreshedProduct);
-    }
-  }, [activeProduct, fetchProducts, queryParams]);
-
-  const handleCancelEdit = useCallback(() => {
-    if (!activeProduct) {
-      closeWorkspaceModal();
-      return;
-    }
-    setModalMode("view");
-  }, [activeProduct, closeWorkspaceModal]);
-
-  const handleWorkspaceDelete = useCallback(() => {
-    if (!activeProduct) return;
-    Modal.confirm({
-      title: "确定要删除此产品吗？",
-      content: "此操作无法撤销。",
-      onOk: async () => {
-        await deleteProduct(activeProduct.id);
-        closeWorkspaceModal();
-      },
-    });
-  }, [activeProduct, closeWorkspaceModal, deleteProduct]);
-
   if (error) {
     return <Alert message="错误" description={error} type="error" showIcon />;
   }
@@ -440,28 +317,6 @@ export const ProductManagement = memo(() => {
             </div>
           ) : null
         }
-      />
-
-      <ProductWorkspaceModal
-        open={Boolean(modalMode)}
-        mode={modalMode}
-        product={activeProduct}
-        relatedMold={relatedMold}
-        form={modalForm}
-        customers={customers}
-        molds={molds}
-        plastics={plastics}
-        quotations={quotations}
-        productStatuses={productStatuses}
-        onClose={closeWorkspaceModal}
-        onRequestEdit={handleRequestEdit}
-        onCancelEdit={handleCancelEdit}
-        onDelete={handleWorkspaceDelete}
-        onSubmit={handleWorkspaceSubmit}
-        onAfterSubmit={() => undefined}
-        onVersionChanged={handleVersionChanged}
-        onOpenMold={handleOpenRelatedMold}
-        onBack={relatedMold ? handleBackFromRelatedMold : undefined}
       />
     </>
   );

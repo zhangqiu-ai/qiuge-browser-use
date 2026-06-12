@@ -55,6 +55,7 @@ import {
   formOverlayTitleTextStyle,
   overlayActionButtonStyle,
 } from "../../components/slice/modalViewport";
+import { useBusinessWorkspaceStore } from "../../features/businessWorkspace/useBusinessWorkspaceStore";
 
 const { Option } = Select;
 const { confirm } = Modal;
@@ -78,6 +79,7 @@ export const StyleManagement = memo(() => {
   } = useProductStyleStore();
 
   const { products, fetchProducts } = useProductsStore();
+  const openTask = useBusinessWorkspaceStore((state) => state.openTask);
 
   const [isDrawerVisible, setIsDrawerVisible] = useState(false);
   const [editingStyle, setEditingStyle] = useState<ProductStyle | null>(null);
@@ -85,7 +87,7 @@ export const StyleManagement = memo(() => {
   const [isDetailModalVisible, setIsDetailModalVisible] = useState(false);
   const [selectedStyle, setSelectedStyle] = useState<ProductStyle | null>(null);
   const [isProductModalVisible, setIsProductModalVisible] = useState(false);
-  const [selectedProduct, setSelectedProduct] = useState<any>(null);
+  const [selectedProduct] = useState<any>(null);
 
   // 图片上传相关状态
   const [fileList, setFileList] = useState<UploadFile[]>([]);
@@ -255,45 +257,6 @@ export const StyleManagement = memo(() => {
     });
   }, [styles, loadProductVersions]);
 
-  const showDrawer = (style: ProductStyle | null) => {
-    if (style) {
-      setEditingStyle(style);
-      form.setFieldsValue({
-        style_name: style.style_name,
-        style_code: style.style_code,
-        description: style.description,
-        year: style.year,
-        category: style.category,
-      });
-
-      // 设置图片列表
-      if (style.images && style.images.length > 0) {
-        const imageFiles: UploadFile[] = style.images.map((url, index) => ({
-          uid: `${index}`,
-          name: `image-${index}.jpg`,
-          status: "done",
-          url: url,
-        }));
-        setFileList(imageFiles);
-
-        // 找到封面图索引
-        const coverIndex = style.images.findIndex(
-          (img) => img === style.cover_image,
-        );
-        setCoverImageIndex(coverIndex >= 0 ? coverIndex : null);
-      } else {
-        setFileList([]);
-        setCoverImageIndex(null);
-      }
-    } else {
-      setEditingStyle(null);
-      form.resetFields();
-      setFileList([]);
-      setCoverImageIndex(null);
-    }
-    setIsDrawerVisible(true);
-  };
-
   const onDrawerClose = () => {
     setIsDrawerVisible(false);
     setEditingStyle(null);
@@ -405,7 +368,16 @@ export const StyleManagement = memo(() => {
       key: "edit",
       label: "编辑款式",
       icon: <EditOutlined />,
-      onClick: () => showDrawer(style),
+      onClick: () => {
+        const tabId = openTask({
+          entity: "style",
+          mode: "edit",
+          entityId: style.id,
+          title: style.style_name,
+          subtitle: style.style_code,
+        });
+        if (!tabId) antMessage.warning("最多只能同时打开 6 个工作区标签");
+      },
     },
     {
       key: "delete",
@@ -417,8 +389,14 @@ export const StyleManagement = memo(() => {
   ];
 
   const showStyleDetail = (style: ProductStyle) => {
-    setSelectedStyle(style);
-    setIsDetailModalVisible(true);
+    const tabId = openTask({
+      entity: "style",
+      mode: "view",
+      entityId: style.id,
+      title: style.style_name,
+      subtitle: style.style_code,
+    });
+    if (!tabId) antMessage.warning("最多只能同时打开 6 个工作区标签");
   };
 
   // 刷新选中的款式详情
@@ -434,8 +412,14 @@ export const StyleManagement = memo(() => {
   };
 
   const showProductDetail = (product: any) => {
-    setSelectedProduct(product);
-    setIsProductModalVisible(true);
+    const tabId = openTask({
+      entity: "product",
+      mode: "view",
+      entityId: product.id,
+      title: product.product_name,
+      subtitle: product.product_number,
+    });
+    if (!tabId) antMessage.warning("最多只能同时打开 6 个工作区标签");
   };
 
   const handleKeywordChange = useCallback((value: string) => {
@@ -487,7 +471,14 @@ export const StyleManagement = memo(() => {
   const handleMenuClick = (action: "edit" | "delete") => {
     if (!contextMenu.record) return;
     if (action === "edit") {
-      showDrawer(contextMenu.record);
+      const tabId = openTask({
+        entity: "style",
+        mode: "edit",
+        entityId: contextMenu.record.id,
+        title: contextMenu.record.style_name,
+        subtitle: contextMenu.record.style_code,
+      });
+      if (!tabId) antMessage.warning("最多只能同时打开 6 个工作区标签");
     } else {
       handleDelete(contextMenu.record.id);
     }
@@ -945,7 +936,12 @@ export const StyleManagement = memo(() => {
                 type="primary"
                 icon={<PlusOutlined />}
                 style={{ fontWeight: 600 }}
-                onClick={() => showDrawer(null)}
+                onClick={() => {
+                  const tabId = openTask({ entity: "style", mode: "create" });
+                  if (!tabId) {
+                    antMessage.warning("最多只能同时打开 6 个工作区标签");
+                  }
+                }}
               >
                 新建款式
               </Button>

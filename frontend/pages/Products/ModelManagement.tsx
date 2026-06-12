@@ -9,6 +9,7 @@ import { useQuotationsStore } from "../../stores/slice/useQuotationsStore";
 import { Product } from "../../api/slice/product/types";
 import { ProductForm, ProductModals, ProductTable } from "./components";
 import { debounce, type DebouncedFunction } from "../../common/utils/debounce";
+import { useBusinessWorkspaceStore } from "../../features/businessWorkspace/useBusinessWorkspaceStore";
 
 const ALL_PRODUCTS_SIZE = 9999;
 const UNCLASSIFIED_TYPE = "未分类";
@@ -34,13 +35,14 @@ export const ModelManagement = memo(() => {
   const { molds, fetchMolds } = useMoldsStore();
   const { plastics, fetchPlastics } = usePlasticsStore();
   const { quotations, fetchQuotations } = useQuotationsStore();
+  const openTask = useBusinessWorkspaceStore((state) => state.openTask);
 
   const [isFormVisible, setIsFormVisible] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [searchText, setSearchText] = useState("");
   const [activeType, setActiveType] = useState("");
   const [isProductModalVisible, setIsProductModalVisible] = useState(false);
-  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [selectedProduct] = useState<Product | null>(null);
   const [tablePagination, setTablePagination] = useState({
     page: 1,
     size: 10,
@@ -195,25 +197,37 @@ export const ModelManagement = memo(() => {
 
   const handleShowProductInfo = useCallback((product: Product) => {
     try {
-      setSelectedProduct(product);
-      setIsProductModalVisible(true);
+      const tabId = openTask({
+        entity: "product",
+        mode: "view",
+        entityId: product.id,
+        title: product.product_name,
+        subtitle: product.product_number,
+      });
+      if (!tabId) message.warning("最多只能同时打开 6 个工作区标签");
       return product;
     } catch (error) {
       console.error("[ModelManagement] Failed to open product modal:", error);
       return product;
     }
-  }, []);
+  }, [openTask]);
 
   const handleShowForm = useCallback((product: Product | null = null) => {
     try {
-      setEditingProduct(product);
-      setIsFormVisible(true);
+      const tabId = openTask({
+        entity: "product",
+        mode: product ? "edit" : "create",
+        entityId: product?.id,
+        title: product?.product_name,
+        subtitle: product?.product_number,
+      });
+      if (!tabId) message.warning("最多只能同时打开 6 个工作区标签");
       return product;
     } catch (error) {
       console.error("[ModelManagement] Failed to open form:", error);
       return product;
     }
-  }, []);
+  }, [openTask]);
 
   const handleFormClose = useCallback(() => {
     try {

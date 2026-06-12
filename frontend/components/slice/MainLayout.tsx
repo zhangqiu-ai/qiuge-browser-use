@@ -32,6 +32,7 @@ import { lanWorkspaceApi } from "../../api";
 import { processMenuRoutes } from "../../common/utils/slice/routeUtils";
 import {
   useAuthStore,
+  useBusinessWorkspaceStore,
   useBackendServerStore,
   useChatStore,
   useGlobalStore,
@@ -53,6 +54,8 @@ import {
   getServerProfileIconOption,
   getServerProfileIconStyle,
 } from "../../common/constants/serverProfileIcons";
+import { BusinessWorkspaceRail } from "../../features/businessWorkspace/BusinessWorkspaceRail";
+import { confirmDiscardBusinessWorkspaceChanges } from "../../features/businessWorkspace/useBusinessWorkspaceStore";
 
 interface MainLayoutProps {
   children: ReactNode;
@@ -73,7 +76,7 @@ const MIN_SIDEBAR_WIDTH = 126;
 const MAX_SIDEBAR_WIDTH = 252;
 const COLLAPSED_SIDEBAR_WIDTH = 52;
 const MIN_RIGHT_RAIL_WIDTH = 240;
-const MAX_RIGHT_RAIL_WIDTH = 840;
+const MAX_RIGHT_RAIL_WIDTH = 1120;
 const COLLAPSED_RIGHT_RAIL_WIDTH = 0;
 const WORKSPACE_SWITCH_HEALTH_TIMEOUT_MS = 2500;
 const WORKSPACE_SWITCH_AUTH_TIMEOUT_MS = 2500;
@@ -224,6 +227,12 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
   );
   const setRightRailCollapsed = useWorkspaceStore(
     (state) => state.setRightRailCollapsed,
+  );
+  const hasDirtyBusinessWorkspaceTabs = useBusinessWorkspaceStore(
+    (state) => state.hasDirtyTabs,
+  );
+  const closeAllBusinessWorkspaceTabs = useBusinessWorkspaceStore(
+    (state) => state.closeAllTabs,
   );
   const [avatarUrl, setAvatarUrl] = useState<string>("");
   const [switchingProfileId, setSwitchingProfileId] = useState<string | null>(
@@ -445,6 +454,14 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
       message.info(t("workspaceShell.serverAlreadyActive"));
       return;
     }
+
+    if (
+      hasDirtyBusinessWorkspaceTabs() &&
+      !confirmDiscardBusinessWorkspaceChanges()
+    ) {
+      return;
+    }
+    closeAllBusinessWorkspaceTabs({ force: true });
 
     setSwitchingProfileId(profileId);
 
@@ -758,6 +775,16 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
         />
       </div>
     );
+  };
+
+  const handleElectronClose = () => {
+    if (
+      hasDirtyBusinessWorkspaceTabs() &&
+      !confirmDiscardBusinessWorkspaceChanges()
+    ) {
+      return;
+    }
+    rendererIpc.closeWindow();
   };
 
   const renderShellToggleButton = (
@@ -1400,7 +1427,7 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
               isElectronEnv ? rendererIpc.maximizeWindow : undefined
             }
             onElectronClose={
-              isElectronEnv ? rendererIpc.closeWindow : undefined
+              isElectronEnv ? handleElectronClose : undefined
             }
             isElectronMaximized={
               isElectronEnv ? rendererIpc.isMaximized : undefined
@@ -1461,18 +1488,8 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
           aria-hidden={rightRailCollapsed}
         >
           <div className="theme-shell-panel theme-shell-panel--right-rail">
-            <div className="theme-shell-right-rail__header">
-              <span>{t("workspaceShell.rightRailTitle")}</span>
-            </div>
             <div className="theme-shell-right-rail__body">
-              <div className="theme-shell-right-rail__empty">
-                <span className="theme-shell-right-rail__empty-title">
-                  {t("workspaceShell.rightRailReservedTitle")}
-                </span>
-                <span className="theme-shell-right-rail__empty-text">
-                  {t("workspaceShell.rightRailReservedDescription")}
-                </span>
-              </div>
+              <BusinessWorkspaceRail />
             </div>
           </div>
         </aside>

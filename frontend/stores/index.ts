@@ -27,3 +27,4 @@ export * from "./slice/useFavoriteStore";
 export * from "./slice/useReminderSettingsStore";
 export * from "./slice/useWorkspaceStore";
 export * from "./slice/useToolsStore";
+export * from "../features/businessWorkspace/useBusinessWorkspaceStore";

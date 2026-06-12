@@ -1049,11 +1049,18 @@ export const Tabs = Object.assign(
         items ||
         (Array.isArray(children) ? children : [children])
           .filter(isValidElement)
-          .map((child: any) => ({
-            key: child.props.tabKey || child.props.key,
-            label: child.props.tab,
-            children: child.props.children,
-          })),
+          .map((child: any) => {
+            const elementKey =
+              child.key === null || child.key === undefined
+                ? undefined
+                : String(child.key);
+
+            return {
+              key: child.props.tabKey || elementKey,
+              label: child.props.tab,
+              children: child.props.children,
+            };
+          }),
       [children, items],
     );
     const [innerKey, setInnerKey] = useState(
@@ -1090,7 +1097,7 @@ export const Tabs = Object.assign(
       children,
     }: {
       tab?: ReactNode;
-      key?: string;
+      tabKey?: string;
       children?: ReactNode;
     }) => <>{children}</>,
   },

@@ -49,6 +49,7 @@ import {
   usePlasticsStore,
   useQuotationsStore,
   useSteelsStore,
+  useBusinessWorkspaceStore,
 } from "../../stores";
 import { quotationService } from "../../api";
 import { buildImageSrc } from "../../common/utils/slice/buildImageSrc";
@@ -74,6 +75,19 @@ import type {
 import "./index.css";
 
 type WorkspaceMode = "create" | "edit" | "view";
+
+export interface QuotationEmbeddedWorkspaceTask {
+  id: string;
+  mode: WorkspaceMode;
+  entityId?: string;
+}
+
+interface QuotationsProps {
+  embeddedWorkspaceTask?: QuotationEmbeddedWorkspaceTask;
+  onEmbeddedDirtyChange?: (dirty: boolean) => void;
+  onEmbeddedRequestClose?: () => boolean;
+  onEmbeddedSaved?: (quotation: Quotation) => void;
+}
 
 interface QuotationFormState {
   customer_id: string;
@@ -1368,7 +1382,13 @@ const readAiSuggestion = (
   };
 };
 
-export const Quotations = memo(() => {
+export const Quotations = memo(
+({
+  embeddedWorkspaceTask,
+  onEmbeddedDirtyChange,
+  onEmbeddedRequestClose,
+  onEmbeddedSaved,
+}: QuotationsProps = {}) => {
   const { t } = useTranslation();
   const {
     quotations,
@@ -1458,6 +1478,10 @@ export const Quotations = memo(() => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const pendingAttachmentUrlsRef = useRef(new Set<string>());
   const queryParamsRef = useRef(queryParams);
+  const embeddedTaskKeyRef = useRef<string | null>(null);
+  const openBusinessWorkspaceTask = useBusinessWorkspaceStore(
+    (state) => state.openTask,
+  );
   const hasMountedFiltersRef = useRef(false);
 
   const statusLabels = useMemo<Record<string, string>>(
@@ -1964,10 +1988,17 @@ export const Quotations = memo(() => {
     workspaceOpen,
   ]);
 
+  const markEmbeddedDirty = useCallback(() => {
+    onEmbeddedDirtyChange?.(true);
+  }, [onEmbeddedDirtyChange]);
+
   const updateForm = <K extends keyof QuotationFormState>(
     key: K,
     value: QuotationFormState[K],
-  ) => setFormState((current) => ({ ...current, [key]: value }));
+  ) => {
+    markEmbeddedDirty();
+    setFormState((current) => ({ ...current, [key]: value }));
+  };
 
   const basicFieldGroups = useMemo(() => {
     const groups = new Map<string, QuotationTemplateBasicField[]>();
@@ -2047,6 +2078,7 @@ export const Quotations = memo(() => {
       const bindingPath = field.binding_path || "";
       const customKey = getCustomBasicFieldKey(bindingPath);
       if (customKey) {
+        markEmbeddedDirty();
         setFormState((current) => ({
           ...current,
           basic_info_custom: {
@@ -2073,12 +2105,13 @@ export const Quotations = memo(() => {
               ? null
               : String(rawValue)
             : String(rawValue ?? "");
+      markEmbeddedDirty();
       setFormState((current) => ({
         ...current,
         [bindingPath]: value,
       }));
     },
-    [],
+    [markEmbeddedDirty],
   );
 
   const renderBasicField = useCallback(
@@ -2184,7 +2217,7 @@ export const Quotations = memo(() => {
   );
 
   const loadQuotation = useCallback(
-    async (record: Quotation) => {
+    async (record: Pick<Quotation, "id">, modeOverride?: WorkspaceMode) => {
       const full = await quotationService.getQuotation(record.id);
       const quotation = (full as any).data || full;
       const basicInfo = readBasicInfo(quotation.attributes);
@@ -2244,32 +2277,84 @@ export const Quotations = memo(() => {
             : {},
       });
       setWorkspaceTab("basic");
-      setWorkspaceMode(canUpdate ? "edit" : "view");
+      setWorkspaceMode(modeOverride || (canUpdate ? "edit" : "view"));
       setWorkspaceOpen(true);
+      onEmbeddedDirtyChange?.(false);
     },
-    [canUpdate, clearPendingAttachments, t, templates],
+    [canUpdate, clearPendingAttachments, onEmbeddedDirtyChange, t, templates],
   );
 
-  const openCreate = () => {
-    const template = templates[0];
+  useEffect(() => {
+    if (!embeddedWorkspaceTask) return;
+
+    const taskKey = [
+      embeddedWorkspaceTask.id,
+      embeddedWorkspaceTask.mode,
+      embeddedWorkspaceTask.entityId || "new",
+    ].join(":");
+    if (embeddedTaskKeyRef.current === taskKey) return;
+    embeddedTaskKeyRef.current = taskKey;
+
     clearPendingAttachments();
-    setActiveQuotation(null);
-    setWorkspaceMode("create");
+    setCalculation(null);
+    setAttachmentPreview(null);
     setWorkspaceTab("basic");
-    setFormState({
-      ...emptyForm(),
-      template_id: template?.id || "",
-      field_values: fieldDefaults(template?.template_data?.schema),
-      field_value_units: fieldUnitDefaults(template?.template_data?.schema),
+    onEmbeddedDirtyChange?.(false);
+
+    if (embeddedWorkspaceTask.mode === "create") {
+      setActiveQuotation(null);
+      setFormState(emptyForm());
+      setWorkspaceMode("create");
+      setWorkspaceOpen(true);
+      return;
+    }
+
+    if (!embeddedWorkspaceTask.entityId) {
+      setWorkspaceOpen(false);
+      return;
+    }
+
+    void loadQuotation(
+      { id: embeddedWorkspaceTask.entityId },
+      embeddedWorkspaceTask.mode,
+    );
+  }, [
+    clearPendingAttachments,
+    embeddedWorkspaceTask,
+    loadQuotation,
+    onEmbeddedDirtyChange,
+  ]);
+
+  const openCreate = () => {
+    const tabId = openBusinessWorkspaceTask({
+      entity: "quotation",
+      mode: "create",
     });
-    setWorkspaceOpen(true);
+    if (!tabId) uiToast.warning("最多只能同时打开 6 个工作区标签");
   };
+
+  const openQuotationTask = useCallback(
+    (quotation: Quotation, mode: WorkspaceMode = canUpdate ? "edit" : "view") => {
+      const tabId = openBusinessWorkspaceTask({
+        entity: "quotation",
+        mode,
+        entityId: quotation.id,
+        title: quotation.title || quotation.quotation_number,
+        subtitle: quotation.quotation_number,
+      });
+      if (!tabId) uiToast.warning("最多只能同时打开 6 个工作区标签");
+    },
+    [canUpdate, openBusinessWorkspaceTask],
+  );
 
   const startEdit = () => {
     setWorkspaceMode(activeQuotation ? "edit" : "create");
   };
 
   const closeWorkspace = () => {
+    if (embeddedWorkspaceTask && onEmbeddedRequestClose?.() === false) {
+      return;
+    }
     clearPendingAttachments();
     setWorkspaceOpen(false);
     setActiveQuotation(null);
@@ -2317,15 +2402,27 @@ export const Quotations = memo(() => {
       gate_count: formState.gate_count ?? undefined,
       hot_runner_type: formState.hot_runner_type || undefined,
     };
+    let savedQuotation: Quotation | null = null;
     if (activeQuotation && workspaceMode === "edit") {
-      await updateQuotation({ ...payload, id: activeQuotation.id });
+      await updateQuotation({
+        ...payload,
+        id: activeQuotation.id,
+      });
+      savedQuotation =
+        { ...activeQuotation, ...payload, id: activeQuotation.id } as Quotation;
     } else {
       const createdQuotation = await createQuotation(payload);
+      savedQuotation = createdQuotation;
       if (createdQuotation?.id && pendingAttachments.length) {
         for (const attachment of pendingAttachments) {
           await uploadAttachment(createdQuotation.id, attachment.file);
         }
       }
+    }
+    if (embeddedWorkspaceTask && savedQuotation) {
+      onEmbeddedDirtyChange?.(false);
+      onEmbeddedSaved?.(savedQuotation);
+      return;
     }
     closeWorkspace();
   };
@@ -2427,7 +2524,7 @@ export const Quotations = memo(() => {
     setQuotationContextMenu(null);
     if (!quotation) return;
     if (action === "view") {
-      await loadQuotation(quotation);
+      openQuotationTask(quotation, canUpdate ? "edit" : "view");
       return;
     }
     await runStatusAction(quotation, action);
@@ -2450,6 +2547,7 @@ export const Quotations = memo(() => {
   };
 
   const applyAiSuggestionToCalculation = () => {
+    markEmbeddedDirty();
     const nextFieldValues = {
       ...formState.field_values,
       ...(activeAiSuggestion.field_suggestions || {}),
@@ -2588,6 +2686,7 @@ export const Quotations = memo(() => {
       const selectedFiles = Array.from(files || []);
       if (!selectedFiles.length || workspaceMode === "view") return;
       if (!activeQuotation) {
+        markEmbeddedDirty();
         const nextAttachments = selectedFiles.map((file) => {
           const previewUrl = isImageFile(file)
             ? URL.createObjectURL(file)
@@ -2605,9 +2704,16 @@ export const Quotations = memo(() => {
       for (const file of selectedFiles) {
         await uploadAttachment(activeQuotation.id, file);
       }
+      markEmbeddedDirty();
       await loadQuotation(activeQuotation);
     },
-    [activeQuotation, loadQuotation, uploadAttachment, workspaceMode],
+    [
+      activeQuotation,
+      loadQuotation,
+      markEmbeddedDirty,
+      uploadAttachment,
+      workspaceMode,
+    ],
   );
 
   useEffect(() => {
@@ -2625,6 +2731,7 @@ export const Quotations = memo(() => {
   }, [uploadSelectedFiles, workspaceMode, workspaceOpen]);
 
   const removePendingAttachment = (attachmentId: string) => {
+    markEmbeddedDirty();
     setPendingAttachments((current) =>
       current.filter((attachment) => {
         if (attachment.id !== attachmentId) return true;
@@ -2652,6 +2759,7 @@ export const Quotations = memo(() => {
   const confirmRemoveAttachment = async () => {
     if (!activeQuotation || !attachmentPendingDelete) return;
     await deleteAttachment(activeQuotation.id, attachmentPendingDelete.id);
+    markEmbeddedDirty();
     await loadQuotation(activeQuotation);
   };
 
@@ -2695,6 +2803,7 @@ export const Quotations = memo(() => {
         formState.field_value_units[field.id] || getDefaultAmountUnit(field);
       const displayValue = getDisplayAmountValue(value, amountUnit);
       const setAmountUnit = (nextUnit: QuotationAmountUnit) => {
+        markEmbeddedDirty();
         setFormState((current) => ({
           ...current,
           field_value_units: {
@@ -2787,7 +2896,7 @@ export const Quotations = memo(() => {
           : ""
       }`}
     >
-      {!workspaceOpen ? (
+      {!embeddedWorkspaceTask && !workspaceOpen ? (
         <>
           <Tabs
             selectedKey={activeTab}
@@ -2922,7 +3031,7 @@ export const Quotations = memo(() => {
                               ? "quotation-list__row--context-open"
                               : ""
                           }`}
-                          onDoubleClick={() => void loadQuotation(record)}
+                          onDoubleClick={() => openQuotationTask(record)}
                           onContextMenu={(event) =>
                             openQuotationContextMenu(event, record)
                           }
