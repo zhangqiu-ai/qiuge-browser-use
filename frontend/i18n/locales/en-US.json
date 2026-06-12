@@ -1043,6 +1043,9 @@
           "failed": "Failed",
           "skipped": "Skipped"
         },
+        "executionStatus": {
+          "applying": "Applying"
+        },
         "triggers": {
           "manual": "Manual",
           "schedule": "Scheduled",

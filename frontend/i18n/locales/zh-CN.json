@@ -1043,6 +1043,9 @@
           "failed": "失败",
           "skipped": "已跳过"
         },
+        "executionStatus": {
+          "applying": "应用中"
+        },
         "triggers": {
           "manual": "手动",
           "schedule": "定时",

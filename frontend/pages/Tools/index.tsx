@@ -107,6 +107,7 @@ import type {
   TransferConflictEntry,
   TransferConflictResolution,
   TransferQueueItem,
+  TransferQueueStatus,
   ToolKey,
 } from "../../types";
 import { shouldHandleQuickPreviewSpace } from "./quickPreview";
@@ -694,6 +695,12 @@ type FilePanelSortDirection = "asc" | "desc";
 type FileSyncDiffState = "older" | "newer" | "equal" | "none";
 type SyncOperation = "scan" | "run";
 type SyncPreviewScrollPane = "local" | "action" | "remote";
+type SyncChangeExecutionStatus = TransferQueueStatus | "applying";
+type SyncChangeExecutionState = {
+  status: SyncChangeExecutionStatus;
+  progress?: number;
+  error?: string;
+};
 type FilePanelSortState = {
   column: FileAssistantColumnKey;
   direction: FilePanelSortDirection;
@@ -718,8 +725,39 @@ type PendingTransferFeedback = {
   count: number;
   createdAt: string;
 };
+type SyncChangeLike = FileSyncScanResult["changes"][number];
 
 const FILE_SYNC_DIFF_TOLERANCE_MS = 60 * 1000;
+
+const isExecutableSyncChange = (change: SyncChangeLike) =>
+  change.action !== "conflict" && change.action !== "skip";
+
+const isTransferBackedSyncChange = (change: SyncChangeLike) =>
+  (change.action === "upload" || change.action === "download") &&
+  change.kind !== "directory";
+
+const findQueueItemForSyncChange = (
+  change: SyncChangeLike,
+  queueItems: TransferQueueItem[],
+) => {
+  if (!isTransferBackedSyncChange(change)) {
+    return undefined;
+  }
+  return queueItems.find((item) => {
+    if (change.action === "upload") {
+      return (
+        item.direction === "upload" &&
+        item.sourcePath === change.localPath &&
+        item.targetPath === change.remotePath
+      );
+    }
+    return (
+      item.direction === "download" &&
+      item.sourcePath === change.remotePath &&
+      item.targetPath === change.localPath
+    );
+  });
+};
 
 const createTransferFeedbackId = () =>
   typeof crypto.randomUUID === "function"
@@ -1976,6 +2014,9 @@ export const Tools = () => {
   );
   const [syncScanResult, setSyncScanResult] =
     useState<FileSyncScanResult | null>(null);
+  const [syncChangeExecutionState, setSyncChangeExecutionState] = useState<
+    Record<string, SyncChangeExecutionState>
+  >({});
   const [syncHistory, setSyncHistory] = useState<FileSyncRunHistoryItem[]>([]);
   const [isSyncLoading, setIsSyncLoading] = useState(false);
   const [syncOperation, setSyncOperation] = useState<SyncOperation | null>(
@@ -2196,6 +2237,7 @@ export const Tools = () => {
         }
       } else {
         setSyncScanResult(null);
+        setSyncChangeExecutionState({});
         setIsSyncTaskDraftOpen(false);
       }
     } finally {
@@ -2239,6 +2281,7 @@ export const Tools = () => {
     setIsSyncTaskDraftOpen(true);
     setIsSyncTaskManagerOpen(false);
     setSyncScanResult(null);
+    setSyncChangeExecutionState({});
     setSyncDraft(createSyncDraftFromSite(site));
   }, [activeSite, sites]);
 
@@ -2266,6 +2309,7 @@ export const Tools = () => {
       setIsSyncTaskDraftOpen(false);
       setIsSyncTaskManagerOpen(false);
       setSyncDraft(createSyncDraftFromTask(savedTask));
+      setSyncChangeExecutionState({});
       await loadSyncWorkspace();
       if (!options?.silent) {
         message.success(t("tools.fileAssistant.sync.messages.saved"));
@@ -2282,43 +2326,12 @@ export const Tools = () => {
     try {
       const scan = await fileAssistantIpc.scanSyncTask(task.id);
       setSyncScanResult(scan);
+      setSyncChangeExecutionState({});
       await loadSyncWorkspace();
       message.success(t("tools.fileAssistant.sync.messages.scanCompleted"));
     } catch (error) {
       message.error(
         t("tools.fileAssistant.sync.messages.scanFailed", {
-          message: error instanceof Error ? error.message : "Unknown error",
-        }),
-      );
-    } finally {
-      setSyncOperation(null);
-    }
-  }, [loadSyncWorkspace, saveSyncDraft, selectedSyncTask, t]);
-
-  const handleRunSyncTask = useCallback(async () => {
-    const task = selectedSyncTask || (await saveSyncDraft({ silent: true }));
-    if (!task) return;
-    setSyncOperation("run");
-    try {
-      const result = await fileAssistantIpc.runSyncTask(task.id, "manual");
-      if (result.scan) {
-        setSyncScanResult(result.scan);
-      }
-      await loadSyncWorkspace();
-      if (result.ok) {
-        message.success(
-          result.queuedTransfers?.length
-            ? t("tools.fileAssistant.sync.messages.runQueued")
-            : t("tools.fileAssistant.sync.messages.runCompleted"),
-        );
-      } else {
-        message.error(
-          result.message || t("tools.fileAssistant.sync.messages.runFailed"),
-        );
-      }
-    } catch (error) {
-      message.error(
-        t("tools.fileAssistant.sync.messages.runFailedWithMessage", {
           message: error instanceof Error ? error.message : "Unknown error",
         }),
       );
@@ -2335,6 +2348,7 @@ export const Tools = () => {
       await fileAssistantIpc.deleteSyncTask(syncTaskDeleteTarget.id);
       setSyncTaskDeleteTarget(null);
       setSyncScanResult(null);
+      setSyncChangeExecutionState({});
       setSyncDraft(createSyncDraftFromSite(activeSite || sites[0] || null));
       await loadSyncWorkspace();
       message.success(t("tools.fileAssistant.sync.messages.deleted"));
@@ -3803,6 +3817,94 @@ export const Tools = () => {
     },
     [activeSite, fileAssistantListOptions],
   );
+
+  const handleRunSyncTask = useCallback(async () => {
+    const task = selectedSyncTask || (await saveSyncDraft({ silent: true }));
+    if (!task) return;
+    setSyncOperation("run");
+    try {
+      const previewScan = await fileAssistantIpc.scanSyncTask(task.id);
+      const executableChanges = previewScan.changes.filter(
+        isExecutableSyncChange,
+      );
+      setSyncScanResult(previewScan);
+      setSyncChangeExecutionState(
+        Object.fromEntries(
+          executableChanges.map((change) => [
+            change.id,
+            {
+              status: isTransferBackedSyncChange(change)
+                ? "pending"
+                : "applying",
+            },
+          ]),
+        ),
+      );
+
+      const result = await fileAssistantIpc.runSyncTask(task.id, "manual");
+      if (result.scan) {
+        setSyncScanResult(result.scan);
+        setSyncChangeExecutionState((current) => {
+          const next = { ...current };
+          result.scan?.changes
+            .filter(isExecutableSyncChange)
+            .forEach((change) => {
+              const queueItem = findQueueItemForSyncChange(
+                change,
+                result.queuedTransfers || [],
+              );
+              next[change.id] = queueItem
+                ? {
+                    status: queueItem.status,
+                    progress: queueItem.progress,
+                    error: queueItem.error,
+                  }
+                : { status: result.ok ? "completed" : "failed" };
+            });
+          return next;
+        });
+      }
+      await Promise.allSettled([
+        loadQueue(),
+        loadLocal(localPathRef.current || undefined, { suppressError: true }),
+        loadRemote(remotePathRef.current || activeSite?.remotePath, {
+          suppressError: true,
+        }),
+      ]);
+      const refreshedScan = await fileAssistantIpc.scanSyncTask(task.id);
+      setSyncScanResult(refreshedScan);
+      setSyncChangeExecutionState({});
+      await loadSyncWorkspace();
+      if (result.ok) {
+        message.success(
+          result.queuedTransfers?.length
+            ? t("tools.fileAssistant.sync.messages.runQueued")
+            : t("tools.fileAssistant.sync.messages.runCompleted"),
+        );
+      } else {
+        message.error(
+          result.message || t("tools.fileAssistant.sync.messages.runFailed"),
+        );
+      }
+    } catch (error) {
+      message.error(
+        t("tools.fileAssistant.sync.messages.runFailedWithMessage", {
+          message: error instanceof Error ? error.message : "Unknown error",
+        }),
+      );
+    } finally {
+      setSyncOperation(null);
+    }
+  }, [
+    activeSite?.remotePath,
+    loadLocal,
+    loadQueue,
+    loadRemote,
+    loadSyncWorkspace,
+    saveSyncDraft,
+    selectedSyncTask,
+    t,
+  ]);
 
   useEffect(() => {
     void loadLocal(localPathRef.current || undefined, { suppressError: true });
@@ -11079,6 +11181,36 @@ export const Tools = () => {
     </span>
   );
 
+  const getSyncChangeExecutionState = (
+    change: SyncChangeLike,
+  ): SyncChangeExecutionState | undefined => {
+    const queuedItem = findQueueItemForSyncChange(change, queueItems);
+    if (queuedItem && syncChangeExecutionState[change.id]) {
+      return {
+        status: queuedItem.status,
+        progress: queuedItem.progress,
+        error: queuedItem.error,
+      };
+    }
+    return syncChangeExecutionState[change.id];
+  };
+
+  const formatSyncChangeExecutionState = (state?: SyncChangeExecutionState) => {
+    if (!state) return "";
+    if (state.status === "applying") {
+      return t("tools.fileAssistant.sync.executionStatus.applying");
+    }
+
+    const statusText = t(`tools.fileAssistant.queue.statuses.${state.status}`);
+    const progressText =
+      state.status === "running" && state.progress !== undefined
+        ? ` ${state.progress}%`
+        : "";
+    return state.error
+      ? `${statusText}${progressText} · ${state.error}`
+      : `${statusText}${progressText}`;
+  };
+
   const renderSyncFilePanel = (
     side: "local" | "remote",
     changes: FileSyncScanResult["changes"],
@@ -11527,21 +11659,30 @@ export const Tools = () => {
                       )
                     }
                   >
-                    {scanChanges.slice(0, 200).map((change) => (
-                      <div
-                        key={change.id}
-                        className={`tools-proto-sync-action-rail__item tools-proto-sync-action-rail__item--${change.action}`}
-                      >
-                        <strong>
-                          {t(
-                            `tools.fileAssistant.sync.actions.${change.action}`,
-                          )}
-                        </strong>
-                        <span>
-                          {change.reason || getSyncChangeTypeLabel(change, t)}
-                        </span>
-                      </div>
-                    ))}
+                    {scanChanges.slice(0, 200).map((change) => {
+                      const executionStatus = formatSyncChangeExecutionState(
+                        getSyncChangeExecutionState(change),
+                      );
+                      const actionReason =
+                        change.reason || getSyncChangeTypeLabel(change, t);
+                      return (
+                        <div
+                          key={change.id}
+                          className={`tools-proto-sync-action-rail__item tools-proto-sync-action-rail__item--${change.action}`}
+                        >
+                          <strong>
+                            {t(
+                              `tools.fileAssistant.sync.actions.${change.action}`,
+                            )}
+                          </strong>
+                          <span>
+                            {executionStatus
+                              ? `${actionReason} · ${executionStatus}`
+                              : actionReason}
+                          </span>
+                        </div>
+                      );
+                    })}
                   </div>
                   {renderSyncFilePanel("remote", scanChanges)}
                 </div>
@@ -12932,6 +13073,7 @@ export const Tools = () => {
                     setSelectedSyncTaskId(task.id);
                     setSyncDraft(createSyncDraftFromTask(task));
                     setSyncScanResult(null);
+                    setSyncChangeExecutionState({});
                     setIsSyncTaskManagerOpen(false);
                   }}
                 >
@@ -12959,6 +13101,7 @@ export const Tools = () => {
                     onClick={() => {
                       setSelectedSyncTaskId(task.id);
                       setSyncDraft(createSyncDraftFromTask(task));
+                      setSyncChangeExecutionState({});
                       setIsSyncTaskDraftOpen(true);
                     }}
                   >
