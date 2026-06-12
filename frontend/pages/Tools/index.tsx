@@ -692,6 +692,8 @@ const reconcileFileEntrySelection = <T extends LocalEntry | RemoteEntry>(
 type FilePanelKey = "local" | "remote";
 type FilePanelSortDirection = "asc" | "desc";
 type FileSyncDiffState = "older" | "newer" | "equal" | "none";
+type SyncOperation = "scan" | "run";
+type SyncPreviewScrollPane = "local" | "action" | "remote";
 type FilePanelSortState = {
   column: FileAssistantColumnKey;
   direction: FilePanelSortDirection;
@@ -1976,7 +1978,9 @@ export const Tools = () => {
     useState<FileSyncScanResult | null>(null);
   const [syncHistory, setSyncHistory] = useState<FileSyncRunHistoryItem[]>([]);
   const [isSyncLoading, setIsSyncLoading] = useState(false);
-  const [isSyncRunning, setIsSyncRunning] = useState(false);
+  const [syncOperation, setSyncOperation] = useState<SyncOperation | null>(
+    null,
+  );
   const [isSyncTaskDraftOpen, setIsSyncTaskDraftOpen] = useState(false);
   const [isSyncTaskManagerOpen, setIsSyncTaskManagerOpen] = useState(false);
   const [isSyncHistoryCollapsed, setIsSyncHistoryCollapsed] = useState(true);
@@ -2035,6 +2039,14 @@ export const Tools = () => {
     useRef<InternalPointerDragCandidate | null>(null);
   const isDragSelectingRef = useRef(false);
   const syncBrowseGuardRef = useRef(false);
+  const syncPreviewScrollRefs = useRef<
+    Record<SyncPreviewScrollPane, HTMLDivElement | null>
+  >({
+    local: null,
+    action: null,
+    remote: null,
+  });
+  const isSyncingPreviewScrollRef = useRef(false);
   const scrollActivityTimeoutsRef = useRef<
     Partial<Record<"local" | "remote" | "favorite" | "queue", number>>
   >({});
@@ -2266,7 +2278,7 @@ export const Tools = () => {
   const handleScanSyncTask = useCallback(async () => {
     const task = selectedSyncTask || (await saveSyncDraft({ silent: true }));
     if (!task) return;
-    setIsSyncRunning(true);
+    setSyncOperation("scan");
     try {
       const scan = await fileAssistantIpc.scanSyncTask(task.id);
       setSyncScanResult(scan);
@@ -2279,14 +2291,14 @@ export const Tools = () => {
         }),
       );
     } finally {
-      setIsSyncRunning(false);
+      setSyncOperation(null);
     }
   }, [loadSyncWorkspace, saveSyncDraft, selectedSyncTask, t]);
 
   const handleRunSyncTask = useCallback(async () => {
     const task = selectedSyncTask || (await saveSyncDraft({ silent: true }));
     if (!task) return;
-    setIsSyncRunning(true);
+    setSyncOperation("run");
     try {
       const result = await fileAssistantIpc.runSyncTask(task.id, "manual");
       if (result.scan) {
@@ -2311,7 +2323,7 @@ export const Tools = () => {
         }),
       );
     } finally {
-      setIsSyncRunning(false);
+      setSyncOperation(null);
     }
   }, [loadSyncWorkspace, saveSyncDraft, selectedSyncTask, t]);
 
@@ -2334,6 +2346,29 @@ export const Tools = () => {
       );
     }
   }, [activeSite, loadSyncWorkspace, sites, syncTaskDeleteTarget, t]);
+
+  const handleSyncPreviewScroll = useCallback(
+    (source: SyncPreviewScrollPane, scrollTop: number) => {
+      if (isSyncingPreviewScrollRef.current) {
+        return;
+      }
+
+      isSyncingPreviewScrollRef.current = true;
+      (Object.keys(syncPreviewScrollRefs.current) as SyncPreviewScrollPane[])
+        .filter((pane) => pane !== source)
+        .forEach((pane) => {
+          const target = syncPreviewScrollRefs.current[pane];
+          if (target && target.scrollTop !== scrollTop) {
+            target.scrollTop = scrollTop;
+          }
+        });
+
+      window.requestAnimationFrame(() => {
+        isSyncingPreviewScrollRef.current = false;
+      });
+    },
+    [],
+  );
 
   useEffect(() => {
     previewSessionRef.current = previewSession;
@@ -10218,6 +10253,10 @@ export const Tools = () => {
   );
 
   const renderSyncToolbarControls = () => {
+    const isSyncBusy = syncOperation !== null;
+    const isSyncScanning = syncOperation === "scan";
+    const isSyncExecuting = syncOperation === "run";
+
     if (selectedSyncTask) {
       return (
         <>
@@ -10269,19 +10308,31 @@ export const Tools = () => {
             type="button"
             className="tools-proto-pill-button"
             onClick={() => void handleScanSyncTask()}
-            disabled={isSyncLoading || isSyncRunning}
+            disabled={isSyncLoading || isSyncBusy}
           >
-            <SearchOutlined />
-            <span>{t("tools.fileAssistant.sync.actions.scan")}</span>
+            {isSyncScanning ? <LoadingOutlined /> : <SearchOutlined />}
+            <span>
+              {t(
+                isSyncScanning
+                  ? "tools.fileAssistant.sync.actions.scanning"
+                  : "tools.fileAssistant.sync.actions.scan",
+              )}
+            </span>
           </button>
           <button
             type="button"
             className="tools-proto-primary-button"
             onClick={() => void handleRunSyncTask()}
-            disabled={isSyncLoading || isSyncRunning}
+            disabled={isSyncLoading || isSyncBusy}
           >
-            <SyncOutlined spin={isSyncRunning} />
-            <span>{t("tools.fileAssistant.sync.actions.run")}</span>
+            <SyncOutlined spin={isSyncExecuting} />
+            <span>
+              {t(
+                isSyncExecuting
+                  ? "tools.fileAssistant.sync.actions.running"
+                  : "tools.fileAssistant.sync.actions.run",
+              )}
+            </span>
           </button>
         </>
       );
@@ -11092,7 +11143,15 @@ export const Tools = () => {
           </div>
         </header>
 
-        <div className="tools-proto-panel__body tools-proto-scrollable">
+        <div
+          ref={(node) => {
+            syncPreviewScrollRefs.current[side] = node;
+          }}
+          className="tools-proto-panel__body tools-proto-scrollable"
+          onScroll={(event) =>
+            handleSyncPreviewScroll(side, event.currentTarget.scrollTop)
+          }
+        >
           <table className="tools-proto-table">
             <thead>
               <tr>
@@ -11456,7 +11515,18 @@ export const Tools = () => {
               ) : (
                 <div className="tools-proto-sync-compare-grid">
                   {renderSyncFilePanel("local", scanChanges)}
-                  <div className="tools-proto-sync-action-rail tools-proto-scrollable">
+                  <div
+                    ref={(node) => {
+                      syncPreviewScrollRefs.current.action = node;
+                    }}
+                    className="tools-proto-sync-action-rail tools-proto-scrollable"
+                    onScroll={(event) =>
+                      handleSyncPreviewScroll(
+                        "action",
+                        event.currentTarget.scrollTop,
+                      )
+                    }
+                  >
                     {scanChanges.slice(0, 200).map((change) => (
                       <div
                         key={change.id}

@@ -159,6 +159,7 @@
     },
     "actions": {
       "addImage": "添加截图",
+      "previewImage": "查看截图 {{name}}",
       "removeImage": "移除",
       "retryImages": "重试截图上传",
       "newFeedback": "继续反馈",
@@ -964,7 +965,9 @@
         "actions": {
           "newTask": "新建任务",
           "scan": "扫描",
+          "scanning": "扫描中",
           "run": "执行同步",
+          "running": "同步中",
           "deleteTask": "删除任务",
           "manageTasks": "任务设置",
           "upload": "上传",

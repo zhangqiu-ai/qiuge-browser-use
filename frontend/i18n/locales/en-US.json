@@ -159,6 +159,7 @@
     },
     "actions": {
       "addImage": "Add Screenshot",
+      "previewImage": "Preview screenshot {{name}}",
       "removeImage": "Remove",
       "retryImages": "Retry Uploads",
       "newFeedback": "New Feedback",
@@ -964,7 +965,9 @@
         "actions": {
           "newTask": "New Task",
           "scan": "Scan",
+          "scanning": "Scanning",
           "run": "Run Sync",
+          "running": "Syncing",
           "deleteTask": "Delete Task",
           "manageTasks": "Task Settings",
           "upload": "Upload",
