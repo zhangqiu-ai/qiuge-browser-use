@@ -30,6 +30,8 @@ const windowsInstallerName = `QiuGe-Helper-Setup-${currentVersion}.exe`;
 const windowsDownloadUrl = `${downloadBaseUrl}/${windowsInstallerName}`;
 const windowsDownloadRelayPath = `/download/windows?version=${currentVersion}`;
 const releaseSlugByVersion: Record<string, string> = {
+  "0.3.43": "/updates/v0.3.43-navigation-feedback-and-sync-polish",
+  "0.3.42": "/updates/v0.3.42-file-dialog-input-overflow-fix",
   "0.3.41": "/updates/v0.3.41-shell-and-ai-assistant-polish",
   "0.3.40": "/updates/v0.3.40-workspace-shell-rails",
   "0.3.39": "/updates/v0.3.39-quotation-template-ai-and-layout-polish",

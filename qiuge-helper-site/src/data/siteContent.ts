@@ -342,6 +342,30 @@ export const getQuickLinks = (): LinkCard[] => [
 
 export const getReleaseHighlights = () => [
   {
+    version: "0.3.43",
+    title: translate({
+      id: "site.release.v0343.title",
+      message: "左侧导航、反馈截图和同步助手继续打磨",
+    }),
+    description: translate({
+      id: "site.release.v0343.description",
+      message:
+        "左侧导航动画不再冒出横向滚动条，反馈截图可点开大图查看，同步助手也补齐扫描态和逐步执行状态。",
+    }),
+  },
+  {
+    version: "0.3.42",
+    title: translate({
+      id: "site.release.v0342.title",
+      message: "文件新建弹窗输入框不再溢出",
+    }),
+    description: translate({
+      id: "site.release.v0342.description",
+      message:
+        "文件助手和局域网助手中新建文件、新建目录时，输入框右侧边界已经收稳，不会再超出弹窗范围。",
+    }),
+  },
+  {
     version: "0.3.41",
     title: translate({
       id: "site.release.v0341.title",
@@ -447,18 +471,6 @@ export const getReleaseHighlights = () => [
       id: "site.release.v0322.description",
       message:
         "文件助手可直接新建目录，文件和文件夹也能拖到上一级目录，反馈窗口添加截图后底部操作区保持可见。",
-    }),
-  },
-  {
-    version: "0.3.21",
-    title: translate({
-      id: "site.release.v0321.title",
-      message: "AI 图片预览升级，局域网媒体发送更稳",
-    }),
-    description: translate({
-      id: "site.release.v0321.description",
-      message:
-        "AI 助手图片预览支持缩放、旋转和切换图片，局域网聊天发送图片或附件时也能更准确处理真实媒体格式。",
     }),
   },
   {
