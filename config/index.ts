@@ -3,11 +3,11 @@ const config = {
     requireAuth: true,
   },
   cloud: {
-    apiBaseUrl: "https://qiugeapi.zhangqiu.pro",
+    apiBaseUrl: "http://localhost:8787",
   },
   feedback: {
-    apiBaseUrl: "https://admin.zhangqiu.pro",
-    projectKey: "qiuge-helper",
+    apiBaseUrl: "http://localhost:8788",
+    projectKey: "qiuge-browser-use",
   },
   dbKeys: {
     mainDB: "mainDB",

@@ -1,9 +1,27 @@
 {
-  "name": "qiuge-helper",
-  "private": true,
+  "name": "qiuge-browser-use",
+  "private": false,
   "version": "0.3.41",
   "type": "module",
-  "description": "秋割助手 - QiuGe Helper",
+  "description": "An open-source Electron desktop framework for browser-use style AI automation apps.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zhangqiu-ai/qiuge-browser-use.git"
+  },
+  "bugs": {
+    "url": "https://github.com/zhangqiu-ai/qiuge-browser-use/issues"
+  },
+  "homepage": "https://github.com/zhangqiu-ai/qiuge-browser-use#readme",
+  "keywords": [
+    "electron",
+    "react",
+    "vite",
+    "browser-use",
+    "desktop",
+    "ai-agent",
+    "automation"
+  ],
   "author": {
     "name": "qiu ge",
     "email": "aizhangqiu@gmail.com"
@@ -58,8 +76,8 @@
     "lint:lint-staged": "lint-staged"
   },
   "build": {
-    "productName": "秋割助手 - QiuGe Helper",
-    "appId": "com.qiuge.qiuge-helper",
+    "productName": "QiuGe Browser Use",
+    "appId": "com.qiuge.browser-use",
     "extraResources": [
       {
         "from": "node_modules/.prisma",
@@ -80,8 +98,9 @@
       "buildResources": "electron/resources"
     },
     "publish": {
-      "provider": "generic",
-      "url": "https://download.qiugeapp.zhangqiu.pro/"
+      "provider": "github",
+      "owner": "zhangqiu-ai",
+      "repo": "qiuge-browser-use"
     },
     "files": [
       "dist/**/*",
@@ -119,7 +138,7 @@
         }
       ],
       "icon": "icon.ico",
-      "artifactName": "QiuGe-Helper-Setup-${version}.${ext}"
+      "artifactName": "QiuGe-Browser-Use-Setup-${version}.${ext}"
     },
     "nsis": {
       "oneClick": false,

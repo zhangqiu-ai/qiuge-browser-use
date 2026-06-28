@@ -69,7 +69,7 @@ const corsHeaders = {
   "Access-Control-Max-Age": "86400",
 };
 
-const defaultMailFrom = "QiuGe Helper <no-reply@qiugeapp.zhangqiu.pro>";
+const defaultMailFrom = "QiuGe Browser Use <no-reply@example.com>";
 const emailVerificationTtlMs = 10 * 60 * 1000;
 const passwordResetTtlMs = 10 * 60 * 1000;
 const maxPasswordResetAttempts = 5;
@@ -1199,8 +1199,8 @@ async function sendVerificationEmail(
       from: env.MAIL_FROM || defaultMailFrom,
       to: [email],
       subject: options.subject,
-      text: `您的 QiuGe Helper ${options.title}是：${code}。验证码 10 分钟内有效。如非本人操作，请忽略此邮件。`,
-      html: `<p>您的 QiuGe Helper ${options.title}是：</p><p style="font-size:24px;font-weight:700;letter-spacing:4px">${code}</p><p>验证码 10 分钟内有效。如非本人操作，请忽略此邮件。</p>`,
+      text: `您的 QiuGe Browser Use ${options.title}是：${code}。验证码 10 分钟内有效。如非本人操作，请忽略此邮件。`,
+      html: `<p>您的 QiuGe Browser Use ${options.title}是：</p><p style="font-size:24px;font-weight:700;letter-spacing:4px">${code}</p><p>验证码 10 分钟内有效。如非本人操作，请忽略此邮件。</p>`,
     }),
   });
 
@@ -1252,7 +1252,7 @@ async function routeRegisterVerificationRequest(
     .run();
 
   const mailError = await sendVerificationEmail(env, email, code, {
-    subject: "QiuGe Helper 注册验证码",
+    subject: "QiuGe Browser Use 注册验证码",
     title: "注册验证码",
   });
   if (mailError) return mailError;
@@ -1467,7 +1467,7 @@ async function routePasswordResetRequest(
     .run();
 
   const mailError = await sendVerificationEmail(env, email, code, {
-    subject: "QiuGe Helper 密码重置验证码",
+    subject: "QiuGe Browser Use 密码重置验证码",
     title: "密码重置验证码",
   });
   if (mailError) return mailError;
@@ -1764,7 +1764,7 @@ async function routeEmailChangeRequest(
     .run();
 
   const mailError = await sendVerificationEmail(env, email, code, {
-    subject: "QiuGe Helper 邮箱变更验证码",
+    subject: "QiuGe Browser Use 邮箱变更验证码",
     title: "邮箱变更验证码",
   });
   if (mailError) return mailError;

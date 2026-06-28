@@ -46,8 +46,8 @@ export const syncChatUnreadState = (payload: {
 
   tray.setToolTip(
     totalUnreadCount > 0
-      ? `秋割助手 · ${totalUnreadCount} 条未读消息`
-      : "秋割助手",
+      ? `QiuGe Browser Use · ${totalUnreadCount} unread messages`
+      : "QiuGe Browser Use",
   );
 
   if (trackedWindow && process.platform === "win32") {
@@ -106,7 +106,7 @@ export const createTray = (app: ElectronApp, mainWindow: BrowserWindow) => {
   };
 
   updateContextMenu();
-  tray.setToolTip("秋割助手");
+  tray.setToolTip("QiuGe Browser Use");
 
   tray.on("click", () => {
     if (!trackedWindow) {

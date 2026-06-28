@@ -1,15 +1,15 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "qiuge-cloud-server",
+  "name": "qiuge-browser-use-cloud-server",
   "main": "src/index.ts",
   "compatibility_date": "2026-05-03",
   "observability": {
     "enabled": true
   },
   "vars": {
-    "JWT_ISSUER": "qiuge-cloud-server",
+    "JWT_ISSUER": "qiuge-browser-use-cloud-server",
     "LEASE_TTL_SECONDS": "7200",
-    "MAIL_FROM": "QiuGe Helper <no-reply@qiugeapp.zhangqiu.pro>",
+    "MAIL_FROM": "QiuGe Browser Use <no-reply@example.com>",
     "OFFLINE_SNAPSHOT_TTL_SECONDS": "604800"
   },
   "d1_databases": [

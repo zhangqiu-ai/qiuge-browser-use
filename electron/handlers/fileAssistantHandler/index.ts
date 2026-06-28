@@ -603,7 +603,7 @@ const filterLocalEntriesForVisibility = async <T extends LocalEntry>(
 };
 
 const getPreviewCacheRoot = () =>
-  path.join(os.tmpdir(), "qiuge-helper", "file-assistant-preview");
+  path.join(os.tmpdir(), "qiuge-browser-use", "file-assistant-preview");
 
 const REMOTE_DIRECTORY_PREVIEW_LIMIT = 200;
 
@@ -932,7 +932,10 @@ const getNativeFileExtensionIcons = async (
     ),
   ).filter(Boolean);
 
-  const probeDirectory = path.join(os.tmpdir(), "qiuge-helper-icon-probes");
+  const probeDirectory = path.join(
+    os.tmpdir(),
+    "qiuge-browser-use-icon-probes",
+  );
   await mkdir(probeDirectory, { recursive: true });
 
   const iconEntries = await Promise.all(
@@ -1035,8 +1038,9 @@ const isSyncFingerprintDifferent = (
     return true;
   }
   return (
-    Math.abs(getModifiedAtTime(left.modifiedAt) - getModifiedAtTime(right.modifiedAt)) >
-    SYNC_TIME_TOLERANCE_MS
+    Math.abs(
+      getModifiedAtTime(left.modifiedAt) - getModifiedAtTime(right.modifiedAt),
+    ) > SYNC_TIME_TOLERANCE_MS
   );
 };
 
@@ -1064,9 +1068,7 @@ const calculateNextSyncRunAt = (
 ) =>
   new Date(
     fromDate.getTime() +
-      Math.max(1, intervalMinutes || DEFAULT_SYNC_INTERVAL_MINUTES) *
-        60 *
-        1000,
+      Math.max(1, intervalMinutes || DEFAULT_SYNC_INTERVAL_MINUTES) * 60 * 1000,
   ).toISOString();
 
 const createFingerprintId = (
@@ -1973,7 +1975,9 @@ export class FileAssistantHandler {
         ok: false,
         host,
         errorCode: classifySmbErrorCode(error),
-        error: site.password ? rawMessage.replace(site.password, "********") : rawMessage,
+        error: site.password
+          ? rawMessage.replace(site.password, "********")
+          : rawMessage,
       };
     } finally {
       if (shouldCleanupIpc) {
@@ -2659,7 +2663,9 @@ export class FileAssistantHandler {
     const direction = input.direction || previous?.direction || "bidirectional";
     const schedulePreset =
       input.schedulePreset || previous?.schedulePreset || "60m";
-    const syncDeletes = Boolean(input.syncDeletes ?? previous?.syncDeletes ?? false);
+    const syncDeletes = Boolean(
+      input.syncDeletes ?? previous?.syncDeletes ?? false,
+    );
     const settingsChanged =
       !previous ||
       previous.enabled !== enabled ||
@@ -3716,7 +3722,8 @@ export class FileAssistantHandler {
   }
 
   private readSyncTasks(): FileSyncTask[] {
-    return (appStore?.get?.(fileAssistantSyncTasks, []) || []) as FileSyncTask[];
+    return (appStore?.get?.(fileAssistantSyncTasks, []) ||
+      []) as FileSyncTask[];
   }
 
   private persistSyncTasks(tasks: FileSyncTask[]) {
@@ -3737,8 +3744,10 @@ export class FileAssistantHandler {
   }
 
   private readSyncBaselines(): Record<string, FileSyncBaseline> {
-    return (appStore?.get?.(fileAssistantSyncBaselines, {}) ||
-      {}) as Record<string, FileSyncBaseline>;
+    return (appStore?.get?.(fileAssistantSyncBaselines, {}) || {}) as Record<
+      string,
+      FileSyncBaseline
+    >;
   }
 
   private persistSyncBaselines(baselines: Record<string, FileSyncBaseline>) {
@@ -4089,7 +4098,9 @@ export class FileAssistantHandler {
     }
 
     if (transferTasks.length > 0) {
-      const uploads = transferTasks.filter((task) => task.direction === "upload");
+      const uploads = transferTasks.filter(
+        (task) => task.direction === "upload",
+      );
       const downloads = transferTasks.filter(
         (task) => task.direction === "download",
       );
